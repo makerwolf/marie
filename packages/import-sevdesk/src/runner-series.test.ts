@@ -34,11 +34,13 @@ import {
   registerVatReturnCommands,
 } from '@marie/ledger';
 import { CONTACT_STORE, registerContactImportCommands } from '@marie/invoicing';
-import { InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
+import { InMemoryReceiptRepository, RECEIPT_STORE, periodAt, registerReceiptCommands } from '@marie/receipts';
 import { describe, expect, it } from 'vitest';
 import { toyContactChecks, toyIdentifiers, inMemoryContactStore } from './contact-testing.js';
 import { buildPlan, type ImportPlan } from './plan.js';
-import { parseIntervalMonths } from './receipt-series.js';
+import { combinationKey } from './account-mapping.js';
+import { parseIntervalMonths, runningOf } from './receipt-series.js';
+import { resolveSeriesTemplate, seriesRecurringCounts } from './series-template.js';
 import { buildReport, formatReport } from './report.js';
 import { applyPlan, type RunnerPorts } from './runner.js';
 import { ExportBuilder, FIXTURE_SECRETS, fileChecksOf, toExportData, type SyntheticExport } from './testing.js';
@@ -234,7 +236,7 @@ describe('the plan of receipt series', () => {
 
   it('puts the counts, never a value, into the report', () => {
     const report = buildReport(plan, 'dry_run');
-    expect(report.planned.receiptSeries).toEqual({ planned: 1, links: 3 });
+    expect(report.planned.receiptSeries).toEqual({ planned: 1, links: 3, running: 0, withTemplate: 0, incomplete: 0, notRunning: 1 });
     const text = formatReport(report);
     expect(text).toContain('receipt series: 1 planned');
     for (const secret of [...FIXTURE_SECRETS, 'Plover Vertrag']) expect(text + JSON.stringify(report), secret).not.toContain(secret);
@@ -263,6 +265,7 @@ describe('applying receipt series', () => {
       series: { created: 1, existing: 0 },
       skipped: 0,
       withoutFile: 0,
+      recurring: { templateSet: 0, withoutTemplate: 0 },
       refused: {},
       links: { planned: 3, created: 3, existing: 0, skipped: 0, refused: {} },
     });
@@ -338,5 +341,227 @@ describe('applying receipt series', () => {
     expect(everything).toContain('receipt series: 1 created');
     expect(run.counts['receiptSeries']).toMatchObject({ planned: 1 });
     for (const name of exported.files.keys()) expect(everything, name).not.toContain(name);
+  });
+});
+
+/** The combination every position of the synthetic templates has (booking account 101, tax type custom, 20 %). */
+const COMBINATION = combinationKey('101', 'custom', null, 2000);
+const TARGETS = { [COMBINATION]: { category: 'XX:office', taxCodeKey: 'XX:std' } };
+
+/** Templates in every state at the cut-over 2026-01-01; every one has a draft voucher made from it, so that the plan keeps its series. */
+function runningExport(): SyntheticExport {
+  const b = new ExportBuilder();
+  b.accountingType(101, 'Zzyzx Papier', '6000');
+  const made = (id: number, date: string, origin: number): void => void b.voucher({ id, date, status: '50', positions: [{ account: 101, rate: 20, net: 10000 }], origin });
+  // monthly, no end, the contract as a file: running, one document for all periods; the latest voucher is the second one
+  b.recurringVoucher({ id: 7000, interval: 'P0Y1M', start: '2025-01-10', description: 'Plover Vertrag', file: samplePdf('contract'), positions: [{ account: 101, rate: 20, net: 10000, comment: 'Miete' }, { account: 101, rate: 20, net: 2500, comment: 'Betriebskosten' }] });
+  made(7001, '2025-11-10', 7000);
+  made(7002, '2025-12-10', 7000);
+  // yearly, no file: running, one document per period
+  b.recurringVoucher({ id: 7100, interval: 'P1Y', start: '2023-02-20' });
+  made(7101, '2025-02-20', 7100);
+  // ended before the cut-over
+  b.recurringVoucher({ id: 7200, interval: 'P0Y1M', start: '2025-01-10', end: '2025-11-30' });
+  made(7201, '2025-11-10', 7200);
+  // the latest voucher is one day older than two intervals before the cut-over / exactly two intervals before it
+  b.recurringVoucher({ id: 7300, interval: 'P0Y1M', start: '2025-01-31' });
+  made(7301, '2025-10-31', 7300);
+  b.recurringVoucher({ id: 7400, interval: 'P0Y1M', start: '2025-01-01' });
+  made(7401, '2025-11-01', 7400);
+  // an end date after the cut-over keeps it running; one before its first period does not
+  b.recurringVoucher({ id: 7500, interval: 'P0Y1M', start: '2025-01-10', end: '2026-06-30' });
+  made(7501, '2025-12-10', 7500);
+  b.recurringVoucher({ id: 7600, interval: 'P0Y1M', start: '2025-01-10', end: '2026-01-05' });
+  made(7601, '2025-12-10', 7600);
+  // the month end: from the 31st on
+  b.recurringVoucher({ id: 7700, interval: 'P0Y1M', start: '2025-01-31' });
+  made(7701, '2025-12-31', 7700);
+  b.recurringVoucher({ id: 7800, interval: 'P0Y1M', start: '2025-01-30' });
+  made(7801, '2025-11-30', 7800);
+  // a foreign currency template
+  b.recurringVoucher({ id: 7900, interval: 'P0Y1M', start: '2025-01-10', currency: 'USD' });
+  made(7901, '2025-12-10', 7900);
+  // a voucher of the export that the plan keeps as nothing (a revenue voucher) still counts for the latest date
+  b.recurringVoucher({ id: 8000, interval: 'P0Y1M', start: '2025-01-10' });
+  made(8001, '2025-05-10', 8000);
+  b.voucher({ id: 8002, date: '2025-12-12', direction: 'D', status: '1000', positions: [{ account: 101, rate: 20, net: 10000 }], origin: 8000 });
+  return b.build();
+}
+
+type Planned = ImportPlan['receiptSeries'][number];
+const seriesOf = (plan: ImportPlan, id: string): Planned => plan.receiptSeries.find((series) => series.sourceId === id) as Planned;
+
+describe('which templates keep running', () => {
+  const plan = planOf(runningExport());
+
+  it('takes a template without an end whose latest voucher is recent: the first period is that date plus the interval, one document for all periods with a file', () => {
+    expect(seriesOf(plan, '7000').running).toEqual({ kind: 'standing', firstPeriod: '2026-01-10' });
+  });
+
+  it('takes a yearly template, per period without a file, and counts the interval from the latest voucher', () => {
+    expect(seriesOf(plan, '7100').running).toEqual({ kind: 'per_period', firstPeriod: '2026-02-20' });
+  });
+
+  it('leaves out a template that has ended, and one whose latest voucher is older than two intervals before the cut-over', () => {
+    expect(seriesOf(plan, '7200').running).toBeNull();
+    expect(seriesOf(plan, '7300').running).toBeNull();
+    // two intervals exactly: still running, and the grid reaches the cut-over day itself
+    expect(seriesOf(plan, '7400').running).toEqual({ kind: 'per_period', firstPeriod: '2026-01-01' });
+  });
+
+  it('keeps an end date on or after the cut-over, and drops one that lies before the first period', () => {
+    expect(seriesOf(plan, '7500').running).toEqual({ kind: 'per_period', firstPeriod: '2026-01-10' });
+    expect(seriesOf(plan, '7600').running).toBeNull();
+  });
+
+  it('keeps the day of the month and clamps it to short months, from the date of the latest voucher', () => {
+    expect(seriesOf(plan, '7700').running?.firstPeriod).toBe('2026-01-31');
+    // 30 November + 1 = 30 December, + 2 = 30 January
+    expect(seriesOf(plan, '7800').running?.firstPeriod).toBe('2026-01-30');
+    expect(runningOf({ intervalMonths: 1, endDate: null, latest: '2026-01-31', cutover: '2026-02-01', hasFile: false })?.firstPeriod).toBe('2026-02-28');
+    expect(runningOf({ intervalMonths: 3, endDate: null, latest: '2025-11-30', cutover: '2026-01-01', hasFile: false })?.firstPeriod).toBe('2026-02-28');
+  });
+
+  it('counts any voucher of the export made from the template, kept or not, and nothing dated on or after the cut-over', () => {
+    // 8001 (2025-05-10) is the only one the plan keeps; 8002 (2025-12-12) is a revenue voucher it does not, and it decides
+    expect(seriesOf(plan, '8000').running).toEqual({ kind: 'per_period', firstPeriod: '2026-01-12' });
+    expect(runningOf({ intervalMonths: 1, endDate: null, latest: '2026-01-02', cutover: '2026-01-01', hasFile: false })).toBeNull();
+    expect(runningOf({ intervalMonths: 1, endDate: null, latest: null, cutover: '2026-01-01', hasFile: false })).toBeNull();
+  });
+
+  it('is the grid of the series of the receipts package', () => {
+    for (const [latest, months] of [['2025-11-30', 1], ['2025-12-31', 1], ['2025-08-31', 3], ['2025-02-28', 12], ['2024-02-29', 12]] as const) {
+      const first = runningOf({ intervalMonths: months, endDate: null, latest, cutover: '2026-01-01', hasFile: false });
+      const expected = [1, 2, 3, 4, 5].map((step) => periodAt(latest, months, step)).find((date) => date >= '2026-01-01');
+      expect(first?.firstPeriod ?? null, `${latest} + ${months}`).toBe(expected ?? null);
+    }
+  });
+
+  it('counts the templates that are not running with an info reason, and the running ones as without a template while there is no mapping', () => {
+    const count = (reason: string): number => plan.problems.filter((problem) => problem.reason === reason).reduce((sum, problem) => sum + problem.count, 0);
+    expect(plan.receiptSeries.filter((series) => series.running === null).map((series) => series.sourceId)).toEqual(['7200', '7300', '7600']);
+    expect(count('receipt_series_not_running')).toBe(3);
+    expect(count('receipt_series_template_incomplete')).toBe(plan.receiptSeries.length - 3);
+    expect(seriesRecurringCounts(plan)).toMatchObject({ planned: plan.receiptSeries.length, notRunning: 3, withTemplate: 0 });
+  });
+});
+
+describe('the template of a running series', () => {
+  const plan = planOf(runningExport());
+
+  it('takes supplier, VAT id, IBAN and the positions, and the category and tax code of the mapping for each', () => {
+    const template = resolveSeriesTemplate(seriesOf(plan, '7000'), TARGETS);
+    expect(template).toMatchObject({ supplierName: 'Zzyzx Papier', supplierVatId: 'ATU99887766', iban: 'AT611904300234573201', currency: 'EUR' });
+    expect(template?.lines).toEqual([
+      { description: 'Miete', categoryKey: 'XX:office', taxCodeKey: 'XX:std', net: 10000, tax: 2000, rateBp: 2000 },
+      { description: 'Betriebskosten', categoryKey: 'XX:office', taxCodeKey: 'XX:std', net: 2500, tax: 500, rateBp: 2000 },
+    ]);
+  });
+
+  it('has none when a position has no target, for a foreign currency, and for a series that does not run', () => {
+    expect(resolveSeriesTemplate(seriesOf(plan, '7000'), {})).toBeNull();
+    expect(resolveSeriesTemplate(seriesOf(plan, '7000'), { [combinationKey('101', 'custom', null, 1000)]: { category: 'XX:office', taxCodeKey: 'XX:red' } })).toBeNull();
+    expect(seriesOf(plan, '7900').running).not.toBeNull();
+    expect(seriesOf(plan, '7900').templateSource).toBeNull();
+    expect(resolveSeriesTemplate(seriesOf(plan, '7900'), TARGETS)).toBeNull();
+    expect(resolveSeriesTemplate(seriesOf(plan, '7200'), TARGETS)).toBeNull();
+  });
+
+  it('counts the running ones with and without a template', () => {
+    expect(seriesRecurringCounts({ receiptSeries: plan.receiptSeries, accountTargets: TARGETS })).toMatchObject({ running: 8, withTemplate: 7, incomplete: 1, notRunning: 3 });
+  });
+
+  it('has none for a position the old system marked as an asset', () => {
+    const series = seriesOf(plan, '7100');
+    const source = series.templateSource as NonNullable<Planned['templateSource']>;
+    expect(resolveSeriesTemplate({ ...series, templateSource: { ...source, lines: source.lines.map((line) => ({ ...line, asset: true })) } }, TARGETS)).toBeNull();
+  });
+});
+
+describe('applying a series that keeps running', () => {
+  const withTargets = (exported: SyntheticExport, targets: ImportPlan['accountTargets'] = TARGETS): ImportPlan => ({ ...planOf(exported), accountTargets: targets });
+  const list = async (env: Env) => (await call(env, 'receipt_series.list', { limit: 100 }))['series'] as Array<Record<string, any>>;
+
+  async function chart(env: Env): Promise<void> {
+    await env.ledger.createAccount({ key: 'office', name: 'Office', kind: 'expense', templateKey: 'XX:office' });
+  }
+
+  it('hands kind, first period and template to the command, once, and a second run changes nothing', async () => {
+    const env = setup();
+    await chart(env);
+    const exported = runningExport();
+    const plan = withTargets(exported);
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    expect(applied.receiptSeries?.recurring).toEqual({ templateSet: 7, withoutTemplate: 1 });
+    const listed = await list(env);
+    expect(listed.filter((series) => series['kind'] !== null)).toHaveLength(7);
+    const standing = listed.filter((series) => series['kind'] === 'standing');
+    expect(standing).toHaveLength(1);
+    const detail = await call(env, 'receipt_series.get', { id: standing[0]?.['id'] });
+    expect(detail).toMatchObject({ kind: 'standing', firstPeriod: '2026-01-10', intervalMonths: 1, origin: 'import' });
+    expect(detail['versions']).toHaveLength(1);
+    expect(detail['versions'][0]).toMatchObject({ validFrom: '2026-01-10', supplierName: 'Zzyzx Papier', supplierVatId: 'ATU99887766', currency: 'EUR', dueDays: 0, paymentHints: { iban: 'AT611904300234573201' } });
+    expect(detail['versions'][0].lines.map((line: any) => [line.description, line.taxCodeKey, line.net, line.tax, line.accountId === null])).toEqual([
+      ['Miete', 'XX:std', 10000, 2000, false],
+      ['Betriebskosten', 'XX:std', 2500, 500, false],
+    ]);
+    // the contract stays the document of the series, the version holds none
+    expect(detail['file']).not.toBeNull();
+    expect(detail['versions'][0].hasFile).toBe(false);
+    // not running at the cut-over, or in a foreign currency: no kind, no template
+    const bare = listed.filter((series) => series['kind'] === null);
+    expect(bare.map((series) => series['versionCount'])).toEqual(bare.map(() => 0));
+    expect(bare).toHaveLength(plan.receiptSeries.length - 7);
+
+    const again = await applyPlan(plan, portsOf(env, exported));
+    expect(again.receiptSeries?.recurring).toEqual({ templateSet: 0, withoutTemplate: 1 });
+    const after = await list(env);
+    expect(after.map((series) => [series['id'], series['kind'], series['firstPeriod'], series['versionCount']])).toEqual(listed.map((series) => [series['id'], series['kind'], series['firstPeriod'], series['versionCount']]));
+  });
+
+  it('completes a bare series of an earlier run, and never changes one that has a kind and a template', async () => {
+    const env = setup();
+    await chart(env);
+    const exported = runningExport();
+    // the earlier run had no confirmed targets: every series comes in bare
+    await applyPlan(withTargets(exported, {}), portsOf(env, exported));
+    const bare = await list(env);
+    expect(bare.every((series) => series['kind'] === null && series['versionCount'] === 0)).toBe(true);
+
+    const completed = await applyPlan(withTargets(exported), portsOf(env, exported));
+    expect(completed.receiptSeries).toMatchObject({ series: { created: 0, existing: bare.length }, recurring: { templateSet: 7, withoutTemplate: 1 } });
+    const done = await list(env);
+    expect(done.filter((series) => series['kind'] !== null)).toHaveLength(7);
+    expect(done.every((series) => series['versionCount'] === (series['kind'] === null ? 0 : 1))).toBe(true);
+
+    // a person adds a version; a later run with other targets leaves the series as it is
+    const standing = done.find((series) => series['kind'] === 'standing') as Record<string, any>;
+    await call(env, 'receipt_series.set_template', { seriesId: standing['id'], validFrom: '2026-06-01', currency: 'EUR', lines: [{ description: 'Neu', accountId: null, taxCodeKey: null, net: 1, tax: 0 }] });
+    const other = await applyPlan(withTargets(exported, { [COMBINATION]: { category: 'XX:office', taxCodeKey: 'XX:red' } }), portsOf(env, exported));
+    expect(other.receiptSeries?.recurring.templateSet).toBe(0);
+    const detail = await call(env, 'receipt_series.get', { id: standing['id'] });
+    expect(detail['versions']).toHaveLength(2);
+    expect(detail['versions'][0].lines.map((line: any) => line.taxCodeKey)).toEqual(['XX:std', 'XX:std']);
+  });
+
+  it('brings a running series in without a template, and counts it, when the chart lacks its category', async () => {
+    const env = setup();
+    const exported = runningExport();
+    const applied = await applyPlan(withTargets(exported), portsOf(env, exported));
+    expect(applied.receiptSeries?.recurring).toEqual({ templateSet: 0, withoutTemplate: 8 });
+    // the run counts the seven whose template the chart cannot carry; the plan (its own list) counted the one it cannot resolve
+    expect(applied.problems.find((problem) => problem.reason === 'receipt_series_template_incomplete')?.count).toBe(7);
+    expect((await list(env)).every((series) => series['kind'] === null)).toBe(true);
+  });
+
+  it('takes no value of a template into the report', async () => {
+    const env = setup();
+    await chart(env);
+    const exported = runningExport();
+    const plan = withTargets(exported);
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    const text = [formatReport(buildReport(plan, 'dry_run')), formatReport(buildReport(plan, 'applied', applied)), JSON.stringify(applied)].join('\n');
+    for (const secret of [...FIXTURE_SECRETS, 'Plover Vertrag', 'Betriebskosten', 'Miete']) expect(text, secret).not.toContain(secret);
+    expect(text).toContain('still running at the cut-over');
   });
 });

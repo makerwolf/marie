@@ -642,6 +642,7 @@ export class PgReceiptRepository implements ReceiptRepository {
           start_date: input.startDate,
           end_date: input.endDate,
           origin: 'import',
+          ...(input.kind !== undefined && input.firstPeriod !== undefined && { kind: input.kind, first_period: input.firstPeriod }),
           file_id: fileId,
         })
         .returningAll()

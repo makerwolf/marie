@@ -6,10 +6,41 @@
  *
  * Holds the names and texts of the export: never printed.
  */
+import { periodAt } from '@marie/receipts';
 import { calendarDate, cleanText, idOf, scalarText } from './decimal.js';
 import { Problems, type ReasonCode } from './reasons.js';
 
 type Row = Record<string, unknown>;
+
+/** One position of a template, as the old system holds it: what the account mapping of the open years needs to find its category and tax code. */
+export interface SeriesTemplateLine {
+  readonly description: string;
+  readonly accountingTypeId: string;
+  readonly taxType: string;
+  readonly taxSetId: string | null;
+  readonly rateBp: number;
+  readonly net: number;
+  readonly tax: number;
+  /** The position is marked as an asset: never a template line (the person capitalises). */
+  readonly asset: boolean;
+}
+
+/** What a template says about the receipts it makes, before the account mapping decides category and tax code. Only for a template in the base currency. */
+export interface SeriesTemplateSource {
+  readonly supplierName: string | null;
+  readonly supplierVatId: string | null;
+  readonly iban: string | null;
+  readonly currency: string;
+  readonly lines: readonly SeriesTemplateLine[];
+}
+
+/** A template the old system still ran at the cut-over (decision of 2026-12-08): it keeps recurring in MARIE. */
+export interface SeriesRunning {
+  /** `standing` when the template has a usable file (one document for all periods), else `per_period`. */
+  readonly kind: 'standing' | 'per_period';
+  /** The first period MARIE makes a receipt for: on or after the cut-over. */
+  readonly firstPeriod: string;
+}
 
 /** A template of recurring vouchers as a series of MARIE. */
 export interface PlannedReceiptSeries {
@@ -25,6 +56,10 @@ export interface PlannedReceiptSeries {
   readonly fileName: string | null;
   /** The latest date of the series and of the vouchers made from it (for the retention period of the file). */
   readonly relatesTo: string;
+  /** Not `null`: the template was running at the cut-over (see `runningOf`); the series then comes in with kind and first period, and with a template when the account mapping gives every position a target. */
+  readonly running: SeriesRunning | null;
+  /** The positions and supplier of a running template (`null`: not running, or in a foreign currency or without a readable position). */
+  readonly templateSource: SeriesTemplateSource | null;
 }
 
 /** A voucher that the old system made from a template: the receipt of the voucher joins the series of the template. */
@@ -78,6 +113,29 @@ export interface ReceiptSeriesInput {
   readonly fileOf: (id: string, row: Row) => { readonly fileName: string | null; readonly problem: ReasonCode | null };
   readonly plausible: (date: string) => boolean;
   readonly problems: Problems;
+  /** The cut-over date (`--until`): the first day that is MARIE's own time. */
+  readonly cutover: string;
+  /** The positions and supplier of a template, `null` when they cannot be read or the currency is not the base currency. Asked for running templates only. */
+  readonly sourceOf: (id: string, row: Row) => SeriesTemplateSource | null;
+}
+
+/**
+ * Whether a template was still running when the old system was cut off, and from which period MARIE takes it over (decisions of 2026-12-08):
+ * no end date, or one on or after the cut-over, and the latest voucher made from it (`latest`, dated before the cut-over) is not older than two
+ * intervals before the cut-over. The first period is the date of that voucher plus the interval, repeated until it is on or after the cut-over
+ * (the day of the month is kept, clamped to a short month, as `periodAt` of the receipts package does). A first period after the end date is no
+ * running template.
+ */
+export function runningOf(input: { readonly intervalMonths: number; readonly endDate: string | null; readonly latest: string | null; readonly cutover: string; readonly hasFile: boolean }): SeriesRunning | null {
+  const { intervalMonths, endDate, latest, cutover } = input;
+  if (latest === null || latest >= cutover) return null;
+  if (endDate !== null && endDate < cutover) return null;
+  if (latest < periodAt(cutover, intervalMonths, -2)) return null;
+  let firstPeriod = latest;
+  for (let step = 1; step <= 5 && firstPeriod < cutover; step += 1) firstPeriod = periodAt(latest, intervalMonths, step);
+  if (firstPeriod < cutover) return null;
+  if (endDate !== null && endDate < firstPeriod) return null;
+  return { kind: input.hasFile ? 'standing' : 'per_period', firstPeriod };
 }
 
 /**
@@ -101,6 +159,17 @@ export function planReceiptSeries(input: ReceiptSeriesInput): { readonly series:
     made.set(originId, [...(made.get(originId) ?? []), voucherId]);
   }
 
+  /** The latest date of any voucher of the export made from each template, before the cut-over (kept by the plan or not). */
+  const latestMade = new Map<string, string>();
+  for (const row of input.vouchers.values()) {
+    const found = templateOriginOf(row, input.templates);
+    if (found === null || found === 'unknown') continue;
+    const date = calendarDate(row['voucherDate']);
+    if (date === null || date >= input.cutover) continue;
+    const earlier = latestMade.get(found);
+    if (earlier === undefined || date > earlier) latestMade.set(found, date);
+  }
+
   const series: PlannedReceiptSeries[] = [];
   const links: ReceiptSeriesLink[] = [];
   for (const [templateId, voucherIds] of [...made].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
@@ -120,7 +189,9 @@ export function planReceiptSeries(input: ReceiptSeriesInput): { readonly series:
     const file = input.fileOf(templateId, row);
     if (file.problem !== null) problems.add(file.problem, 'file');
     const relatesTo = [startDate, ...(endDate === null ? [] : [endDate]), ...voucherIds.map((id) => input.kept.get(id) as string)].reduce((a, b) => (a > b ? a : b));
-    series.push({ sourceId: templateId, name, supplierName, description, intervalMonths, startDate, endDate, fileName: file.fileName, relatesTo });
+    const running = runningOf({ intervalMonths, endDate, latest: latestMade.get(templateId) ?? null, cutover: input.cutover, hasFile: file.fileName !== null });
+    if (running === null) problems.add('receipt_series_not_running', 'voucher');
+    series.push({ sourceId: templateId, name, supplierName, description, intervalMonths, startDate, endDate, fileName: file.fileName, relatesTo, running, templateSource: running === null ? null : input.sourceOf(templateId, row) });
     for (const voucherSourceId of voucherIds) links.push({ seriesSourceId: templateId, voucherSourceId });
   }
   return { series, links };

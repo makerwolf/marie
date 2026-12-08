@@ -211,6 +211,9 @@ export interface NewImportedSeries {
   readonly endDate: string | null;
   /** The document of the template; absent when the source had none (or the same bytes belong to another record already). */
   readonly file?: NewFileRecord | undefined;
+  /** Kind and first period, when the series comes in running (both or none; its first template version follows with `addSeriesVersion` in the same unit of work). */
+  readonly kind?: SeriesKind | undefined;
+  readonly firstPeriod?: string | undefined;
 }
 
 /** A series made in MARIE; its first version follows with `addSeriesVersion` in the same unit of work. */

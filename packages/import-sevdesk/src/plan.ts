@@ -19,7 +19,8 @@ import { ESSENTIAL_RESOURCES } from './export-reader.js';
 import { exceptionKey, choicesFor, sortExceptions, type PlanException, type VoucherTemplate } from './exceptions.js';
 import { planContacts, type ContactChecks, type PlannedContact } from './contacts.js';
 import { planItems, type PlannedItem } from './items.js';
-import { parseIntervalMonths, planReceiptSeries, receiptSeriesName, templateOriginOf, type PlannedReceiptSeries, type ReceiptSeriesLink } from './receipt-series.js';
+import { parseIntervalMonths, planReceiptSeries, receiptSeriesName, templateOriginOf, type PlannedReceiptSeries, type ReceiptSeriesLink, type SeriesTemplateSource } from './receipt-series.js';
+import { seriesRecurringCounts } from './series-template.js';
 import {
   addressBlockOf,
   buildInvoiceLines,
@@ -1397,6 +1398,40 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     return { voucherId: id, name: receiptSeriesName(template), intervalMonths: parseIntervalMonths(template['recurringInterval']), hasFile: templateFileUsable(id) };
   }
 
+  /**
+   * What a running template says about the receipts it makes (supplier, VAT id, IBAN and one line per position), for the template version of its
+   * series. `null` when the template is not an expense, is in a foreign currency (or has none and the run does not assume the base currency), has
+   * a conflicting duplicate position or none, or a position cannot be read: the series then comes in without a template (`receipt_series_template_incomplete`).
+   */
+  function templateSourceOf(id: string, row: Row): SeriesTemplateSource | null {
+    if (scalarText(row['creditDebit']) === 'D') return null;
+    let currency = cleanText(row['currency']);
+    if (currency === null && options.assumeBaseCurrencyWhenMissing === true) currency = baseCurrency;
+    if (currency !== baseCurrency) return null;
+    const positionRows = voucherPositions.byParent.get(id);
+    if (voucherPositions.conflictedParents.has(id) || positionRows === undefined || positionRows.length === 0) return null;
+    const parsed = parsePositions(positionRows, 'voucher', (position) => idOf(position['accountingType']), new Problems(), false);
+    if ('skip' in parsed || parsed.positions.length === 0) return null;
+    const taxType = scalarText(row['taxType']) ?? 'unspecified';
+    const taxSetId = idOf(row['taxSet']);
+    return {
+      supplierName: clip(cleanText(row['supplierName']), 300),
+      supplierVatId: clip(cleanText(row['vatNumber']), 50),
+      iban: clip(cleanText(row['iban'])?.replace(/\s+/g, '') ?? null, 34),
+      currency,
+      lines: parsed.positions.map((position, index) => ({
+        description: clip(position.comment, 300) ?? `Position ${index + 1}`,
+        accountingTypeId: String(position.bucket),
+        taxType,
+        taxSetId,
+        rateBp: position.rateBp,
+        net: position.amounts.net,
+        tax: position.amounts.tax,
+        asset: position.asset,
+      })),
+    };
+  }
+
   /** The template has a file that can be read (the checks of every file, not the one of bytes shared with another record). */
   function templateFileUsable(templateId: string): boolean {
     return data.voucherFiles.has(templateId) && fileChecks.get(templateId)?.ok === true;
@@ -1893,7 +1928,9 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
   for (const receipt of receipts) keptVouchers.set(receipt.sourceId, receipt.relatesTo);
   for (const candidate of openCandidates) keptVouchers.set(candidate.sourceId, candidate.relatesTo);
   for (const draft of draftVouchers) keptVouchers.set(draft.sourceId, draft.relatesTo);
-  const seriesPlan = planReceiptSeries({ templates: templateRows, vouchers, kept: keptVouchers, fileOf, plausible, problems });
+  const seriesPlan = planReceiptSeries({ templates: templateRows, vouchers, kept: keptVouchers, fileOf, plausible, problems, cutover, sourceOf: templateSourceOf });
+  // no account mapping yet: every running template is without a template (`applyAccountMapping` counts again with the targets it has)
+  problems.add('receipt_series_template_incomplete', 'voucher', seriesRecurringCounts({ receiptSeries: seriesPlan.series, accountTargets: {} }).incomplete);
 
   // Every voucher that was made from a template, kept or not (the dialogs show the template's document where the voucher has none)
   const voucherTemplateIds: Record<string, string> = {};

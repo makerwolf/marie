@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "ae8dbaf0c0de5f17";
+export const GENERATED_COMMANDS_VERSION = "ce438dc722887a78";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -10626,7 +10626,7 @@ export interface CommandTypes {
       contentBase64: string;
     };
   };
-  /** Import the template of a recurring bill of another system as a receipt series: its name, supplier, description, interval in whole months, start and end, and the document of the template (a contract), stored once and never changed. A series is no receipt and books nothing; the receipts made from it are linked with receipt_series.import_link. The series has no kind and no template: it makes nothing until receipt_series.set_template and receipt_series.update (kind, firstPeriod) give it both. If the source record was imported before, nothing changes and the existing series is returned (created: false). The file is stored like the file of an imported receipt (same checks, retention by the country module for the date `relatesTo`; where the module cannot answer, the file keeps the period of today and the result says so, retentionBasis capture_date). Bytes that belong to a receipt or another series already are not stored twice: the series has no file (fileShared). */
+  /** Import the template of a recurring bill of another system as a receipt series: its name, supplier, description, interval in whole months, start and end, and the document of the template (a contract), stored once and never changed. A series is no receipt and books nothing; the receipts made from it are linked with receipt_series.import_link. Without `kind`, `firstPeriod` and `template` the series has no kind and no template: it makes nothing until receipt_series.set_template and receipt_series.update (kind, firstPeriod) give it both. A series the old system still ran gives all three (never one or two): it is written with its kind, its first period and one template version valid from the first period in the same transaction, and from then on the job makes its receipts. If the source record was imported before, nothing changes and the existing series is returned (created: false); only an existing series that has no kind and no template yet is completed by a call that gives all three (templateSet: true), one that has either is never changed. The file is stored like the file of an imported receipt (same checks, retention by the country module for the date `relatesTo`; where the module cannot answer, the file keeps the period of today and the result says so, retentionBasis capture_date). Bytes that belong to a receipt or another series already are not stored twice: the series has no file (fileShared). */
   "receipt_series.import": {
     input: {
       runId?: string;
@@ -10644,10 +10644,32 @@ export interface CommandTypes {
         fileName: string;
         contentBase64: string;
       };
+      kind?: "per_period" | "standing";
+      firstPeriod?: string;
+      template?: {
+        supplierName: string | null;
+        supplierVatId: string | null;
+        currency: string;
+        paymentHints?: {
+          iban?: string;
+          reference?: string;
+          alreadyPaid?: boolean;
+          note?: string;
+        };
+        dueDays?: number;
+        lines: {
+          description: string;
+          accountId?: string | null;
+          taxCodeKey?: string | null;
+          net: number;
+          tax?: number;
+        }[];
+      };
     };
     output: {
       id: string;
       created: boolean;
+      templateSet: boolean;
       fileStored: boolean;
       fileShared: boolean;
       retentionBasis: ("record_date" | "capture_date") | null;

@@ -12,6 +12,7 @@ import { registerImportCommands, registerLedgerCommands, registerTaxProfileComma
 import { registerReceiptCommands } from '@marie/receipts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOrganization } from './bootstrap.js';
+import { listReceiptSeriesSchedule } from './receipt-series-schedule.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, type TestDatabase } from './testing.js';
 import { PgUnitOfWork } from './unit-of-work.js';
 
@@ -181,5 +182,51 @@ describe.skipIf(!databaseTestsEnabled)('receipt series on PostgreSQL', () => {
     // a series changes in a few fields only (0069) and is never deleted
     await expect(raw(`UPDATE receipt_series SET interval_months = 2 WHERE id = $1`, [one])).rejects.toThrow(/receipt_kept|permission denied/);
     await expect(raw(`DELETE FROM receipt_series WHERE id = $1`, [one])).rejects.toThrow(/receipt_kept|permission denied/);
+  });
+
+  it('brings a series in running with its kind, first period and first template version in one transaction, and completes only a bare series', async () => {
+    const office = (await run('account.create', { key: 'import_series_office', name: 'Office', kind: 'expense' }))['id'] as string;
+    const income = (await run('account.create', { key: 'import_series_sales', name: 'Sales', kind: 'income' }))['id'] as string;
+    const template = { supplierName: 'Papier GmbH', supplierVatId: 'ATU12345678', currency: 'EUR', paymentHints: { iban: 'AT611904300234573201' }, dueDays: 0, lines: [{ description: 'Miete', accountId: office, taxCodeKey: 'AT:vat.standard', net: 50000, tax: 10000 }] };
+    const running = { kind: 'standing', firstPeriod: '2026-02-15', template };
+
+    // the three come together
+    await refused('receipt_series.import', seriesInput('rv-r0', { kind: 'standing' }));
+    await refused('receipt_series.import', seriesInput('rv-r0', { firstPeriod: '2026-02-15', template }));
+    // a category that is no expense account, and a first period after the end: refused, nothing is written
+    await refused('receipt_series.import', seriesInput('rv-r0', { ...running, template: { ...template, lines: [{ ...template.lines[0], accountId: income }] } }));
+    await refused('receipt_series.import', seriesInput('rv-r0', { ...running, endDate: '2026-01-31' }));
+    expect(await rows(`SELECT 1 FROM external_reference WHERE source_id = 'rv-r0'`)).toEqual([]);
+
+    const made = await run('receipt_series.import', seriesInput('rv-r1', running));
+    expect(made).toMatchObject({ created: true, templateSet: true });
+    const detail = await run('receipt_series.get', { id: made['id'] });
+    expect(detail).toMatchObject({ kind: 'standing', firstPeriod: '2026-02-15', origin: 'import', running: true });
+    expect(detail['versions']).toHaveLength(1);
+    expect(detail['versions'][0]).toMatchObject({ validFrom: '2026-02-15', supplierName: 'Papier GmbH', supplierVatId: 'ATU12345678', currency: 'EUR', dueDays: 0, paymentHints: { iban: 'AT611904300234573201' } });
+    expect(detail['versions'][0].lines).toMatchObject([{ description: 'Miete', accountId: office, taxCodeKey: 'AT:vat.standard', net: 50000, tax: 10000 }]);
+
+    // a second call changes nothing, whatever it carries
+    const again = await run('receipt_series.import', seriesInput('rv-r1', { ...running, kind: 'per_period', firstPeriod: '2026-03-15', template: { ...template, supplierName: 'Andere' } }));
+    expect(again).toMatchObject({ id: made['id'], created: false, templateSet: false });
+    expect(await run('receipt_series.get', { id: made['id'] })).toMatchObject({ kind: 'standing', firstPeriod: '2026-02-15', versions: [{ supplierName: 'Papier GmbH' }] });
+
+    // a bare series of an earlier run is completed by a call that carries all three, once
+    const bare = (await run('receipt_series.import', seriesInput('rv-r2')))['id'] as string;
+    expect(await run('receipt_series.import', seriesInput('rv-r2', running))).toMatchObject({ id: bare, created: false, templateSet: true });
+    expect(await run('receipt_series.get', { id: bare })).toMatchObject({ kind: 'standing', firstPeriod: '2026-02-15', versions: [{ validFrom: '2026-02-15' }] });
+    expect(await run('receipt_series.import', seriesInput('rv-r2', { ...running, firstPeriod: '2026-05-15' }))).toMatchObject({ created: false, templateSet: false });
+    expect((await run('receipt_series.get', { id: bare }))['firstPeriod']).toBe('2026-02-15');
+
+    // a series that has a version but no kind (a person set the template) is not touched either
+    const half = (await run('receipt_series.import', seriesInput('rv-r3')))['id'] as string;
+    await run('receipt_series.set_template', { seriesId: half, validFrom: '2026-01-01', currency: 'EUR', lines: [{ description: 'Eigen', accountId: null, taxCodeKey: null, net: 1, tax: 0 }] });
+    expect(await run('receipt_series.import', seriesInput('rv-r3', running))).toMatchObject({ created: false, templateSet: false });
+    expect(await run('receipt_series.get', { id: half })).toMatchObject({ kind: null, versions: [{ lines: [{ description: 'Eigen' }] }] });
+  });
+
+  it('lets the job list a series that an import brought in running', async () => {
+    const seriesId = (await rows(`SELECT target_id FROM external_reference WHERE source_id = 'rv-r1'`))[0].target_id as string;
+    expect((await listReceiptSeriesSchedule(t.db)).map((entry) => entry.seriesId)).toContain(seriesId);
   });
 });
