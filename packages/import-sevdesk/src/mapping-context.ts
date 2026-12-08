@@ -4,6 +4,7 @@
  * a date. Third parties' personal data: the command that gives it is recorded in the file access log.
  */
 import { accountCombinations, combinationKey, plannable, type CombinationObserver, type OpenYearCountry } from './account-mapping.js';
+import type { VoucherTemplate } from './exceptions.js';
 import { invoiceCombinations } from './invoice-mapping.js';
 import type { ImportPlan } from './plan.js';
 
@@ -95,6 +96,8 @@ export interface CombinationPosition {
   readonly payment: 'paid' | 'partly' | 'none';
   /** The export has a usable original file for the voucher. */
   readonly hasFile: boolean;
+  /** The template of recurring vouchers the voucher was made from (its file hangs on the template); `null`: made from nothing. */
+  readonly template: VoucherTemplate | null;
 }
 
 export interface CombinationPositions {
@@ -128,6 +131,7 @@ export function accountMappingPositions(plan: ImportPlan, country: OpenYearCount
         currency: candidate.currency,
         payment: paid <= 0 ? 'none' : paid >= candidate.grossTotal ? 'paid' : 'partly',
         hasFile: candidate.fileName !== null,
+        template: plan.voucherTemplates[plan.voucherTemplateIds[candidate.sourceId] ?? ''] ?? null,
       });
     });
   }

@@ -16,10 +16,10 @@ import { calendarDate, cleanText, compareIds, flag, idOf, parseBasisPoints, pars
 import { scanEstimates, type EstimateCandidate, type EstimateCounts, type PlannedEstimate } from './estimates.js';
 import type { ExportData, FileCheck, ResourceName } from './export-reader.js';
 import { ESSENTIAL_RESOURCES } from './export-reader.js';
-import { exceptionKey, choicesFor, sortExceptions, type PlanException } from './exceptions.js';
+import { exceptionKey, choicesFor, sortExceptions, type PlanException, type VoucherTemplate } from './exceptions.js';
 import { planContacts, type ContactChecks, type PlannedContact } from './contacts.js';
 import { planItems, type PlannedItem } from './items.js';
-import { planReceiptSeries, type PlannedReceiptSeries, type ReceiptSeriesLink } from './receipt-series.js';
+import { parseIntervalMonths, planReceiptSeries, receiptSeriesName, templateOriginOf, type PlannedReceiptSeries, type ReceiptSeriesLink } from './receipt-series.js';
 import {
   addressBlockOf,
   buildInvoiceLines,
@@ -591,6 +591,10 @@ export interface ImportPlan {
   readonly receiptSeries: readonly PlannedReceiptSeries[];
   /** The vouchers of the plan that the old system made from a template that is in `receiptSeries`: their receipts join the series. */
   readonly receiptSeriesLinks: readonly ReceiptSeriesLink[];
+  /** Every voucher of the export that was made from a template of recurring vouchers (`origin`), by voucher id: the template it points at. Whatever the plan does with the voucher. */
+  readonly voucherTemplateIds: Readonly<Record<string, string>>;
+  /** The templates that at least one voucher of the export was made from, by template id, with whether the export has a usable original file for it (the file route serves exactly these, besides the vouchers of the lists). */
+  readonly voucherTemplates: Readonly<Record<string, VoucherTemplate>>;
   /** Issued invoices in scope for an open year, before any mapping. Input of `applyInvoiceMapping`; the runner does not read it. */
   readonly openInvoiceCandidates: readonly OpenInvoiceCandidate[];
   /** Every contact of the export that MARIE can represent, whatever years are open (ADR-0022, section 3). The runner applies them; invoices refer to them by `sourceId`. */
@@ -970,6 +974,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       currency: clip(cleanText(row['currency']), 10),
       direction,
       hasFile: exported && check !== undefined && check.ok && (kind === 'voucher' || check.mimeType === 'application/pdf'),
+      template: kind === 'voucher' ? templateOf(row) : null,
       choices: choicesFor(kind, reason),
       decision: null,
     });
@@ -1384,10 +1389,29 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     return { header, truncated };
   }
 
+  /** The template a voucher was made from (resolved as the series do), with what a person needs to find its document; `null` when it was made from nothing or from something that is no template of the export. */
+  function templateOf(row: Row): VoucherTemplate | null {
+    const id = templateOriginOf(row, templateRows);
+    if (id === null || id === 'unknown') return null;
+    const template = templateRows.get(id) as Row;
+    return { voucherId: id, name: receiptSeriesName(template), intervalMonths: parseIntervalMonths(template['recurringInterval']), hasFile: templateFileUsable(id) };
+  }
+
+  /** The template has a file that can be read (the checks of every file, not the one of bytes shared with another record). */
+  function templateFileUsable(templateId: string): boolean {
+    return data.voucherFiles.has(templateId) && fileChecks.get(templateId)?.ok === true;
+  }
+
   /** The file of a voucher: its name when it is usable and no other receipt has the same bytes, else why not. */
   function fileOf(id: string, row: Row): { readonly fileName: string | null; readonly problem: ReasonCode | null } {
     const exported = data.voucherFiles.get(id);
-    if (exported === undefined) return { fileName: null, problem: idOf(row['document']) !== null ? 'file_not_in_export' : 'file_no_document_reference' };
+    if (exported === undefined) {
+      if (idOf(row['document']) !== null) return { fileName: null, problem: 'file_not_in_export' };
+      // a voucher made from a template has no file of its own: the template carries it (the series of the receipt)
+      const template = templateOriginOf(row, templateRows);
+      if (template !== null && template !== 'unknown' && templateFileUsable(template)) return { fileName: null, problem: 'file_on_template' };
+      return { fileName: null, problem: 'file_no_document_reference' };
+    }
     const check = fileChecks.get(id);
     if (check === undefined || !check.ok) return { fileName: null, problem: check === undefined ? 'file_unreadable' : check.reason };
     if (seenFiles.has(check.sha256)) return { fileName: null, problem: 'file_content_shared' };
@@ -1539,6 +1563,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
   const voucherIds = [...vouchers.keys()].sort(compareIds);
   /** The vouchers of type `RV` (templates of recurring vouchers), by id. */
   const templateRows = new Map<string, Row>();
+  // known before the first voucher is looked at: the file of a voucher made from a template is judged by the template's
+  for (const id of voucherIds) if (scalarText((vouchers.get(id) as Row)['voucherType']) === 'RV') templateRows.set(id, vouchers.get(id) as Row);
   let vouchersConsidered = 0;
   for (const id of voucherIds) {
     const row = vouchers.get(id) as Row;
@@ -1869,6 +1895,17 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
   for (const draft of draftVouchers) keptVouchers.set(draft.sourceId, draft.relatesTo);
   const seriesPlan = planReceiptSeries({ templates: templateRows, vouchers, kept: keptVouchers, fileOf, plausible, problems });
 
+  // Every voucher that was made from a template, kept or not (the dialogs show the template's document where the voucher has none)
+  const voucherTemplateIds: Record<string, string> = {};
+  const voucherTemplates: Record<string, VoucherTemplate> = {};
+  for (const id of voucherIds) {
+    if (templateRows.has(id)) continue;
+    const template = templateOf(vouchers.get(id) as Row);
+    if (template === null) continue;
+    voucherTemplateIds[id] = template.voucherId;
+    voucherTemplates[template.voucherId] = template;
+  }
+
   // The same for the issued invoices: those of an open year, with the PDF each one has (looked at after the vouchers), and their contacts.
   const openInvoiceCandidates: OpenInvoiceCandidate[] = rawInvoiceCandidates
     .filter((candidate) => openYears.includes(candidate.planYear))
@@ -1972,6 +2009,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     draftVouchers,
     receiptSeries: seriesPlan.series,
     receiptSeriesLinks: seriesPlan.links,
+    voucherTemplateIds,
+    voucherTemplates,
     openInvoiceCandidates,
     contacts: contactPlan.contacts,
     items: itemPlan.items,

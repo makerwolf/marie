@@ -48,6 +48,25 @@ export function parseIntervalMonths(value: unknown): number | null {
   return months > 0 && months <= 1200 ? months : null;
 }
 
+/**
+ * The template a voucher was made from: its `origin` names a voucher (`objectName` `Voucher`) that is one of `templates`. `null`: the voucher has no origin
+ * (the ordinary case); `'unknown'`: it has one that is not a template of the export (another type of object, or a voucher that is not there).
+ */
+export function templateOriginOf(row: Row | undefined, templates: ReadonlyMap<string, Row>): string | 'unknown' | null {
+  const origin = row === undefined ? null : row['origin'];
+  const reference = typeof origin === 'object' && origin !== null && !Array.isArray(origin) ? (origin as Row) : null;
+  if (reference === null) return null;
+  const originId = reference['objectName'] === 'Voucher' ? idOf(reference) : null;
+  return originId === null || !templates.has(originId) ? 'unknown' : originId;
+}
+
+/** The name of a series as MARIE shows it: the supplier and the text of the template (cut to what MARIE stores). */
+export function receiptSeriesName(row: Row): string {
+  const supplierName = clip(cleanText(row['supplierName']), 300);
+  const description = clip(cleanText(row['description']), 2000);
+  return clip(supplierName !== null && description !== null && description !== supplierName ? `${supplierName} – ${description}` : (supplierName ?? description ?? 'Recurring receipt'), 300) as string;
+}
+
 export interface ReceiptSeriesInput {
   /** The vouchers of type `RV`, by id. */
   readonly templates: ReadonlyMap<string, Row>;
@@ -71,16 +90,14 @@ export function planReceiptSeries(input: ReceiptSeriesInput): { readonly series:
   /** The kept vouchers made from each template, in the order of the plan. */
   const made = new Map<string, string[]>();
   for (const voucherId of input.kept.keys()) {
-    const row = input.vouchers.get(voucherId);
-    const origin = row === undefined ? null : row['origin'];
-    const reference = typeof origin === 'object' && origin !== null && !Array.isArray(origin) ? (origin as Row) : null;
+    const found = templateOriginOf(input.vouchers.get(voucherId), input.templates);
     // a voucher without an origin was not made from anything (the ordinary case)
-    if (reference === null) continue;
-    const originId = reference['objectName'] === 'Voucher' ? idOf(reference) : null;
-    if (originId === null || !input.templates.has(originId)) {
+    if (found === null) continue;
+    if (found === 'unknown') {
       problems.add('receipt_series_origin_unknown', 'voucher');
       continue;
     }
+    const originId = found;
     made.set(originId, [...(made.get(originId) ?? []), voucherId]);
   }
 
@@ -99,7 +116,7 @@ export function planReceiptSeries(input: ReceiptSeriesInput): { readonly series:
     const endDate = rawEnd !== null && rawEnd >= startDate ? rawEnd : null;
     const supplierName = clip(cleanText(row['supplierName']), 300);
     const description = clip(cleanText(row['description']), 2000);
-    const name = clip(supplierName !== null && description !== null && description !== supplierName ? `${supplierName} – ${description}` : (supplierName ?? description ?? 'Recurring receipt'), 300) as string;
+    const name = receiptSeriesName(row);
     const file = input.fileOf(templateId, row);
     if (file.problem !== null) problems.add(file.problem, 'file');
     const relatesTo = [startDate, ...(endDate === null ? [] : [endDate]), ...voucherIds.map((id) => input.kept.get(id) as string)].reduce((a, b) => (a > b ? a : b));

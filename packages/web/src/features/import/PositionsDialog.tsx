@@ -95,15 +95,25 @@ export function PositionsDialog({ title, identity, onClose }: { title: string; i
                             <button type="button" className="btn btn-sm" aria-expanded={shown === position.sourceId} onClick={() => setShown((current) => (current === position.sourceId ? null : position.sourceId))}>
                               {shown === position.sourceId ? t('import.positions.hideOriginal') : t('import.positions.showOriginal')}
                             </button>
+                          ) : position.template?.hasFile === true ? (
+                            // the voucher has no file of its own: the document hangs on the recurring voucher it was made from
+                            <button type="button" className="btn btn-sm" aria-expanded={shown === position.sourceId} onClick={() => setShown((current) => (current === position.sourceId ? null : position.sourceId))}>
+                              {shown === position.sourceId ? t('import.positions.hideTemplateOriginal') : t('import.positions.showTemplateOriginal')}
+                            </button>
                           ) : (
                             <span className="muted">{t('import.positions.noFile')}</span>
                           )}
+                          {position.template !== null && (
+                            <p className="hint" data-testid="import-position-template">
+                              {t('import.positions.template', { name: position.template.name })}
+                            </p>
+                          )}
                         </td>
                       </tr>
-                      {shown === position.sourceId && position.hasFile && (
+                      {shown === position.sourceId && (position.hasFile || position.template?.hasFile === true) && (
                         <tr>
                           <td colSpan={COLUMNS}>
-                            <OriginalFile item={{ sourceKind: 'voucher', sourceId: position.voucherId }} />
+                            <OriginalFile item={{ sourceKind: 'voucher', sourceId: position.hasFile ? position.voucherId : (position.template as { voucherId: string }).voucherId }} />
                           </td>
                         </tr>
                       )}

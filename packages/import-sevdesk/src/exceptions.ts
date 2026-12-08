@@ -6,6 +6,19 @@
  */
 import type { ReasonCode } from './reasons.js';
 
+/**
+ * The template of recurring vouchers a voucher was made from (docs/spikes/0017, "Recurring vouchers"): the voucher never has a file of its own, the
+ * template may carry one. `intervalMonths` is `null` where the template's interval cannot be read. Names of the export: never printed.
+ */
+export interface VoucherTemplate {
+  /** The id of the template voucher (the key of its original file). */
+  readonly voucherId: string;
+  readonly name: string;
+  readonly intervalMonths: number | null;
+  /** The export has a usable original file for the template. */
+  readonly hasFile: boolean;
+}
+
 /** `leave_out`: the document is not imported. `as_receipt_for_review`: an expense voucher comes in as a receipt in review, not booked. */
 export type DecisionChoice = 'leave_out' | 'as_receipt_for_review';
 
@@ -27,6 +40,8 @@ export interface PlanException {
   readonly direction: 'expense' | 'income' | null;
   /** The export has a usable file for it. */
   readonly hasFile: boolean;
+  /** The template the voucher was made from; `null` for an invoice and a voucher that was made from nothing. */
+  readonly template: VoucherTemplate | null;
   readonly choices: readonly DecisionChoice[];
   readonly decision: DecisionChoice | null;
 }
