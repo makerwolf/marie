@@ -162,6 +162,24 @@ export interface ReceiptSeriesReceipt {
   readonly status: ReceiptStatus;
   /** The period the receipt was made for; null for a receipt that joined the series (an imported one). */
   readonly seriesPeriod: string | null;
+  /** Where the receipt came from (`series`: made by the series itself). */
+  readonly origin: ReceiptOrigin;
+  /** The receipt has a document. */
+  readonly hasFile: boolean;
+  /** The receipt has a booking draft or a booking (an entry is linked). */
+  readonly hasEntry: boolean;
+}
+
+/** A receipt with a period of a series, as the hints read it (ADR-0044 slice 3). Any status, rejected ones too. */
+export interface SeriesPeriodReceipt {
+  readonly id: string;
+  readonly seriesId: string;
+  readonly period: string;
+  readonly dueDate: string | null;
+  readonly grossTotal: number | null;
+  readonly currency: string | null;
+  readonly status: ReceiptStatus;
+  readonly hasFile: boolean;
 }
 
 export interface SeriesVersionLine {
@@ -467,7 +485,10 @@ export type ReceiptErrorCode =
   | 'period_in_future'
   | 'no_template'
   | 'template_in_use'
-  | 'series_started';
+  | 'series_started'
+  | 'duplicate_file'
+  | 'has_file'
+  | 'period_taken';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
 export class ReceiptError extends DomainError<ReceiptErrorCode> {
@@ -558,13 +579,28 @@ export interface ReceiptRepository {
    * very series. Refused (`ReceiptError`): no such receipt or series (`not_found`), a receipt of another series (`invalid_input`).
    */
   joinSeries(receiptId: string, seriesId: string): Promise<'joined' | 'already'>;
-  /** The receipt a series made for a period (any status), when there is one. */
+  /**
+   * The receipt that holds a period (any status), when there is one. A period can have two: a rejected one and one that is not (a captured receipt
+   * took the period of an empty one, migration 0070); the one that is not rejected is returned then.
+   */
   getSeriesReceiptForPeriod(seriesId: string, period: string): Promise<ReceiptDetail | undefined>;
   /**
    * Stores a receipt of a period: origin `series`, no file, the lines of the version, in `needs_review`. Refused with `invalid_input` when the
    * period is taken (the caller looks first).
    */
   createSeriesReceipt(input: NewSeriesReceipt): Promise<ReceiptDetail>;
+  /**
+   * Adds the first document to a receipt that has none: the file record and the link, written like the file of a captured receipt. `duplicate_file`
+   * when the bytes are stored already (a file belongs to one owner). The caller has checked the receipt (no file, not frozen).
+   */
+  attachFile(receiptId: string, file: NewFileRecord): Promise<void>;
+  /**
+   * A receipt that has no series takes a period of a series with the template version of that period, once (migration 0070). A receipt of the
+   * period that is rejected may exist; one that is not rejected makes `period_taken`.
+   */
+  assignToSeries(input: { readonly receiptId: string; readonly seriesId: string; readonly period: string; readonly versionId: string }): Promise<void>;
+  /** Every receipt that has a period of a series (any status), by series and period; the source of the hints. */
+  listSeriesPeriodReceipts(): Promise<readonly SeriesPeriodReceipt[]>;
   /** The document of a series: of the version `versionId` when given, else of the series itself (an import), else of its newest version that has one. With the key the store needs. */
   getSeriesFile(seriesId: string, versionId?: string): Promise<FileRecord | undefined>;
   /** Moves `retain_until` of the documents of the series and of its versions later; never earlier. */

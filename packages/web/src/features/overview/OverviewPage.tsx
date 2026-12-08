@@ -94,6 +94,34 @@ function TodoSection({ todo, approvals, year }: { todo: Overview['todo']; approv
   );
 }
 
+/**
+ * Hints about the receipts of recurring bills (ADR-0044): overdue ones, ones that wait for their document, series that pile up unpaid receipts.
+ * One line for each kind that has something, each linking to the overview of the series (which lists them); nothing at all when there is none.
+ */
+export function SeriesHintsSection({ hints }: { hints: Overview['seriesHints'] }) {
+  const { t } = useI18n();
+  // Older answers and test doubles may lack the field.
+  if (hints === null || hints === undefined) return null;
+  const lines = [
+    { key: 'overdue', count: hints.overdue, text: t('overview.series.overdue', { count: hints.overdue, days: hints.overdueAfterDays }) },
+    { key: 'waiting', count: hints.waitingForDocument, text: t('overview.series.waiting', { count: hints.waitingForDocument }) },
+    { key: 'stalled', count: hints.stalled, text: t('overview.series.stalled', { count: hints.stalled }) },
+  ].filter((line) => line.count > 0);
+  if (lines.length === 0) return null;
+  return (
+    <section aria-labelledby="overview-series" className="stack-sm" data-testid="overview-series-hints">
+      <h2 id="overview-series">{t('overview.series.title')}</h2>
+      <ul className="stack-sm">
+        {lines.map((line) => (
+          <li key={line.key} data-testid={`overview-series-${line.key}`}>
+            <Link to="/receipts/series">{line.text}</Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 function VatSection({ vat, currency }: { vat: Overview['vat']; currency: string }) {
   const i18n = useI18n();
   const { t, money, date } = i18n;
@@ -303,6 +331,7 @@ export function OverviewPage() {
         <div className={`stack-lg ${styles['sections']}`}>
           <KnowledgeNotice knowledge={data.knowledge} />
           <TodoSection todo={data.todo} approvals={approvals.data?.pendingActions.length} year={data.year} />
+          <SeriesHintsSection hints={data.seriesHints} />
           <VatSection vat={data.vat} currency={data.currency} />
           {data.invoices !== null && <InvoicesSection invoices={data.invoices} currency={data.currency} />}
           <YearSection profit={data.profit} currency={data.currency} />

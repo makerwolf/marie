@@ -14,7 +14,7 @@ import { BANK_STATEMENT_STORE } from '@marie/bank';
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { DOCUMENT_STORE } from '@marie/invoicing';
 import { BANK_ACCOUNT_STORE, LEDGER_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE, carryOverDateOf, unpostedDepreciation, profitOfRange, periodStateOutput, vatPeriodState, vatReturnPeriodsAround } from '@marie/ledger';
-import { RECEIPT_STORE } from '@marie/receipts';
+import { RECEIPT_STORE, seriesHintsOf } from '@marie/receipts';
 import { z } from 'zod';
 
 const minor = z.int();
@@ -89,6 +89,21 @@ const overviewOutput = z.object({
     /** Assets whose depreciation for the year is not posted yet; counted from 1 December of the year on, zero before. */
     depreciationToPost: z.int(),
   }),
+  /**
+   * Counts of the hints about the receipts of recurring bills (`receipt_series.hints`, ADR-0044); null without `receipts:read`.
+   * The lists themselves are the business of that command.
+   */
+  seriesHints: z
+    .object({
+      /** Receipts of a series, neither booked nor rejected, whose due date lies more than `overdueAfterDays` days back. */
+      overdue: z.int(),
+      overdueAfterDays: z.int(),
+      /** Receipts of a series of the kind per_period that wait for their document. */
+      waitingForDocument: z.int(),
+      /** Running series whose three newest receipts are all overdue. */
+      stalled: z.int(),
+    })
+    .nullable(),
 });
 
 export type Overview = z.output<typeof overviewOutput>;
@@ -112,7 +127,7 @@ export function registerOverviewCommands(registry: CommandRegistry, countries: C
         'posted entries only, from 1 January to the day, before the corrections of the tax return: the deductible share of an expense is not applied; plannedDepreciation is the depreciation of the assets planned for the year that the expenses do not hold yet (not posted, or posted with a date after the day), and resultAfterPlanned is the result less that), ' +
         'what the organization owes the tax office (from the posted VAT accounts from the carry-over date of an import on, ADR-0027, so the VAT carried over counts and the imported years do not; negative: a credit) with the running period of the periodic VAT return and the three before it that are not submitted ' +
         '(due date, estimated amount payable, state, overdue), the open and overdue invoices (null without the scope invoices:read), and counts of what waits: receipts to review and to book (null without receipts:read), ' +
-        'open and drafted bank transactions (null without bank:read), journal drafts, and from 1 December the number of assets whose depreciation of the year is not posted (depreciationToPost). Amounts are minor units of the currency of the organization. Read-only.',
+        'open and drafted bank transactions (null without bank:read), journal drafts, seriesHints (the counts of receipt_series.hints: overdue receipts of recurring bills, those waiting for their document, stalled series; null without receipts:read), and from 1 December the number of assets whose depreciation of the year is not posted (depreciationToPost). Amounts are minor units of the currency of the organization. Read-only.',
       input: z.object({ on: isoDate.optional() }),
       output: overviewOutput,
       scope: 'ledger:read',
@@ -188,6 +203,12 @@ export function registerOverviewCommands(registry: CommandRegistry, countries: C
           bankDrafted = coverage.reduce((sum, entry) => sum + entry.draftedCredits.count + entry.draftedDebits.count, 0);
         }
 
+        let seriesHints: Overview['seriesHints'] = null;
+        if (scopes.has('receipts:read')) {
+          const hints = await seriesHintsOf(context, on);
+          seriesHints = { overdue: hints.overdue.count, overdueAfterDays: hints.overdueAfterDays, waitingForDocument: hints.waitingForDocument.count, stalled: hints.stalled.count };
+        }
+
         const knowledgeMeta = countries.get(organization.country).meta;
         const knowledgeUntil = knowledgeMeta.knowledgeUntil;
         const unposted = await unpostedDepreciation(context, countries, year, on);
@@ -208,6 +229,7 @@ export function registerOverviewCommands(registry: CommandRegistry, countries: C
             journalDrafts: await ledger.countEntries('draft'),
             depreciationToPost: on >= `${year}-12-01` ? unposted.assets : 0,
           },
+          seriesHints,
         };
       },
     }),

@@ -349,3 +349,120 @@ test('the bank proposes the receipt of a series: a payment with its IBAN is book
   const listed = await owner.command<{ transactions: { counterpartyName: string; state: string }[] }>('bank_transaction.list', { bankAccountId, limit: 10 });
   expect(listed.transactions.find((transaction) => transaction.counterpartyName === 'Lager Vermietung GmbH')?.state).toBe('matched');
 });
+
+let expenseId = '';
+
+/** A series made by command with receipts for the periods that are due, as a person finds it after the server made them. */
+async function makeSeries(name: string, firstBack: number, intervalMonths: number, periods: readonly number[]): Promise<string> {
+  if (expenseId === '') {
+    const accounts = await owner.command<{ accounts: { id: string; kind: string }[] }>('account.list', { activeOnly: true });
+    expenseId = (accounts.accounts.find((account) => account.kind === 'expense') as { id: string }).id;
+  }
+  const made = await owner.command<{ id: string }>('receipt_series.create', {
+    name,
+    kind: 'per_period',
+    intervalMonths,
+    firstPeriod: firstOfMonth(firstBack).iso,
+    template: { currency: 'EUR', dueDays: 0, supplierName: `${name} GmbH`, paymentHints: { iban: 'AT483200000012345864' }, lines: [{ description: name, accountId: expenseId, taxCodeKey: 'AT:vat.standard', net: 100_00, tax: 20_00 }] },
+  });
+  // The job of the server may have made some already.
+  for (const back of periods) await owner.command('receipt_series.create_receipt', { seriesId: made.id, period: firstOfMonth(back).iso }).catch(() => undefined);
+  return made.id;
+}
+
+test('a receipt of a series that waits for its document: the series page marks it, the upload sits in its row, and the receipt shows the document', async () => {
+  const seriesId = await makeSeries('Hosting', 2, 1, [2, 1]);
+  await page.goto(`/receipts/series/${seriesId}`);
+  const rows = page.getByTestId('series-period').filter({ has: page.locator('[data-testid="period-waits"]') });
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText('wartet auf das Dokument');
+  await captureScreen(page, '99-series-waiting-document');
+  const target = page.getByTestId('series-period').filter({ hasText: firstOfMonth(2).typed });
+  await target.getByTestId('period-upload-input').setInputFiles({ name: 'hosting-alt.pdf', mimeType: 'application/pdf', buffer: makePdf(['Hosting GmbH', 'Rechnung', `Periode ${firstOfMonth(2).iso}`, String(Date.now())]) });
+  await expect(page.getByTestId('period-waits')).toHaveCount(1);
+  await expect(target.getByTestId('period-upload')).toHaveCount(0);
+
+  // The receipt shows the document like any other; there is no second one to add.
+  await target.getByRole('link', { name: 'Beleg ansehen' }).click();
+  await expect(page.getByRole('region', { name: /Dokument hosting-alt\.pdf/u })).toBeVisible();
+  await expect(page.getByTestId('attach-document')).toHaveCount(0);
+  await expect(page.getByTestId('receipt-series')).toContainText('Hosting');
+
+  // The other receipt has no document: its review page offers to add one.
+  await page.goto(`/receipts/series/${seriesId}`);
+  await page.getByTestId('series-period').filter({ hasText: firstOfMonth(1).typed }).getByRole('link', { name: 'Beleg ansehen' }).click();
+  await expect(page.getByTestId('attach-document')).toHaveText('Dokument hinzufügen');
+  await page.getByTestId('attach-document-input').setInputFiles({ name: 'hosting-neu.pdf', mimeType: 'application/pdf', buffer: makePdf(['Hosting GmbH', 'Rechnung', `Periode ${firstOfMonth(1).iso}`, String(Date.now() + 1)]) });
+  await expect(page.getByRole('region', { name: /Dokument hosting-neu\.pdf/u })).toBeVisible();
+  await expect(page.getByTestId('attach-document')).toHaveCount(0);
+  await page.goto(`/receipts/series/${seriesId}`);
+  await expect(page.getByTestId('period-waits')).toHaveCount(0);
+});
+
+test('a captured receipt takes a period: the empty receipt of the series is rejected, the page says so beforehand and afterwards', async () => {
+  const seriesId = await makeSeries('Strom', 1, 1, [1]);
+  const period = firstOfMonth(1);
+  const before = await owner.command<{ periods: { period: string; receipt?: { id: string } }[] }>('receipt_series.get', { id: seriesId });
+  const emptyId = (before.periods.find((entry) => entry.period === period.iso)?.receipt as { id: string }).id;
+  const captured = await owner.command<{ receipt: { id: string } }>('receipt.capture', { fileName: 'strom.pdf', contentBase64: makePdf(['Strom AG', 'Rechnung S-1', `Periode ${period.iso}`, String(Date.now() + 2)]).toString('base64') });
+  await page.goto(`/receipts/${captured.receipt.id}`);
+  await page.getByTestId('assign-series-open').click();
+  const dialog = page.getByTestId('assign-series');
+  await dialog.getByTestId('assign-series-select').selectOption({ label: 'Strom' });
+  const choice = dialog.getByTestId('assign-periods').locator('label').filter({ hasText: period.typed });
+  await expect(choice).toContainText('leerer Beleg der Serie');
+  await choice.getByRole('radio').check();
+  await expect(dialog.getByTestId('assign-effect')).toContainText('Er wird abgelehnt und bleibt als abgelehnter Beleg erhalten');
+  await captureScreen(page, '9a-series-assign', { fullPage: false });
+  await dialog.getByTestId('assign-series-confirm').click();
+  await expect(page.getByTestId('receipt-series')).toContainText('Strom');
+  await expect(page.getByTestId('assign-series-open')).toHaveCount(0);
+  await expect(page.getByTestId('make-recurring')).toHaveCount(0);
+  // The template filled what the captured receipt did not have.
+  await expect(page.getByTestId('review-form').getByLabel('Lieferant', { exact: true })).toHaveValue('Strom GmbH');
+  await expect(page.getByTestId('total-gross')).toContainText(/120,00\s€/u);
+
+  // The series page: the period holds the captured receipt; the empty one is rejected with its own sentence.
+  await page.goto(`/receipts/series/${seriesId}`);
+  await expect(page.getByTestId('series-period').filter({ hasText: period.typed }).getByRole('link', { name: 'Beleg ansehen' })).toHaveAttribute('href', `/receipts/${captured.receipt.id}`);
+  expect((await owner.command<{ status: string; rejectedReason: string }>('receipt.get', { id: emptyId })).status).toBe('rejected');
+  await page.goto(`/receipts/${emptyId}`);
+  await expect(page.getByText('Ersetzt durch ein hochgeladenes Dokument')).toBeVisible();
+  // The job has nothing to make for the period: it has a receipt; asking again returns it.
+  const again = await owner.command<{ created: boolean; receipt: { id: string } }>('receipt_series.create_receipt', { seriesId, period: period.iso });
+  expect(again).toMatchObject({ created: false, receipt: { id: captured.receipt.id } });
+});
+
+test('hints: the overview card, the three lists of the series overview, and a series that piles up unpaid receipts is ended from there', async () => {
+  // Every second month from seven months ago: four receipts, all long overdue, none with a document.
+  const seriesId = await makeSeries('Altlast', 7, 2, [7, 5, 3, 1]);
+  await page.goto('/');
+  const card = page.getByTestId('overview-series-hints');
+  await expect(card).toContainText('überfällig');
+  await expect(card.getByTestId('overview-series-stalled')).toContainText('häuft unbezahlte Belege an');
+  await expect(card.getByTestId('overview-series-waiting')).toContainText('warten auf ihr Dokument');
+  await captureScreen(page, '9b-overview-series-hints');
+  await card.getByTestId('overview-series-overdue').getByRole('link').click();
+  await expect(page).toHaveURL(/\/receipts\/series$/u);
+  const stalled = page.getByTestId('hints-stalled');
+  await expect(page.getByTestId('hints-overdue')).toBeVisible();
+  await expect(page.getByTestId('hints-waitingForDocument')).toBeVisible();
+  await expect(stalled.getByTestId('hint-row').filter({ hasText: 'Altlast' })).toHaveCount(1);
+  // The hints come before the table of the series.
+  const hintsBox = await page.getByTestId('series-hints').boundingBox();
+  const tableBox = await page.getByTestId('series-table').boundingBox();
+  expect((hintsBox?.y ?? 0) < (tableBox?.y ?? 0)).toBe(true);
+  await captureScreen(page, '9c-series-hints');
+  await expectAccessible(page, 'series overview with hints');
+
+  // "Serie beenden" opens the dialog of the series page; once it is ended the series is no longer named as stalled.
+  await stalled.getByTestId('hint-row').filter({ hasText: 'Altlast' }).getByTestId('hint-end').click();
+  await expect(page).toHaveURL(new RegExp(`/receipts/series/${seriesId}\\?end=true$`, 'u'));
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Danach legt MARIE keine Belege mehr an.');
+  await dialog.getByTestId('series-end-confirm').click();
+  await expect(page.getByTestId('series-state')).toContainText('beendet');
+  await page.goto('/receipts/series');
+  await expect(page.getByTestId('hints-stalled').getByTestId('hint-row').filter({ hasText: 'Altlast' })).toHaveCount(0);
+  await expect(page.getByTestId('hints-overdue').getByTestId('hint-row').filter({ hasText: 'Altlast' }).first()).toBeVisible();
+});

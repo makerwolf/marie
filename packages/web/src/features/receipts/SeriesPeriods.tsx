@@ -4,6 +4,7 @@ import { callCommand } from '../../api/client';
 import { useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
+import { AttachDocument } from './AttachDocument';
 import { ReceiptStatus } from './ReviewPage';
 import type { SeriesDetail } from './seriesModel';
 import styles from './Series.module.css';
@@ -54,6 +55,14 @@ export function PeriodTable({ series }: { series: SeriesDetail }) {
                         {t('series.periods.receipt')}
                       </Link>{' '}
                       <ReceiptStatus status={row.receipt.status} />
+                      {series.kind === 'per_period' && !row.receipt.hasFile && row.receipt.status !== 'rejected' && row.receipt.status !== 'booked' && (
+                        <>
+                          {' '}
+                          <span className="muted" data-testid="period-waits">
+                            {t('series.periods.waits')}
+                          </span>
+                        </>
+                      )}
                     </span>
                   )}
                   {row.state === 'open' && <span>{t('series.periods.open')}</span>}
@@ -61,6 +70,9 @@ export function PeriodTable({ series }: { series: SeriesDetail }) {
                   {row.state === 'no_template' && <span className="muted">{t('series.periods.noTemplate')}</span>}
                 </td>
                 <td className="num">
+                  {row.state === 'receipt' && row.receipt !== undefined && series.kind === 'per_period' && canWrite && row.receipt.replaceable && !row.receipt.hasFile && (
+                    <AttachDocument receiptId={row.receipt.id} label={t('series.periods.upload')} ariaLabel={t('series.periods.upload.label', { date: date(row.period) })} testId="period-upload" />
+                  )}
                   {row.state === 'open' && canWrite && (
                     <button
                       type="button"

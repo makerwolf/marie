@@ -7,6 +7,8 @@ import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { PageHeader } from '../../ui/PageHeader';
+import { AssignSeries } from './AssignSeries';
+import { AttachDocument } from './AttachDocument';
 import { BookDialog } from './BookDialog';
 import { ExtractionNote } from './ExtractionNote';
 import { FxBlock } from './FxBlock';
@@ -29,6 +31,9 @@ async function findNext(currentId: string): Promise<string | null> {
 }
 
 const EXTRACTION_POLL_MS = 3000;
+
+/** The text the server stores on the empty receipt of a series that a captured receipt replaced (`receipt_series.assign_receipt`); the page shows its own sentence for it. */
+const REPLACED_BY_DOCUMENT_REASON = 'replaced by an uploaded document';
 
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
@@ -194,6 +199,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
         {file === undefined ? (
           <div className="card stack">
             <p>{t('review.noFile')}</p>
+            {canWrite && frozen === undefined && data.status !== 'rejected' && data.status !== 'duplicate' && <AttachDocument receiptId={data.id} label={t('attach.action')} />}
             {series !== null && <SeriesFallback series={series} canFiles={canFiles} />}
           </div>
         ) : canFiles ? (
@@ -211,11 +217,12 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
         <div className="stack">
           {series !== null && <SeriesNote series={series} />}
           {series === null && canWrite && data.status !== 'rejected' && (
-            <p>
+            <div className="cluster">
               <Link to="/receipts/series/new" search={{ fromReceipt: data.id }} className="btn btn-sm" data-testid="make-recurring">
                 {t('series.fromReceipt')}
               </Link>
-            </p>
+              {file !== undefined && frozen === undefined && data.status !== 'duplicate' && <AssignSeries receiptId={data.id} />}
+            </div>
           )}
           <ImportedNote receipt={data} />
           {frozen !== undefined && (
@@ -246,7 +253,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
           {data.fx !== null && <FxBlock receipt={data} baseCurrency={session.organization.baseCurrency} />}
           {data.status === 'rejected' && (
             <Alert kind="warn" title={t('review.rejected.title')}>
-              <span>{data.rejectedReason}</span>
+              <span>{data.rejectedReason === REPLACED_BY_DOCUMENT_REASON ? t('review.rejected.replaced') : data.rejectedReason}</span>
               {canWrite && (
                 <p>
                   <button type="button" className="btn btn-sm" disabled={reopen.isPending} onClick={() => reopen.mutate()} data-testid="reopen">
@@ -263,7 +270,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
             </Alert>
           )}
           <ExtractionNote extraction={data.extraction} state={data.extractionState} receiptId={data.id} status={data.status} mimeType={file?.mimeType} canWrite={canWrite} />
-          <ReviewFields key={`${data.id}:${formRun ?? runKey}`} receipt={data} locked={!canWrite} onDirtyChange={setDirty} onApi={setApi} onBook={openBook} />
+          <ReviewFields key={`${data.id}:${data.series?.id ?? "none"}:${formRun ?? runKey}`} receipt={data} locked={!canWrite} onDirtyChange={setDirty} onApi={setApi} onBook={openBook} />
         </div>
       </section>
 

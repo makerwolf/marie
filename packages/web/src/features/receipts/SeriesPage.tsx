@@ -12,17 +12,19 @@ import { todayIso } from '../../i18n/format';
 import { EditPanel, EndDialog } from './SeriesEdit';
 import { runStateOf } from './seriesForm';
 import { SeriesDocument, useIntervalLabel } from './SeriesParts';
+import { SeriesHintLists } from './SeriesHints';
 import { PeriodTable } from './SeriesPeriods';
 import { NoTemplateCall, TemplatePanel, VersionList } from './SeriesTemplate';
 
 /** One series: what it is, its document, and the receipts the old system made from it, newest first. */
-export function SeriesPage({ seriesId }: { seriesId: string }) {
+export function SeriesPage({ seriesId, openEnd = false }: { seriesId: string; openEnd?: boolean }) {
   const { t, date, money } = useI18n();
   const interval = useIntervalLabel();
   const canFiles = useCan('files:read');
   const canWrite = useCan('receipts:write');
   const [panel, setPanel] = useState<'edit' | 'version' | 'template' | null>(null);
-  const [ending, setEnding] = useState(false);
+  // `openEnd`: the link of a hint on the overview of the series asks for the end dialog (it opens once the series is loaded and still running).
+  const [ending, setEnding] = useState(openEnd);
   const opener = useRef<HTMLButtonElement | null>(null);
   const series = useQuery({ ...commandQuery('receipt_series.get', { id: seriesId }, 0), refetchOnMount: 'always' });
 
@@ -85,7 +87,7 @@ export function SeriesPage({ seriesId }: { seriesId: string }) {
           </>
         }
       />
-      <EndDialog series={data} open={ending} onClose={() => setEnding(false)} />
+      <EndDialog series={data} open={ending && state === 'running'} onClose={() => setEnding(false)} />
       {panel === 'edit' && <EditPanel series={data} onClose={closePanel} />}
       {!hasTemplate && canWrite && panel !== 'template' && <NoTemplateCall onOpen={() => setPanel('template')} />}
       {panel === 'template' && <TemplatePanel series={data} mode="initial" onClose={closePanel} />}
@@ -248,6 +250,7 @@ export function SeriesList() {
           </>
         }
       />
+      <SeriesHintLists />
       {list.isError ? (
         <ErrorNotice error={list.error} />
       ) : list.isPending ? (

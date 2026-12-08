@@ -20,6 +20,7 @@ import {
   type SeriesVersionLine,
   type ReceiptSeriesDetail,
   type ReceiptSeriesRecord,
+  type SeriesPeriodReceipt,
   type NewReceiptLine,
   type ReceiptDetail,
   type ReceiptEntryRef,
@@ -311,6 +312,9 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     if (stored.record.status === 'booked' || stored.record.journalEntryId !== null) {
       throw new ReceiptError('frozen', 'The receipt is booked or has a booking draft; discard the draft (or reverse the entry) before changing it.');
     }
+    if (stored.record.status === 'rejected' && change.status !== 'rejected' && stored.seriesPeriod !== undefined && this.#holdsPeriod(stored)) {
+      throw new ReceiptError('period_taken', 'Another receipt holds the period of this receipt.');
+    }
     stored.record.status = change.status;
     stored.record.reviewedBy = change.reviewedBy;
     stored.record.reviewedAt = change.reviewedBy === null ? null : new Date().toISOString();
@@ -519,6 +523,9 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
         currency: member.record.currency,
         status: member.record.status,
         seriesPeriod: member.seriesPeriod ?? null,
+        origin: member.record.origin,
+        hasFile: member.fileIds.length > 0,
+        hasEntry: member.record.journalEntryId !== null,
       }))
       .sort((a, b) => (a.issueDate ?? '9999-12-31').localeCompare(b.issueDate ?? '9999-12-31') || a.id.localeCompare(b.id));
     return {
@@ -547,14 +554,67 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     return 'joined';
   }
 
+  /** Another receipt of the same series holds the period of `stored` (it is not rejected). */
+  #holdsPeriod(stored: Stored): boolean {
+    return this.#receipts.some(
+      (candidate) => candidate !== stored && candidate.record.series?.id === stored.record.series?.id && candidate.seriesPeriod === stored.seriesPeriod && candidate.record.status !== 'rejected',
+    );
+  }
+
   async getSeriesReceiptForPeriod(seriesId: string, period: string): Promise<ReceiptDetail | undefined> {
-    const stored = this.#receipts.find((candidate) => candidate.record.series?.id === seriesId && candidate.seriesPeriod === period);
+    const holders = this.#receipts.filter((candidate) => candidate.record.series?.id === seriesId && candidate.seriesPeriod === period);
+    const stored = holders.find((candidate) => candidate.record.status !== 'rejected') ?? holders[0];
     return stored === undefined ? undefined : this.get(stored.record.id);
+  }
+
+  async attachFile(receiptId: string, file: NewFileRecord): Promise<void> {
+    const stored = this.#require(await this.#find(receiptId), receiptId);
+    this.#assertNotFrozen(stored);
+    if ([...this.#files.values()].some((candidate) => candidate.sha256 === file.sha256)) {
+      throw new ReceiptError('duplicate_file', 'These bytes are stored already.');
+    }
+    const record: FileRecord = { ...file, id: randomUUID(), createdAt: new Date().toISOString(), createdBy: this.actor };
+    this.#files.set(record.id, record);
+    stored.fileIds.push(record.id);
+  }
+
+  async assignToSeries(input: { readonly receiptId: string; readonly seriesId: string; readonly period: string; readonly versionId: string }): Promise<void> {
+    const stored = this.#require(await this.#find(input.receiptId), input.receiptId);
+    const series = this.#requireSeries(input.seriesId);
+    if (stored.record.series !== null || stored.seriesPeriod !== undefined) throw new ReceiptError('invalid_input', 'The receipt belongs to a series already.');
+    if (stored.record.status === 'booked' || stored.record.status === 'imported' || stored.record.status === 'rejected' || stored.record.journalEntryId !== null || stored.fileIds.length === 0) {
+      throw new ReceiptError('frozen', 'Only a receipt with a file that is not booked, rejected or imported takes a period of a series.');
+    }
+    if (!series.versions.some((version) => version.id === input.versionId)) throw new ReceiptError('invalid_input', 'The template version belongs to another series.');
+    const taken = this.#receipts.some((candidate) => candidate.record.series?.id === input.seriesId && candidate.seriesPeriod === input.period && candidate.record.status !== 'rejected');
+    if (taken) throw new ReceiptError('period_taken', 'The series has a receipt for that period already.');
+    stored.record.series = { id: series.record.id, name: series.record.name };
+    stored.seriesPeriod = input.period;
+    stored.seriesVersionId = input.versionId;
+  }
+
+  async listSeriesPeriodReceipts(): Promise<readonly SeriesPeriodReceipt[]> {
+    const result: SeriesPeriodReceipt[] = [];
+    for (const stored of this.#receipts) {
+      await this.#sync(stored);
+      if (stored.seriesPeriod === undefined || stored.record.series === null) continue;
+      result.push({
+        id: stored.record.id,
+        seriesId: stored.record.series.id,
+        period: stored.seriesPeriod,
+        dueDate: stored.record.dueDate,
+        grossTotal: stored.record.grossTotal,
+        currency: stored.record.currency,
+        status: stored.record.status,
+        hasFile: stored.fileIds.length > 0,
+      });
+    }
+    return result;
   }
 
   async createSeriesReceipt(input: NewSeriesReceipt): Promise<ReceiptDetail> {
     const series = this.#requireSeries(input.seriesId);
-    if (this.#receipts.some((candidate) => candidate.record.series?.id === input.seriesId && candidate.seriesPeriod === input.period)) {
+    if (this.#receipts.some((candidate) => candidate.record.series?.id === input.seriesId && candidate.seriesPeriod === input.period && candidate.record.status !== 'rejected')) {
       throw new ReceiptError('invalid_input', 'The series has a receipt for that period already.');
     }
     const stored: Stored = {

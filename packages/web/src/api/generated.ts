@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "8b384e2d8e03bd37";
+export const GENERATED_COMMANDS_VERSION = "247a851a7c905857";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -8932,7 +8932,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** The overview of the books on a day (default: today): the profit of the year so far (income and expenses on the accounts of those kinds; VAT follows the tax profile: under the net treatment VAT payments and credits are no income or expense, under the gross treatment the VAT lines count, see profitVatTreatment; posted entries only, from 1 January to the day, before the corrections of the tax return: the deductible share of an expense is not applied; plannedDepreciation is the depreciation of the assets planned for the year that the expenses do not hold yet (not posted, or posted with a date after the day), and resultAfterPlanned is the result less that), what the organization owes the tax office (from the posted VAT accounts from the carry-over date of an import on, ADR-0027, so the VAT carried over counts and the imported years do not; negative: a credit) with the running period of the periodic VAT return and the three before it that are not submitted (due date, estimated amount payable, state, overdue), the open and overdue invoices (null without the scope invoices:read), and counts of what waits: receipts to review and to book (null without receipts:read), open and drafted bank transactions (null without bank:read), journal drafts, and from 1 December the number of assets whose depreciation of the year is not posted (depreciationToPost). Amounts are minor units of the currency of the organization. Read-only. */
+  /** The overview of the books on a day (default: today): the profit of the year so far (income and expenses on the accounts of those kinds; VAT follows the tax profile: under the net treatment VAT payments and credits are no income or expense, under the gross treatment the VAT lines count, see profitVatTreatment; posted entries only, from 1 January to the day, before the corrections of the tax return: the deductible share of an expense is not applied; plannedDepreciation is the depreciation of the assets planned for the year that the expenses do not hold yet (not posted, or posted with a date after the day), and resultAfterPlanned is the result less that), what the organization owes the tax office (from the posted VAT accounts from the carry-over date of an import on, ADR-0027, so the VAT carried over counts and the imported years do not; negative: a credit) with the running period of the periodic VAT return and the three before it that are not submitted (due date, estimated amount payable, state, overdue), the open and overdue invoices (null without the scope invoices:read), and counts of what waits: receipts to review and to book (null without receipts:read), open and drafted bank transactions (null without bank:read), journal drafts, seriesHints (the counts of receipt_series.hints: overdue receipts of recurring bills, those waiting for their document, stalled series; null without receipts:read), and from 1 December the number of assets whose depreciation of the year is not posted (depreciationToPost). Amounts are minor units of the currency of the organization. Read-only. */
   "overview.get": {
     input: {
       on?: string;
@@ -8988,6 +8988,12 @@ export interface CommandTypes {
         journalDrafts: number;
         depreciationToPost: number;
       };
+      seriesHints: {
+        overdue: number;
+        overdueAfterDays: number;
+        waitingForDocument: number;
+        stalled: number;
+      } | null;
     };
   };
   /** The private money of one year (by entry date): every posted line on the private account or an account below it, with its kind (withdrawal, deposit, income_tax with its purpose, or paid_receipt for a receipt or invoice payment paid privately, with a link to the document), plus totals per month and per kind. Amounts are signed as in the ledger (positive: went to the owner, negative: came from the owner; a refund of income tax is negative); the rows add up to the movement of the private account. */
@@ -9021,6 +9027,141 @@ export interface CommandTypes {
         currency: string;
         amount: number;
       }[];
+    };
+  };
+  /** Add the document (PDF, JPEG, PNG or XML, base64) to a receipt that has none: the receipt a receipt series made on its due day waits for it. The file is checked by its content, stored and kept like a captured one (the retention follows the issue date of the receipt, else today). Only for a receipt without a file that is neither booked, rejected nor frozen (no booking draft); a receipt has one document, it is never replaced (has_file). The bytes must be new to the organization (duplicate_file: the same document is stored for another receipt already). Nothing is read from the document: no model runs and no e-invoice is parsed, enter or correct the values with receipt.update. The receipt keeps its status. */
+  "receipt.attach_file": {
+    input: {
+      receiptId: string;
+      file: {
+        fileName: string;
+        contentBase64: string;
+      };
+    };
+    output: {
+      id: string;
+      status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+      origin: "capture" | "import" | "series";
+      kind: "invoice" | "till_receipt" | "credit_note" | "other";
+      supplierName: string | null;
+      supplierVatId: string | null;
+      documentNumber: string | null;
+      issueDate: string | null;
+      serviceDateFrom: string | null;
+      serviceDateTo: string | null;
+      dueDate: string | null;
+      currency: string | null;
+      netTotal: number | null;
+      taxTotal: number | null;
+      grossTotal: number | null;
+      paymentHints: {
+        iban?: string;
+        reference?: string;
+        alreadyPaid?: boolean;
+        note?: string;
+      };
+      rejectedReason: string | null;
+      reviewedAt: string | null;
+      reviewedBy: {
+        type: string;
+        id: string;
+      } | null;
+      createdAt: string;
+      createdBy: {
+        type: string;
+        id: string;
+      };
+      journalEntryId: string | null;
+      fx: {
+        vatRate: string;
+        vatRateDate: string;
+        vatRateSource: "ecb" | "manual" | "import";
+        paidBase: number;
+      } | null;
+      series: {
+        id: string;
+        name: string;
+      } | null;
+      files: {
+        id: string;
+        sha256: string;
+        size: number;
+        mimeType: string;
+        originalName: string;
+        source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
+        retainUntil: string;
+        createdAt: string;
+      }[];
+      lines: {
+        position: number;
+        description: string;
+        accountId: string | null;
+        taxCodeKey: string | null;
+        net: number;
+        tax: number;
+        rateBpSnapshot: number | null;
+        asset: {
+          designation: string;
+          assetClass: string;
+          inServiceDate: string;
+          usefulLifeYears: number;
+          supplierAddress?: string | null;
+        } | null;
+        importedAsset: boolean;
+      }[];
+      entries: {
+        id: string;
+        entryDate: string;
+        status: "draft" | "posted";
+        sequenceNo: number | null;
+        reversesEntryId: string | null;
+      }[];
+      extraction: ({
+        method: "structured";
+        syntax: "cii" | "ubl" | "ebinterface";
+        specification: string | null;
+        container: "xml" | "pdf";
+        problems: {
+          code: string;
+          message: string;
+        }[];
+        createdAt: string;
+      } | {
+        method: "model";
+        outcome: "applied" | "not_applied" | "failed";
+        provider: string;
+        model: string;
+        modelDigest: string | null;
+        pipelineVersion: string;
+        durationMs: number;
+        problems: {
+          code: string;
+          message: string;
+        }[];
+        fields: {
+          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+          confidence: number | null;
+          level: "supported" | "check" | "doubt";
+          reasons: string[];
+          unchanged: boolean;
+        }[];
+        createdAt: string;
+      }) | null;
+      checks: {
+        code: string;
+        severity: "error" | "warning";
+        message: string;
+        line?: number;
+      }[];
+      importedFrom: {
+        sourceSystem: string;
+      } | null;
+      extractionState: {
+        providerOn: boolean;
+        provider: string | null;
+        model: string | null;
+        jobRunning: boolean;
+      };
     };
   };
   /** Book a ready receipt as an expense that was paid: creates a DRAFT journal entry (posting policy cash basis, as booking.record_expense) whose lines point back to the receipt. Post it with journal.post; the receipt becomes booked when the entry is posted, and returns to ready if the draft is discarded or the posted entry reversed. A credit note is booked with reversed signs (money received). Without supplyDate the end of the service period, else the issue date, is used. A receipt in a foreign currency (only one that shows no tax: reverse charge, intra-community, tax-free) needs baseAmount, the amount of the base currency that was paid for the whole document; the tax base is converted with the rate of the supply day (stored or fetched; fx_rate_missing if there is none, or give vatRate), the money side books baseAmount. */
@@ -10405,6 +10546,143 @@ export interface CommandTypes {
       };
     };
   };
+  /** Give a receipt that was captured on its own (it has a file, no series, is neither booked, rejected nor frozen, has no booking draft) a period of a receipt series: it joins the series and takes the period, once and for good. The period must be a date of the grid, not after the next upcoming period, and a template version must be valid on it (no_template otherwise). If the period has a receipt already, that one must be made by the series itself, without a file, not booked, with no booking draft: it is rejected in the same transaction (reason "replaced by an uploaded document") and the captured receipt takes its place; anything else is refused (period_taken). A period whose only receipt is rejected is free. If the receipt has no lines, the lines of the template version of the period are copied (and the totals, when it has none); an empty supplier, supplier VAT id, currency, IBAN or payment reference is filled from the version; a value that is filled is never overwritten. Its dates and document are not touched. The receipt then waits in needs_review. It cannot be undone (a series link never changes), so an agent's call waits for a person. Refused: period_not_on_grid, period_in_future, no_template, period_taken, invalid_input (the receipt belongs to a series already), file_not_found (the receipt has no file), frozen, wrong_status. */
+  "receipt_series.assign_receipt": {
+    input: {
+      seriesId: string;
+      period: string;
+      receiptId: string;
+    };
+    output: {
+      receipt: {
+        id: string;
+        status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+        origin: "capture" | "import" | "series";
+        kind: "invoice" | "till_receipt" | "credit_note" | "other";
+        supplierName: string | null;
+        supplierVatId: string | null;
+        documentNumber: string | null;
+        issueDate: string | null;
+        serviceDateFrom: string | null;
+        serviceDateTo: string | null;
+        dueDate: string | null;
+        currency: string | null;
+        netTotal: number | null;
+        taxTotal: number | null;
+        grossTotal: number | null;
+        paymentHints: {
+          iban?: string;
+          reference?: string;
+          alreadyPaid?: boolean;
+          note?: string;
+        };
+        rejectedReason: string | null;
+        reviewedAt: string | null;
+        reviewedBy: {
+          type: string;
+          id: string;
+        } | null;
+        createdAt: string;
+        createdBy: {
+          type: string;
+          id: string;
+        };
+        journalEntryId: string | null;
+        fx: {
+          vatRate: string;
+          vatRateDate: string;
+          vatRateSource: "ecb" | "manual" | "import";
+          paidBase: number;
+        } | null;
+        series: {
+          id: string;
+          name: string;
+        } | null;
+        files: {
+          id: string;
+          sha256: string;
+          size: number;
+          mimeType: string;
+          originalName: string;
+          source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
+          retainUntil: string;
+          createdAt: string;
+        }[];
+        lines: {
+          position: number;
+          description: string;
+          accountId: string | null;
+          taxCodeKey: string | null;
+          net: number;
+          tax: number;
+          rateBpSnapshot: number | null;
+          asset: {
+            designation: string;
+            assetClass: string;
+            inServiceDate: string;
+            usefulLifeYears: number;
+            supplierAddress?: string | null;
+          } | null;
+          importedAsset: boolean;
+        }[];
+        entries: {
+          id: string;
+          entryDate: string;
+          status: "draft" | "posted";
+          sequenceNo: number | null;
+          reversesEntryId: string | null;
+        }[];
+        extraction: ({
+          method: "structured";
+          syntax: "cii" | "ubl" | "ebinterface";
+          specification: string | null;
+          container: "xml" | "pdf";
+          problems: {
+            code: string;
+            message: string;
+          }[];
+          createdAt: string;
+        } | {
+          method: "model";
+          outcome: "applied" | "not_applied" | "failed";
+          provider: string;
+          model: string;
+          modelDigest: string | null;
+          pipelineVersion: string;
+          durationMs: number;
+          problems: {
+            code: string;
+            message: string;
+          }[];
+          fields: {
+            name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+            confidence: number | null;
+            level: "supported" | "check" | "doubt";
+            reasons: string[];
+            unchanged: boolean;
+          }[];
+          createdAt: string;
+        }) | null;
+        checks: {
+          code: string;
+          severity: "error" | "warning";
+          message: string;
+          line?: number;
+        }[];
+        importedFrom: {
+          sourceSystem: string;
+        } | null;
+        extractionState: {
+          providerOn: boolean;
+          provider: string | null;
+          model: string | null;
+          jobRunning: boolean;
+        };
+      };
+      replacedReceiptId: string | null;
+      copiedLines: boolean;
+    };
+  };
   /** Make a receipt series: the template of a recurring bill, from which a receipt is made for every period (rent, insurance, leasing, a subscription). kind per_period: every period has its own document (a monthly invoice of a provider), its receipt waits for the file; kind standing: one document for all periods (a contract, a prescription) given as `template.file`. The periods are firstPeriod + n × intervalMonths, keeping the day of the month of firstPeriod (clamped to the end of a short month); none after endDate. The first template version is valid from `template.validFrom` (default: firstPeriod) and holds supplier, VAT id, currency, payment hints (IBAN, reference), dueDays and lines. `fromReceiptId`: that receipt (any status, booked too) joins the series, and what the template leaves out (supplier, currency, payment hints, lines, due days) is taken from it. From then on the server makes the receipt of every period on its day, and catches up days it was off; periods before firstPeriod are never made. Receipts are made in needs_review, without a file, and never booked. An agent's call waits for a person. */
   "receipt_series.create": {
     input: {
@@ -10510,6 +10788,8 @@ export interface CommandTypes {
         receipt?: {
           id: string;
           status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+          hasFile: boolean;
+          replaceable: boolean;
         };
       }[];
       receipts: {
@@ -10519,6 +10799,7 @@ export interface CommandTypes {
         currency: string | null;
         status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
         seriesPeriod: string | null;
+        hasFile: boolean;
       }[];
       fileStored: boolean;
       fileShared: boolean;
@@ -10734,6 +11015,8 @@ export interface CommandTypes {
         receipt?: {
           id: string;
           status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+          hasFile: boolean;
+          replaceable: boolean;
         };
       }[];
       receipts: {
@@ -10743,6 +11026,7 @@ export interface CommandTypes {
         currency: string | null;
         status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
         seriesPeriod: string | null;
+        hasFile: boolean;
       }[];
     };
   };
@@ -10759,6 +11043,51 @@ export interface CommandTypes {
       sha256: string;
       size: number;
       contentBase64: string;
+    };
+  };
+  /** What needs a look among the receipts of recurring bills, three lists with the complete count and up to 20 items each (series name, period, due date, gross amount, currency): `overdue` (a receipt of a series that is neither booked nor rejected and whose due date lies more than overdueAfterDays days back, the oldest first), `waitingForDocument` (a receipt of a series of the kind per_period without a file that is neither booked nor rejected), `stalled` (a running series whose three newest receipts are all overdue: a contract that ended unnoticed; the item is the newest of them, the answer is to end the series). A period that a captured receipt took over from an empty one counts once, by the receipt that is not rejected. The day is today (or `on`). Read-only. */
+  "receipt_series.hints": {
+    input: {
+      on?: string;
+    };
+    output: {
+      overdueAfterDays: number;
+      overdue: {
+        count: number;
+        items: {
+          receiptId: string;
+          seriesId: string;
+          seriesName: string;
+          period: string;
+          dueDate: string | null;
+          grossTotal: number | null;
+          currency: string | null;
+        }[];
+      };
+      waitingForDocument: {
+        count: number;
+        items: {
+          receiptId: string;
+          seriesId: string;
+          seriesName: string;
+          period: string;
+          dueDate: string | null;
+          grossTotal: number | null;
+          currency: string | null;
+        }[];
+      };
+      stalled: {
+        count: number;
+        items: {
+          receiptId: string;
+          seriesId: string;
+          seriesName: string;
+          period: string;
+          dueDate: string | null;
+          grossTotal: number | null;
+          currency: string | null;
+        }[];
+      };
     };
   };
   /** Import the template of a recurring bill of another system as a receipt series: its name, supplier, description, interval in whole months, start and end, and the document of the template (a contract), stored once and never changed. A series is no receipt and books nothing; the receipts made from it are linked with receipt_series.import_link. Without `kind`, `firstPeriod` and `template` the series has no kind and no template: it makes nothing until receipt_series.set_template and receipt_series.update (kind, firstPeriod) give it both. A series the old system still ran gives all three (never one or two): it is written with its kind, its first period and one template version valid from the first period in the same transaction, and from then on the job makes its receipts. If the source record was imported before, nothing changes and the existing series is returned (created: false); only an existing series that has no kind and no template yet is completed by a call that gives all three (templateSet: true), one that has either is never changed. The file is stored like the file of an imported receipt (same checks, retention by the country module for the date `relatesTo`; where the module cannot answer, the file keeps the period of today and the result says so, retentionBasis capture_date). Bytes that belong to a receipt or another series already are not stored twice: the series has no file (fileShared). */
@@ -10926,6 +11255,8 @@ export interface CommandTypes {
         receipt?: {
           id: string;
           status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+          hasFile: boolean;
+          replaceable: boolean;
         };
       }[];
       receipts: {
@@ -10935,6 +11266,7 @@ export interface CommandTypes {
         currency: string | null;
         status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
         seriesPeriod: string | null;
+        hasFile: boolean;
       }[];
     };
   };
@@ -11035,6 +11367,8 @@ export interface CommandTypes {
         receipt?: {
           id: string;
           status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+          hasFile: boolean;
+          replaceable: boolean;
         };
       }[];
       receipts: {
@@ -11044,6 +11378,7 @@ export interface CommandTypes {
         currency: string | null;
         status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
         seriesPeriod: string | null;
+        hasFile: boolean;
       }[];
       fileStored: boolean;
       fileShared: boolean;
@@ -11130,6 +11465,8 @@ export interface CommandTypes {
         receipt?: {
           id: string;
           status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+          hasFile: boolean;
+          replaceable: boolean;
         };
       }[];
       receipts: {
@@ -11139,6 +11476,7 @@ export interface CommandTypes {
         currency: string | null;
         status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
         seriesPeriod: string | null;
+        hasFile: boolean;
       }[];
     };
   };
@@ -12169,6 +12507,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "organization_profile.set": { scope: "invoices:write", risk: "irreversible", inverse: "organization_profile.set" },
   "overview.get": { scope: "ledger:read", risk: "read", inverse: null },
   "private.list": { scope: "ledger:read", risk: "read", inverse: null },
+  "receipt.attach_file": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
   "receipt.book": { scope: "receipts:write", risk: "draft", inverse: "journal.draft.discard" },
   "receipt.capture": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
   "receipt.derive_amounts": { scope: "receipts:read", risk: "read", inverse: null },
@@ -12182,10 +12521,12 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "receipt.reject": { scope: "receipts:write", risk: "draft", inverse: "receipt.reopen" },
   "receipt.reopen": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
   "receipt.update": { scope: "receipts:write", risk: "draft", inverse: "receipt.update" },
+  "receipt_series.assign_receipt": { scope: "receipts:write", risk: "irreversible", inverse: null },
   "receipt_series.create": { scope: "receipts:write", risk: "irreversible", inverse: null },
   "receipt_series.create_receipt": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
   "receipt_series.get": { scope: "receipts:read", risk: "read", inverse: null },
   "receipt_series.get_file": { scope: "files:read", risk: "read", inverse: null },
+  "receipt_series.hints": { scope: "receipts:read", risk: "read", inverse: null },
   "receipt_series.import": { scope: "import:write", risk: "irreversible", inverse: null },
   "receipt_series.import_link": { scope: "import:write", risk: "irreversible", inverse: null },
   "receipt_series.list": { scope: "receipts:read", risk: "read", inverse: null },

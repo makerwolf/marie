@@ -2,7 +2,7 @@
 
 - Status: Accepted; slice 1 and the templates of imported series built
   2026-12-08, slice 2 (bank proposals) built 2026-12-09 (see "As built");
-  slice 3 not built
+  slice 3 (documents and hints) built 2026-12-09
 - Decided by: project owner (2026-12-08: build it; receipts appear by
   themselves; for all self-employed people)
 - Date: 2026-12-08
@@ -234,3 +234,57 @@ Limits:
   amount of the transaction as base amount); not tried.
 - No e2e of a different amount or of a receipt that waits for its file (unit
   tests only); not looked at on a phone.
+
+### Slice 3: documents and hints (built 2026-12-09)
+
+Commands `receipt.attach_file {receiptId, file}` (risk `draft`, inverse
+`receipt.reject`, scope as `receipt.capture`), `receipt_series.assign_receipt
+{seriesId, period, receiptId}` (scope `receipts:write`, risk `irreversible`,
+so an agent waits for a person: it rejects a receipt) and
+`receipt_series.hints` (read, `receipts:read`); `overview.get` carries the
+counts as `seriesHints` (null without `receipts:read`). Migration 0070.
+Code: `packages/receipts/src/series-hints.ts`, `commands-series.ts`. Web:
+`AttachDocument.tsx`, `AssignSeries.tsx`, `SeriesHints.tsx`, the card on the
+overview page, `?end=true` on the series page.
+
+- Attach: only for a receipt without a file that is not booked, rejected or
+  frozen. The file is stored, checked and given retention like a captured
+  one; the audit log is written as for other receipt writes. No extraction
+  runs afterwards.
+- Assign: the receipt needs a file and no series; the period must be on the
+  grid and not later than the next upcoming one. A receipt already holding
+  the period must be series-made, without a file, not booked and without a
+  booking draft: it is rejected in the same transaction with the fixed
+  reason "replaced by an uploaded document" (the web app shows its own
+  sentence for exactly this text); otherwise `period_taken`. Without lines
+  the receipt gets the template version's lines (and totals); empty
+  supplier, VAT id, currency and payment hints are filled from the version,
+  filled fields are never overwritten; dates are not touched.
+- Migration 0070: `series_id`, `series_period` and `series_version_id` may
+  be set together once on a receipt that has none, has a file, is not
+  booked, imported, rejected or duplicate and has no entry; never changed or
+  cleared afterwards. The unique index leaves out rejected receipts; the job
+  and the period list still count a period as taken by any receipt and show
+  the non-rejected one. `receipt.reopen` of a rejected receipt whose period
+  is held again fails with `period_taken`.
+- Hints: `overdue` (due more than 7 days ago, constant
+  `OVERDUE_AFTER_DAYS`, status inbox, needs_review or ready),
+  `waiting_for_document` (`per_period`, no file, waiting status) and
+  `stalled` (a running series whose three newest period receipts are all
+  overdue). Counts are complete, up to 20 items per kind. The series
+  overview shows the lists at its top (nothing when all are empty); a
+  stalled line links to the end dialog of the series page.
+
+Limits:
+
+- No extraction after attaching a document (`receipt.extract` works for
+  inbox receipts only); the person fills the form.
+- Dates are not filled on assignment, so a captured receipt without a due
+  date never counts as overdue.
+- The hints read the period receipts of all series (fine for a handful).
+- The rejected reason is a fixed English text, not a code.
+- The e2e hint case uses the real calendar (a series started months back),
+  not a moved clock; the 7-day edge and "three stalled" are covered by
+  server tests with a fake clock.
+- Not looked at on a phone; the PDF viewer of the attached document was not
+  checked beyond the e2e.
