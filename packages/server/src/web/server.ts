@@ -9,7 +9,7 @@
  */
 import { createAuthorizationServer, scopeCatalog, type AuthorizationServer, type StaticClient } from '@marie/auth-server';
 import { CommandExecutor, HUMAN_ONLY_SCOPES } from '@marie/core';
-import { PgBackupKeyStore, PgUnitOfWork, assertApplicationRole, checkSchemaVersion, createPgOAuthAdapter, describeSchemaCheck, sweepOAuthRecords, type createDatabase } from '@marie/db';
+import { PgBackupKeyStore, PgUnitOfWork, assertApplicationRole, checkSchemaVersion, createPgOAuthAdapter, describeSchemaCheck, listReceiptSeriesSchedule, sweepOAuthRecords, type createDatabase } from '@marie/db';
 import { FILE_STORE, type FileStore } from '@marie/files';
 import { FX_RATE_SOURCE, type FxRateSource } from '@marie/ledger';
 import { createMarieMcpEndpoint, type McpHttpEndpoint } from '@marie/mcp-server';
@@ -23,6 +23,7 @@ import { ImportDraftService } from '../import-draft-service.js';
 import { ImportFetchJob, type ImportFetchJobOptions } from '../import-fetch-job.js';
 import { ImportRunJob } from '../import-run-job.js';
 import { createMail } from '../mail.js';
+import { ReceiptSeriesJob } from '../receipt-series-job.js';
 import { createAgentLogin } from './agent-login.js';
 import { BackupKeyService } from './backup-key-service.js';
 import { createApiHandler, type AgentConnectionInfo } from './api.js';
@@ -278,6 +279,10 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
   ];
   for (const timer of timers) timer.unref();
 
+  // The receipts of recurring bills: at the start and then every hour, on the server's own clock (ADR-0044). It runs after the server listens, in the background.
+  const receiptSeries = new ReceiptSeriesJob({ executor, list: () => listReceiptSeriesSchedule(options.db), log, clock });
+  receiptSeries.start();
+
   return {
     server,
     origin: listenOrigin,
@@ -290,6 +295,7 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
     setupToken,
     stop: async () => {
       for (const timer of timers) clearInterval(timer);
+      await receiptSeries.stop();
       await mcp.close();
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));

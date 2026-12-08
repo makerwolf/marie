@@ -51,11 +51,12 @@ export async function readStoredFile(
 }
 
 /**
- * Reads the bytes of the document of a receipt series (the contract a recurring bill came with) and records the read in the file access log
+ * Reads the bytes of the document of a receipt series (the contract a recurring bill came with; of one template version when `versionId` is given, else of the series, else of its
+ * newest version that has one) and records the read in the file access log
  * in the same unit of work, as `readStoredFile` does for a receipt. Throws `ReceiptError` `file_not_found` when the series has no file.
  */
-export async function readSeriesFile(context: HandlerContext, seriesId: string): Promise<{ readonly file: FileRecord; readonly bytes: Uint8Array }> {
-  const file = await context.tx.get(RECEIPT_STORE).getSeriesFile(seriesId);
+export async function readSeriesFile(context: HandlerContext, seriesId: string, versionId?: string): Promise<{ readonly file: FileRecord; readonly bytes: Uint8Array }> {
+  const file = await context.tx.get(RECEIPT_STORE).getSeriesFile(seriesId, versionId);
   if (file === undefined) throw new ReceiptError('file_not_found', 'No such file.');
   const bytes = await context.tx.get(FILE_STORE).read(context.organizationId, file.storageKey);
   if (sha256Hex(bytes) !== file.sha256 || bytes.length !== file.size) {
@@ -70,6 +71,7 @@ export async function readSeriesFile(context: HandlerContext, seriesId: string):
     ...(actor.grantId !== undefined && { grantId: actor.grantId }),
     channel: context.channel,
     fileId: file.id,
+    // A document of a template version is logged under its series: the series owns it.
     receiptSeriesId: seriesId,
   });
   return { file, bytes };

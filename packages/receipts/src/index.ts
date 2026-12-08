@@ -5,4 +5,5 @@ export * from './extraction.js';
 export * from './file-content.js';
 export * from './memory.js';
 export * from './repository.js';
+export * from './series-periods.js';
 export * from './structured.js';
