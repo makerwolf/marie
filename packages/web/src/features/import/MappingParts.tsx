@@ -63,10 +63,10 @@ export function SavedState({ state, problems, rows }: { state: MappingState; pro
 }
 
 /** The save button, the mark for unsaved changes and the refusal of the server (the person's input stays in the form). */
-export function SaveBar({ canWrite, dirty, mutation, localError }: { canWrite: boolean; dirty: boolean; mutation: SaveMutation; localError?: string | undefined }) {
+export function SaveBar({ canWrite, dirty, mutation, localError, openCount, onJumpOpen }: { canWrite: boolean; dirty: boolean; mutation: SaveMutation; localError?: string | undefined; openCount?: number | undefined; onJumpOpen?: (() => void) | undefined }) {
   const { t } = useI18n();
   return (
-    <div className="stack-sm">
+    <div className={`stack-sm ${styles['saveBar']}`} data-testid="import-mapping-savebar">
       {localError !== undefined && <Alert kind="error">{localError}</Alert>}
       {mutation.error !== null && <ErrorNotice error={mutation.error} />}
       {mutation.isSuccess && !dirty && mutation.error === null && <Alert kind="ok">{t('import.mapping.saved.done')}</Alert>}
@@ -79,6 +79,18 @@ export function SaveBar({ canWrite, dirty, mutation, localError }: { canWrite: b
             <span className="muted" role="status" data-testid="import-mapping-dirty">
               {t('import.mapping.unsaved')}
             </span>
+          )}
+          {openCount !== undefined && openCount > 0 && (
+            <>
+              <span className="muted" data-testid="import-mapping-open-count">
+                {t('import.mapping.open.count', { count: openCount })}
+              </span>
+              {onJumpOpen !== undefined && (
+                <button type="button" className="btn" onClick={onJumpOpen} data-testid="import-mapping-jump-open">
+                  {t('import.mapping.open.jump')}
+                </button>
+              )}
+            </>
           )}
         </div>
       )}

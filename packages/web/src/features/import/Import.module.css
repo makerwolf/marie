@@ -379,3 +379,13 @@
   resize: vertical;
   font-size: var(--text-sm);
 }
+
+/* The save bar stays in view at the bottom of the viewport, so the save is never far away; it ends with the form. */
+.saveBar {
+  position: sticky;
+  bottom: 0;
+  z-index: 10;
+  padding: var(--space-2) 0;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+}

@@ -437,7 +437,7 @@ describe('import: proposals (ADR-0038)', () => {
     const groups = await screen.findAllByTestId('import-proposal-group');
     expect(groups).toHaveLength(2);
     expect(within(groups[0] as HTMLElement).getByRole('heading', { name: 'Büromaterial (2 Kombinationen)' })).toBeInTheDocument();
-    expect(within(groups[0] as HTMLElement).getByTestId('import-confirm-group')).toHaveTextContent('Übernehmen (2)');
+    expect(within(groups[0] as HTMLElement).getByTestId('import-confirm-group')).toHaveTextContent('Alle 2 Vorschläge übernehmen');
     expect(within(groups[1] as HTMLElement).getByRole('heading', { name: /Ohne Kategorie/u })).toBeInTheDocument();
     // nothing in this group can be confirmed yet
     expect(within(groups[1] as HTMLElement).getByTestId('import-confirm-group')).toBeDisabled();
@@ -472,7 +472,8 @@ describe('import: proposals (ADR-0038)', () => {
     await user.click(group.getByTestId('import-confirm-group'));
     // confirmed: the origin stays, the group has nothing left to confirm
     expect((await rowOf(/4200 Büromaterial/u)).getByTestId('import-row-origin')).toHaveTextContent('Übliche Zuordnung (Standardtabelle), bestätigt');
-    expect(group.getByTestId('import-confirm-group')).toBeDisabled();
+    expect(group.queryByTestId('import-confirm-group')).not.toBeInTheDocument();
+    expect(group.getByTestId('import-group-confirmed')).toHaveTextContent('Übernommen, noch nicht gespeichert');
     expect(screen.getByTestId('import-mapping-dirty')).toBeInTheDocument();
     await user.click(screen.getByTestId('import-mapping-save'));
     await waitFor(() => expect(saved).toBeDefined());
@@ -484,6 +485,22 @@ describe('import: proposals (ADR-0038)', () => {
       ['acc-5', 'agent', 'sieht nach Essen aus', false, 'at:ea.hospitality'],
       ['acc-6', 'person', null, true, null],
     ]);
+  });
+
+  it('counts the combinations not confirmed yet, drops the count after a group confirm and jumps to the first open row', async () => {
+    mockApi(routes({ 'POST /api/commands/import_draft.account_mapping': () => ok(ACCOUNT_READ(proposalRows())) }));
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=accounts');
+    const group = within((await screen.findAllByTestId('import-proposal-group'))[0] as HTMLElement);
+    const before = Number(/\d+/u.exec(screen.getByTestId('import-mapping-open-count').textContent ?? '')?.[0]);
+    expect(before).toBeGreaterThanOrEqual(2);
+    expect(screen.getByTestId('import-mapping-open-count')).toHaveTextContent('noch nicht übernommen');
+    await user.click(group.getByTestId('import-confirm-group'));
+    expect(Number(/\d+/u.exec(screen.getByTestId('import-mapping-open-count').textContent ?? '')?.[0])).toBe(before - 2);
+    await user.click(screen.getByTestId('import-mapping-jump-open'));
+    const first = document.querySelector('[data-confirmed="no"] h3');
+    expect(first).not.toBeNull();
+    expect(first).toHaveFocus();
   });
 
   it('confirms a single proposal row by row, and a value the person changes becomes theirs', async () => {
