@@ -445,6 +445,7 @@ export interface ImportDraftTable {
   closed_through_year: number | null;
   closed_through_chosen: Generated<boolean>;
   assume_base_currency: Generated<boolean>;
+  foreign_currency_open_years: 'as_booked' | 'marie' | null;
   bank_mapping: ColumnType<unknown, string | null, string | null>;
   account_mapping: ColumnType<unknown, string | null, string | null>;
   invoice_mapping: ColumnType<unknown, string | null, string | null>;

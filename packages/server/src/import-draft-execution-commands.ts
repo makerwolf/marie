@@ -194,6 +194,9 @@ export function registerImportDraftExecutionCommands(
         const periods = await context.tx.get(TAX_PROFILE_STORE).list();
         const uncovered = taxProfileGapsOf(built.plan, periods);
         if (uncovered.length > 0) throw new ImportDraftError(TAX_PROFILE_MISSING, taxProfileGapMessage(uncovered, periods));
+        if (built.plan.problems.some((problem) => (problem.reason as string) === 'currency_foreign_choice_missing')) {
+          throw new ImportDraftError('import_foreign_currency_choice_missing', 'The export holds vouchers in a foreign currency in open years. Choose how they are converted first.');
+        }
         const undecided = undecidedOf(built.plan);
         if (undecided > 0) throw new ImportDraftError('import_run_undecided', `${undecided} document(s) that fall out of the import are not decided yet.`);
         if (input.confirmClosedThroughYear !== draft.closedThroughYear) {

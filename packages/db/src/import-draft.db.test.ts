@@ -55,9 +55,15 @@ describe.skipIf(!databaseTestsEnabled)('import draft storage (0031)', () => {
     const cleared = await inOrg(orgA, (repo) => repo.save('sevdesk', { exportName: null, closedThroughYear: null, bankMapping: null, accountMapping: {}, assumeBaseCurrency: true }));
     expect(cleared).toMatchObject({ exportName: null, closedThroughYear: null, closedThroughChosen: true, bankMapping: null, accountMapping: {}, assumeBaseCurrency: true, cutoverDate: '2026-01-01', version: 3 });
 
+    // the answer about foreign-currency vouchers (ADR-0041): null by default, one of two values, back to null
+    expect(cleared.foreignCurrencyOpenYears).toBeNull();
+    expect((await inOrg(orgA, (repo) => repo.save('sevdesk', { foreignCurrencyOpenYears: 'as_booked' }))).foreignCurrencyOpenYears).toBe('as_booked');
+    expect((await inOrg(orgA, (repo) => repo.save('sevdesk', { foreignCurrencyOpenYears: null }))).foreignCurrencyOpenYears).toBeNull();
+    await expect(inOrg(orgA, (repo) => repo.save('sevdesk', { foreignCurrencyOpenYears: 'other' as never }))).rejects.toThrow();
+
     // an empty patch still counts as a change
-    expect((await inOrg(orgA, (repo) => repo.save('sevdesk', {}))).version).toBe(4);
-    expect((await inOrg(orgA, (repo) => repo.find('sevdesk')))?.version).toBe(4);
+    expect((await inOrg(orgA, (repo) => repo.save('sevdesk', {}))).version).toBe(6);
+    expect((await inOrg(orgA, (repo) => repo.find('sevdesk')))?.version).toBe(6);
     // one draft per source system
     const other = await inOrg(orgA, (repo) => repo.save('other_system', {}));
     expect(other.id).not.toBe(created.id);

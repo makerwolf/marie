@@ -26,6 +26,7 @@ function toDraft(row: DraftRow): ImportDraft {
     closedThroughYear: row.closed_through_year,
     closedThroughChosen: row.closed_through_chosen,
     assumeBaseCurrency: row.assume_base_currency,
+    foreignCurrencyOpenYears: row.foreign_currency_open_years,
     bankMapping: row.bank_mapping ?? null,
     accountMapping: row.account_mapping ?? null,
     invoiceMapping: row.invoice_mapping ?? null,
@@ -55,6 +56,7 @@ interface PatchColumns {
   closed_through_year?: number | null;
   closed_through_chosen?: boolean;
   assume_base_currency?: boolean;
+  foreign_currency_open_years?: 'as_booked' | 'marie' | null;
   bank_mapping?: string | null;
   account_mapping?: string | null;
   invoice_mapping?: string | null;
@@ -68,6 +70,7 @@ function patchColumns(patch: ImportDraftPatch): PatchColumns {
   if (patch.closedThroughYear !== undefined) columns.closed_through_year = patch.closedThroughYear;
   if (patch.closedThroughChosen !== undefined) columns.closed_through_chosen = patch.closedThroughChosen;
   if (patch.assumeBaseCurrency !== undefined) columns.assume_base_currency = patch.assumeBaseCurrency;
+  if (patch.foreignCurrencyOpenYears !== undefined) columns.foreign_currency_open_years = patch.foreignCurrencyOpenYears;
   if (patch.bankMapping !== undefined) columns.bank_mapping = json(patch.bankMapping);
   if (patch.accountMapping !== undefined) columns.account_mapping = json(patch.accountMapping);
   if (patch.invoiceMapping !== undefined) columns.invoice_mapping = json(patch.invoiceMapping);
