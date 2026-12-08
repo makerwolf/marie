@@ -1,10 +1,11 @@
 # ADR-0041: Vouchers in a foreign currency come in from the old system; for open years the person chooses the conversion
 
-- Status: Proposed, not built
+- Status: Accepted, not built
 - Date: 2026-12-08
 - Decided by: project owner (2026-12-08: the person chooses for open years
   between the old system's figures and MARIE's model; the bank's fees were
-  booked on their own in the old system on purpose)
+  booked on their own in the old system on purpose; accepted for building
+  the same day)
 
 Answers point 6 of "Open" in
 [ADR-0026](0026-foreign-currency.md) and amends its section 7
@@ -63,9 +64,9 @@ slice 2 is not built).
 ### 2. Closed years: as booked
 
 The entry takes the Euro amounts of the old system (`sumNet`, `sumTax`,
-`sumGross`), as for every other voucher of a closed year. The receipt
-stores the currency, the dollar amounts and the implied rate with the
-source `import` (a new source next to those of ADR-0026, section 2). The
+`sumGross`), as for every other voucher of a closed year. The imported
+receipt record keeps the document's currency and its dollar amounts; no
+rate is stored (it is the quotient of the record and its entries). The
 fee voucher comes in as it does today. Nothing is converted again.
 
 ### 3. Open years: the person chooses, once per import
@@ -75,48 +76,57 @@ draft asks one question before the run, with no default; the run does not
 start until it is answered. The answer holds for all such vouchers of the
 import. A person can change it until the run starts.
 
-- **As in the old system** (`as_booked`): VAT figures and the amount for
-  the profit calculation are the Euro amounts of the old system; the rate
-  is the implied one, source `import`.
+- **As in the old system** (`as_booked`): the rate for VAT is the one the
+  old system used, implied by the voucher's totals (foreign gross over
+  Euro gross), stored with the new source `import` (next to those of
+  ADR-0026, section 2); the amount for the profit calculation is the
+  voucher's `amountPaid`. Converting line by line can differ from the old
+  system's Euro lines by a cent.
 - **By MARIE's rules** (`marie`): ADR-0026 applies.
   - VAT: the organization's method and day (ADR-0026, section 3; with the
     tax owed by the recipient the day of the supply, the voucher's
-    `deliveryDate` or else its date). A missing rate stops the run with the
-    typed error of ADR-0026, section 5, before the first write.
+    `deliveryDate` or else its date). Without a rate the booking is refused
+    (`fx_rate_missing`): the receipt stays unbooked and the report counts
+    it, as for any other refused booking of the run.
   - Profit calculation: the part of the bank transaction matched to the
     voucher, that is its `amountPaid` (ADR-0026, section 4, first point).
 
-In both answers the fee voucher stays a receipt of its own on the same bank
+In both answers the voucher is matched to its bank transaction with its
+`amountPaid` as the amount, never with what is left of the transaction,
+and the fee voucher stays a receipt of its own on the same bank
 transaction: the bank's charge is a fee with its own entry (ADR-0026,
 section 4, last point), which is how the old system booked it. With
 the tax owed by the recipient the tax and the input tax are one figure, so
 the choice changes the lines of the VAT return (base and tax), not what is
 paid.
 
-The command-line import takes the answer as an option; the agent tools of
-the import draft (ADR-0038, slice 2) can read the question but not answer
-it.
+The answer is a field of the import draft, set with the scope step
+(`import_draft.set_foreign_currency`, risk `draft` like
+`import_draft.set_scope`, so an agent may set it as it may set the scope).
+The command-line import takes it as an option. Without an answer the plan
+counts the vouchers with the reason `currency_foreign_choice_missing` and a
+run refuses to start.
 
 ### 4. The report
 
-The import report names the foreign-currency vouchers per year with the
-answer used. For `marie` it shows, per voucher, the Euro base of the old
-system next to MARIE's, so the person sees what the choice changed.
+The import report counts the foreign-currency vouchers per year and the
+answer used (info reasons). A comparison per voucher of the old Euro base
+with MARIE's is left for later.
 
 ## Consequences
 
 - The skipped vouchers no longer leave a gap in the expenses of closed
   years, and their bank transactions are no longer half matched (today the
   fee voucher can come in while its dollar voucher is skipped).
-- Prerequisites in open years: a foreign-currency receipt in a settlement
-  (ADR-0026, "Not built") and a settlement with a fee voucher without a
-  file ([ADR-0025](0025-settlements-on-one-bank-transaction.md), import limits). Until both are built, an open-year
-  foreign voucher on a shared bank transaction comes in for review, unpaid,
-  whatever the answer, and the report says so.
+- The dollar voucher and its fee voucher pay in the same direction, so
+  their bank transaction is no settlement (ADR-0025 needs a link against
+  the direction): each is matched on its own with its `amountPaid`, which
+  `bank_transaction.match` already allows for a foreign receipt.
 - `as_booked` keeps figures that the old system made with a rate of
   unknown source; whether that rate is one of § 20 Abs 6 UStG is not known.
-- A new value of the rate source (`import`) and a field of the import
-  draft (the answer and its time).
+- A new value of the rate source of the receipt's snapshot (`import`,
+  accepted only for a receipt that came from an import) and a field of the
+  import draft.
 
 ## Open
 
