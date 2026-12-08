@@ -1,0 +1,107 @@
+/**
+ * The draft vouchers of the old system (status 50) as receipts in review (ADR-0042). Applied after the receipts of the open years, with the same
+ * command (`receipt.import_open`, always with `leaveInReview`), the same reference (`voucher`, the id of the voucher) and the same original file.
+ * Never booked, never matched, no payments.
+ *
+ * Lenient on purpose: the receipt gets whatever the draft holds. What is lenient here is also what keeps the draft apart from the rest of the
+ * open part: it asks nothing of the account mapping, and what does not fit is left out of the line, not made a reason to stop:
+ *  - a position with a confirmed target of the account mapping comes in with that category and tax code, a position without one comes in
+ *    without a category (the person chooses);
+ *  - a category that is not an active expense category of the chart is left out of the line, and so is a tax code that is not valid for input tax on the
+ *    date of the document, or whose rate does not fit the line.
+ *
+ * Resumable like the other open receipts: a draft that is there is not made again. A refusal is counted as `rejected:<code>` and the run goes on.
+ */
+import { encodeBase64 } from '@marie/files';
+import { combinationKey, taxCodeFits } from './account-mapping.js';
+import type { ImportPlan, PlannedDraftVoucher } from './plan.js';
+import { rejectedReason } from './reasons.js';
+import type { OpenYearCountry } from './account-mapping.js';
+import type { OpenPartContext, OpenPartPorts } from './runner-open.js';
+import { Refused } from './runner-open.js';
+import type { AppliedDrafts } from './report.js';
+
+/** The ports of the open part; without a country module no tax code is kept on a line (the person chooses them). */
+export type DraftPorts = Omit<OpenPartPorts, 'country'> & { readonly country?: OpenYearCountry | undefined };
+
+/** Applies `plan.draftVouchers`. `undefined`: the plan has none. */
+export async function applyDraftVouchers(plan: ImportPlan, ports: DraftPorts, context: OpenPartContext): Promise<AppliedDrafts | undefined> {
+  const drafts = plan.draftVouchers;
+  if (drafts.length === 0) return undefined;
+  const { problems } = context;
+  const accounts = (await ports.call('account.list', { activeOnly: false }))['accounts'] as Array<{ id: string; active: boolean; kind: string; templateKey: string | null }>;
+  const usable = new Map(accounts.filter((account) => account.templateKey !== null && account.kind === 'expense' && account.active).map((account) => [account.templateKey as string, account.id]));
+  const codesByDate = new Map<string, ReturnType<OpenYearCountry['taxCodes']>>();
+  const codesOn = (date: string): ReturnType<OpenYearCountry['taxCodes']> => {
+    let codes = codesByDate.get(date);
+    if (codes === undefined) {
+      try {
+        codes = ports.country === undefined ? [] : ports.country.taxCodes(date);
+      } catch {
+        codes = [];
+      }
+      codesByDate.set(date, codes);
+    }
+    return codes;
+  };
+
+  const result = { created: 0, existing: 0, refused: {} as Record<string, number> };
+  for (const draft of drafts) {
+    if (context.knownVouchers.has(draft.sourceId)) {
+      result.existing += 1;
+      continue;
+    }
+    const file = draft.fileName === null ? undefined : { fileName: draft.fileName, contentBase64: encodeBase64(await ports.readFile(draft.fileName)) };
+    let made: Record<string, any>;
+    try {
+      made = await ports.call('receipt.import_open', {
+        runId: context.runId,
+        sourceSystem: context.sourceSystem,
+        sourceKind: 'voucher',
+        sourceId: draft.sourceId,
+        kind: draft.kind,
+        supplierName: draft.supplierName,
+        supplierVatId: draft.supplierVatId,
+        documentNumber: draft.documentNumber,
+        issueDate: draft.issueDate,
+        dueDate: draft.dueDate,
+        currency: draft.currency,
+        netTotal: draft.netTotal,
+        taxTotal: draft.taxTotal,
+        grossTotal: draft.grossTotal,
+        paymentHints: draft.iban === null ? {} : { iban: draft.iban },
+        lines: linesOf(draft, plan, usable, draft.issueDate === null ? [] : codesOn(draft.issueDate)),
+        relatesTo: draft.relatesTo,
+        leaveInReview: true,
+        ...(file !== undefined && { file }),
+      });
+    } catch (error) {
+      if (!(error instanceof Refused)) throw error;
+      const reason = rejectedReason(error.code);
+      problems.add(reason, 'receipt');
+      result.refused[reason] = (result.refused[reason] ?? 0) + 1;
+      continue;
+    }
+    result[made['created'] === true ? 'created' : 'existing'] += 1;
+    if (made['created'] === true) {
+      if (made['fileShared'] === true) problems.add('file_content_shared', 'file');
+      if (made['retentionBasis'] === 'capture_date') problems.add('retention_capture_date_used', 'file');
+      if (made['retentionExpired'] === true) problems.add('retention_already_expired', 'file');
+    }
+  }
+  context.log(`draft vouchers: ${result.created} receipts in review created, ${result.existing} already there`);
+  return result;
+}
+
+function linesOf(draft: PlannedDraftVoucher, plan: ImportPlan, usable: ReadonlyMap<string, string>, codes: ReturnType<OpenYearCountry['taxCodes']>) {
+  return draft.lines.map((line) => {
+    const target =
+      line.accountingTypeId === null || line.rateBp === null
+        ? undefined
+        : plan.accountTargets[combinationKey(line.accountingTypeId, draft.taxType, draft.taxType === 'custom' ? draft.taxSetId : null, line.rateBp)];
+    const accountId = target === undefined ? null : (usable.get(target.category) ?? null);
+    const code = target === undefined ? undefined : codes.find((candidate) => candidate.key === target.taxCodeKey);
+    const taxCodeKey = code !== undefined && code.direction !== 'output' && line.rateBp !== null && taxCodeFits(code, { rateBp: line.rateBp, taxZero: line.tax === 0 }) ? code.key : null;
+    return { description: line.description, accountId, taxCodeKey, net: line.net, tax: line.tax, importedAsset: line.asset };
+  });
+}

@@ -225,6 +225,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   never applied with the real export or an account mapping; whether the
   old Euro amount is the bank's conversion is open (Open 1).
 
+- Draft vouchers (ADR-0042, built 2026-12-08): not tried with the real
+  export (does `/Voucher` list drafts, do they carry a `document`?); a draft
+  of the revenue direction comes in too; a position without a mapping
+  target has no category; the decision list no longer offers drafts; the
+  source name on the receipt page is a fixed list; no e2e.
+
 - Opening balances (ADR-0027, slice 1): not tried with a real import and statement yet. VAT of the
   old time (slice 2): no e2e test with a carry-over date (the harness cannot
   make a completed import run); a stated 0 ("nothing open", 2026-12-03)

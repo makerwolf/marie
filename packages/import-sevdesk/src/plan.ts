@@ -290,6 +290,46 @@ export interface PlannedOpenReceipt extends ReceiptHeader {
   readonly zeroRateReinterpreted?: boolean;
 }
 
+/** A position of a draft voucher, as far as it could be read: the combination that a mapping target is looked up by, the amounts as the document shows them. */
+export interface DraftVoucherLine {
+  readonly description: string;
+  /** The old booking account of the position; `null`: none (no target can be found). */
+  readonly accountingTypeId: string | null;
+  /** `null`: the rate could not be read (no target can be found). */
+  readonly rateBp: number | null;
+  readonly net: number;
+  readonly tax: number;
+  readonly asset: boolean;
+}
+
+/**
+ * A voucher that is a draft in the old system (status 50), taken as it is (ADR-0042): whatever it holds, a field that is missing or does not read is
+ * `null`. Comes in as a receipt in review, never booked or matched, whatever its date. The runner looks the targets of its lines up in
+ * `ImportPlan.accountTargets` (a position without one comes in without a category); it asks nothing of the account mapping.
+ */
+export interface PlannedDraftVoucher {
+  readonly sourceId: string;
+  readonly kind: 'invoice' | 'other';
+  readonly supplierName: string | null;
+  readonly supplierVatId: string | null;
+  readonly documentNumber: string | null;
+  readonly issueDate: string | null;
+  readonly dueDate: string | null;
+  /** Only a code of three capital letters; in a foreign currency the amounts below are those of the document, nothing is converted. */
+  readonly currency: string | null;
+  readonly netTotal: number | null;
+  readonly taxTotal: number | null;
+  readonly grossTotal: number | null;
+  readonly iban: string | null;
+  readonly taxType: string;
+  readonly taxSetId: string | null;
+  /** Empty when the positions are missing or do not read as a whole. */
+  readonly lines: readonly DraftVoucherLine[];
+  readonly fileName: string | null;
+  /** The date of the voucher, else the day it was created in the old system, else the day of the run. */
+  readonly relatesTo: string;
+}
+
 /**
  * An issued invoice of an open year as MARIE's own issued document (part 2 applies it; MARIE does not render it again: the PDF
  * of the export is the document). `unpaid`: no payment before `--until`; `partly_paid`: payments that do not cover it;
@@ -546,6 +586,8 @@ export interface ImportPlan {
   /** The receipt targets of the applied account mapping by combination key (empty without one): what a decision `as_receipt_for_review` plans a voucher with. */
   readonly accountTargets: Readonly<Record<string, { readonly category: string; readonly taxCodeKey: string }>>;
   readonly openYearPlans: readonly OpenYearPlan[];
+  /** The vouchers that are drafts in the old system, whatever their date (ADR-0042). The runner makes receipts in review of them, after the receipts of the open years. */
+  readonly draftVouchers: readonly PlannedDraftVoucher[];
   /** Issued invoices in scope for an open year, before any mapping. Input of `applyInvoiceMapping`; the runner does not read it. */
   readonly openInvoiceCandidates: readonly OpenInvoiceCandidate[];
   /** Every contact of the export that MARIE can represent, whatever years are open (ADR-0022, section 3). The runner applies them; invoices refer to them by `sourceId`. */
@@ -1275,7 +1317,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     bucketOf: (row: Row, rateBp: number) => string | null,
   ): { readonly skip: ReasonCode } | { readonly date: string; readonly positions: readonly ParsedPosition[]; readonly currency: string; readonly foreignTotals: Amounts | null } {
     const status = scalarText(row['status']);
-    if (status === (kind === 'voucher' ? DRAFT_VOUCHER : DRAFT_INVOICE)) return { skip: 'document_draft' };
+    // a draft voucher never gets here (ADR-0042); a draft invoice is not a booking
+    if (kind === 'invoice' && status === DRAFT_INVOICE) return { skip: 'document_draft' };
     const checked = dateProblem(row[kind === 'voucher' ? 'voucherDate' : 'invoiceDate']);
     if ('reason' in checked) return { skip: checked.reason };
     let currency = cleanText(row['currency']);
@@ -1426,6 +1469,64 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
 
   /** The expense vouchers in scope for an open year, collected while the vouchers are read; their files are looked at afterwards. */
   const rawCandidates: Array<Omit<OpenCandidate, 'fileName' | 'fileProblem'>> = [];
+  /** The draft vouchers, collected while the vouchers are read; their files are looked at afterwards. */
+  const rawDrafts: Array<Omit<PlannedDraftVoucher, 'fileName'>> = [];
+  /** A draft voucher as it is: every field that is missing or does not read is `null`, positions that do not read as a whole are left out (ADR-0042). */
+  function draftOf(id: string, row: Row, positionRows: readonly Row[] | undefined): Omit<PlannedDraftVoucher, 'fileName'> {
+    const rawCurrency = cleanText(row['currency']);
+    const currency = rawCurrency !== null && /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : null;
+    const foreign = currency !== null && currency !== baseCurrency;
+    const sumNames = foreign ? (['sumNetForeignCurrency', 'sumTaxForeignCurrency', 'sumGrossForeignCurrency'] as const) : (['sumNet', 'sumTax', 'sumGross'] as const);
+    const taxType = scalarText(row['taxType']) ?? 'unspecified';
+    // the positions: all of them read, or none is used
+    let lines: DraftVoucherLine[] = [];
+    let linesRead = positionRows !== undefined && positionRows.length > 0 && (currency !== null || rawCurrency === null);
+    if (linesRead) {
+      for (const [index, position] of (positionRows as readonly Row[]).entries()) {
+        const net = parseMinorUnits(foreign ? position['sumNetForeignCurrency'] : pick(position, 'sumNet', 'sumNetAccounting'));
+        const tax = parseMinorUnits(foreign ? position['sumTaxForeignCurrency'] : pick(position, 'sumTax', 'sumTaxAccounting'));
+        const gross = parseMinorUnits(foreign ? position['sumGrossForeignCurrency'] : pick(position, 'sumGross', 'sumGrossAccounting'));
+        if (net === null || tax === null || gross === null || net + tax !== gross) {
+          linesRead = false;
+          break;
+        }
+        if (net === 0 && tax === 0) continue;
+        lines.push({
+          description: clip(cleanText(position['comment'] ?? position['name'] ?? position['text']), 300) ?? `Position ${index + 1}`,
+          accountingTypeId: idOf(position['accountingType']),
+          rateBp: parseBasisPoints(pick(position, 'taxRate')),
+          net,
+          tax,
+          asset: flag(position['isAsset']),
+        });
+      }
+    }
+    if (!linesRead || lines.length > 100) lines = [];
+    const header = sumNames.map((name) => parseMinorUnits(row[name]));
+    const total = (index: number, key: 'net' | 'tax'): number | null => header[index] ?? (lines.length > 0 ? lines.reduce((sum, line) => sum + line[key], 0) : null);
+    const netTotal = total(0, 'net');
+    const taxTotal = total(1, 'tax');
+    const grossTotal = header[2] ?? (netTotal !== null && taxTotal !== null && lines.length > 0 ? netTotal + taxTotal : null);
+    const issueDate = calendarDate(row['voucherDate']);
+    return {
+      sourceId: id,
+      kind: scalarText(row['creditDebit']) === 'C' ? 'invoice' : 'other',
+      supplierName: clip(cleanText(row['supplierName']), 300),
+      supplierVatId: clip(cleanText(row['vatNumber']), 50),
+      documentNumber: clip(cleanText(row['description']), 100),
+      issueDate,
+      dueDate: calendarDate(row['paymentDeadline']),
+      currency,
+      netTotal,
+      taxTotal,
+      grossTotal,
+      iban: clip(cleanText(row['iban'])?.replace(/\s+/g, '') ?? null, 34),
+      taxType,
+      taxSetId: idOf(row['taxSet']),
+      lines,
+      relatesTo: issueDate ?? calendarDate(row['create']) ?? options.today,
+    };
+  }
   // --- vouchers ----------------------------------------------------------------------------------------------
   const voucherIds = [...vouchers.keys()].sort(compareIds);
   let vouchersConsidered = 0;
@@ -1433,6 +1534,11 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     const row = vouchers.get(id) as Row;
     vouchersConsidered += 1;
     const direction = scalarText(row['creditDebit']);
+    if (scalarText(row['status']) === DRAFT_VOUCHER) {
+      rawDrafts.push(draftOf(id, row, voucherPositions.byParent.get(id)));
+      problems.add('open_receipt_draft', 'voucher');
+      continue;
+    }
     const typeIdOf = (position: Row): string | null => idOf(position['accountingType']);
     const dirName: Direction = direction === 'D' ? 'income' : 'expense';
     const prepared = prepare('voucher', row, voucherPositions.byParent.get(id), voucherPositions.conflictedParents.has(id), (position) => {
@@ -1735,6 +1841,13 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       return { ...candidate, fileName: file.fileName, fileProblem: file.problem };
     });
 
+  // The draft vouchers, with their files (after the receipts of open years, so that a draft takes no file from them)
+  const draftVouchers: PlannedDraftVoucher[] = rawDrafts.map((draft) => {
+    const file = fileOf(draft.sourceId, vouchers.get(draft.sourceId) as Row);
+    if (file.problem !== null) problems.add(file.problem, 'file');
+    return { ...draft, fileName: file.fileName };
+  });
+
   // The same for the issued invoices: those of an open year, with the PDF each one has (looked at after the vouchers), and their contacts.
   const openInvoiceCandidates: OpenInvoiceCandidate[] = rawInvoiceCandidates
     .filter((candidate) => openYears.includes(candidate.planYear))
@@ -1835,6 +1948,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     openReceipts: [],
     accountTargets: {},
     openYearPlans: [],
+    draftVouchers,
     openInvoiceCandidates,
     contacts: contactPlan.contacts,
     items: itemPlan.items,
