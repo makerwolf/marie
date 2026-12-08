@@ -175,6 +175,9 @@ Built:
 - Receipts in a foreign currency without tax on the document, with stored
   exchange rates ([ADR-0026](adr/0026-foreign-currency.md),
   [notes](spikes/0034-foreign-currency-receipts-notes.md))
+- Expense vouchers in a foreign currency from the old system; open years
+  by the person's choice
+  ([ADR-0041](adr/0041-import-of-foreign-currency-vouchers.md))
 
 Open:
 - OCR for scans; a cloud provider; the choice of the provider per
@@ -336,7 +339,8 @@ Open:
 - A real fetch of the export
 - Partial and final invoices, cancellations of paid invoices, credits and
   the opening entry of the old system
-- Settlements with part payments or fees; receipts in a foreign currency
+- Settlements with part payments or fees; revenue vouchers and invoices in
+  a foreign currency
 - The country of a contact
 - Order confirmations and delivery notes
 - The correction of a period filed in the old system

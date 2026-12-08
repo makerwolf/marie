@@ -1,6 +1,6 @@
 # ADR-0041: Vouchers in a foreign currency come in from the old system; for open years the person chooses the conversion
 
-- Status: Accepted, not built
+- Status: Accepted, built 2026-12-08
 - Date: 2026-12-08
 - Decided by: project owner (2026-12-08: the person chooses for open years
   between the old system's figures and MARIE's model; the bank's fees were
@@ -140,6 +140,48 @@ with MARIE's is left for later.
    until then both are offered, with no recommendation.
 3. The 8 % of vouchers with tax type `default` were not looked at more
    closely.
+
+## As built (2026-12-08)
+
+- Plan (`packages/import-sevdesk`): an expense voucher (`creditDebit` C)
+  with a three-letter currency other than the base currency and foreign
+  amounts is planned; revenue vouchers (D), issued invoices, a currency
+  that is no three-letter code and a voucher without foreign amounts keep
+  `currency_foreign`. Foreign amounts that do not add up give the usual
+  `position_amount_*` or `sums_mismatch`. Info reasons
+  `currency_foreign_closed`, `currency_foreign_as_booked`,
+  `currency_foreign_marie`; skip `currency_foreign_choice_missing`.
+- Open years: the receipt comes in with the foreign amounts and the service
+  period from `deliveryDate` and `deliveryDateUntil` (new optional
+  `serviceDateFrom`/`serviceDateTo` of `receipt.import_open`), and is matched
+  with `amount` = its paid amount. `as_booked` passes `vatRate` (from
+  `deriveRate`, 8 decimals) and `vatRateSource: 'import'` to
+  `bank_transaction.match`; the source `import` is refused for a receipt
+  that did not come from an import (migration 0066 widens the check of
+  `receipt.fx_vat_rate_source`).
+- Import draft: column `foreign_currency_open_years` (migration 0067),
+  command `import_draft.set_foreign_currency`, the question in the scope
+  step (no preselection, shown only when needed), refusal
+  `import_foreign_currency_choice_missing` of `import_draft.start_run`.
+  Command line: `--foreign-currency-open-years as_booked|marie`.
+- Dry run against the owner's export (2026-12-08, counts in the
+  conversation only): the closed-year vouchers are planned; with an open
+  2026 and no answer the open ones carry `currency_foreign_choice_missing`,
+  with an answer they are counted as documents of an open year (no account
+  mapping was given); two foreign revenue vouchers stay skipped.
+
+Limits:
+
+- A foreign voucher paid from the cash box is not booked by the run
+  (`dependency_failed`, the receipt stays ready).
+- A voucher whose Euro gross is zero or negative has no implied rate;
+  `as_booked` then falls back to the ordinary rate lookup.
+- A real command-line run without the option skips the open-year vouchers
+  and counts them; only the import draft refuses to start.
+- No PostgreSQL test stores an imported receipt with service dates; no e2e
+  test (the harness export has no foreign-currency voucher); not tried with
+  a real run, an account mapping or the real export applied to a database.
+- The report has no comparison per voucher (section 4).
 
 ## Alternatives considered
 
