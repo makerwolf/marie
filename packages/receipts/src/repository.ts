@@ -83,8 +83,8 @@ export interface ReceiptFxSnapshot {
   readonly paidBase: number;
 }
 
-/** Where a receipt comes from: captured by a person or an agent, or imported as booked from another system. */
-export const RECEIPT_ORIGINS = ['capture', 'import'] as const;
+/** Where a receipt comes from: captured by a person or an agent, imported as booked from another system, or made from the template of a receipt series (ADR-0044). */
+export const RECEIPT_ORIGINS = ['capture', 'import', 'series'] as const;
 export type ReceiptOrigin = (typeof RECEIPT_ORIGINS)[number];
 
 /** The receipt series a receipt belongs to (the recurring bill of another system it was made from), as a receipt names it. */
@@ -125,7 +125,14 @@ export interface ReceiptRecord {
   readonly series: ReceiptSeriesRef | null;
 }
 
-/** The template of a recurring bill: what the old system kept to make a receipt from each time. Origin import only for now. */
+/** How a series is documented (ADR-0044): one document per period, or one document for all periods (a contract, a prescription). */
+export const SERIES_KINDS = ['per_period', 'standing'] as const;
+export type SeriesKind = (typeof SERIES_KINDS)[number];
+
+/**
+ * The template of a recurring bill: what a receipt of each period is made from. Brought in from another system (`import`, no kind and no
+ * template until a person gives them) or made in MARIE (`manual`, always with a kind, a first period and a template).
+ */
 export interface ReceiptSeriesRecord {
   readonly id: string;
   readonly name: string;
@@ -134,10 +141,16 @@ export interface ReceiptSeriesRecord {
   readonly intervalMonths: number;
   readonly startDate: string;
   readonly endDate: string | null;
-  readonly origin: 'import';
+  readonly origin: 'import' | 'manual';
+  /** Null: no template yet; the series makes nothing. */
+  readonly kind: SeriesKind | null;
+  /** The first period the series makes receipts for; null with no kind. */
+  readonly firstPeriod: string | null;
   readonly createdAt: string;
   /** How many receipts name the series. */
   readonly receiptCount: number;
+  /** How many template versions the series has; none: it makes nothing. */
+  readonly versionCount: number;
 }
 
 /** A receipt of a series, as the series lists it. */
@@ -147,11 +160,43 @@ export interface ReceiptSeriesReceipt {
   readonly grossTotal: number | null;
   readonly currency: string | null;
   readonly status: ReceiptStatus;
+  /** The period the receipt was made for; null for a receipt that joined the series (an imported one). */
+  readonly seriesPeriod: string | null;
+}
+
+export interface SeriesVersionLine {
+  readonly position: number;
+  readonly description: string;
+  readonly accountId: string | null;
+  readonly taxCodeKey: string | null;
+  readonly net: number;
+  readonly tax: number;
+}
+
+/** The template of a series from a date on. */
+export interface ReceiptSeriesVersionRecord {
+  readonly id: string;
+  readonly validFrom: string;
+  readonly supplierName: string | null;
+  readonly supplierVatId: string | null;
+  readonly currency: string;
+  readonly paymentHints: PaymentHints;
+  /** The due date of a receipt is its period plus this many days. */
+  readonly dueDays: number;
+  readonly lines: readonly SeriesVersionLine[];
+  /** The document of this version (a contract, a prescription), when it has one. */
+  readonly file: FileRecord | null;
+  readonly createdAt: string;
+  readonly createdBy: ActorRef;
+  /** How many receipts were made from this version. */
+  readonly receiptCount: number;
 }
 
 export interface ReceiptSeriesDetail extends ReceiptSeriesRecord {
-  /** The document of the template (a contract), when it has one. */
+  /** The document of the template of an imported series (a contract), when it has one. */
   readonly file: FileRecord | null;
+  /** Oldest valid-from first. */
+  readonly versions: readonly ReceiptSeriesVersionRecord[];
   /** Oldest issue date first. */
   readonly receipts: readonly ReceiptSeriesReceipt[];
 }
@@ -166,6 +211,55 @@ export interface NewImportedSeries {
   readonly endDate: string | null;
   /** The document of the template; absent when the source had none (or the same bytes belong to another record already). */
   readonly file?: NewFileRecord | undefined;
+}
+
+/** A series made in MARIE; its first version follows with `addSeriesVersion` in the same unit of work. */
+export interface NewSeries {
+  readonly name: string;
+  readonly description: string | null;
+  readonly supplierName: string | null;
+  readonly kind: SeriesKind;
+  readonly intervalMonths: number;
+  readonly startDate: string;
+  readonly firstPeriod: string;
+  readonly endDate: string | null;
+}
+
+export interface SeriesPatch {
+  readonly name?: string | undefined;
+  readonly description?: string | null | undefined;
+  readonly supplierName?: string | null | undefined;
+  readonly endDate?: string | null | undefined;
+  readonly kind?: SeriesKind | undefined;
+  readonly firstPeriod?: string | undefined;
+}
+
+export interface NewSeriesVersion {
+  readonly validFrom: string;
+  readonly supplierName: string | null;
+  readonly supplierVatId: string | null;
+  readonly currency: string;
+  readonly paymentHints: PaymentHints;
+  readonly dueDays: number;
+  readonly lines: readonly Omit<SeriesVersionLine, 'position'>[];
+  readonly file?: NewFileRecord | undefined;
+}
+
+/** What a receipt of a period is made of (the values of the version of that period). */
+export interface NewSeriesReceipt {
+  readonly seriesId: string;
+  readonly versionId: string;
+  readonly period: string;
+  readonly supplierName: string | null;
+  readonly supplierVatId: string | null;
+  readonly currency: string;
+  readonly paymentHints: PaymentHints;
+  readonly issueDate: string;
+  readonly dueDate: string;
+  readonly netTotal: number;
+  readonly taxTotal: number;
+  readonly grossTotal: number;
+  readonly lines: readonly Omit<SeriesVersionLine, 'position'>[];
 }
 
 /** The fields of a receipt a run can propose (ADR-0030 section 5). Named as the receipt names them, not as an extractor does. */
@@ -365,7 +459,12 @@ export type ReceiptErrorCode =
   | 'no_provider'
   | 'structured_run'
   | 'job_running'
-  | 'job_only';
+  | 'job_only'
+  | 'period_not_on_grid'
+  | 'period_in_future'
+  | 'no_template'
+  | 'template_in_use'
+  | 'series_started';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
 export class ReceiptError extends DomainError<ReceiptErrorCode> {
@@ -434,17 +533,39 @@ export interface ReceiptRepository {
    * exist already stay where they are, the series has no file and `fileShared` is true.
    */
   createImportedSeries(input: NewImportedSeries): Promise<{ readonly series: ReceiptSeriesRecord; readonly fileShared: boolean }>;
-  /** A series with its file record and its receipts (oldest issue date first); undefined when there is none. */
+  /** Stores a series made in MARIE (origin `manual`); add its first version in the same unit of work. */
+  createSeries(input: NewSeries): Promise<ReceiptSeriesRecord>;
+  /** Changes what a series lets change (name, description, supplier, end, kind, first period); `series_started` when kind or first period change after a receipt of a period exists. */
+  updateSeries(id: string, patch: SeriesPatch): Promise<void>;
+  /**
+   * Adds a version of the template. A file belongs to one receipt, one series or one version: bytes that exist already stay where they are,
+   * the version has no file and `fileShared` is true. `invalid_input` when the series has a version valid from the same date.
+   */
+  addSeriesVersion(seriesId: string, input: NewSeriesVersion): Promise<{ readonly version: ReceiptSeriesVersionRecord; readonly fileShared: boolean }>;
+  /** Removes a version that no receipt names (`template_in_use` otherwise, `not_found` when the series has no such version). */
+  removeSeriesVersion(seriesId: string, versionId: string): Promise<void>;
+  /** A series with its file record, its versions and its receipts (oldest issue date first); undefined when there is none. */
   getSeries(id: string): Promise<ReceiptSeriesDetail | undefined>;
   /** Oldest first, keyset-paged by `afterId`. */
   listSeries(filter: { readonly limit: number; readonly afterId?: string | undefined }): Promise<readonly ReceiptSeriesRecord[]>;
+  /** Takes the row lock of the series until the end of the transaction, so that two makers of a receipt for one period do not interleave. */
+  lockSeries(id: string): Promise<void>;
   /**
    * Makes the receipt a member of the series, whatever its status (a frozen or booked one too): `joined`, or `already` when it is a member of this
-   * very series. Refused (`ReceiptError`): no such receipt or series (`not_found`), a receipt of another series or one that no import made (`invalid_input`).
+   * very series. Refused (`ReceiptError`): no such receipt or series (`not_found`), a receipt of another series (`invalid_input`).
    */
   joinSeries(receiptId: string, seriesId: string): Promise<'joined' | 'already'>;
-  /** The document of a series' template, with the key the store needs. */
-  getSeriesFile(seriesId: string): Promise<FileRecord | undefined>;
+  /** The receipt a series made for a period (any status), when there is one. */
+  getSeriesReceiptForPeriod(seriesId: string, period: string): Promise<ReceiptDetail | undefined>;
+  /**
+   * Stores a receipt of a period: origin `series`, no file, the lines of the version, in `needs_review`. Refused with `invalid_input` when the
+   * period is taken (the caller looks first).
+   */
+  createSeriesReceipt(input: NewSeriesReceipt): Promise<ReceiptDetail>;
+  /** The document of a series: of the version `versionId` when given, else of the series itself (an import), else of its newest version that has one. With the key the store needs. */
+  getSeriesFile(seriesId: string, versionId?: string): Promise<FileRecord | undefined>;
+  /** Moves `retain_until` of the documents of the series and of its versions later; never earlier. */
+  extendSeriesRetention(seriesId: string, retainUntil: string): Promise<void>;
 }
 
 export const RECEIPT_STORE = storeKey<ReceiptRepository>('receipt');

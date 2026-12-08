@@ -121,7 +121,7 @@ describe.skipIf(!databaseTestsEnabled)('receipt series on PostgreSQL', () => {
     const detail = await run('receipt_series.get', { id: seriesId });
     expect(detail).toMatchObject({ id: seriesId, name: 'Papier GmbH – Vertrag', intervalMonths: 1, receiptCount: 2, file: { mimeType: 'application/pdf' } });
     expect((detail['receipts'] as Array<{ id: string }>).map((receipt) => receipt.id)).toEqual([first, second]);
-    expect(detail['receipts'][0]).toEqual({ id: first, issueDate: '2025-03-01', grossTotal: 12000, currency: 'EUR', status: 'imported' });
+    expect(detail['receipts'][0]).toEqual({ id: first, issueDate: '2025-03-01', grossTotal: 12000, currency: 'EUR', status: 'imported', seriesPeriod: null });
     const listed = (await run('receipt_series.list', { limit: 50 }))['series'] as Array<{ id: string; receiptCount: number }>;
     expect(listed.find((entry) => entry.id === seriesId)?.receiptCount).toBe(2);
     expect((await run('receipt.get', { id: first }))['series']).toEqual({ id: seriesId, name: 'Papier GmbH – Vertrag' });
@@ -162,7 +162,7 @@ describe.skipIf(!databaseTestsEnabled)('receipt series on PostgreSQL', () => {
     expect((await run('receipt.get', { id: ordinary }))['supplierName']).toBe('Papier AG');
   });
 
-  it('keeps the series of a receipt for good, and a captured receipt out of a series (the guard of the database)', async () => {
+  it('keeps the series of a receipt for good, and a captured receipt that joins it once (the guard of the database)', async () => {
     const one = (await run('receipt_series.import', seriesInput('rv-30')))['id'] as string;
     const two = (await run('receipt_series.import', seriesInput('rv-31')))['id'] as string;
     const frozen = await importReceipt();
@@ -172,12 +172,14 @@ describe.skipIf(!databaseTestsEnabled)('receipt series on PostgreSQL', () => {
     const raw = async (sql: string, params: unknown[]) => inOrganization(t.app, org.id, (client) => client.query(sql, params), { type: 'user', id: org.user });
     await expect(raw(`UPDATE receipt SET series_id = $2 WHERE id = $1`, [frozen, two])).rejects.toThrow(/receipt_frozen/);
     await expect(raw(`UPDATE receipt SET series_id = NULL WHERE id = $1`, [frozen])).rejects.toThrow(/receipt_frozen/);
-    await expect(raw(`UPDATE receipt SET series_id = $2 WHERE id = $1`, [captured, one])).rejects.toThrow(/receipt_frozen/);
+    // any receipt joins a series once (since 0069); the import command still takes receipts of an import only
+    await raw(`UPDATE receipt SET series_id = $2 WHERE id = $1`, [captured, one]);
+    await expect(raw(`UPDATE receipt SET series_id = $2 WHERE id = $1`, [captured, two])).rejects.toThrow(/receipt_frozen/);
     // joining a series changes nothing else, not even in the same statement
     const loose = await importReceipt();
     await expect(raw(`UPDATE receipt SET series_id = $2, supplier_name = 'x' WHERE id = $1`, [loose, one])).rejects.toThrow(/receipt_frozen/);
-    // a series is written once
-    await expect(raw(`UPDATE receipt_series SET name = 'x' WHERE id = $1`, [one])).rejects.toThrow(/receipt_kept|permission denied/);
+    // a series changes in a few fields only (0069) and is never deleted
+    await expect(raw(`UPDATE receipt_series SET interval_months = 2 WHERE id = $1`, [one])).rejects.toThrow(/receipt_kept|permission denied/);
     await expect(raw(`DELETE FROM receipt_series WHERE id = $1`, [one])).rejects.toThrow(/receipt_kept|permission denied/);
   });
 });

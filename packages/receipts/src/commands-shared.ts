@@ -13,6 +13,7 @@ import {
   RECEIPT_STATUSES,
   RECEIPT_STORE,
   ReceiptError,
+  SERIES_KINDS,
   type ExtractionSummary,
   type ReceiptDetail,
   type ReceiptRecord,
@@ -133,10 +134,38 @@ export const seriesOutput = z.object({
   intervalMonths: z.int().min(1),
   startDate: isoDate,
   endDate: isoDate.nullable(),
-  /** `import`: brought in from another system; the only origin there is for now. */
-  origin: z.literal('import'),
+  /** `import`: brought in from another system. `manual`: made in MARIE. */
+  origin: z.enum(['import', 'manual']),
+  /** `per_period`: every period has its own document; `standing`: one document for all periods (a contract, a prescription). Null: no template yet, the series makes nothing. */
+  kind: z.enum(SERIES_KINDS).nullable(),
+  /** The first period the series makes receipts for (a date on its grid); null with no kind. */
+  firstPeriod: isoDate.nullable(),
   createdAt: z.string(),
   /** How many receipts name the series. */
+  receiptCount: z.int().min(0),
+  /** How many template versions the series has. */
+  versionCount: z.int().min(0),
+  /** The series makes receipts: it has a kind, a first period and a template, and has not ended. */
+  running: z.boolean(),
+});
+
+export const seriesVersionOutput = z.object({
+  id,
+  /** The template holds for the periods from this date on, until the next version. */
+  validFrom: isoDate,
+  supplierName: z.string().nullable(),
+  supplierVatId: z.string().nullable(),
+  currency,
+  paymentHints,
+  /** The due date of a receipt is its period plus this many days. */
+  dueDays: z.int().min(0),
+  lines: z.array(z.object({ position: z.int(), description: z.string(), accountId: id.nullable(), taxCodeKey: z.string().nullable(), net: minorUnits, tax: minorUnits })),
+  hasFile: z.boolean(),
+  /** The document of this version (a contract, a prescription); null when it has none. */
+  file: fileOutput.nullable(),
+  createdAt: z.string(),
+  createdBy: actorOutput,
+  /** How many receipts were made from this version. */
   receiptCount: z.int().min(0),
 });
 

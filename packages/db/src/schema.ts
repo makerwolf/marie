@@ -247,7 +247,7 @@ export interface ReceiptTable {
   id: Generated<string>;
   organization_id: string;
   status: Generated<'inbox' | 'needs_review' | 'ready' | 'booked' | 'duplicate' | 'rejected' | 'imported'>;
-  origin: Generated<'capture' | 'import'>;
+  origin: Generated<'capture' | 'import' | 'series'>;
   kind: Generated<'invoice' | 'till_receipt' | 'credit_note' | 'other'>;
   supplier_name: string | null;
   supplier_vat_id: string | null;
@@ -268,6 +268,9 @@ export interface ReceiptTable {
   journal_entry_id: string | null;
   /** The receipt series the receipt belongs to (0068); set once. */
   series_id: string | null;
+  /** The period (a date of the series' grid) and the template version a receipt of a series was made for (0069); set at insert only. */
+  series_period: string | null;
+  series_version_id: string | null;
   /** The booking snapshot of a foreign-currency receipt (0033); numeric comes back as text. */
   fx_vat_rate: string | null;
   fx_vat_rate_date: string | null;
@@ -278,7 +281,7 @@ export interface ReceiptTable {
   created_by_actor_id: Generated<string>;
 }
 
-/** The template of recurring receipts of another system (0068); written once. */
+/** The template of recurring receipts: of another system (0068) or made in MARIE (0069). Name, description, supplier, end, kind and first period change; the rest is written once. */
 export interface ReceiptSeriesTable {
   id: Generated<string>;
   organization_id: string;
@@ -288,11 +291,43 @@ export interface ReceiptSeriesTable {
   interval_months: number;
   start_date: string;
   end_date: string | null;
-  origin: 'import';
+  origin: 'import' | 'manual';
+  file_id: string | null;
+  /** `per_period`: one document per period; `standing`: one document for all periods; null: no template, makes nothing (0069). */
+  kind: 'per_period' | 'standing' | null;
+  first_period: string | null;
+  created_at: Created;
+  created_by_actor_type: Derived<string>;
+  created_by_actor_id: Derived<string>;
+}
+
+/** The template of a series from a date on (0069); insert only, deleted only while no receipt names it. */
+export interface ReceiptSeriesVersionTable {
+  id: Generated<string>;
+  organization_id: string;
+  series_id: string;
+  valid_from: string;
+  supplier_name: string | null;
+  supplier_vat_id: string | null;
+  currency: string;
+  payment_hints: ColumnType<unknown, string, string>;
+  due_days: number;
   file_id: string | null;
   created_at: Created;
   created_by_actor_type: Derived<string>;
   created_by_actor_id: Derived<string>;
+}
+
+export interface ReceiptSeriesVersionLineTable {
+  id: Generated<string>;
+  organization_id: string;
+  version_id: string;
+  position: number;
+  description: string;
+  account_id: string | null;
+  tax_code: string | null;
+  net: number;
+  tax: Generated<number>;
 }
 
 /** What a reader or a model found in the file of a receipt (0040, 0041); written once. A model run has no syntax and no container. */
@@ -1103,6 +1138,8 @@ export interface Database {
   file_access_log: FileAccessLogTable;
   receipt: ReceiptTable;
   receipt_series: ReceiptSeriesTable;
+  receipt_series_version: ReceiptSeriesVersionTable;
+  receipt_series_version_line: ReceiptSeriesVersionLineTable;
   receipt_file: ReceiptFileTable;
   receipt_line: ReceiptLineTable;
   extraction_run: ExtractionRunTable;
