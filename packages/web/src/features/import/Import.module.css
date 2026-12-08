@@ -12,6 +12,16 @@
   }
 }
 
+/* Beside a long step the list of steps stays in view under the page header, so the person sees where they are; in a low window it scrolls by itself. */
+@media (min-width: 52.01rem) {
+  .stepNav {
+    position: sticky;
+    top: 4.5rem;
+    max-height: calc(100vh - 5.5rem);
+    overflow-y: auto;
+  }
+}
+
 .steps {
   list-style: none;
   margin: 0;

@@ -33,7 +33,7 @@ function StepNav({ draft }: { draft: Draft }) {
   const profiles = useCommandQuery('tax_profile.list', {}, { staleTime: 5 * 60_000 });
   const profileFrom = profiles.data?.periods.map((period) => period.validFrom).sort()[0] ?? null;
   return (
-    <nav aria-label={t('import.steps.label')}>
+    <nav className={styles['stepNav']} aria-label={t('import.steps.label')}>
       <ol className={styles['steps']}>
         {IMPORT_STEPS.map((step) => {
           const state = stepStateKey(step, draft, run.data, date, profileFrom);
