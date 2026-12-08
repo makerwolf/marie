@@ -11,7 +11,9 @@ import {
   taxProfileGapsOf,
   TAX_PROFILE_MISSING,
   type ImportDecision,
+  REVIEW_REASONS,
   type PlanException,
+  type ReasonCode,
   type ProblemCount,
 } from '@marie/import-sevdesk';
 import { IMPORT_DRAFT_STORE, IMPORT_STORE, organizationOf, TAX_PROFILE_STORE, type NewImportDecision } from '@marie/ledger';
@@ -37,6 +39,9 @@ import {
   undecidedOf,
   type CompanyFetchOptions,
 } from './import-draft-schemas.js';
+
+/** The document also offers to come in as a receipt for review (besides leaving it out). */
+const offersReview = (exception: PlanException): boolean => exception.choices.includes('as_receipt_for_review');
 
 export function registerImportDraftExecutionCommands(
   registry: CommandRegistry,
@@ -90,14 +95,23 @@ export function registerImportDraftExecutionCommands(
       name: 'import_draft.list_exceptions',
       description:
         'The documents (vouchers and issued invoices) of the export that are not imported, one entry each, in the order of the plan (year, date, kind, id): the reason code, the year, date, number, contact name, gross amount (minor units, signed), its currency (as the export names it, null if it names none), direction, whether the export has a file, ' +
-        'the choices offered and the decision made, if any. Filter by reason, by sourceKind and by decided; page with `after` (the `next` of the page before). ' +
-        '`groups` counts per reason the documents in all and the undecided ones, with the choices offered. The entries carry names and amounts of the documents: for the person who decides, never for a log. Needs the export and the years. Read-only.',
-      input: z.object({ reason: z.string().max(100).optional(), decided: z.boolean().optional(), sourceKind: sourceKind.optional(), after: z.string().max(300).optional(), limit: z.int().min(1).max(500).default(100) }),
+        'the choices offered and the decision made, if any. Filter by reason, by sourceKind, by decided and by `alternative` (true: only documents that offer "as_receipt_for_review"; false: only those whose one choice is "leave_out"); page with `after` (the `next` of the page before). ' +
+        '`groups` counts per reason the documents in all and the undecided ones, with the choices offered, `withAlternative` (the documents of the group that offer "as_receipt_for_review": total and undecided) and `reviewBlocked` (vouchers of a reason that may come in as a receipt for review but offer "leave_out" only, for example while the account mapping is not applied). The entries carry names and amounts of the documents: for the person who decides, never for a log. Needs the export and the years. Read-only.',
+      input: z.object({ reason: z.string().max(100).optional(), decided: z.boolean().optional(), alternative: z.boolean().optional(), sourceKind: sourceKind.optional(), after: z.string().max(300).optional(), limit: z.int().min(1).max(500).default(100) }),
       output: z.object({
         total: z.int(),
         items: z.array(exceptionSchema),
         next: z.string().nullable(),
-        groups: z.array(z.object({ reason: z.string(), total: z.int(), undecided: z.int(), choices: z.array(choice) })),
+        groups: z.array(
+          z.object({
+            reason: z.string(),
+            total: z.int(),
+            undecided: z.int(),
+            choices: z.array(choice),
+            withAlternative: z.object({ total: z.int(), undecided: z.int() }),
+            reviewBlocked: z.int(),
+          }),
+        ),
       }),
       scope: 'import:read',
       risk: 'read',
@@ -113,7 +127,8 @@ export function registerImportDraftExecutionCommands(
         const matches = (exception: PlanException): boolean =>
           (input.reason === undefined || exception.reason === input.reason) &&
           (input.sourceKind === undefined || exception.sourceKind === input.sourceKind) &&
-          (input.decided === undefined || (exception.decision !== null) === input.decided);
+          (input.decided === undefined || (exception.decision !== null) === input.decided) &&
+          (input.alternative === undefined || offersReview(exception) === input.alternative);
         const filtered = all.filter(matches);
         const page: PlanException[] = [];
         let more = false;
@@ -128,19 +143,23 @@ export function registerImportDraftExecutionCommands(
         }
         const last = page.at(-1);
         const next = more && last !== undefined ? `${last.sourceKind}:${last.sourceId}` : null;
-        const groups = new Map<string, { total: number; undecided: number; choices: Set<string> }>();
+        const groups = new Map<string, { total: number; undecided: number; choices: Set<string>; altTotal: number; altUndecided: number; blocked: number }>();
         for (const exception of all) {
-          const group = groups.get(exception.reason) ?? { total: 0, undecided: 0, choices: new Set<string>() };
+          const group = groups.get(exception.reason) ?? { total: 0, undecided: 0, choices: new Set<string>(), altTotal: 0, altUndecided: 0, blocked: 0 };
           group.total += 1;
           if (exception.decision === null) group.undecided += 1;
           for (const offered of exception.choices) group.choices.add(offered);
+          if (offersReview(exception)) {
+            group.altTotal += 1;
+            if (exception.decision === null) group.altUndecided += 1;
+          } else if (exception.sourceKind === 'voucher' && REVIEW_REASONS.has(exception.reason as ReasonCode)) group.blocked += 1;
           groups.set(exception.reason, group);
         }
         return {
           total: filtered.length,
           items: page.map((exception) => ({ ...exception, choices: [...exception.choices] })),
           next,
-          groups: [...groups].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([reason, group]) => ({ reason, total: group.total, undecided: group.undecided, choices: [...group.choices].sort() as ('leave_out' | 'as_receipt_for_review')[] })),
+          groups: [...groups].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([reason, group]) => ({ reason, total: group.total, undecided: group.undecided, choices: [...group.choices].sort() as ('leave_out' | 'as_receipt_for_review')[], withAlternative: { total: group.altTotal, undecided: group.altUndecided }, reviewBlocked: group.blocked })),
         };
       },
     }),
@@ -419,13 +438,15 @@ export function registerImportDraftExecutionCommands(
     defineCommand({
       name: 'import_draft.decide',
       description:
-        'Decide what happens to documents that fall out of the import. Either `decisions` (each: sourceKind, sourceId, the reason it answers, the choice), or, for a whole group, `reason` with `choice` "leave_out": every undecided document of that reason is left out. ' +
+        'Decide what happens to documents that fall out of the import. Either `decisions` (each: sourceKind, sourceId, the reason it answers, the choice), or, for a group, `choice` ("leave_out" or "as_receipt_for_review") with at least one of `reason` (omitted: all reasons) and `alternative` ' +
+        '(true: only undecided documents that offer "as_receipt_for_review"; false: only undecided documents whose one choice is "leave_out"; omitted: every undecided document of the reason). "as_receipt_for_review" is applied only to documents that offer it, whatever `alternative` says. An empty selection decides nothing and is no error. ' +
         'Every decision is checked against the current plan (the document is on the list with that reason and the choice is offered, and for "as_receipt_for_review" the voucher can be planned as a receipt): one that does not fit refuses all of them. ' +
         '"leave_out": the document is not imported (it stays in the sealed export). "as_receipt_for_review": an expense voucher whose payment is the hold comes in as a receipt in review, not booked. A choice never makes a tax treatment. Replaces an earlier decision for the same document.',
       input: z.object({
         decisions: z.array(z.object({ sourceKind, sourceId, reason: z.string().min(1).max(100), choice })).min(1).max(5000).optional(),
         reason: z.string().min(1).max(100).optional(),
-        choice: z.literal('leave_out').optional(),
+        alternative: z.boolean().optional(),
+        choice: choice.optional(),
       }),
       output: z.object({ decided: z.array(decisionOutput), undecided: z.int() }),
       scope: 'import:write',
@@ -433,9 +454,9 @@ export function registerImportDraftExecutionCommands(
       inverse: 'import_draft.undecide',
       handler: async (input, context) => {
         const { draft, built } = await needPlan(service(importer), context);
-        const byGroup = input.reason !== undefined || input.choice !== undefined;
-        if ((input.decisions === undefined) === !byGroup || (byGroup && (input.reason === undefined || input.choice === undefined))) {
-          throw new ImportDraftError('import_decision_input', 'Give either decisions, or reason with choice for a whole group.');
+        const byGroup = input.reason !== undefined || input.choice !== undefined || input.alternative !== undefined;
+        if ((input.decisions === undefined) === !byGroup || (byGroup && (input.choice === undefined || (input.reason === undefined && input.alternative === undefined)))) {
+          throw new ImportDraftError('import_decision_input', 'Give either decisions, or choice with reason and/or alternative for a group.');
         }
         let proposed: NewImportDecision[];
         if (input.decisions !== undefined) {
@@ -448,9 +469,12 @@ export function registerImportDraftExecutionCommands(
             throw new ImportDraftError('import_decision_refused', `${checked.unknown} decision(s) name no document of the list and ${checked.stale} do not fit its reason or the choices offered. Nothing was stored.`);
           }
         } else {
-          const group = built.plan.exceptions.filter((exception) => exception.reason === input.reason);
-          if (group.length === 0) throw new ImportDraftError('import_group_unknown', 'No document of the list has that reason.');
-          proposed = group.filter((exception) => exception.decision === null).map((exception) => ({ sourceKind: exception.sourceKind, sourceId: exception.sourceId, reason: exception.reason, choice: 'leave_out' as const }));
+          const group = built.plan.exceptions.filter((exception) => input.reason === undefined || exception.reason === input.reason);
+          if (input.reason !== undefined && group.length === 0) throw new ImportDraftError('import_group_unknown', 'No document of the list has that reason.');
+          const chosen = input.choice as 'leave_out' | 'as_receipt_for_review';
+          proposed = group
+            .filter((exception) => exception.decision === null && (input.alternative === undefined || offersReview(exception) === input.alternative) && exception.choices.includes(chosen))
+            .map((exception) => ({ sourceKind: exception.sourceKind, sourceId: exception.sourceId, reason: exception.reason, choice: chosen }));
         }
         if (proposed.length > 0) await context.tx.get(IMPORT_DRAFT_STORE).putDecisions(draft.id, proposed);
         const touched = new Set(proposed.map((decision) => `${decision.sourceKind}:${decision.sourceId}`));
@@ -463,19 +487,26 @@ export function registerImportDraftExecutionCommands(
   registry.register(
     defineCommand({
       name: 'import_draft.undecide',
-      description: 'Take back decisions about documents that fall out of the import: the documents are undecided again. A document without a decision is skipped. The answer lists the ones that were taken back.',
-      input: z.object({ keys: z.array(decisionKey).min(1).max(5000) }),
+      description:
+        'Take back decisions about documents that fall out of the import: the documents are undecided again. Either `keys`, or `alternative: false`: every document of the current list whose one choice is "leave_out" is taken back. A document without a decision is skipped. The answer lists the ones that were taken back.',
+      input: z.object({ keys: z.array(decisionKey).min(1).max(5000).optional(), alternative: z.literal(false).optional() }),
       output: z.object({ removed: z.array(decisionKey) }),
       scope: 'import:write',
       risk: 'draft',
       inverse: 'import_draft.decide',
       handler: async (input, context) => {
+        if ((input.keys === undefined) === (input.alternative === undefined)) throw new ImportDraftError('import_decision_input', 'Give either keys, or alternative false.');
         service(importer);
         const { draft, decisions } = await readDraft(context);
         if (draft === undefined) return { removed: [] };
+        let keys = input.keys;
+        if (keys === undefined) {
+          const { built } = await needPlan(service(importer), context);
+          keys = built.plan.exceptions.filter((exception) => !offersReview(exception)).map((exception) => ({ sourceKind: exception.sourceKind, sourceId: exception.sourceId }));
+        }
         const stored = new Set(decisions.map((decision) => `${decision.sourceKind}:${decision.sourceId}`));
         const seen = new Set<string>();
-        const removed = input.keys.filter((key) => {
+        const removed = keys.filter((key) => {
           const id = `${key.sourceKind}:${key.sourceId}`;
           if (!stored.has(id) || seen.has(id)) return false;
           seen.add(id);

@@ -324,6 +324,49 @@ describe('the commands of the import draft', () => {
       await env.run('import_draft.undecide', { keys: [{ sourceKind: held.sourceKind, sourceId: held.sourceId }] });
     });
 
+    it('decides and takes back by the alternative: the documents with a choice apart from the ones that can only stay out', async () => {
+      const listed = await env.run('import_draft.list_exceptions', { limit: 500 });
+      const groups = listed['groups'] as Array<{ reason: string; total: number; undecided: number; withAlternative: { total: number; undecided: number }; reviewBlocked: number }>;
+      const items = listed['items'] as any[];
+      const withChoice = items.filter((item) => item.choices.includes('as_receipt_for_review'));
+      expect(withChoice.length).toBeGreaterThan(0);
+      expect(groups.reduce((sum, group) => sum + group.withAlternative.total, 0)).toBe(withChoice.length);
+      expect((await env.run('import_draft.list_exceptions', { alternative: true, limit: 500 }))['total']).toBe(withChoice.length);
+      expect((await env.run('import_draft.list_exceptions', { alternative: false, limit: 500 }))['total']).toBe(items.length - withChoice.length);
+      const reviewReason = withChoice[0].reason as string;
+      const reviewGroup = groups.find((group) => group.reason === reviewReason) as (typeof groups)[number];
+      expect(reviewGroup.withAlternative.total).toBe(withChoice.filter((item) => item.reason === reviewReason).length);
+      expect(reviewGroup.withAlternative.undecided).toBe(withChoice.filter((item) => item.reason === reviewReason && item.decision === null).length);
+      expect(reviewGroup.reviewBlocked + reviewGroup.withAlternative.total).toBe(reviewGroup.total);
+
+      // the choice for review reaches only the documents that offer it, in every reason
+      const review = await env.run('import_draft.decide', { choice: 'as_receipt_for_review', alternative: true });
+      expect(review['decided']).toHaveLength(withChoice.filter((item) => item.decision === null).length);
+      expect(review['decided'].every((entry: any) => entry.choice === 'as_receipt_for_review')).toBe(true);
+      expect((await env.run('import_draft.decide', { choice: 'as_receipt_for_review', reason: reviewReason }))['decided']).toEqual([]);
+      expect((await env.run('import_draft.decide', { choice: 'as_receipt_for_review', alternative: false }))['decided']).toEqual([]);
+      expect(await reasonOf(env.attempt('import_draft.decide', { choice: 'leave_out' }))).toBe('import_decision_input');
+      expect(await reasonOf(env.attempt('import_draft.decide', { alternative: true }))).toBe('import_decision_input');
+      expect(await reasonOf(env.attempt('import_draft.decide', { choice: 'leave_out', reason: 'no_such_reason', alternative: false }))).toBe('import_group_unknown');
+
+      // leave out what has no other way, all reasons at once
+      const stayOpen = items.filter((item) => item.decision === null && !item.choices.includes('as_receipt_for_review')).length;
+      const stay = await env.run('import_draft.decide', { choice: 'leave_out', alternative: false });
+      expect(stay['decided']).toHaveLength(stayOpen);
+      expect(stay['undecided']).toBe(0);
+      expect((await env.run('import_draft.decide', { choice: 'leave_out', alternative: false }))['decided']).toEqual([]);
+
+      // taking back by the alternative leaves the decisions for review alone
+      const taken = await env.run('import_draft.undecide', { alternative: false });
+      expect(taken['removed']).toHaveLength(items.filter((item) => !item.choices.includes('as_receipt_for_review')).length);
+      const after = await env.run('import_draft.list_exceptions', { decided: true, limit: 500 });
+      expect(after['items'].every((item: any) => item.decision === 'as_receipt_for_review')).toBe(true);
+      expect(after['total']).toBe(withChoice.length);
+      expect(await reasonOf(env.attempt('import_draft.undecide', {}))).toBe('import_decision_input');
+      expect(await reasonOf(env.attempt('import_draft.undecide', { keys: [{ sourceKind: 'voucher', sourceId: 'x' }], alternative: false }))).toBe('import_decision_input');
+      await env.run('import_draft.undecide', { keys: withChoice.map((item) => ({ sourceKind: item.sourceKind, sourceId: item.sourceId })) });
+    });
+
     it('counts a stored decision as stale when its reason has changed (here: the account mapping is taken away)', async () => {
       // a document held for its payment has that reason only while the account mapping is applied
       const held = ((await env.run('import_draft.list_exceptions', { limit: 500 }))['items'] as any[]).find((item) => item.decision === null && item.reason.startsWith('open_receipt_'));

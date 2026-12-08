@@ -271,42 +271,47 @@ test('issued invoices: category and output tax code per combination, then the ma
   await capture('94d-import-invoices');
 });
 
-test('exceptions: single decision, take back, a receipt for review if offered, an original file, and the rest by group; then the way to the run is open', async () => {
+test('exceptions: single decision and take back and a receipt for review where offered, an original file, the group buttons, and one confirmation for the rest; then the way to the run is open', async () => {
   await page.goto('/settings/import?step=exceptions');
   await expect(page.getByRole('heading', { name: 'Nicht übernommene Belege', level: 2 })).toBeVisible();
   const summary = page.getByTestId('import-exceptions-summary');
-  await expect(summary).toContainText('ohne Entscheidung');
+  await expect(summary).toContainText('kommen nicht automatisch mit');
   await expect(page.getByTestId('import-step-exceptions')).toContainText('offen');
-  const overview = await owner.command<{ groups: { reason: string; total: number; undecided: number; choices: string[] }[] }>('import_draft.list_exceptions', { limit: 1 });
+  type Overview = { groups: { reason: string; total: number; undecided: number; withAlternative: { total: number; undecided: number } }[] };
+  const overview = await owner.command<Overview>('import_draft.list_exceptions', { limit: 1 });
   expect(overview.groups.length).toBeGreaterThan(0);
   await capture('94e-import-exceptions');
 
-  // One single decision and its take back, in the first group.
-  const first = overview.groups[0]!;
-  const firstGroup = page.getByTestId(`import-exception-group-${first.reason}`);
-  await firstGroup.getByRole('button', { name: 'Belege zeigen' }).click();
-  const row = firstGroup.locator('li[data-decision]').first();
-  await expect(row).toHaveAttribute('data-decision', 'none');
-  await row.getByRole('button', { name: 'Auslassen' }).click();
-  await expect(row).toHaveAttribute('data-decision', 'leave_out');
-  await expect(row.getByTestId('import-exception-decision')).toHaveText('Wird ausgelassen');
-  await expect(firstGroup).toHaveAttribute('data-open', 'true');
-  await row.getByRole('button', { name: 'Zurücknehmen' }).click();
-  await expect(row).toHaveAttribute('data-decision', 'none');
-
-  // A choice that brings a receipt in, where the export offers it after the account mapping.
-  const offering = overview.groups.find((group) => group.choices.includes('as_receipt_for_review'));
-  if (offering !== undefined) {
-    const group = page.getByTestId(`import-exception-group-${offering.reason}`);
-    if ((await group.getAttribute('data-open')) !== 'true') await group.getByRole('button', { name: 'Belege zeigen' }).click();
-    const targetId = await group.locator('li[data-decision]').filter({ has: page.getByRole('button', { name: 'Als Beleg zur Prüfung' }) }).first().getAttribute('data-testid');
-    const target = page.getByTestId(targetId!);
-    await target.getByRole('button', { name: 'Als Beleg zur Prüfung' }).click();
-    await expect(target).toHaveAttribute('data-decision', 'as_receipt_for_review');
-    await expect(target.getByTestId('import-exception-decision')).toHaveText('Kommt als Beleg zur Prüfung');
+  // Where the export offers a choice: one single decision and its take back, a receipt for review, then the group buttons.
+  const choiceGroups = overview.groups.filter((group) => group.withAlternative.total > 0);
+  if (choiceGroups.length > 0) {
+    const first = choiceGroups[0]!;
+    const block = page.getByTestId(`import-exception-group-${first.reason}`);
+    if ((await block.getAttribute('data-open')) !== 'true') await block.getByRole('button', { name: 'Belege zeigen' }).click();
+    const row = block.locator('li[data-decision]').first();
+    await expect(row).toHaveAttribute('data-decision', 'none');
+    await row.getByRole('button', { name: 'Auslassen' }).click();
+    await expect(row).toHaveAttribute('data-decision', 'leave_out');
+    await expect(row.getByTestId('import-exception-decision')).toHaveText('Wird ausgelassen');
+    await row.getByRole('button', { name: 'Zurücknehmen' }).click();
+    await expect(row).toHaveAttribute('data-decision', 'none');
+    await row.getByRole('button', { name: 'Zur Prüfung übernehmen' }).click();
+    await expect(row).toHaveAttribute('data-decision', 'as_receipt_for_review');
+    await expect(row.getByTestId('import-exception-decision')).toHaveText('Kommt zur Prüfung');
+    await row.getByRole('button', { name: 'Zurücknehmen' }).click();
+    await expect(row).toHaveAttribute('data-decision', 'none');
+    for (const group of choiceGroups) {
+      const section = page.getByTestId(`import-exception-group-${group.reason}`);
+      await section.getByTestId('import-exceptions-all-leave_out').click();
+      await expect(section.getByTestId('import-exception-group-undecided')).toHaveText('alle entschieden');
+    }
   }
 
-  // An original file of the export, beside its row.
+  // What stays in the old system: read-only documents with their originals, then one confirmation.
+  const stay = page.getByTestId('import-exceptions-stay');
+  const stayBlock = stay.locator('section[data-testid^="import-exception-stay-"]').first();
+  await stayBlock.getByRole('button', { name: 'Belege zeigen' }).click();
+  await expect(stayBlock.locator('li[data-decision]').first().getByRole('button', { name: 'Auslassen' })).toHaveCount(0);
   const fileRowId = await page.locator('li[data-decision]').filter({ has: page.getByRole('button', { name: 'Original zeigen' }) }).first().getAttribute('data-testid');
   const withFile = page.getByTestId(fileRowId!);
   await withFile.getByRole('button', { name: 'Original zeigen' }).click();
@@ -315,19 +320,8 @@ test('exceptions: single decision, take back, a receipt for review if offered, a
   await capture('94f-import-exceptions-original');
   await withFile.getByRole('button', { name: 'Original ausblenden' }).click();
   await expect(withFile.getByTestId('import-exception-original')).toHaveCount(0);
-
-  // The rest by group, each after a question.
-  for (const group of overview.groups) {
-    const section = page.getByTestId(`import-exception-group-${group.reason}`);
-    const leaveAll = section.getByTestId('import-exceptions-leave-all');
-    if ((await leaveAll.count()) === 0) continue;
-    await leaveAll.click();
-    const dialog = page.getByRole('dialog');
-    await expect(dialog).toContainText(group.reason);
-    await dialog.getByTestId('import-exceptions-leave-confirm').click();
-    await expect(dialog).toBeHidden();
-    await expect(section.getByTestId('import-exception-group-undecided')).toHaveText('alle entschieden');
-  }
+  await stay.getByTestId('import-exceptions-stay-confirm').click();
+  await expect(stay.getByTestId('import-exceptions-stay-confirmed')).toContainText('Bestätigt:');
   await expect(summary.getByRole('link', { name: 'Weiter zum Start des Imports' })).toBeVisible();
   await expect(page.getByTestId('import-step-exceptions')).toContainText('Alles entschieden');
   await capture('94g-import-exceptions-done');

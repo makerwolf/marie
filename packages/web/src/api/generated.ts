@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "4f28d9e660cd84ea";
+export const GENERATED_COMMANDS_VERSION = "e68ee35fb9801408";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -4540,7 +4540,7 @@ export interface CommandTypes {
       exportName: string | null;
     };
   };
-  /** Decide what happens to documents that fall out of the import. Either `decisions` (each: sourceKind, sourceId, the reason it answers, the choice), or, for a whole group, `reason` with `choice` "leave_out": every undecided document of that reason is left out. Every decision is checked against the current plan (the document is on the list with that reason and the choice is offered, and for "as_receipt_for_review" the voucher can be planned as a receipt): one that does not fit refuses all of them. "leave_out": the document is not imported (it stays in the sealed export). "as_receipt_for_review": an expense voucher whose payment is the hold comes in as a receipt in review, not booked. A choice never makes a tax treatment. Replaces an earlier decision for the same document. */
+  /** Decide what happens to documents that fall out of the import. Either `decisions` (each: sourceKind, sourceId, the reason it answers, the choice), or, for a group, `choice` ("leave_out" or "as_receipt_for_review") with at least one of `reason` (omitted: all reasons) and `alternative` (true: only undecided documents that offer "as_receipt_for_review"; false: only undecided documents whose one choice is "leave_out"; omitted: every undecided document of the reason). "as_receipt_for_review" is applied only to documents that offer it, whatever `alternative` says. An empty selection decides nothing and is no error. Every decision is checked against the current plan (the document is on the list with that reason and the choice is offered, and for "as_receipt_for_review" the voucher can be planned as a receipt): one that does not fit refuses all of them. "leave_out": the document is not imported (it stays in the sealed export). "as_receipt_for_review": an expense voucher whose payment is the hold comes in as a receipt in review, not booked. A choice never makes a tax treatment. Replaces an earlier decision for the same document. */
   "import_draft.decide": {
     input: {
       decisions?: {
@@ -4550,7 +4550,8 @@ export interface CommandTypes {
         choice: "leave_out" | "as_receipt_for_review";
       }[];
       reason?: string;
-      choice?: "leave_out";
+      alternative?: boolean;
+      choice?: "leave_out" | "as_receipt_for_review";
     };
     output: {
       decided: {
@@ -4753,11 +4754,12 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** The documents (vouchers and issued invoices) of the export that are not imported, one entry each, in the order of the plan (year, date, kind, id): the reason code, the year, date, number, contact name, gross amount (minor units, signed), its currency (as the export names it, null if it names none), direction, whether the export has a file, the choices offered and the decision made, if any. Filter by reason, by sourceKind and by decided; page with `after` (the `next` of the page before). `groups` counts per reason the documents in all and the undecided ones, with the choices offered. The entries carry names and amounts of the documents: for the person who decides, never for a log. Needs the export and the years. Read-only. */
+  /** The documents (vouchers and issued invoices) of the export that are not imported, one entry each, in the order of the plan (year, date, kind, id): the reason code, the year, date, number, contact name, gross amount (minor units, signed), its currency (as the export names it, null if it names none), direction, whether the export has a file, the choices offered and the decision made, if any. Filter by reason, by sourceKind, by decided and by `alternative` (true: only documents that offer "as_receipt_for_review"; false: only those whose one choice is "leave_out"); page with `after` (the `next` of the page before). `groups` counts per reason the documents in all and the undecided ones, with the choices offered, `withAlternative` (the documents of the group that offer "as_receipt_for_review": total and undecided) and `reviewBlocked` (vouchers of a reason that may come in as a receipt for review but offer "leave_out" only, for example while the account mapping is not applied). The entries carry names and amounts of the documents: for the person who decides, never for a log. Needs the export and the years. Read-only. */
   "import_draft.list_exceptions": {
     input: {
       reason?: string;
       decided?: boolean;
+      alternative?: boolean;
       sourceKind?: "voucher" | "invoice";
       after?: string;
       limit?: number;
@@ -4785,6 +4787,11 @@ export interface CommandTypes {
         total: number;
         undecided: number;
         choices: ("leave_out" | "as_receipt_for_review")[];
+        withAlternative: {
+          total: number;
+          undecided: number;
+        };
+        reviewBlocked: number;
       }[];
     };
   };
@@ -5127,13 +5134,14 @@ export interface CommandTypes {
       started: true;
     };
   };
-  /** Take back decisions about documents that fall out of the import: the documents are undecided again. A document without a decision is skipped. The answer lists the ones that were taken back. */
+  /** Take back decisions about documents that fall out of the import: the documents are undecided again. Either `keys`, or `alternative: false`: every document of the current list whose one choice is "leave_out" is taken back. A document without a decision is skipped. The answer lists the ones that were taken back. */
   "import_draft.undecide": {
     input: {
-      keys: {
+      keys?: {
         sourceKind: "voucher" | "invoice";
         sourceId: string;
       }[];
+      alternative?: false;
     };
     output: {
       removed: {

@@ -4,9 +4,7 @@ import { callCommand, type CommandOutput } from '../../api/client';
 import { fetchBytes } from '../../api/files';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
-import { Dialog } from '../../ui/Dialog';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
-import { reasonText } from './importModel';
 import styles from './Import.module.css';
 
 export type ExceptionData = CommandOutput<'import_draft.list_exceptions'>;
@@ -24,10 +22,14 @@ export interface Actions {
   readonly busy: boolean;
   readonly decide: (item: ExceptionItem, choice: Choice) => void;
   readonly undecide: (item: ExceptionItem) => void;
-  readonly leaveOutGroup: (reason: string) => void;
+  /** The group form of `import_draft.decide`: every open document of a reason and/or of the alternative kind. */
+  readonly decideGroup: (input: { readonly choice: Choice; readonly reason?: string; readonly alternative?: boolean }) => void;
+  readonly undecideStay: () => void;
 }
 
 const PAGE = 50;
+/** An opened list with more documents than this gets filters. */
+export const FILTER_FROM = 10;
 
 /** The original file of the export for a document, shown with the viewer of the receipts. The bytes stay in the memory of this component only. */
 function OriginalFile({ item }: { item: ExceptionItem }) {
@@ -59,7 +61,7 @@ function OriginalFile({ item }: { item: ExceptionItem }) {
   );
 }
 
-function ExceptionRow({ item, actions, shown, onToggleOriginal }: { item: ExceptionItem; actions: Actions; shown: boolean; onToggleOriginal: () => void }) {
+function ExceptionRow({ item, actions, readOnly, shown, onToggleOriginal }: { item: ExceptionItem; actions: Actions; readOnly: boolean; shown: boolean; onToggleOriginal: () => void }) {
   const { t, date, amount, money } = useI18n();
   const titleId = useId();
   // The export names the currency of a document where it has one. Without a name, a document of a foreign or missing currency gets no euro sign.
@@ -81,7 +83,11 @@ function ExceptionRow({ item, actions, shown, onToggleOriginal }: { item: Except
         <span className={styles['tags']}>
           <span className={styles['tag']}>{t(`import.exceptions.kind.${item.sourceKind}`)}</span>
           <span className={`${styles['tag']} ${item.decision !== null ? styles['tag-decided'] : ''}`} data-testid="import-exception-decision">
-            {item.decision === null ? t('import.exceptions.decision.none') : t(`import.exceptions.decision.${item.decision}`)}
+            {readOnly
+              ? t(item.decision === null ? 'import.exceptions.stay.state.open' : 'import.exceptions.stay.state.confirmed')
+              : item.decision === null
+                ? t('import.exceptions.decision.none')
+                : t(`import.exceptions.decision.${item.decision}`)}
           </span>
         </span>
       </div>
@@ -97,12 +103,13 @@ function ExceptionRow({ item, actions, shown, onToggleOriginal }: { item: Except
       </dl>
       <div className="cluster">
         {actions.canWrite &&
+          !readOnly &&
           item.choices.map((choice) => (
             <button key={choice} type="button" className="btn btn-sm" aria-pressed={item.decision === choice} disabled={actions.busy || item.decision === choice} onClick={() => actions.decide(item, choice)}>
               {t(`import.exceptions.choice.${choice}.short`)}
             </button>
           ))}
-        {actions.canWrite && item.decision !== null && (
+        {actions.canWrite && !readOnly && item.decision !== null && (
           <button type="button" className="btn btn-sm btn-quiet" disabled={actions.busy} onClick={() => actions.undecide(item)}>
             {t('import.exceptions.takeBack')}
           </button>
@@ -120,36 +127,34 @@ function ExceptionRow({ item, actions, shown, onToggleOriginal }: { item: Except
   );
 }
 
-/** The confirmation before every undecided document of a reason is left out. */
-function LeaveAllDialog({ open, reason, count, busy, onConfirm, onClose }: { open: boolean; reason: string; count: number; busy: boolean; onConfirm: () => void; onClose: () => void }) {
-  const i18n = useI18n();
-  const { t } = i18n;
-  const titleId = useId();
+/** One select of the filters of an opened list. */
+function FilterSelect({ id, label, value, options, onChange }: { id: string; label: string; value: string; options: readonly { value: string; label: string }[]; onChange: (value: string) => void }) {
   return (
-    <Dialog open={open} onClose={onClose} labelledBy={titleId}>
-      <div className="stack">
-        <h2 id={titleId} className="h3">
-          {t('import.exceptions.leaveAll.title')}
-        </h2>
-        <p>{t('import.exceptions.leaveAll.body', { reason: reasonText(i18n, reason), code: reason, count })}</p>
-        <p className="muted">{t('import.exceptions.choice.leave_out.body')}</p>
-        <div className="cluster">
-          <button type="button" className="btn btn-primary" disabled={busy} onClick={onConfirm} data-testid="import-exceptions-leave-confirm">
-            {t('import.exceptions.leaveAll.confirm', { count })}
-          </button>
-          <button type="button" className="btn" onClick={onClose}>
-            {t('common.cancel')}
-          </button>
-        </div>
-      </div>
-    </Dialog>
+    <div className="field">
+      <label htmlFor={id}>{label}</label>
+      <select id={id} className="select" value={value} onChange={(event) => onChange(event.target.value)}>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </div>
   );
 }
 
-function GroupList({ group, decided, kind, actions }: { group: ExceptionGroup; decided: DecidedFilter; kind: KindFilter; actions: Actions }) {
+/**
+ * The documents of one reason and one kind of choice (`alternative`: they offer the receipt for review, or leave out is all they have).
+ * With more than `FILTER_FROM` documents the list can be narrowed (state and kind); with fewer there is nothing to narrow.
+ */
+export function DocumentList({ reason, alternative, count, readOnly, actions, labelledBy }: { reason: string; alternative: boolean; count: number; readOnly: boolean; actions: Actions; labelledBy: string }) {
   const { t, number } = useI18n();
+  const base = useId();
   const [shown, setShown] = useState<string | null>(null);
-  const input = { reason: group.reason, limit: PAGE, ...(decided !== 'all' && { decided: decided === 'decided' }), ...(kind !== 'all' && { sourceKind: kind }) };
+  const [decided, setDecided] = useState<DecidedFilter>('all');
+  const [kind, setKind] = useState<KindFilter>('all');
+  const filtered = count > FILTER_FROM;
+  const input = { reason, alternative, limit: PAGE, ...(filtered && decided !== 'all' && { decided: decided === 'decided' }), ...(filtered && kind !== 'all' && { sourceKind: kind }) };
   // The pages are refetched together after a decision (`useRefreshImport`); the old pages stay on the screen until the new ones are there.
   const query = useInfiniteQuery({
     queryKey: ['command', 'import_draft.list_exceptions', 'pages', input] as const,
@@ -158,6 +163,8 @@ function GroupList({ group, decided, kind, actions }: { group: ExceptionGroup; d
     getNextPageParam: (last) => last.next ?? undefined,
     staleTime: 0,
   });
+  const decidedOptions = (['all', 'undecided', 'decided'] as const).map((value) => ({ value, label: t(`import.exceptions.filter.decided.${value}`) }));
+  const kindOptions = (['all', 'voucher', 'invoice'] as const).map((value) => ({ value, label: t(`import.exceptions.filter.kind.${value}`) }));
   if (query.isError && query.data === undefined) return <ErrorNotice error={query.error} />;
   if (query.data === undefined) {
     return (
@@ -170,13 +177,19 @@ function GroupList({ group, decided, kind, actions }: { group: ExceptionGroup; d
   const total = query.data.pages[0]?.total ?? 0;
   return (
     <div className="stack-sm">
+      {filtered && (
+        <div className="cluster" data-testid="import-exceptions-filters">
+          <FilterSelect id={`${base}-decided`} label={t('import.exceptions.filter.decided')} value={decided} options={decidedOptions} onChange={(value) => setDecided(value as DecidedFilter)} />
+          <FilterSelect id={`${base}-kind`} label={t('import.exceptions.filter.kind')} value={kind} options={kindOptions} onChange={(value) => setKind(value as KindFilter)} />
+        </div>
+      )}
       {query.isError && <ErrorNotice error={query.error} />}
       {items.length === 0 ? (
         <p className="muted">{t('import.exceptions.empty')}</p>
       ) : (
-        <ul className={styles['blocks']} aria-label={t('import.exceptions.list', { reason: group.reason })}>
+        <ul className={styles['exList']} aria-labelledby={labelledBy}>
           {items.map((item) => (
-            <ExceptionRow key={itemKey(item)} item={item} actions={actions} shown={shown === itemKey(item)} onToggleOriginal={() => setShown((current) => (current === itemKey(item) ? null : itemKey(item)))} />
+            <ExceptionRow key={itemKey(item)} item={item} actions={actions} readOnly={readOnly} shown={shown === itemKey(item)} onToggleOriginal={() => setShown((current) => (current === itemKey(item) ? null : itemKey(item)))} />
           ))}
         </ul>
       )}
@@ -191,66 +204,5 @@ function GroupList({ group, decided, kind, actions }: { group: ExceptionGroup; d
         </div>
       )}
     </div>
-  );
-}
-
-/** One reason: what it says, how many documents, what may be done with them, and (opened) the documents. */
-export function GroupSection({ group, open, onToggle, decided, kind, actions }: { group: ExceptionGroup; open: boolean; onToggle: () => void; decided: DecidedFilter; kind: KindFilter; actions: Actions }) {
-  const i18n = useI18n();
-  const { t, number } = i18n;
-  const base = useId();
-  const [confirm, setConfirm] = useState(false);
-  const canLeaveAll = actions.canWrite && group.choices.includes('leave_out') && group.undecided > 0;
-  return (
-    <section className={styles['block']} aria-labelledby={`${base}-title`} data-testid={`import-exception-group-${group.reason}`} data-open={open}>
-      <div className="stack-sm">
-        <div className={styles['blockHead']}>
-          <h3 id={`${base}-title`} className="h4">
-            {reasonText(i18n, group.reason)} <code className={styles['code']}>{group.reason}</code>
-          </h3>
-          <span className={styles['tags']}>
-            <span className={styles['tag']}>{t('import.exceptions.group.total', { count: group.total, number: number(group.total) })}</span>
-            <span className={`${styles['tag']} ${group.undecided === 0 ? styles['tag-decided'] : ''}`} data-testid="import-exception-group-undecided">
-              {t('import.exceptions.group.undecided', { count: group.undecided, number: number(group.undecided) })}
-            </span>
-          </span>
-        </div>
-        <div>
-          <p className="h5">{t('import.exceptions.choices.title')}</p>
-          <ul className={styles['list']}>
-            {group.choices.map((choice) => (
-              <li key={choice}>
-                <strong>{t(`import.exceptions.choice.${choice}.title`)}</strong>: {t(`import.exceptions.choice.${choice}.body`)}
-              </li>
-            ))}
-          </ul>
-          {group.choices.length === 1 && <p className="hint">{t('import.exceptions.choices.onlyLeaveOut')}</p>}
-        </div>
-        <div className="cluster">
-          {canLeaveAll && (
-            <button type="button" className="btn" disabled={actions.busy} onClick={() => setConfirm(true)} data-testid="import-exceptions-leave-all">
-              {t('import.exceptions.leaveAll.button', { count: group.undecided })}
-            </button>
-          )}
-          <button type="button" className="btn" aria-expanded={open} aria-controls={`${base}-list`} onClick={onToggle}>
-            {open ? t('import.exceptions.group.hide') : t('import.exceptions.group.show')}
-          </button>
-        </div>
-      </div>
-      <div id={`${base}-list`} hidden={!open}>
-        {open && <GroupList group={group} decided={decided} kind={kind} actions={actions} />}
-      </div>
-      <LeaveAllDialog
-        open={confirm}
-        reason={group.reason}
-        count={group.undecided}
-        busy={actions.busy}
-        onClose={() => setConfirm(false)}
-        onConfirm={() => {
-          actions.leaveOutGroup(group.reason);
-          setConfirm(false);
-        }}
-      />
-    </section>
   );
 }
