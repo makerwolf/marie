@@ -1870,3 +1870,26 @@ Added 2026-12-06 with the standard table of the import mappings (ADR-0038).
 - **Relies on.** The account names of sevdesk's chart and the E 1a
   lines of the country module [?]; no entry was checked at a source.
 - **Priority.** B (before other people use the import)
+
+
+### Q-70 A contract as the invoice of every period (recurring receipts)
+
+- **Question.** A rental, leasing or maintenance contract (or a
+  prescription "valid until a new one is issued") shows the VAT and the
+  invoice particulars; the single payments have no invoice of their own.
+  (a) Is the input tax of each period deductible from this one document
+  with the payment, as MARIE reads Rz 1524a and Rz 1557? (b) Which
+  particulars of § 11 Abs. 1 UStG 1994 must it hold, and is a contract
+  without the recipient's VAT id enough below the limit of that
+  paragraph? (c) Does a change of the amount (indexation) or of the tax
+  rate need a new document before input tax of the new amount is
+  deducted?
+- **Why it matters.** MARIE makes the receipts of such a series by
+  itself, without a file per period (ADR-0044).
+- **MARIE assumes.** Yes to (a); for (c) a new document per change, which
+  MARIE asks for with a hint and does not enforce; it does not check the
+  particulars of the contract.
+- **Relies on.** UStR 2000 Rz 1524a and Rz 1557 (version of 10 December
+  2025, read in the text); § 11 Abs. 1 UStG 1994 [?] not read again.
+- **Priority.** B (before series without a file per period book input
+  tax)

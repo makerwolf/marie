@@ -27,11 +27,25 @@ Two things shape the design:
   each receipt needs its own file; the series only knows what to expect
   and how to book it.
 
-Not verified: whether and under which conditions a contract serves as the
-invoice for the input tax of every period (the "Dauerrechnung"), and what
-a change of the tax rate or of the amount requires. No source was read for
-this draft; it becomes a tax-advisor question before slice 1 books input
-tax from a series without a file per period.
+What the VAT guidelines say about a document for all periods (UStR 2000
+as of 10 December 2025, read in the text on 2026-12-08; the word
+"Dauerrechnung" does not occur there):
+
+- Rz 1557: any document with which a business bills a supply counts as an
+  invoice if it shows the VAT and holds the particulars needed to check
+  the right to deduct. A contract does not count when the contract itself
+  says so.
+- Rz 1524a: for rent, lease, maintenance and similar services billed for
+  future periods, input tax is deducted according to the payments made;
+  no deduction without payment. The service period may be given as its
+  start with the note that the prescription holds until a new one is
+  issued.
+
+Read from this, not stated there in these words (Q-70): a change of the
+amount or of the tax rate needs a new prescription, and the particulars
+are those of § 11 Abs. 1 UStG 1994 (not read again on RIS for this draft).
+Whether a cost carries VAT at all (insurance) is the tax code's matter,
+not the series'.
 
 ## Proposal
 
@@ -43,8 +57,10 @@ tax from a series without a file per period.
    or two servers make nothing twice, and days the server was off are
    caught up at the next start. The actor in the audit log is the system,
    with the series named.
-   - The receipt is made, not booked: status as in point 4. Under
-     cash-basis accounting the booking follows the payment (point 5).
+   - The receipt is made, not booked: status as in point 4. The booking
+     follows the payment (point 5): under cash-basis accounting anyway,
+     and for the kind "one document for all periods" input tax is
+     deducted only by payment whatever the method (Rz 1524a).
    - A new series starts making receipts from a period the person chooses
      (default: the next one); earlier periods are not filled by the job.
    - An imported series makes nothing until a person gives it a template
@@ -58,7 +74,13 @@ tax from a series without a file per period.
    payment hint (IBAN), the kind (one document for all periods, or one per
    period), and lines (description, category, tax code, amount). The
    template is versioned by date ("from 2027-01-01 the rent is …"), because
-   amounts change and old periods must keep what held then. Name, end and
+   amounts change and old periods must keep what held then. For the kind
+   "one document for all periods" each version carries its own document
+   (the contract, later a new prescription): a new amount or tax rate
+   without a new document is saved with a hint, not refused. When such a
+   series is made, MARIE names what the document must show (VAT, the
+   invoice particulars, no clause that it is no invoice) and the person
+   confirms; MARIE does not judge the document. Name, end and
    the document can be changed; every change is in the audit log. The
    write-once guard of `receipt_series` is relaxed accordingly.
 3. **Making a series.** From a booked receipt ("Als wiederkehrend
@@ -113,8 +135,12 @@ tax from a series without a file per period.
 1. Decided 2026-12-08: receipts appear by themselves on the due day
    (point 1; the first draft proposed to show periods and wait for a
    confirmation).
-2. Which of your running costs are "one document for all periods"? This
-   decides how much the Dauerrechnung question weighs.
-3. Should a confirmed bank proposal with the exact amount book without a
-   further look (as proposed), also for an agent?
-4. Is slice 4 needed, or do you complete the few imported series by hand?
+2. Decided 2026-12-08: MARIE is for all self-employed people, so both
+   kinds of series are built in full; nothing is cut to the owner's own
+   costs.
+3. Assumed until the owner says otherwise: a bank proposal with the exact
+   amount is confirmed by a person with one click; an agent's
+   confirmation waits for a person.
+4. Assumed for the same reason as point 2: slice 4 stays (people moving
+   from the old system get the templates of their running series
+   proposed).
