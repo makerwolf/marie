@@ -192,7 +192,7 @@ export function registerImportDraftAgentCommands(registry: CommandRegistry, impo
       name: 'import_draft.account_mapping_positions',
       description:
         'The single voucher positions behind one combination of the account mapping (the identity as in import_draft.account_mapping: accountId, taxType, taxSetId, ratePercent), newest first, at most 500 (`truncated`; `total` counts all): ' +
-        'voucher date, supplier name, voucher number, position text, net, tax and gross amount in minor units with the currency, whether the payments the export knows cover the voucher (paid, partly, none), whether the export has an original file, and a stable `sourceId`. ' +
+        'voucher date, supplier name, voucher number, position text, net, tax and gross amount in minor units with the currency, whether the payments the export knows cover the voucher (paid, partly, none), whether the export has an original file, the template of recurring vouchers it was made from (the file of such a voucher hangs on the template: `template.hasFile`), and a stable `sourceId`. ' +
         'An unknown combination gives an empty list. These are names, texts and amounts of third parties: the call is recorded in the file access log (kind import_context, without the content). Needs the export and the years. Read-only.',
       input: z.object(accountIdentity),
       output: z.object({
@@ -212,6 +212,7 @@ export function registerImportDraftAgentCommands(registry: CommandRegistry, impo
             currency: z.string(),
             payment: z.enum(['paid', 'partly', 'none']),
             hasFile: z.boolean(),
+            template: z.object({ voucherId: z.string(), name: z.string(), intervalMonths: z.int().nullable(), hasFile: z.boolean() }).nullable(),
           }),
         ),
       }),

@@ -45,6 +45,7 @@ export const exceptionSchema = z.object({
   currency: z.string().nullable(),
   direction: z.enum(['expense', 'income']).nullable(),
   hasFile: z.boolean(),
+  template: z.object({ voucherId: z.string(), name: z.string(), intervalMonths: z.int().nullable(), hasFile: z.boolean() }).nullable(),
   choices: z.array(choice),
   decision: choice.nullable(),
 });

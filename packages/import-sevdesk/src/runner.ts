@@ -533,7 +533,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
     const estimates = appliedEstimates === undefined ? undefined : estimateLinks === undefined ? appliedEstimates : { ...appliedEstimates, links: estimateLinks };
 
     // the templates of recurring vouchers become receipt series, and the receipts made from them join (every receipt exists now, in any status)
-    const receiptSeries = await applyReceiptSeries(plan, { call, readFile: (name) => ports.readFile(name) }, { runId, problems, receiptIds: await refsOf('voucher'), knownSeries: await refsOf('receipt_series'), log });
+    const receiptSeries = await applyReceiptSeries(plan, { call, readFile: (name) => ports.readFile(name), country: ports.openYearCountry }, { runId, problems, receiptIds: await refsOf('voucher'), knownSeries: await refsOf('receipt_series'), log });
 
     // the settlements of open years (ADR-0025): after the receipts and the invoices exist, before they are counted
     const settlements = await applySettlements(

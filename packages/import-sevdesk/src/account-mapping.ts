@@ -19,6 +19,7 @@
 import { REVIEW_REASONS, exceptionKey, refineExceptions } from './exceptions.js';
 import type { ImportPlan, OpenCandidate, OpenYearPlan, PlannedOpenReceipt, PlannedTaxOfficePayment, ReceiptHeader } from './plan.js';
 import { planSettlements } from './settlements.js';
+import { seriesRecurringCounts } from './series-template.js';
 import { MAPPING_VERSION, MAPPING_VERSIONS_READ, PERSON_DECISION, PROVENANCE_KEYS, hasValue, readProvenance, type RowProvenance } from './provenance.js';
 import { Problems, type ReasonCode } from './reasons.js';
 import { isVatPaymentAccount, vehicleAccountKind } from './vat-payment.js';
@@ -700,7 +701,8 @@ export type NotPlannedReason = Extract<ReasonCode, 'open_year_outside_knowledge'
 export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, country: OpenYearCountry): ImportPlan {
   const inside = insideYears(plan, country);
   const problems = new Problems();
-  problems.merge(plan.problems);
+  // the plan counted the running templates as without a template (no mapping yet); with the targets of this mapping they are counted again below
+  problems.merge(plan.problems.filter((problem) => problem.reason !== 'receipt_series_template_incomplete'));
   const mapped = new Set([...plan.bankAccounts.map((account) => account.checkAccountId), ...plan.cashAccounts]);
   const years = new Map<number, { unpaid: number; paid: number; notPlanned: Map<string, number> }>();
   for (const year of plan.openYears) {
@@ -844,6 +846,7 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
     problems.add(kind === 'income_tax' ? 'account_income_tax' : 'account_private', 'account');
     return { ...account, accountKind: 'equity' as const, privateKind: kind };
   });
+  problems.add('receipt_series_template_incomplete', 'voucher', seriesRecurringCounts({ receiptSeries: plan.receiptSeries, accountTargets: Object.fromEntries(mapping.targets) }).incomplete);
   const withMapping = { ...plan, accounts, accountMapping: true, taxOfficePayments, openReceipts: receipts, accountTargets: Object.fromEntries(mapping.targets), openYearPlans, problems: problems.list() };
   // A held voucher may come in as a receipt for review only where `applyDecisions` can plan it with this mapping (ADR-0024, section 5).
   const reviewable = new Set<string>();

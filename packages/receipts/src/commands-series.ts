@@ -61,6 +61,16 @@ const templateLine = z.object({
   tax: minorUnits.default(0),
 });
 
+/** The template of a series that an import brings in running: valid from the first period; lines name the account of the organization. */
+const importedTemplate = z.object({
+  supplierName: z.string().min(1).max(300).nullable(),
+  supplierVatId: z.string().min(1).max(50).nullable(),
+  currency,
+  paymentHints: paymentHints.default({}),
+  dueDays: z.int().min(0).max(3650).default(0),
+  lines: z.array(templateLine).min(1).max(100),
+});
+
 const documentInput = z.object({ fileName: z.string().min(1).max(1000), contentBase64: z.string().min(1) });
 
 /** Whole-template fields; each one of them is optional where `fromReceiptId` fills what is left out. */
@@ -212,29 +222,40 @@ export function registerReceiptSeriesCommands(registry: CommandRegistry, countri
       description:
         'Import the template of a recurring bill of another system as a receipt series: its name, supplier, description, interval in whole months, start and end, and the document of the template ' +
         '(a contract), stored once and never changed. A series is no receipt and books nothing; the receipts made from it are linked with receipt_series.import_link. ' +
-        'The series has no kind and no template: it makes nothing until receipt_series.set_template and receipt_series.update (kind, firstPeriod) give it both. ' +
-        'If the source record was imported before, nothing changes and the existing series is returned (created: false). The file is stored like the file of an imported receipt (same checks, retention by the country module for the date `relatesTo`; ' +
+        'Without `kind`, `firstPeriod` and `template` the series has no kind and no template: it makes nothing until receipt_series.set_template and receipt_series.update (kind, firstPeriod) give it both. ' +
+        'A series the old system still ran gives all three (never one or two): it is written with its kind, its first period and one template version valid from the first period in the same transaction, and from then on the job makes its receipts. ' +
+        'If the source record was imported before, nothing changes and the existing series is returned (created: false); only an existing series that has no kind and no template yet is completed by a call that gives all three (templateSet: true), one that has either is never changed. The file is stored like the file of an imported receipt (same checks, retention by the country module for the date `relatesTo`; ' +
         'where the module cannot answer, the file keeps the period of today and the result says so, retentionBasis capture_date). Bytes that belong to a receipt or another series already are not stored twice: the series has no file (fileShared).',
-      input: z.object({
-        runId: id.optional(),
-        sourceSystem,
-        sourceKind,
-        sourceId: z.string().min(1).max(200),
-        name: z.string().min(1).max(300),
-        supplierName: z.string().min(1).max(300).nullable(),
-        description: z.string().min(1).max(2000).nullable(),
-        /** Whole months between two receipts: 1 for monthly, 12 for yearly. */
-        intervalMonths,
-        startDate: isoDate,
-        endDate: isoDate.nullable(),
-        /** The date the record relates to, for the retention period of the file: the latest of the series' own dates and its receipts. */
-        relatesTo: isoDate,
-        file: fileField.optional(),
-      }),
+      input: z
+        .object({
+          runId: id.optional(),
+          sourceSystem,
+          sourceKind,
+          sourceId: z.string().min(1).max(200),
+          name: z.string().min(1).max(300),
+          supplierName: z.string().min(1).max(300).nullable(),
+          description: z.string().min(1).max(2000).nullable(),
+          /** Whole months between two receipts: 1 for monthly, 12 for yearly. */
+          intervalMonths,
+          startDate: isoDate,
+          endDate: isoDate.nullable(),
+          /** The date the record relates to, for the retention period of the file: the latest of the series' own dates and its receipts. */
+          relatesTo: isoDate,
+          file: fileField.optional(),
+          /** A series that keeps recurring: kind, first period and template come together. */
+          kind: kindInput.optional(),
+          firstPeriod: isoDate.optional(),
+          template: importedTemplate.optional(),
+        })
+        .refine((value) => (value.kind === undefined) === (value.firstPeriod === undefined) && (value.kind === undefined) === (value.template === undefined), {
+          message: 'Give kind, firstPeriod and template together, or none of them.',
+        }),
       output: z.object({
         id,
         /** False when the source record was imported before. */
         created: z.boolean(),
+        /** True when the call gave the series its kind, first period and template (a new series, or an existing one that had none). */
+        templateSet: z.boolean(),
         fileStored: z.boolean(),
         fileShared: z.boolean(),
         retentionBasis: z.enum(['record_date', 'capture_date']).nullable(),
@@ -245,13 +266,41 @@ export function registerReceiptSeriesCommands(registry: CommandRegistry, countri
       auditInput: withoutBytes,
       handler: async (input, context) => {
         const imports = context.tx.get(IMPORT_STORE);
+        const repo = repository(context);
+        const running = input.kind !== undefined && input.firstPeriod !== undefined && input.template !== undefined ? { kind: input.kind, firstPeriod: input.firstPeriod, template: input.template } : undefined;
+        const versionOf = (given: NonNullable<typeof running>): NewSeriesVersion => ({
+          validFrom: given.firstPeriod,
+          supplierName: given.template.supplierName,
+          supplierVatId: given.template.supplierVatId,
+          currency: given.template.currency,
+          paymentHints: given.template.paymentHints,
+          dueDays: given.template.dueDays,
+          lines: given.template.lines.map((line) => ({ description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax })),
+        });
         const existing = await imports.findReference(input);
         if (existing !== undefined) {
-          return { id: existing.targetId, created: false, fileStored: false, fileShared: false, retentionBasis: null, retentionExpired: false };
+          // an earlier run made it without a kind and a template: the call completes it; one that has either is never changed
+          let templateSet = false;
+          if (running !== undefined) {
+            await repo.lockSeries(existing.targetId);
+            const series = await repo.getSeries(existing.targetId);
+            if (series !== undefined && series.kind === null && series.versions.length === 0) {
+              if (series.endDate !== null && series.endDate < running.firstPeriod) throw new ReceiptError('invalid_input', 'endDate is before firstPeriod.');
+              await checkTemplateLines(context, running.template.lines);
+              await repo.updateSeries(series.id, { kind: running.kind, firstPeriod: running.firstPeriod });
+              await repo.addSeriesVersion(series.id, versionOf(running));
+              templateSet = true;
+            }
+          }
+          return { id: existing.targetId, created: false, templateSet, fileStored: false, fileShared: false, retentionBasis: null, retentionExpired: false };
         }
         if (input.endDate !== null && input.endDate < input.startDate) throw new ReceiptError('invalid_input', 'endDate is before startDate.');
+        if (running !== undefined) {
+          if (input.endDate !== null && input.endDate < running.firstPeriod) throw new ReceiptError('invalid_input', 'endDate is before firstPeriod.');
+          await checkTemplateLines(context, running.template.lines);
+        }
         const { file, retentionBasis, retentionExpired } = await prepareImportedFile(context, countries, maxFileBytes, input.file, input.relatesTo);
-        const { series, fileShared } = await repository(context).createImportedSeries({
+        const { series, fileShared } = await repo.createImportedSeries({
           name: input.name,
           supplierName: input.supplierName,
           description: input.description,
@@ -259,7 +308,9 @@ export function registerReceiptSeriesCommands(registry: CommandRegistry, countri
           startDate: input.startDate,
           endDate: input.endDate,
           ...(file !== undefined && { file }),
+          ...(running !== undefined && { kind: running.kind, firstPeriod: running.firstPeriod }),
         });
+        if (running !== undefined) await repo.addSeriesVersion(series.id, versionOf(running));
         await imports.addReference({
           sourceSystem: input.sourceSystem,
           sourceKind: input.sourceKind,
@@ -269,7 +320,7 @@ export function registerReceiptSeriesCommands(registry: CommandRegistry, countri
           importRunId: input.runId ?? null,
         });
         const fileStored = file !== undefined && !fileShared;
-        return { id: series.id, created: true, fileStored, fileShared, retentionBasis: fileStored ? retentionBasis : null, retentionExpired: fileStored && retentionExpired };
+        return { id: series.id, created: true, templateSet: running !== undefined, fileStored, fileShared, retentionBasis: fileStored ? retentionBasis : null, retentionExpired: fileStored && retentionExpired };
       },
     }),
   );

@@ -143,6 +143,7 @@ describe('the list after buildPlan', () => {
       currency: 'EUR',
       direction: 'expense',
       hasFile: true,
+      template: null,
       choices: ['leave_out'],
       decision: null,
     });
