@@ -144,6 +144,31 @@ export interface AppliedEstimateLinks {
   readonly refused: Readonly<Record<string, number>>;
 }
 
+/** What the run did for the receipt series of recurring vouchers (`receipt_series.import`, `receipt_series.import_link`). Counts only. */
+export interface AppliedReceiptSeries {
+  /** Series in the plan. */
+  readonly planned: number;
+  /** Made by this run (`created`) or by an earlier one (`existing`). */
+  readonly series: Created;
+  /** Planned, but no receipt of MARIE could join it: not made (`receipt_series_not_applied`). */
+  readonly skipped: number;
+  /** Series without a file of their own in MARIE. */
+  readonly withoutFile: number;
+  /** Refusals of `receipt_series.import`, by `rejected:<code>`. */
+  readonly refused: Readonly<Record<string, number>>;
+  readonly links: {
+    /** Links in the plan. */
+    readonly planned: number;
+    readonly created: number;
+    /** Linked already (an earlier run). */
+    readonly existing: number;
+    /** The receipt or the series is not in MARIE (the receipt was not imported, or the series was not made): not linked. */
+    readonly skipped: number;
+    /** Refusals of `receipt_series.import_link`, by `rejected:<code>`. */
+    readonly refused: Readonly<Record<string, number>>;
+  };
+}
+
 /** What the run did for the settlements of one open year (ADR-0025, section 5). Counts only. */
 export interface AppliedSettlementYear {
   readonly year: number;
@@ -200,6 +225,8 @@ export interface AppliedSummary {
   readonly openInvoices?: AppliedOpenInvoices;
   /** Only with an invoice mapping that planned estimates. */
   readonly estimates?: AppliedEstimates;
+  /** Only when the plan has receipt series. */
+  readonly receiptSeries?: AppliedReceiptSeries;
   /** Only when the plan has settlements that can be applied. */
   readonly settlements?: AppliedSettlements;
   /** Only when the plan has payments to or from the tax office. */
@@ -270,6 +297,8 @@ export interface ImportReport {
     readonly estimates?: EstimateCounts;
     /** Only with an invoice mapping that plans links from estimates to invoices (or leaves invoices unlinked): counts only. */
     readonly estimateLinks?: { readonly planned: number; readonly invoiceNotImported: number };
+    /** Only when the export has templates of recurring vouchers that a voucher of the plan was made from: counts only. */
+    readonly receiptSeries?: { readonly planned: number; readonly links: number };
     /** Only with an invoice mapping: what the run will do with the number series of the old system (before anything is written). */
     readonly numberSeries?: { readonly invoice: PlannedSeries; readonly estimate: PlannedSeries };
     /**
@@ -361,6 +390,7 @@ export function buildReport(
       ...(plan.invoiceMapping && { openInvoiceYearPlans: plan.openInvoiceYearPlans, openInvoiceTotals: { contacts: new Set(plan.openInvoices.map((invoice) => invoice.contactSourceId).filter((contact) => contact !== null)).size, numberFormats: plan.invoiceNumberFormats.length, cancellationNumberFormats: plan.cancellationNumberFormats.length } }),
       ...(plan.estimateCounts.found + plan.estimateCounts.drafts + plan.estimateCounts.otherTypes + plan.estimateCounts.afterCutover > 0 && { estimates: plan.estimateCounts }),
       ...(plan.estimateLinks.length + plan.estimateLinksInvoiceNotImported > 0 && { estimateLinks: { planned: plan.estimateLinks.length, invoiceNotImported: plan.estimateLinksInvoiceNotImported } }),
+      ...(plan.receiptSeries.length > 0 && { receiptSeries: { planned: plan.receiptSeries.length, links: plan.receiptSeriesLinks.length } }),
       ...(plan.settlements.length > 0 && { settlements: settlementYears(plan) }),
       ...(taxOffice !== undefined && { taxOffice }),
       ...(plan.bankMapping && {
@@ -428,6 +458,9 @@ export function formatReport(report: ImportReport): string {
   }
   if (planned.estimateLinks !== undefined) {
     lines.push(`  estimate links: ${planned.estimateLinks.planned} planned (an estimate to the invoice made from it)${planned.estimateLinks.invoiceNotImported > 0 ? `; ${planned.estimateLinks.invoiceNotImported} invoices made from an estimate are not documents of MARIE and stay unlinked` : ''}${report.mode === 'applied' ? '' : ' (planned, nothing is written)'}`);
+  }
+  if (planned.receiptSeries !== undefined) {
+    lines.push(`  receipt series: ${planned.receiptSeries.planned} planned (a template of recurring vouchers), ${planned.receiptSeries.links} receipts join them${report.mode === 'applied' ? '' : ' (planned, nothing is written)'}`);
   }
   if (planned.settlements !== undefined) {
     lines.push(report.mode === 'applied' ? '  settlements (several payment links of opposite sign on one bank transaction):' : '  settlements (several payment links of opposite sign on one bank transaction; planned, nothing is written):');
@@ -503,6 +536,15 @@ export function formatReport(report: ImportReport): string {
         const linkRefused = Object.entries(links.refused).map(([reason, count]) => `${reason} ${count}`);
         lines.push(`    estimate links: ${links.planned} planned, ${links.created} created, ${links.existing} already there, ${links.skipped} skipped; refused: ${linkRefused.length === 0 ? 'none' : linkRefused.join(', ')}`);
       }
+    }
+    if (applied.receiptSeries !== undefined) {
+      const series = applied.receiptSeries;
+      const refused = Object.entries(series.refused).map(([reason, count]) => `${reason} ${count}`);
+      const linkRefused = Object.entries(series.links.refused).map(([reason, count]) => `${reason} ${count}`);
+      lines.push(
+        `  receipt series: ${series.series.created} created, ${series.series.existing} already there, ${series.skipped} not made (no receipt), ${series.withoutFile} without a file; refused: ${refused.length === 0 ? 'none' : refused.join(', ')}` +
+          `; links: ${series.links.planned} planned, ${series.links.created} created, ${series.links.existing} already there, ${series.links.skipped} skipped; refused: ${linkRefused.length === 0 ? 'none' : linkRefused.join(', ')}`,
+      );
     }
     if (applied.taxOffice !== undefined) {
       lines.push('  tax office payments:');

@@ -120,6 +120,24 @@ export const receiptOutput = z.object({
    * for a receipt without a booking.
    */
   fx: z.object({ vatRate: z.string(), vatRateDate: isoDate, vatRateSource: z.enum(['ecb', 'manual', 'import']), paidBase: z.int() }).nullable(),
+  /** The receipt series (the recurring bill of another system) the receipt was made from; null for any other receipt. */
+  series: z.object({ id, name: z.string() }).nullable(),
+});
+
+export const seriesOutput = z.object({
+  id,
+  name: z.string(),
+  supplierName: z.string().nullable(),
+  description: z.string().nullable(),
+  /** The interval of the template in whole months (a year is 12). */
+  intervalMonths: z.int().min(1),
+  startDate: isoDate,
+  endDate: isoDate.nullable(),
+  /** `import`: brought in from another system; the only origin there is for now. */
+  origin: z.literal('import'),
+  createdAt: z.string(),
+  /** How many receipts name the series. */
+  receiptCount: z.int().min(0),
 });
 
 export const problemsOutput = z.array(z.object({ code: z.string(), message: z.string() }));

@@ -27,6 +27,7 @@ export * from './number-series.js';
 export * from './open-invoices.js';
 export * from './plan.js';
 export * from './provenance.js';
+export * from './receipt-series.js';
 export * from './reasons.js';
 export * from './report.js';
 export * from './runner.js';

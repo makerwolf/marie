@@ -123,7 +123,6 @@ export function applyDecisions(plan: ImportPlan, decisions: readonly ImportDecis
     problems.add('open_receipt_by_decision', 'voucher');
     if (candidate.fileProblem !== null) problems.add(candidate.fileProblem, 'file');
     if (candidate.truncated) problems.add('field_truncated', 'voucher');
-    if (candidate.recurring) problems.add('voucher_recurring', 'voucher');
     problems.add('position_asset_open_year', 'position', candidate.assetPositions);
     const year = years.get(receipt.planYear);
     const reason = (listed.get(key) as PlanException).reason;

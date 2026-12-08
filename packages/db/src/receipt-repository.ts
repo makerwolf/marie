@@ -10,6 +10,10 @@ import {
   type ExtractionFieldName,
   type NewFileRecord,
   type NewImportedReceipt,
+  type NewImportedSeries,
+  type ReceiptSeriesDetail,
+  type ReceiptSeriesRecord,
+  type ReceiptSeriesRef,
   type NewReceiptLine,
   type PaymentHints,
   type ReceiptDetail,
@@ -25,11 +29,12 @@ import {
   type ReceiptStatus,
 } from '@marie/receipts';
 import { sql, type Kysely, type Selectable, type Updateable } from 'kysely';
-import type { Database, FileTable, ReceiptLineTable, ReceiptTable } from './schema.js';
+import type { Database, FileTable, ReceiptLineTable, ReceiptSeriesTable, ReceiptTable } from './schema.js';
 
 type FileRow = Selectable<FileTable>;
 type ReceiptRow = Selectable<ReceiptTable>;
 type LineRow = Selectable<ReceiptLineTable>;
+type SeriesRow = Selectable<ReceiptSeriesTable>;
 
 interface PgError extends Error {
   code?: string;
@@ -70,7 +75,7 @@ function toFile(row: FileRow): FileRecord {
   };
 }
 
-function toRecord(row: ReceiptRow): ReceiptRecord {
+function toRecord(row: ReceiptRow, series: ReceiptSeriesRef | null): ReceiptRecord {
   return {
     id: row.id,
     status: row.status,
@@ -98,6 +103,22 @@ function toRecord(row: ReceiptRow): ReceiptRecord {
       row.fx_vat_rate === null || row.fx_vat_rate_date === null || row.fx_vat_rate_source === null || row.fx_paid_base_amount === null
         ? null
         : { vatRate: row.fx_vat_rate, vatRateDate: row.fx_vat_rate_date, vatRateSource: row.fx_vat_rate_source, paidBase: row.fx_paid_base_amount },
+    series,
+  };
+}
+
+function toSeries(row: SeriesRow, receiptCount: number): ReceiptSeriesRecord {
+  return {
+    id: row.id,
+    name: row.name,
+    supplierName: row.supplier_name,
+    description: row.description,
+    intervalMonths: row.interval_months,
+    startDate: row.start_date,
+    endDate: row.end_date,
+    origin: row.origin,
+    createdAt: row.created_at.toISOString(),
+    receiptCount,
   };
 }
 
@@ -364,7 +385,8 @@ export class PgReceiptRepository implements ReceiptRepository {
         createdAt: run.created_at.toISOString(),
       };
     }
-    return { ...toRecord(row), files: files.map(toFile), lines: lines.map(toLine), entries: refs, extraction };
+    const series = row.series_id === null ? null : ((await this.#seriesRefs([row.series_id])).get(row.series_id) ?? null);
+    return { ...toRecord(row, series), files: files.map(toFile), lines: lines.map(toLine), entries: refs, extraction };
   }
 
   async countByStatus(): Promise<Readonly<Partial<Record<ReceiptStatus, number>>>> {
@@ -377,7 +399,16 @@ export class PgReceiptRepository implements ReceiptRepository {
     let query = this.#db.selectFrom('receipt').selectAll().orderBy('id', newest ? 'desc' : 'asc').limit(filter.limit);
     if (filter.status !== undefined) query = query.where('status', '=', filter.status);
     if (filter.afterId !== undefined) query = query.where('id', newest ? '<' : '>', filter.afterId);
-    return (await query.execute()).map(toRecord);
+    const rows = await query.execute();
+    const refs = await this.#seriesRefs(rows.flatMap((row) => (row.series_id === null ? [] : [row.series_id])));
+    return rows.map((row) => toRecord(row, row.series_id === null ? null : (refs.get(row.series_id) ?? null)));
+  }
+
+  async #seriesRefs(ids: readonly string[]): Promise<Map<string, ReceiptSeriesRef>> {
+    const unique = [...new Set(ids)];
+    if (unique.length === 0) return new Map();
+    const rows = await this.#db.selectFrom('receipt_series').select(['id', 'name']).where('id', 'in', unique).execute();
+    return new Map(rows.map((row) => [row.id, { id: row.id, name: row.name }]));
   }
 
   async updateHeader(id: string, patch: ReceiptPatch): Promise<void> {
@@ -550,5 +581,110 @@ export class PgReceiptRepository implements ReceiptRepository {
       .where('id', 'in', this.#db.selectFrom('receipt_file').select('file_id').where('receipt_id', '=', receiptId))
       .where('retain_until', '<', retainUntil)
       .execute();
+  }
+  async createImportedSeries(input: NewImportedSeries): Promise<{ series: ReceiptSeriesRecord; fileShared: boolean }> {
+    try {
+      let fileId: string | null = null;
+      let fileShared = false;
+      if (input.file !== undefined) {
+        // A file belongs to one receipt or one series: bytes that exist already stay where they are and the series has no file.
+        const file = await this.#db
+          .insertInto('file')
+          .values({
+            organization_id: this.#organizationId,
+            sha256: input.file.sha256,
+            size_bytes: input.file.size,
+            mime_type: input.file.mimeType,
+            original_name: input.file.originalName,
+            storage_key: input.file.storageKey,
+            source: input.file.source,
+            retain_until: input.file.retainUntil,
+          })
+          .onConflict((conflict) => conflict.columns(['organization_id', 'sha256']).doNothing())
+          .returning('id')
+          .executeTakeFirst();
+        fileId = file?.id ?? null;
+        fileShared = file === undefined;
+      }
+      const row = await this.#db
+        .insertInto('receipt_series')
+        .values({
+          organization_id: this.#organizationId,
+          name: input.name,
+          supplier_name: input.supplierName,
+          description: input.description,
+          interval_months: input.intervalMonths,
+          start_date: input.startDate,
+          end_date: input.endDate,
+          origin: 'import',
+          file_id: fileId,
+        })
+        .returningAll()
+        .executeTakeFirstOrThrow();
+      return { series: toSeries(row, 0), fileShared };
+    } catch (error) {
+      throw translateReceiptDbError(error);
+    }
+  }
+
+  async getSeries(id: string): Promise<ReceiptSeriesDetail | undefined> {
+    const row = await this.#db.selectFrom('receipt_series').selectAll().where('id', '=', id).executeTakeFirst();
+    if (row === undefined) return undefined;
+    const members = await this.#db
+      .selectFrom('receipt')
+      .select(['id', 'issue_date', 'gross_total', 'currency', 'status'])
+      .where('series_id', '=', id)
+      .orderBy(sql`issue_date NULLS LAST`)
+      .orderBy('id')
+      .execute();
+    const file =
+      row.file_id === null ? undefined : await this.#db.selectFrom('file').selectAll().where('id', '=', row.file_id).executeTakeFirst();
+    return {
+      ...toSeries(row, members.length),
+      file: file === undefined ? null : toFile(file),
+      receipts: members.map((member) => ({ id: member.id, issueDate: member.issue_date, grossTotal: member.gross_total, currency: member.currency === null ? null : member.currency.trim(), status: member.status })),
+    };
+  }
+
+  async listSeries(filter: { limit: number; afterId?: string | undefined }): Promise<readonly ReceiptSeriesRecord[]> {
+    let query = this.#db.selectFrom('receipt_series').selectAll().orderBy('id').limit(filter.limit);
+    if (filter.afterId !== undefined) query = query.where('id', '>', filter.afterId);
+    const rows = await query.execute();
+    if (rows.length === 0) return [];
+    const counts = await this.#db
+      .selectFrom('receipt')
+      .select('series_id')
+      .select(sql<string>`count(*)`.as('n'))
+      .where('series_id', 'in', rows.map((row) => row.id))
+      .groupBy('series_id')
+      .execute();
+    const byId = new Map(counts.map((count) => [count.series_id, Number(count.n)]));
+    return rows.map((row) => toSeries(row, byId.get(row.id) ?? 0));
+  }
+
+  async joinSeries(receiptId: string, seriesId: string): Promise<'joined' | 'already'> {
+    try {
+      const series = await this.#db.selectFrom('receipt_series').select('id').where('id', '=', seriesId).executeTakeFirst();
+      if (series === undefined) throw new ReceiptError('not_found', `No receipt series ${seriesId}.`);
+      const receipt = await this.#db.selectFrom('receipt').select(['series_id', 'origin']).where('id', '=', receiptId).forUpdate().executeTakeFirst();
+      if (receipt === undefined) throw new ReceiptError('not_found', `No receipt ${receiptId}.`);
+      if (receipt.series_id === seriesId) return 'already';
+      if (receipt.series_id !== null) throw new ReceiptError('invalid_input', 'The receipt belongs to another series.');
+      if (receipt.origin !== 'import') throw new ReceiptError('invalid_input', 'Only a receipt that an import made joins a receipt series.');
+      await this.#db.updateTable('receipt').set({ series_id: seriesId }).where('id', '=', receiptId).execute();
+      return 'joined';
+    } catch (error) {
+      throw translateReceiptDbError(error);
+    }
+  }
+
+  async getSeriesFile(seriesId: string): Promise<FileRecord | undefined> {
+    const row = await this.#db
+      .selectFrom('receipt_series as s')
+      .innerJoin('file as f', (join) => join.onRef('f.id', '=', 's.file_id').onRef('f.organization_id', '=', 's.organization_id'))
+      .selectAll('f')
+      .where('s.id', '=', seriesId)
+      .executeTakeFirst();
+    return row === undefined ? undefined : toFile(row);
   }
 }

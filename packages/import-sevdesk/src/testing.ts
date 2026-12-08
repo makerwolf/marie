@@ -194,6 +194,8 @@ export class ExportBuilder {
     readonly taxSet?: number;
     /** Units of the foreign currency per euro: the voucher and its positions then carry the `…ForeignCurrency` sums (the amounts given are the Euro ones). */
     readonly foreignAmounts?: { readonly perEuro: number };
+    /** The voucher was made from this voucher (a template of type `RV`): its `origin`. */
+    readonly origin?: number;
     readonly extra?: Record<string, unknown>;
   }): this {
     const net = spec.positions.reduce((sum, p) => sum + p.net, 0);
@@ -222,12 +224,46 @@ export class ExportBuilder {
       ...(spec.payDate !== undefined && { payDate: at(spec.payDate) }),
       ...(spec.paidAmount !== undefined && { paidAmount: cents(spec.paidAmount) }),
       ...(spec.taxSet !== undefined && { taxSet: ref(spec.taxSet, 'TaxSet') }),
+      ...(spec.origin !== undefined && { origin: ref(spec.origin, 'Voucher') }),
       mysteryField: { a: 1 },
       ...spec.extra,
     };
     this.resources.vouchers.push(row);
     spec.positions.forEach((p) => this.#voucherPosition(spec.id, p, spec.foreignAmounts?.perEuro));
     if (spec.file instanceof Uint8Array) this.files.set(`voucher-${spec.id}.${spec.file[0] === 0x25 ? 'pdf' : spec.file[0] === 0x89 ? 'png' : 'jpg'}`, spec.file);
+    return this;
+  }
+
+  /**
+   * A template of recurring vouchers (type `RV`): never paid, with the interval (ISO 8601 text, as the old system writes it), the start and optionally the
+   * end, and its file (`files/voucher-<id>.<ext>`) when given. The vouchers made from it are ordinary vouchers with `origin` set to its id.
+   */
+  recurringVoucher(spec: {
+    readonly id: number;
+    readonly supplier?: string;
+    readonly description?: string;
+    readonly interval?: string;
+    readonly start?: string | null;
+    readonly end?: string;
+    readonly positions?: readonly PositionSpec[];
+    readonly file?: Uint8Array | null;
+  }): this {
+    const positions = spec.positions ?? [{ account: 101, rate: 20, net: 1000 }];
+    this.voucher({
+      id: spec.id,
+      date: spec.start === undefined ? '2024-01-10' : spec.start,
+      status: '100',
+      supplier: spec.supplier ?? 'Zzyzx Papier',
+      description: spec.description ?? `Vertrag ${spec.id}`,
+      positions,
+      file: spec.file ?? null,
+      extra: {
+        voucherType: 'RV',
+        recurringInterval: spec.interval ?? 'P0Y1M',
+        recurringStartDate: spec.start === null ? null : at(spec.start ?? '2024-01-10'),
+        ...(spec.end !== undefined && { recurringEndDate: at(spec.end) }),
+      },
+    });
     return this;
   }
 

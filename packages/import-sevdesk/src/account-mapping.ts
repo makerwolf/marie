@@ -826,7 +826,6 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
     if (before) problems.add('open_document_before_knowledge', 'voucher');
     if (fileProblem !== null) problems.add(fileProblem, 'file');
     if (truncated) problems.add('field_truncated', 'voucher');
-    if (candidate.recurring) problems.add('voucher_recurring', 'voucher');
     problems.add('position_asset_open_year', 'position', candidate.assetPositions);
   }
 

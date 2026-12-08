@@ -650,17 +650,23 @@ describe('a run with the plan for open years', () => {
     expect(entry['lines'].map((line: any) => line.amount).sort((a: number, b: number) => a - b)).toEqual([-5000, -1000, 1000, 5000]);
   });
 
-  it('raises the flags of the voucher types and asset positions for the planned receipts only', async () => {
+  it('raises the flag of asset positions for the planned receipts only, and treats a template of recurring vouchers as no receipt at all', async () => {
     const exported = exportOf((b) => {
-      b.voucher({ id: 7060, date: '2026-08-02', status: '100', positions: [{ account: 101, rate: 20, net: 10000 }], extra: { voucherType: 'RV' }, file: null });
-      // a recurring voucher that is not planned (a negative total) raises nothing
-      b.voucher({ id: 7061, date: '2026-08-03', status: '100', positions: [{ account: 101, rate: 20, net: -10000 }], extra: { voucherType: 'RV' }, file: null });
+      b.voucher({ id: 7060, date: '2026-08-02', status: '100', positions: [{ account: 101, rate: 20, net: 10000 }], file: null });
+      // a voucher that is not planned (a negative total) raises nothing
+      b.voucher({ id: 7061, date: '2026-08-03', status: '100', positions: [{ account: 101, rate: 20, net: -10000 }], file: null });
+      // a template of recurring vouchers is never a candidate, whatever it holds
+      b.voucher({ id: 7062, date: '2026-08-04', status: '100', positions: [{ account: 101, rate: 20, net: 10000 }], extra: { voucherType: 'RV' }, file: null });
     });
     for (const position of exported.resources.voucherPositions as Array<Record<string, any>>) {
       if (position['voucher'].id === '7060') position['isAsset'] = '1';
     }
     const plan = planOf(exported);
     expect(plan.openReceipts.some((receipt) => receipt.sourceId === '7060')).toBe(true);
+    expect(plan.openReceipts.some((receipt) => receipt.sourceId === '7062')).toBe(false);
+    expect(plan.openCandidates.some((candidate) => candidate.sourceId === '7062')).toBe(false);
+    expect(plan.draftVouchers.some((draft) => draft.sourceId === '7062')).toBe(false);
+    expect(plan.exceptions.some((exception) => exception.sourceId === '7062')).toBe(false);
     expect(plan.problems.filter((problem) => problem.reason === 'voucher_recurring').reduce((sum, problem) => sum + problem.count, 0)).toBe(1);
     expect(plan.problems.filter((problem) => problem.reason === 'position_asset_open_year').reduce((sum, problem) => sum + problem.count, 0)).toBe(1);
     expect(plan.problems.some((problem) => problem.reason === 'position_asset')).toBe(false);
