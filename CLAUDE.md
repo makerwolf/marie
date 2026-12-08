@@ -547,8 +547,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `origin` join no series.
 
 - Recurring receipts made in MARIE (ADR-0044, slice 1 built 2026-12-08,
-  limits in its "As built"): slices 2 (bank proposals) and 3 (hints,
-  document to a period) are open; generated receipts are always
+  slice 2 2026-12-09, limits in its "As built"): slice 3 (hints, document
+  to a period) is open; a confirmed bank proposal makes a draft entry that
+  still has to be posted; the proposal block was not looked at by eye or
+  on a phone; generated receipts are always
   `needs_review` until Q-70; never tried with the real export and a
   mapping; the full e2e run with screenshots failed once.
 
