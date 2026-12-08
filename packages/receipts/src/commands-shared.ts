@@ -119,7 +119,7 @@ export const receiptOutput = z.object({
    * and `paidBase` is the amount of the base currency that moved for the whole document. Null for a receipt in the base currency and
    * for a receipt without a booking.
    */
-  fx: z.object({ vatRate: z.string(), vatRateDate: isoDate, vatRateSource: z.enum(['ecb', 'manual']), paidBase: z.int() }).nullable(),
+  fx: z.object({ vatRate: z.string(), vatRateDate: isoDate, vatRateSource: z.enum(['ecb', 'manual', 'import']), paidBase: z.int() }).nullable(),
 });
 
 export const problemsOutput = z.array(z.object({ code: z.string(), message: z.string() }));

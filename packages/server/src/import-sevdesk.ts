@@ -91,6 +91,8 @@ export interface CliOptions {
   /** The person states that every document on the list that has no decision is left out. */
   readonly leaveOutUndecided: boolean;
   readonly assumeBaseCurrency: boolean;
+  /** How an expense voucher in a foreign currency of an open year is converted (ADR-0041); `undefined`: not chosen, such vouchers are not planned. */
+  readonly foreignCurrencyOpenYears: 'as_booked' | 'marie' | undefined;
   /** Apply an export that has no manifest (it is flagged). */
   readonly allowUnsealed: boolean;
   readonly databaseUrl: string | undefined;
@@ -166,6 +168,10 @@ export const USAGE = `Usage: pnpm import:sevdesk -- --export-dir <dir> --until <
   --allow-unsealed                 apply an export that has no manifest.json (flagged as manifest_missing); without it only a dry run accepts one.
                                    An export whose files do not match its manifest is always refused
   --assume-eur-if-currency-missing take EUR for documents without a currency (default: skip them)
+  --foreign-currency-open-years <as_booked|marie>
+                                   how an expense voucher in a foreign currency of an open year is converted: "as_booked" with the rate and the Euro amount of the old
+                                   system, "marie" by MARIE's rules (rate of the day, amount of the bank). No default: without it such vouchers are skipped
+                                   (currency_foreign_choice_missing). Vouchers of closed years come in as booked either way
   --database-url <url>             application role (default: MARIE_DATABASE_URL); not needed with --dry-run
   --file-dir <dir>                 file store directory (default: MARIE_FILE_DIR or .data/files)
   --organization-id <uuid>         the organization to import into (required unless --dry-run)
@@ -181,7 +187,7 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
   const args = argv.filter((arg, index) => !(arg === '--' && index === 0));
   const values = new Map<string, string>();
   const flags = new Set<string>();
-  const valued = new Set(['--export-dir', '--until', '--closed-through', '--report', '--totals', '--write-bank-mapping', '--bank-mapping', '--write-account-mapping', '--account-mapping', '--fill-account-mapping', '--write-invoice-mapping', '--invoice-mapping', '--decisions', '--database-url', '--file-dir', '--organization-id', '--user-id', '--max-file-mb']);
+  const valued = new Set(['--export-dir', '--until', '--closed-through', '--report', '--totals', '--write-bank-mapping', '--bank-mapping', '--write-account-mapping', '--account-mapping', '--fill-account-mapping', '--write-invoice-mapping', '--invoice-mapping', '--decisions', '--foreign-currency-open-years', '--database-url', '--file-dir', '--organization-id', '--user-id', '--max-file-mb']);
   const boolean = new Set(['--dry-run', '--assume-eur-if-currency-missing', '--allow-unsealed', '--leave-out-undecided']);
   for (let index = 0; index < args.length; index += 1) {
     const arg = args[index] as string;
@@ -221,6 +227,8 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
   if (values.has('--fill-account-mapping') && (values.has('--write-account-mapping') || values.has('--account-mapping'))) {
     throw new UsageError('--fill-account-mapping works on a template that was written before: it cannot be combined with --write-account-mapping or --account-mapping.');
   }
+  const foreignChoice = values.get('--foreign-currency-open-years');
+  if (foreignChoice !== undefined && foreignChoice !== 'as_booked' && foreignChoice !== 'marie') throw new UsageError('--foreign-currency-open-years must be "as_booked" or "marie".');
   const organizationId = values.get('--organization-id') ?? '';
   const userId = values.get('--user-id') ?? '';
   const maxFileMb = Number(values.get('--max-file-mb') ?? 20);
@@ -242,6 +250,7 @@ export function parseArguments(argv: readonly string[], env: Readonly<Record<str
     decisions: values.get('--decisions'),
     leaveOutUndecided: flags.has('--leave-out-undecided'),
     assumeBaseCurrency: flags.has('--assume-eur-if-currency-missing'),
+    foreignCurrencyOpenYears: foreignChoice,
     allowUnsealed: flags.has('--allow-unsealed'),
     databaseUrl: values.get('--database-url') ?? env['MARIE_DATABASE_URL'],
     fileDir: values.get('--file-dir') ?? env['MARIE_FILE_DIR'],
@@ -489,6 +498,7 @@ export async function runImportCli(argv: readonly string[], deps: CliDeps): Prom
       closedThroughYear: options.closedThrough,
       today: deps.today?.() ?? new Date().toISOString().slice(0, 10),
       assumeBaseCurrencyWhenMissing: options.assumeBaseCurrency,
+      ...(options.foreignCurrencyOpenYears !== undefined && { foreignCurrencyOpenYears: options.foreignCurrencyOpenYears }),
       maxFileBytes: Math.floor(options.maxFileMb * 1024 * 1024),
     });
   } catch (error) {

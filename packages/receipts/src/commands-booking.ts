@@ -48,6 +48,11 @@ export interface BookReceiptInput {
    * to 8 decimals), instead of the rate looked up for the day of the supply. It is stored with the source `manual`.
    */
   readonly vatRate?: string | undefined;
+  /**
+   * `import` with `vatRate`: the rate is the one another system used (the import of a foreign-currency voucher as it was booked, ADR-0041); stored
+   * with the source `import`. Refused unless the receipt came from an import.
+   */
+  readonly vatRateSource?: 'import' | undefined;
 }
 
 /** A booking worked out but not stored: what `receipt.book` would make of a ready receipt. */
@@ -111,9 +116,10 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
     if (input.baseAmount === undefined) {
       throw new ReceiptError('invalid_input', `The receipt is in ${receipt.currency}: give baseAmount, the amount in ${organization.baseCurrency} that was paid for the whole document.`);
     }
-  } else if (input.baseAmount !== undefined || input.vatRate !== undefined) {
+  } else if (input.baseAmount !== undefined || input.vatRate !== undefined || input.vatRateSource !== undefined) {
     throw new ReceiptError('invalid_input', `baseAmount and vatRate are for a receipt in a foreign currency; this one is in ${organization.baseCurrency}.`);
   }
+  if (input.vatRateSource !== undefined && input.vatRate === undefined) throw new ReceiptError('invalid_input', 'vatRateSource needs a vatRate.');
   const sign = receipt.kind === 'credit_note' ? -1 : 1;
   if (input.rateByPaymentDate === true) {
     if (receipt.origin !== 'import') throw new ReceiptError('invalid_input', 'rateByPaymentDate is for a receipt that was imported from another system; the rate of any other receipt follows the date of its supply.');
@@ -146,7 +152,10 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
     if (input.vatRate !== undefined) {
       const vatRate = normalizeRate(input.vatRate);
       if (vatRate === undefined) throw new ReceiptError('invalid_input', `"${input.vatRate}" is not a rate: give a number greater than zero with at most 8 decimals, such as 1.0850.`);
-      fx = { vatRate, vatRateDate: day, vatRateSource: 'manual', paidBase: input.baseAmount };
+      if (input.vatRateSource === 'import' && receipt.origin !== 'import') {
+        throw new ReceiptError('invalid_input', 'The rate source import is for a receipt that was imported from another system.');
+      }
+      fx = { vatRate, vatRateDate: day, vatRateSource: input.vatRateSource === 'import' ? 'import' : 'manual', paidBase: input.baseAmount };
     } else {
       const found = await findFxRate(context, receipt.currency as string, day);
       fx = { vatRate: found.rate, vatRateDate: found.date, vatRateSource: found.source, paidBase: input.baseAmount };

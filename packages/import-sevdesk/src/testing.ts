@@ -192,10 +192,14 @@ export class ExportBuilder {
     readonly paidAmount?: number;
     /** The tax set of a voucher of tax type `custom` (an id). */
     readonly taxSet?: number;
+    /** Units of the foreign currency per euro: the voucher and its positions then carry the `…ForeignCurrency` sums (the amounts given are the Euro ones). */
+    readonly foreignAmounts?: { readonly perEuro: number };
     readonly extra?: Record<string, unknown>;
   }): this {
     const net = spec.positions.reduce((sum, p) => sum + p.net, 0);
     const tax = spec.positions.reduce((sum, p) => sum + taxOf(p.net, p.rate), 0);
+    const toForeign = (amount: number): string => cents(Math.round(amount * (spec.foreignAmounts?.perEuro ?? 1)));
+    const foreign = spec.foreignAmounts === undefined ? {} : { sumNetForeignCurrency: toForeign(net), sumTaxForeignCurrency: toForeign(tax), sumGrossForeignCurrency: toForeign(net + tax) };
     const hasDocument = spec.file !== null && spec.file !== undefined;
     const row: Record<string, unknown> = {
       id: String(spec.id),
@@ -213,6 +217,7 @@ export class ExportBuilder {
       sumNet: cents(net),
       sumTax: cents(tax),
       sumGross: cents(net + tax),
+      ...foreign,
       ...(hasDocument && { document: ref(900000 + spec.id, 'Document') }),
       ...(spec.payDate !== undefined && { payDate: at(spec.payDate) }),
       ...(spec.paidAmount !== undefined && { paidAmount: cents(spec.paidAmount) }),
@@ -221,14 +226,15 @@ export class ExportBuilder {
       ...spec.extra,
     };
     this.resources.vouchers.push(row);
-    spec.positions.forEach((p) => this.#voucherPosition(spec.id, p));
+    spec.positions.forEach((p) => this.#voucherPosition(spec.id, p, spec.foreignAmounts?.perEuro));
     if (spec.file instanceof Uint8Array) this.files.set(`voucher-${spec.id}.${spec.file[0] === 0x25 ? 'pdf' : spec.file[0] === 0x89 ? 'png' : 'jpg'}`, spec.file);
     return this;
   }
 
-  #voucherPosition(voucherId: number, p: PositionSpec): void {
+  #voucherPosition(voucherId: number, p: PositionSpec, perEuro?: number): void {
     this.#position += 1;
     const tax = taxOf(p.net, p.rate);
+    const toForeign = (amount: number): string => cents(Math.round(amount * (perEuro ?? 1)));
     this.resources.voucherPositions.push({
       id: String(70000 + this.#position),
       objectName: 'VoucherPos',
@@ -239,6 +245,7 @@ export class ExportBuilder {
       sumNet: cents(p.net),
       sumTax: cents(tax),
       sumGross: cents(p.net + tax),
+      ...(perEuro !== undefined && { sumNetForeignCurrency: toForeign(p.net), sumTaxForeignCurrency: toForeign(tax), sumGrossForeignCurrency: toForeign(p.net + tax) }),
       comment: p.comment ?? 'Bürobedarf Marke Foo',
       isAsset: '0',
     });

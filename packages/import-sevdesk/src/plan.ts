@@ -10,6 +10,7 @@
  * under a reason code and skipped, or imported and flagged; nothing is guessed. Counts and codes are all the plan
  * remembers about problems: never a value of a record.
  */
+import { deriveRate } from '@marie/core';
 import { subtractAmounts, sumAmounts, takePayment, type Amounts } from './allocate.js';
 import { calendarDate, cleanText, compareIds, flag, idOf, parseBasisPoints, parseMinorUnits, scalarText } from './decimal.js';
 import { scanEstimates, type EstimateCandidate, type EstimateCounts, type PlannedEstimate } from './estimates.js';
@@ -176,6 +177,20 @@ export interface OpenCandidateLine {
   readonly asset: boolean;
 }
 
+/**
+ * A voucher in a foreign currency, as an open year's candidate holds it (ADR-0041): the amounts of the document in its own currency (the fields of
+ * the candidate itself are the Euro amounts of the old system). The currency is the one of the candidate's `currency`.
+ */
+export interface ForeignCandidate {
+  readonly netTotal: number;
+  readonly taxTotal: number;
+  readonly grossTotal: number;
+  /** Per candidate line, in order. */
+  readonly lines: readonly { readonly net: number; readonly tax: number }[];
+  /** The rate the old system used, implied by the totals (units of the foreign currency per base unit, 8 decimals); `null` when the Euro gross is not positive. */
+  readonly impliedRate: string | null;
+}
+
 /** The header of a receipt as the closed receipts carry it. */
 export type ReceiptHeader = Omit<PlannedReceipt, 'lines' | 'fileName' | 'relatesTo'>;
 
@@ -193,6 +208,8 @@ export interface OpenCandidate extends ReceiptHeader {
   readonly candidateLines: readonly OpenCandidateLine[];
   /** The latest of its date and its payments (for the retention of its file). */
   readonly relatesTo: string;
+  /** The voucher is in a foreign currency (ADR-0041) and the run was told how to convert it: the amounts of the document. `null` for a voucher in the base currency. */
+  readonly foreign: ForeignCandidate | null;
   readonly fileName: string | null;
   /** The finding about its file, flagged if the receipt is planned. */
   readonly fileProblem: ReasonCode | null;
@@ -246,6 +263,11 @@ export interface PlannedOpenReceipt extends ReceiptHeader {
    * `open_document_before_knowledge`. Absent otherwise.
    */
   readonly rateFromSource?: boolean;
+  /**
+   * The voucher is in a foreign currency (ADR-0041): `currency` and the totals and lines of this record are the document's own, the `payments`
+   * are the Euro amounts of the old system (`amountPaid`). `as_booked`: the rate of the old system (`rate`) is used for the VAT; `marie`: ADR-0026.
+   */
+  readonly foreignConversion?: { readonly choice: 'as_booked' | 'marie'; readonly rate: string | null };
   /**
    * A person decided that this voucher comes in for review (`as_receipt_for_review`, ADR-0024): no payments are imported for it, it is made
    * as a receipt and left in review, not booked. Flagged `open_receipt_by_decision`. `false` for every receipt that a mapping planned.
@@ -581,6 +603,8 @@ export interface ImportPlan {
   readonly exceptions: readonly PlanException[];
   /** Documents without a currency were taken as the base currency. */
   readonly assumedBaseCurrency: boolean;
+  /** The answer of the run to how a foreign-currency voucher of an open year is converted (ADR-0041); `null`: none given. */
+  readonly foreignCurrencyOpenYears: 'as_booked' | 'marie' | null;
   /** The base currency the plan was built for (ISO 4217). */
   readonly baseCurrency: string;
   /** Resources that were not in the export; essential ones make a run that applies the plan refuse to start. */
@@ -607,6 +631,12 @@ export interface PlanOptions {
    * Without it a VAT number is taken as it is, trimmed, and not checked.
    */
   readonly contactChecks?: ContactChecks;
+  /**
+   * ADR-0041: how an expense voucher in a foreign currency of an open year is converted. `as_booked`: with the rate the old system used (implied by
+   * the voucher's totals) and its paid Euro amount; `marie`: by MARIE's rules (ADR-0026). Without it such a voucher is not planned
+   * (`currency_foreign_choice_missing`). Vouchers of closed years come in as booked either way.
+   */
+  readonly foreignCurrencyOpenYears?: 'as_booked' | 'marie';
 }
 
 export class PlanOptionsError extends Error {
@@ -718,12 +748,14 @@ interface ParsedPosition {
   readonly bucket: string | null;
   readonly comment: string | null;
   readonly asset: boolean;
+  /** The amounts in the document's currency (a voucher in a foreign currency, ADR-0041); `null` otherwise. */
+  readonly foreign: Amounts | null;
   readonly row: Row;
 }
 
 type ParseResult = { readonly positions: readonly ParsedPosition[] } | { readonly skip: ReasonCode };
 
-function parsePositions(rows: readonly Row[], kind: 'voucher' | 'invoice', bucketOf: (row: Row, rateBp: number) => string | null, problems: Problems): ParseResult {
+function parsePositions(rows: readonly Row[], kind: 'voucher' | 'invoice', bucketOf: (row: Row, rateBp: number) => string | null, problems: Problems, foreignCurrency = false): ParseResult {
   const positions: ParsedPosition[] = [];
   for (const row of rows) {
     let net = parseMinorUnits(pick(row, 'sumNet', 'sumNetAccounting'));
@@ -737,6 +769,16 @@ function parsePositions(rows: readonly Row[], kind: 'voucher' | 'invoice', bucke
     }
     if (net === null || tax === null || gross === null) return { skip: 'position_amount_unreadable' };
     if (net + tax !== gross) return { skip: 'position_amount_inconsistent' };
+    let foreign: Amounts | null = null;
+    if (foreignCurrency) {
+      const parts = [parseMinorUnits(row['sumNetForeignCurrency']), parseMinorUnits(row['sumTaxForeignCurrency']), parseMinorUnits(row['sumGrossForeignCurrency'])];
+      // no amounts in the document's currency at all: nothing to import it with
+      if (row['sumNetForeignCurrency'] === undefined && row['sumTaxForeignCurrency'] === undefined && row['sumGrossForeignCurrency'] === undefined) return { skip: 'currency_foreign' };
+      const [fNet, fTax, fGross] = parts;
+      if (fNet === null || fTax === null || fGross === null || fNet === undefined || fTax === undefined || fGross === undefined) return { skip: 'position_amount_unreadable' };
+      if (fNet + fTax !== fGross) return { skip: 'position_amount_inconsistent' };
+      foreign = { net: fNet, tax: fTax, gross: fGross };
+    }
     if (net === 0 && tax === 0 && gross === 0) {
       problems.add('position_empty', 'position');
       continue;
@@ -745,7 +787,7 @@ function parsePositions(rows: readonly Row[], kind: 'voucher' | 'invoice', bucke
     if (rateBp === null) return { skip: 'position_rate_unreadable' };
     const bucket = bucketOf(row, rateBp);
     if (bucket === null) return { skip: 'position_account_missing' };
-    positions.push({ amounts: { net, tax, gross }, rateBp, bucket, comment: cleanText(row['comment'] ?? row['name'] ?? row['text']), asset: flag(row['isAsset']), row });
+    positions.push({ amounts: { net, tax, gross }, rateBp, bucket, comment: cleanText(row['comment'] ?? row['name'] ?? row['text']), asset: flag(row['isAsset']), foreign, row });
   }
   return { positions };
 }
@@ -1228,7 +1270,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     positionRows: readonly Row[] | undefined,
     hasConflictingPosition: boolean,
     bucketOf: (row: Row, rateBp: number) => string | null,
-  ): { readonly skip: ReasonCode } | { readonly date: string; readonly positions: readonly ParsedPosition[]; readonly currency: string } {
+  ): { readonly skip: ReasonCode } | { readonly date: string; readonly positions: readonly ParsedPosition[]; readonly currency: string; readonly foreignTotals: Amounts | null } {
     const status = scalarText(row['status']);
     if (status === (kind === 'voucher' ? DRAFT_VOUCHER : DRAFT_INVOICE)) return { skip: 'document_draft' };
     const checked = dateProblem(row[kind === 'voucher' ? 'voucherDate' : 'invoiceDate']);
@@ -1239,15 +1281,23 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       problems.add('currency_assumed_base_currency', kind);
       currency = baseCurrency;
     }
-    if (currency !== baseCurrency) return { skip: 'currency_foreign' };
+    // ADR-0041: an expense voucher in a currency with an ISO 4217 code is imported; an invoice in one is not
+    const foreignVoucher = currency !== baseCurrency && kind === 'voucher' && /^[A-Z]{3}$/.test(currency);
+    if (currency !== baseCurrency && !foreignVoucher) return { skip: 'currency_foreign' };
     if (hasConflictingPosition) return { skip: 'row_conflicting_duplicate' };
     if (positionRows === undefined || positionRows.length === 0) return { skip: 'document_without_positions' };
-    const parsed = parsePositions(positionRows, kind, bucketOf, problems);
+    const parsed = parsePositions(positionRows, kind, bucketOf, problems, foreignVoucher);
     if ('skip' in parsed) return { skip: parsed.skip };
     const totals = sumAmounts(parsed.positions.map((position) => position.amounts));
     const header = [parseMinorUnits(row['sumNet']), parseMinorUnits(row['sumTax']), parseMinorUnits(row['sumGross'])];
     if (header.every((value) => value !== null) && (header[0] !== totals.net || header[1] !== totals.tax || header[2] !== totals.gross)) return { skip: 'sums_mismatch' };
-    return { date: checked.date, positions: parsed.positions, currency };
+    let foreignTotals: Amounts | null = null;
+    if (foreignVoucher) {
+      foreignTotals = sumAmounts(parsed.positions.map((position) => position.foreign as Amounts));
+      const foreignHeader = [parseMinorUnits(row['sumNetForeignCurrency']), parseMinorUnits(row['sumTaxForeignCurrency']), parseMinorUnits(row['sumGrossForeignCurrency'])];
+      if (foreignHeader.every((value) => value !== null) && (foreignHeader[0] !== foreignTotals.net || foreignHeader[1] !== foreignTotals.tax || foreignHeader[2] !== foreignTotals.gross)) return { skip: 'sums_mismatch' };
+    }
+    return { date: checked.date, positions: parsed.positions, currency, foreignTotals };
   }
 
   /** The header of a receipt from a voucher: texts cut to what MARIE stores (`truncated` says whether anything was cut). */
@@ -1396,6 +1446,13 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       except('voucher', id, row, 'document_direction_unknown', cleanText(row['supplierName']), prepared.positions);
       continue;
     }
+    // ADR-0041: only an expense voucher in a foreign currency comes in; a revenue voucher in one stays out
+    const foreignVoucher = prepared.currency !== baseCurrency;
+    if (foreignVoucher && direction === 'D') {
+      exclude('currency_foreign', 'voucher', prepared.date, null);
+      except('voucher', id, row, 'currency_foreign', cleanText(row['supplierName']), prepared.positions);
+      continue;
+    }
     const supplierName = cleanText(row['supplierName']);
     const documentNumber = cleanText(row['description']);
     const vatId = cleanText(row['vatNumber']);
@@ -1415,11 +1472,17 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     const issueDate = prepared.date;
     // Imported: a document with a payment before the boundary, and a document with nothing to pay that lies before it.
     if (payments.entries.length === 0 && !(payments.zeroTotal && beforeBoundary(issueDate))) {
-      const reason = notImportedReason(issueDate);
+      let reason: ReasonCode = notImportedReason(issueDate);
       const total = sumAmounts(prepared.positions.map((position) => position.amounts)).gross;
+      // ADR-0041: a voucher in a foreign currency that an open year would take is not planned until the person has chosen how it is converted
+      const foreignChoice = options.foreignCurrencyOpenYears;
+      const planYearOfVoucher = boundary !== null && issueDate < boundary ? Number(boundary.slice(0, 4)) : Number(issueDate.slice(0, 4));
+      const inOpenYear = closedThrough === null || planYearOfVoucher > closedThrough;
+      if (foreignVoucher && foreignChoice === undefined && reason !== 'document_after_cutover' && inOpenYear) reason = 'currency_foreign_choice_missing';
       exclude(reason, 'voucher', prepared.date, total);
       except('voucher', id, row, reason, supplierName, prepared.positions);
       keepPaymentFindings(payments.local, issueDate >= cutover);
+      if (reason === 'currency_foreign_choice_missing') continue;
       // An expense voucher in scope for an open year is a candidate for the plan of open years (see `applyAccountMapping`).
       const typeOfPosition = (position: ParsedPosition): { name: string | null; number: string | null; translationCode: string | null } | undefined => accountingTypes.get(String(position.bucket).split(':')[0] as string);
       const vatPaymentOnly = prepared.positions.length > 0 && prepared.positions.every((position) => {
@@ -1432,8 +1495,20 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
         const valid = payments.infos.filter((info) => info.outcome === 'open_year' && info.date !== null && info.amount !== null);
         const openPayments = valid.map((info): PlannedOpenPayment => ({ date: info.date as string, amount: info.amount as number, transactionId: info.transactionId, checkAccountId: info.checkAccountId }));
         const relatesTo = [issueDate, ...openPayments.map((payment) => payment.date)].reduce((a, b) => (a > b ? a : b));
+        const foreignTotals = prepared.foreignTotals;
+        const foreignOfCandidate: ForeignCandidate | null =
+          foreignTotals === null
+            ? null
+            : {
+                netTotal: foreignTotals.net,
+                taxTotal: foreignTotals.tax,
+                grossTotal: foreignTotals.gross,
+                lines: prepared.positions.map((position) => ({ net: (position.foreign as Amounts).net, tax: (position.foreign as Amounts).tax })),
+                impliedRate: foreignTotals.gross > 0 && built.header.grossTotal > 0 ? deriveRate(foreignTotals.gross, prepared.currency, built.header.grossTotal, baseCurrency) : null,
+              };
         rawCandidates.push({
           ...built.header,
+          foreign: foreignOfCandidate,
           planYear: boundary !== null && issueDate < boundary ? Number(boundary.slice(0, 4)) : Number(issueDate.slice(0, 4)),
           taxType: scalarText(row['taxType']) ?? 'unspecified',
           taxSetId: idOf(row['taxSet']),
@@ -1475,15 +1550,17 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     problems.add('position_asset', 'position', prepared.positions.filter((position) => position.asset).length);
 
     // the receipt: the voucher as booked, with every position
+    // a voucher in a foreign currency: the record keeps the document's own amounts; the entries (above) hold the Euro amounts of the old system (ADR-0041)
     const lines: PlannedReceiptLine[] = prepared.positions.map((position, index) => ({
       description: clip(position.comment, 300) ?? `Position ${index + 1}`,
       accountRef: use(doc.accountOf(position)),
-      net: position.amounts.net,
-      tax: position.amounts.tax,
+      net: (position.foreign ?? position.amounts).net,
+      tax: (position.foreign ?? position.amounts).tax,
       rateBp: position.rateBp,
       asset: position.asset,
     }));
-    const built = headerOf(row, issueDate, prepared.currency, direction, prepared.positions, supplierName, documentNumber, vatId);
+    const built = headerOf(row, issueDate, prepared.currency, direction, prepared.foreignTotals === null ? prepared.positions : prepared.positions.map((position) => ({ ...position, amounts: position.foreign as Amounts })), supplierName, documentNumber, vatId);
+    if (foreignVoucher) problems.add('currency_foreign_closed', 'voucher');
     if (built.truncated) problems.add('field_truncated', 'voucher');
 
     // the file
@@ -1791,6 +1868,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     excluded,
     exceptions: sortExceptions([...documentExceptions.values()]),
     assumedBaseCurrency: options.assumeBaseCurrencyWhenMissing === true,
+    foreignCurrencyOpenYears: options.foreignCurrencyOpenYears ?? null,
     baseCurrency,
     missingResources: [...data.missing, ...data.unreadable],
     blockingResources,

@@ -15,7 +15,7 @@ import { createOrganization } from './bootstrap.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, type TestDatabase } from './testing.js';
 import { PgUnitOfWork } from './unit-of-work.js';
 
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'filings:read', 'filings:write', 'receipts:read', 'receipts:write', 'bank:read', 'bank:write', 'files:read']);
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'filings:read', 'filings:write', 'receipts:read', 'receipts:write', 'bank:read', 'bank:write', 'files:read', 'import:write']);
 const user = (id: string): Actor => ({ type: 'user', id, scopes: SCOPES });
 const enc = (text: string): Uint8Array => new TextEncoder().encode(text);
 const RC = 'AT:vat.reverse_charge.foreign_service';
@@ -155,6 +155,38 @@ describe.skipIf(!databaseTestsEnabled)('foreign-currency receipts on PostgreSQL'
     expect(await receiptFx(id)).toMatchObject({ paid: 92_17, journal_entry_id: matched['entry'].id });
     await run('journal.post', { id: matched['entry'].id });
     expect((await run('bank_transaction.get', { id: (tx as { id: string }).id }))['transaction']).toMatchObject({ state: 'matched' });
+  });
+
+  it('an imported receipt is booked with the rate of the old system through a bank match: the source import is stored (migration 0066), and is refused for another receipt', async () => {
+    const id = await readyUsdReceipt();
+    const imported = (
+      await run('receipt.import_open', {
+        sourceSystem: 'othersystem',
+        sourceKind: 'voucher',
+        sourceId: 'fx-1',
+        kind: 'invoice',
+        supplierName: 'Cloud Tools Inc.',
+        supplierVatId: null,
+        documentNumber: 'INV-9',
+        issueDate: '2026-05-03',
+        dueDate: null,
+        currency: 'USD',
+        netTotal: 100_00,
+        taxTotal: 0,
+        grossTotal: 100_00,
+        paymentHints: {},
+        lines: [{ description: 'Subscription', accountId: software, taxCodeKey: RC, net: 100_00, tax: 0 }],
+        relatesTo: '2026-05-03',
+        file: { fileName: 'v.pdf', contentBase64: encodeBase64(samplePdf('fx-imported')) },
+      })
+    )['id'] as string;
+    const uploaded = await run('bank_statement.upload', { fileName: 'statement2.xml', contentBase64: encodeBase64(enc(camt('55.00'))), bankAccountId: bank.id });
+    await run('bank_statement.import', { id: uploaded['statement'].id });
+    const [tx] = (await run('bank_transaction.list', { bankAccountId: bank.id, state: 'open', order: 'oldest', limit: 10 }))['transactions'] as Array<{ id: string; amount: number }>;
+    const transactionId = (tx as { id: string }).id;
+    expect(await refused('bank_transaction.match', { id: transactionId, target: { receiptId: id, amount: 55_00, vatRate: '1.1', vatRateSource: 'import' } })).toMatchObject({ code: 'invalid_input' });
+    const matched = await run('bank_transaction.match', { id: transactionId, target: { receiptId: imported, amount: 55_00, vatRate: '1.1', vatRateSource: 'import' } });
+    expect(await receiptFx(imported)).toMatchObject({ rate: '1.10000000', source: 'import', paid: 55_00, journal_entry_id: matched['entry'].id });
   });
 
   it('the rates table: one row per (currency, day, source), a manual rate replaces itself, rows are never deleted, tenants are apart', async () => {
