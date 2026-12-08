@@ -1,5 +1,6 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
+import { useRef, useState } from 'react';
 import { callCommand } from '../../api/client';
 import { commandQuery, useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
@@ -7,13 +8,22 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { ReceiptStatus } from './ReviewPage';
 import styles from './Series.module.css';
+import { todayIso } from '../../i18n/format';
+import { EditPanel, EndDialog } from './SeriesEdit';
+import { runStateOf } from './seriesForm';
 import { SeriesDocument, useIntervalLabel } from './SeriesParts';
+import { PeriodTable } from './SeriesPeriods';
+import { NoTemplateCall, TemplatePanel, VersionList } from './SeriesTemplate';
 
 /** One series: what it is, its document, and the receipts the old system made from it, newest first. */
 export function SeriesPage({ seriesId }: { seriesId: string }) {
   const { t, date, money } = useI18n();
   const interval = useIntervalLabel();
   const canFiles = useCan('files:read');
+  const canWrite = useCan('receipts:write');
+  const [panel, setPanel] = useState<'edit' | 'version' | 'template' | null>(null);
+  const [ending, setEnding] = useState(false);
+  const opener = useRef<HTMLButtonElement | null>(null);
   const series = useQuery({ ...commandQuery('receipt_series.get', { id: seriesId }, 0), refetchOnMount: 'always' });
 
   if (series.isError) {
@@ -38,20 +48,47 @@ export function SeriesPage({ seriesId }: { seriesId: string }) {
     );
   }
   const data = series.data;
-  const receipts = [...data.receipts].reverse();
+  // The receipts with a period are in the periods table; the others (an imported series) keep their own list.
+  const receipts = data.receipts.filter((receipt) => (receipt.seriesPeriod ?? null) === null).reverse();
+  const state = runStateOf(data, todayIso());
+  const hasTemplate = state !== 'no_template';
+  const closePanel = (): void => {
+    setPanel(null);
+    opener.current?.focus();
+  };
+  const open = (which: 'edit' | 'version' | 'template') => (event: { currentTarget: HTMLButtonElement }): void => {
+    opener.current = event.currentTarget;
+    setPanel(which);
+  };
   const caption = t('series.receipts.caption', { name: data.name });
   return (
     <div className="stack">
       <PageHeader
         title={data.name}
         titleSuffix={t('series.title')}
-        lead={t('series.lead')}
+        lead={data.origin === 'manual' ? t('series.lead.manual') : t('series.lead')}
         actions={
-          <Link to="/receipts/series" className="btn btn-sm">
-            {t('series.back')}
-          </Link>
+          <>
+            {canWrite && panel === null && (
+              <button type="button" className="btn btn-sm" onClick={open('edit')} data-testid="series-edit-open">
+                {t('series.edit')}
+              </button>
+            )}
+            {canWrite && state === 'running' && (
+              <button type="button" className="btn btn-sm btn-danger" onClick={() => setEnding(true)} data-testid="series-end-open">
+                {t('series.end.action')}
+              </button>
+            )}
+            <Link to="/receipts/series" className="btn btn-sm">
+              {t('series.back')}
+            </Link>
+          </>
         }
       />
+      <EndDialog series={data} open={ending} onClose={() => setEnding(false)} />
+      {panel === 'edit' && <EditPanel series={data} onClose={closePanel} />}
+      {!hasTemplate && canWrite && panel !== 'template' && <NoTemplateCall onOpen={() => setPanel('template')} />}
+      {panel === 'template' && <TemplatePanel series={data} mode="initial" onClose={closePanel} />}
       <section className="card stack" aria-label={t('series.head')} data-testid="series-head">
         <dl className={styles['facts']}>
           <dt>{t('series.supplier')}</dt>
@@ -62,6 +99,20 @@ export function SeriesPage({ seriesId }: { seriesId: string }) {
           <dd>{date(data.startDate)}</dd>
           <dt>{t('series.end')}</dt>
           <dd data-testid="series-end">{data.endDate === null ? t('series.running') : date(data.endDate)}</dd>
+          <dt>{t('series.state')}</dt>
+          <dd data-testid="series-state">{t(`series.state.${state}`)}</dd>
+          {data.kind !== null && (
+            <>
+              <dt>{t('series.form.kind')}</dt>
+              <dd data-testid="series-kind">{t(`series.form.kind.${data.kind}.short`)}</dd>
+            </>
+          )}
+          {data.firstPeriod !== null && (
+            <>
+              <dt>{t('series.form.firstPeriod')}</dt>
+              <dd>{date(data.firstPeriod)}</dd>
+            </>
+          )}
           {data.description !== null && data.description !== '' && (
             <>
               <dt>{t('series.description')}</dt>
@@ -71,6 +122,34 @@ export function SeriesPage({ seriesId }: { seriesId: string }) {
         </dl>
       </section>
 
+      {hasTemplate && (
+        <section className="stack" aria-labelledby="series-versions">
+          <div className="cluster-between">
+            <h2 id="series-versions" className="h3">
+              {t('series.versions')}
+            </h2>
+            {canWrite && panel !== 'version' && (
+              <button type="button" className="btn btn-sm" onClick={open('version')} data-testid="version-new">
+                {t('series.version.new')}
+              </button>
+            )}
+          </div>
+          {panel === 'version' && <TemplatePanel series={data} mode="version" onClose={closePanel} />}
+          <VersionList series={data} onRemoved={() => undefined} />
+        </section>
+      )}
+
+      {hasTemplate && (
+        <section className="stack" aria-labelledby="series-periods">
+          <h2 id="series-periods" className="h3">
+            {t('series.periods')}
+          </h2>
+          <p className="muted">{t('series.periods.lead')}</p>
+          <PeriodTable series={data} />
+        </section>
+      )}
+
+      {(data.file !== null || data.origin === 'import') && (
       <section className="stack" aria-labelledby="series-document">
         <h2 id="series-document" className="h3">
           {t('series.document')}
@@ -89,13 +168,15 @@ export function SeriesPage({ seriesId }: { seriesId: string }) {
           </Alert>
         )}
       </section>
+      )}
 
+      {(receipts.length > 0 || data.origin === 'import') && (
       <section className="stack" aria-labelledby="series-receipts">
         <h2 id="series-receipts" className="h3">
           {t('series.receipts')}
         </h2>
         <p className="muted" role="status" data-testid="series-count">
-          {t('series.count', { count: data.receiptCount })}
+          {t('series.count', { count: receipts.length })}
         </p>
         {receipts.length > 0 && (
           <div className="table-wrap" role="region" tabIndex={0} aria-label={caption}>
@@ -129,6 +210,7 @@ export function SeriesPage({ seriesId }: { seriesId: string }) {
           </div>
         )}
       </section>
+      )}
     </div>
   );
 }
@@ -138,6 +220,7 @@ const PAGE = 50;
 /** All series, oldest first (as the server lists them). */
 export function SeriesList() {
   const { t, date } = useI18n();
+  const canWrite = useCan('receipts:write');
   const interval = useIntervalLabel();
   const list = useInfiniteQuery({
     queryKey: ['command', 'receipt_series.list', 'pages'],
@@ -153,9 +236,16 @@ export function SeriesList() {
         title={t('series.list.title')}
         lead={t('series.list.lead')}
         actions={
-          <Link to="/receipts" className="btn btn-sm">
-            {t('series.list.back')}
-          </Link>
+          <>
+            {canWrite && (
+              <Link to="/receipts/series/new" className="btn btn-primary btn-sm" data-testid="series-new">
+                {t('series.list.new')}
+              </Link>
+            )}
+            <Link to="/receipts" className="btn btn-sm">
+              {t('series.list.back')}
+            </Link>
+          </>
         }
       />
       {list.isError ? (
@@ -179,6 +269,7 @@ export function SeriesList() {
                   <th scope="col">{t('series.interval')}</th>
                   <th scope="col">{t('series.start')}</th>
                   <th scope="col">{t('series.end')}</th>
+                  <th scope="col">{t('series.state')}</th>
                   <th scope="col" className="num">
                     {t('series.col.receipts')}
                   </th>
@@ -195,7 +286,8 @@ export function SeriesList() {
                     </th>
                     <td>{interval(row.intervalMonths)}</td>
                     <td>{date(row.startDate)}</td>
-                    <td>{row.endDate === null ? t('series.running') : date(row.endDate)}</td>
+                    <td>{row.endDate === null ? '–' : date(row.endDate)}</td>
+                    <td data-testid="series-row-state">{t(`series.state.${runStateOf(row, todayIso())}`)}</td>
                     <td className="num">{row.receiptCount}</td>
                   </tr>
                 ))}

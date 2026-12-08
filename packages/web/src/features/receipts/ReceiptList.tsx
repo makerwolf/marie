@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { callCommand } from '../../api/client';
-import { useCan, useCommandQuery } from '../../api/hooks';
+import { useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { Icon } from '../../ui/Icon';
@@ -144,7 +144,6 @@ export function ReceiptList({ status }: { status: InboxStatus }) {
   const navigate = useNavigate();
   const canWrite = useCan('receipts:write');
   const picker = useRef<HTMLInputElement>(null);
-  const hasSeries = (useCommandQuery('receipt_series.list', { limit: 1 }, { staleTime: 60_000 }).data?.series.length ?? 0) > 0;
   const [dragging, setDragging] = useState(false);
   const queue = useUploadQueue(() => {
     void client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
@@ -257,13 +256,11 @@ export function ReceiptList({ status }: { status: InboxStatus }) {
         <div id="receipts-panel" role="tabpanel" aria-labelledby={`receipts-tab-${status}`}>
           <Items status={status} />
         </div>
-        {hasSeries && (
-          <p>
-            <Link to="/receipts/series" data-testid="series-link">
-              {t('series.link')}
-            </Link>
-          </p>
-        )}
+        <p>
+          <Link to="/receipts/series" data-testid="series-link">
+            {t('series.link')}
+          </Link>
+        </p>
       </div>
     </>
   );

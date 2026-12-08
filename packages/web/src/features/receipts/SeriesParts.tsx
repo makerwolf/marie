@@ -20,9 +20,9 @@ export function useIntervalLabel(): (months: number) => string {
  * The document of a series (a contract), read through its own command (the file endpoint knows no series): the read is in the
  * file access log. Mount it only when a person asked to see the document.
  */
-export function SeriesDocument({ seriesId, mimeType, fileName }: { seriesId: string; mimeType: string; fileName: string }) {
+export function SeriesDocument({ seriesId, versionId, mimeType, fileName }: { seriesId: string; versionId?: string; mimeType: string; fileName: string }) {
   const { t } = useI18n();
-  const file = useQuery({ ...commandQuery('receipt_series.get_file', { seriesId }, 0), refetchOnMount: 'always' });
+  const file = useQuery({ ...commandQuery('receipt_series.get_file', { seriesId, ...(versionId !== undefined && { versionId }) }, 0), refetchOnMount: 'always' });
   const bytes = useMemo(() => (file.data === undefined ? undefined : bytesOfBase64(file.data.contentBase64)), [file.data]);
   if (file.isError) return <ErrorNotice error={file.error} />;
   if (bytes === undefined || file.data === undefined) {
@@ -59,7 +59,8 @@ export function SeriesFallback({ series, canFiles }: { series: { id: string; nam
   const { t } = useI18n();
   const detail = useQuery(commandQuery('receipt_series.get', { id: series.id }));
   const [shown, setShown] = useState(false);
-  const file = detail.data?.file ?? null;
+  // The document of an imported series, else that of the newest version that has one (what `get_file` answers without a version).
+  const file = detail.data?.file ?? [...(detail.data?.versions ?? [])].sort((a, b) => b.validFrom.localeCompare(a.validFrom)).find((version) => version.file !== null)?.file ?? null;
   if (!canFiles || file === null) return null;
   if (shown) return <SeriesDocument seriesId={series.id} mimeType={file.mimeType} fileName={file.originalName} />;
   return (
