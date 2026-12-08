@@ -98,7 +98,6 @@ describe('the list after buildPlan', () => {
       v7014: 'document_in_open_year',
       v7015: 'document_in_open_year',
       v7051: 'currency_foreign',
-      v7052: 'document_draft',
       i8001: 'document_in_open_year',
       i8002: 'document_in_open_year',
       i8003: 'currency_foreign',
@@ -159,7 +158,8 @@ describe('the list after buildPlan', () => {
 
   it('keeps the counts and the totals as they were', () => {
     // the counts, not the list, say how many; the list adds none
-    expect(count(base, 'document_draft', 'voucher')).toBe(1);
+    expect(count(base, 'document_draft', 'voucher')).toBe(0);
+    expect(count(base, 'open_receipt_draft', 'voucher')).toBe(1);
     expect(count(base, 'document_after_cutover', 'voucher')).toBe(1);
     expect(count(base, 'document_after_cutover', 'invoice')).toBe(1);
   });
@@ -189,7 +189,6 @@ describe('the list after the account mapping', () => {
       v7014: 'open_receipt_zero_total',
       v7011: 'document_in_open_year',
       v7051: 'currency_foreign',
-      v7052: 'document_draft',
     });
   });
 

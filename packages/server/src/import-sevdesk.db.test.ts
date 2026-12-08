@@ -131,10 +131,14 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
 
     it('imports every voucher as a receipt with its original file, frozen, linked to its entries (several, or none)', async () => {
       const receipts = await rows(`SELECT id, status, origin, journal_entry_id, document_number FROM receipt WHERE organization_id = $1`, [org.id]);
-      expect(receipts).toHaveLength(11);
-      for (const receipt of receipts) expect(receipt).toMatchObject({ status: 'imported', origin: 'import', journal_entry_id: null });
-      expect(await count(`SELECT count(*) AS n FROM receipt_file WHERE organization_id = $1`, [org.id])).toBe(7);
-      expect(await count(`SELECT count(*) AS n FROM file WHERE organization_id = $1 AND source = 'import'`, [org.id])).toBe(7);
+      // the eleven vouchers, and the draft voucher of 2024 (a closed year, ADR-0042): a receipt in review with its file, nothing booked
+      expect(receipts).toHaveLength(12);
+      const draft = receipts.filter((receipt) => receipt.status === 'needs_review');
+      expect(draft).toHaveLength(1);
+      expect(draft[0]).toMatchObject({ origin: 'import', journal_entry_id: null, document_number: 'RN-5006' });
+      for (const receipt of receipts.filter((receipt) => receipt.status !== 'needs_review')) expect(receipt).toMatchObject({ status: 'imported', origin: 'import', journal_entry_id: null });
+      expect(await count(`SELECT count(*) AS n FROM receipt_file WHERE organization_id = $1`, [org.id])).toBe(8);
+      expect(await count(`SELECT count(*) AS n FROM file WHERE organization_id = $1 AND source = 'import'`, [org.id])).toBe(8);
       const twoStep = receipts.find((receipt) => receipt.document_number === 'RN-5002');
       const detail = await run(org, 'receipt.get', { id: twoStep.id });
       expect(detail['entries']).toHaveLength(2);
@@ -332,9 +336,9 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
       expect((await cli(a)).code).toBe(0);
       expect((await cli(b)).code).toBe(0);
       const mine = (org: Org) => inOrganization(t.app, org.id, async (client) => Number((await client.query(`SELECT count(*) AS n FROM external_reference`)).rows[0].n));
-      // 33 of the accounts, receipts and entries, and the 5 contacts
-      expect(await mine(a)).toBe(38);
-      expect(await mine(b)).toBe(38);
+      // 34 of the accounts, receipts (the draft voucher included) and entries, and the 5 contacts
+      expect(await mine(a)).toBe(39);
+      expect(await mine(b)).toBe(39);
       // the other tenant's references are not visible, and cannot be written
       await expect(
         inOrganization(t.app, a.id, (client) =>

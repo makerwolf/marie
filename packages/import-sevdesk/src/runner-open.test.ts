@@ -58,7 +58,7 @@ import { applyDecisions } from './decisions.js';
 import { buildPlan, type ImportPlan } from './plan.js';
 import { buildReport, formatReport } from './report.js';
 import { applyPlan, RunnerError, type RunnerPorts } from './runner.js';
-import { BANK_IBAN, FIXTURE_SECRETS, fileChecksOf, openYearExport, toExportData, type SyntheticExport } from './testing.js';
+import { BANK_IBAN, ExportBuilder, FIXTURE_SECRETS, fileChecksOf, openYearExport, toExportData, type SyntheticExport } from './testing.js';
 
 const ORG = '00000000-0000-7000-8000-000000000001';
 const source: SourceRef = { citation: 'toy', url: 'https://example.test', checkedOn: '2026-11-29', reviewedByTaxAdvisor: false };
@@ -1341,5 +1341,112 @@ describe('a voucher in a foreign currency (ADR-0041)', () => {
     expect(applied.status).toBe('completed');
     const imported = byNumber(await receiptsOf(env), 'RN-7072');
     expect(imported).toMatchObject({ status: 'imported', currency: 'USD', netTotal: 5500, grossTotal: 5500 });
+  });
+});
+
+describe('draft vouchers (ADR-0042)', () => {
+  const draftExport = () =>
+    exportOf((b) => {
+      b.accountingType(104, 'Unmapped Konto', '7777');
+      // a draft with everything, dated in the open year, on a combination of the mapping
+      b.voucher({ id: 7090, date: '2026-09-01', status: '50', positions: [{ account: 101, rate: 20, net: 10000 }], file: samplePdf('d7090') });
+      // a draft with nothing but its file
+      b.voucher({
+        id: 7091,
+        date: null,
+        status: '50',
+        positions: [],
+        file: samplePdf('d7091'),
+        extra: { supplierName: null, description: null, vatNumber: null, iban: null, currency: null, sumNet: null, sumTax: null, sumGross: null, paymentDeadline: null, create: '2026-08-03T10:00:00+02:00' },
+      });
+      // a draft with a position that the account mapping knows nothing about
+      b.voucher({ id: 7092, date: '2026-09-02', status: '50', positions: [{ account: 101, rate: 20, net: 10000 }, { account: 104, rate: 10, net: 2000 }], file: null });
+      // a draft of a closed year, and one after the cut-over
+      b.voucher({ id: 7093, date: '2025-05-01', status: '50', positions: [{ account: 101, rate: 20, net: 5000 }], file: samplePdf('d7093') });
+      b.voucher({ id: 7094, date: '2027-03-01', status: '50', positions: [{ account: 101, rate: 20, net: 5000 }], file: null });
+      // a draft in a foreign currency: kept as it is, nothing converted
+      b.voucher({ id: 7095, date: '2026-09-03', status: '50', currency: 'USD', foreignAmounts: { perEuro: 1.1 }, positions: [{ account: 101, rate: 0, net: 5000 }], file: null });
+    });
+
+  it('plans them whatever their date, and adds nothing to the receipts of the open years or to the mapping', () => {
+    const exported = draftExport();
+    const plan = planOf(exported);
+    expect(plan.draftVouchers.map((draft) => draft.sourceId).sort()).toEqual(['7090', '7091', '7092', '7093', '7094', '7095']);
+    expect(plan.openReceipts.map((receipt) => receipt.sourceId)).not.toContain('7090');
+    expect(plan.openCandidates.map((candidate) => candidate.sourceId)).not.toContain('7090');
+    expect(plan.problems.find((problem) => problem.reason === 'open_receipt_draft')).toMatchObject({ kind: 'voucher', count: 6 });
+    const nothing = plan.draftVouchers.find((draft) => draft.sourceId === '7091');
+    expect(nothing).toMatchObject({ issueDate: null, supplierName: null, currency: null, netTotal: null, grossTotal: null, lines: [], relatesTo: '2026-08-03', fileName: expect.any(String) });
+    const foreign = plan.draftVouchers.find((draft) => draft.sourceId === '7095');
+    expect(foreign).toMatchObject({ currency: 'USD', netTotal: 5500, grossTotal: 5500 });
+    expect(foreign?.lines).toEqual([expect.objectContaining({ net: 5500, tax: 0 })]);
+  });
+
+  it('makes receipts in review with the file, never booked; a second run makes nothing more', async () => {
+    const env = await setup();
+    const exported = draftExport();
+    const plan = planOf(exported);
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    expect(applied.status).toBe('completed');
+    expect(applied.drafts).toEqual({ created: 6, existing: 0, refused: {} });
+    const receipts = await receiptsOf(env);
+    const draft = (number: string) => byNumber(receipts, number);
+    for (const number of ['RN-7090', 'RN-7092', 'RN-7093', 'RN-7094', 'RN-7095']) expect(draft(number), number).toMatchObject({ status: 'needs_review', origin: 'import', journalEntryId: null, entries: [] });
+    // the full draft: category and tax code of the mapping, its file
+    expect(draft('RN-7090')).toMatchObject({ supplierName: 'Zzyzx Papier', issueDate: '2026-09-01', netTotal: 10000, taxTotal: 2000, grossTotal: 12000 });
+    expect(draft('RN-7090')['lines']).toEqual([expect.objectContaining({ taxCodeKey: 'XX:std', net: 10000, tax: 2000 })]);
+    expect(draft('RN-7090')['lines'][0]['accountId']).not.toBeNull();
+    expect(draft('RN-7090')['files']).toHaveLength(1);
+    // the position without a target comes in without a category and a tax code, the other one as the mapping says
+    expect(draft('RN-7092')['lines'].map((line: any) => [line.accountId === null, line.taxCodeKey])).toEqual([[false, 'XX:std'], [true, null]]);
+    // closed year and after the cut-over: the same
+    expect(draft('RN-7093')).toMatchObject({ issueDate: '2025-05-01', status: 'needs_review' });
+    expect(draft('RN-7093')['files']).toHaveLength(1);
+    expect(draft('RN-7094')).toMatchObject({ issueDate: '2027-03-01' });
+    // a foreign currency stays what it is
+    expect(draft('RN-7095')).toMatchObject({ currency: 'USD', netTotal: 5500, grossTotal: 5500 });
+    // nothing but a file: every field empty, no lines, the file is there
+    const bare = receipts.find((receipt) => receipt['documentNumber'] === null && receipt['issueDate'] === null) as Record<string, any>;
+    expect(bare).toMatchObject({ status: 'needs_review', origin: 'import', supplierName: null, currency: null, netTotal: null, grossTotal: null, lines: [] });
+    expect(bare['files']).toHaveLength(1);
+
+    const again = await applyPlan(plan, portsOf(env, exported));
+    expect(again.drafts).toEqual({ created: 0, existing: 6, refused: {} });
+    expect(await receiptsOf(env)).toHaveLength(receipts.length);
+  });
+
+  it('drops a tax code that is not valid on the date of the draft, and keeps the category', async () => {
+    const env = await setup();
+    const exported = draftExport();
+    const country = portOf((on) => (on >= '2027-01-01' ? [] : CODES));
+    await applyPlan(planOf(exported), portsOf(env, exported, { country }));
+    const late = byNumber(await receiptsOf(env), 'RN-7094');
+    expect(late['lines']).toEqual([expect.objectContaining({ taxCodeKey: null })]);
+    expect(late['lines'][0]['accountId']).not.toBeNull();
+  });
+
+  it('does not need the category of a mapping to be in the chart: the line comes in without it, also when the open part stops', async () => {
+    const env = await setup({ withoutCategory: 'XX:office' });
+    const exported = draftExport();
+    const applied = await applyPlan(planOf(exported), portsOf(env, exported));
+    // the receipts of the plan need the category: the open part stops; the drafts are not a reason and still come in
+    expect(applied.open?.stopped).toBe(true);
+    expect(applied.drafts).toMatchObject({ created: 6 });
+    const full = byNumber(await receiptsOf(env), 'RN-7090');
+    expect(full).toMatchObject({ status: 'needs_review' });
+    expect(full['lines']).toEqual([expect.objectContaining({ accountId: null, taxCodeKey: 'XX:std' })]);
+  });
+
+  it('adds no reason to stop and no row to the mapping when it is the only voucher of the plan', async () => {
+    const env = await setup({ withoutCategory: 'XX:office' });
+    const b = new ExportBuilder();
+    b.accountingType(101, 'Zzyzx Papier', '6000');
+    b.voucher({ id: 7100, date: '2026-09-04', status: '50', positions: [{ account: 101, rate: 20, net: 1000 }], file: null });
+    const exported = b.build();
+    const plan = buildPlan(toExportData(exported), fileChecksOf(exported), { cutover: UNTIL, closedThroughYear: 2025, today: '2026-11-29', contactChecks: toyContactChecks });
+    expect(accountCombinations(plan, portOf())).toEqual([]);
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    expect(applied.drafts).toMatchObject({ created: 1 });
+    expect(byNumber(await receiptsOf(env), 'RN-7100')).toMatchObject({ status: 'needs_review' });
   });
 });

@@ -50,6 +50,12 @@ export interface AppliedOpenYear {
   readonly refused: Readonly<Record<string, number>>;
 }
 
+/** What the run did for the draft vouchers of the old system (ADR-0042): receipts in review, `existing` are those an earlier run made. Counts only. */
+export interface AppliedDrafts extends Created {
+  /** Refusals of `receipt.import_open` for a draft, by `rejected:<code>`. */
+  readonly refused: Readonly<Record<string, number>>;
+}
+
 export interface AppliedOpen {
   /** The check before the receipts failed (a category or tax code): nothing of the open part was applied; the closed part is as usual. */
   readonly stopped: boolean;
@@ -188,6 +194,8 @@ export interface AppliedSummary {
   readonly bank?: AppliedBank;
   /** Only with an account mapping that planned receipts of open years. */
   readonly open?: AppliedOpen;
+  /** Only when the plan has draft vouchers. */
+  readonly drafts?: AppliedDrafts;
   /** Only with an invoice mapping that planned invoices of open years. */
   readonly openInvoices?: AppliedOpenInvoices;
   /** Only with an invoice mapping that planned estimates. */
@@ -230,6 +238,8 @@ export interface ImportReport {
     /** The parts of the export that become items (ADR-0036), and how many parts keep a stock there (the stock is not taken over). */
     readonly items: number;
     readonly partsWithStock: number;
+    /** The vouchers that are drafts in the old system and come in as receipts in review (ADR-0042). */
+    readonly draftVouchers: number;
     readonly entries: number;
     readonly entryLines: number;
     readonly years: readonly YearSummary[];
@@ -341,6 +351,7 @@ export function buildReport(
       contacts: plan.contacts.length,
       items: plan.items.length,
       partsWithStock: plan.partsWithStock,
+      draftVouchers: plan.draftVouchers.length,
       entries: plan.entries.length,
       entryLines: plan.entries.reduce((sum, entry) => sum + entry.lines.length, 0),
       years: plan.years,
@@ -464,6 +475,9 @@ export function formatReport(report: ImportReport): string {
             `; refused: ${refused.length === 0 ? 'none' : refused.join(', ')}`,
         );
       }
+    }
+    if (applied.drafts !== undefined) {
+      lines.push(`  draft vouchers: ${applied.drafts.created} receipts in review created, ${applied.drafts.existing} already there${Object.keys(applied.drafts.refused).length > 0 ? `, refused: ${Object.entries(applied.drafts.refused).map(([reason, count]) => `${reason} ${count}`).join(', ')}` : ''}`);
     }
     if (applied.openInvoices !== undefined) {
       const invoices = applied.openInvoices;

@@ -178,6 +178,8 @@ Built:
 - Expense vouchers in a foreign currency from the old system; open years
   by the person's choice
   ([ADR-0041](adr/0041-import-of-foreign-currency-vouchers.md))
+- Draft vouchers of the old system come in as receipts in review, with
+  their original file ([ADR-0042](adr/0042-draft-vouchers-come-in-as-receipts-in-review.md))
 
 Open:
 - OCR for scans; a cloud provider; the choice of the provider per

@@ -19,6 +19,7 @@ export function ReportView({ report }: { report: Report & { applied?: Record<str
     ['contacts', num(planned['contacts'])],
     ['items', num(planned['items'])],
     ['partsWithStock', num(planned['partsWithStock'])],
+    ['draftVouchers', num(planned['draftVouchers'])],
     ['entries', num(planned['entries'])],
     ['entryLines', num(planned['entryLines'])],
   ];
@@ -244,6 +245,7 @@ function AppliedView({ applied }: { applied: Record<string, unknown> }) {
     [t('import.report.applied.entries'), created('entries')],
     [t('import.report.applied.contacts'), created('contacts')],
     [t('import.report.applied.items'), created('items')],
+    [t('import.report.applied.drafts'), created('drafts')],
     [t('import.report.applied.yearsClosed'), years('yearsClosed')],
     [t('import.report.applied.yearsLeftOpen'), years('yearsLeftOpen')],
   ];

@@ -169,7 +169,8 @@ describe('applying the plan', () => {
     expect(applied.receiptsWithFileStored).toBe(7);
     expect(applied.yearsClosed).toEqual([2023, 2024, 2025]);
     expect(applied.yearsLeftOpen).toEqual([]);
-    expect(env.files.size).toBe(7);
+    // 7 files of the receipts and one of the draft voucher
+    expect(env.files.size).toBe(8);
 
     // entries are posted, from the import, balanced, with the tax information of the source and no tax code of any module
     const entries = await allEntries(env);
@@ -200,8 +201,10 @@ describe('applying the plan', () => {
     const exported = syntheticExport();
     await applyPlan(planOf(exported), portsOf(env, exported));
     const receipts = (await call(env, 'receipt.list', { limit: 100 }))['receipts'] as Array<Record<string, any>>;
-    expect(receipts).toHaveLength(11);
-    for (const receipt of receipts) expect(receipt).toMatchObject({ status: 'imported', origin: 'import', journalEntryId: null });
+    // the eleven vouchers and the draft voucher, which is a receipt in review
+    expect(receipts).toHaveLength(12);
+    expect(receipts.filter((receipt) => receipt['status'] === 'needs_review')).toHaveLength(1);
+    for (const receipt of receipts.filter((receipt) => receipt['status'] !== 'needs_review')) expect(receipt).toMatchObject({ status: 'imported', origin: 'import', journalEntryId: null });
     const twoStep = receipts.find((receipt) => receipt['documentNumber'] === 'RN-5002') as Record<string, any>;
     const detail = await call(env, 'receipt.get', { id: twoStep['id'] });
     expect(detail['entries']).toHaveLength(2);

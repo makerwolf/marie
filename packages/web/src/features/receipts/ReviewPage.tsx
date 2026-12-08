@@ -10,6 +10,7 @@ import { PageHeader } from '../../ui/PageHeader';
 import { BookDialog } from './BookDialog';
 import { ExtractionNote } from './ExtractionNote';
 import { FxBlock } from './FxBlock';
+import { ImportedNote } from './ImportedNote';
 import { frozenReason, type ReceiptDetail } from './receiptModel';
 import styles from './Review.module.css';
 import { ReviewFields, type ReviewApi } from './ReviewFields';
@@ -204,6 +205,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
 
       <section id="review-pane-fields" role="tabpanel" aria-labelledby="review-tab-fields" className={styles['paneFields']} data-active={pane === 'fields'} aria-label={t('review.pane.fields')}>
         <div className="stack">
+          <ImportedNote receipt={data} />
           {frozen !== undefined && (
             <Alert kind="info" title={t(`review.frozen.${frozen}.title`)}>
               <span>{t(`review.frozen.${frozen}.body`)}</span>

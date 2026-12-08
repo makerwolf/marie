@@ -136,7 +136,9 @@ describe('the synthetic export, as a whole', () => {
     // 5005 unpaid, 5013 paid after the cut-over, 5017 overpaid (its payment is refused)
     expect(count(plan, 'document_open_at_boundary', 'voucher')).toBe(3);
     expect(count(plan, 'document_open_at_boundary', 'invoice')).toBe(1);
-    expect(count(plan, 'document_draft', 'voucher')).toBe(1);
+    expect(count(plan, 'document_draft', 'voucher')).toBe(0);
+    expect(count(plan, 'open_receipt_draft', 'voucher')).toBe(1);
+    expect(plan.draftVouchers.map((draft) => draft.sourceId)).toEqual(['5006']);
     expect(count(plan, 'document_draft', 'invoice')).toBe(1);
   });
 

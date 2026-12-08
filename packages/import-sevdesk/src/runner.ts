@@ -18,6 +18,7 @@ import type { ExecutionResult } from '@marie/core';
 import { encodeBase64 } from '@marie/files';
 import { Problems, rejectedReason, type RecordKind } from './reasons.js';
 import { SOURCE_SYSTEM, refKey, type ImportPlan, type PlannedEntry, type PlannedReceipt } from './plan.js';
+import { applyDraftVouchers } from './runner-drafts.js';
 import { Refused, beginOpenReceipts } from './runner-open.js';
 import { applyEstimateLinks } from './runner-estimate-links.js';
 import { applyEstimates } from './runner-estimates.js';
@@ -502,6 +503,13 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
       },
     );
 
+    // the draft vouchers of the old system: receipts in review with their original file, whatever their date (ADR-0042)
+    const drafts = await applyDraftVouchers(
+      plan,
+      { call, readFile: (name) => ports.readFile(name), country: ports.openYearCountry },
+      { runId, sourceSystem: SOURCE_SYSTEM, problems, bankAccountOf: new Map(), knownVouchers: receiptsKnown, log },
+    );
+
     // the issued invoices of open years: issued with their original PDF, paid the ordinary way, after the receipts
     const bankAccountOf = new Map([...bankOf].map(([checkAccountId, target]) => [checkAccountId, target.bankAccountId]));
     const openInvoicesStage = await beginOpenInvoices(
@@ -547,6 +555,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
       yearsLeftOpen: left,
       ...(plan.bankMapping && { bank: bank satisfies AppliedBank }),
       ...(open !== undefined && { open }),
+      ...(drafts !== undefined && { drafts }),
       ...(openInvoices !== undefined && { openInvoices }),
       ...(estimates !== undefined && { estimates }),
       ...(settlements !== undefined && { settlements }),
@@ -584,6 +593,7 @@ function summaryCounts(summary: AppliedSummary): Record<string, unknown> {
     yearsLeftOpen: summary.yearsLeftOpen,
     ...(summary.bank !== undefined && { bank: summary.bank }),
     ...(summary.open !== undefined && { open: summary.open }),
+    ...(summary.drafts !== undefined && { drafts: summary.drafts }),
     ...(summary.openInvoices !== undefined && { openInvoices: summary.openInvoices }),
     ...(summary.estimates !== undefined && { estimates: summary.estimates }),
     ...(summary.settlements !== undefined && { settlements: summary.settlements }),
