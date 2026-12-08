@@ -29,8 +29,10 @@ import { FILE_ACCESS_LOG, FILE_LOCATOR, FILE_STORE, InMemoryFileAccessLog, InMem
 import {
   BANK_ACCOUNT_STORE,
   FILING_STORE,
+  FX_RATE_STORE,
   IMPORT_STORE,
   InMemoryBankAccountRepository,
+  InMemoryFxRateRepository,
   InMemoryFilingRepository,
   InMemoryImportRepository,
   InMemoryLedgerRepository,
@@ -161,6 +163,8 @@ async function setup(options: Setup = {}) {
   const ledger = new InMemoryLedgerRepository(filings);
   const receipts = new InMemoryReceiptRepository(ledger);
   const imports = new InMemoryImportRepository();
+  // no rate stored and none fetched: a booking by MARIE's rules for a foreign voucher is refused (fx_rate_missing)
+  const fxRates = new InMemoryFxRateRepository();
   const contacts = inMemoryContactStore();
   const files = new InMemoryFileStore();
   const audit = new InMemoryAuditLog();
@@ -206,6 +210,7 @@ async function setup(options: Setup = {}) {
           [TAX_PROFILE_STORE, taxProfiles],
           [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'XX', baseCurrency: 'EUR' })],
           [RECEIPT_STORE, receipts],
+          [FX_RATE_STORE, fxRates],
           [IMPORT_STORE, imports],
           [CONTACT_STORE, contacts],
           [ORGANIZATION_PROFILE_STORE, { current: async () => undefined } as never],
@@ -262,9 +267,9 @@ function exportOf(extend?: (builder: Parameters<NonNullable<Parameters<typeof op
   });
 }
 
-function planOf(exported: SyntheticExport, options: { codes?: (on: string) => readonly TaxCode[]; mapping?: (row: Record<string, unknown>) => void; cash?: boolean } = {}): ImportPlan {
+function planOf(exported: SyntheticExport, options: { codes?: (on: string) => readonly TaxCode[]; mapping?: (row: Record<string, unknown>) => void; cash?: boolean; foreign?: 'as_booked' | 'marie' } = {}): ImportPlan {
   const data = toExportData(exported);
-  const base = buildPlan(data, fileChecksOf(exported), { cutover: UNTIL, closedThroughYear: 2025, today: '2026-11-29', contactChecks: toyContactChecks });
+  const base = buildPlan(data, fileChecksOf(exported), { cutover: UNTIL, closedThroughYear: 2025, today: '2026-11-29', contactChecks: toyContactChecks, ...(options.foreign !== undefined && { foreignCurrencyOpenYears: options.foreign }) });
   const bankFile = structuredClone(buildBankMappingTemplate(data, UNTIL)) as unknown as { checkAccounts: Array<Record<string, any>> };
   const alpha = bankFile.checkAccounts.find((account) => account['id'] === '201') as Record<string, any>;
   alpha['target'] = 'bank_account';
@@ -1231,5 +1236,84 @@ describe('a line booked at 0 % that is taken over with input tax that is not ded
     expect(receipt['lines'][0]).toMatchObject({ net: 5000, tax: 1000, taxCodeKey: 'XX:nd' });
     // an ordinary receipt has no note
     expect(byNumber(await receiptsOf(env), 'RN-7001')['paymentHints']['note']).toBeUndefined();
+  });
+});
+
+describe('a voucher in a foreign currency (ADR-0041)', () => {
+  /** A dollar voucher (5000 cents of Euro = 5500 cents of dollars, rate 1.1) and the bank's charge as a Euro voucher on the same transaction. */
+  const withDollar = (b: Parameters<NonNullable<Parameters<typeof openYearExport>[0]>>[0]): void => {
+    b.transaction(360, 201, '2026-09-03', { amount: -5100 });
+    b.voucher({ id: 7070, date: '2026-09-01', currency: 'USD', foreignAmounts: { perEuro: 1.1 }, positions: [{ account: 101, rate: 0, net: 5000 }], file: null });
+    b.voucher({ id: 7071, date: '2026-09-02', description: 'fee', positions: [{ account: 101, rate: 0, net: 100 }], file: null });
+    b.link({ object: 'Voucher', documentId: 7070, transaction: 360, amount: 5000, date: '2026-09-03' });
+    b.link({ object: 'Voucher', documentId: 7071, transaction: 360, amount: 100, date: '2026-09-03' });
+  };
+  const reverseCharge = (row: Record<string, unknown>): void => {
+    if (row['ratePercent'] === 0) row['taxCodeKey'] = 'XX:rc';
+  };
+
+  it('as_booked: matched with the paid amount, not with what is left of the transaction; the rate of the old system is kept, source import; the fee voucher stays its own receipt', async () => {
+    const env = await setup();
+    const exported = exportOf(withDollar);
+    const plan = planOf(exported, { foreign: 'as_booked', mapping: reverseCharge });
+    const planned = plan.openReceipts.find((receipt) => receipt.sourceId === '7070');
+    expect(planned).toMatchObject({ currency: 'USD', netTotal: 5500, taxTotal: 0, grossTotal: 5500, state: 'paid', foreignConversion: { choice: 'as_booked', rate: '1.10000000' } });
+    expect(planned?.payments.map((payment) => payment.amount)).toEqual([5000]);
+    expect(plan.problems.find((problem) => problem.reason === 'currency_foreign_as_booked')?.count).toBe(1);
+
+    const calls: Array<{ name: string; input: any }> = [];
+    const applied = await applyPlan(plan, portsOf(env, exported, { wrap: (name, input, run) => (calls.push({ name, input }), run()) }));
+    expect(applied.open?.stopped).toBe(false);
+    const match = calls.filter((entry) => entry.name === 'bank_transaction.match' && entry.input.target.vatRate !== undefined);
+    expect(match).toHaveLength(1);
+    expect(match[0]?.input.target).toMatchObject({ amount: 5000, vatRate: '1.10000000', vatRateSource: 'import' });
+    const receipts = await receiptsOf(env);
+    const dollar = byNumber(receipts, 'RN-7070');
+    expect(dollar).toMatchObject({ status: 'booked', currency: 'USD', netTotal: 5500, grossTotal: 5500, fx: { vatRate: '1.10000000', vatRateSource: 'import', paidBase: 5000 } });
+    const fee = byNumber(receipts, 'fee');
+    expect(fee).toMatchObject({ status: 'booked', currency: 'EUR', grossTotal: 100 });
+  });
+
+  it('marie: matched with the paid amount too; a refused booking (no rate for the day) leaves the receipt unbooked, counted, and the fee voucher is booked', async () => {
+    const env = await setup();
+    const exported = exportOf(withDollar);
+    const plan = planOf(exported, { foreign: 'marie', mapping: reverseCharge });
+    expect(plan.openReceipts.find((receipt) => receipt.sourceId === '7070')?.foreignConversion).toEqual({ choice: 'marie', rate: null });
+    expect(plan.problems.find((problem) => problem.reason === 'currency_foreign_marie')?.count).toBe(1);
+    const calls: Array<{ name: string; input: any }> = [];
+    const applied = await applyPlan(plan, portsOf(env, exported, { wrap: (name, input, run) => (calls.push({ name, input }), run()) }));
+    expect(applied.open?.stopped).toBe(false);
+    const attempt = calls.find((entry) => entry.name === 'bank_transaction.match' && entry.input.target.amount === 5000);
+    expect(attempt?.input.target).not.toHaveProperty('vatRate');
+    const receipts = await receiptsOf(env);
+    const dollar = byNumber(receipts, 'RN-7070');
+    // no rate is stored and none can be fetched here: the booking is refused for it and the receipt stays ready, like any other refused booking of the run
+    expect(dollar['status']).toBe('ready');
+    expect(problemsOf(applied, 'rejected:fx_rate_missing', 'receipt')).toBe(1);
+    expect(byNumber(receipts, 'fee')).toMatchObject({ status: 'booked' });
+  });
+
+  it('without a choice the voucher is not planned and not made', async () => {
+    const env = await setup();
+    const exported = exportOf(withDollar);
+    const plan = planOf(exported, { mapping: reverseCharge });
+    expect(plan.openReceipts.find((receipt) => receipt.sourceId === '7070')).toBeUndefined();
+    expect(plan.problems.find((problem) => problem.reason === 'currency_foreign_choice_missing')?.count).toBe(1);
+    await applyPlan(plan, portsOf(env, exported));
+    expect(byNumber(await receiptsOf(env), 'RN-7070')).toBeUndefined();
+  });
+
+  it('closed year: the receipt is imported in its currency with the amounts of the document', async () => {
+    const env = await setup();
+    const exported = exportOf((b) => {
+      b.transaction(361, 201, '2025-05-03', { amount: -5000 });
+      b.voucher({ id: 7072, date: '2025-05-01', currency: 'USD', foreignAmounts: { perEuro: 1.1 }, positions: [{ account: 101, rate: 0, net: 5000 }], file: null });
+      b.link({ object: 'Voucher', documentId: 7072, transaction: 361, amount: 5000, date: '2025-05-03' });
+    });
+    const plan = planOf(exported);
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    expect(applied.status).toBe('completed');
+    const imported = byNumber(await receiptsOf(env), 'RN-7072');
+    expect(imported).toMatchObject({ status: 'imported', currency: 'USD', netTotal: 5500, grossTotal: 5500 });
   });
 });

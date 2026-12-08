@@ -294,6 +294,12 @@ async function bookPaid(
   }
   if (detail.entries.length > 0) return;
 
+  const foreign = receipt.foreignConversion;
+  if (foreign !== undefined && payment.checkAccountId !== null && context.cash?.checkAccountIds.has(payment.checkAccountId) === true) {
+    // a voucher in a foreign currency paid in cash is not booked by the run (ADR-0041 knows only the bank payment): a person looks at it
+    problems.add('dependency_failed', 'receipt');
+    return;
+  }
   if (payment.checkAccountId !== null && context.cash?.checkAccountIds.has(payment.checkAccountId) === true) {
     // paid in cash: booked on the cash account on the payment date (receipt.book), the amount checked as for a bank payment
     let booked: Output;
@@ -334,7 +340,10 @@ async function bookPaid(
   }
   let matched: Output;
   try {
-    matched = await ports.call('bank_transaction.match', { id: transactionId, target: { receiptId: id, ...(receipt.rateFromSource === true && { rateByPaymentDate: true }) }, paymentDate: payment.date });
+    // A voucher in a foreign currency is matched with what the old system paid for it, never with what is left of the transaction: the same
+    // transaction also carries the bank's charge as a voucher of its own (ADR-0041). `as_booked` also keeps the rate of the old system.
+    const foreignTarget = foreign === undefined ? {} : { amount: payment.amount, ...(foreign.choice === 'as_booked' && foreign.rate !== null && { vatRate: foreign.rate, vatRateSource: 'import' as const }) };
+    matched = await ports.call('bank_transaction.match', { id: transactionId, target: { receiptId: id, ...(receipt.rateFromSource === true && { rateByPaymentDate: true }), ...foreignTarget }, paymentDate: payment.date });
   } catch (error) {
     if (!(error instanceof Refused)) throw error;
     refuse(error.code);

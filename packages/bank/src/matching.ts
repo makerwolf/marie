@@ -299,6 +299,8 @@ const matchTarget = z.union([
     receiptId: id,
     rateByPaymentDate: z.literal(true).optional().describe('Select the tax codes by the payment date alone (no supply date): for a receipt imported from another system whose own date lies before what the country module knows. Refused for any other receipt.'),
     amount: positive.optional().describe('Only for a receipt in a foreign currency: the amount of the bank account (positive minor units) that this link pays for the whole document; default: what is left of the transaction. Refused for a receipt in the currency of the bank account, which is booked whole.'),
+    vatRate: z.string().optional().describe('Only for a receipt in a foreign currency: the rate for the tax base (units of the receipt currency for 1 unit of the base currency, up to 8 decimals), instead of the rate looked up for the day of the supply; stored as a manual rate unless vatRateSource says otherwise.'),
+    vatRateSource: z.literal('import').optional().describe('With vatRate: the rate is the one another system used, kept with the source import. Refused unless the receipt came from an import.'),
   }).strict(),
   z.object({ entryId: id, amount: positive.optional().describe('Minor units; default: the smaller of what is left of the transaction and what the entry moves on the bank account and is not linked yet.') }).strict(),
 ]);
@@ -461,6 +463,8 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
             bankAccountId: bankAccount.id,
             ...(target.rateByPaymentDate === true && { rateByPaymentDate: true }),
             ...(baseAmount !== undefined && { baseAmount }),
+            ...(target.vatRate !== undefined && { vatRate: target.vatRate }),
+            ...(target.vatRateSource !== undefined && { vatRateSource: target.vatRateSource }),
           });
           const moved = sumOn(planned.plan.result.lines, bankAccount.ledgerAccountId);
           assertFits(moved, open, 'Booking this receipt');

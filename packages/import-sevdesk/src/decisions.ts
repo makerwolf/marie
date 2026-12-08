@@ -35,7 +35,12 @@ function receiptByDecision(plan: ImportPlan, candidate: OpenCandidate, country: 
       return [];
     }
   })();
-  const reinterpreted = reinterpretZeroRated(lines, { netTotal: candidate.netTotal, taxTotal: candidate.taxTotal }, (key) => codes.find((code) => code.key === key));
+  // a voucher in a foreign currency keeps the amounts of its document (ADR-0041)
+  const foreign = candidate.foreign;
+  const reinterpreted =
+    foreign !== null
+      ? { lines: lines.map((line, index) => ({ ...line, net: (foreign.lines[index] as { net: number }).net, tax: (foreign.lines[index] as { tax: number }).tax })), netTotal: foreign.netTotal, taxTotal: foreign.taxTotal, changed: false }
+      : reinterpretZeroRated(lines, { netTotal: candidate.netTotal, taxTotal: candidate.taxTotal }, (key) => codes.find((code) => code.key === key));
   return {
     sourceId: candidate.sourceId,
     kind: candidate.kind,
@@ -47,7 +52,7 @@ function receiptByDecision(plan: ImportPlan, candidate: OpenCandidate, country: 
     currency: candidate.currency,
     netTotal: reinterpreted.netTotal,
     taxTotal: reinterpreted.taxTotal,
-    grossTotal: candidate.grossTotal,
+    grossTotal: foreign === null ? candidate.grossTotal : foreign.grossTotal,
     iban: candidate.iban,
     state: 'unpaid',
     planYear: candidate.planYear,

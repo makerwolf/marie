@@ -578,3 +578,71 @@ describe('the rules one by one', () => {
     for (const problem of everything.problems) expect(Object.keys(REASONS), problem.reason).toContain(problem.reason);
   });
 });
+
+describe('vouchers in a foreign currency (ADR-0041)', () => {
+  const usd = { perEuro: 1.1 };
+
+  it('closed year: the receipt keeps the amounts of the document, the entries the Euro amounts of the old system, no rate is stored', () => {
+    const exp = small((b) => {
+      b.voucher({ id: 1, date: '2024-01-10', currency: 'USD', foreignAmounts: usd, positions: [{ account: 101, rate: 0, net: 5000 }, { account: 101, rate: 0, net: 2000 }] });
+      b.link({ object: 'Voucher', documentId: 1, transaction: 301, amount: 7000, date: '2024-02-01' });
+    });
+    const plan = planOf(exp);
+    expect(count(plan, 'currency_foreign')).toBe(0);
+    expect(count(plan, 'currency_foreign_closed', 'voucher')).toBe(1);
+    const receipt = plan.receipts.find((candidate) => candidate.sourceId === '1');
+    expect(receipt).toMatchObject({ currency: 'USD', netTotal: 7700, taxTotal: 0, grossTotal: 7700 });
+    expect(receipt?.lines.map((line) => [line.net, line.tax])).toEqual([[5500, 0], [2200, 0]]);
+    const entries = entriesOf(plan, '1');
+    expect(entries).toHaveLength(1);
+    // Euro: the bank account moves what the old system paid
+    expect(entries[0]?.lines.map((line) => line.amount).sort((a, b) => a - b)).toEqual([-7000, 2000, 5000]);
+  });
+
+  it('skips what it cannot read: no amounts in the currency, a revenue voucher, a currency without an ISO code, totals that do not match', () => {
+    const exp = small((b) => {
+      b.voucher({ id: 1, date: '2024-01-10', currency: 'USD', positions: [{ account: 101, rate: 0, net: 1000 }], payDate: '2024-02-01' });
+      b.voucher({ id: 2, date: '2024-01-10', currency: 'USD', direction: 'D', foreignAmounts: usd, positions: [{ account: 102, rate: 0, net: 1000 }], payDate: '2024-02-01' });
+      b.voucher({ id: 3, date: '2024-01-10', currency: 'Dollar', foreignAmounts: usd, positions: [{ account: 101, rate: 0, net: 1000 }], payDate: '2024-02-01' });
+      b.voucher({ id: 4, date: '2024-01-10', currency: 'USD', foreignAmounts: usd, positions: [{ account: 101, rate: 0, net: 1000 }], payDate: '2024-02-01', extra: { sumGrossForeignCurrency: '99.00', sumNetForeignCurrency: '99.00' } });
+    });
+    const plan = planOf(exp);
+    expect(count(plan, 'currency_foreign', 'voucher')).toBe(3);
+    expect(count(plan, 'sums_mismatch', 'voucher')).toBe(1);
+    expect(plan.receipts).toHaveLength(0);
+  });
+
+  describe('in an open year', () => {
+    const exp = () =>
+      small((b) => {
+        b.voucher({ id: 1, date: '2026-03-10', currency: 'USD', foreignAmounts: usd, positions: [{ account: 101, rate: 0, net: 5000 }] });
+        b.link({ object: 'Voucher', documentId: 1, transaction: 301, amount: 5000, date: '2026-03-12' });
+      });
+    const OPEN = { cutover: '2026-06-01', closedThroughYear: 2025 };
+
+    it('is not planned without the choice, said with its own reason', () => {
+      const plan = planOf(exp(), OPEN);
+      expect(count(plan, 'currency_foreign_choice_missing', 'voucher')).toBe(1);
+      expect(plan.openCandidates).toHaveLength(0);
+      expect(plan.foreignCurrencyOpenYears).toBeNull();
+      expect(plan.exceptions.find((item) => item.sourceId === '1')?.reason).toBe('currency_foreign_choice_missing');
+    });
+
+    it('is a candidate with the amounts of the document and the rate the totals imply, with either choice', () => {
+      for (const choice of ['as_booked', 'marie'] as const) {
+        const plan = planOf(exp(), { ...OPEN, foreignCurrencyOpenYears: choice });
+        expect(count(plan, 'currency_foreign_choice_missing')).toBe(0);
+        const candidate = plan.openCandidates.find((item) => item.sourceId === '1');
+        expect(candidate).toMatchObject({ currency: 'USD', netTotal: 5000, grossTotal: 5000 });
+        expect(candidate?.foreign).toEqual({ netTotal: 5500, taxTotal: 0, grossTotal: 5500, lines: [{ net: 5500, tax: 0 }], impliedRate: '1.10000000' });
+        expect(candidate?.payments.map((payment) => payment.amount)).toEqual([5000]);
+      }
+    });
+
+    it('a voucher of a closed year does not need the choice', () => {
+      const plan = planOf(exp(), { cutover: '2027-01-01', closedThroughYear: 2026 });
+      expect(count(plan, 'currency_foreign_choice_missing')).toBe(0);
+      expect(count(plan, 'currency_foreign_closed', 'voucher')).toBe(1);
+    });
+  });
+});

@@ -346,6 +346,7 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'fx.vatRate.day': 'of {date}',
   'fx.source.ecb': 'ECB reference rate',
   'fx.source.manual': 'entered by hand',
+  'fx.source.import': 'taken over from the old system',
   'fx.paid': 'Paid',
   'fx.impliedRate': 'Rate derived from it',
   'fx.rate.value': '1 {base} = {rate} {currency}',

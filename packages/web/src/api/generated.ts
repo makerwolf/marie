@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "40d62f93e01b63ac";
+export const GENERATED_COMMANDS_VERSION = "50e841b8f32748d3";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -1481,6 +1481,10 @@ export interface CommandTypes {
         rateByPaymentDate?: true;
         /** Only for a receipt in a foreign currency: the amount of the bank account (positive minor units) that this link pays for the whole document; default: what is left of the transaction. Refused for a receipt in the currency of the bank account, which is booked whole. */
         amount?: number;
+        /** Only for a receipt in a foreign currency: the rate for the tax base (units of the receipt currency for 1 unit of the base currency, up to 8 decimals), instead of the rate looked up for the day of the supply; stored as a manual rate unless vatRateSource says otherwise. */
+        vatRate?: string;
+        /** With vatRate: the rate is the one another system used, kept with the source import. Refused unless the receipt came from an import. */
+        vatRateSource?: "import";
       } | {
         entryId: string;
         /** Minor units; default: the smaller of what is left of the transaction and what the entry moves on the bank account and is not linked yet. */
@@ -8878,7 +8882,7 @@ export interface CommandTypes {
         fx: {
           vatRate: string;
           vatRateDate: string;
-          vatRateSource: "ecb" | "manual";
+          vatRateSource: "ecb" | "manual" | "import";
           paidBase: number;
         } | null;
         files: {
@@ -9045,7 +9049,7 @@ export interface CommandTypes {
         fx: {
           vatRate: string;
           vatRateDate: string;
-          vatRateSource: "ecb" | "manual";
+          vatRateSource: "ecb" | "manual" | "import";
           paidBase: number;
         } | null;
         files: {
@@ -9236,7 +9240,7 @@ export interface CommandTypes {
       fx: {
         vatRate: string;
         vatRateDate: string;
-        vatRateSource: "ecb" | "manual";
+        vatRateSource: "ecb" | "manual" | "import";
         paidBase: number;
       } | null;
       files: {
@@ -9360,7 +9364,7 @@ export interface CommandTypes {
       fx: {
         vatRate: string;
         vatRateDate: string;
-        vatRateSource: "ecb" | "manual";
+        vatRateSource: "ecb" | "manual" | "import";
         paidBase: number;
       } | null;
       files: {
@@ -9605,7 +9609,7 @@ export interface CommandTypes {
         fx: {
           vatRate: string;
           vatRateDate: string;
-          vatRateSource: "ecb" | "manual";
+          vatRateSource: "ecb" | "manual" | "import";
           paidBase: number;
         } | null;
         fileMimeType: string | null;
@@ -9656,7 +9660,7 @@ export interface CommandTypes {
       fx: {
         vatRate: string;
         vatRateDate: string;
-        vatRateSource: "ecb" | "manual";
+        vatRateSource: "ecb" | "manual" | "import";
         paidBase: number;
       } | null;
       files: {
@@ -9781,7 +9785,7 @@ export interface CommandTypes {
       fx: {
         vatRate: string;
         vatRateDate: string;
-        vatRateSource: "ecb" | "manual";
+        vatRateSource: "ecb" | "manual" | "import";
         paidBase: number;
       } | null;
       files: {
@@ -9905,7 +9909,7 @@ export interface CommandTypes {
       fx: {
         vatRate: string;
         vatRateDate: string;
-        vatRateSource: "ecb" | "manual";
+        vatRateSource: "ecb" | "manual" | "import";
         paidBase: number;
       } | null;
       files: {
@@ -10061,7 +10065,7 @@ export interface CommandTypes {
       fx: {
         vatRate: string;
         vatRateDate: string;
-        vatRateSource: "ecb" | "manual";
+        vatRateSource: "ecb" | "manual" | "import";
         paidBase: number;
       } | null;
       files: {

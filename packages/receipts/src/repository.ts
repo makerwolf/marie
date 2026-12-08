@@ -78,7 +78,7 @@ export interface ReceiptFxSnapshot {
   /** Units of the receipt's currency for 1 unit of the base currency, decimal string. */
   readonly vatRate: string;
   readonly vatRateDate: string;
-  readonly vatRateSource: 'ecb' | 'manual';
+  readonly vatRateSource: 'ecb' | 'manual' | 'import';
   /** Positive minor units of the base currency. */
   readonly paidBase: number;
 }

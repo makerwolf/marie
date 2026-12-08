@@ -269,7 +269,7 @@ export interface ReceiptTable {
   /** The booking snapshot of a foreign-currency receipt (0033); numeric comes back as text. */
   fx_vat_rate: string | null;
   fx_vat_rate_date: string | null;
-  fx_vat_rate_source: 'ecb' | 'manual' | null;
+  fx_vat_rate_source: 'ecb' | 'manual' | 'import' | null;
   fx_paid_base_amount: number | null;
   created_at: Created;
   created_by_actor_type: Generated<string>;
