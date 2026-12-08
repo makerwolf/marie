@@ -63,3 +63,4 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 | [0037](0037-discount-on-the-whole-document.md) | A discount on the whole document | Accepted, built |
 | [0038](0038-proposals-for-the-import-mappings.md) | Proposals for the import mappings | Accepted, not built |
 | [0040](0040-private-withdrawals-deposits-and-income-tax.md) | Private withdrawals, private deposits and income tax are booked and can be evaluated | Accepted, built |
+| [0041](0041-import-of-foreign-currency-vouchers.md) | Vouchers in a foreign currency come in from the old system; for open years the person chooses the conversion | Proposed, not built |
