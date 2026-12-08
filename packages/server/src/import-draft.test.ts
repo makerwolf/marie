@@ -40,6 +40,7 @@ describe('the commands of the import draft', () => {
       'import_draft.invoice_mapping': ['import:read', 'read', null],
       'import_draft.set_invoice_mapping': ['import:write', 'draft', 'import_draft.set_invoice_mapping'],
       'import_draft.account_mapping_context': ['import:read', 'read', null],
+      'import_draft.account_mapping_positions': ['import:read', 'read', null],
       'import_draft.invoice_mapping_context': ['import:read', 'read', null],
       'import_draft.propose_account_mapping': ['import:write', 'draft', 'import_draft.set_account_mapping'],
       'import_draft.propose_invoice_mapping': ['import:write', 'draft', 'import_draft.set_invoice_mapping'],
@@ -72,6 +73,7 @@ describe('the commands of the import draft', () => {
       for (const name of ['import_draft.preview', 'import_draft.list_exceptions', 'import_draft.bank_mapping', 'import_draft.account_mapping', 'import_draft.invoice_mapping', 'import_draft.account_mapping_context', 'import_draft.invoice_mapping_context']) {
         expect(await reasonOf(env.attempt(name, {})), name).toBe('import_source_missing');
       }
+      expect(await reasonOf(env.attempt('import_draft.account_mapping_positions', { accountId: '1', taxType: 'custom', taxSetId: null, ratePercent: 20 }))).toBe('import_source_missing');
       expect(await reasonOf(env.attempt('import_draft.decide', { decisions: [{ sourceKind: 'voucher', sourceId: '1', reason: 'x', choice: 'leave_out' }] }))).toBe('import_source_missing');
     });
 

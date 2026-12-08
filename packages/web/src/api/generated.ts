@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "e68ee35fb9801408";
+export const GENERATED_COMMANDS_VERSION = "79b4e497c8c275e6";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -4471,6 +4471,33 @@ export interface CommandTypes {
           text: string;
           count: number;
         }[];
+      }[];
+    };
+  };
+  /** The single voucher positions behind one combination of the account mapping (the identity as in import_draft.account_mapping: accountId, taxType, taxSetId, ratePercent), newest first, at most 500 (`truncated`; `total` counts all): voucher date, supplier name, voucher number, position text, net, tax and gross amount in minor units with the currency, whether the payments the export knows cover the voucher (paid, partly, none), whether the export has an original file, and a stable `sourceId`. An unknown combination gives an empty list. These are names, texts and amounts of third parties: the call is recorded in the file access log (kind import_context, without the content). Needs the export and the years. Read-only. */
+  "import_draft.account_mapping_positions": {
+    input: {
+      accountId: string;
+      taxType: string;
+      taxSetId: string | null;
+      ratePercent: number;
+    };
+    output: {
+      total: number;
+      truncated: boolean;
+      positions: {
+        sourceId: string;
+        voucherId: string;
+        date: string;
+        supplierName: string | null;
+        documentNumber: string | null;
+        text: string;
+        net: number;
+        tax: number;
+        gross: number;
+        currency: string;
+        payment: "paid" | "partly" | "none";
+        hasFile: boolean;
       }[];
     };
   };
@@ -11142,6 +11169,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "import.start_run": { scope: "import:write", risk: "irreversible", inverse: null },
   "import_draft.account_mapping": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.account_mapping_context": { scope: "import:read", risk: "read", inverse: null },
+  "import_draft.account_mapping_positions": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.bank_mapping": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.cancel_fetch": { scope: "import:write", risk: "draft", inverse: "import_draft.fetch_export" },
   "import_draft.company_proposal": { scope: "import:read", risk: "read", inverse: null },

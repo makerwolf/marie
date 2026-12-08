@@ -97,6 +97,29 @@ describe('the agent commands of the import mappings', () => {
     });
   });
 
+  describe('the positions of a combination', () => {
+    it('lists the single positions as many as the row counts, newest first, and logs the read', async () => {
+      const form = await accountForm();
+      const row = accountRow(form, '101', 20);
+      const before = env.accessLog.entries.length;
+      const found = await env.run('import_draft.account_mapping_positions', identity(row), proposer);
+      expect(found['total']).toBe(row['row']['positions']);
+      expect(found['truncated']).toBe(false);
+      expect(found['positions']).toHaveLength(row['row']['positions']);
+      const dates = found['positions'].map((position: Row) => position['date']);
+      expect(dates).toEqual([...dates].sort().reverse());
+      expect(found['positions'].find((position: Row) => position['supplierName'] === 'Alpha Papier')).toMatchObject({ net: 1234, tax: 247, gross: 1481, currency: 'EUR', date: '2026-08-02', payment: 'none' });
+      expect(env.accessLog.entries.slice(before)).toMatchObject([{ kind: 'import_context', actorType: 'agent', channel: 'api' }]);
+      expect(JSON.stringify(env.accessLog.entries.slice(before))).not.toContain('Alpha');
+    });
+
+    it('gives an empty list for a combination it does not know, and needs the read scope', async () => {
+      expect(await env.run('import_draft.account_mapping_positions', { accountId: 'nope', taxType: 'custom', taxSetId: null, ratePercent: 20 }, proposer)).toEqual({ total: 0, truncated: false, positions: [] });
+      expect(await env.run('import_draft.account_mapping_positions', { accountId: '101', taxType: 'custom', taxSetId: null, ratePercent: 20.123 }, proposer)).toMatchObject({ total: 0 });
+      expect((await reasonOf(env.attempt('import_draft.account_mapping_positions', { accountId: '101', taxType: 'custom', taxSetId: null, ratePercent: 20 }, agent(['import:write'])))).code).toBe('forbidden');
+    });
+  });
+
   describe('proposing the account mapping', () => {
     it('stores a proposal of origin agent for an open combination, and nothing else changes', async () => {
       const form = await accountForm();

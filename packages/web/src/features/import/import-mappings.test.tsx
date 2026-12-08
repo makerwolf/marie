@@ -154,6 +154,57 @@ describe('import: booking accounts', () => {
     expect(decided.getByRole('combobox', { name: 'Kategorie' })).toHaveValue('Reisekosten');
   });
 
+  it('shows the single positions of a combination in a dialog and leaves the form as it was', async () => {
+    const positions = {
+      total: 2,
+      truncated: false,
+      positions: [
+        { sourceId: '7002:0', voucherId: '7002', date: '2026-03-05', supplierName: 'Zzyzx Papier', documentNumber: 'R-17', text: 'Bürobedarf', net: 10000, tax: 2000, gross: 12000, currency: 'EUR', payment: 'paid', hasFile: true },
+        { sourceId: '7001:0', voucherId: '7001', date: '2026-01-02', supplierName: null, documentNumber: null, text: 'Kauf', net: 1000, tax: 0, gross: 1000, currency: 'USD', payment: 'none', hasFile: false },
+      ],
+    };
+    let asked: Record<string, unknown> | undefined;
+    mockApi(
+      routes({
+        'POST /api/commands/import_draft.account_mapping_positions': (call) => {
+          asked = call.body;
+          return ok(positions);
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=accounts');
+    const row = await rowOf(/4200 Büromaterial/u);
+    await user.click(row.getByRole('combobox', { name: 'Kategorie' }));
+    await user.click(row.getByRole('option', { name: /Büromaterial/u }));
+    expect(screen.getByTestId('import-mapping-dirty')).toBeInTheDocument();
+    await user.click(row.getByRole('button', { name: /Buchungen ansehen/u }));
+    const dialog = await screen.findByTestId('import-positions');
+    const rows = await within(dialog).findAllByTestId('import-position');
+    expect(asked).toEqual({ accountId: 'acc-1', taxType: 'default', taxSetId: null, ratePercent: 20 });
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0] as HTMLElement).getByText('Zzyzx Papier')).toBeInTheDocument();
+    expect(within(rows[0] as HTMLElement).getByText('100,00')).toBeInTheDocument();
+    // a currency other than the base currency is named
+    expect(within(rows[1] as HTMLElement).getAllByText(/10,00.*\$/u)).toHaveLength(2);
+    expect(within(rows[0] as HTMLElement).queryByText(/€/u)).not.toBeInTheDocument();
+    await user.click(screen.getByTestId('import-positions-close'));
+    await waitFor(() => expect(screen.queryByTestId('import-positions')).not.toBeInTheDocument());
+    // the choice made before is still there; looking changed and saved nothing
+    expect(row.getByRole('combobox', { name: 'Kategorie' })).toHaveValue('Büromaterial');
+    expect(screen.getByTestId('import-mapping-dirty')).toBeInTheDocument();
+  });
+
+  it('shows the form as clean after opening the positions of a row that was not touched', async () => {
+    mockApi(routes({ 'POST /api/commands/import_draft.account_mapping_positions': () => ok({ total: 0, truncated: false, positions: [] }) }));
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=accounts');
+    const row = await rowOf(/4200 Büromaterial/u);
+    await user.click(row.getByRole('button', { name: /Buchungen ansehen/u }));
+    expect(await screen.findByText('Zu dieser Kombination gibt es keine Positionen.')).toBeInTheDocument();
+    expect(screen.queryByTestId('import-mapping-dirty')).not.toBeInTheDocument();
+  });
+
   it('saves the whole form in the shape of the command, even while a row is still open, and asks the server again', async () => {
     let saved: Record<string, unknown> | undefined;
     const api = mockApi(

@@ -241,6 +241,20 @@ test('booking accounts: the offers come from the check, the filter hides decided
   await expect(page.getByTestId('import-step-accounts')).toContainText('Vollständig');
   await expect(page.getByTestId('import-agent-box')).toHaveCount(0);
   await capture('94b-import-accounts');
+  // The single positions behind a combination: a dialog, as many rows as the button counts; the form behind it stays clean.
+  const lookButton = rows.first().getByTestId('import-positions-open');
+  const looked = Number(/\((\d+)\)/u.exec((await lookButton.textContent()) ?? '')?.[1]);
+  expect(looked).toBeGreaterThan(0);
+  await lookButton.click();
+  const positions = page.getByTestId('import-positions');
+  await expect(positions).toBeVisible();
+  await expect(positions.getByTestId('import-position')).toHaveCount(looked);
+  await expect(positions.getByRole('columnheader', { name: 'Lieferant' })).toBeVisible();
+  await expect(positions.getByTestId('import-position').first()).toContainText('Zzyzx');
+  await capture('94b2-import-accounts-positions');
+  await page.getByTestId('import-positions-close').click();
+  await expect(positions).toHaveCount(0);
+  await expect(page.getByTestId('import-mapping-dirty')).toHaveCount(0);
   await page.setViewportSize({ width: 360, height: 740 });
   await expect(form.locator('section[data-state]').first()).toBeVisible();
   await capture('94c-import-accounts-phone');

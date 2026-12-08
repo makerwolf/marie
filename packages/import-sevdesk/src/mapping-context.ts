@@ -3,7 +3,7 @@
  * other party of the documents (suppliers, customers) and the texts of their positions that occur most often. Never an amount, a number or
  * a date. Third parties' personal data: the command that gives it is recorded in the file access log.
  */
-import { accountCombinations, type CombinationObserver, type OpenYearCountry } from './account-mapping.js';
+import { accountCombinations, combinationKey, plannable, type CombinationObserver, type OpenYearCountry } from './account-mapping.js';
 import { invoiceCombinations } from './invoice-mapping.js';
 import type { ImportPlan } from './plan.js';
 
@@ -73,3 +73,64 @@ export function invoiceMappingContext(plan: ImportPlan, country: OpenYearCountry
 }
 
 export const noContext = EMPTY;
+
+/** At most this many positions of one combination are given. */
+export const POSITIONS_LIMIT = 500;
+
+export interface CombinationPosition {
+  /** Stable within the export: the voucher id and the index of the position. */
+  readonly sourceId: string;
+  /** The voucher id (the key of its original file). */
+  readonly voucherId: string;
+  readonly date: string;
+  readonly supplierName: string | null;
+  readonly documentNumber: string | null;
+  readonly text: string;
+  /** Minor units of `currency`: of the document's own currency for a voucher in a foreign currency, else as the export has them. */
+  readonly net: number;
+  readonly tax: number;
+  readonly gross: number;
+  readonly currency: string;
+  /** From the payments in open years the export knows: all of the document, part of it, none. */
+  readonly payment: 'paid' | 'partly' | 'none';
+  /** The export has a usable original file for the voucher. */
+  readonly hasFile: boolean;
+}
+
+export interface CombinationPositions {
+  /** All positions of the combination, also those beyond the limit. */
+  readonly total: number;
+  /** Newest first (date, then voucher id, then position), at most `POSITIONS_LIMIT`. */
+  readonly positions: readonly CombinationPosition[];
+}
+
+/**
+ * The single positions behind one combination of the account mapping (key: `combinationKey`), walked as `accountCombinations` walks them, so the
+ * count matches the `positions` of the row. A key no combination has gives none. Names and texts of third parties: the caller records the read.
+ */
+export function accountMappingPositions(plan: ImportPlan, country: OpenYearCountry, key: string, limit: number = POSITIONS_LIMIT): CombinationPositions {
+  const found: CombinationPosition[] = [];
+  for (const { candidate } of plannable(plan, country)) {
+    const paid = candidate.payments.reduce((sum, payment) => sum + payment.amount, 0);
+    candidate.candidateLines.forEach((line, index) => {
+      if (combinationKey(line.accountingTypeId, candidate.taxType, candidate.taxType === 'custom' ? candidate.taxSetId : null, line.rateBp) !== key) return;
+      const own = candidate.foreign?.lines[index] ?? line;
+      found.push({
+        sourceId: `${candidate.sourceId}:${index}`,
+        voucherId: candidate.sourceId,
+        date: candidate.issueDate,
+        supplierName: candidate.supplierName,
+        documentNumber: candidate.documentNumber,
+        text: line.description,
+        net: own.net,
+        tax: own.tax,
+        gross: own.net + own.tax,
+        currency: candidate.currency,
+        payment: paid <= 0 ? 'none' : paid >= candidate.grossTotal ? 'paid' : 'partly',
+        hasFile: candidate.fileName !== null,
+      });
+    });
+  }
+  found.sort((a, b) => (a.date === b.date ? (a.sourceId < b.sourceId ? -1 : a.sourceId > b.sourceId ? 1 : 0) : a.date < b.date ? 1 : -1));
+  return { total: found.length, positions: found.slice(0, limit) };
+}

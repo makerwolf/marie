@@ -286,7 +286,7 @@ export function beforeKnowledgeVerdict(
  * dates their tax codes are looked at on. A document dated before the range is among them when it is paid in open years the country answers
  * for (every payment, and the payments cover the total); its dates are those of the payments, never its own.
  */
-function plannable(plan: ImportPlan, country: OpenYearCountry): Array<{ candidate: OpenCandidate; dates: string[] }> {
+export function plannable(plan: ImportPlan, country: OpenYearCountry): Array<{ candidate: OpenCandidate; dates: string[] }> {
   const inside = insideYears(plan, country);
   const found: Array<{ candidate: OpenCandidate; dates: string[] }> = [];
   for (const candidate of plan.openCandidates) {
