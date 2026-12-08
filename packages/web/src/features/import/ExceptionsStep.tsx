@@ -1,54 +1,24 @@
 import { Link } from '@tanstack/react-router';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useCommandMutation, useCommandQuery } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
-import { GroupSection, type Actions, type DecidedFilter, type KindFilter } from './ExceptionParts';
+import type { Actions } from './ExceptionParts';
+import { ChoiceBlock, choiceCount, StayBlock, StayConfirmation, stayCount } from './ExceptionSections';
 import type { Draft } from './importModel';
 import { useRefreshImport } from './importQueries';
 import { PlanGate } from './MappingParts';
 
-const DECIDED: readonly DecidedFilter[] = ['all', 'undecided', 'decided'];
-const KINDS: readonly KindFilter[] = ['all', 'voucher', 'invoice'];
-
-function Filters({ decided, kind, onDecided, onKind }: { decided: DecidedFilter; kind: KindFilter; onDecided: (value: DecidedFilter) => void; onKind: (value: KindFilter) => void }) {
+function ExceptionsBody({ draft, canWrite }: { draft: Draft; canWrite: boolean }) {
   const { t } = useI18n();
-  return (
-    <div className="cluster" data-testid="import-exceptions-filters">
-      <div className="field">
-        <label htmlFor="import-exceptions-decided">{t('import.exceptions.filter.decided')}</label>
-        <select id="import-exceptions-decided" className="select" value={decided} onChange={(event) => onDecided(event.target.value as DecidedFilter)}>
-          {DECIDED.map((value) => (
-            <option key={value} value={value}>
-              {t(`import.exceptions.filter.decided.${value}`)}
-            </option>
-          ))}
-        </select>
-      </div>
-      <div className="field">
-        <label htmlFor="import-exceptions-kind">{t('import.exceptions.filter.kind')}</label>
-        <select id="import-exceptions-kind" className="select" value={kind} onChange={(event) => onKind(event.target.value as KindFilter)}>
-          {KINDS.map((value) => (
-            <option key={value} value={value}>
-              {t(`import.exceptions.filter.kind.${value}`)}
-            </option>
-          ))}
-        </select>
-      </div>
-    </div>
-  );
-}
-
-function ExceptionsBody({ canWrite }: { canWrite: boolean }) {
-  const { t, number } = useI18n();
   const refresh = useRefreshImport();
+  const ids = useId();
   // The groups come with every answer, whatever the filter; one document is enough to get them.
   const overview = useCommandQuery('import_draft.list_exceptions', { limit: 1 }, { staleTime: 0 });
   const decide = useCommandMutation('import_draft.decide', { onSuccess: () => refresh() });
   const undecide = useCommandMutation('import_draft.undecide', { onSuccess: () => refresh() });
-  const [decided, setDecided] = useState<DecidedFilter>('all');
-  const [kind, setKind] = useState<KindFilter>('all');
-  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
+  // Lists that differ from their default (a short list of section A is open, everything else is closed), by `a:` or `b:` and the reason.
+  const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
 
   if (overview.isError) return <ErrorNotice error={overview.error} />;
   if (overview.data === undefined) {
@@ -59,55 +29,80 @@ function ExceptionsBody({ canWrite }: { canWrite: boolean }) {
     );
   }
   const groups = overview.data.groups;
-  const total = groups.reduce((sum, group) => sum + group.total, 0);
-  const undecided = groups.reduce((sum, group) => sum + group.undecided, 0);
+  const choiceGroups = groups.filter((group) => choiceCount(group).total > 0);
+  const stayGroups = groups.filter((group) => stayCount(group).total > 0);
+  const sum = (counts: { total: number; undecided: number }[]) => ({ total: counts.reduce((all, one) => all + one.total, 0), undecided: counts.reduce((all, one) => all + one.undecided, 0) });
+  const total = groups.reduce((all, group) => all + group.total, 0);
+  const undecided = groups.reduce((all, group) => all + group.undecided, 0);
+  const choice = sum(groups.map(choiceCount));
+  const stay = sum(groups.map(stayCount));
   const actions: Actions = {
     canWrite,
     busy: decide.isPending || undecide.isPending,
-    decide: (item, choice) => decide.mutate({ decisions: [{ sourceKind: item.sourceKind, sourceId: item.sourceId, reason: item.reason, choice }] }),
+    decide: (item, picked) => decide.mutate({ decisions: [{ sourceKind: item.sourceKind, sourceId: item.sourceId, reason: item.reason, choice: picked }] }),
     undecide: (item) => undecide.mutate({ keys: [{ sourceKind: item.sourceKind, sourceId: item.sourceId }] }),
-    leaveOutGroup: (reason) => decide.mutate({ reason, choice: 'leave_out' }),
+    decideGroup: (input) => decide.mutate(input),
+    undecideStay: () => undecide.mutate({ alternative: false }),
   };
-  const toggle = (reason: string): void =>
-    setOpen((current) => {
+  const toggle = (key: string): void =>
+    setToggled((current) => {
       const next = new Set(current);
-      if (!next.delete(reason)) next.add(reason);
+      if (!next.delete(key)) next.add(key);
       return next;
     });
+  const accountsApplied = draft.mappings.account.state === 'ok';
 
   return (
     <div className="stack">
-      <section className="stack-sm" aria-labelledby="import-exceptions-summary" data-testid="import-exceptions-summary">
-        <h3 id="import-exceptions-summary" className="h4">
+      <section className="stack-sm" aria-labelledby={`${ids}-summary`} data-testid="import-exceptions-summary">
+        <h3 id={`${ids}-summary`} className="h4">
           {t('import.exceptions.summary.title')}
         </h3>
         {total === 0 ? (
           <p>{t('import.exceptions.summary.none')}</p>
         ) : (
-          <p>{t('import.exceptions.summary.counts', { total, undecided, totalText: number(total), undecidedText: number(undecided) })}</p>
+          <>
+            <p>{t('import.exceptions.summary.total', { total })}</p>
+            {choice.total > 0 && <p>{t('import.exceptions.summary.choice', { total: choice.total, open: choice.undecided })}</p>}
+            {stay.total > 0 && <p>{t(stay.undecided > 0 ? 'import.exceptions.summary.stayOpen' : 'import.exceptions.summary.stayConfirmed', { total: stay.total })}</p>}
+          </>
         )}
-        {undecided > 0 ? (
-          <p className="muted">{t('import.exceptions.summary.needAll')}</p>
-        ) : (
-          <p>
-            {t('import.exceptions.summary.allDecided')}{' '}
-            <Link to="/settings/import" search={{ step: 'run' }}>
-              {t('import.exceptions.summary.toRun')}
-            </Link>
-          </p>
-        )}
+        {total > 0 &&
+          (undecided > 0 ? (
+            <p className="muted">{t('import.exceptions.summary.needAll')}</p>
+          ) : (
+            <p>
+              {t('import.exceptions.summary.allDecided')}{' '}
+              <Link to="/settings/import" search={{ step: 'run' }}>
+                {t('import.exceptions.summary.toRun')}
+              </Link>
+            </p>
+          ))}
       </section>
       {decide.error !== null && <ErrorNotice error={decide.error} />}
       {undecide.error !== null && <ErrorNotice error={undecide.error} />}
-      {total > 0 && (
-        <>
-          <Filters decided={decided} kind={kind} onDecided={setDecided} onKind={setKind} />
-          <div className="stack">
-            {groups.map((group) => (
-              <GroupSection key={group.reason} group={group} open={open.has(group.reason)} onToggle={() => toggle(group.reason)} decided={decided} kind={kind} actions={actions} />
-            ))}
-          </div>
-        </>
+      {choiceGroups.length > 0 && (
+        <section className="stack" aria-labelledby={`${ids}-choice`} data-testid="import-exceptions-choice">
+          <h3 id={`${ids}-choice`} className="h3">
+            {t('import.exceptions.choice.title')}
+          </h3>
+          <p className="muted">{t('import.exceptions.choice.intro')}</p>
+          {choiceGroups.map((group) => (
+            <ChoiceBlock key={group.reason} group={group} toggled={toggled.has(`a:${group.reason}`)} onToggle={() => toggle(`a:${group.reason}`)} actions={actions} />
+          ))}
+        </section>
+      )}
+      {stayGroups.length > 0 && (
+        <section className="stack" aria-labelledby={`${ids}-stay`} data-testid="import-exceptions-stay">
+          <h3 id={`${ids}-stay`} className="h3">
+            {t('import.exceptions.stay.title')}
+          </h3>
+          <p className="muted">{t('import.exceptions.stay.intro')}</p>
+          {stayGroups.map((group) => (
+            <StayBlock key={group.reason} group={group} toggled={toggled.has(`b:${group.reason}`)} onToggle={() => toggle(`b:${group.reason}`)} actions={actions} accountsApplied={accountsApplied} />
+          ))}
+          <StayConfirmation total={stay.total} undecided={stay.undecided} actions={actions} />
+        </section>
       )}
     </div>
   );
@@ -123,7 +118,7 @@ export function ExceptionsStep({ draft, canWrite }: { draft: Draft; canWrite: bo
         <span>{t('import.exceptions.privacy')}</span>
       </Alert>
       <PlanGate draft={draft}>
-        <ExceptionsBody canWrite={canWrite} />
+        <ExceptionsBody draft={draft} canWrite={canWrite} />
       </PlanGate>
     </div>
   );
