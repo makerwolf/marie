@@ -36,7 +36,7 @@ function Row({ receipt, tabIndex, onFocusRow }: { receipt: ReceiptListItem; tabI
         <span className={styles['rowMain']}>
           <strong>{title}</strong>
           <span className="muted">{receipt.documentNumber ?? '–'}</span>
-          {receipt.series !== null && (
+          {receipt.series && (
             <span className={seriesStyles['marker']} title={receipt.series.name} data-testid="series-marker">
               {t('series.marker')}
               <span className="visually-hidden">: {receipt.series.name}</span>
