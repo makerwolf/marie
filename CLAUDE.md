@@ -408,6 +408,16 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   of a row stand one below the other at every width (the owner's decision,
   2026-12-08; the one-row layout of a wide panel is gone).
 
+- Positions behind a booking-account combination (2026-12-08,
+  `import_draft.account_mapping_positions`, dialog "Buchungen ansehen"):
+  not for the invoice mapping; "Keine Zahlung bekannt" means no payment in
+  the open years the plan knows; the date is the voucher's own; whether a
+  voucher in another currency without `foreign` holds Euro amounts was not
+  checked; opening the original file is not in the file access log and the
+  widened route (`/api/import/sevdesk/files/voucher/…`, now also vouchers
+  of open years) has no server test; not looked at on a phone or with the
+  real export.
+
 - Tax account (ADR-0035, built 2026-12-05): no transition correction for
   a change of gross/net method (refused once anything is posted, Q-63);
   the payment date decides for a UVA paid in January (Q-64); the E 1a
