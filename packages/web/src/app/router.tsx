@@ -218,6 +218,8 @@ const receiptsRoute = createRoute({
     return <ReceiptList status={status ?? 'inbox'} />;
   },
 });
+const SeriesPage = lazyRouteComponent(() => import('../features/receipts/SeriesPage'), 'SeriesPage');
+const SeriesList = lazyRouteComponent(() => import('../features/receipts/SeriesPage'), 'SeriesList');
 const ReviewPage = lazyRouteComponent(() => import('../features/receipts/ReviewPage'), 'ReviewPage');
 const SettingsPage = lazyRouteComponent(() => import('../features/settings/Settings'), 'SettingsPage');
 const AccessLogPage = lazyRouteComponent(() => import('../features/settings/AccessLogPage'), 'AccessLogPage');
@@ -377,6 +379,15 @@ const receiptRoute = createRoute({
     return <ReviewPage receiptId={receiptId} />;
   },
 });
+const receiptSeriesListRoute = createRoute({ getParentRoute: () => appRoute, path: 'receipts/series', component: SeriesList });
+const receiptSeriesRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'receipts/series/$seriesId',
+  component: function ReceiptSeriesRoute() {
+    const { seriesId } = receiptSeriesRoute.useParams();
+    return <SeriesPage seriesId={seriesId} />;
+  },
+});
 const approvalsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'approvals',
@@ -461,7 +472,7 @@ const routeTree = rootRoute.addChildren([
   signInRoute,
   setupRoute,
   startRoute,
-  appRoute.addChildren([indexRoute, receiptsRoute, receiptRoute, bankRoute, bankConnectionReturnRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, itemsRoute, newItemRoute, itemRoute, companyRoute, mailSettingsRoute, bankFetchKeyRoute, bankAccountsRoute, vehiclesRoute, openingBalancesRoute, importRoute, importAgentRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, privateRoute, assetsRoute, assetRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute, backupRoute]),
+  appRoute.addChildren([indexRoute, receiptsRoute, receiptSeriesListRoute, receiptSeriesRoute, receiptRoute, bankRoute, bankConnectionReturnRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, itemsRoute, newItemRoute, itemRoute, companyRoute, mailSettingsRoute, bankFetchKeyRoute, bankAccountsRoute, vehiclesRoute, openingBalancesRoute, importRoute, importAgentRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, privateRoute, assetsRoute, assetRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute, backupRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

@@ -169,6 +169,8 @@ export const reopenDe = {
   'accessLog.what.documentNoRevision': 'Rechnung {number}',
   'accessLog.what.receipt': 'Beleg {label}',
   'accessLog.what.receiptUnnamed': 'Beleg',
+  'accessLog.what.series': 'Wiederkehrender Beleg {label} (Dokument der Serie)',
+  'accessLog.what.seriesUnnamed': 'Wiederkehrender Beleg (Dokument der Serie)',
   'accessLog.what.bankStatement': 'Kontoauszug {label}',
   'accessLog.what.bankStatementUnnamed': 'Kontoauszug',
   'accessLog.what.importContext': 'Lieferanten, Kunden und Positionstexte der Zuordnung beim Import (ohne Beträge)',

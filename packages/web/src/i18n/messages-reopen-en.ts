@@ -162,6 +162,8 @@ export const reopenEn: Record<keyof typeof reopenDe, string> = {
   'accessLog.what.documentNoRevision': 'Invoice {number}',
   'accessLog.what.receipt': 'Receipt {label}',
   'accessLog.what.receiptUnnamed': 'Receipt',
+  'accessLog.what.series': 'Recurring receipt {label} (document of the series)',
+  'accessLog.what.seriesUnnamed': 'Recurring receipt (document of the series)',
   'accessLog.what.bankStatement': 'Bank statement {label}',
   'accessLog.what.bankStatementUnnamed': 'Bank statement',
   'accessLog.what.importContext': 'Suppliers, customers and position texts of the import mappings (no amounts)',
