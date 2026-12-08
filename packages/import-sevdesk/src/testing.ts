@@ -247,6 +247,8 @@ export class ExportBuilder {
     readonly end?: string;
     readonly positions?: readonly PositionSpec[];
     readonly file?: Uint8Array | null;
+    /** The currency of the template (default EUR). */
+    readonly currency?: string;
   }): this {
     const positions = spec.positions ?? [{ account: 101, rate: 20, net: 1000 }];
     this.voucher({
@@ -257,6 +259,7 @@ export class ExportBuilder {
       description: spec.description ?? `Vertrag ${spec.id}`,
       positions,
       file: spec.file ?? null,
+      ...(spec.currency !== undefined && { currency: spec.currency }),
       extra: {
         voucherType: 'RV',
         recurringInterval: spec.interval ?? 'P0Y1M',

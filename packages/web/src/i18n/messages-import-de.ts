@@ -185,6 +185,8 @@ export const importDe = {
   'import.reason.voucher_recurring': 'Eine Vorlage für wiederkehrende Belege des alten Systems ist kein Beleg. Sie kommt als Belegserie herein, wenn ein Beleg aus ihr übernommen wird.',
   'import.reason.receipt_series_unreadable': 'Bei einer Vorlage für wiederkehrende Belege ist das Intervall keine ganze Zahl von Monaten oder der Beginn nicht lesbar: Es wird keine Belegserie angelegt, ihre Belege bleiben gewöhnliche Belege.',
   'import.reason.receipt_series_origin_unknown': 'Ein Beleg nennt einen Ursprung, der keine Vorlage für wiederkehrende Belege der Exportdatei ist: Sein Beleg gehört zu keiner Serie.',
+  'import.reason.receipt_series_not_running': 'Ein wiederkehrender Beleg war vor dem Umstellungstag beendet oder ausgelaufen: Seine Serie wird ohne Vorlage übernommen und macht keine neuen Belege.',
+  'import.reason.receipt_series_template_incomplete': 'Ein wiederkehrender Beleg, der noch lief, kann nicht mit Vorlage übernommen werden (eine Position hat keine bestätigte Kategorie oder keinen bestätigten Steuercode, oder er ist in Fremdwährung): Seine Serie macht keine Belege, bis eine Person sie ergänzt.',
   'import.reason.receipt_series_not_applied': 'Zu einer Belegserie gibt es in MARIE keinen Beleg, der ihr angehören könnte: Die Serie wird nicht angelegt.',
   'import.reason.document_after_cutover': 'Der Beleg liegt nach dem Umstiegsdatum.',
   'import.reason.document_in_open_year': 'Der Beleg liegt in einem offenen Jahr und kommt später.',

@@ -149,6 +149,26 @@ describe('the job that makes the receipts of recurring bills', () => {
     expect((await receiptsOf(env, imported)).map((receipt) => receipt.seriesPeriod)).toEqual(['2026-11-15']);
   });
 
+  it('makes the first due receipt of a series that an import brought in running, and none before its first period', async () => {
+    const env = setup();
+    const template = { supplierName: 'Hausverwaltung', supplierVatId: null, currency: 'EUR', paymentHints: { iban: 'AT611904300234573201' }, dueDays: 0, lines: [line] };
+    const imported = (
+      await run(env, 'receipt_series.import', { sourceSystem: 'sevdesk', sourceKind: 'receipt_series', sourceId: 'rv-running', name: 'Miete', supplierName: 'Hausverwaltung', description: null, intervalMonths: 1, startDate: '2024-01-15', endDate: null, relatesTo: '2026-11-15', kind: 'per_period', firstPeriod: '2026-12-15', template }, importer)
+    )['id'] as string;
+    const clock = { now: new Date('2026-12-08T10:00:00Z') };
+    const job = jobFor(env, clock, () => [{ organizationId: ORG, seriesId: imported }]);
+    expect(await job.tick()).toMatchObject({ made: 0, failed: 0 });
+    clock.now = new Date('2026-12-15T06:00:00Z');
+    expect(await job.tick()).toMatchObject({ made: 1, failed: 0 });
+    const [made] = await receiptsOf(env, imported);
+    expect(made?.seriesPeriod).toBe('2026-12-15');
+    expect(await run(env, 'receipt.get', { id: made?.id })).toMatchObject({ status: 'needs_review', origin: 'series', supplierName: 'Hausverwaltung', issueDate: '2026-12-15', netTotal: 50000, taxTotal: 10000, paymentHints: { iban: 'AT611904300234573201' } });
+    // the next one on its day, and nothing twice
+    expect(await job.tick()).toMatchObject({ made: 0 });
+    clock.now = new Date('2027-01-15T06:00:00Z');
+    expect(await job.tick()).toMatchObject({ made: 1 });
+  });
+
   it('starts at once, repeats on its timer and stops', async () => {
     const env = setup();
     const seriesId = await makeSeries(env);

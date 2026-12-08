@@ -187,6 +187,8 @@ export const importEn: Record<keyof typeof importDe, string> = {
   'import.reason.voucher_recurring': 'A template of recurring vouchers of the old system is not a receipt. It comes in as a receipt series when a voucher made from it is imported.',
   'import.reason.receipt_series_unreadable': 'The interval of a template of recurring vouchers is not a whole number of months, or its start cannot be read: no receipt series is made, its receipts stay ordinary receipts.',
   'import.reason.receipt_series_origin_unknown': 'A voucher names an origin that is not a template of recurring vouchers in the export: its receipt joins no series.',
+  'import.reason.receipt_series_not_running': 'A recurring bill had ended or stopped before the cut-over: its series is taken over without a template and makes no new receipts.',
+  'import.reason.receipt_series_template_incomplete': 'A recurring bill that was still running cannot be taken over with a template (a position has no confirmed category or tax code, or it is in a foreign currency): its series makes no receipts until a person completes it.',
   'import.reason.receipt_series_not_applied': 'No receipt in MARIE could join a receipt series: the series is not made.',
   'import.reason.document_after_cutover': 'The document is dated after the cut-over date.',
   'import.reason.document_in_open_year': 'The document lies in an open year and comes later.',

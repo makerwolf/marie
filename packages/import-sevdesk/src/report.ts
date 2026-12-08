@@ -10,6 +10,7 @@ import { sampleOf, type SeriesProposal } from './number-series.js';
 import { REASONS, type ProblemCount } from './reasons.js';
 import type { EstimateCounts } from './estimates.js';
 import type { ImportPlan, OpenInvoiceYearPlan, OpenYearPlan, YearSummary } from './plan.js';
+import { seriesRecurringCounts } from './series-template.js';
 import { closedYearVatDeviations, type ClosedYearVatDeviation, type TreatmentSpan } from './vat-payment.js';
 
 export interface Created {
@@ -154,6 +155,8 @@ export interface AppliedReceiptSeries {
   readonly skipped: number;
   /** Series without a file of their own in MARIE. */
   readonly withoutFile: number;
+  /** Of the running templates: series given kind, first period and template by this run (a new series or an earlier bare one), and series of running templates left without (`receipt_series_template_incomplete`). */
+  readonly recurring: { readonly templateSet: number; readonly withoutTemplate: number };
   /** Refusals of `receipt_series.import`, by `rejected:<code>`. */
   readonly refused: Readonly<Record<string, number>>;
   readonly links: {
@@ -298,7 +301,7 @@ export interface ImportReport {
     /** Only with an invoice mapping that plans links from estimates to invoices (or leaves invoices unlinked): counts only. */
     readonly estimateLinks?: { readonly planned: number; readonly invoiceNotImported: number };
     /** Only when the export has templates of recurring vouchers that a voucher of the plan was made from: counts only. */
-    readonly receiptSeries?: { readonly planned: number; readonly links: number };
+    readonly receiptSeries?: { readonly planned: number; readonly links: number; readonly running: number; readonly withTemplate: number; readonly incomplete: number; readonly notRunning: number };
     /** Only with an invoice mapping: what the run will do with the number series of the old system (before anything is written). */
     readonly numberSeries?: { readonly invoice: PlannedSeries; readonly estimate: PlannedSeries };
     /**
@@ -390,7 +393,7 @@ export function buildReport(
       ...(plan.invoiceMapping && { openInvoiceYearPlans: plan.openInvoiceYearPlans, openInvoiceTotals: { contacts: new Set(plan.openInvoices.map((invoice) => invoice.contactSourceId).filter((contact) => contact !== null)).size, numberFormats: plan.invoiceNumberFormats.length, cancellationNumberFormats: plan.cancellationNumberFormats.length } }),
       ...(plan.estimateCounts.found + plan.estimateCounts.drafts + plan.estimateCounts.otherTypes + plan.estimateCounts.afterCutover > 0 && { estimates: plan.estimateCounts }),
       ...(plan.estimateLinks.length + plan.estimateLinksInvoiceNotImported > 0 && { estimateLinks: { planned: plan.estimateLinks.length, invoiceNotImported: plan.estimateLinksInvoiceNotImported } }),
-      ...(plan.receiptSeries.length > 0 && { receiptSeries: { planned: plan.receiptSeries.length, links: plan.receiptSeriesLinks.length } }),
+      ...(plan.receiptSeries.length > 0 && { receiptSeries: { links: plan.receiptSeriesLinks.length, ...seriesRecurringCounts(plan) } }),
       ...(plan.settlements.length > 0 && { settlements: settlementYears(plan) }),
       ...(taxOffice !== undefined && { taxOffice }),
       ...(plan.bankMapping && {
@@ -460,7 +463,7 @@ export function formatReport(report: ImportReport): string {
     lines.push(`  estimate links: ${planned.estimateLinks.planned} planned (an estimate to the invoice made from it)${planned.estimateLinks.invoiceNotImported > 0 ? `; ${planned.estimateLinks.invoiceNotImported} invoices made from an estimate are not documents of MARIE and stay unlinked` : ''}${report.mode === 'applied' ? '' : ' (planned, nothing is written)'}`);
   }
   if (planned.receiptSeries !== undefined) {
-    lines.push(`  receipt series: ${planned.receiptSeries.planned} planned (a template of recurring vouchers), ${planned.receiptSeries.links} receipts join them${report.mode === 'applied' ? '' : ' (planned, nothing is written)'}`);
+    lines.push(`  receipt series: ${planned.receiptSeries.planned} planned (a template of recurring vouchers), ${planned.receiptSeries.links} receipts join them; ${planned.receiptSeries.running} still running at the cut-over (${planned.receiptSeries.withTemplate} with a template, ${planned.receiptSeries.incomplete} without), ${planned.receiptSeries.notRunning} not running${report.mode === 'applied' ? '' : ' (planned, nothing is written)'}`);
   }
   if (planned.settlements !== undefined) {
     lines.push(report.mode === 'applied' ? '  settlements (several payment links of opposite sign on one bank transaction):' : '  settlements (several payment links of opposite sign on one bank transaction; planned, nothing is written):');
@@ -542,7 +545,7 @@ export function formatReport(report: ImportReport): string {
       const refused = Object.entries(series.refused).map(([reason, count]) => `${reason} ${count}`);
       const linkRefused = Object.entries(series.links.refused).map(([reason, count]) => `${reason} ${count}`);
       lines.push(
-        `  receipt series: ${series.series.created} created, ${series.series.existing} already there, ${series.skipped} not made (no receipt), ${series.withoutFile} without a file; refused: ${refused.length === 0 ? 'none' : refused.join(', ')}` +
+        `  receipt series: ${series.series.created} created, ${series.series.existing} already there, ${series.skipped} not made (no receipt), ${series.withoutFile} without a file; running: ${series.recurring.templateSet} given kind and template, ${series.recurring.withoutTemplate} without a template; refused: ${refused.length === 0 ? 'none' : refused.join(', ')}` +
           `; links: ${series.links.planned} planned, ${series.links.created} created, ${series.links.existing} already there, ${series.links.skipped} skipped; refused: ${linkRefused.length === 0 ? 'none' : linkRefused.join(', ')}`,
       );
     }

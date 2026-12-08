@@ -21,6 +21,7 @@ import {
 } from './account-mapping.js';
 import { buildPlan, type ImportPlan, type PlanOptions, type PlannedOpenReceipt } from './plan.js';
 import { buildReport, formatReport } from './report.js';
+import { seriesRecurringCounts } from './series-template.js';
 import { buildTotals, totalsToCsv, totalsToJson } from './totals.js';
 import { BANK_IBAN, ExportBuilder, FIXTURE_SECRETS, fileChecksOf, openYearExport, syntheticExport, toExportData, type SyntheticExport } from './testing.js';
 
@@ -762,5 +763,29 @@ describe('a vehicle account booked at 0 % (taken over as input tax that is not d
     const result = apply(plan, country, filled(plan, country, (row) => Object.assign(row, { category: 'XX:travel', taxCodeKey: 'XX:zero' })));
     expect(result.openReceipts[0]).toMatchObject({ netTotal: 6000, taxTotal: 0, lines: [{ net: 6000, tax: 0, rateBp: 0 }] });
     expect(result.openReceipts[0]?.zeroRateReinterpreted).toBeUndefined();
+  });
+});
+
+describe('the templates of recurring vouchers that were still running', () => {
+  const country = toy();
+  const exported = openYearExport((b) => {
+    // a position on an account the open years use (101, 20 %), and one on an account that no expense voucher of an open year uses (102)
+    b.recurringVoucher({ id: 9100, interval: 'P0Y1M', start: '2026-01-10', positions: [{ account: 101, rate: 20, net: 1000 }] });
+    b.voucher({ id: 9101, date: '2026-11-10', status: '50', positions: [{ account: 101, rate: 20, net: 1000 }], origin: 9100 });
+    b.recurringVoucher({ id: 9200, interval: 'P0Y1M', start: '2026-01-10', positions: [{ account: 102, rate: 20, net: 1000 }] });
+    b.voucher({ id: 9201, date: '2026-11-10', status: '50', positions: [{ account: 102, rate: 20, net: 1000 }], origin: 9200 });
+  });
+
+  it('count as without a template until the mapping gives each position a target, then only those without one', () => {
+    const plan = withBank(planOf(exported));
+    expect(plan.receiptSeries.map((series) => [series.sourceId, series.running?.firstPeriod])).toEqual([['9100', '2026-12-10'], ['9200', '2026-12-10']]);
+    expect(count(plan, 'receipt_series_template_incomplete', 'voucher')).toBe(2);
+    expect(count(plan, 'receipt_series_not_running')).toBe(0);
+    const applied = apply(plan, country, filled(plan, country));
+    // counted again with the targets, not added to the first count
+    expect(count(applied, 'receipt_series_template_incomplete', 'voucher')).toBe(1);
+    expect(seriesRecurringCounts(applied)).toMatchObject({ planned: 2, running: 2, withTemplate: 1, incomplete: 1, notRunning: 0 });
+    // a combination that only a template uses is not added to the mapping
+    expect(accountCombinations(plan, country).some((combination) => combination.accountId === '102')).toBe(false);
   });
 });
