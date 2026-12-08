@@ -149,8 +149,8 @@
 
 /*
  * The three mapping screens (step 3b): one block per account or combination. By the width of the panel: stacked on a
- * phone, two columns on a medium panel, one row on a wide panel (what the row says on the left, its fields side by side
- * on the right).
+ * phone, two columns from a medium panel on (what the row says on the left, its fields one below the other on the
+ * right). The fields are never side by side, on a wide panel neither (the owner's decision, 2026-12-08).
  */
 .blocks {
   list-style: none;
@@ -205,37 +205,6 @@
 .fields :global(.select),
 .fields :global(.input) {
   height: var(--tap);
-}
-
-/*
- * After the rules above, which it overrides. On a wide panel the fields are one row: the kind is a narrow column, the
- * category (the main decision, with its examples below) takes what is left, the tax code has a fixed medium width.
- */
-@container (min-width: 64rem) {
-  .block {
-    grid-template-columns: minmax(16rem, 24rem) minmax(0, 1fr);
-    gap: var(--space-5);
-    padding: var(--space-3) var(--space-4);
-  }
-
-  .fields {
-    display: grid;
-    grid-template-columns: 14rem minmax(0, 1fr) 18rem;
-    align-items: start;
-  }
-
-  .fields[data-target='no'] {
-    grid-template-columns: minmax(0, 1fr) 18rem;
-  }
-
-  /* A hint belongs to the fields right of the kind. */
-  .fields[data-target='yes'] > p {
-    grid-column: 2 / -1;
-  }
-
-  .fields[data-target='no'] > p {
-    grid-column: 1 / -1;
-  }
 }
 
 .tags {

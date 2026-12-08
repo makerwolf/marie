@@ -244,7 +244,7 @@ test('booking accounts: the offers come from the check, the filter hides decided
   await page.setViewportSize({ width: 360, height: 740 });
   await expect(form.locator('section[data-state]').first()).toBeVisible();
   await capture('94c-import-accounts-phone');
-  // A wide screen: the page uses all of it and one combination is one row.
+  // A wide screen: the page uses all of it; the fields of a combination stay one below the other.
   await page.setViewportSize({ width: 1920, height: 1000 });
   await expect(form.locator('section[data-state]').first()).toBeVisible();
   await capture('94d-import-accounts-wide');

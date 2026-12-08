@@ -404,9 +404,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   category (`examples` of the chart template, German only) reach the
   import mapping only, not the receipt review or other category choices
   (their categories come from stored accounts); the texts were written
-  without a tax advisor and the owner has not read them yet; the one-row
-  layout was looked at with three rows of the e2e export at 1920 px, not
-  with a real export, and the facts on the left still set the row height.
+  without a tax advisor and the owner has not read them yet; the fields
+  of a row stand one below the other at every width (the owner's decision,
+  2026-12-08; the one-row layout of a wide panel is gone).
 
 - Tax account (ADR-0035, built 2026-12-05): no transition correction for
   a change of gross/net method (refused once anything is posted, Q-63);
