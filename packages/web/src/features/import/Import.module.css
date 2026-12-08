@@ -255,6 +255,11 @@
   border-style: dashed;
 }
 
+/* A new section of the mapping (a proposal group, the single proposals, the rest) starts with clear room above it, so the change shows while scrolling. */
+.section {
+  margin-top: var(--space-6);
+}
+
 .groupHead {
   display: flex;
   flex-wrap: wrap;

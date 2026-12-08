@@ -333,7 +333,7 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
         const confirmable = group.rows.filter((row) => !(choices[row.id] as Choice).confirmed && complete(row, choices[row.id] as Choice));
         const unfinished = group.rows.filter((row) => !(choices[row.id] as Choice).confirmed && !complete(row, choices[row.id] as Choice)).length;
         return (
-          <section key={group.key} className="stack-sm" aria-labelledby={headId} data-testid="import-proposal-group">
+          <section key={group.key} className={`stack-sm ${styles['section']}`} aria-labelledby={headId} data-testid="import-proposal-group">
             <div className={styles['groupHead']}>
               <h3 id={headId} className="h4">
                 {t('import.mapping.group.title', { title: group.title, count: group.rows.length })}
@@ -357,7 +357,7 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
         );
       })}
       {singles.length > 0 && (
-        <section className="stack-sm" aria-labelledby={`import-${kind}-singles`} data-testid="import-proposal-singles">
+        <section className={`stack-sm ${styles['section']}`} aria-labelledby={`import-${kind}-singles`} data-testid="import-proposal-singles">
           <h3 id={`import-${kind}-singles`} className="h4">
             {t('import.mapping.singles.title', { count: singles.length })}
           </h3>
@@ -367,7 +367,7 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
           </ul>
         </section>
       )}
-      <ul className={styles['blocks']} aria-label={t(kind === 'account' ? 'import.accounts.list' : 'import.invoices.list')}>
+      <ul className={`${styles['blocks']}${groups.length > 0 || singles.length > 0 ? ` ${styles['section']}` : ''}`} aria-label={t(kind === 'account' ? 'import.accounts.list' : 'import.invoices.list')}>
         {rest.map(renderRow)}
       </ul>
       <SaveBar canWrite={canWrite} dirty={dirty} mutation={mutation} openCount={openCount} onJumpOpen={jumpToOpen} />
