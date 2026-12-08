@@ -550,8 +550,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 - Receipt series (ADR-0043): `pnpm db:migrate` (migration 0068), then look
   at "Wiederkehrende Belege" on the receipts page after an import; say
-  the draft for series made in MARIE is ADR-0044 (Proposed): answer its
-  four points "For the owner".
+  the draft for series made in MARIE is ADR-0044 (Proposed; receipts
+  appear by themselves on the due day, decided 2026-12-08): answer its
+  points 2 to 4 "For the owner".
 
 - Foreign currency in the import (ADR-0041): look at one card statement of
   a dollar payment (is the old Euro amount the bank's conversion, the fee
