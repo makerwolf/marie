@@ -260,6 +260,8 @@ export interface NewImportedReceipt {
   readonly documentNumber: string | null;
   readonly issueDate: string | null;
   readonly dueDate: string | null;
+  readonly serviceDateFrom?: string | null | undefined;
+  readonly serviceDateTo?: string | null | undefined;
   readonly currency: string | null;
   readonly netTotal: number | null;
   readonly taxTotal: number | null;

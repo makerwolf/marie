@@ -820,7 +820,7 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
     };
     const state = payments.length === 0 ? 'unpaid' : 'paid';
     year[state] += 1;
-    receipts.push({ ...header, state, planYear, lines: reinterpreted.lines, fileName, relatesTo, payments, byDecision: false, ...(candidate.assetPositions > 0 && { hasAsset: true }), ...(reinterpreted.changed && { zeroRateReinterpreted: true }), ...(before && { rateFromSource: true }), ...(foreign !== null && choice !== null && { foreignConversion: { choice, rate: choice === 'as_booked' ? foreign.impliedRate : null } }) });
+    receipts.push({ ...header, state, planYear, lines: reinterpreted.lines, fileName, relatesTo, payments, byDecision: false, ...(candidate.assetPositions > 0 && { hasAsset: true }), ...(reinterpreted.changed && { zeroRateReinterpreted: true }), ...(before && { rateFromSource: true }), ...(foreign !== null && choice !== null && { foreignConversion: { choice, rate: choice === 'as_booked' ? foreign.impliedRate : null, serviceDateFrom: foreign.serviceDateFrom, serviceDateTo: foreign.serviceDateTo } }) });
     if (foreign !== null && choice !== null) problems.add(choice === 'as_booked' ? 'currency_foreign_as_booked' : 'currency_foreign_marie', 'voucher');
     if (reinterpreted.changed) problems.add('open_receipt_zero_rate_reinterpreted', 'voucher');
     if (before) problems.add('open_document_before_knowledge', 'voucher');

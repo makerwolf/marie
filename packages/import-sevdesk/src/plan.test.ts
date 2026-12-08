@@ -634,7 +634,7 @@ describe('vouchers in a foreign currency (ADR-0041)', () => {
         expect(count(plan, 'currency_foreign_choice_missing')).toBe(0);
         const candidate = plan.openCandidates.find((item) => item.sourceId === '1');
         expect(candidate).toMatchObject({ currency: 'USD', netTotal: 5000, grossTotal: 5000 });
-        expect(candidate?.foreign).toEqual({ netTotal: 5500, taxTotal: 0, grossTotal: 5500, lines: [{ net: 5500, tax: 0 }], impliedRate: '1.10000000' });
+        expect(candidate?.foreign).toEqual({ netTotal: 5500, taxTotal: 0, grossTotal: 5500, lines: [{ net: 5500, tax: 0 }], impliedRate: '1.10000000', serviceDateFrom: null, serviceDateTo: null });
         expect(candidate?.payments.map((payment) => payment.amount)).toEqual([5000]);
       }
     });

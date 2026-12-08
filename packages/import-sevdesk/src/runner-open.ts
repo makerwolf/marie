@@ -76,7 +76,7 @@ function datesOf(receipt: PlannedOpenReceipt, country: OpenYearCountry): string[
     } else if (payment !== undefined) {
       dates.add(payment.date);
       // receipt.book: the supply date is the end of the service period, else the issue date
-      dates.add(country.rateDate({ paymentDate: payment.date, supplyDate: receipt.issueDate }));
+      dates.add(country.rateDate({ paymentDate: payment.date, supplyDate: receipt.foreignConversion?.serviceDateTo ?? receipt.issueDate }));
     }
   } catch {
     return null;
@@ -217,6 +217,8 @@ export async function beginOpenReceipts(plan: ImportPlan, ports: OpenPartPorts, 
           ...(line.asset === true && { importedAsset: true }),
         })),
         relatesTo: receipt.relatesTo,
+        // a voucher in a foreign currency: its supply day decides the rate day of the booking (ADR-0041)
+        ...(receipt.foreignConversion?.serviceDateFrom != null && receipt.foreignConversion.serviceDateTo != null && { serviceDateFrom: receipt.foreignConversion.serviceDateFrom, serviceDateTo: receipt.foreignConversion.serviceDateTo }),
         // A receipt that comes in by a person's decision stays in review, whatever the checks say; the command keeps it there.
         ...((receipt.byDecision || receipt.hasAsset === true || receipt.zeroRateReinterpreted === true) && { leaveInReview: true }),
         ...(file !== undefined && { file }),

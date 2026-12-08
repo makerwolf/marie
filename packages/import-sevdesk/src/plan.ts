@@ -189,6 +189,9 @@ export interface ForeignCandidate {
   readonly lines: readonly { readonly net: number; readonly tax: number }[];
   /** The rate the old system used, implied by the totals (units of the foreign currency per base unit, 8 decimals); `null` when the Euro gross is not positive. */
   readonly impliedRate: string | null;
+  /** The supply day of the voucher: its `deliveryDate` and the end of the period (`deliveryDateUntil`, else the same day); `null` when the voucher has no delivery date (the issue date counts then). */
+  readonly serviceDateFrom: string | null;
+  readonly serviceDateTo: string | null;
 }
 
 /** The header of a receipt as the closed receipts carry it. */
@@ -267,7 +270,7 @@ export interface PlannedOpenReceipt extends ReceiptHeader {
    * The voucher is in a foreign currency (ADR-0041): `currency` and the totals and lines of this record are the document's own, the `payments`
    * are the Euro amounts of the old system (`amountPaid`). `as_booked`: the rate of the old system (`rate`) is used for the VAT; `marie`: ADR-0026.
    */
-  readonly foreignConversion?: { readonly choice: 'as_booked' | 'marie'; readonly rate: string | null };
+  readonly foreignConversion?: { readonly choice: 'as_booked' | 'marie'; readonly rate: string | null; readonly serviceDateFrom: string | null; readonly serviceDateTo: string | null };
   /**
    * A person decided that this voucher comes in for review (`as_receipt_for_review`, ADR-0024): no payments are imported for it, it is made
    * as a receipt and left in review, not booked. Flagged `open_receipt_by_decision`. `false` for every receipt that a mapping planned.
@@ -1496,6 +1499,9 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
         const openPayments = valid.map((info): PlannedOpenPayment => ({ date: info.date as string, amount: info.amount as number, transactionId: info.transactionId, checkAccountId: info.checkAccountId }));
         const relatesTo = [issueDate, ...openPayments.map((payment) => payment.date)].reduce((a, b) => (a > b ? a : b));
         const foreignTotals = prepared.foreignTotals;
+        const deliveryFrom = calendarDate(row['deliveryDate']);
+        const deliveryUntil = calendarDate(row['deliveryDateUntil']);
+        const serviceTo = deliveryFrom === null ? null : deliveryUntil !== null && deliveryUntil >= deliveryFrom ? deliveryUntil : deliveryFrom;
         const foreignOfCandidate: ForeignCandidate | null =
           foreignTotals === null
             ? null
@@ -1505,6 +1511,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
                 grossTotal: foreignTotals.gross,
                 lines: prepared.positions.map((position) => ({ net: (position.foreign as Amounts).net, tax: (position.foreign as Amounts).tax })),
                 impliedRate: foreignTotals.gross > 0 && built.header.grossTotal > 0 ? deriveRate(foreignTotals.gross, prepared.currency, built.header.grossTotal, baseCurrency) : null,
+                serviceDateFrom: deliveryFrom,
+                serviceDateTo: serviceTo,
               };
         rawCandidates.push({
           ...built.header,

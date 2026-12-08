@@ -1274,11 +1274,37 @@ describe('a voucher in a foreign currency (ADR-0041)', () => {
     expect(fee).toMatchObject({ status: 'booked', currency: 'EUR', grossTotal: 100 });
   });
 
+  it('the supply day of a foreign voucher is its delivery period (end for the rate day); a Euro voucher carries none', async () => {
+    const env = await setup();
+    const exported = exportOf((b) => {
+      withDollar(b);
+      b.voucher({ id: 7072, date: '2026-09-05', status: '100', currency: 'USD', foreignAmounts: { perEuro: 1.1 }, positions: [{ account: 101, rate: 0, net: 1000 }], file: null, extra: { deliveryDate: '2026-08-20T00:00:00+02:00' } });
+      b.voucher({ id: 7073, date: '2026-09-06', status: '100', description: 'plain', positions: [{ account: 101, rate: 0, net: 100 }], file: null, extra: { deliveryDate: '2026-08-21T00:00:00+02:00' } });
+    });
+    const row = (exported.resources.vouchers as Array<Record<string, unknown>>).find((voucher) => voucher['id'] === '7070') as Record<string, unknown>;
+    row['deliveryDate'] = '2026-08-01T00:00:00+02:00';
+    row['deliveryDateUntil'] = '2026-08-31T00:00:00+02:00';
+    const plan = planOf(exported, { foreign: 'marie', mapping: reverseCharge });
+    const conversion = (sourceId: string) => plan.openReceipts.find((receipt) => receipt.sourceId === sourceId)?.foreignConversion;
+    expect(conversion('7070')).toMatchObject({ serviceDateFrom: '2026-08-01', serviceDateTo: '2026-08-31' });
+    expect(conversion('7072')).toMatchObject({ serviceDateFrom: '2026-08-20', serviceDateTo: '2026-08-20' });
+    const calls: Array<{ name: string; input: any }> = [];
+    await applyPlan(plan, portsOf(env, exported, { wrap: (name, input, run) => (calls.push({ name, input }), run()) }));
+    const made = (id: string) => calls.find((entry) => entry.name === 'receipt.import_open' && entry.input.sourceId === id)?.input;
+    expect(made('7070')).toMatchObject({ serviceDateFrom: '2026-08-01', serviceDateTo: '2026-08-31' });
+    expect(made('7072')).toMatchObject({ serviceDateFrom: '2026-08-20', serviceDateTo: '2026-08-20' });
+    expect(made('7073')).not.toHaveProperty('serviceDateFrom');
+    const receipts = await receiptsOf(env);
+    const dollar = byNumber(receipts, 'RN-7070');
+    expect(dollar['serviceDateFrom']).toBe('2026-08-01');
+    expect(dollar['serviceDateTo']).toBe('2026-08-31');
+  });
+
   it('marie: matched with the paid amount too; a refused booking (no rate for the day) leaves the receipt unbooked, counted, and the fee voucher is booked', async () => {
     const env = await setup();
     const exported = exportOf(withDollar);
     const plan = planOf(exported, { foreign: 'marie', mapping: reverseCharge });
-    expect(plan.openReceipts.find((receipt) => receipt.sourceId === '7070')?.foreignConversion).toEqual({ choice: 'marie', rate: null });
+    expect(plan.openReceipts.find((receipt) => receipt.sourceId === '7070')?.foreignConversion).toEqual({ choice: 'marie', rate: null, serviceDateFrom: null, serviceDateTo: null });
     expect(plan.problems.find((problem) => problem.reason === 'currency_foreign_marie')?.count).toBe(1);
     const calls: Array<{ name: string; input: any }> = [];
     const applied = await applyPlan(plan, portsOf(env, exported, { wrap: (name, input, run) => (calls.push({ name, input }), run()) }));

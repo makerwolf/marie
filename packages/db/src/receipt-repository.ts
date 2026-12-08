@@ -263,6 +263,8 @@ export class PgReceiptRepository implements ReceiptRepository {
           document_number: input.documentNumber,
           issue_date: input.issueDate,
           due_date: input.dueDate,
+          service_date_from: input.serviceDateFrom ?? null,
+          service_date_to: input.serviceDateTo ?? null,
           currency: input.currency,
           net_total: input.netTotal,
           tax_total: input.taxTotal,
