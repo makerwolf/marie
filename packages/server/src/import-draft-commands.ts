@@ -64,6 +64,15 @@ import {
 
 export type { CompanyFetchOptions };
 
+/** The reason code of the plan (ADR-0041). */
+export const FOREIGN_CHOICE_MISSING = 'currency_foreign_choice_missing';
+
+/** ADR-0041: the question is asked while the plan counts foreign-currency vouchers without an answer, and stays once answered. */
+function foreignCurrencyNeeded(draft: { readonly foreignCurrencyOpenYears: string | null } | undefined, built: { readonly plan: { readonly problems: readonly { readonly reason: string }[] } } | undefined): boolean {
+  if (draft?.foreignCurrencyOpenYears != null) return true;
+  return built?.plan.problems.some((problem) => problem.reason === FOREIGN_CHOICE_MISSING) ?? false;
+}
+
 export function registerImportDraftCommands(registry: CommandRegistry, importer: ImportDraftService | undefined, job?: ImportRunJob, fetchJob?: ImportFetchJob, companyFetch: CompanyFetchOptions = {}): void {
   // -- get --------------------------------------------------------------------------------------------------------------------------
   registry.register(
@@ -84,7 +93,12 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
           seal: z.enum(['unchecked', 'ok', 'missing', 'mismatch']),
           sealProblems: z.array(problemSchema),
         }),
-        scope: z.object({ cutoverDate: isoDate.nullable(), closedThroughYear: z.int().nullable(), closedThroughChosen: z.boolean(), assumeBaseCurrency: z.boolean() }),
+        scope: z.object({ cutoverDate: isoDate.nullable(), closedThroughYear: z.int().nullable(), closedThroughChosen: z.boolean(), assumeBaseCurrency: z.boolean(),
+          /** ADR-0041: the answer for foreign-currency vouchers of open years (null: not answered). */
+          foreignCurrencyOpenYears: z.enum(['as_booked', 'marie']).nullable(),
+          /** True when the plan holds such vouchers without an answer, or an answer is stored: the screen asks the question. */
+          foreignCurrencyNeeded: z.boolean(),
+        }),
         plan: planStateSchema,
         mappings: mappingsSchema,
         undecided: z.int().nullable(),
@@ -117,7 +131,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
           configured: importer !== undefined,
           draft: draft === undefined ? null : { id: draft.id, version: draft.version, updatedAt: draft.updatedAt },
           source: { exportName: draft?.exportName ?? null, manifestSha256: draft?.manifestSha256 ?? null, seal, sealProblems },
-          scope: { cutoverDate: draft?.cutoverDate ?? null, closedThroughYear: draft?.closedThroughYear ?? null, closedThroughChosen: draft?.closedThroughChosen ?? false, assumeBaseCurrency: draft?.assumeBaseCurrency ?? false },
+          scope: { cutoverDate: draft?.cutoverDate ?? null, closedThroughYear: draft?.closedThroughYear ?? null, closedThroughChosen: draft?.closedThroughChosen ?? false, assumeBaseCurrency: draft?.assumeBaseCurrency ?? false, foreignCurrencyOpenYears: draft?.foreignCurrencyOpenYears ?? null, foreignCurrencyNeeded: foreignCurrencyNeeded(draft, built) },
           plan: planStateOf(importer, draft, outcome),
           mappings: plainMappings(withSavedState(draft, mappingsOf(outcome), outcome)),
           undecided: built === undefined ? null : undecidedOf(built.plan),
@@ -182,6 +196,25 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
           assumeBaseCurrency: input.assumeBaseCurrency,
         });
         return { cutoverDate: input.cutoverDate, closedThroughYear: input.closedThroughYear, assumeBaseCurrency: input.assumeBaseCurrency, version: saved.version };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'import_draft.set_foreign_currency',
+      description:
+        'Answer the question about foreign-currency vouchers of open years (ADR-0041): `as_booked` takes the rate and the Euro amounts of the old system, `marie` converts by the rules of MARIE (VAT with the ECB rate of the day of the supply, profit with the Euro amount paid). ' +
+        'null takes the answer back. The bank fees stay a receipt of their own in both cases. A run does not start while there are such vouchers and no answer.',
+      input: z.object({ foreignCurrencyOpenYears: z.enum(['as_booked', 'marie']).nullable() }),
+      output: z.object({ foreignCurrencyOpenYears: z.enum(['as_booked', 'marie']).nullable(), version: z.int() }),
+      scope: 'import:write',
+      risk: 'draft',
+      inverse: 'import_draft.set_foreign_currency',
+      handler: async (input, context) => {
+        service(importer);
+        const saved = await context.tx.get(IMPORT_DRAFT_STORE).save(SOURCE_SYSTEM, { foreignCurrencyOpenYears: input.foreignCurrencyOpenYears });
+        return { foreignCurrencyOpenYears: input.foreignCurrencyOpenYears, version: saved.version };
       },
     }),
   );

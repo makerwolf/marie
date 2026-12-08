@@ -212,14 +212,19 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Foreign currency (ADR-0026, first slice built): a receipt that shows
   Austrian tax; the monthly rate of the ministry as a setting; a screen for
   the stored rates; a foreign receipt in a settlement, in several payments
-  and in the sevdesk import (`currency_foreign` still skips; ADR-0041
-  proposes the import, not built); matching by
+  and in the sevdesk import (expense vouchers come in since 2026-12-08,
+  ADR-0041; revenue vouchers and invoices still skip); matching by
   amount on the bank screen (found by its number only).
 - Not verified yet: Claude Code against the server with real sign-in, HTTPS
   behind a reverse proxy, a real import run, the import totals against the
   filed figures (owner), the logo placement by eye, a real bank statement
   file (camt.053 or CSV) through the import, a real fetch of the ECB rates
   while booking a receipt in a foreign currency.
+- Foreign-currency vouchers in the import (ADR-0041, built 2026-12-08,
+  limits in its "As built"): paid from the cash box not booked; no e2e;
+  never applied with the real export or an account mapping; whether the
+  old Euro amount is the bank's conversion is open (Open 1).
+
 - Opening balances (ADR-0027, slice 1): not tried with a real import and statement yet. VAT of the
   old time (slice 2): no e2e test with a carry-over date (the harness cannot
   make a completed import run); a stated 0 ("nothing open", 2026-12-03)
@@ -512,6 +517,11 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   real export.
 
 ## Waiting for the owner
+
+- Foreign currency in the import (ADR-0041): look at one card statement of
+  a dollar payment (is the old Euro amount the bank's conversion, the fee
+  the bank's charge?), `pnpm db:migrate` (0066, 0067), then answer the
+  question in the scope step of the import.
 
 - Private money (ADR-0040): `pnpm db:migrate` (migration 0063), enter
   the private IBANs under "Meine Firma", set the targets Privatentnahme /

@@ -522,6 +522,14 @@ describe('receipt commands (in memory, toy country)', () => {
       expect(receipt['files']).toEqual([expect.objectContaining({ source: 'import', mimeType: 'application/pdf', retainUntil: '2033-12-31' })]);
     });
 
+    it('stores the supply period, refuses half or reversed periods, and a receipt without one keeps none', async () => {
+      const made = await importOpen({ serviceDateFrom: '2026-02-01', serviceDateTo: '2026-02-28' });
+      expect(await get(made['id'])).toMatchObject({ serviceDateFrom: '2026-02-01', serviceDateTo: '2026-02-28' });
+      expect(await get((await importOpen({ sourceId: '7002' }))['id'])).toMatchObject({ serviceDateFrom: null, serviceDateTo: null });
+      expect((await refused(env, 'receipt.import_open', { ...importInput(id('cost')), sourceId: '7003', serviceDateFrom: '2026-02-01' })).code).toBe('invalid_input');
+      expect((await refused(env, 'receipt.import_open', { ...importInput(id('cost')), sourceId: '7004', serviceDateFrom: '2026-03-01', serviceDateTo: '2026-02-01' })).code).toBe('invalid_input');
+    });
+
     it('with leaveInReview a receipt that passes the checks stays in needs_review, with no one marked as reviewer, and can be marked ready by a person', async () => {
       const made = await importOpen({ leaveInReview: true });
       expect(made).toMatchObject({ created: true, status: 'needs_review', problems: [] });

@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "40d62f93e01b63ac";
+export const GENERATED_COMMANDS_VERSION = "164623b40e5fabce";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -1481,6 +1481,10 @@ export interface CommandTypes {
         rateByPaymentDate?: true;
         /** Only for a receipt in a foreign currency: the amount of the bank account (positive minor units) that this link pays for the whole document; default: what is left of the transaction. Refused for a receipt in the currency of the bank account, which is booked whole. */
         amount?: number;
+        /** Only for a receipt in a foreign currency: the rate for the tax base (units of the receipt currency for 1 unit of the base currency, up to 8 decimals), instead of the rate looked up for the day of the supply; stored as a manual rate unless vatRateSource says otherwise. */
+        vatRate?: string;
+        /** With vatRate: the rate is the one another system used, kept with the source import. Refused unless the receipt came from an import. */
+        vatRateSource?: "import";
       } | {
         entryId: string;
         /** Minor units; default: the smaller of what is left of the transaction and what the entry moves on the bank account and is not linked yet. */
@@ -4639,6 +4643,8 @@ export interface CommandTypes {
         closedThroughYear: number | null;
         closedThroughChosen: boolean;
         assumeBaseCurrency: boolean;
+        foreignCurrencyOpenYears: ("as_booked" | "marie") | null;
+        foreignCurrencyNeeded: boolean;
       };
       plan: {
         state: "ready" | "not_configured" | "source_missing" | "scope_missing" | "failed";
@@ -5049,6 +5055,16 @@ export interface CommandTypes {
         state: "ready" | "not_configured" | "source_missing" | "scope_missing" | "failed";
         code: string | null;
       };
+      version: number;
+    };
+  };
+  /** Answer the question about foreign-currency vouchers of open years (ADR-0041): `as_booked` takes the rate and the Euro amounts of the old system, `marie` converts by the rules of MARIE (VAT with the ECB rate of the day of the supply, profit with the Euro amount paid). null takes the answer back. The bank fees stay a receipt of their own in both cases. A run does not start while there are such vouchers and no answer. */
+  "import_draft.set_foreign_currency": {
+    input: {
+      foreignCurrencyOpenYears: ("as_booked" | "marie") | null;
+    };
+    output: {
+      foreignCurrencyOpenYears: ("as_booked" | "marie") | null;
       version: number;
     };
   };
@@ -8878,7 +8894,7 @@ export interface CommandTypes {
         fx: {
           vatRate: string;
           vatRateDate: string;
-          vatRateSource: "ecb" | "manual";
+          vatRateSource: "ecb" | "manual" | "import";
           paidBase: number;
         } | null;
         files: {
@@ -9045,7 +9061,7 @@ export interface CommandTypes {
         fx: {
           vatRate: string;
           vatRateDate: string;
-          vatRateSource: "ecb" | "manual";
+          vatRateSource: "ecb" | "manual" | "import";
           paidBase: number;
         } | null;
         files: {
@@ -9236,7 +9252,7 @@ export interface CommandTypes {
       fx: {
         vatRate: string;
         vatRateDate: string;
-        vatRateSource: "ecb" | "manual";
+        vatRateSource: "ecb" | "manual" | "import";
         paidBase: number;
       } | null;
       files: {
@@ -9360,7 +9376,7 @@ export interface CommandTypes {
       fx: {
         vatRate: string;
         vatRateDate: string;
-        vatRateSource: "ecb" | "manual";
+        vatRateSource: "ecb" | "manual" | "import";
         paidBase: number;
       } | null;
       files: {
@@ -9542,6 +9558,8 @@ export interface CommandTypes {
         importedAsset?: boolean;
       }[];
       relatesTo: string;
+      serviceDateFrom?: string | null;
+      serviceDateTo?: string | null;
       leaveInReview?: boolean;
       file?: {
         fileName: string;
@@ -9605,7 +9623,7 @@ export interface CommandTypes {
         fx: {
           vatRate: string;
           vatRateDate: string;
-          vatRateSource: "ecb" | "manual";
+          vatRateSource: "ecb" | "manual" | "import";
           paidBase: number;
         } | null;
         fileMimeType: string | null;
@@ -9656,7 +9674,7 @@ export interface CommandTypes {
       fx: {
         vatRate: string;
         vatRateDate: string;
-        vatRateSource: "ecb" | "manual";
+        vatRateSource: "ecb" | "manual" | "import";
         paidBase: number;
       } | null;
       files: {
@@ -9781,7 +9799,7 @@ export interface CommandTypes {
       fx: {
         vatRate: string;
         vatRateDate: string;
-        vatRateSource: "ecb" | "manual";
+        vatRateSource: "ecb" | "manual" | "import";
         paidBase: number;
       } | null;
       files: {
@@ -9905,7 +9923,7 @@ export interface CommandTypes {
       fx: {
         vatRate: string;
         vatRateDate: string;
-        vatRateSource: "ecb" | "manual";
+        vatRateSource: "ecb" | "manual" | "import";
         paidBase: number;
       } | null;
       files: {
@@ -10061,7 +10079,7 @@ export interface CommandTypes {
       fx: {
         vatRate: string;
         vatRateDate: string;
-        vatRateSource: "ecb" | "manual";
+        vatRateSource: "ecb" | "manual" | "import";
         paidBase: number;
       } | null;
       files: {
@@ -11110,6 +11128,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "import_draft.run_status": { scope: "import:read", risk: "read", inverse: null },
   "import_draft.set_account_mapping": { scope: "import:write", risk: "draft", inverse: "import_draft.set_account_mapping" },
   "import_draft.set_bank_mapping": { scope: "import:write", risk: "draft", inverse: "import_draft.set_bank_mapping" },
+  "import_draft.set_foreign_currency": { scope: "import:write", risk: "draft", inverse: "import_draft.set_foreign_currency" },
   "import_draft.set_invoice_mapping": { scope: "import:write", risk: "draft", inverse: "import_draft.set_invoice_mapping" },
   "import_draft.set_scope": { scope: "import:write", risk: "draft", inverse: "import_draft.set_scope" },
   "import_draft.set_source": { scope: "import:write", risk: "draft", inverse: "import_draft.set_source" },

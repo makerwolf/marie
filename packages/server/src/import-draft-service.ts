@@ -82,6 +82,7 @@ export type ImportDraftErrorCode =
   | 'import_run_mapping_not_ready'
   | 'import_run_blocking_resources'
   | 'import_run_undecided'
+  | 'import_foreign_currency_choice_missing'
   | 'import_run_closed_year_differs'
   | 'import_run_busy'
   | 'import_run_needs_person'
@@ -405,7 +406,7 @@ export class ImportDraftService {
     const manifestSha256 = seal.status === 'ok' ? seal.manifestSha256 : null;
     if (manifestSha256 !== draft.manifestSha256) throw new ImportDraftError('import_source_changed', 'The export is not the one that was chosen (its manifest changed). Choose it again.');
 
-    const options: PlanOptions = { cutover, closedThroughYear: draft.closedThroughYear, today, assumeBaseCurrencyWhenMissing: draft.assumeBaseCurrency, contactChecks: this.#options.contactChecks ?? contactChecksOf(austria) };
+    const options: PlanOptions = { cutover, closedThroughYear: draft.closedThroughYear, today, assumeBaseCurrencyWhenMissing: draft.assumeBaseCurrency, ...(draft.foreignCurrencyOpenYears !== null && { foreignCurrencyOpenYears: draft.foreignCurrencyOpenYears }), contactChecks: this.#options.contactChecks ?? contactChecksOf(austria) };
     const country = this.#country;
     const maxBytes = this.#options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
     let data: ExportData;

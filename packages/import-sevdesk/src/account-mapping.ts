@@ -797,7 +797,13 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
         return [];
       }
     })();
-    const reinterpreted = reinterpretZeroRated(lines, { netTotal: candidate.netTotal, taxTotal: candidate.taxTotal }, (key) => taxCodes.find((code) => code.key === key));
+    // a voucher in a foreign currency (ADR-0041): the lines and totals are those of the document, nothing is reinterpreted at the rate of a code
+    const foreign = candidate.foreign;
+    const choice = plan.foreignCurrencyOpenYears;
+    const reinterpreted =
+      foreign !== null
+        ? { lines: lines.map((line, index) => ({ ...line, net: (foreign.lines[index] as { net: number }).net, tax: (foreign.lines[index] as { tax: number }).tax })), netTotal: foreign.netTotal, taxTotal: foreign.taxTotal, changed: false }
+        : reinterpretZeroRated(lines, { netTotal: candidate.netTotal, taxTotal: candidate.taxTotal }, (key) => taxCodes.find((code) => code.key === key));
     const header: ReceiptHeader = {
       sourceId: candidate.sourceId,
       kind: candidate.kind,
@@ -809,12 +815,13 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
       currency: candidate.currency,
       netTotal: reinterpreted.netTotal,
       taxTotal: reinterpreted.taxTotal,
-      grossTotal: candidate.grossTotal,
+      grossTotal: foreign === null ? candidate.grossTotal : foreign.grossTotal,
       iban: candidate.iban,
     };
     const state = payments.length === 0 ? 'unpaid' : 'paid';
     year[state] += 1;
-    receipts.push({ ...header, state, planYear, lines: reinterpreted.lines, fileName, relatesTo, payments, byDecision: false, ...(candidate.assetPositions > 0 && { hasAsset: true }), ...(reinterpreted.changed && { zeroRateReinterpreted: true }), ...(before && { rateFromSource: true }) });
+    receipts.push({ ...header, state, planYear, lines: reinterpreted.lines, fileName, relatesTo, payments, byDecision: false, ...(candidate.assetPositions > 0 && { hasAsset: true }), ...(reinterpreted.changed && { zeroRateReinterpreted: true }), ...(before && { rateFromSource: true }), ...(foreign !== null && choice !== null && { foreignConversion: { choice, rate: choice === 'as_booked' ? foreign.impliedRate : null, serviceDateFrom: foreign.serviceDateFrom, serviceDateTo: foreign.serviceDateTo } }) });
+    if (foreign !== null && choice !== null) problems.add(choice === 'as_booked' ? 'currency_foreign_as_booked' : 'currency_foreign_marie', 'voucher');
     if (reinterpreted.changed) problems.add('open_receipt_zero_rate_reinterpreted', 'voucher');
     if (before) problems.add('open_document_before_knowledge', 'voucher');
     if (fileProblem !== null) problems.add(fileProblem, 'file');

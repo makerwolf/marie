@@ -9,7 +9,7 @@ import { join } from 'node:path';
 import { COMMIT_HOOKS, CommandExecutor, CommitHookList, InMemoryPendingActionStore, StoreRegistryHandle } from '@marie/core';
 import { IMPORT_DRAFT_STORE, IMPORT_STORE, InMemoryImportRepository, InMemoryOrganizationRepository, InMemoryTaxProfileRepository, ORGANIZATION_STORE, TAX_PROFILE_STORE } from '@marie/ledger';
 import type { AppliedSummary, ImportPlan, RunnerOptions, RunnerPorts } from '@marie/import-sevdesk';
-import { FIXTURE_SECRETS, syntheticExport, writeExport, writeManifestFor } from '@marie/import-sevdesk/testing';
+import { FIXTURE_SECRETS, openYearExport, syntheticExport, writeExport, writeManifestFor } from '@marie/import-sevdesk/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ImportDraftError } from './import-draft-service.js';
 import { importDraftEnv, ORG, type ImportDraftEnv } from './import-draft-setup.js';
@@ -154,6 +154,20 @@ describe('import_draft.start_run and run_status', () => {
       for (const group of groups) await env.run('import_draft.decide', { reason: group.reason, choice: 'leave_out' });
       expect(await reasonOf(env.attempt('import_draft.start_run', { confirmClosedThroughYear: 2025 }))).toBe('import_run_blocking_resources');
       expect(gate.calls).toBe(0);
+    });
+
+    it('while the export holds a voucher in a foreign currency of an open year and no choice was made (ADR-0041); with the choice it starts', async () => {
+      await writeExport(join(env.orgRoot, 'foreign'), openYearExport((b) => b.voucher({ id: 7090, date: '2026-09-01', currency: 'USD', foreignAmounts: { perEuro: 1.1 }, positions: [{ account: 101, rate: 0, net: 5000 }], file: null })));
+      await env.run('import_draft.set_source', { exportName: 'foreign' });
+      await env.run('import_draft.set_scope', { cutoverDate: '2027-01-01', closedThroughYear: 2025, assumeBaseCurrency: false });
+      for (const group of (await env.run('import_draft.list_exceptions', { limit: 1 }))['groups'] as Array<{ reason: string }>) await env.run('import_draft.decide', { reason: group.reason, choice: 'leave_out' });
+      expect(await reasonOf(env.attempt('import_draft.start_run', { confirmClosedThroughYear: 2025 }))).toBe('import_foreign_currency_choice_missing');
+      expect(gate.calls).toBe(0);
+      await env.run('import_draft.set_foreign_currency', { foreignCurrencyOpenYears: 'marie' });
+      for (const group of (await env.run('import_draft.list_exceptions', { limit: 1 }))['groups'] as Array<{ reason: string }>) await env.run('import_draft.decide', { reason: group.reason, choice: 'leave_out' });
+      expect(await env.run('import_draft.start_run', { confirmClosedThroughYear: 2025 })).toEqual({ started: true });
+      await settle(env, 'finished');
+      expect(gate.calls).toBe(1);
     });
 
     it('while a document of the list is undecided, and says how many', async () => {

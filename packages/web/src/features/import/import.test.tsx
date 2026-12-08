@@ -12,7 +12,7 @@ const DRAFT = (overrides: Record<string, unknown> = {}) => ({
   configured: true,
   draft: { id: 'd-1', version: 3, updatedAt: '2026-12-01T08:00:00.000Z' },
   source: { exportName: null, manifestSha256: null, seal: 'unchecked', sealProblems: [] },
-  scope: { cutoverDate: null, closedThroughYear: null, closedThroughChosen: false, assumeBaseCurrency: false },
+  scope: { cutoverDate: null, closedThroughYear: null, closedThroughChosen: false, assumeBaseCurrency: false, foreignCurrencyOpenYears: null, foreignCurrencyNeeded: false },
   plan: { state: 'source_missing', code: null },
   mappings: { bank: MAPPING(), account: MAPPING(), invoice: MAPPING() },
   undecided: null,
@@ -24,7 +24,7 @@ const DRAFT = (overrides: Record<string, unknown> = {}) => ({
 const READY = (overrides: Record<string, unknown> = {}) =>
   DRAFT({
     source: { exportName: 'export-1', manifestSha256: 'a'.repeat(64), seal: 'ok', sealProblems: [] },
-    scope: { cutoverDate: '2026-11-30', closedThroughYear: 2025, closedThroughChosen: true, assumeBaseCurrency: false },
+    scope: { cutoverDate: '2026-11-30', closedThroughYear: 2025, closedThroughChosen: true, assumeBaseCurrency: false, foreignCurrencyOpenYears: null, foreignCurrencyNeeded: false },
     plan: { state: 'ready', code: null },
     mappings: { bank: MAPPING('ok', { rows: 2 }), account: MAPPING('ok', { rows: 3 }), invoice: MAPPING('missing') },
     undecided: 0,
@@ -173,6 +173,42 @@ describe('import: source', () => {
     mockApi(routes({ 'POST /api/commands/import_draft.get': (call) => ok(READY({ source: { exportName: 'export-2', manifestSha256: null, seal: call.body?.checkSeal === true ? 'missing' : 'unchecked', sealProblems: [] } })) }));
     renderApp('/settings/import');
     expect(await screen.findByText(/Dieser Export hat kein Manifest/u)).toBeInTheDocument();
+  });
+});
+
+describe('import: foreign currency question (ADR-0041)', () => {
+  const needed = (value: 'as_booked' | 'marie' | null) => () =>
+    ok(READY({ scope: { cutoverDate: '2026-11-30', closedThroughYear: 2025, closedThroughChosen: true, assumeBaseCurrency: false, foreignCurrencyOpenYears: value, foreignCurrencyNeeded: true } }));
+
+  it('is not shown when the export holds no such vouchers', async () => {
+    mockApi(routes({ 'POST /api/commands/import_draft.get': () => ok(READY()) }));
+    renderApp('/settings/import?step=scope');
+    await screen.findByTestId('import-scope-form');
+    expect(screen.queryByTestId('import-foreign-currency')).not.toBeInTheDocument();
+  });
+
+  it('offers two options without a preselection and saves the choice at once', async () => {
+    const api = mockApi(routes({ 'POST /api/commands/import_draft.get': needed(null), 'POST /api/commands/import_draft.set_foreign_currency': () => ok({ foreignCurrencyOpenYears: 'marie', version: 5 }) }));
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=scope');
+    const group = await screen.findByTestId('import-foreign-currency');
+    const radios = within(group).getAllByRole('radio');
+    expect(radios).toHaveLength(2);
+    for (const radio of radios) expect(radio).not.toBeChecked();
+    expect(within(group).getByText('Wie im alten System')).toBeInTheDocument();
+    expect(within(group).getByText(/Bankspesen bleiben in beiden Fällen ein eigener Beleg/u)).toBeInTheDocument();
+    expect(within(group).getByText('Bitte wählen Sie eine der beiden Möglichkeiten.')).toBeInTheDocument();
+    await user.click(within(group).getByRole('radio', { name: /Nach den Regeln von MARIE/u }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/import_draft.set_foreign_currency')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/import_draft.set_foreign_currency')[0]?.body).toEqual({ foreignCurrencyOpenYears: 'marie' });
+  });
+
+  it('shows a stored answer as chosen', async () => {
+    mockApi(routes({ 'POST /api/commands/import_draft.get': needed('as_booked') }));
+    renderApp('/settings/import?step=scope');
+    const group = await screen.findByTestId('import-foreign-currency');
+    expect(within(group).getByRole('radio', { name: /Wie im alten System/u })).toBeChecked();
+    expect(within(group).queryByText('Bitte wählen Sie eine der beiden Möglichkeiten.')).not.toBeInTheDocument();
   });
 });
 

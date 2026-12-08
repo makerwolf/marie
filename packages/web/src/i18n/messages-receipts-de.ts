@@ -358,6 +358,7 @@ export const receiptsDe = {
   'fx.vatRate.day': 'vom {date}',
   'fx.source.ecb': 'EZB-Referenzkurs',
   'fx.source.manual': 'von Hand eingegeben',
+  'fx.source.import': 'aus dem alten System übernommen',
   'fx.paid': 'Bezahlt',
   'fx.impliedRate': 'Daraus abgeleiteter Kurs',
   'fx.rate.value': '1 {base} = {rate} {currency}',

@@ -269,7 +269,7 @@ export interface ReceiptTable {
   /** The booking snapshot of a foreign-currency receipt (0033); numeric comes back as text. */
   fx_vat_rate: string | null;
   fx_vat_rate_date: string | null;
-  fx_vat_rate_source: 'ecb' | 'manual' | null;
+  fx_vat_rate_source: 'ecb' | 'manual' | 'import' | null;
   fx_paid_base_amount: number | null;
   created_at: Created;
   created_by_actor_type: Generated<string>;
@@ -445,6 +445,7 @@ export interface ImportDraftTable {
   closed_through_year: number | null;
   closed_through_chosen: Generated<boolean>;
   assume_base_currency: Generated<boolean>;
+  foreign_currency_open_years: 'as_booked' | 'marie' | null;
   bank_mapping: ColumnType<unknown, string | null, string | null>;
   account_mapping: ColumnType<unknown, string | null, string | null>;
   invoice_mapping: ColumnType<unknown, string | null, string | null>;

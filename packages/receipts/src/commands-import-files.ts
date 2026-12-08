@@ -168,6 +168,9 @@ export function registerReceiptImportAndFileCommands(
         lines: z.array(lineInput.extend({ importedAsset: z.boolean().default(false) })).max(100),
         /** The date the record relates to, for the retention period: the latest of its own date and its payment. */
         relatesTo: isoDate,
+        /** The supply day or period (ADR-0041: the rate day of a foreign-currency voucher); both or neither. */
+        serviceDateFrom: isoDate.nullable().optional(),
+        serviceDateTo: isoDate.nullable().optional(),
         /** True: the receipt stays in needs_review even when it passes the checks (a person decided it comes in for review). */
         leaveInReview: z.boolean().default(false),
         file: z.object({ fileName: z.string().min(1).max(1000), contentBase64: z.string().min(1).max(base64Length(maxFileBytes)) }).optional(),
@@ -201,6 +204,10 @@ export function registerReceiptImportAndFileCommands(
           if (current === undefined) throw new ReceiptError('not_found', 'The receipt of this source record is gone.');
           return { id: current.id, created: false, status: current.status, problems: [], fileStored: false, fileShared: false, retentionBasis: null, retentionExpired: false };
         }
+        const serviceFrom = input.serviceDateFrom ?? null;
+        const serviceTo = input.serviceDateTo ?? null;
+        if ((serviceFrom === null) !== (serviceTo === null)) throw new ReceiptError('invalid_input', 'serviceDateFrom and serviceDateTo go together.');
+        if (serviceFrom !== null && serviceTo !== null && serviceFrom > serviceTo) throw new ReceiptError('invalid_input', 'serviceDateFrom is after serviceDateTo.');
         const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
         input.lines.forEach((line, index) => {
           if (line.accountId === null) return;
@@ -216,6 +223,8 @@ export function registerReceiptImportAndFileCommands(
           supplierVatId: input.supplierVatId,
           documentNumber: input.documentNumber,
           issueDate: input.issueDate,
+          serviceDateFrom: serviceFrom,
+          serviceDateTo: serviceTo,
           dueDate: input.dueDate,
           currency: input.currency,
           netTotal: input.netTotal,

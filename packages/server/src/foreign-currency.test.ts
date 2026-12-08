@@ -230,6 +230,18 @@ describe('receipts in a foreign currency (in memory, Austrian module)', () => {
       expect(matched['transaction']).toMatchObject({ state: 'open', matchedAmount: -92_00, openAmount: -108_00 });
     });
 
+    it('a rate with the source import is refused for a receipt that was not imported, and a source without a rate is refused', async () => {
+      const id = await usdReceipt();
+      const [t] = await seed([{ amount: -92_00, bookingDate: '2026-05-21' }]);
+      const tid = (t as { id: string }).id;
+      expect(await failing('bank_transaction.match', { id: tid, target: { receiptId: id, vatRate: '1.1', vatRateSource: 'import' } })).toMatchObject({ code: 'invalid_input' });
+      expect(await failing('bank_transaction.match', { id: tid, target: { receiptId: id, vatRateSource: 'import' } })).toMatchObject({ code: 'invalid_input' });
+      // a rate alone is a manual one, as for receipt.book
+      const matched = await run(env, 'bank_transaction.match', { id: tid, target: { receiptId: id, vatRate: '1.25' } });
+      expect(matched['entry']).toBeDefined();
+      expect((await run(env, 'receipt.get', { id }))['fx']).toMatchObject({ vatRate: '1.25000000', vatRateSource: 'manual', paidBase: 92_00 });
+    });
+
     it('a debit is needed for an expense', async () => {
       const id = await usdReceipt();
       const [t] = await seed([{ amount: 92_00, bookingDate: '2026-05-21' }]);

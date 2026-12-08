@@ -76,7 +76,7 @@ function datesOf(receipt: PlannedOpenReceipt, country: OpenYearCountry): string[
     } else if (payment !== undefined) {
       dates.add(payment.date);
       // receipt.book: the supply date is the end of the service period, else the issue date
-      dates.add(country.rateDate({ paymentDate: payment.date, supplyDate: receipt.issueDate }));
+      dates.add(country.rateDate({ paymentDate: payment.date, supplyDate: receipt.foreignConversion?.serviceDateTo ?? receipt.issueDate }));
     }
   } catch {
     return null;
@@ -217,6 +217,8 @@ export async function beginOpenReceipts(plan: ImportPlan, ports: OpenPartPorts, 
           ...(line.asset === true && { importedAsset: true }),
         })),
         relatesTo: receipt.relatesTo,
+        // a voucher in a foreign currency: its supply day decides the rate day of the booking (ADR-0041)
+        ...(receipt.foreignConversion?.serviceDateFrom != null && receipt.foreignConversion.serviceDateTo != null && { serviceDateFrom: receipt.foreignConversion.serviceDateFrom, serviceDateTo: receipt.foreignConversion.serviceDateTo }),
         // A receipt that comes in by a person's decision stays in review, whatever the checks say; the command keeps it there.
         ...((receipt.byDecision || receipt.hasAsset === true || receipt.zeroRateReinterpreted === true) && { leaveInReview: true }),
         ...(file !== undefined && { file }),
@@ -294,6 +296,12 @@ async function bookPaid(
   }
   if (detail.entries.length > 0) return;
 
+  const foreign = receipt.foreignConversion;
+  if (foreign !== undefined && payment.checkAccountId !== null && context.cash?.checkAccountIds.has(payment.checkAccountId) === true) {
+    // a voucher in a foreign currency paid in cash is not booked by the run (ADR-0041 knows only the bank payment): a person looks at it
+    problems.add('dependency_failed', 'receipt');
+    return;
+  }
   if (payment.checkAccountId !== null && context.cash?.checkAccountIds.has(payment.checkAccountId) === true) {
     // paid in cash: booked on the cash account on the payment date (receipt.book), the amount checked as for a bank payment
     let booked: Output;
@@ -334,7 +342,10 @@ async function bookPaid(
   }
   let matched: Output;
   try {
-    matched = await ports.call('bank_transaction.match', { id: transactionId, target: { receiptId: id, ...(receipt.rateFromSource === true && { rateByPaymentDate: true }) }, paymentDate: payment.date });
+    // A voucher in a foreign currency is matched with what the old system paid for it, never with what is left of the transaction: the same
+    // transaction also carries the bank's charge as a voucher of its own (ADR-0041). `as_booked` also keeps the rate of the old system.
+    const foreignTarget = foreign === undefined ? {} : { amount: payment.amount, ...(foreign.choice === 'as_booked' && foreign.rate !== null && { vatRate: foreign.rate, vatRateSource: 'import' as const }) };
+    matched = await ports.call('bank_transaction.match', { id: transactionId, target: { receiptId: id, ...(receipt.rateFromSource === true && { rateByPaymentDate: true }), ...foreignTarget }, paymentDate: payment.date });
   } catch (error) {
     if (!(error instanceof Refused)) throw error;
     refuse(error.code);

@@ -19,7 +19,7 @@ function makeDraft(manifestSha256: string | null): ImportDraft {
     cutoverDate: '2026-01-01',
     closedThroughYear: 2025,
     closedThroughChosen: true,
-    assumeBaseCurrency: false,
+    assumeBaseCurrency: false, foreignCurrencyOpenYears: null,
     bankMapping: null,
     accountMapping: null,
     invoiceMapping: null,

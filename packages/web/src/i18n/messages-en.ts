@@ -405,6 +405,7 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.import_run_mapping_not_ready': 'A saved mapping is not complete yet. Finish it first.',
   'error.domain.import_tax_profile_missing': 'No tax profile applies to at least one open year the import books into. The import writes nothing. Create a tax profile that starts on 1 January of the first open year and start again. An existing tax profile cannot be moved earlier.',
   'error.domain.import_run_blocking_resources': 'Essential files of the export are missing. Fetch the export again.',
+  'error.domain.import_foreign_currency_choice_missing': 'The export holds vouchers in a foreign currency from open years. Choose how they are converted first, in the period step.',
   'error.domain.import_run_undecided': 'Some documents that fall out of the import have no decision yet. Decide about every one of them first.',
   'error.domain.import_run_closed_year_differs': 'The year you confirmed is not the last closed year of the draft. Look at the draft again.',
   'error.domain.import_run_busy': 'An import is running already. Wait until it is finished.',
