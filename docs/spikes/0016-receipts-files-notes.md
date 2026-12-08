@@ -272,3 +272,24 @@ fixity check; an access log for document reads.
    document date, or must it be the booking on the card statement?
 5. Is a receipt with several lines of different tax codes (supermarket) best booked as one entry per receipt, as here, or
    one per tax rate?
+
+## Receipt series made in MARIE (ADR-0044, slice 1, server side; migration 0069)
+
+Built: a series can be made in MARIE (`receipt_series.create`, `update`, `set_template`, `remove_template_version`), with a kind (`per_period`,
+`standing`), a first period and versions of the template valid from a date. `receipt_series.create_receipt` makes the receipt of a period
+(origin `series`, no file, `needs_review` for both kinds until Q-70 is answered); the job of the server (`packages/server/src/receipt-series-job.ts`,
+actor `receipt-series-job`, channel `job`) makes every due period at the start and then every hour, 24 periods per series per run at most. Periods
+are computed from the first one (day of month kept, clamped), see `packages/receipts/src/series-periods.ts`.
+
+Known limits:
+
+- The job lists series through `receipt_series_schedule()` (SECURITY DEFINER, two ids); a run is not coordinated between servers beyond the row lock of the
+  series and the unique index on (series, period): two servers at once end with one receipt per period.
+- A document of a template version is logged in the file access log under its series (`receipt_series_id`), not under the version.
+- Bytes that belong to a receipt, a series or a version already are not stored twice: a version then has no document (`fileShared`).
+- Retention: the retention date of the documents of a series moves forward with each receipt made (to the period's date by the country module, or
+  today's where the module cannot answer); it is not moved when a receipt of the series is captured or edited by hand.
+- A template line is checked for an existing, active expense account when the template is saved, not when a receipt is made later (the receipt's own
+  checks catch an archived account in review). Tax codes of template lines are not checked at all before the receipt is reviewed.
+- `receipt.get` does not carry the period of a receipt; `receipt_series.get` does (`receipts[].seriesPeriod`, `periods[]`).
+- A series whose last receipts are all unpaid is not named anywhere yet (slice 3); no bank proposal (slice 2).

@@ -22,6 +22,7 @@ export * from './migrate.js';
 export * from './oauth-adapter.js';
 export * from './pending-store.js';
 export * from './receipt-repository.js';
+export * from './receipt-series-schedule.js';
 export * from './schema-version.js';
 export type * from './schema.js';
 export * from './setup.js';

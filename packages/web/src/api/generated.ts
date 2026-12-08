@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "e2d2c18c82e060ad";
+export const GENERATED_COMMANDS_VERSION = "0ce7724a5255ce7f";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -8897,7 +8897,7 @@ export interface CommandTypes {
       receipt: {
         id: string;
         status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
-        origin: "capture" | "import";
+        origin: "capture" | "import" | "series";
         kind: "invoice" | "till_receipt" | "credit_note" | "other";
         supplierName: string | null;
         supplierVatId: string | null;
@@ -9071,7 +9071,7 @@ export interface CommandTypes {
       receipt: {
         id: string;
         status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
-        origin: "capture" | "import";
+        origin: "capture" | "import" | "series";
         kind: "invoice" | "till_receipt" | "credit_note" | "other";
         supplierName: string | null;
         supplierVatId: string | null;
@@ -9269,7 +9269,7 @@ export interface CommandTypes {
     output: {
       id: string;
       status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
-      origin: "capture" | "import";
+      origin: "capture" | "import" | "series";
       kind: "invoice" | "till_receipt" | "credit_note" | "other";
       supplierName: string | null;
       supplierVatId: string | null;
@@ -9400,7 +9400,7 @@ export interface CommandTypes {
     output: {
       id: string;
       status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
-      origin: "capture" | "import";
+      origin: "capture" | "import" | "series";
       kind: "invoice" | "till_receipt" | "credit_note" | "other";
       supplierName: string | null;
       supplierVatId: string | null;
@@ -9654,7 +9654,7 @@ export interface CommandTypes {
       receipts: {
         id: string;
         status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
-        origin: "capture" | "import";
+        origin: "capture" | "import" | "series";
         kind: "invoice" | "till_receipt" | "credit_note" | "other";
         supplierName: string | null;
         supplierVatId: string | null;
@@ -9709,7 +9709,7 @@ export interface CommandTypes {
     output: {
       id: string;
       status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
-      origin: "capture" | "import";
+      origin: "capture" | "import" | "series";
       kind: "invoice" | "till_receipt" | "credit_note" | "other";
       supplierName: string | null;
       supplierVatId: string | null;
@@ -9841,7 +9841,7 @@ export interface CommandTypes {
     output: {
       id: string;
       status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
-      origin: "capture" | "import";
+      origin: "capture" | "import" | "series";
       kind: "invoice" | "till_receipt" | "credit_note" | "other";
       supplierName: string | null;
       supplierVatId: string | null;
@@ -9972,7 +9972,7 @@ export interface CommandTypes {
     output: {
       id: string;
       status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
-      origin: "capture" | "import";
+      origin: "capture" | "import" | "series";
       kind: "invoice" | "till_receipt" | "credit_note" | "other";
       supplierName: string | null;
       supplierVatId: string | null;
@@ -10135,7 +10135,7 @@ export interface CommandTypes {
     output: {
       id: string;
       status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
-      origin: "capture" | "import";
+      origin: "capture" | "import" | "series";
       kind: "invoice" | "till_receipt" | "credit_note" | "other";
       supplierName: string | null;
       supplierVatId: string | null;
@@ -10258,7 +10258,261 @@ export interface CommandTypes {
       };
     };
   };
-  /** Get one receipt series with the metadata of the document of its template (not the bytes) and its receipts (id, issue date, gross amount, currency, status), oldest issue date first. */
+  /** Make a receipt series: the template of a recurring bill, from which a receipt is made for every period (rent, insurance, leasing, a subscription). kind per_period: every period has its own document (a monthly invoice of a provider), its receipt waits for the file; kind standing: one document for all periods (a contract, a prescription) given as `template.file`. The periods are firstPeriod + n × intervalMonths, keeping the day of the month of firstPeriod (clamped to the end of a short month); none after endDate. The first template version is valid from `template.validFrom` (default: firstPeriod) and holds supplier, VAT id, currency, payment hints (IBAN, reference), dueDays and lines. `fromReceiptId`: that receipt (any status, booked too) joins the series, and what the template leaves out (supplier, currency, payment hints, lines, due days) is taken from it. From then on the server makes the receipt of every period on its day, and catches up days it was off; periods before firstPeriod are never made. Receipts are made in needs_review, without a file, and never booked. An agent's call waits for a person. */
+  "receipt_series.create": {
+    input: {
+      name: string;
+      description?: string | null;
+      kind: "per_period" | "standing";
+      intervalMonths: number;
+      firstPeriod: string;
+      endDate?: string | null;
+      template?: {
+        validFrom?: string;
+        supplierName?: string | null;
+        supplierVatId?: string | null;
+        currency?: string;
+        paymentHints?: {
+          iban?: string;
+          reference?: string;
+          alreadyPaid?: boolean;
+          note?: string;
+        };
+        dueDays?: number;
+        lines?: {
+          description: string;
+          accountId?: string | null;
+          taxCodeKey?: string | null;
+          net: number;
+          tax?: number;
+        }[];
+        file?: {
+          fileName: string;
+          contentBase64: string;
+        };
+      };
+      fromReceiptId?: string;
+    };
+    output: {
+      id: string;
+      name: string;
+      supplierName: string | null;
+      description: string | null;
+      intervalMonths: number;
+      startDate: string;
+      endDate: string | null;
+      origin: "import" | "manual";
+      kind: ("per_period" | "standing") | null;
+      firstPeriod: string | null;
+      createdAt: string;
+      receiptCount: number;
+      versionCount: number;
+      running: boolean;
+      file: {
+        id: string;
+        sha256: string;
+        size: number;
+        mimeType: string;
+        originalName: string;
+        source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
+        retainUntil: string;
+        createdAt: string;
+      } | null;
+      versions: {
+        id: string;
+        validFrom: string;
+        supplierName: string | null;
+        supplierVatId: string | null;
+        currency: string;
+        paymentHints: {
+          iban?: string;
+          reference?: string;
+          alreadyPaid?: boolean;
+          note?: string;
+        };
+        dueDays: number;
+        lines: {
+          position: number;
+          description: string;
+          accountId: string | null;
+          taxCodeKey: string | null;
+          net: number;
+          tax: number;
+        }[];
+        hasFile: boolean;
+        file: {
+          id: string;
+          sha256: string;
+          size: number;
+          mimeType: string;
+          originalName: string;
+          source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
+          retainUntil: string;
+          createdAt: string;
+        } | null;
+        createdAt: string;
+        createdBy: {
+          type: string;
+          id: string;
+        };
+        receiptCount: number;
+      }[];
+      periods: {
+        period: string;
+        state: "receipt" | "open" | "upcoming" | "no_template";
+        receipt?: {
+          id: string;
+          status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+        };
+      }[];
+      receipts: {
+        id: string;
+        issueDate: string | null;
+        grossTotal: number | null;
+        currency: string | null;
+        status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+        seriesPeriod: string | null;
+      }[];
+      fileStored: boolean;
+      fileShared: boolean;
+    };
+  };
+  /** Make the receipt of one period of a receipt series, as the server does by itself on the due day (use it for a period the server left out). The period must not be in the future.The period must be a date of the grid of the series (firstPeriod + n × intervalMonths), not after endDate, and a version of the template must be valid on it (no_template otherwise). The receipt has no file and status needs_review (for both kinds); its values are those of the version valid on the period: supplier, VAT id, currency, payment hints, lines; issue date = the period, due date = the period + dueDays, totals from the lines. If the period has a receipt already (any status, a rejected one too) nothing is made and that receipt is returned (created: false). Refused: period_not_on_grid, period_in_future, no_template (also a series without kind, first period or template). */
+  "receipt_series.create_receipt": {
+    input: {
+      seriesId: string;
+      period: string;
+    };
+    output: {
+      created: boolean;
+      receipt: {
+        id: string;
+        status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+        origin: "capture" | "import" | "series";
+        kind: "invoice" | "till_receipt" | "credit_note" | "other";
+        supplierName: string | null;
+        supplierVatId: string | null;
+        documentNumber: string | null;
+        issueDate: string | null;
+        serviceDateFrom: string | null;
+        serviceDateTo: string | null;
+        dueDate: string | null;
+        currency: string | null;
+        netTotal: number | null;
+        taxTotal: number | null;
+        grossTotal: number | null;
+        paymentHints: {
+          iban?: string;
+          reference?: string;
+          alreadyPaid?: boolean;
+          note?: string;
+        };
+        rejectedReason: string | null;
+        reviewedAt: string | null;
+        reviewedBy: {
+          type: string;
+          id: string;
+        } | null;
+        createdAt: string;
+        createdBy: {
+          type: string;
+          id: string;
+        };
+        journalEntryId: string | null;
+        fx: {
+          vatRate: string;
+          vatRateDate: string;
+          vatRateSource: "ecb" | "manual" | "import";
+          paidBase: number;
+        } | null;
+        series: {
+          id: string;
+          name: string;
+        } | null;
+        files: {
+          id: string;
+          sha256: string;
+          size: number;
+          mimeType: string;
+          originalName: string;
+          source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
+          retainUntil: string;
+          createdAt: string;
+        }[];
+        lines: {
+          position: number;
+          description: string;
+          accountId: string | null;
+          taxCodeKey: string | null;
+          net: number;
+          tax: number;
+          rateBpSnapshot: number | null;
+          asset: {
+            designation: string;
+            assetClass: string;
+            inServiceDate: string;
+            usefulLifeYears: number;
+            supplierAddress?: string | null;
+          } | null;
+          importedAsset: boolean;
+        }[];
+        entries: {
+          id: string;
+          entryDate: string;
+          status: "draft" | "posted";
+          sequenceNo: number | null;
+          reversesEntryId: string | null;
+        }[];
+        extraction: ({
+          method: "structured";
+          syntax: "cii" | "ubl" | "ebinterface";
+          specification: string | null;
+          container: "xml" | "pdf";
+          problems: {
+            code: string;
+            message: string;
+          }[];
+          createdAt: string;
+        } | {
+          method: "model";
+          outcome: "applied" | "not_applied" | "failed";
+          provider: string;
+          model: string;
+          modelDigest: string | null;
+          pipelineVersion: string;
+          durationMs: number;
+          problems: {
+            code: string;
+            message: string;
+          }[];
+          fields: {
+            name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+            confidence: number | null;
+            level: "supported" | "check" | "doubt";
+            reasons: string[];
+            unchanged: boolean;
+          }[];
+          createdAt: string;
+        }) | null;
+        checks: {
+          code: string;
+          severity: "error" | "warning";
+          message: string;
+          line?: number;
+        }[];
+        importedFrom: {
+          sourceSystem: string;
+        } | null;
+        extractionState: {
+          providerOn: boolean;
+          provider: string | null;
+          model: string | null;
+          jobRunning: boolean;
+        };
+      };
+    };
+  };
+  /** Get one receipt series: kind, first period, origin, the document of an imported series (metadata, not the bytes), the template versions with their lines (hasFile says whether a version has a document), its receipts (id, issue date, gross amount, currency, status, seriesPeriod; imported ones have no period), and `periods`: every period of the grid from the first one up to today and the next one, each as { period, state: receipt | open | upcoming | no_template, receipt?: { id, status } } (open: due, has a template, no receipt yet; a rejected receipt keeps its period taken). */
   "receipt_series.get": {
     input: {
       id: string;
@@ -10271,9 +10525,13 @@ export interface CommandTypes {
       intervalMonths: number;
       startDate: string;
       endDate: string | null;
-      origin: "import";
+      origin: "import" | "manual";
+      kind: ("per_period" | "standing") | null;
+      firstPeriod: string | null;
       createdAt: string;
       receiptCount: number;
+      versionCount: number;
+      running: boolean;
       file: {
         id: string;
         sha256: string;
@@ -10284,19 +10542,68 @@ export interface CommandTypes {
         retainUntil: string;
         createdAt: string;
       } | null;
+      versions: {
+        id: string;
+        validFrom: string;
+        supplierName: string | null;
+        supplierVatId: string | null;
+        currency: string;
+        paymentHints: {
+          iban?: string;
+          reference?: string;
+          alreadyPaid?: boolean;
+          note?: string;
+        };
+        dueDays: number;
+        lines: {
+          position: number;
+          description: string;
+          accountId: string | null;
+          taxCodeKey: string | null;
+          net: number;
+          tax: number;
+        }[];
+        hasFile: boolean;
+        file: {
+          id: string;
+          sha256: string;
+          size: number;
+          mimeType: string;
+          originalName: string;
+          source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
+          retainUntil: string;
+          createdAt: string;
+        } | null;
+        createdAt: string;
+        createdBy: {
+          type: string;
+          id: string;
+        };
+        receiptCount: number;
+      }[];
+      periods: {
+        period: string;
+        state: "receipt" | "open" | "upcoming" | "no_template";
+        receipt?: {
+          id: string;
+          status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+        };
+      }[];
       receipts: {
         id: string;
         issueDate: string | null;
         grossTotal: number | null;
         currency: string | null;
         status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+        seriesPeriod: string | null;
       }[];
     };
   };
-  /** The document of a receipt series (the contract of the template) as base64 with its type and SHA-256. Needs the scope files:read: whoever receives the document (an agent, and the model it runs on) sees everything on it, including personal data of third parties. Every call is written to the file access log. */
+  /** The document of a receipt series as base64 with its type and SHA-256: of the template version `versionId` when given (the contract or prescription of that version), else the document of the series itself (an imported contract), else the one of its newest version that has one. Needs the scope files:read: whoever receives the document (an agent, and the model it runs on) sees everything on it, including personal data of third parties. Every call is written to the file access log (under the series). */
   "receipt_series.get_file": {
     input: {
       seriesId: string;
+      versionId?: string;
     };
     output: {
       fileId: string;
@@ -10307,7 +10614,7 @@ export interface CommandTypes {
       contentBase64: string;
     };
   };
-  /** Import the template of a recurring bill of another system as a receipt series: its name, supplier, description, interval in whole months, start and end, and the document of the template (a contract), stored once and never changed. A series is no receipt and books nothing; the receipts made from it are linked with receipt_series.import_link. If the source record was imported before, nothing changes and the existing series is returned (created: false). The file is stored like the file of an imported receipt (same checks, retention by the country module for the date `relatesTo`; where the module cannot answer, the file keeps the period of today and the result says so, retentionBasis capture_date). Bytes that belong to a receipt or another series already are not stored twice: the series has no file (fileShared). */
+  /** Import the template of a recurring bill of another system as a receipt series: its name, supplier, description, interval in whole months, start and end, and the document of the template (a contract), stored once and never changed. A series is no receipt and books nothing; the receipts made from it are linked with receipt_series.import_link. The series has no kind and no template: it makes nothing until receipt_series.set_template and receipt_series.update (kind, firstPeriod) give it both. If the source record was imported before, nothing changes and the existing series is returned (created: false). The file is stored like the file of an imported receipt (same checks, retention by the country module for the date `relatesTo`; where the module cannot answer, the file keeps the period of today and the result says so, retentionBasis capture_date). Bytes that belong to a receipt or another series already are not stored twice: the series has no file (fileShared). */
   "receipt_series.import": {
     input: {
       runId?: string;
@@ -10348,7 +10655,7 @@ export interface CommandTypes {
       created: boolean;
     };
   };
-  /** List receipt series, oldest first, with how many receipts each has. Page with afterId. */
+  /** List receipt series, oldest first, with how many receipts and template versions each has, its kind (null: no template yet) and whether it is running (kind, first period and a template, not ended). Page with afterId. */
   "receipt_series.list": {
     input: {
       limit?: number;
@@ -10363,11 +10670,307 @@ export interface CommandTypes {
         intervalMonths: number;
         startDate: string;
         endDate: string | null;
-        origin: "import";
+        origin: "import" | "manual";
+        kind: ("per_period" | "standing") | null;
+        firstPeriod: string | null;
         createdAt: string;
         receiptCount: number;
+        versionCount: number;
+        running: boolean;
       }[];
       nextAfterId: string | null;
+    };
+  };
+  /** Remove a version of the template of a receipt series that no receipt was made from (template_in_use otherwise: a version that a receipt names is kept for good). An agent's call waits for a person. */
+  "receipt_series.remove_template_version": {
+    input: {
+      seriesId: string;
+      versionId: string;
+    };
+    output: {
+      id: string;
+      name: string;
+      supplierName: string | null;
+      description: string | null;
+      intervalMonths: number;
+      startDate: string;
+      endDate: string | null;
+      origin: "import" | "manual";
+      kind: ("per_period" | "standing") | null;
+      firstPeriod: string | null;
+      createdAt: string;
+      receiptCount: number;
+      versionCount: number;
+      running: boolean;
+      file: {
+        id: string;
+        sha256: string;
+        size: number;
+        mimeType: string;
+        originalName: string;
+        source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
+        retainUntil: string;
+        createdAt: string;
+      } | null;
+      versions: {
+        id: string;
+        validFrom: string;
+        supplierName: string | null;
+        supplierVatId: string | null;
+        currency: string;
+        paymentHints: {
+          iban?: string;
+          reference?: string;
+          alreadyPaid?: boolean;
+          note?: string;
+        };
+        dueDays: number;
+        lines: {
+          position: number;
+          description: string;
+          accountId: string | null;
+          taxCodeKey: string | null;
+          net: number;
+          tax: number;
+        }[];
+        hasFile: boolean;
+        file: {
+          id: string;
+          sha256: string;
+          size: number;
+          mimeType: string;
+          originalName: string;
+          source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
+          retainUntil: string;
+          createdAt: string;
+        } | null;
+        createdAt: string;
+        createdBy: {
+          type: string;
+          id: string;
+        };
+        receiptCount: number;
+      }[];
+      periods: {
+        period: string;
+        state: "receipt" | "open" | "upcoming" | "no_template";
+        receipt?: {
+          id: string;
+          status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+        };
+      }[];
+      receipts: {
+        id: string;
+        issueDate: string | null;
+        grossTotal: number | null;
+        currency: string | null;
+        status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+        seriesPeriod: string | null;
+      }[];
+    };
+  };
+  /** Add a version of the template of a receipt series, valid from a date: from then on (until the next version) receipts of the periods hold these values. Versions are kept: periods before validFrom keep what held then, and a receipt names the version it was made from. One version per validFrom date (invalid_input otherwise). For a series with one document for all periods, give the new document (the new prescription) as `file`; a new amount or tax rate without a new document is saved. Lines are needed (at least one); the supplier and the rest are as the receipt holds them. An agent's call waits for a person. */
+  "receipt_series.set_template": {
+    input: {
+      seriesId: string;
+      validFrom: string;
+      supplierName?: string | null;
+      supplierVatId?: string | null;
+      currency: string;
+      paymentHints?: {
+        iban?: string;
+        reference?: string;
+        alreadyPaid?: boolean;
+        note?: string;
+      };
+      dueDays?: number;
+      lines: {
+        description: string;
+        accountId?: string | null;
+        taxCodeKey?: string | null;
+        net: number;
+        tax?: number;
+      }[];
+      file?: {
+        fileName: string;
+        contentBase64: string;
+      };
+    };
+    output: {
+      id: string;
+      name: string;
+      supplierName: string | null;
+      description: string | null;
+      intervalMonths: number;
+      startDate: string;
+      endDate: string | null;
+      origin: "import" | "manual";
+      kind: ("per_period" | "standing") | null;
+      firstPeriod: string | null;
+      createdAt: string;
+      receiptCount: number;
+      versionCount: number;
+      running: boolean;
+      file: {
+        id: string;
+        sha256: string;
+        size: number;
+        mimeType: string;
+        originalName: string;
+        source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
+        retainUntil: string;
+        createdAt: string;
+      } | null;
+      versions: {
+        id: string;
+        validFrom: string;
+        supplierName: string | null;
+        supplierVatId: string | null;
+        currency: string;
+        paymentHints: {
+          iban?: string;
+          reference?: string;
+          alreadyPaid?: boolean;
+          note?: string;
+        };
+        dueDays: number;
+        lines: {
+          position: number;
+          description: string;
+          accountId: string | null;
+          taxCodeKey: string | null;
+          net: number;
+          tax: number;
+        }[];
+        hasFile: boolean;
+        file: {
+          id: string;
+          sha256: string;
+          size: number;
+          mimeType: string;
+          originalName: string;
+          source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
+          retainUntil: string;
+          createdAt: string;
+        } | null;
+        createdAt: string;
+        createdBy: {
+          type: string;
+          id: string;
+        };
+        receiptCount: number;
+      }[];
+      periods: {
+        period: string;
+        state: "receipt" | "open" | "upcoming" | "no_template";
+        receipt?: {
+          id: string;
+          status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+        };
+      }[];
+      receipts: {
+        id: string;
+        issueDate: string | null;
+        grossTotal: number | null;
+        currency: string | null;
+        status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+        seriesPeriod: string | null;
+      }[];
+      fileStored: boolean;
+      fileShared: boolean;
+    };
+  };
+  /** Change a receipt series: name, description, supplier name, endDate (null: no end; a date ends the series, no period after it is made) and, for a series without receipts of its periods, kind and firstPeriod (the way an imported series gets both; with a template it then starts making receipts). kind and firstPeriod are refused with series_started once a receipt of a period exists; endDate is refused when a receipt exists for a later period. Receipts that exist stay as they are. An agent's call waits for a person. */
+  "receipt_series.update": {
+    input: {
+      id: string;
+      name?: string;
+      description?: string | null;
+      supplierName?: string | null;
+      endDate?: string | null;
+      kind?: "per_period" | "standing";
+      firstPeriod?: string;
+    };
+    output: {
+      id: string;
+      name: string;
+      supplierName: string | null;
+      description: string | null;
+      intervalMonths: number;
+      startDate: string;
+      endDate: string | null;
+      origin: "import" | "manual";
+      kind: ("per_period" | "standing") | null;
+      firstPeriod: string | null;
+      createdAt: string;
+      receiptCount: number;
+      versionCount: number;
+      running: boolean;
+      file: {
+        id: string;
+        sha256: string;
+        size: number;
+        mimeType: string;
+        originalName: string;
+        source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
+        retainUntil: string;
+        createdAt: string;
+      } | null;
+      versions: {
+        id: string;
+        validFrom: string;
+        supplierName: string | null;
+        supplierVatId: string | null;
+        currency: string;
+        paymentHints: {
+          iban?: string;
+          reference?: string;
+          alreadyPaid?: boolean;
+          note?: string;
+        };
+        dueDays: number;
+        lines: {
+          position: number;
+          description: string;
+          accountId: string | null;
+          taxCodeKey: string | null;
+          net: number;
+          tax: number;
+        }[];
+        hasFile: boolean;
+        file: {
+          id: string;
+          sha256: string;
+          size: number;
+          mimeType: string;
+          originalName: string;
+          source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
+          retainUntil: string;
+          createdAt: string;
+        } | null;
+        createdAt: string;
+        createdBy: {
+          type: string;
+          id: string;
+        };
+        receiptCount: number;
+      }[];
+      periods: {
+        period: string;
+        state: "receipt" | "open" | "upcoming" | "no_template";
+        receipt?: {
+          id: string;
+          status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+        };
+      }[];
+      receipts: {
+        id: string;
+        issueDate: string | null;
+        grossTotal: number | null;
+        currency: string | null;
+        status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+        seriesPeriod: string | null;
+      }[];
     };
   };
   /** The guided start of the organization (ADR-0033): the answer to "move from sevdesk or start new" (origin, null until given), whether the set-up list is dismissed, whether a tax profile exists, and what exists for each item of the list: company data (invoices:read), a completed import run, the number of bank accounts and of bank connections that are not ended (bank:read), whether a bank fetch key is entered (bank_fetch_key:read) and whether mail settings are stored (mail_settings:read). An item the caller lacks the scope for is null. Read-only. */
@@ -11408,11 +12011,16 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "receipt.reject": { scope: "receipts:write", risk: "draft", inverse: "receipt.reopen" },
   "receipt.reopen": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
   "receipt.update": { scope: "receipts:write", risk: "draft", inverse: "receipt.update" },
+  "receipt_series.create": { scope: "receipts:write", risk: "irreversible", inverse: null },
+  "receipt_series.create_receipt": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
   "receipt_series.get": { scope: "receipts:read", risk: "read", inverse: null },
   "receipt_series.get_file": { scope: "files:read", risk: "read", inverse: null },
   "receipt_series.import": { scope: "import:write", risk: "irreversible", inverse: null },
   "receipt_series.import_link": { scope: "import:write", risk: "irreversible", inverse: null },
   "receipt_series.list": { scope: "receipts:read", risk: "read", inverse: null },
+  "receipt_series.remove_template_version": { scope: "receipts:write", risk: "irreversible", inverse: null },
+  "receipt_series.set_template": { scope: "receipts:write", risk: "irreversible", inverse: "receipt_series.remove_template_version" },
+  "receipt_series.update": { scope: "receipts:write", risk: "irreversible", inverse: null },
   "setup.get": { scope: "ledger:read", risk: "read", inverse: null },
   "setup.set_list_dismissed": { scope: "ledger:write", risk: "draft", inverse: "setup.set_list_dismissed" },
   "setup.set_origin": { scope: "ledger:write", risk: "draft", inverse: "setup.set_origin" },

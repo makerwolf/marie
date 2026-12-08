@@ -11,6 +11,13 @@ import {
   type ReceiptProposal,
   type NewImportedReceipt,
   type NewImportedSeries,
+  type NewSeries,
+  type NewSeriesReceipt,
+  type NewSeriesVersion,
+  type PaymentHints,
+  type ReceiptSeriesVersionRecord,
+  type SeriesPatch,
+  type SeriesVersionLine,
   type ReceiptSeriesDetail,
   type ReceiptSeriesRecord,
   type NewReceiptLine,
@@ -28,13 +35,31 @@ import {
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
-interface StoredSeries {
-  record: Omit<ReceiptSeriesRecord, 'receiptCount'>;
+interface StoredVersion {
+  id: string;
+  validFrom: string;
+  supplierName: string | null;
+  supplierVatId: string | null;
+  currency: string;
+  paymentHints: PaymentHints;
+  dueDays: number;
+  lines: SeriesVersionLine[];
   fileId: string | null;
+  createdAt: string;
+  createdBy: ActorRef;
+}
+
+interface StoredSeries {
+  record: Mutable<Omit<ReceiptSeriesRecord, 'receiptCount' | 'versionCount'>>;
+  fileId: string | null;
+  versions: StoredVersion[];
 }
 
 interface Stored {
   record: Mutable<ReceiptRecord>;
+  /** The period and the template version of a receipt a series made (ADR-0044). */
+  seriesPeriod?: string;
+  seriesVersionId?: string;
   fileIds: string[];
   lines: ReceiptLineRecord[];
   extraction: ExtractionSummary | null;
@@ -348,20 +373,29 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     }
   }
   #seriesRecord(stored: StoredSeries): ReceiptSeriesRecord {
-    return { ...stored.record, receiptCount: this.#receipts.filter((candidate) => candidate.record.series?.id === stored.record.id).length };
+    return { ...stored.record, receiptCount: this.#receipts.filter((candidate) => candidate.record.series?.id === stored.record.id).length, versionCount: stored.versions.length };
+  }
+
+  #requireSeries(id: string): StoredSeries {
+    const stored = this.#series.find((candidate) => candidate.record.id === id);
+    if (stored === undefined) throw new ReceiptError('not_found', `No receipt series ${id}.`);
+    return stored;
+  }
+
+  /** Stores the bytes of a document as a file; bytes that exist already stay where they are (`null`, shared). */
+  #storeFile(input: NewFileRecord): string | null {
+    if ([...this.#files.values()].some((candidate) => candidate.sha256 === input.sha256)) return null;
+    const file: FileRecord = { ...input, id: randomUUID(), createdAt: new Date().toISOString(), createdBy: this.actor };
+    this.#files.set(file.id, file);
+    return file.id;
   }
 
   async createImportedSeries(input: NewImportedSeries): Promise<{ series: ReceiptSeriesRecord; fileShared: boolean }> {
     let fileId: string | null = null;
     let fileShared = false;
     if (input.file !== undefined) {
-      if ([...this.#files.values()].some((candidate) => candidate.sha256 === input.file?.sha256)) {
-        fileShared = true;
-      } else {
-        const file: FileRecord = { ...input.file, id: randomUUID(), createdAt: new Date().toISOString(), createdBy: this.actor };
-        this.#files.set(file.id, file);
-        fileId = file.id;
-      }
+      fileId = this.#storeFile(input.file);
+      fileShared = fileId === null;
     }
     const stored: StoredSeries = {
       record: {
@@ -373,12 +407,103 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
         startDate: input.startDate,
         endDate: input.endDate,
         origin: 'import',
+        kind: null,
+        firstPeriod: null,
         createdAt: new Date().toISOString(),
       },
       fileId,
+      versions: [],
     };
     this.#series.push(stored);
     return { series: this.#seriesRecord(stored), fileShared };
+  }
+
+  async createSeries(input: NewSeries): Promise<ReceiptSeriesRecord> {
+    const stored: StoredSeries = {
+      record: {
+        id: randomUUID(),
+        name: input.name,
+        supplierName: input.supplierName,
+        description: input.description,
+        intervalMonths: input.intervalMonths,
+        startDate: input.startDate,
+        endDate: input.endDate,
+        origin: 'manual',
+        kind: input.kind,
+        firstPeriod: input.firstPeriod,
+        createdAt: new Date().toISOString(),
+      },
+      fileId: null,
+      versions: [],
+    };
+    this.#series.push(stored);
+    return this.#seriesRecord(stored);
+  }
+
+  async updateSeries(id: string, patch: SeriesPatch): Promise<void> {
+    const stored = this.#requireSeries(id);
+    const changesGrid = (patch.kind !== undefined && patch.kind !== stored.record.kind) || (patch.firstPeriod !== undefined && patch.firstPeriod !== stored.record.firstPeriod);
+    if (changesGrid && this.#receipts.some((candidate) => candidate.record.series?.id === id && candidate.seriesPeriod !== undefined)) {
+      throw new ReceiptError('series_started', 'The kind and the first period of a receipt series do not change once it has made a receipt.');
+    }
+    if (patch.endDate !== undefined && patch.endDate !== null && patch.endDate < stored.record.startDate) throw new ReceiptError('invalid_input', 'endDate is before startDate.');
+    if (patch.name !== undefined) stored.record.name = patch.name;
+    if (patch.description !== undefined) stored.record.description = patch.description;
+    if (patch.supplierName !== undefined) stored.record.supplierName = patch.supplierName;
+    if (patch.endDate !== undefined) stored.record.endDate = patch.endDate;
+    if (patch.kind !== undefined) stored.record.kind = patch.kind;
+    if (patch.firstPeriod !== undefined) stored.record.firstPeriod = patch.firstPeriod;
+    for (const member of this.#receipts) {
+      if (member.record.series?.id === id) member.record.series = { id, name: stored.record.name };
+    }
+  }
+
+  async addSeriesVersion(seriesId: string, input: NewSeriesVersion): Promise<{ version: ReceiptSeriesVersionRecord; fileShared: boolean }> {
+    const stored = this.#requireSeries(seriesId);
+    if (stored.versions.some((candidate) => candidate.validFrom === input.validFrom)) {
+      throw new ReceiptError('invalid_input', 'The series has a template version valid from that date already.');
+    }
+    let fileId: string | null = null;
+    let fileShared = false;
+    if (input.file !== undefined) {
+      fileId = this.#storeFile(input.file);
+      fileShared = fileId === null;
+    }
+    const version: StoredVersion = {
+      id: randomUUID(),
+      validFrom: input.validFrom,
+      supplierName: input.supplierName,
+      supplierVatId: input.supplierVatId,
+      currency: input.currency,
+      paymentHints: input.paymentHints,
+      dueDays: input.dueDays,
+      lines: input.lines.map((line, index) => ({ position: index + 1, ...line })),
+      fileId,
+      createdAt: new Date().toISOString(),
+      createdBy: this.actor,
+    };
+    stored.versions.push(version);
+    stored.versions.sort((a, b) => a.validFrom.localeCompare(b.validFrom));
+    return { version: this.#versionRecord(version), fileShared };
+  }
+
+  #versionRecord(version: StoredVersion): ReceiptSeriesVersionRecord {
+    const { fileId, ...rest } = version;
+    return {
+      ...rest,
+      file: fileId === null ? null : (this.#files.get(fileId) ?? null),
+      receiptCount: this.#receipts.filter((candidate) => candidate.seriesVersionId === version.id).length,
+    };
+  }
+
+  async removeSeriesVersion(seriesId: string, versionId: string): Promise<void> {
+    const stored = this.#requireSeries(seriesId);
+    const index = stored.versions.findIndex((candidate) => candidate.id === versionId);
+    if (index < 0) throw new ReceiptError('not_found', `The series has no template version ${versionId}.`);
+    if (this.#receipts.some((candidate) => candidate.seriesVersionId === versionId)) {
+      throw new ReceiptError('template_in_use', 'A template version that a receipt names is never deleted.');
+    }
+    stored.versions.splice(index, 1);
   }
 
   async getSeries(id: string): Promise<ReceiptSeriesDetail | undefined> {
@@ -387,9 +512,21 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     const members = this.#receipts.filter((candidate) => candidate.record.series?.id === id);
     for (const member of members) await this.#sync(member);
     const receipts = members
-      .map((member) => ({ id: member.record.id, issueDate: member.record.issueDate, grossTotal: member.record.grossTotal, currency: member.record.currency, status: member.record.status }))
+      .map((member) => ({
+        id: member.record.id,
+        issueDate: member.record.issueDate,
+        grossTotal: member.record.grossTotal,
+        currency: member.record.currency,
+        status: member.record.status,
+        seriesPeriod: member.seriesPeriod ?? null,
+      }))
       .sort((a, b) => (a.issueDate ?? '9999-12-31').localeCompare(b.issueDate ?? '9999-12-31') || a.id.localeCompare(b.id));
-    return { ...this.#seriesRecord(stored), file: stored.fileId === null ? null : (this.#files.get(stored.fileId) ?? null), receipts };
+    return {
+      ...this.#seriesRecord(stored),
+      file: stored.fileId === null ? null : (this.#files.get(stored.fileId) ?? null),
+      versions: stored.versions.map((version) => this.#versionRecord(version)),
+      receipts,
+    };
   }
 
   async listSeries(filter: { limit: number; afterId?: string | undefined }): Promise<readonly ReceiptSeriesRecord[]> {
@@ -397,19 +534,84 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     return this.#series.slice(start, start + filter.limit).map((stored) => this.#seriesRecord(stored));
   }
 
+  async lockSeries(): Promise<void> {
+    // no transactions, no concurrent writers
+  }
+
   async joinSeries(receiptId: string, seriesId: string): Promise<'joined' | 'already'> {
     const stored = this.#require(await this.#find(receiptId), receiptId);
-    const series = this.#series.find((candidate) => candidate.record.id === seriesId);
-    if (series === undefined) throw new ReceiptError('not_found', `No receipt series ${seriesId}.`);
+    const series = this.#requireSeries(seriesId);
     if (stored.record.series?.id === seriesId) return 'already';
     if (stored.record.series !== null) throw new ReceiptError('invalid_input', 'The receipt belongs to another series.');
-    if (stored.record.origin !== 'import') throw new ReceiptError('invalid_input', 'Only a receipt that an import made joins a receipt series.');
     stored.record.series = { id: series.record.id, name: series.record.name };
     return 'joined';
   }
 
-  async getSeriesFile(seriesId: string): Promise<FileRecord | undefined> {
+  async getSeriesReceiptForPeriod(seriesId: string, period: string): Promise<ReceiptDetail | undefined> {
+    const stored = this.#receipts.find((candidate) => candidate.record.series?.id === seriesId && candidate.seriesPeriod === period);
+    return stored === undefined ? undefined : this.get(stored.record.id);
+  }
+
+  async createSeriesReceipt(input: NewSeriesReceipt): Promise<ReceiptDetail> {
+    const series = this.#requireSeries(input.seriesId);
+    if (this.#receipts.some((candidate) => candidate.record.series?.id === input.seriesId && candidate.seriesPeriod === input.period)) {
+      throw new ReceiptError('invalid_input', 'The series has a receipt for that period already.');
+    }
+    const stored: Stored = {
+      record: {
+        id: randomUUID(),
+        status: 'needs_review',
+        origin: 'series',
+        kind: 'invoice',
+        supplierName: input.supplierName,
+        supplierVatId: input.supplierVatId,
+        documentNumber: null,
+        issueDate: input.issueDate,
+        serviceDateFrom: null,
+        serviceDateTo: null,
+        dueDate: input.dueDate,
+        currency: input.currency,
+        netTotal: input.netTotal,
+        taxTotal: input.taxTotal,
+        grossTotal: input.grossTotal,
+        paymentHints: input.paymentHints,
+        rejectedReason: null,
+        reviewedAt: null,
+        reviewedBy: null,
+        createdAt: new Date().toISOString(),
+        createdBy: this.actor,
+        journalEntryId: null,
+        fx: null,
+        series: { id: series.record.id, name: series.record.name },
+      },
+      seriesPeriod: input.period,
+      seriesVersionId: input.versionId,
+      fileIds: [],
+      extraction: null,
+      lines: input.lines.map((line, index) => ({ position: index + 1, description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax, rateBpSnapshot: null, asset: null, importedAsset: false })),
+    };
+    this.#receipts.push(stored);
+    return this.#detail(stored);
+  }
+
+  async getSeriesFile(seriesId: string, versionId?: string): Promise<FileRecord | undefined> {
     const stored = this.#series.find((candidate) => candidate.record.id === seriesId);
-    return stored?.fileId === null || stored === undefined ? undefined : this.#files.get(stored.fileId as string);
+    if (stored === undefined) return undefined;
+    if (versionId !== undefined) {
+      const fileId = stored.versions.find((candidate) => candidate.id === versionId)?.fileId;
+      return fileId === null || fileId === undefined ? undefined : this.#files.get(fileId);
+    }
+    if (stored.fileId !== null) return this.#files.get(stored.fileId);
+    const newest = [...stored.versions].reverse().find((candidate) => candidate.fileId !== null);
+    return newest?.fileId === null || newest === undefined ? undefined : this.#files.get(newest.fileId as string);
+  }
+
+  async extendSeriesRetention(seriesId: string, retainUntil: string): Promise<void> {
+    const stored = this.#requireSeries(seriesId);
+    const ids = [stored.fileId, ...stored.versions.map((version) => version.fileId)].filter((candidate): candidate is string => candidate !== null);
+    for (const fileId of ids) {
+      const file = this.#files.get(fileId);
+      if (file !== undefined && file.retainUntil < retainUntil) this.#files.set(fileId, { ...file, retainUntil });
+    }
   }
 }
