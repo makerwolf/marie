@@ -292,7 +292,7 @@ export const importDe = {
   'import.positions.open': 'Buchungen ansehen ({count})',
   'import.positions.open.label': 'Buchungen ansehen: {title} ({count})',
   'import.positions.caption': 'Buchungen von {title}',
-  'import.positions.count': '{count} Positionen, die neuesten zuerst. Nur zur Ansicht: Ihre Eingaben im Formular bleiben, wie sie sind.',
+  'import.positions.count': '{count, plural, one {Eine Position} other {# Positionen, die neuesten zuerst}}. Nur zur Ansicht: Ihre Eingaben im Formular bleiben, wie sie sind.',
   'import.positions.truncated': 'Die neuesten {shown} von {total} Positionen. Nur zur Ansicht: Ihre Eingaben im Formular bleiben, wie sie sind.',
   'import.positions.empty': 'Zu dieser Kombination gibt es keine Positionen.',
   'import.positions.col.date': 'Datum',

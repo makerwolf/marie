@@ -294,7 +294,7 @@ export const importEn: Record<keyof typeof importDe, string> = {
   'import.positions.open': 'View bookings ({count})',
   'import.positions.open.label': 'View bookings: {title} ({count})',
   'import.positions.caption': 'Bookings of {title}',
-  'import.positions.count': '{count} positions, newest first. View only: what you entered in the form stays as it is.',
+  'import.positions.count': '{count, plural, one {One position} other {# positions, newest first}}. View only: what you entered in the form stays as it is.',
   'import.positions.truncated': 'The newest {shown} of {total} positions. View only: what you entered in the form stays as it is.',
   'import.positions.empty': 'This combination has no positions.',
   'import.positions.col.date': 'Date',
