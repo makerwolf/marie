@@ -266,6 +266,8 @@ export interface ReceiptTable {
   reviewed_by_actor_type: string | null;
   reviewed_by_actor_id: string | null;
   journal_entry_id: string | null;
+  /** The receipt series the receipt belongs to (0068); set once. */
+  series_id: string | null;
   /** The booking snapshot of a foreign-currency receipt (0033); numeric comes back as text. */
   fx_vat_rate: string | null;
   fx_vat_rate_date: string | null;
@@ -274,6 +276,23 @@ export interface ReceiptTable {
   created_at: Created;
   created_by_actor_type: Generated<string>;
   created_by_actor_id: Generated<string>;
+}
+
+/** The template of recurring receipts of another system (0068); written once. */
+export interface ReceiptSeriesTable {
+  id: Generated<string>;
+  organization_id: string;
+  name: string;
+  supplier_name: string | null;
+  description: string | null;
+  interval_months: number;
+  start_date: string;
+  end_date: string | null;
+  origin: 'import';
+  file_id: string | null;
+  created_at: Created;
+  created_by_actor_type: Derived<string>;
+  created_by_actor_id: Derived<string>;
 }
 
 /** What a reader or a model found in the file of a receipt (0040, 0041); written once. A model run has no syntax and no container. */
@@ -477,7 +496,7 @@ export interface ExternalReferenceTable {
   source_id: string;
   source_number: string | null;
   source_fingerprint: string | null;
-  target_type: 'account' | 'receipt' | 'journal_entry' | 'bank_account' | 'contact' | 'document' | 'item';
+  target_type: 'account' | 'receipt' | 'journal_entry' | 'bank_account' | 'contact' | 'document' | 'item' | 'receipt_series';
   target_id: string;
   import_run_id: string | null;
   created_at: Created;
@@ -933,6 +952,7 @@ export interface FileAccessLogTable {
   document_id: string | null;
   kind: Generated<'view' | 'download' | 'agent' | 'export' | 'send' | 'import_context'>;
   bank_statement_id: string | null;
+  receipt_series_id: string | null;
 }
 
 /** Definer-only sign-in & OAuth tables (0009, 0010); `marie_app` accesses them through `SECURITY DEFINER` functions only. */
@@ -1082,6 +1102,7 @@ export interface Database {
   file: FileTable;
   file_access_log: FileAccessLogTable;
   receipt: ReceiptTable;
+  receipt_series: ReceiptSeriesTable;
   receipt_file: ReceiptFileTable;
   receipt_line: ReceiptLineTable;
   extraction_run: ExtractionRunTable;

@@ -430,10 +430,11 @@ export function registerReceiptImportAndFileCommands(
         documentId: id.optional(),
         receiptId: id.optional(),
         bankStatementId: id.optional(),
+        receiptSeriesId: id.optional(),
         /** Only one kind of read: view, download, agent, export, send or import_context. */
         kind: z.enum(FILE_ACCESS_KINDS).optional(),
-        /** Only the reads of issued documents (`document`), of receipts (`receipt`) or of bank statement files (`bank_statement`). */
-        subject: z.enum(['document', 'receipt', 'bank_statement']).optional(),
+        /** Only the reads of issued documents (`document`), of receipts (`receipt`), of bank statement files (`bank_statement`) or of the documents of receipt series (`receipt_series`). */
+        subject: z.enum(['document', 'receipt', 'bank_statement', 'receipt_series']).optional(),
         /** Only the reads by one person or agent (the actor id of an entry). */
         actorId: z.string().min(1).max(100).optional(),
         /** Only the reads made through one agent grant (the id from agent.list_grants). */
@@ -452,7 +453,7 @@ export function registerReceiptImportAndFileCommands(
             /** For display: the number of the issued document the file belongs to, and the revision whose PDF it is. */
             documentNumber: z.string().nullable(),
             documentRevision: z.int().nullable(),
-            /** For display: the supplier or the number of the receipt the file belongs to. */
+            /** For display: the supplier or the number of the receipt the file belongs to, or the name of the receipt series. */
             receiptLabel: z.string().nullable(),
             /** For display: the name under which the bank statement file the read belongs to was uploaded. */
             bankStatementLabel: z.string().nullable(),
@@ -465,10 +466,11 @@ export function registerReceiptImportAndFileCommands(
             fileId: id.nullable(),
             /** How the bytes were read; everything but `view` means the file left MARIE. */
             kind: z.enum(FILE_ACCESS_KINDS),
-            /** The file belongs to a receipt, an issued document or a bank statement: exactly one of the three is set. */
+            /** The file belongs to a receipt, an issued document, a bank statement or a receipt series: exactly one of the four is set. */
             receiptId: id.nullable(),
             documentId: id.nullable(),
             bankStatementId: id.nullable(),
+            receiptSeriesId: id.nullable(),
           }),
         ),
         nextBeforeId: id.nullable(),
@@ -477,7 +479,7 @@ export function registerReceiptImportAndFileCommands(
       scope: 'file_access:read',
       risk: 'read',
       handler: async (input, context) => {
-        const records = await context.tx.get(FILE_ACCESS_LOG).list({ limit: input.limit, beforeId: input.beforeId, documentId: input.documentId, receiptId: input.receiptId, bankStatementId: input.bankStatementId, kind: input.kind, subject: input.subject, actorId: input.actorId, grantId: input.grantId, from: input.from, to: input.to });
+        const records = await context.tx.get(FILE_ACCESS_LOG).list({ limit: input.limit, beforeId: input.beforeId, documentId: input.documentId, receiptId: input.receiptId, bankStatementId: input.bankStatementId, receiptSeriesId: input.receiptSeriesId, kind: input.kind, subject: input.subject, actorId: input.actorId, grantId: input.grantId, from: input.from, to: input.to });
         return {
           entries: records.map((record) => ({
             id: record.id,
@@ -497,6 +499,7 @@ export function registerReceiptImportAndFileCommands(
             receiptId: record.receiptId ?? null,
             documentId: record.documentId ?? null,
             bankStatementId: record.bankStatementId ?? null,
+            receiptSeriesId: record.receiptSeriesId ?? null,
           })),
           nextBeforeId: records.length === input.limit ? (records.at(-1)?.id ?? null) : null,
         };

@@ -10,6 +10,9 @@ import {
   type NewFileRecord,
   type ReceiptProposal,
   type NewImportedReceipt,
+  type NewImportedSeries,
+  type ReceiptSeriesDetail,
+  type ReceiptSeriesRecord,
   type NewReceiptLine,
   type ReceiptDetail,
   type ReceiptEntryRef,
@@ -24,6 +27,11 @@ import {
 } from './repository.js';
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
+
+interface StoredSeries {
+  record: Omit<ReceiptSeriesRecord, 'receiptCount'>;
+  fileId: string | null;
+}
 
 interface Stored {
   record: Mutable<ReceiptRecord>;
@@ -46,6 +54,7 @@ interface Stored {
 export class InMemoryReceiptRepository implements ReceiptRepository {
   readonly #receipts: Stored[] = [];
   readonly #files = new Map<string, FileRecord>();
+  readonly #series: StoredSeries[] = [];
   readonly #ledger: InMemoryLedgerRepository | undefined;
   /** Who created what; tests set it. The database takes it from the transaction. */
   actor: ActorRef = { type: 'user', id: 'in-memory-user' };
@@ -154,6 +163,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
         createdBy: this.actor,
         journalEntryId: null,
         fx: null,
+        series: null,
       },
       fileIds: [file.id],
       lines: [],
@@ -215,6 +225,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
         createdBy: this.actor,
         journalEntryId: null,
         fx: null,
+        series: null,
       },
       fileIds: fileId === undefined ? [] : [fileId],
       extraction: null,
@@ -335,5 +346,70 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       const file = this.#files.get(fileId);
       if (file !== undefined && file.retainUntil < retainUntil) this.#files.set(fileId, { ...file, retainUntil });
     }
+  }
+  #seriesRecord(stored: StoredSeries): ReceiptSeriesRecord {
+    return { ...stored.record, receiptCount: this.#receipts.filter((candidate) => candidate.record.series?.id === stored.record.id).length };
+  }
+
+  async createImportedSeries(input: NewImportedSeries): Promise<{ series: ReceiptSeriesRecord; fileShared: boolean }> {
+    let fileId: string | null = null;
+    let fileShared = false;
+    if (input.file !== undefined) {
+      if ([...this.#files.values()].some((candidate) => candidate.sha256 === input.file?.sha256)) {
+        fileShared = true;
+      } else {
+        const file: FileRecord = { ...input.file, id: randomUUID(), createdAt: new Date().toISOString(), createdBy: this.actor };
+        this.#files.set(file.id, file);
+        fileId = file.id;
+      }
+    }
+    const stored: StoredSeries = {
+      record: {
+        id: randomUUID(),
+        name: input.name,
+        supplierName: input.supplierName,
+        description: input.description,
+        intervalMonths: input.intervalMonths,
+        startDate: input.startDate,
+        endDate: input.endDate,
+        origin: 'import',
+        createdAt: new Date().toISOString(),
+      },
+      fileId,
+    };
+    this.#series.push(stored);
+    return { series: this.#seriesRecord(stored), fileShared };
+  }
+
+  async getSeries(id: string): Promise<ReceiptSeriesDetail | undefined> {
+    const stored = this.#series.find((candidate) => candidate.record.id === id);
+    if (stored === undefined) return undefined;
+    const members = this.#receipts.filter((candidate) => candidate.record.series?.id === id);
+    for (const member of members) await this.#sync(member);
+    const receipts = members
+      .map((member) => ({ id: member.record.id, issueDate: member.record.issueDate, grossTotal: member.record.grossTotal, currency: member.record.currency, status: member.record.status }))
+      .sort((a, b) => (a.issueDate ?? '9999-12-31').localeCompare(b.issueDate ?? '9999-12-31') || a.id.localeCompare(b.id));
+    return { ...this.#seriesRecord(stored), file: stored.fileId === null ? null : (this.#files.get(stored.fileId) ?? null), receipts };
+  }
+
+  async listSeries(filter: { limit: number; afterId?: string | undefined }): Promise<readonly ReceiptSeriesRecord[]> {
+    const start = filter.afterId === undefined ? 0 : this.#series.findIndex((candidate) => candidate.record.id === filter.afterId) + 1;
+    return this.#series.slice(start, start + filter.limit).map((stored) => this.#seriesRecord(stored));
+  }
+
+  async joinSeries(receiptId: string, seriesId: string): Promise<'joined' | 'already'> {
+    const stored = this.#require(await this.#find(receiptId), receiptId);
+    const series = this.#series.find((candidate) => candidate.record.id === seriesId);
+    if (series === undefined) throw new ReceiptError('not_found', `No receipt series ${seriesId}.`);
+    if (stored.record.series?.id === seriesId) return 'already';
+    if (stored.record.series !== null) throw new ReceiptError('invalid_input', 'The receipt belongs to another series.');
+    if (stored.record.origin !== 'import') throw new ReceiptError('invalid_input', 'Only a receipt that an import made joins a receipt series.');
+    stored.record.series = { id: series.record.id, name: series.record.name };
+    return 'joined';
+  }
+
+  async getSeriesFile(seriesId: string): Promise<FileRecord | undefined> {
+    const stored = this.#series.find((candidate) => candidate.record.id === seriesId);
+    return stored?.fileId === null || stored === undefined ? undefined : this.#files.get(stored.fileId as string);
   }
 }

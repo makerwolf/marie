@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "79b4e497c8c275e6";
+export const GENERATED_COMMANDS_VERSION = "e2d2c18c82e060ad";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -4076,8 +4076,9 @@ export interface CommandTypes {
       documentId?: string;
       receiptId?: string;
       bankStatementId?: string;
+      receiptSeriesId?: string;
       kind?: "view" | "download" | "agent" | "export" | "send" | "import_context";
-      subject?: "document" | "receipt" | "bank_statement";
+      subject?: "document" | "receipt" | "bank_statement" | "receipt_series";
       actorId?: string;
       grantId?: string;
       from?: string;
@@ -4102,6 +4103,7 @@ export interface CommandTypes {
         receiptId: string | null;
         documentId: string | null;
         bankStatementId: string | null;
+        receiptSeriesId: string | null;
       }[];
       nextBeforeId: string | null;
     };
@@ -4334,7 +4336,7 @@ export interface CommandTypes {
         sourceId: string;
         sourceNumber: string | null;
         sourceFingerprint: string | null;
-        targetType: "account" | "receipt" | "journal_entry" | "bank_account" | "contact" | "document" | "item";
+        targetType: "account" | "receipt" | "journal_entry" | "bank_account" | "contact" | "document" | "item" | "receipt_series";
         targetId: string;
       }[];
       nextAfterId: string | null;
@@ -8932,6 +8934,10 @@ export interface CommandTypes {
           vatRateSource: "ecb" | "manual" | "import";
           paidBase: number;
         } | null;
+        series: {
+          id: string;
+          name: string;
+        } | null;
         files: {
           id: string;
           sha256: string;
@@ -9101,6 +9107,10 @@ export interface CommandTypes {
           vatRateDate: string;
           vatRateSource: "ecb" | "manual" | "import";
           paidBase: number;
+        } | null;
+        series: {
+          id: string;
+          name: string;
         } | null;
         files: {
           id: string;
@@ -9296,6 +9306,10 @@ export interface CommandTypes {
         vatRateSource: "ecb" | "manual" | "import";
         paidBase: number;
       } | null;
+      series: {
+        id: string;
+        name: string;
+      } | null;
       files: {
         id: string;
         sha256: string;
@@ -9422,6 +9436,10 @@ export interface CommandTypes {
         vatRateDate: string;
         vatRateSource: "ecb" | "manual" | "import";
         paidBase: number;
+      } | null;
+      series: {
+        id: string;
+        name: string;
       } | null;
       files: {
         id: string;
@@ -9673,6 +9691,10 @@ export interface CommandTypes {
           vatRateSource: "ecb" | "manual" | "import";
           paidBase: number;
         } | null;
+        series: {
+          id: string;
+          name: string;
+        } | null;
         fileMimeType: string | null;
         fileName: string | null;
       }[];
@@ -9723,6 +9745,10 @@ export interface CommandTypes {
         vatRateDate: string;
         vatRateSource: "ecb" | "manual" | "import";
         paidBase: number;
+      } | null;
+      series: {
+        id: string;
+        name: string;
       } | null;
       files: {
         id: string;
@@ -9852,6 +9878,10 @@ export interface CommandTypes {
         vatRateSource: "ecb" | "manual" | "import";
         paidBase: number;
       } | null;
+      series: {
+        id: string;
+        name: string;
+      } | null;
       files: {
         id: string;
         sha256: string;
@@ -9978,6 +10008,10 @@ export interface CommandTypes {
         vatRateDate: string;
         vatRateSource: "ecb" | "manual" | "import";
         paidBase: number;
+      } | null;
+      series: {
+        id: string;
+        name: string;
       } | null;
       files: {
         id: string;
@@ -10138,6 +10172,10 @@ export interface CommandTypes {
         vatRateSource: "ecb" | "manual" | "import";
         paidBase: number;
       } | null;
+      series: {
+        id: string;
+        name: string;
+      } | null;
       files: {
         id: string;
         sha256: string;
@@ -10218,6 +10256,118 @@ export interface CommandTypes {
         model: string | null;
         jobRunning: boolean;
       };
+    };
+  };
+  /** Get one receipt series with the metadata of the document of its template (not the bytes) and its receipts (id, issue date, gross amount, currency, status), oldest issue date first. */
+  "receipt_series.get": {
+    input: {
+      id: string;
+    };
+    output: {
+      id: string;
+      name: string;
+      supplierName: string | null;
+      description: string | null;
+      intervalMonths: number;
+      startDate: string;
+      endDate: string | null;
+      origin: "import";
+      createdAt: string;
+      receiptCount: number;
+      file: {
+        id: string;
+        sha256: string;
+        size: number;
+        mimeType: string;
+        originalName: string;
+        source: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
+        retainUntil: string;
+        createdAt: string;
+      } | null;
+      receipts: {
+        id: string;
+        issueDate: string | null;
+        grossTotal: number | null;
+        currency: string | null;
+        status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+      }[];
+    };
+  };
+  /** The document of a receipt series (the contract of the template) as base64 with its type and SHA-256. Needs the scope files:read: whoever receives the document (an agent, and the model it runs on) sees everything on it, including personal data of third parties. Every call is written to the file access log. */
+  "receipt_series.get_file": {
+    input: {
+      seriesId: string;
+    };
+    output: {
+      fileId: string;
+      name: string;
+      mimeType: string;
+      sha256: string;
+      size: number;
+      contentBase64: string;
+    };
+  };
+  /** Import the template of a recurring bill of another system as a receipt series: its name, supplier, description, interval in whole months, start and end, and the document of the template (a contract), stored once and never changed. A series is no receipt and books nothing; the receipts made from it are linked with receipt_series.import_link. If the source record was imported before, nothing changes and the existing series is returned (created: false). The file is stored like the file of an imported receipt (same checks, retention by the country module for the date `relatesTo`; where the module cannot answer, the file keeps the period of today and the result says so, retentionBasis capture_date). Bytes that belong to a receipt or another series already are not stored twice: the series has no file (fileShared). */
+  "receipt_series.import": {
+    input: {
+      runId?: string;
+      sourceSystem: string;
+      sourceKind: string;
+      sourceId: string;
+      name: string;
+      supplierName: string | null;
+      description: string | null;
+      intervalMonths: number;
+      startDate: string;
+      endDate: string | null;
+      relatesTo: string;
+      file?: {
+        fileName: string;
+        contentBase64: string;
+      };
+    };
+    output: {
+      id: string;
+      created: boolean;
+      fileStored: boolean;
+      fileShared: boolean;
+      retentionBasis: ("record_date" | "capture_date") | null;
+      retentionExpired: boolean;
+    };
+  };
+  /** Make a receipt that an import brought in a member of a receipt series that an import brought in (the voucher the old system made from its recurring template). Works on a receipt in any status, a frozen (imported) or a booked one too: nothing else about the receipt changes. A second call for the same pair changes nothing and answers created: false. Refused: a receipt or series that does not exist (not_found), a receipt that belongs to another series or that no import made (invalid_input). */
+  "receipt_series.import_link": {
+    input: {
+      runId?: string;
+      seriesId: string;
+      receiptId: string;
+    };
+    output: {
+      seriesId: string;
+      receiptId: string;
+      created: boolean;
+    };
+  };
+  /** List receipt series, oldest first, with how many receipts each has. Page with afterId. */
+  "receipt_series.list": {
+    input: {
+      limit?: number;
+      afterId?: string;
+    };
+    output: {
+      series: {
+        id: string;
+        name: string;
+        supplierName: string | null;
+        description: string | null;
+        intervalMonths: number;
+        startDate: string;
+        endDate: string | null;
+        origin: "import";
+        createdAt: string;
+        receiptCount: number;
+      }[];
+      nextAfterId: string | null;
     };
   };
   /** The guided start of the organization (ADR-0033): the answer to "move from sevdesk or start new" (origin, null until given), whether the set-up list is dismissed, whether a tax profile exists, and what exists for each item of the list: company data (invoices:read), a completed import run, the number of bank accounts and of bank connections that are not ended (bank:read), whether a bank fetch key is entered (bank_fetch_key:read) and whether mail settings are stored (mail_settings:read). An item the caller lacks the scope for is null. Read-only. */
@@ -11258,6 +11408,11 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "receipt.reject": { scope: "receipts:write", risk: "draft", inverse: "receipt.reopen" },
   "receipt.reopen": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
   "receipt.update": { scope: "receipts:write", risk: "draft", inverse: "receipt.update" },
+  "receipt_series.get": { scope: "receipts:read", risk: "read", inverse: null },
+  "receipt_series.get_file": { scope: "files:read", risk: "read", inverse: null },
+  "receipt_series.import": { scope: "import:write", risk: "irreversible", inverse: null },
+  "receipt_series.import_link": { scope: "import:write", risk: "irreversible", inverse: null },
+  "receipt_series.list": { scope: "receipts:read", risk: "read", inverse: null },
   "setup.get": { scope: "ledger:read", risk: "read", inverse: null },
   "setup.set_list_dismissed": { scope: "ledger:write", risk: "draft", inverse: "setup.set_list_dismissed" },
   "setup.set_origin": { scope: "ledger:write", risk: "draft", inverse: "setup.set_origin" },

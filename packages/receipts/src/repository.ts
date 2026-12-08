@@ -87,6 +87,12 @@ export interface ReceiptFxSnapshot {
 export const RECEIPT_ORIGINS = ['capture', 'import'] as const;
 export type ReceiptOrigin = (typeof RECEIPT_ORIGINS)[number];
 
+/** The receipt series a receipt belongs to (the recurring bill of another system it was made from), as a receipt names it. */
+export interface ReceiptSeriesRef {
+  readonly id: string;
+  readonly name: string;
+}
+
 export interface ReceiptRecord {
   readonly id: string;
   readonly status: ReceiptStatus;
@@ -115,6 +121,51 @@ export interface ReceiptRecord {
   readonly journalEntryId: string | null;
   /** The conversion of a foreign-currency receipt that has a booking (draft or posted); null otherwise. */
   readonly fx: ReceiptFxSnapshot | null;
+  /** The series the receipt belongs to (migration 0068); null for a receipt that is none of a recurring bill. */
+  readonly series: ReceiptSeriesRef | null;
+}
+
+/** The template of a recurring bill: what the old system kept to make a receipt from each time. Origin import only for now. */
+export interface ReceiptSeriesRecord {
+  readonly id: string;
+  readonly name: string;
+  readonly supplierName: string | null;
+  readonly description: string | null;
+  readonly intervalMonths: number;
+  readonly startDate: string;
+  readonly endDate: string | null;
+  readonly origin: 'import';
+  readonly createdAt: string;
+  /** How many receipts name the series. */
+  readonly receiptCount: number;
+}
+
+/** A receipt of a series, as the series lists it. */
+export interface ReceiptSeriesReceipt {
+  readonly id: string;
+  readonly issueDate: string | null;
+  readonly grossTotal: number | null;
+  readonly currency: string | null;
+  readonly status: ReceiptStatus;
+}
+
+export interface ReceiptSeriesDetail extends ReceiptSeriesRecord {
+  /** The document of the template (a contract), when it has one. */
+  readonly file: FileRecord | null;
+  /** Oldest issue date first. */
+  readonly receipts: readonly ReceiptSeriesReceipt[];
+}
+
+/** A series as another system had it. */
+export interface NewImportedSeries {
+  readonly name: string;
+  readonly supplierName: string | null;
+  readonly description: string | null;
+  readonly intervalMonths: number;
+  readonly startDate: string;
+  readonly endDate: string | null;
+  /** The document of the template; absent when the source had none (or the same bytes belong to another record already). */
+  readonly file?: NewFileRecord | undefined;
 }
 
 /** The fields of a receipt a run can propose (ADR-0030 section 5). Named as the receipt names them, not as an extractor does. */
@@ -378,6 +429,22 @@ export interface ReceiptRepository {
   addModelRun(run: NewModelRun): Promise<void>;
   /** Moves `retain_until` of the receipt's files later; never earlier. */
   extendRetention(receiptId: string, retainUntil: string): Promise<void>;
+  /**
+   * Stores a receipt series of an import and, if given, the file of its template. A file belongs to one receipt or one series: bytes that
+   * exist already stay where they are, the series has no file and `fileShared` is true.
+   */
+  createImportedSeries(input: NewImportedSeries): Promise<{ readonly series: ReceiptSeriesRecord; readonly fileShared: boolean }>;
+  /** A series with its file record and its receipts (oldest issue date first); undefined when there is none. */
+  getSeries(id: string): Promise<ReceiptSeriesDetail | undefined>;
+  /** Oldest first, keyset-paged by `afterId`. */
+  listSeries(filter: { readonly limit: number; readonly afterId?: string | undefined }): Promise<readonly ReceiptSeriesRecord[]>;
+  /**
+   * Makes the receipt a member of the series, whatever its status (a frozen or booked one too): `joined`, or `already` when it is a member of this
+   * very series. Refused (`ReceiptError`): no such receipt or series (`not_found`), a receipt of another series or one that no import made (`invalid_input`).
+   */
+  joinSeries(receiptId: string, seriesId: string): Promise<'joined' | 'already'>;
+  /** The document of a series' template, with the key the store needs. */
+  getSeriesFile(seriesId: string): Promise<FileRecord | undefined>;
 }
 
 export const RECEIPT_STORE = storeKey<ReceiptRepository>('receipt');
