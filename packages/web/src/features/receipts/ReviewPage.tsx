@@ -13,6 +13,7 @@ import { FxBlock } from './FxBlock';
 import { ImportedNote } from './ImportedNote';
 import { frozenReason, type ReceiptDetail } from './receiptModel';
 import styles from './Review.module.css';
+import { SeriesFallback, SeriesNote } from './SeriesParts';
 import { ReviewFields, type ReviewApi } from './ReviewFields';
 import { EntryLockNote } from '../journal/lock';
 import { DocumentViewer } from './viewer/DocumentViewer';
@@ -153,6 +154,8 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
 
   const data = receipt.data;
   const file = data.files[0];
+  // Older answers and test doubles may lack the field.
+  const series = data.series ?? null;
   const frozen = frozenReason(data);
   const draftEntry = data.entries.find((entry) => entry.status === 'draft' && entry.id === data.journalEntryId);
   const title = data.supplierName !== null && data.supplierName !== '' ? data.supplierName : (file?.originalName ?? t('receipts.unnamed'));
@@ -189,8 +192,9 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
 
       <section id="review-pane-document" role="tabpanel" aria-labelledby="review-tab-document" className={styles['paneDocument']} data-active={pane === 'document'} aria-label={t('review.pane.document')}>
         {file === undefined ? (
-          <div className="card">
+          <div className="card stack">
             <p>{t('review.noFile')}</p>
+            {series !== null && <SeriesFallback series={series} canFiles={canFiles} />}
           </div>
         ) : canFiles ? (
           <DocumentViewer fileId={file.id} mimeType={file.mimeType} fileName={file.originalName} />
@@ -205,6 +209,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
 
       <section id="review-pane-fields" role="tabpanel" aria-labelledby="review-tab-fields" className={styles['paneFields']} data-active={pane === 'fields'} aria-label={t('review.pane.fields')}>
         <div className="stack">
+          {series !== null && <SeriesNote series={series} />}
           <ImportedNote receipt={data} />
           {frozen !== undefined && (
             <Alert kind="info" title={t(`review.frozen.${frozen}.title`)}>

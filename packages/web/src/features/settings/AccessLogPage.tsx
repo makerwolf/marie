@@ -78,6 +78,9 @@ export function AccessLogPage() {
     if (entry.bankStatementId !== null) {
       return entry.bankStatementLabel === null ? t('accessLog.what.bankStatementUnnamed') : t('accessLog.what.bankStatement', { label: entry.bankStatementLabel });
     }
+    if (entry.receiptSeriesId !== null) {
+      return entry.receiptLabel === null ? t('accessLog.what.seriesUnnamed') : t('accessLog.what.series', { label: entry.receiptLabel });
+    }
     return entry.receiptLabel === null ? t('accessLog.what.receiptUnnamed') : t('accessLog.what.receipt', { label: entry.receiptLabel });
   };
 
@@ -199,10 +202,18 @@ export function AccessLogPage() {
                 </thead>
                 <tbody>
                   {entries.map((entry) => (
-                    <tr key={entry.id} data-kind={entry.kind} data-subject={entry.documentId !== null ? 'document' : 'receipt'}>
+                    <tr key={entry.id} data-kind={entry.kind} data-subject={entry.documentId !== null ? 'document' : entry.receiptSeriesId !== null ? 'receipt_series' : 'receipt'}>
                       <td>{dateTime(entry.occurredAt)}</td>
                       <td>{who({ type: entry.actorType, id: entry.actorId, name: entry.actorName })}</td>
-                      <td>{what(entry)}</td>
+                      <td>
+                        {entry.receiptSeriesId !== null ? (
+                          <Link to="/receipts/series/$seriesId" params={{ seriesId: entry.receiptSeriesId }}>
+                            {what(entry)}
+                          </Link>
+                        ) : (
+                          what(entry)
+                        )}
+                      </td>
                       <td>{t(`protocol.access.${entry.kind}`)}</td>
                       <td>{t(`accessLog.channel.${entry.channel}`)}</td>
                     </tr>
