@@ -212,7 +212,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Foreign currency (ADR-0026, first slice built): a receipt that shows
   Austrian tax; the monthly rate of the ministry as a setting; a screen for
   the stored rates; a foreign receipt in a settlement, in several payments
-  and in the sevdesk import (`currency_foreign` still skips); matching by
+  and in the sevdesk import (`currency_foreign` still skips; ADR-0041
+  proposes the import, not built); matching by
   amount on the bank screen (found by its number only).
 - Not verified yet: Claude Code against the server with real sign-in, HTTPS
   behind a reverse proxy, a real import run, the import totals against the

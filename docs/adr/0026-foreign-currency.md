@@ -182,7 +182,9 @@ booked, in Euro, if the old system exported Euro amounts; not looked at).
    ministry publishes its monthly rates in a machine-readable form, were not
    looked at.
 6. What the export of the old system holds for a foreign-currency document
-   (a rate, a Euro amount) was not looked at.
+   (a rate, a Euro amount): looked at on 2026-12-08, see
+   [ADR-0041](0041-import-of-foreign-currency-vouchers.md) (Euro and
+   foreign amounts, no rate; the import is decided there).
 
 ## Status of implementation
 
