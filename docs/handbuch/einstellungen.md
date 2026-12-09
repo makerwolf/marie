@@ -1,0 +1,244 @@
+# Einstellungen
+
+Die Seite **Einstellungen** sammelt alles, was nicht zum täglichen Buchen gehört: die Daten Ihrer
+Firma, wie Rechnungen nummeriert werden, Fahrzeuge, Bankkonten, das Zugriffsprotokoll und Ihren
+eigenen Zugang (Passwort, Authenticator, angemeldete Geräte, Sprache und Darstellung). Einige
+Bereiche haben eine eigene Seite im Handbuch; hier stehen die Verweise.
+
+## Wo Sie es finden
+
+- Navigation: **Einstellungen**, Gruppe "System"; auch im Benutzermenü.
+- Adresse: `/settings`; Unterseiten `/settings/company`, `/settings/vehicles`,
+  `/settings/access-log`, `/settings/bank-accounts` und weitere (siehe Tabelle).
+- Tastenkürzel: `g` dann `s`.
+
+Die Seite zeigt oben Karten mit einem Link je Bereich, darunter Ihren Zugang. Eine Karte erscheint
+nur, wenn Ihre Rolle den Bereich sehen darf.
+
+| Karte | Seite | Beschrieben in |
+|---|---|---|
+| **Meine Firma** | `/settings/company` | unten |
+| **E-Mail-Versand** | `/settings/mail` (nur Inhaber) | [versand-per-e-mail.md](versand-per-e-mail.md) |
+| **Bankabruf** | `/settings/bank-fetch` (nur Inhaber) | [bankabruf.md](bankabruf.md) |
+| **Bankkonten** | `/settings/bank-accounts` | unten, [bank.md](bank.md) |
+| **Fahrzeuge** | `/settings/vehicles` | unten |
+| **Eröffnungssalden** | `/settings/opening-balances` | [eroeffnung.md](eroeffnung.md) |
+| **Import aus dem alten System** | `/settings/import` | [import-sevdesk.md](import-sevdesk.md) |
+| **Einrichtung** | nur wenn die Einrichtungsliste ausgeblendet ist | [erste-schritte.md](erste-schritte.md) |
+| **Sicherung** | `/settings/backup` | [sicherung.md](sicherung.md) |
+| **Zugriffsprotokoll** | `/settings/access-log` | unten |
+
+Danach folgen die Abschnitte zu Ihrem Zugang: **Zugang**, **Sprache und Darstellung**,
+**Angemeldete Geräte**, **Passwort ändern**, **Authenticator neu verbinden** und **Neue
+Wiederherstellungscodes**.
+
+## Meine Firma
+
+Die Seite **Meine Firma** ("Ihre Daten, wie sie auf Rechnungen stehen, und die Nummernkreise der
+Rechnungen") hat fünf Teile; **Zu den Einstellungen** führt zurück. Ändern dürfen Sie mit dem Recht,
+Rechnungen zu bearbeiten; wer nur lesen darf, sieht die Felder gesperrt.
+
+### Firmendaten
+
+Alles in diesem Formular wird auf Rechnungen gedruckt. Mit dem Ausstellen friert MARIE den jeweiligen
+Stand in die Rechnung ein: Spätere Änderungen betreffen nur neue Rechnungen, nie bereits ausgestellte
+(der Hinweis steht oben auf der Seite). Fehlt noch etwas, nennt die Seite es unter **Für Rechnungen
+fehlt noch**; ohne Firmendaten kann keine Rechnung ausgestellt werden.
+
+| Gruppe | Felder |
+|---|---|
+| **Name und Anschrift** | **Name laut Firmenbuch oder Gewerbe**, **Straße und Hausnummer**, **Adresszusatz**, **Postleitzahl**, **Ort**, **Land** |
+| **Steuerliche Angaben** | **UID-Nummer**, **Steuernummer**, **Firmenbuchnummer** |
+| **Kontaktdaten** | **E-Mail-Adresse**, **Telefon**, **Webseite** |
+| **Bankverbindung** | **Kontoinhaber**, **IBAN**, **BIC** |
+| **Für Rechnungen** | **Zahlungsziel in Tagen** (0 bis 365; gilt für neue Rechnungen, wenn der Kontakt nichts anderes hat), **Erlöskonto für neue Zeilen** (leer: das Konto, das der Kontenplan für Dienstleistungen vorsieht), **Zahlen mit Code auf Rechnungen drucken**, **Fußzeile der Rechnung** (bis 500 Zeichen) |
+| **Private IBANs** | siehe unten |
+
+Pflichtfelder sind Name, Straße, Postleitzahl und Ort. Unter **UID-Nummer** und **Steuernummer** prüft
+MARIE nur das Format, nicht ob die Nummer vergeben ist. **Speichern** meldet **Gespeichert.** und
+nennt gegebenenfalls Hinweise zu einzelnen Feldern.
+
+**Aus dem alten System übernehmen.** Über dem Formular kann MARIE die Firmendaten als Vorschlag aus
+sevdesk holen: aus dem gewählten Export des Imports oder mit dem Token des alten Kontos
+(**Firmendaten abrufen**; der Token wird nicht gespeichert). Der Vorschlag zeigt Feld für Feld, was in
+**Meine Firma** steht und was im alten System; angekreuzt sind die Felder, die noch leer sind.
+**Ausgewählte ins Formular übernehmen** füllt das Formular, ohne zu speichern: Die Felder tragen den
+Vermerk **Aus dem alten System übernommen, noch nicht gespeichert.**, und erst **Speichern** ändert
+**Meine Firma**. Was MARIE nicht übernimmt (zum Beispiel das Land, die Umsatzsteuer-Behandlung),
+steht unter **Nicht übernommen** mit dem Grund. Siehe [import-sevdesk.md](import-sevdesk.md).
+
+**Zahlen mit Code.** Das Feld druckt einen QR-Code unten rechts auf das PDF der Rechnung, den die
+Banking-App als Überweisung liest (Betrag, IBAN und Rechnungsnummer sind eingetragen). Es braucht eine
+IBAN und gilt für Rechnungen in Euro; in jeder Rechnung lässt sich die Wahl ändern. Ohne IBAN ist das
+Feld gesperrt und sagt es. Siehe
+[ADR-0039](../adr/0039-scan-to-pay-code-on-invoices.md).
+
+**Private IBANs.** Unter **Private IBANs** tragen Sie Ihre privaten Konten ein (**IBAN
+hinzufügen**, **Entfernen**; höchstens 10). Eine Bankbewegung von oder zu einer dieser IBANs schlägt
+MARIE als Privatentnahme oder Privateinlage vor, bucht sie aber nie von selbst. Die IBANs stehen auf
+keiner Rechnung. Siehe [privat.md](privat.md).
+
+### Logo
+
+Das Logo steht links oben auf Rechnungen, Stornos und Angeboten, die Sie danach ausstellen; bereits
+ausgestellte behalten das Logo vom Tag der Ausstellung. **Logo hochladen** nimmt PNG oder JPEG
+(höchstens 1 MB, kein CMYK); gedruckt wird in einem Feld von höchstens 60 × 20 mm. **Logo entfernen**
+nimmt es weg. Vorher müssen die Firmendaten gespeichert sein. Das Setzen oder Entfernen ist eine neue
+Fassung der Firmendaten wie jede andere Änderung.
+
+### Nummernkreise
+
+Jede Rechnung bekommt die nächste Nummer ihrer Reihe, lückenlos. Es gibt drei Reihen: **Rechnungen**,
+**Stornobelege** und **Angebote**. Pro Reihe zeigt die Karte das **Muster**, den **Neubeginn** und die
+nächste Nummer ("Die nächste Nummer ist …", oder "Die Reihe beginnt mit der ersten Rechnung.").
+
+**Ändern** (mit dem Recht, Rechnungen auszustellen) öffnet den Dialog **Nummernkreis ändern**:
+
+1. Lesen Sie die Warnung **Bitte lesen, bevor Sie ändern**; sie kommt vom Server und hängt vom Stand
+   der Reihe ab.
+2. **Muster**: Zeichen, `{YYYY}` oder `{YY}` für das Jahr und genau ein Zähler wie `{seq:4}`.
+3. **Neubeginn**: **Jedes Jahr bei 1 beginnen** oder **Nie neu beginnen**.
+4. **Nächster Zähler**: eine ganze Zahl, zum Beispiel um die Nummern eines früheren Systems
+   fortzusetzen.
+5. Die Zeile **Die nächste Nummer wäre …** zeigt eine Vorschau. **Nummernkreis ändern** wird erst
+   freigegeben, wenn die Vorschau gültig ist.
+
+Die Änderung ist nicht umkehrbar (ein Agent braucht dafür Ihre Freigabe).
+
+### Rechnungen nach dem Ausstellen ändern
+
+Eine Einstellung mit drei Stufen, wie streng MARIE damit ist, eine ausgestellte Rechnung wieder zu
+öffnen ([ADR-0019](../adr/0019-reopening-issued-invoices.md)):
+
+| Stufe | Wirkung |
+|---|---|
+| **Streng** | Eine ausgestellte Rechnung lässt sich nicht mehr ändern; ein Fehler wird mit Storno und neuer Rechnung korrigiert. |
+| **Bis zur Herausgabe** (Standard) | Wiedereröffnen geht, solange die Rechnung MARIE nicht verlassen hat: als PDF heruntergeladen, exportiert, versendet oder von einem Agenten abgerufen. Nur hier ansehen zählt nicht. |
+| **Mit Warnung** | Wiedereröffnen geht auch nach Herunterladen oder Versenden, nach einer Warnung und mit Begründung. |
+
+**Gilt jetzt** kennzeichnet die aktive Stufe. Bei jeder Stufe protokolliert MARIE jede Änderung und
+jeden Download; Rechnungen mit erfassten Zahlungen, stornierte Rechnungen und Stornorechnungen lassen
+sich nie wieder öffnen. Eine Änderung der Stufe bestätigen Sie in einem Dialog (**Einstellung
+ändern?**); der **Verlauf der Einstellung** darunter zeigt, wer wann von welcher Stufe zu welcher
+wechselte. Das ist keine Steuerberatung; ob die lockereren Stufen steuerlich zulässig sind, ist noch
+nicht bestätigt. Mehr in [rechnungen.md](rechnungen.md).
+
+### Steuerprofil
+
+Das Steuerprofil (Regelbesteuerung oder Kleinunternehmer, Istbesteuerung, Voranmeldungszeitraum, Gewinnermittlung)
+legen Sie beim Start fest, siehe [erste-schritte.md](erste-schritte.md). Die Oberfläche hat keine
+Seite, die es danach anzeigt oder ändert; es ist nur durch eine neue Periode mit dem Befehl
+`tax_profile.set` zu ändern.
+
+## Fahrzeuge
+
+Unter **Fahrzeuge** halten Sie fest, welche Fahrzeuge Ihr Unternehmen wann genutzt hat. Die Art des
+Fahrzeugs entscheidet, ob die Vorsteuer aus seinen Kosten abgezogen werden darf. Genutzt wird das
+beim Import aus sevdesk: Wenn genau ein Fahrzeug im Zeitraum eines Kontos in Nutzung war, schlägt
+MARIE den Steuercode passend zur Art vor. Gebucht wird dadurch nichts.
+
+1. Wählen Sie **Fahrzeug anlegen** (mit dem Recht, das Hauptbuch zu ändern).
+2. **Bezeichnung** (zum Beispiel Marke und Modell oder das Kennzeichen), **Art**, **Genutzt ab** und
+   **Genutzt bis** (leer lassen, solange Sie das Fahrzeug nutzen).
+3. **Speichern**.
+
+Die **Art** hat vier Werte: **Pkw oder Kombi (mit CO2-Ausstoß)**, **Fahrzeug mit 0 g CO2/km (Pkw,
+Kombi oder Motorrad)**, **Kleinlastkraftwagen oder Kleinbus ("Fiskal-LKW")** und **Motorrad (mit
+CO2-Ausstoß)**. Jede Zeile in der Liste hat **Ändern** und **Löschen**; Löschen fragt nach ("Gebucht
+ist damit nichts …", **Ja, löschen**). Die Seite sagt selbst, dass nichts davon von einer
+Steuerberatung geprüft wurde. Hintergrund: [ADR-0038](../adr/0038-proposals-for-the-import-mappings.md).
+
+## Bankkonten
+
+Die Seite **Bankkonten** listet die Konten, für die Sie Kontoauszüge einlesen: Geschäftskonto,
+Kreditkarte oder PayPal-Konto. Das erste Bankkonto bucht auf das Konto "Bank" Ihres Kontenplans, jedes
+weitere bekommt ein eigenes Konto. Pro Konto zeigt die Seite **IBAN**, **Startdatum**, **Nahtdatum**,
+**Stand** (**In Verwendung** oder **Stillgelegt**) und ob eine **CSV-Spaltenzuordnung** gespeichert ist.
+
+**Bankkonto anlegen** und **Bearbeiten** (mit dem Schreibrecht für die Bank) öffnen ein Formular:
+**Name**, **IBAN** (frei lassen bei einer Karte oder einem PayPal-Konto), **Startdatum**
+(Bewegungen davor gelten nicht als offen), **Nahtdatum** (bis einschließlich diesem Tag stammen die
+Bewegungen aus dem bisherigen System) und **In Verwendung**. Ein stillgelegtes Konto erscheint nicht
+mehr bei neuen Buchungen; was darauf gebucht ist, bleibt. Wie Kontoauszüge eingelesen und zugeordnet
+werden, steht in [bank.md](bank.md), der Bankabruf in [bankabruf.md](bankabruf.md).
+
+## Zugriffsprotokoll
+
+Das **Zugriffsprotokoll** zeigt, wer wann den Inhalt einer Datei gelesen hat: eine Rechnung, einen
+Beleg, ein Dokument einer Serie oder einen Kontoauszug. Ansehen in MARIE, Herunterladen, Export und
+Abruf durch Agenten stehen getrennt. Das Protokoll lässt sich nicht abschalten und nicht ändern; das
+Lesen des Protokolls steht selbst nicht darin. Es ist für den Inhaber gedacht; andere Rollen sehen
+einen Hinweis. Ein Link darauf steht auch am Ende von **Meine Firma**.
+
+Filter (**Filter anwenden**, **Zurücksetzen**):
+
+| Filter | Werte |
+|---|---|
+| **Worauf** | **Rechnungen und Belege**, **Nur Rechnungen**, **Nur Belege** |
+| **Art des Zugriffs** | **angesehen**, **heruntergeladen**, **von einem Agenten abgerufen**, **exportiert**, **versendet**, **Namen und Texte des Imports gelesen** |
+| **Wer** | eine Person, oder **Ich (…)** |
+| **Agent** | ein verbundener Agent |
+| **Von**, **Bis (einschließlich)** | Zeitraum |
+
+Die Tabelle hat die Spalten **Wann**, **Wer**, **Was**, **Art** und **Weg** (**in der App**,
+**Programmierschnittstelle**, **Agent**, **E-Mail**, **Hintergrundauftrag**). **Ältere Einträge
+laden** holt mehr.
+
+## Ihr Zugang
+
+- **Zugang**: Name, E-Mail-Adresse, Organisation und **Rolle** (**Inhaber**, **Mitarbeit**, **Nur Lesen
+  (Steuerberatung)**). Wer nur lesen darf, sieht den Hinweis **Sie haben Lesezugriff** und die Liste
+  seiner Berechtigungen.
+- **Sprache und Darstellung**: Sprache und Darstellung (**Wie das System**, **Hell**, **Dunkel**); gilt
+  nur für diesen Browser.
+- **Angemeldete Geräte**: die Sitzungen, mit Gerät, Adresse und letzter Aktivität. **Beenden** meldet
+  ein Gerät ab, **Alle anderen beenden** alle außer diesem. **Angemeldet bleiben für (Tage)**
+  bestimmt, wie lange eine Anmeldung mit "Angemeldet bleiben" gilt (höchstens der angezeigte Wert); es
+  gilt ab der nächsten solchen Anmeldung.
+- **Passwort ändern**: mit **Aktuelles Passwort** und dem **Code aus der App oder
+  Wiederherstellungscode** (MARIE fragt zur Sicherheit noch einmal). Alle anderen Geräte werden
+  abgemeldet.
+- **Authenticator neu verbinden**: zum Beispiel bei einem neuen Telefon. **Neuen Schlüssel erzeugen**,
+  neue App einrichten, **Neue App bestätigen**. Bis dahin gilt die alte App. Danach bekommen Sie neue
+  Wiederherstellungscodes, und alle anderen Geräte werden abgemeldet.
+- **Neue Wiederherstellungscodes**: **Neue Codes erzeugen**; die bisherigen werden ungültig.
+
+## Für Agenten
+
+- `organization_profile.get` und `organization_profile.set` lesen und setzen die Firmendaten (`set`
+  ist nicht umkehrbar und braucht eine Freigabe, auch für IBAN und UID-Nummer);
+  `organization_logo.store` speichert ein Logo.
+- `number_sequence.list`, `number_sequence.preview` und `number_sequence.set` für die Nummernkreise
+  (`set` ist nicht umkehrbar).
+- `invoice_policy.get` und `invoice_policy.set` für die Stufe der Wiedereröffnung.
+- `tax_profile.get`, `tax_profile.list`, `tax_profile.options`, `tax_profile.set` für das
+  Steuerprofil.
+- `vehicle.list`, `vehicle.create`, `vehicle.update`, `vehicle.delete` für Fahrzeuge.
+- `bank_account.list`, `bank_account.create`, `bank_account.update` für Bankkonten.
+- `file_access.list` liest das Zugriffsprotokoll.
+- `audit.verify` prüft die Kette des Änderungsprotokolls.
+
+Siehe [befehle/organization_profile.md](befehle/organization_profile.md),
+[befehle/number_sequence.md](befehle/number_sequence.md),
+[befehle/invoice_policy.md](befehle/invoice_policy.md), [befehle/tax_profile.md](befehle/tax_profile.md),
+[befehle/vehicle.md](befehle/vehicle.md), [befehle/bank_account.md](befehle/bank_account.md) und
+[befehle/file_access.md](befehle/file_access.md).
+
+## Grenzen
+
+- Das Lesen der Originaldatei eines Dokuments, das beim Import herausfällt, steht nicht im
+  Zugriffsprotokoll; das Protokoll kennt nur gespeicherte Dateien.
+- Es gibt keine Seite, die das Steuerprofil anzeigt oder ändert.
+- Eine Änderung der Fahrzeuge lädt das Formular der Zuordnung im Import neu und verwirft nicht
+  gespeicherte Eingaben; die Kommandozeile des Imports kennt keine Fahrzeuge.
+- Der Wechsel zwischen Brutto- und Nettoverrechnung der Umsatzsteuer ist nicht möglich, sobald
+  Buchungen vorliegen.
+
+## Siehe auch
+
+- [erste-schritte.md](erste-schritte.md), [sicherung.md](sicherung.md), [rechnungen.md](rechnungen.md),
+  [bank.md](bank.md), [bankabruf.md](bankabruf.md), [versand-per-e-mail.md](versand-per-e-mail.md),
+  [eroeffnung.md](eroeffnung.md), [import-sevdesk.md](import-sevdesk.md), [privat.md](privat.md)
+- [ADR-0019](../adr/0019-reopening-issued-invoices.md), [ADR-0038](../adr/0038-proposals-for-the-import-mappings.md),
+  [ADR-0039](../adr/0039-scan-to-pay-code-on-invoices.md),
+  [ADR-0040](../adr/0040-private-withdrawals-deposits-and-income-tax.md)
