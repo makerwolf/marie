@@ -1915,3 +1915,25 @@ Added 2026-12-06 with the standard table of the import mappings (ADR-0038).
   correction goes through the correction of that period (ADR-0021).
 - **Relies on.** Nothing read yet [?].
 - **Priority.** B (before the first year is closed in MARIE itself)
+
+### Q-72 Income settled by a document of the payer (credit note, payout statement)
+
+- **Question.** A platform or a customer settles what it owes the
+  business by its own document (a payout statement, a credit note in
+  place of an invoice), partly in US dollars, and the business issues no
+  invoice of its own. (a) When is such a document a credit note of § 11
+  Abs 7 and 8 UStG, and does the business then need an invoice or a
+  number of its own for the same supply? (b) Is it enough to keep the
+  payer's document as the record of the income (§ 132 BAO), without an
+  invoice number of the business? (c) If the document shows Austrian tax
+  that is wrong: what must the business do (objection under § 11 Abs 7,
+  last sentence)? (d) For a payer abroad: which tax treatment and which
+  line of the U 30 apply to such payouts, and does a ZM entry follow?
+- **Why it matters.** ADR-0045 stores such a document as an income
+  receipt and books it like income without a document; it checks none of
+  the conditions and gives the document no invoice number.
+- **MARIE assumes.** Nothing about (a) to (d). The person chooses the
+  income category and the tax code.
+- **Relies on.** § 11 Abs 7 and 8 UStG [L] (RIS, read 2026-12-09); § 132
+  Abs 1 BAO [L] (RIS, read 2026-12-09); the UStR were not read [?].
+- **Priority.** B (before income receipts are built)
