@@ -7,15 +7,21 @@ export type EntrySummary = CommandOutput<'journal.list'>['entries'][number];
 export type Entry = CommandOutput<'journal.get'>;
 export type Account = CommandOutput<'account.list'>['accounts'][number];
 
-export type DisplayStatus = 'draft' | 'posted' | 'reversal';
+export type DisplayStatus = 'draft' | 'posted' | 'reversal' | 'reversed';
 
-/** A reversal is a posted entry that mirrors another one; it is shown as its own kind so it is not read as new income or expense. */
-export function displayStatus(entry: Pick<EntrySummary, 'status' | 'reversesEntryId'>): DisplayStatus {
+type StatusFacts = Pick<EntrySummary, 'status' | 'reversesEntryId'> & { reversedByEntryId?: string | null };
+
+/**
+ * A reversal is a posted entry that mirrors another one; it is shown as its own kind so it is not read as new income or expense.
+ * The original that a reversal cancelled is "reversed".
+ */
+export function displayStatus(entry: StatusFacts): DisplayStatus {
   if (entry.reversesEntryId !== null) return 'reversal';
+  if (entry.reversedByEntryId !== undefined && entry.reversedByEntryId !== null) return 'reversed';
   return entry.status;
 }
 
-export function StatusBadge({ entry }: { entry: Pick<EntrySummary, 'status' | 'reversesEntryId'> }) {
+export function StatusBadge({ entry }: { entry: StatusFacts }) {
   const { t } = useI18n();
   const status = displayStatus(entry);
   return <span className={`status status-${status}`}>{t(`journal.status.${status}`)}</span>;

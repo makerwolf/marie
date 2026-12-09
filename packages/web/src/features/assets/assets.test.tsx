@@ -350,7 +350,8 @@ describe('disposing of an asset', () => {
     const dialog = await screen.findByRole('dialog');
     await user.click(within(dialog).getByRole('button', { name: 'Ausscheiden buchen' }));
     expect(await within(dialog).findByText(/Abschreibung nach dem Ausscheidungsdatum gebucht/u)).toBeInTheDocument();
-    expect(within(dialog).getByTestId('dispose-hint')).toHaveTextContent('Was tun: Stornieren Sie im Journal');
+    expect(within(dialog).getByTestId('dispose-hint')).toHaveTextContent('Was tun: Stornieren Sie die Abschreibung nach dem Datum des Ausscheidens');
+    expect(within(dialog).getByRole('link', { name: 'Anlage öffnen' })).toHaveAttribute('href', '/assets/as-1');
   });
 
   it('marks a date before the in-service date at the field, and shows the refusal of the server in German', async () => {

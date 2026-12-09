@@ -302,7 +302,8 @@ export const bankEn: Record<keyof typeof bankDe, string> = {
   'bankUnmatch.does': 'This only removes the connection between this bank transaction and the booking. The transaction is open again (or partly open) afterwards.',
   'bankUnmatch.doesNot': 'The booking itself stays as it is, a draft or posted. The payment on the invoice or the booked receipt stays as well.',
   'bankUnmatch.hint.draft': 'To get rid of the booking itself, discard the draft with "Discard" at the booking.',
-  'bankUnmatch.hint.posted': 'To undo the booking itself, reverse it in the journal; that also frees the transaction.',
+  'bankUnmatch.hint.posted': 'To undo the booking itself, reverse it on its page in the journal ("Reverse"). That frees the transaction again.',
+  'bankUnmatch.hint.posted.open': 'Open the entry',
   'bankUnmatch.confirm': 'Remove link',
 
   // --- suggestions and search
@@ -393,7 +394,7 @@ export const bankEn: Record<keyof typeof bankDe, string> = {
   'taxTransfer.amount': 'Amount',
   'taxTransfer.date': 'Date',
   'taxTransfer.date.hint': 'The day of the set-off on the notice of the tax office. Not checked: which day counts for the cash basis. Not reviewed by a tax advisor.',
-  'taxTransfer.note': 'The set-off is made and posted at once. You undo it in the journal with a reversal.',
+  'taxTransfer.note': 'The set-off is made and posted at once. Afterwards you undo it on the page of the entry with "Reverse". That creates a counter-entry.',
   'taxTransfer.submit': 'Make and post',
   'taxTransfer.draftKept': 'The draft was made but posting failed. A new try posts the same draft.',
   'taxTransfer.done': 'The set-off is posted.',

@@ -1,9 +1,13 @@
 import { Link } from '@tanstack/react-router';
+import { useRef, useState } from 'react';
+import { useCan } from '../../api/hooks';
+import { usePaletteItems } from '../../app/palette';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import styles from './Journal.module.css';
 import { EntryLock } from './lock';
+import { ReverseDialog } from './ReverseDialog';
 import { StatusBadge, useAccounts, useEntry, type Entry } from './shared';
 import { useTaxCodeNames } from './taxNames';
 
@@ -170,6 +174,16 @@ function TechnicalDetails({ entry }: { entry: Entry }) {
 export function JournalDetail({ entryId }: { entryId: string }) {
   const { t, date, dateTime } = useI18n();
   const entry = useEntry(entryId);
+  const canPost = useCan('ledger:post');
+  const [reversing, setReversing] = useState(false);
+  const button = useRef<HTMLButtonElement>(null);
+  const reversedBy = useRef<HTMLAnchorElement>(null);
+  // Only a posted entry that is no reversal and has not been reversed offers the action.
+  const canReverse = canPost && entry.data !== undefined && entry.data.status === 'posted' && entry.data.reversesEntryId === null && entry.data.reversedByEntryId === null;
+  usePaletteItems(
+    'journal-reverse',
+    canReverse ? [{ id: 'action:journal.reverse', group: 'action', label: t('reverse.palette'), keywords: 'Storno stornieren reverse journal.reverse', run: () => setReversing(true) }] : [],
+  );
 
   if (entry.isError) {
     return (
@@ -198,7 +212,19 @@ export function JournalDetail({ entryId }: { entryId: string }) {
   const title = data.sequenceNo === null ? t('journal.detail.draft') : t('journal.detail.numbered', { number: data.sequenceNo });
   return (
     <>
-      <PageHeader title={title} lead={data.description === '' ? t('journal.noDescription') : data.description} actions={<Link to="/journal" className="btn btn-sm">{t('journal.back')}</Link>} />
+      <PageHeader title={title} lead={data.description === '' ? t('journal.noDescription') : data.description} actions={
+          <>
+            {canReverse && (
+              <button ref={button} type="button" className="btn btn-sm" onClick={() => setReversing(true)} data-testid="reverse-open">
+                {t('reverse.button')}
+              </button>
+            )}
+            <Link to="/journal" className="btn btn-sm">
+              {t('journal.back')}
+            </Link>
+          </>
+        }
+      />
       <dl className={styles['facts']}>
         <dt>{t('journal.col.date')}</dt>
         <dd>{date(data.entryDate, 'long')}</dd>
@@ -246,10 +272,31 @@ export function JournalDetail({ entryId }: { entryId: string }) {
             </dd>
           </>
         )}
+        {data.reversedByEntryId !== null && (
+          <>
+            <dt>{t('journal.fact.reversedBy')}</dt>
+            <dd>
+              <Link ref={reversedBy} to="/journal/$entryId" params={{ entryId: data.reversedByEntryId }} data-testid="reversed-by-link">
+                {t('journal.fact.reversedBy.open')}
+              </Link>
+            </dd>
+          </>
+        )}
       </dl>
       <EntryLock entry={data} />
       <EntryLines entry={data} />
       <TechnicalDetails entry={data} />
+      {reversing && (
+        <ReverseDialog
+          entryId={entryId}
+          onClose={(reversalId) => {
+            setReversing(false);
+            // After a reversal the button is gone: focus goes to the link to the reversal, as it would to the button after a cancel.
+            if (reversalId !== undefined) requestAnimationFrame(() => reversedBy.current?.focus());
+            else requestAnimationFrame(() => button.current?.focus());
+          }}
+        />
+      )}
     </>
   );
 }

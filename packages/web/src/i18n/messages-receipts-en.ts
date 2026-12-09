@@ -189,7 +189,7 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'review.changeUnreadies': 'This receipt is ready. If you change it, it has to be marked ready again afterwards.',
   'review.rejected.title': 'Rejected',
   'review.frozen.booked.title': 'Booked: cannot be changed any more',
-  'review.frozen.booked.body': 'This receipt is booked. Its details stay as they were booked. To change it, reverse the booking in the journal.',
+  'review.frozen.booked.body': 'This receipt is booked. Its details stay as they were booked. To change it, open the entry below and reverse it: the receipt is then "ready" again, and you can change it and book it again.',
   'review.frozen.draft.title': 'A booking draft exists',
   'review.frozen.draft.body': 'There is a booking draft for this receipt. While it exists, the details are locked. Book the draft or discard it.',
   'review.frozen.draft.action': 'View and book the draft',

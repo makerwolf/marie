@@ -25,6 +25,7 @@ import { importDe } from './messages-import-de';
 import { startDe } from './messages-start-de';
 import { companyDe } from './messages-company-de';
 import { assetsDe } from './messages-assets-de';
+import { journalDe } from './messages-journal-de';
 
 export const de = {
   ...receiptsDe,
@@ -47,6 +48,7 @@ export const de = {
   ...startDe,
   ...companyDe,
   ...assetsDe,
+  ...journalDe,
   ...mailDe,
   // --- common
   'common.close': 'Schließen',

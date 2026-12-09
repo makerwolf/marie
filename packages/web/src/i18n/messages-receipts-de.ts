@@ -193,7 +193,7 @@ export const receiptsDe = {
   'review.changeUnreadies': 'Dieser Beleg ist bereit. Wenn Sie ihn ändern, muss er danach erneut als bereit markiert werden.',
   'review.rejected.title': 'Abgelehnt',
   'review.frozen.booked.title': 'Gebucht: nicht mehr änderbar',
-  'review.frozen.booked.body': 'Dieser Beleg ist gebucht. Seine Angaben bleiben, wie sie gebucht wurden. Um ihn zu ändern, stornieren Sie die Buchung im Journal.',
+  'review.frozen.booked.body': 'Dieser Beleg ist gebucht. Seine Angaben bleiben, wie sie gebucht wurden. Um ihn zu ändern, öffnen Sie die Buchung unten und stornieren Sie sie: Danach ist der Beleg wieder „bereit“, und Sie können ihn ändern und neu buchen.',
   'review.frozen.draft.title': 'Buchungsentwurf vorhanden',
   'review.frozen.draft.body': 'Zu diesem Beleg gibt es einen Buchungsentwurf. Solange er besteht, bleiben die Angaben gesperrt. Buchen Sie den Entwurf oder verwerfen Sie ihn.',
   'review.frozen.draft.action': 'Entwurf ansehen und buchen',

@@ -162,6 +162,11 @@ export function DisposeDialog({ asset, onClose }: { asset: Asset; onClose: () =>
                 {(code === 'depreciation_after_disposal' || code === 'depreciation_missing') && (
                   <p className="hint" data-testid="dispose-hint">
                     {t(`asset.dispose.hint.${code}`)}{' '}
+                    {code === 'depreciation_after_disposal' && (
+                      <Link to="/assets/$assetId" params={{ assetId: asset.id }}>
+                        {t('asset.dispose.hint.assetLink')}
+                      </Link>
+                    )}
                     {code === 'depreciation_missing' && (
                       <Link to="/assets" search={{ year: Number(year) || new Date().getFullYear() }}>
                         {t('asset.dispose.hint.link')}
