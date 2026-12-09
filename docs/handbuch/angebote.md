@@ -1,0 +1,156 @@
+# Angebote
+
+Unter **Angebote** erstellen Sie Angebote an Ihre Kundinnen und Kunden, stellen sie fertig, verschicken sie
+und wandeln ein angenommenes Angebot mit einem Klick in einen Rechnungsentwurf um. Ein Angebot hat keine
+Zahlungen und keine E-Rechnungs-Daten; es ist ein PDF mit eigener Nummer.
+
+## Wo Sie es finden
+
+- Navigation: **Angebote** (Bereich Arbeit), Pfad `/estimates`.
+- Tastatur: `g` und danach `o` springt zu den Angeboten. Die Befehlspalette bietet **Neues Angebot** an.
+- Neues Angebot: Pfad `/estimates/new`; ein einzelnes Angebot liegt unter `/estimates/<id>`.
+
+## Die Liste
+
+Die Liste zeigt die Angebote nach Stand, jeweils ein Reiter:
+
+| Reiter | Inhalt |
+|---|---|
+| **Entwürfe** | Angebote ohne Nummer, noch änderbar |
+| **Offen** | fertiggestellt, weder angenommen noch abgelehnt, noch nicht abgelaufen (Voreinstellung) |
+| **Angenommen** | als angenommen markiert |
+| **Abgelehnt** | als abgelehnt markiert |
+| **Abgelaufen** | offen, aber das Datum bei **Gültig bis** liegt vor heute |
+
+Spalten: **Nummer**, **Kunde**, **Datum**, **Gültig bis**, **Brutto**. Das Feld **Suchen** (Platzhalter
+„Nummer oder Kunde“) sucht in Nummer und Kunde. **Weitere laden** holt die nächsten Zeilen. Ein offenes
+Angebot, dessen Gültigkeit vorbei ist, trägt den Zusatz „abgelaufen“. „Abgelaufen“ wird nicht gespeichert,
+sondern aus dem Datum **Gültig bis** und dem heutigen Tag errechnet; ein Angebot ohne Ablaufdatum läuft nie ab.
+
+## Angebot anlegen und bearbeiten
+
+1. Klicken Sie **Neues Angebot** und wählen Sie den Kunden. (Sie können auch von der Seite eines Kontakts
+   aus beginnen.) Danach legt MARIE den Entwurf an („Der Entwurf wird angelegt …“). Mit
+   **Anderen Kunden wählen** gehen Sie einen Schritt zurück.
+2. Im Kopf stellen Sie ein: **Angebotsdatum**, **Gültig bis**, **Sprache des Angebots** (**Deutsch** oder
+   **Englisch**; sie gilt für das gedruckte Dokument, nicht für die Oberfläche) und den **Einleitungstext**.
+   Die **Angebotsnummer** bleibt leer („wird beim Fertigstellen vergeben“).
+3. **Gültig bis** ist beim Anlegen das Angebotsdatum plus 30 Tage. Mit **Ohne Ablaufdatum** lassen Sie das
+   Feld leer; das Angebot gilt dann ohne zeitliche Grenze. Das Datum darf nicht vor dem Angebotsdatum liegen.
+4. Unter **Positionen** wählen Sie, ob Sie Preise **Netto (ohne Umsatzsteuer)** oder **Brutto (mit
+   Umsatzsteuer)** eingeben, und fügen Positionen mit **Position hinzufügen** hinzu. Die Positionen arbeiten
+   wie bei der Rechnung: Beschreibung, Menge, Einheit, Einzelpreis, Rabatt, Steuer, Erlöskategorie. Einzelheiten
+   stehen in [Rechnungen](rechnungen.md).
+5. Unten stehen **Schlusstext** und **Zahlungsbedingungen**. Alles wird automatisch gespeichert; die Leiste
+   unten zeigt den Speicherstand („Gespeichert“, „Speichert …“). Mit **Vorschau einblenden** sehen Sie das PDF
+   als Entwurf, mit **Entwurf verwerfen** löschen Sie den Entwurf (er hat keine Nummer, es entsteht keine
+   Lücke).
+
+Der Steuersatz jeder Position richtet sich nach dem Angebotsdatum; die Rechnung, die später daraus entsteht,
+rechnet für ihr eigenes Datum neu. Die Prüfregeln für Rechnungen gelten für Angebote nicht; MARIE prüft nur
+technisch (Firmendaten, Kontakt, Währung, Positionen, Gültigkeit, Hinweise zur Steuer). Hinweise, die eine
+Rechnung später tragen müsste (etwa der Kleinunternehmer-Hinweis), druckt MARIE auch auf das Angebot.
+
+### Artikel aus dem Katalog
+
+In der Beschreibung einer Position können Sie einen Artikel aus dem Katalog wählen (Auswahl **Artikel**).
+Den Katalog pflegen Sie unter [Artikel](artikel.md).
+
+### Rabatt auf das ganze Dokument
+
+Zusätzlich zum Rabatt je Position gibt es **Rabatt auf das ganze Dokument**, in Prozent oder als Betrag. Er
+wird auf die Steuersätze und Positionen verteilt; die Umsatzsteuer wird vom Entgelt nach dem Rabatt berechnet.
+Ein Betrag ist bei Nettopreisen ein Nettobetrag, bei Bruttopreisen ein Bruttobetrag. Die Beträge der Positionen
+im Editor enthalten schon ihren Anteil (ein Hinweis sagt das); das PDF zeigt die Positionen vor dem Rabatt und
+darunter den Rabatt. Hintergrund: [ADR-0037](../adr/0037-discount-on-the-whole-document.md).
+
+## Angebot fertigstellen
+
+1. Klicken Sie **Angebot fertigstellen**. Die Schaltfläche bleibt gesperrt, solange das Angebot keine Position
+   hat („Das Angebot hat noch keine Position.“), nicht gespeichert ist oder Fehler vorliegen.
+2. Der Dialog **Angebot fertigstellen** zeigt Nummer, Empfänger sowie Datum und Gültigkeit („gültig bis …“ oder
+   „unbegrenzt“). Er warnt: „Danach lässt sich nichts mehr ändern“.
+3. **Fertigstellen als <Nummer>** vergibt die Nummer, friert Kunde, Datum, Positionen, Beträge, Ihre Firmendaten
+   und Texte ein und speichert das PDF.
+
+Die Nummer kommt aus einer eigenen, lückenlosen Reihe für Angebote (Voreinstellung `AN-{JJJJ}-{Zähler}`, jährlich
+neu); die Reihe lässt sich unter **Meine Firma** ändern, siehe [Einstellungen](einstellungen.md). Eine vergebene
+Nummer wird nie wieder vergeben. Scheitert das Erstellen des PDF, wird nichts fertiggestellt und keine Nummer
+verbraucht.
+
+## Das fertige Angebot
+
+Die Seite zeigt unter **Angaben** Kunde, **Angebotsdatum**, **Gültig bis**, Sprache und **Fertiggestellt am**,
+dann die Positionen mit Summen und das PDF (**Vorschau einblenden** oder **Vorschau ausblenden**,
+**PDF herunterladen**). Die Angaben sind eingefroren. Darunter stehen **Rechnungen zu diesem Angebot** und der
+**Versand** (die bisherigen E-Mails).
+
+| Schaltfläche | Wann | Wirkung |
+|---|---|---|
+| **Per E-Mail senden** | es gibt ein PDF | öffnet den Versand, siehe [Versand per E-Mail](versand-per-e-mail.md) |
+| **Angenommen** | Stand nicht schon angenommen | markiert das Angebot als **Angenommen** |
+| **Abgelehnt** | Stand nicht schon abgelehnt | markiert es als **Abgelehnt** |
+| **Wieder offen** | Stand angenommen oder abgelehnt | setzt es zurück auf **Offen** |
+| **In Rechnung umwandeln** | offen oder angenommen, Kontakt vorhanden | legt einen Rechnungsentwurf an |
+| **Duplizieren** | Kontakt vorhanden | legt einen neuen Angebotsentwurf an |
+
+Die drei Stände offen, angenommen und abgelehnt lassen sich beliebig hin und her schalten, damit ein Fehlklick
+korrigierbar bleibt. Sonst ändert sich am Angebot nichts; jeder Wechsel wird im Änderungsprotokoll festgehalten.
+Wer Angebote nur lesen darf, sieht diese Schaltflächen nicht.
+
+### In Rechnung umwandeln
+
+**In Rechnung umwandeln** erzeugt einen Rechnungsentwurf mit demselben Kunden, derselben Sprache und Preisart,
+denselben Texten und Positionen (gleiche Erlöskategorien und Steuern; die Beträge werden für das Rechnungsdatum
+neu berechnet). Ein offenes Angebot wird dabei **Angenommen**. Auf der Angebotsseite erscheint unter
+**Rechnungen zu diesem Angebot** der Entwurf, später die Rechnungsnummer; die Rechnung trägt den Vermerk
+„Aus Angebot <Nummer>“. Sie können dasselbe Angebot mehrmals umwandeln, etwa für Teilrechnungen. Wird der
+Rechnungsentwurf verworfen, verschwindet auch die Verknüpfung. Das Umwandeln braucht zusätzlich das Recht, Rechnungen
+zu schreiben.
+
+### Ein fertiges Angebot ändern
+
+Ein fertiges Angebot lässt sich nicht ändern und nicht löschen. **Duplizieren** macht daraus einen neuen
+Entwurf (heutiges Datum, dieselbe Gültigkeitsdauer wie das Original, keine, wenn das Original keine hatte).
+Das alte Angebot markieren Sie selbst mit **Abgelehnt**.
+
+### Angebote aus einem anderen System
+
+Ein aus dem alten System übernommenes Angebot trägt den Hinweis „Aus einem anderen System übernommen“. Sein PDF
+ist das Original; MARIE kann es nicht ändern. Fehlt das PDF, lässt sich das Angebot weder versenden noch
+herunterladen. Ohne verknüpften Kontakt kann MARIE es weder duplizieren noch in eine Rechnung umwandeln. Annehmen
+und Ablehnen gehen immer. Siehe [Import aus sevdesk](import-sevdesk.md).
+
+## Für Agenten
+
+Rechte: `estimates:read`, `estimates:write`, `estimates:issue`; das Umwandeln braucht zusätzlich `invoices:write`.
+Referenz: [befehle/estimate.md](befehle/estimate.md).
+
+- `estimate.draft.create`, `estimate.draft.update`, `estimate.draft.discard`: Entwurf anlegen, ändern (alle
+  Positionen mitgeben), verwerfen.
+- `estimate.preview`: PDF des Entwurfs mit Entwurfsvermerk; nichts wird gespeichert.
+- `estimate.issue`: fertigstellen; Risiko `irreversible`, ein Agent braucht dafür die Freigabe einer Person.
+- `estimate.get`, `estimate.list`, `estimate.find_by_number`: lesen und suchen (Filter nach Stand einschließlich
+  abgelaufen, nach Kontakt und Datum). Das gespeicherte PDF liest `invoice.get_file`.
+- `estimate.mark`: angenommen, abgelehnt oder wieder offen.
+- `estimate.convert`: Rechnungsentwurf aus einem Angebot.
+- `estimate.duplicate`: neuer Entwurf aus einem Angebot.
+- `estimate.import_issued`, `estimate.import_link`: Übernahme aus dem alten System, nur im Import.
+- Versand: `document.send` und `document.send.defaults`, siehe [Versand per E-Mail](versand-per-e-mail.md).
+
+## Grenzen
+
+- Kein „unverbindlich“-Hinweis und keine Warnung bei Angeboten an Verbraucher: das braucht eine Regel des
+  Länder-Moduls und einen geprüften Wortlaut. Bis dahin können Sie den Text in den **Schlusstext** schreiben.
+- Keine Annahme durch die Kundin oder den Kunden online und keine elektronische Unterschrift.
+- Das PDF hat keine E-Rechnungs-Daten.
+- Der rechtliche Rahmen ist nicht von einer Steuerberatung geprüft; siehe [REQUIREMENTS_AT.md](../REQUIREMENTS_AT.md).
+- Der Rabatt auf das ganze Dokument gilt nicht für Anzahlungs- und Schlussrechnungen.
+- Aus dem alten System übernommene Angebote haben kein Ablaufdatum, sie laufen also nie ab.
+
+## Siehe auch
+
+- [Rechnungen](rechnungen.md), [Anzahlungs- und Schlussrechnungen](anzahlungs-und-schlussrechnungen.md)
+- [Versand per E-Mail](versand-per-e-mail.md), [Artikel](artikel.md), [Kontakte](kontakte.md)
+- Hintergrund: [Spike-Notizen 0028](../spikes/0028-estimates-notes.md),
+  [ADR-0037](../adr/0037-discount-on-the-whole-document.md)
