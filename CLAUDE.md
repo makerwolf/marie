@@ -546,18 +546,19 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   has no choice for series; vouchers with a recurring start date but no
   `origin` join no series.
 
-- Recurring receipts made in MARIE (ADR-0044, slice 1 built 2026-12-08,
-  slice 2 2026-12-09, limits in its "As built"): slice 3 (hints, document
-  to a period) is open; a confirmed bank proposal makes a draft entry that
-  still has to be posted; the proposal block was not looked at by eye or
-  on a phone; generated receipts are always
-  `needs_review` until Q-70; never tried with the real export and a
-  mapping; the full e2e run with screenshots failed once.
+- Recurring receipts made in MARIE (ADR-0044, slices 1 to 3 built
+  2026-12-08/09, limits in its "As built"): generated receipts are always
+  `needs_review` until Q-70; a confirmed bank proposal makes a draft entry
+  that still has to be posted; no extraction after a document is attached
+  to a generated receipt; the 7 days of "overdue" and the three receipts
+  of "stalled" are constants; never tried with the real export and a
+  mapping; looked at in e2e screenshots only (the phone only for the
+  series page).
 
 ## Waiting for the owner
 
 - Receipt series (ADR-0043, ADR-0044): `pnpm db:migrate` (migrations 0068
-  and 0069); in the import draft look at "Buchungen ansehen" for the two
+  to 0070); in the import draft look at "Buchungen ansehen" for the two
   bookings of the recurring voucher; make one series by hand; say whether
   the assumed points 3 and 4 of ADR-0044 "For the owner" hold; Q-70 goes
   to the tax advisor; write the filled account mapping file again (the
