@@ -57,7 +57,10 @@ the fee voucher.
 The skip `currency_foreign` goes for expense vouchers. A voucher in a
 currency the rate table knows (ADR-0026, section 5) comes in as a receipt
 in that currency, with the dollar amounts of the export as its document
-amounts. A currency without a code of ISO 4217 keeps the skip. Issued
+amounts. A currency without a code of ISO 4217 keeps the skip.
+*Amended 2026-12-09:* a revenue voucher in such a currency comes in as well,
+but in closed years only (section 2); in open years nothing new is imported
+for revenue vouchers. Issued
 invoices in a foreign currency keep the skip (none in the export; ADR-0026
 slice 2 is not built).
 
@@ -68,6 +71,13 @@ The entry takes the Euro amounts of the old system (`sumNet`, `sumTax`,
 receipt record keeps the document's currency and its dollar amounts; no
 rate is stored (it is the quotient of the record and its entries). The
 fee voucher comes in as it does today. Nothing is converted again.
+*Amended 2026-12-09:* the same holds for a revenue voucher (`creditDebit` D)
+of a closed year in a foreign currency: its entries take the Euro amounts of
+the old system, its receipt record keeps the currency and the amounts of the
+document, as for an expense voucher. In an open year a revenue voucher is not
+converted and needs no answer to the question of section 3: it is treated as
+a Euro revenue voucher (left out, or a tax office or private payment booked in
+Euro through its bank transaction).
 
 ### 3. Open years: the person chooses, once per import
 
@@ -137,7 +147,9 @@ with MARIE's is left for later.
    one statement. If the fee voucher holds a rate difference as well, then
    under `marie` part of it is no bank charge.
 2. Q-59 and Q-60 still decide which of the two answers matches the law;
-   until then both are offered, with no recommendation.
+   until then both are offered, with no recommendation. Q-59 and Q-60 are
+   taken to cover revenue vouchers the same way (closed years take them as
+   booked); that is an assumption, not reviewed by a tax advisor.
 3. The 8 % of vouchers with tax type `default` were not looked at more
    closely.
 
@@ -169,6 +181,22 @@ with MARIE's is left for later.
   2026 and no answer the open ones carry `currency_foreign_choice_missing`,
   with an answer they are counted as documents of an open year (no account
   mapping was given); two foreign revenue vouchers stay skipped.
+
+Revenue vouchers (2026-12-09): a voucher with `creditDebit` D in a foreign
+currency (three-letter code, foreign amounts present) is planned in a closed
+year exactly like an expense voucher: info reason `currency_foreign_closed`
+(text speaks of "a voucher"), a receipt record in the document's currency
+(kind `other`, as for a Euro revenue voucher), entries and payment entries
+in Euro as the old system booked them, the same bank matching as any
+revenue voucher. In an open year it never gets `currency_foreign_choice_missing`
+(that reason is for expense vouchers); it falls into the path of a Euro revenue
+voucher (`document_in_open_year`, or `open_receipt_revenue_voucher` once the
+mapping is applied and its accounts are tax office, private or income tax
+accounts). `currency_foreign` stays for issued invoices, a currency without a
+three-letter code and a voucher without foreign amounts. DB test:
+`import-sevdesk.db.test.ts`, "vouchers in a foreign currency of a closed year".
+Not tried: with a bank mapping (payments of a revenue voucher on stored bank
+transactions), with the real export.
 
 Limits:
 

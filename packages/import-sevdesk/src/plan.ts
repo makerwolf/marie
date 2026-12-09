@@ -1632,13 +1632,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       except('voucher', id, row, 'document_direction_unknown', cleanText(row['supplierName']), prepared.positions);
       continue;
     }
-    // ADR-0041: only an expense voucher in a foreign currency comes in; a revenue voucher in one stays out
+    // ADR-0041: a voucher in a foreign currency comes in as booked in a closed year, expense or revenue; an open year converts expense vouchers only (a revenue voucher there falls out like a Euro one)
     const foreignVoucher = prepared.currency !== baseCurrency;
-    if (foreignVoucher && direction === 'D') {
-      exclude('currency_foreign', 'voucher', prepared.date, null);
-      except('voucher', id, row, 'currency_foreign', cleanText(row['supplierName']), prepared.positions);
-      continue;
-    }
     const supplierName = cleanText(row['supplierName']);
     const documentNumber = cleanText(row['description']);
     const vatId = cleanText(row['vatNumber']);
@@ -1664,7 +1659,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       const foreignChoice = options.foreignCurrencyOpenYears;
       const planYearOfVoucher = boundary !== null && issueDate < boundary ? Number(boundary.slice(0, 4)) : Number(issueDate.slice(0, 4));
       const inOpenYear = closedThrough === null || planYearOfVoucher > closedThrough;
-      if (foreignVoucher && foreignChoice === undefined && reason !== 'document_after_cutover' && inOpenYear) reason = 'currency_foreign_choice_missing';
+      if (foreignVoucher && direction === 'C' && foreignChoice === undefined && reason !== 'document_after_cutover' && inOpenYear) reason = 'currency_foreign_choice_missing';
       exclude(reason, 'voucher', prepared.date, total);
       except('voucher', id, row, reason, supplierName, prepared.positions);
       keepPaymentFindings(payments.local, issueDate >= cutover);
@@ -1681,7 +1676,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
         const valid = payments.infos.filter((info) => info.outcome === 'open_year' && info.date !== null && info.amount !== null);
         const openPayments = valid.map((info): PlannedOpenPayment => ({ date: info.date as string, amount: info.amount as number, transactionId: info.transactionId, checkAccountId: info.checkAccountId }));
         const relatesTo = [issueDate, ...openPayments.map((payment) => payment.date)].reduce((a, b) => (a > b ? a : b));
-        const foreignTotals = prepared.foreignTotals;
+        // only an expense voucher is converted in an open year; a revenue voucher that gets here is a tax office or private payment, booked in Euro through its bank transaction
+        const foreignTotals = direction === 'C' ? prepared.foreignTotals : null;
         const deliveryFrom = calendarDate(row['deliveryDate']);
         const deliveryUntil = calendarDate(row['deliveryDateUntil']);
         const serviceTo = deliveryFrom === null ? null : deliveryUntil !== null && deliveryUntil >= deliveryFrom ? deliveryUntil : deliveryFrom;
@@ -1699,6 +1695,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
               };
         rawCandidates.push({
           ...built.header,
+          // the amounts of a foreign revenue voucher are the Euro amounts of the old system (see above)
+          ...(direction === 'D' && { currency: baseCurrency }),
           foreign: foreignOfCandidate,
           planYear: boundary !== null && issueDate < boundary ? Number(boundary.slice(0, 4)) : Number(issueDate.slice(0, 4)),
           taxType: scalarText(row['taxType']) ?? 'unspecified',

@@ -170,10 +170,10 @@ describe('import: documents that fall out', () => {
     const stay = screen.getByTestId('import-exceptions-stay');
     expect(within(stay).getByRole('heading', { level: 3, name: 'Das bleibt im alten System' })).toBeInTheDocument();
     const foreign = within(stay).getByTestId('import-exception-stay-currency_foreign');
-    expect(within(foreign).getByText(/Fremdwährung wird nicht übernommen/u)).toBeInTheDocument();
-    expect(within(foreign).getByText(/MARIE erfasst Ausgabenbelege in Fremdwährung/u)).toBeInTheDocument();
+    expect(within(foreign).getByText(/^Das Dokument ist nicht in Euro und kommt nicht mit/u)).toBeInTheDocument();
+    expect(within(foreign).getByText(/Einnahmen und Rechnungen bucht MARIE nur in Euro/u)).toBeInTheDocument();
     expect(within(foreign).queryByText('currency_foreign')).not.toBeInTheDocument();
-    expect(within(stay).getByTestId('import-exception-stay-a_brand_new_reason')).toHaveTextContent('Wenn Sie den Beleg in MARIE brauchen, erfassen Sie ihn dort neu');
+    expect(within(stay).getByTestId('import-exception-stay-a_brand_new_reason')).toHaveTextContent('Wenn Sie den Beleg brauchen, erfassen Sie ihn in MARIE unter „Belege“ neu');
     expect(within(within(stay).getByTestId('import-exception-stay-a_brand_new_reason')).getByRole('heading', { level: 4 })).toHaveTextContent('a_brand_new_reason');
     // the summary
     const summary = screen.getByTestId('import-exceptions-summary');

@@ -354,6 +354,28 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
     });
   });
 
+  describe('vouchers in a foreign currency of a closed year (ADR-0041)', () => {
+    it('come in as booked, expense and revenue alike: the entries hold the Euro amounts, the receipt the amounts of the document', async () => {
+      const org = await newOrg('Foreign Voucher Org');
+      const dir = join(work, 'export-foreign-closed');
+      const b = new ExportBuilder();
+      b.accountingType(101, 'Zzyzx Papier', '6000').accountingType(102, 'Zzyzx Erlöse', '4000').checkAccount(201, 'Fixture Bank Alpha').transaction(301, 201, '2024-03-10').transaction(302, 201, '2024-03-11');
+      b.voucher({ id: 1, date: '2024-02-10', currency: 'USD', foreignAmounts: { perEuro: 1.1 }, positions: [{ account: 101, rate: 0, net: 5000 }], file: null });
+      b.voucher({ id: 2, date: '2024-02-11', currency: 'USD', direction: 'D', foreignAmounts: { perEuro: 1.1 }, positions: [{ account: 102, rate: 0, net: 7000 }], file: null });
+      b.link({ object: 'Voucher', documentId: 1, transaction: 301, amount: 5000, date: '2024-03-10' });
+      b.link({ object: 'Voucher', documentId: 2, transaction: 302, amount: 7000, date: '2024-03-11' });
+      await writeExport(dir, b.build());
+      expect(await cli(org, [], { dir, until: '2026-01-01', closedThrough: '2025' })).toMatchObject({ code: 0, err: '' });
+      const receipts = await rows(`SELECT id, status, origin, currency, gross_total FROM receipt WHERE organization_id = $1 ORDER BY gross_total`, [org.id]);
+      expect(receipts).toMatchObject([
+        { status: 'imported', origin: 'import', currency: 'USD', gross_total: 5500 },
+        { status: 'imported', origin: 'import', currency: 'USD', gross_total: 7700 },
+      ]);
+      const shape = (await shapeOf(org)).filter((line) => line.startsWith('2024-03'));
+      expect(shape).toEqual(['2024-03-10:5000,-5000', '2024-03-11:-7000,7000'].map((line) => line).sort());
+    });
+  });
+
   describe('a year the country module knows', () => {
     it('is refused for filings all the same once it is imported', async () => {
       const org = await newOrg('Module Knows Org');

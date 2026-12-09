@@ -296,7 +296,7 @@ describe('import: report', () => {
 
     const skipped = screen.getByTestId('import-problems-skipped');
     expect(within(skipped).getByRole('heading', { name: 'Kommt nicht mit', level: 4 })).toBeInTheDocument();
-    expect(within(skipped).getByText(/2 Belege: Der Beleg ist nicht in Euro/u)).toBeInTheDocument();
+    expect(within(skipped).getByText(/2 Belege: Das Dokument ist nicht in Euro/u)).toBeInTheDocument();
     expect(within(skipped).getByRole('link', { name: 'Belege einzeln ansehen' })).toHaveAttribute('href', expect.stringContaining('step=exceptions'));
 
     // rows of a group: highest count first, a code without a sentence is shown as it is

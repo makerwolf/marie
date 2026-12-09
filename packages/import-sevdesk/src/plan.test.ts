@@ -609,10 +609,10 @@ describe('vouchers in a foreign currency (ADR-0041)', () => {
     expect(entries[0]?.lines.map((line) => line.amount).sort((a, b) => a - b)).toEqual([-7000, 2000, 5000]);
   });
 
-  it('skips what it cannot read: no amounts in the currency, a revenue voucher, a currency without an ISO code, totals that do not match', () => {
+  it('skips what it cannot read: no amounts in the currency, a revenue voucher without them, a currency without an ISO code, totals that do not match', () => {
     const exp = small((b) => {
       b.voucher({ id: 1, date: '2024-01-10', currency: 'USD', positions: [{ account: 101, rate: 0, net: 1000 }], payDate: '2024-02-01' });
-      b.voucher({ id: 2, date: '2024-01-10', currency: 'USD', direction: 'D', foreignAmounts: usd, positions: [{ account: 102, rate: 0, net: 1000 }], payDate: '2024-02-01' });
+      b.voucher({ id: 2, date: '2024-01-10', currency: 'USD', direction: 'D', positions: [{ account: 102, rate: 0, net: 1000 }], payDate: '2024-02-01' });
       b.voucher({ id: 3, date: '2024-01-10', currency: 'Dollar', foreignAmounts: usd, positions: [{ account: 101, rate: 0, net: 1000 }], payDate: '2024-02-01' });
       b.voucher({ id: 4, date: '2024-01-10', currency: 'USD', foreignAmounts: usd, positions: [{ account: 101, rate: 0, net: 1000 }], payDate: '2024-02-01', extra: { sumGrossForeignCurrency: '99.00', sumNetForeignCurrency: '99.00' } });
     });
@@ -620,6 +620,36 @@ describe('vouchers in a foreign currency (ADR-0041)', () => {
     expect(count(plan, 'currency_foreign', 'voucher')).toBe(3);
     expect(count(plan, 'sums_mismatch', 'voucher')).toBe(1);
     expect(plan.receipts).toHaveLength(0);
+  });
+
+  it('closed year: a revenue voucher is planned as booked, with the Euro amounts in the entries and the amounts of the document in the receipt', () => {
+    const exp = small((b) => {
+      b.voucher({ id: 1, date: '2024-01-10', currency: 'USD', direction: 'D', foreignAmounts: usd, positions: [{ account: 102, rate: 0, net: 7000 }] });
+      b.link({ object: 'Voucher', documentId: 1, transaction: 301, amount: 7000, date: '2024-02-01' });
+    });
+    const plan = planOf(exp);
+    expect(count(plan, 'currency_foreign')).toBe(0);
+    expect(count(plan, 'currency_foreign_closed', 'voucher')).toBe(1);
+    const receipt = plan.receipts.find((candidate) => candidate.sourceId === '1');
+    expect(receipt).toMatchObject({ currency: 'USD', kind: 'other', netTotal: 7700, grossTotal: 7700 });
+    const entries = entriesOf(plan, '1');
+    expect(entries).toHaveLength(1);
+    expect(entries[0]?.lines.map((line) => line.amount).sort((a, b) => a - b)).toEqual([-7000, 7000]);
+  });
+
+  it('open year: a revenue voucher needs no choice and is not converted; it is left out like a Euro one', () => {
+    const exp = small((b) => {
+      b.voucher({ id: 1, date: '2026-03-10', currency: 'USD', direction: 'D', foreignAmounts: usd, positions: [{ account: 102, rate: 0, net: 5000 }] });
+      b.link({ object: 'Voucher', documentId: 1, transaction: 301, amount: 5000, date: '2026-03-12' });
+    });
+    for (const choice of [undefined, 'marie' as const]) {
+      const plan = planOf(exp, { cutover: '2026-06-01', closedThroughYear: 2025, ...(choice !== undefined && { foreignCurrencyOpenYears: choice }) });
+      expect(count(plan, 'currency_foreign')).toBe(0);
+      expect(count(plan, 'currency_foreign_choice_missing')).toBe(0);
+      expect(plan.receipts).toHaveLength(0);
+      expect(plan.openCandidates.every((candidate) => candidate.foreign === null)).toBe(true);
+      expect(plan.exceptions.find((item) => item.sourceId === '1')?.reason).toBe('document_in_open_year');
+    }
   });
 
   describe('in an open year', () => {
