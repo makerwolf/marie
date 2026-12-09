@@ -1,6 +1,7 @@
 # Belege
 
-Hier landen die Eingangsbelege: Rechnungen von Lieferanten, Kassabons, Gutschriften. Sie laden die Datei hoch,
+Hier landen die Eingangsbelege: Rechnungen von Lieferanten, Kassabons, Gutschriften. Auch Dokumente über Geld, das
+Sie erhalten haben (Einnahmebelege, Abschnitt unten), liegen hier. Sie laden die Datei hoch,
 prüfen oder tragen die Angaben ein, markieren den Beleg als bereit und buchen ihn. Die Originaldatei bleibt
 unverändert gespeichert; gebucht wird erst nach einer Vorschau.
 
@@ -31,7 +32,9 @@ Reitern, `Pos1` und `Ende` springen zum ersten und letzten.
 Jede Zeile der Liste zeigt die Art der Datei (PDF, PNG, JPEG, XML), den Lieferanten (ohne Lieferant den
 Dateinamen), die Belegnummer, das Datum und den Bruttobetrag. Was noch fehlt, steht als Merkzettel daneben:
 **Lieferant fehlt**, **Datum fehlt**, **Betrag fehlt**. Ein Beleg einer wiederkehrenden Serie trägt die Marke
-**Wiederkehrend**. Unter der Liste steht die Zahl der angezeigten Belege; **Weitere laden** holt die nächsten.
+**Wiederkehrend**, ein Einnahmebeleg die Marke **Einnahme** (Ausgaben tragen keine Marke; bei einem Einnahmebeleg
+steht statt **Lieferant fehlt** **Aussteller fehlt**). Über der Liste wählt **Anzeigen** zwischen **Alle**,
+**Ausgaben** und **Einnahmen**; die Wahl steht in der Adresse der Seite und bleibt beim Wechsel der Reiter. Unter der Liste steht die Zahl der angezeigten Belege; **Weitere laden** holt die nächsten.
 Mit den Pfeiltasten (auf, ab, `Pos1`, `Ende`) bewegen Sie sich zwischen den Zeilen, `Enter` öffnet den Beleg.
 
 Ist ein Reiter leer, erklärt die Seite, was dort stehen würde. Unter den Reitern führt **Wiederkehrende Belege**
@@ -39,13 +42,18 @@ zu den Serien ([wiederkehrende-belege.md](wiederkehrende-belege.md)).
 
 ## Belege hochladen
 
+Vor dem Hochladen wählen Sie unter **Was laden Sie hoch?**, ob die Datei eine **Ausgabe** (voreingestellt) oder eine
+**Einnahme** ist. Die Wahl gilt für alle Dateien, die Sie danach hochladen, auch für Dateien, die Sie auf die Seite
+ziehen, und bleibt, bis Sie sie ändern. Zu jeder Wahl steht ein Satz, was dorthin gehört (siehe
+[Einnahmebelege](#einnahmebelege)). Die beiden Knöpfe sind mit Tab und den Pfeiltasten erreichbar.
+
 1. Klicken Sie auf **Belege hochladen** und wählen Sie Dateien, oder ziehen Sie Dateien irgendwo auf die Seite
    (**Dateien hier ablegen, um sie hochzuladen**).
 2. Erlaubt sind PDF, PNG, JPEG und XML. MARIE erkennt den Typ am Inhalt, nicht am Namen. Die größte Datei ist
    standardmäßig 20 MB (Einstellung des Betreibers, `MARIE_MAX_FILE_MB`, siehe [betrieb.md](betrieb.md)).
 3. Mehrere Dateien gehen nacheinander hoch. Der Kasten **Hochladen** zeigt je Datei den Fortschritt und das
    Ergebnis:
-   - **Neu im Eingang**, mit dem Link **Beleg öffnen**;
+   - **Neu im Eingang**, mit dem Link **Beleg öffnen** (eine Einnahme trägt die Marke **Einnahme**);
    - **Schon vorhanden**, mit dem Link **Vorhandenen Beleg öffnen**: dieselben Bytes wurden schon einmal gespeichert,
      es entsteht kein zweiter Beleg;
    - **Abgelehnt** mit dem Grund, den der Server nennt.
@@ -73,6 +81,9 @@ drehen**, **Vorherige Seite**, **Nächste Seite** und **Datei herunterladen**. T
 XML-Dateien werden gespeichert, aber nicht angezeigt; Sie können sie herunterladen. Andere Dateitypen ebenso.
 
 ### Angaben auf dem Beleg
+
+Über den Feldern steht **Ausgabe oder Einnahme** mit der Richtung des Belegs. Siehe
+[Einnahmebelege](#einnahmebelege) für die Einnahme und den Wechsel der Richtung.
 
 | Feld | Hinweis |
 |---|---|
@@ -166,6 +177,59 @@ Buchung storniert werden: Öffnen Sie sie über den Link auf der Prüfseite und 
 Statt über den Dialog können Sie einen Beleg auch auf der Bankseite einer Bewegung zuordnen und so buchen
 ([bank.md](bank.md)).
 
+## Einnahmebelege
+
+Ein Einnahmebeleg ist ein Dokument eines anderen über Geld, das Sie erhalten haben: zum Beispiel die
+Auszahlungsabrechnung einer Plattform, eine Gutschrift, mit der Ihr Kunde statt einer Rechnung abrechnet
+(**Gutschrift statt Rechnung**), ein Förderbescheid oder eine Abrechnung einer Versicherung.
+
+**Was nicht hierher gehört:** Ihre eigenen Rechnungen. Die schreiben Sie unter **Rechnungen**
+([rechnungen.md](rechnungen.md)); sie bekommen dort ihre Nummer und werden dort versendet. Ein Einnahmebeleg nimmt
+nie eine Nummer aus einer Rechnungsnummern-Reihe und wird nie versendet. Ebenso wenig gehört ein Beleg hierher,
+der Geld zurückgibt, das Sie ausgegeben haben (die Gutschrift eines Lieferanten): Sie laden ihn als **Ausgabe**
+mit der Art **Gutschrift** hoch.
+
+**Hochladen.** Wählen Sie vor dem Hochladen **Einnahme** (siehe oben). Der Beleg trägt die Marke **Einnahme**.
+
+**Prüfen.** Die Prüfseite zeigt über den Feldern die Richtung. Für eine Einnahme gilt:
+
+- **Art des Belegs**: **Gutschrift statt Rechnung** oder **Sonstiges Einnahmedokument** (voreingestellt; für alles
+  andere über Geld, das Sie erhalten haben). **Rechnung**, **Kassabon** und **Gutschrift** gibt es bei einer Einnahme
+  nicht.
+- Statt **Lieferant** und **UID-Nummer des Lieferanten** heißen die Felder **Aussteller** und **UID-Nummer des
+  Ausstellers**.
+- **Kategorie**: nur Einnahmenkategorien. **Steuercode**: nur Codes für Einnahmen. Neben den Umsatzsteuersätzen
+  steht **Nicht steuerbar – kein Leistungsaustausch** für Geld, dem keine Leistung gegenübersteht, etwa ein
+  echter Zuschuss oder Schadenersatz. Er steht in keiner Kennzahl der Umsatzsteuervoranmeldung. Ob eine Zahlung
+  ein echter Zuschuss ist oder ein Entgelt für eine Leistung, prüft MARIE nicht: Das entscheiden Sie
+  (Quelle: § 1 Abs 1 Z 1 UStG, am 2026-12-10 auf RIS gelesen; die UStR nicht; von keiner Steuerberatung geprüft).
+- Es gibt keine Anlagen. Eine Einnahme in Fremdwährung lässt sich noch nicht buchen
+  (**Ein Einnahmebeleg in Fremdwährung lässt sich noch nicht buchen.**).
+- Bei **Gutschrift statt Rechnung** steht ein Hinweis: MARIE prüft nicht, ob das Dokument die Bedingungen nach
+  § 11 Abs 7 und 8 UStG erfüllt. Das liegt bei Ihnen.
+
+**Richtung ändern.** Solange der Beleg änderbar ist (nicht gebucht, ohne Buchungsentwurf, nicht abgelehnt), steht
+bei der Richtung der Knopf **Als Einnahme behandeln** oder **Als Ausgabe behandeln**. Vor dem Wechsel sagt das
+Fenster, dass Kategorie und Steuercode aller Zeilen gelöscht werden; Beträge und Texte bleiben, der Beleg geht auf
+**Zu prüfen** zurück. Haben Sie ungespeicherte Änderungen, fehlt der Knopf; speichern Sie zuerst.
+
+**Buchen.** Der Dialog heißt **Einnahmebeleg buchen** und spricht vom Eingang des Geldes: **Erhalten am** (der Tag, an
+dem das Geld eingegangen ist; er ist das Buchungsdatum und entscheidet bei Istbesteuerung über den Zeitraum der
+Umsatzsteuer; vorgeschlagen wird heute) und **Eingegangen auf** (**Bank**, **Bar** oder **Privat**). Vorschau und
+Buchen laufen wie bei einer Ausgabe; am Ende steht **Einnahme gebucht**. Die Buchung ist ein Eingang auf Kategorie
+und Umsatzsteuer, nach der Steuerregelung Ihres Betriebs.
+
+**Mit der Bank.** Statt über den Dialog können Sie einen bereiten Einnahmebeleg einer Gutschrift auf dem Konto
+zuordnen ([bank.md](bank.md)).
+
+**Wiederkehrend** gibt es für Einnahmebelege nicht: Eine Belegserie ist nur für Ausgaben
+(**Eine Belegserie gibt es nur für Ausgaben, nicht für Einnahmebelege.**).
+
+Geld, das eingeht, ohne dass es ein Dokument gibt (Zinsen, eine kleine Rückerstattung), buchen Sie weiter auf der
+Bankseite unter **Ohne Beleg buchen** ([bank.md](bank.md)). Bar erhaltene Einnahmen ohne Rechnung haben noch keinen
+eigenen Bildschirm (`booking.record_income` für Agenten, [journal.md](journal.md)); mit einem Einnahmebeleg und
+**Bar** unter **Eingegangen auf** lassen sie sich aber buchen, wenn es ein Dokument dazu gibt.
+
 ## Dokument zu einem Beleg hinzufügen
 
 Ein Beleg ohne Datei (zum Beispiel der leere Beleg einer Serie) zeigt **Zu diesem Beleg gibt es keine Datei.** und
@@ -194,8 +258,9 @@ Mehr zum Import in [import-sevdesk.md](import-sevdesk.md).
 
 Befehle der Belege (Details in [befehle/receipt.md](befehle/receipt.md)):
 
-- `receipt.capture` legt eine Datei als Beleg im Eingang ab (erkennt gleiche Dateien, liest E-Rechnungen).
-- `receipt.list` und `receipt.get` listen und lesen Belege (ohne Dateiinhalt).
+- `receipt.capture` legt eine Datei als Beleg im Eingang ab (erkennt gleiche Dateien, liest E-Rechnungen); `direction`
+  sagt, ob es eine Ausgabe oder eine Einnahme ist.
+- `receipt.list` (auch nach Richtung gefiltert) und `receipt.get` listen und lesen Belege (ohne Dateiinhalt).
 - `receipt.get_file` liefert die Originaldatei; braucht den eigenen Bereich `files:read`.
 - `receipt.update` ändert Kopfangaben und ersetzt alle Zeilen.
 - `receipt.derive_amounts` rechnet den Betragsblock, ohne etwas zu ändern.
@@ -218,6 +283,10 @@ Befehle der Belege (Details in [befehle/receipt.md](befehle/receipt.md)):
 - Belege aus dem alten System: nicht mit dem echten Export ausprobiert; die Quelle zeigt nur sevdesk als Namen.
 - Ein Beleg in fremder Währung mit ausgewiesener österreichischer Steuer lässt sich nicht buchen
   ([fremdwaehrung.md](fremdwaehrung.md)).
+- Einnahmebelege: nur in der Währung der Buchhaltung; nicht wiederkehrend; Einnahmebelege offener Jahre aus dem alten
+  System kommen noch nicht mit ([import-sevdesk.md](import-sevdesk.md)). Die Steuerregeln für Zahlungen ohne Leistung (Zuschuss,
+  Schadenersatz) und für steuerfreie Umsätze ohne Vorsteuerabzug (zum Beispiel Mieten, § 6 Abs 1 UStG) sind nicht
+  vollständig abgebildet: für Letztere gibt es noch keinen Steuercode.
 
 ## Siehe auch
 

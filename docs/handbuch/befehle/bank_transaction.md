@@ -1082,6 +1082,7 @@ Eingabe:
     openAmount: number;
     currency: string;
     date: string | null;
+    receiptDirection?: "expense" | "income";
     step: number;
     reasons: ({
       code: "number_in_remittance";

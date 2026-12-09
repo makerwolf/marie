@@ -1,6 +1,6 @@
 # ADR-0045: Income receipts: a receipt has a direction
 
-- Status: Accepted; slice 1 built 2026-12-10
+- Status: Accepted; slices 1 and 2 built 2026-12-10
 - Decided by: project owner (2026-12-09: work it out as an ADR;
   2026-12-10: one list with a filter; other income documents exist; it is
   built for all self-employed people, so a case that can exist is built,
@@ -200,10 +200,19 @@ advisor.
 
 1. Q-72 goes to the tax advisor, with (e) on the tax amount of a
    foreign-currency document.
-2. Whether the Austrian tax codes of the output direction cover income
-   that is no taxable turnover (a genuine grant, damages) was not looked
-   at; the slice that builds the screens checks the list and names what is
-   missing, with a source.
+2. What the Austrian tax codes of the output direction cover for income
+   that is no taxable turnover (checked in slice 2, 2026-12-10): the
+   rates (`AT:vat.standard`, the reduced ones, `AT:vat.special_19`), the
+   small-business code, the two out-of-scope codes for services to
+   businesses (EU, third country) and the new
+   `AT:vat.out_of_scope.no_supply` (money received without a supply in
+   return: a genuine grant, damages; § 1 Abs 1 Z 1 UStG). **Still missing,
+   named and not built:** a code for exempt supplies **without** input tax
+   deduction (§ 6 Abs 1 UStG, for example rent of a flat: no tax on the
+   income, and the input tax of costs tied to it is not deductible). The
+   only exempt code that exists, `AT:vat.input.none`, is an input code. Until
+   one is built, such income has no suitable code on an income receipt. Needs its own look at § 6 Abs 1 and § 12 Abs 3 UStG
+   and a tax advisor (Q-72 or a new question).
 3. The output side of ADR-0026, section 3, names the day for cash-basis
    VAT only; the day of the supply for the other case is read from its
    source point 2 `[inferred]`.
@@ -256,6 +265,52 @@ Limits:
 - The pair kind and direction and the series rule are also enforced by the database, so a wrong write fails there as a constraint
   error, not as a typed one, when it does not come through the commands.
 - Nothing here was reviewed by a tax advisor; Q-72 is still open.
+
+## As built (slice 2, 2026-12-10)
+
+Screens under "Belege", the bank page, one new tax code, the handbook. Base currency only (slice 3 for foreign currency).
+
+- **Capture.** `DirectionChoice` above the upload panel: two radio buttons "Ausgabe" (default) and "Einnahme", each with one sentence. The
+  choice holds for the next uploads (button and drag and drop) until it is changed; each file in the queue carries the direction it was added
+  with, and an income file shows the mark in the upload list. The choice is page state, not kept in the address.
+- **List.** An income row carries the mark "Einnahme", an expense row none; "Aussteller fehlt" replaces "Lieferant fehlt" on an income row.
+  A select "Anzeigen: Alle / Ausgaben / Einnahmen" sets `direction` in the address (absent for "Alle"), keeps the status tab, and is sent as
+  the `direction` filter of `receipt.list`.
+- **Review.** A line "Ausgabe oder Einnahme: ..." above the header fields with a button to change it while the receipt is editable and
+  nothing typed is unsaved (while dirty the button is replaced by a sentence asking to save first; the form is rebuilt from the server after
+  the change). A confirmation says that categories and tax codes of all lines are cleared; the call is `receipt.update {direction}` alone.
+  For income: kinds "Gutschrift statt Rechnung" (`self_billing`) and "Sonstiges Einnahmedokument" (`other`), categories from income accounts,
+  tax codes with an output side (`output` or `both`), no asset choice, "Aussteller" and "UID-Nummer des Ausstellers", and for `self_billing` a
+  note that MARIE does not check the conditions of § 11 Abs 7 and 8 UStG. The checks `line_account_not_income` and `line_tax_code_not_output`
+  sit at the category and tax code of their line; the other new checks and errors (`asset_on_income_receipt`, `income_receipt_foreign_currency`,
+  `kind_not_for_direction`, `direction_not_for_series`) have German and English sentences, and `wrong_direction` reads for income too. The
+  links to make a series and to join one are not shown for an income receipt.
+- **Booking dialog.** For income: "Einnahmebeleg buchen", "Erhalten am", "Eingegangen auf" with hints for bank, cash, private, "Einnahme
+  gebucht". The preview and the supply date field are the expense ones.
+- **Bank.** `bank_transaction.suggest` now carries `receiptDirection` on a receipt suggestion (new optional output field, the only server
+  change of this slice). Suggestions and the manual search mark an income receipt "Einnahme". The manual search showed every ready receipt
+  before; it now shows, for a credit, income receipts and supplier credit notes, and for a debit the other expense receipts, the same rule as
+  the server's suggestions. Matching goes through the existing `bank_transaction.match {receiptId}`.
+- **Tax code.** `AT:vat.out_of_scope.no_supply`: output, `outside_scope`, rate 0, no report lines, no EN 16931 category, source § 1 Abs 1 Z 1 UStG,
+  read at RIS on 2026-12-10, UStR not read, not reviewed by a tax advisor. New optional field `forInvoices` on `TaxCode` (country-api): `false`
+  keeps a code out of `invoice.tax_suggestion` (`allowedCodes`) and makes the invoice and estimate engine refuse it (`tax_code_not_allowed`). The
+  small-business monitor of the module is declared (`turnover_by_supply_date`) but nothing computes it yet, so the code's effect on it is not
+  decided; when the monitor is built the code must stay out of the turnover as the other out-of-scope codes do.
+- **Bank page "Ohne Beleg buchen"** for a credit lists all output codes, so it offers the new code too (a grant without a document).
+
+Limits:
+
+- Not in the import wording: the import report and exceptions page still say what they said (slice 4).
+- The booking dialog starts its supply date from the receipt as it was when the page loaded (an existing behaviour for expense receipts, seen
+  while testing): a date typed on the review page is taken after a reload.
+- The page "Privat" and the journal name an income receipt's entry as "Beleg" and, on private accounts, "Privat bezahlte Belege"; not changed.
+- Nothing about exempt supplies without input tax deduction (Open 2).
+- The direction choice is page state: it starts at "Ausgabe" on every visit.
+- The kind of an income receipt cannot be `invoice`/`till_receipt`/`credit_note` on the screen; an agent cannot either (slice 1).
+- The e2e test of the bank page matches a credit to a ready income receipt made through the commands; the upload and review path is in
+  `receipts.spec.ts`. The database tests were not run for this slice (they need `pnpm db:up`'s database; the change to the server is the one
+  optional output field and the `forInvoices` filter, both covered by unit tests).
+- The wording of the new sentences was not read by the owner or a tax advisor.
 
 ## Alternatives considered
 

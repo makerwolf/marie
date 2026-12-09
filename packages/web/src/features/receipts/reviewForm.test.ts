@@ -6,7 +6,7 @@ import type { ReceiptDetail } from './receiptModel';
 const format = { amount: (minor: number) => (minor / 100).toFixed(2).replace('.', ','), percentBp: (bp: number) => String(bp / 100) };
 
 const RECEIPT = {
-  id: 'r-1', status: 'needs_review', origin: 'capture', kind: 'invoice', supplierName: 'Hofer', supplierVatId: null, documentNumber: '42',
+  id: 'r-1', status: 'needs_review', origin: 'capture', kind: 'invoice', direction: 'expense', supplierName: 'Hofer', supplierVatId: null, documentNumber: '42',
   issueDate: '2026-03-15', serviceDateFrom: null, serviceDateTo: '2026-03-10', dueDate: null, currency: 'EUR', netTotal: 1500, taxTotal: 250, grossTotal: 1750,
   paymentHints: {}, rejectedReason: null, reviewedAt: null, reviewedBy: null, createdAt: '', createdBy: { type: 'user', id: 'u' }, journalEntryId: null, files: [],
   lines: [
@@ -134,6 +134,14 @@ describe('errors by field', () => {
       { code: 'something_new', severity: 'warning', message: 'x' },
     ]);
     expect(Object.keys(grouped).sort()).toEqual(['amounts', 'general', 'issueDate', 'line.0.amount', 'line.1.account']);
+  });
+
+  it('attaches the checks of an income receipt to the category and the tax code of their line', () => {
+    const grouped = checksByField([
+      { code: 'line_account_not_income', severity: 'error', message: 'x', line: 1 },
+      { code: 'line_tax_code_not_output', severity: 'error', message: 'x', line: 2 },
+    ]);
+    expect(Object.keys(grouped).sort()).toEqual(['line.0.account', 'line.1.taxCode']);
   });
 
   describe('the asset choice of a line', () => {

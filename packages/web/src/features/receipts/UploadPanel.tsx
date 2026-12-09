@@ -35,6 +35,7 @@ export function UploadPanel({ items, onDismiss, onClear }: { items: readonly Upl
             <li key={item.id} className={styles['uploadRow']} data-state={item.state}>
               <div className={styles['uploadName']}>
                 <strong>{item.name}</strong> <span className="muted">{sizeText(item.size)}</span>
+                {item.direction === 'income' && <span className={`${styles['incomeMark']} ${styles['uploadMark']}`}>{t('receipts.income.mark')}</span>}
               </div>
               <div className={styles['uploadResult']}>
                 {item.state === 'waiting' && <span className="muted">{t('upload.state.waiting')}</span>}

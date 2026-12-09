@@ -147,7 +147,7 @@ Rechnung oder einem Beleg, das Buchen ohne Beleg und das Beiseitelegen.
 ### Vorschläge
 
 Unter **Vorschläge** stehen offene Rechnungen (bei einem Eingang) und buchungsbereite Belege (bei einem Ausgang;
-bei einem Eingang auch Gutschriften). Zu jedem Vorschlag nennt MARIE unter **Gründe**, warum er passt: die
+bei einem Eingang auch Gutschriften und Einnahmebelege, mit der Marke **Einnahme**). Zu jedem Vorschlag nennt MARIE unter **Gründe**, warum er passt: die
 Nummer im Verwendungszweck, gleicher Betrag, die IBAN auf dem Beleg oder von einer früheren Zahlung des Kontakts,
 Name gleich oder ähnlich, Abstand der Daten. Es gibt keine Bewertung durch ein Modell, nur feste Regeln. Nichts
 wird von selbst zugeordnet.
@@ -172,12 +172,26 @@ er in einen als eingereicht markierten Umsatzsteuer-Zeitraum, wird abgelehnt (si
 ### Rechnung oder Beleg suchen
 
 Gibt es keinen Vorschlag, suchen Sie unter **Rechnung oder Beleg suchen** nach Nummer oder Name. Bei einem Eingang
-finden Sie offene Rechnungen und buchungsbereite Belege, bei einem Ausgang buchungsbereite Belege (Stand
+finden Sie offene Rechnungen und buchungsbereite Belege, die Geld bringen (Gutschriften eines Lieferanten und
+Einnahmebelege, diese mit der Marke **Einnahme**), bei einem Ausgang buchungsbereite Ausgabenbelege (Stand
 **Bereit**, siehe [belege.md](belege.md)). Bei sehr vielen Treffern grenzen Sie die Suche ein.
 Eine Bewegung kann mehrere Rechnungen oder Belege bezahlen (je eine Buchung); eine Rechnung kann von mehreren
 Bewegungen bezahlt werden. Ein Beleg dagegen wird immer ganz von einer Bewegung bezahlt.
 
+### Einen Einnahmebeleg zuordnen
+
+Liegt zu einer Gutschrift auf dem Konto ein Dokument eines anderen (eine Auszahlungsabrechnung, eine Gutschrift
+statt Rechnung, ein Förderbescheid), laden Sie es unter **Belege** als **Einnahme** hoch, prüfen es und markieren es
+als bereit ([belege.md](belege.md), Abschnitt Einnahmebelege). Bei der Bewegung erscheint es dann unter den
+Vorschlägen oder in der Suche, mit der Marke **Einnahme**. **Zuordnen** legt wie bei jedem Beleg einen Entwurf an:
+ein Eingang auf dem Bankkonto, Ertrag in der Kategorie des Belegs und die Umsatzsteuer nach dem Steuercode.
+Ein Einnahmebeleg passt nur zu einem Eingang, ein Ausgabenbeleg nur zu einem Ausgang; andernfalls lehnt MARIE ab
+(**Die Richtung passt nicht …**). Der Beleg wird ganz gebucht; der Betrag der Bewegung darf nicht kleiner sein.
+
 ### Ohne Beleg buchen
+
+Das ist für Bewegungen, zu denen es kein Dokument gibt (Zinsen, eine kleine Rückerstattung). Gibt es ein Dokument,
+laden Sie es als Einnahmebeleg hoch und ordnen es zu (siehe oben): Dann bleibt es mit der Buchung verbunden.
 
 Unter **Ohne Beleg buchen** (**Öffnen**) wählen Sie, **Was ist das für eine Bewegung?**:
 

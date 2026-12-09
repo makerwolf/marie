@@ -100,6 +100,7 @@ const RECEIPT = {
   id: 'r-5',
   origin: 'capture',
   kind: 'invoice',
+  direction: 'expense',
   status: 'booked',
   supplierName: 'Hausverwaltung Berger',
   supplierVatId: 'ATU12345678',

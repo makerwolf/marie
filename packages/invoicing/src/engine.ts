@@ -174,7 +174,7 @@ export async function materializeLines(
     }
     const code = environment.codes.find((candidate) => candidate.key === taxCodeKey);
     if (code === undefined) throw new InvoicingError('tax_code_not_allowed', `${at}: tax code ${taxCodeKey} is not valid on ${header.serviceTo}.`);
-    if (code.direction === 'input' || NOT_FOR_INVOICES.has(code.category)) {
+    if (code.direction === 'input' || code.forInvoices === false || NOT_FOR_INVOICES.has(code.category)) {
       throw new InvoicingError('tax_code_not_allowed', `${at}: tax code ${taxCodeKey} is for purchases and cannot be used on an invoice.`);
     }
     if (!environment.scheme.chargesVat && code.category === 'taxable') {

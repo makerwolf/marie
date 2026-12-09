@@ -112,6 +112,11 @@ export interface TaxCode {
   /** Key of the mandatory invoice text (the text itself lives in the module's messages). */
   readonly invoiceNoteKey?: string;
   /**
+   * False for a code that only fits money received without an invoice (a grant, damages): invoices and estimates never offer it
+   * and refuse it. Absent means the code may be used on an invoice (when its direction allows it).
+   */
+  readonly forInvoices?: boolean;
+  /**
    * Whether the tax of this code may be deducted as input tax, for codes that
    * have an input side. Absent means `true`. Whether the taxpayer may deduct at
    * all is decided separately by `VatScheme.mayDeductInputVat`; both must hold.

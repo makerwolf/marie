@@ -15,6 +15,7 @@ const base = {
   id: 'r-1',
   origin: 'capture',
   kind: 'invoice',
+  direction: 'expense',
   supplierName: null,
   supplierVatId: null,
   documentNumber: null,

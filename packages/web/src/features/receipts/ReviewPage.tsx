@@ -216,7 +216,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
       <section id="review-pane-fields" role="tabpanel" aria-labelledby="review-tab-fields" className={styles['paneFields']} data-active={pane === 'fields'} aria-label={t('review.pane.fields')}>
         <div className="stack">
           {series !== null && <SeriesNote series={series} />}
-          {series === null && canWrite && data.status !== 'rejected' && (
+          {series === null && canWrite && data.direction === 'expense' && data.status !== 'rejected' && (
             <div className="cluster">
               <Link to="/receipts/series/new" search={{ fromReceipt: data.id }} className="btn btn-sm" data-testid="make-recurring">
                 {t('series.fromReceipt')}
@@ -270,7 +270,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
             </Alert>
           )}
           <ExtractionNote extraction={data.extraction} state={data.extractionState} receiptId={data.id} status={data.status} mimeType={file?.mimeType} canWrite={canWrite} />
-          <ReviewFields key={`${data.id}:${data.series?.id ?? "none"}:${formRun ?? runKey}`} receipt={data} locked={!canWrite} onDirtyChange={setDirty} onApi={setApi} onBook={openBook} />
+          <ReviewFields key={`${data.id}:${data.direction}:${data.series?.id ?? "none"}:${formRun ?? runKey}`} receipt={data} locked={!canWrite} onDirtyChange={setDirty} onApi={setApi} onBook={openBook} />
         </div>
       </section>
 

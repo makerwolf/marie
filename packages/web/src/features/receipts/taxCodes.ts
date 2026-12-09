@@ -6,12 +6,14 @@ import type { Translator } from '../../i18n';
 export type TaxCodeInfo = CommandOutput<'tax_code.list'>['codes'][number];
 
 /**
- * The codes a purchase can carry on a date: those with an input side. The list comes from the country module through the
- * server; the screen adds no tax knowledge. The date is the one the booking uses to pick the code (service end or issue date).
+ * The codes a receipt can carry on a date: for an expense those with an input side, for an income receipt (ADR-0045) those with
+ * an output side. The list comes from the country module through the server; the screen adds no tax knowledge. The date is the
+ * one the booking uses to pick the code (service end or issue date).
  */
-export function useTaxCodes(on: string): { codes: readonly TaxCodeInfo[]; isPending: boolean } {
+export function useTaxCodes(on: string, direction: 'expense' | 'income' = 'expense'): { codes: readonly TaxCodeInfo[]; isPending: boolean } {
   const query = useQuery({ ...commandQuery('tax_code.list', { on }, 10 * 60_000), placeholderData: (previous) => previous });
-  const codes = (query.data?.codes ?? []).filter((code) => code.direction === 'input' || code.direction === 'both');
+  const side = direction === 'income' ? 'output' : 'input';
+  const codes = (query.data?.codes ?? []).filter((code) => code.direction === side || code.direction === 'both');
   return { codes, isPending: query.isPending };
 }
 

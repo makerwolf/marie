@@ -128,6 +128,11 @@ export function Suggestions({ transaction, onMatched, partText = '' }: { transac
               <div className="stack-sm">
                 <p className="cluster">
                   <span className={styles['kind']}>{t(`bankSuggest.kind.${suggestion.kind}`)}</span>
+                  {suggestion.receiptDirection === 'income' && (
+                    <span className={styles['incomeMark']} data-testid="income-mark">
+                      {t('bankSuggest.income')}
+                    </span>
+                  )}
                   <strong>{suggestion.number ?? t('bankSuggest.noNumber')}</strong>
                   {suggestion.name !== null && <span>{suggestion.name}</span>}
                 </p>
@@ -175,6 +180,11 @@ export function Suggestions({ transaction, onMatched, partText = '' }: { transac
   );
 }
 
+/** A receipt that is money received (an income receipt, ADR-0045, or a supplier's credit note) belongs to a credit; any other receipt to a debit. */
+function isMoneyIn(receipt: { readonly direction: 'expense' | 'income'; readonly kind: string }): boolean {
+  return receipt.direction === 'income' || receipt.kind === 'credit_note';
+}
+
 /** A search for any open invoice or ready receipt, for the ones no suggestion names. */
 export function FindDocument({ transaction, onMatched, partText = '' }: { transaction: Transaction; onMatched: (result: MatchResult) => void; partText?: string }) {
   const i18n = useI18n();
@@ -195,10 +205,12 @@ export function FindDocument({ transaction, onMatched, partText = '' }: { transa
       ...[...(issued.data?.documents ?? []), ...(partly.data?.documents ?? [])]
         .filter((document) => document.openAmount > 0)
         .map((document) => ({ kind: 'invoice' as const, id: document.id, number: document.number, name: document.contactName, date: document.issueDate, amount: document.openAmount, currency: document.currency })),
-      ...(receipts.data?.receipts ?? []).map((receipt) => ({ kind: 'receipt' as const, id: receipt.id, number: receipt.documentNumber, name: receipt.supplierName, date: receipt.issueDate, amount: receipt.grossTotal, currency: receipt.currency ?? transaction.currency })),
+      ...(receipts.data?.receipts ?? [])
+        .filter((receipt) => isMoneyIn(receipt) === credit)
+        .map((receipt) => ({ kind: 'receipt' as const, id: receipt.id, number: receipt.documentNumber, name: receipt.supplierName, date: receipt.issueDate, amount: receipt.grossTotal, currency: receipt.currency ?? transaction.currency, income: receipt.direction === 'income' })),
     ];
     return rows.filter((row) => words.every((word) => fold(`${row.number ?? ''} ${row.name ?? ''}`).includes(word)));
-  }, [text, issued.data, partly.data, receipts.data, transaction.currency]);
+  }, [text, issued.data, partly.data, receipts.data, transaction.currency, credit]);
   const error = issued.error ?? partly.error ?? receipts.error;
   const shown = hits.slice(0, 10);
 
@@ -233,6 +245,11 @@ export function FindDocument({ transaction, onMatched, partText = '' }: { transa
                   <div className="stack-sm">
                     <p className="cluster">
                       <span className={styles['kind']}>{t(`bankSuggest.kind.${row.kind}`)}</span>
+                      {row.kind === 'receipt' && row.income && (
+                        <span className={styles['incomeMark']} data-testid="income-mark">
+                          {t('bankSuggest.income')}
+                        </span>
+                      )}
                       <strong>{row.number ?? t('bankSuggest.noNumber')}</strong>
                       {row.name !== null && row.name !== '' && <span>{row.name}</span>}
                     </p>

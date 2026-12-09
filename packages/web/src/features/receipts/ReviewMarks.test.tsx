@@ -19,6 +19,7 @@ function receipt(overrides: Record<string, unknown> = {}): ReceiptDetail {
     status: 'needs_review',
     origin: 'capture',
     kind: 'invoice',
+    direction: 'expense',
     supplierName: 'Zwirbel GmbH',
     supplierVatId: 'ATU12345678',
     documentNumber: 'RE-1',

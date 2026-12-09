@@ -34,6 +34,20 @@ describe('the upload queue', () => {
     expect(settled).toHaveBeenCalledTimes(4);
   });
 
+  it('uploads each file with the direction chosen when it was added', async () => {
+    const seen: string[] = [];
+    const uploader: Uploader = async (upload, { direction }) => {
+      seen.push(`${upload.name}:${direction}`);
+      return captured(`r-${upload.name}`);
+    };
+    const { result } = renderHook(() => useUploadQueue(undefined, uploader));
+    act(() => result.current.add([file('a.pdf')]));
+    act(() => result.current.add([file('b.pdf')], 'income'));
+    await waitFor(() => expect(result.current.busy).toBe(false));
+    expect(seen).toEqual(['a.pdf:expense', 'b.pdf:income']);
+    expect(result.current.items.map((item) => item.direction)).toEqual(['expense', 'income']);
+  });
+
   it('never runs two uploads at once', async () => {
     let running = 0;
     let most = 0;

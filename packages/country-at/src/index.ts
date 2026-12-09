@@ -375,6 +375,22 @@ const taxCodes: readonly TaxCode[] = [
     validFrom: KNOWLEDGE_FROM,
     source: source26('§ 3a Abs 6 UStG; § 3a Abs 14 Z 1 UStG; U 1a Anm. 3', USTG_URL('3a')),
   },
+  {
+    // Money received without a supply in return (ADR-0045): a genuine grant (echter Zuschuss), damages (Schadenersatz). No exchange of
+    // supplies, so no turnover tax (§ 1 Abs 1 Z 1 UStG: the tax is on supplies and services made for consideration). In no U 30 line.
+    // Meant for an income receipt only: invoices and estimates never offer it (`forInvoices: false`). Whether a given payment is a
+    // grant or a payment for a supply is the person's call and not checked. The small-business monitor (turnover by supply date)
+    // is declared but computed nowhere yet; when it is, this code must stay out of the turnover, as the other out-of-scope codes.
+    // Read at RIS on 2026-12-10 by the main session; UStR not read; not reviewed by a tax advisor.
+    key: 'AT:vat.out_of_scope.no_supply',
+    labels: { 'de-AT': 'Nicht steuerbar – kein Leistungsaustausch', en: 'Outside the scope – no supply' },
+    direction: 'output',
+    category: 'outside_scope',
+    rate: 0,
+    forInvoices: false,
+    validFrom: KNOWLEDGE_FROM,
+    source: source26('§ 1 Abs 1 Z 1 UStG', USTG_URL('1')),
+  },
 ];
 
 const monitors: readonly ThresholdMonitor[] = [

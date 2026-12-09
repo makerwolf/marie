@@ -461,7 +461,7 @@ export const de = {
   'error.domain.transaction_before_start': 'Diese Bankbewegung liegt vor dem Startdatum des Bankkontos und wird nicht zugeordnet.',
   'error.domain.transaction_covered': 'Diese Bankbewegung ist schon vollständig zugeordnet.',
   'error.domain.transaction_linked': 'Diese Bankbewegung ist mit Buchungen verknüpft. Lösen Sie zuerst die Verknüpfungen.',
-  'error.domain.wrong_direction': 'Die Richtung passt nicht: Geld, das hinausgeht, gehört zu einer Ausgabe, Geld, das hereinkommt, zu einer Rechnung oder Gutschrift.',
+  'error.domain.wrong_direction': 'Die Richtung passt nicht: Geld, das hinausgeht, gehört zu einer Ausgabe, Geld, das hereinkommt, zu einer Rechnung, einer Gutschrift oder einem Einnahmebeleg.',
   'error.domain.amount_exceeds_remaining': 'Der Betrag ist größer als der Teil der Bankbewegung, der noch nicht zugeordnet ist.',
   'error.domain.amount_exceeds_entry': 'Der Betrag ist größer als der Teil der Buchung, der auf diesem Bankkonto noch nicht zugeordnet ist.',
   'error.domain.amount_mismatch': 'Die Beträge der Zeilen ergeben nicht den offenen Betrag der Bankbewegung.',

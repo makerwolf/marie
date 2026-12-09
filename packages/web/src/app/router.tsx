@@ -30,7 +30,7 @@ import { isImportStep, type ImportStep } from '../features/import/importModel';
 import { OverviewPage } from '../features/overview/OverviewPage';
 import { isBankView, isTxFilter, type BankView, type TxFilter } from '../features/bank/bankModel';
 import { isKeyBackTarget, type KeyBackTarget } from '../features/bank/connectionModel';
-import { isInboxStatus, type InboxStatus } from '../features/receipts/receiptModel';
+import { isDirectionFilter, isInboxStatus, type DirectionFilter, type InboxStatus } from '../features/receipts/receiptModel';
 import { ReceiptList } from '../features/receipts/ReceiptList';
 import { VatOverview } from '../features/vat/VatOverview';
 import { VatPeriod } from '../features/vat/VatPeriod';
@@ -212,10 +212,14 @@ const indexRoute = createRoute({ getParentRoute: () => appRoute, path: '/', comp
 const receiptsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'receipts',
-  validateSearch: (search: Record<string, unknown>): { status?: InboxStatus } => (isInboxStatus(search['status']) ? { status: search['status'] } : {}),
+  // `direction` is the filter of the list; "all" is the default and stays out of the address.
+  validateSearch: (search: Record<string, unknown>): { status?: InboxStatus; direction?: Exclude<DirectionFilter, 'all'> } => ({
+    ...(isInboxStatus(search['status']) && { status: search['status'] }),
+    ...(isDirectionFilter(search['direction']) && search['direction'] !== 'all' && { direction: search['direction'] }),
+  }),
   component: function ReceiptsRoute() {
-    const { status } = receiptsRoute.useSearch();
-    return <ReceiptList status={status ?? 'inbox'} />;
+    const { status, direction } = receiptsRoute.useSearch();
+    return <ReceiptList status={status ?? 'inbox'} direction={direction ?? 'all'} />;
   },
 });
 const SeriesPage = lazyRouteComponent(() => import('../features/receipts/SeriesPage'), 'SeriesPage');

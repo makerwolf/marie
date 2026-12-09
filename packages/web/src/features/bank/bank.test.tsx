@@ -592,6 +592,56 @@ describe('matching', () => {
     await waitFor(() => expect(api.callsTo('POST /api/commands/bank_transaction.unmatch')[0]?.body).toEqual({ id: 'tx-1', entryId: 'e-1' }));
   });
 
+  it('marks a ready income receipt among the suggestions of a credit and matches it by its id (ADR-0045)', async () => {
+    const INCOME = { kind: 'receipt', receiptDirection: 'income', id: 'r-in', number: 'GS-1', name: 'Plattform Ltd', openAmount: 12_000, currency: 'EUR', date: '2026-03-01', step: 1, reasons: [{ code: 'amount_equal', amount: 12_000 }] };
+    const api = mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_transaction.get': () => ok({ transaction: transaction() }),
+        'POST /api/commands/bank_transaction.suggest': () => ok({ remaining: 12_000, suggestions: [INCOME] }),
+        'POST /api/commands/invoice.list': () => ok({ documents: [], nextAfterId: null }),
+        'POST /api/commands/receipt.list': () => ok({ receipts: [], nextAfterId: null }),
+        'POST /api/commands/bank_transaction.match': () => ok({ transaction: transaction({ state: 'drafted', matchedAmount: 12_000, openAmount: 0 }), entry: ENTRY, warnings: [] }),
+        'POST /api/commands/journal.get': () => ok(ENTRY),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/bank?tx=tx-1');
+    const suggestions = await screen.findByTestId('suggestions');
+    expect(within(suggestions).getByTestId('income-mark')).toHaveTextContent('Einnahme');
+    await user.click(within(suggestions).getByRole('button', { name: 'Beleg GS-1 zuordnen' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/bank_transaction.match')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/bank_transaction.match')[0]?.body).toEqual({ id: 'tx-1', target: { receiptId: 'r-in' } });
+  });
+
+  it('offers income receipts in the search for a credit and expense receipts for a debit, never the other way', async () => {
+    const receipts = [
+      { id: 'r-in', kind: 'self_billing', direction: 'income', documentNumber: 'GS-1', supplierName: 'Plattform Ltd', issueDate: '2026-03-01', grossTotal: 12_000, currency: 'EUR' },
+      { id: 'r-ex', kind: 'invoice', direction: 'expense', documentNumber: 'ER-9', supplierName: 'Lieferant GmbH', issueDate: '2026-03-01', grossTotal: 12_000, currency: 'EUR' },
+    ];
+    let debit = false;
+    mockApi(
+      bankRoutes({
+        'POST /api/commands/bank_transaction.get': () => ok({ transaction: debit ? transaction({ amount: -12_000, openAmount: -12_000 }) : transaction() }),
+        'POST /api/commands/bank_transaction.suggest': () => ok({ remaining: 12_000, suggestions: [] }),
+        'POST /api/commands/invoice.list': () => ok({ documents: [], nextAfterId: null }),
+        'POST /api/commands/receipt.list': () => ok({ receipts, nextAfterId: null }),
+      }),
+    );
+    const first = renderApp('/bank?tx=tx-1');
+    const credit = await screen.findByTestId('find-results');
+    expect(within(credit).getByText('GS-1')).toBeInTheDocument();
+    expect(within(credit).getByTestId('income-mark')).toBeInTheDocument();
+    expect(within(credit).queryByText('ER-9')).not.toBeInTheDocument();
+    first.unmount();
+
+    debit = true;
+    renderApp('/bank?tx=tx-1');
+    const out = await screen.findByTestId('find-results');
+    expect(within(out).getByText('ER-9')).toBeInTheDocument();
+    expect(within(out).queryByText('GS-1')).not.toBeInTheDocument();
+    expect(within(out).queryByTestId('income-mark')).not.toBeInTheDocument();
+  });
+
   it('sets a transaction aside with a reason and takes it back', async () => {
     let ignored = false;
     const api = mockApi(

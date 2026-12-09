@@ -34,6 +34,8 @@ export interface SuggestCandidate {
   readonly openAmount: number;
   /** Invoice: due date, else issue date. Receipt: issue date. */
   readonly date: string | null;
+  /** A receipt: its direction (ADR-0045). */
+  readonly receiptDirection?: 'expense' | 'income' | undefined;
   /** What to look for in the remittance (invoice number; receipt document number and payment reference). */
   readonly numbers: readonly string[];
   /** The IBAN the receipt names for payment. */
