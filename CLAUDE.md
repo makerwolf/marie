@@ -635,10 +635,22 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   the page "Privat" with an income receipt paid privately was read from
   code only; `receipt.import_open` is expense only.
 
+- Income receipts, screens (ADR-0045 slice 2, built 2026-12-10, limits
+  in its "As built"): the choice Ausgabe/Einnahme resets on each visit;
+  the direction cannot be changed while the form has unsaved input; the
+  preview and the supply-date field of the booking dialog keep the
+  expense wording; `AT:vat.out_of_scope.no_supply` (Q-73) is refused on
+  invoices through `forInvoices: false`, the third-country code is still
+  offered there; the small-business monitor is declared and computed
+  nowhere; the new sentences were not read by the owner; seen in e2e
+  screenshots (German, light; phone for the review) only.
+
 ## Waiting for the owner
 
-- Income receipts (ADR-0045, slice 1 built 2026-12-10): `pnpm db:migrate`
-  (migration 0072); Q-72 goes to the tax advisor.
+- Income receipts (ADR-0045, slices 1 and 2 built 2026-12-10):
+  `pnpm db:migrate` (migration 0072), `pnpm web:build`, then upload one
+  document as "Einnahme" under "Belege" and book it; Q-72 and Q-73 go to
+  the tax advisor.
 - Reversal in the web app: `pnpm db:migrate` (migration 0071); try
   "Stornieren" once on the local server (a receipt, a bank booking); Q-71
   goes to the tax advisor.
