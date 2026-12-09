@@ -3,19 +3,21 @@ import { OutsideKnowledgeError } from '@marie/country-api';
 import { FILE_ACCESS_KINDS, FILE_ACCESS_LOG, base64Length, encodeBase64, sha256Hex } from '@marie/files';
 import { IMPORT_STORE, LEDGER_STORE, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
-import { checkReceipt } from './checks.js';
 import { evalBlock } from './derive-amounts.js';
 import { readStoredFile } from './file-content.js';
 import { prepareImportedFile } from './commands-booking.js';
 import {
   type ReceiptCommandOptions,
+  assertKindFits,
   currency,
+  direction,
   id,
   isoDate,
   kind,
   lineInput,
   minorUnits,
   paymentHints,
+  receiptChecks,
   receiptOutput,
   receiptWithStateOutput,
   repository,
@@ -33,7 +35,7 @@ export function registerReceiptImportAndFileCommands(
   extraction: ReceiptCommandOptions['extraction'],
 ): void {
   const withState = (context: Parameters<typeof toDetailWithState>[0], detail: Parameters<typeof toDetailWithState>[2], asking = false) =>
-    toDetailWithState(context, extraction, detail, asking);
+    toDetailWithState(context, extraction, detail, asking, countries);
 
   registry.register(
     defineCommand({
@@ -50,6 +52,8 @@ export function registerReceiptImportAndFileCommands(
         sourceKind: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
         sourceId: z.string().min(1).max(200),
         kind,
+        /** `income`: a revenue voucher of the old system (kind other); default `expense`. */
+        direction: direction.default('expense'),
         supplierName: z.string().min(1).max(300).nullable(),
         supplierVatId: z.string().min(1).max(50).nullable(),
         documentNumber: z.string().min(1).max(100).nullable(),
@@ -102,9 +106,11 @@ export function registerReceiptImportAndFileCommands(
         if (existing !== undefined) {
           return { id: existing.targetId, created: false, fileStored: false, fileShared: false, retentionBasis: null, retentionExpired: false };
         }
+        assertKindFits(input.direction, input.kind);
         const { file, retentionBasis, retentionExpired } = await prepareImportedFile(context, countries, maxFileBytes, input.file, input.relatesTo);
         const { receipt, fileShared } = await repository(context).createImported({
           kind: input.kind,
+          direction: input.direction,
           supplierName: input.supplierName,
           supplierVatId: input.supplierVatId,
           documentNumber: input.documentNumber,
@@ -244,8 +250,7 @@ export function registerReceiptImportAndFileCommands(
           importRunId: input.runId ?? null,
         });
         // The ordinary check of receipt.mark_ready, no other: a receipt that does not pass stays in review for a person.
-        const organization = await organizationOf(context);
-        const errors = checkReceipt(receipt, { baseCurrency: organization.baseCurrency }).filter((check) => check.severity === 'error');
+        const errors = (await receiptChecks(context, receipt, countries)).filter((check) => check.severity === 'error');
         const makeReady = errors.length === 0 && !input.leaveInReview;
         if (makeReady) {
           await repo.setStatus(receipt.id, { status: 'ready', reviewedBy: { type: context.actor.type, id: context.actor.id }, rejectedReason: null });
@@ -269,10 +274,11 @@ export function registerReceiptImportAndFileCommands(
     defineCommand({
       name: 'receipt.list',
       description:
-        'List receipts, oldest first (order newest: newest first), optionally by status. Page with afterId. Each receipt carries the type and name of its ' +
-        'original file (fileMimeType, fileName; no bytes).',
+        'List receipts, oldest first (order newest: newest first), optionally by status and by direction (expense or income). Page with afterId. Each receipt carries ' +
+        'its direction and the type and name of its original file (fileMimeType, fileName; no bytes).',
       input: z.object({
         status: status.optional(),
+        direction: direction.optional(),
         limit: z.int().min(1).max(200).default(50),
         afterId: id.optional(),
         order: z.enum(['oldest', 'newest']).default('oldest'),
@@ -285,7 +291,7 @@ export function registerReceiptImportAndFileCommands(
       risk: 'read',
       handler: async (input, context) => {
         const repo = repository(context);
-        const receipts = await repo.list({ limit: input.limit, status: input.status, afterId: input.afterId, order: input.order });
+        const receipts = await repo.list({ limit: input.limit, status: input.status, direction: input.direction, afterId: input.afterId, order: input.order });
         const listed = [];
         for (const receipt of receipts) {
           const file = await repo.getFile(receipt.id);

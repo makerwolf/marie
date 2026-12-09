@@ -138,4 +138,11 @@ describe('proposeFromStructured', () => {
     expect(proposal.patch.supplierName).toHaveLength(300);
     expect(proposal.patch.paymentHints).toEqual({ reference: 'R'.repeat(140) });
   });
+
+  it('never gives an income receipt a kind its direction does not offer (ADR-0045)', () => {
+    expect(proposeFromStructured(invoice({ creditNote: true }), 'other', 'income')).toMatchObject({ kind: 'other', patch: { kind: 'other' } });
+    expect(proposeFromStructured(invoice(), 'self_billing', 'income')).toMatchObject({ kind: 'self_billing' });
+    expect(proposeFromStructured(invoice(), 'invoice', 'income')).toMatchObject({ kind: 'other' });
+    expect(proposeFromStructured(invoice({ creditNote: true }), 'invoice')).toMatchObject({ kind: 'credit_note' });
+  });
 });

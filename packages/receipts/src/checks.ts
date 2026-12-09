@@ -18,6 +18,10 @@ export interface ReceiptCheck {
 export interface CheckContext {
   /** Currency of the organization. A document in another currency can be booked when its lines show no tax (ADR-0026). */
   readonly baseCurrency: string;
+  /** Account id to its kind (`income`, `expense`, ...). Given for an income receipt: its categories must be income accounts. */
+  readonly accountKinds?: ReadonlyMap<string, string> | undefined;
+  /** Tax code key to its direction, for the codes valid on the day of the receipt. Given for an income receipt: a code of the input direction is refused. A code not in the map is not judged here (the booking decides). */
+  readonly taxDirections?: ReadonlyMap<string, 'input' | 'output' | 'both'> | undefined;
 }
 
 /** A difference of one minor unit per line is rounding; more is reported (as in the posting policy). */
@@ -33,6 +37,11 @@ export function checkReceipt(receipt: ReceiptDetail, context: CheckContext): Rec
     error('missing_currency', 'The currency is missing.');
   }
   const foreign = receipt.currency !== null && receipt.currency !== context.baseCurrency;
+  const income = receipt.direction === 'income';
+  // ADR-0045 slice 1: an income receipt is in the base currency; the conversion of income comes with a later slice.
+  if (income && foreign) {
+    error('income_receipt_foreign_currency', `An income receipt in ${receipt.currency} cannot be booked yet; only one in ${context.baseCurrency} can.`);
+  }
   if (receipt.lines.length === 0) error('no_lines', 'The receipt has no lines: split the document into the parts that go to one category and one tax code each.');
 
   for (const line of receipt.lines) {
@@ -40,7 +49,20 @@ export function checkReceipt(receipt: ReceiptDetail, context: CheckContext): Rec
     if (line.accountId === null && line.asset === null) error('line_missing_account', `Line ${line.position}: no category chosen.`, line.position);
     if (line.taxCodeKey === null) error('line_missing_tax_code', `Line ${line.position}: no tax code chosen.`, line.position);
     if (line.net === 0) error('line_zero_net', `Line ${line.position}: the net amount is zero.`, line.position);
-    if (foreign && line.tax !== 0) {
+    if (income) {
+      const accountKind = line.accountId === null ? undefined : context.accountKinds?.get(line.accountId);
+      if (accountKind !== undefined && accountKind !== 'income') {
+        error('line_account_not_income', `Line ${line.position}: the category is ${accountKind}; a line of an income receipt needs an income category.`, line.position);
+      }
+      const taxDirection = line.taxCodeKey === null ? undefined : context.taxDirections?.get(line.taxCodeKey);
+      if (taxDirection === 'input') {
+        error('line_tax_code_not_output', `Line ${line.position}: tax code ${line.taxCodeKey} is for input tax; a line of an income receipt needs a code for output tax.`, line.position);
+      }
+      if (line.asset !== null) {
+        error('asset_on_income_receipt', `Line ${line.position}: an income receipt cannot be capitalised as an asset.`, line.position);
+      }
+    }
+    if (foreign && !income && line.tax !== 0) {
       error(
         'foreign_currency_tax_on_document',
         `Line ${line.position}: a document in ${receipt.currency} that shows tax cannot be booked yet; only documents without tax on them can (reverse charge, intra-community, tax-free).`,
@@ -65,7 +87,7 @@ export function checkReceipt(receipt: ReceiptDetail, context: CheckContext): Rec
   }
 
   // Found when the e-invoice was read (the own VAT id was known then); the person confirms that the document is meant for this organization.
-  if (receipt.extraction?.method === 'structured' && receipt.extraction.problems.some((problem) => problem.code === BUYER_NOT_ORGANIZATION)) {
+  if (!income && receipt.extraction?.method === 'structured' && receipt.extraction.problems.some((problem) => problem.code === BUYER_NOT_ORGANIZATION)) {
     warning('buyer_not_organization', 'The e-invoice names another buyer VAT id than this organization has. Check that the document is meant for you.');
   }
 

@@ -261,6 +261,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
           sourceKind: 'voucher',
           sourceId: receipt.sourceId,
           kind: receipt.kind,
+          direction: receipt.direction,
           supplierName: receipt.supplierName,
           supplierVatId: receipt.supplierVatId,
           documentNumber: receipt.documentNumber,

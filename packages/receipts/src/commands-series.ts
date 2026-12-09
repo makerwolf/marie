@@ -384,6 +384,7 @@ export function registerReceiptSeriesCommands(registry: CommandRegistry, countri
         await repo.lockForUpdate(input.receiptId);
         const receipt = await repo.get(input.receiptId);
         if (receipt !== undefined && receipt.origin !== 'import') throw new ReceiptError('invalid_input', 'Only a receipt that an import made joins a receipt series with this command.');
+        if (receipt?.direction === 'income') throw new ReceiptError('direction_not_for_series', 'A receipt series makes and takes expense receipts only; this receipt is an income receipt.');
         const joined = await repo.joinSeries(input.receiptId, input.seriesId);
         return { seriesId: input.seriesId, receiptId: input.receiptId, created: joined === 'joined' };
       },
@@ -432,6 +433,7 @@ export function registerReceiptSeriesCommands(registry: CommandRegistry, countri
           from = await repo.get(input.fromReceiptId);
           if (from === undefined) throw new ReceiptError('not_found', `No receipt ${input.fromReceiptId}.`);
           if (from.series !== null) throw new ReceiptError('invalid_input', 'The receipt belongs to a series already.');
+          if (from.direction === 'income') throw new ReceiptError('direction_not_for_series', 'A receipt series makes and takes expense receipts only; this receipt is an income receipt.');
         }
         const { validFrom: givenFrom, file, ...fields } = input.template;
         const draft = resolveTemplate(fields, from);
@@ -627,7 +629,7 @@ export function registerReceiptSeriesCommands(registry: CommandRegistry, countri
         'and the captured receipt takes its place; anything else is refused (period_taken). A period whose only receipt is rejected is free. ' +
         'If the receipt has no lines, the lines of the template version of the period are copied (and the totals, when it has none); an empty supplier, supplier VAT id, currency, IBAN or payment reference is filled from the version; a value that is filled is never overwritten. ' +
         'Its dates and document are not touched. The receipt then waits in needs_review. It cannot be undone (a series link never changes), so an agent\'s call waits for a person. ' +
-        'Refused: period_not_on_grid, period_in_future, no_template, period_taken, invalid_input (the receipt belongs to a series already), file_not_found (the receipt has no file), frozen, wrong_status.',
+        'Refused: period_not_on_grid, period_in_future, no_template, period_taken, direction_not_for_series (an income receipt), invalid_input (the receipt belongs to a series already), file_not_found (the receipt has no file), frozen, wrong_status.',
       input: z.object({ seriesId: id, period: isoDate, receiptId: id }),
       output: z.object({
         receipt: receiptWithStateOutput,
@@ -655,6 +657,7 @@ export function registerReceiptSeriesCommands(registry: CommandRegistry, countri
         const receipt = await requireReceipt(context, input.receiptId);
         assertEditable(receipt);
         if (receipt.series !== null) throw new ReceiptError('invalid_input', 'The receipt belongs to a series already.');
+        if (receipt.direction === 'income') throw new ReceiptError('direction_not_for_series', 'A receipt series makes and takes expense receipts only; this receipt is an income receipt.');
         if (receipt.files.length === 0) throw new ReceiptError('file_not_found', 'Only a receipt with a file takes a period of a series: add the document first.');
 
         let replacedReceiptId: string | null = null;

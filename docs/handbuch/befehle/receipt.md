@@ -48,7 +48,8 @@ Eingabe:
   id: string;
   status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
   origin: "capture" | "import" | "series";
-  kind: "invoice" | "till_receipt" | "credit_note" | "other";
+  kind: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+  direction: "expense" | "income";
   supplierName: string | null;
   supplierVatId: string | null;
   documentNumber: string | null;
@@ -175,7 +176,7 @@ Eingabe:
 
 ## receipt.book
 
-Book a ready receipt as an expense that was paid: creates a DRAFT journal entry (posting policy cash basis, as booking.record_expense) whose lines point back to the receipt. Post it with journal.post; the receipt becomes booked when the entry is posted, and returns to ready if the draft is discarded or the posted entry reversed. A credit note is booked with reversed signs (money received). Without supplyDate the end of the service period, else the issue date, is used. A receipt in a foreign currency (only one that shows no tax: reverse charge, intra-community, tax-free) needs baseAmount, the amount of the base currency that was paid for the whole document; the tax base is converted with the rate of the supply day (stored or fetched; fx_rate_missing if there is none, or give vatRate), the money side books baseAmount.
+Book a ready receipt: an expense receipt as an expense that was paid, an income receipt (direction income) as income that was received. Creates a DRAFT journal entry (posting policy cash basis, as booking.record_expense or booking.record_income) whose lines point back to the receipt. Post it with journal.post; the receipt becomes booked when the entry is posted, and returns to ready if the draft is discarded or the posted entry reversed. A credit note of a supplier (expense) is booked with reversed signs (money received); a self_billing document is income and is not reversed. An income receipt in a foreign currency is refused (income_receipt_foreign_currency). Without supplyDate the end of the service period, else the issue date, is used. A receipt in a foreign currency (only one that shows no tax: reverse charge, intra-community, tax-free) needs baseAmount, the amount of the base currency that was paid for the whole document; the tax base is converted with the rate of the supply day (stored or fetched; fx_rate_missing if there is none, or give vatRate), the money side books baseAmount.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -209,7 +210,8 @@ Eingabe:
     id: string;
     status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
     origin: "capture" | "import" | "series";
-    kind: "invoice" | "till_receipt" | "credit_note" | "other";
+    kind: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+    direction: "expense" | "income";
     supplierName: string | null;
     supplierVatId: string | null;
     documentNumber: string | null;
@@ -375,7 +377,7 @@ Eingabe:
 
 ## receipt.capture
 
-Store an incoming document (PDF, JPEG, PNG or XML, base64) as a receipt in the inbox. The type is decided from the content, not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). If the file is or contains a structured e-invoice (CII/ZUGFeRD/Factur-X, UBL, ebInterface; XML, or a PDF with an attached XML), its values are proposed: the receipt then starts in needs_review with header, payment hints and one line per VAT breakdown row (no category, no tax code), and the result says where they came from (extraction). Otherwise, when a local model is on (extractionState.providerOn), a job reads the document in the background after this command: the receipt stays in the inbox until the job ends (extractionState.jobRunning), then it is in needs_review with the values the model read as a proposal, each with a level (see receipt.get), or it has a failed run and stays in the inbox. Without a model nothing is extracted: enter the values with receipt.update. Nothing is ever ready or booked by capture.
+Store an incoming document (PDF, JPEG, PNG or XML, base64) as a receipt in the inbox. direction says what the document is about: expense (default) is a document about money paid out (an invoice, a till receipt, a credit note of a supplier); income is a document of another party about money received (a payout statement, a credit note in place of an invoice, a grant notice). The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other (default other). Reading the document never changes the direction. The type of the file is decided from the content, not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). If the file is or contains a structured e-invoice (CII/ZUGFeRD/Factur-X, UBL, ebInterface; XML, or a PDF with an attached XML), its values are proposed: the receipt then starts in needs_review with header, payment hints and one line per VAT breakdown row (no category, no tax code), and the result says where they came from (extraction). Otherwise, when a local model is on (extractionState.providerOn), a job reads the document in the background after this command: the receipt stays in the inbox until the job ends (extractionState.jobRunning), then it is in needs_review with the values the model read as a proposal, each with a level (see receipt.get), or it has a failed run and stays in the inbox. Without a model nothing is extracted: enter the values with receipt.update. Nothing is ever ready or booked by capture.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -388,7 +390,8 @@ Eingabe:
   fileName: string;
   contentBase64: string;
   source?: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
-  kind?: "invoice" | "till_receipt" | "credit_note" | "other";
+  direction?: "expense" | "income";
+  kind?: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
 }
 ```
 
@@ -402,7 +405,8 @@ Eingabe:
     id: string;
     status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
     origin: "capture" | "import" | "series";
-    kind: "invoice" | "till_receipt" | "credit_note" | "other";
+    kind: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+    direction: "expense" | "income";
     supplierName: string | null;
     supplierVatId: string | null;
     documentNumber: string | null;
@@ -634,7 +638,8 @@ Eingabe:
   id: string;
   status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
   origin: "capture" | "import" | "series";
-  kind: "invoice" | "till_receipt" | "credit_note" | "other";
+  kind: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+  direction: "expense" | "income";
   supplierName: string | null;
   supplierVatId: string | null;
   documentNumber: string | null;
@@ -782,7 +787,8 @@ Eingabe:
   id: string;
   status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
   origin: "capture" | "import" | "series";
-  kind: "invoice" | "till_receipt" | "credit_note" | "other";
+  kind: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+  direction: "expense" | "income";
   supplierName: string | null;
   supplierVatId: string | null;
   documentNumber: string | null;
@@ -955,7 +961,8 @@ Eingabe:
   sourceSystem: string;
   sourceKind: string;
   sourceId: string;
-  kind: "invoice" | "till_receipt" | "credit_note" | "other";
+  kind: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+  direction?: "expense" | "income";
   supplierName: string | null;
   supplierVatId: string | null;
   documentNumber: string | null;
@@ -1018,7 +1025,7 @@ Eingabe:
   sourceSystem: string;
   sourceKind: string;
   sourceId: string;
-  kind: "invoice" | "till_receipt" | "credit_note" | "other";
+  kind: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
   supplierName: string | null;
   supplierVatId: string | null;
   documentNumber: string | null;
@@ -1079,7 +1086,7 @@ Eingabe:
 
 ## receipt.list
 
-List receipts, oldest first (order newest: newest first), optionally by status. Page with afterId. Each receipt carries the type and name of its original file (fileMimeType, fileName; no bytes).
+List receipts, oldest first (order newest: newest first), optionally by status and by direction (expense or income). Page with afterId. Each receipt carries its direction and the type and name of its original file (fileMimeType, fileName; no bytes).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -1090,6 +1097,7 @@ Eingabe:
 ```ts
 {
   status?: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
+  direction?: "expense" | "income";
   limit?: number;
   afterId?: string;
   order?: "oldest" | "newest";
@@ -1104,7 +1112,8 @@ Eingabe:
     id: string;
     status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
     origin: "capture" | "import" | "series";
-    kind: "invoice" | "till_receipt" | "credit_note" | "other";
+    kind: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+    direction: "expense" | "income";
     supplierName: string | null;
     supplierVatId: string | null;
     documentNumber: string | null;
@@ -1155,7 +1164,7 @@ Eingabe:
 
 ## receipt.mark_ready
 
-Declare the entered data complete and consistent: the receipt becomes ready to book, and who said so is recorded. Refused with the list of problems when something needed for booking is missing. Warnings (sums that differ by more than one minor unit per line) do not stop it.
+Declare the entered data complete and consistent: the receipt becomes ready to book, and who said so is recorded. An income receipt also needs income categories and tax codes of the output direction, no asset, and the base currency. Refused with the list of problems when something needed for booking is missing. Warnings (sums that differ by more than one minor unit per line) do not stop it.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -1176,7 +1185,8 @@ Eingabe:
   id: string;
   status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
   origin: "capture" | "import" | "series";
-  kind: "invoice" | "till_receipt" | "credit_note" | "other";
+  kind: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+  direction: "expense" | "income";
   supplierName: string | null;
   supplierVatId: string | null;
   documentNumber: string | null;
@@ -1325,7 +1335,8 @@ Eingabe:
   id: string;
   status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
   origin: "capture" | "import" | "series";
-  kind: "invoice" | "till_receipt" | "credit_note" | "other";
+  kind: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+  direction: "expense" | "income";
   supplierName: string | null;
   supplierVatId: string | null;
   documentNumber: string | null;
@@ -1473,7 +1484,8 @@ Eingabe:
   id: string;
   status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
   origin: "capture" | "import" | "series";
-  kind: "invoice" | "till_receipt" | "credit_note" | "other";
+  kind: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+  direction: "expense" | "income";
   supplierName: string | null;
   supplierVatId: string | null;
   documentNumber: string | null;
@@ -1600,7 +1612,7 @@ Eingabe:
 
 ## receipt.update
 
-Enter or correct the data of a receipt by hand: header fields (null clears one) and, if given, all lines (replacing the earlier ones). Moves a ready receipt back to needs_review. Not possible once the receipt has a booking draft or is booked.
+Enter or correct the data of a receipt by hand: header fields (null clears one) and, if given, all lines (replacing the earlier ones). Moves a ready receipt back to needs_review. Not possible once the receipt has a booking draft or is booked. direction (expense or income) can be changed while the receipt is not booked: the lines keep description, net and tax, lose their category and tax code (and any asset choice), the kind becomes the default of the new direction unless the call gives one that fits, and the receipt goes back to needs_review. The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other. A line of an income receipt needs an income category and a tax code of the output direction. A receipt of a series stays an expense (direction_not_for_series).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -1611,7 +1623,8 @@ Eingabe:
 ```ts
 {
   id: string;
-  kind?: "invoice" | "till_receipt" | "credit_note" | "other";
+  kind?: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+  direction?: "expense" | "income";
   supplierName?: string | null;
   supplierVatId?: string | null;
   documentNumber?: string | null;
@@ -1653,7 +1666,8 @@ Eingabe:
   id: string;
   status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
   origin: "capture" | "import" | "series";
-  kind: "invoice" | "till_receipt" | "credit_note" | "other";
+  kind: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+  direction: "expense" | "income";
   supplierName: string | null;
   supplierVatId: string | null;
   documentNumber: string | null;

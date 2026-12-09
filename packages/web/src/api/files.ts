@@ -6,7 +6,8 @@
 import { ApiError, NetworkError, parseErrorBody } from './errors';
 import { notifyUnauthenticated, type CommandOutput } from './client';
 
-export type ReceiptKind = 'invoice' | 'till_receipt' | 'credit_note' | 'other';
+export type ReceiptKind = 'invoice' | 'till_receipt' | 'credit_note' | 'other' | 'self_billing';
+export type ReceiptDirection = 'expense' | 'income';
 export type CaptureResult = CommandOutput<'receipt.capture'>;
 
 /**
@@ -93,8 +94,9 @@ function postFile<T>(url: string, file: File, options: UploadOptions): Promise<T
  * Uploads one receipt file. Resolves with the capture result (`created: false` and `duplicateOf` when the bytes were there
  * already).
  */
-export function uploadReceipt(file: File, options: UploadOptions & { kind?: ReceiptKind } = {}): Promise<CaptureResult> {
-  const query = options.kind === undefined ? '' : `?kind=${options.kind}`;
+export function uploadReceipt(file: File, options: UploadOptions & { kind?: ReceiptKind; direction?: ReceiptDirection } = {}): Promise<CaptureResult> {
+  const parts = [...(options.kind === undefined ? [] : [`kind=${options.kind}`]), ...(options.direction === undefined ? [] : [`direction=${options.direction}`])];
+  const query = parts.length === 0 ? '' : `?${parts.join('&')}`;
   return postFile<CaptureResult>(`/api/files/receipts${query}`, file, options);
 }
 

@@ -248,7 +248,9 @@ export interface ReceiptTable {
   organization_id: string;
   status: Generated<'inbox' | 'needs_review' | 'ready' | 'booked' | 'duplicate' | 'rejected' | 'imported'>;
   origin: Generated<'capture' | 'import' | 'series'>;
-  kind: Generated<'invoice' | 'till_receipt' | 'credit_note' | 'other'>;
+  kind: Generated<'invoice' | 'till_receipt' | 'credit_note' | 'other' | 'self_billing'>;
+  /** Money paid out or money received (0072, ADR-0045). */
+  direction: Generated<'expense' | 'income'>;
   supplier_name: string | null;
   supplier_vat_id: string | null;
   document_number: string | null;

@@ -8,10 +8,12 @@ import type {
   NewReceiptLine,
   PaymentHints,
   ReceiptDetail,
+  ReceiptDirection,
   ReceiptKind,
   ReceiptPatch,
   StoredExtractionField,
 } from './repository.js';
+import { kindFitsDirection } from './repository.js';
 
 /** A predicted value with an optional rule value in [0, 1] and the codes behind it. `value: null`: the document does not have it. */
 export interface PredictedField<T> {
@@ -95,7 +97,7 @@ const rateText = (rateBp: number): string => `${Number((rateBp / 100).toFixed(2)
  * the extractor's own arithmetic check of the breakdown passed (`arithmetic_ok` among its reasons, no `arithmetic_failed`).
  * A credit note carries positive amounts, as `receipt.update` wants them: the extractor's negative amounts are turned.
  */
-export function proposeFromPrediction(prediction: ModelPrediction, currentKind: ReceiptKind): ModelProposal {
+export function proposeFromPrediction(prediction: ModelPrediction, currentKind: ReceiptKind, direction: ReceiptDirection = 'expense'): ModelProposal {
   const f = prediction.fields;
   const fields: StoredExtractionField[] = [];
   const meta = (field: PredictedField<unknown> | undefined): { confidence: number | null; reasons: string[] } => ({
@@ -106,13 +108,15 @@ export function proposeFromPrediction(prediction: ModelPrediction, currentKind: 
     fields.push({ name, value, ...meta(field) });
   };
 
-  const kind: ReceiptKind = f.documentKind?.value ?? currentKind;
+  // The direction of the receipt never changes by a run: a kind it does not offer becomes `other`.
+  const proposed: ReceiptKind = f.documentKind?.value ?? currentKind;
+  const kind: ReceiptKind = kindFitsDirection(direction, proposed) ? proposed : 'other';
   const turn = (value: number): number => (kind === 'credit_note' && value < 0 ? -value : value);
   const patch: { -readonly [K in keyof ReceiptPatch]: ReceiptPatch[K] } = {};
 
   if (f.documentKind?.value != null) {
-    patch.kind = f.documentKind.value;
-    add('kind', f.documentKind, f.documentKind.value);
+    patch.kind = kind;
+    add('kind', f.documentKind, kind);
   }
   const text = (name: ExtractionFieldName & ('supplierName' | 'supplierVatId' | 'documentNumber'), field: PredictedField<string> | undefined, max: number): void => {
     const value = cut(field?.value, max);

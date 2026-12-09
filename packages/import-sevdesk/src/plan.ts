@@ -85,6 +85,8 @@ export interface PlannedReceipt {
   /** The voucher id. */
   readonly sourceId: string;
   readonly kind: 'invoice' | 'other';
+  /** `income`: a revenue voucher of the old system (ADR-0045); the receipt record is an income receipt (kind other). */
+  readonly direction: 'expense' | 'income';
   readonly supplierName: string | null;
   readonly supplierVatId: string | null;
   readonly documentNumber: string | null;
@@ -197,7 +199,7 @@ export interface ForeignCandidate {
 }
 
 /** The header of a receipt as the closed receipts carry it. */
-export type ReceiptHeader = Omit<PlannedReceipt, 'lines' | 'fileName' | 'relatesTo'>;
+export type ReceiptHeader = Omit<PlannedReceipt, 'lines' | 'fileName' | 'relatesTo' | 'direction'>;
 
 /**
  * An expense voucher that is in scope for an open year: dated in an open year, or dated before the boundary and not paid at
@@ -1758,7 +1760,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     if (file.problem !== null) problems.add(file.problem, 'file');
 
     const latest = [issueDate, ...payments.entries.map((entry) => entry.entryDate)].reduce((a, b) => (a > b ? a : b));
-    receipts.push({ ...built.header, lines, fileName: file.fileName, relatesTo: latest });
+    receipts.push({ ...built.header, direction: direction === 'C' ? 'expense' : 'income', lines, fileName: file.fileName, relatesTo: latest });
     entries.push(...payments.entries);
   }
 

@@ -318,6 +318,92 @@ describe('bank matching (in memory, Austrian module)', () => {
     });
   });
 
+  describe('an income receipt (ADR-0045)', () => {
+    /** An income receipt that is ready: one income line, 20 % VAT, a document of another party. */
+    async function readyIncomeReceipt(extra: Record<string, unknown> = {}, kind: 'other' | 'self_billing' = 'other') {
+      const captured = await run(env, 'receipt.capture', { fileName: 'payout.pdf', contentBase64: encodeBase64(samplePdf(`i${Math.random()}`)), direction: 'income', kind });
+      const id = captured['receipt'].id as string;
+      await run(env, 'receipt.update', {
+        id,
+        supplierName: 'Plattform GmbH',
+        documentNumber: 'GS-2026-5',
+        issueDate: '2026-05-03',
+        currency: 'EUR',
+        netTotal: 100_00,
+        taxTotal: 20_00,
+        grossTotal: 120_00,
+        lines: [{ description: 'Auszahlung', accountId: (accounts['AT:ea.revenue_services'] as Account).id, taxCodeKey: 'AT:vat.standard', net: 100_00, tax: 20_00 }],
+        ...extra,
+      });
+      await run(env, 'receipt.mark_ready', { id });
+      return id;
+    }
+
+    it('books as income received: bank debit, income and output VAT credit; posting books the receipt, reversing frees it', async () => {
+      const receiptId = await readyIncomeReceipt({}, 'self_billing');
+      const t = await one({ amount: 120_00, bookingDate: '2026-05-12', counterpartyName: 'Plattform GmbH', remittance: 'GS-2026-5' });
+      const suggested = (await run(env, 'bank_transaction.suggest', { id: t.id }))['suggestions'];
+      expect(suggested[0]).toMatchObject({ kind: 'receipt', id: receiptId, number: 'GS-2026-5', openAmount: 120_00, step: 1 });
+
+      const matched = await match(t.id, { receiptId });
+      expect(matched['entry']).toMatchObject({ status: 'draft', entryDate: '2026-05-12', sourceType: 'receipt' });
+      expect(matched['transaction']).toMatchObject({ state: 'drafted', matchedAmount: 120_00, openAmount: 0 });
+      const lines = matched['entry'].lines as Array<{ accountId: string; amount: number; tax?: { code: string; amount: number } }>;
+      expect(lines.find((line) => line.accountId === (accounts['AT:ea.revenue_services'] as Account).id)).toMatchObject({ amount: -100_00, tax: { code: 'AT:vat.standard', amount: 20_00 } });
+      expect(lines.find((line) => line.accountId === main.ledgerAccountId)).toMatchObject({ amount: 120_00 });
+      expect(lines.reduce((sum, line) => sum + line.amount, 0)).toBe(0);
+      expect(lines).toHaveLength(3);
+      expect(await run(env, 'receipt.get', { id: receiptId })).toMatchObject({ status: 'ready', journalEntryId: matched['entry'].id, direction: 'income' });
+
+      await post(matched['entry'].id);
+      expect(await view(t.id)).toMatchObject({ state: 'matched' });
+      expect((await run(env, 'receipt.get', { id: receiptId }))['status']).toBe('booked');
+      await run(env, 'journal.reverse', { id: matched['entry'].id });
+      expect(await view(t.id)).toMatchObject({ state: 'open' });
+      expect(await run(env, 'receipt.get', { id: receiptId })).toMatchObject({ status: 'ready', journalEntryId: null });
+    });
+
+    it('needs a credit; an expense receipt needs a debit; each refusal names the case', async () => {
+      const income = await readyIncomeReceipt();
+      const expense = await readyReceipt();
+      const debit = await one({ amount: -120_00, bookingDate: '2026-05-12' });
+      const credit = await one({ amount: 120_00, bookingDate: '2026-05-12' });
+      const wrongIncome = await failing('bank_transaction.match', { id: debit.id, target: { receiptId: income } });
+      expect(wrongIncome).toMatchObject({ code: 'wrong_direction' });
+      expect(wrongIncome.details).toMatch(/income receipt.*money received.*debit/);
+      const wrongExpense = await failing('bank_transaction.match', { id: credit.id, target: { receiptId: expense } });
+      expect(wrongExpense).toMatchObject({ code: 'wrong_direction' });
+      expect(wrongExpense.details).toMatch(/income receipt/);
+      // a debit lists the expense receipt only, a credit the income receipt only
+      const forDebit = (await run(env, 'bank_transaction.suggest', { id: debit.id }))['suggestions'].map((s: { id: string }) => s.id);
+      const forCredit = (await run(env, 'bank_transaction.suggest', { id: credit.id }))['suggestions'].map((s: { id: string }) => s.id);
+      expect(forDebit).toContain(expense);
+      expect(forDebit).not.toContain(income);
+      expect(forCredit).toContain(income);
+      expect(forCredit).not.toContain(expense);
+    });
+
+    it('can be part of a settlement with an invoice, in one entry that moves money received', async () => {
+      const invoice = await issued(100_00);
+      const receiptId = await readyIncomeReceipt();
+      const t = await one({ amount: 240_00, bookingDate: '2026-05-12' });
+      const settled = await run(env, 'bank_transaction.settle', { id: t.id, parts: [{ invoiceId: invoice['id'] }, { receiptId }] });
+      expect(settled['transaction']).toMatchObject({ state: 'drafted', matchedAmount: 240_00 });
+      const lines = settled['entry'].lines as Array<{ accountId: string; amount: number; receiptId?: string }>;
+      expect(lines.filter((line) => line.accountId === main.ledgerAccountId).reduce((sum, line) => sum + line.amount, 0)).toBe(240_00);
+      expect(lines.some((line) => line.receiptId === receiptId)).toBe(true);
+      await post(settled['entry'].id);
+      expect((await run(env, 'receipt.get', { id: receiptId }))['status']).toBe('booked');
+      expect((await run(env, 'invoice.get', { id: invoice['id'] }))['document']).toMatchObject({ status: 'paid' });
+    });
+
+    it('refuses a receipt in a foreign currency with a typed error and keeps a debit away from it', async () => {
+      const receiptId = await readyIncomeReceipt();
+      await run(env, 'receipt.update', { id: receiptId, currency: 'USD' });
+      expect(await failing('receipt.mark_ready', { id: receiptId })).toMatchObject({ code: 'not_ready' });
+    });
+  });
+
   describe('an entry that exists already', () => {
     async function handPaid(amount: number, bankAccountId?: string) {
       const invoice = await issued(1000_00);

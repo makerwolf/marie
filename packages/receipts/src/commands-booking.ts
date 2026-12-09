@@ -15,8 +15,8 @@ import {
   type BookingLine,
   type BookingPlan,
 } from '@marie/ledger';
-import { checkReceipt } from './checks.js';
 import {
+  receiptChecks,
   repository,
   requireReceipt,
   retainUntil,
@@ -108,7 +108,11 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
   if (receipt.status !== 'ready') throw new ReceiptError('wrong_status', `The receipt is ${receipt.status}; only a ready receipt can be booked.`);
 
   const organization = await organizationOf(context);
-  const errors = checkReceipt(receipt, { baseCurrency: organization.baseCurrency }).filter((check) => check.severity === 'error');
+  const income = receipt.direction === 'income';
+  if (income && receipt.currency !== organization.baseCurrency) {
+    throw new ReceiptError('income_receipt_foreign_currency', `An income receipt in ${receipt.currency} cannot be booked yet; only one in ${organization.baseCurrency} can (ADR-0045, slice 3).`);
+  }
+  const errors = (await receiptChecks(context, receipt, countries)).filter((check) => check.severity === 'error');
   if (errors.length > 0) throw new ReceiptError('not_ready', `The receipt cannot be booked: ${errors.map((check) => check.message).join(' ')}`);
 
   const foreign = receipt.currency !== organization.baseCurrency;
@@ -166,11 +170,11 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
     context,
     countries,
     {
-      kind: 'expense_paid',
+      kind: income ? 'income_received' : 'expense_paid',
       paymentDate: input.paymentDate,
       supplyDate,
-      // The date on the document (a credit note's own date included) decides the tax point of the input tax (ADR-0021).
-      invoiceDate: receipt.issueDate ?? undefined,
+      // The date on the document (a credit note's own date included) decides the tax point of the input tax (ADR-0021); income has no input tax.
+      invoiceDate: income ? undefined : (receipt.issueDate ?? undefined),
       paymentRole: input.paymentAccount,
       currency: receipt.currency as string,
       description,
@@ -179,7 +183,7 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
     },
     input.bankAccountId,
   );
-  await assertLowValueWithinLimit(context, countries, receipt, plan, input.paymentDate);
+  if (!income) await assertLowValueWithinLimit(context, countries, receipt, plan, input.paymentDate);
   return { receipt, plan, input, fx };
 }
 

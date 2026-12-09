@@ -13,7 +13,7 @@ import { PgUnitOfWork, type MembershipRole, type createDatabase } from '@marie/d
 type Db = ReturnType<typeof createDatabase>;
 import { MAX_LOGO_BYTES, readLogo } from '@marie/invoicing';
 import { newErrorRef, type CommandErrorReport } from '@marie/mcp-server';
-import { RECEIPT_KINDS } from '@marie/receipts';
+import { RECEIPT_DIRECTIONS, RECEIPT_KINDS } from '@marie/receipts';
 import { once } from 'node:events';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { IMPORT_DRAFT_STORE } from '@marie/ledger';
@@ -435,11 +435,16 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     if (kind !== null && !(RECEIPT_KINDS as readonly string[]).includes(kind)) {
       throw new HttpError(400, 'invalid_input', `Invalid receipt kind: ${kind}.`);
     }
+    const direction = info.url.searchParams.get('direction');
+    if (direction !== null && !(RECEIPT_DIRECTIONS as readonly string[]).includes(direction)) {
+      throw new HttpError(400, 'invalid_input', `Invalid receipt direction: ${direction}.`);
+    }
     // The limit is enforced while the body streams in; a larger Content-Length is refused before reading anything.
     const bytes = await readBody(req, options.maxFileBytes);
     if (bytes.length === 0) throw new HttpError(400, 'empty_file', 'The file is empty.');
     const input: Record<string, unknown> = { fileName, contentBase64: bytes.toString('base64'), source: 'upload' };
     if (kind !== null) input['kind'] = kind;
+    if (direction !== null) input['direction'] = direction;
     let result;
     try {
       result = await executor.execute('receipt.capture', input, commandContext(signed));

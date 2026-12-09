@@ -2,7 +2,7 @@
  * From a structured e-invoice to the values of a receipt (ADR-0029, section 2). A pure function over a plain shape: the package
  * has no parser and no PDF library; the server passes a reader that answers in this shape (`@marie/einvoice` `ReadInvoice` fits it).
  */
-import type { NewReceiptLine, PaymentHints, ReceiptKind, ReceiptPatch } from './repository.js';
+import { kindFitsDirection, type NewReceiptLine, type PaymentHints, type ReceiptDirection, type ReceiptKind, type ReceiptPatch } from './repository.js';
 
 export interface StructuredProblem {
   readonly code: string;
@@ -80,10 +80,15 @@ const cut = (value: string | null, max: number): string | undefined => {
 
 const turn = (value: number, sign: 1 | -1): number => (value === 0 ? 0 : value * sign);
 
-export function proposeFromStructured(invoice: StructuredInvoice, defaultKind: ReceiptKind): StructuredProposal {
+/**
+ * The values of a structured e-invoice as a proposal. The direction of the receipt never changes by it (ADR-0045): a kind the direction does
+ * not offer (a credit note on an income receipt) becomes `other`.
+ */
+export function proposeFromStructured(invoice: StructuredInvoice, defaultKind: ReceiptKind, direction: ReceiptDirection = 'expense'): StructuredProposal {
   const { totals, vatBreakdown } = invoice;
   const negative = !invoice.creditNote && totals.gross !== null && totals.gross < 0 && !vatBreakdown.some((row) => row.basis !== null && row.basis > 0);
-  const kind: ReceiptKind = invoice.creditNote || negative ? 'credit_note' : defaultKind;
+  const read: ReceiptKind = invoice.creditNote || negative ? 'credit_note' : defaultKind;
+  const kind: ReceiptKind = kindFitsDirection(direction, read) ? read : 'other';
   const sign: 1 | -1 = negative ? -1 : 1;
   const amount = (value: number | null): { readonly value: number } | undefined => (value === null ? undefined : { value: turn(value, sign) });
 
