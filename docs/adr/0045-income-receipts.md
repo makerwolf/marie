@@ -61,7 +61,10 @@ The lines of an income receipt name income accounts and tax codes of the
 output direction, as the bank form "without a document" already offers
 them for a credit. Kinds: `invoice` is not offered for the income
 direction (an invoice about income is one the organization issued);
-`credit_note` on an income receipt is the document of section 4;
+a new kind `self_billing` is the document of section 4 and exists for
+the income direction only; `till_receipt` and `credit_note` are not
+offered for income either (a `credit_note` reverses an expense when it is
+booked, and a document that takes income back is not part of this ADR);
 `other` is the default and covers every other document about money
 received (a payout statement, a grant notice, a settlement of an insurer,
 an interest statement). The screen names the kinds by the direction, so
@@ -91,8 +94,10 @@ carries the invoice details and is named as such, and it was sent to the
 supplier). It loses that effect as far as the supplier objects to the tax
 amount in it.
 
-MARIE stores such a document as an income receipt of kind `credit_note`
-and books it like any other income receipt. It does not check the four
+MARIE stores such a document as an income receipt of kind `self_billing`
+and books it like any other income receipt. It is not the kind
+`credit_note`: that one is a supplier's correction of an expense and is
+booked with the opposite sign (decided 2026-12-10, before slice 1). It does not check the four
 conditions and makes no statement about whether a given document is one.
 What this means for the person's own invoice numbers and for the tax
 shown in such a document is Q-72.
@@ -214,5 +219,9 @@ advisor.
 - **A document type of its own beside receipts and invoices.** A third
   store, list, review form and matching path for something that differs
   from a receipt in one property.
+- **The kind `credit_note` for the document of section 4.** The German
+  word is the same ("Gutschrift"), the booking is the opposite; one kind
+  with two meanings by direction would hide that in every place that reads
+  the kind.
 - **Treat a credit note in place of an invoice as an issued invoice.** It
   would need a number, a PDF and an e-invoice that MARIE did not make.
