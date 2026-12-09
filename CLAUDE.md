@@ -10,13 +10,17 @@ sevdesk.
 - What is built, what is open: [docs/ROADMAP.md](docs/ROADMAP.md).
 - Why it was built that way: [docs/adr/](docs/adr/) (decisions) and
   [docs/spikes/](docs/spikes/) (notes per slice, with known limits).
+- What a person can do with it, page by page: the handbook
+  [docs/handbuch/](docs/handbuch/README.md) (German; `befehle/` is
+  generated). A change of a screen changes the handbook page of its area.
 - Open points: [docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md),
   [docs/TAX_ADVISOR_QUESTIONS.md](docs/TAX_ADVISOR_QUESTIONS.md).
 - Small things waiting for a bundled run: "Backlog" at the end of this file.
 
 ## Language
 
-- Repository (code, docs, commits): English.
+- Repository (code, docs, commits): English. The handbook under
+  `docs/handbuch/` is German (the owner's decision, 2026-12-09).
 - Conversation with the owner: German.
 - Application: German (Austria) first, English complete.
 
@@ -70,7 +74,7 @@ export NVM_DIR="$HOME/.nvm"; . "$NVM_DIR/nvm.sh"; nvm use 24 >/dev/null
 
 | Command | What it does |
 |---|---|
-| `pnpm check` | Type check, unit tests, API-client drift, boundary, file and licence checks |
+| `pnpm check` | Type check, unit tests, API-client and command-reference drift, handbook links, boundary, file and licence checks |
 | `pnpm db:up` | Start the development PostgreSQL (container `marie-postgres-dev`, port 54329) |
 | `pnpm test:db` | Database tests; needs `pnpm db:up`; uses throw-away databases |
 | `pnpm test:e2e` | Builds the web app and runs Playwright against a real server; six spec files at once (`MARIE_E2E_WORKERS`), screenshots only with `MARIE_E2E_SCREENSHOTS=1` |
@@ -78,7 +82,7 @@ export NVM_DIR="$HOME/.nvm"; . "$NVM_DIR/nvm.sh"; nvm use 24 >/dev/null
 | `deploy/smoke-test.sh` | Deployment check in an own Compose project: install, backup, restore, update ([docs/DEPLOYMENT.md](docs/DEPLOYMENT.md)) |
 | `pnpm db:migrate` | Apply migrations to the development database `marie` |
 | `pnpm web:build` | Build the web app to `packages/web/dist` |
-| `pnpm web:generate` | Regenerate `packages/web/src/api/generated.ts` (also after a merge conflict in it) |
+| `pnpm web:generate` | Regenerate `packages/web/src/api/generated.ts` and the command reference `docs/handbuch/befehle/` (also after a merge conflict in them) |
 | `MARIE_WEB_DIR=packages/web/dist pnpm server` | Server on port 3940 (needs `MARIE_SECRET_KEY` in `.env`) |
 | `pnpm auth:reset <email>` | Reset a person's sign-in |
 | `pnpm import:sevdesk -- --export-dir … --until 2026-01-01 --closed-through 2025 --assume-eur-if-currency-missing --dry-run` | Dry run of the sevdesk import |
@@ -554,6 +558,16 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   of "stalled" are constants; never tried with the real export and a
   mapping; looked at in e2e screenshots only (the phone only for the
   series page).
+
+- Handbook (docs/handbuch, written 2026-12-09 from code, i18n texts and
+  ADRs by subagents; command names, links and most labels were checked by
+  script, the claims the writers marked as unsure by hand): never read by
+  the owner; no page was compared with the running app; no screenshots;
+  which receipt checks block "Als bereit markieren" is given by example
+  only; the command descriptions in `befehle/` are English. Found while
+  writing: texts of the app say "im Journal stornieren" although no
+  screen offers `journal.reverse`; no screen shows or changes the tax
+  profile after the guided start.
 
 ## Waiting for the owner
 

@@ -1,0 +1,226 @@
+# Belege
+
+Hier landen die Eingangsbelege: Rechnungen von Lieferanten, Kassabons, Gutschriften. Sie laden die Datei hoch,
+prüfen oder tragen die Angaben ein, markieren den Beleg als bereit und buchen ihn. Die Originaldatei bleibt
+unverändert gespeichert; gebucht wird erst nach einer Vorschau.
+
+## Wo Sie es finden
+
+- Navigation: **Belege** (Gruppe der täglichen Arbeit).
+- Pfad: `/receipts`, ein einzelner Beleg unter `/receipts/<Nummer>`.
+- Tastenkürzel: `g` und dann `r` (Hilfe mit `?`, Befehlspalette mit Strg/⌘ K).
+- Wer Belege nur ansehen darf, sieht keinen Knopf zum Hochladen. Auf der Prüfseite steht dann der Hinweis
+  **Sie dürfen Belege ansehen, aber nicht ändern.** Wer keine Dokumente ansehen darf, sieht die Felder, aber nicht
+  das Dokument (**Ihre Rolle darf Dokumente nicht ansehen. Die Felder sehen Sie trotzdem.**).
+
+## Stände eines Belegs
+
+Die Seite zeigt Reiter nach Stand, der neueste Beleg steht oben. Mit den Pfeiltasten wechseln Sie zwischen den
+Reitern, `Pos1` und `Ende` springen zum ersten und letzten.
+
+| Stand | Bedeutung |
+|---|---|
+| **Eingang** | Datei ist da, es ist noch nichts eingetragen (oder nur, was MARIE aus einer E-Rechnung las). |
+| **Zu prüfen** | Es ist schon etwas eingetragen; jemand muss es ansehen. |
+| **Bereit zum Buchen** | Der Beleg ist als bereit markiert und wartet auf die Buchung. Mit einem Buchungsentwurf bleibt er bereit, bis der Entwurf gebucht ist. |
+| **Gebucht** | Die Buchung steht im Journal. Der Beleg ist gesperrt. |
+| **Abgelehnt** | Mit Begründung aus dem Weg geräumt; lässt sich wieder öffnen. |
+| **Übernommen** | Aus dem alten System als bereits gebucht übernommen (Abschnitt unten). Hat keinen eigenen Reiter. |
+| **Doppelt** | Kommt in der Statusanzeige vor; MARIE setzt ihn heute von sich aus nicht. Gleiche Dateien erkennt MARIE beim Hochladen (siehe unten). |
+
+Jede Zeile der Liste zeigt die Art der Datei (PDF, PNG, JPEG, XML), den Lieferanten (ohne Lieferant den
+Dateinamen), die Belegnummer, das Datum und den Bruttobetrag. Was noch fehlt, steht als Merkzettel daneben:
+**Lieferant fehlt**, **Datum fehlt**, **Betrag fehlt**. Ein Beleg einer wiederkehrenden Serie trägt die Marke
+**Wiederkehrend**. Unter der Liste steht die Zahl der angezeigten Belege; **Weitere laden** holt die nächsten.
+Mit den Pfeiltasten (auf, ab, `Pos1`, `Ende`) bewegen Sie sich zwischen den Zeilen, `Enter` öffnet den Beleg.
+
+Ist ein Reiter leer, erklärt die Seite, was dort stehen würde. Unter den Reitern führt **Wiederkehrende Belege**
+zu den Serien ([wiederkehrende-belege.md](wiederkehrende-belege.md)).
+
+## Belege hochladen
+
+1. Klicken Sie auf **Belege hochladen** und wählen Sie Dateien, oder ziehen Sie Dateien irgendwo auf die Seite
+   (**Dateien hier ablegen, um sie hochzuladen**).
+2. Erlaubt sind PDF, PNG, JPEG und XML. MARIE erkennt den Typ am Inhalt, nicht am Namen. Die größte Datei ist
+   standardmäßig 20 MB (Einstellung des Betreibers, `MARIE_MAX_FILE_MB`, siehe [betrieb.md](betrieb.md)).
+3. Mehrere Dateien gehen nacheinander hoch. Der Kasten **Hochladen** zeigt je Datei den Fortschritt und das
+   Ergebnis:
+   - **Neu im Eingang**, mit dem Link **Beleg öffnen**;
+   - **Schon vorhanden**, mit dem Link **Vorhandenen Beleg öffnen**: dieselben Bytes wurden schon einmal gespeichert,
+     es entsteht kein zweiter Beleg;
+   - **Abgelehnt** mit dem Grund, den der Server nennt.
+4. **Fertige entfernen** räumt den Kasten auf, das × bei einer Zeile nimmt nur diese Datei heraus.
+
+Ist die Datei eine strukturierte E-Rechnung oder liest ein lokales Modell sie, trägt MARIE Werte als Vorschlag ein
+und setzt den Beleg auf **Zu prüfen**. Das steht in
+[e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md). Ohne beides bleibt der Beleg im **Eingang**, und Sie
+tippen die Angaben selbst ein. Weitere Wege in den Eingang sind angebundene Agenten ([agenten.md](agenten.md)).
+
+## Beleg prüfen
+
+Ein Klick auf eine Zeile öffnet die Prüfseite. Links steht das Dokument, rechts stehen die Felder. Auf einem
+schmalen Bildschirm sind das zwei Reiter, **Dokument** und **Felder** (zwischen ihnen mit den Pfeiltasten links
+und rechts). Oben stehen der Weg zurück (**Belege**), der Lieferant, der Stand und der Dateiname. **Nächster
+Beleg** (Taste `n`) geht zum ältesten Beleg, der noch Eingaben braucht (erst **Zu prüfen**, dann **Eingang**); der
+Knopf fehlt, wenn es keinen gibt, und ist gesperrt, solange Sie ungespeicherte Änderungen haben.
+
+### Das Dokument
+
+Das Dokument wird in der Seite gezeichnet; jeder Abruf steht im Zugriffsprotokoll, nichts bleibt im Browser
+zurück. Die Leiste **Dokumentansicht** bietet **Höhe**, **Breite**, **Vergrößern**, **Verkleinern**, **Um 90 Grad
+drehen**, **Vorherige Seite**, **Nächste Seite** und **Datei herunterladen**. Tasten außerhalb von Eingabefeldern:
+`h` ganze Höhe, `w` ganze Breite, `+` und `-` Zoom, `r` drehen, `Bild auf` und `Bild ab` Seiten.
+XML-Dateien werden gespeichert, aber nicht angezeigt; Sie können sie herunterladen. Andere Dateitypen ebenso.
+
+### Angaben auf dem Beleg
+
+| Feld | Hinweis |
+|---|---|
+| **Art des Belegs** | **Rechnung**, **Kassabon**, **Gutschrift**, **Sonstiger Beleg**. Beträge einer Gutschrift tragen Sie positiv ein; die Buchung kehrt sie um. |
+| **Lieferant**, **UID-Nummer des Lieferanten**, **Belegnummer** | Freitext. |
+| **Währung** | Dreistelliges Kürzel, zum Beispiel EUR oder USD. Eine fremde Währung hat eigene Regeln ([fremdwaehrung.md](fremdwaehrung.md)). |
+| **Belegdatum** | Datumsfelder lesen `15.3.2026`, `15.03.26` oder `1503` (laufendes Jahr) und zeigen darunter, wie sie das gelesen haben. |
+| **Leistungszeitraum von** / **bis** | Nur bei einem Zeitraum. Das Ende bestimmt den Steuersatz, ohne Eintrag das Belegdatum. |
+| **Fällig am** | Fälligkeit laut Beleg. |
+| **IBAN des Lieferanten**, **Zahlungsreferenz** | Zahlungshinweise; die Bank nutzt sie für Vorschläge ([bank.md](bank.md)). |
+
+### Beträge, Kategorien, Steuercodes
+
+Der Block **Beträge** hat eine Zeile je Steuersatz (**Zeile hinzufügen**, **Entfernen**). Geben Sie den Betrag ein,
+wie er auf dem Beleg steht.
+
+- **Betrag laut Beleg** mit der Wahl **Brutto** oder **Netto**.
+- **Steuersatz in %** und **Steuer** sind ein verbundenes Paar: Was Sie tippen, ist die Eingabe, das andere Feld
+  zeigt die Rechnung des Servers (Kennzeichnung **berechnet**). Die Knöpfe mit den Sätzen (zum Beispiel 20 und 0)
+  setzen den Satz mit einem Klick und wählen den passenden Steuercode.
+- **Kategorie**: Suchfeld nach Name oder Schlüssel. Eine Kategorie bringt ihren üblichen Steuercode mit, solange Sie
+  keinen anderen gewählt haben.
+- **Steuercode**: Auswahl der Codes, die am Leistungsdatum (sonst am Belegdatum) gelten. Nimmt MARIE einen anderen
+  Satz als den des Codes, steht ein Hinweis in der Zeile.
+- **Summen** (Netto, Steuer, Brutto) sind immer die Summen der Zeilen und werden nicht eingegeben. Weicht die
+  gedruckte Summe ab, schalten Sie **Gedruckte Summe weicht ab** ein und tragen sie ein; sie wird als Beleginhalt
+  gespeichert, gebucht wird nach den Zeilen. Die Abweichung ist ein Hinweis, keine Sperre.
+- Ein reines `1.234` ist mehrdeutig; MARIE verlangt Komma und Cent (`1234,00`).
+- Fehler im Format erscheinen sofort; „noch fehlt“-Fehler erst nach einem Versuch zu speichern oder als bereit zu
+  markieren.
+- Rechnet die Seite, steht **Wird berechnet …**. Alle Zahlen kommen vom Server; der Browser rechnet nicht.
+
+Je Zeile gibt es auch den Schalter **Als Anlage aktivieren** für Anschaffungen, die abgeschrieben werden
+([anlagen.md](anlagen.md)).
+
+### Speichern, bereit, buchen
+
+Unter den Feldern stehen die Aktionen:
+
+- **Speichern** (Strg/⌘ S). Daneben zeigt die Seite **Nicht gespeicherte Änderungen**, **Wird gespeichert …**
+  oder **Gespeichert.**
+- **Als bereit markieren**: speichert, wenn nötig, und prüft den Beleg. Fehlt etwas (zum Beispiel das Belegdatum, die
+  Währung oder zu einer Zeile Kategorie und Steuercode), nennt die Seite die Stelle am Feld. Ein bereiter
+  Beleg, den Sie ändern, muss danach erneut als bereit markiert werden (Hinweis **Dieser Beleg ist bereit …**).
+- **Buchen …** erscheint, wenn der Beleg bereit und gespeichert ist.
+- **Ablehnen …** öffnet **Beleg ablehnen** mit dem Pflichtfeld **Begründung**. Ein abgelehnter Beleg wird nicht
+  gebucht.
+- Strg/⌘ Enter macht den jeweils nächsten Schritt: erst als bereit markieren, dann das Buchen öffnen.
+
+Ungespeicherte Änderungen gehen nie still verloren: Beim Verlassen der Seite fragt MARIE (**Speichern und gehen**,
+**Änderungen verwerfen**, **Hierbleiben**).
+
+### Abgelehnten Beleg öffnen
+
+Ein abgelehnter Beleg zeigt die Begründung und den Knopf **Wieder öffnen**. Er geht auf **Zu prüfen** zurück
+(auf **Eingang**, wenn noch nichts eingetragen war). Ein Beleg, den eine Serie durch ein hochgeladenes Dokument
+ersetzt hat, trägt einen eigenen Satz dazu ([wiederkehrende-belege.md](wiederkehrende-belege.md)).
+
+## Beleg buchen
+
+**Buchen …** öffnet den Dialog **Beleg buchen**. Er hat drei Schritte, die nichts verbergen:
+
+1. **Angaben zur Zahlung**:
+   - **Bezahlt am**: der Tag, an dem das Geld floss. Er ist das Buchungsdatum und entscheidet bei Istbesteuerung
+     über den Zeitraum der Umsatzsteuer. Vorgeschlagen wird bei Kassabons und bei Belegen, die schon als bezahlt
+     gelten, das Belegdatum, sonst heute.
+   - **Bezahlt von**: **Bank** (vom Geschäftskonto), **Bar** (aus der Kassa) oder **Privat** (aus privaten Mitteln,
+     als Einlage).
+   - **Leistungsdatum**: Ende des Leistungszeitraums, sonst das Belegdatum; es bestimmt den Steuersatz.
+   - Bei fremder Währung kommen Felder für den bezahlten Betrag und den Kurs dazu
+     ([fremdwaehrung.md](fremdwaehrung.md)).
+   - **Entwurf erstellen und ansehen** legt einen Buchungsentwurf an. Es ist noch nichts gebucht.
+2. **Vorschau der Buchung**: Der Entwurf mit seinen Zeilen, dazu **Bitte beachten** mit Warnungen, etwa wenn die
+   Steuer auf dem Beleg vom Satz des Codes abweicht, der Zeitpunkt der Steuer angenommen wurde oder der Satz sich
+   nach dem Zahltag richtet. Dann:
+   - **Jetzt buchen** bucht den Entwurf.
+   - **Entwurf verwerfen** löscht ihn; der Beleg bleibt bereit.
+   - **Später entscheiden** schließt den Dialog und lässt den Entwurf stehen.
+3. **Gebucht**: **Gebucht als Buchung <Nummer>**, mit **Nächster Beleg** (`n`) und **Buchung im Journal ansehen**.
+
+Klappt das Buchen nicht, bleibt der Entwurf bestehen (**Nicht gebucht**) und der Dialog verweist auf ihn
+(**Entwurf im Journal ansehen**). Ein Beleg mit Entwurf zeigt **Buchungsentwurf vorhanden**: Seine Angaben bleiben
+gesperrt; **Entwurf ansehen und buchen** öffnet die Vorschau wieder.
+
+Nach dem Buchen zeigt die Prüfseite **Gebucht: nicht mehr änderbar** mit Links auf die Buchung. Zum Ändern muss die
+Buchung storniert werden; der Beleg wird dann wieder bereit. Die Weboberfläche hat heute keine Schaltfläche zum
+Stornieren; das geschieht über Agenten mit Freigabe ([journal.md](journal.md), [agenten.md](agenten.md)).
+
+Statt über den Dialog können Sie einen Beleg auch auf der Bankseite einer Bewegung zuordnen und so buchen
+([bank.md](bank.md)).
+
+## Dokument zu einem Beleg hinzufügen
+
+Ein Beleg ohne Datei (zum Beispiel der leere Beleg einer Serie) zeigt **Zu diesem Beleg gibt es keine Datei.** und
+den Knopf **Dokument hinzufügen**. Erlaubt sind PDF, JPEG, PNG und XML. Ein Beleg hat genau ein Dokument; es wird nie
+ersetzt, und derselbe Inhalt darf nicht bei einem zweiten Beleg liegen. Nach dem Hinzufügen liest MARIE nichts aus
+dem Dokument; die Werte tragen Sie selbst ein.
+
+## Belege aus dem alten System
+
+Belege, die der Import aus sevdesk bringt, tragen oben den Hinweis **Dieser Beleg wurde aus sevdesk importiert.**
+und die SHA-256-Prüfsumme der Originaldatei (**Prüfsumme der Originaldatei (SHA-256)**), damit Sie sie mit der Datei
+im alten System vergleichen können.
+
+- Als gebucht übernommene Belege (Stand **Übernommen**) sind gesperrt: **Aus einem anderen Programm übernommen**,
+  **Dieser Beleg wurde als gebucht übernommen und kann nicht geändert werden.**
+- Belege aus offenen Jahren und Entwürfe aus dem alten System (ADR-0042) kommen **in Prüfung** und mit ihrer
+  Originaldatei: was das alte System kannte, ist eingetragen, der Rest ist leer. Sie prüfen, ergänzen und buchen
+  sie wie jeden anderen Beleg.
+- Eine Zeile, die das alte System mit 0 % führte, kann als 20 % nicht abziehbar übernommen sein. Die Seite sagt es
+  (**Im alten System mit 0 % gebucht …**); prüfen Sie, ob der Beleg wirklich 20 % ausweist.
+- Eine Zeile, die das alte System als Anlage markierte, trägt den Hinweis **Im alten System als Anlage markiert**.
+
+Mehr zum Import in [import-sevdesk.md](import-sevdesk.md).
+
+## Für Agenten
+
+Befehle der Belege (Details in [befehle/receipt.md](befehle/receipt.md)):
+
+- `receipt.capture` legt eine Datei als Beleg im Eingang ab (erkennt gleiche Dateien, liest E-Rechnungen).
+- `receipt.list` und `receipt.get` listen und lesen Belege (ohne Dateiinhalt).
+- `receipt.get_file` liefert die Originaldatei; braucht den eigenen Bereich `files:read`.
+- `receipt.update` ändert Kopfangaben und ersetzt alle Zeilen.
+- `receipt.derive_amounts` rechnet den Betragsblock, ohne etwas zu ändern.
+- `receipt.mark_ready`, `receipt.reject`, `receipt.reopen` führen die Stände.
+- `receipt.book` legt den Buchungsentwurf an; gebucht wird mit `journal.post`.
+- `receipt.attach_file` fügt einem Beleg ohne Datei das Dokument hinzu.
+- `receipt.extract` lässt ein lokales Modell lesen ([e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md)).
+- `receipt.import` und `receipt.import_open` gehören dem Import.
+
+## Grenzen
+
+- Mehrere Dateien gehen nacheinander hoch, nicht gleichzeitig.
+- Die Beschreibung einer Zeile lässt sich nicht bearbeiten; sie folgt der Kategorie.
+- Ein Beleg wird immer ganz gebucht, nicht in Teilbeträgen.
+- Mehrere Belege auf einmal buchen oder Massenaktionen gibt es nicht; auch keine Zähler auf den Reitern.
+- Der Stand **Doppelt** wird von keinem Befehl gesetzt; Duplikate erkennt MARIE nur an identischen Dateien.
+- Die Weboberfläche kann keine Buchung stornieren (siehe oben).
+- Belege aus dem alten System: nicht mit dem echten Export ausprobiert; die Quelle zeigt nur sevdesk als Namen.
+- Ein Beleg in fremder Währung mit ausgewiesener österreichischer Steuer lässt sich nicht buchen
+  ([fremdwaehrung.md](fremdwaehrung.md)).
+
+## Siehe auch
+
+- [e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md), [fremdwaehrung.md](fremdwaehrung.md),
+  [wiederkehrende-belege.md](wiederkehrende-belege.md), [anlagen.md](anlagen.md)
+- [bank.md](bank.md), [journal.md](journal.md), [umsatzsteuer.md](umsatzsteuer.md)
+- [ADR-0013 Dokumentenpipeline](../adr/0013-document-pipeline.md),
+  [Notizen Belege und Dateien](../spikes/0016-receipts-files-notes.md),
+  [Notizen Belegeingang und Prüfseite](../spikes/0020-web-receipts-notes.md),
+  [ADR-0042 Entwürfe aus dem alten System](../adr/0042-draft-vouchers-come-in-as-receipts-in-review.md)

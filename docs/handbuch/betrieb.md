@@ -1,0 +1,263 @@
+# Betrieb
+
+Diese Seite ist für die Person, die MARIE installiert und am Laufen hält. Sie fasst zusammen, was
+im Alltag nötig ist, und verweist für die Einzelheiten auf [../DEPLOYMENT.md](../DEPLOYMENT.md).
+Dort steht auch, was getestet wurde und was nicht ([../spikes/0033-deployment-notes.md](../spikes/0033-deployment-notes.md)).
+
+## Wo Sie es finden
+
+- Das Skript `deploy/marie` im Quellcode (auf einer Proxmox-VM unter `/opt/marie/current/deploy/marie`).
+- `deploy/setup.sh` schreibt die Konfigurationsdatei `deploy/.env` (auf einer VM
+  `/opt/marie/marie.env`).
+- Im Programm: **Einstellungen**, Seite **Sicherung** (Sicherungsschlüssel, Wiederherstellungsblatt,
+  letzte Sicherung), siehe [sicherung.md](sicherung.md).
+- Entwicklungsbefehle (`pnpm check`, `pnpm test:e2e` und so weiter) stehen nur im
+  [README des Projekts](../../README.md) und in [CONTRIBUTING.md](../../CONTRIBUTING.md).
+
+## Was läuft
+
+| Dienst | Aufgabe |
+|---|---|
+| `postgres` | die Datenbank (PostgreSQL 18) |
+| `migrate` | wendet bei jedem Start neue Datenbankänderungen an und endet |
+| `reseal` | prüft bei jedem Start die gespeicherten Authenticator-Geheimnisse und Mail-Passwörter gegen die Schlüssel und versiegelt sie neu; `marie` startet erst, wenn es erfolgreich war |
+| `marie` | Web-App, API und MCP-Zugang; Port 3950 nur auf diesem Rechner (im Container 3940) |
+| `caddy` | HTTPS, nur wenn mit `--domain` eingerichtet |
+
+Die Daten liegen in zwei Docker-Volumes (`marie-app_db`, `marie-app_files`). Ein drittes
+(`marie-app_import`) hält Exporte des alten Systems für den Import; es gehört nicht zur Sicherung
+von `deploy/marie` (siehe [import-sevdesk.md](import-sevdesk.md)).
+
+## Installieren
+
+Voraussetzung: Docker (auf dem Mac Docker Desktop mit Apple-Silicon, auf Proxmox eine Debian-VM).
+
+1. `deploy/setup.sh` ausführen. Es erzeugt zufällige Passwörter und `MARIE_SECRET_KEY` und
+   überschreibt nie eine vorhandene `.env`.
+2. `deploy/marie up` starten (baut das Image, wenn es fehlt, wendet Migrationen an, startet).
+3. `deploy/marie setup-token` zeigt das einmalige Token für den ersten Start.
+4. Die Adresse öffnen (Standard `http://localhost:3950`; verwenden Sie `localhost`, nicht
+   `127.0.0.1`) und die erste Person mit dem Token anlegen.
+5. Unter **Einstellungen > Sicherung** den Sicherungsschlüssel anlegen und das Wiederherstellungsblatt
+   aufbewahren (Passwortmanager oder Ausdruck). Es wird nur einmal angezeigt.
+
+Optionen von `deploy/setup.sh`:
+
+| Option | Wirkung |
+|---|---|
+| `--port 4000` | anderer Port auf diesem Rechner |
+| `--domain marie.example.com` | HTTPS mit öffentlichem Zertifikat (Caddy) |
+| `--domain marie.lan --tls internal` | HTTPS mit Caddys eigener Zertifizierungsstelle im lokalen Netz |
+| `--behind-proxy https://marie.example.com` | ein eigener Reverse-Proxy beendet TLS; er muss `X-Forwarded-For` und `X-Forwarded-Proto` überschreiben |
+| `--backup-dir <Ordner>` | schreibt `MARIE_BACKUP_DIR` |
+| `--recovery` | Wiederherstellung auf leerem Rechner: übernimmt `MARIE_SECRET_KEY` vom Wiederherstellungsblatt, statt einen neuen zu erzeugen |
+
+Alles jenseits von `localhost` braucht HTTPS (auch zum Installieren der Web-App und für die
+Kamera am Telefon). Mehr dazu im Abschnitt "HTTPS" von [../DEPLOYMENT.md](../DEPLOYMENT.md).
+
+## Das Skript `deploy/marie`
+
+`deploy/marie help` listet die Unterbefehle. Das Skript liest `deploy/.env` (oder die Datei aus
+`MARIE_ENV_FILE`; der Compose-Projektname ist `marie-app`, änderbar mit `MARIE_PROJECT`).
+
+| Unterbefehl | Wirkung |
+|---|---|
+| `up` | baut das Image, falls keines da ist, wendet Migrationen an, startet |
+| `update` | macht zuerst eine Sicherung (wenn schon Daten da sind), baut aus dem aktuellen Quellcode neu und startet neu |
+| `down` | stoppt alles; die Daten bleiben |
+| `status` | Zustand der Dienste |
+| `logs [Dienst]` | Protokoll mitlesen (zum Beispiel `logs marie` oder `logs reseal`) |
+| `setup-token` | das einmalige Token der Ersteinrichtung; gibt es nur, solange keine erste Person existiert |
+| `backup [Ordner] [--unencrypted]` | Datenbank und Dateien in ein verschlüsseltes Archiv (`.tar.enc`) |
+| `restore <Archiv> [--yes]` | ersetzt Datenbank und Dateien durch eine Sicherung |
+| `reset-user <E-Mail>` | neues Passwort, neuer Authenticator-Schlüssel und neue Wiederherstellungscodes |
+
+`up` baut ein vorhandenes Image nicht neu; nach jeder Änderung am Quellcode verwenden Sie `update`.
+Führen Sie auf einer Installation nie `docker compose down --volumes` aus: Das löscht die Daten.
+
+## Sicherung
+
+- `deploy/marie backup [Ordner]` schreibt ein Archiv mit Datenbank-Abzug und Dateien, während MARIE
+  weiterläuft. Ohne Ordner gilt `MARIE_BACKUP_DIR` aus der Konfiguration, sonst der Ordner `backups`
+  neben dem Quellcode. Das Skript prüft das Archiv, bevor es meldet, dass es fertig ist.
+- Das Archiv ist mit dem Sicherungsschlüssel verschlüsselt, den eine angemeldete Person unter
+  **Einstellungen > Sicherung** anlegt (ADR-0034). Der Schlüssel liegt versiegelt in der Datenbank.
+  Solange es keinen gibt, verweigert `backup` die Arbeit; `backup --unencrypted` schreibt ein
+  unverschlüsseltes `.tar`. `update` bricht nicht ab, sagt aber, dass seine Sicherung unverschlüsselt ist.
+- Nach jeder Sicherung meldet das Skript Dateiname und Fingerabdruck an den Server; die Seite
+  **Sicherung** zeigt den letzten Lauf.
+- Auf dem Mac gibt es keinen Zeitplan: Führen Sie `backup` selbst aus und bewahren Sie eine Kopie
+  außerhalb dieses Rechners auf. Auf Proxmox läuft `marie-backup.timer` jede Nacht gegen 02:30 und
+  entfernt Archive, die älter als `MARIE_BACKUP_KEEP_DAYS` Tage sind (Standard 30). Ein
+  fehlgeschlagener Lauf schickt keine Nachricht; prüfen Sie ihn mit
+  `journalctl -u marie-backup.service`.
+- Die Sicherung enthält weder die Konfigurationsdatei noch das Wiederherstellungsblatt. Ohne
+  `MARIE_SECRET_KEY` sind gespeicherte Authenticator-Geheimnisse und Signaturschlüssel nach einer
+  Wiederherstellung nicht lesbar, ohne Sicherungsschlüssel ist ein verschlüsseltes Archiv nicht zu öffnen.
+  Gehen Blatt und Installation zusammen verloren, sind die Sicherungen verloren.
+
+## Wiederherstellen
+
+`deploy/marie restore <Archiv>` ersetzt Datenbank und alle Dateien. Es fragt vorher ("restore"
+eintippen; `--yes` überspringt das) und prüft zuerst Prüfsummen und den Schlüssel, bevor es etwas ersetzt.
+Bei einem Fehler wird zurückgerollt. Eine Wiederherstellung sichert das, was sie ersetzt, nicht
+selbst; machen Sie bei Bedarf vorher `backup`.
+
+Welcher Schlüssel das Archiv öffnet, entscheidet das Skript in dieser Reihenfolge:
+
+1. `MARIE_BACKUP_KEY` in der Umgebung dieses einen Befehls (nicht aus der `.env`); dann wird kein
+   anderer Schlüssel versucht.
+2. Die in der Datenbank gespeicherten Schlüssel, falls die Datenbank läuft und einer passt.
+3. Sonst fragt das Skript den Sicherungsschlüssel vom Wiederherstellungsblatt ab (ohne Anzeige beim Tippen,
+   nur in einem Terminal).
+
+Auf einer neuen Maschine: zuerst `deploy/setup.sh --recovery` (mit Ihren üblichen Optionen), dann
+`deploy/marie restore <Archiv>`. Führen Sie dort nicht vorher `deploy/marie up` aus. In der `.env` muss
+nach der Wiederherstellung der `MARIE_SECRET_KEY` vom Blatt stehen.
+
+## Aktualisieren und zurückgehen
+
+- `deploy/marie update` (auf der VM `deploy/proxmox/ship.sh root@marie-vm` vom Entwicklungsrechner aus).
+  Legen Sie vor dem ersten Update den Sicherungsschlüssel an, damit die Sicherung davor verschlüsselt ist.
+- Zurückgehen heißt die Sicherung vor dem Update wiederherstellen: Eine neuere Version kann die
+  Datenbank migriert haben, und älterer Code lehnt ein neueres Schema ab. **Was seither eingegeben wurde,
+  geht verloren.** Die Schritte stehen unter "Going back to the previous version" in
+  [../DEPLOYMENT.md](../DEPLOYMENT.md).
+
+## Anmeldung zurücksetzen
+
+Wer ausgesperrt ist (Passwort, Authenticator oder Wiederherstellungscodes weg):
+
+- Docker-Installation: `deploy/marie reset-user <E-Mail>`.
+- Entwicklung: `pnpm auth:reset <E-Mail>` (braucht `MARIE_DATABASE_OWNER_URL` und `MARIE_SECRET_KEY`).
+
+Das vergibt ein neues Passwort, einen neuen Authenticator-Schlüssel und neue Wiederherstellungscodes.
+Sie erscheinen im Terminal; geben Sie sie nur der betroffenen Person weiter.
+
+## Schlüssel wechseln (`MARIE_SECRET_KEY`)
+
+1. Neuen Schlüssel in `MARIE_SECRET_KEY` setzen, den alten in `MARIE_SECRET_KEY_PREVIOUS` (mehrere
+   alte, durch Komma getrennt).
+2. `deploy/marie up` (ein `update` tut dasselbe). Der Dienst `reseal` öffnet jedes gespeicherte
+   Geheimnis mit diesen Schlüsseln und versiegelt es mit dem neuen. Passt ein Wert zu keinem Schlüssel,
+   endet `reseal` mit Fehler, `marie` startet nicht, und `deploy/marie logs reseal` sagt warum.
+3. Nach einem erfolgreichen Start `MARIE_SECRET_KEY_PREVIOUS` entfernen.
+4. Das Wiederherstellungsblatt neu erzeugen und aufbewahren (ein neuer Sicherungsschlüssel nimmt die
+   älteren in das neue Blatt auf).
+
+In der Entwicklung nach einem Schlüsselwechsel `pnpm secrets:reseal` ausführen.
+
+## Einstellungen der Umgebung
+
+Gesetzt werden sie in `deploy/.env` (Docker) beziehungsweise `.env` (Entwicklung, Vorlage `.env.example`).
+In der Docker-Installation reicht `deploy/compose.yaml` nur eine feste Auswahl durch (Schlüssel,
+Adresse, Sitzungen, PDF-Grenze, Auslesen, Bankabruf-Umgebung, Mail, Agenten); was dort nicht
+steht (zum Beispiel `MARIE_FX_FETCH`), gilt nur bei einem Start ohne Docker.
+
+### Schlüssel und Datenbank
+
+| Variable | Bedeutung | Standard |
+|---|---|---|
+| `MARIE_SECRET_KEY` | Pflicht. Schlüssel für gespeicherte Geheimnisse (32 Zufallsbytes, base64; `openssl rand -base64 32`). | keiner |
+| `MARIE_SECRET_KEY_PREVIOUS` | alte Schlüssel beim Wechsel, durch Komma getrennt. | leer |
+| `MARIE_DATABASE_URL` | Datenbank-Verbindung der Anwendungsrolle (nicht Eigentümer, Zeilen-Sicherheit gilt) | Docker: gesetzt |
+| `MARIE_DATABASE_OWNER_URL` | Verbindung der Eigentümerrolle für Migrationen, Reseal und Passwort-Reset | Docker: nur für `migrate`, `reseal` und `reset-user` |
+| `MARIE_BACKUP_KEY` | nur bei `deploy/marie restore`, aus der Umgebung des Befehls (nicht aus der `.env`) | keiner |
+
+### Server und Netz
+
+| Variable | Bedeutung | Standard |
+|---|---|---|
+| `MARIE_PUBLIC_ORIGIN` | Adresse, unter der MARIE erreicht wird (Schema und Host, ohne Pfad). Mit `https` ist das Sitzungs-Cookie `Secure`. | ohne: einfacher HTTP-Start auf localhost |
+| `MARIE_PORT` | Port des Servers (3920 und 3930 sind für Entwicklungswerkzeuge reserviert) | 3940 |
+| `MARIE_BIND` | Adresse, auf der der Server lauscht | 127.0.0.1 |
+| `MARIE_TRUSTED_PROXIES` | Anzahl der Reverse-Proxys davor (für Ratenbegrenzung und `X-Forwarded-Proto`); nie ohne überschreibenden Proxy setzen. | 0 |
+| `MARIE_LISTEN_ADDRESS` | nur Docker/Compose: Adresse, auf der der Host den Port veröffentlicht | 127.0.0.1 |
+| `MARIE_HTTP_PORT` | nur Docker/Compose: Port auf dem Host | 3950 |
+| `MARIE_WEB_DIR` | Ordner des Web-Builds, der vom selben Ursprung ausgeliefert wird (Entwicklung; im Image gesetzt) | leer |
+| `MARIE_API_ORIGIN` | nur der Vite-Entwicklungsserver: wohin `/api` weitergeleitet wird | `http://127.0.0.1:3940` |
+
+### Sitzungen und Anmeldung
+
+| Variable | Bedeutung | Standard |
+|---|---|---|
+| `MARIE_SESSION_IDLE_MINUTES` | Minuten ohne Anfrage bis zum Ende der Sitzung | 240 |
+| `MARIE_SESSION_MAX_DAYS` | Tage, nach denen eine Sitzung in jedem Fall endet | 7 |
+| `MARIE_SESSION_REMEMBER_DAYS` | Tage einer Sitzung mit "Angemeldet bleiben" (1 bis 90); zugleich Standard und Höchstwert, den jede Person auf der Einstellungsseite kürzen kann | 30 |
+| `MARIE_TOTP_ISSUER` | Name, den Authenticator-Apps neben dem Konto zeigen | MARIE |
+
+### Dateien und PDF
+
+| Variable | Bedeutung | Standard |
+|---|---|---|
+| `MARIE_FILE_DIR` | Ordner der Originaldateien von Belegen (nur für den Start ohne Docker; im Docker-Volume festgelegt) | `.data/files` im Quellcode |
+| `MARIE_MAX_FILE_MB` | größte erlaubte Datei in MB | 20 |
+| `MARIE_PDF_MEMORY_MB` | Speichergrenze für den abgetrennten PDF-Prozess (64 bis 8192). Ein größeres PDF zählt beim Erfassen als "keine E-Rechnung" und scheitert beim Auslesen | 512 |
+| `MARIE_MEMORY_LIMIT` | nur Docker/Compose: Grenze für den ganzen Container (ein geschätzter Wert) | 2g |
+
+### Import, Kurse, Auslesen, Bank, Mail
+
+| Variable | Bedeutung | Standard |
+|---|---|---|
+| `MARIE_IMPORT_DIR` | Ordner mit den Exporten des alten Systems; ohne ihn werden die Importbefehle abgelehnt. Im Docker-Volume `/data/import` gesetzt. Der Ordner enthält das ganze Konto des alten Systems im Klartext: nur für den Eigentümer lesbar halten | nicht gesetzt |
+| `MARIE_FX_FETCH` | `off`: nie die Referenzkurse der EZB abrufen, Kurse dann von Hand eintragen (nur für Organisationen in Euro) | an |
+| `MARIE_EXTRACTION` | `ollama` schaltet das Auslesen durch ein eigenes Modell ein | aus |
+| `MARIE_OLLAMA_MODEL` | Name des installierten Vision-Modells; es gibt keinen Standard | leer |
+| `MARIE_OLLAMA_URL` | Adresse von Ollama (lokal, lokales Netz oder Tailscale-Bereich, unverschlüsseltes HTTP) | `http://127.0.0.1:11434` |
+| `MARIE_YAXI_ENVIRONMENT` | `production` oder `integration` (Demo-Banken) für den Bankabruf | production |
+| `MARIE_MAIL_ALLOW_PRIVATE_ADDRESSES` | `1` erlaubt SMTP-Ziele in privaten Netzen | aus |
+| `MARIE_MAIL_CAPTURE_DIR` | nur für Tests: Mails als `.eml` in diesen Ordner schreiben statt senden. Nie in der Produktion setzen | nicht gesetzt |
+
+Die Schlüssel für YAXI trägt eine Person im Programm ein, nicht hier (siehe [bankabruf.md](bankabruf.md)).
+Die Variablen `MARIE_BANK_FETCH`, `MARIE_YAXI_KEY_ID` und `MARIE_YAXI_SECRET` der ersten Fassung
+werden ignoriert; der Start warnt, wenn eine noch gesetzt ist.
+
+### Agenten
+
+| Variable | Bedeutung | Standard |
+|---|---|---|
+| `MARIE_AGENT_CLIENT_ID` | Kennung des vorregistrierten Clients für lokale Werkzeuge. | `marie-local-agent` |
+| `MARIE_AGENT_GRANT_DAYS` | Tage, die ein Agent ohne neue Zustimmung verbunden bleibt | 90 |
+| `MARIE_AGENT_DCR` | `1` schaltet die dynamische Registrierung von Clients ein | aus |
+| `MARIE_AGENT_DCR_TOKEN` | Token, das ein Client bei der dynamischen Registrierung vorweisen muss | leer |
+
+Siehe [agenten.md](agenten.md).
+
+### Nur für Docker und Proxmox
+
+`MARIE_IMAGE` (Name des Images, Standard `marie:local`), `MARIE_PROJECT` (Compose-Projekt,
+Standard `marie-app`), `MARIE_ENV_FILE` (Pfad der Konfigurationsdatei), `MARIE_BACKUP_DIR` (Ziel der
+Sicherungen), `MARIE_BACKUP_KEEP_DAYS` (Aufbewahrung der nächtlichen Archive, Standard 30),
+`MARIE_DOMAIN` und `MARIE_TLS` (von `setup.sh` gesetzt). Die Datenbank-Passwörter
+(`MARIE_DB_ADMIN_PASSWORD`, `MARIE_DB_OWNER_PASSWORD`, `MARIE_DB_APP_PASSWORD`) erzeugt `setup.sh`.
+
+## Speicher und PDFs
+
+Ein PDF von außen gilt als feindliche Eingabe. MARIE liest es nie im eigenen Prozess, sondern in
+einem Kindprozess (höchstens zwei gleichzeitig), den der Server bei Überschreiten von
+`MARIE_PDF_MEMORY_MB` oder nach 30 Sekunden beendet. Näheres in [../DEPLOYMENT.md](../DEPLOYMENT.md)
+und [../spikes/0039-pdf-isolation-notes.md](../spikes/0039-pdf-isolation-notes.md).
+
+## Für Agenten
+
+Der Betrieb der Installation (Skripte, Sicherung, Schlüssel) ist kein Befehl und für Agenten nicht
+erreichbar. Befehle zum Lesen des Zustands gibt es im Programm (zum Beispiel `audit.verify`, siehe
+[befehle/README.md](befehle/README.md)).
+
+## Grenzen
+
+- Die erste Installation auf der echten Proxmox-VM ist nicht getestet.
+- `cap_drop: ALL` in `compose.yaml` wurde nur mit Docker Desktop probiert.
+- Ein fehlschlagender `reseal`, der `marie` am Start hindert, wurde nur im Erfolgsfall in einem echten
+  Stapel getestet.
+- HTTPS hinter einem Reverse-Proxy ist noch nicht überprüft.
+- Die festgelegten Image-Digests werden von Hand aktualisiert.
+- Das Wiederherstellungsblatt wurde im Druck nicht begutachtet; die Eingabeaufforderungen von
+  `restore` und `setup.sh --recovery` wurden nie von Hand getippt (der Smoke-Test nutzt die Umgebung).
+- Der Importordner ist nicht Teil der Sicherung.
+
+## Siehe auch
+
+- [../DEPLOYMENT.md](../DEPLOYMENT.md), [../spikes/0033-deployment-notes.md](../spikes/0033-deployment-notes.md)
+- [sicherung.md](sicherung.md), [einstellungen.md](einstellungen.md), [agenten.md](agenten.md)
+- [../adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md](../adr/0034-backup-key-and-recovery-sheet-in-the-web-app.md)
