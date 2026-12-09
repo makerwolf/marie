@@ -52,6 +52,7 @@ import {
 import { InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
 import { einvoiceRenderer, structuredReader } from './commands.js';
 import type { ExtractionJob } from './extraction-job.js';
+import { registerJournalReversePreviewCommands } from './journal-reverse-preview.js';
 import { registerOverviewCommands } from './overview.js';
 import { registerSetupCommands } from './setup.js';
 
@@ -177,6 +178,7 @@ export function setup(options: { failRender?: boolean; failMail?: string; fxSour
   registerBankMatchingCommands(registry, countries);
   registerBankSeriesProposalCommands(registry, countries);
   registerOverviewCommands(registry, countries);
+  registerJournalReversePreviewCommands(registry);
   registerSetupCommands(registry);
   // Mail: what would have been sent is kept here; the password is "sealed" by a stand-in that is plainly not the password.
   const mailbox: MailMessage[] = [];

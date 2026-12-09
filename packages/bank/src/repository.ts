@@ -302,6 +302,8 @@ export interface BankStatementRepository {
   deleteMatch(transactionId: string, entryId: string): Promise<boolean>;
   /** The links of these transactions, oldest first, with the status and origin of their entries. A transaction without links is absent. */
   matchesOf(transactionIds: readonly string[]): Promise<ReadonlyMap<string, readonly BankMatchView[]>>;
+  /** The transactions linked to the entry, with the amount each link covers, oldest link first (read-only: `journal.reverse_preview`). */
+  transactionsLinkedToEntry(entryId: string): Promise<readonly { readonly transaction: BankTransactionRecord; readonly amount: number }[]>;
   /** Where the entry stands, or `gone` for an entry that does not exist (a discarded draft). */
   entryStatus(entryId: string): Promise<LinkEntryStatus | 'gone'>;
   /** What the links of the entry add up to on this bank account's transactions (signed like them). */
