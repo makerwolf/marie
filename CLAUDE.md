@@ -626,10 +626,18 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `pnpm test:e2e:only import` (the failing test was not noted) failed
   once at a load average of 14 and passed alone and on the rerun.
 
+- Income receipts, model and server (ADR-0045 slice 1, built 2026-12-10,
+  migration 0072, limits in its "As built"): base currency only; the
+  direction the sevdesk runner sends has no test of its own; a negative
+  income document is not turned; the tax code direction is checked only
+  where the country registry is at hand (the booking decides otherwise);
+  the page "Privat" with an income receipt paid privately was read from
+  code only; `receipt.import_open` is expense only.
+
 ## Waiting for the owner
 
-- Income receipts (ADR-0045, accepted 2026-12-10, not built): say when
-  to build it (four slices); Q-72 goes to the tax advisor.
+- Income receipts (ADR-0045, slice 1 built 2026-12-10): `pnpm db:migrate`
+  (migration 0072); Q-72 goes to the tax advisor.
 - Reversal in the web app: `pnpm db:migrate` (migration 0071); try
   "Stornieren" once on the local server (a receipt, a bank booking); Q-71
   goes to the tax advisor.
