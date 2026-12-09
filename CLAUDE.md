@@ -612,10 +612,11 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   the payment on a stored bank transaction has no test; not tried with
   the real export. The rewritten advice texts of the exceptions page add
   the closed-year sentence to every reason that can fire before the year
-  is known, and were not read by the owner. An income without an invoice is booked in the web app at its
-  bank transaction only ("Ohne Beleg buchen", category): no document can
-  be attached, and income received in cash has no screen
-  (`booking.record_income` is for agents).
+  is known, and were not read by the owner. An income without any document is booked in the web app at its
+  bank transaction ("Ohne Beleg buchen", category); an income with a
+  document of another party is an income receipt (ADR-0045 slice 2, "Belege"
+  with the choice "Einnahme"). Income received in cash without a document
+  has no screen (`booking.record_income` is for agents).
 
 - Revenue vouchers of open years in the import (2026-12-10,
   `open_revenue_voucher_not_imported`, set in the plan before any
