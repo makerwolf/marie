@@ -212,6 +212,10 @@ Package `packages/mcp-server` (`@marie/mcp-server`), wired into the root
    later, so the five-field document is built in `http.ts`.
 6. **Modern only.** `legacy: 'reject'` follows ADR-0012. A client that only
    speaks 2025 gets 400 `-32022` naming `2026-07-28` as supported.
+   **Schemas are made once (2026-12-09).** A tool server is built per request; `fromJsonSchema` per request let
+   the SDK's Ajv validator compile and keep about 16 MB per request with 206 tools (measured with the real
+   registry), and the server ran out of memory after about 65 requests. `toolSchemasOf` keeps one pair of schema
+   objects per command.
 7. **Origin allow list is hostnames** (SDK helper, port-agnostic): a
    different port on an allowed host passes.
 

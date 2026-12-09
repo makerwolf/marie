@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Actor } from '@marie/core';
 import { DEMO_ORG, DEMO_USER, createDemoNotes } from './test-notes.js';
 import { createMarieMcpEndpoint, toToolResult, type CommandErrorReport, type McpAuthInfo, type McpHttpEndpoint } from './index.js';
+import { createToolServer, toolSchemasOf } from './tools.js';
 
 // Tokens are random per run and obviously fake; nothing here is a secret.
 const fakeToken = (label: string) => `fake-${label}-${randomUUID()}`;
@@ -156,6 +157,25 @@ describe('tool list', () => {
     expect(output.anyOf).toHaveLength(2);
     expect(output.anyOf[1]?.properties).toHaveProperty('pendingActionId');
     expect(output.anyOf[1]?.properties).toHaveProperty('preview');
+  });
+});
+
+describe('schemas', () => {
+  // The SDK's validator compiles every schema object it is given and keeps the compiled code for good. A tool server
+  // is built per request, so the schema objects must be the same ones every time, or the server grows per request.
+  it('makes the schemas of a command once, however many tool servers are built', () => {
+    const demo = createDemoNotes();
+    const scopes = new Set(demo.registry.list().map((command) => command.scope));
+    const commands = demo.registry.listFor(scopes, { channel: 'mcp', actorType: 'agent' });
+    expect(commands.length).toBeGreaterThan(0);
+    const first = commands.map((command) => toolSchemasOf(command));
+    const auth: McpAuthInfo = { clientId: 'test', audience: 'http://127.0.0.1/mcp', expiresAt: Math.floor(Date.now() / 1000) + 600, organizationId: DEMO_ORG, actor: { type: 'agent', id: 'writer', scopes } };
+    for (let i = 0; i < 3; i += 1) createToolServer(auth, { registry: demo.registry, executor: demo.executor, serverName: 'marie', serverVersion: '0.0.0', clock: () => new Date() });
+    const again = demo.registry.listFor(scopes, { channel: 'mcp', actorType: 'agent' }).map((command) => toolSchemasOf(command));
+    again.forEach((schemas, index) => {
+      expect(schemas.inputSchema).toBe(first[index]?.inputSchema);
+      expect(schemas.outputSchema).toBe(first[index]?.outputSchema);
+    });
   });
 });
 

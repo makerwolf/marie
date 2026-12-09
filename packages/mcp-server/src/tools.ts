@@ -142,6 +142,30 @@ export function toToolResult(result: ExecutionResult, commandName: string): Call
   }
 }
 
+type ToolSchema = ReturnType<typeof fromJsonSchema>;
+
+const toolSchemas = new WeakMap<CommandDefinition, { readonly inputSchema: ToolSchema; readonly outputSchema: ToolSchema }>();
+
+/**
+ * The schemas of a command as the SDK takes them, made once per command. A tool server is built for every HTTP
+ * request, and the SDK's validator compiles each schema object it is given and keeps the compiled code for good:
+ * new schema objects per request made the server grow with every request until it ran out of memory (2026-12-09).
+ */
+export function toolSchemasOf(command: CommandDefinition): { readonly inputSchema: ToolSchema; readonly outputSchema: ToolSchema } {
+  let schemas = toolSchemas.get(command);
+  if (schemas === undefined) {
+    schemas = {
+      // The SDK checks arguments against the JSON Schema only; the executor
+      // parses them with the command's zod schema, once, as the authority.
+      // Passing the zod schema here would parse twice and break transforms.
+      inputSchema: fromJsonSchema(jsonSchemaOf(command.input, 'input') as Parameters<typeof fromJsonSchema>[0]),
+      outputSchema: fromJsonSchema(outputSchemaFor(command) as Parameters<typeof fromJsonSchema>[0]),
+    };
+    toolSchemas.set(command, schemas);
+  }
+  return schemas;
+}
+
 export function createToolServer(auth: McpAuthInfo | undefined, options: ToolServerOptions): McpServer {
   const server = new McpServer({ name: options.serverName, version: options.serverVersion });
   // Without a verified caller there are no tools. The HTTP gate does not let
@@ -153,11 +177,7 @@ export function createToolServer(auth: McpAuthInfo | undefined, options: ToolSer
       command.name,
       {
         description: command.description,
-        // The SDK checks arguments against the JSON Schema only; the executor
-        // parses them with the command's zod schema, once, as the authority.
-        // Passing the zod schema here would parse twice and break transforms.
-        inputSchema: fromJsonSchema(jsonSchemaOf(command.input, 'input') as Parameters<typeof fromJsonSchema>[0]),
-        outputSchema: fromJsonSchema(outputSchemaFor(command) as Parameters<typeof fromJsonSchema>[0]),
+        ...toolSchemasOf(command),
         annotations: annotationsFor(command.risk),
       },
       async (args): Promise<CallToolResult> => {
