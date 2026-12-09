@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 220 Befehle in 39 Gruppen.
+Stand: 221 Befehle in 39 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -48,7 +48,7 @@ Stand: 220 Befehle in 39 Gruppen.
 | [`invoice.*`](invoice.md) | 21 | [Rechnungen](../rechnungen.md) |
 | [`invoice_policy.*`](invoice_policy.md) | 2 | [Einstellungen](../einstellungen.md) |
 | [`item.*`](item.md) | 8 | [Artikel](../artikel.md) |
-| [`journal.*`](journal.md) | 6 | [Journal und Kontenplan](../journal.md) |
+| [`journal.*`](journal.md) | 7 | [Journal und Kontenplan](../journal.md) |
 | [`mail_settings.*`](mail_settings.md) | 3 | [Versand per E-Mail](../versand-per-e-mail.md) |
 | [`number_sequence.*`](number_sequence.md) | 3 | [Einstellungen](../einstellungen.md) |
 | [`opening.*`](opening.md) | 3 | [Eröffnung und Übernahme](../eroeffnung.md) |
@@ -95,7 +95,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `items:read` | 2 | ja | ja | ja |
 | `items:write` | 5 | ja | ja | – |
 | `ledger:post` | 10 | ja | ja | – |
-| `ledger:read` | 27 | ja | ja | ja |
+| `ledger:read` | 28 | ja | ja | ja |
 | `ledger:write` | 18 | ja | ja | – |
 | `mail_settings:read` | 1 | ja | – | – |
 | `mail_settings:write` | 2 | ja | – | – |
@@ -262,6 +262,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`journal.list`](journal.md#journallist) | `ledger:read` | `read` |
 | [`journal.post`](journal.md#journalpost) | `ledger:post` | `book` |
 | [`journal.reverse`](journal.md#journalreverse) | `ledger:post` | `book` |
+| [`journal.reverse_preview`](journal.md#journalreverse_preview) | `ledger:read` | `read` |
 | [`mail_settings.get`](mail_settings.md#mail_settingsget) | `mail_settings:read` | `read` |
 | [`mail_settings.set`](mail_settings.md#mail_settingsset) | `mail_settings:write` | `draft` |
 | [`mail_settings.test`](mail_settings.md#mail_settingstest) | `mail_settings:write` | `draft` |

@@ -2320,6 +2320,8 @@ Eingabe:
     sequenceNo: number | null;
     postedAt: string | null;
     reversesEntryId: string | null;
+    /** The id of the posted entry that reverses this one; null while nothing does. */
+    reversedByEntryId: string | null;
     lines: {
       accountId: string;
       amount: number;
@@ -2566,6 +2568,8 @@ Eingabe:
     sequenceNo: number | null;
     postedAt: string | null;
     reversesEntryId: string | null;
+    /** The id of the posted entry that reverses this one; null while nothing does. */
+    reversedByEntryId: string | null;
     lines: {
       accountId: string;
       amount: number;

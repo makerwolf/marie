@@ -346,6 +346,16 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
     return result;
   }
 
+  async transactionsLinkedToEntry(entryId: string): Promise<readonly { readonly transaction: BankTransactionRecord; readonly amount: number }[]> {
+    await this.#pruneGone();
+    const result: { transaction: BankTransactionRecord; amount: number }[] = [];
+    for (const match of this.#matches.filter((candidate) => candidate.entryId === entryId)) {
+      const transaction = this.#transactions.find((candidate) => candidate.id === match.transactionId);
+      if (transaction !== undefined) result.push({ transaction: { ...transaction }, amount: match.amount });
+    }
+    return result;
+  }
+
   async entryStatus(entryId: string): Promise<LinkEntryStatus | 'gone'> {
     return this.#environment.entryStatus(entryId);
   }

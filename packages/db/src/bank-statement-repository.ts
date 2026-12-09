@@ -530,6 +530,18 @@ export class PgBankStatementRepository implements BankStatementRepository {
     return result;
   }
 
+  async transactionsLinkedToEntry(entryId: string): Promise<readonly { readonly transaction: BankTransactionRecord; readonly amount: number }[]> {
+    const rows = await this.#db
+      .selectFrom('bank_match as m')
+      .innerJoin('bank_transaction as t', (join) => join.onRef('t.organization_id', '=', 'm.organization_id').onRef('t.id', '=', 'm.transaction_id'))
+      .selectAll('t')
+      .select(['m.amount as match_amount', 'm.id as match_id'])
+      .where('m.journal_entry_id', '=', entryId)
+      .orderBy('m.id')
+      .execute();
+    return rows.map((row) => ({ transaction: toTransaction(row), amount: Number(row.match_amount) }));
+  }
+
   async entryStatus(entryId: string): Promise<LinkEntryStatus | 'gone'> {
     const row = (
       await sql<{ status: LinkEntryStatus }>`

@@ -9,6 +9,7 @@ import { registerImportDraftCommands, type CompanyFetchOptions } from './import-
 import type { ImportDraftService } from './import-draft-service.js';
 import type { ImportFetchJob } from './import-fetch-job.js';
 import type { ImportRunJob } from './import-run-job.js';
+import { registerJournalReversePreviewCommands } from './journal-reverse-preview.js';
 import { registerOverviewCommands } from './overview.js';
 import { registerSetupCommands } from './setup.js';
 import { registerReceiptCommands, type ReceiptCommandOptions } from '@marie/receipts';
@@ -79,6 +80,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerImportCommands(registry, countries);
   registerImportDraftCommands(registry, options.importDraft, options.importRun, options.importFetch, options.companyFetch);
   registerOverviewCommands(registry, countries);
+  registerJournalReversePreviewCommands(registry);
   registerSetupCommands(registry);
   registerAgentCommands(registry);
   const problems = registry.problems();

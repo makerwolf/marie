@@ -100,6 +100,26 @@ describe('ledger commands (in memory)', () => {
     await reject({ ...base, lines: [{ ...base.lines[0], accountId: 'not-a-uuid' }, base.lines[1]] });
   });
 
+  it('the original knows its reversal; a reversal is not reversed', async () => {
+    const first = await exec('journal.post', { id: (await exec('journal.draft.create', draftInput()))['id'] });
+    expect(first['reversedByEntryId']).toBeNull();
+    const reversal = await exec('journal.reverse', { id: first['id'] });
+    expect(reversal['reversedByEntryId']).toBeNull();
+    expect((await exec('journal.get', { id: first['id'] }))['reversedByEntryId']).toBe(reversal['id']);
+    const listed = (await exec('journal.list', {}))['entries'] as Array<{ id: string; reversedByEntryId: string | null }>;
+    expect(listed.map((entry) => [entry.id, entry.reversedByEntryId])).toEqual([[first['id'], reversal['id']], [reversal['id'], null]]);
+    expect(await s.executor.execute('journal.reverse', { id: reversal['id'] }, context(user))).toMatchObject({ reason: 'domain_error', code: 'reversal_not_reversible' });
+    expect(await s.repository.listEntries({ limit: 10, order: 'oldest' })).toHaveLength(2);
+  });
+
+  it('a closed fiscal year leaves no draft behind and the entry stays reversible', async () => {
+    const posted = await exec('journal.post', { id: (await exec('journal.draft.create', draftInput()))['id'] });
+    await s.repository.closeFiscalYear(2026, { imported: false });
+    expect(await s.executor.execute('journal.reverse', { id: posted['id'] }, context(user))).toMatchObject({ reason: 'domain_error', code: 'period_closed' });
+    expect(await s.repository.listEntries({ limit: 10, order: 'oldest' })).toHaveLength(1);
+    expect((await exec('journal.get', { id: posted['id'] }))['reversedByEntryId']).toBeNull();
+  });
+
   it('drafts, posts with gapless numbers, reverses once and audits every write', async () => {
     const first = await exec('journal.draft.create', draftInput());
     expect(first).toMatchObject({ status: 'draft', sequenceNo: null });
