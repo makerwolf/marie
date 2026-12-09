@@ -138,7 +138,9 @@ sensitive as the database: **keep it with the database backups, and not in the s
 the encrypted values are unreadable (users would enrol again; agents would have to be connected again).
 
 **Clients.** The pre-registered public client for local tools (PKCE S256, redirect `http://127.0.0.1/callback` or
-`http://localhost/callback`, any port) has the id `marie-local-agent` (`MARIE_AGENT_CLIENT_ID`). **Dynamic client
+`http://localhost/callback`, any port; since 2026-12-09 also the path `/oauth/callback` on both hosts, the default
+of the stdio bridge `mcp-remote` that the Claude desktop app needs, read from mcp-remote 0.18.1 and not tried with
+the real app) has the id `marie-local-agent` (`MARIE_AGENT_CLIENT_ID`). **Dynamic client
 registration is off** (`MARIE_AGENT_DCR=1` turns it on, `MARIE_AGENT_DCR_TOKEN` requires a registration token): open
 registration lets anyone create clients; the consent page always says when a client was not registered by the operator,
 and shows the name the client chose for itself.

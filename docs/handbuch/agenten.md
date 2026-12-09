@@ -42,6 +42,42 @@ Eine Anwendung, die der Betreiber nicht eingetragen hat, wird bei der Zustimmung
 Für MCP-Programme, die den eingetragenen Client nicht benutzen können, kann der Betreiber die dynamische
 Registrierung einschalten; sie ist standardmäßig aus (siehe [betrieb.md](betrieb.md), `MARIE_AGENT_DCR`).
 
+### Claude-Desktop-App
+
+Die Claude-Desktop-App startet lokale MCP-Server als Programme. Zu MARIE kommt sie über die Brücke `mcp-remote`
+(ein npm-Paket; es braucht Node.js auf dem Rechner). Tragen Sie in `claude_desktop_config.json` unter
+`mcpServers` ein:
+
+```json
+{
+  "mcpServers": {
+    "marie": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "mcp-remote@0.18.1",
+        "http://localhost:3950/mcp",
+        "43112",
+        "--static-oauth-client-info",
+        "{\"client_id\":\"marie-local-agent\"}"
+      ]
+    }
+  }
+}
+```
+
+- Die Adresse ist die Ihrer Installation mit `/mcp` am Ende (hier die Docker-Installation auf Port 3950), genau
+  so geschrieben, wie MARIE sich selbst nennt: `localhost` und `127.0.0.1` sind verschiedene Adressen. Mit der
+  falschen Schreibweise bricht `mcp-remote` die Anmeldung ab, weil die Adresse nicht zu den Angaben des Servers
+  passt.
+- `43112` ist der Port, auf dem `mcp-remote` nach der Anmeldung die Antwort des Browsers erwartet
+  (`http://localhost:43112/oauth/callback`). Er muss frei sein; jeder andere freie Port geht ebenso, MARIE nimmt
+  für diesen Pfad und für `/callback` jeden Port auf `localhost` und `127.0.0.1` an, keinen anderen Rechner.
+- `marie-local-agent` ist die eingetragene Client-ID (bei geändertem `MARIE_AGENT_CLIENT_ID` die eigene). Ein
+  Geheimnis gehört nicht dazu; die dynamische Registrierung bleibt aus.
+- Nach dem Speichern die App ganz beenden und neu starten. Der Browser öffnet die Seite von MARIE; weiter wie
+  oben ab Schritt 3. `mcp-remote` legt die Zugangsdaten unter `~/.mcp-auth` ab.
+
 ## Die Zustimmung und die Berechtigungen
 
 Die Seite **Zugriff erlauben?** zeigt Ihre Organisation und Ihre Rolle darin ("Die Berechtigung bleibt an diese
@@ -197,6 +233,10 @@ Regeln, die für jeden Agenten gelten: Er bekommt eine Fehlermeldung mit Code (`
 
 - Die Anbindung von Claude Code an den Server mit echter Anmeldung wurde noch nicht mit einem echten Client
   geprüft; auch die Fertigkeit `marie-import` lief noch nie mit einem Agenten.
+- Die Claude-Desktop-App über `mcp-remote` wurde nicht mit dem echten Programm geprüft: Gelesen wurde der Code
+  von `mcp-remote` 0.18.1 (Pfad `/oauth/callback`, Host `localhost`, PKCE ohne Geheimnis), geprüft wurde der
+  Server bis zur Anmeldeseite. Nicht geprüft: die Anmeldung bis zum Token, das Erneuern des Tokens, ob die App
+  `npx` findet, und andere Versionen von `mcp-remote`.
 - Eine Freigabe, deren Zugang inzwischen widerrufen wurde, bleibt offen.
 - Die Einstellung "ohne Freigabe erlaubt" gibt es im Datenmodell, aber keine Oberfläche, sie zu ändern.
 - Die Namen der Agenten in der Rechnungshistorie kommen vom neuesten Zugang des Programms: Wird es umbenannt,

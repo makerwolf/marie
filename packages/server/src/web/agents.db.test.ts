@@ -741,6 +741,34 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       expect((await fetch(`${app.origin}/api/health`)).status).toBe(200);
     });
 
+    const authorizationRequest = (redirectUri: string): string => {
+      const url = new URL(`${app.issuer}/auth`);
+      const { challenge } = pkcePair();
+      for (const [key, value] of Object.entries({ response_type: 'code', client_id: CLIENT_ID, redirect_uri: redirectUri, scope: 'ledger:read', resource: app.resourceUrl, code_challenge: challenge, code_challenge_method: 'S256' })) url.searchParams.set(key, value);
+      return url.href;
+    };
+
+    it('accepts the callback path of mcp-remote (/oauth/callback) on any loopback port', async () => {
+      for (const redirectUri of ['http://localhost:51823/oauth/callback', 'http://127.0.0.1:9696/oauth/callback']) {
+        const step = await new Browser().follow(authorizationRequest(redirectUri), redirectUri);
+        expect(step.callback, redirectUri).toBeUndefined();
+        expect(step.response?.status, redirectUri).toBe(200);
+        // the sign-in page of the interaction, not an error page
+        expect(await step.response?.text(), redirectUri).toContain('name="email"');
+      }
+    });
+
+    it('refuses the callback path of mcp-remote on a host that is not loopback, and a longer path', async () => {
+      for (const redirectUri of ['http://attacker.example:51823/oauth/callback', 'https://attacker.example/oauth/callback', 'http://localhost:51823/oauth/callback/more']) {
+        const step = await new Browser().follow(authorizationRequest(redirectUri), redirectUri);
+        expect(step.callback, redirectUri).toBeUndefined();
+        expect(step.response?.status, redirectUri).toBe(400);
+        const html = (await step.response?.text()) as string;
+        expect(html, redirectUri).toContain('redirect_uri');
+        expect(html, redirectUri).not.toContain('name="email"');
+      }
+    });
+
     it('keeps dynamic client registration off unless it is switched on, and then lets a client in with a registration', async () => {
       expect((await fetch(`${app.issuer}/reg`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ redirect_uris: [REDIRECT], token_endpoint_auth_method: 'none' }) })).status).toBe(404);
       const open = await start({ agents: { dynamicClientRegistration: { initialAccessToken: 'registration-token-for-tests' } } });
