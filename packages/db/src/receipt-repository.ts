@@ -20,6 +20,7 @@ import {
   type ReceiptSeriesDetail,
   type ReceiptSeriesRecord,
   type ReceiptSeriesRef,
+  type SeriesPeriodReceipt,
   type NewReceiptLine,
   type PaymentHints,
   type ReceiptDetail,
@@ -63,7 +64,7 @@ export function translateReceiptDbError(error: unknown): unknown {
     return new ReceiptError('invalid_input', 'The series has a template version valid from that date already.');
   }
   if (pgError.code === '23505' && pgError.constraint === 'receipt_one_per_series_period') {
-    return new ReceiptError('invalid_input', 'The series has a receipt for that period already.');
+    return new ReceiptError('period_taken', 'The series has a receipt for that period already.');
   }
   const match = /^marie:([a-z_]+)/.exec(error.message);
   const message = error.message.replace(/^marie:[a-z_]+:\s*/, '');
@@ -796,7 +797,8 @@ export class PgReceiptRepository implements ReceiptRepository {
     if (row === undefined) return undefined;
     const members = await this.#db
       .selectFrom('receipt')
-      .select(['id', 'issue_date', 'gross_total', 'currency', 'status', 'series_period'])
+      .select(['id', 'issue_date', 'gross_total', 'currency', 'status', 'series_period', 'origin', 'journal_entry_id'])
+      .select((eb) => eb.exists(eb.selectFrom('receipt_file as rf').select('rf.id').whereRef('rf.receipt_id', '=', 'receipt.id')).as('has_file'))
       .where('series_id', '=', id)
       .orderBy(sql`issue_date NULLS LAST`)
       .orderBy('id')
@@ -815,6 +817,9 @@ export class PgReceiptRepository implements ReceiptRepository {
         currency: member.currency === null ? null : member.currency.trim(),
         status: member.status,
         seriesPeriod: member.series_period,
+        origin: member.origin,
+        hasFile: Boolean(member.has_file),
+        hasEntry: member.journal_entry_id !== null,
       })),
     };
   }
@@ -863,8 +868,66 @@ export class PgReceiptRepository implements ReceiptRepository {
   }
 
   async getSeriesReceiptForPeriod(seriesId: string, period: string): Promise<ReceiptDetail | undefined> {
-    const row = await this.#db.selectFrom('receipt').select('id').where('series_id', '=', seriesId).where('series_period', '=', period).executeTakeFirst();
+    // A period can have two receipts: a rejected one and one that is not (migration 0070); the one that is not rejected comes first.
+    const row = await this.#db
+      .selectFrom('receipt')
+      .select('id')
+      .where('series_id', '=', seriesId)
+      .where('series_period', '=', period)
+      .orderBy(sql`(status = 'rejected')`)
+      .orderBy('id')
+      .limit(1)
+      .executeTakeFirst();
     return row === undefined ? undefined : this.get(row.id);
+  }
+
+  async attachFile(receiptId: string, file: NewFileRecord): Promise<void> {
+    try {
+      const stored = await this.#insertOwnedFile(file);
+      if (stored === null) {
+        const existing = await this.findByContent(file.sha256);
+        if (existing === undefined) throw new FileError('file_kind_conflict', 'This file is already stored as a bank statement or another document, so it cannot also be a receipt.');
+        throw new ReceiptError('duplicate_file', 'These bytes are stored already.');
+      }
+      await this.#db.insertInto('receipt_file').values({ organization_id: this.#organizationId, receipt_id: receiptId, file_id: stored, position: 1 }).execute();
+    } catch (error) {
+      throw translateReceiptDbError(error);
+    }
+  }
+
+  async assignToSeries(input: { receiptId: string; seriesId: string; period: string; versionId: string }): Promise<void> {
+    try {
+      const result = await this.#db
+        .updateTable('receipt')
+        .set({ series_id: input.seriesId, series_period: input.period, series_version_id: input.versionId })
+        .where('id', '=', input.receiptId)
+        .executeTakeFirst();
+      if (result.numUpdatedRows === 0n) throw new ReceiptError('not_found', `No receipt ${input.receiptId}.`);
+    } catch (error) {
+      throw translateReceiptDbError(error);
+    }
+  }
+
+  async listSeriesPeriodReceipts(): Promise<readonly SeriesPeriodReceipt[]> {
+    const rows = await this.#db
+      .selectFrom('receipt')
+      .select(['id', 'series_id', 'series_period', 'due_date', 'gross_total', 'currency', 'status'])
+      .select((eb) => eb.exists(eb.selectFrom('receipt_file as rf').select('rf.id').whereRef('rf.receipt_id', '=', 'receipt.id')).as('has_file'))
+      .where('series_period', 'is not', null)
+      .orderBy('series_id')
+      .orderBy('series_period')
+      .orderBy('id')
+      .execute();
+    return rows.map((row) => ({
+      id: row.id,
+      seriesId: row.series_id as string,
+      period: row.series_period as string,
+      dueDate: row.due_date,
+      grossTotal: row.gross_total,
+      currency: row.currency === null ? null : row.currency.trim(),
+      status: row.status,
+      hasFile: Boolean(row.has_file),
+    }));
   }
 
   async createSeriesReceipt(input: NewSeriesReceipt): Promise<ReceiptDetail> {

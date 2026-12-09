@@ -13,6 +13,7 @@ import { IMPORT_STORE, LEDGER_STORE, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import { prepareImportedFile } from './commands-booking.js';
 import {
+  assertEditable,
   currency,
   fileOutput,
   id,
@@ -22,6 +23,7 @@ import {
   receiptWithStateOutput,
   redactReceiptForAudit,
   repository,
+  requireReceipt,
   retainUntilSafe,
   seriesOutput,
   seriesVersionOutput,
@@ -39,11 +41,19 @@ import {
   type NewSeriesVersion,
   type PaymentHints,
   type ReceiptDetail,
+  type ReceiptPatch,
   type ReceiptSeriesDetail,
   type ReceiptSeriesRecord,
   type SeriesVersionLine,
 } from './repository.js';
-import { addDays, isOnGrid, seriesPeriodList, versionFor, type SeriesGrid } from './series-periods.js';
+import { computeSeriesHints, HINT_ITEMS_PER_KIND, type HintSeries } from './series-hints.js';
+import { addDays, isOnGrid, nextPeriodAfter, seriesPeriodList, versionFor, type SeriesGrid } from './series-periods.js';
+
+/**
+ * The reason stored on the empty receipt of a series that a captured receipt replaced (`receipt_series.assign_receipt`). A fixed English text, as every
+ * stored reason is (the field holds what a person or a command wrote; there are no reason codes); the web app shows its own sentence for exactly this text.
+ */
+export const REPLACED_BY_DOCUMENT_REASON = 'replaced by an uploaded document';
 
 const sourceSystem = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/);
 const sourceKind = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/);
@@ -87,7 +97,16 @@ const templateFields = {
 const periodStateOutput = z.object({
   period: isoDate,
   state: z.enum(['receipt', 'open', 'upcoming', 'no_template']),
-  receipt: z.object({ id, status }).optional(),
+  receipt: z
+    .object({
+      id,
+      status,
+      /** The receipt has a document. */
+      hasFile: z.boolean(),
+      /** A captured receipt may take this period (`receipt_series.assign_receipt`): the receipt was made by the series, has no file, no booking and no booking draft. */
+      replaceable: z.boolean(),
+    })
+    .optional(),
 });
 
 const seriesDetailOutput = seriesOutput.extend({
@@ -97,7 +116,7 @@ const seriesDetailOutput = seriesOutput.extend({
   /** Every period of the grid from the first one up to today, and the next one. Empty without kind and first period. */
   periods: z.array(periodStateOutput),
   /** All receipts that name the series, the imported ones too (they have no `seriesPeriod`). */
-  receipts: z.array(z.object({ id, issueDate: isoDate.nullable(), grossTotal: minorUnits.nullable(), currency: currency.nullable(), status, seriesPeriod: isoDate.nullable() })),
+  receipts: z.array(z.object({ id, issueDate: isoDate.nullable(), grossTotal: minorUnits.nullable(), currency: currency.nullable(), status, seriesPeriod: isoDate.nullable(), hasFile: z.boolean() })),
 });
 
 const toFileOutput = (file: FileRecord): z.output<typeof fileOutput> =>
@@ -117,16 +136,26 @@ function gridOf(series: ReceiptSeriesRecord): SeriesGrid | undefined {
 
 function toDetailOutput(series: ReceiptSeriesDetail, now: string): z.output<typeof seriesDetailOutput> {
   const grid = gridOf(series);
-  const taken = new Map<string, { id: string; status: ReceiptDetail['status'] }>();
-  for (const receipt of series.receipts) if (receipt.seriesPeriod !== null) taken.set(receipt.seriesPeriod, { id: receipt.id, status: receipt.status });
+  const taken = new Map<string, { id: string; status: ReceiptDetail['status']; hasFile: boolean; replaceable: boolean }>();
+  for (const receipt of series.receipts) {
+    if (receipt.seriesPeriod === null) continue;
+    // a period can have two receipts, a rejected one and one that is not: the one that is not rejected stands for it
+    const known = taken.get(receipt.seriesPeriod);
+    if (known !== undefined && !(known.status === 'rejected' && receipt.status !== 'rejected')) continue;
+    taken.set(receipt.seriesPeriod, { id: receipt.id, status: receipt.status, hasFile: receipt.hasFile, replaceable: isReplaceable(receipt) });
+  }
   return seriesDetailOutput.parse({
     ...toSeriesOutput(series, now),
     file: series.file === null ? null : toFileOutput(series.file),
     versions: series.versions.map((version) => ({ ...version, hasFile: version.file !== null, file: version.file === null ? null : toFileOutput(version.file) })),
     periods: grid === undefined ? [] : seriesPeriodList(grid, now, series.versions, taken),
-    receipts: series.receipts,
+    receipts: series.receipts.map(({ origin: _origin, hasEntry: _hasEntry, ...receipt }) => receipt),
   });
 }
+
+/** What a captured receipt may replace: the empty receipt a series made (no file, no booking, no booking draft) that nobody has booked or set aside. */
+const isReplaceable = (receipt: { origin: string; hasFile: boolean; hasEntry: boolean; status: ReceiptDetail['status'] }): boolean =>
+  receipt.origin === 'series' && !receipt.hasFile && !receipt.hasEntry && (receipt.status === 'inbox' || receipt.status === 'needs_review' || receipt.status === 'ready');
 
 async function requireSeries(context: HandlerContext, seriesId: string): Promise<ReceiptSeriesDetail> {
   const series = await repository(context).getSeries(seriesId);
@@ -211,6 +240,20 @@ function resolveTemplate(fields: { supplierName?: string | null | undefined; sup
     dueDays: fields.dueDays ?? dueFromReceipt,
     lines,
   };
+}
+
+/** The hints on a day: every series, every receipt with a period. Used by `receipt_series.hints` and by the overview (counts). */
+export async function seriesHintsOf(context: HandlerContext, on: string): Promise<ReturnType<typeof computeSeriesHints>> {
+  const repo = repository(context);
+  const series: HintSeries[] = [];
+  let afterId: string | undefined;
+  for (;;) {
+    const page = await repo.listSeries({ limit: 200, ...(afterId !== undefined && { afterId }) });
+    for (const row of page) series.push({ id: row.id, name: row.name, kind: row.kind, running: isRunning(row, on) });
+    if (page.length < 200) break;
+    afterId = page[page.length - 1]?.id;
+  }
+  return computeSeriesHints(on, series, await repo.listSeriesPeriodReceipts());
 }
 
 export function registerReceiptSeriesCommands(registry: CommandRegistry, countries: CountryRegistry, maxFileBytes: number): void {
@@ -570,6 +613,122 @@ export function registerReceiptSeriesCommands(registry: CommandRegistry, countri
         await repo.extendSeriesRetention(input.seriesId, retainUntilSafe(countries, organization.country, input.period, today(context)));
         return { created: true, receipt: await toDetailWithState(context, undefined, receipt) };
       },
+    }),
+  );
+
+
+  registry.register(
+    defineCommand({
+      name: 'receipt_series.assign_receipt',
+      description:
+        'Give a receipt that was captured on its own (it has a file, no series, is neither booked, rejected nor frozen, has no booking draft) a period of a receipt series: it joins the series and takes the period, once and for good. ' +
+        'The period must be a date of the grid, not after the next upcoming period, and a template version must be valid on it (no_template otherwise). ' +
+        'If the period has a receipt already, that one must be made by the series itself, without a file, not booked, with no booking draft: it is rejected in the same transaction (reason "' + REPLACED_BY_DOCUMENT_REASON + '") ' +
+        'and the captured receipt takes its place; anything else is refused (period_taken). A period whose only receipt is rejected is free. ' +
+        'If the receipt has no lines, the lines of the template version of the period are copied (and the totals, when it has none); an empty supplier, supplier VAT id, currency, IBAN or payment reference is filled from the version; a value that is filled is never overwritten. ' +
+        'Its dates and document are not touched. The receipt then waits in needs_review. It cannot be undone (a series link never changes), so an agent\'s call waits for a person. ' +
+        'Refused: period_not_on_grid, period_in_future, no_template, period_taken, invalid_input (the receipt belongs to a series already), file_not_found (the receipt has no file), frozen, wrong_status.',
+      input: z.object({ seriesId: id, period: isoDate, receiptId: id }),
+      output: z.object({
+        receipt: receiptWithStateOutput,
+        /** The empty receipt of the series that was rejected for it; null when the period had none. */
+        replacedReceiptId: id.nullable(),
+        /** The lines of the template version were copied into the receipt. */
+        copiedLines: z.boolean(),
+      }),
+      scope: 'receipts:write',
+      risk: 'irreversible',
+      auditOutput: (output) => ({ receipt: redactReceiptForAudit(output.receipt), replacedReceiptId: output.replacedReceiptId, copiedLines: output.copiedLines }),
+      handler: async (input, context) => {
+        const repo = repository(context);
+        await repo.lockSeries(input.seriesId);
+        const series = await requireSeries(context, input.seriesId);
+        const grid = gridOf(series);
+        if (grid === undefined || series.versions.length === 0) throw new ReceiptError('no_template', 'The series has no kind, no first period or no template yet.');
+        if (!isOnGrid(grid, input.period)) throw new ReceiptError('period_not_on_grid', `${input.period} is not a period of this series.`);
+        const next = nextPeriodAfter(grid, today(context));
+        if (next !== null && input.period > next) throw new ReceiptError('period_in_future', `The period ${input.period} lies after the next one (${next}).`);
+        const version = versionFor(series.versions, input.period);
+        if (version === undefined) throw new ReceiptError('no_template', `No template version of the series is valid on ${input.period}.`);
+
+        await repo.lockForUpdate(input.receiptId);
+        const receipt = await requireReceipt(context, input.receiptId);
+        assertEditable(receipt);
+        if (receipt.series !== null) throw new ReceiptError('invalid_input', 'The receipt belongs to a series already.');
+        if (receipt.files.length === 0) throw new ReceiptError('file_not_found', 'Only a receipt with a file takes a period of a series: add the document first.');
+
+        let replacedReceiptId: string | null = null;
+        const holder = await repo.getSeriesReceiptForPeriod(input.seriesId, input.period);
+        if (holder !== undefined && holder.status !== 'rejected') {
+          const replaceable = holder.origin === 'series' && holder.files.length === 0 && holder.journalEntryId === null && (holder.status === 'inbox' || holder.status === 'needs_review' || holder.status === 'ready');
+          if (!replaceable) throw new ReceiptError('period_taken', `The period ${input.period} has a receipt that cannot be replaced (it has a document, a booking or was not made by the series).`);
+          await repo.lockForUpdate(holder.id);
+          await repo.setStatus(holder.id, { status: 'rejected', reviewedBy: null, rejectedReason: REPLACED_BY_DOCUMENT_REASON });
+          replacedReceiptId = holder.id;
+        }
+
+        await repo.assignToSeries({ receiptId: receipt.id, seriesId: input.seriesId, period: input.period, versionId: version.id });
+
+        // What is empty is filled from the version; what is filled stays.
+        const patch: ReceiptPatch = {
+          ...(receipt.supplierName === null && version.supplierName !== null && { supplierName: version.supplierName }),
+          ...(receipt.supplierVatId === null && version.supplierVatId !== null && { supplierVatId: version.supplierVatId }),
+          ...(receipt.currency === null && { currency: version.currency }),
+        };
+        const hints: PaymentHints = {
+          ...receipt.paymentHints,
+          ...(receipt.paymentHints.iban === undefined && version.paymentHints.iban !== undefined && { iban: version.paymentHints.iban }),
+          ...(receipt.paymentHints.reference === undefined && version.paymentHints.reference !== undefined && { reference: version.paymentHints.reference }),
+        };
+        const hintsChanged = hints.iban !== receipt.paymentHints.iban || hints.reference !== receipt.paymentHints.reference;
+        const copiedLines = receipt.lines.length === 0 && version.lines.length > 0;
+        const net = version.lines.reduce((sum, line) => sum + line.net, 0);
+        const tax = version.lines.reduce((sum, line) => sum + line.tax, 0);
+        const totals: ReceiptPatch = copiedLines && receipt.netTotal === null && receipt.taxTotal === null && receipt.grossTotal === null ? { netTotal: net, taxTotal: tax, grossTotal: net + tax } : {};
+        const fields: ReceiptPatch = { ...patch, ...totals, ...(hintsChanged && { paymentHints: hints }) };
+        if (Object.keys(fields).length > 0) await repo.updateHeader(receipt.id, fields);
+        if (copiedLines) {
+          await repo.replaceLines(
+            receipt.id,
+            version.lines.map((line) => ({ description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax, asset: null })),
+          );
+        }
+        // Data changed, or the receipt was waiting in the inbox: whatever review there was no longer covers it.
+        if (Object.keys(fields).length > 0 || copiedLines || receipt.status === 'inbox') await repo.setStatus(receipt.id, { status: 'needs_review', reviewedBy: null, rejectedReason: null });
+
+        const organization = await organizationOf(context);
+        const retainUntil = retainUntilSafe(countries, organization.country, input.period, today(context));
+        await repo.extendSeriesRetention(input.seriesId, retainUntil);
+        await repo.extendRetention(receipt.id, retainUntil);
+        return { receipt: await toDetailWithState(context, undefined, await requireReceipt(context, receipt.id)), replacedReceiptId, copiedLines };
+      },
+    }),
+  );
+
+  const hintItem = z.object({
+    receiptId: id,
+    seriesId: id,
+    seriesName: z.string(),
+    period: isoDate,
+    dueDate: isoDate.nullable(),
+    grossTotal: minorUnits.nullable(),
+    currency: currency.nullable(),
+  });
+  const hintList = z.object({ count: z.int().min(0), items: z.array(hintItem) });
+  registry.register(
+    defineCommand({
+      name: 'receipt_series.hints',
+      description:
+        'What needs a look among the receipts of recurring bills, three lists with the complete count and up to ' + HINT_ITEMS_PER_KIND + ' items each (series name, period, due date, gross amount, currency): ' +
+        '`overdue` (a receipt of a series that is neither booked nor rejected and whose due date lies more than overdueAfterDays days back, the oldest first), ' +
+        '`waitingForDocument` (a receipt of a series of the kind per_period without a file that is neither booked nor rejected), ' +
+        '`stalled` (a running series whose three newest receipts are all overdue: a contract that ended unnoticed; the item is the newest of them, the answer is to end the series). ' +
+        'A period that a captured receipt took over from an empty one counts once, by the receipt that is not rejected. The day is today (or `on`). Read-only.',
+      input: z.object({ on: isoDate.optional() }),
+      output: z.object({ overdueAfterDays: z.int(), overdue: hintList, waitingForDocument: hintList, stalled: hintList }),
+      scope: 'receipts:read',
+      risk: 'read',
+      handler: async (input, context) => seriesHintsOf(context, input.on ?? today(context)),
     }),
   );
 

@@ -7,13 +7,15 @@ import { CommandExecutor, CommandRegistry, CountryRegistry, type Actor } from '@
 import { austria } from '@marie/country-at';
 import { PgUnitOfWork, createOrganization, listReceiptSeriesSchedule } from '@marie/db';
 import { createTestDatabase, databaseTestsEnabled, type TestDatabase } from '@marie/db/testing';
-import { FILE_STORE, InMemoryFileStore } from '@marie/files';
+import { FILE_STORE, InMemoryFileStore, encodeBase64 } from '@marie/files';
+import { samplePdf } from '@marie/files/testing';
 import { registerImportCommands, registerLedgerCommands, registerTaxProfileCommands } from '@marie/ledger';
 import { registerReceiptCommands } from '@marie/receipts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ReceiptSeriesJob } from './receipt-series-job.js';
 
 const SCOPES = new Set(['ledger:read', 'ledger:write', 'receipts:read', 'receipts:write']);
+const pdf = (text: string) => ({ fileName: `${text}.pdf`, contentBase64: encodeBase64(samplePdf(text)) });
 const line = { description: 'Miete', accountId: null, taxCodeKey: null, net: 50000, tax: 10000 };
 
 describe.skipIf(!databaseTestsEnabled)('the receipt series job on PostgreSQL', () => {
@@ -80,5 +82,33 @@ describe.skipIf(!databaseTestsEnabled)('the receipt series job on PostgreSQL', (
     expect(await newJob().tick()).toMatchObject({ made: 1 });
     expect(await periods('a')).toHaveLength(7);
     expect(await periods('b')).toHaveLength(5);
+  });
+
+  it('makes nothing for a period that a captured receipt took, before or after the job made the empty one (ADR-0044 slice 3)', async () => {
+    clock.now = new Date('2027-09-01T06:00:00Z');
+    const seriesId = (await run('a', 'receipt_series.create', { name: 'C', kind: 'per_period', intervalMonths: 1, firstPeriod: '2027-10-15', template: { currency: 'EUR', lines: [line] } }))['id'] as string;
+    const states = async () =>
+      (await t.admin.query(`SELECT series_period::text AS period, status FROM receipt WHERE series_id = $1 AND series_period IS NOT NULL ORDER BY series_period, status`, [seriesId])).rows;
+    // before: the upcoming period is taken by a captured receipt, so the job has nothing to make for it
+    const first = (await run('a', 'receipt.capture', pdf('job-c-1')))['receipt'].id as string;
+    await run('a', 'receipt_series.assign_receipt', { seriesId, period: '2027-10-15', receiptId: first });
+    clock.now = new Date('2027-10-20T06:00:00Z');
+    await newJob().tick();
+    expect(await states()).toEqual([{ period: '2027-10-15', status: 'needs_review' }]);
+    // after: the job made the empty receipt of the next period; the captured one replaces it and the job makes nothing more
+    clock.now = new Date('2027-11-16T06:00:00Z');
+    await newJob().tick();
+    expect(await states()).toEqual([
+      { period: '2027-10-15', status: 'needs_review' },
+      { period: '2027-11-15', status: 'needs_review' },
+    ]);
+    const second = (await run('a', 'receipt.capture', pdf('job-c-2')))['receipt'].id as string;
+    await run('a', 'receipt_series.assign_receipt', { seriesId, period: '2027-11-15', receiptId: second });
+    expect(await newJob().tick()).toMatchObject({ failed: 0 });
+    expect(await states()).toEqual([
+      { period: '2027-10-15', status: 'needs_review' },
+      { period: '2027-11-15', status: 'needs_review' },
+      { period: '2027-11-15', status: 'rejected' },
+    ]);
   });
 });

@@ -393,9 +393,12 @@ const receiptSeriesNewRoute = createRoute({
 const receiptSeriesRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'receipts/series/$seriesId',
+  // `end`: open the dialog "Serie beenden" at once (the link of a hint about a stalled series).
+  validateSearch: (search: Record<string, unknown>): { end?: true } => (search['end'] === true || search['end'] === 'true' ? { end: true } : {}),
   component: function ReceiptSeriesRoute() {
     const { seriesId } = receiptSeriesRoute.useParams();
-    return <SeriesPage seriesId={seriesId} />;
+    const { end } = receiptSeriesRoute.useSearch();
+    return <SeriesPage seriesId={seriesId} openEnd={end === true} />;
   },
 });
 const approvalsRoute = createRoute({

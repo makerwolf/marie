@@ -61,6 +61,7 @@ import { EXTRACTION_OUTCOMES, FILE_SOURCES, ReceiptError, type FileSource, type 
 import { BUYER_NOT_ORGANIZATION, buyerIsNotOrganization, proposeFromStructured, type StructuredInvoice } from './structured.js';
 
 export type { BookReceiptInput, ImportedFileInput, ReceiptBookingPlan } from './commands-booking.js';
+export { REPLACED_BY_DOCUMENT_REASON, seriesHintsOf } from './commands-series.js';
 export { attachReceiptBooking, bookReceipt, planReceiptBooking, storeReceiptBooking } from './commands-booking.js';
 export type { ExtractionPort, ExtractionRequest, ReceiptCommandOptions } from './commands-shared.js';
 
@@ -207,6 +208,61 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           }
         }
         return { created: !duplicate, duplicateOf: duplicate ? receipt.id : null, receipt: await withState(context, (await repo.get(receipt.id)) ?? receipt, asking) };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'receipt.attach_file',
+      description:
+        'Add the document (PDF, JPEG, PNG or XML, base64) to a receipt that has none: the receipt a receipt series made on its due day waits for it. ' +
+        'The file is checked by its content, stored and kept like a captured one (the retention follows the issue date of the receipt, else today). ' +
+        'Only for a receipt without a file that is neither booked, rejected nor frozen (no booking draft); a receipt has one document, it is never replaced (has_file). ' +
+        'The bytes must be new to the organization (duplicate_file: the same document is stored for another receipt already). ' +
+        'Nothing is read from the document: no model runs and no e-invoice is parsed, enter or correct the values with receipt.update. The receipt keeps its status.',
+      input: z.object({
+        receiptId: id,
+        file: z.object({
+          /** Metadata only: shortened and cleaned, never used as a path. */
+          fileName: z.string().min(1).max(1000),
+          contentBase64: z.string().min(1).max(base64Length(maxFileBytes)),
+        }),
+      }),
+      output: receiptWithStateOutput,
+      scope: 'receipts:write',
+      risk: 'draft',
+      inverse: 'receipt.reject',
+      // The audit log says what was offered, not the document again.
+      auditInput: (input) => {
+        const bytes = Buffer.from(input.file.contentBase64, 'base64');
+        return { receiptId: input.receiptId, fileName: input.file.fileName, size: bytes.length, sha256: sha256Hex(bytes) };
+      },
+      auditOutput: (output) => redactReceiptForAudit(output),
+      handler: async (input, context) => {
+        const repo = repository(context);
+        await repo.lockForUpdate(input.receiptId);
+        const receipt = await requireReceipt(context, input.receiptId);
+        assertEditable(receipt);
+        if (receipt.files.length > 0) throw new ReceiptError('has_file', 'The receipt has a document already; it is never replaced.');
+        const bytes = decodeBase64(input.file.contentBase64, maxFileBytes);
+        const mimeType = checkUpload(bytes, { maxBytes: maxFileBytes });
+        const sha256 = sha256Hex(bytes);
+        const existing = await repo.findByContent(sha256);
+        if (existing !== undefined) throw new ReceiptError('duplicate_file', 'This document is stored for another receipt already.');
+        const organization = await organizationOf(context);
+        const source: FileSource = context.channel === 'mcp' ? 'mcp' : context.channel === 'mail' ? 'mail' : 'upload';
+        const blob = await context.tx.get(FILE_STORE).put(context.organizationId, bytes);
+        await repo.attachFile(input.receiptId, {
+          sha256: blob.sha256,
+          size: blob.size,
+          mimeType,
+          originalName: sanitizeFileName(input.file.fileName),
+          storageKey: blob.storageKey,
+          source,
+          retainUntil: retainUntilSafe(countries, organization.country, receipt.issueDate ?? today(context), today(context)),
+        });
+        return withState(context, await requireReceipt(context, input.receiptId));
       },
     }),
   );

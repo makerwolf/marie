@@ -122,7 +122,7 @@ describe.skipIf(!databaseTestsEnabled)('receipt series on PostgreSQL', () => {
     const detail = await run('receipt_series.get', { id: seriesId });
     expect(detail).toMatchObject({ id: seriesId, name: 'Papier GmbH – Vertrag', intervalMonths: 1, receiptCount: 2, file: { mimeType: 'application/pdf' } });
     expect((detail['receipts'] as Array<{ id: string }>).map((receipt) => receipt.id)).toEqual([first, second]);
-    expect(detail['receipts'][0]).toEqual({ id: first, issueDate: '2025-03-01', grossTotal: 12000, currency: 'EUR', status: 'imported', seriesPeriod: null });
+    expect(detail['receipts'][0]).toEqual({ id: first, issueDate: '2025-03-01', grossTotal: 12000, currency: 'EUR', status: 'imported', hasFile: false, seriesPeriod: null });
     const listed = (await run('receipt_series.list', { limit: 50 }))['series'] as Array<{ id: string; receiptCount: number }>;
     expect(listed.find((entry) => entry.id === seriesId)?.receiptCount).toBe(2);
     expect((await run('receipt.get', { id: first }))['series']).toEqual({ id: seriesId, name: 'Papier GmbH – Vertrag' });
