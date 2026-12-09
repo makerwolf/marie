@@ -123,6 +123,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   invoices had loaded); it waits for the list since 2026-12-02. The cause
   was read from the code, the failure was not reproduced.
 
+- The server ran out of memory after about 65 MCP requests (2026-12-09, found through the Claude desktop app):
+  a tool server is built per request, and the SDK's validator compiles every schema object it is given and keeps
+  the compiled code for good, about 16 MB per request with 206 tools. The schemas are now made once per command
+  (`toolSchemasOf` in `packages/mcp-server/src/tools.ts`). Anything handed to the SDK per request must be the same
+  object every time.
+
 ## After moving the repository to another folder
 
 - `git worktree prune` (old agent worktrees under `.claude/worktrees/` point
