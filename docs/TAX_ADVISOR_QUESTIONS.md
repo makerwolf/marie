@@ -1943,3 +1943,24 @@ Added 2026-12-06 with the standard table of the import mappings (ADR-0038).
 - **Relies on.** § 11 Abs 7 and 8 UStG [L] (RIS, read 2026-12-09); § 132
   Abs 1 BAO [L] (RIS, read 2026-12-09); the UStR were not read [?].
 - **Priority.** B (before income receipts are built)
+
+### Q-73 Money received without a supply in return (grant, damages)
+
+- **Question.** The business receives money for which it supplies
+  nothing: a genuine grant, damages. (a) Is it right that such money is
+  outside the scope of VAT and appears in no line of the U 30, also not
+  in line 000? (b) Does it count towards the turnover limit of the small
+  business rule (§ 6 Abs 1 Z 27 UStG)? (c) Which signs tell a genuine
+  grant from one that is consideration for a supply (to the grantor or
+  to a third party)?
+- **Why it matters.** An income receipt (ADR-0045) needs a tax code for
+  such money; without one a person would choose a rate or a code of
+  another case.
+- **MARIE assumes.** The code "Nicht steuerbar – kein Leistungsaustausch"
+  (`AT:vat.out_of_scope.no_supply`): no tax, no line of the U 30. The
+  person decides whether a payment is such a case; MARIE checks nothing.
+- **Relies on.** § 1 Abs 1 Z 1 UStG [L] (RIS, read 2026-12-10: only
+  supplies "gegen Entgelt" are taxable); that a genuine grant and
+  damages are no consideration: `[inferred]`; the UStR were not
+  read [?].
+- **Priority.** B
