@@ -1,0 +1,157 @@
+# Umsatzsteuer
+
+Die Seite **Umsatzsteuer** zeigt die Meldezeiträume eines Jahres (Monate oder Quartale) und rechnet für jeden
+die Umsatzsteuervoranmeldung (Formular U 30) aus den gebuchten Buchungen. Sie können die Zahlen bis zur einzelnen
+Buchung zurückverfolgen, den Stand festhalten, eine Datei für FinanzOnline erzeugen und den Zeitraum nach dem
+Einreichen sperren. MARIE reicht nichts selbst ein: Die Datei laden Sie in FinanzOnline hoch.
+
+Alle Zahlen sind aus den Buchungen berechnet. Was gerechnet wird und welche Regel dahintersteht, steht in
+[REQUIREMENTS_AT.md](../REQUIREMENTS_AT.md) und in den Notizen
+[0014](../spikes/0014-uva-report-notes.md) und [0015](../spikes/0015-filings-notes.md). Nichts davon hat eine
+Steuerberatung geprüft.
+
+## Wo Sie es finden
+
+- Navigation: **Umsatzsteuer**; Tastatur: `g`, dann `v`.
+- Übersicht: `/vat?year=…&kind=…`. Ein Zeitraum: `/vat/<month|quarter>/<Jahr>/<Nummer>`.
+- Von einer gesperrten Buchung im **Journal** führt der Link **Zum Zeitraum …** hierher.
+
+## Die Übersicht
+
+Oben wählen Sie das **Jahr** (**Vorjahr**, **Folgejahr**, Liste) und die **Zeiträume**: **Monate** oder
+**Quartale**. Vorgeschlagen wird die Häufigkeit aus Ihren Steuerangaben (siehe
+[einstellungen.md](einstellungen.md)); die Seite sagt dazu, was dort steht („melden Sie monatlich“,
+„vierteljährlich“, „keine Voranmeldungen“, oder dass es für das Jahr keine Steuerangaben gibt). Die Tabelle
+**Meldezeiträume des Jahres** hat je Zeitraum:
+
+| Spalte | Inhalt |
+|---|---|
+| **Zeitraum** | Der Monat oder das Quartal, mit **Öffnen**. |
+| **Stand** | Siehe unten; bei Eingereicht mit Datum. Dazu **fällig am …**, **überfällig** und **Zahlen weichen ab**, wenn die Buchungen heute andere Zahlen ergeben als der festgehaltene Stand. |
+| **Zahllast (Schätzung)** | Die Schätzung der Zahllast, ein Guthaben als **Guthaben …**; bei einem in einem anderen System eingereichten Zeitraum **Betrag unbekannt**. |
+| **Hinweise** | Anzahl der **Fehler** und **Hinweise** der Prüfung. |
+
+| Stand | Bedeutung |
+|---|---|
+| **Nichts gebucht** | Im Zeitraum fließt nichts in die Meldung. |
+| **Zahlen vorhanden** | Es gibt Zahlen, nichts ist festgehalten. |
+| **Vorbereitet** | Der Stand ist festgehalten, noch nicht eingereicht. |
+| **Eingereicht** | Als eingereicht markiert; der Zeitraum ist gesperrt. |
+| **Korrektur begonnen** | Die eingereichte Meldung wird korrigiert; der Zeitraum ist wieder frei. |
+| **In anderem System eingereicht** | Sie haben erfasst, dass der Zeitraum anderswo eingereicht wurde; MARIE rechnet nichts. |
+| **Nicht verfügbar** | MARIE kennt für den Zeitraum keine Regeln (außerhalb des Bereichs des Länder-Moduls), es ist ein importiertes Jahr, oder ein Zeitraum, der diese Tage enthält, wurde in einem anderen System eingereicht. Der Grund steht dabei. |
+
+Ein Zeitraum, den die eingereichte Meldung eines anderen Zeitraums (Monat gegen Quartal) überdeckt, ist
+**Von einer eingereichten Meldung eines anderen Zeitraums gesperrt**. Fehlen für die Zeit vor einer Übernahme
+noch die Beträge der alten Umsatzsteuer, weist ein Hinweis darauf hin (**Beträge eintragen**,
+siehe [eroeffnung.md](eroeffnung.md)).
+
+## Einen Zeitraum ansehen
+
+Die Seite eines Zeitraums nennt Formular und Fassung (**Formular U 30, Fassung …**). Ist die Fassung noch nicht
+vom BMF veröffentlicht, steht ein Hinweis, dass die Kennzahlen der letzten veröffentlichten Fassung
+übernommen wurden (das betrifft vorerst 2027). Darunter stehen:
+
+- **Zahlen**: der Stand, den sie zeigen: aktuell aus den Buchungen, bei einem vorbereiteten oder eingereichten
+  Zeitraum der festgehaltene Stand. Die Tabelle **Zeilen der Meldung** hat die Kennzahl (**Kz**), die
+  **Bezeichnung** und den **Betrag**. Die Bezeichnungen sind eine inoffizielle Übersetzung; maßgeblich ist das
+  Formular.
+- **Buchungen ansehen**: Zu jeder Zeile mit Beiträgen klappt eine Liste auf (**Buchungen hinter Kz …**) mit
+  Buchung (Link zum **Journal**), **Steuerzeitpunkt**, **Beschreibung**, **Konto**, **Steuercode** und **Betrag von**
+  (**Umsatzsteuer** oder **Vorsteuer**, **Bemessung** oder **Steuer**). Von der Buchung kommen Sie zum Beleg.
+  Es zählt der Steuerzeitpunkt der Zeile, nicht das Buchungsdatum.
+- **Schätzung der Zahllast**: Umsatzsteuer, Vorsteuer und **Voraussichtliche Zahllast** (oder
+  **Voraussichtliches Guthaben**), gekennzeichnet als **Schätzung**: Die Behörde rechnet die Zahllast selbst, die
+  Datei enthält sie nicht, und die Formel ist abgeleitet.
+- **Probleme**: **Fehler** müssen behoben sein, bevor Sie vorbereiten oder exportieren können (zum Beispiel ein
+  unbekannter Steuercode oder ein Betrag in einer Zeile, die das Formular nicht kennt). Unter **Was zu tun ist**
+  steht, dass Sie die Buchung prüfen und korrigieren, und ein Link **Buchung ansehen**. **Hinweise** hindern die
+  Meldung nicht (zum Beispiel: der Zeitraum passt nicht zur Meldehäufigkeit, es fehlen Steuerangaben, der
+  Zeitraum beginnt vor dem Umstellungstag eines Imports).
+- **Seit der Vorbereitung hat sich etwas geändert**: Ergeben die Buchungen heute andere Zahlen als der
+  festgehaltene Stand, zeigt eine Tabelle die abweichenden Zeilen, **Wie vorbereitet** oder **Wie eingereicht**
+  gegenüber **Jetzt**.
+
+## Meldung vorbereiten und einreichen
+
+Die Schaltflächen stehen nur mit dem Recht `filings:write`; sonst sagt die Seite, dass Sie die Meldung nur ansehen
+dürfen.
+
+1. **Vorbereiten** (bei einem schon vorbereiteten Zeitraum **Neu vorbereiten**): MARIE hält den heutigen Stand der
+   Zahlen mit den Buchungen dahinter fest. Es wird nichts eingereicht. Mit Fehlern ist die Schaltfläche gesperrt.
+   Ein vorbereiteter Stand lässt sich mit **Vorbereitung verwerfen** wieder entfernen; die Buchungen bleiben.
+2. **Datei exportieren …**: Im Dialog tragen Sie die **Steuernummer** ein (neun Ziffern, Trennzeichen wie
+   `12-345/6789` sind erlaubt) und klicken auf **Datei herunterladen**. Die Steuernummer wird nur für diese Datei
+   verwendet und nicht gespeichert. Die Datei enthält die Zahlen des aktuellen Stands, der Vorbereitung oder wie
+   eingereicht, je nach Stand des Zeitraums. Laden Sie die Datei dann selbst in FinanzOnline hoch.
+3. **Als eingereicht markieren …**: Nachdem Sie eingereicht haben, tragen Sie das **Eingereicht am** ein
+   (frühestens der Tag nach dem Ende des Zeitraums, höchstens heute) und optional eine **Referenz** (zum Beispiel
+   die Nummer der Bestätigung). Vor dem Sperren prüft MARIE, dass sich die Zahlen seit der Vorbereitung nicht
+   geändert haben; hat sich etwas geändert, bereiten Sie neu vor. Die Schaltfläche ist gesperrt, solange die
+   Zahlen abweichen. MARIE kann nicht prüfen, ob Sie wirklich eingereicht haben: Es gilt Ihr Wort.
+
+Der Export geht auch für einen Zeitraum ohne Vorbereitung (aus den aktuellen Zahlen), nicht aber mit Fehlern.
+
+## Die Sperre des Zeitraums
+
+Ein als eingereicht markierter Zeitraum ist gesperrt: Eine Buchung mit Umsatzsteuer in diesem Zeitraum lässt sich
+weder festschreiben noch stornieren, auch ein neuer Entwurf lässt sich nicht festschreiben. Bank und Rechnungen
+lehnen eine Zahlung ab, deren Tag im gesperrten Zeitraum liegt; ein Beleg lässt sich dort als Entwurf anlegen,
+der Entwurf aber nicht festschreiben. Das Journal zeigt es an der Buchung
+(siehe [journal.md](journal.md)). Eine Gutschrift oder Rückzahlung ist keine Stornierung und fällt in den Zeitraum
+der Änderung; eine Stornierung wegen eines Fehlers gehört zum Zeitraum des Originals
+([ADR-0021](../adr/0021-tax-period-of-corrections.md)).
+
+## Korrektur
+
+**Korrektur beginnen …** hebt die Sperre auf. Die eingereichte Meldung bleibt mit ihren Zahlen gespeichert; der
+Zeitraum wird wieder frei, und Buchungen und Stornos mit Umsatzsteuer sind wieder möglich. Danach bereiten Sie
+die Meldung neu vor (die neue Meldung vermerkt, welche sie korrigiert), exportieren und markieren sie erneut.
+Die Aktion ist nicht rückgängig zu machen.
+
+## In einem anderen System eingereicht
+
+Wurde ein Zeitraum in Ihrem bisherigen System eingereicht, erfassen Sie das, statt hier Zahlen zu berechnen:
+**Als in anderem System eingereicht erfassen …** (Datum, optional Referenz und **Notiz**), Schaltfläche
+**Erfassen und Zeitraum sperren**. MARIE sperrt den Zeitraum, rechnet nichts, bereitet nichts vor und exportiert
+nichts; es zeigt keine Zahlen. Eine falsche Erfassung nehmen Sie mit **Erfassung zurücknehmen …** zurück
+(**Begründung** ist Pflicht, die Erfassung bleibt mit der Begründung gespeichert; der Zeitraum ist danach wieder
+gewöhnlich). Eine Korrektur eines in einem anderen System eingereichten Zeitraums unterstützt MARIE nicht:
+Korrigieren Sie dort, wo Sie eingereicht haben. Ein Quartal und seine Monate lassen sich nicht beide erfassen.
+
+## Für Agenten
+
+Siehe [befehle/vat_return.md](befehle/vat_return.md).
+
+- `vat_return.periods`: die Zeiträume eines Jahres mit Stand, Abweichung, Fehlerzahlen und Schätzung.
+- `vat_return.compute`: die Zahlen eines Zeitraums aus den Buchungen berechnen (nur lesen).
+- `vat_return.prepare`, `vat_return.discard`: Stand festhalten und wieder verwerfen.
+- `vat_return.get`, `vat_return.list`: festgehaltene Meldungen mit den Buchungen dahinter lesen.
+- `vat_return.export`: die Datei erzeugen (Steuernummer als Eingabe); reicht nichts ein.
+- `vat_return.mark_submitted`, `vat_return.start_correction`, `vat_return.record_external`,
+  `vat_return.withdraw_external`: Sperre setzen oder aufheben; sie sind nicht rückgängig zu machen, ein Agent
+  braucht dafür die Freigabe einer Person.
+
+## Grenzen
+
+- Nur die Voranmeldung U 30. Jahreserklärung (U 1), Zusammenfassende Meldung und Einreichen über Web-Service gibt
+  es nicht. Ob für Sie eine Voranmeldung Pflicht ist, prüft MARIE nicht.
+- Eine Datei lässt sich erst für Zeiträume ab Juli 2026 erzeugen (nur dafür kennt MARIE das Dateiformat); ein
+  Quartal, das den laufenden Monat enthält, wird abgelehnt. Frühere Zeiträume zeigen Zahlen und Probleme.
+- Nur die Kennzahlen, die die vorhandenen Steuercodes speisen; nicht alle Zeilen des Formulars. Gutschriften auf
+  innergemeinschaftliche Erwerbe (negative Bemessung) führen zu einem Fehler der Prüfung.
+- Die Schätzung der Zahllast ist abgeleitet; bei Korrekturen in bestimmten Zeilen gibt es keine Schätzung.
+- Das Formular U 30 für 2027 ist noch nicht veröffentlicht und wird als **angenommen** geführt, bis die
+  Kennzahlen verglichen sind. Das Wissen des Länder-Moduls reicht bis Ende 2027.
+- Die Bestätigung der Behörde wird nicht gespeichert, nur die Referenz als Text. Ein gespeicherter Stand trägt
+  den Status der Formularfassung nicht.
+- Ändern sich Ihre Steuerangaben mitten in einem Zeitraum, meldet MARIE das nicht.
+
+## Siehe auch
+
+- [journal.md](journal.md), [bank.md](bank.md), [eroeffnung.md](eroeffnung.md),
+  [import-sevdesk.md](import-sevdesk.md), [steuerkonto.md](steuerkonto.md).
+- [REQUIREMENTS_AT.md](../REQUIREMENTS_AT.md), [ADR-0017](../adr/0017-rules-by-date-and-imported-years.md),
+  [ADR-0021](../adr/0021-tax-period-of-corrections.md),
+  [Notizen 0014](../spikes/0014-uva-report-notes.md), [0015](../spikes/0015-filings-notes.md),
+  [0021](../spikes/0021-web-vat-notes.md), [0041](../spikes/0041-knowledge-2027-notes.md).

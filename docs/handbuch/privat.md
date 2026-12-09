@@ -1,0 +1,89 @@
+# Privat
+
+Die Seite **Privat** zeigt, wann Geld aus dem Unternehmen zu Ihnen oder von Ihnen ins Unternehmen floss und was
+die Einkommensteuer gekostet hat. Es zählt der Tag der Buchung. Die Seite liest nur: Gebucht wird anderswo (Bank,
+Belege, Rechnungen, Import); hier sehen Sie das Ergebnis, ein Jahr nach dem anderen.
+
+## Wo Sie es finden
+
+- Navigation: **Privat** (sichtbar mit dem Recht `ledger:read`); Tastatur: `g`, dann `p`. Adresse:
+  `/private?year=…`, ohne Angabe das laufende Jahr.
+- Oben wählen Sie das **Jahr** mit den Pfeilen (**Vorheriges Jahr**, **Nächstes Jahr**) oder der Liste.
+  Abgeschlossene, aus einem anderen System übernommene Jahre sind eingeschlossen.
+
+## Was die Seite zeigt
+
+Gibt es für das Jahr keine Buchung auf dem Privatkonto, steht **Für … gibt es keine Buchung auf dem Privatkonto.**
+Sonst zeigt die Seite zwei Tabellen mit denselben vier Spalten:
+
+| Spalte | Inhalt |
+|---|---|
+| **Entnahmen** | Geld ging aus dem Unternehmen zu Ihnen. |
+| **Einlagen** | Geld kam von Ihnen ins Unternehmen. |
+| **Einkommensteuer** | Zahlungen an das Finanzamt für Einkommensteuer samt Vorauszahlungen; eine Rückerstattung steht als negativer Betrag in dieser Spalte, nicht als Einlage. Aufgeklappt zeigt die Zeile **Einkommensteuer** und **Nebengebühren** getrennt (Anspruchszinsen, Zuschläge). |
+| **Privat bezahlte Belege** | Ein Beleg oder eine Rechnungszahlung, die aus privaten Mitteln bezahlt wurde (Zahlungskonto **Privat**), mit dem Link **Beleg öffnen** oder **Rechnung öffnen**. Das sind in den Büchern auch Einlagen oder Entnahmen, sie stehen aber getrennt, damit die Spalte der Einlagen echte Überweisungen enthält. |
+
+- **Summen pro Monat** (Jänner bis Dezember) mit der Zeile **Summe** für das Jahr.
+- **Buchungen auf dem Privatkonto**: eine Zeile pro Bewegung mit Datum und **Buchungstext**, der zur Buchung im
+  **Journal** führt ([journal.md](journal.md)).
+
+Einlagen und privat bezahlte Belege stehen als positive Beträge in ihrer Spalte; sie verringern, was Sie dem
+Unternehmen schulden. Summen gelten je Währung, es wird nicht umgerechnet. Die Kassa ist nicht Teil der Seite.
+Hat eine Buchung mehrere Zeilen auf Privatkonten, ergibt das mehrere Zeilen in der Tabelle; Einkommensteuer und
+ihre Nebengebühren in derselben Buchung stehen in einer Zeile.
+
+**Als CSV laden** speichert die Zeilen der Tabelle als Datei `privat-<Jahr>.csv` (Spalten Datum, Art, Teil,
+Buchungstext, Betrag, Währung); die Datei wird im Browser aus den Zeilen gebaut, je Buchungszeile eine Zeile.
+
+## Woher private Buchungen kommen
+
+- **Bank:** Auf einer Bewegung wählen Sie unter **Ohne Beleg buchen** die Art **Privat** (**Eine private
+  Entnahme oder Einlage, ohne Umsatzsteuer**); es entsteht ein Entwurf zwischen Bankkonto und Privatkonto. Zahlungen
+  an das Finanzamt für Einkommensteuer buchen Sie mit der Art **Finanzamt** ([steuerkonto.md](steuerkonto.md)).
+  Siehe [bank.md](bank.md).
+- **Vorschläge für private IBANs:** Tragen Sie unter **Einstellungen**, **Meine Firma** (**Private IBANs**) Ihre
+  privaten Konten ein (bis zu 10; sie stehen auf keiner Rechnung, siehe [einstellungen.md](einstellungen.md)),
+  markiert die Bankseite offene Bewegungen von oder zu diesen IBANs mit **Vorschlag: Privatentnahme** oder
+  **Vorschlag: Privateinlage**. **Alle Privatvorschläge übernehmen (n)** legt für jede einen Entwurf an; gebucht
+  wird erst, wenn Sie ihn buchen.
+- **Belege und Rechnungen:** Beim Buchen eines Belegs wählen Sie als Zahlungskonto **Privat** (**Aus privaten
+  Mitteln bezahlt (Einlage)**); ebenso bei einer Rechnungszahlung. Diese Buchungen erscheinen als **Privat bezahlte
+  Belege** ([belege.md](belege.md), [rechnungen.md](rechnungen.md)).
+- **Import:** Beim Übernehmen aus sevdesk kann ein Buchungskonto das Ziel **Privat** (Entnahme oder Einlage) oder
+  **Einkommensteuer** bekommen; der Import bucht dann die zugehörige Bankbewegung. Konten abgeschlossener Jahre,
+  die privat sind, werden als Privatkonto eingeordnet, die Beträge bleiben wie gebucht
+  ([import-sevdesk.md](import-sevdesk.md)).
+
+## Für Agenten
+
+Siehe [befehle/private.md](befehle/private.md) und [befehle/bank_transaction.md](befehle/bank_transaction.md).
+
+- `private.list`: das private Geld eines Jahres: jede gebuchte Zeile auf dem Privatkonto mit Art (Entnahme,
+  Einlage, Einkommensteuer mit Teil, privat bezahlter Beleg mit Link zum Dokument) und Summen je Monat und Art.
+- `bank_transaction.private_proposals`: offene Bewegungen mit einer privaten IBAN und der Vorschlag.
+- `bank_transaction.book_private_proposals`: mehrere Vorschläge auf einmal als Entwurf bestätigen.
+- `bank_transaction.book` mit der Art `private` oder `tax_office`: einzelne Bewegungen buchen.
+- `organization_profile.set` ändert die privaten IBANs; sie braucht die Freigabe einer Person.
+
+## Grenzen
+
+- Die Seite wurde nicht von Hand oder auf dem Telefon angesehen und hat keinen End-to-End-Test; es gibt keine
+  Seitenaufteilung (ein Jahr eines Einzelunternehmers ist klein).
+- Der Vorschlag braucht die gespeicherte IBAN der Gegenseite ohne Leerzeichen in der Bewegung gleich einer der
+  privaten IBANs; steht sie mit Leerzeichen, erscheint der Vorschlag nur im Seitenfenster der Bewegung. Nur offene
+  Bewegungen werden vorgeschlagen und immer ganz gebucht. Die Schaltfläche bestätigt alle Vorschläge des gezeigten
+  Bankkontos (bis 200), nicht nur die geladenen Zeilen. Ihre eigene IBAN eines anderen Bankkontos der Organisation
+  gilt nicht als privat.
+- Import: Eine Einnahme-Buchung (Einlage, Erstattung) erreicht die Abbildung nur auf den eingebauten Konten oder
+  einem Konto mit genau dem Namen Privatentnahmen, Privateinlagen oder Einkommensteuer; der Einkommensteuerteil
+  bucht auf das Privatkonto. Ohne das Systemkonto **Privat** (kein Kontenplan installiert) fehlt das Konto in der
+  Seite. Ein von einem früheren Lauf angelegtes Konto wird nicht nachträglich umgestuft. Nichts davon lief mit
+  der echten Datei.
+- Entnahmen von Waren und der private Anteil von Kosten gehören nicht dazu (der private Anteil wartet auf die
+  Antwort der Steuerberatung).
+
+## Siehe auch
+
+- [bank.md](bank.md), [steuerkonto.md](steuerkonto.md), [einstellungen.md](einstellungen.md),
+  [journal.md](journal.md), [import-sevdesk.md](import-sevdesk.md).
+- [ADR-0040](../adr/0040-private-withdrawals-deposits-and-income-tax.md).
