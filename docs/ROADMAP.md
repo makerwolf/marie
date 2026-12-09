@@ -242,7 +242,9 @@ Built:
   ([notes](spikes/0011-at-chart-tax-codes-notes.md))
 - Cash-basis posting: a paid expense or received income becomes a balanced
   entry with its VAT lines and tax point
-- Reversal instead of edit; closing a fiscal year as a command
+- Reversal instead of edit (a button and preview dialog in the web app
+  since 2026-12-09, [notes](spikes/0042-journal-reverse-notes.md)); closing
+  a fiscal year as a command
 - The asset register ([ADR-0028](adr/0028-asset-register.md)):
   capitalising a receipt line, straight-line depreciation posted by year,
   low-value assets, selling and scrapping, assets taken over from the old
@@ -251,7 +253,7 @@ Built:
 Open:
 - Private share and partly deductible expenses
 - Private withdrawal of an asset (waits for Q-56)
-- Screens for closing a year and for reversing an entry
+- A screen for closing a year (a closed year has no way back, Q-71)
 - The review of chart, tax codes and tax points by the tax advisor
 
 Not in this phase: flat-rate schemes, goods-received book,

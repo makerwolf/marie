@@ -158,8 +158,10 @@ Klappt das Buchen nicht, bleibt der Entwurf bestehen (**Nicht gebucht**) und der
 gesperrt; **Entwurf ansehen und buchen** öffnet die Vorschau wieder.
 
 Nach dem Buchen zeigt die Prüfseite **Gebucht: nicht mehr änderbar** mit Links auf die Buchung. Zum Ändern muss die
-Buchung storniert werden; der Beleg wird dann wieder bereit. Die Weboberfläche hat heute keine Schaltfläche zum
-Stornieren; das geschieht über Agenten mit Freigabe ([journal.md](journal.md), [agenten.md](agenten.md)).
+Buchung storniert werden: Öffnen Sie sie über den Link auf der Prüfseite und klicken Sie auf **Stornieren**
+([journal.md](journal.md)). Danach ist der Beleg wieder **bereit**, und Sie können ihn ändern und neu buchen.
+`receipt.reopen` ist dafür nicht gedacht; es gilt nur für abgelehnte Belege. Was das Stornieren verhindert, steht in
+[journal.md](journal.md).
 
 Statt über den Dialog können Sie einen Beleg auch auf der Bankseite einer Bewegung zuordnen und so buchen
 ([bank.md](bank.md)).
@@ -210,7 +212,9 @@ Befehle der Belege (Details in [befehle/receipt.md](befehle/receipt.md)):
 - Ein Beleg wird immer ganz gebucht, nicht in Teilbeträgen.
 - Mehrere Belege auf einmal buchen oder Massenaktionen gibt es nicht; auch keine Zähler auf den Reitern.
 - Der Stand **Doppelt** wird von keinem Befehl gesetzt; Duplikate erkennt MARIE nur an identischen Dateien.
-- Die Weboberfläche kann keine Buchung stornieren (siehe oben).
+- Ein gebuchter Beleg wird nur über das Stornieren seiner Buchung wieder änderbar ([journal.md](journal.md)); in
+  einem abgeschlossenen Jahr geht auch das nicht. Die Liste der Buchungen auf der Prüfseite kennzeichnet ein
+  storniertes Original nicht.
 - Belege aus dem alten System: nicht mit dem echten Export ausprobiert; die Quelle zeigt nur sevdesk als Namen.
 - Ein Beleg in fremder Währung mit ausgewiesener österreichischer Steuer lässt sich nicht buchen
   ([fremdwaehrung.md](fremdwaehrung.md)).

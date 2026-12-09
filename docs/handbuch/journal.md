@@ -5,9 +5,10 @@ Haben), bei Umsatzsteuer mit Steuerangabe. Eine Buchung ist zuerst ein Entwurf; 
 sie eine lückenlose Nummer und kann nie wieder geändert werden. Fehler korrigiert man durch eine Stornobuchung,
 nicht durch Ändern.
 
-Wichtig vorweg: Das Journal der Weboberfläche ist eine Leseansicht. Buchungen entstehen auf den Seiten
-**Belege**, **Rechnungen** und **Bank**; manuelles Erfassen, Stornieren, Konten und Kategorien verwalten, Jahr
-abschließen und die Prüfung der Protokollkette haben keinen Bildschirm (siehe unten, was nur über Agenten geht).
+Wichtig vorweg: Buchungen entstehen auf den Seiten **Belege**, **Rechnungen** und **Bank**. Im Journal selbst
+können Sie eine gebuchte Buchung **stornieren** (siehe unten). Manuelles Erfassen, Konten und Kategorien verwalten,
+Jahr abschließen und die Prüfung der Protokollkette haben keinen Bildschirm (siehe unten, was nur über Agenten
+geht).
 
 ## Wo Sie es finden
 
@@ -26,6 +27,7 @@ Die Buchungen stehen nach Buchungsdatum geordnet, die späteste zuerst, je 25 mi
 | **Entwurf** | Noch keine Nummer. Zählt in keinem Bericht und kann verworfen werden. |
 | **Gebucht** | Festgeschrieben, mit Nummer. Unveränderlich. |
 | **Storno** | Eine Gegenbuchung, die eine gebuchte Buchung spiegelt. |
+| **Storniert** | Eine gebuchte Buchung, die eine Gegenbuchung aufgehoben hat. Sie bleibt stehen. |
 
 Der Filter **Anzeigen** hat **Alle**, **Gebucht** und **Entwurf**. Ohne Buchungen erklärt die Seite die Wege, auf
 denen Buchungen entstehen: einen Beleg buchen, die Freigabe eines Agenten, den Import früherer Jahre.
@@ -37,7 +39,9 @@ Die Seite einer Buchung heißt **Buchung n** (oder **Entwurf**) und zeigt:
 - **Datum**, **Status** und **Herkunft**: **Manuell erfasst**, **Zuordnung**, **Beleg**, **Dokument**,
   **Anlagevermögen**, **Eröffnungsbuchung** oder **Import**. Bei einem Beleg führt **Beleg öffnen** zu ihm, bei
   einer Rechnung **Rechnung ansehen**.
-- **Gebucht am** und bei einem Storno den Link **Ursprüngliche Buchung ansehen**.
+- **Gebucht am** und bei einem Storno den Link **Ursprüngliche Buchung ansehen**. Bei einer stornierten Buchung
+  steht **Storniert durch** mit dem Link **Stornobuchung ansehen**.
+- Oben auf der Seite die Schaltfläche **Stornieren** (siehe unten, wann sie fehlt).
 - Die **Buchungszeilen** mit **Konto** (der Name, der Schlüssel als Tooltip), **Soll**, **Haben**, **Steuer**
   (**Bemessung**, **Steuer**, **Steuerpunkt**) und einer Summe je Währung. Bei einem Betrag in fremder Währung
   steht der Betrag des Belegs daneben (siehe [fremdwaehrung.md](fremdwaehrung.md)).
@@ -65,16 +69,84 @@ Person ihn prüft ([agenten.md](agenten.md)).
 
 Eine gebuchte Buchung kann nicht geändert oder gelöscht werden. Stattdessen wird sie storniert: MARIE bucht eine
 Gegenbuchung, die alle Beträge spiegelt, mit Verweis auf das Original. Die ursprüngliche Buchung bleibt
-stehen. Eine Buchung lässt sich nur einmal stornieren. Die Gegenbuchung hat dasselbe Datum wie das Original,
-sofern nichts anderes angegeben wird, und gehört zur Umsatzsteuer-Periode des Originals (ein eingereichter
-Zeitraum muss vorher korrigiert werden). Gutschrift, Skonto und Rückzahlung sind keine Stornos, sondern eigene
-Buchungen mit negativen Beträgen, die in den Zeitraum der Änderung fallen (siehe
-[ADR-0021](../adr/0021-tax-period-of-corrections.md)).
+stehen. Gutschrift, Skonto und Rückzahlung sind keine Stornos, sondern eigene Buchungen mit negativen Beträgen, die
+in den Zeitraum der Änderung fallen (siehe [ADR-0021](../adr/0021-tax-period-of-corrections.md)).
 
-Wichtig: Das Stornieren hat in der Weboberfläche keinen Knopf (auch wenn die Bankseite in einem Hinweis vom
-„Stornieren im Journal“ spricht). Es geht nur über einen Agenten (`journal.reverse`, wartet auf Freigabe). Das Lösen einer
-Verknüpfung auf der Bankseite storniert nichts. Wie eine Rechnung storniert wird, steht auf
-[rechnungen.md](rechnungen.md).
+### So stornieren Sie eine Buchung
+
+1. Öffnen Sie die Buchung im Journal (oder über einen Link, zum Beispiel **Buchung im Journal ansehen** beim Beleg).
+2. Klicken Sie oben auf **Stornieren**. Mit der Befehlspalette geht es auch: **Diese Buchung stornieren**.
+3. Der Dialog **Buchung stornieren?** erklärt: Die Buchung bleibt stehen, es entsteht eine Gegenbuchung, gelöscht
+   wird nichts. Er zeigt:
+   - **Die Gegenbuchung**: ihre Zeilen mit umgedrehten Beträgen. Sie bekommt das Datum der Buchung; ein anderes Datum
+     lässt sich nicht wählen. Bei Umsatzsteuer steht dort, in welchem Zeitraum die Gegenbuchung zählt: im Zeitraum der
+     ursprünglichen Buchung (aus den Steuerangaben der Organisation berechnet). Hat die Buchung keine
+     Umsatzsteuer, steht, dass sich keine Voranmeldung ändert.
+   - **Was sich dadurch ändert**: was an der Buchung hängt und mit zurückgenommen wird (Tabelle unten), oder dass
+     nichts verknüpft ist. Fasst die Buchung mehrere Dinge zusammen (etwa eine Zahlung und eine Gebühr), werden sie
+     gemeinsam zurückgenommen. Fehlt Ihnen das Recht, einen Bereich zu sehen (Belege, Rechnungszahlungen,
+     Bankbewegungen), sagt der Dialog das und dass Betroffenes dort mit zurückgenommen wird.
+   - **Grund (freiwillig)**: ein Text, der in der Beschreibung der Gegenbuchung steht („Storno: <Beschreibung> –
+     <Grund>“).
+4. Klicken Sie auf **Buchung stornieren**. Danach steht **Die Buchung ist storniert.** mit dem Link **Stornobuchung
+   ansehen**.
+
+Danach zeigt die ursprüngliche Buchung den Status **Storniert** und **Storniert durch**; die Gegenbuchung hat den
+Status **Storno**. Beide bleiben sichtbar, ihre Wirkung hebt sich auf.
+
+Die Schaltfläche **Stornieren** sehen nur Personen mit dem Recht `ledger:post`. Sie fehlt bei einem Entwurf (den
+verwerfen Sie stattdessen), bei einer Stornobuchung und bei einer Buchung, die schon storniert ist.
+
+### Was an der Buchung hängt
+
+| Hängt an der Buchung | Was das Stornieren daraus macht |
+|---|---|
+| Ein gebuchter Beleg | Der Beleg ist wieder „bereit“. Sie können ihn ändern und neu buchen ([belege.md](belege.md)). |
+| Eine Anlage (aus einer Belegzeile) | Die Anlage steht danach als **Storniert** im Anlagenverzeichnis. Buchen Sie den Beleg wieder, entsteht eine neue Anlage ([anlagen.md](anlagen.md)). |
+| Die Zahlung auf eine Rechnung | Die Zahlung wird zurückgenommen; der Dialog nennt den Stand der Rechnung danach. Haben Sie das Geld wirklich zurücküberwiesen, erfassen Sie stattdessen auf der Rechnung eine Rückzahlung ([rechnungen.md](rechnungen.md)). |
+| Die Rückzahlung auf eine Rechnung | Die Rückzahlung wird zurückgenommen, die Zahlung zählt wieder. |
+| Eine verknüpfte Bankbewegung | Die Bewegung ist wieder offen. Die Verknüpfung bleibt als Verlauf sichtbar ([bank.md](bank.md)). |
+| Die Abschreibung eines Jahres | Das Jahr ist wieder „geplant“ und lässt sich neu buchen. |
+
+### Wenn das Stornieren nicht geht
+
+Dann steht im Dialog **Diese Buchung lässt sich so nicht stornieren:** mit dem Grund, und die Schaltfläche
+**Buchung stornieren** fehlt. Es ändert sich nichts.
+
+| Sie lesen | Was es heißt, was Sie tun |
+|---|---|
+| Nur eine gebuchte Buchung kann storniert werden. | Ein Entwurf wird verworfen, nicht storniert. |
+| Das ist selbst eine Stornobuchung. | Eine Stornobuchung lässt sich nicht noch einmal stornieren. Soll die ursprüngliche Buchung wieder gelten, erfassen Sie sie neu. Der Link **Ursprüngliche Buchung ansehen** führt zu ihr. |
+| Diese Buchung ist schon storniert. | Es gibt **Stornobuchung ansehen**. Eine Buchung lässt sich nur einmal stornieren. |
+| Das Jahr <Jahr> ist abgeschlossen. | In ein abgeschlossenes Jahr kann nichts mehr gebucht werden, auch keine Gegenbuchung. In MARIE gibt es dafür keinen weiteren Schritt. Bei einem aus dem alten System als fertig gebucht übernommenen Jahr sagt der Dialog das dazu. |
+| Die Gegenbuchung hätte Umsatzsteuer im Zeitraum … Dieser Zeitraum ist seit … als eingereicht markiert. | Starten Sie unter **Umsatzsteuer** die Korrektur für den Zeitraum ([umsatzsteuer.md](umsatzsteuer.md)), danach können Sie stornieren. Wurde der Zeitraum in einem anderen System eingereicht, nehmen Sie den Eintrag beim Zeitraum zurück. |
+| Für die Anlage „…“ ist Abschreibung gebucht. | Stornieren Sie zuerst die genannten Abschreibungsbuchungen (der Dialog verlinkt sie), danach diese Buchung. |
+| Die Anlage „…“ ist ausgeschieden. | Nehmen Sie zuerst auf der Seite der Anlage das Ausscheiden zurück ([anlagen.md](anlagen.md)). |
+| Die Zahlung wurde schon an den Kunden zurückgezahlt. | Stornieren Sie zuerst die Buchung der Rückzahlung, danach die Zahlung. |
+| Die Anzahlungsrechnung ist mit einer Schlussrechnung abgerechnet. | Solange die Schlussrechnung die Anzahlung verrechnet, bleibt die Zahlung stehen ([anzahlungs-und-schlussrechnungen.md](anzahlungs-und-schlussrechnungen.md)). |
+| Die Rechnung ist schon storniert. Ihre Rückzahlung lässt sich deshalb nicht mehr stornieren. | Die Rückzahlung bleibt stehen. |
+
+Mehrere Gründe können zugleich gelten; beim Stornieren nennt die Datenbank den ersten, auf den sie trifft.
+
+### Buchungen mit eigenem Weg zurück
+
+Bei diesen Buchungen zeigt der Dialog statt der Vorschau **Dafür gibt es einen eigenen Weg**; einzeln stornieren
+lassen sie sich nicht:
+
+- Buchungen des Ausscheidens einer Anlage: auf der Seite der Anlage **Ausscheiden rückgängig machen**
+  ([anlagen.md](anlagen.md)).
+- Die Eröffnungsbuchung einer übernommenen Anlage: auf der Seite der Anlage **Übernahme zurücknehmen**.
+- Eröffnungsbuchungen: setzen Sie den Betrag unter **Eröffnungssalden** neu ([eroeffnung.md](eroeffnung.md)).
+
+### Was nicht geht
+
+- Ein Datum wählen: Die Gegenbuchung hat immer das Datum des Originals und zählt in dessen Umsatzsteuer-Zeitraum.
+- Ein Storno stornieren.
+- Ein abgeschlossenes Jahr korrigieren: In MARIE hat es keinen nächsten Schritt, kein Befehl öffnet es wieder. Ob
+  ein Fehler in einem abgeschlossenen Jahr im offenen Jahr berichtigt werden darf, ist eine offene Frage an die
+  Steuerberatung (Q-71 in [TAX_ADVISOR_QUESTIONS.md](../TAX_ADVISOR_QUESTIONS.md)).
+- Das Lösen einer Verknüpfung auf der Bankseite storniert nichts. Wie eine Rechnung storniert wird, steht auf
+  [rechnungen.md](rechnungen.md).
 
 ## Konten und Kategorien
 
@@ -109,7 +181,11 @@ Siehe [befehle/journal.md](befehle/journal.md), [befehle/booking.md](befehle/boo
   null je Währung, mindestens zwei).
 - `journal.draft.discard`: einen Entwurf löschen.
 - `journal.post`: einen Entwurf festschreiben (lückenlose Nummer, danach unveränderlich).
-- `journal.reverse`: eine gebuchte Buchung durch eine Gegenbuchung stornieren.
+- `journal.reverse`: eine gebuchte Buchung durch eine Gegenbuchung stornieren (wartet bei einem Agenten auf
+  Freigabe). Ohne Datum: die Gegenbuchung hat das Datum des Originals. Die Beschreibung der Gegenbuchung, die ein
+  Agent ohne eigenen Text erzeugt, ist englisch („Reversal: …“).
+- `journal.reverse_preview`: nur lesen, was das Stornieren täte und was es verhindert (Hindernisse, eigener Weg,
+  Wirkungen, Hinweise). Die Weboberfläche zeigt damit ihren Dialog.
 - `booking.record_expense`, `booking.record_income`: eine bezahlte Ausgabe oder erhaltene Einnahme als Entwurf mit
   Kategorie, Vorsteuer oder Umsatzsteuer und Zahlung auf Bank, Kassa oder Privat erfassen.
 - `account.list`, `account.create`, `account.set_active`: Konten lesen, anlegen, stilllegen oder wieder
@@ -121,9 +197,16 @@ Siehe [befehle/journal.md](befehle/journal.md), [befehle/booking.md](befehle/boo
 
 ## Grenzen
 
-- Das Journal ist nur lesbar: kein manuelles Erfassen, kein Stornieren, kein Kontenplan, kein Jahresabschluss und
-  keine Protokollprüfung in der Weboberfläche. `journal.draft.create` und `booking.record_*` sind nur für
-  Agenten.
+- Das Journal kann in der Weboberfläche stornieren, sonst nur lesen: kein manuelles Erfassen, kein Kontenplan, kein
+  Jahresabschluss und keine Protokollprüfung. `journal.draft.create` und `booking.record_*` sind nur für Agenten.
+- Der Dialog wiederholt die Regeln der Datenbank, um das Hindernis vorab zu zeigen; entscheidend ist die
+  Datenbank beim Stornieren.
+- Eine Buchung ohne Umsatzsteuerzeile (Zahlung an das Finanzamt, Umbuchung auf das Steuerkonto) lässt sich auch in
+  einem eingereichten Zeitraum stornieren; der Dialog sagt nur, dass die eingereichte Meldung bleibt.
+- Wird die Abschreibung eines Jahres storniert, während ein späteres Jahr gebucht ist, warnt der Dialog nur.
+- Die Liste der Buchungen eines Belegs kennzeichnet ein storniertes Original nicht.
+- Auf dem Telefon lässt sich die Zeilentabelle des Dialogs seitlich verschieben.
+- Auf dem lokalen Server hat der Eigentümer das Stornieren noch nicht ausprobiert.
 - Die Liste zeigt keine Suche, nur den Filter nach Status.
 - Eine Neuinstallation der Kategorienvorgaben in einem bestehenden Kontenplan läuft nicht von selbst.
 

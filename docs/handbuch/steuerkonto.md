@@ -72,8 +72,9 @@ Beispiel ein Umsatzsteuerguthaben für die Einkommensteuer-Vorauszahlung.
 
 Anders als sonst legt dieser Dialog die Buchung an und bucht sie sofort. Schlägt das Buchen fehl, bleibt der
 Entwurf stehen, und ein neuer Versuch bucht denselben Entwurf (**Der Entwurf wurde angelegt, das Buchen ist
-fehlgeschlagen.**). Rückgängig machen lässt sich die Umbuchung nur mit einer Stornobuchung im Journal; das hat
-keinen Knopf in der Weboberfläche ([journal.md](journal.md)). Ein Datum in einem als eingereicht markierten
+fehlgeschlagen.**). Rückgängig machen lässt sich die Umbuchung mit einer Stornobuchung: Öffnen Sie die Buchung im
+Journal und klicken Sie auf **Stornieren** ([journal.md](journal.md)). An der Umbuchung hängt nichts weiter; ein
+eingereichter Umsatzsteuer-Zeitraum steht dem nicht im Weg, weil die Buchung keine Umsatzsteuer hat. Ein Datum in einem als eingereicht markierten
 Umsatzsteuer-Zeitraum wird abgelehnt, ebenso das Buchen in ein abgeschlossenes Jahr.
 
 ## Gewinn: Brutto oder Netto
