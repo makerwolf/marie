@@ -316,7 +316,7 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
             {!expense && <p className="hint">{t(choice.target === 'tax_office_vat' ? 'import.accounts.target.tax_office_vat.hint' : choice.target === 'private' ? 'import.accounts.target.private.hint' : choice.target === 'income_tax' ? 'import.accounts.target.income_tax.hint' : 'import.accounts.target.not_an_expense.hint')}</p>}
             {canWrite && waiting && (
               <div className="cluster">
-                <button type="button" className="btn" disabled={!complete(row, choice)} aria-label={t('import.mapping.confirmRow.label', { title: row.title })} onClick={() => confirm([row.id])} data-testid="import-confirm-row">
+                <button type="button" className="btn btn-primary" disabled={!complete(row, choice)} aria-label={t('import.mapping.confirmRow.label', { title: row.title })} onClick={() => confirm([row.id])} data-testid="import-confirm-row">
                   {t('import.mapping.confirmRow')}
                 </button>
                 {!complete(row, choice) && <span className="muted">{t('import.mapping.confirmRow.incomplete')}</span>}
