@@ -115,7 +115,8 @@ wählen, was ins Formular kommt; gespeichert wird erst mit **Speichern**.
    - **Nach den Regeln von MARIE**: Die Umsatzsteuer rechnet mit dem EZB-Kurs des Leistungstags, der Gewinn mit
      dem bezahlten Euro-Betrag.
    In beiden Fällen bleiben die Bankspesen ein eigener Beleg. Belege abgeschlossener Jahre kommen so oder so
-   wie gebucht. Siehe [fremdwaehrung.md](fremdwaehrung.md) und
+   wie gebucht, Einnahmebelege (zum Beispiel Auszahlungen in US-Dollar) abgeschlossener Jahre ebenfalls. Einnahmebelege
+   in Fremdwährung offener Jahre kommen nicht mit und brauchen die Frage nicht. Siehe [fremdwaehrung.md](fremdwaehrung.md) und
    [ADR-0041](../adr/0041-import-of-foreign-currency-vouchers.md).
 5. **Jahre speichern.** Unter **Was in den Jahren liegt** erscheinen nach dem Speichern die Zahlen je Jahr aus der
    gespeicherten Auswahl (nicht aus dem, was Sie gerade tippen).
@@ -301,7 +302,7 @@ Danach gehen Sie mit dem Übertrag weiter: Eröffnungssalden, Umsatzsteuer der a
 | Wiederkehrende Belege | eine Vorlage wird eine **Belegserie**, wenn ein Beleg aus ihr herübergekommen ist; läuft sie noch, macht MARIE weiter Belege daraus ([wiederkehrende-belege.md](wiederkehrende-belege.md)) |
 | Zahlung an Finanzamt, Privates | Konten der Zuordnung als Umsatzsteuer, Einkommensteuer oder privat; Zahlungen entsprechend gebucht ([privat.md](privat.md)); Privatkonten abgeschlossener Jahre werden als Privatkonten eingestuft |
 | Abrechnungen mit mehreren Verknüpfungen auf einer Banktransaktion | wenn alle Belege geplant sind und am selben Tag bezahlt, mit einer Sammelbuchung ([bank.md](bank.md)) |
-| Fremdwährung | Ausgabenbelege in Fremdwährung nach Ihrer Wahl (Schritt 2) |
+| Fremdwährung | Ausgabenbelege in Fremdwährung nach Ihrer Wahl (Schritt 2); Belege (Ausgabe und Einnahme) abgeschlossener Jahre wie gebucht |
 | Nummernkreise | von Rechnungen und Angeboten, wenn MARIEs Kreis noch keine Nummer vergeben hat |
 
 Nicht übernommen werden: Auftragsbestätigungen und Lieferscheine, Gutschriften und Rückzahlungen, Stornos und

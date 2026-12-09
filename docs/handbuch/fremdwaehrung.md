@@ -85,10 +85,11 @@ Darunter erklärt ein Satz, warum die beiden Euro-Beträge abweichen.
 ## Import aus dem alten System
 
 Enthält der Export Ausgabenbelege in Fremdwährung, kommen sie als Belege in dieser Währung mit den Beträgen des
-Dokuments herein. Eine Währung ohne dreibuchstabigen Code und Einnahmenbelege oder Rechnungen in Fremdwährung
-werden nicht übernommen.
+Dokuments herein. Einnahmebelege in Fremdwährung (etwa Auszahlungen in Dollar) kommen nur in abgeschlossenen Jahren
+herein, wie gebucht. Eine Währung ohne dreibuchstabigen Code, Einnahmebelege offener Jahre und Rechnungen in
+Fremdwährung werden nicht übernommen.
 
-- Abgeschlossene Jahre: gebucht wie im alten System (mit den Euro-Beträgen von dort).
+- Abgeschlossene Jahre: gebucht wie im alten System (mit den Euro-Beträgen von dort), Ausgaben- und Einnahmebelege.
 - Offene Jahre: Im Schritt für den Umfang des Imports steht die Frage **Belege in fremder Währung aus offenen
   Jahren** ohne Voreinstellung; der Import startet nicht, solange sie unbeantwortet ist. Die Wahl gilt für alle
   solchen Belege und lässt sich ändern, bis der Import läuft:
