@@ -30,7 +30,6 @@ import {
 } from '@marie/files';
 import { LEDGER_STORE, LedgerError, assetRulesOf, checkAssetChoice, entryOutput, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
-import { checkReceipt } from './checks.js';
 import { bookReceipt } from './commands-booking.js';
 import { registerReceiptImportAndFileCommands } from './commands-import-files.js';
 import { registerReceiptSeriesCommands } from './commands-series.js';
@@ -38,6 +37,8 @@ import {
   MODEL_READABLE,
   type ReceiptCommandOptions,
   assertEditable,
+  assertKindFits,
+  direction,
   id,
   isoDate,
   kind,
@@ -46,6 +47,7 @@ import {
   paymentHints,
   personOf,
   predictionInput,
+  receiptChecks,
   receiptWithStateOutput,
   redactReceiptForAudit,
   repository,
@@ -57,7 +59,17 @@ import {
   today,
 } from './commands-shared.js';
 import { MODEL_FAILURE_CODES, problemOf, proposeFromPrediction } from './extraction.js';
-import { EXTRACTION_OUTCOMES, FILE_SOURCES, ReceiptError, type FileSource, type NewReceiptLine, type ReceiptPatch } from './repository.js';
+import {
+  EXTRACTION_OUTCOMES,
+  FILE_SOURCES,
+  ReceiptError,
+  defaultKindOf,
+  kindFitsDirection,
+  type FileSource,
+  type NewReceiptLine,
+  type ReceiptDirection,
+  type ReceiptPatch,
+} from './repository.js';
 import { BUYER_NOT_ORGANIZATION, buyerIsNotOrganization, proposeFromStructured, type StructuredInvoice } from './structured.js';
 
 export type { BookReceiptInput, ImportedFileInput, ReceiptBookingPlan } from './commands-booking.js';
@@ -70,12 +82,11 @@ export type { ExtractionPort, ExtractionRequest, ReceiptCommandOptions } from '.
  * already stays as it is (its reviewer too). Refused (`ReceiptError`) when it may not be edited or the checks find an error. Commands that review a
  * receipt for a reason of their own (a bank proposal for a receipt of a series) call this and no copy of it.
  */
-export async function markReceiptReady(context: HandlerContext, receiptId: string): Promise<void> {
+export async function markReceiptReady(context: HandlerContext, receiptId: string, countries?: CountryRegistry): Promise<void> {
   const receipt = await requireReceipt(context, receiptId);
   if (receipt.status === 'ready') return;
   assertEditable(receipt);
-  const organization = await organizationOf(context);
-  const errors = checkReceipt(receipt, { baseCurrency: organization.baseCurrency }).filter((check) => check.severity === 'error');
+  const errors = (await receiptChecks(context, receipt, countries)).filter((check) => check.severity === 'error');
   if (errors.length > 0) {
     throw new ReceiptError('not_ready', `The receipt cannot be marked ready: ${errors.map((check) => check.message).join(' ')}`);
   }
@@ -87,13 +98,16 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
   const extraction = options.extraction;
 
   const withState = (context: Parameters<typeof toDetailWithState>[0], detail: Parameters<typeof toDetailWithState>[2], asking = false) =>
-    toDetailWithState(context, extraction, detail, asking);
+    toDetailWithState(context, extraction, detail, asking, countries);
 
   registry.register(
     defineCommand({
       name: 'receipt.capture',
       description:
-        'Store an incoming document (PDF, JPEG, PNG or XML, base64) as a receipt in the inbox. The type is decided from the content, ' +
+        'Store an incoming document (PDF, JPEG, PNG or XML, base64) as a receipt in the inbox. direction says what the document is about: expense (default) is a document ' +
+        'about money paid out (an invoice, a till receipt, a credit note of a supplier); income is a document of another party about money received (a payout statement, a credit note ' +
+        'in place of an invoice, a grant notice). The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other (default other). ' +
+        'Reading the document never changes the direction. The type of the file is decided from the content, ' +
         'not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). ' +
         'If the file is or contains a structured e-invoice (CII/ZUGFeRD/Factur-X, UBL, ebInterface; XML, or a PDF with an attached XML), its values ' +
         'are proposed: the receipt then starts in needs_review with header, payment hints and one line per VAT breakdown row (no category, no tax code), ' +
@@ -104,7 +118,10 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         contentBase64: z.string().min(1).max(base64Length(maxFileBytes)),
         /** Defaults from the channel the call came in on. */
         source: z.enum(FILE_SOURCES).optional(),
-        kind: kind.default('invoice'),
+        /** `expense` (default): a document about money paid out. `income`: a document of another party about money received (a payout statement, a credit note in place of an invoice). */
+        direction: direction.default('expense'),
+        /** Default `invoice` for an expense, `other` for income. An expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other (kind_not_for_direction otherwise). */
+        kind: kind.optional(),
       }),
       output: z.object({
         /** False when the bytes existed already. */
@@ -119,10 +136,14 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       // The audit log says what was offered, not the document again.
       auditInput: (input) => {
         const bytes = Buffer.from(input.contentBase64, 'base64');
-        return { fileName: input.fileName, source: input.source ?? null, kind: input.kind, size: bytes.length, sha256: sha256Hex(bytes) };
+        return { fileName: input.fileName, source: input.source ?? null, direction: input.direction, kind: input.kind ?? null, size: bytes.length, sha256: sha256Hex(bytes) };
       },
       auditOutput: (output) => ({ created: output.created, duplicateOf: output.duplicateOf, receipt: redactReceiptForAudit(output.receipt) }),
       handler: async (input, context) => {
+        // `?? 'expense'`: a caller that runs the handler without the schema (a test of the transaction) leaves the default out.
+        const captureDirection = input.direction ?? 'expense';
+        const captureKind = input.kind ?? defaultKindOf(captureDirection);
+        assertKindFits(captureDirection, captureKind);
         const bytes = decodeBase64(input.contentBase64, maxFileBytes);
         const mimeType = checkUpload(bytes, { maxBytes: maxFileBytes });
         const sha256 = sha256Hex(bytes);
@@ -152,9 +173,10 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
             invoice = undefined; // a reader that fails never stops the capture
           }
         }
-        const proposal = invoice === undefined ? undefined : proposeFromStructured(invoice, input.kind);
+        const proposal = invoice === undefined ? undefined : proposeFromStructured(invoice, captureKind, captureDirection);
         let notForUs = false;
-        if (invoice !== undefined && invoice.buyer?.vatId != null && options.ownVatId !== undefined) {
+        // The buyer of an e-invoice is the organization only for an expense; the document of an income receipt names the other party as its issuer.
+        if (captureDirection === 'expense' && invoice !== undefined && invoice.buyer?.vatId != null && options.ownVatId !== undefined) {
           try {
             notForUs = buyerIsNotOrganization(invoice, await options.ownVatId(context));
           } catch {
@@ -171,7 +193,8 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
             source,
             retainUntil: retainUntil(countries, organization.country, today(context)),
           },
-          kind: proposal?.kind ?? input.kind,
+          kind: proposal?.kind ?? captureKind,
+          direction: captureDirection,
           ...(invoice !== undefined &&
             proposal !== undefined && {
               proposal: { patch: proposal.patch, lines: proposal.lines },
@@ -353,7 +376,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           await repo.addModelRun({ ...run, outcome: 'failed', problems: [problemOf(input.result.failure)], fields: [] });
           return { outcome: 'failed' as const, fieldsStored: 0 };
         }
-        const proposal = proposeFromPrediction(input.result.prediction, receipt.kind);
+        const proposal = proposeFromPrediction(input.result.prediction, receipt.kind, receipt.direction);
         const open = receipt.status === 'inbox' && receipt.journalEntryId === null;
         if (!open) {
           await repo.addModelRun({ ...run, outcome: 'not_applied', problems: [...proposal.problems, problemOf('not_applied')], fields: proposal.fields });
@@ -377,11 +400,16 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       name: 'receipt.update',
       description:
         'Enter or correct the data of a receipt by hand: header fields (null clears one) and, if given, all lines (replacing the earlier ones). ' +
-        'Moves a ready receipt back to needs_review. Not possible once the receipt has a booking draft or is booked.',
+        'Moves a ready receipt back to needs_review. Not possible once the receipt has a booking draft or is booked. ' +
+        'direction (expense or income) can be changed while the receipt is not booked: the lines keep description, net and tax, lose their category and tax code ' +
+        '(and any asset choice), the kind becomes the default of the new direction unless the call gives one that fits, and the receipt goes back to needs_review. ' +
+        'The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other. ' +
+        'A line of an income receipt needs an income category and a tax code of the output direction. A receipt of a series stays an expense (direction_not_for_series).',
       input: z
         .object({
           id,
           kind: kind.optional(),
+          direction: direction.optional(),
           supplierName: z.string().min(1).max(300).nullable().optional(),
           supplierVatId: z.string().min(1).max(50).nullable().optional(),
           documentNumber: z.string().min(1).max(100).nullable().optional(),
@@ -405,7 +433,20 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         const repo = repository(context);
         const receipt = await requireReceipt(context, input.id);
         assertEditable(receipt);
-        const { id: receiptId, lines, ...fields } = input;
+        const { id: receiptId, lines, ...given } = input;
+        const fields: typeof given = { ...given };
+
+        // Direction (ADR-0045): the kind has to fit the one the receipt has afterwards.
+        const directionNow: ReceiptDirection = fields.direction ?? receipt.direction;
+        const directionChanges = directionNow !== receipt.direction;
+        if (directionChanges) {
+          if (receipt.series !== null && directionNow === 'income') throw new ReceiptError('direction_not_for_series', 'A receipt of a receipt series is an expense and stays one.');
+          // The kind of the old direction does not carry over unless it fits the new one too (`other` does).
+          if (fields.kind === undefined) fields.kind = kindFitsDirection(directionNow, receipt.kind) ? receipt.kind : defaultKindOf(directionNow);
+        } else {
+          delete fields.direction;
+        }
+        assertKindFits(directionNow, fields.kind ?? receipt.kind);
 
         const from = fields.serviceDateFrom === undefined ? receipt.serviceDateFrom : fields.serviceDateFrom;
         const to = fields.serviceDateTo === undefined ? receipt.serviceDateTo : fields.serviceDateTo;
@@ -415,6 +456,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
           if (lines.some((line) => line.asset !== null)) {
             const kindNow = fields.kind ?? receipt.kind;
+            if (directionNow === 'income') throw new ReceiptError('asset_on_income_receipt', 'An income receipt cannot be capitalised as an asset.');
             const rules = await assetRulesOf(context, countries, fields.issueDate ?? receipt.issueDate ?? today(context));
             lines.forEach((line, index) => {
               if (line.asset === null) return;
@@ -427,12 +469,18 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
             const account = accounts.find((candidate) => candidate.id === line.accountId);
             if (account === undefined) throw new ReceiptError('unknown_account', `Line ${index + 1}: no account ${line.accountId}.`);
             if (!account.active) throw new ReceiptError('inactive_account', `Line ${index + 1}: account ${account.key} is archived.`);
-            if (account.kind !== 'expense') throw new ReceiptError('invalid_input', `Line ${index + 1}: account ${account.key} is ${account.kind}; a receipt line needs an expense category.`);
+            const wanted = directionNow === 'income' ? 'income' : 'expense';
+            if (account.kind !== wanted) throw new ReceiptError('invalid_input', `Line ${index + 1}: account ${account.key} is ${account.kind}; a receipt line needs ${wanted === 'income' ? 'an income' : 'an expense'} category.`);
           });
         }
 
         const patch: ReceiptPatch = fields;
         if (Object.values(patch).some((value) => value !== undefined)) await repo.updateHeader(receiptId, patch);
+        if (directionChanges && lines === undefined) {
+          // The categories and tax codes of the old direction do not fit the new one: the amounts stay, the person chooses again.
+          const kept: NewReceiptLine[] = receipt.lines.map((line) => ({ description: line.description, accountId: null, taxCodeKey: null, net: line.net, tax: line.tax, asset: null }));
+          await repo.replaceLines(receiptId, kept);
+        }
         if (lines !== undefined) {
           const newLines: NewReceiptLine[] = lines.map((line) => ({ description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax, asset: line.asset }));
           await repo.replaceLines(receiptId, newLines);
@@ -452,7 +500,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
     defineCommand({
       name: 'receipt.mark_ready',
       description:
-        'Declare the entered data complete and consistent: the receipt becomes ready to book, and who said so is recorded. ' +
+        'Declare the entered data complete and consistent: the receipt becomes ready to book, and who said so is recorded. An income receipt also needs income categories and tax codes of the output direction, no asset, and the base currency. ' +
         'Refused with the list of problems when something needed for booking is missing. Warnings (sums that differ by more than one minor unit per line) do not stop it.',
       input: z.object({ id }),
       output: receiptWithStateOutput,
@@ -460,7 +508,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       risk: 'draft',
       inverse: 'receipt.update',
       handler: async ({ id: receiptId }, context) => {
-        await markReceiptReady(context, receiptId);
+        await markReceiptReady(context, receiptId, countries);
         return withState(context, await requireReceipt(context, receiptId));
       },
     }),
@@ -506,9 +554,11 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
     defineCommand({
       name: 'receipt.book',
       description:
-        'Book a ready receipt as an expense that was paid: creates a DRAFT journal entry (posting policy cash basis, as booking.record_expense) ' +
+        'Book a ready receipt: an expense receipt as an expense that was paid, an income receipt (direction income) as income that was received. Creates a DRAFT journal entry ' +
+        '(posting policy cash basis, as booking.record_expense or booking.record_income) ' +
         'whose lines point back to the receipt. Post it with journal.post; the receipt becomes booked when the entry is posted, and returns to ready ' +
-        'if the draft is discarded or the posted entry reversed. A credit note is booked with reversed signs (money received). Without supplyDate the end of the service period, else the issue date, is used. ' +
+        'if the draft is discarded or the posted entry reversed. A credit note of a supplier (expense) is booked with reversed signs (money received); a self_billing document is income and is not reversed. ' +
+        'An income receipt in a foreign currency is refused (income_receipt_foreign_currency). Without supplyDate the end of the service period, else the issue date, is used. ' +
         'A receipt in a foreign currency (only one that shows no tax: reverse charge, intra-community, tax-free) needs baseAmount, the amount of the base currency that was paid for the whole document; ' +
         'the tax base is converted with the rate of the supply day (stored or fetched; fx_rate_missing if there is none, or give vatRate), the money side books baseAmount.',
       input: z.object({

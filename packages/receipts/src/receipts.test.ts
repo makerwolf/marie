@@ -47,7 +47,7 @@ const toy: CountryModule = {
   meta: { code: 'XX', name: 'Testland', defaultCurrency: 'EUR', locales: ['en'], moduleVersion: '0', knowledgeFrom: '2026-01-01', knowledgeUntil: '2030-12-31' },
   taxProfile: { schemes: () => [{ key: 'XX:standard', chargesVat: true, mayDeductInputVat: true, source }] },
   tax: {
-    codes: () => [code('XX:vat.std'), code('XX:vat.rc', { category: 'reverse_charge' })],
+    codes: () => [code('XX:vat.std'), code('XX:vat.rc', { category: 'reverse_charge' }), code('XX:vat.in', { direction: 'input' }), code('XX:vat.out', { direction: 'output' })],
     taxPointDate: (input) => {
       asked.push(input);
       return { date: input.paymentDate, assumed: false, source };
@@ -814,5 +814,204 @@ describe('receipt.capture with a structured e-invoice (ADR-0029)', () => {
     const env = setup();
     const missing = await env.executor.execute('receipt.capture', { fileName: 'missing.pdf' }, context(agent, 'mcp'));
     expect(missing).toMatchObject({ status: 'rejected', reason: 'invalid_input' });
+  });
+});
+
+describe('income receipts (ADR-0045, slice 1)', () => {
+  let env: Env;
+  const accounts: Record<string, Account> = {};
+  const id = (key: string) => (accounts[key] as Account).id;
+
+  beforeEach(async () => {
+    env = setup();
+    for (const [key, kind, systemRole] of [
+      ['cost', 'expense', undefined],
+      ['sales', 'income', undefined],
+      ['bank', 'asset', 'bank'],
+      ['vat_input', 'asset', 'vat_input'],
+      ['vat_payable', 'liability', 'vat_payable'],
+    ] as const) {
+      accounts[key] = await env.ledger.createAccount({ key, name: key, kind, ...(systemRole !== undefined && { systemRole }) });
+    }
+    await run(env, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'XX:standard', vatBasis: 'cash', vatFilingFrequency: 'quarterly', profitVatTreatment: 'net' });
+  });
+
+  const incomeLine = (extra: Record<string, unknown> = {}) => ({ description: 'Payout', accountId: id('sales'), taxCodeKey: 'XX:vat.out', net: 100_00, tax: 10_00, ...extra });
+  async function incomeReceipt(extra: Record<string, unknown> = {}, captureExtra: Record<string, unknown> = {}) {
+    const captured = await capture(env, samplePdf(`i${Math.random()}`), { direction: 'income', ...captureExtra });
+    const receiptId = captured['receipt'].id as string;
+    await run(env, 'receipt.update', { id: receiptId, supplierName: 'Platform Inc', documentNumber: 'P-1', issueDate: '2026-03-10', currency: 'EUR', netTotal: 100_00, taxTotal: 10_00, grossTotal: 110_00, lines: [incomeLine()], ...extra });
+    return receiptId;
+  }
+  const codes = async (receiptId: string) => (await run(env, 'receipt.get', { id: receiptId }))['checks'].map((check: { code: string }) => check.code);
+
+  describe('capture and the kind', () => {
+    it('takes expense as the direction and invoice as the kind unless told otherwise; income starts as other', async () => {
+      expect((await capture(env, samplePdf('a')))['receipt']).toMatchObject({ direction: 'expense', kind: 'invoice' });
+      expect((await capture(env, samplePdf('b'), { direction: 'income' }))['receipt']).toMatchObject({ direction: 'income', kind: 'other' });
+      expect((await capture(env, samplePdf('c'), { direction: 'income', kind: 'self_billing' }))['receipt']).toMatchObject({ direction: 'income', kind: 'self_billing' });
+    });
+
+    it('refuses a kind the direction does not offer, at capture and at update', async () => {
+      const file = (name: string) => ({ fileName: 'a.pdf', contentBase64: encodeBase64(samplePdf(name)) });
+      expect(await refused(env, 'receipt.capture', { ...file('d'), direction: 'income', kind: 'invoice' })).toMatchObject({ code: 'kind_not_for_direction' });
+      expect(await refused(env, 'receipt.capture', { ...file('e'), direction: 'income', kind: 'credit_note' })).toMatchObject({ code: 'kind_not_for_direction' });
+      expect(await refused(env, 'receipt.capture', { ...file('f'), kind: 'self_billing' })).toMatchObject({ code: 'kind_not_for_direction' });
+      const expense = (await capture(env, samplePdf('g')))['receipt'].id;
+      expect(await refused(env, 'receipt.update', { id: expense, kind: 'self_billing' })).toMatchObject({ code: 'kind_not_for_direction' });
+      const income = (await capture(env, samplePdf('h'), { direction: 'income' }))['receipt'].id;
+      expect(await refused(env, 'receipt.update', { id: income, kind: 'till_receipt' })).toMatchObject({ code: 'kind_not_for_direction' });
+    });
+
+    it('is listed with its direction and filtered by it', async () => {
+      const expense = (await capture(env, samplePdf('i')))['receipt'].id;
+      const income = (await capture(env, samplePdf('j'), { direction: 'income' }))['receipt'].id;
+      const all = (await run(env, 'receipt.list', {}))['receipts'];
+      expect(all.map((receipt: { id: string; direction: string }) => [receipt.id, receipt.direction])).toEqual([[expense, 'expense'], [income, 'income']]);
+      expect((await run(env, 'receipt.list', { direction: 'income' }))['receipts'].map((receipt: { id: string }) => receipt.id)).toEqual([income]);
+      expect((await run(env, 'receipt.list', { direction: 'expense' }))['receipts'].map((receipt: { id: string }) => receipt.id)).toEqual([expense]);
+    });
+  });
+
+  describe('changing the direction', () => {
+    it('keeps description and amounts, drops category, tax code and asset choice, and goes back to needs_review', async () => {
+      const receiptId = (await capture(env, samplePdf('k')))['receipt'].id as string;
+      await run(env, 'receipt.update', {
+        id: receiptId,
+        supplierName: 'Paper Ltd',
+        issueDate: '2026-03-10',
+        currency: 'EUR',
+        lines: [{ description: 'Paper', accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 10_00 }],
+      });
+      await run(env, 'receipt.mark_ready', { id: receiptId });
+      const changed = await run(env, 'receipt.update', { id: receiptId, direction: 'income' });
+      expect(changed).toMatchObject({ direction: 'income', kind: 'other', status: 'needs_review', reviewedBy: null });
+      expect(changed['lines']).toEqual([expect.objectContaining({ description: 'Paper', net: 100_00, tax: 10_00, accountId: null, taxCodeKey: null, asset: null })]);
+      // and back: a kind that fits only the old direction becomes the default of the new one
+      expect((await run(env, 'receipt.update', { id: receiptId, kind: 'self_billing' }))['kind']).toBe('self_billing');
+      expect(await run(env, 'receipt.update', { id: receiptId, direction: 'expense' })).toMatchObject({ direction: 'expense', kind: 'invoice' });
+    });
+
+    it('takes new lines and a fitting kind in the same call, and checks them against the new direction', async () => {
+      const receiptId = (await capture(env, samplePdf('l')))['receipt'].id as string;
+      expect(await refused(env, 'receipt.update', { id: receiptId, direction: 'income', lines: [{ description: 'x', accountId: id('cost'), taxCodeKey: 'XX:vat.out', net: 100, tax: 10 }] })).toMatchObject({ code: 'invalid_input' });
+      expect(await refused(env, 'receipt.update', { id: receiptId, direction: 'income', kind: 'invoice' })).toMatchObject({ code: 'kind_not_for_direction' });
+      const out = await run(env, 'receipt.update', { id: receiptId, direction: 'income', kind: 'self_billing', lines: [incomeLine()] });
+      expect(out).toMatchObject({ direction: 'income', kind: 'self_billing' });
+      expect(out['lines'][0]).toMatchObject({ accountId: id('sales'), taxCodeKey: 'XX:vat.out' });
+      // an expense receipt takes only expense categories, as before
+      const expense = (await capture(env, samplePdf('m')))['receipt'].id as string;
+      expect(await refused(env, 'receipt.update', { id: expense, lines: [incomeLine()] })).toMatchObject({ code: 'invalid_input' });
+    });
+
+    it('is refused once the receipt has a booking draft or is booked', async () => {
+      const receiptId = await incomeReceipt();
+      await run(env, 'receipt.mark_ready', { id: receiptId });
+      await run(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank' });
+      expect(await refused(env, 'receipt.update', { id: receiptId, direction: 'expense' })).toMatchObject({ code: 'frozen' });
+    });
+  });
+
+  describe('checks', () => {
+    it('wants an output tax code (a code for both is fine), an income category, and refuses an asset', async () => {
+      const inputCode = await incomeReceipt({ lines: [incomeLine({ taxCodeKey: 'XX:vat.in' })] });
+      expect(await codes(inputCode)).toContain('line_tax_code_not_output');
+      expect(await refused(env, 'receipt.mark_ready', { id: inputCode })).toMatchObject({ code: 'not_ready' });
+      const both = await incomeReceipt({ lines: [incomeLine({ taxCodeKey: 'XX:vat.std' })] });
+      expect(await codes(both)).not.toContain('line_tax_code_not_output');
+      const asset = { designation: 'Laptop', assetClass: 'x', inServiceDate: '2026-03-10', usefulLifeYears: 3 };
+      expect(await refused(env, 'receipt.update', { id: both, lines: [incomeLine({ asset })] })).toMatchObject({ code: 'asset_on_income_receipt' });
+    });
+
+    it('reports a foreign currency as an error and refuses booking with a typed error', async () => {
+      const receiptId = await incomeReceipt({ currency: 'USD', lines: [incomeLine({ tax: 0, taxCodeKey: 'XX:vat.std' })], taxTotal: 0, grossTotal: 100_00 });
+      expect(await codes(receiptId)).toContain('income_receipt_foreign_currency');
+      expect(await refused(env, 'receipt.mark_ready', { id: receiptId })).toMatchObject({ code: 'not_ready' });
+      // in the base currency it passes
+      await run(env, 'receipt.update', { id: receiptId, currency: 'EUR', lines: [incomeLine()], taxTotal: 10_00, grossTotal: 110_00 });
+      await run(env, 'receipt.mark_ready', { id: receiptId });
+      expect(await codes(receiptId)).not.toContain('income_receipt_foreign_currency');
+    });
+
+    it('does not run the buyer check of an e-invoice for income, and keeps it for an expense', async () => {
+      const found: StructuredInvoice = {
+        syntax: 'cii', specification: null, container: 'xml', creditNote: true, number: 'GS-1', issueDate: '2026-03-10', currency: 'EUR', seller: { name: 'Kunde AG', vatId: 'ATU1' }, buyer: { name: 'Ich', vatId: 'ATU99999999' },
+        deliveryDate: null, servicePeriod: null, dueDate: null, payment: { iban: null, reference: null }, lines: [], vatBreakdown: [{ category: 'S', rateBp: 1000, basis: 10000, tax: 1000 }], totals: { net: 10000, tax: 1000, gross: 11000, payable: 11000 }, problems: [],
+      };
+      const withReader = setup({ readStructured: async () => found, ownVatId: async () => 'ATU12345678' });
+      const asIncome = (await run(withReader, 'receipt.capture', { fileName: 'a.xml', contentBase64: encodeBase64(samplePdf('n')), direction: 'income' }))['receipt'];
+      // a credit note in the document, but an income receipt has no credit_note kind: the kind becomes other, the direction stays
+      expect(asIncome).toMatchObject({ direction: 'income', kind: 'other' });
+      expect(asIncome['checks'].map((check: { code: string }) => check.code)).not.toContain('buyer_not_organization');
+      const asExpense = (await run(withReader, 'receipt.capture', { fileName: 'b.xml', contentBase64: encodeBase64(samplePdf('o')) }))['receipt'];
+      expect(asExpense).toMatchObject({ direction: 'expense', kind: 'credit_note' });
+      expect(asExpense['checks'].map((check: { code: string }) => check.code)).toContain('buyer_not_organization');
+    });
+  });
+
+  describe('booking', () => {
+    it('books income received: the payment account is debited, the category and the VAT owed are credited', async () => {
+      const receiptId = await incomeReceipt();
+      await run(env, 'receipt.mark_ready', { id: receiptId });
+      const out = await run(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank' });
+      expect(out['entry']).toMatchObject({ status: 'draft', sourceType: 'receipt', entryDate: '2026-03-15' });
+      expect(out['entry'].lines).toEqual([
+        expect.objectContaining({ accountId: id('sales'), amount: -100_00, receiptId }),
+        expect.objectContaining({ accountId: id('vat_payable'), amount: -10_00 }),
+        expect.objectContaining({ accountId: id('bank'), amount: 110_00 }),
+      ]);
+      expect(out['receipt']).toMatchObject({ status: 'ready', journalEntryId: out['entry'].id, direction: 'income' });
+      expect(out['receipt'].lines[0]).toMatchObject({ rateBpSnapshot: 1000 });
+      // discarding the draft releases the receipt as for an expense
+      await run(env, 'journal.draft.discard', { id: out['entry'].id });
+      expect(await run(env, 'receipt.get', { id: receiptId })).toMatchObject({ status: 'ready', journalEntryId: null });
+    });
+
+    it('books a self-billing document with the sign of income, not that of a credit note', async () => {
+      const receiptId = await incomeReceipt({ kind: 'self_billing' });
+      await run(env, 'receipt.mark_ready', { id: receiptId });
+      const out = await run(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank' });
+      expect(out['entry'].lines[0]).toMatchObject({ accountId: id('sales'), amount: -100_00 });
+      expect(out['entry'].lines.at(-1)).toMatchObject({ accountId: id('bank'), amount: 110_00 });
+    });
+
+    it('refuses a base amount for a receipt in the base currency', async () => {
+      const receiptId = await incomeReceipt();
+      await run(env, 'receipt.mark_ready', { id: receiptId });
+      expect(await refused(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank', baseAmount: 110_00 })).toMatchObject({ code: 'invalid_input' });
+    });
+
+    it('can be rejected and reopened, and the same file is found as a duplicate', async () => {
+      const bytes = samplePdf('q');
+      const first = (await capture(env, bytes, { direction: 'income' }))['receipt'].id as string;
+      expect(await capture(env, bytes, { direction: 'income' })).toMatchObject({ created: false, duplicateOf: first });
+      await run(env, 'receipt.update', { id: first, issueDate: '2026-03-10', lines: [incomeLine()] });
+      await run(env, 'receipt.reject', { id: first, reason: 'wrong organization' });
+      expect(await run(env, 'receipt.reopen', { id: first })).toMatchObject({ status: 'needs_review', direction: 'income', kind: 'other' });
+    });
+  });
+
+  describe('series and import', () => {
+    it('never takes an income receipt into a series', async () => {
+      const series = await run(env, 'receipt_series.create', {
+        name: 'Rent',
+        kind: 'standing',
+        intervalMonths: 1,
+        firstPeriod: '2026-04-01',
+        template: { supplierName: 'Landlord', currency: 'EUR', lines: [{ description: 'Rent', accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 10_00 }] },
+      });
+      const income = (await capture(env, samplePdf('r'), { direction: 'income' }))['receipt'].id as string;
+      expect(await refused(env, 'receipt_series.assign_receipt', { seriesId: series['id'], period: '2026-04-01', receiptId: income })).toMatchObject({ code: 'direction_not_for_series' });
+      expect(await refused(env, 'receipt_series.create', { name: 'x', kind: 'standing', intervalMonths: 1, firstPeriod: '2026-04-01', fromReceiptId: income })).toMatchObject({ code: 'direction_not_for_series' });
+    });
+
+    it('imports a revenue voucher of a closed year as an income receipt, and refuses a kind the direction does not offer', async () => {
+      const base = { sourceSystem: 'sevdesk', sourceKind: 'voucher', supplierName: 'Kunde', supplierVatId: null, documentNumber: null, issueDate: '2025-05-01', dueDate: null, currency: 'EUR', netTotal: 100_00, taxTotal: 20_00, grossTotal: 120_00, paymentHints: {}, lines: [{ description: 'x', accountId: id('sales'), net: 100_00, tax: 20_00, rateBp: 2000 }], relatesTo: '2025-05-01' };
+      const made = await run(env, 'receipt.import', { ...base, sourceId: 'v1', kind: 'other', direction: 'income' });
+      expect(await run(env, 'receipt.get', { id: made['id'] })).toMatchObject({ direction: 'income', kind: 'other', status: 'imported' });
+      const plain = await run(env, 'receipt.import', { ...base, sourceId: 'v2', kind: 'invoice' });
+      expect(await run(env, 'receipt.get', { id: plain['id'] })).toMatchObject({ direction: 'expense', kind: 'invoice' });
+      expect(await refused(env, 'receipt.import', { ...base, sourceId: 'v3', kind: 'invoice', direction: 'income' })).toMatchObject({ code: 'kind_not_for_direction' });
+    });
   });
 });

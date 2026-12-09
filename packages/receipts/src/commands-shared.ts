@@ -1,21 +1,25 @@
 import type { CountryRegistry, HandlerContext } from '@marie/core';
 import { OutsideKnowledgeError } from '@marie/country-api';
-import { IMPORT_STORE, organizationOf } from '@marie/ledger';
+import { IMPORT_STORE, LEDGER_STORE, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
-import { checkReceipt, type ReceiptCheck } from './checks.js';
+import { checkReceipt, type CheckContext, type ReceiptCheck } from './checks.js';
 import { FIELD_LEVELS, fieldLevel, fieldUnchanged, type ModelPrediction } from './extraction.js';
 import {
   EXTRACTION_FIELD_NAMES,
   EXTRACTION_OUTCOMES,
   FILE_SOURCES,
+  RECEIPT_DIRECTIONS,
   RECEIPT_KINDS,
   RECEIPT_ORIGINS,
   RECEIPT_STATUSES,
   RECEIPT_STORE,
+  KINDS_BY_DIRECTION,
   ReceiptError,
   SERIES_KINDS,
   type ExtractionSummary,
   type ReceiptDetail,
+  type ReceiptDirection,
+  type ReceiptKind,
   type ReceiptRecord,
   type ReceiptRepository,
 } from './repository.js';
@@ -30,6 +34,7 @@ export const actorOutput = z.object({ type: z.string(), id: z.string() });
 export const status = z.enum(RECEIPT_STATUSES);
 export const origin = z.enum(RECEIPT_ORIGINS);
 export const kind = z.enum(RECEIPT_KINDS);
+export const direction = z.enum(RECEIPT_DIRECTIONS);
 
 export const paymentHints = z
   .object({
@@ -95,6 +100,8 @@ export const receiptOutput = z.object({
   /** `import`: brought in as booked from another system; frozen, with any number of entries (also none). */
   origin,
   kind,
+  /** `expense`: a document about money paid out. `income`: a document of another party about money received (booked as income, ADR-0045). */
+  direction,
   supplierName: z.string().nullable(),
   supplierVatId: z.string().nullable(),
   documentNumber: z.string().nullable(),
@@ -260,7 +267,7 @@ export type DetailOutput = z.output<typeof receiptDetailOutput>;
 
 export const lineInput = z.object({
   description: z.string().min(1).max(300),
-  /** The category: an expense account. Needed before the receipt is marked ready. */
+  /** The category: an expense account (an income account on an income receipt). Needed before the receipt is marked ready. */
   accountId: id.nullable().default(null),
   /** Needed before the receipt is marked ready. */
   taxCodeKey: z.string().min(1).max(100).nullable().default(null),
@@ -271,7 +278,7 @@ export const lineInput = z.object({
   /**
    * Capitalise the line as an asset instead of booking it as an expense (ADR-0028): its cost (net plus input tax that is not deductible) goes to
    * the account "Anlagevermögen" when the receipt is booked, and the asset register gets an entry that follows the booking. The category may then
-   * be left out. Not for a credit note. Refused above the low-value limit when it is not set and the category is "low-value assets".
+   * be left out. Not for a credit note and not on an income receipt. Refused above the low-value limit when it is not set and the category is "low-value assets".
    */
   asset: assetChoice.nullable().default(null),
 });
@@ -356,19 +363,44 @@ export function repository(context: HandlerContext): ReceiptRepository {
   return context.tx.get(RECEIPT_STORE);
 }
 
-export async function toDetailOutput(context: HandlerContext, detail: ReceiptDetail): Promise<DetailOutput> {
+/**
+ * What the checks of a receipt need. An income receipt is also checked against the chart (its categories are income accounts) and, where the
+ * country registry is at hand, against the tax codes (their direction is output or both); an expense receipt needs only the base currency.
+ */
+export async function checkContextOf(context: HandlerContext, detail: ReceiptDetail, countries?: CountryRegistry): Promise<CheckContext> {
   const organization = await organizationOf(context);
+  if (detail.direction !== 'income') return { baseCurrency: organization.baseCurrency };
+  const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
+  const accountKinds = new Map(accounts.map((account) => [account.id, account.kind as string]));
+  const taxDirections = new Map<string, 'input' | 'output' | 'both'>();
+  if (countries !== undefined) {
+    try {
+      const on = detail.serviceDateTo ?? detail.issueDate ?? today(context);
+      for (const code of countries.get(organization.country).tax.codes(on)) taxDirections.set(code.key, code.direction);
+    } catch (error) {
+      if (!(error instanceof OutsideKnowledgeError)) throw error;
+    }
+  }
+  return { baseCurrency: organization.baseCurrency, accountKinds, taxDirections };
+}
+
+/** The checks of a receipt (the same list `receipt.get` shows and `receipt.mark_ready` and `receipt.book` stop at). */
+export async function receiptChecks(context: HandlerContext, detail: ReceiptDetail, countries?: CountryRegistry): Promise<ReceiptCheck[]> {
+  return checkReceipt(detail, await checkContextOf(context, detail, countries));
+}
+
+export async function toDetailOutput(context: HandlerContext, detail: ReceiptDetail, countries?: CountryRegistry): Promise<DetailOutput> {
   // The checks are about booking a receipt; an imported one is kept as booked elsewhere and is never booked here.
-  const checks: ReceiptCheck[] = detail.status === 'imported' ? [] : checkReceipt(detail, { baseCurrency: organization.baseCurrency });
+  const checks: ReceiptCheck[] = detail.status === 'imported' ? [] : await receiptChecks(context, detail, countries);
   const reference = detail.origin === 'import' ? await context.tx.tryGet?.(IMPORT_STORE)?.findReferenceByTarget({ targetType: 'receipt', targetId: detail.id }) : undefined;
   return receiptDetailOutput.parse({ ...detail, extraction: toExtractionOutput(detail), checks, importedFrom: reference === undefined ? null : { sourceSystem: reference.sourceSystem } });
 }
 
 /** The receipt with what a page needs to know about the model: is a provider on, is a job reading this receipt (`asking`: one was asked for in this command). Every command that answers with the receipt uses it. */
-export async function toDetailWithState(context: HandlerContext, extraction: ReceiptCommandOptions['extraction'], detail: ReceiptDetail, asking = false) {
+export async function toDetailWithState(context: HandlerContext, extraction: ReceiptCommandOptions['extraction'], detail: ReceiptDetail, asking = false, countries?: CountryRegistry) {
   const provider = extraction?.provider();
   return {
-    ...(await toDetailOutput(context, detail)),
+    ...(await toDetailOutput(context, detail, countries)),
     extractionState: {
       providerOn: provider !== undefined,
       provider: provider?.provider ?? null,
@@ -383,6 +415,15 @@ export function toRecordOutput(record: ReceiptRecord): z.output<typeof receiptOu
 }
 
 export const today = (context: HandlerContext): string => context.now.toISOString().slice(0, 10);
+
+/** The kind has to be one of those the direction offers (ADR-0045 section 2). */
+export function assertKindFits(receiptDirection: ReceiptDirection, receiptKind: ReceiptKind): void {
+  if (KINDS_BY_DIRECTION[receiptDirection].includes(receiptKind)) return;
+  throw new ReceiptError(
+    'kind_not_for_direction',
+    `The kind ${receiptKind} is not for ${receiptDirection === 'income' ? 'an income receipt' : 'an expense receipt'}; ${receiptDirection} takes ${KINDS_BY_DIRECTION[receiptDirection].join(', ')}.`,
+  );
+}
 
 /** Receipts that may still be edited, reviewed or rejected: not booked, no booking draft. */
 export function assertEditable(receipt: ReceiptDetail): void {
@@ -424,6 +465,7 @@ export function redactReceiptForAudit(receipt: z.output<typeof receiptWithStateO
     id: receipt.id,
     status: receipt.status,
     kind: receipt.kind,
+    direction: receipt.direction,
     origin: receipt.origin,
     currency: receipt.currency,
     fileIds: receipt.files.map((file) => file.id),

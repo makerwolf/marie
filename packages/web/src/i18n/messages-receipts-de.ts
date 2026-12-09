@@ -346,6 +346,7 @@ export const receiptsDe = {
   'kind.till_receipt': 'Kassabon',
   'kind.credit_note': 'Gutschrift',
   'kind.other': 'Sonstiger Beleg',
+  'kind.self_billing': 'Gutschrift an Stelle einer Rechnung',
 
   // --- amount block
   'amounts.title': 'Beträge',

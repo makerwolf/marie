@@ -27,6 +27,7 @@ import {
   type ReceiptEntryRef,
   type ReceiptFilter,
   type ReceiptFxSnapshot,
+  type ReceiptDirection,
   type ReceiptKind,
   type ReceiptLineRecord,
   type ReceiptPatch,
@@ -98,6 +99,7 @@ function toRecord(row: ReceiptRow, series: ReceiptSeriesRef | null): ReceiptReco
     status: row.status,
     origin: row.origin,
     kind: row.kind,
+    direction: row.direction,
     supplierName: row.supplier_name,
     supplierVatId: row.supplier_vat_id,
     documentNumber: row.document_number,
@@ -167,6 +169,7 @@ function toLine(row: LineRow): ReceiptLineRecord {
 
 const COLUMN: Record<keyof Omit<ReceiptPatch, 'paymentHints'>, keyof Updateable<ReceiptTable>> = {
   kind: 'kind',
+  direction: 'direction',
   supplierName: 'supplier_name',
   supplierVatId: 'supplier_vat_id',
   documentNumber: 'document_number',
@@ -205,7 +208,7 @@ export class PgReceiptRepository implements ReceiptRepository {
     return row === undefined ? undefined : this.get(row.receipt_id);
   }
 
-  async createFromFile(input: { file: NewFileRecord; kind: ReceiptKind; proposal?: ReceiptProposal | undefined; extraction?: NewExtractionRun | undefined }): Promise<{ receipt: ReceiptDetail; duplicate: boolean }> {
+  async createFromFile(input: { file: NewFileRecord; kind: ReceiptKind; direction?: ReceiptDirection | undefined; proposal?: ReceiptProposal | undefined; extraction?: NewExtractionRun | undefined }): Promise<{ receipt: ReceiptDetail; duplicate: boolean }> {
     try {
       // ON CONFLICT waits for a concurrent transaction that stores the same bytes and then does nothing: no error, no aborted transaction.
       const file = await this.#db
@@ -233,7 +236,7 @@ export class PgReceiptRepository implements ReceiptRepository {
       }
       const receipt = await this.#db
         .insertInto('receipt')
-        .values({ organization_id: this.#organizationId, kind: input.kind, payment_hints: '{}' })
+        .values({ organization_id: this.#organizationId, kind: input.kind, direction: input.direction ?? 'expense', payment_hints: '{}' })
         .returning('id')
         .executeTakeFirstOrThrow();
       await this.#db
@@ -299,6 +302,7 @@ export class PgReceiptRepository implements ReceiptRepository {
           organization_id: this.#organizationId,
           origin: 'import',
           kind: input.kind,
+          direction: input.direction ?? 'expense',
           supplier_name: input.supplierName,
           supplier_vat_id: input.supplierVatId,
           document_number: input.documentNumber,
@@ -418,6 +422,7 @@ export class PgReceiptRepository implements ReceiptRepository {
     const newest = filter.order === 'newest';
     let query = this.#db.selectFrom('receipt').selectAll().orderBy('id', newest ? 'desc' : 'asc').limit(filter.limit);
     if (filter.status !== undefined) query = query.where('status', '=', filter.status);
+    if (filter.direction !== undefined) query = query.where('direction', '=', filter.direction);
     if (filter.afterId !== undefined) query = query.where('id', newest ? '<' : '>', filter.afterId);
     const rows = await query.execute();
     const refs = await this.#seriesRefs(rows.flatMap((row) => (row.series_id === null ? [] : [row.series_id])));

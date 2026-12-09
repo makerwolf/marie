@@ -33,6 +33,10 @@ Each workflow ends when every entry it made is posted or waits in Freigaben, and
 5. Booking: when the payment is on the bank, prefer step 6. Otherwise `receipt.book` with `paymentDate` and `paymentAccount` (`bank`, `cash`, `private`), then `journal.post`.
 6. Bank: `bank_transaction.suggest` for the debit, then `bank_transaction.match {receiptId}`, then `journal.post`.
 
+### Income receipt (document of another party about money received)
+
+A payout statement, a credit note a customer issues in place of an invoice (`kind: self_billing`) or a grant notice is captured with `direction: income` (`receipt.capture`; the kind is `other` or `self_billing`, never `invoice` or `credit_note`); an invoice you write yourself is never a receipt (see Outgoing invoice). Lines need an income category and a tax code of the output direction, no asset, base currency only; the person decides the tax. `receipt.book` and `bank_transaction.match {receiptId}` then book it as income received and match it to a credit, not to a debit. `receipt.update {direction}` turns a receipt around while it is not booked, but clears its categories and tax codes. Reading the document never changes the direction.
+
 ### Bank transactions
 
 1. `bank_transaction.list {state: "open"}`.

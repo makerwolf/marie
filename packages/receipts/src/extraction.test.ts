@@ -53,6 +53,17 @@ describe('proposeFromPrediction', () => {
     expect(proposal.fields).toHaveLength(1);
   });
 
+  it('never gives an income receipt a kind its direction does not offer (ADR-0045)', () => {
+    const asked = (documentKind: 'invoice' | 'credit_note' | 'till_receipt' | 'other', direction: 'income' | 'expense') =>
+      proposeFromPrediction({ fields: { documentKind: { value: documentKind } } }, 'other', direction);
+    expect(asked('credit_note', 'income')).toMatchObject({ kind: 'other', patch: { kind: 'other' } });
+    expect(asked('invoice', 'income')).toMatchObject({ kind: 'other' });
+    expect(asked('other', 'income')).toMatchObject({ kind: 'other' });
+    expect(asked('credit_note', 'expense')).toMatchObject({ kind: 'credit_note', patch: { kind: 'credit_note' } });
+    // no kind from the run: the receipt keeps its own (self_billing is never proposed, never removed)
+    expect(proposeFromPrediction({ fields: {} }, 'self_billing', 'income').kind).toBe('self_billing');
+  });
+
   it('takes no lines when the arithmetic of the breakdown did not pass, and says so', () => {
     for (const reasons of [['grounded'], ['arithmetic_failed'], ['arithmetic_ok', 'arithmetic_failed']]) {
       const proposal = proposeFromPrediction({ fields: { net: { value: 100_00 }, taxBreakdown: { value: [{ rateBp: 2000, base: 100_00, tax: 20_00 }], confidence: 0.3, reasons } } }, 'invoice');

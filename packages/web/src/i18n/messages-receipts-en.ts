@@ -342,6 +342,7 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'kind.till_receipt': 'Till receipt',
   'kind.credit_note': 'Credit note',
   'kind.other': 'Other document',
+  'kind.self_billing': 'Credit note in place of an invoice',
 
   'amounts.title': 'Amounts',
   'amounts.lead': 'One line per tax rate. Enter the amount as it is printed on the receipt.',

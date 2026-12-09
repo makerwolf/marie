@@ -30,6 +30,7 @@ import {
   type ReceiptRecord,
   type ReceiptRepository,
   type ReceiptStatus,
+  type ReceiptDirection,
   type ReceiptKind,
   type ReceiptLineRecord,
 } from './repository.js';
@@ -159,7 +160,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     return this.#detail(stored);
   }
 
-  async createFromFile(input: { file: NewFileRecord; kind: ReceiptKind; proposal?: ReceiptProposal | undefined; extraction?: NewExtractionRun | undefined }): Promise<{ receipt: ReceiptDetail; duplicate: boolean }> {
+  async createFromFile(input: { file: NewFileRecord; kind: ReceiptKind; direction?: ReceiptDirection | undefined; proposal?: ReceiptProposal | undefined; extraction?: NewExtractionRun | undefined }): Promise<{ receipt: ReceiptDetail; duplicate: boolean }> {
     const existing = await this.findByContent(input.file.sha256);
     if (existing !== undefined) return { receipt: existing, duplicate: true };
     const file: FileRecord = { ...input.file, id: randomUUID(), createdAt: new Date().toISOString(), createdBy: this.actor };
@@ -170,6 +171,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
         status: 'inbox',
         origin: 'capture',
         kind: input.kind,
+        direction: input.direction ?? 'expense',
         supplierName: null,
         supplierVatId: null,
         documentNumber: null,
@@ -232,6 +234,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
         status: input.frozen === false ? 'needs_review' : 'imported',
         origin: 'import',
         kind: input.kind,
+        direction: input.direction ?? 'expense',
         supplierName: input.supplierName,
         supplierVatId: input.supplierVatId,
         documentNumber: input.documentNumber,
@@ -280,6 +283,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     return ordered
       .slice(start)
       .filter((stored) => filter.status === undefined || stored.record.status === filter.status)
+      .filter((stored) => filter.direction === undefined || stored.record.direction === filter.direction)
       .slice(0, filter.limit)
       .map((stored) => ({ ...stored.record }));
   }
@@ -623,6 +627,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
         status: 'needs_review',
         origin: 'series',
         kind: 'invoice',
+        direction: 'expense',
         supplierName: input.supplierName,
         supplierVatId: input.supplierVatId,
         documentNumber: null,

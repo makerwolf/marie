@@ -21,7 +21,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Wiederkehrende Belege](../w
 
 ## receipt_series.assign_receipt
 
-Give a receipt that was captured on its own (it has a file, no series, is neither booked, rejected nor frozen, has no booking draft) a period of a receipt series: it joins the series and takes the period, once and for good. The period must be a date of the grid, not after the next upcoming period, and a template version must be valid on it (no_template otherwise). If the period has a receipt already, that one must be made by the series itself, without a file, not booked, with no booking draft: it is rejected in the same transaction (reason "replaced by an uploaded document") and the captured receipt takes its place; anything else is refused (period_taken). A period whose only receipt is rejected is free. If the receipt has no lines, the lines of the template version of the period are copied (and the totals, when it has none); an empty supplier, supplier VAT id, currency, IBAN or payment reference is filled from the version; a value that is filled is never overwritten. Its dates and document are not touched. The receipt then waits in needs_review. It cannot be undone (a series link never changes), so an agent's call waits for a person. Refused: period_not_on_grid, period_in_future, no_template, period_taken, invalid_input (the receipt belongs to a series already), file_not_found (the receipt has no file), frozen, wrong_status.
+Give a receipt that was captured on its own (it has a file, no series, is neither booked, rejected nor frozen, has no booking draft) a period of a receipt series: it joins the series and takes the period, once and for good. The period must be a date of the grid, not after the next upcoming period, and a template version must be valid on it (no_template otherwise). If the period has a receipt already, that one must be made by the series itself, without a file, not booked, with no booking draft: it is rejected in the same transaction (reason "replaced by an uploaded document") and the captured receipt takes its place; anything else is refused (period_taken). A period whose only receipt is rejected is free. If the receipt has no lines, the lines of the template version of the period are copied (and the totals, when it has none); an empty supplier, supplier VAT id, currency, IBAN or payment reference is filled from the version; a value that is filled is never overwritten. Its dates and document are not touched. The receipt then waits in needs_review. It cannot be undone (a series link never changes), so an agent's call waits for a person. Refused: period_not_on_grid, period_in_future, no_template, period_taken, direction_not_for_series (an income receipt), invalid_input (the receipt belongs to a series already), file_not_found (the receipt has no file), frozen, wrong_status.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -45,7 +45,8 @@ Eingabe:
     id: string;
     status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
     origin: "capture" | "import" | "series";
-    kind: "invoice" | "till_receipt" | "credit_note" | "other";
+    kind: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+    direction: "expense" | "income";
     supplierName: string | null;
     supplierVatId: string | null;
     documentNumber: string | null;
@@ -338,7 +339,8 @@ Eingabe:
     id: string;
     status: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
     origin: "capture" | "import" | "series";
-    kind: "invoice" | "till_receipt" | "credit_note" | "other";
+    kind: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+    direction: "expense" | "income";
     supplierName: string | null;
     supplierVatId: string | null;
     documentNumber: string | null;

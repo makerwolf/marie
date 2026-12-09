@@ -9,8 +9,30 @@ import type { AssetChoice } from '@marie/ledger';
 export const RECEIPT_STATUSES = ['inbox', 'needs_review', 'ready', 'booked', 'duplicate', 'rejected', 'imported'] as const;
 export type ReceiptStatus = (typeof RECEIPT_STATUSES)[number];
 
-export const RECEIPT_KINDS = ['invoice', 'till_receipt', 'credit_note', 'other'] as const;
+export const RECEIPT_KINDS = ['invoice', 'till_receipt', 'credit_note', 'other', 'self_billing'] as const;
 export type ReceiptKind = (typeof RECEIPT_KINDS)[number];
+
+/** What the document is about (ADR-0045): money paid out (`expense`, every receipt before) or money received (`income`). */
+export const RECEIPT_DIRECTIONS = ['expense', 'income'] as const;
+export type ReceiptDirection = (typeof RECEIPT_DIRECTIONS)[number];
+
+/**
+ * The kinds each direction offers. `self_billing` is the credit note an income receipt can be (a customer's credit note in place of an
+ * invoice; ADR-0045 section 4): booked with the sign of income, unlike `credit_note`, which corrects an expense.
+ */
+export const KINDS_BY_DIRECTION: Readonly<Record<ReceiptDirection, readonly ReceiptKind[]>> = {
+  expense: ['invoice', 'till_receipt', 'credit_note', 'other'],
+  income: ['self_billing', 'other'],
+};
+
+export function kindFitsDirection(direction: ReceiptDirection, kind: ReceiptKind): boolean {
+  return KINDS_BY_DIRECTION[direction].includes(kind);
+}
+
+/** The default kind of a receipt captured in this direction. */
+export function defaultKindOf(direction: ReceiptDirection): ReceiptKind {
+  return direction === 'income' ? 'other' : 'invoice';
+}
 
 export const FILE_SOURCES = ['upload', 'mail', 'camera', 'watched_folder', 'mcp', 'generated', 'import'] as const;
 export type FileSource = (typeof FILE_SOURCES)[number];
@@ -99,6 +121,8 @@ export interface ReceiptRecord {
   /** An imported receipt has status `imported` and is frozen from the start; its entries carry it on their lines. */
   readonly origin: ReceiptOrigin;
   readonly kind: ReceiptKind;
+  /** `expense`: a document about money paid out; `income`: about money received (ADR-0045). Booked as `expense_paid` or `income_received`. */
+  readonly direction: ReceiptDirection;
   /** Free text until contacts exist. */
   readonly supplierName: string | null;
   readonly supplierVatId: string | null;
@@ -385,6 +409,8 @@ export interface ReceiptDetail extends ReceiptRecord {
 /** Header fields a human or agent can set. `null` clears a field; absent leaves it. */
 export interface ReceiptPatch {
   readonly kind?: ReceiptKind | undefined;
+  /** Changes together with `kind` in one write (the pair is checked by the database). */
+  readonly direction?: ReceiptDirection | undefined;
   readonly supplierName?: string | null | undefined;
   readonly supplierVatId?: string | null | undefined;
   readonly documentNumber?: string | null | undefined;
@@ -421,6 +447,8 @@ export interface NewFileRecord {
 /** A receipt as another system booked it. Everything is given at once; nothing of it changes afterwards. */
 export interface NewImportedReceipt {
   readonly kind: ReceiptKind;
+  /** Default `expense`. A revenue voucher of a closed year is `income` (ADR-0045 slice 1). */
+  readonly direction?: ReceiptDirection | undefined;
   readonly supplierName: string | null;
   readonly supplierVatId: string | null;
   readonly documentNumber: string | null;
@@ -459,6 +487,7 @@ export interface NewImportedReceiptLine {
 
 export interface ReceiptFilter {
   readonly status?: ReceiptStatus | undefined;
+  readonly direction?: ReceiptDirection | undefined;
   readonly limit: number;
   /** Keyset cursor: only receipts after this one in the chosen order. */
   readonly afterId?: string | undefined;
@@ -488,7 +517,11 @@ export type ReceiptErrorCode =
   | 'series_started'
   | 'duplicate_file'
   | 'has_file'
-  | 'period_taken';
+  | 'period_taken'
+  | 'kind_not_for_direction'
+  | 'asset_on_income_receipt'
+  | 'income_receipt_foreign_currency'
+  | 'direction_not_for_series';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
 export class ReceiptError extends DomainError<ReceiptErrorCode> {
@@ -511,6 +544,8 @@ export interface ReceiptRepository {
   createFromFile(input: {
     readonly file: NewFileRecord;
     readonly kind: ReceiptKind;
+    /** Default `expense`. */
+    readonly direction?: ReceiptDirection | undefined;
     readonly proposal?: ReceiptProposal | undefined;
     readonly extraction?: NewExtractionRun | undefined;
   }): Promise<{ readonly receipt: ReceiptDetail; readonly duplicate: boolean }>;

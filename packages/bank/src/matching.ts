@@ -147,6 +147,17 @@ async function isForeignReceipt(context: HandlerContext, receiptId: string, curr
   return receipt !== undefined && receipt.currency !== null && receipt.currency !== currency;
 }
 
+/**
+ * An income receipt (ADR-0045) is matched to money received (a credit), said in words of the case before the planner makes an entry that would
+ * point the other way. The other receipts keep the sentence of `assertFits`, which names the amounts: an expense needs a debit, a credit note a credit.
+ */
+async function assertIncomeReceiptDirection(context: HandlerContext, receiptId: string, amount: number): Promise<void> {
+  const receipt = await context.tx.get(RECEIPT_STORE).get(receiptId);
+  if (receipt?.direction === 'income' && amount < 0) {
+    throw new BankError('wrong_direction', 'An income receipt is matched to money received (a credit); this transaction is a debit (money paid out).');
+  }
+}
+
 const sumOn = (lines: readonly JournalLine[], accountId: string): number => lines.filter((line) => line.accountId === accountId).reduce((sum, line) => sum + line.amount, 0);
 
 /** What an entry the planner made moves on the bank account must have the direction of the transaction and fit the remaining amount. */
@@ -156,7 +167,7 @@ function assertFits(moved: number, open: OpenTransaction, what: string): void {
     throw new BankError(
       'wrong_direction',
       `${what} would move ${formatMinor(moved, bankAccount.currency)} on the bank account, but the transaction is ${formatMinor(transaction.amount, transaction.currency)}: ` +
-        'money paid out (a debit) matches an expense, money received (a credit) matches an invoice payment or a credit note.',
+        'money paid out (a debit) matches an expense, money received (a credit) matches an invoice payment, a credit note or an income receipt.',
     );
   }
   if (Math.abs(moved) > Math.abs(remaining)) {
@@ -187,6 +198,7 @@ export interface ReceiptTarget {
  */
 export async function bookReceiptOnTransaction(context: HandlerContext, countries: CountryRegistry, open: OpenTransaction, target: ReceiptTarget, paymentDate: string) {
   const { transaction, bankAccount, remaining } = open;
+  await assertIncomeReceiptDirection(context, target.receiptId, transaction.amount);
   const foreign = await isForeignReceipt(context, target.receiptId, bankAccount.currency);
   if (!foreign && target.amount !== undefined) {
     throw new BankError('amount_mismatch', 'A receipt in the currency of the bank account is booked whole; leave out the amount.');
@@ -435,7 +447,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         'The payment date defaults to the booking date of the transaction. What is "left" of a transaction is its amount less the links that count (an entry that is a draft or posted and not reversed). ' +
         'Targets: {invoiceId, amount?}: money received for an issued invoice (a credit only), as invoice.record_payment on the bank account of the transaction; the amount defaults to the smaller of what is left and what is open on the invoice. ' +
         '{invoiceId, refund: true, amount?}: money paid back to the customer of a paid or partly paid invoice (a debit only), as invoice.record_refund on the bank account of the transaction, with the refund date as the tax point; the amount defaults to what is left of the transaction. ' +
-        '{receiptId}: a ready, unbooked receipt, as receipt.book on the bank account; an expense needs a debit, a credit note a credit, and what the entry moves on the bank account must not exceed what is left; a receipt is booked whole. ' +
+        '{receiptId}: a ready, unbooked receipt, as receipt.book on the bank account; an expense receipt needs a debit, a credit note and an income receipt a credit (wrong_direction otherwise), and what the entry moves on the bank account must not exceed what is left; a receipt is booked whole. ' +
         'A receipt in a foreign currency (one that shows no tax) is paid from the bank account in its currency: amount (default: what is left of the transaction) is what this link paid for the whole document, and the tax base is converted with the rate of the supply day. ' +
         '{entryId, amount?}: an existing draft or posted, not reversed entry that moves the ledger account of this bank account in the direction of the transaction (a payment recorded by hand before the statement arrived); it is only linked. ' +
         'A tax point or entry date in a submitted VAT period is refused. Needs ledger:write beside bank:write (receipts:write for a receipt). ' +
@@ -708,7 +720,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
       description:
         'Explain one bank transaction by several parts, which may go in both directions, as ONE draft journal entry linked by ONE link (ADR-0025): ' +
         'an invoice paid in full while the payer kept back a fee, an invoice set off against an expense receipt, several invoices paid in one sum, a fee deducted without a document. ' +
-        'parts (at least two): {invoiceId, amount?} money received for an issued invoice (default: what is open of it), as invoice.record_payment; {receiptId} a ready, unbooked receipt, booked whole, as receipt.book; ' +
+        'parts (at least two): {invoiceId, amount?} money received for an issued invoice (default: what is open of it), as invoice.record_payment; {receiptId} a ready, unbooked receipt (an income receipt too: it moves money received), booked whole, as receipt.book; ' +
         '{booking, amount} a movement without a document, shaped like the booking of bank_transaction.book (category, private, transfer to cash or to a bank account, tax_office), with its own signed amount (money out is negative). ' +
         'Each part is booked as if it had been paid alone on the payment date on the bank account of the transaction (gross, with its tax); only the bank account shows the difference. ' +
         'What all parts move on the bank account together must have the direction of the transaction and must not exceed what is left of it; a single part may go the other way. A document appears once. ' +
@@ -796,7 +808,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
       name: 'bank_transaction.suggest',
       description:
         'Candidates for the part of a bank transaction that no link covers yet, in the direction of the transaction: issued invoices with an open amount for a credit; ' +
-        'receipts that are ready and not booked for a debit (expenses) or a credit (credit notes). Fixed rules, no model; nothing is matched. ' +
+        'receipts that are ready and not booked for a debit (expense receipts) or a credit (credit notes of a supplier and income receipts). Fixed rules, no model; nothing is matched. ' +
         'A receipt in a foreign currency is found only by its number (step 2): its amount is not compared, and the suggestion carries its currency. ' +
         'Order: first by step, then by how close the date (invoice due or issue date, receipt issue date) is to the booking date. ' +
         'Step 1: the invoice number, or the receipt\'s document number or payment reference, is found in the remittance text (also in a detail), and the amount is equal; ' +
@@ -863,7 +875,8 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
           const batch = await receipts.list({ status: 'ready', limit: 200, afterId: afterReceipt, order: 'oldest' });
           for (const receipt of batch) {
             if (receipt.journalEntryId !== null || receipt.grossTotal === null || receipt.grossTotal <= 0) continue;
-            if ((receipt.kind === 'credit_note') !== credit || receipt.currency === null) continue;
+            // An income receipt (ADR-0045) is money received like a credit note; an expense is money paid out.
+            if ((receipt.direction === 'income' || receipt.kind === 'credit_note') !== credit || receipt.currency === null) continue;
             const foreign = receipt.currency !== transaction.currency;
             const hints = receipt.paymentHints;
             candidates.push({
