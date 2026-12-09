@@ -1929,11 +1929,17 @@ Added 2026-12-06 with the standard table of the import mappings (ADR-0038).
   that is wrong: what must the business do (objection under § 11 Abs 7,
   last sentence)? (d) For a payer abroad: which tax treatment and which
   line of the U 30 apply to such payouts, and does a ZM entry follow?
+  (e) The document is in a foreign currency and shows Austrian tax, with
+  or without the tax amount in Euro: is the tax owed the amount the
+  method of § 20 Abs 6 UStG gives at the receipt of the money, or the
+  Euro amount stated in the document, and what follows when the stated
+  amount is higher?
 - **Why it matters.** ADR-0045 stores such a document as an income
   receipt and books it like income without a document; it checks none of
   the conditions and gives the document no invoice number.
 - **MARIE assumes.** Nothing about (a) to (d). The person chooses the
-  income category and the tax code.
+  income category and the tax code. For (e): the amount of the method,
+  with a warning when the document states another one.
 - **Relies on.** § 11 Abs 7 and 8 UStG [L] (RIS, read 2026-12-09); § 132
   Abs 1 BAO [L] (RIS, read 2026-12-09); the UStR were not read [?].
 - **Priority.** B (before income receipts are built)

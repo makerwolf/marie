@@ -1,10 +1,12 @@
 # ADR-0045: Income receipts: a receipt has a direction
 
-- Status: Proposed (written 2026-12-09 on the owner's request; nothing
-  built)
-- Decided by: project owner (2026-12-09: work it out as an ADR); the
-  points under "For the owner" are open
-- Date: 2026-12-09
+- Status: Accepted (2026-12-10); nothing built except the reason of
+  section 7
+- Decided by: project owner (2026-12-09: work it out as an ADR;
+  2026-12-10: one list with a filter; other income documents exist; it is
+  built for all self-employed people, so a case that can exist is built,
+  a foreign-currency income receipt that shows tax included)
+- Date: 2026-12-09, revised 2026-12-10
 
 Builds on [ADR-0020](0020-bank-statements-and-matching.md) (matching),
 [ADR-0026](0026-foreign-currency.md) (foreign currency) and
@@ -60,7 +62,12 @@ output direction, as the bank form "without a document" already offers
 them for a credit. Kinds: `invoice` is not offered for the income
 direction (an invoice about income is one the organization issued);
 `credit_note` on an income receipt is the document of section 4;
-`other` is the default. Assets, low-value assets and vehicles belong to
+`other` is the default and covers every other document about money
+received (a payout statement, a grant notice, a settlement of an insurer,
+an interest statement). The screen names the kinds by the direction, so
+`other` reads as "other income document" there. No kind decides the tax:
+the person chooses the category and the tax code, and the tax codes offered
+must include those for income that is no taxable turnover (see "Open"). Assets, low-value assets and vehicles belong to
 the expense direction only and are refused on an income receipt.
 
 ### 3. Booking
@@ -102,12 +109,33 @@ none (interest, a small refund).
 
 ### 6. Foreign currency
 
-An income receipt may be in a foreign currency when none of its lines
-carries tax. It then keeps the document's currency and amounts, and its
-entry takes the amount the bank credited in the base currency, as an
-expense receipt does with `paidBase`. An income receipt in a foreign
-currency with a tax amount is refused until the output side of ADR-0026
-(slice 2) exists: the rate for output tax is not decided there.
+An income receipt may be in a foreign currency, with or without tax. It
+keeps the document's currency and amounts and carries the two conversions
+of ADR-0026, section 2:
+
+- **For the profit calculation:** the amount the bank credited in the base
+  currency (ADR-0026, section 4), as an expense receipt does with
+  `paidBase`; without a bank transaction the person enters it.
+- **For VAT:** the tax base and the tax in Euro by the organization's
+  method of § 20 Abs 6 UStG (ADR-0026, section 3; default the last ECB
+  rate). The day is the one ADR-0026 names for the output side: under
+  cash-basis VAT the day the consideration is received; for a tax profile
+  whose VAT follows the supply, the day of the supply (for a period its
+  last day). The rate is fixed with the posting.
+
+A document that states its tax amount in Euro (a credit note of section 4
+has to, § 11 Abs 1 Z 3 lit f UStG, see ADR-0026, source point 4): the
+person can enter that amount, MARIE shows it next to the amount its method
+gives and warns when they differ. Which of the two is the tax owed is
+Q-72 (e); until it is answered the entry takes the amount of the method
+`[inferred]`.
+
+What ADR-0026 holds back for issued invoices (slice 2, Q-61) is the
+wording on an invoice the organization writes. An income receipt is
+written by the other party, so it does not wait for Q-61. The posting
+policy refuses a foreign currency for anything but `expense_paid` today
+(`packages/ledger/src/posting.ts`); this slice opens it for
+`income_received`.
 
 ### 7. Import
 
@@ -135,7 +163,7 @@ code lists with it. The page "Privat" and the VAT pages need no change
    `expense`), checks, `receipt.book` as `income_received`, the direction
    check of `bank_transaction.match`, suggestions. Base currency only.
 2. Screens under "Belege" and the bank page; handbook.
-3. Foreign currency without tax (section 6).
+3. Foreign currency, without and with tax (section 6).
 4. Import of revenue vouchers of open years (section 7). The true reason
    and sentence for them can be done before, on its own.
 
@@ -155,16 +183,25 @@ Cash income (`booking.record_income` on a screen) is not part of this ADR.
 The UStR were not read for this. Nothing here was reviewed by a tax
 advisor.
 
-## For the owner
+## Answered by the owner (2026-12-10)
 
-1. One list "Belege" with a filter for the direction (assumed here), or a
-   list of its own for income receipts?
-2. Are the payout statements of the platforms the whole case, or are there
-   other income documents (customers who settle by credit note, grants,
-   insurance payments)? The kinds offered in section 2 follow from that.
-3. Section 6 refuses a foreign-currency income receipt that shows tax. Is
-   there such a document in practice?
-4. Q-72 goes to the tax advisor.
+1. One list "Belege" with a filter for the direction.
+2. There are other income documents than payout statements; section 2
+   covers them with the kind `other`.
+3. A foreign-currency income receipt that shows tax is built (section 6):
+   MARIE is for all self-employed people, not for the owner's cases only.
+
+## Open
+
+1. Q-72 goes to the tax advisor, with (e) on the tax amount of a
+   foreign-currency document.
+2. Whether the Austrian tax codes of the output direction cover income
+   that is no taxable turnover (a genuine grant, damages) was not looked
+   at; the slice that builds the screens checks the list and names what is
+   missing, with a source.
+3. The output side of ADR-0026, section 3, names the day for cash-basis
+   VAT only; the day of the supply for the other case is read from its
+   source point 2 `[inferred]`.
 
 ## Alternatives considered
 

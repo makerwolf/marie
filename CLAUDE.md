@@ -5,6 +5,10 @@ MARIE – Money, Accounting, Receipts, Invoices, Estimates. Open source
 (standard VAT 20 %, cash-basis accounting, Istbesteuerung), moving from
 sevdesk.
 
+MARIE is built for all self-employed people, not for the owner's cases
+only (the owner, again on 2026-12-10): a case that the law or ordinary
+practice allows is designed in, also when the owner's data has none.
+
 ## Where the state of the project is written down
 
 - What is built, what is open: [docs/ROADMAP.md](docs/ROADMAP.md).
@@ -615,12 +619,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 ## Waiting for the owner
 
-- Income receipts (ADR-0045, proposed 2026-12-09, nothing built): answer
-  the points under "For the owner" (one list or two, which income
-  documents exist, foreign currency with tax); Q-72 goes to the tax
-  advisor. Until it is built a revenue voucher of an open year shows
-  `document_in_open_year` ("kommt später") in the import although it
-  never comes.
+- Income receipts (ADR-0045, accepted 2026-12-10, not built): say when
+  to build it (four slices); Q-72 goes to the tax advisor.
 - Reversal in the web app: `pnpm db:migrate` (migration 0071); try
   "Stornieren" once on the local server (a receipt, a bank booking); Q-71
   goes to the tax advisor.
