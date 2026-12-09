@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "247a851a7c905857";
+export const GENERATED_COMMANDS_VERSION = "d08d156ed4c8cc52";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -1104,6 +1104,8 @@ export interface CommandTypes {
         sequenceNo: number | null;
         postedAt: string | null;
         reversesEntryId: string | null;
+        /** The id of the posted entry that reverses this one; null while nothing does. */
+        reversedByEntryId: string | null;
         lines: {
           accountId: string;
           amount: number;
@@ -1241,6 +1243,8 @@ export interface CommandTypes {
           sequenceNo: number | null;
           postedAt: string | null;
           reversesEntryId: string | null;
+          /** The id of the posted entry that reverses this one; null while nothing does. */
+          reversedByEntryId: string | null;
           lines: {
             accountId: string;
             amount: number;
@@ -1332,6 +1336,8 @@ export interface CommandTypes {
           sequenceNo: number | null;
           postedAt: string | null;
           reversesEntryId: string | null;
+          /** The id of the posted entry that reverses this one; null while nothing does. */
+          reversedByEntryId: string | null;
           lines: {
             accountId: string;
             amount: number;
@@ -1646,6 +1652,8 @@ export interface CommandTypes {
         sequenceNo: number | null;
         postedAt: string | null;
         reversesEntryId: string | null;
+        /** The id of the posted entry that reverses this one; null while nothing does. */
+        reversedByEntryId: string | null;
         lines: {
           accountId: string;
           amount: number;
@@ -1830,6 +1838,8 @@ export interface CommandTypes {
         sequenceNo: number | null;
         postedAt: string | null;
         reversesEntryId: string | null;
+        /** The id of the posted entry that reverses this one; null while nothing does. */
+        reversedByEntryId: string | null;
         lines: {
           accountId: string;
           amount: number;
@@ -2102,6 +2112,8 @@ export interface CommandTypes {
         sequenceNo: number | null;
         postedAt: string | null;
         reversesEntryId: string | null;
+        /** The id of the posted entry that reverses this one; null while nothing does. */
+        reversedByEntryId: string | null;
         lines: {
           accountId: string;
           amount: number;
@@ -2159,6 +2171,8 @@ export interface CommandTypes {
         sequenceNo: number | null;
         postedAt: string | null;
         reversesEntryId: string | null;
+        /** The id of the posted entry that reverses this one; null while nothing does. */
+        reversedByEntryId: string | null;
         lines: {
           accountId: string;
           amount: number;
@@ -7349,6 +7363,8 @@ export interface CommandTypes {
         sequenceNo: number | null;
         postedAt: string | null;
         reversesEntryId: string | null;
+        /** The id of the posted entry that reverses this one; null while nothing does. */
+        reversedByEntryId: string | null;
         lines: {
           accountId: string;
           amount: number;
@@ -7578,6 +7594,8 @@ export interface CommandTypes {
         sequenceNo: number | null;
         postedAt: string | null;
         reversesEntryId: string | null;
+        /** The id of the posted entry that reverses this one; null while nothing does. */
+        reversedByEntryId: string | null;
         lines: {
           accountId: string;
           amount: number;
@@ -8334,6 +8352,8 @@ export interface CommandTypes {
       sequenceNo: number | null;
       postedAt: string | null;
       reversesEntryId: string | null;
+      /** The id of the posted entry that reverses this one; null while nothing does. */
+      reversedByEntryId: string | null;
       lines: {
         accountId: string;
         amount: number;
@@ -8380,6 +8400,8 @@ export interface CommandTypes {
       sequenceNo: number | null;
       postedAt: string | null;
       reversesEntryId: string | null;
+      /** The id of the posted entry that reverses this one; null while nothing does. */
+      reversedByEntryId: string | null;
       lines: {
         accountId: string;
         amount: number;
@@ -8423,6 +8445,8 @@ export interface CommandTypes {
         sequenceNo: number | null;
         postedAt: string | null;
         reversesEntryId: string | null;
+        /** The id of the posted entry that reverses this one; null while nothing does. */
+        reversedByEntryId: string | null;
         sourceId: string | null;
         debitTotals: {
           currency: string;
@@ -8446,6 +8470,8 @@ export interface CommandTypes {
       sequenceNo: number | null;
       postedAt: string | null;
       reversesEntryId: string | null;
+      /** The id of the posted entry that reverses this one; null while nothing does. */
+      reversedByEntryId: string | null;
       lines: {
         accountId: string;
         amount: number;
@@ -8485,6 +8511,8 @@ export interface CommandTypes {
       sequenceNo: number | null;
       postedAt: string | null;
       reversesEntryId: string | null;
+      /** The id of the posted entry that reverses this one; null while nothing does. */
+      reversedByEntryId: string | null;
       lines: {
         accountId: string;
         amount: number;
@@ -8506,6 +8534,106 @@ export interface CommandTypes {
           currency: string;
         };
       }[];
+    };
+  };
+  /** What journal.reverse would do with a posted entry, and what stops it. Changes nothing. The server stays the one that decides: blockers repeat the rules of the database, in the codes journal.reverse refuses with. entry and mirroredLines: the original and the lines of the reversal (signs turned); entryDate: the date the reversal gets (the original's). blockers: empty when the reversal would go through; each has a code (not_posted, reversal_not_reversible, already_reversed, period_closed, period_filed, asset_has_depreciation, asset_disposed, overrefund, settled_by_final_invoice, refund_of_cancelled_invoice) and the details of that code (reversesEntryId; reversedByEntryId; year and imported; filingId with periodKind, periodFrom, periodTo, origin, submittedOn; assetId, designation, depreciationEntryIds; documentId), the other fields null or empty. ownRoute: null, or what to use instead of a reversal: asset_undo_disposal (the entry belongs to a disposal), asset_remove_taken_over (the opening entry of a taken-over asset), opening (an opening balance or VAT carry-over entry: opening.set_balance, opening.set_vat_carry_over). effects: receipts that become ready again, assets that become void, invoice payments that are retired (kind payment or refund, the invoice status afterwards), bank transactions that are open again, and depreciation (when the entry is a depreciation entry in force; laterYearStands: a later year of the asset stands). A list of effects is null when the caller lacks its scope (receipts:read, invoices:read, bank:read). notes: untaxed_in_filed_period (no tax line, but the entry date lies in a submitted VAT period: allowed, the filed return stays as it is). */
+  "journal.reverse_preview": {
+    input: {
+      id: string;
+    };
+    output: {
+      entry: {
+        id: string;
+        entryDate: string;
+        description: string;
+        sourceType: "manual" | "allocation" | "receipt" | "document" | "fixed_asset" | "opening" | "import";
+        status: "draft" | "posted";
+        sequenceNo: number | null;
+        postedAt: string | null;
+        reversesEntryId: string | null;
+        /** The id of the posted entry that reverses this one; null while nothing does. */
+        reversedByEntryId: string | null;
+        lines: {
+          accountId: string;
+          amount: number;
+          currency: string;
+          tax?: {
+            code: string;
+            rateBp: number;
+            baseAmount: number;
+            amount: number;
+            pointDate?: string;
+          };
+          contactId?: string;
+          receiptId?: string;
+          documentId?: string;
+          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges). */
+          purpose?: "income_tax" | "income_tax_charges";
+          original?: {
+            amount: number;
+            currency: string;
+          };
+        }[];
+      };
+      mirroredLines: {
+        accountId: string;
+        amount: number;
+        currency: string;
+      }[];
+      entryDate: string;
+      blockers: {
+        code: "not_posted" | "reversal_not_reversible" | "already_reversed" | "period_closed" | "period_filed" | "asset_has_depreciation" | "asset_disposed" | "overrefund" | "settled_by_final_invoice" | "refund_of_cancelled_invoice";
+        reversesEntryId: string | null;
+        reversedByEntryId: string | null;
+        year: number | null;
+        imported: boolean | null;
+        filingId: string | null;
+        periodKind: ("month" | "quarter") | null;
+        periodFrom: string | null;
+        periodTo: string | null;
+        origin: ("marie" | "external") | null;
+        submittedOn: string | null;
+        assetId: string | null;
+        designation: string | null;
+        depreciationEntryIds: string[];
+        documentId: string | null;
+      }[];
+      ownRoute: {
+        route: "asset_undo_disposal" | "asset_remove_taken_over" | "opening";
+        assetId: string | null;
+      } | null;
+      effects: {
+        receipts: {
+          id: string;
+          label: string | null;
+        }[] | null;
+        assets: {
+          id: string;
+          designation: string;
+        }[];
+        payments: {
+          documentId: string;
+          documentNumber: string | null;
+          amount: number;
+          kind: "payment" | "refund";
+          invoiceStatusAfter: ("issued" | "partly_paid" | "paid") | null;
+        }[] | null;
+        bankTransactions: {
+          id: string;
+          bankAccountId: string;
+          bookingDate: string;
+          amount: number;
+          currency: string;
+          linkedAmount: number;
+        }[] | null;
+        depreciation: {
+          assetId: string;
+          designation: string;
+          year: number;
+          laterYearStands: boolean;
+        } | null;
+      };
+      notes: "untaxed_in_filed_period"[];
     };
   };
   /** The outgoing mail server settings of the organization (host, port, security, user name, sender, reply-to, copy to self). The password is never returned: passwordSet says whether one is stored. People only. */
@@ -8699,6 +8827,8 @@ export interface CommandTypes {
         sequenceNo: number | null;
         postedAt: string | null;
         reversesEntryId: string | null;
+        /** The id of the posted entry that reverses this one; null while nothing does. */
+        reversedByEntryId: string | null;
         lines: {
           accountId: string;
           amount: number;
@@ -8766,6 +8896,8 @@ export interface CommandTypes {
         sequenceNo: number | null;
         postedAt: string | null;
         reversesEntryId: string | null;
+        /** The id of the posted entry that reverses this one; null while nothing does. */
+        reversedByEntryId: string | null;
         lines: {
           accountId: string;
           amount: number;
@@ -9316,6 +9448,8 @@ export interface CommandTypes {
         sequenceNo: number | null;
         postedAt: string | null;
         reversesEntryId: string | null;
+        /** The id of the posted entry that reverses this one; null while nothing does. */
+        reversedByEntryId: string | null;
         lines: {
           accountId: string;
           amount: number;
@@ -11537,6 +11671,8 @@ export interface CommandTypes {
         sequenceNo: number | null;
         postedAt: string | null;
         reversesEntryId: string | null;
+        /** The id of the posted entry that reverses this one; null while nothing does. */
+        reversedByEntryId: string | null;
         lines: {
           accountId: string;
           amount: number;
@@ -12493,6 +12629,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "journal.list": { scope: "ledger:read", risk: "read", inverse: null },
   "journal.post": { scope: "ledger:post", risk: "book", inverse: "journal.reverse" },
   "journal.reverse": { scope: "ledger:post", risk: "book", inverse: "journal.reverse" },
+  "journal.reverse_preview": { scope: "ledger:read", risk: "read", inverse: null },
   "mail_settings.get": { scope: "mail_settings:read", risk: "read", inverse: null },
   "mail_settings.set": { scope: "mail_settings:write", risk: "draft", inverse: "mail_settings.set" },
   "mail_settings.test": { scope: "mail_settings:write", risk: "draft", inverse: "mail_settings.test" },
