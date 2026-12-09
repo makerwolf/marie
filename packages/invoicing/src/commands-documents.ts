@@ -656,7 +656,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         const environment = await taxEnvironment(context, countries, input.serviceTo);
         const resolution = environment.module.tax.resolve(supplyContextOf(environment, contact, input.serviceTo, environment.organization.country));
         const allowedCodes = environment.codes
-          .filter((code) => code.direction !== 'input' && !['reverse_charge', 'intra_community'].includes(code.category) && (environment.scheme.chargesVat || code.category !== 'taxable'))
+          .filter((code) => code.direction !== 'input' && code.forInvoices !== false && !['reverse_charge', 'intra_community'].includes(code.category) && (environment.scheme.chargesVat || code.category !== 'taxable'))
           .map((code) => ({ key: code.key, rateBp: code.rate, category: code.category, labels: { ...(code.labels ?? {}) } }));
         return {
           suggestions: resolution.suggestions.map((suggestion) => ({ taxCodeKey: suggestion.taxCodeKey, reason: { ...suggestion.reason }, noteKeys: [...suggestion.noteKeys], isDefault: suggestion.isDefault, source: { ...suggestion.source } })),

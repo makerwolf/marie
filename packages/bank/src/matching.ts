@@ -51,6 +51,8 @@ const suggestionOutput = z.object({
   currency: z.string(),
   /** Invoice: due date, else issue date. Receipt: issue date. */
   date: isoDate.nullable(),
+  /** A receipt: the direction it has (an income receipt is money received, ADR-0045); absent for an invoice. */
+  receiptDirection: z.enum(['expense', 'income']).optional(),
   /** 1 (number found, amount equal) to 5 (amount equal); lower comes first. */
   step: z.int().min(1).max(5),
   /** Stable codes with the values found, so a person or an agent sees why. */
@@ -881,6 +883,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
             const hints = receipt.paymentHints;
             candidates.push({
               kind: 'receipt',
+              receiptDirection: receipt.direction,
               id: receipt.id,
               number: receipt.documentNumber,
               name: receipt.supplierName,
@@ -921,6 +924,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
             openAmount: candidate.openAmount,
             currency: candidate.currency ?? transaction.currency,
             date: candidate.date,
+            ...(candidate.receiptDirection !== undefined && { receiptDirection: candidate.receiptDirection }),
             step,
             reasons: reasons.map((reason) => ({ ...reason })),
           })),

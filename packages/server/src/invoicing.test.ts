@@ -168,6 +168,7 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
       expect(updated['lines']).toHaveLength(2);
       expect(updated['totals']['net']).toBe(75_00);
       expect(await refused(env, 'invoice.draft.update', { id: out['id'], lines: [{ description: 'x', unitPrice: 100, taxCodeKey: 'AT:vat.reverse_charge.foreign_service' }] })).toMatchObject({ code: 'tax_code_not_allowed' });
+      expect(await refused(env, 'invoice.draft.update', { id: out['id'], lines: [{ description: 'x', unitPrice: 100, taxCodeKey: 'AT:vat.out_of_scope.no_supply' }] })).toMatchObject({ code: 'tax_code_not_allowed' });
       expect(await refused(env, 'invoice.draft.update', { id: out['id'], lines: [{ description: 'x', quantity: '0', unitPrice: 100 }] })).toMatchObject({ code: 'invalid_line' });
       expect(await run(env, 'invoice.draft.discard', { id: out['id'] })).toEqual({ id: out['id'] });
       expect(await refused(env, 'invoice.get', { id: out['id'] })).toMatchObject({ code: 'not_found' });
@@ -284,6 +285,8 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
       const suggestion = await run(env, 'invoice.tax_suggestion', { contactId: sole['id'], serviceTo: '2026-05-10' });
       expect(suggestion['suggestions'][0]).toMatchObject({ taxCodeKey: 'AT:vat.out_of_scope.eu_b2b_service', isDefault: true });
       expect(suggestion['allowedCodes'].map((code: { key: string }) => code.key)).toContain('AT:vat.standard');
+      // The code for money received without a supply (ADR-0045) is for income receipts only: never offered, never accepted here.
+      expect(suggestion['allowedCodes'].map((code: { key: string }) => code.key)).not.toContain('AT:vat.out_of_scope.no_supply');
       const none = await run(env, 'invoice.tax_suggestion', { contactId: privateOne['id'], serviceTo: '2026-05-10' });
       expect(none['suggestions']).toEqual([]);
       expect(none['noSuggestionReason']['en']).toContain('No verified rule');

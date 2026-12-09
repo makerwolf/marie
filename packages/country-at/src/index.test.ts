@@ -32,6 +32,14 @@ describe('country module AT', () => {
     }
   });
 
+  it('has a code for money received without a supply, for income receipts only (ADR-0045)', () => {
+    const code = austria.tax.codes('2026-12-01').find((candidate) => candidate.key === 'AT:vat.out_of_scope.no_supply');
+    expect(code).toMatchObject({ direction: 'output', category: 'outside_scope', rate: 0, forInvoices: false });
+    expect(code?.reportLines ?? []).toEqual([]);
+    expect(code?.en16931Category).toBeUndefined();
+    expect(code?.source.citation).toContain('§ 1 Abs 1 Z 1 UStG');
+  });
+
   it('refuses dates outside its verified range', () => {
     expect(() => austria.tax.codes('2024-12-31')).toThrow(OutsideKnowledgeError);
     expect(() => austria.tax.codes('2028-01-01')).toThrow(OutsideKnowledgeError);
