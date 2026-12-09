@@ -648,8 +648,21 @@ describe('vouchers in a foreign currency (ADR-0041)', () => {
       expect(count(plan, 'currency_foreign_choice_missing')).toBe(0);
       expect(plan.receipts).toHaveLength(0);
       expect(plan.openCandidates.every((candidate) => candidate.foreign === null)).toBe(true);
-      expect(plan.exceptions.find((item) => item.sourceId === '1')?.reason).toBe('document_in_open_year');
+      expect(plan.exceptions.find((item) => item.sourceId === '1')?.reason).toBe('open_revenue_voucher_not_imported');
+      expect(count(plan, 'document_in_open_year')).toBe(0);
+      expect(plan.years.find((year) => year.year === 2026)?.documentsLater).toBe(0);
     }
+  });
+
+  it('open year: a revenue voucher in Euro gets the same reason', () => {
+    const exp = small((b) => {
+      b.voucher({ id: 1, date: '2026-03-10', direction: 'D', positions: [{ account: 102, rate: 20, net: 5000 }] });
+      b.link({ object: 'Voucher', documentId: 1, transaction: 301, amount: 6000, date: '2026-03-12' });
+    });
+    const plan = planOf(exp, { cutover: '2026-06-01', closedThroughYear: 2025 });
+    expect(plan.exceptions.find((item) => item.sourceId === '1')?.reason).toBe('open_revenue_voucher_not_imported');
+    expect(plan.openCandidates).toHaveLength(0);
+    expect(plan.years.find((year) => year.year === 2026)?.documentsLater).toBe(0);
   });
 
   describe('in an open year', () => {

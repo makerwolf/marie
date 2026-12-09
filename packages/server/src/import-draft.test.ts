@@ -307,6 +307,8 @@ describe('the commands of the import draft', () => {
       expect(taken['removed']).toEqual([{ sourceKind: one.sourceKind, sourceId: one.sourceId }]);
       expect((await env.run('import_draft.preview'))['undecided']).toBe(before['undecided'] - group.undecided);
       expect((await env.run('import_draft.undecide', { keys: [{ sourceKind: one.sourceKind, sourceId: one.sourceId }] }))['removed']).toEqual([]);
+      // leave nothing behind for the tests that follow (the group may be one that offers the choice for review)
+      await env.run('import_draft.undecide', { keys: whole['decided'].map((entry: any) => ({ sourceKind: entry.sourceKind, sourceId: entry.sourceId })) });
     });
 
     it('offers "as a receipt for review" for a voucher held for its payment, and plans it as one', async () => {
