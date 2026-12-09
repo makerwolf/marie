@@ -608,9 +608,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   the payment on a stored bank transaction has no test; not tried with
   the real export. The rewritten advice texts of the exceptions page add
   the closed-year sentence to every reason that can fire before the year
-  is known, and were not read by the owner. Found on the way: no web
-  page books an income without an invoice (`booking.record_income` is
-  for agents only).
+  is known, and were not read by the owner. An income without an invoice is booked in the web app at its
+  bank transaction only ("Ohne Beleg buchen", category): no document can
+  be attached, and income received in cash has no screen
+  (`booking.record_income` is for agents).
 
 ## Waiting for the owner
 
