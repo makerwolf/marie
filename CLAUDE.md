@@ -617,6 +617,15 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   be attached, and income received in cash has no screen
   (`booking.record_income` is for agents).
 
+- Revenue vouchers of open years in the import (2026-12-10,
+  `open_revenue_voucher_not_imported`, set in the plan before any
+  mapping; goes when ADR-0045 slice 4 is built): the sentence was not seen
+  on the page or with the real export. In the full checks before the
+  merge `packages/web/src/features/bank/connection.test.tsx` ("goes to the
+  return page when the provider says waiting") and one run of
+  `pnpm test:e2e:only import` (the failing test was not noted) failed
+  once at a load average of 14 and passed alone and on the rerun.
+
 ## Waiting for the owner
 
 - Income receipts (ADR-0045, accepted 2026-12-10, not built): say when
