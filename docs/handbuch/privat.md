@@ -21,7 +21,7 @@ Sonst zeigt die Seite zwei Tabellen mit denselben vier Spalten:
 | **Entnahmen** | Geld ging aus dem Unternehmen zu Ihnen. |
 | **Einlagen** | Geld kam von Ihnen ins Unternehmen. |
 | **Einkommensteuer** | Zahlungen an das Finanzamt für Einkommensteuer samt Vorauszahlungen; eine Rückerstattung steht als negativer Betrag in dieser Spalte, nicht als Einlage. Aufgeklappt zeigt die Zeile **Einkommensteuer** und **Nebengebühren** getrennt (Anspruchszinsen, Zuschläge). |
-| **Privat bezahlte Belege** | Ein Beleg oder eine Rechnungszahlung, die aus privaten Mitteln bezahlt wurde (Zahlungskonto **Privat**), mit dem Link **Beleg öffnen** oder **Rechnung öffnen**. Das sind in den Büchern auch Einlagen oder Entnahmen, sie stehen aber getrennt, damit die Spalte der Einlagen echte Überweisungen enthält. |
+| **Privat bezahlte Belege** | Ein Beleg (oder eine Rechnungszahlung, über Agenten), der aus privaten Mitteln bezahlt wurde (Zahlungskonto **Privat**), mit dem Link **Beleg öffnen** oder **Rechnung öffnen**. Das sind in den Büchern auch Einlagen oder Entnahmen, sie stehen aber getrennt, damit die Spalte der Einlagen echte Überweisungen enthält. |
 
 - **Summen pro Monat** (Jänner bis Dezember) mit der Zeile **Summe** für das Jahr.
 - **Buchungen auf dem Privatkonto**: eine Zeile pro Bewegung mit Datum und **Buchungstext**, der zur Buchung im
@@ -47,8 +47,9 @@ Buchungstext, Betrag, Währung); die Datei wird im Browser aus den Zeilen gebaut
   **Vorschlag: Privateinlage**. **Alle Privatvorschläge übernehmen (n)** legt für jede einen Entwurf an; gebucht
   wird erst, wenn Sie ihn buchen.
 - **Belege und Rechnungen:** Beim Buchen eines Belegs wählen Sie als Zahlungskonto **Privat** (**Aus privaten
-  Mitteln bezahlt (Einlage)**); ebenso bei einer Rechnungszahlung. Diese Buchungen erscheinen als **Privat bezahlte
-  Belege** ([belege.md](belege.md), [rechnungen.md](rechnungen.md)).
+  Mitteln bezahlt (Einlage)**). Diese Buchungen erscheinen als **Privat bezahlte Belege**
+  ([belege.md](belege.md)). Bei der Zahlung einer Rechnung bietet die Weboberfläche nur **Bank** und **Bar**
+  ([rechnungen.md](rechnungen.md)).
 - **Import:** Beim Übernehmen aus sevdesk kann ein Buchungskonto das Ziel **Privat** (Entnahme oder Einlage) oder
   **Einkommensteuer** bekommen; der Import bucht dann die zugehörige Bankbewegung. Konten abgeschlossener Jahre,
   die privat sind, werden als Privatkonto eingeordnet, die Beträge bleiben wie gebucht
