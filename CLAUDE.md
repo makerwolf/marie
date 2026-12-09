@@ -559,6 +559,16 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   mapping; looked at in e2e screenshots only (the phone only for the
   series page).
 
+- Handbook (docs/handbuch, written 2026-12-09 from code, i18n texts and
+  ADRs by subagents; command names, links and most labels were checked by
+  script, the claims the writers marked as unsure by hand): never read by
+  the owner; no page was compared with the running app; no screenshots;
+  which receipt checks block "Als bereit markieren" is given by example
+  only; the command descriptions in `befehle/` are English. Found while
+  writing: texts of the app say "im Journal stornieren" although no
+  screen offers `journal.reverse`; no screen shows or changes the tax
+  profile after the guided start.
+
 ## Waiting for the owner
 
 - Receipt series (ADR-0043, ADR-0044): `pnpm db:migrate` (migrations 0068
