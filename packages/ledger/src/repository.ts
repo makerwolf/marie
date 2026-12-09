@@ -93,6 +93,8 @@ export interface JournalEntry {
   readonly sequenceNo: number | null;
   readonly postedAt: string | null;
   readonly reversesEntryId: string | null;
+  /** The id of the posted entry that reverses this one; null while nothing does. */
+  readonly reversedByEntryId: string | null;
   /** The record the entry was made from; for `sourceType` `receipt` the receipt's id. */
   readonly sourceId?: string | undefined;
   readonly lines: readonly JournalLine[];
@@ -206,6 +208,10 @@ export type LedgerErrorCode =
   | 'not_posted'
   | 'unbalanced'
   | 'already_reversed'
+  | 'reversal_not_reversible'
+  | 'overrefund'
+  | 'settled_by_final_invoice'
+  | 'refund_of_cancelled_invoice'
   | 'period_closed'
   | 'period_filed'
   | 'filing_wrong_status'

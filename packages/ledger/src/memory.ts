@@ -166,6 +166,7 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       sequenceNo: null,
       postedAt: null,
       reversesEntryId,
+      reversedByEntryId: null,
       lines: input.lines,
     };
     this.#entries.push(entry);
@@ -181,8 +182,15 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     return { id };
   }
 
+  /** The stored entry with `reversedByEntryId` derived from the posted entries that point at it. */
+  #view<T extends { readonly id: string; readonly reversedByEntryId: string | null }>(entry: T): T {
+    const reversal = this.#entries.find((candidate) => candidate.status === 'posted' && candidate.reversesEntryId === entry.id);
+    return reversal === undefined ? entry : { ...entry, reversedByEntryId: reversal.id };
+  }
+
   async getEntry(id: string): Promise<JournalEntry | undefined> {
-    return this.#entries.find((entry) => entry.id === id);
+    const entry = this.#entries.find((candidate) => candidate.id === id);
+    return entry === undefined ? undefined : this.#view(entry);
   }
 
   async debitTotals(entryIds: readonly string[]): Promise<ReadonlyMap<string, readonly DebitTotal[]>> {
@@ -215,7 +223,10 @@ export class InMemoryLedgerRepository implements LedgerRepository {
           (filter.sourceId === undefined || entry.sourceId === filter.sourceId),
       )
       .slice(0, filter.limit)
-      .map(({ lines: _lines, ...summary }) => summary);
+      .map((entry) => {
+        const { lines: _lines, ...summary } = this.#view(entry);
+        return summary;
+      });
   }
 
   async accountMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]> {
@@ -341,17 +352,21 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       postedAt: new Date().toISOString(),
     };
     this.#entries[index] = posted;
-    return posted;
+    return this.#view(posted);
   }
 
   async reverseEntry(id: string, options: { entryDate?: string; description?: string }): Promise<JournalEntry> {
     const original = await this.getEntry(id);
     if (original === undefined) throw new LedgerError('not_found', `No journal entry ${id}.`);
     if (original.status !== 'posted') throw new LedgerError('not_posted', 'Only posted entries can be reversed.');
+    if (original.reversesEntryId !== null) {
+      throw new LedgerError('reversal_not_reversible', 'A reversal cannot be reversed; book the original again instead.');
+    }
     if (this.#entries.some((entry) => entry.reversesEntryId === id)) {
       throw new LedgerError('already_reversed', 'This entry was already reversed.');
     }
     // Checked before the draft exists: this repository has no transaction to roll back.
+    this.#assertYearOpen(options.entryDate ?? original.entryDate);
     this.#assertNotFiled({ entryDate: options.entryDate ?? original.entryDate, lines: original.lines.map(mirror) });
     const draft = await this.createDraft(
       {

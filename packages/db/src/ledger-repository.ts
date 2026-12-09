@@ -44,7 +44,7 @@ function toAccount(row: AccountRow): Account {
   };
 }
 
-function toSummary(row: EntryRow): JournalEntrySummary {
+function toSummary(row: EntryRow, reversedByEntryId: string | null = null): JournalEntrySummary {
   return {
     id: row.id,
     entryDate: row.entry_date,
@@ -54,6 +54,7 @@ function toSummary(row: EntryRow): JournalEntrySummary {
     sequenceNo: row.sequence_no,
     postedAt: row.posted_at === null ? null : row.posted_at.toISOString(),
     reversesEntryId: row.reverses_entry_id,
+    reversedByEntryId,
     ...(row.source_id !== null && { sourceId: row.source_id }),
   };
 }
@@ -260,7 +261,21 @@ export class PgLedgerRepository implements LedgerRepository {
     const entry = await this.#db.selectFrom('journal_entry').selectAll().where('id', '=', id).executeTakeFirst();
     if (entry === undefined) return undefined;
     const lines = await this.#db.selectFrom('journal_line').selectAll().where('entry_id', '=', id).orderBy('position').execute();
-    return { ...toSummary(entry), lines: lines.map(toLine) };
+    return { ...toSummary(entry, (await this.#reversedBy([id])).get(id) ?? null), lines: lines.map(toLine) };
+  }
+
+  /** For each of the entries the id of the posted entry that reverses it (one query, whatever the number). */
+  async #reversedBy(ids: readonly string[]): Promise<ReadonlyMap<string, string>> {
+    const result = new Map<string, string>();
+    if (ids.length === 0) return result;
+    const rows = await this.#db
+      .selectFrom('journal_entry')
+      .select(['id', 'reverses_entry_id'])
+      .where('reverses_entry_id', 'in', [...ids])
+      .where('status', '=', 'posted')
+      .execute();
+    for (const row of rows) if (row.reverses_entry_id !== null) result.set(row.reverses_entry_id, row.id);
+    return result;
   }
 
   async accountMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]> {
@@ -447,7 +462,9 @@ export class PgLedgerRepository implements LedgerRepository {
         ? query.where(sql<boolean>`(entry_date, id) < (select entry_date, id from journal_entry where id = ${filter.afterId})`)
         : query.where('id', newest ? '<' : '>', filter.afterId);
     }
-    return (await query.execute()).map(toSummary);
+    const rows = await query.execute();
+    const reversedBy = await this.#reversedBy(rows.map((row) => row.id));
+    return rows.map((row) => toSummary(row, reversedBy.get(row.id) ?? null));
   }
 
   async debitTotals(entryIds: readonly string[]): Promise<ReadonlyMap<string, readonly DebitTotal[]>> {
@@ -492,6 +509,9 @@ export class PgLedgerRepository implements LedgerRepository {
   async reverseEntry(id: string, options: { entryDate?: string; description?: string }): Promise<JournalEntry> {
     const original = await this.getEntryForUpdate(id);
     if (original.status !== 'posted') throw new LedgerError('not_posted', 'Only posted entries can be reversed.');
+    if (original.reverses_entry_id !== null) {
+      throw new LedgerError('reversal_not_reversible', 'A reversal cannot be reversed; book the original again instead.');
+    }
     const draft = await this.#insertDraft(
       {
         entryDate: options.entryDate ?? original.entry_date,

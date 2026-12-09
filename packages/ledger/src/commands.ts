@@ -73,6 +73,7 @@ const summaryOutput = z.object({
   sequenceNo: z.int().nullable(),
   postedAt: z.string().nullable(),
   reversesEntryId: id.nullable(),
+  reversedByEntryId: id.nullable().describe('The id of the posted entry that reverses this one; null while nothing does.'),
 });
 /** A line as it is shown: what a draft takes, and `original` when the line was made from a document in a foreign currency (ADR-0026). */
 const lineOutput = lineInput.extend({ original: z.object({ amount: minorUnits, currency }).optional() });
