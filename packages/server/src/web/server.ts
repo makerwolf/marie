@@ -204,7 +204,13 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
     clientId: agents.clientId ?? 'marie-local-agent',
     clientName: agents.clientName ?? 'Local agent',
     // Native client: loopback redirects may use any port (RFC 8252, honoured by oidc-provider).
-    redirectUris: ['http://127.0.0.1/callback', 'http://localhost/callback'],
+    // `/callback` is what Claude Code uses, `/oauth/callback` the default path of the stdio bridge `mcp-remote`.
+    redirectUris: [
+      'http://127.0.0.1/callback',
+      'http://localhost/callback',
+      'http://127.0.0.1/oauth/callback',
+      'http://localhost/oauth/callback',
+    ],
   };
   connection = { mcpUrl: resourceUrl, issuer, clientId: client.clientId };
 
