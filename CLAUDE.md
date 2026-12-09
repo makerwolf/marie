@@ -600,6 +600,18 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   mapping is no blocker in the verdict (the import starts without it);
   seen in the e2e screenshot only, not on a phone or with the real export.
 
+- Foreign-currency revenue vouchers in the import (ADR-0041, "Revenue
+  vouchers (2026-12-09)"): a closed year takes them as booked (Euro
+  amounts of the old system, an assumption like Q-59/Q-60); an open year
+  leaves them out like a Euro revenue voucher, and one on a tax-office or
+  private account becomes a candidate in the base currency (not tested);
+  the payment on a stored bank transaction has no test; not tried with
+  the real export. The rewritten advice texts of the exceptions page add
+  the closed-year sentence to every reason that can fire before the year
+  is known, and were not read by the owner. Found on the way: no web
+  page books an income without an invoice (`booking.record_income` is
+  for agents only).
+
 ## Waiting for the owner
 
 - Reversal in the web app: `pnpm db:migrate` (migration 0071); try
