@@ -589,6 +589,17 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   default reversal description is English; e2e covers a receipt, a filed
   period and the phone view only; no date can be chosen.
 
+- Dry-run report of the import (rebuilt 2026-12-09: verdict from
+  `blockersOf`, notes grouped by disposition, `reportGroups.ts`): the 108
+  new reason sentences (German and English) were not read by the owner or
+  a tax advisor; the map "you can still change this" (`TODO_STEP`) is
+  small: `payment_in_open_year` and `estimate_combination_unmapped` are
+  not in it although a mapping may change them; reasons of a run that
+  failed a check ("werden nicht übernommen") stand in the group "comes
+  over, look at it" because their disposition is `flagged`; a missing
+  mapping is no blocker in the verdict (the import starts without it);
+  seen in the e2e screenshot only, not on a phone or with the real export.
+
 ## Waiting for the owner
 
 - Reversal in the web app: `pnpm db:migrate` (migration 0071); try
