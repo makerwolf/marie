@@ -268,7 +268,7 @@ describe('what stops it', () => {
       link: ['Zum Zeitraum 1. Quartal 2026', '/vat/quarter/2026/1'],
     },
     { code: 'asset_disposed', extra: { assetId: 'as-1', designation: 'Kamera' }, text: /Kamera“ ist ausgeschieden/u, link: ['Zur Anlage', '/assets/as-1'] },
-    { code: 'overrefund', extra: { documentId: 'd-1' }, text: /Stornieren Sie zuerst die Rückzahlung auf der Rechnung/u, link: ['Rechnung öffnen', '/invoices/d-1'] },
+    { code: 'overrefund', extra: { documentId: 'd-1' }, text: /Stornieren Sie zuerst die Buchung der Rückzahlung/u, link: ['Rechnung öffnen', '/invoices/d-1'] },
     { code: 'settled_by_final_invoice', extra: { documentId: 'd-1' }, text: /Schlussrechnung abgerechnet/u, link: ['Rechnung öffnen', '/invoices/d-1'] },
     { code: 'refund_of_cancelled_invoice', extra: { documentId: 'd-1' }, text: /Rechnung ist schon storniert/u, link: ['Rechnung öffnen', '/invoices/d-1'] },
   ];
