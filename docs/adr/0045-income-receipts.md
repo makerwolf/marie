@@ -145,7 +145,8 @@ an output tax code), comes in as an income receipt and is booked and
 matched by its payment. The combinations of revenue vouchers are part of
 the account mapping, shown apart from the expense rows. Until this slice
 is built, the voucher gets a reason of its own with a true sentence in
-place of `document_in_open_year`.
+place of `document_in_open_year` (built 2026-12-10:
+`open_revenue_voucher_not_imported`).
 
 A foreign-currency revenue voucher of an open year follows section 6 and
 the person's choice of ADR-0041, section 3.

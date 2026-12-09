@@ -1660,16 +1660,19 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       const planYearOfVoucher = boundary !== null && issueDate < boundary ? Number(boundary.slice(0, 4)) : Number(issueDate.slice(0, 4));
       const inOpenYear = closedThrough === null || planYearOfVoucher > closedThrough;
       if (foreignVoucher && direction === 'C' && foreignChoice === undefined && reason !== 'document_after_cutover' && inOpenYear) reason = 'currency_foreign_choice_missing';
-      exclude(reason, 'voucher', prepared.date, total);
-      except('voucher', id, row, reason, supplierName, prepared.positions);
-      keepPaymentFindings(payments.local, issueDate >= cutover);
-      if (reason === 'currency_foreign_choice_missing') continue;
-      // An expense voucher in scope for an open year is a candidate for the plan of open years (see `applyAccountMapping`).
       const typeOfPosition = (position: ParsedPosition): { name: string | null; number: string | null; translationCode: string | null } | undefined => accountingTypes.get(String(position.bucket).split(':')[0] as string);
       const vatPaymentOnly = prepared.positions.length > 0 && prepared.positions.every((position) => {
         const type = typeOfPosition(position);
         return type !== undefined && (isVatPaymentAccount(type) || isPrivateOrIncomeTaxAccount(type));
       });
+      // A revenue voucher of an open year that is not on a tax-office, private or income-tax account (by the built-in account, the test below) never becomes a candidate, whatever the mapping says:
+      // it is not imported at all (ADR-0045 section 7), and its reason says so instead of "left for later". Foreign currency included.
+      if (direction === 'D' && !vatPaymentOnly && reason === 'document_in_open_year') reason = 'open_revenue_voucher_not_imported';
+      exclude(reason, 'voucher', prepared.date, total);
+      except('voucher', id, row, reason, supplierName, prepared.positions);
+      keepPaymentFindings(payments.local, issueDate >= cutover);
+      if (reason === 'currency_foreign_choice_missing') continue;
+      // An expense voucher in scope for an open year is a candidate for the plan of open years (see `applyAccountMapping`).
       // a revenue voucher is kept only when it is a refund of VAT or of income tax, or a private deposit (every position on such an account): it may be booked through the tax office or as private
       if ((direction === 'C' || vatPaymentOnly) && reason !== 'document_after_cutover') {
         const built = headerOf(row, issueDate, prepared.currency, direction, prepared.positions, supplierName, documentNumber, vatId);

@@ -32,6 +32,7 @@ export const REASONS = {
   document_draft: { disposition: 'skipped', text: 'A draft is not a booking.' },
   document_after_cutover: { disposition: 'skipped', text: 'The document is dated on or after the cut-over date and no payment of it before the boundary of the closed years is known.' },
   document_in_open_year: { disposition: 'skipped', text: 'The document is dated in an open year (after the last closed year, before the cut-over date) and no payment of it before the open years is known: it is left for the open year, not imported yet.' },
+  open_revenue_voucher_not_imported: { disposition: 'skipped', text: 'A revenue voucher of an open year that is not a VAT, private or income tax payment is not imported: MARIE takes over expense vouchers and own invoices of open years only. Income that arrived on the bank account is booked at the bank transaction.' },
   document_open_at_boundary: { disposition: 'skipped', text: 'The document is dated in a closed year but no payment of it lies in a closed year (it is unpaid, or paid in an open year or later): it is not imported, since it could never be booked afterwards.' },
   document_partly_paid_at_boundary: { disposition: 'flagged', text: 'The document is paid partly in a closed year and partly later: it is imported as a frozen receipt with the payments of the closed years; the rest is left for the open years. Look at it.' },
   date_missing: { disposition: 'skipped', text: 'The date is missing or is not a calendar date.' },

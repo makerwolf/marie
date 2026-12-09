@@ -98,7 +98,8 @@ describe('the candidates of an open year', () => {
     expect(plan.openYearPlans).toEqual([]);
     expect(plan.accountMapping).toBe(false);
     // today's reasons are all there, with nothing new
-    expect(count(plan, 'document_in_open_year', 'voucher')).toBe(14);
+    expect(count(plan, 'document_in_open_year', 'voucher')).toBe(13);
+    expect(count(plan, 'open_revenue_voucher_not_imported', 'voucher')).toBe(1);
     expect(count(plan, 'document_open_at_boundary', 'voucher')).toBe(1);
     for (const reason of ['open_year_outside_knowledge', 'open_receipt_part_payments', 'open_receipt_negative', 'open_receipt_payment_unresolved']) expect(count(plan, reason)).toBe(0);
   });
