@@ -1,0 +1,301 @@
+# Rechnungen
+
+Unter **Rechnungen** schreiben Sie Ihre Ausgangsrechnungen, stellen sie aus, erfassen Zahlungen und
+Rückzahlungen, stornieren oder korrigieren sie. Eine ausgestellte Rechnung ist ein PDF, das die Daten der
+E-Rechnung (EN 16931) in sich trägt. Weil Sie nach vereinnahmten Entgelten buchen (Istbesteuerung), entsteht eine
+Buchung erst mit der Zahlung, nicht mit dem Ausstellen.
+
+## Wo Sie es finden
+
+- Navigation: **Rechnungen** (Bereich Arbeit), Pfad `/invoices`.
+- Tastatur: `g` und danach `i`. Im Editor: `Strg+S` (auf dem Mac `Cmd+S`) speichert sofort, `p` blendet die
+  Vorschau ein oder aus, `Alt` mit Pfeil nach oben oder unten verschiebt die Position, in deren Feld Sie stehen.
+  Datumsfelder lesen zum Beispiel `15.3.2026`, `15.03.26` oder `1503` (dann gilt das laufende Jahr).
+- Neue Rechnung: Pfad `/invoices/new`, auch über **Neue Rechnung** auf der Seite eines Kontakts. Eine einzelne
+  Rechnung liegt unter `/invoices/<id>`.
+- Die Strenge beim Korrigieren und die Nummernkreise stellen Sie unter **Meine Firma** ein
+  ([Einstellungen](einstellungen.md)).
+
+## Die Liste
+
+Reiter nach Stand:
+
+| Reiter | Inhalt |
+|---|---|
+| **Entwürfe** | noch ohne Nummer |
+| **Offen** | ausgestellt, noch nichts bezahlt |
+| **Teilweise bezahlt** | ein Teil ist eingegangen |
+| **Bezahlt** | vollständig bezahlt |
+| **Abgerechnet** | Anzahlungsrechnungen, die eine Schlussrechnung abgerechnet hat |
+| **Storniert** | durch einen Stornobeleg aufgehoben |
+| **Überfällig** | ausgestellt oder teilweise bezahlt, **Fällig** liegt vor heute |
+
+„Überfällig“ ist kein gespeicherter Stand, sondern ergibt sich aus Fälligkeit und heutigem Tag; eine überfällige
+Rechnung zeigt zusätzlich ein Kennzeichen in ihrer Zeile. Spalten: **Nummer**, **Kunde**, **Datum**, **Fällig**,
+**Brutto**, **Offen**. Unter der Tabelle steht **Offen in dieser Ansicht**, die Summe der angezeigten offenen
+Beträge. Weitere Bedienung:
+
+- **Suchen** (Platzhalter „Nummer oder Kunde“) und der Filter **Art** (**Alle**, **Rechnung**,
+  **Anzahlungsrechnung**, **Schlussrechnung**).
+- **Weitere laden** holt die nächsten Zeilen.
+- Zeilen tragen Marker: „Wieder geöffnet“, „Fassung 2“ (bei mehreren Fassungen) und „übernommen“ (aus dem alten
+  System).
+- Stornobelege stehen nicht in der Liste; Sie erreichen sie von der stornierten Rechnung aus.
+
+## Rechnung schreiben
+
+1. **Neue Rechnung** wählen, dann den Kontakt wählen („Wählen Sie, an wen die Rechnung geht“). MARIE legt den
+   Entwurf an. Mit **Anderen Kontakt wählen** gehen Sie zurück.
+2. Der Editor zeigt links das Formular, rechts die Vorschau des PDFs (**Vorschau einblenden** oder
+   **Vorschau ausblenden**; die Trennlinie lässt sich verschieben; auf schmalen Bildschirmen wechseln Sie
+   zwischen **Rechnung** und **Vorschau**). Die Vorschau trägt den Vermerk „Entwurf“.
+3. Alles wird beim Tippen automatisch gespeichert. Die Leiste unten zeigt „Gespeichert“, „Speichert …“,
+   „Änderungen werden gleich gespeichert“ oder „Fehler beim Speichern“; bei einem Fehler bleiben Ihre Eingaben
+   auf dem Bildschirm, und **Erneut versuchen** (`Strg+S`) speichert noch einmal. Beim Verlassen mit
+   ungespeicherter Arbeit warnt der Browser. Positionen, die der Server noch nicht annehmen kann (zum Beispiel
+   ohne Beschreibung), bleiben markiert auf dem Bildschirm und werden gespeichert, sobald sie vollständig sind.
+4. **Entwurf verwerfen** löscht den Entwurf. Er hat noch keine Nummer, deshalb entsteht keine Lücke.
+
+### Kopf
+
+| Feld | Bedeutung |
+|---|---|
+| **Kunde** | Name, UID-Nummer oder Ort eintippen; **Neuer Kontakt** legt einen Kontakt an, **Kontakt bearbeiten** öffnet ihn |
+| **Rechnungsnummer** | bleibt leer, wird beim Ausstellen vergeben |
+| **Rechnungsdatum** | |
+| **Leistungsdatum** / **Leistungszeitraum** | der Tag der Lieferung oder Leistung, bei einem Zeitraum **von** und **bis**; er wählt den Steuersatz |
+| **Fällig am** und **Zahlungsziel in Tagen** | das Zahlungsziel ändert das Fälligkeitsdatum und umgekehrt |
+| **Sprache der Rechnung** | **Deutsch** oder **Englisch**, gilt für das gedruckte Dokument, nicht für die Oberfläche |
+| **Preise eingeben als** | **Netto (ohne Umsatzsteuer)** oder **Brutto (mit Umsatzsteuer)**; bei Brutto rechnet der Server auf Nettopreise um, die Summe kann deshalb um einige Cent von Menge mal Preis abweichen |
+| **Einleitungstext**, **Schlusstext**, **Zahlungsbedingungen** | frei, die ersten stehen über, der Schlusstext unter den Positionen |
+| **Zahlen mit Code** | siehe unten |
+| Art des Dokuments | **Rechnung**, **Anzahlungsrechnung** oder **Schlussrechnung**, siehe [Anzahlungs- und Schlussrechnungen](anzahlungs-und-schlussrechnungen.md) |
+
+Rechnungen in Fremdwährung gibt es noch nicht; der Server meldet das beim Speichern.
+
+### Positionen
+
+**Position hinzufügen** fügt eine Zeile an. Jede Position hat **Beschreibung** (Art und Umfang der Leistung;
+fehlt sie, meldet das der Editor), **Menge** (über null, höchstens drei Nachkommastellen), **Einheit**
+(**Stück**, **Stunde**, **Tag**, **Monat**, **pauschal**, **Kilometer**, **Satz**), **Einzelpreis netto** oder
+**brutto**, **Rabatt** (**Kein Rabatt**, **In Prozent**, **Als Betrag**), **Steuer** und **Erlöskategorie**
+(Voreinstellung **Standard**). Bei einem Betrag wie `1.234` fragt der Editor nach, ob Tausender oder
+Nachkommastellen gemeint sind; schreiben Sie mit Dezimalstellen, zum Beispiel `1.234,00`.
+
+Unter **Einzelheiten** und im Menü „…“ jeder Position stehen **Duplizieren** und **Entfernen**, außerdem
+verschieben Sie Positionen mit dem Griff **Zum Verschieben ziehen** oder `Alt` mit Pfeiltasten. Ein Punkt am „…“
+zeigt eine geänderte Erlöskategorie.
+
+In der Beschreibung können Sie einen Artikel aus dem Katalog wählen ([Artikel](artikel.md)); Text, Einheit,
+Preis und Steuer werden übernommen. Eine Position zeigt ihr Ergebnis: **Netto**, Steuer, **Brutto**. Die Summen
+unten (**Summen**) listen je Steuersatz Netto und Steuer sowie **Summe netto**, **Umsatzsteuer** und
+**Gesamtbetrag brutto**. Sie erscheinen nach dem Speichern, denn der Server rechnet.
+
+### Steuervorschlag
+
+Für jede Position schlägt MARIE die Steuer aus Kunde und Leistungstag vor („Vorschlag von MARIE“,
+**Warum?** zeigt den Grund und die Hinweise, die der Vorschlag mitbringt). Ein Vorschlag ist ausdrücklich
+„steuerlich nicht geprüft“. Gibt es für den Fall keine verifizierte Regel (zum Beispiel Kunde außerhalb der EU),
+steht dort „Dafür gibt es keine verifizierte Regel“: Sie wählen die Steuer bei jeder Position selbst; MARIE setzt
+nichts still ein. Die Hinweise, die später auf der Rechnung stehen, zeigt der Block **Hinweise, die auf der
+Rechnung stehen** in der Sprache der Rechnung.
+
+### Rabatt auf das ganze Dokument
+
+**Rabatt auf das ganze Dokument** gilt zusätzlich zum Rabatt je Position, in Prozent oder als Betrag (bei
+Nettopreisen netto, bei Bruttopreisen brutto). Er wird auf die Steuersätze und Positionen verteilt; die
+Umsatzsteuer wird vom Entgelt nach dem Rabatt berechnet. Die Beträge der Positionen im Editor enthalten ihren
+Anteil, die Summen zeigen **Summe der Positionen vor Rabatt (netto)** und den Rabatt. Im PDF stehen die Positionen vor
+dem Rabatt; ein Bruttobetrag kann um bis zu zwei Cent von „Brutto vorher minus Rabatt“ abweichen. Der
+Rabatt ist bei Anzahlungs- und Schlussrechnungen nicht erlaubt. Siehe
+[ADR-0037](../adr/0037-discount-on-the-whole-document.md).
+
+### Zahlen mit Code
+
+Eine Rechnung kann einen QR-Code unten rechts tragen, den die Banking-App als Überweisung liest (Betrag, IBAN und
+Rechnungsnummer sind vorbelegt). Die Voreinstellung steht in **Meine Firma** (**Zahlen mit Code auf Rechnungen
+drucken**, braucht eine IBAN). Im Entwurf folgt die Rechnung dieser Einstellung oder legt sie für sich selbst
+fest; ein Hinweis nennt, was gilt. Ohne IBAN wird die Rechnung ohne Code ausgestellt, und der Code gibt es nur
+für Rechnungen in Euro. Die Vorschau zeigt einen Hinweis statt des Codes; der Code steht im PDF der fertigen
+Rechnung. Siehe [ADR-0039](../adr/0039-scan-to-pay-code-on-invoices.md).
+
+## Prüfung vor dem Ausstellen
+
+Der Block **Prüfung vor dem Ausstellen** zeigt, was das Ausstellen verhindern würde oder worauf Sie achten
+sollten („N Fehler und N Hinweise“). Er wird nach dem Speichern erneuert. Jede Meldung ist ein **Fehler** (sperrt
+das Ausstellen) oder ein **Hinweis**.
+
+- **Zur Stelle** springt zum Feld, **Zu „Meine Firma“** oder **Zum Kontakt** zu den fehlenden Angaben.
+- Hinweise müssen Sie mit **Zur Kenntnis genommen** bestätigen, bevor die Rechnung ausgestellt werden kann.
+- Zu jeder Meldung steht die **Rechtsgrundlage** samt Quelle, dem Lesedatum und dem Vermerk, ob eine
+  Steuerberatung sie geprüft hat („Nicht von einer Steuerberatung geprüft“) oder ob es eine rein technische
+  Prüfung ist.
+- Die Prüfung sagt auch, ob die vereinfachte Rechnung genügt, und ob die Rechnung E-Rechnungs-Daten enthält
+  oder „als reines PDF“ ausgestellt wird.
+
+Die Prüfung ersetzt keine steuerliche Beratung.
+
+## Rechnung ausstellen
+
+1. Klicken Sie **Ausstellen …** in der Leiste unten. Die Schaltfläche bleibt gesperrt mit Begründung:
+   fehlende Berechtigung, ungespeicherte Änderungen, N Fehler, N Hinweise ohne Kenntnisnahme oder keine Position.
+2. Der Dialog **Rechnung ausstellen** nennt Nummer, Empfänger, Daten, je Steuersatz Netto und Steuer sowie die
+   zur Kenntnis genommenen Hinweise. Er warnt: „Danach lässt sich nichts mehr ändern“.
+3. **Ausstellen als <Nummer>** vergibt die nächste Nummer der lückenlosen Reihe, friert Kunde, Daten, Positionen,
+   Beträge, Ihre Firmendaten und Texte ein und speichert das PDF.
+
+Eine vergebene Nummer wird nie wieder vergeben. Scheitert das PDF, ist nichts ausgestellt und keine Nummer
+verbraucht. Stornobelege haben eine eigene Reihe, Angebote ebenfalls. Den Aufbau einer Reihe (Muster mit
+`{YYYY}` oder `{YY}` und genau einem Zähler `{seq:N}`, Neubeginn, nächster Wert) ändern Sie unter **Meine
+Firma**; der Dialog warnt, dass bereits vergebene Nummern bleiben. Das Ausstellen ist für einen Agenten nur mit
+der Freigabe einer Person möglich.
+
+## Die ausgestellte Rechnung
+
+Die Seite zeigt **Angaben** (Kunde, Daten, **Ausgestellt am**, **Leistung**), die Positionen mit Summen, rechts
+oder darunter das PDF. **PDF herunterladen** lädt die Datei; **Vorschau einblenden** zeigt sie auf der Seite.
+Der Text daneben sagt „Mit E-Rechnungs-Daten (EN 16931).“ oder „Ohne E-Rechnungs-Daten.“ mit dem Grund. Die
+Angaben sind eingefroren.
+
+Schaltflächen oben (sie erscheinen nur, wenn sie zum Stand und zu Ihren Rechten passen):
+
+| Schaltfläche | Wann |
+|---|---|
+| **Zahlung erfassen** | die Rechnung ist offen oder teilweise bezahlt |
+| **Rückzahlung erfassen** | es ist schon etwas bezahlt |
+| **Per E-Mail senden** | es gibt ein PDF, siehe [Versand per E-Mail](versand-per-e-mail.md) |
+| **Wieder öffnen** | siehe unten |
+| **Stornieren** | nicht storniert, nicht abgerechnet, Kontakt vorhanden |
+| **Rechnung kopieren** | legt einen neuen Entwurf mit denselben Angaben an |
+
+Darunter stehen **Zahlungen**, **Versand**, **Fassungen** und das **Protokoll**. Stammt die Rechnung aus einem
+anderen System, trägt sie den Hinweis „Aus einem anderen System übernommen“: Ihr PDF ist das Original, MARIE
+druckt keine neue Fassung davon. Zahlungen, Versand, Herunterladen und Stornieren gehen; „Wieder öffnen“ gibt es
+nicht.
+
+### Zahlung erfassen
+
+1. **Zahlung erfassen**: **Zahlungsdatum**, **Betrag** (brutto, wie er eingegangen ist; vorbelegt mit dem
+   offenen Betrag; mehr als offen ist nicht zulässig) und **Bezahlt von** (**Bank** oder **Bar**).
+2. **Weiter zur Vorschau** zeigt **Die Buchung der Zahlung**. Das ist ein Buchungsentwurf.
+3. **Zahlung buchen** schreibt ihn fest; die Rechnung gilt als ganz oder teilweise bezahlt. **Entwurf verwerfen**
+   lässt nichts zurück; bleibt der Entwurf bestehen, buchen oder verwerfen Sie ihn später im Journal.
+
+Die Umsatzsteuer entsteht mit der Zahlung, im Zeitraum des Zahlungsdatums. Mehrere Teilzahlungen sind möglich;
+jede nimmt von jeder Position anteilig, was dort noch offen ist. Die Liste **Zahlungen** zeigt Datum, Betrag und
+Stand (**Entwurf, noch nicht gebucht**, **Gebucht**, **Storniert**) und mit **Im Journal ansehen** die Buchung,
+siehe [Journal](journal.md). Der Stand einer Rechnung folgt immer den gebuchten Zahlungen; er lässt sich nicht von
+Hand setzen.
+
+### Rückzahlung erfassen
+
+**Rückzahlung erfassen** (höchstens das bisher Bezahlte) legt einen Buchungsentwurf mit negativen Erlösen an. Die
+Umsatzsteuer wird in dem Zeitraum berichtigt, in dem Sie zurückzahlen, nicht in dem der Rechnung
+([ADR-0021](../adr/0021-tax-period-of-corrections.md)). **Rückzahlung buchen** schreibt ihn fest; die Rechnung
+gilt dann als entsprechend weniger bezahlt.
+
+### Rechnung stornieren
+
+1. **Stornieren** öffnet den Dialog „Rechnung <Nummer> stornieren?“. Optional tragen Sie einen **Grund** ein.
+2. **Stornobeleg ausstellen** stellt einen Stornobeleg mit eigener Nummer aus. Er nennt Nummer und Datum der
+   Rechnung und spiegelt ihre Positionen mit umgekehrten Beträgen. Die Rechnung gilt als **Storniert** und bleibt
+   gespeichert; beide verweisen unter den Verknüpfungen aufeinander. Gibt es Hinweise, heißt die Schaltfläche
+   **Hinweise zur Kenntnis nehmen und stornieren**.
+3. Eine unbezahlte Rechnung hat unter der Istbesteuerung keine Buchung; deshalb wird nichts gebucht.
+
+Liegen Zahlungen auf der Rechnung, ist Stornieren erst möglich, wenn keine mehr darauf liegt: stornieren Sie jede
+gebuchte Zahlung im Journal, verwerfen Sie Entwürfe, oder zahlen Sie eine bezahlte Rechnung ganz zurück.
+Danach stornieren Sie die Rechnung. Eine stornierte Rechnung bleibt storniert; ein Stornobeleg selbst lässt sich nicht
+stornieren oder wieder öffnen.
+
+### Wieder öffnen und zurücknehmen
+
+**Wieder öffnen** macht eine ausgestellte Rechnung wieder bearbeitbar, mit derselben Nummer. Ob und wann das
+geht, bestimmt die Einstellung **Rechnungen nach dem Ausstellen ändern** unter **Meine Firma**
+([ADR-0019](../adr/0019-reopening-issued-invoices.md)):
+
+| Stufe | Wirkung |
+|---|---|
+| **Streng** | Wieder öffnen gibt es nicht; Sie stornieren und schreiben eine neue Rechnung |
+| **Bis zur Herausgabe** (Standard) | Wieder öffnen geht, solange die Rechnung MARIE nicht verlassen hat. Verlassen heißt: das PDF wurde heruntergeladen, exportiert, versendet oder von einem Agenten abgerufen. Nur Ansehen in MARIE zählt nicht |
+| **Mit Warnung** | Wieder öffnen geht auch nach dem Herausgeben, mit einer Warnung und einer Pflicht-Begründung |
+
+Bei jeder Stufe gilt: Jede Änderung und jeder Download wird protokolliert. Nie wieder geöffnet werden
+Rechnungen mit erfassten Zahlungen, stornierte Rechnungen, Stornobelege, aus einem anderen System übernommene
+Rechnungen und mit einer Schlussrechnung abgerechnete Anzahlungsrechnungen. Ein Agent kann nicht ohne
+Freigabe öffnen oder die Stufe ändern. Wo es nicht geht, nennt der Dialog den Grund in einfachen Worten. Die
+Seite der Einstellung warnt, dass die lockeren Stufen steuerlich nicht von einer Steuerberatung bestätigt sind;
+ein Verlauf zeigt frühere Änderungen der Stufe.
+
+Ablauf:
+
+1. **Wieder öffnen**. Der Dialog nennt, was passiert (Nummer bleibt, die bisherige Fassung bleibt mit PDF
+   gespeichert, alles wird protokolliert) und die eingestellte Stufe. Hat die Rechnung MARIE verlassen,
+   warnt er: Ihr Kunde hat möglicherweise die bisherige Fassung; dafür zu sorgen, dass er die neue bekommt, bleibt
+   Ihre Aufgabe. Eine **Begründung** ist dann Pflicht, sonst freiwillig.
+2. Die Rechnung öffnet im Editor mit dem Banner „Wieder geöffnet – Fassung N wird ersetzt“. In der Liste trägt
+   sie den Marker **Wieder geöffnet**.
+3. Danach zwei Wege: **Als Fassung N+1 ausstellen …** (die neue Fassung trägt, wenn die alte MARIE verlassen hat,
+   den Vermerk, dass sie diese ersetzt, und das heutige Datum), oder **Änderungen verwerfen und Fassung N
+   wiederherstellen**: die Rechnung ist wieder genau so, wie sie ausgestellt wurde, das Wiederöffnen bleibt im
+   Protokoll. Eine wieder geöffnete Rechnung lässt sich nicht verwerfen, weil ihre Nummer vergeben ist.
+   Hat sich nichts geändert, verweigert MARIE die neue Fassung („Stellen Sie stattdessen die Fassung wieder her“).
+
+### Fassungen, Protokoll, Versand
+
+- **Fassungen** listet jede Fassung mit **Ausgestellt**, **Ersetzt** (wann, von wem, Grund), der damaligen Stufe,
+  ob sie MARIE verlassen hat und ihrem PDF: **Fassung N ansehen** und **Fassung N herunterladen**. Die aktuelle ist
+  markiert.
+- **Protokoll** zeigt neueste zuerst alle Änderungen (angelegt, ausgestellt, wieder geöffnet, Zahlung erfasst,
+  storniert …) und alle Zugriffe auf die Dateien der Rechnung (angesehen, heruntergeladen, von einem Agenten
+  abgerufen, exportiert, versendet). MARIE protokolliert beides immer; es lässt sich nicht abschalten. **Ältere
+  Einträge laden** holt weitere. Eine Übersicht über alle Zugriffe finden Sie im **Zugriffsprotokoll** unter
+  **Einstellungen**.
+- **Versand** nennt jede E-Mail, mit der die Rechnung verschickt wurde.
+
+## Für Agenten
+
+Rechte: `invoices:read`, `invoices:write`, `invoices:issue`, `ledger:write` (Zahlungen), `files:read` (PDF),
+`documents:send`. Referenz: [befehle/invoice.md](befehle/invoice.md).
+
+- `invoice.draft.create`, `invoice.draft.update`, `invoice.draft.discard`: Entwurf anlegen, ändern (alle Positionen
+  mitgeben), verwerfen.
+- `invoice.validate`: Prüfung und Nummer, die vergeben würde; `invoice.preview` das Entwurfs-PDF;
+  `invoice.tax_suggestion` den Steuervorschlag für Kunde und Leistungstag.
+- `invoice.issue`: ausstellen (Risiko `irreversible`; nötig: Freigabe einer Person, Hinweise mit ihrer Kennung in
+  `acknowledgedWarnings`).
+- `invoice.get`, `invoice.list`, `invoice.history`, `invoice.find_by_number`, `invoice.find_cancellation_by_number`:
+  lesen und suchen. `invoice.get_file` liefert das PDF; jeder Abruf steht im Zugriffsprotokoll.
+- `invoice.record_payment`, `invoice.record_refund`: Zahlung und Rückzahlung als Buchungsentwurf; gebucht wird im
+  Journal.
+- `invoice.cancel`: Stornobeleg ausstellen (Risiko `irreversible`).
+- `invoice.reopen`, `invoice.reopen.cancel`: wieder öffnen und wiederherstellen (Freigabe einer Person nötig);
+  `invoice_policy.get` und `invoice_policy.set`: die Stufe lesen und ändern.
+- `number_sequence.list`, `number_sequence.preview`, `number_sequence.set`: Nummernkreise.
+- `invoice.advance_candidates`: Anzahlungsrechnungen für eine Schlussrechnung.
+- `invoice.import_issued`, `invoice.import_cancellation`: Übernahme aus dem alten System.
+
+## Grenzen
+
+- Keine Rechnungen in Fremdwährung.
+- Mehrere Adressen je Kontakt (Rechnung und Lieferung) gibt es nicht; die Adresse ist ein Block.
+- Kunden außerhalb der EU und Privatkunden im Ausland: kein Steuervorschlag, Sie wählen die Steuer selbst.
+- Format und Prüfziffer der UID-Nummer werden nur als Hinweis geprüft, nicht gegen VIES.
+- Die Vorschau zeigt den Code „Zahlen mit Code“ nicht, nur einen Hinweis; der Code wurde noch mit keiner echten
+  Banking-App gelesen.
+- Eine wieder geöffnete Rechnung übernimmt beim erneuten Ausstellen die Wahl des Entwurfs und die aktuelle
+  Einstellung für „Zahlen mit Code“.
+- Das Protokoll kennt keinen vollständigen Export für die Steuerberatung.
+- Die Prüfregeln und Texte sind nicht von einer Steuerberatung geprüft; die Grundlagen stehen in
+  [REQUIREMENTS_AT.md](../REQUIREMENTS_AT.md).
+
+## Siehe auch
+
+- [Anzahlungs- und Schlussrechnungen](anzahlungs-und-schlussrechnungen.md), [Angebote](angebote.md)
+- [Versand per E-Mail](versand-per-e-mail.md), [Kontakte](kontakte.md), [Artikel](artikel.md)
+- [Journal](journal.md), [Umsatzsteuer](umsatzsteuer.md), [Einstellungen](einstellungen.md)
+- Hintergrund: [Spike-Notizen 0024](../spikes/0024-invoices-notes.md),
+  [0025](../spikes/0025-web-invoices-notes.md), [0026](../spikes/0026-invoice-reopen-notes.md),
+  [0027](../spikes/0027-web-reopen-notes.md), [ADR-0019](../adr/0019-reopening-issued-invoices.md),
+  [ADR-0021](../adr/0021-tax-period-of-corrections.md), [ADR-0037](../adr/0037-discount-on-the-whole-document.md),
+  [ADR-0039](../adr/0039-scan-to-pay-code-on-invoices.md)
