@@ -259,10 +259,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   cost with non-deductible input tax (the server decides at booking);
   amounts in the base currency only.
 - Depreciation (ADR-0028, slice 2): the e2e test of posting starts its
-  server at 2026-12-15 (`startAt` of the harness, 2026-12-06). No web screen offers `fiscal_year.close`
-  or `journal.reverse`, so `depreciation_missing` and
-  `asset_has_depreciation` reach people only through agents and
-  approvals. The post dialog builds its preview from `asset.list`, not from
+  server at 2026-12-15 (`startAt` of the harness, 2026-12-06). No web screen offers `fiscal_year.close`,
+  so `depreciation_missing` reaches people only through agents and
+  approvals (`asset_has_depreciation` shows in the reversal dialog since
+  2026-12-09). The post dialog builds its preview from `asset.list`, not from
   the server's preview.
 - Disposal (ADR-0028, slice 3): private withdrawal (`withdrawn`) is refused
   until Q-56; the disposal-year rule is an assumption (Q-62 a); the E 2 note numbers in
@@ -565,12 +565,29 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   the owner; no page was compared with the running app; no screenshots;
   which receipt checks block "Als bereit markieren" is given by example
   only; the command descriptions in `befehle/` are English. Found while
-  writing: texts of the app say "im Journal stornieren" although no
-  screen offers `journal.reverse`; no screen shows or changes the tax
+  writing: no screen shows or changes the tax
   profile after the guided start.
+
+- Reversal in the web app (built 2026-12-09, docs/spikes/0042, Q-71): the
+  preview repeats the trigger rules (the database decides; the in-memory
+  server does not refuse `overrefund`, `settled_by_final_invoice`,
+  `refund_of_cancelled_invoice` and has no assets); `period_filed` names the
+  first filing; an entry without a tax line (tax-office payment, tax account
+  transfer) can be reversed inside a submitted VAT period (the dialog only
+  says so); a later import run books a reversed tax-office payment again
+  (read from code, no test); reversing a year's depreciation while a later
+  year stands only warns; a closed year has no way forward (Q-71); the
+  receipt page does not mark a reversed original; the dialog shows a payment
+  amount in the currency of the first line and takes the VAT period from the
+  tax profile; the lines table scrolls sideways on a phone; an agent's
+  default reversal description is English; e2e covers a receipt, a filed
+  period and the phone view only; no date can be chosen.
 
 ## Waiting for the owner
 
+- Reversal in the web app: `pnpm db:migrate` (migration 0071); try
+  "Stornieren" once on the local server (a receipt, a bank booking); Q-71
+  goes to the tax advisor.
 - Receipt series (ADR-0043, ADR-0044): `pnpm db:migrate` (migrations 0068
   to 0070); in the import draft look at "Buchungen ansehen" for the two
   bookings of the recurring voucher; make one series by hand; say whether

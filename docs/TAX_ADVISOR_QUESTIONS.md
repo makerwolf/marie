@@ -1893,3 +1893,25 @@ Added 2026-12-06 with the standard table of the import mappings (ADR-0038).
   2025, read in the text); § 11 Abs. 1 UStG 1994 [?] not read again.
 - **Priority.** B (before series without a file per period book input
   tax)
+
+
+### Q-71 An error found in a booking of a year that is already closed
+
+- **Question.** MARIE keeps cash-basis accounts (§ 4 Abs 3 EStG). An
+  error in a booking (a wrong amount, a wrong account, a receipt booked
+  twice) is found after the year of that booking is closed and filed.
+  (a) May the correction (a reversal and a new booking) be booked in the
+  open year, or must the closed year be corrected? (b) If the closed year
+  must be corrected: by which route, and with which effect on the income
+  tax return already filed? (c) What follows for the VAT of that booking
+  when its period was filed: is the correction a change of the
+  consideration of the later period or an error of the original one?
+- **Why it matters.** MARIE refuses any booking in a closed year, also a
+  reversal, and has no command that reopens a year. A person who finds
+  such an error has no next step in the program (spike
+  [0042](spikes/0042-journal-reverse-notes.md)).
+- **MARIE assumes.** Nothing. It only refuses (`period_closed`) and says
+  so in the reversal dialog. For a booking in a filed VAT period the
+  correction goes through the correction of that period (ADR-0021).
+- **Relies on.** Nothing read yet [?].
+- **Priority.** B (before the first year is closed in MARIE itself)

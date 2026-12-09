@@ -92,6 +92,7 @@ export const ENTRY = {
   sequenceNo: 1,
   postedAt: '2026-03-16T08:00:00.000Z',
   reversesEntryId: null,
+  reversedByEntryId: null,
   lines: [
     { accountId: 'a-exp', amount: 12_000, currency: 'EUR', tax: { code: 'AT:vat.standard', rateBp: 2000, baseAmount: 10_000, amount: 2000 }, receiptId: 'r-1' },
     { accountId: 'a-bank', amount: -12_000, currency: 'EUR' },

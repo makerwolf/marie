@@ -110,7 +110,17 @@ function UnmatchDialog({ transactionId, link, onClose }: { transactionId: string
           <h2 id={titleId}>{t('bankUnmatch.title')}</h2>
           <p>{t('bankUnmatch.does')}</p>
           <p>{t('bankUnmatch.doesNot')}</p>
-          <p className="hint">{link.entryStatus === 'draft' ? t('bankUnmatch.hint.draft') : t('bankUnmatch.hint.posted')}</p>
+          <p className="hint">
+            {link.entryStatus === 'draft' ? t('bankUnmatch.hint.draft') : t('bankUnmatch.hint.posted')}
+            {link.entryStatus === 'posted' && (
+              <>
+                {' '}
+                <Link to="/journal/$entryId" params={{ entryId: link.entryId }} data-testid="unmatch-entry-link">
+                  {t('bankUnmatch.hint.posted.open')}
+                </Link>
+              </>
+            )}
+          </p>
           {unmatch.error !== null && <ErrorNotice error={unmatch.error} />}
           <div className="cluster">
             <button type="button" className="btn btn-danger" disabled={unmatch.isPending} onClick={() => unmatch.mutate(link.entryId)} data-testid="unmatch-confirm">

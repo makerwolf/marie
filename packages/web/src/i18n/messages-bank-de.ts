@@ -300,7 +300,8 @@ export const bankDe = {
   'bankUnmatch.does': 'Das löst nur die Verbindung zwischen dieser Bankbewegung und der Buchung. Die Bewegung ist danach wieder offen (oder teilweise offen).',
   'bankUnmatch.doesNot': 'Die Buchung selbst bleibt, wie sie ist, als Entwurf oder gebucht. Auch die Zahlung an der Rechnung oder der Beleg bleibt verbucht.',
   'bankUnmatch.hint.draft': 'Um die Buchung selbst loszuwerden, verwerfen Sie den Entwurf mit „Verwerfen“ bei der Buchung.',
-  'bankUnmatch.hint.posted': 'Um die Buchung selbst rückgängig zu machen, stornieren Sie sie im Journal; das gibt die Bewegung auch frei.',
+  'bankUnmatch.hint.posted': 'Um die Buchung selbst rückgängig zu machen, stornieren Sie sie auf ihrer Seite im Journal („Stornieren“). Das gibt die Bewegung wieder frei.',
+  'bankUnmatch.hint.posted.open': 'Buchung öffnen',
   'bankUnmatch.confirm': 'Verknüpfung lösen',
 
   // --- suggestions and search
@@ -391,7 +392,7 @@ export const bankDe = {
   'taxTransfer.amount': 'Betrag',
   'taxTransfer.date': 'Datum',
   'taxTransfer.date.hint': 'Der Tag der Umbuchung laut Buchungsmitteilung. Nicht geprüft: welcher Tag für die Istbesteuerung zählt. Nicht geprüft von einer Steuerberatung.',
-  'taxTransfer.note': 'Die Umbuchung wird angelegt und gleich gebucht. Rückgängig machen Sie sie im Journal mit einer Stornobuchung.',
+  'taxTransfer.note': 'Die Umbuchung wird angelegt und gleich gebucht. Rückgängig machen Sie sie danach auf der Seite der Buchung mit „Stornieren“. Dabei entsteht eine Gegenbuchung.',
   'taxTransfer.submit': 'Umbuchen und buchen',
   'taxTransfer.draftKept': 'Der Entwurf wurde angelegt, das Buchen ist fehlgeschlagen. Ein neuer Versuch bucht denselben Entwurf.',
   'taxTransfer.done': 'Die Umbuchung ist gebucht.',

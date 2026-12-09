@@ -89,8 +89,9 @@ werden.** Sind alle gebucht, steht **Die AfA <Jahr> ist für alle Anlagen gebuch
    wie viele schon vorher gebucht waren; **Buchung öffnen** geht ins Journal.
 3. Eine zweite Buchung desselben Jahres macht nichts doppelt: Anlagen mit gebuchter Abschreibung werden übersprungen.
 
-Ein geschlossenes Jahr lässt sich nicht mehr buchen. Jede Buchung können Sie im Journal wieder stornieren; die
-Weboberfläche hat dafür heute keine Schaltfläche, das geht über Agenten mit Freigabe ([journal.md](journal.md)).
+Ein geschlossenes Jahr lässt sich nicht mehr buchen. Jede dieser Buchungen können Sie auf ihrer Seite im Journal
+mit **Stornieren** zurücknehmen; das Jahr ist dann wieder „geplant“ ([journal.md](journal.md)). Ist für ein späteres
+Jahr der Anlage schon Abschreibung gebucht, erlaubt MARIE das und warnt nur; buchen Sie das Jahr danach wieder.
 Auf der **Übersicht** erinnert ein Eintrag **AfA <Jahr> buchen** an den Schritt, und **Geplante AfA (noch nicht
 gebucht)** zeigt, was im Ergebnis noch nicht steckt ([uebersicht.md](uebersicht.md)).
 
@@ -193,9 +194,12 @@ Befehle (Details in [befehle/asset.md](befehle/asset.md)):
 ## Grenzen
 
 - Eine gebuchte Anlage lässt sich nicht bearbeiten; auch keine übernommene. Korrigieren heißt stornieren und neu
-  erfassen.
-- Die Weboberfläche hat keine Schaltflächen zum Stornieren einer Buchung oder zum Abschließen eines Jahres; beides
-  geht nur über Agenten mit Freigabe. Fehlende Abschreibungen früherer Jahre holen Sie im Verzeichnis nach.
+  erfassen: die Buchung des Belegs mit **Stornieren** ([journal.md](journal.md); die Anlage steht danach als
+  **Storniert** im Verzeichnis), eine übernommene Anlage mit **Übernahme zurücknehmen**. Hat die Anlage gebuchte
+  Abschreibung oder ist sie ausgeschieden, geht das erst nach deren Stornierung oder dem Rückgängigmachen des
+  Ausscheidens.
+- Die Weboberfläche hat keine Schaltfläche zum Abschließen eines Jahres; das geht nur über Agenten mit Freigabe.
+  Fehlende Abschreibungen früherer Jahre holen Sie im Verzeichnis nach.
 - Eine **Entnahme** ins Privatvermögen ist nicht möglich (Q-56). Die Regel zum Ausscheidungsjahr ist eine Annahme
   (Q-62). Die Zeilennummern 9060 und 9210 der Einnahmen-Ausgaben-Rechnung im Kontenplan sind nicht an der Quelle geprüft.
 - Die Grenze für geringwertige Wirtschaftsgüter ist ein fester Wert ohne Datum. Die vorgeschlagenen Nutzungsdauern

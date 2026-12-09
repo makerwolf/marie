@@ -204,9 +204,10 @@ aufnehmen** macht sie wieder offen. Beiseitelegen geht nur, solange keine zähle
 An jeder verknüpften Buchung steht **Verknüpfung lösen**. Das löst nur die Verbindung zwischen Bewegung und
 Buchung; die Bewegung ist danach wieder offen (oder teilweise offen). Die Buchung bleibt, wie sie ist, als Entwurf
 oder gebucht, und auch die Zahlung an der Rechnung oder der Beleg bleibt verbucht. Einen Entwurf werden Sie mit
-**Verwerfen** bei der Buchung los. Eine gebuchte Buchung machen Sie rückgängig, indem Sie sie stornieren; das
-gibt auch die Bewegung wieder frei. Beachten Sie dazu den Abschnitt „Grenzen“ auf [journal.md](journal.md): Die
-Stornierung hat keinen Knopf in der Weboberfläche.
+**Verwerfen** bei der Buchung los. Eine gebuchte Buchung machen Sie rückgängig, indem Sie sie auf ihrer Seite im
+Journal mit **Stornieren** stornieren ([journal.md](journal.md)); das gibt auch die Bewegung wieder frei. Die
+Verknüpfung bleibt dabei als Verlauf sichtbar, und ein Kontoauszug lässt sich deshalb weiterhin nicht verwerfen.
+**Verknüpfung lösen** lässt die Buchung dagegen bestehen.
 
 ## Vorschläge für private Zahlungen
 

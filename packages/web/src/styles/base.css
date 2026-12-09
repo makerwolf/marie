@@ -414,6 +414,14 @@ legend {
   border-radius: 0;
   transform: rotate(45deg);
 }
+/* An original that was reversed: muted, with the diamond of the reversal outlined (it no longer counts). */
+.status-reversed {
+  color: var(--text-muted);
+}
+.status-reversed::before {
+  border-radius: 0;
+  transform: rotate(45deg);
+}
 
 /* Receipt statuses: hollow circle = not yet looked at, half = ready, filled = booked, square = refused. */
 .status-r-inbox,
