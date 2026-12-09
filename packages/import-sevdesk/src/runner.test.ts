@@ -37,6 +37,7 @@ import { InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } fro
 import { describe, expect, it } from 'vitest';
 import { toyContactChecks, toyIdentifiers, inMemoryContactStore } from './contact-testing.js';
 import { buildPlan, type ImportPlan } from './plan.js';
+import { REASONS, type ReasonCode } from './reasons.js';
 import { buildReport, formatReport } from './report.js';
 import { applyPlan, RunnerError, type RunnerPorts } from './runner.js';
 import { ExportBuilder, FIXTURE_SECRETS, fileChecksOf, syntheticExport, toExportData, type SyntheticExport } from './testing.js';
@@ -491,6 +492,17 @@ describe('what a report may contain', () => {
     // what it does hold: codes, kinds, counts and years
     expect(dry).toContain('document_open_at_boundary [skipped] voucher: 3');
     expect(dry).toContain('2024 closed: 4 receipts (4 with a file), 5 entries');
+  });
+
+  it('says for every reason what the import does with the record', () => {
+    const report = buildReport(planOf(syntheticExport()), 'dry_run', undefined, [{ reason: 'rejected:period_filed', kind: 'payment', count: 1 }]);
+    expect(report.problems.length).toBeGreaterThan(0);
+    for (const problem of report.problems) {
+      expect(problem.disposition, problem.reason).toBe(problem.reason.startsWith('rejected:') ? 'flagged' : REASONS[problem.reason as ReasonCode].disposition);
+    }
+    expect(report.problems.find((problem) => problem.reason === 'document_open_at_boundary')?.disposition).toBe('skipped');
+    // the count of a reason is not changed by it
+    expect(report.problems.find((problem) => problem.reason === 'rejected:period_filed')?.count).toBe(1);
   });
 
   it('is built from a shape with no room for values', () => {

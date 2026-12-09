@@ -54,8 +54,12 @@ const REPORT = (extra: Record<string, unknown> = {}) => ({
     yearsToClose: [2024, 2025],
   },
   problems: [
-    { reason: 'currency_foreign', kind: 'voucher', count: 2 },
-    { reason: 'brand_new_reason_code', kind: 'invoice', count: 1 },
+    { reason: 'currency_foreign', kind: 'voucher', count: 2, disposition: 'skipped' },
+    { reason: 'brand_new_reason_code', kind: 'invoice', count: 1, disposition: 'flagged' },
+    { reason: 'document_partly_paid_at_boundary', kind: 'voucher', count: 5, disposition: 'flagged' },
+    { reason: 'bank_mapping_missing', kind: 'resource', count: 1, disposition: 'flagged' },
+    { reason: 'estimate_draft', kind: 'estimate', count: 3, disposition: 'info' },
+    { reason: 'position_empty', kind: 'position', count: 1, disposition: 'info' },
   ],
   ...extra,
 });
@@ -275,15 +279,88 @@ describe('import: years', () => {
 });
 
 describe('import: report', () => {
-  it('shows the counts, translates a reason where there is a message and shows the raw code otherwise', async () => {
+  it('shows the counts and sorts the notes into groups by what the person does', async () => {
     mockApi(routes());
     renderApp('/settings/import?step=report');
-    const problems = await screen.findByRole('table', { name: 'Hinweise nach Grund' });
-    expect(within(problems).getByText(/Fremdwährung wird nicht übernommen/u)).toBeInTheDocument();
-    expect(within(problems).getByText('currency_foreign')).toBeInTheDocument();
-    expect(within(problems).getByText('brand_new_reason_code')).toBeInTheDocument();
+    const know = await screen.findByRole('heading', { name: 'Was Sie wissen sollten', level: 3 });
+    expect(know).toBeInTheDocument();
     expect(screen.getByText('Konten der Bank und Kasse')).toBeInTheDocument();
     expect(screen.getByRole('table', { name: 'Zahlen je Jahr' })).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Hinweise nach Grund' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Belege ohne Entscheidung')).not.toBeInTheDocument();
+
+    const todo = screen.getByTestId('import-problems-todo');
+    expect(within(todo).getByRole('heading', { name: 'Vor dem Import zu tun', level: 4 })).toBeInTheDocument();
+    expect(within(todo).getByText(/1 Datei: Es gibt noch keine Zuordnung der Bankkonten/u)).toBeInTheDocument();
+    expect(within(todo).getByRole('link', { name: 'Zum Schritt „Bankkonten“' })).toHaveAttribute('href', expect.stringContaining('step=bank'));
+
+    const skipped = screen.getByTestId('import-problems-skipped');
+    expect(within(skipped).getByRole('heading', { name: 'Kommt nicht mit', level: 4 })).toBeInTheDocument();
+    expect(within(skipped).getByText(/2 Belege: Der Beleg ist nicht in Euro/u)).toBeInTheDocument();
+    expect(within(skipped).getByRole('link', { name: 'Belege einzeln ansehen' })).toHaveAttribute('href', expect.stringContaining('step=exceptions'));
+
+    // rows of a group: highest count first, a code without a sentence is shown as it is
+    const flagged = screen.getByTestId('import-problems-flagged');
+    const rows = within(flagged).getAllByRole('listitem');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent('5 Belege: Der Beleg ist teils in einem abgeschlossenen Jahr bezahlt');
+    expect(rows[1]).toHaveTextContent('1 Ausgangsrechnung: brand_new_reason_code');
+
+    // facts are folded away
+    const info = screen.getByTestId('import-problems-info');
+    expect(info).not.toHaveAttribute('open');
+    expect(within(info).getByText('Nichts zu tun.')).toBeInTheDocument();
+    expect(within(info).getByText(/3 Angebote: Ein Angebotsentwurf/u)).toBeInTheDocument();
+  });
+
+  it('shows the raw codes only when asked for', async () => {
+    mockApi(routes());
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=report');
+    const skipped = await screen.findByTestId('import-problems-skipped');
+    expect(within(skipped).queryByText('currency_foreign')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('checkbox', { name: 'Codes anzeigen' }));
+    expect(within(skipped).getByText('currency_foreign')).toBeInTheDocument();
+  });
+
+  it('leaves out a group without rows and says so when there is no note at all', async () => {
+    mockApi(routes({ 'POST /api/commands/import_draft.preview': () => ok(PREVIEW({ report: REPORT({ problems: [{ reason: 'currency_foreign', kind: 'voucher', count: 2, disposition: 'skipped' }] }) })) }));
+    renderApp('/settings/import?step=report');
+    expect(await screen.findByTestId('import-problems-skipped')).toBeInTheDocument();
+    expect(screen.queryByTestId('import-problems-todo')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('import-problems-flagged')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('import-problems-info')).not.toBeInTheDocument();
+  });
+
+  it('says there are no notes when the report has none', async () => {
+    mockApi(routes({ 'POST /api/commands/import_draft.preview': () => ok(PREVIEW({ report: REPORT({ problems: [] }) })) }));
+    renderApp('/settings/import?step=report');
+    expect(await screen.findByText('Keine Hinweise.')).toBeInTheDocument();
+  });
+
+  it('says at the top that the import can start when nothing holds it back', async () => {
+    mockApi(routes());
+    renderApp('/settings/import?step=report');
+    expect(await screen.findByText('Der Import kann so starten.')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Weiter zu „Import starten“' })).toHaveAttribute('href', expect.stringContaining('step=run'));
+    expect(screen.queryByText('Vor dem Import noch zu tun')).not.toBeInTheDocument();
+  });
+
+  it('lists what holds the import back, each with the step that solves it', async () => {
+    mockApi(
+      routes({
+        'POST /api/commands/import_draft.get': () => ok(READY({ undecided: 3, mappings: { bank: MAPPING('incomplete'), account: MAPPING('unchecked'), invoice: MAPPING('incomplete') } })),
+        'POST /api/commands/import_draft.preview': () => ok(PREVIEW({ report: REPORT({ blockingTaxYears: [2025] }) })),
+      }),
+    );
+    renderApp('/settings/import?step=report');
+    const blockers = await screen.findByTestId('import-report-blockers');
+    expect(screen.getByText('Vor dem Import noch zu tun')).toBeInTheDocument();
+    expect(screen.queryByText('Der Import kann so starten.')).not.toBeInTheDocument();
+    expect(within(blockers).getAllByRole('listitem')).toHaveLength(5);
+    expect(within(blockers).getByText(/Für 3 Belege, die nicht übernommen werden, fehlt noch eine Entscheidung/u)).toBeInTheDocument();
+    const steps = within(blockers).getAllByRole('link').map((link) => /step=(\w+)/u.exec(link.getAttribute('href') ?? '')?.[1]);
+    expect(steps).toEqual(['bank', 'accounts', 'invoices', 'exceptions', 'start']);
   });
 
   it('says what is missing while there is no plan', async () => {

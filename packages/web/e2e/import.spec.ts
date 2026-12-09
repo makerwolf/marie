@@ -168,14 +168,14 @@ test('years: no default for the closed year, then the counts per year of the sav
   await capture('92-import-years');
 });
 
-test('report: the dry run says what would come over, with reasons in plain words and the raw code beside them', async () => {
+test('report: the dry run says whether it can start and sorts the notes by what a person does', async () => {
   await page.getByTestId('import-step-report').click();
   await expect(page.getByRole('heading', { name: 'Probelauf-Bericht', level: 2 })).toBeVisible();
   await expect(page.getByText('Was übernommen würde')).toBeVisible();
   await expect(page.getByRole('table', { name: 'Zahlen je Jahr' })).toBeVisible();
-  const problems = page.getByRole('table', { name: 'Hinweise nach Grund' });
-  await expect(problems).toBeVisible();
-  await expect(problems.getByRole('row')).not.toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'Was Sie wissen sollten', level: 3 })).toBeVisible();
+  await expect(page.getByText(/Der Import kann so starten\.|Vor dem Import noch zu tun/u)).toBeVisible();
+  await expect(page.locator('[data-testid^="import-problems-"]').first()).toBeAttached();
   await capture('93-import-report');
 });
 

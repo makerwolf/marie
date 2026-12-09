@@ -247,6 +247,19 @@ export interface ProblemCount {
   readonly count: number;
 }
 
+/** What the report says about a reason: the count and what the import does with the record. */
+export interface ReportProblem extends ProblemCount {
+  readonly disposition: Disposition;
+}
+
+/**
+ * What the import does with a record of this reason. A refusal of a command (`rejected:<code>`) is counted next to the reason of
+ * the record that was not booked, which is `flagged` in every case: the record stays and a person looks at it.
+ */
+export function dispositionOf(reason: ReasonCode | RejectedReason): Disposition {
+  return reason in REASONS ? (REASONS as Record<string, ReasonInfo>)[reason]!.disposition : 'flagged';
+}
+
 /** Counts by reason and kind. Nothing else is kept: no value of any record ever gets in. */
 export class Problems {
   readonly #counts = new Map<string, number>();

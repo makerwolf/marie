@@ -1,44 +1,16 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useCommandMutation } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { TextField } from '../../ui/Field';
-import { blockersOf, domainText, num, type Blocker, type Draft, type RunStatus } from './importModel';
+import { BlockerText } from './BlockerText';
+import { blockersOf, domainText, num, type Draft, type RunStatus } from './importModel';
 import { useImportPreview, useRefreshImport, useRunStatus } from './importQueries';
 import { ConnectBanks } from './ConnectBanks';
 import { ReportView } from './ReportView';
 import { parseYear } from './ScopeStep';
 import styles from './Import.module.css';
-
-function BlockerText({ blocker }: { blocker: Blocker }) {
-  const i18n = useI18n();
-  const { t } = i18n;
-  switch (blocker.kind) {
-    case 'plan': {
-      const reason = blocker.code !== null ? domainText(i18n, blocker.code) : t(`import.report.waiting.${blocker.state === 'ready' ? 'failed' : blocker.state}`);
-      return <>{t('import.run.blocker.plan', { reason })}</>;
-    }
-    case 'mapping':
-      return <>{t('import.run.blocker.mapping', { name: t(`import.run.mapping.${blocker.mapping}`), state: t(`import.run.mapping.state.${blocker.state}`) })}</>;
-    case 'undecided':
-      return <>{t('import.run.blocker.undecided', { count: blocker.count })}</>;
-    case 'blocking':
-      return <>{t('import.run.blocker.blocking')}</>;
-    case 'taxYears':
-      return (
-        <>
-          {t('import.run.blocker.taxYears', { years: blocker.years.join(', ') })}{' '}
-          <Link to="/settings/import" search={{ step: 'start' }}>
-            {t('import.run.blocker.taxYears.link')}
-          </Link>
-        </>
-      );
-    case 'running':
-      return <>{t('import.run.blocker.running')}</>;
-  }
-}
 
 /** The counts the database keeps for the newest run: numbers only, under their own names. */
 function LastRun({ run }: { run: NonNullable<RunStatus['run']> }) {

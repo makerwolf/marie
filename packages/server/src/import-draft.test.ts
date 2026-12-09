@@ -318,7 +318,7 @@ describe('the commands of the import draft', () => {
       const before = await env.run('import_draft.preview');
       await env.run('import_draft.decide', { decisions: [{ sourceKind: held.sourceKind, sourceId: held.sourceId, reason: held.reason, choice: 'as_receipt_for_review' }] });
       const after = await env.run('import_draft.preview');
-      expect(after['report'].problems).toContainEqual({ reason: 'open_receipt_by_decision', kind: 'voucher', count: 1 });
+      expect(after['report'].problems).toContainEqual({ reason: 'open_receipt_by_decision', kind: 'voucher', count: 1, disposition: 'flagged' });
       expect(before['report'].problems.some((problem: any) => problem.reason === 'open_receipt_by_decision')).toBe(false);
       expect(after['decisions']).toMatchObject({ stale: 0, unknown: 0 });
       // an invoice never offers it
@@ -466,8 +466,8 @@ describe('an export that fails', () => {
       await env2.run('import_draft.set_scope', { cutoverDate: '2026-01-01', closedThroughYear: 2025, assumeBaseCurrency: false });
       const preview = await env2.run('import_draft.preview');
       expect(preview['seal']).toBe('missing');
-      expect(preview['report'].problems).toContainEqual({ reason: 'manifest_missing', kind: 'resource', count: 1 });
-      expect(preview['report'].problems).toContainEqual({ reason: 'bank_mapping_missing', kind: 'resource', count: 1 });
+      expect(preview['report'].problems).toContainEqual({ reason: 'manifest_missing', kind: 'resource', count: 1, disposition: 'flagged' });
+      expect(preview['report'].problems).toContainEqual({ reason: 'bank_mapping_missing', kind: 'resource', count: 1, disposition: 'flagged' });
       expect((await env2.run('import_draft.get', { checkSeal: true }))['source']).toMatchObject({ seal: 'missing' });
     } finally {
       await env2.dispose();

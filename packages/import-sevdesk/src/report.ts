@@ -7,7 +7,7 @@
  * below leave no room for them, and a test runs a fixture full of distinctive values and looks for any of them.
  */
 import { sampleOf, type SeriesProposal } from './number-series.js';
-import { REASONS, type ProblemCount } from './reasons.js';
+import { dispositionOf, REASONS, type ProblemCount, type ReportProblem } from './reasons.js';
 import type { EstimateCounts } from './estimates.js';
 import type { ImportPlan, OpenInvoiceYearPlan, OpenYearPlan, YearSummary } from './plan.js';
 import { seriesRecurringCounts } from './series-template.js';
@@ -311,7 +311,7 @@ export interface ImportReport {
      */
     readonly taxOffice?: TaxOfficeFindings;
   };
-  readonly problems: readonly ProblemCount[];
+  readonly problems: readonly ReportProblem[];
   readonly applied?: AppliedSummary;
 }
 
@@ -337,12 +337,12 @@ function settlementYears(plan: ImportPlan): NonNullable<ImportReport['planned'][
   });
 }
 
-function mergeProblems(...lists: ReadonlyArray<readonly ProblemCount[]>): ProblemCount[] {
-  const merged = new Map<string, ProblemCount>();
+function mergeProblems(...lists: ReadonlyArray<readonly ProblemCount[]>): ReportProblem[] {
+  const merged = new Map<string, ReportProblem>();
   for (const problem of lists.flat()) {
     const key = `${problem.reason}\u0000${problem.kind}`;
     const earlier = merged.get(key);
-    merged.set(key, earlier === undefined ? problem : { ...problem, count: earlier.count + problem.count });
+    merged.set(key, earlier === undefined ? { ...problem, disposition: dispositionOf(problem.reason) } : { ...earlier, count: earlier.count + problem.count });
   }
   return [...merged.values()].sort((a, b) => (a.reason < b.reason ? -1 : a.reason > b.reason ? 1 : a.kind < b.kind ? -1 : a.kind > b.kind ? 1 : 0));
 }
