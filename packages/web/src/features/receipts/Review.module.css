@@ -210,3 +210,15 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* The direction of the receipt: a line above the header fields. */
+.direction {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.direction p {
+  margin: 0;
+}

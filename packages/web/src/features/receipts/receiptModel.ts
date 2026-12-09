@@ -12,6 +12,22 @@ export function isInboxStatus(value: unknown): value is InboxStatus {
   return typeof value === 'string' && (INBOX_STATUSES as readonly string[]).includes(value);
 }
 
+export type ReceiptDirection = ReceiptDetail['direction'];
+
+/** The filter of the list by direction: everything, or one direction (kept in the address as `direction`). */
+export type DirectionFilter = 'all' | ReceiptDirection;
+export const DIRECTION_FILTERS: readonly DirectionFilter[] = ['all', 'expense', 'income'];
+
+export function isDirectionFilter(value: unknown): value is DirectionFilter {
+  return typeof value === 'string' && (DIRECTION_FILTERS as readonly string[]).includes(value);
+}
+
+/** The kinds a receipt of a direction can have (ADR-0045 section 2); the server refuses any other pair. */
+export const KINDS_BY_DIRECTION: Record<ReceiptDirection, readonly ReceiptDetail['kind'][]> = {
+  expense: ['invoice', 'till_receipt', 'credit_note', 'other'],
+  income: ['self_billing', 'other'],
+};
+
 export type Missing = 'supplier' | 'date' | 'amount';
 
 /** What is not entered yet, for the list. Presentation only: whether the receipt can be booked is decided by the server's checks. */

@@ -336,7 +336,7 @@ export const bankDe = {
   'bankFind.title': 'Rechnung oder Beleg suchen',
   'bankFind.label': 'Suche',
   'bankFind.placeholder': 'Nummer oder Name',
-  'bankFind.hint.credit': 'Offene Rechnungen und buchungsbereite Belege (zum Beispiel Gutschriften).',
+  'bankFind.hint.credit': 'Offene Rechnungen und buchungsbereite Belege (zum Beispiel Einnahmebelege und Gutschriften).',
   'bankFind.hint.debit': 'Buchungsbereite Belege.',
   'bankFind.results': 'Gefundene Rechnungen und Belege',
   'bankFind.none': 'Nichts gefunden. Offene Rechnungen sind ausgestellte mit offenem Betrag, Belege müssen den Stand „Bereit“ haben.',
@@ -424,4 +424,5 @@ export const bankDe = {
   'bankIgnore.reason': 'Begründung',
   'bankIgnore.reason.hint': 'Pflicht: Wer die Bewegung später sieht, soll wissen, warum.',
   'bankIgnore.confirm': 'Beiseitelegen',
+  'bankSuggest.income': 'Einnahme',
 } as const satisfies Record<string, string>;

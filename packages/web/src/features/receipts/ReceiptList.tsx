@@ -7,7 +7,8 @@ import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
-import { INBOX_STATUSES, fileMarkOf, missingOf, type InboxStatus, type ReceiptListItem } from './receiptModel';
+import { DirectionChoice } from './DirectionChoice';
+import { DIRECTION_FILTERS, INBOX_STATUSES, fileMarkOf, isDirectionFilter, missingOf, type DirectionFilter, type InboxStatus, type ReceiptDirection, type ReceiptListItem } from './receiptModel';
 import styles from './Receipts.module.css';
 import seriesStyles from './Series.module.css';
 import { UploadPanel } from './UploadPanel';
@@ -36,6 +37,11 @@ function Row({ receipt, tabIndex, onFocusRow }: { receipt: ReceiptListItem; tabI
         <span className={styles['rowMain']}>
           <strong>{title}</strong>
           <span className="muted">{receipt.documentNumber ?? '–'}</span>
+          {receipt.direction === 'income' && (
+            <span className={styles['incomeMark']} data-testid="income-mark">
+              {t('receipts.income.mark')}
+            </span>
+          )}
           {receipt.series && (
             <span className={seriesStyles['marker']} title={receipt.series.name} data-testid="series-marker">
               {t('series.marker')}
@@ -53,7 +59,7 @@ function Row({ receipt, tabIndex, onFocusRow }: { receipt: ReceiptListItem; tabI
           ) : (
             missing.map((item) => (
               <span key={item} className={styles['chip']}>
-                {t(`receipts.missing.${item}`)}
+                {t(item === 'supplier' && receipt.direction === 'income' ? 'receipts.missing.issuer' : `receipts.missing.${item}`)}
               </span>
             ))
           )}
@@ -64,13 +70,13 @@ function Row({ receipt, tabIndex, onFocusRow }: { receipt: ReceiptListItem; tabI
 }
 
 /** The receipts of one status, newest first, with the keyboard: arrows move, Home and End jump, Enter opens (it is a link). */
-function Items({ status }: { status: InboxStatus }) {
+function Items({ status, direction }: { status: InboxStatus; direction: DirectionFilter }) {
   const { t } = useI18n();
   const query = useInfiniteQuery({
-    queryKey: ['command', 'receipt.list', 'pages', status],
+    queryKey: ['command', 'receipt.list', 'pages', status, direction],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
-      callCommand('receipt.list', { status, order: 'newest', limit: PAGE_SIZE, ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+      callCommand('receipt.list', { status, order: 'newest', limit: PAGE_SIZE, ...(direction !== 'all' && { direction }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 10_000,
   });
@@ -138,13 +144,15 @@ function Items({ status }: { status: InboxStatus }) {
 }
 
 /** The inbox: upload by button or by dropping files anywhere on the page, and the receipts by status. */
-export function ReceiptList({ status }: { status: InboxStatus }) {
+export function ReceiptList({ status, direction = 'all' }: { status: InboxStatus; direction?: DirectionFilter }) {
   const { t } = useI18n();
   const client = useQueryClient();
   const navigate = useNavigate();
   const canWrite = useCan('receipts:write');
   const picker = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
+  // What the next files are uploaded as; the choice stays until the person changes it.
+  const [uploadDirection, setUploadDirection] = useState<ReceiptDirection>('expense');
   const queue = useUploadQueue(() => {
     void client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
   });
@@ -171,7 +179,7 @@ export function ReceiptList({ status }: { status: InboxStatus }) {
       event.preventDefault();
       depth = 0;
       setDragging(false);
-      queue.add(Array.from(event.dataTransfer?.files ?? []));
+      queue.add(Array.from(event.dataTransfer?.files ?? []), uploadDirection);
     };
     document.addEventListener('dragenter', enter);
     document.addEventListener('dragover', over);
@@ -183,7 +191,7 @@ export function ReceiptList({ status }: { status: InboxStatus }) {
       document.removeEventListener('dragleave', leave);
       document.removeEventListener('drop', drop);
     };
-  }, [canWrite, queue.add]);
+  }, [canWrite, queue.add, uploadDirection]);
 
   // Tabs: arrows move between them and open the tab (automatic activation: the list is only a query away).
   const onTabKey = (event: KeyboardEvent<HTMLDivElement>): void => {
@@ -193,7 +201,7 @@ export function ReceiptList({ status }: { status: InboxStatus }) {
     if (delta === 0 && event.key !== 'Home' && event.key !== 'End') return;
     event.preventDefault();
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? INBOX_STATUSES.length - 1 : (index + delta + INBOX_STATUSES.length) % INBOX_STATUSES.length;
-    void navigate({ to: '/receipts', search: { status: INBOX_STATUSES[next] as InboxStatus } }).then(() => {
+    void navigate({ to: '/receipts', search: { status: INBOX_STATUSES[next] as InboxStatus, ...(direction !== 'all' && { direction }) } }).then(() => {
       document.getElementById(`receipts-tab-${INBOX_STATUSES[next]}`)?.focus();
     });
   };
@@ -216,7 +224,7 @@ export function ReceiptList({ status }: { status: InboxStatus }) {
                 aria-hidden="true"
                 data-testid="file-input"
                 onChange={(event) => {
-                  queue.add(Array.from(event.target.files ?? []));
+                  queue.add(Array.from(event.target.files ?? []), uploadDirection);
                   event.target.value = '';
                 }}
               />
@@ -234,6 +242,7 @@ export function ReceiptList({ status }: { status: InboxStatus }) {
         </div>
       )}
       <div className="stack">
+        {canWrite && <DirectionChoice value={uploadDirection} onChange={setUploadDirection} />}
         <UploadPanel items={queue.items} onDismiss={queue.dismiss} onClear={queue.clearFinished} />
         <div role="tablist" aria-label={t('receipts.tabs')} className={styles['tabs']} onKeyDown={onTabKey}>
           {INBOX_STATUSES.map((value) => (
@@ -245,7 +254,7 @@ export function ReceiptList({ status }: { status: InboxStatus }) {
               aria-controls="receipts-panel"
               tabIndex={value === status ? 0 : -1}
               to="/receipts"
-              search={{ status: value }}
+              search={{ status: value, ...(direction !== 'all' && { direction }) }}
               className={styles['tab']}
               data-active={value === status}
             >
@@ -253,8 +262,28 @@ export function ReceiptList({ status }: { status: InboxStatus }) {
             </Link>
           ))}
         </div>
+        <div className={styles['filter']}>
+          <label htmlFor="receipts-direction">{t('receipts.filter.label')}</label>
+          <select
+            id="receipts-direction"
+            className="select"
+            style={{ width: 'auto' }}
+            value={direction}
+            onChange={(event) => {
+              const value = event.target.value;
+              if (isDirectionFilter(value)) void navigate({ to: '/receipts', search: { status, ...(value !== 'all' && { direction: value }) } });
+            }}
+            data-testid="direction-filter"
+          >
+            {DIRECTION_FILTERS.map((value) => (
+              <option key={value} value={value}>
+                {t(`receipts.filter.${value}`)}
+              </option>
+            ))}
+          </select>
+        </div>
         <div id="receipts-panel" role="tabpanel" aria-labelledby={`receipts-tab-${status}`}>
-          <Items status={status} />
+          <Items status={status} direction={direction} />
         </div>
         <p>
           <Link to="/receipts/series" data-testid="series-link">

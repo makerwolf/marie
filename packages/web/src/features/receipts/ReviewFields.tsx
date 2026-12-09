@@ -13,7 +13,7 @@ import { AmountBlock } from './AmountBlock';
 import { marksOf, type FieldName, type Marks } from './extractionModel';
 import { FieldMark } from './FieldMark';
 import styles from './Review.module.css';
-import { frozenReason, type ReceiptDetail } from './receiptModel';
+import { KINDS_BY_DIRECTION, frozenReason, type ReceiptDetail } from './receiptModel';
 import {
   checksByField,
   fieldOfValidationError,
@@ -28,8 +28,6 @@ import {
 } from './reviewForm';
 import { useTaxCodes } from './taxCodes';
 import { useDebounced } from './useDebounced';
-
-const KINDS: readonly Kind[] = ['invoice', 'till_receipt', 'credit_note', 'other'];
 
 /** The text of a server check in the current language; a check this app has no sentence for shows the server's own. */
 export function checkMessage(i18n: Translator, check: Check): string {
@@ -142,7 +140,8 @@ export function ReviewFields({
 
   // --- the server's calculation -------------------------------------------------------------------------------------
   const on = referenceDate(form.header, today);
-  const taxCodes = useTaxCodes(on).codes;
+  const income = receipt.direction === 'income';
+  const taxCodes = useTaxCodes(on, receipt.direction).codes;
   const deriveText = JSON.stringify(toDeriveInput(form, on, currency));
   const debounced = useDebounced(deriveText, 300);
   const derive = useQuery({
@@ -158,7 +157,7 @@ export function ReviewFields({
   const assetRules = assetClasses.data;
 
   const accountsQuery = useQuery(commandQuery('account.list', { activeOnly: true }, 5 * 60_000));
-  const accounts = useMemo(() => (accountsQuery.data?.accounts ?? []).filter((account) => account.kind === 'expense').map((account) => ({ id: account.id, key: account.key, name: account.name, defaultTaxCode: account.defaultTaxCode })), [accountsQuery.data]);
+  const accounts = useMemo(() => (accountsQuery.data?.accounts ?? []).filter((account) => account.kind === (income ? 'income' : 'expense')).map((account) => ({ id: account.id, key: account.key, name: account.name, defaultTaxCode: account.defaultTaxCode })), [accountsQuery.data, income]);
 
   // --- errors by field ---------------------------------------------------------------------------------------------
   const checks = useMemo(() => checksByField(dirty ? [] : receipt.checks), [dirty, receipt.checks]);
@@ -266,6 +265,8 @@ export function ReviewFields({
         </Alert>
       )}
 
+      <DirectionBlock receipt={receipt} canChange={!readOnly && !dirty} dirty={dirty && !readOnly} />
+
       <fieldset className={styles['group']} disabled={readOnly}>
         <legend className="h3">{t('review.header.title')}</legend>
         <div className={styles['grid']}>
@@ -279,15 +280,20 @@ export function ReviewFields({
               </div>
             )}
             <select id={kindId} className="select" {...(markOf('kind') !== undefined && { 'aria-describedby': `${kindId}-mark` })} value={header.kind} onChange={(event) => setHeader({ kind: event.target.value as Kind })}>
-              {KINDS.map((kind) => (
+              {KINDS_BY_DIRECTION[receipt.direction].map((kind) => (
                 <option key={kind} value={kind}>
-                  {t(`kind.${kind}`)}
+                  {t(income && kind === 'other' ? 'kind.other.income' : `kind.${kind}`)}
                 </option>
               ))}
             </select>
+            {header.kind === 'self_billing' && (
+              <div className="hint" data-testid="self-billing-note">
+                {t('review.selfBilling.note')}
+              </div>
+            )}
           </div>
-          <TextField label={t('review.supplier')} mark={markOf('supplierName')} value={header.supplierName} onChange={(event) => setHeader({ supplierName: event.target.value })} error={fieldError('supplierName')} hint={fieldWarning('supplierName')} autoComplete="off" name="supplierName" />
-          <TextField label={t('review.supplierVatId')} mark={markOf('supplierVatId')} value={header.supplierVatId} onChange={(event) => setHeader({ supplierVatId: event.target.value })} error={fieldError('supplierVatId')} autoComplete="off" spellCheck={false} name="supplierVatId" />
+          <TextField label={t(income ? 'review.issuer' : 'review.supplier')} mark={markOf('supplierName')} value={header.supplierName} onChange={(event) => setHeader({ supplierName: event.target.value })} error={fieldError('supplierName')} hint={fieldWarning('supplierName')} autoComplete="off" name="supplierName" />
+          <TextField label={t(income ? 'review.issuerVatId' : 'review.supplierVatId')} mark={markOf('supplierVatId')} value={header.supplierVatId} onChange={(event) => setHeader({ supplierVatId: event.target.value })} error={fieldError('supplierVatId')} autoComplete="off" spellCheck={false} name="supplierVatId" />
           <TextField label={t('review.documentNumber')} mark={markOf('documentNumber')} value={header.documentNumber} onChange={(event) => setHeader({ documentNumber: event.target.value })} error={fieldError('documentNumber')} hint={fieldWarning('documentNumber')} autoComplete="off" name="documentNumber" />
           <TextField label={t('review.currency')} mark={markOf('currency')} value={currencyText} onChange={(event) => setCurrencyText(event.target.value)} error={currencyValid ? undefined : t('review.currency.error')} hint={t('review.currency.hint')} autoComplete="off" spellCheck={false} maxLength={3} name="currency" />
           <DateField label={t('review.issueDate')} mark={markOf('issueDate')} text={header.issueDate} onTextChange={(text) => setHeader({ issueDate: text })} error={fieldError('issueDate')} readOnly={readOnly} name="issueDate" />
@@ -317,7 +323,7 @@ export function ReviewFields({
           disabled={readOnly}
           showMissing={showMissing}
           assets={
-            assetRules === undefined
+            assetRules === undefined || income
               ? undefined
               : { rules: assetRules, baseCurrency: session.organization.baseCurrency, creditNote: header.kind === 'credit_note', defaultInServiceDate: header.issueDate }
           }
@@ -360,6 +366,56 @@ export function ReviewFields({
 }
 
 class FormProblems extends Error {}
+
+/**
+ * The direction of the receipt (ADR-0045): shown always, changeable while the receipt is editable and nothing typed is unsaved
+ * (the change reloads the form from the server, so typed input would be lost; the person saves first). The categories and tax
+ * codes of the lines are cleared by the change, which the confirmation says before it happens.
+ */
+function DirectionBlock({ receipt, canChange, dirty }: { receipt: ReceiptDetail; canChange: boolean; dirty: boolean }) {
+  const { t } = useI18n();
+  const client = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const titleId = useId();
+  const target = receipt.direction === 'income' ? 'expense' : 'income';
+  const change = useMutation({
+    mutationFn: () => callCommand('receipt.update', { id: receipt.id, direction: target }),
+    onSuccess: async (updated) => {
+      client.setQueryData(['command', 'receipt.get', { id: receipt.id }], updated);
+      await client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
+      setOpen(false);
+    },
+  });
+  return (
+    <div className={styles['direction']} data-testid="direction-block">
+      <p>
+        <span className="muted">{t('review.direction')}: </span>
+        <strong data-testid="direction-value">{t(`receipts.direction.${receipt.direction}`)}</strong>
+      </p>
+      {canChange && (
+        <button type="button" className="btn btn-sm" onClick={() => setOpen(true)} data-testid="direction-change">
+          {t(`review.direction.to.${target}`)}
+        </button>
+      )}
+      {dirty && <span className="hint">{t('review.direction.saveFirst')}</span>}
+      <Dialog open={open} onClose={() => setOpen(false)} labelledBy={titleId}>
+        <div className="stack">
+          <h2 id={titleId}>{t(`review.direction.to.${target}`)}</h2>
+          <p>{t('review.direction.warning')}</p>
+          {change.error !== null && <ErrorNotice error={change.error} />}
+          <div className="cluster">
+            <button type="button" className="btn btn-primary" disabled={change.isPending} onClick={() => change.mutate()} data-testid="direction-confirm">
+              {t('review.direction.confirm')}
+            </button>
+            <button type="button" className="btn" onClick={() => setOpen(false)}>
+              {t('common.cancel')}
+            </button>
+          </div>
+        </div>
+      </Dialog>
+    </div>
+  );
+}
 
 function isMacKey(): boolean {
   return /Mac|iPhone|iPad/u.test(globalThis.navigator?.platform ?? '');

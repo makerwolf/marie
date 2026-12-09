@@ -5,6 +5,7 @@ import { callCommand, type CommandOutput } from '../../api/client';
 import { ApiError } from '../../api/errors';
 import { useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
+import type { MessageKey } from '../../i18n/translator';
 import { parseMoneyText } from '../../lib/moneyInput';
 import { isoToInput, parseDateText } from '../../lib/dateInput';
 import { todayIso } from '../../i18n/format';
@@ -56,6 +57,12 @@ export function BookDialog({
   const [warnings, setWarnings] = useState<readonly Warning[]>([]);
   const today = todayIso();
   const baseCurrency = useSession().organization.baseCurrency;
+  // An income receipt is money received (ADR-0045): the words of the form and of the steps speak of receiving, not of paying.
+  const income = receipt.direction === 'income';
+  const w = (key: MessageKey): string => {
+    const own = `${key}.income`;
+    return income && i18n.has(own) ? t(own) : t(key);
+  };
   // A receipt in another currency than the books: the person says what was paid in the base currency; the server converts the VAT base.
   const foreign = receipt.currency !== null && receipt.currency !== baseCurrency;
   const [paidText, setPaidText] = useState('');
@@ -251,27 +258,27 @@ export function BookDialog({
   return (
     <Dialog open={open} onClose={onClose} labelledBy={titleId} wide footer={footer}>
       <div className="stack">
-        <h2 id={titleId}>{step === 'form' ? t('book.title') : step === 'preview' ? t('book.preview.title') : t('book.done.title')}</h2>
+        <h2 id={titleId}>{step === 'form' ? w('book.title') : step === 'preview' ? t('book.preview.title') : w('book.done.title')}</h2>
 
         {step === 'form' && (
           <form id="book-form" className="stack" onSubmit={submitForm} noValidate>
             {book.error !== null && <ErrorNotice error={book.error} />}
-            <DateField label={t('book.paymentDate')} text={paymentText} onTextChange={setPaymentText} hint={t('book.paymentDate.hint')} required error={!payment.ok && payment.code === 'empty' ? t('form.required') : undefined} />
+            <DateField label={w('book.paymentDate')} text={paymentText} onTextChange={setPaymentText} hint={w('book.paymentDate.hint')} required error={!payment.ok && payment.code === 'empty' ? t('form.required') : undefined} />
             <fieldset>
-              <legend>{t('book.account')}</legend>
+              <legend>{w('book.account')}</legend>
               <div className="stack-sm">
                 {(['bank', 'cash', 'private'] as const).map((value) => (
                   <label key={value} className="choice">
                     <input type="radio" name="paymentAccount" value={value} checked={account === value} onChange={() => setAccount(value)} />
                     <span className="stack-sm">
-                      <strong>{t(`book.account.${value}`)}</strong>
-                      <span className="hint">{t(`book.account.${value}.hint`)}</span>
+                      <strong>{w(`book.account.${value}`)}</strong>
+                      <span className="hint">{w(`book.account.${value}.hint`)}</span>
                     </span>
                   </label>
                 ))}
               </div>
             </fieldset>
-            <DateField label={t('book.supplyDate')} text={supplyText} onTextChange={setSupplyText} hint={t('book.supplyDate.hint')} />
+            <DateField label={w('book.supplyDate')} text={supplyText} onTextChange={setSupplyText} hint={w('book.supplyDate.hint')} />
             {foreign && receipt.currency !== null && (
               <div className="stack" data-testid="book-foreign">
                 <Alert kind="info" live={false} title={t('book.fx.title', { currency: receipt.currency })}>
@@ -329,14 +336,14 @@ export function BookDialog({
                 </details>
               </div>
             )}
-            <p className="hint">{t('book.draftNote')}</p>
+            <p className="hint">{w('book.draftNote')}</p>
           </form>
         )}
 
         {step === 'preview' && entry !== undefined && (
           <div className="stack">
             <Alert kind="info" live={false}>
-              <span>{t('book.preview.lead')}</span>
+              <span>{w('book.preview.lead')}</span>
             </Alert>
             {warnings.length > 0 && (
               <Alert kind="warn" title={t('book.warnings.title')}>

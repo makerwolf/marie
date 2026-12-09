@@ -15,6 +15,7 @@ function receipt(id: string, issueDate: string, supplierName: string, currency =
     id,
     origin: 'capture',
     kind: 'till_receipt',
+    direction: 'expense',
     status: 'ready',
     supplierName,
     supplierVatId: null,
@@ -112,5 +113,29 @@ describe('BookDialog across receipt changes', () => {
     shouldFail = false;
     await user.click(within(dialog).getByRole('button', { name: 'Noch einmal versuchen' }));
     expect(await within(dialog).findByTestId('post-entry')).toBeInTheDocument();
+  });
+});
+
+describe('BookDialog for an income receipt (ADR-0045)', () => {
+  it('speaks of money received, not of paying', async () => {
+    const income = { ...receipt('r-in', '2026-04-01', 'Plattform Ltd'), kind: 'self_billing', direction: 'income', paymentHints: {} };
+    mockApi(
+      signedInRoutes({
+        'POST /api/commands/receipt.get': () => ok(income),
+        'POST /api/commands/receipt.list': () => ok({ receipts: [income] }),
+        'POST /api/commands/receipt.derive_amounts': () =>
+          ok({ lines: [], sums: null, totals: null, overrideDiff: { net: 0, tax: 0, gross: 0 }, overrideErrors: {}, warnings: [], ok: true }),
+        'POST /api/commands/asset.classes': () => ({ status: 422, body: { error: { reason: 'domain_error', message: 'no assets' } } }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/receipts/r-in');
+    await user.click(await screen.findByTestId('book'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('heading', { name: 'Einnahmebeleg buchen' })).toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/Erhalten am/u)).toBeInTheDocument();
+    expect(within(dialog).getByText('Eingegangen auf')).toBeInTheDocument();
+    expect(within(dialog).getByText('Auf dem Geschäftskonto eingegangen.')).toBeInTheDocument();
+    expect(within(dialog).queryByText(/Bezahlt/u)).not.toBeInTheDocument();
   });
 });

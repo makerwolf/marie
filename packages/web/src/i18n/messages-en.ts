@@ -460,7 +460,7 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.transaction_before_start': 'This transaction lies before the start date of its bank account and is not matched.',
   'error.domain.transaction_covered': 'This transaction is matched in full already.',
   'error.domain.transaction_linked': 'This transaction is linked to entries. Remove the links first.',
-  'error.domain.wrong_direction': 'The direction does not fit: money going out belongs to an expense, money coming in to an invoice or a credit note.',
+  'error.domain.wrong_direction': 'The direction does not fit: money going out belongs to an expense, money coming in to an invoice, a credit note or an income receipt.',
   'error.domain.amount_exceeds_remaining': 'The amount is more than the part of the transaction that is not matched yet.',
   'error.domain.amount_exceeds_entry': 'The amount is more than the part of the entry on this bank account that is not matched yet.',
   'error.domain.amount_mismatch': 'The amounts of the lines do not add up to what is open of the transaction.',

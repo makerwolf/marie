@@ -8,6 +8,7 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
 import { captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, test } from './fixtures.ts';
+import { makePdf } from './files.ts';
 import { startHarness, type Harness } from './harness.ts';
 
 test.describe.configure({ mode: 'serial' });
@@ -506,4 +507,34 @@ test('several camt files of consecutive days, dropped out of order: imported old
   await expect(page.getByTestId('batch-run')).toBeDisabled();
   await page.getByTestId('statement-batch').getByRole('button', { name: 'Schließen' }).click();
   await expect(page.getByTestId('statement-batch')).toBeHidden();
+});
+
+test('a credit is matched to a ready income receipt: the suggestion carries the mark "Einnahme", the receipt is booked with the posting', async () => {
+  const accounts = await owner.command<{ accounts: { id: string; kind: string }[] }>('account.list', { activeOnly: true });
+  const incomeId = (accounts.accounts.find((account) => account.kind === 'income') as { id: string }).id;
+  const captured = await owner.command<{ receipt: { id: string } }>('receipt.capture', {
+    fileName: 'gutschrift-plattform.pdf',
+    contentBase64: makePdf(['Plattform Ltd', 'Gutschrift GS-2026-9', 'Summe 3,00 EUR']).toString('base64'),
+    direction: 'income',
+    kind: 'self_billing',
+  });
+  const receiptId = captured.receipt.id;
+  await owner.command('receipt.update', {
+    id: receiptId, supplierName: 'Beispiel Kunde GmbH', documentNumber: 'GS-2026-9', issueDate: '2026-06-30', currency: 'EUR', netTotal: 250, taxTotal: 50, grossTotal: 300,
+    lines: [{ description: 'Gutschrift', accountId: incomeId, taxCodeKey: 'AT:vat.standard', net: 250, tax: 50 }],
+  });
+  await owner.command('receipt.mark_ready', { id: receiptId });
+
+  await page.goto('/bank');
+  await page.locator('[data-bank-row]').filter({ hasText: 'Tagesauszug 2026-07-01' }).click();
+  const panel = page.getByTestId('tx-panel');
+  const suggestion = panel.getByTestId('suggestion').filter({ hasText: 'GS-2026-9' });
+  await expect(suggestion).toHaveCount(1);
+  await expect(suggestion.getByTestId('income-mark')).toHaveText('Einnahme');
+  await suggestion.scrollIntoViewIfNeeded();
+  await captureScreen(page, '122-bank-income-suggestion', { fullPage: false });
+  await suggestion.getByRole('button', { name: /zuordnen/u }).click();
+  await panel.getByTestId('post-entry').click();
+  await expect(page.getByTestId('transaction-detail')).toHaveAttribute('data-state', 'matched');
+  expect((await owner.command<{ status: string }>('receipt.get', { id: receiptId })).status).toBe('booked');
 });

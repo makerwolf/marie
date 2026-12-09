@@ -338,7 +338,7 @@ export const bankEn: Record<keyof typeof bankDe, string> = {
   'bankFind.title': 'Find an invoice or receipt',
   'bankFind.label': 'Search',
   'bankFind.placeholder': 'Number or name',
-  'bankFind.hint.credit': 'Open invoices and receipts that are ready to book (for example credit notes).',
+  'bankFind.hint.credit': 'Open invoices and receipts that are ready to book (for example income receipts and credit notes).',
   'bankFind.hint.debit': 'Receipts that are ready to book.',
   'bankFind.results': 'Invoices and receipts found',
   'bankFind.none': 'Nothing found. Open invoices are issued ones with an open amount; receipts must be "Ready".',
@@ -426,4 +426,5 @@ export const bankEn: Record<keyof typeof bankDe, string> = {
   'bankIgnore.reason': 'Reason',
   'bankIgnore.reason.hint': 'Required: whoever sees the transaction later should know why.',
   'bankIgnore.confirm': 'Set aside',
+  'bankSuggest.income': 'Income',
 };

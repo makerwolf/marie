@@ -303,6 +303,12 @@ export function checksByField(checks: readonly Check[]): Record<string, Check[]>
       case 'line_missing_account':
         add(`line.${index ?? 0}.account`, check);
         break;
+      case 'line_account_not_income':
+        add(`line.${index ?? 0}.account`, check);
+        break;
+      case 'line_tax_code_not_output':
+        add(`line.${index ?? 0}.taxCode`, check);
+        break;
       case 'line_missing_tax_code':
         add(`line.${index ?? 0}.taxCode`, check);
         break;

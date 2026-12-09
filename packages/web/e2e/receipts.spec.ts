@@ -572,3 +572,88 @@ test('model proposal: the note and the marks on the fields (the answer of receip
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.unroute('**/api/commands/receipt.get');
 });
+
+test('income receipt: uploaded as Einnahme, marked and filtered in the list, reviewed with an income category and 20 %, booked as received', async () => {
+  const accounts = await owner.command<{ accounts: { kind: string; name: string }[] }>('account.list', { activeOnly: true });
+  const incomeName = (accounts.accounts.find((account) => account.kind === 'income') as { name: string }).name;
+  const payoutPdf = makePdf(['Plattform Ltd', 'Auszahlungsabrechnung GS-2026-7 vom 10.04.2026', 'Summe 12,00 EUR inkl. 20 % USt']);
+
+  await page.goto('/receipts');
+  // The choice before the upload: two radio buttons, "Ausgabe" is the default, each with its sentence.
+  const choice = page.getByTestId('direction-choice');
+  await expect(choice.getByRole('radio', { name: /Ausgabe/u })).toBeChecked();
+  await expect(choice).toContainText('Nicht Ihre eigenen Rechnungen');
+  await choice.getByRole('radio', { name: /Einnahme/u }).check();
+  await page.getByTestId('file-input').setInputFiles([{ name: 'auszahlung-plattform.pdf', mimeType: 'application/pdf', buffer: payoutPdf }]);
+  const uploads = page.getByTestId('uploads');
+  await expect(uploads.getByText('Neu im Eingang')).toBeVisible();
+  await expect(uploads).toContainText('Einnahme');
+  await captureScreen(page, '34-income-upload');
+
+  // The list: the income row carries a mark; the filter keeps it in the address.
+  await page.getByRole('tab', { name: 'Eingang' }).click();
+  await expect(page.getByTestId('income-mark')).toHaveCount(1);
+  await page.getByTestId('direction-filter').selectOption('income');
+  await expect(page).toHaveURL(/direction=income/u);
+  await expect(page.locator('[data-receipt-row]')).toHaveCount(1);
+  await page.getByTestId('direction-filter').selectOption('expense');
+  await expect(page).toHaveURL(/direction=expense/u);
+  await expect(page.getByTestId('income-mark')).toHaveCount(0);
+  await page.getByTestId('direction-filter').selectOption('all');
+  await expect(page).not.toHaveURL(/direction=/u);
+
+  // Review: the kinds, the issuer, income categories, 20 % from the output codes.
+  await page.getByRole('tab', { name: 'Eingang' }).click();
+  await page.locator('[data-receipt-row]').filter({ has: page.getByTestId('income-mark') }).click();
+  await expect(page.getByTestId('direction-value')).toHaveText('Einnahme');
+  const fields = page.getByTestId('review-form');
+  await expect(fields.getByLabel('Aussteller', { exact: true })).toBeVisible();
+  await expect(fields.getByLabel('Lieferant', { exact: true })).toHaveCount(0);
+  await fields.getByLabel('Art des Belegs').selectOption({ label: 'Gutschrift statt Rechnung' });
+  await expect(page.getByTestId('self-billing-note')).toContainText('§ 11 Abs 7 und 8 UStG');
+  await fields.getByLabel('Aussteller', { exact: true }).fill('Plattform Ltd');
+  await fields.getByLabel('Belegnummer').fill('GS-2026-7');
+  await fields.getByLabel('Belegdatum').fill('10.4.2026');
+  const line = page.getByTestId('amount-line').first();
+  await line.getByLabel('Betrag laut Beleg').fill('12,00');
+  await line.getByRole('button', { name: '20 %' }).click();
+  const category = line.getByRole('combobox', { name: 'Kategorie' });
+  await category.fill(incomeName.slice(0, 4));
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(category).not.toHaveValue('');
+  await expect(line.getByLabel('Steuercode')).not.toHaveValue('');
+  await expect(line.getByTestId('line-result')).toContainText(/Netto 10,00\s€ · Steuer 2,00\s€ · Brutto 12,00\s€/u);
+  await captureScreen(page, '35-income-review-lines');
+  await page.getByTestId('direction-block').scrollIntoViewIfNeeded();
+  await captureScreen(page, '35-income-review');
+  await page.getByTestId('mark-ready').click();
+  await expect(page.locator('.status-r-ready')).toBeVisible();
+
+  // A phone: the review of an income receipt does not scroll sideways.
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.reload();
+  await expect(page.getByRole('tab', { name: 'Felder' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByTestId('direction-value')).toHaveText('Einnahme');
+  await expect(page.getByTestId('self-billing-note')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await captureScreen(page, 'phone-35-income-review');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.reload();
+
+  // Booking: the words speak of money received.
+  await page.getByTestId('book').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Einnahmebeleg buchen' })).toBeVisible();
+  await dialog.getByLabel('Erhalten am').fill('12.4.2026');
+  await expect(dialog.getByText('Eingegangen auf')).toBeVisible();
+  await dialog.getByRole('radio', { name: /Bank/u }).check();
+  await captureScreen(page, '36-income-book', { fullPage: false });
+  await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).click();
+  await expect(dialog.getByRole('heading', { name: 'Vorschau der Buchung' })).toBeVisible();
+  await dialog.getByTestId('post-entry').click();
+  await expect(dialog.getByText(/Gebucht als Buchung \d+/u)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Schließen' }).click();
+  await expect(page.locator('.status-r-booked')).toBeVisible();
+
+});
