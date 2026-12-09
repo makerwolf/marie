@@ -1,7 +1,6 @@
 # ADR-0045: Income receipts: a receipt has a direction
 
-- Status: Accepted (2026-12-10); nothing built except the reason of
-  section 7
+- Status: Accepted; slice 1 built 2026-12-10
 - Decided by: project owner (2026-12-09: work it out as an ADR;
   2026-12-10: one list with a filter; other income documents exist; it is
   built for all self-employed people, so a case that can exist is built,
@@ -208,6 +207,55 @@ advisor.
 3. The output side of ADR-0026, section 3, names the day for cash-basis
    VAT only; the day of the supply for the other case is read from its
    source point 2 `[inferred]`.
+
+## As built (slice 1, 2026-12-10)
+
+Model and server, base currency only. No screen, no foreign currency, no import of revenue vouchers of open years (slices 2 to 4).
+
+- **Direction.** Migration `0072_receipt_direction.sql`: `receipt.direction` (`expense` | `income`, not null, default `expense`; every
+  receipt that exists is an expense, no backfill). The kind check gains `self_billing`; a constraint ties the pair (expense: invoice,
+  till_receipt, credit_note, other; income: self_billing, other), another keeps a receipt of a series an expense. The receipt guard
+  freezes `direction` with the other header fields of a booked receipt or one with a booking draft. Both stores (PostgreSQL, in memory).
+- **Commands.** `receipt.capture` takes `direction` (default `expense`) and `kind` (default `invoice` for an expense, `other` for
+  income); a pair that does not fit is refused with `kind_not_for_direction`. `receipt.update` may change `direction` while the receipt
+  is not booked and has no booking draft: the lines keep description, net and tax, lose category, tax code and asset choice, the kind
+  becomes the default of the new direction unless it fits both (`other`) or the call gives one, and the receipt goes back to
+  `needs_review`. (Lines can be stored without a category, so no refusal was needed.) `receipt.list` takes a `direction` filter; list
+  and get carry `direction`. `receipt.import` takes `direction` (the sevdesk runner sends `income` for a revenue voucher of a closed
+  year; kind stays `other`). The web upload endpoint passes `?direction=` through to `receipt.capture`.
+- **Checks** (`checks.ts`, with the chart and the tax codes of the day of the receipt as context for an income receipt): the category is an
+  income account (`line_account_not_income`), the tax code is not an input-only code (`line_tax_code_not_output`; a code that is not found
+  for that day is left to the booking), an asset on a line is `asset_on_income_receipt` (also refused by `receipt.update`), a foreign
+  currency is `income_receipt_foreign_currency`, and the buyer check of an e-invoice does not run. An expense receipt keeps every check.
+- **Extraction** (structured e-invoice and model) never changes the direction; a kind the direction does not offer becomes `other`.
+  A credit note found in a document of an income receipt is therefore `other` and its amounts are not turned to the opposite sign
+  (the negative-amount turning of a credit note applies to the kind `credit_note` only). No seller check for income.
+- **Booking.** `receipt.book` plans an income receipt as `income_received` (no `invoiceDate`; the low-value check of assets is skipped),
+  a foreign currency is refused with `income_receipt_foreign_currency`. `self_billing` is booked with sign +1. Tested under the Austrian
+  module with cash-basis VAT: bank debit, income credit, output tax credit, the line in the VAT return of the month of the payment;
+  reopen, reject, reversal of the entry and the release of the receipt work as for an expense.
+- **Bank.** `bank_transaction.match {receiptId}` for an income receipt needs a credit (`wrong_direction`, with a sentence that names
+  the case); `bank_transaction.suggest` lists ready income receipts for a credit. `bank_transaction.settle` takes an income receipt as a
+  part without a special case (its entry moves money received on the bank account; the sum of the parts must still have the direction
+  of the transaction).
+- **Series.** A series never makes or takes an income receipt: `receipt_series.assign_receipt`, `receipt_series.create` with
+  `fromReceiptId` and `receipt_series.import_link` refuse it with `direction_not_for_series`.
+
+Limits:
+
+- The web review page, the capture on the web and the list do not know the direction yet: a receipt an agent captured as income shows
+  expense categories and expense tax codes in the review form and cannot be given an income category there until slice 2.
+- No backfill: a revenue voucher imported as a record before this slice stays `expense` (kind `other`).
+- `receipt.import_open` always makes an expense receipt (slice 4).
+- A document of an income receipt that is a supplier-style credit note keeps its positive amounts only if the document shows them so; the
+  sign is not turned.
+- An income receipt paid from the private account shows on the page "Privat" as `paid_receipt` with the ledger sign (as an invoice
+  payment to the private account does); not looked at beyond the code.
+- The checks of the tax code need the country registry; `receipt.mark_ready` called from the bank's proposals of a series (expense only)
+  runs without it. A code the module does not know for the day is not judged by the check; the booking refuses it.
+- The pair kind and direction and the series rule are also enforced by the database, so a wrong write fails there as a constraint
+  error, not as a typed one, when it does not come through the commands.
+- Nothing here was reviewed by a tax advisor; Q-72 is still open.
 
 ## Alternatives considered
 
