@@ -290,7 +290,7 @@ describe('import: report', () => {
     expect(screen.queryByText('Belege ohne Entscheidung')).not.toBeInTheDocument();
 
     const todo = screen.getByTestId('import-problems-todo');
-    expect(within(todo).getByRole('heading', { name: 'Vor dem Import zu tun', level: 4 })).toBeInTheDocument();
+    expect(within(todo).getByRole('heading', { name: 'Das können Sie noch ändern', level: 4 })).toBeInTheDocument();
     expect(within(todo).getByText(/1 Datei: Es gibt noch keine Zuordnung der Bankkonten/u)).toBeInTheDocument();
     expect(within(todo).getByRole('link', { name: 'Zum Schritt „Bankkonten“' })).toHaveAttribute('href', expect.stringContaining('step=bank'));
 

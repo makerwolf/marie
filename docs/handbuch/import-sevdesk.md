@@ -227,7 +227,7 @@ Jahre. Er zeigt:
 - **Was Sie wissen sollten**: die Hinweise, nach Ihrem Handeln in Gruppen sortiert (eine Gruppe ohne Hinweise fehlt;
   ohne jeden Hinweis steht dort **Keine Hinweise.**). Jede Zeile nennt Anzahl und Art und einen Satz, die größte Zahl
   zuerst:
-  - **Vor dem Import zu tun**: Das können Sie noch ändern (etwa eine fehlende Zuordnung der Bankkonten, offene
+  - **Das können Sie noch ändern**: Der Import startet auch so, dann kommt das nicht mit (etwa eine fehlende Zuordnung der Bankkonten, offene
   Vorschläge der Zuordnungen, die Umrechnung von Fremdwährungen). Jede Zeile führt zum Schritt.
   - **Kommt nicht mit**: Das wird nicht übernommen, bleibt aber im versiegelten Export; es geht nichts verloren.
     Belege und Rechnungen darunter sehen Sie einzeln über **Belege einzeln ansehen** (Schritt 8).
