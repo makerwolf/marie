@@ -777,6 +777,7 @@ Record<string, unknown>
       reason: string;
       kind: string;
       count: number;
+      disposition: "skipped" | "flagged" | "info";
     }[];
   };
   seal: "ok" | "missing";
@@ -998,6 +999,7 @@ Record<string, unknown>
       reason: string;
       kind: string;
       count: number;
+      disposition: "skipped" | "flagged" | "info";
     }[];
     applied?: {
       [key: string]: unknown;

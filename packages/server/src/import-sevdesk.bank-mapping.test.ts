@@ -156,7 +156,7 @@ describe('the bank mapping on the command line', () => {
       expect(result.out).toContain('accounts: 4 booking, 2 check, 3 technical');
       expect(result.out).not.toContain('bank accounts:');
       const parsed = JSON.parse(await readFile(report, 'utf8'));
-      expect(parsed.problems).toContainEqual({ reason: 'bank_mapping_missing', kind: 'resource', count: 1 });
+      expect(parsed.problems).toContainEqual({ reason: 'bank_mapping_missing', kind: 'resource', count: 1, disposition: 'flagged' });
       expect(parsed.planned.bank).toBeUndefined();
     });
 

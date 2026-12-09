@@ -732,7 +732,7 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
       const dry = await cli(org, ['--dry-run', '--report', join(work, 'report-unsealed-dry.json')], { dir });
       expect(dry).toMatchObject({ code: 0, err: '' });
       expect(dry.out).toMatch(/manifest_missing \[flagged\] resource: 1/);
-      expect(JSON.parse(await readFile(join(work, 'report-unsealed-dry.json'), 'utf8')).problems).toContainEqual({ reason: 'manifest_missing', kind: 'resource', count: 1 });
+      expect(JSON.parse(await readFile(join(work, 'report-unsealed-dry.json'), 'utf8')).problems).toContainEqual({ reason: 'manifest_missing', kind: 'resource', count: 1, disposition: 'flagged' });
       expect(await runsOf(org)).toBe(0);
 
       const allowed = await cli(org, ['--allow-unsealed'], { dir });
@@ -993,7 +993,7 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
       expect(await count(`SELECT count(*) AS n FROM bank_account WHERE organization_id = $1`, [org.id])).toBe(0);
       expect(await count(`SELECT count(*) AS n FROM bank_transaction WHERE organization_id = $1`, [org.id])).toBe(0);
       expect(await count(`SELECT count(*) AS n FROM account WHERE organization_id = $1 AND origin = 'import' AND active = false`, [org.id])).toBe(9);
-      expect(JSON.parse(await readFile(join(work, 'report-no-mapping.json'), 'utf8')).problems).toContainEqual({ reason: 'bank_mapping_missing', kind: 'resource', count: 1 });
+      expect(JSON.parse(await readFile(join(work, 'report-no-mapping.json'), 'utf8')).problems).toContainEqual({ reason: 'bank_mapping_missing', kind: 'resource', count: 1, disposition: 'flagged' });
     });
 
     it('refuses a mapping that leaves a check account undecided before anything is written', async () => {

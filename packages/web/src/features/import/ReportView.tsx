@@ -1,5 +1,6 @@
 import { useI18n } from '../../i18n';
-import { list, num, reasonText, rec, type Report } from './importModel';
+import { list, num, rec, type Report } from './importModel';
+import { ReportProblems } from './ReportProblems';
 import styles from './Import.module.css';
 
 /**
@@ -171,57 +172,8 @@ export function ReportView({ report }: { report: Report & { applied?: Record<str
         </section>
       )}
 
-      <section className="stack-sm" aria-labelledby="import-problems">
-        <h3 id="import-problems" className="h4">
-          {t('import.report.problems.title')}
-        </h3>
-        {report.problems.length === 0 ? (
-          <p className="muted">{t('import.report.problems.none')}</p>
-        ) : (
-          <div className="table-wrap" role="region" tabIndex={0} aria-label={t('import.report.problems.caption')}>
-            <table>
-              <caption className="visually-hidden">{t('import.report.problems.caption')}</caption>
-              <thead>
-                <tr>
-                  <th scope="col">{t('import.report.problems.reason')}</th>
-                  <th scope="col">{t('import.report.problems.kind')}</th>
-                  <th scope="col" className="num">
-                    {t('import.report.problems.count')}
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {report.problems.map((problem) => (
-                  <tr key={`${problem.reason}/${problem.kind}`}>
-                    <td>
-                      <ReasonCell code={problem.reason} />
-                    </td>
-                    <td>{problem.kind in KINDS ? t(`import.report.kind.${problem.kind as keyof typeof KINDS}`) : problem.kind}</td>
-                    <td className="num">{number(problem.count)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      <ReportProblems report={report} />
     </div>
-  );
-}
-
-const KINDS = { resource: 1, row: 1, voucher: 1, invoice: 1, position: 1, payment: 1, account: 1, file: 1, receipt: 1, entry: 1, year: 1, contact: 1, item: 1 } as const;
-
-/** The sentence where there is one, and always the code beside it so that support and the command line report match. */
-function ReasonCell({ code }: { code: string }) {
-  const i18n = useI18n();
-  const text = reasonText(i18n, code);
-  return text === code ? (
-    <code>{code}</code>
-  ) : (
-    <span className="stack-sm">
-      <span>{text}</span>
-      <span className={styles['code']}>{code}</span>
-    </span>
   );
 }
 

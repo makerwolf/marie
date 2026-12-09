@@ -61,7 +61,7 @@ export const reportSchema = z.object({
   blockingTaxYears: z.array(z.int()),
   /** The counts of what would be imported, as the report of the command line has them (accounts, receipts, entries, years, bank, open years ...). */
   planned: z.record(z.string(), z.unknown()),
-  problems: z.array(z.object({ reason: z.string(), kind: z.string(), count: z.int() })),
+  problems: z.array(z.object({ reason: z.string(), kind: z.string(), count: z.int(), disposition: z.enum(['skipped', 'flagged', 'info']) })),
 });
 
 export type Mappings = DraftPlan['mappings'];

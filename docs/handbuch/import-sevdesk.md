@@ -214,14 +214,29 @@ Angebote des alten Systems.
 Der Bericht zeigt, was der Import täte; geschrieben wird nichts. Er braucht gewählten Export und gespeicherte
 Jahre. Er zeigt:
 
-- Eckdaten: Umstiegsdatum, **Abgeschlossen bis**, **Siegel**, **Belege ohne Entscheidung**.
+- Ganz oben die Antwort auf die Frage, ob der Import starten kann: **Der Import kann so starten.** (mit einem Link zu
+  **Import starten**) oder **Vor dem Import noch zu tun** mit einer Zeile je offenem Punkt (Zuordnung unvollständig,
+  Belege ohne Entscheidung, fehlendes Steuerprofil, fehlende Dateien) und einem Link zum Schritt, in dem Sie ihn
+  erledigen.
+- Eckdaten: Umstiegsdatum, **Abgeschlossen bis**, **Siegel**.
 - **Was übernommen würde**: Buchungskonten, Konten der Bank und Kasse, technische Konten, Belege (mit Datei),
   Kontakte, Artikel, Beleg-Entwürfe (kommen als Belege in Prüfung), Artikel mit Lagerführung (der Lagerstand wird
   nicht übernommen), Buchungen und Buchungszeilen.
 - **Nach Jahr**: Behandlung ("wird abgeschlossen importiert" oder "bleibt offen, noch nicht importiert") und Zahlen.
 - **Offene Jahre: geplante Belege**: Ausgabenbelege und Ausgangsrechnungen.
-- **Hinweise und Gründe**: je Grundcode mit Art und Anzahl, in Worten. Fehlende Dateien des Exports werden genannt,
-  und welche davon den Import unmöglich machen.
+- **Was Sie wissen sollten**: die Hinweise, nach Ihrem Handeln in Gruppen sortiert (eine Gruppe ohne Hinweise fehlt;
+  ohne jeden Hinweis steht dort **Keine Hinweise.**). Jede Zeile nennt Anzahl und Art und einen Satz, die größte Zahl
+  zuerst:
+  - **Das können Sie noch ändern**: Der Import startet auch so, dann kommt das nicht mit (etwa eine fehlende Zuordnung der Bankkonten, offene
+  Vorschläge der Zuordnungen, die Umrechnung von Fremdwährungen). Jede Zeile führt zum Schritt.
+  - **Kommt nicht mit**: Das wird nicht übernommen, bleibt aber im versiegelten Export; es geht nichts verloren.
+    Belege und Rechnungen darunter sehen Sie einzeln über **Belege einzeln ansehen** (Schritt 8).
+  - **Kommt mit, bitte nach dem Import ansehen**: Jetzt ist nichts zu tun.
+  - **Zur Kenntnis**: eingeklappt, nichts zu tun.
+
+  Das Kästchen **Codes anzeigen** blendet hinter jedem Satz den Grundcode ein, wie ihn auch die Befehlszeile und die
+  Unterstützung nennen. Fehlende Dateien des Exports werden gesondert genannt, und welche davon den Import unmöglich
+  machen.
 - Nach einem Lauf zusätzlich **Was der Import gemacht hat** (neu und schon vorhanden je Art).
 
 Der Bericht enthält nur Anzahlen und Grundcodes, nie Namen oder Beträge.
