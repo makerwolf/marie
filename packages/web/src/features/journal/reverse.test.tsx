@@ -104,6 +104,29 @@ describe('the action on the entry page', () => {
   });
 });
 
+describe('the command palette', () => {
+  it('offers "Diese Buchung stornieren" on an entry page and opens the dialog; not on a reversed entry', async () => {
+    const user = userEvent.setup();
+    mockApi(routes());
+    renderApp('/journal/e-1');
+    await screen.findByRole('button', { name: 'Stornieren' });
+    await user.keyboard('{Control>}k{/Control}');
+    await user.type(await screen.findByRole('combobox'), 'storno');
+    await user.click(await screen.findByRole('option', { name: /Diese Buchung stornieren/u }));
+    expect(await screen.findByRole('dialog', { name: 'Buchung stornieren?' })).toBeInTheDocument();
+  });
+
+  it('offers nothing for an entry that is reversed', async () => {
+    const user = userEvent.setup();
+    mockApi(routes({ 'POST /api/commands/journal.get': () => ok({ ...ENTRY, reversedByEntryId: 'e-2' }) }));
+    renderApp('/journal/e-1');
+    await screen.findByText('Storniert durch');
+    await user.keyboard('{Control>}k{/Control}');
+    await user.type(await screen.findByRole('combobox'), 'storno');
+    expect(screen.queryByRole('option', { name: /Diese Buchung stornieren/u })).not.toBeInTheDocument();
+  });
+});
+
 describe('the dialog', () => {
   it('says what the counter-entry is and what follows for a receipt and a bank transaction', async () => {
     const user = userEvent.setup();

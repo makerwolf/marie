@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useId, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { useCommandMutation, useCommandQuery } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
@@ -237,6 +237,13 @@ export function ReverseDialog({ entryId, onClose }: { entryId: string; onClose: 
   const room = reasonRoom(prefixed);
   const blocked = preview !== undefined && (preview.blockers.length > 0 || preview.ownRoute !== null);
   const canConfirm = preview !== undefined && !blocked && result === undefined;
+  // The preview arrives after the dialog opened (focus sat on "Abbrechen"): the reason field is where a person goes on, unless they already moved.
+  const reasonField = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!canConfirm) return;
+    const active = document.activeElement;
+    if (active === null || active === document.body || active.tagName === 'DIALOG' || (active as HTMLElement).dataset['testid'] === 'close-reverse') reasonField.current?.focus({ preventScroll: true });
+  }, [canConfirm]);
   const periods = preview === undefined ? [] : vatPeriodsOf(preview.entry, profiles.data?.periods ?? []);
 
   const submit = (): void => {
@@ -350,6 +357,7 @@ export function ReverseDialog({ entryId, onClose }: { entryId: string; onClose: 
                 <div className="field">
                   <label htmlFor={reasonId}>{t('reverse.reason')}</label>
                   <input
+                    ref={reasonField}
                     id={reasonId}
                     className="input"
                     autoComplete="off"
