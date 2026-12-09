@@ -54,6 +54,7 @@ FinanzOnline by web service.
 
 | Document | Content |
 |---|---|
+| [docs/handbuch/](docs/handbuch/README.md) | the handbook (German): every area of the app page by page, and a generated reference of all commands |
 | [docs/VISION.md](docs/VISION.md) | vision, target group, principles |
 | [docs/REQUIREMENTS_AT.md](docs/REQUIREMENTS_AT.md) | Austrian legal and functional requirements, with sources |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | architecture, country modules, tech stack |
@@ -121,11 +122,14 @@ pnpm install
 pnpm check
 ```
 
-`pnpm check` builds all packages, runs the unit tests and four repository
+`pnpm check` builds all packages, runs the unit tests and five repository
 checks:
 
 - **API client**: the generated client of the web app matches the command
   registry;
+- **handbook**: the generated command reference under `docs/handbuch/befehle`
+  matches the command registry, and the links between the handbook pages
+  resolve;
 - **boundaries**: the core imports no country module and contains no
   country-specific vocabulary;
 - **files**: no documents or images outside the folders for dummy data.
