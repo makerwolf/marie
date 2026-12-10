@@ -80,4 +80,8 @@ export const advanceDe = {
   'error.domain.deduction_exceeds_lines': 'Der Abzug ist größer als die Positionen mit diesem Steuersatz.',
   'error.domain.advance_has_draft_payment': 'Eine Zahlung einer Anzahlungsrechnung ist noch ein Entwurf. Buchen oder verwerfen Sie sie zuerst.',
   'error.domain.final_needs_advance_invoice': 'Eine Schlussrechnung nennt mindestens eine Anzahlungsrechnung.',
+  'error.domain.deduction_amount_too_large': 'Der Betrag, der von der Anzahlungsrechnung abgezogen werden soll, ist größer als das, was bei den Steuersätzen dieser Rechnung noch übrig ist.',
+  'error.domain.advance_nothing_left': 'Von dieser Anzahlungsrechnung ist nichts mehr zum Abziehen übrig.',
+  'error.domain.advance_deducted': 'Andere Rechnungen ziehen etwas von dieser Anzahlungsrechnung ab. Korrigieren Sie zuerst diese Rechnungen.',
+  'error.domain.advance_credit_held': 'Andere Rechnungen ziehen etwas von dieser Anzahlungsrechnung ab. Zurückzahlen lässt sich nur, was davon noch übrig ist.',
 } as const;

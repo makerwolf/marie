@@ -132,6 +132,8 @@ export async function reopenState(context: HandlerContext, document: DocumentDet
     origin: document.origin,
     status: document.status,
     kind: document.kind,
+    hasDeductions: document.deductions.length > 0,
+    deductedByOthers: document.deductedBy.length > 0,
     hasOpenPayments: document.payments.some((payment) => payment.state !== 'reversed'),
     leftMarie: currentRevision?.leftMarie != null,
   });
@@ -261,6 +263,7 @@ export function registerReopenCommands(registry: CommandRegistry): void {
               kind: document.kind,
               expectedSupply: document.expectedSupply,
               advanceInvoiceIds: document.advanceInvoiceIds,
+              advanceDeductions: document.advanceDeductions,
               issueDate: today,
               serviceFrom: document.serviceFrom,
               serviceTo: document.serviceTo,

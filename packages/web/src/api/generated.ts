@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "f77524891d202b39";
+export const GENERATED_COMMANDS_VERSION = "f29c253ee61f2e55";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -2628,6 +2628,27 @@ export interface CommandTypes {
           id: string;
           number: string | null;
         } | null;
+        advanceDeductions: {
+          advanceInvoiceId: string;
+          /** The gross amount to deduct; null: all that is left of the advance invoice. */
+          amount: number | null;
+        }[];
+        creditLeft: {
+          net: number;
+          tax: number;
+          gross: number;
+          byRate: {
+            taxCodeKey: string;
+            rateBp: number;
+            net: number;
+            tax: number;
+          }[];
+        } | null;
+        deductedBy: {
+          documentId: string;
+          number: string | null;
+          gross: number;
+        }[];
         deductions: {
           advanceInvoiceId: string;
           advanceNumber: string | null;
@@ -2765,7 +2786,7 @@ export interface CommandTypes {
         links: {
           fromDocumentId: string;
           toDocumentId: string;
-          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
           fromNumber: string | null;
           toNumber: string | null;
         }[];
@@ -2790,6 +2811,27 @@ export interface CommandTypes {
           id: string;
           number: string | null;
         } | null;
+        advanceDeductions: {
+          advanceInvoiceId: string;
+          /** The gross amount to deduct; null: all that is left of the advance invoice. */
+          amount: number | null;
+        }[];
+        creditLeft: {
+          net: number;
+          tax: number;
+          gross: number;
+          byRate: {
+            taxCodeKey: string;
+            rateBp: number;
+            net: number;
+            tax: number;
+          }[];
+        } | null;
+        deductedBy: {
+          documentId: string;
+          number: string | null;
+          gross: number;
+        }[];
         deductions: {
           advanceInvoiceId: string;
           advanceNumber: string | null;
@@ -2927,7 +2969,7 @@ export interface CommandTypes {
         links: {
           fromDocumentId: string;
           toDocumentId: string;
-          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
           fromNumber: string | null;
           toNumber: string | null;
         }[];
@@ -2982,6 +3024,27 @@ export interface CommandTypes {
         id: string;
         number: string | null;
       } | null;
+      advanceDeductions: {
+        advanceInvoiceId: string;
+        /** The gross amount to deduct; null: all that is left of the advance invoice. */
+        amount: number | null;
+      }[];
+      creditLeft: {
+        net: number;
+        tax: number;
+        gross: number;
+        byRate: {
+          taxCodeKey: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+        }[];
+      } | null;
+      deductedBy: {
+        documentId: string;
+        number: string | null;
+        gross: number;
+      }[];
       deductions: {
         advanceInvoiceId: string;
         advanceNumber: string | null;
@@ -3119,7 +3182,7 @@ export interface CommandTypes {
       links: {
         fromDocumentId: string;
         toDocumentId: string;
-        relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+        relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
         fromNumber: string | null;
         toNumber: string | null;
       }[];
@@ -3183,6 +3246,27 @@ export interface CommandTypes {
         id: string;
         number: string | null;
       } | null;
+      advanceDeductions: {
+        advanceInvoiceId: string;
+        /** The gross amount to deduct; null: all that is left of the advance invoice. */
+        amount: number | null;
+      }[];
+      creditLeft: {
+        net: number;
+        tax: number;
+        gross: number;
+        byRate: {
+          taxCodeKey: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+        }[];
+      } | null;
+      deductedBy: {
+        documentId: string;
+        number: string | null;
+        gross: number;
+      }[];
       deductions: {
         advanceInvoiceId: string;
         advanceNumber: string | null;
@@ -3320,7 +3404,7 @@ export interface CommandTypes {
       links: {
         fromDocumentId: string;
         toDocumentId: string;
-        relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+        relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
         fromNumber: string | null;
         toNumber: string | null;
       }[];
@@ -3351,6 +3435,27 @@ export interface CommandTypes {
         id: string;
         number: string | null;
       } | null;
+      advanceDeductions: {
+        advanceInvoiceId: string;
+        /** The gross amount to deduct; null: all that is left of the advance invoice. */
+        amount: number | null;
+      }[];
+      creditLeft: {
+        net: number;
+        tax: number;
+        gross: number;
+        byRate: {
+          taxCodeKey: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+        }[];
+      } | null;
+      deductedBy: {
+        documentId: string;
+        number: string | null;
+        gross: number;
+      }[];
       deductions: {
         advanceInvoiceId: string;
         advanceNumber: string | null;
@@ -3488,7 +3593,7 @@ export interface CommandTypes {
       links: {
         fromDocumentId: string;
         toDocumentId: string;
-        relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+        relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
         fromNumber: string | null;
         toNumber: string | null;
       }[];
@@ -3538,6 +3643,27 @@ export interface CommandTypes {
           id: string;
           number: string | null;
         } | null;
+        advanceDeductions: {
+          advanceInvoiceId: string;
+          /** The gross amount to deduct; null: all that is left of the advance invoice. */
+          amount: number | null;
+        }[];
+        creditLeft: {
+          net: number;
+          tax: number;
+          gross: number;
+          byRate: {
+            taxCodeKey: string;
+            rateBp: number;
+            net: number;
+            tax: number;
+          }[];
+        } | null;
+        deductedBy: {
+          documentId: string;
+          number: string | null;
+          gross: number;
+        }[];
         deductions: {
           advanceInvoiceId: string;
           advanceNumber: string | null;
@@ -3675,7 +3801,7 @@ export interface CommandTypes {
         links: {
           fromDocumentId: string;
           toDocumentId: string;
-          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
           fromNumber: string | null;
           toNumber: string | null;
         }[];
@@ -3801,6 +3927,27 @@ export interface CommandTypes {
         id: string;
         number: string | null;
       } | null;
+      advanceDeductions: {
+        advanceInvoiceId: string;
+        /** The gross amount to deduct; null: all that is left of the advance invoice. */
+        amount: number | null;
+      }[];
+      creditLeft: {
+        net: number;
+        tax: number;
+        gross: number;
+        byRate: {
+          taxCodeKey: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+        }[];
+      } | null;
+      deductedBy: {
+        documentId: string;
+        number: string | null;
+        gross: number;
+      }[];
       deductions: {
         advanceInvoiceId: string;
         advanceNumber: string | null;
@@ -3938,7 +4085,7 @@ export interface CommandTypes {
       links: {
         fromDocumentId: string;
         toDocumentId: string;
-        relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+        relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
         fromNumber: string | null;
         toNumber: string | null;
       }[];
@@ -3976,6 +4123,27 @@ export interface CommandTypes {
           id: string;
           number: string | null;
         } | null;
+        advanceDeductions: {
+          advanceInvoiceId: string;
+          /** The gross amount to deduct; null: all that is left of the advance invoice. */
+          amount: number | null;
+        }[];
+        creditLeft: {
+          net: number;
+          tax: number;
+          gross: number;
+          byRate: {
+            taxCodeKey: string;
+            rateBp: number;
+            net: number;
+            tax: number;
+          }[];
+        } | null;
+        deductedBy: {
+          documentId: string;
+          number: string | null;
+          gross: number;
+        }[];
         deductions: {
           advanceInvoiceId: string;
           advanceNumber: string | null;
@@ -4061,6 +4229,27 @@ export interface CommandTypes {
         id: string;
         number: string | null;
       } | null;
+      advanceDeductions: {
+        advanceInvoiceId: string;
+        /** The gross amount to deduct; null: all that is left of the advance invoice. */
+        amount: number | null;
+      }[];
+      creditLeft: {
+        net: number;
+        tax: number;
+        gross: number;
+        byRate: {
+          taxCodeKey: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+        }[];
+      } | null;
+      deductedBy: {
+        documentId: string;
+        number: string | null;
+        gross: number;
+      }[];
       deductions: {
         advanceInvoiceId: string;
         advanceNumber: string | null;
@@ -4198,7 +4387,7 @@ export interface CommandTypes {
       links: {
         fromDocumentId: string;
         toDocumentId: string;
-        relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+        relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
         fromNumber: string | null;
         toNumber: string | null;
       }[];
@@ -5370,11 +5559,13 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** Read only: the advance invoices a final invoice for this contact could name (ADR-0023): issued, partly paid or paid invoices of kind advance, same contact and currency, not cancelled, not named by another final invoice (an advance invoice issued in another system counts when it has the contact). With what was received on each: the posted payments less posted refunds, in total and per tax rate, and whether a payment is still a draft entry (then the final invoice cannot be issued yet). `finalId` names the final invoice being edited, so that the advance invoices it names already are listed too. */
+  /** Read only: the advance invoices a final invoice for this contact could name (ADR-0023): issued, partly paid or paid invoices of kind advance, same contact and currency, not cancelled, not named by another final invoice (an advance invoice issued in another system counts when it has the contact). With what was received on each: the posted payments less posted refunds, in total and per tax rate, and whether a payment is still a draft entry (then the final invoice cannot be issued yet). `finalId` names the final invoice being edited, so that the advance invoices it names already are listed too. For a REGULAR invoice that deducts advance invoices in parts (ADR-0047, section 6) give its id as `finalId` (or `for: "regular"`): only advance invoices with something left are listed (and those the draft names already), with what is left in total (`leftGross`) and per tax code and rate (`leftByRate`): received less what other issued invoices deducted. */
   "invoice.advance_candidates": {
     input: {
       contactId: string;
       finalId?: string;
+      /** Which invoice asks; default: the kind of the draft `finalId` names, else final. */
+      for?: "final" | "regular";
     };
     output: {
       candidates: {
@@ -5389,6 +5580,15 @@ export interface CommandTypes {
         receivedTax: number;
         receivedGross: number;
         receivedByRate: {
+          taxCodeKey: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+        }[];
+        leftNet: number;
+        leftTax: number;
+        leftGross: number;
+        leftByRate: {
           taxCodeKey: string;
           rateBp: number;
           net: number;
@@ -5427,6 +5627,27 @@ export interface CommandTypes {
           id: string;
           number: string | null;
         } | null;
+        advanceDeductions: {
+          advanceInvoiceId: string;
+          /** The gross amount to deduct; null: all that is left of the advance invoice. */
+          amount: number | null;
+        }[];
+        creditLeft: {
+          net: number;
+          tax: number;
+          gross: number;
+          byRate: {
+            taxCodeKey: string;
+            rateBp: number;
+            net: number;
+            tax: number;
+          }[];
+        } | null;
+        deductedBy: {
+          documentId: string;
+          number: string | null;
+          gross: number;
+        }[];
         deductions: {
           advanceInvoiceId: string;
           advanceNumber: string | null;
@@ -5564,7 +5785,7 @@ export interface CommandTypes {
         links: {
           fromDocumentId: string;
           toDocumentId: string;
-          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
           fromNumber: string | null;
           toNumber: string | null;
         }[];
@@ -5589,6 +5810,27 @@ export interface CommandTypes {
           id: string;
           number: string | null;
         } | null;
+        advanceDeductions: {
+          advanceInvoiceId: string;
+          /** The gross amount to deduct; null: all that is left of the advance invoice. */
+          amount: number | null;
+        }[];
+        creditLeft: {
+          net: number;
+          tax: number;
+          gross: number;
+          byRate: {
+            taxCodeKey: string;
+            rateBp: number;
+            net: number;
+            tax: number;
+          }[];
+        } | null;
+        deductedBy: {
+          documentId: string;
+          number: string | null;
+          gross: number;
+        }[];
         deductions: {
           advanceInvoiceId: string;
           advanceNumber: string | null;
@@ -5726,7 +5968,7 @@ export interface CommandTypes {
         links: {
           fromDocumentId: string;
           toDocumentId: string;
-          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
           fromNumber: string | null;
           toNumber: string | null;
         }[];
@@ -5734,7 +5976,7 @@ export interface CommandTypes {
       };
     };
   };
-  /** Create an invoice draft for a contact (kind regular, advance or final: ADR-0023; an advance invoice needs its expected period or noSupplyTimeAgreed, a final invoice names advance invoices with advanceInvoiceIds, see invoice.advance_candidates; both kinds are written for taxation by received payments and refused otherwise with outside_knowledge). Defaults: issue date today; service period = issue date; due date from the contact's or the organization's payment term; language from the contact; per line the tax code the country module suggests for this customer and date, and the income account for services. Amounts are computed on the server: unitPrice is net or gross according to priceMode; tax is computed per rate on the sum of the lines. A draft has no number. */
+  /** Create an invoice draft for a contact (kind regular, advance or final: ADR-0023; an advance invoice needs its expected period or noSupplyTimeAgreed, a final invoice names advance invoices with advanceInvoiceIds, see invoice.advance_candidates; a regular invoice may deduct advance invoices in parts with advanceDeductions (ADR-0047); both kinds are written for taxation by received payments and refused otherwise with outside_knowledge). Defaults: issue date today; service period = issue date; due date from the contact's or the organization's payment term; language from the contact; per line the tax code the country module suggests for this customer and date, and the income account for services. Amounts are computed on the server: unitPrice is net or gross according to priceMode; tax is computed per rate on the sum of the lines. A draft has no number. */
   "invoice.draft.create": {
     input: {
       contactId: string;
@@ -5760,6 +6002,12 @@ export interface CommandTypes {
       noSupplyTimeAgreed?: boolean;
       /** Final invoices only: the advance invoices it settles (see invoice.advance_candidates). Replaces the earlier list; editable while the invoice is a draft or reopened. */
       advanceInvoiceIds?: string[];
+      /** Regular invoices only (ADR-0047, section 6): the advance invoices this invoice deducts, each with an optional gross amount; the advance invoice is not settled by it and can be deducted again by a later invoice. Replaces the earlier list; editable while the invoice is a draft or reopened. Not together with advanceInvoiceIds, and not together with a discount on the whole document. */
+      advanceDeductions?: {
+        advanceInvoiceId: string;
+        /** Gross amount in minor units to take off at the issue; absent: all that is left of the advance invoice. */
+        amount?: number;
+      }[];
       lines?: {
         description: string;
         quantity?: string;
@@ -5791,6 +6039,27 @@ export interface CommandTypes {
         id: string;
         number: string | null;
       } | null;
+      advanceDeductions: {
+        advanceInvoiceId: string;
+        /** The gross amount to deduct; null: all that is left of the advance invoice. */
+        amount: number | null;
+      }[];
+      creditLeft: {
+        net: number;
+        tax: number;
+        gross: number;
+        byRate: {
+          taxCodeKey: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+        }[];
+      } | null;
+      deductedBy: {
+        documentId: string;
+        number: string | null;
+        gross: number;
+      }[];
       deductions: {
         advanceInvoiceId: string;
         advanceNumber: string | null;
@@ -5928,7 +6197,7 @@ export interface CommandTypes {
       links: {
         fromDocumentId: string;
         toDocumentId: string;
-        relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+        relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
         fromNumber: string | null;
         toNumber: string | null;
       }[];
@@ -5970,6 +6239,12 @@ export interface CommandTypes {
       noSupplyTimeAgreed?: boolean;
       /** Final invoices only: the advance invoices it settles (see invoice.advance_candidates). Replaces the earlier list; editable while the invoice is a draft or reopened. */
       advanceInvoiceIds?: string[];
+      /** Regular invoices only (ADR-0047, section 6): the advance invoices this invoice deducts, each with an optional gross amount; the advance invoice is not settled by it and can be deducted again by a later invoice. Replaces the earlier list; editable while the invoice is a draft or reopened. Not together with advanceInvoiceIds, and not together with a discount on the whole document. */
+      advanceDeductions?: {
+        advanceInvoiceId: string;
+        /** Gross amount in minor units to take off at the issue; absent: all that is left of the advance invoice. */
+        amount?: number;
+      }[];
       id: string;
       lines?: {
         description: string;
@@ -6002,6 +6277,27 @@ export interface CommandTypes {
         id: string;
         number: string | null;
       } | null;
+      advanceDeductions: {
+        advanceInvoiceId: string;
+        /** The gross amount to deduct; null: all that is left of the advance invoice. */
+        amount: number | null;
+      }[];
+      creditLeft: {
+        net: number;
+        tax: number;
+        gross: number;
+        byRate: {
+          taxCodeKey: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+        }[];
+      } | null;
+      deductedBy: {
+        documentId: string;
+        number: string | null;
+        gross: number;
+      }[];
       deductions: {
         advanceInvoiceId: string;
         advanceNumber: string | null;
@@ -6139,7 +6435,7 @@ export interface CommandTypes {
       links: {
         fromDocumentId: string;
         toDocumentId: string;
-        relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+        relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
         fromNumber: string | null;
         toNumber: string | null;
       }[];
@@ -6207,6 +6503,27 @@ export interface CommandTypes {
           id: string;
           number: string | null;
         } | null;
+        advanceDeductions: {
+          advanceInvoiceId: string;
+          /** The gross amount to deduct; null: all that is left of the advance invoice. */
+          amount: number | null;
+        }[];
+        creditLeft: {
+          net: number;
+          tax: number;
+          gross: number;
+          byRate: {
+            taxCodeKey: string;
+            rateBp: number;
+            net: number;
+            tax: number;
+          }[];
+        } | null;
+        deductedBy: {
+          documentId: string;
+          number: string | null;
+          gross: number;
+        }[];
         deductions: {
           advanceInvoiceId: string;
           advanceNumber: string | null;
@@ -6344,7 +6661,7 @@ export interface CommandTypes {
         links: {
           fromDocumentId: string;
           toDocumentId: string;
-          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
           fromNumber: string | null;
           toNumber: string | null;
         }[];
@@ -6451,6 +6768,9 @@ export interface CommandTypes {
           receivedNet: number;
           receivedTax: number;
           receivedGross: number;
+          leftNet: number;
+          leftTax: number;
+          leftGross: number;
           hasDraftPayment: boolean;
         }[];
         deductions: {
@@ -6557,6 +6877,27 @@ export interface CommandTypes {
           id: string;
           number: string | null;
         } | null;
+        advanceDeductions: {
+          advanceInvoiceId: string;
+          /** The gross amount to deduct; null: all that is left of the advance invoice. */
+          amount: number | null;
+        }[];
+        creditLeft: {
+          net: number;
+          tax: number;
+          gross: number;
+          byRate: {
+            taxCodeKey: string;
+            rateBp: number;
+            net: number;
+            tax: number;
+          }[];
+        } | null;
+        deductedBy: {
+          documentId: string;
+          number: string | null;
+          gross: number;
+        }[];
         deductions: {
           advanceInvoiceId: string;
           advanceNumber: string | null;
@@ -6694,7 +7035,7 @@ export interface CommandTypes {
         links: {
           fromDocumentId: string;
           toDocumentId: string;
-          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
           fromNumber: string | null;
           toNumber: string | null;
         }[];
@@ -6719,6 +7060,27 @@ export interface CommandTypes {
           id: string;
           number: string | null;
         } | null;
+        advanceDeductions: {
+          advanceInvoiceId: string;
+          /** The gross amount to deduct; null: all that is left of the advance invoice. */
+          amount: number | null;
+        }[];
+        creditLeft: {
+          net: number;
+          tax: number;
+          gross: number;
+          byRate: {
+            taxCodeKey: string;
+            rateBp: number;
+            net: number;
+            tax: number;
+          }[];
+        } | null;
+        deductedBy: {
+          documentId: string;
+          number: string | null;
+          gross: number;
+        }[];
         deductions: {
           advanceInvoiceId: string;
           advanceNumber: string | null;
@@ -6856,7 +7218,7 @@ export interface CommandTypes {
         links: {
           fromDocumentId: string;
           toDocumentId: string;
-          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
           fromNumber: string | null;
           toNumber: string | null;
         }[];
@@ -6943,6 +7305,27 @@ export interface CommandTypes {
         id: string;
         number: string | null;
       } | null;
+      advanceDeductions: {
+        advanceInvoiceId: string;
+        /** The gross amount to deduct; null: all that is left of the advance invoice. */
+        amount: number | null;
+      }[];
+      creditLeft: {
+        net: number;
+        tax: number;
+        gross: number;
+        byRate: {
+          taxCodeKey: string;
+          rateBp: number;
+          net: number;
+          tax: number;
+        }[];
+      } | null;
+      deductedBy: {
+        documentId: string;
+        number: string | null;
+        gross: number;
+      }[];
       deductions: {
         advanceInvoiceId: string;
         advanceNumber: string | null;
@@ -7080,7 +7463,7 @@ export interface CommandTypes {
       links: {
         fromDocumentId: string;
         toDocumentId: string;
-        relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+        relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
         fromNumber: string | null;
         toNumber: string | null;
       }[];
@@ -7120,6 +7503,27 @@ export interface CommandTypes {
           id: string;
           number: string | null;
         } | null;
+        advanceDeductions: {
+          advanceInvoiceId: string;
+          /** The gross amount to deduct; null: all that is left of the advance invoice. */
+          amount: number | null;
+        }[];
+        creditLeft: {
+          net: number;
+          tax: number;
+          gross: number;
+          byRate: {
+            taxCodeKey: string;
+            rateBp: number;
+            net: number;
+            tax: number;
+          }[];
+        } | null;
+        deductedBy: {
+          documentId: string;
+          number: string | null;
+          gross: number;
+        }[];
         deductions: {
           advanceInvoiceId: string;
           advanceNumber: string | null;
@@ -7226,6 +7630,27 @@ export interface CommandTypes {
           id: string;
           number: string | null;
         } | null;
+        advanceDeductions: {
+          advanceInvoiceId: string;
+          /** The gross amount to deduct; null: all that is left of the advance invoice. */
+          amount: number | null;
+        }[];
+        creditLeft: {
+          net: number;
+          tax: number;
+          gross: number;
+          byRate: {
+            taxCodeKey: string;
+            rateBp: number;
+            net: number;
+            tax: number;
+          }[];
+        } | null;
+        deductedBy: {
+          documentId: string;
+          number: string | null;
+          gross: number;
+        }[];
         deductions: {
           advanceInvoiceId: string;
           advanceNumber: string | null;
@@ -7363,7 +7788,7 @@ export interface CommandTypes {
         links: {
           fromDocumentId: string;
           toDocumentId: string;
-          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
           fromNumber: string | null;
           toNumber: string | null;
         }[];
@@ -7457,6 +7882,27 @@ export interface CommandTypes {
           id: string;
           number: string | null;
         } | null;
+        advanceDeductions: {
+          advanceInvoiceId: string;
+          /** The gross amount to deduct; null: all that is left of the advance invoice. */
+          amount: number | null;
+        }[];
+        creditLeft: {
+          net: number;
+          tax: number;
+          gross: number;
+          byRate: {
+            taxCodeKey: string;
+            rateBp: number;
+            net: number;
+            tax: number;
+          }[];
+        } | null;
+        deductedBy: {
+          documentId: string;
+          number: string | null;
+          gross: number;
+        }[];
         deductions: {
           advanceInvoiceId: string;
           advanceNumber: string | null;
@@ -7594,7 +8040,7 @@ export interface CommandTypes {
         links: {
           fromDocumentId: string;
           toDocumentId: string;
-          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
           fromNumber: string | null;
           toNumber: string | null;
         }[];
@@ -7681,6 +8127,27 @@ export interface CommandTypes {
           id: string;
           number: string | null;
         } | null;
+        advanceDeductions: {
+          advanceInvoiceId: string;
+          /** The gross amount to deduct; null: all that is left of the advance invoice. */
+          amount: number | null;
+        }[];
+        creditLeft: {
+          net: number;
+          tax: number;
+          gross: number;
+          byRate: {
+            taxCodeKey: string;
+            rateBp: number;
+            net: number;
+            tax: number;
+          }[];
+        } | null;
+        deductedBy: {
+          documentId: string;
+          number: string | null;
+          gross: number;
+        }[];
         deductions: {
           advanceInvoiceId: string;
           advanceNumber: string | null;
@@ -7818,7 +8285,7 @@ export interface CommandTypes {
         links: {
           fromDocumentId: string;
           toDocumentId: string;
-          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
           fromNumber: string | null;
           toNumber: string | null;
         }[];
@@ -7875,6 +8342,27 @@ export interface CommandTypes {
           id: string;
           number: string | null;
         } | null;
+        advanceDeductions: {
+          advanceInvoiceId: string;
+          /** The gross amount to deduct; null: all that is left of the advance invoice. */
+          amount: number | null;
+        }[];
+        creditLeft: {
+          net: number;
+          tax: number;
+          gross: number;
+          byRate: {
+            taxCodeKey: string;
+            rateBp: number;
+            net: number;
+            tax: number;
+          }[];
+        } | null;
+        deductedBy: {
+          documentId: string;
+          number: string | null;
+          gross: number;
+        }[];
         deductions: {
           advanceInvoiceId: string;
           advanceNumber: string | null;
@@ -8012,7 +8500,7 @@ export interface CommandTypes {
         links: {
           fromDocumentId: string;
           toDocumentId: string;
-          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+          relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
           fromNumber: string | null;
           toNumber: string | null;
         }[];
@@ -8566,7 +9054,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** What journal.reverse would do with a posted entry, and what stops it. Changes nothing. The server stays the one that decides: blockers repeat the rules of the database, in the codes journal.reverse refuses with. entry and mirroredLines: the original and the lines of the reversal (signs turned); entryDate: the date the reversal gets (the original's). blockers: empty when the reversal would go through; each has a code (not_posted, reversal_not_reversible, already_reversed, period_closed, period_filed, asset_has_depreciation, asset_disposed, overrefund, settled_by_final_invoice, refund_of_cancelled_invoice) and the details of that code (reversesEntryId; reversedByEntryId; year and imported; filingId with periodKind, periodFrom, periodTo, origin, submittedOn; assetId, designation, depreciationEntryIds; documentId), the other fields null or empty. ownRoute: null, or what to use instead of a reversal: asset_undo_disposal (the entry belongs to a disposal), asset_remove_taken_over (the opening entry of a taken-over asset), opening (an opening balance or VAT carry-over entry: opening.set_balance, opening.set_vat_carry_over). effects: receipts that become ready again, assets that become void, invoice payments that are retired (kind payment or refund, the invoice status afterwards), bank transactions that are open again, and depreciation (when the entry is a depreciation entry in force; laterYearStands: a later year of the asset stands). A list of effects is null when the caller lacks its scope (receipts:read, invoices:read, bank:read). notes: untaxed_in_filed_period (no tax line, but the entry date lies in a submitted VAT period: allowed, the filed return stays as it is). */
+  /** What journal.reverse would do with a posted entry, and what stops it. Changes nothing. The server stays the one that decides: blockers repeat the rules of the database, in the codes journal.reverse refuses with. entry and mirroredLines: the original and the lines of the reversal (signs turned); entryDate: the date the reversal gets (the original's). blockers: empty when the reversal would go through; each has a code (not_posted, reversal_not_reversible, already_reversed, period_closed, period_filed, asset_has_depreciation, asset_disposed, overrefund, settled_by_final_invoice, refund_of_cancelled_invoice, advance_credit_held) and the details of that code (reversesEntryId; reversedByEntryId; year and imported; filingId with periodKind, periodFrom, periodTo, origin, submittedOn; assetId, designation, depreciationEntryIds; documentId), the other fields null or empty. ownRoute: null, or what to use instead of a reversal: asset_undo_disposal (the entry belongs to a disposal), asset_remove_taken_over (the opening entry of a taken-over asset), opening (an opening balance or VAT carry-over entry: opening.set_balance, opening.set_vat_carry_over). effects: receipts that become ready again, assets that become void, invoice payments that are retired (kind payment or refund, the invoice status afterwards), bank transactions that are open again, and depreciation (when the entry is a depreciation entry in force; laterYearStands: a later year of the asset stands). A list of effects is null when the caller lacks its scope (receipts:read, invoices:read, bank:read). notes: untaxed_in_filed_period (no tax line, but the entry date lies in a submitted VAT period: allowed, the filed return stays as it is). */
   "journal.reverse_preview": {
     input: {
       id: string;
@@ -8612,7 +9100,7 @@ export interface CommandTypes {
       }[];
       entryDate: string;
       blockers: {
-        code: "not_posted" | "reversal_not_reversible" | "already_reversed" | "period_closed" | "period_filed" | "asset_has_depreciation" | "asset_disposed" | "overrefund" | "settled_by_final_invoice" | "refund_of_cancelled_invoice";
+        code: "not_posted" | "reversal_not_reversible" | "already_reversed" | "period_closed" | "period_filed" | "asset_has_depreciation" | "asset_disposed" | "overrefund" | "settled_by_final_invoice" | "refund_of_cancelled_invoice" | "advance_credit_held";
         reversesEntryId: string | null;
         reversedByEntryId: string | null;
         year: number | null;

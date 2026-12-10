@@ -4,17 +4,22 @@
  */
 import type { HandlerContext } from '@marie/core';
 import { InvoicingError } from './errors.js';
-import { deductedGross, receivedByRate, spreadDeductions, type DeductionRow, type RateAmount } from './deductions.js';
+import { deductedGross, leftByRate, receivedByRate, spreadDeductions, takeDeductions, type DeductionRow, type RateAmount } from './deductions.js';
 import { DOCUMENT_STORE, type DocumentDetail } from './repository.js';
 import type { AdvanceFinalView } from './snapshot.js';
 
-/** An advance invoice a final invoice may name, with what was received on it. */
+/** An advance invoice a final invoice or a regular invoice may name, with what was received on it and what is left of it. */
 export interface AdvanceInfo {
   readonly document: DocumentDetail;
   readonly receivedByRate: readonly RateAmount[];
   readonly receivedNet: number;
   readonly receivedTax: number;
   readonly receivedGross: number;
+  /** What is left to deduct per tax code and rate: what was received less what issued, not cancelled invoices have deducted (ADR-0047, section 6). */
+  readonly leftByRate: readonly RateAmount[];
+  readonly leftNet: number;
+  readonly leftTax: number;
+  readonly leftGross: number;
   /** A payment of it is still a draft entry: the final invoice cannot be issued until it is posted or discarded. */
   readonly hasDraftPayment: boolean;
 }
@@ -23,7 +28,21 @@ export function advanceInfoOf(document: DocumentDetail): AdvanceInfo {
   const received = receivedByRate(document.lines, document.payments);
   const receivedNet = received.reduce((sum, row) => sum + row.net, 0);
   const receivedTax = received.reduce((sum, row) => sum + row.tax, 0);
-  return { document, receivedByRate: received, receivedNet, receivedTax, receivedGross: receivedNet + receivedTax, hasDraftPayment: document.payments.some((payment) => payment.state === 'draft') };
+  const left = leftByRate(received, document.deductedBy);
+  const leftNet = left.reduce((sum, row) => sum + row.net, 0);
+  const leftTax = left.reduce((sum, row) => sum + row.tax, 0);
+  return {
+    document,
+    receivedByRate: received,
+    receivedNet,
+    receivedTax,
+    receivedGross: receivedNet + receivedTax,
+    leftByRate: left,
+    leftNet,
+    leftTax,
+    leftGross: leftNet + leftTax,
+    hasDraftPayment: document.payments.some((payment) => payment.state === 'draft'),
+  };
 }
 
 /** Why an invoice cannot be named by the final invoice `finalId` for this contact and currency; null when it can. */
@@ -55,7 +74,7 @@ export async function loadAdvances(context: HandlerContext, ids: readonly string
 }
 
 export interface PlanProblem {
-  readonly code: 'deduction_rate_not_in_lines' | 'deduction_exceeds_lines' | 'advance_has_draft_payment' | 'final_needs_advance_invoice';
+  readonly code: 'deduction_rate_not_in_lines' | 'deduction_exceeds_lines' | 'advance_has_draft_payment' | 'final_needs_advance_invoice' | 'deduction_amount_too_large' | 'advance_nothing_left';
   readonly message: string;
   /** What the message is about, for a screen that words it itself: the advance invoice (number, id), the rate in basis points, amounts in minor units. */
   readonly params: PlanProblemParams;
@@ -83,29 +102,53 @@ export interface AdvancePlan {
   readonly amountDue: number;
 }
 
-/** The plan for a final invoice (a draft or a reopened invoice): its named advance invoices, loaded and checked, and the deductions spread over its lines. */
+/** The plan for a final invoice (a draft or a reopened invoice): its named advance invoices, loaded and checked, and what is left of each spread over its lines. */
 export async function planFinal(context: HandlerContext, final: DocumentDetail): Promise<AdvancePlan> {
   if (final.contactId === null) throw new InvoicingError('imported_without_contact', 'A final invoice has a contact.');
   const advances = await loadAdvances(context, final.advanceInvoiceIds, { finalId: final.id, contactId: final.contactId, currency: final.currency });
   return planDeductions(final, advances);
 }
 
-export function planDeductions(final: Pick<DocumentDetail, 'lines' | 'grossTotal'>, advances: readonly AdvanceInfo[]): AdvancePlan {
+/** The plan for a regular invoice that names advance invoices with an optional amount each (ADR-0047, section 6); `undefined` when it names none. */
+export async function planRegular(context: HandlerContext, invoice: DocumentDetail): Promise<AdvancePlan | undefined> {
+  if (invoice.kind !== 'regular' || invoice.advanceDeductions.length === 0) return undefined;
+  if (invoice.contactId === null) throw new InvoicingError('imported_without_contact', 'An invoice that deducts advance invoices has a contact.');
+  const advances = await loadAdvances(context, invoice.advanceDeductions.map((entry) => entry.advanceInvoiceId), { finalId: invoice.id, contactId: invoice.contactId, currency: invoice.currency });
+  return planDeductions(invoice, advances, { amounts: new Map(invoice.advanceDeductions.flatMap((entry) => (entry.amount === undefined ? [] : [[entry.advanceInvoiceId, entry.amount] as const]))), kind: 'regular' });
+}
+
+/** The plan of an invoice draft (or reopened invoice) that deducts, whatever its kind; `undefined` when it deducts nothing. */
+export async function planOf(context: HandlerContext, invoice: DocumentDetail): Promise<AdvancePlan | undefined> {
+  if (invoice.kind === 'final') return planFinal(context, invoice);
+  return planRegular(context, invoice);
+}
+
+export function planDeductions(
+  final: Pick<DocumentDetail, 'lines' | 'grossTotal'>,
+  advances: readonly AdvanceInfo[],
+  options: { readonly amounts?: ReadonlyMap<string, number>; readonly kind?: 'final' | 'regular' } = {},
+): AdvancePlan {
+  const regular = options.kind === 'regular';
   const problems: PlanProblem[] = [];
-  if (advances.length === 0) problems.push({ code: 'final_needs_advance_invoice', message: 'A final invoice names at least one advance invoice.', params: {} });
+  if (advances.length === 0 && !regular) problems.push({ code: 'final_needs_advance_invoice', message: 'A final invoice names at least one advance invoice.', params: {} });
   for (const advance of advances) {
     if (advance.hasDraftPayment) {
       problems.push({ code: 'advance_has_draft_payment', message: `A payment of advance invoice ${advance.document.number ?? advance.document.id} is still a draft entry; post it (journal.post) or discard it (journal.draft.discard) first.`, params: { advanceInvoiceId: advance.document.id, advanceNumber: advance.document.number } });
     }
   }
-  const inputs = advances.flatMap((advance) => advance.receivedByRate.map((row) => ({ advanceDocumentId: advance.document.id, ...row })));
-  const spread = spreadDeductions(final.lines, inputs);
-  for (const problem of spread.problems) {
+  const taken = takeDeductions(final.lines, advances.map((advance) => ({ advanceDocumentId: advance.document.id, left: advance.leftByRate, amount: options.amounts?.get(advance.document.id) })), { refuseNothingLeft: regular });
+  const spread = spreadDeductions(final.lines, taken.rows);
+  for (const problem of [...taken.problems, ...spread.problems]) {
     const advance = advances.find((candidate) => candidate.document.id === problem.advanceDocumentId);
     problems.push({
       code: problem.code,
       message: `Advance invoice ${advance?.document.number ?? problem.advanceDocumentId}: ${problem.message}`,
-      params: { advanceInvoiceId: problem.advanceDocumentId, advanceNumber: advance?.document.number ?? null, taxCodeKey: problem.taxCodeKey, rateBp: problem.rateBp, ...problem.amounts },
+      params: {
+        advanceInvoiceId: problem.advanceDocumentId,
+        advanceNumber: advance?.document.number ?? null,
+        ...(problem.taxCodeKey !== '' && { taxCodeKey: problem.taxCodeKey, rateBp: problem.rateBp }),
+        ...problem.amounts,
+      },
     });
   }
   const deductedNet = spread.rows.reduce((sum, row) => sum + row.net, 0);

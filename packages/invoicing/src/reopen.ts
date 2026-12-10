@@ -21,7 +21,8 @@ export type ReopenReasonCode =
   | 'not_issued'
   | 'already_reopened'
   | 'imported'
-  | 'settled';
+  | 'settled'
+  | 'deducted';
 
 export interface ReopenDecisionInput {
   readonly policy: InvoicePolicy;
@@ -31,6 +32,10 @@ export interface ReopenDecisionInput {
   readonly status: DocumentStatus;
   /** A final invoice that its deductions pay in full is `paid` and has no payment of its own: it can be reopened (ADR-0023). Absent: regular. */
   readonly kind?: DocumentKind | undefined;
+  /** An invoice whose deductions pay it in full is `paid` and has no payment of its own: it can be reopened too (ADR-0047, section 6). */
+  readonly hasDeductions?: boolean | undefined;
+  /** An advance invoice that issued, not cancelled invoices deduct from: it is not reopened while they do (ADR-0047, section 6). */
+  readonly deductedByOthers?: boolean | undefined;
   /** A payment that is not reversed exists: posted or still a draft entry. */
   readonly hasOpenPayments: boolean;
   /** The revision's file was downloaded, exported, sent or fetched by an agent. */
@@ -68,7 +73,8 @@ export function decideReopen(input: ReopenDecisionInput): ReopenDecision {
   if (input.status === 'settled') return decided('settled');
   if (input.status === 'reopened') return decided('already_reopened');
   if (input.status === 'draft') return decided('not_issued');
-  if (input.hasOpenPayments || input.status === 'partly_paid' || (input.status === 'paid' && input.kind !== 'final')) return decided('has_payments');
+  if (input.deductedByOthers === true) return decided('deducted');
+  if (input.hasOpenPayments || input.status === 'partly_paid' || (input.status === 'paid' && input.kind !== 'final' && input.hasDeductions !== true)) return decided('has_payments');
   if (input.policy === 'strict') return decided('policy_strict');
   if (input.leftMarie && input.policy === 'until_released') return decided('left_marie');
   return {
@@ -88,6 +94,7 @@ const REFUSALS: Readonly<Record<Exclude<ReopenReasonCode, 'ok'>, readonly [Invoi
   not_invoice: ['wrong_status', 'Only an invoice can be reopened.'],
   not_issued: ['wrong_status', 'The invoice is a draft; it can be edited as it is.'],
   imported: ['imported_document', 'This invoice was issued in another system and MARIE holds its original PDF: it cannot print a new version of a document it did not render. Correct it by a cancellation (invoice.cancel) and a new invoice.'],
+  deducted: ['advance_deducted', 'Invoices deduct from this advance invoice: correct them first (cancel them, or reopen them and change their deductions).'],
   settled: ['settled_by_final_invoice', 'This advance invoice is settled by a final invoice: correct the final invoice first (cancel it, or reopen it and change its list).'],
   already_reopened: ['already_reopened', 'The invoice is reopened already: edit it and issue it again, or restore it with invoice.reopen.cancel.'],
 };

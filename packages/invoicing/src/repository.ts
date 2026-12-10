@@ -328,8 +328,12 @@ export interface DocumentRecord {
   readonly advanceInvoiceIds: readonly string[];
   /** Advance invoices: the issued final invoice that names it and so settles it; null otherwise (also after that final invoice was cancelled). */
   readonly settledBy: { readonly documentId: string; readonly number: string | null } | null;
-  /** Final invoices: what was deducted when it was issued, per advance invoice and rate; empty before the issue and on every other document. */
+  /** Final invoices and regular invoices that deduct: what was deducted when it was issued, per advance invoice and rate; empty before the issue and on every other document. */
   readonly deductions: readonly DocumentDeduction[];
+  /** Regular invoices (ADR-0047, section 6): the advance invoices a draft or reopened invoice deducts, each with the gross amount to take (absent: all that is left), sorted by advance invoice id. Empty on every other document; after the issue it holds what was deducted. */
+  readonly advanceDeductions: readonly AdvanceDeductionInput[];
+  /** Advance invoices: what issued, not cancelled invoices (regular and final) have deducted from it, per invoice, tax code and rate. Empty on every other document. */
+  readonly deductedBy: readonly DeductedByRow[];
   /** Null only for an imported invoice whose contact is not known (then `buyerAddress` is all there is). */
   readonly contactId: string | null;
   /** Imported documents only: the address of the buyer as it was printed on the invoice of the other system, lines separated by a line feed. */
@@ -478,6 +482,22 @@ export interface DocumentDeduction {
   readonly allocation: readonly DeductionAllocationLine[];
 }
 
+/** One advance invoice a regular invoice deducts, with the gross amount to take; no amount means all that is left. */
+export interface AdvanceDeductionInput {
+  readonly advanceInvoiceId: string;
+  readonly amount?: number | undefined;
+}
+
+/** What an issued, not cancelled invoice has deducted from an advance invoice at one tax code and rate. */
+export interface DeductedByRow {
+  readonly documentId: string;
+  readonly number: string | null;
+  readonly taxCodeKey: string;
+  readonly rateBp: number;
+  readonly net: number;
+  readonly tax: number;
+}
+
 export interface DeductionAllocationLine {
   readonly position: number;
   readonly net: number;
@@ -486,13 +506,19 @@ export interface DeductionAllocationLine {
 
 export type NewDeduction = Omit<DocumentDeduction, 'advanceNumber' | 'advanceIssueDate'>;
 
-/** What issuing a final invoice writes besides the document: the link to each advance invoice it names and the deductions. */
+/**
+ * What issuing a final invoice, or a regular invoice that deducts, writes besides the document: the link to each advance invoice it names and the deductions.
+ * A final invoice links with `final_for`, a regular one with `deducts_from` (and the advance invoice stays what it is); a regular one also freezes what it deducted
+ * as `advanceDeductions` of the document (an amount for each advance invoice).
+ */
 export interface FinalFreeze {
   readonly advanceIds: readonly string[];
   readonly deductions: readonly NewDeduction[];
+  readonly relation?: 'final_for' | 'deducts_from' | undefined;
+  readonly advanceDeductions?: readonly AdvanceDeductionInput[] | undefined;
 }
 
-export type DocumentRelation = 'cancels' | 'converted_to' | 'corrects' | 'deposit_for' | 'final_for';
+export type DocumentRelation = 'cancels' | 'converted_to' | 'corrects' | 'deposit_for' | 'final_for' | 'deducts_from';
 
 export interface DocumentLink {
   readonly fromDocumentId: string;
@@ -537,6 +563,8 @@ export interface NewDraft {
   readonly kind: DocumentKind;
   readonly expectedSupply: ExpectedSupply | null;
   readonly advanceInvoiceIds: readonly string[];
+  /** Regular invoices: the advance invoices to deduct, with an optional amount each (ADR-0047, section 6). Absent: none. */
+  readonly advanceDeductions?: readonly AdvanceDeductionInput[] | undefined;
   /** The draft's choice of the payment code (ADR-0039); `null`: follow the organization's setting. Absent in a patch: unchanged. */
   readonly scanToPay?: boolean | null | undefined;
 }

@@ -10,6 +10,10 @@ const advance = (id: string, number: string | null, received: Array<[number, num
   receivedNet: 0,
   receivedTax: 0,
   receivedGross: 0,
+  leftByRate: received.map(([rateBp, net, tax]) => ({ taxCodeKey: TAX_OF(rateBp), rateBp, net, tax })),
+  leftNet: 0,
+  leftTax: 0,
+  leftGross: 0,
   hasDraftPayment,
 });
 const final = (lines: ReturnType<typeof line>[]) => ({ lines: lines as unknown as DocumentDetail['lines'], grossTotal: 1000 });

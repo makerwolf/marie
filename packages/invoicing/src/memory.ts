@@ -40,7 +40,9 @@ import type {
   OrganizationProfile,
   OrganizationProfileRepository,
   PaymentState,
+  DeductedByRow,
 } from './repository.js';
+import { receivedBelow, receivedByRate } from './deductions.js';
 
 // Accent- and case-insensitive text for searches (the database side uses `unaccent`).
 const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
@@ -113,7 +115,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
   const itemRows = new Map<string, ItemRecord>();
   const documentRows = new Map<string, StoredDocument>();
   const sequenceRows = new Map<IssuableType, StoredSequence>();
-  const links: Array<{ from: string; to: string; relation: 'cancels' | 'converted_to' | 'final_for' }> = [];
+  const links: Array<{ from: string; to: string; relation: 'cancels' | 'converted_to' | 'final_for' | 'deducts_from' }> = [];
   const policyChanges: PolicyChange[] = [];
   const deliveryRows: DocumentDeliveryRecord[] = [];
   const noLeft = async (): Promise<LeftMarie | null> => null;
@@ -236,6 +238,18 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
   const paidOf = (payments: readonly DocumentPayment[]): number => payments.filter((payment) => payment.state === 'posted').reduce((sum, payment) => sum + payment.amount, 0);
   const deductedOf = (stored: StoredDocument): number => stored.deductions.reduce((sum, row) => sum + row.net + row.tax, 0);
 
+  /** What issued, not cancelled invoices have deducted from an advance invoice (a reopened invoice does not count: its deductions are released until it is issued again). */
+  function deductedByOf(advanceId: string): DeductedByRow[] {
+    const rows: DeductedByRow[] = [];
+    for (const stored of documentRows.values()) {
+      if (stored.record.status !== 'issued') continue;
+      for (const row of stored.deductions) {
+        if (row.advanceDocumentId === advanceId) rows.push({ documentId: stored.record.id, number: stored.record.number, taxCodeKey: row.taxCodeKey, rateBp: row.rateBp, net: row.net, tax: row.tax });
+      }
+    }
+    return rows;
+  }
+
   /** The issued final invoice (not cancelled) that names the advance invoice, if any: it settles it. */
   function holderOf(advanceId: string): StoredDocument | undefined {
     for (const link of links) {
@@ -278,6 +292,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       revision: stored.revisions.length,
       settledBy: settledByOf(stored),
       deductions: deductionsOf(stored),
+      deductedBy: stored.record.kind === 'advance' ? deductedByOf(stored.record.id) : [],
       lines: stored.lines,
       payments,
       links: links
@@ -329,6 +344,8 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         origin: 'marie',
         settledBy: null,
         deductions: [],
+        deductedBy: [],
+        advanceDeductions: [...(input.advanceDeductions ?? [])],
         buyerAddress: null,
         number: null,
         netTotal: totals.net,
@@ -358,7 +375,9 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       const stored = draftOf(documentId);
       const { lines, totals, discount, scanToPay, ...header } = patch;
       if (!contactRows.has(header.contactId)) throw new InvoicingError('contact_not_found', `No contact ${header.contactId}.`);
-      stored.record = { ...stored.record, ...header, ...(scanToPay !== undefined && { scanToPay }), ...(discount !== undefined && discountFields(discount, totals)), discountNet: totals.discountNet ?? 0, totals, netTotal: totals.net, taxTotal: totals.tax, grossTotal: totals.gross };
+      const { advanceDeductions: _ignored, ...headerFields } = header;
+      stored.record = { ...stored.record, ...headerFields, ...(scanToPay !== undefined && { scanToPay }), ...(discount !== undefined && discountFields(discount, totals)), discountNet: totals.discountNet ?? 0, totals, netTotal: totals.net, taxTotal: totals.tax, grossTotal: totals.gross };
+      stored.record = { ...stored.record, advanceDeductions: [...(header.advanceDeductions ?? stored.record.advanceDeductions)] };
       if (lines !== undefined) stored.lines = [...lines];
       return detail(stored);
     },
@@ -423,7 +442,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
           const texts = [record.number ?? '', contactName, record.buyerAddress ?? '', ...stored.lines.map((line) => line.description)].map(fold);
           if (!words.every((word) => texts.some((text) => text.includes(word)))) continue;
         }
-        rows.push({ ...record, status, revision: stored.revisions.length, settledBy: settledByOf(stored), deductions: deductionsOf(stored), paidAmount: paidOf(payments) });
+        rows.push({ ...record, status, revision: stored.revisions.length, settledBy: settledByOf(stored), deductions: deductionsOf(stored), deductedBy: record.kind === 'advance' ? deductedByOf(record.id) : [], paidAmount: paidOf(payments) });
         if (rows.length === filter.limit) break;
       }
       return rows;
@@ -477,23 +496,33 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       if (reissue && stored.record.contentHash === input.pdf.sha256) throw new InvoicingError('nothing_changed', 'Nothing changed; restore the invoice instead of issuing it again.');
       const fileId = id();
       if (input.final !== undefined) {
+        const relation = input.final.relation ?? 'final_for';
         // the links and the deductions of an earlier issue go (a reopened final invoice is issued again with a list that may have changed)
         for (let index = links.length - 1; index >= 0; index -= 1) {
           const link = links[index] as (typeof links)[number];
-          if (link.relation === 'final_for' && link.from === documentId) links.splice(index, 1);
+          if ((link.relation === 'final_for' || link.relation === 'deducts_from') && link.from === documentId) links.splice(index, 1);
         }
         stored.deductions = [];
         for (const advanceId of input.final.advanceIds) {
           const advance = documentRows.get(advanceId);
-          if (advance === undefined || advance.record.kind !== 'advance') throw new InvoicingError('advance_invoice_invalid', 'A final invoice settles advance invoices only.');
-          if (holderOf(advanceId) !== undefined) throw new InvoicingError('advance_taken', 'Another final invoice that is not cancelled settles this advance invoice.');
+          if (advance === undefined || advance.record.kind !== 'advance') throw new InvoicingError('advance_invoice_invalid', relation === 'final_for' ? 'A final invoice settles advance invoices only.' : 'An invoice deducts advance invoices only.');
+          if (relation === 'final_for' && holderOf(advanceId) !== undefined) throw new InvoicingError('advance_taken', 'Another final invoice that is not cancelled settles this advance invoice.');
           const advanceStatus = await statusOf(advance, await paymentsOf(advance));
           if (advanceStatus !== 'issued' && advanceStatus !== 'partly_paid' && advanceStatus !== 'paid') throw new InvoicingError('advance_invoice_invalid', `Only an issued advance invoice can be settled (this one is ${advanceStatus}).`);
           if (advance.record.contactId !== stored.record.contactId || advance.record.currency !== stored.record.currency) throw new InvoicingError('advance_invoice_invalid', 'The advance invoice and the final invoice must have the same contact and currency.');
           if ((await paymentsOf(advance)).some((payment) => payment.state === 'draft')) throw new InvoicingError('advance_has_draft_payment', 'A payment of the advance invoice is still a draft entry.');
-          links.push({ from: documentId, to: advanceId, relation: 'final_for' });
+          links.push({ from: documentId, to: advanceId, relation });
         }
         stored.deductions = input.final.deductions.map((row) => ({ ...row, allocation: [...row.allocation] }));
+        if (relation === 'deducts_from') {
+          stored.record = { ...stored.record, advanceDeductions: [...(input.final.advanceDeductions ?? [])] };
+          // what issued invoices deduct from an advance invoice never exceeds what was received on it (the database checks it at the commit)
+          for (const advanceId of input.final.advanceIds) {
+            const advance = documentRows.get(advanceId) as StoredDocument;
+            const live = [...deductedByOf(advanceId), ...stored.deductions.filter((row) => row.advanceDocumentId === advanceId).map((row) => ({ taxCodeKey: row.taxCodeKey, rateBp: row.rateBp, net: row.net, tax: row.tax }))];
+            if (receivedBelow(receivedByRate(advance.lines, await paymentsOf(advance)), live)) throw new InvoicingError('validation_failed', 'The deductions of the invoices are more than was received on the advance invoice.');
+          }
+        }
       }
       stored.file = { id: fileId, ...input.pdf };
       stored.record = {
@@ -569,8 +598,10 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         kind: input.kind,
         expectedSupply: null,
         advanceInvoiceIds: [],
+        advanceDeductions: [],
         settledBy: null,
         deductions: [],
+        deductedBy: [],
         contactId: input.contactId,
         buyerAddress: input.buyerAddress,
         issueDate: input.issueDate,
@@ -671,7 +702,8 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       const status = await statusOf(stored, payments);
       const revision = stored.revisions.at(-1);
       if (status === 'settled') throw new InvoicingError('settled_by_final_invoice', 'An advance invoice that a final invoice settles cannot be reopened.');
-      if (!(status === 'issued' || (status === 'paid' && stored.record.kind === 'final')) || revision === undefined) throw new InvoicingError('wrong_status', `Only an issued invoice can be reopened (it is ${status}).`);
+      if (deductedByOf(documentId).length > 0) throw new InvoicingError('advance_deducted', 'Invoices deduct from this advance invoice; correct them first.');
+      if (!(status === 'issued' || (status === 'paid' && (stored.record.kind === 'final' || stored.deductions.length > 0))) || revision === undefined) throw new InvoicingError('wrong_status', `Only an issued invoice can be reopened (it is ${status}).`);
       if (payments.some((payment) => payment.state !== 'reversed')) throw new InvoicingError('has_payments', 'Payments are recorded on the invoice; reverse them first.');
       const policy = policyChanges.at(-1)?.policy ?? DEFAULT_INVOICE_POLICY;
       const left = await leftOf(revision.file.id);
@@ -701,6 +733,12 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       const episode = stored?.episodes.find((candidate) => candidate.state === 'open');
       if (stored === undefined || episode === undefined) throw new InvoicingError('not_reopened', 'The invoice is not reopened.');
       const revision = stored.revisions[episode.revision - 1] as StoredRevision;
+      for (const advanceId of new Set(stored.deductions.map((row) => row.advanceDocumentId))) {
+        // restored, the invoice deducts again: what is left of the advance invoice has to cover it
+        const advance = documentRows.get(advanceId) as StoredDocument;
+        const live = [...deductedByOf(advanceId), ...stored.deductions.filter((row) => row.advanceDocumentId === advanceId)];
+        if (receivedBelow(receivedByRate(advance.lines, await paymentsOf(advance)), live)) throw new InvoicingError('advance_credit_held', 'What is left of an advance invoice no longer covers the deductions of this invoice; it cannot be restored.');
+      }
       stored.record = { ...revision.frozen.record, status: 'issued' };
       stored.lines = [...revision.frozen.lines];
       stored.file = revision.file;
@@ -711,6 +749,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
     async linkCancellation(cancellationId, invoiceId) {
       const original = documentRows.get(invoiceId);
       if (original === undefined) throw new InvoicingError('not_found', `No document ${invoiceId}.`);
+      if (deductedByOf(invoiceId).length > 0) throw new InvoicingError('advance_deducted', 'Invoices deduct from this advance invoice; correct them first.');
       if ((await statusOf(original, await paymentsOf(original))) === 'settled') throw new InvoicingError('settled_by_final_invoice', 'An advance invoice that a final invoice settles cannot be cancelled.');
       const rows = (await paymentsOf(original)).filter((row) => row.state !== 'reversed');
       if (rows.some((row) => row.state === 'draft') || rows.reduce((sum, row) => sum + row.amount, 0) !== 0) {
@@ -756,6 +795,13 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         const refundable = existing.filter((row) => row.state === 'posted' || (row.state === 'draft' && row.amount < 0)).reduce((sum, row) => sum + row.amount, 0);
         if (status !== 'partly_paid' && status !== 'paid') throw new InvoicingError('wrong_status', 'A refund is recorded on a partly paid or paid invoice.');
         if (refundable + input.amount < 0) throw new InvoicingError('overrefund', `The refund (${-input.amount}) is more than the posted payments less refunds cover (${refundable}).`);
+        const held = deductedByOf(input.documentId);
+        if (held.length > 0) {
+          const counted = existing.filter((row) => row.state === 'posted' || (row.state === 'draft' && row.amount < 0)).map((row) => ({ state: 'posted' as const, allocation: row.allocation }));
+          if (receivedBelow(receivedByRate(stored.lines, [...counted, { state: 'posted' as const, allocation: input.allocation }]), held)) {
+            throw new InvoicingError('advance_credit_held', 'Invoices deduct from this advance invoice: only what is left of it can be paid back.');
+          }
+        }
       } else if (status !== 'issued' && status !== 'partly_paid') {
         throw new InvoicingError('wrong_status', 'A payment is recorded on an issued, unpaid or partly paid invoice.');
       }
@@ -775,7 +821,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       if (stored === undefined || episode === undefined) return false;
       const frozen = (stored.revisions[episode.revision - 1] as StoredRevision).frozen;
       const header = (record: DocumentRecord) => [record.contactId, record.issueDate, record.serviceFrom, record.serviceTo, record.dueDate, record.currency, record.language, record.priceMode, record.headerText, record.footerText, record.paymentTerms, record.totals, record.discountBp, record.discountAmount];
-      const named = (record: DocumentRecord) => JSON.stringify([...record.advanceInvoiceIds].sort());
+      const named = (record: DocumentRecord) => JSON.stringify([[...record.advanceInvoiceIds].sort(), record.advanceDeductions]);
       return JSON.stringify(header(stored.record)) === JSON.stringify(header(frozen.record)) && JSON.stringify(stored.lines) === JSON.stringify(frozen.lines) && named(stored.record) === named(frozen.record);
     },
 

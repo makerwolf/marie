@@ -212,6 +212,7 @@ export type LedgerErrorCode =
   | 'overrefund'
   | 'settled_by_final_invoice'
   | 'refund_of_cancelled_invoice'
+  | 'advance_credit_held'
   | 'period_closed'
   | 'period_filed'
   | 'filing_wrong_status'

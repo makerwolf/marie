@@ -16,6 +16,7 @@ import {
 import { FILE_STORE, FileError, sha256Hex } from '@marie/files';
 import { LEDGER_STORE, TAX_PROFILE_STORE, organizationOf, type Account, type OrganizationInfo, type TaxProfilePeriod } from '@marie/ledger';
 import type { z } from 'zod';
+import { leftByRate, receivedByRate } from './deductions.js';
 import { InvoicingError } from './errors.js';
 import {
   CONTACT_STORE,
@@ -237,9 +238,12 @@ export async function materializeLines(
 }
 
 /** Advance and final invoices take no discount on the whole document yet (ADR-0037, point 1). */
-export function assertDiscountAllowed(discount: DocumentDiscountInput | null, kind: string): void {
+export function assertDiscountAllowed(discount: DocumentDiscountInput | null, kind: string, deducts = false): void {
   if (discount !== null && kind !== 'regular') {
     throw new InvoicingError('document_discount_not_allowed', 'An advance or a final invoice takes no discount on the whole document (ADR-0037). Put the discount on the lines, or take it away.');
+  }
+  if (discount !== null && deducts) {
+    throw new InvoicingError('document_discount_not_allowed', 'An invoice that deducts advance invoices takes no discount on the whole document (ADR-0047). Put the discount on the lines, or take the deductions away.');
   }
 }
 
@@ -276,6 +280,7 @@ const technical = (severity: 'error' | 'warning', path: string, messageKey: stri
 /** Refuses an advance or a final invoice where the country module does not support them for the way of taxation (ADR-0023): `outside_knowledge`. */
 export function assertKindSupported(environment: TaxEnvironment, kind: string, on: IsoDate): void {
   if (kind === 'regular') return;
+  // 'deducting': a regular invoice that deducts advance invoices needs what the country module knows of advance and final invoices
   let support: ReturnType<CountryModule['invoiceRules']['advanceFinalSupport']>;
   try {
     support = environment.module.invoiceRules.advanceFinalSupport({ sellerScheme: environment.scheme.key, on, vatBasis: environment.taxPeriod.vatBasis });
@@ -310,7 +315,7 @@ export async function checkDocument(
   if (profile === undefined || seller === undefined) {
     issues.push(technical('error', 'organization', 'profile_missing', 'Die Stammdaten der Organisation (Name, Anschrift, UID, Bankverbindung) sind nicht erfasst.', 'The organization profile (name, address, VAT ID, bank details) has not been entered.'));
   }
-  if (view.type === 'invoice' && view.kind !== undefined && view.kind !== 'regular') assertKindSupported(environment, view.kind, view.issueDate);
+  if (view.type === 'invoice' && view.kind !== undefined && (view.kind !== 'regular' || view.advanceFinal != null)) assertKindSupported(environment, view.kind === 'regular' ? 'deducting' : view.kind, view.issueDate);
   for (const problem of view.advanceFinal?.problems ?? []) {
     issues.push(technical('error', 'advance', problem.code, problem.message, problem.message));
   }
@@ -394,6 +399,25 @@ export function totalsOutputOf(totals: DocumentTotals): z.output<typeof totalsOu
   return { net: totals.net, tax: totals.tax, gross: totals.gross, discountNet: totals.discountNet ?? 0, byRate: totals.byRate.map((rate) => ({ ...rate, discountNet: rate.discountNet ?? 0 })) };
 }
 
+/** What is left of an advance invoice that has its payments loaded; null for any other document (and for a list row, which carries no payments). */
+function creditLeftOf(document: DocumentDetail): z.output<typeof documentOutput>['creditLeft'] {
+  if (document.kind !== 'advance' || document.type !== 'invoice' || document.payments === undefined) return null;
+  const left = leftByRate(receivedByRate(document.lines ?? [], document.payments), document.deductedBy);
+  const net = left.reduce((sum, row) => sum + row.net, 0);
+  const tax = left.reduce((sum, row) => sum + row.tax, 0);
+  return { net, tax, gross: net + tax, byRate: left.map((row) => ({ ...row })) };
+}
+
+function deductedByOf(rows: DocumentDetail['deductedBy']): z.output<typeof documentOutput>['deductedBy'] {
+  const byDocument = new Map<string, { documentId: string; number: string | null; gross: number }>();
+  for (const row of rows) {
+    const entry = byDocument.get(row.documentId) ?? { documentId: row.documentId, number: row.number, gross: 0 };
+    entry.gross += row.net + row.tax;
+    byDocument.set(row.documentId, entry);
+  }
+  return [...byDocument.values()];
+}
+
 export async function toDocumentOutput(context: HandlerContext, document: DocumentDetail | (DocumentSummary & { lines?: readonly DocumentLineRecord[] })): Promise<DocumentOutput> {
   const detail = document as DocumentDetail;
   const contact = document.contactId === null ? undefined : await context.tx.get(CONTACT_STORE).get(document.contactId);
@@ -421,6 +445,9 @@ export async function toDocumentOutput(context: HandlerContext, document: Docume
     expectedSupply: document.expectedSupply,
     advanceInvoiceIds: [...document.advanceInvoiceIds],
     settledBy: document.settledBy === null ? null : { id: document.settledBy.documentId, number: document.settledBy.number },
+    advanceDeductions: document.advanceDeductions.map((entry) => ({ advanceInvoiceId: entry.advanceInvoiceId, amount: entry.amount ?? null })),
+    creditLeft: creditLeftOf(detail),
+    deductedBy: deductedByOf(document.deductedBy),
     deductions: deductions.map((row) => ({ advanceInvoiceId: row.advanceDocumentId, advanceNumber: row.advanceNumber, advanceIssueDate: row.advanceIssueDate, taxCodeKey: row.taxCodeKey, rateBp: row.rateBp, net: row.net, tax: row.tax, gross: row.net + row.tax })),
     deductedAmount: deducted,
     amountDue: document.grossTotal - deducted,

@@ -9,7 +9,7 @@
  */
 import { BANK_STATEMENT_STORE } from '@marie/bank';
 import { defineCommand, type CommandRegistry, type HandlerContext } from '@marie/core';
-import { DOCUMENT_STORE, type DocumentDetail } from '@marie/invoicing';
+import { DOCUMENT_STORE, receivedBelow, receivedByRate, type DocumentDetail } from '@marie/invoicing';
 import { ASSET_STORE, FILING_STORE, LEDGER_STORE, LedgerError, entryOutput, type FixedAsset, type Filing, type JournalEntry } from '@marie/ledger';
 import { RECEIPT_STORE } from '@marie/receipts';
 import { z } from 'zod';
@@ -29,6 +29,7 @@ const BLOCKER_CODES = [
   'overrefund',
   'settled_by_final_invoice',
   'refund_of_cancelled_invoice',
+  'advance_credit_held',
 ] as const;
 
 const blockerOutput = z.object({
@@ -52,7 +53,7 @@ const blockerOutput = z.object({
   designation: z.string().nullable(),
   /** `asset_has_depreciation`: the depreciation entries that stand (reverse them first). */
   depreciationEntryIds: z.array(id),
-  /** `overrefund`, `settled_by_final_invoice`, `refund_of_cancelled_invoice`: the invoice. */
+  /** `overrefund`, `settled_by_final_invoice`, `refund_of_cancelled_invoice`, `advance_credit_held`: the invoice. */
   documentId: id.nullable(),
 });
 
@@ -216,6 +217,11 @@ async function preview(entryId: string, context: HandlerContext): Promise<z.inpu
       } else if (payment.amount > 0) {
         const remaining = document.payments.filter((other) => other.state === 'posted' || (other.state === 'draft' && other.amount < 0)).reduce((sum, other) => sum + other.amount, 0);
         if (remaining - payment.amount < 0) blockers.push(blocker('overrefund', { documentId }));
+        else if (document.kind === 'advance' && document.deductedBy.length > 0) {
+          // invoices deduct from this advance invoice: what stays received must still cover what they deducted (document_payment_guard, 0074)
+          const staying = document.payments.filter((other) => other.id !== payment.id && (other.state === 'posted' || (other.state === 'draft' && other.amount < 0))).map((other) => ({ state: 'posted' as const, allocation: other.allocation }));
+          if (receivedBelow(receivedByRate(document.lines, staying), document.deductedBy)) blockers.push(blocker('advance_credit_held', { documentId }));
+        }
       }
     }
   }
@@ -292,7 +298,7 @@ export function registerJournalReversePreviewCommands(registry: CommandRegistry)
       description:
         'What journal.reverse would do with a posted entry, and what stops it. Changes nothing. The server stays the one that decides: blockers repeat the rules of the database, in the codes journal.reverse refuses with. ' +
         'entry and mirroredLines: the original and the lines of the reversal (signs turned); entryDate: the date the reversal gets (the original\'s). ' +
-        'blockers: empty when the reversal would go through; each has a code (not_posted, reversal_not_reversible, already_reversed, period_closed, period_filed, asset_has_depreciation, asset_disposed, overrefund, settled_by_final_invoice, refund_of_cancelled_invoice) ' +
+        'blockers: empty when the reversal would go through; each has a code (not_posted, reversal_not_reversible, already_reversed, period_closed, period_filed, asset_has_depreciation, asset_disposed, overrefund, settled_by_final_invoice, refund_of_cancelled_invoice, advance_credit_held) ' +
         'and the details of that code (reversesEntryId; reversedByEntryId; year and imported; filingId with periodKind, periodFrom, periodTo, origin, submittedOn; assetId, designation, depreciationEntryIds; documentId), the other fields null or empty. ' +
         'ownRoute: null, or what to use instead of a reversal: asset_undo_disposal (the entry belongs to a disposal), asset_remove_taken_over (the opening entry of a taken-over asset), opening (an opening balance or VAT carry-over entry: opening.set_balance, opening.set_vat_carry_over). ' +
         'effects: receipts that become ready again, assets that become void, invoice payments that are retired (kind payment or refund, the invoice status afterwards), bank transactions that are open again, and depreciation (when the entry is a depreciation entry in force; laterYearStands: a later year of the asset stands). ' +

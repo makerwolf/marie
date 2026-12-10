@@ -15,7 +15,7 @@
  */
 import { canonicalJson, defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { FILE_STORE, encodeBase64, readFileContent, sanitizeFileName, sha256Hex } from '@marie/files';
-import { advanceFinalViewOf, advanceInfoOf, advanceRefusal, loadAdvances, planFinal, type AdvancePlan } from './advance.js';
+import { advanceFinalViewOf, advanceInfoOf, advanceRefusal, loadAdvances, planOf, type AdvancePlan } from './advance.js';
 import { episodeOutput, reopenInfoOutput, reopenState, revisionOutput, toEpisodeOutput, toRevisionOutput } from './commands-reopen.js';
 import { organizationOf } from '@marie/ledger';
 import { z } from 'zod';
@@ -90,7 +90,21 @@ const kindInput = {
   kind: z.enum(DOCUMENT_KINDS).optional().describe('regular (default), advance (an advance invoice: bills a payment before the supply) or final (bills the whole supply and takes off what was received on the advance invoices it names). Chosen in the draft; frozen once the invoice has a number.'),
   noSupplyTimeAgreed: z.boolean().optional().describe('Advance invoices only: true says that no time of supply is agreed. Otherwise the service period (serviceFrom, serviceTo) is the expected period. An advance invoice needs one or the other to be issued.'),
   advanceInvoiceIds: z.array(id).max(50).optional().describe('Final invoices only: the advance invoices it settles (see invoice.advance_candidates). Replaces the earlier list; editable while the invoice is a draft or reopened.'),
+  advanceDeductions: z
+    .array(z.object({ advanceInvoiceId: id, amount: z.int().min(1).optional().describe('Gross amount in minor units to take off at the issue; absent: all that is left of the advance invoice.') }))
+    .max(50)
+    .optional()
+    .describe(
+      'Regular invoices only (ADR-0047, section 6): the advance invoices this invoice deducts, each with an optional gross amount; the advance invoice is not settled by it and can be deducted again by a later invoice. ' +
+      'Replaces the earlier list; editable while the invoice is a draft or reopened. Not together with advanceInvoiceIds, and not together with a discount on the whole document.',
+    ),
 };
+
+/** The list of a draft's deductions in its stored form: one entry per advance invoice (the last one wins), sorted by advance invoice id, an amount only where one is given. */
+function canonicalDeductions(input: readonly { readonly advanceInvoiceId: string; readonly amount?: number | undefined }[]): { advanceInvoiceId: string; amount?: number }[] {
+  const byId = new Map(input.map((entry) => [entry.advanceInvoiceId, entry.amount] as const));
+  return [...byId.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([advanceInvoiceId, amount]) => ({ advanceInvoiceId, ...(amount !== undefined && { amount }) }));
+}
 const invoiceDraftInput = draftHeaderInput.extend(kindInput);
 
 /**
@@ -123,7 +137,7 @@ function resolveSupply(
 
 const advancePlanOutput = z.object({
   /** The advance invoices named, with what was received on each (posted payments less posted refunds). */
-  advances: z.array(z.object({ id, number: z.string().nullable(), issueDate: isoDate, status: z.string(), grossTotal: z.int(), receivedNet: z.int(), receivedTax: z.int(), receivedGross: z.int(), hasDraftPayment: z.boolean() })),
+  advances: z.array(z.object({ id, number: z.string().nullable(), issueDate: isoDate, status: z.string(), grossTotal: z.int(), receivedNet: z.int(), receivedTax: z.int(), receivedGross: z.int(), leftNet: z.int(), leftTax: z.int(), leftGross: z.int(), hasDraftPayment: z.boolean() })),
   /** What issuing the invoice now would deduct, per advance invoice, tax code, and rate. */
   deductions: z.array(z.object({ advanceInvoiceId: id, taxCodeKey: z.string(), rateBp: z.int(), net: z.int(), tax: z.int(), gross: z.int() })),
   deductedAmount: z.int(),
@@ -160,6 +174,9 @@ function advancePlanOf(plan: AdvancePlan): z.output<typeof advancePlanOutput> {
       receivedNet: advance.receivedNet,
       receivedTax: advance.receivedTax,
       receivedGross: advance.receivedGross,
+      leftNet: advance.leftNet,
+      leftTax: advance.leftTax,
+      leftGross: advance.leftGross,
       hasDraftPayment: advance.hasDraftPayment,
     })),
     deductions: plan.rows.map((row) => ({ advanceInvoiceId: row.advanceDocumentId, taxCodeKey: row.taxCodeKey, rateBp: row.rateBp, net: row.net, tax: row.tax, gross: row.net + row.tax })),
@@ -224,7 +241,8 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
    * that version, and says so (the note, and the preceding version in the e-invoice).
    */
   async function draftView(context: HandlerContext, document: DocumentDetail, plan?: AdvancePlan | undefined): Promise<DocumentView> {
-    const advanceFinal = document.kind === 'final' ? advanceFinalViewOf(plan ?? (await planFinal(context, document))) : null;
+    const planned = plan ?? (await planOf(context, document));
+    const advanceFinal = planned === undefined ? null : advanceFinalViewOf(planned);
     if (document.status !== 'reopened') return viewOf(document, null, null, advanceFinal);
     const state = await reopenState(context, document);
     const replaces = state.openEpisode?.leftMarie != null && state.currentRevision !== undefined ? { issueDate: state.currentRevision.issueDate } : null;
@@ -245,7 +263,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
   async function evaluateDraft(context: HandlerContext, document: DocumentDetail): Promise<z.output<typeof issuePreviewOutput> & { checked: Checked; plan: AdvancePlan | undefined }> {
     const contact = await requireContact(context, contactIdOf(document), { allowArchived: true });
     const profile = await profileOf(context);
-    const plan = document.kind === 'final' ? await planFinal(context, document) : undefined;
+    const plan = await planOf(context, document);
     const view = await draftView(context, document, plan);
     const checked = await checkDocument(context, countries, view, contact, profile);
     const { module } = checked.environment;
@@ -366,7 +384,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     defineCommand({
       name: 'invoice.draft.create',
       description:
-        'Create an invoice draft for a contact (kind regular, advance or final: ADR-0023; an advance invoice needs its expected period or noSupplyTimeAgreed, a final invoice names advance invoices with advanceInvoiceIds, see invoice.advance_candidates; ' +
+        'Create an invoice draft for a contact (kind regular, advance or final: ADR-0023; an advance invoice needs its expected period or noSupplyTimeAgreed, a final invoice names advance invoices with advanceInvoiceIds, see invoice.advance_candidates; a regular invoice may deduct advance invoices in parts with advanceDeductions (ADR-0047); ' +
         'both kinds are written for taxation by received payments and refused otherwise with outside_knowledge). Defaults: issue date today; service period = issue date; due date from the contact\'s or the organization\'s payment term; language from the contact; ' +
         'per line the tax code the country module suggests for this customer and date, and the income account for services. Amounts are computed on the server: ' +
         'unitPrice is net or gross according to priceMode; tax is computed per rate on the sum of the lines. A draft has no number.',
@@ -392,14 +410,18 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         assertKindSupported(environment, kind, issueDate);
         const advanceInvoiceIds = [...new Set(input.advanceInvoiceIds ?? [])];
         if (advanceInvoiceIds.length > 0 && kind !== 'final') throw new InvoicingError('invalid_input', 'Only a final invoice names advance invoices.');
-        await loadAdvances(context, advanceInvoiceIds, { contactId: contact.id, currency: environment.organization.baseCurrency });
+        const advanceDeductions = canonicalDeductions(input.advanceDeductions ?? []);
+        if (advanceDeductions.length > 0 && kind !== 'regular') throw new InvoicingError('invalid_input', 'Only a regular invoice deducts advance invoices with advanceDeductions; a final invoice names them with advanceInvoiceIds.');
+        if (advanceDeductions.length > 0) assertKindSupported(environment, 'deducting', issueDate);
+        await loadAdvances(context, [...advanceInvoiceIds, ...advanceDeductions.map((entry) => entry.advanceInvoiceId)], { contactId: contact.id, currency: environment.organization.baseCurrency });
         const discount = input.discount ?? null;
-        assertDiscountAllowed(discount, kind);
+        assertDiscountAllowed(discount, kind, advanceDeductions.length > 0);
         const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo, priceMode }, input.lines, profile, [], discount);
         const draft = await context.tx.get(DOCUMENT_STORE).createDraft({
           kind,
           expectedSupply: supply.expectedSupply,
           advanceInvoiceIds,
+          advanceDeductions,
           type: 'invoice',
           contactId: contact.id,
           issueDate,
@@ -467,10 +489,13 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         assertKindSupported(environment, kind, issueDate);
         const advanceInvoiceIds = kind === 'final' ? [...new Set(input.advanceInvoiceIds ?? draft.advanceInvoiceIds)] : [];
         if ((input.advanceInvoiceIds ?? []).length > 0 && kind !== 'final') throw new InvoicingError('invalid_input', 'Only a final invoice names advance invoices.');
-        await loadAdvances(context, advanceInvoiceIds, { finalId: draft.id, contactId: contact.id, currency: draft.currency });
+        const advanceDeductions = kind === 'regular' ? canonicalDeductions(input.advanceDeductions ?? draft.advanceDeductions) : [];
+        if ((input.advanceDeductions ?? []).length > 0 && kind !== 'regular') throw new InvoicingError('invalid_input', 'Only a regular invoice deducts advance invoices with advanceDeductions; a final invoice names them with advanceInvoiceIds.');
+        if (advanceDeductions.length > 0) assertKindSupported(environment, 'deducting', issueDate);
+        await loadAdvances(context, [...advanceInvoiceIds, ...advanceDeductions.map((entry) => entry.advanceInvoiceId)], { finalId: draft.id, contactId: contact.id, currency: draft.currency });
         const lineInputs = input.lines ?? draft.lines.map(inputOfLine);
         const discount = input.discount !== undefined ? input.discount : discountOf(draft);
-        assertDiscountAllowed(discount, kind);
+        assertDiscountAllowed(discount, kind, advanceDeductions.length > 0);
         const { lines, totals } = await materializeLines(context, environment, contact, { serviceTo, priceMode }, lineInputs, profile, draft.lines, discount);
         const header: HeaderFields = {
           contactId,
@@ -484,7 +509,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           footerText: input.footerText !== undefined ? input.footerText : draft.footerText,
           paymentTerms: input.paymentTerms !== undefined ? input.paymentTerms : draft.paymentTerms,
         };
-        const updated = await context.tx.get(DOCUMENT_STORE).updateDraft(draft.id, { ...header, validUntil: null, currency: draft.currency, discount, ...(input.scanToPay !== undefined && { scanToPay: input.scanToPay }), totals: totalsOf(totals), lines, kind, expectedSupply, advanceInvoiceIds });
+        const updated = await context.tx.get(DOCUMENT_STORE).updateDraft(draft.id, { ...header, validUntil: null, currency: draft.currency, discount, ...(input.scanToPay !== undefined && { scanToPay: input.scanToPay }), totals: totalsOf(totals), lines, kind, expectedSupply, advanceInvoiceIds, advanceDeductions });
         return toDocumentOutput(context, updated);
       },
     }),
@@ -766,10 +791,23 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           cancels: null,
           acknowledged: input.acknowledgedWarnings,
           checked: evaluated.checked,
+          // a reopened invoice that no longer deducts anything lets go of the deductions of its earlier issue
+          ...(evaluated.plan === undefined && draft.kind === 'regular' && draft.status === 'reopened' && draft.deductions.length > 0 && {
+            final: { advanceIds: [], deductions: [], relation: 'deducts_from' as const, advanceDeductions: [] },
+          }),
           ...(evaluated.plan !== undefined && {
             final: {
               advanceIds: evaluated.plan.advances.map((advance) => advance.document.id),
               deductions: evaluated.plan.rows.map((row) => ({ advanceDocumentId: row.advanceDocumentId, taxCodeKey: row.taxCodeKey, rateBp: row.rateBp, net: row.net, tax: row.tax, allocation: row.allocation })),
+              ...(draft.kind === 'regular' && {
+                relation: 'deducts_from' as const,
+                advanceDeductions: canonicalDeductions(
+                  evaluated.plan.advances.flatMap((advance) => {
+                    const amount = (evaluated.plan as AdvancePlan).rows.filter((row) => row.advanceDocumentId === advance.document.id).reduce((sum, row) => sum + row.net + row.tax, 0);
+                    return amount === 0 ? [] : [{ advanceInvoiceId: advance.document.id, amount }];
+                  }),
+                ),
+              }),
             },
           }),
         }, (document) => draftView(context, document, evaluated.plan));
@@ -840,8 +878,10 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       description:
         'Read only: the advance invoices a final invoice for this contact could name (ADR-0023): issued, partly paid or paid invoices of kind advance, same contact and currency, ' +
         'not cancelled, not named by another final invoice (an advance invoice issued in another system counts when it has the contact). With what was received on each: the posted payments less posted refunds, ' +
-        'in total and per tax rate, and whether a payment is still a draft entry (then the final invoice cannot be issued yet). `finalId` names the final invoice being edited, so that the advance invoices it names already are listed too.',
-      input: z.object({ contactId: id, finalId: id.optional() }),
+        'in total and per tax rate, and whether a payment is still a draft entry (then the final invoice cannot be issued yet). `finalId` names the final invoice being edited, so that the advance invoices it names already are listed too. ' +
+        'For a REGULAR invoice that deducts advance invoices in parts (ADR-0047, section 6) give its id as `finalId` (or `for: "regular"`): only advance invoices with something left are listed (and those the draft names already), ' +
+        'with what is left in total (`leftGross`) and per tax code and rate (`leftByRate`): received less what other issued invoices deducted.',
+      input: z.object({ contactId: id, finalId: id.optional(), for: z.enum(['final', 'regular']).optional().describe('Which invoice asks; default: the kind of the draft `finalId` names, else final.') }),
       output: z.object({
         candidates: z.array(
           z.object({
@@ -856,6 +896,11 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
             receivedTax: z.int(),
             receivedGross: z.int(),
             receivedByRate: z.array(z.object({ taxCodeKey: z.string(), rateBp: z.int(), net: z.int(), tax: z.int() })),
+            /** What is left to deduct: received less what issued, not cancelled invoices deducted. */
+            leftNet: z.int(),
+            leftTax: z.int(),
+            leftGross: z.int(),
+            leftByRate: z.array(z.object({ taxCodeKey: z.string(), rateBp: z.int(), net: z.int(), tax: z.int() })),
             hasDraftPayment: z.boolean(),
             /** The final invoice being edited names it already. */
             namedByThisFinal: z.boolean(),
@@ -869,6 +914,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         const currency = (await organizationOf(context)).baseCurrency;
         const documents = context.tx.get(DOCUMENT_STORE);
         const final = input.finalId === undefined ? undefined : await requireDocument(context, input.finalId);
+        const forRegular = (input.for ?? (final?.kind === 'regular' ? 'regular' : 'final')) === 'regular';
         const candidates = [];
         let afterId: string | undefined;
         for (let page = 0; page < 25; page += 1) {
@@ -877,6 +923,8 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
             const detail = await documents.get(summary.id);
             if (detail === undefined || advanceRefusal(detail, { finalId: input.finalId, contactId: contact.id, currency }) !== null) continue;
             const info = advanceInfoOf(detail);
+            const named = final?.kind === 'final' ? final.advanceInvoiceIds.includes(detail.id) : (final?.advanceDeductions.some((entry) => entry.advanceInvoiceId === detail.id) ?? false);
+            if (forRegular && info.leftGross <= 0 && !named) continue;
             candidates.push({
               id: detail.id,
               number: detail.number,
@@ -889,8 +937,12 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
               receivedTax: info.receivedTax,
               receivedGross: info.receivedGross,
               receivedByRate: info.receivedByRate.map((row) => ({ ...row })),
+              leftNet: info.leftNet,
+              leftTax: info.leftTax,
+              leftGross: info.leftGross,
+              leftByRate: info.leftByRate.map((row) => ({ ...row })),
               hasDraftPayment: info.hasDraftPayment,
-              namedByThisFinal: final?.advanceInvoiceIds.includes(detail.id) ?? false,
+              namedByThisFinal: named,
             });
           }
           if (batch.length < 200) break;
@@ -908,6 +960,9 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     if (original.status === 'reopened') throw new InvoicingError('wrong_status', 'The invoice is reopened: issue it again or restore it (invoice.reopen.cancel) before cancelling it.');
     if (original.status === 'cancelled') throw new InvoicingError('already_cancelled', 'The invoice is cancelled already.');
     if (original.status === 'settled') throw new InvoicingError('settled_by_final_invoice', `This advance invoice is settled by a final invoice${original.settledBy?.number == null ? '' : ` (${original.settledBy.number})`}: correct the final invoice first (cancel it, or reopen it and change its list).`);
+    if (original.deductedBy.length > 0) {
+      throw new InvoicingError('advance_deducted', `Invoices deduct from this advance invoice (${[...new Set(original.deductedBy.map((row) => row.number ?? row.documentId))].join(', ')}): correct them first (cancel them, or reopen them and change their deductions).`);
+    }
     const live = original.payments.filter((payment) => payment.state !== 'reversed');
     if (live.some((payment) => payment.state === 'draft') || live.reduce((sum, payment) => sum + payment.amount, 0) !== 0) {
       throw new InvoicingError(

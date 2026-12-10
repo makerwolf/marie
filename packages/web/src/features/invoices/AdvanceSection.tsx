@@ -109,7 +109,7 @@ export function AdvanceSection({
   disabled: boolean;
 }) {
   const { t, money, date } = useI18n();
-  const candidates = useQuery({ ...commandQuery('invoice.advance_candidates', { contactId, finalId }, 0), enabled: contactId !== '' });
+  const candidates = useQuery({ ...commandQuery('invoice.advance_candidates', { contactId, finalId, for: 'final' }, 0), enabled: contactId !== '' });
   const list: readonly AdvanceCandidate[] = candidates.data?.candidates ?? [];
   const missing = candidates.data === undefined ? [] : selected.filter((id) => !list.some((candidate) => candidate.id === id));
   const toggle = (id: string, on: boolean): void => onChange(on ? [...selected.filter((other) => other !== id), id] : selected.filter((other) => other !== id));

@@ -60,6 +60,27 @@ Eingabe:
       id: string;
       number: string | null;
     } | null;
+    advanceDeductions: {
+      advanceInvoiceId: string;
+      /** The gross amount to deduct; null: all that is left of the advance invoice. */
+      amount: number | null;
+    }[];
+    creditLeft: {
+      net: number;
+      tax: number;
+      gross: number;
+      byRate: {
+        taxCodeKey: string;
+        rateBp: number;
+        net: number;
+        tax: number;
+      }[];
+    } | null;
+    deductedBy: {
+      documentId: string;
+      number: string | null;
+      gross: number;
+    }[];
     deductions: {
       advanceInvoiceId: string;
       advanceNumber: string | null;
@@ -197,7 +218,7 @@ Eingabe:
     links: {
       fromDocumentId: string;
       toDocumentId: string;
-      relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+      relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
       fromNumber: string | null;
       toNumber: string | null;
     }[];
@@ -222,6 +243,27 @@ Eingabe:
       id: string;
       number: string | null;
     } | null;
+    advanceDeductions: {
+      advanceInvoiceId: string;
+      /** The gross amount to deduct; null: all that is left of the advance invoice. */
+      amount: number | null;
+    }[];
+    creditLeft: {
+      net: number;
+      tax: number;
+      gross: number;
+      byRate: {
+        taxCodeKey: string;
+        rateBp: number;
+        net: number;
+        tax: number;
+      }[];
+    } | null;
+    deductedBy: {
+      documentId: string;
+      number: string | null;
+      gross: number;
+    }[];
     deductions: {
       advanceInvoiceId: string;
       advanceNumber: string | null;
@@ -359,7 +401,7 @@ Eingabe:
     links: {
       fromDocumentId: string;
       toDocumentId: string;
-      relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+      relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
       fromNumber: string | null;
       toNumber: string | null;
     }[];
@@ -431,6 +473,27 @@ Eingabe:
     id: string;
     number: string | null;
   } | null;
+  advanceDeductions: {
+    advanceInvoiceId: string;
+    /** The gross amount to deduct; null: all that is left of the advance invoice. */
+    amount: number | null;
+  }[];
+  creditLeft: {
+    net: number;
+    tax: number;
+    gross: number;
+    byRate: {
+      taxCodeKey: string;
+      rateBp: number;
+      net: number;
+      tax: number;
+    }[];
+  } | null;
+  deductedBy: {
+    documentId: string;
+    number: string | null;
+    gross: number;
+  }[];
   deductions: {
     advanceInvoiceId: string;
     advanceNumber: string | null;
@@ -568,7 +631,7 @@ Eingabe:
   links: {
     fromDocumentId: string;
     toDocumentId: string;
-    relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+    relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
     fromNumber: string | null;
     toNumber: string | null;
   }[];
@@ -666,6 +729,27 @@ Eingabe:
     id: string;
     number: string | null;
   } | null;
+  advanceDeductions: {
+    advanceInvoiceId: string;
+    /** The gross amount to deduct; null: all that is left of the advance invoice. */
+    amount: number | null;
+  }[];
+  creditLeft: {
+    net: number;
+    tax: number;
+    gross: number;
+    byRate: {
+      taxCodeKey: string;
+      rateBp: number;
+      net: number;
+      tax: number;
+    }[];
+  } | null;
+  deductedBy: {
+    documentId: string;
+    number: string | null;
+    gross: number;
+  }[];
   deductions: {
     advanceInvoiceId: string;
     advanceNumber: string | null;
@@ -803,7 +887,7 @@ Eingabe:
   links: {
     fromDocumentId: string;
     toDocumentId: string;
-    relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+    relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
     fromNumber: string | null;
     toNumber: string | null;
   }[];
@@ -851,6 +935,27 @@ Eingabe:
     id: string;
     number: string | null;
   } | null;
+  advanceDeductions: {
+    advanceInvoiceId: string;
+    /** The gross amount to deduct; null: all that is left of the advance invoice. */
+    amount: number | null;
+  }[];
+  creditLeft: {
+    net: number;
+    tax: number;
+    gross: number;
+    byRate: {
+      taxCodeKey: string;
+      rateBp: number;
+      net: number;
+      tax: number;
+    }[];
+  } | null;
+  deductedBy: {
+    documentId: string;
+    number: string | null;
+    gross: number;
+  }[];
   deductions: {
     advanceInvoiceId: string;
     advanceNumber: string | null;
@@ -988,7 +1093,7 @@ Eingabe:
   links: {
     fromDocumentId: string;
     toDocumentId: string;
-    relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+    relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
     fromNumber: string | null;
     toNumber: string | null;
   }[];
@@ -1072,6 +1177,27 @@ Eingabe:
       id: string;
       number: string | null;
     } | null;
+    advanceDeductions: {
+      advanceInvoiceId: string;
+      /** The gross amount to deduct; null: all that is left of the advance invoice. */
+      amount: number | null;
+    }[];
+    creditLeft: {
+      net: number;
+      tax: number;
+      gross: number;
+      byRate: {
+        taxCodeKey: string;
+        rateBp: number;
+        net: number;
+        tax: number;
+      }[];
+    } | null;
+    deductedBy: {
+      documentId: string;
+      number: string | null;
+      gross: number;
+    }[];
     deductions: {
       advanceInvoiceId: string;
       advanceNumber: string | null;
@@ -1209,7 +1335,7 @@ Eingabe:
     links: {
       fromDocumentId: string;
       toDocumentId: string;
-      relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+      relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
       fromNumber: string | null;
       toNumber: string | null;
     }[];
@@ -1386,6 +1512,27 @@ Eingabe:
     id: string;
     number: string | null;
   } | null;
+  advanceDeductions: {
+    advanceInvoiceId: string;
+    /** The gross amount to deduct; null: all that is left of the advance invoice. */
+    amount: number | null;
+  }[];
+  creditLeft: {
+    net: number;
+    tax: number;
+    gross: number;
+    byRate: {
+      taxCodeKey: string;
+      rateBp: number;
+      net: number;
+      tax: number;
+    }[];
+  } | null;
+  deductedBy: {
+    documentId: string;
+    number: string | null;
+    gross: number;
+  }[];
   deductions: {
     advanceInvoiceId: string;
     advanceNumber: string | null;
@@ -1523,7 +1670,7 @@ Eingabe:
   links: {
     fromDocumentId: string;
     toDocumentId: string;
-    relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+    relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
     fromNumber: string | null;
     toNumber: string | null;
   }[];
@@ -1578,6 +1725,27 @@ Eingabe:
       id: string;
       number: string | null;
     } | null;
+    advanceDeductions: {
+      advanceInvoiceId: string;
+      /** The gross amount to deduct; null: all that is left of the advance invoice. */
+      amount: number | null;
+    }[];
+    creditLeft: {
+      net: number;
+      tax: number;
+      gross: number;
+      byRate: {
+        taxCodeKey: string;
+        rateBp: number;
+        net: number;
+        tax: number;
+      }[];
+    } | null;
+    deductedBy: {
+      documentId: string;
+      number: string | null;
+      gross: number;
+    }[];
     deductions: {
       advanceInvoiceId: string;
       advanceNumber: string | null;
@@ -1680,6 +1848,27 @@ Eingabe:
     id: string;
     number: string | null;
   } | null;
+  advanceDeductions: {
+    advanceInvoiceId: string;
+    /** The gross amount to deduct; null: all that is left of the advance invoice. */
+    amount: number | null;
+  }[];
+  creditLeft: {
+    net: number;
+    tax: number;
+    gross: number;
+    byRate: {
+      taxCodeKey: string;
+      rateBp: number;
+      net: number;
+      tax: number;
+    }[];
+  } | null;
+  deductedBy: {
+    documentId: string;
+    number: string | null;
+    gross: number;
+  }[];
   deductions: {
     advanceInvoiceId: string;
     advanceNumber: string | null;
@@ -1817,7 +2006,7 @@ Eingabe:
   links: {
     fromDocumentId: string;
     toDocumentId: string;
-    relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for";
+    relation: "cancels" | "converted_to" | "corrects" | "deposit_for" | "final_for" | "deducts_from";
     fromNumber: string | null;
     toNumber: string | null;
   }[];

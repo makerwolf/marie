@@ -216,7 +216,7 @@ export const paymentOutput = z.object({
 export const linkOutput = z.object({
   fromDocumentId: id,
   toDocumentId: id,
-  relation: z.enum(['cancels', 'converted_to', 'corrects', 'deposit_for', 'final_for']),
+  relation: z.enum(['cancels', 'converted_to', 'corrects', 'deposit_for', 'final_for', 'deducts_from']),
   fromNumber: z.string().nullable(),
   toNumber: z.string().nullable(),
 });
@@ -255,6 +255,8 @@ export const deductionOutput = z.object({
   gross: minorUnits,
 });
 
+export const advanceDeductionOutput = z.object({ advanceInvoiceId: id, amount: minorUnits.nullable().describe('The gross amount to deduct; null: all that is left of the advance invoice.') });
+
 export const documentOutput = z.object({
   id,
   type: z.enum(['estimate', 'invoice', 'deposit_invoice', 'final_invoice', 'credit_note', 'cancellation']),
@@ -281,9 +283,15 @@ export const documentOutput = z.object({
   advanceInvoiceIds: z.array(id),
   /** Advance invoices: the final invoice that settled it (status `settled`); null while no issued final invoice names it. */
   settledBy: z.object({ id, number: z.string().nullable() }).nullable(),
-  /** Final invoices: what was deducted when it was issued, per advance invoice and rate. Empty for a draft: see `advancePlan` of `invoice.get`. */
+  /** Regular invoices (ADR-0047, section 6): the advance invoices a draft or reopened invoice deducts, with the amount to take (null: all that is left). After the issue it holds what was deducted. */
+  advanceDeductions: z.array(advanceDeductionOutput),
+  /** Advance invoices: what is left of what was received on it to deduct, in total and per tax code and rate (received less what issued, not cancelled invoices deducted). Null on every other invoice and in lists. */
+  creditLeft: z.object({ net: minorUnits, tax: minorUnits, gross: minorUnits, byRate: z.array(z.object({ taxCodeKey: z.string(), rateBp: z.int(), net: minorUnits, tax: minorUnits })) }).nullable(),
+  /** Advance invoices: the issued, not cancelled invoices that deduct from it, with the gross each deducted. Empty on every other invoice. */
+  deductedBy: z.array(z.object({ documentId: id, number: z.string().nullable(), gross: minorUnits })),
+  /** Final invoices and regular invoices that deduct: what was deducted when it was issued, per advance invoice and rate. Empty for a draft: see `advancePlan` of `invoice.get`. */
   deductions: z.array(deductionOutput),
-  /** Final invoices: the gross of the deductions. */
+  /** Final invoices and regular invoices that deduct: the gross of the deductions. */
   deductedAmount: minorUnits,
   /** The gross total less the deductions: what is owed before payments of the invoice itself (the total for every other invoice). */
   amountDue: minorUnits,
