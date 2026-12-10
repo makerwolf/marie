@@ -368,7 +368,7 @@ test('line 020: the number of the § 6 Abs. 1 provision is asked for, stored wit
   await expect(page.getByTestId('vat-errors')).toContainText('Zur Zeile 020 verlangt die U 30 die Ziffer des § 6 Abs. 1 UStG');
   await expect(page.getByTestId('prepare')).toBeDisabled();
   const field = page.getByRole('textbox', { name: 'Ziffer des § 6 Abs. 1 UStG' });
-  await expect(page.getByTestId('vat-parameters')).toContainText('zum Beispiel 16 für Vermietung');
+  await expect(page.getByTestId('vat-parameters')).toContainText('zum Beispiel 16 für die Vermietung von Geschäftsräumen');
   await field.fill('16');
   await page.getByTestId('apply-exemptSection').click();
   await expect(page.getByTestId('vat-errors')).toHaveCount(0);

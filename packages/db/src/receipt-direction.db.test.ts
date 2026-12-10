@@ -158,14 +158,6 @@ describe.skipIf(!databaseTestsEnabled)('the direction of a receipt on PostgreSQL
       await run('receipt.reject', { id: receiptId, reason: 'wrong organization' });
       expect(await run('receipt.reopen', { id: receiptId })).toMatchObject({ status: 'needs_review', direction: 'income' });
     });
-
-    it('refuses a foreign currency with a typed error', async () => {
-      const id = await incomeReceipt('usd');
-      await run('receipt.update', { id, currency: 'USD', lines: [{ description: 'x', accountId: await accountId('AT:ea.revenue_services'), taxCodeKey: 'AT:vat.out_of_scope', net: 100_00, tax: 0 }], taxTotal: 0, grossTotal: 100_00 }).catch(() => undefined);
-      const detail = await run('receipt.get', { id });
-      expect(detail['checks'].map((check: { code: string }) => check.code)).toContain('income_receipt_foreign_currency');
-      expect(await refused('receipt.mark_ready', { id })).toMatchObject({ code: 'not_ready' });
-    });
   });
 
   describe('migration 0072', () => {
@@ -183,7 +175,7 @@ describe.skipIf(!databaseTestsEnabled)('the direction of a receipt on PostgreSQL
           await blank.admin.query(`INSERT INTO receipt (organization_id, kind, payment_hints, created_by_actor_type, created_by_actor_id) VALUES ($1, $2, '{}', 'user', $3::text)`, [organization, kind, organization]);
         }
         const after = await migrate({ connectionString: blank.ownerUrl });
-        expect(after.applied).toEqual(['0072_receipt_direction.sql']);
+        expect(after.applied[0]).toBe('0072_receipt_direction.sql');
         expect((await blank.admin.query(`SELECT kind, direction FROM receipt ORDER BY kind`)).rows).toEqual([
           { kind: 'credit_note', direction: 'expense' },
           { kind: 'invoice', direction: 'expense' },

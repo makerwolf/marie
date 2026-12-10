@@ -294,7 +294,7 @@ describe('VAT period', () => {
     const DECLARATION = (needed: boolean) => ({
       key: 'exemptSection',
       labels: { 'de-AT': 'Ziffer des § 6 Abs. 1 UStG', en: 'Number of the provision in § 6 (1) UStG' },
-      hints: { 'de-AT': 'Die U 30 verlangt zur Zeile 020 die Ziffer der Befreiung, zum Beispiel 16 für Vermietung.', en: 'For line 020 the U 30 asks for the number of the exemption, for example 16 for letting.' },
+      hints: { 'de-AT': 'Die U 30 verlangt zur Zeile 020 die Ziffer der Befreiung, zum Beispiel 16 für die Vermietung von Geschäftsräumen.', en: 'For line 020 the U 30 asks for the number of the exemption, for example 16 for the letting of business premises.' },
       neededWhenLine: '020',
       needed,
     });
@@ -319,7 +319,7 @@ describe('VAT period', () => {
       const errors = await screen.findByTestId('vat-errors');
       expect(errors).toHaveTextContent('Zur Zeile 020 verlangt die U 30 die Ziffer des § 6 Abs. 1 UStG');
       const field = await screen.findByRole('textbox', { name: 'Ziffer des § 6 Abs. 1 UStG' });
-      expect(screen.getByTestId('vat-parameters')).toHaveTextContent('Die U 30 verlangt zur Zeile 020 die Ziffer der Befreiung, zum Beispiel 16 für Vermietung.');
+      expect(screen.getByTestId('vat-parameters')).toHaveTextContent('Die U 30 verlangt zur Zeile 020 die Ziffer der Befreiung, zum Beispiel 16 für die Vermietung von Geschäftsräumen.');
       expect(screen.getByTestId('prepare')).toBeDisabled();
       await user.type(field, '16');
       await user.click(screen.getByTestId('apply-exemptSection'));

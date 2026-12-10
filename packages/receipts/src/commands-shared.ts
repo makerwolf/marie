@@ -113,6 +113,11 @@ export const receiptOutput = z.object({
   netTotal: minorUnits.nullable(),
   taxTotal: minorUnits.nullable(),
   grossTotal: minorUnits.nullable(),
+  /**
+   * The tax the document states in the base currency (minor units), for a receipt in a foreign currency; null otherwise (ADR-0045, slice 3).
+   * Booking an income receipt warns when MARIE's own conversion gives another amount and books its own; an expense receipt ignores it.
+   */
+  statedTaxBase: minorUnits.nullable(),
   paymentHints,
   rejectedReason: z.string().nullable(),
   reviewedAt: z.string().nullable(),

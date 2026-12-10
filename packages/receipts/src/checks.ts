@@ -38,10 +38,6 @@ export function checkReceipt(receipt: ReceiptDetail, context: CheckContext): Rec
   }
   const foreign = receipt.currency !== null && receipt.currency !== context.baseCurrency;
   const income = receipt.direction === 'income';
-  // ADR-0045 slice 1: an income receipt is in the base currency; the conversion of income comes with a later slice.
-  if (income && foreign) {
-    error('income_receipt_foreign_currency', `An income receipt in ${receipt.currency} cannot be booked yet; only one in ${context.baseCurrency} can.`);
-  }
   if (receipt.lines.length === 0) error('no_lines', 'The receipt has no lines: split the document into the parts that go to one category and one tax code each.');
 
   for (const line of receipt.lines) {

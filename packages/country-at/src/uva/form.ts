@@ -131,8 +131,8 @@ export function u30Parameters(): readonly FormParameter[] {
       key: 'exemptSection',
       labels: { 'de-AT': 'Ziffer des § 6 Abs. 1 UStG', en: 'Number of the provision in § 6 (1) UStG' },
       hints: {
-        'de-AT': 'Die U 30 verlangt zur Zeile 020 die Ziffer der Befreiung, zum Beispiel 16 für Vermietung.',
-        en: 'For line 020 the U 30 asks for the number of the exemption, for example 16 for letting.',
+        'de-AT': 'Die U 30 verlangt zur Zeile 020 die Ziffer der Befreiung, zum Beispiel 16 für die Vermietung von Geschäftsräumen.',
+        en: 'For line 020 the U 30 asks for the number of the exemption, for example 16 for the letting of business premises.',
       },
       neededWhenLine: '020',
     },

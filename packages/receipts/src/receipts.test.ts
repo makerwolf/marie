@@ -23,6 +23,9 @@ import {
   LEDGER_STORE,
   ORGANIZATION_STORE,
   TAX_PROFILE_STORE,
+  FX_RATE_STORE,
+  InMemoryFxRateRepository,
+  registerFxRateCommands,
   registerBankAccountCommands,
   registerBookingCommands,
   registerLedgerCommands,
@@ -47,7 +50,7 @@ const toy: CountryModule = {
   meta: { code: 'XX', name: 'Testland', defaultCurrency: 'EUR', locales: ['en'], moduleVersion: '0', knowledgeFrom: '2026-01-01', knowledgeUntil: '2030-12-31' },
   taxProfile: { schemes: () => [{ key: 'XX:standard', chargesVat: true, mayDeductInputVat: true, source }] },
   tax: {
-    codes: () => [code('XX:vat.std'), code('XX:vat.rc', { category: 'reverse_charge' }), code('XX:vat.in', { direction: 'input' }), code('XX:vat.out', { direction: 'output' })],
+    codes: () => [code('XX:vat.std'), code('XX:vat.rc', { category: 'reverse_charge' }), code('XX:vat.in', { direction: 'input' }), code('XX:vat.out', { direction: 'output' }), code('XX:vat.none', { direction: 'output', category: 'outside_scope', rate: 0 })],
     taxPointDate: (input) => {
       asked.push(input);
       return { date: input.paymentDate, assumed: false, source };
@@ -78,6 +81,7 @@ function setup(options: ReceiptCommandOptions = {}) {
   const files = new InMemoryFileStore();
   const audit = new InMemoryAuditLog();
   const profiles = new InMemoryTaxProfileRepository();
+  const fxRates = new InMemoryFxRateRepository();
   const banks = new InMemoryBankAccountRepository();
   const imports = new InMemoryImportRepository();
   const unitOfWork: UnitOfWork = {
@@ -88,6 +92,7 @@ function setup(options: ReceiptCommandOptions = {}) {
         tx: new StoreRegistryHandle([
           [LEDGER_STORE, ledger],
           [TAX_PROFILE_STORE, profiles],
+          [FX_RATE_STORE, fxRates],
           [BANK_ACCOUNT_STORE, banks],
           [IMPORT_STORE, imports],
           [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'XX', baseCurrency: 'EUR' })],
@@ -106,6 +111,7 @@ function setup(options: ReceiptCommandOptions = {}) {
   registerTaxProfileCommands(registry, countries);
   registerBookingCommands(registry, countries);
   registerBankAccountCommands(registry);
+  registerFxRateCommands(registry);
   registerReceiptCommands(registry, countries, options);
   return { ledger, receipts, files, audit, registry, executor: new CommandExecutor({ registry, unitOfWork }) };
 }
@@ -923,14 +929,16 @@ describe('income receipts (ADR-0045, slice 1)', () => {
       expect(await refused(env, 'receipt.update', { id: both, lines: [incomeLine({ asset })] })).toMatchObject({ code: 'asset_on_income_receipt' });
     });
 
-    it('reports a foreign currency as an error and refuses booking with a typed error', async () => {
-      const receiptId = await incomeReceipt({ currency: 'USD', lines: [incomeLine({ tax: 0, taxCodeKey: 'XX:vat.std' })], taxTotal: 0, grossTotal: 100_00 });
-      expect(await codes(receiptId)).toContain('income_receipt_foreign_currency');
-      expect(await refused(env, 'receipt.mark_ready', { id: receiptId })).toMatchObject({ code: 'not_ready' });
-      // in the base currency it passes
-      await run(env, 'receipt.update', { id: receiptId, currency: 'EUR', lines: [incomeLine()], taxTotal: 10_00, grossTotal: 110_00 });
-      await run(env, 'receipt.mark_ready', { id: receiptId });
+    it('a foreign currency is no error for income any more; the tax stated in the base currency belongs to a foreign receipt', async () => {
+      const receiptId = await incomeReceipt({ currency: 'USD', statedTaxBase: 9_00, lines: [incomeLine()], netTotal: 100_00, taxTotal: 10_00, grossTotal: 110_00 });
       expect(await codes(receiptId)).not.toContain('income_receipt_foreign_currency');
+      await run(env, 'receipt.mark_ready', { id: receiptId });
+      expect(await run(env, 'receipt.get', { id: receiptId })).toMatchObject({ statedTaxBase: 9_00, currency: 'USD' });
+      // in the base currency the field is refused, and cleared when the currency changes back
+      expect(await refused(env, 'receipt.update', { id: receiptId, currency: 'EUR', statedTaxBase: 9_00 })).toMatchObject({ code: 'invalid_input' });
+      expect(await run(env, 'receipt.update', { id: receiptId, currency: 'EUR' })).toMatchObject({ statedTaxBase: null });
+      expect(await refused(env, 'receipt.update', { id: receiptId, statedTaxBase: 5_00 })).toMatchObject({ code: 'invalid_input' });
+      expect(await refused(env, 'receipt.update', { id: receiptId, currency: 'USD', statedTaxBase: -1 })).toMatchObject({ reason: 'invalid_input' });
     });
 
     it('does not run the buyer check of an e-invoice for income, and keeps it for an expense', async () => {
@@ -973,6 +981,72 @@ describe('income receipts (ADR-0045, slice 1)', () => {
       const out = await run(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank' });
       expect(out['entry'].lines[0]).toMatchObject({ accountId: id('sales'), amount: -100_00 });
       expect(out['entry'].lines.at(-1)).toMatchObject({ accountId: id('bank'), amount: 110_00 });
+    });
+
+    describe('in a foreign currency (ADR-0045, slice 3)', () => {
+      const usd = (extra: Record<string, unknown> = {}) => incomeReceipt({ currency: 'USD', ...extra });
+      const bookUsd = (receiptId: string, extra: Record<string, unknown> = {}) =>
+        run(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank', baseAmount: 100_00, vatRate: '1.1', ...extra });
+
+      it('books the tax converted with the rate and the rest as income; the amount that arrived is the debit', async () => {
+        const receiptId = await usd();
+        await run(env, 'receipt.mark_ready', { id: receiptId });
+        const out = await bookUsd(receiptId);
+        // 10.00 USD tax / 1.1 = 9.09 EUR; 100.00 EUR arrived for 110.00 USD
+        expect(out['entry'].lines).toEqual([
+          expect.objectContaining({ accountId: id('sales'), amount: -90_91, currency: 'EUR', original: { amount: 100_00, currency: 'USD' }, tax: expect.objectContaining({ baseAmount: 90_91, amount: 9_09 }) }),
+          expect.objectContaining({ accountId: id('vat_payable'), amount: -9_09 }),
+          expect.objectContaining({ accountId: id('bank'), amount: 100_00 }),
+        ]);
+        expect(out['warnings']).toEqual([]);
+        expect(out['receipt']).toMatchObject({ fx: { vatRateDate: '2026-03-15', vatRateSource: 'manual', paidBase: 100_00 } });
+      });
+
+      it('takes the rate of the day the money was received under cash-basis VAT, and of the day of the supply otherwise', async () => {
+        await run(env, 'fx_rate.set', { currency: 'USD', date: '2026-03-10', rate: '1.2' });
+        await run(env, 'fx_rate.set', { currency: 'USD', date: '2026-03-15', rate: '1.25' });
+        const cash = await usd();
+        await run(env, 'receipt.mark_ready', { id: cash });
+        // payment day 2026-03-15, supply day (the issue date) 2026-03-10
+        expect((await run(env, 'receipt.book', { id: cash, paymentDate: '2026-03-15', paymentAccount: 'bank', baseAmount: 88_00 }))['receipt'].fx).toMatchObject({ vatRate: '1.25000000', vatRateDate: '2026-03-15', vatRateSource: 'manual' });
+        await run(env, 'tax_profile.set', { validFrom: '2026-03-01', vatScheme: 'XX:standard', vatBasis: 'accrual', vatFilingFrequency: 'quarterly', profitVatTreatment: 'net' });
+        const accrual = await usd();
+        await run(env, 'receipt.mark_ready', { id: accrual });
+        expect((await run(env, 'receipt.book', { id: accrual, paymentDate: '2026-03-15', paymentAccount: 'bank', baseAmount: 90_00 }))['receipt'].fx).toMatchObject({ vatRate: '1.20000000', vatRateDate: '2026-03-10' });
+        // an expense receipt takes the day of the supply under either basis
+        const expense = (await capture(env, samplePdf('fx-expense')))['receipt'].id as string;
+        await run(env, 'receipt.update', { id: expense, supplierName: 'Cloud Inc', documentNumber: 'C-1', issueDate: '2026-03-10', currency: 'USD', netTotal: 100_00, taxTotal: 0, grossTotal: 100_00, lines: [{ description: 'Hosting', accountId: id('cost'), taxCodeKey: 'XX:vat.rc', net: 100_00, tax: 0 }] });
+        await run(env, 'receipt.mark_ready', { id: expense });
+        expect((await run(env, 'receipt.book', { id: expense, paymentDate: '2026-03-15', paymentAccount: 'bank', baseAmount: 80_00 }))['receipt'].fx).toMatchObject({ vatRateDate: '2026-03-10' });
+      });
+
+      it('needs baseAmount, and a rate that leaves something for the income', async () => {
+        const receiptId = await usd();
+        await run(env, 'receipt.mark_ready', { id: receiptId });
+        expect(await refused(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank' })).toMatchObject({ code: 'invalid_input' });
+        expect(await refused(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank', baseAmount: 9_00, vatRate: '1.1' })).toMatchObject({ code: 'invalid_amount' });
+        expect(await run(env, 'receipt.get', { id: receiptId })).toMatchObject({ status: 'ready', journalEntryId: null });
+      });
+
+      it('warns when the tax stated in the base currency is not the converted one, and books the converted one', async () => {
+        const receiptId = await usd({ statedTaxBase: 8_00 });
+        await run(env, 'receipt.mark_ready', { id: receiptId });
+        const out = await bookUsd(receiptId);
+        expect(out['warnings']).toEqual([expect.objectContaining({ code: 'stated_tax_differs', message: expect.stringContaining('8.00 EUR') })]);
+        expect(out['warnings'][0].message).toContain('9.09 EUR');
+        expect(out['entry'].lines[1]).toMatchObject({ accountId: id('vat_payable'), amount: -9_09 });
+        // within one minor unit per line: no warning
+        const near = await usd({ statedTaxBase: 9_10 });
+        await run(env, 'receipt.mark_ready', { id: near });
+        expect((await bookUsd(near))['warnings']).toEqual([]);
+      });
+
+      it('without tax: the whole amount that arrived is income', async () => {
+        const receiptId = await usd({ taxTotal: 0, grossTotal: 100_00, lines: [incomeLine({ tax: 0, taxCodeKey: 'XX:vat.none' })] });
+        await run(env, 'receipt.mark_ready', { id: receiptId });
+        const out = await bookUsd(receiptId, { baseAmount: 91_00 });
+        expect(out['entry'].lines).toEqual([expect.objectContaining({ accountId: id('sales'), amount: -91_00 }), expect.objectContaining({ accountId: id('bank'), amount: 91_00 })]);
+      });
     });
 
     it('refuses a base amount for a receipt in the base currency', async () => {

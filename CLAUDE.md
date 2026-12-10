@@ -645,12 +645,29 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   nowhere; the new sentences were not read by the owner; seen in e2e
   screenshots (German, light; phone for the review) only.
 
+- Exempt supplies of § 6 Abs 1 UStG (ADR-0046, built 2026-12-10, limits
+  in the ADR; Q-74): no exclusion or apportionment of input tax (a hint
+  only, not in the invoice editor); the three export-like codes are not
+  for invoices; nothing checks a code against the activity or the
+  small-business scheme; not offered in the invoice mapping of the
+  import; the invoice note was not looked at in a PDF, no e2e of an
+  exempt invoice; the labels are long for a select and were not seen on
+  a phone.
+
+- Income receipts in a foreign currency (ADR-0045 slice 3, built
+  2026-12-10, migration 0073, limits in its "As built"): the entry takes
+  the converted tax, not the stated one (Q-72 e); not in a settlement or
+  in several payments; `booking.record_income` stays base currency; the
+  supply-day rate rule is tested with the toy country only (the Austrian
+  module refuses the accrual tax point); never tried with a real payout
+  statement, a real dollar credit or fetched rates; not seen on a phone.
+
 ## Waiting for the owner
 
-- Income receipts (ADR-0045, slices 1 and 2 built 2026-12-10):
-  `pnpm db:migrate` (migration 0072), `pnpm web:build`, then upload one
-  document as "Einnahme" under "Belege" and book it; Q-72 and Q-73 go to
-  the tax advisor.
+- Income receipts and exempt supplies (ADR-0045 slices 1 to 3, ADR-0046,
+  built 2026-12-10): `pnpm db:migrate` (migrations 0072 and 0073),
+  `pnpm web:build`, then upload one document as "Einnahme" under "Belege"
+  and book it (one in dollars too); Q-72 to Q-74 go to the tax advisor.
 - Reversal in the web app: `pnpm db:migrate` (migration 0071); try
   "Stornieren" once on the local server (a receipt, a bank booking); Q-71
   goes to the tax advisor.

@@ -146,7 +146,7 @@ Steuer; die Bemessungsgrundlage steht in Zeile 000 und in der Zeile des Codes.
 | Steuerfrei – Lohnveredelung an Ausfuhrgegenständen | 012 |
 | Steuerfrei – § 6 Abs 1 Z 2 bis 6 (z. B. grenzüberschreitende Beförderung) | 015 |
 | Steuerfrei – Grundstückslieferung | 019 |
-| Steuerfrei ohne Vorsteuerabzug – zählt zur Kleinunternehmergrenze (z. B. Vermietung, Kreditgewährung) | 020 |
+| Steuerfrei ohne Vorsteuerabzug – zählt zur Kleinunternehmergrenze (z. B. Vermietung von Geschäftsräumen, Kreditgewährung) | 020 |
 | Steuerfrei ohne Vorsteuerabzug – zählt nicht zur Kleinunternehmergrenze (z. B. Privatlehrer, Versicherungsvertreter) | 020 |
 
 - Sie wählen den Code selbst; MARIE schlägt keinen vor und prüft nicht, ob die Befreiung zu Ihrer Tätigkeit passt.
@@ -160,7 +160,7 @@ Steuer; die Bemessungsgrundlage steht in Zeile 000 und in der Zeile des Codes.
   abziehbar**. Gemischte Ausgaben teilt MARIE nicht auf.
 - Die Kleinunternehmergrenze wird noch nicht berechnet; wie ein Code dazu zählt, ist nur hinterlegt.
 - **Ziffer zur Zeile 020:** Die U 30 verlangt zur Zeile 020 die Ziffer der Befreiung nach § 6 Abs. 1 UStG (Feld `VST`
-  der Datei, zum Beispiel 16 für Vermietung). Hat ein Zeitraum einen Betrag in Zeile 020, zeigt die Seite des
+  der Datei, zum Beispiel 16 für die Vermietung von Geschäftsräumen). Hat ein Zeitraum einen Betrag in Zeile 020, zeigt die Seite des
   Zeitraums das Problem als Satz und darunter das Feld **Ziffer des § 6 Abs. 1 UStG**. Tragen Sie die Ziffer ein und
   klicken Sie auf **Übernehmen** (oder verlassen Sie das Feld): Die Zahlen werden damit neu berechnet, und
   **Vorbereiten** und der Export gehen. Das Feld ist mit der Ziffer Ihrer letzten gespeicherten Meldung

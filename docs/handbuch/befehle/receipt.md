@@ -61,6 +61,7 @@ Eingabe:
   netTotal: number | null;
   taxTotal: number | null;
   grossTotal: number | null;
+  statedTaxBase: number | null;
   paymentHints: {
     iban?: string;
     reference?: string;
@@ -176,7 +177,7 @@ Eingabe:
 
 ## receipt.book
 
-Book a ready receipt: an expense receipt as an expense that was paid, an income receipt (direction income) as income that was received. Creates a DRAFT journal entry (posting policy cash basis, as booking.record_expense or booking.record_income) whose lines point back to the receipt. Post it with journal.post; the receipt becomes booked when the entry is posted, and returns to ready if the draft is discarded or the posted entry reversed. A credit note of a supplier (expense) is booked with reversed signs (money received); a self_billing document is income and is not reversed. An income receipt in a foreign currency is refused (income_receipt_foreign_currency). Without supplyDate the end of the service period, else the issue date, is used. A receipt in a foreign currency (only one that shows no tax: reverse charge, intra-community, tax-free) needs baseAmount, the amount of the base currency that was paid for the whole document; the tax base is converted with the rate of the supply day (stored or fetched; fx_rate_missing if there is none, or give vatRate), the money side books baseAmount.
+Book a ready receipt: an expense receipt as an expense that was paid, an income receipt (direction income) as income that was received. Creates a DRAFT journal entry (posting policy cash basis, as booking.record_expense or booking.record_income) whose lines point back to the receipt. Post it with journal.post; the receipt becomes booked when the entry is posted, and returns to ready if the draft is discarded or the posted entry reversed. A credit note of a supplier (expense) is booked with reversed signs (money received); a self_billing document is income and is not reversed. Without supplyDate the end of the service period, else the issue date, is used. An expense receipt in a foreign currency (only one that shows no tax: reverse charge, intra-community, tax-free) needs baseAmount, the amount of the base currency that was paid for the whole document; the tax base is converted with the rate of the supply day (stored or fetched; fx_rate_missing if there is none, or give vatRate), the money side books baseAmount. An income receipt in a foreign currency, with or without tax shown, needs baseAmount too: the amount of the base currency that arrived for the whole document, tax included. Its tax base and tax are converted with the rate of the day the money was received under cash-basis VAT (tax profile of that day), otherwise of the supply day (or vatRate); the tax shown on the document is converted, the rest of baseAmount is the income. A warning stated_tax_differs says when the receipt's statedTaxBase differs from the converted tax; the entry takes the converted tax.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -223,6 +224,7 @@ Eingabe:
     netTotal: number | null;
     taxTotal: number | null;
     grossTotal: number | null;
+    statedTaxBase: number | null;
     paymentHints: {
       iban?: string;
       reference?: string;
@@ -418,6 +420,7 @@ Eingabe:
     netTotal: number | null;
     taxTotal: number | null;
     grossTotal: number | null;
+    statedTaxBase: number | null;
     paymentHints: {
       iban?: string;
       reference?: string;
@@ -651,6 +654,7 @@ Eingabe:
   netTotal: number | null;
   taxTotal: number | null;
   grossTotal: number | null;
+  statedTaxBase: number | null;
   paymentHints: {
     iban?: string;
     reference?: string;
@@ -800,6 +804,7 @@ Eingabe:
   netTotal: number | null;
   taxTotal: number | null;
   grossTotal: number | null;
+  statedTaxBase: number | null;
   paymentHints: {
     iban?: string;
     reference?: string;
@@ -1125,6 +1130,7 @@ Eingabe:
     netTotal: number | null;
     taxTotal: number | null;
     grossTotal: number | null;
+    statedTaxBase: number | null;
     paymentHints: {
       iban?: string;
       reference?: string;
@@ -1198,6 +1204,7 @@ Eingabe:
   netTotal: number | null;
   taxTotal: number | null;
   grossTotal: number | null;
+  statedTaxBase: number | null;
   paymentHints: {
     iban?: string;
     reference?: string;
@@ -1348,6 +1355,7 @@ Eingabe:
   netTotal: number | null;
   taxTotal: number | null;
   grossTotal: number | null;
+  statedTaxBase: number | null;
   paymentHints: {
     iban?: string;
     reference?: string;
@@ -1497,6 +1505,7 @@ Eingabe:
   netTotal: number | null;
   taxTotal: number | null;
   grossTotal: number | null;
+  statedTaxBase: number | null;
   paymentHints: {
     iban?: string;
     reference?: string;
@@ -1612,7 +1621,7 @@ Eingabe:
 
 ## receipt.update
 
-Enter or correct the data of a receipt by hand: header fields (null clears one) and, if given, all lines (replacing the earlier ones). Moves a ready receipt back to needs_review. Not possible once the receipt has a booking draft or is booked. direction (expense or income) can be changed while the receipt is not booked: the lines keep description, net and tax, lose their category and tax code (and any asset choice), the kind becomes the default of the new direction unless the call gives one that fits, and the receipt goes back to needs_review. The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other. A line of an income receipt needs an income category and a tax code of the output direction. A receipt of a series stays an expense (direction_not_for_series).
+Enter or correct the data of a receipt by hand: header fields (null clears one) and, if given, all lines (replacing the earlier ones). Moves a ready receipt back to needs_review. Not possible once the receipt has a booking draft or is booked. direction (expense or income) can be changed while the receipt is not booked: the lines keep description, net and tax, lose their category and tax code (and any asset choice), the kind becomes the default of the new direction unless the call gives one that fits, and the receipt goes back to needs_review. The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other. A line of an income receipt needs an income category and a tax code of the output direction. A receipt of a series stays an expense (direction_not_for_series). statedTaxBase: the tax the document states in the base currency (minor units), only for a receipt in a foreign currency (invalid_input otherwise); it is cleared when the currency changes to the base currency. Booking an income receipt warns (stated_tax_differs) when the tax of MARIE's own conversion differs from it and books its own amount; an expense receipt ignores it.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -1636,6 +1645,7 @@ Eingabe:
   netTotal?: number | null;
   taxTotal?: number | null;
   grossTotal?: number | null;
+  statedTaxBase?: number | null;
   paymentHints?: {
     iban?: string;
     reference?: string;
@@ -1679,6 +1689,7 @@ Eingabe:
   netTotal: number | null;
   taxTotal: number | null;
   grossTotal: number | null;
+  statedTaxBase: number | null;
   paymentHints: {
     iban?: string;
     reference?: string;
