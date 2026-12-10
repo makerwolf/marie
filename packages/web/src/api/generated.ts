@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "ca384c6d175e7cca";
+export const GENERATED_COMMANDS_VERSION = "9c3381b0725df013";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -9206,6 +9206,98 @@ export interface CommandTypes {
       error: string | null;
     };
   };
+  /** End a membership at once: the person is signed out of this organization, their agents are disconnected, what they booked stays. The person can be invited again. Never your own membership, never an owner. People only, owner only. */
+  "member.end": {
+    input: {
+      id: string;
+    };
+    output: {
+      id: string;
+      userId: string;
+      name: string;
+      email: string;
+      role: "owner" | "member" | "advisor_reads" | "advisor_books";
+      agentsAllowed: boolean;
+      expiresAt: string | null;
+      endedAt: string | null;
+      createdAt: string;
+    };
+  };
+  /** Invite a person as a member: a link that works once and for 7 days. role is member, advisor_reads (a tax advisor who reads) or advisor_books (a tax advisor who books); never owner. agentsAllowed says whether the person may connect an agent (default: yes for member, no for an advisor). membershipExpiresAt ends the membership by itself. With send the link is also mailed when mail is set up (mailed says whether it went out); the link is returned once and cannot be read again. A new invitation to the same address revokes the open one. People only, owner only. */
+  "member.invite": {
+    input: {
+      email: string;
+      displayName: string;
+      role: "member" | "advisor_reads" | "advisor_books";
+      agentsAllowed?: boolean;
+      membershipExpiresAt?: string;
+      send?: boolean;
+    };
+    output: {
+      invitationId: string;
+      link: string;
+      expiresAt: string;
+      mailed: boolean;
+      mailError: string | null;
+    };
+  };
+  /** The members of the organization (also those whose membership ended or has an end date) and the open invitations. A member has a role (owner, member, advisor_reads, advisor_books), whether the person may connect agents, and when the membership ends by itself. People only, owner only. */
+  "member.list": {
+    input: Record<string, unknown>;
+    output: {
+      members: {
+        id: string;
+        userId: string;
+        name: string;
+        email: string;
+        role: "owner" | "member" | "advisor_reads" | "advisor_books";
+        agentsAllowed: boolean;
+        expiresAt: string | null;
+        endedAt: string | null;
+        createdAt: string;
+      }[];
+      invitations: {
+        id: string;
+        email: string;
+        name: string;
+        role: "member" | "advisor_reads" | "advisor_books";
+        agentsAllowed: boolean;
+        expiresAt: string;
+        membershipExpiresAt: string | null;
+        createdAt: string;
+      }[];
+    };
+  };
+  /** Revoke an open invitation: its link stops working at once. People only, owner only. */
+  "member.revoke_invitation": {
+    input: {
+      id: string;
+    };
+    output: {
+      id: string;
+      revoked: true;
+    };
+  };
+  /** Change a membership: its role (member, advisor_reads, advisor_books), whether the person may connect agents, and when it ends by itself (null removes the end date). Never your own membership, never an owner, never to owner. Switching agents off disconnects the person's agents. People only, owner only. */
+  "member.update": {
+    input: {
+      id: string;
+      role?: "member" | "advisor_reads" | "advisor_books";
+      agentsAllowed?: boolean;
+      expiresAt?: string | null;
+    };
+    output: {
+      id: string;
+      userId: string;
+      name: string;
+      email: string;
+      role: "owner" | "member" | "advisor_reads" | "advisor_books";
+      agentsAllowed: boolean;
+      expiresAt: string | null;
+      endedAt: string | null;
+      createdAt: string;
+    };
+  };
   /** The number sequences of estimates, invoices and cancellation documents: pattern, next value, restart rule, and what the next number looks like. A sequence is created with its default when the first document of its kind is issued. */
   "number_sequence.list": {
     input: Record<string, unknown>;
@@ -13112,13 +13204,13 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "bank_account.create": { scope: "bank:write", risk: "draft", inverse: "bank_account.update" },
   "bank_account.list": { scope: "bank:read", risk: "read", inverse: null },
   "bank_account.update": { scope: "bank:write", risk: "draft", inverse: "bank_account.update" },
-  "bank_connection.continue": { scope: "bank:write", risk: "draft", inverse: "bank_connection.end" },
-  "bank_connection.end": { scope: "bank:write", risk: "irreversible", inverse: null },
-  "bank_connection.fetch": { scope: "bank:write", risk: "draft", inverse: "bank_statement.discard" },
+  "bank_connection.continue": { scope: "bank_connections:write", risk: "draft", inverse: "bank_connection.end" },
+  "bank_connection.end": { scope: "bank_connections:write", risk: "irreversible", inverse: null },
+  "bank_connection.fetch": { scope: "bank_connections:write", risk: "draft", inverse: "bank_statement.discard" },
   "bank_connection.list": { scope: "bank:read", risk: "read", inverse: null },
-  "bank_connection.renew": { scope: "bank:write", risk: "irreversible", inverse: null },
+  "bank_connection.renew": { scope: "bank_connections:write", risk: "irreversible", inverse: null },
   "bank_connection.search_banks": { scope: "bank:read", risk: "read", inverse: null },
-  "bank_connection.start": { scope: "bank:write", risk: "draft", inverse: "bank_connection.end" },
+  "bank_connection.start": { scope: "bank_connections:write", risk: "draft", inverse: "bank_connection.end" },
   "bank_fetch_key.get": { scope: "bank_fetch_key:read", risk: "read", inverse: null },
   "bank_fetch_key.remove": { scope: "bank_fetch_key:write", risk: "irreversible", inverse: null },
   "bank_fetch_key.set": { scope: "bank_fetch_key:write", risk: "irreversible", inverse: null },
@@ -13249,6 +13341,11 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "mail_settings.get": { scope: "mail_settings:read", risk: "read", inverse: null },
   "mail_settings.set": { scope: "mail_settings:write", risk: "draft", inverse: "mail_settings.set" },
   "mail_settings.test": { scope: "mail_settings:write", risk: "draft", inverse: "mail_settings.test" },
+  "member.end": { scope: "members:write", risk: "irreversible", inverse: null },
+  "member.invite": { scope: "members:write", risk: "draft", inverse: "member.revoke_invitation" },
+  "member.list": { scope: "members:read", risk: "read", inverse: null },
+  "member.revoke_invitation": { scope: "members:write", risk: "draft", inverse: "member.invite" },
+  "member.update": { scope: "members:write", risk: "draft", inverse: "member.update" },
   "number_sequence.list": { scope: "invoices:read", risk: "read", inverse: null },
   "number_sequence.preview": { scope: "invoices:read", risk: "read", inverse: null },
   "number_sequence.set": { scope: "invoices:issue", risk: "irreversible", inverse: null },
@@ -13287,8 +13384,8 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "receipt_series.set_template": { scope: "receipts:write", risk: "irreversible", inverse: "receipt_series.remove_template_version" },
   "receipt_series.update": { scope: "receipts:write", risk: "irreversible", inverse: null },
   "setup.get": { scope: "ledger:read", risk: "read", inverse: null },
-  "setup.set_list_dismissed": { scope: "ledger:write", risk: "draft", inverse: "setup.set_list_dismissed" },
-  "setup.set_origin": { scope: "ledger:write", risk: "draft", inverse: "setup.set_origin" },
+  "setup.set_list_dismissed": { scope: "setup:write", risk: "draft", inverse: "setup.set_list_dismissed" },
+  "setup.set_origin": { scope: "setup:write", risk: "draft", inverse: "setup.set_origin" },
   "tax_account.transfer": { scope: "ledger:write", risk: "draft", inverse: "journal.draft.discard" },
   "tax_code.list": { scope: "ledger:read", risk: "read", inverse: null },
   "tax_profile.get": { scope: "ledger:read", risk: "read", inverse: null },

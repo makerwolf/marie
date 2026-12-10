@@ -16,6 +16,7 @@ import { bankDe } from './messages-bank-de';
 import { bankConnectionDe } from './messages-bank-connection-de';
 import { bankFetchKeyDe } from './messages-bank-fetch-key-de';
 import { backupDe } from './messages-backup-de';
+import { membersDe } from './messages-members-de';
 import { openingDe } from './messages-opening-de';
 import { vehiclesDe } from './messages-vehicles-de';
 import { privateDe } from './messages-private-de';
@@ -34,6 +35,7 @@ export const de = {
   ...bankConnectionDe,
   ...bankFetchKeyDe,
   ...backupDe,
+  ...membersDe,
   ...openingDe,
   ...vehiclesDe,
   ...privateDe,
@@ -77,6 +79,7 @@ export const de = {
   'shell.org.switch': 'Organisation wechseln, aktuell {name}',
   'shell.org.list': 'Ihre Organisationen',
   'shell.role.readonly': 'Nur Lesen',
+  'shell.role.advisorBooks': 'Steuerberatung',
   'shell.theme.cycle': 'Darstellung wechseln (jetzt: {current})',
   'prefs.language': 'Sprache',
   'prefs.theme': 'Darstellung',
@@ -276,9 +279,12 @@ export const de = {
   'settings.account.role': 'Rolle',
   'settings.role.owner': 'Inhaber',
   'settings.role.member': 'Mitarbeit',
-  'settings.role.accountant_readonly': 'Nur Lesen (Steuerberatung)',
+  'settings.role.advisor_reads': 'Steuerberatung, liest',
+  'settings.role.advisor_books': 'Steuerberatung, bucht',
   'settings.readonly.title': 'Sie haben Lesezugriff',
   'settings.readonly.body': 'Sie sehen die Buchhaltung, können sie aber nicht ändern. Darum gibt es für Sie keine Freigaben und keine Buchungsfunktionen.',
+  'settings.advisorBooks.title': 'Sie haben Zugang als Steuerberatung, die bucht',
+  'settings.advisorBooks.body': 'Sie sehen alles und führen die Buchhaltung. Rechnungen stellen Sie nicht aus, und die Firmendaten, die Bankanbindung und die Personen ändern Sie nicht. Ihre Buchungen stehen mit Ihrem Namen im Protokoll.',
   'settings.readonly.scopes': 'Berechtigungen',
   'settings.prefs.title': 'Sprache und Darstellung',
   'settings.prefs.lead': 'Gilt nur für diesen Browser.',

@@ -3,11 +3,11 @@
  * here is one of the narrow SECURITY DEFINER functions (`auth_*`). This class knows nothing about passwords, TOTP or
  * cookies: it moves opaque values (hashes, secrets as bytes, token hashes) in and out. Time is always passed in.
  */
-import { sql, type Kysely } from 'kysely';
+import { sql, type Kysely, type Transaction } from 'kysely';
 import type { Database } from './schema.js';
 
 export type SetupState = 'none' | 'pending' | 'complete';
-export type MembershipRole = 'owner' | 'member' | 'accountant_readonly';
+export type MembershipRole = 'owner' | 'member' | 'advisor_reads' | 'advisor_books';
 
 export interface LoginRecord {
   readonly userId: string;
@@ -23,6 +23,33 @@ export interface MembershipRecord {
   readonly country: string;
   readonly baseCurrency: string;
   readonly role: MembershipRole;
+  /** False: the person may not connect an agent in this organization (and an agent of theirs stops working). */
+  readonly agentsAllowed: boolean;
+}
+
+/** An open invitation as the page of its link shows it, and as the acceptance needs it. */
+export interface InvitationView {
+  readonly invitationId: string;
+  readonly organizationId: string;
+  readonly organizationName: string;
+  readonly email: string;
+  readonly displayName: string;
+  readonly role: 'member' | 'advisor_reads' | 'advisor_books';
+  readonly agentsAllowed: boolean;
+  readonly membershipExpiresAt: Date | null;
+  readonly expiresAt: Date;
+  /** An app_user with this e-mail address exists (it may still have no sign-in). */
+  readonly userId: string | null;
+  /** That person can sign in (a confirmed second factor). */
+  readonly hasLogin: boolean;
+}
+
+/** The invitation would change an owner's membership: it is refused and nothing is used up. */
+export class InvitationConflictError extends Error {
+  constructor() {
+    super('The invitation would change the membership of an owner.');
+    this.name = 'InvitationConflictError';
+  }
 }
 
 export interface TotpRecord {
@@ -118,10 +145,11 @@ export class PgAuthStore {
       : { userId: row.user_id, displayName: row.display_name, passwordHash: row.password_hash, totpConfirmed: row.totp_confirmed };
   }
 
-  async memberships(userId: string): Promise<MembershipRecord[]> {
+  /** The organizations a person is a member of at `now`: ended and expired memberships do not count. */
+  async memberships(userId: string, now: Date): Promise<MembershipRecord[]> {
     const rows = await this.#rows(
-      sql<{ organization_id: string; organization_name: string; country: string; base_currency: string; role: MembershipRole }>`
-        SELECT * FROM auth_memberships(${userId})`,
+      sql<{ organization_id: string; organization_name: string; country: string; base_currency: string; role: MembershipRole; agents_allowed: boolean }>`
+        SELECT * FROM auth_memberships(${userId}, ${now})`,
     );
     return rows.map((row) => ({
       organizationId: row.organization_id,
@@ -129,6 +157,7 @@ export class PgAuthStore {
       country: row.country.trim(),
       baseCurrency: row.base_currency.trim(),
       role: row.role,
+      agentsAllowed: row.agents_allowed,
     }));
   }
 
@@ -313,11 +342,110 @@ export class PgAuthStore {
     return row?.n ?? 0;
   }
 
-  async setSessionOrganization(userId: string, sessionId: string, organizationId: string): Promise<boolean> {
+  async setSessionOrganization(userId: string, sessionId: string, organizationId: string, now: Date): Promise<boolean> {
     const [row] = await this.#rows(
-      sql<{ ok: boolean }>`SELECT auth_session_set_organization(${userId}, ${sessionId}, ${organizationId}) AS ok`,
+      sql<{ ok: boolean }>`SELECT auth_session_set_organization(${userId}, ${sessionId}, ${organizationId}, ${now}) AS ok`,
     );
     return row?.ok === true;
+  }
+
+  // --- invitations (acceptance by token, no session) -----------------------------------------------
+
+  /** The open invitation behind a token; undefined for an unknown, expired, used or revoked one (all alike). */
+  async findInvitation(tokenHash: Buffer, now: Date): Promise<InvitationView | undefined> {
+    const [row] = await this.#rows(
+      sql<{
+        invitation_id: string;
+        organization_id: string;
+        organization_name: string;
+        email: string;
+        display_name: string;
+        role: InvitationView['role'];
+        agents_allowed: boolean;
+        membership_expires_at: Date | null;
+        expires_at: Date;
+        user_id: string | null;
+        has_login: boolean;
+      }>`SELECT * FROM auth_invitation_find(${tokenHash}, ${now})`,
+    );
+    return row === undefined
+      ? undefined
+      : {
+          invitationId: row.invitation_id,
+          organizationId: row.organization_id,
+          organizationName: row.organization_name,
+          email: row.email,
+          displayName: row.display_name,
+          role: row.role,
+          agentsAllowed: row.agents_allowed,
+          membershipExpiresAt: row.membership_expires_at,
+          expiresAt: row.expires_at,
+          userId: row.user_id,
+          hasLogin: row.has_login,
+        };
+  }
+
+  /** The password and the pending (sealed) second-factor secret of a new person; false when the invitation is not open or the person can sign in already. */
+  async enrolInvitee(tokenHash: Buffer, now: Date, userId: string, passwordHash: string, pendingSecret: Buffer): Promise<boolean> {
+    const [row] = await this.#rows(
+      sql<{ ok: boolean }>`SELECT auth_invitation_enrol(${tokenHash}, ${now}, ${userId}, ${passwordHash}, ${pendingSecret}) AS ok`,
+    );
+    return row?.ok === true;
+  }
+
+  async inviteeEnrolment(tokenHash: Buffer, now: Date): Promise<{ userId: string; passwordHash: string; pendingSecret: Buffer } | undefined> {
+    const [row] = await this.#rows(
+      sql<{ user_id: string; password_hash: string; pending_secret: Buffer }>`SELECT * FROM auth_invitation_enrolment(${tokenHash}, ${now})`,
+    );
+    return row === undefined ? undefined : { userId: row.user_id, passwordHash: row.password_hash, pendingSecret: row.pending_secret };
+  }
+
+  /**
+   * A new person's acceptance in one transaction: the invitation is used up, the user (unless `userExists`), the credential with its
+   * confirmed second factor, the recovery codes and the membership are made. Undefined when the invitation is no longer open.
+   * Throws `InvitationConflictError` (nothing changes) when the address belongs to an owner of the organization.
+   */
+  async acceptAsNewPerson(input: {
+    tokenHash: Buffer;
+    now: Date;
+    userId: string;
+    userExists: boolean;
+    passwordHash: string;
+    pendingSecret: Buffer;
+    step: number;
+    recoveryHashes: readonly string[];
+  }): Promise<{ organizationId: string; role: MembershipRole } | undefined> {
+    return this.#db.transaction().execute(async (trx) => {
+      const invitation = await consumeInvitation(trx, input.tokenHash, input.now, input.userId, null);
+      if (invitation === undefined) return undefined;
+      await sql`
+        SELECT set_config('app.organization_id', ${invitation.organization_id}, true), set_config('app.actor_type', 'user', true),
+               set_config('app.actor_id', ${input.userId}, true)`.execute(trx);
+      if (!input.userExists) {
+        await sql`INSERT INTO app_user (id, email, display_name) VALUES (${input.userId}, ${invitation.email}, ${invitation.display_name})`.execute(trx);
+      }
+      await upsertMembership(trx, invitation, input.userId);
+      await sql`SELECT auth_credential_replace(${input.userId}, ${input.passwordHash}, ${input.pendingSecret}, ${input.now})`.execute(trx);
+      await sql`SELECT auth_totp_confirm(${input.userId}, ${input.step}, ${input.now})`.execute(trx);
+      await sql`SELECT auth_recovery_replace(${input.userId}, ${sql.val([...input.recoveryHashes])}::text[])`.execute(trx);
+      return { organizationId: invitation.organization_id, role: invitation.role as MembershipRole };
+    });
+  }
+
+  /**
+   * A person who can sign in accepts: the membership is made, or an ended or expired one is made current again with the invited role.
+   * The session's e-mail address must be the invitation's. Undefined when the invitation is not open for this address.
+   */
+  async acceptAsMember(input: { tokenHash: Buffer; now: Date; userId: string; email: string }): Promise<{ organizationId: string; role: MembershipRole } | undefined> {
+    return this.#db.transaction().execute(async (trx) => {
+      const invitation = await consumeInvitation(trx, input.tokenHash, input.now, input.userId, input.email);
+      if (invitation === undefined) return undefined;
+      await sql`
+        SELECT set_config('app.organization_id', ${invitation.organization_id}, true), set_config('app.actor_type', 'user', true),
+               set_config('app.actor_id', ${input.userId}, true)`.execute(trx);
+      await upsertMembership(trx, invitation, input.userId);
+      return { organizationId: invitation.organization_id, role: invitation.role as MembershipRole };
+    });
   }
 
   // --- throttling --------------------------------------------------------------------------------
@@ -339,4 +467,31 @@ export class PgAuthStore {
   async resetThrottle(key: string): Promise<void> {
     await sql`SELECT auth_throttle_reset(${key})`.execute(this.#db);
   }
+}
+
+interface ConsumedInvitation {
+  readonly invitation_id: string;
+  readonly organization_id: string;
+  readonly display_name: string;
+  readonly email: string;
+  readonly role: string;
+  readonly agents_allowed: boolean;
+  readonly membership_expires_at: Date | null;
+}
+
+async function consumeInvitation(trx: Transaction<Database>, tokenHash: Buffer, now: Date, userId: string, email: string | null): Promise<ConsumedInvitation | undefined> {
+  return (await sql<ConsumedInvitation>`SELECT * FROM auth_invitation_consume(${tokenHash}, ${now}, ${userId}, ${email})`.execute(trx)).rows[0];
+}
+
+async function upsertMembership(trx: Transaction<Database>, invitation: ConsumedInvitation, userId: string): Promise<void> {
+  const row = (
+    await sql<{ id: string }>`
+      INSERT INTO membership (organization_id, user_id, role, agents_allowed, expires_at)
+      VALUES (${invitation.organization_id}, ${userId}, ${invitation.role}, ${invitation.agents_allowed}, ${invitation.membership_expires_at})
+      ON CONFLICT (organization_id, user_id) DO UPDATE
+        SET role = EXCLUDED.role, agents_allowed = EXCLUDED.agents_allowed, expires_at = EXCLUDED.expires_at, ended_at = NULL
+        WHERE membership.role <> 'owner'
+      RETURNING id`.execute(trx)
+  ).rows[0];
+  if (row === undefined) throw new InvitationConflictError();
 }

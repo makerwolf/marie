@@ -1,6 +1,6 @@
 # ADR-0048: Tax advisor access
 
-- Status: Accepted (2026-12-10); not built
+- Status: Accepted (2026-12-10); slice 1 built (2026-12-11)
 - Decided by: the owner in an interview with the main session (2026-12-10)
 - Date: 2026-12-10
 
@@ -171,6 +171,35 @@ same empty wording.
   has the counter only.
 - The books can now be changed by a person outside the business. The
   owner's list of the advisor's work replaces the approval.
+
+## As built (slice 1, 2026-12-11)
+
+Migration 0075, commands `member.*`, the page "Personen" and the page of
+the invitation link; handbook page `docs/handbuch/personen.md`.
+
+- The roles are `advisor_reads` (the former `accountant_readonly`) and
+  `advisor_books`. *Books* holds what *reads* holds plus `ledger:write`,
+  `ledger:post`, `filings:write`, `receipts:write`, `bank:write` and
+  `contacts:write`. Two scopes were split off so that this list is right:
+  `bank_connections:write` (the bank connection and its fetch) and
+  `setup:write` (the guided start). A new scope never reaches an advisor
+  by itself.
+- A membership has an end date, an end and the agent switch. An ended or
+  run-out membership does not exist for sign-in, sessions and agents; its
+  row stays so that names in the history resolve. Ending it ends the
+  person's sessions in the organization and revokes their agents.
+- An existing read-only membership got the agent switch off.
+- Only the hash of an invitation's token is stored. A new person sets a
+  password and the second factor as in the first setup; a person with a
+  sign-in signs in and joins.
+- The audit log holds ids and roles of invitations and changes, no name
+  and no address. Accepting an invitation is not a command and is not in
+  it.
+
+Limits: the list of what an advisor did (section 4) is not built; one
+owner and no transfer; the agent switch is enforced by the server through
+scopes, the web shows no state of its own for it; the mail with the link
+was not sent through a real mail server; nothing was looked at by eye.
 
 ## Open
 

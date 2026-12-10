@@ -93,8 +93,12 @@ The business whose books are kept.
 
 ### user, membership
 A `user` is a person who can log in. `membership` links a user to an
-organization with a `role` (`owner`, `member`, `accountant_readonly`). Agents
-are not users; see `agent_grant`.
+organization with a `role` (`owner`, `member`, `advisor_reads`, `advisor_books`;
+ADR-0048). A membership can carry an end (`expires_at`), can be ended (`ended_at`:
+the row stays, so names in the history still resolve) and says whether the
+person may connect agents (`agents_allowed`). A person comes in by `invitation`
+(a link that works once; only the hash of its token is stored). Agents are not
+users; see `agent_grant`.
 
 ### agent_grant
 An OAuth grant given by a user to an MCP client for one organization.

@@ -29,14 +29,14 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'bank', to: '/bank', label: 'nav.bank', icon: 'bank', group: 'work', chord: 'b', scope: 'bank:read' },
   { id: 'invoices', to: '/invoices', label: 'nav.invoices', icon: 'invoice', group: 'work', chord: 'i' },
   { id: 'estimates', to: '/estimates', label: 'nav.estimates', icon: 'estimate', group: 'work', chord: 'o' },
-  { id: 'approvals', to: '/approvals', label: 'nav.approvals', icon: 'approvals', group: 'work', chord: 'a', hiddenFor: ['accountant_readonly'] },
+  { id: 'approvals', to: '/approvals', label: 'nav.approvals', icon: 'approvals', group: 'work', chord: 'a', scope: 'agents:read' },
   { id: 'journal', to: '/journal', label: 'nav.journal', icon: 'journal', group: 'records', chord: 'j' },
   { id: 'assets', to: '/assets', label: 'nav.assets', icon: 'assets', group: 'records', chord: 'n', scope: 'ledger:read' },
   { id: 'private', to: '/private', label: 'nav.private', icon: 'private', group: 'records', chord: 'p', scope: 'ledger:read' },
   { id: 'vat', to: '/vat', label: 'nav.vat', icon: 'vat', group: 'records', chord: 'v' },
   { id: 'contacts', to: '/contacts', label: 'nav.contacts', icon: 'contacts', group: 'records', chord: 'k' },
   { id: 'items', to: '/items', label: 'nav.items', icon: 'items', group: 'records', chord: 't', scope: 'items:read' },
-  { id: 'agents', to: '/agents', label: 'nav.agents', icon: 'agents', group: 'system', chord: 'c', hiddenFor: ['accountant_readonly'] },
+  { id: 'agents', to: '/agents', label: 'nav.agents', icon: 'agents', group: 'system', chord: 'c', scope: 'agents:read' },
   { id: 'settings', to: '/settings', label: 'nav.settings', icon: 'settings', group: 'system', chord: 's' },
 ];
 

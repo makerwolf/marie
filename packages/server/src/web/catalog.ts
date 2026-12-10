@@ -12,14 +12,20 @@ import { z } from 'zod';
  * a member must not be able to read what is written about their own reads. The mail server settings hold the
  * credentials of the organization's mail account, the bank fetch key the secret of its YAXI account.
  */
-export const OWNER_ONLY_SCOPES: ReadonlySet<string> = new Set(['file_access:read', 'mail_settings:read', 'mail_settings:write', 'bank_fetch_key:read', 'bank_fetch_key:write']);
+export const OWNER_ONLY_SCOPES: ReadonlySet<string> = new Set(['file_access:read', 'mail_settings:read', 'mail_settings:write', 'bank_fetch_key:read', 'bank_fetch_key:write', 'members:read', 'members:write']);
+
+/**
+ * What a tax advisor who books holds on top of what an advisor who reads holds (ADR-0048 section 3): bookkeeping, nothing that issues, sends or
+ * changes the organization itself. A fixed list on purpose: a new scope never reaches an advisor by itself.
+ */
+export const ADVISOR_BOOKS_EXTRA_SCOPES: readonly string[] = ['ledger:write', 'ledger:post', 'filings:write', 'receipts:write', 'bank:write', 'contacts:write'];
 
 /** Scopes every role holds, because they only concern the user's own agents: disconnecting one must never need write access. */
 export const SELF_SERVICE_SCOPES: ReadonlySet<string> = new Set(['agents:write']);
 
 export interface RoleScopes {
   readonly scopes: ReadonlyMap<MembershipRole, ReadonlySet<string>>;
-  /** Scopes that cover read and write commands alike: left out of `accountant_readonly` (nothing today is expected here). */
+  /** Scopes that cover read and write commands alike: left out of `advisor_reads` (nothing today is expected here). */
   readonly mixed: readonly string[];
 }
 
@@ -27,8 +33,9 @@ export interface RoleScopes {
  * Role -> scopes, derived from the registry:
  *  - `owner`: every scope of the registry;
  *  - `member`: every scope except the owner-only ones;
- *  - `accountant_readonly`: the scopes all of whose commands have risk `read`, except the owner-only ones, and the self-service scope `agents:write`. A scope that has at least one
+ *  - `advisor_reads`: the scopes all of whose commands have risk `read`, except the owner-only ones, and the self-service scope `agents:write`. A scope that has at least one
  *    command that changes something is left out as a whole (and listed in `mixed` when it also has a read command).
+ *  - `advisor_books`: everything `advisor_reads` holds, plus `ADVISOR_BOOKS_EXTRA_SCOPES` (as far as the registry has them).
  */
 export function roleScopes(registry: CommandRegistry): RoleScopes {
   const byScope = new Map<string, CommandDefinition[]>();
@@ -42,11 +49,13 @@ export function roleScopes(registry: CommandRegistry): RoleScopes {
     if (reads === commands.length && !OWNER_ONLY_SCOPES.has(scope)) readOnly.add(scope);
     else if (reads > 0 && reads < commands.length) mixed.push(scope);
   }
+  const advisorReads = new Set([...readOnly, ...[...SELF_SERVICE_SCOPES].filter((scope) => all.has(scope))]);
   return {
     scopes: new Map<MembershipRole, ReadonlySet<string>>([
       ['owner', all],
       ['member', new Set([...all].filter((scope) => !OWNER_ONLY_SCOPES.has(scope)))],
-      ['accountant_readonly', new Set([...readOnly, ...[...SELF_SERVICE_SCOPES].filter((scope) => all.has(scope))])],
+      ['advisor_reads', advisorReads],
+      ['advisor_books', new Set([...advisorReads, ...ADVISOR_BOOKS_EXTRA_SCOPES.filter((scope) => all.has(scope))])],
     ]),
     mixed: mixed.sort(),
   };

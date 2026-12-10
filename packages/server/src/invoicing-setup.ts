@@ -6,6 +6,9 @@ import {
   CommandRegistry,
   CountryRegistry,
   InMemoryAuditLog,
+  InMemoryMemberStore,
+  MEMBER_STORE,
+  type MemberRecord,
   InMemoryPendingActionStore,
   StoreRegistryHandle,
   type Actor,
@@ -15,7 +18,7 @@ import {
 import { BANK_CONNECTION_STORE, BANK_FETCH_KEY_STORE, InMemoryBankConnectionRepository, InMemoryBankFetchKeyRepository, InMemoryBankStatementRepository, BANK_STATEMENT_STORE, registerBankMatchingCommands, registerBankSeriesProposalCommands, registerBankStatementCommands, type BankLinkEnvironment } from '@marie/bank';
 import { austria } from '@marie/country-at';
 import { FILE_ACCESS_LOG, FILE_LOCATOR, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore, decodeBase64, sha256Hex } from '@marie/files';
-import { CONTACT_STORE, DOCUMENT_STORE, ITEM_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE, createInMemoryInvoicing, registerInvoicingCommands, type MailMessage, type PaymentState } from '@marie/invoicing';
+import { CONTACT_STORE, DOCUMENT_STORE, ITEM_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE, createInMemoryInvoicing, registerInvoicingCommands, type MailMessage, type MailSender, type PaymentState } from '@marie/invoicing';
 import {
   BANK_ACCOUNT_STORE,
   FILING_STORE,
@@ -52,6 +55,7 @@ import {
 } from '@marie/ledger';
 import { InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
 import { einvoiceRenderer, structuredReader } from './commands.js';
+import { registerMemberCommands } from './members.js';
 import type { ExtractionJob } from './extraction-job.js';
 import { registerJournalReversePreviewCommands } from './journal-reverse-preview.js';
 import { registerOverviewCommands } from './overview.js';
@@ -60,7 +64,19 @@ import { registerSetupCommands } from './setup.js';
 export { austria };
 
 export const ORG = '00000000-0000-7000-8000-000000000001';
-export const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'contacts:read', 'contacts:write', 'items:read', 'items:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'estimates:read', 'estimates:write', 'estimates:issue', 'bank:read', 'bank:write', 'files:read', 'documents:send', 'mail_settings:read', 'mail_settings:write', 'bank_fetch_key:read', 'bank_fetch_key:write']);
+export const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'contacts:read', 'contacts:write', 'items:read', 'items:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'estimates:read', 'estimates:write', 'estimates:issue', 'bank:read', 'bank:write', 'files:read', 'documents:send', 'mail_settings:read', 'mail_settings:write', 'bank_fetch_key:read', 'bank_fetch_key:write', 'bank_connections:write', 'setup:write', 'members:read', 'members:write']);
+/** The owner of the in-memory organization: the person `user` stands for. */
+export const OWNER_MEMBER: MemberRecord = {
+  id: '00000000-0000-7000-8000-0000000000a1',
+  userId: 'u1',
+  name: 'Olga Owner',
+  email: 'owner@example.test',
+  role: 'owner',
+  agentsAllowed: true,
+  expiresAt: null,
+  endedAt: null,
+  createdAt: '2026-01-01T00:00:00.000Z',
+};
 export const user: Actor = { type: 'user', id: 'u1', scopes: SCOPES };
 export const agent: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes: new Set(['contacts:read', 'contacts:write', 'items:read', 'items:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'estimates:read', 'estimates:write', 'estimates:issue', 'ledger:write', 'files:read', 'documents:send']) };
 export const context = (actor: Actor, channel: CommandContext['channel'] = 'api', now = '2026-05-20T10:00:00Z'): CommandContext => ({ actor, channel, organizationId: ORG, now: new Date(now) });
@@ -115,6 +131,7 @@ export function setup(options: { failRender?: boolean; failMail?: string; fxSour
   };
   const statements = new InMemoryBankStatementRepository(bankLinks);
   const imports = new InMemoryImportRepository();
+  const members = new InMemoryMemberStore({ members: [OWNER_MEMBER] });
   const fetchKeys = new InMemoryBankFetchKeyRepository();
   const connections = new InMemoryBankConnectionRepository();
   const storeEntries = [
@@ -139,6 +156,7 @@ export function setup(options: { failRender?: boolean; failMail?: string; fxSour
     [ITEM_STORE, stores.items],
     [DOCUMENT_STORE, stores.documents],
     [MAIL_SETTINGS_STORE, stores.mailSettings],
+    [MEMBER_STORE, members],
     [FILE_STORE, files],
     [FILE_ACCESS_LOG, accessLog],
     [
@@ -187,22 +205,24 @@ export function setup(options: { failRender?: boolean; failMail?: string; fxSour
   registerSetupCommands(registry);
   // Mail: what would have been sent is kept here; the password is "sealed" by a stand-in that is plainly not the password.
   const mailbox: MailMessage[] = [];
+  const sender: MailSender = {
+    send: async (message) => {
+      if (options.failMail !== undefined) throw new Error(options.failMail);
+      mailbox.push(message);
+      return { messageId: message.messageId };
+    },
+  };
+  registerMemberCommands(registry, { baseUrl: () => 'https://marie.test', mail: { sender } });
   registerInvoicingCommands(registry, countries, {
     renderer: options.failRender === true ? { render: async () => Promise.reject(new Error('the renderer broke')) } : einvoiceRenderer,
     mail: {
-      sender: {
-        send: async (message) => {
-          if (options.failMail !== undefined) throw new Error(options.failMail);
-          mailbox.push(message);
-          return { messageId: message.messageId };
-        },
-      },
+      sender,
       sealer: { seal: (password, organizationId) => Buffer.from(`sealed:${organizationId}:${Buffer.from(password).toString('hex')}`) },
     },
   });
   const executor = new CommandExecutor({ registry, unitOfWork });
   options.extraction?.attach({ executor, files });
-  return { ledger, filings, banks, fetchKeys, connections, imports, statements, receipts, files, accessLog, audit, mailbox, registry, stores, executor };
+  return { members, ledger, filings, banks, fetchKeys, connections, imports, statements, receipts, files, accessLog, audit, mailbox, registry, stores, executor };
 }
 export type Env = ReturnType<typeof setup>;
 

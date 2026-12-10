@@ -9,7 +9,8 @@
  * PostgreSQL (limits below).
  */
 import type { CountryRegistry } from '@marie/core';
-import { PgAuthStore, SetupClosedError, runSetup, type MembershipRecord, type ThrottlePolicy, type createDatabase } from '@marie/db';
+import { randomUUID } from 'node:crypto';
+import { InvitationConflictError, PgAuthStore, SetupClosedError, runSetup, type MembershipRecord, type ThrottlePolicy, type createDatabase } from '@marie/db';
 
 type Db = ReturnType<typeof createDatabase>;
 import { HttpError } from './http.js';
@@ -79,6 +80,7 @@ export interface Organization {
   readonly country: string;
   readonly baseCurrency: string;
   readonly role: string;
+  readonly agentsAllowed: boolean;
 }
 
 export interface SignedInContext {
@@ -248,7 +250,7 @@ export class AuthService {
     await this.store.deletePending(pendingHash);
     await this.store.resetThrottle(keys[0] as string);
 
-    const memberships = await this.store.memberships(userId);
+    const memberships = await this.store.memberships(userId, this.now());
     const first = memberships[0];
     if (first === undefined) {
       throw new HttpError(403, 'no_organization', 'This account belongs to no organization.');
@@ -298,7 +300,7 @@ export class AuthService {
     const tokenHash = hashToken(token);
     const session = await this.store.resolveSession(tokenHash, this.now(), this.config.idleSeconds, this.config.touchSeconds);
     if (session === undefined) return undefined;
-    const memberships = await this.store.memberships(session.userId);
+    const memberships = await this.store.memberships(session.userId, this.now());
     // A membership that was removed takes effect at once: the session then acts in another organization or none.
     const organization = memberships.find((m) => m.organizationId === session.organizationId) ?? memberships[0];
     return {
@@ -322,7 +324,7 @@ export class AuthService {
   }
 
   async switchOrganization(context: SignedInContext, organizationId: string): Promise<void> {
-    if (!(await this.store.setSessionOrganization(context.userId, context.sessionId, organizationId))) {
+    if (!(await this.store.setSessionOrganization(context.userId, context.sessionId, organizationId, this.now()))) {
       throw new HttpError(403, 'not_a_member', 'You are not a member of this organization.');
     }
   }
@@ -524,6 +526,112 @@ export class AuthService {
     return { recoveryCodes };
   }
 
+  // --- invitations (ADR-0048): acceptance by token, without a session -----------------------------------
+
+  /** One and the same 404 for an unknown, expired, used and revoked token. */
+  #noInvitation(): HttpError {
+    return new HttpError(404, 'not_found', 'No such invitation.');
+  }
+
+  async #openInvitation(token: string, address: string) {
+    const keys = [`c:${address}`];
+    await this.#guard(keys);
+    const invitation = token.length > 200 ? undefined : await this.store.findInvitation(hashToken(token), this.now());
+    if (invitation === undefined) {
+      await this.#fail(keys);
+      throw this.#noInvitation();
+    }
+    return invitation;
+  }
+
+  /** What the page of the link shows. */
+  async invitationView(input: { token: string; address: string }): Promise<{
+    organizationName: string;
+    email: string;
+    displayName: string;
+    role: string;
+    expiresAt: string;
+    hasLogin: boolean;
+  }> {
+    const invitation = await this.#openInvitation(input.token, input.address);
+    return {
+      organizationName: invitation.organizationName,
+      email: invitation.email,
+      displayName: invitation.displayName,
+      role: invitation.role,
+      expiresAt: invitation.expiresAt.toISOString(),
+      hasLogin: invitation.hasLogin,
+    };
+  }
+
+  /** A new person chooses a password and starts the second-factor enrolment; calling it again replaces the earlier attempt. */
+  async invitationBegin(input: { token: string; password: string; address: string }): Promise<{ totp: { secret: string; otpauthUri: string }; email: string; next: string }> {
+    const invitation = await this.#openInvitation(input.token, input.address);
+    if (invitation.hasLogin) throw new HttpError(409, 'sign_in_required', 'This address has a sign-in already. Sign in, then accept the invitation.');
+    const problem = checkPasswordRules(input.password, invitation.email);
+    if (problem !== undefined) throw passwordProblem(problem);
+    const userId = invitation.userId ?? randomUUID();
+    const secret = generateTotpSecret();
+    const stored = await this.store.enrolInvitee(
+      hashToken(input.token),
+      this.now(),
+      userId,
+      await hashPassword(input.password, this.config.passwordParameters),
+      this.sealTotpSecret(userId, secret),
+    );
+    if (!stored) throw this.#noInvitation();
+    return { totp: this.#enrolmentOf(secret, invitation.email), email: invitation.email, next: 'POST /api/invitations/<token>/confirm' };
+  }
+
+  /** The code of the authenticator app proves the enrolment: user, sign-in and membership are made in one transaction. */
+  async invitationConfirm(input: { token: string; code: string; address: string }): Promise<{ recoveryCodes: string[]; organizationName: string }> {
+    const invitation = await this.#openInvitation(input.token, input.address);
+    const tokenHash = hashToken(input.token);
+    const keys = [`i:${sha256Hex(input.token)}`, `c:${input.address}`];
+    await this.#guard(keys);
+    const enrolment = await this.store.inviteeEnrolment(tokenHash, this.now());
+    if (enrolment === undefined) throw new HttpError(409, 'enrolment_not_started', 'Choose a password first.');
+    const step = matchTotp(this.#openTotp(enrolment.userId, enrolment.pendingSecret), input.code, this.now());
+    if (step === undefined) {
+      await this.#fail(keys);
+      throw new HttpError(400, 'invalid_code', 'The code does not match. Check the clock of your device and try the next code.');
+    }
+    const recoveryCodes = Array.from({ length: RECOVERY_CODE_COUNT }, newRecoveryCode);
+    try {
+      const accepted = await this.store.acceptAsNewPerson({
+        tokenHash,
+        now: this.now(),
+        userId: enrolment.userId,
+        userExists: invitation.userId !== null,
+        passwordHash: enrolment.passwordHash,
+        pendingSecret: enrolment.pendingSecret,
+        step,
+        recoveryHashes: recoveryCodes.map(hashRecoveryCode),
+      });
+      if (accepted === undefined) throw this.#noInvitation();
+    } catch (error) {
+      if (error instanceof InvitationConflictError) throw new HttpError(409, 'invitation_conflict', 'This address already belongs to the owner of the organization.');
+      throw error;
+    }
+    return { recoveryCodes, organizationName: invitation.organizationName };
+  }
+
+  /** A person who can sign in accepts with their session; the session's e-mail address must be the invitation's. */
+  async invitationAcceptExisting(context: SignedInContext, input: { token: string; address: string }): Promise<{ organizationId: string; organizationName: string; role: string }> {
+    const invitation = await this.#openInvitation(input.token, input.address);
+    if (invitation.email !== context.email.toLowerCase()) {
+      throw new HttpError(403, 'wrong_account', 'This invitation is for another e-mail address. Sign in with that address.');
+    }
+    try {
+      const accepted = await this.store.acceptAsMember({ tokenHash: hashToken(input.token), now: this.now(), userId: context.userId, email: context.email });
+      if (accepted === undefined) throw this.#noInvitation();
+    } catch (error) {
+      if (error instanceof InvitationConflictError) throw new HttpError(409, 'invitation_conflict', 'You own this organization already.');
+      throw error;
+    }
+    return { organizationId: invitation.organizationId, organizationName: invitation.organizationName, role: invitation.role };
+  }
+
   /** The current TOTP step, exposed for tests. */
   currentStep(): number {
     return timeStep(this.now());
@@ -546,4 +654,5 @@ export const organizationView = (membership: MembershipRecord): Organization => 
   country: membership.country,
   baseCurrency: membership.baseCurrency,
   role: membership.role,
+  agentsAllowed: membership.agentsAllowed,
 });

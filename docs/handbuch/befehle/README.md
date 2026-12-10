@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 221 Befehle in 39 Gruppen.
+Stand: 226 Befehle in 40 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -50,6 +50,7 @@ Stand: 221 Befehle in 39 Gruppen.
 | [`item.*`](item.md) | 8 | [Artikel](../artikel.md) |
 | [`journal.*`](journal.md) | 7 | [Journal und Kontenplan](../journal.md) |
 | [`mail_settings.*`](mail_settings.md) | 3 | [Versand per E-Mail](../versand-per-e-mail.md) |
+| [`member.*`](member.md) | 5 | – |
 | [`number_sequence.*`](number_sequence.md) | 3 | [Einstellungen](../einstellungen.md) |
 | [`opening.*`](opening.md) | 3 | [Eröffnung und Übernahme](../eroeffnung.md) |
 | [`organization_logo.*`](organization_logo.md) | 1 | [Einstellungen](../einstellungen.md) |
@@ -69,38 +70,42 @@ Stand: 221 Befehle in 39 Gruppen.
 
 Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die ihn freigibt):
 
-| Scope | Befehle | `owner` | `member` | `accountant_readonly` |
-|---|---|---|---|---|
-| `agents:read` | 2 | ja | ja | ja |
-| `agents:write` | 1 | ja | ja | ja |
-| `audit:read` | 1 | ja | ja | ja |
-| `bank:read` | 12 | ja | ja | ja |
-| `bank:write` | 19 | ja | ja | – |
-| `bank_fetch_key:read` | 1 | ja | – | – |
-| `bank_fetch_key:write` | 2 | ja | – | – |
-| `contacts:read` | 3 | ja | ja | ja |
-| `contacts:write` | 3 | ja | ja | – |
-| `documents:send` | 1 | ja | ja | – |
-| `estimates:issue` | 1 | ja | ja | – |
-| `estimates:read` | 4 | ja | ja | ja |
-| `estimates:write` | 5 | ja | ja | – |
-| `file_access:read` | 1 | ja | – | – |
-| `files:read` | 3 | ja | ja | ja |
-| `filings:write` | 7 | ja | ja | – |
-| `import:read` | 13 | ja | ja | ja |
-| `import:write` | 30 | ja | ja | – |
-| `invoices:issue` | 6 | ja | ja | – |
-| `invoices:read` | 14 | ja | ja | ja |
-| `invoices:write` | 6 | ja | ja | – |
-| `items:read` | 2 | ja | ja | ja |
-| `items:write` | 5 | ja | ja | – |
-| `ledger:post` | 10 | ja | ja | – |
-| `ledger:read` | 28 | ja | ja | ja |
-| `ledger:write` | 18 | ja | ja | – |
-| `mail_settings:read` | 1 | ja | – | – |
-| `mail_settings:write` | 2 | ja | – | – |
-| `receipts:read` | 6 | ja | ja | ja |
-| `receipts:write` | 14 | ja | ja | – |
+| Scope | Befehle | `owner` | `member` | `advisor_reads` | `advisor_books` |
+|---|---|---|---|---|---|
+| `agents:read` | 2 | ja | ja | ja | ja |
+| `agents:write` | 1 | ja | ja | ja | ja |
+| `audit:read` | 1 | ja | ja | ja | ja |
+| `bank:read` | 12 | ja | ja | ja | ja |
+| `bank:write` | 14 | ja | ja | – | ja |
+| `bank_connections:write` | 5 | ja | ja | – | – |
+| `bank_fetch_key:read` | 1 | ja | – | – | – |
+| `bank_fetch_key:write` | 2 | ja | – | – | – |
+| `contacts:read` | 3 | ja | ja | ja | ja |
+| `contacts:write` | 3 | ja | ja | – | ja |
+| `documents:send` | 1 | ja | ja | – | – |
+| `estimates:issue` | 1 | ja | ja | – | – |
+| `estimates:read` | 4 | ja | ja | ja | ja |
+| `estimates:write` | 5 | ja | ja | – | – |
+| `file_access:read` | 1 | ja | – | – | – |
+| `files:read` | 3 | ja | ja | ja | ja |
+| `filings:write` | 7 | ja | ja | – | ja |
+| `import:read` | 13 | ja | ja | ja | ja |
+| `import:write` | 30 | ja | ja | – | – |
+| `invoices:issue` | 6 | ja | ja | – | – |
+| `invoices:read` | 14 | ja | ja | ja | ja |
+| `invoices:write` | 6 | ja | ja | – | – |
+| `items:read` | 2 | ja | ja | ja | ja |
+| `items:write` | 5 | ja | ja | – | – |
+| `ledger:post` | 10 | ja | ja | – | ja |
+| `ledger:read` | 28 | ja | ja | ja | ja |
+| `ledger:write` | 16 | ja | ja | – | ja |
+| `mail_settings:read` | 1 | ja | – | – | – |
+| `mail_settings:write` | 2 | ja | – | – | – |
+| `members:read` | 1 | ja | – | – | – |
+| `members:write` | 4 | ja | – | – | – |
+| `receipts:read` | 6 | ja | ja | ja | ja |
+| `receipts:write` | 14 | ja | ja | – | ja |
+| `setup:write` | 2 | ja | ja | – | – |
 
 ## Alle Befehle
 
@@ -129,13 +134,13 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`bank_account.create`](bank_account.md#bank_accountcreate) | `bank:write` | `draft` |
 | [`bank_account.list`](bank_account.md#bank_accountlist) | `bank:read` | `read` |
 | [`bank_account.update`](bank_account.md#bank_accountupdate) | `bank:write` | `draft` |
-| [`bank_connection.continue`](bank_connection.md#bank_connectioncontinue) | `bank:write` | `draft` |
-| [`bank_connection.end`](bank_connection.md#bank_connectionend) | `bank:write` | `irreversible` |
-| [`bank_connection.fetch`](bank_connection.md#bank_connectionfetch) | `bank:write` | `draft` |
+| [`bank_connection.continue`](bank_connection.md#bank_connectioncontinue) | `bank_connections:write` | `draft` |
+| [`bank_connection.end`](bank_connection.md#bank_connectionend) | `bank_connections:write` | `irreversible` |
+| [`bank_connection.fetch`](bank_connection.md#bank_connectionfetch) | `bank_connections:write` | `draft` |
 | [`bank_connection.list`](bank_connection.md#bank_connectionlist) | `bank:read` | `read` |
-| [`bank_connection.renew`](bank_connection.md#bank_connectionrenew) | `bank:write` | `irreversible` |
+| [`bank_connection.renew`](bank_connection.md#bank_connectionrenew) | `bank_connections:write` | `irreversible` |
 | [`bank_connection.search_banks`](bank_connection.md#bank_connectionsearch_banks) | `bank:read` | `read` |
-| [`bank_connection.start`](bank_connection.md#bank_connectionstart) | `bank:write` | `draft` |
+| [`bank_connection.start`](bank_connection.md#bank_connectionstart) | `bank_connections:write` | `draft` |
 | [`bank_fetch_key.get`](bank_fetch_key.md#bank_fetch_keyget) | `bank_fetch_key:read` | `read` |
 | [`bank_fetch_key.remove`](bank_fetch_key.md#bank_fetch_keyremove) | `bank_fetch_key:write` | `irreversible` |
 | [`bank_fetch_key.set`](bank_fetch_key.md#bank_fetch_keyset) | `bank_fetch_key:write` | `irreversible` |
@@ -266,6 +271,11 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`mail_settings.get`](mail_settings.md#mail_settingsget) | `mail_settings:read` | `read` |
 | [`mail_settings.set`](mail_settings.md#mail_settingsset) | `mail_settings:write` | `draft` |
 | [`mail_settings.test`](mail_settings.md#mail_settingstest) | `mail_settings:write` | `draft` |
+| [`member.end`](member.md#memberend) | `members:write` | `irreversible` |
+| [`member.invite`](member.md#memberinvite) | `members:write` | `draft` |
+| [`member.list`](member.md#memberlist) | `members:read` | `read` |
+| [`member.revoke_invitation`](member.md#memberrevoke_invitation) | `members:write` | `draft` |
+| [`member.update`](member.md#memberupdate) | `members:write` | `draft` |
 | [`number_sequence.list`](number_sequence.md#number_sequencelist) | `invoices:read` | `read` |
 | [`number_sequence.preview`](number_sequence.md#number_sequencepreview) | `invoices:read` | `read` |
 | [`number_sequence.set`](number_sequence.md#number_sequenceset) | `invoices:issue` | `irreversible` |
@@ -304,8 +314,8 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`receipt.reopen`](receipt.md#receiptreopen) | `receipts:write` | `draft` |
 | [`receipt.update`](receipt.md#receiptupdate) | `receipts:write` | `draft` |
 | [`setup.get`](setup.md#setupget) | `ledger:read` | `read` |
-| [`setup.set_list_dismissed`](setup.md#setupset_list_dismissed) | `ledger:write` | `draft` |
-| [`setup.set_origin`](setup.md#setupset_origin) | `ledger:write` | `draft` |
+| [`setup.set_list_dismissed`](setup.md#setupset_list_dismissed) | `setup:write` | `draft` |
+| [`setup.set_origin`](setup.md#setupset_origin) | `setup:write` | `draft` |
 | [`tax_account.transfer`](tax_account.md#tax_accounttransfer) | `ledger:write` | `draft` |
 | [`tax_code.list`](tax_code.md#tax_codelist) | `ledger:read` | `read` |
 | [`tax_profile.get`](tax_profile.md#tax_profileget) | `ledger:read` | `read` |

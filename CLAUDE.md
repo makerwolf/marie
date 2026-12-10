@@ -757,9 +757,22 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   never run with the real export; the sentences were not read by the
   owner.
 
+- Members, invitations and the tax advisor levels (ADR-0048 slice 1, built
+  2026-12-11, migration 0075, limits in its "As built"): no list of what
+  an advisor booked (next small step; nothing reads the audit log for
+  people yet); accepting an invitation is not in the audit log; one owner,
+  no transfer; the invitation mail was never sent through a real mail
+  server; pages not seen by eye, on a phone, in dark mode or in English;
+  the return page of the bank connection does not reach its timeout in the
+  component test when the shell does not poll approvals (the test session
+  got `agents:read`, the cause was not found); scopes inside stored OAuth
+  grant payloads were not migrated, only `agent_grant.scopes`.
+
 ## Waiting for the owner
 
-- Tax advisor access (ADR-0048, decided 2026-12-10, not built): ask the
+- Tax advisor access (ADR-0048): `pnpm db:migrate` (migration 0075),
+  `pnpm web:build`, then invite a person under "Einstellungen, Personen"
+  on the local server and accept the link in another browser. Ask the
   tax advisor which program the office uses (assumed RZL) and whether it
   would read a test file.
 

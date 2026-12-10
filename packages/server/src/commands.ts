@@ -10,6 +10,7 @@ import type { ImportDraftService } from './import-draft-service.js';
 import type { ImportFetchJob } from './import-fetch-job.js';
 import type { ImportRunJob } from './import-run-job.js';
 import { registerJournalReversePreviewCommands } from './journal-reverse-preview.js';
+import { registerMemberCommands } from './members.js';
 import { registerOverviewCommands } from './overview.js';
 import { registerSetupCommands } from './setup.js';
 import { registerReceiptCommands, type ReceiptCommandOptions } from '@marie/receipts';
@@ -37,6 +38,8 @@ export interface CommandRegistryOptions extends ReceiptCommandOptions {
   readonly renderer?: InvoiceRenderer;
   /** The mail transport and the sealer of the mail password; without it sending fails clearly (tools that only read, imports). */
   readonly mail?: MailCommandOptions;
+  /** The address the app is reached at, for the link of an invitation (the port is known late, so it is read per call). */
+  readonly publicBaseUrl?: () => string;
   /** The automatic bank fetch (ADR-0032): the provider factory for the key of an organization, the sealers and the gate; without it, or without the key of the organization, the commands of `bank_connection` are refused with `bank_fetch_off` (except `list` and `end`). */
   readonly bankConnection?: BankConnectionCommandOptions;
   /** The plan service of the import draft (needs the import folder, MARIE_IMPORT_DIR); without it the commands of the import draft are refused, except the one that reads the draft. */
@@ -83,6 +86,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerJournalReversePreviewCommands(registry);
   registerSetupCommands(registry);
   registerAgentCommands(registry);
+  registerMemberCommands(registry, { ...(options.publicBaseUrl !== undefined && { baseUrl: options.publicBaseUrl }), ...(options.mail !== undefined && { mail: options.mail }) });
   const problems = registry.problems();
   if (problems.length > 0) throw new Error(`The command registry is inconsistent:\n${problems.join('\n')}`);
   return { countries, registry };

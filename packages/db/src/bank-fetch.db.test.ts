@@ -13,7 +13,7 @@ import { createOrganization } from './bootstrap.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, type TestDatabase } from './testing.js';
 import { PgUnitOfWork } from './unit-of-work.js';
 
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'bank:read', 'bank:write', 'files:read', 'bank_fetch_key:read', 'bank_fetch_key:write']);
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'bank:read', 'bank:write', 'bank_connections:write', 'files:read', 'bank_fetch_key:read', 'bank_fetch_key:write']);
 const IBAN = 'AT611904300234573201';
 const enc = (text: string): Uint8Array => new TextEncoder().encode(text);
 

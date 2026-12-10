@@ -381,7 +381,7 @@ function LastFetch({ connection }: { connection: BankConnectionInfo }) {
  */
 export function BankConnectionPanel({ account, statements }: { account: BankAccount; statements: Parameters<typeof proposeFetchFrom>[0] }) {
   const { t, date } = useI18n();
-  const canWrite = useCan('bank:write');
+  const canWrite = useCan('bank_connections:write');
   const canReadKey = useCan('bank_fetch_key:read');
   const list = useQuery(commandQuery('bank_connection.list', {}, 10_000));
   const [connecting, setConnecting] = useState<BankAccount | undefined>(undefined);

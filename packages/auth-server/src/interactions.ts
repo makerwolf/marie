@@ -43,6 +43,8 @@ export interface SessionUser {
   readonly organizationId: string;
   readonly organizationName: string;
   readonly role: string;
+  /** False: the person may not connect an agent in this organization (ADR-0048); the consent is refused. */
+  readonly agentsAllowed?: boolean;
   /** Scopes this user may grant to an agent in this organization (their role's scopes, without the human-only ones). */
   readonly offerableScopes: ReadonlySet<string>;
 }
@@ -409,7 +411,16 @@ ${csrfField(d.uid)}
       who === undefined
         ? `<p>${escapeHtml(t('consent.signedInDemo', { name: demoUser?.displayName ?? '' }))}</p>`
         : `<p>${emphasize(t('consent.signedIn', { name: who.displayName, organization: who.organizationName, role: roleLabel(t, who.role) }), who.organizationName)}</p>`;
-    const body = `<h1>${escapeHtml(t('consent.h1'))}</h1>
+    const agentsOff = who?.agentsAllowed === false;
+    const body = agentsOff
+      ? `<h1>${escapeHtml(t('consent.h1'))}</h1>
+${identity}
+${problem(t('consent.agentsOff'))}
+<form method="post" action="${escapeHtml(formAction(d.uid, 'consent'))}">
+${csrfField(d.uid)}
+<div class="actions"><button type="submit" name="decision" value="deny">${escapeHtml(t('consent.deny'))}</button></div>
+</form>`
+      : `<h1>${escapeHtml(t('consent.h1'))}</h1>
 ${identity}
 ${clientSection(context, v, String(d.params['client_id']), clientName, String(first(d.params['redirect_uri']) ?? ''))}
 ${error === undefined ? '' : problem(error)}
@@ -583,6 +594,10 @@ ${rows === '' ? '' : `<button type="submit" name="decision" value="approve" clas
         const who = await sessionLogin?.current(req);
         if (sessionLogin !== undefined && (who === undefined || who.userId !== d.session?.accountId)) {
           errorPage(res, 400, v, 'error.sessionEnded');
+          return true;
+        }
+        if (form.get('decision') === 'approve' && who?.agentsAllowed === false) {
+          renderConsent(res, v, d, clientName, who);
           return true;
         }
         if (form.get('decision') !== 'approve') {

@@ -1,7 +1,7 @@
 /** The endpoints that are not commands: sign-in, session, setup. Shapes as in docs/spikes/0018-http-api-sign-in-notes.md. */
 import { apiRequest } from './client';
 
-export type Role = 'owner' | 'member' | 'accountant_readonly';
+export type Role = 'owner' | 'member' | 'advisor_reads' | 'advisor_books';
 
 export interface OrganizationView {
   readonly id: string;
@@ -9,6 +9,8 @@ export interface OrganizationView {
   readonly country: string;
   readonly baseCurrency: string;
   readonly role: Role;
+  /** False: this person may not connect agents here and has no approvals (ADR-0048). */
+  readonly agentsAllowed: boolean;
 }
 
 export interface SessionView {
@@ -61,6 +63,25 @@ export const authApi = {
   confirmTotp: (body: { code: string }) => apiRequest<{ recoveryCodes: readonly string[] }>('POST', '/api/auth/totp/confirm', body),
   newRecoveryCodes: (body: { currentPassword: string; code: string }) =>
     apiRequest<{ recoveryCodes: readonly string[] }>('POST', '/api/auth/recovery-codes', body),
+};
+
+export interface InvitationView {
+  readonly organizationName: string;
+  readonly email: string;
+  readonly displayName: string;
+  readonly role: 'member' | 'advisor_reads' | 'advisor_books';
+  readonly expiresAt: string;
+  readonly hasLogin: boolean;
+}
+
+/** The token names the invitation; none of these routes needs a session (ADR-0048), so a 401 is an answer here. */
+export const invitationApi = {
+  view: (token: string) => apiRequest<InvitationView>('GET', `/api/invitations/${encodeURIComponent(token)}`, undefined, quiet),
+  /** A new person: the password starts the second-factor enrolment. */
+  begin: (token: string, password: string) => apiRequest<{ totp: TotpEnrolment; email: string }>('POST', `/api/invitations/${encodeURIComponent(token)}/accept`, { password }, quiet),
+  confirm: (token: string, code: string) => apiRequest<{ recoveryCodes: readonly string[]; organizationName: string }>('POST', `/api/invitations/${encodeURIComponent(token)}/confirm`, { code }, quiet),
+  /** A person who is signed in: the session decides who accepts. */
+  acceptExisting: (token: string) => apiRequest<{ organizationId: string; organizationName: string; role: string }>('POST', `/api/invitations/${encodeURIComponent(token)}/accept`, {}, quiet),
 };
 
 export const setupApi = {

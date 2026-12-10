@@ -29,7 +29,7 @@ export function SetupProgress({ current }: { current: SetupStep }) {
   );
 }
 
-function StrengthHint({ password, email }: { password: string; email: string }) {
+export function StrengthHint({ password, email }: { password: string; email: string }) {
   const { t } = useI18n();
   const problem = passwordProblem(password, email);
   const level = passwordStrength(password);

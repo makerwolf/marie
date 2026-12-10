@@ -19,8 +19,8 @@ describe('the guided start commands (in memory)', () => {
   it('registers consistently: a read, and two writes that undo themselves', () => {
     expect(env.registry.problems()).toEqual([]);
     expect(env.registry.get('setup.get')).toMatchObject({ scope: 'ledger:read', risk: 'read' });
-    expect(env.registry.get('setup.set_origin')).toMatchObject({ scope: 'ledger:write', risk: 'draft', inverse: 'setup.set_origin' });
-    expect(env.registry.get('setup.set_list_dismissed')).toMatchObject({ scope: 'ledger:write', risk: 'draft', inverse: 'setup.set_list_dismissed' });
+    expect(env.registry.get('setup.set_origin')).toMatchObject({ scope: 'setup:write', risk: 'draft', inverse: 'setup.set_origin' });
+    expect(env.registry.get('setup.set_list_dismissed')).toMatchObject({ scope: 'setup:write', risk: 'draft', inverse: 'setup.set_list_dismissed' });
   });
 
   it('starts empty: no answer, list shown, nothing exists', async () => {

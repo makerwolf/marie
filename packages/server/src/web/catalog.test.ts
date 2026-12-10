@@ -16,8 +16,8 @@ describe('roles to scopes', () => {
     expect(scopes.get('owner')?.has('file_access:read')).toBe(true);
   });
 
-  it('gives the read-only accountant only scopes of which every command is a read', () => {
-    const readOnly = scopes.get('accountant_readonly') as Set<string>;
+  it('gives the advisor who reads only scopes of which every command is a read', () => {
+    const readOnly = scopes.get('advisor_reads') as Set<string>;
     expect(readOnly.size).toBeGreaterThan(0);
     for (const command of registry.list()) {
       if (readOnly.has(command.scope) && command.scope !== 'agents:write') expect(command.risk, command.name).toBe('read');
@@ -26,6 +26,39 @@ describe('roles to scopes', () => {
     // (the one exception: disconnecting one's own agents is allowed to everybody)
     for (const command of registry.list().filter((c) => c.risk !== 'read' && c.scope !== 'agents:write')) expect(readOnly.has(command.scope), command.name).toBe(false);
     expect([...readOnly].sort()).toEqual(['agents:read', 'agents:write', 'audit:read', 'bank:read', 'contacts:read', 'estimates:read', 'files:read', 'import:read', 'invoices:read', 'items:read', 'ledger:read', 'receipts:read']);
+  });
+
+  it('gives the advisor who books exactly the reading scopes plus the fixed bookkeeping list', () => {
+    const reads = scopes.get('advisor_reads') as Set<string>;
+    const books = scopes.get('advisor_books') as Set<string>;
+    expect([...books].filter((scope) => !reads.has(scope)).sort()).toEqual(['bank:write', 'contacts:write', 'filings:write', 'ledger:post', 'ledger:write', 'receipts:write']);
+    expect([...reads].every((scope) => books.has(scope))).toBe(true);
+    // the scopes that were split off, and everything else the advisor must not hold, are out
+    for (const scope of ['bank_connections:write', 'setup:write', 'invoices:write', 'invoices:issue', 'estimates:write', 'estimates:issue', 'documents:send', 'items:write', 'import:write', 'members:read', 'members:write', 'mail_settings:write', 'bank_fetch_key:write', 'file_access:read']) {
+      expect(books.has(scope), scope).toBe(false);
+    }
+  });
+
+  it('keeps every writing command of the advisor who books out of the namespaces of invoicing, estimates, documents, the organization, the bank connection, the import and members', () => {
+    const books = scopes.get('advisor_books') as Set<string>;
+    const forbidden = ['invoice.draft', 'invoice.issue', 'estimate', 'document', 'organization_profile', 'organization_logo', 'mail_settings', 'bank_connection', 'bank_fetch_key', 'import', 'import_draft', 'member', 'invoice_policy', 'number_sequence'];
+    const writing = registry.list().filter((command) => books.has(command.scope) && command.risk !== 'read');
+    expect(writing.length).toBeGreaterThan(20);
+    for (const command of writing) {
+      const hit = forbidden.find((namespace) => command.name === namespace || command.name.startsWith(`${namespace}.`));
+      expect(hit, `${command.name} (${command.scope})`).toBeUndefined();
+    }
+  });
+
+  it('puts the split scopes where the design wants them: the bank connection commands and the guided start', () => {
+    for (const name of ['bank_connection.start', 'bank_connection.continue', 'bank_connection.end', 'bank_connection.renew', 'bank_connection.fetch']) {
+      expect(registry.get(name)?.scope, name).toBe('bank_connections:write');
+    }
+    for (const name of ['setup.set_origin', 'setup.set_list_dismissed']) expect(registry.get(name)?.scope, name).toBe('setup:write');
+    const member = scopes.get('member') as Set<string>;
+    expect(member.has('bank_connections:write')).toBe(true);
+    expect(member.has('setup:write')).toBe(true);
+    expect(member.has('members:write')).toBe(false);
   });
 
   it('finds no scope that mixes reads and writes in the registry (such a scope would be left out and listed here)', () => {
@@ -45,7 +78,7 @@ describe('roles to scopes', () => {
     });
     const result = roleScopes(copy);
     expect(result.mixed).toEqual(['ledger:write']);
-    expect(result.scopes.get('accountant_readonly')?.has('ledger:write')).toBe(false);
+    expect(result.scopes.get('advisor_reads')?.has('ledger:write')).toBe(false);
   });
 });
 
@@ -71,7 +104,7 @@ describe('command catalog', () => {
   it('lists only what the caller may use, and the version differs with the list', () => {
     const roles = roleScopes(registry).scopes;
     const owner = buildCatalog(registry, roles.get('owner') as Set<string>);
-    const accountant = buildCatalog(registry, roles.get('accountant_readonly') as Set<string>);
+    const accountant = buildCatalog(registry, roles.get('advisor_reads') as Set<string>);
     expect(accountant.commands.length).toBeLessThan(owner.commands.length);
     expect(accountant.commands.filter((command) => command.risk !== 'read').map((command) => command.name)).toEqual(['agent.revoke_grant']);
     expect(accountant.version).not.toBe(owner.version);

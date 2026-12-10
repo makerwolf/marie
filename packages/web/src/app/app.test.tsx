@@ -204,7 +204,7 @@ describe('the shell', () => {
   });
 
   it('a read-only accountant sees no approvals and is told why in the settings', async () => {
-    mockApi(signedInRoutes({ 'GET /api/auth/session': () => ok(sessionView({ role: 'accountant_readonly' })), 'GET /api/auth/sessions': () => ok({ sessions: [] }) }));
+    mockApi(signedInRoutes({ 'GET /api/auth/session': () => ok(sessionView({ role: 'advisor_reads' })), 'GET /api/auth/sessions': () => ok({ sessions: [] }) }));
     const user = userEvent.setup();
     renderApp('/journal');
     const nav = await screen.findByRole('navigation', { name: 'Hauptnavigation' });
@@ -216,14 +216,14 @@ describe('the shell', () => {
   });
 
   it('an accountant without write scope is not sent to the first set-up', async () => {
-    mockApi({ ...signedInRoutes({ 'GET /api/auth/session': () => ok(sessionView({ role: 'accountant_readonly' })) }), 'POST /api/commands/tax_profile.list': () => ok({ periods: [] }) });
+    mockApi({ ...signedInRoutes({ 'GET /api/auth/session': () => ok(sessionView({ role: 'advisor_reads' })) }), 'POST /api/commands/tax_profile.list': () => ok({ periods: [] }) });
     renderApp('/journal');
     expect(await screen.findByRole('heading', { name: 'Journal', level: 1 })).toBeInTheDocument();
   });
 
   it('a user in several organizations can switch; the data is fetched again', async () => {
-    const second: Org = { id: 'org-2', name: 'Zweite GmbH', country: 'AT', baseCurrency: 'EUR', role: 'member' };
-    const first: Org = { id: 'org-1', name: 'Muster Beratung', country: 'AT', baseCurrency: 'EUR', role: 'owner' };
+    const second: Org = { id: 'org-2', name: 'Zweite GmbH', country: 'AT', baseCurrency: 'EUR', role: 'member', agentsAllowed: true };
+    const first: Org = { id: 'org-1', name: 'Muster Beratung', country: 'AT', baseCurrency: 'EUR', role: 'owner', agentsAllowed: true };
     let current = first;
     const api = mockApi(
       signedInRoutes({

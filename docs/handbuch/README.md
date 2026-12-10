@@ -67,6 +67,7 @@ Angebot → Rechnung → Beleg → Buchhaltung → Geld
 | Seite | Inhalt |
 |---|---|
 | [Einstellungen](einstellungen.md) | Meine Firma, Steuerprofil, Nummernkreise, Fahrzeuge, Zugriffsprotokoll |
+| [Personen und Steuerberaterzugang](personen.md) | Personen einladen, Zugang der Steuerberatung, Einladungslink, Zugang beenden |
 | [Sicherung](sicherung.md) | Sicherungsschlüssel und Wiederherstellungsblatt |
 | [Agenten](agenten.md) | KI-Agenten über MCP verbinden, Rechte, Freigaben, Aktivität |
 | [Befehlsreferenz](befehle/README.md) | Alle Befehle mit Scope, Risiko, Eingabe und Ausgabe (erzeugt) |

@@ -7,3 +7,4 @@ export * from './money.js';
 export * from './unit-of-work.js';
 export * from './allocation.js';
 export * from './apportion.js';
+export * from './members.js';

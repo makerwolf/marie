@@ -33,8 +33,36 @@ export interface MembershipTable {
   id: Generated<string>;
   organization_id: string;
   user_id: string;
-  role: 'owner' | 'member' | 'accountant_readonly';
+  role: 'owner' | 'member' | 'advisor_reads' | 'advisor_books';
+  expires_at: Date | null;
+  ended_at: Date | null;
+  agents_allowed: Generated<boolean>;
   created_at: Created;
+}
+
+export interface InvitationTable {
+  id: Generated<string>;
+  organization_id: string;
+  email: string;
+  display_name: string;
+  role: 'member' | 'advisor_reads' | 'advisor_books';
+  agents_allowed: boolean;
+  membership_expires_at: Date | null;
+  token_hash: Buffer;
+  created_by: string;
+  created_at: Created;
+  expires_at: Date;
+  accepted_at: Date | null;
+  accepted_user_id: string | null;
+  revoked_at: Date | null;
+}
+
+export interface InvitationEnrolmentTable {
+  invitation_id: string;
+  user_id: string;
+  password_hash: string;
+  pending_secret: Buffer;
+  created_at: Date;
 }
 
 export interface TaxProfilePeriodTable {
@@ -1102,6 +1130,8 @@ export interface Database {
   organization_profile: OrganizationProfileTable;
   app_user: AppUserTable;
   membership: MembershipTable;
+  invitation: InvitationTable;
+  invitation_enrolment: InvitationEnrolmentTable;
   tax_profile_period: TaxProfilePeriodTable;
   agent_grant: AgentGrantTable;
   audit_head: AuditHeadTable;

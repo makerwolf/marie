@@ -19,6 +19,7 @@ import { ItemsPage, NewItemPage } from '../features/items/ItemsPage';
 import { EstimateList, isEstimateTab, type EstimateTab } from '../features/estimates/EstimateList';
 import { InvoiceList, isInvoiceKind, isInvoiceTab, type InvoiceKindFilter, type InvoiceTab } from '../features/invoices/InvoiceList';
 import { ApprovalsPage, type ApprovalsTab } from '../features/approvals/ApprovalsPage';
+import { InvitationPage } from '../features/auth/InvitationPage';
 import { SetupPage } from '../features/auth/Setup';
 import { SignInPage } from '../features/auth/SignIn';
 import { AssetDetail } from '../features/assets/AssetDetail';
@@ -72,7 +73,8 @@ async function hasTaxProfile(queryClient: QueryClient): Promise<boolean> {
  * exists, not after the answer "sevdesk" (the import brings the start date), and not after "decide later" in this browser session.
  */
 async function needsOrganizationStart(queryClient: QueryClient, session: SessionView): Promise<boolean> {
-  if (!session.scopes.includes('ledger:write')) return false;
+  // An advisor who books holds `ledger:write` but not `setup:write`: the first question is the owner's, the page would only refuse.
+  if (!session.scopes.includes('ledger:write') || !session.scopes.includes('setup:write')) return false;
   if (await hasTaxProfile(queryClient)) return false;
   if (startLaterIsSet(session.organization.id)) return false;
   const setup = await queryClient.fetchQuery(commandQuery('setup.get', {}, 0));
@@ -174,6 +176,16 @@ const setupRoute = createRoute({
   },
 });
 
+/** The link of an invitation (ADR-0048): no session needed; the page says who invites and takes the person in. */
+const invitationRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/invitation/$token',
+  component: function InvitationRoute() {
+    const { token } = invitationRoute.useParams();
+    return <InvitationPage token={token} />;
+  },
+});
+
 const startRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/start',
@@ -181,7 +193,7 @@ const startRoute = createRoute({
     const session = await loadSession(context.queryClient);
     if (session === undefined) throw redirect({ to: '/sign-in', search: { redirect: location.href } });
     // The question stays reachable while no tax profile exists, so the answer can be changed; only people who may write answer it.
-    if (!session.scopes.includes('ledger:write') || (await hasTaxProfile(context.queryClient))) throw redirect({ to: '/' });
+    if (!session.scopes.includes('ledger:write') || !session.scopes.includes('setup:write') || (await hasTaxProfile(context.queryClient))) throw redirect({ to: '/' });
   },
   component: function StartRoute() {
     const navigate = useNavigate();
@@ -228,6 +240,7 @@ const NewSeriesPage = lazyRouteComponent(() => import('../features/receipts/NewS
 const ReviewPage = lazyRouteComponent(() => import('../features/receipts/ReviewPage'), 'ReviewPage');
 const SettingsPage = lazyRouteComponent(() => import('../features/settings/Settings'), 'SettingsPage');
 const AccessLogPage = lazyRouteComponent(() => import('../features/settings/AccessLogPage'), 'AccessLogPage');
+const MembersPage = lazyRouteComponent(() => import('../features/members/MembersPage'), 'MembersPage');
 const BackupPage = lazyRouteComponent(() => import('../features/settings/BackupPage'), 'BackupPage');
 const InvoicePage = lazyRouteComponent(() => import('../features/invoices/InvoicePage'), 'InvoicePage');
 const NewInvoicePage = lazyRouteComponent(() => import('../features/invoices/InvoicePage'), 'NewInvoicePage');
@@ -486,13 +499,15 @@ const assetRoute = createRoute({
 });
 const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings', component: SettingsPage });
 const accessLogRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/access-log', component: AccessLogPage });
+const membersRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/members', component: MembersPage });
 const backupRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/backup', component: BackupPage });
 
 const routeTree = rootRoute.addChildren([
   signInRoute,
   setupRoute,
+  invitationRoute,
   startRoute,
-  appRoute.addChildren([indexRoute, receiptsRoute, receiptSeriesListRoute, receiptSeriesNewRoute, receiptSeriesRoute, receiptRoute, bankRoute, bankConnectionReturnRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, itemsRoute, newItemRoute, itemRoute, companyRoute, mailSettingsRoute, bankFetchKeyRoute, bankAccountsRoute, vehiclesRoute, openingBalancesRoute, importRoute, importAgentRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, privateRoute, assetsRoute, assetRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute, backupRoute]),
+  appRoute.addChildren([indexRoute, receiptsRoute, receiptSeriesListRoute, receiptSeriesNewRoute, receiptSeriesRoute, receiptRoute, bankRoute, bankConnectionReturnRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, itemsRoute, newItemRoute, itemRoute, companyRoute, mailSettingsRoute, bankFetchKeyRoute, bankAccountsRoute, vehiclesRoute, openingBalancesRoute, importRoute, importAgentRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, privateRoute, assetsRoute, assetRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute, membersRoute, backupRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

@@ -5,7 +5,7 @@
  */
 import { HUMAN_ONLY_SCOPES } from '@marie/core';
 import type { GrantResolver, LoginResult, SessionLogin, SessionUser } from '@marie/auth-server';
-import { recordAgentGrant, resolveAgentGrant, type createDatabase } from '@marie/db';
+import { recordAgentGrant, resolveAgentGrant, type MembershipRole, type createDatabase } from '@marie/db';
 import type { IncomingMessage } from 'node:http';
 import type { AuthService } from './auth-service.js';
 import { HttpError } from './http.js';
@@ -25,7 +25,7 @@ export interface AgentLoginOptions {
 
 /** The scopes a role may hand on to an agent: its own, without the ones only a person holds. */
 export function offerableScopes(roles: RoleScopes, role: string): ReadonlySet<string> {
-  const own = roles.scopes.get(role as 'owner' | 'member' | 'accountant_readonly') ?? new Set<string>();
+  const own = roles.scopes.get(role as MembershipRole) ?? new Set<string>();
   return new Set([...own].filter((scope) => !HUMAN_ONLY_SCOPES.has(scope)));
 }
 
@@ -60,7 +60,8 @@ export function createAgentLogin(options: AgentLoginOptions): { login: SessionLo
         organizationId: organization.organizationId,
         organizationName: organization.organizationName,
         role: organization.role,
-        offerableScopes: offerableScopes(roles, organization.role),
+        agentsAllowed: organization.agentsAllowed,
+        offerableScopes: organization.agentsAllowed ? offerableScopes(roles, organization.role) : new Set<string>(),
       };
     },
 
@@ -98,8 +99,9 @@ export function createAgentLogin(options: AgentLoginOptions): { login: SessionLo
     if (grant === undefined || grant.userId !== userId) return undefined;
     // What the user may do today caps what the grant says: a removed membership ends the grant's use at once, a
     // downgraded role takes the write scopes away.
-    const membership = (await auth.store.memberships(userId)).find((candidate) => candidate.organizationId === grant.organizationId);
-    if (membership === undefined) return undefined;
+    const membership = (await auth.store.memberships(userId, auth.now())).find((candidate) => candidate.organizationId === grant.organizationId);
+    // An ended or expired membership is no membership; a person who may not have agents (ADR-0048) has none that work.
+    if (membership === undefined || !membership.agentsAllowed) return undefined;
     const ceiling = offerableScopes(roles, membership.role);
     return {
       organizationId: grant.organizationId,

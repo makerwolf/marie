@@ -99,15 +99,15 @@ describe.skipIf(!databaseTestsEnabled)('sign-in tables and the login lookup (mig
 
     it('lists the memberships of one user across organizations and no one else', async () => {
       const extra = await seedOrganization(t.admin, 'Second org of Alice');
-      await t.admin.query(`INSERT INTO membership (organization_id, user_id, role) VALUES ($1, $2, 'accountant_readonly')`, [extra, alice.ownerUserId]);
-      const aliceOrgs = await store.memberships(alice.ownerUserId);
+      await t.admin.query(`INSERT INTO membership (organization_id, user_id, role) VALUES ($1, $2, 'advisor_reads')`, [extra, alice.ownerUserId]);
+      const aliceOrgs = await store.memberships(alice.ownerUserId, T0);
       expect(aliceOrgs.map((m) => [m.organizationName, m.role])).toEqual([
         ['Alice GmbH', 'owner'],
-        ['Second org of Alice', 'accountant_readonly'],
+        ['Second org of Alice', 'advisor_reads'],
       ]);
       expect(aliceOrgs[0]).toMatchObject({ country: 'AT', baseCurrency: 'EUR' });
-      expect((await store.memberships(bob.ownerUserId)).map((m) => m.organizationName)).toEqual(['Bob KG']);
-      expect(await store.memberships('00000000-0000-7000-8000-00000000dead')).toEqual([]);
+      expect((await store.memberships(bob.ownerUserId, T0)).map((m) => m.organizationName)).toEqual(['Bob KG']);
+      expect(await store.memberships('00000000-0000-7000-8000-00000000dead', T0)).toEqual([]);
     });
   });
 
@@ -229,11 +229,11 @@ describe.skipIf(!databaseTestsEnabled)('sign-in tables and the login lookup (mig
     it('switches a session only to an organization the user belongs to', async () => {
       const token = hash();
       const id = await store.createSession({ tokenHash: token, userId: alice.ownerUserId, organizationId: alice.organizationId, now: T0, absoluteSeconds: 1000, clientAddress: null, userAgent: null });
-      expect(await store.setSessionOrganization(alice.ownerUserId, id, bob.organizationId)).toBe(false);
-      const second = (await store.memberships(alice.ownerUserId))[1]?.organizationId as string;
-      expect(await store.setSessionOrganization(alice.ownerUserId, id, second)).toBe(true);
+      expect(await store.setSessionOrganization(alice.ownerUserId, id, bob.organizationId, T0)).toBe(false);
+      const second = (await store.memberships(alice.ownerUserId, T0))[1]?.organizationId as string;
+      expect(await store.setSessionOrganization(alice.ownerUserId, id, second, T0)).toBe(true);
       expect((await store.resolveSession(token, T0, 100, 60))?.organizationId).toBe(second);
-      expect(await store.setSessionOrganization(bob.ownerUserId, id, bob.organizationId)).toBe(false); // not their session
+      expect(await store.setSessionOrganization(bob.ownerUserId, id, bob.organizationId, T0)).toBe(false); // not their session
     });
 
     it('stops resolving a session as soon as the membership in its organization is removed', async () => {

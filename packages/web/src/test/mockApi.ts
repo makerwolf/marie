@@ -59,18 +59,19 @@ export interface Org {
   name: string;
   country: string;
   baseCurrency: string;
-  role: 'owner' | 'member' | 'accountant_readonly';
+  role: 'owner' | 'member' | 'advisor_reads' | 'advisor_books';
+  agentsAllowed: boolean;
 }
-export const OWNER: Org = { id: 'org-1', name: 'Muster Beratung', country: 'AT', baseCurrency: 'EUR', role: 'owner' };
+export const OWNER: Org = { id: 'org-1', name: 'Muster Beratung', country: 'AT', baseCurrency: 'EUR', role: 'owner', agentsAllowed: true };
 
-export function sessionView(overrides: Partial<{ role: 'owner' | 'member' | 'accountant_readonly'; scopes: string[]; organizations: Org[] }> = {}) {
+export function sessionView(overrides: Partial<{ role: 'owner' | 'member' | 'advisor_reads' | 'advisor_books'; scopes: string[]; organizations: Org[] }> = {}) {
   const role = overrides.role ?? 'owner';
-  const organization = { ...OWNER, role };
+  const organization = { ...OWNER, role, agentsAllowed: role !== 'advisor_reads' };
   return {
     user: { id: 'u-1', email: 'maria@example.test', displayName: 'Maria Muster' },
     organization,
     organizations: overrides.organizations ?? [organization],
-    scopes: overrides.scopes ?? (role === 'accountant_readonly' ? ['ledger:read', 'receipts:read'] : ['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'contacts:read', 'contacts:write']),
+    scopes: overrides.scopes ?? (role === 'advisor_reads' ? ['ledger:read', 'receipts:read'] : ['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'contacts:read', 'contacts:write', 'agents:read', 'agents:write', 'bank_connections:write', 'setup:write']),
     session: { id: 's-1', expiresAt: '2026-12-03T10:00:00.000Z', idleTimeoutSeconds: 14_400, remembered: false },
     commandsVersion: 'abc',
     rememberDays: 30,

@@ -49,7 +49,7 @@ const FILING = (status: 'prepared' | 'submitted', extra: Record<string, unknown>
 /** A period the person filed in another system: submitted, without lines. */
 const EXTERNAL = (extra: Record<string, unknown> = {}) => FILING('submitted', { id: 'f-x', origin: 'external', submissionReference: 'FO-OLD', note: 'sevdesk', ...extra });
 
-function routes(overrides: Record<string, Handler> = {}, role: 'owner' | 'accountant_readonly' = 'owner') {
+function routes(overrides: Record<string, Handler> = {}, role: 'owner' | 'advisor_reads' = 'owner') {
   return signedInRoutes({
     'GET /api/auth/session': () => ok(sessionView({ role, scopes: role === 'owner' ? ['ledger:read', 'ledger:write', 'filings:write', 'receipts:read', 'receipts:write'] : ['ledger:read'] })),
     'POST /api/commands/vat_return.periods': () => ok(PERIODS),
@@ -228,7 +228,7 @@ describe('VAT period', () => {
   });
 
   it('shows the lines, drills down from a figure to its booking, marks the estimate, and shows nothing as an action to a read-only role', async () => {
-    mockApi(routes({}, 'accountant_readonly'));
+    mockApi(routes({}, 'advisor_reads'));
     const user = userEvent.setup();
     renderApp('/vat/month/2026/7');
     const lines = await screen.findByTestId('vat-lines');
