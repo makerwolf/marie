@@ -208,3 +208,24 @@ Decisions beyond the text of section 6, and known limits:
 - `creditLeft` is null in list rows. The reversal check is not mirrored in the in-memory store (the ledger side has none).
 - An issued regular invoice with deductions prints without a deduction block and its e-invoice data carries none until slice 2b.
 - The three e2e-level paths and the screens do not exist yet; the web app only compiles against the new fields.
+
+## As built (slice 2b)
+
+The printed invoice, the e-invoice data, the screens and the handbook of section 6 are built. Nothing here was reviewed by a tax advisor.
+
+- Print and e-invoice: `advanceFinalOf` (`snapshot.ts`) gives a regular invoice with deductions the block of a final invoice (`PrintableAdvanceFinal.kind`
+  `regular`; the PDF draws it for every kind but `advance`, and the ScanToPay amount is the amount due). The title stays "Rechnung"; the e-invoice stays type 380 with
+  the advance invoices as preceding invoices (BG-3) and the deducted gross as prepaid amount (BT-113). The country module needed no change: the warning
+  `advance_not_paid` reads `advances` of the facts, which only a final invoice carries.
+- Editor: for kind "Rechnung" the section "Anzahlung abziehen" (`PartDeductionSection`, `AdvanceSection.tsx`) lists `invoice.advance_candidates` with `for: 'regular'`
+  and shows nothing when the customer has none. A chosen advance invoice shows an amount field (empty: all that is left). The plan and its problems use `DeductionBlock`
+  with its own lead and title. While a discount on the whole document is entered, the section shows a note instead and the draft is saved with no deductions (the
+  choice stays on the screen and comes back when the discount is removed). An amount that is not a positive amount marks the draft `invalid` and is not saved.
+- Issued page: a regular invoice with deductions shows the block and "Noch zu zahlen nach Abzug"; an advance invoice shows "Davon abgezogen" (linked) and "Noch übrig".
+  The approvals preview shows the deductions of any invoice whose plan names advance invoices. The sentences for `advance_deducted` and `advance_credit_held` were reworded.
+- Tests: `advance.test.tsx`, `invoice-pdf.test.ts`, `advance-part-deduction.test.ts` (server) and `packages/web/e2e/advance-part.spec.ts`.
+
+Known limits: the plan problem texts for `deduction_amount_too_large` name no rate; "Noch übrig" per rate is not shown on the advance invoice page (total only); the
+section and the page show amounts in the currency of the advance invoice; the PDF, the e-invoice XML and the screens were not looked at by eye or on a phone, and in
+dark mode not at all; the invoice editor does not warn when the amount typed is more than what is left before the server's plan answers; no e2e of the keyboard path,
+of the issue by an agent or of cancelling the deducting invoice.

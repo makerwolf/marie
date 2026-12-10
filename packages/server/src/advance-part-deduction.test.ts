@@ -63,6 +63,16 @@ describe('a regular invoice deducts advance invoices in parts (in memory, Austri
     expect(await refused(env, 'invoice.issue', { id: fourth['id'] })).toMatchObject({ code: 'advance_nothing_left' });
   });
 
+  it('the issue freezes the block of deductions for the page and carries the e-invoice data of a regular invoice (slice 2b)', async () => {
+    const a = await advance(1000, 1200_00);
+    const issued = await run(env, 'invoice.issue', { id: (await regular(400, { advanceDeductions: [{ advanceInvoiceId: a, amount: 300_00 }] }))['id'] });
+    expect(issued).toMatchObject({ embeddedXml: true, deductedAmount: 300_00, openAmount: 180_00 });
+    const stored = await doc(issued['id']);
+    expect(stored).toMatchObject({ kind: 'regular' });
+    // no warning of the final invoice ("nothing received") for a regular one
+    expect(JSON.stringify(stored)).not.toContain('advance_not_paid');
+  });
+
   it('an advance invoice stays payable after a deduction, and what is paid later is left for a later invoice', async () => {
     const a = await advance(1000, 600_00);
     expect(await doc(a)).toMatchObject({ status: 'partly_paid', creditLeft: { gross: 600_00 } });

@@ -204,10 +204,11 @@ export function advanceFinalOf(view: DocumentView): PrintableAdvanceFinal | unde
   if (view.kind === 'advance') {
     return { kind: 'advance', expectedSupply: view.expectedSupply ?? undefined, deductions: [], deductedNet: 0, deductedTax: 0, deductedGross: 0, amountDue: view.totals.gross };
   }
-  if (view.kind !== 'final' || view.advanceFinal == null) return undefined;
+  // A final invoice and a regular invoice that deducts (ADR-0047 section 6) print the same block; the title is the one of the kind.
+  if ((view.kind !== 'final' && view.kind !== 'regular' && view.kind !== undefined) || view.advanceFinal == null) return undefined;
   const block = view.advanceFinal;
   return {
-    kind: 'final',
+    kind: view.kind === 'final' ? 'final' : 'regular',
     deductions: block.advances.map((advance) => ({
       number: advance.number,
       issueDate: advance.issueDate,
@@ -330,10 +331,10 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
   const cancellation = view.type === 'cancellation';
   if (view.number === null) return { skippedReason: 'The document has no number yet.' };
   // ADR-0023: an advance invoice is type 386; with no agreed time of supply it carries no date of supply and no period (BT-72 and BG-14 are optional).
-  // A final invoice is type 380 and names the advance invoices it deducts (BG-3) and the amount already paid (BT-113).
+  // A final invoice, and a regular invoice that deducts advance invoices (ADR-0047), is type 380 and names the advance invoices it deducts (BG-3) and the amount already paid (BT-113).
   const advance = view.kind === 'advance' && !cancellation;
   const datedSupply = !advance || view.expectedSupply === 'dated';
-  const final = view.kind === 'final' && !cancellation && view.advanceFinal != null ? view.advanceFinal : undefined;
+  const final = (view.kind === 'final' || view.kind === 'regular' || view.kind === undefined) && !cancellation && view.advanceFinal != null ? view.advanceFinal : undefined;
   const hasVatId = blankToUndefined(organization.vatId) !== undefined;
   const hasTaxNumber = blankToUndefined(organization.taxNumber) !== undefined;
   if (!hasVatId && !hasTaxNumber) {

@@ -252,7 +252,7 @@ describe('an issued estimate', () => {
     const converted: unknown[] = [];
     const user = userEvent.setup();
     const invoice = {
-      ...DOC({ id: 'inv-9', type: 'invoice', kind: 'regular', expectedSupply: null, advanceInvoiceIds: [], settledBy: null, deductions: [], dueDate: '2026-12-26', validUntil: null, lines: [LINE], totals: TOTALS }),
+      ...DOC({ id: 'inv-9', type: 'invoice', kind: 'regular', expectedSupply: null, advanceInvoiceIds: [], advanceDeductions: [], creditLeft: null, deductedBy: [], settledBy: null, deductions: [], dueDate: '2026-12-26', validUntil: null, lines: [LINE], totals: TOTALS }),
       links: [{ fromDocumentId: 'est-1', toDocumentId: 'inv-9', relation: 'converted_to', fromNumber: 'AN-2026-0001', toNumber: null }],
     };
     mockApi(

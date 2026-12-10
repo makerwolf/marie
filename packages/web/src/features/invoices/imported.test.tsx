@@ -14,7 +14,7 @@ afterEach(() => {
 
 /** An invoice that another system issued: origin import, no snapshot, the address as printed, the original PDF. */
 const DOC = (overrides: Record<string, unknown> = {}) => ({
-  id: 'inv-9', type: 'invoice', status: 'issued', origin: 'import', kind: 'regular', expectedSupply: null, advanceInvoiceIds: [], settledBy: null, deductions: [], deductedAmount: 0, amountDue: 12_000, reopened: false, overdue: false, expired: false, number: 'RE-2026-0042', revision: 1, contactId: 'c-1', contactName: 'Muster GmbH',
+  id: 'inv-9', type: 'invoice', status: 'issued', origin: 'import', kind: 'regular', expectedSupply: null, advanceInvoiceIds: [], advanceDeductions: [], creditLeft: null, deductedBy: [], settledBy: null, deductions: [], deductedAmount: 0, amountDue: 12_000, reopened: false, overdue: false, expired: false, number: 'RE-2026-0042', revision: 1, contactId: 'c-1', contactName: 'Muster GmbH',
   buyerAddress: 'Muster Handels GmbH\nBeispielgasse 3\n1010 Wien', issueDate: '2026-03-02', serviceFrom: '2026-03-01', serviceTo: '2026-03-01', dueDate: '2026-03-16', validUntil: null, currency: 'EUR', language: 'de-AT',
   priceMode: 'net', headerText: null, footerText: null, paymentTerms: null, discount: null,
   totals: { discountNet: 0, net: 10_000, tax: 2000, gross: 12_000, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 10_000, tax: 2000 }] }, paidAmount: 0, openAmount: 12_000,

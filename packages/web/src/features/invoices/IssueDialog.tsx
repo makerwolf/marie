@@ -108,9 +108,9 @@ export function IssueDialog({
             </dd>
           </div>
         </dl>
-        {doc.kind === 'final' && (
+        {(doc.kind === 'final' || doc.advanceDeductions.length > 0) && (
           <div data-testid="issue-deductions">
-            <DeductionBlock plan={plan} grossTotal={doc.totals.gross} currency={doc.currency} stale={plan == null} selectedCount={doc.advanceInvoiceIds.length} />
+            <DeductionBlock plan={plan} grossTotal={doc.totals.gross} currency={doc.currency} stale={plan == null} selectedCount={doc.kind === 'final' ? doc.advanceInvoiceIds.length : doc.advanceDeductions.length} regular={doc.kind !== 'final'} />
           </div>
         )}
         <NotesPreview notes={validation.requiredNotes} language={doc.language} />

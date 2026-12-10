@@ -363,6 +363,8 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
   const open = doc.status === 'issued' || doc.status === 'partly_paid';
   // An advance invoice that a final invoice settles takes no payment, refund, cancellation or reopening (the server refuses them): they are not offered, and one sentence says why.
   const settled = doc.status === 'settled';
+  // A final invoice, or an ordinary invoice that deducts advance invoices in parts (ADR-0047): the block of deductions and the amount still due.
+  const deducting = doc.kind === 'final' || doc.deductions.length > 0;
   const downloadHint = useDownloadHint()(detail);
   const fileName = `${doc.number ?? 'rechnung'}.pdf`;
   const download = async (): Promise<void> => {
@@ -584,7 +586,7 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
                 <dt>{t('invoice.totals.gross')}</dt>
                 <dd className="num" data-testid="issued-gross">{money(doc.totals.gross, doc.currency)}</dd>
               </div>
-              {doc.kind === 'final' && doc.status !== 'cancelled' && (
+              {deducting && doc.status !== 'cancelled' && (
                 <>
                   <div>
                     <dt>{t('invoice.view.deducted')}</dt>
@@ -609,7 +611,7 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
                 </>
               )}
             </dl>
-            {doc.kind === 'final' && (
+            {deducting && (
               <section className="stack-sm" aria-labelledby="deductions-title" data-testid="deductions">
                 <h3 id="deductions-title" className="h3">
                   {t('invoice.view.deductions')}
@@ -634,6 +636,37 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
                 )}
                 {doc.status === 'paid' && doc.payments.length === 0 && doc.amountDue === 0 && <p>{t('invoice.view.coveredByAdvance')}</p>}
               </section>
+            )}
+            {doc.kind === 'advance' && doc.deductedBy.length > 0 && (
+              <section className="stack-sm" aria-labelledby="deducted-by-title" data-testid="deducted-by">
+                <h3 id="deducted-by-title" className="h3">
+                  {t('invoice.view.deductedBy')}
+                </h3>
+                <dl className={`${styles['totals']} ${styles['deductRows']}`}>
+                  {doc.deductedBy.map((entry) => (
+                    <div key={entry.documentId} data-testid="deducted-by-row">
+                      <dt>
+                        <Link to="/invoices/$invoiceId" params={{ invoiceId: entry.documentId }}>
+                          {t('invoice.view.deductedBy.invoice', { number: entry.number ?? entry.documentId })}
+                        </Link>
+                      </dt>
+                      <dd className="num">{money(entry.gross, doc.currency)}</dd>
+                    </div>
+                  ))}
+                  {doc.creditLeft !== null && (
+                    <div className={styles['grand']}>
+                      <dt>{t('invoice.view.creditLeft')}</dt>
+                      <dd className="num" data-testid="credit-left">{money(doc.creditLeft.gross, doc.currency)}</dd>
+                    </div>
+                  )}
+                </dl>
+                <p className="hint">{t('invoice.view.creditLeft.hint')}</p>
+              </section>
+            )}
+            {doc.kind === 'advance' && doc.deductedBy.length === 0 && doc.creditLeft !== null && doc.creditLeft.gross > 0 && (
+              <p className="muted" data-testid="credit-left-only">
+                {t('invoice.view.creditLeft.only', { amount: money(doc.creditLeft.gross, doc.currency) })}
+              </p>
             )}
             {(doc.legalNotes ?? []).length > 0 && (
               <div className="stack-sm">

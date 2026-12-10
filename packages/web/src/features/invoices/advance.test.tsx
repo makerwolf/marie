@@ -21,7 +21,7 @@ const LINE = (overrides: Record<string, unknown> = {}) => ({
 const TOTALS = { discountNet: 0, net: 16_200, tax: 3240, gross: 19_440, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 16_200, tax: 3240 }] };
 
 const DOC = (overrides: Record<string, unknown> = {}) => ({
-  id: 'inv-1', type: 'invoice', kind: 'regular', expectedSupply: null, advanceInvoiceIds: [], settledBy: null, deductions: [], deductedAmount: 0, amountDue: 0, status: 'draft', reopened: false, overdue: false, expired: false, origin: 'marie',
+  id: 'inv-1', type: 'invoice', kind: 'regular', expectedSupply: null, advanceInvoiceIds: [], advanceDeductions: [], creditLeft: null, deductedBy: [], settledBy: null, deductions: [], deductedAmount: 0, amountDue: 0, status: 'draft', reopened: false, overdue: false, expired: false, origin: 'marie',
   number: null, revision: 1, contactId: 'c-1', contactName: 'Muster GmbH', buyerAddress: null, issueDate: '2026-11-26', serviceFrom: '2026-11-26', serviceTo: '2026-11-26', dueDate: '2026-12-26', validUntil: null, currency: 'EUR',
   language: 'de-AT', priceMode: 'net', headerText: null, footerText: null, paymentTerms: null, discount: null, totals: { discountNet: 0, net: 0, tax: 0, gross: 0, byRate: [] }, paidAmount: 0, openAmount: 0, lines: [], organizationSnapshot: null, contactSnapshot: null,
   taxProfileSnapshot: null, legalNotes: null, acknowledgedWarnings: null, pdfFileId: null, contentHash: null, embeddedXml: null, xmlSkippedReason: null, issuedAt: null, payments: [], links: [], createdAt: '', ...overrides,
@@ -378,7 +378,7 @@ describe('the invoice list and the kinds', () => {
 describe('the new server error codes', () => {
   const de = createTranslator('de-AT');
   const en = createTranslator('en');
-  const codes = ['advance_invoice_invalid', 'advance_taken', 'settled_by_final_invoice', 'deduction_rate_not_in_lines', 'deduction_exceeds_lines', 'advance_has_draft_payment', 'final_needs_advance_invoice'];
+  const codes = ['advance_invoice_invalid', 'advance_taken', 'settled_by_final_invoice', 'deduction_rate_not_in_lines', 'deduction_exceeds_lines', 'advance_has_draft_payment', 'final_needs_advance_invoice', 'deduction_amount_too_large', 'advance_nothing_left', 'advance_deducted', 'advance_credit_held'];
 
   it('have a sentence in German and in English, and keep the server text as detail', () => {
     for (const code of codes) {
@@ -390,5 +390,157 @@ describe('the new server error codes', () => {
       expect(german.message).not.toBe(english.message);
       expect(german.detail).toContain(code);
     }
+  });
+});
+
+const PART_CANDIDATE = (overrides: Record<string, unknown> = {}) =>
+  CANDIDATE({ namedByThisFinal: false, leftNet: 8000, leftTax: 1600, leftGross: 9600, leftByRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 8000, tax: 1600 }], ...overrides });
+
+describe('an ordinary invoice deducts advance invoices in parts (ADR-0047)', () => {
+  const REGULAR = (overrides: Record<string, unknown> = {}) => DOC({ lines: [LINE()], totals: TOTALS, ...overrides });
+  const PART_PLAN = () => PLAN({ deductions: [{ advanceInvoiceId: 'adv-1', taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 5000, tax: 1000, gross: 6000 }], deductedAmount: 6000, amountDue: 13_440 });
+
+  it('offers what is left of each advance invoice, asks for an amount once one is chosen, and saves the choice with the amount (empty: all that is left)', async () => {
+    const saved: Array<Record<string, unknown>> = [];
+    mockApi(
+      editorRoutes(
+        REGULAR(),
+        {
+          'POST /api/commands/invoice.advance_candidates': (call) => {
+            expect(call.body).toMatchObject({ contactId: 'c-1', finalId: 'inv-1', for: 'regular' });
+            return ok({ candidates: [PART_CANDIDATE(), PART_CANDIDATE({ id: 'adv-2', number: '2026-0004', issueDate: '2026-10-15', leftGross: 3000, receivedGross: 3000 })] });
+          },
+          'POST /api/commands/invoice.draft.update': (call) => {
+            saved.push(call.body as Record<string, unknown>);
+            return ok(REGULAR({ advanceDeductions: (call.body as { advanceDeductions: unknown[] }).advanceDeductions.map((entry) => ({ amount: null, ...(entry as object) })) }));
+          },
+        },
+        PART_PLAN(),
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp('/invoices/inv-1');
+    const section = await screen.findByTestId('part-deduction-section');
+    expect(within(section).getByRole('heading', { name: 'Anzahlung abziehen' })).toBeInTheDocument();
+    await waitFor(() => expect(within(section).getAllByTestId('part-left')).toHaveLength(2));
+    expect(within(section).getAllByTestId('part-left')[0]).toHaveTextContent('Noch übrig 96,00 € · eingegangen 120,00 €');
+    expect(within(section).queryByLabelText(/Abzuziehender Betrag/)).not.toBeInTheDocument();
+    await user.click(within(section).getByRole('checkbox', { name: /Anzahlungsrechnung 2026-0001 abziehen/ }));
+    const amount = await within(section).findByLabelText(/Abzuziehender Betrag aus Anzahlungsrechnung 2026-0001/);
+    expect(amount).toHaveAccessibleDescription('Leer lassen: Es wird alles abgezogen, was von dieser Anzahlungsrechnung noch übrig ist.');
+    await user.type(amount, '60');
+    await waitFor(() => expect(saved.at(-1)?.['advanceDeductions']).toEqual([{ advanceInvoiceId: 'adv-1', amount: 6000 }]), { timeout: 4000 });
+    expect(saved.at(-1)).toMatchObject({ kind: 'regular' });
+    expect(saved.at(-1)).not.toHaveProperty('advanceInvoiceIds');
+    await user.clear(amount);
+    await waitFor(() => expect(saved.at(-1)?.['advanceDeductions']).toEqual([{ advanceInvoiceId: 'adv-1' }]), { timeout: 4000 });
+    // The plan is the server's: the deductions and what is still due.
+    const plan = await within(section).findByTestId('deduction-plan');
+    await waitFor(() => expect(within(plan).queryByTestId('deduction-pending')).not.toBeInTheDocument());
+    expect(within(plan).getByTestId('deducted-amount')).toHaveTextContent('60,00');
+    expect(within(plan).getByTestId('amount-due')).toHaveTextContent('134,40');
+  }, 20_000);
+
+  it('is not shown when the customer has no advance invoice with something left', async () => {
+    mockApi(editorRoutes(REGULAR(), { 'POST /api/commands/invoice.advance_candidates': () => ok({ candidates: [] }) }));
+    renderApp('/invoices/inv-1');
+    await screen.findByRole('group', { name: 'Art des Dokuments' });
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    expect(screen.queryByTestId('part-deduction-section')).not.toBeInTheDocument();
+  });
+
+  it('hides the choice and says why while a discount on the whole document is set', async () => {
+    mockApi(editorRoutes(REGULAR({ discount: { percentBp: 1000 } }), { 'POST /api/commands/invoice.advance_candidates': () => ok({ candidates: [PART_CANDIDATE()] }) }));
+    renderApp('/invoices/inv-1');
+    expect(await screen.findByTestId('part-deduction-discount-note')).toHaveTextContent('Zusammen mit einem Rabatt auf das ganze Dokument lässt sich keine Anzahlung abziehen');
+    expect(screen.queryByTestId('part-candidates')).not.toBeInTheDocument();
+  });
+
+  it('says in plain words that the amount is more than is left, and that nothing is left', async () => {
+    mockApi(
+      editorRoutes(
+        REGULAR({ advanceDeductions: [{ advanceInvoiceId: 'adv-1', amount: 20_000 }] }),
+        { 'POST /api/commands/invoice.advance_candidates': () => ok({ candidates: [PART_CANDIDATE()] }) },
+        PLAN({
+          deductions: [], deductedAmount: 0, amountDue: 19_440,
+          problems: [
+            { code: 'deduction_amount_too_large', message: 'Advance invoice 2026-0001: too much.', params: { advanceNumber: '2026-0001' } },
+            { code: 'advance_nothing_left', message: 'Advance invoice 2026-0004: nothing left.', params: { advanceNumber: '2026-0004' } },
+          ],
+        }),
+      ),
+    );
+    renderApp('/invoices/inv-1');
+    const problems = await screen.findByTestId('plan-problems');
+    expect(problems).toHaveTextContent('Von der Anzahlungsrechnung 2026-0001 ist weniger übrig, als Sie abziehen möchten');
+    expect(problems).toHaveTextContent('Von der Anzahlungsrechnung 2026-0004 ist nichts mehr übrig');
+  });
+});
+
+describe('the issued ordinary invoice with deductions and the advance invoice it deducts from', () => {
+  const ISSUED = (overrides: Record<string, unknown> = {}) =>
+    DOC({ status: 'issued', number: '2026-0010', issuedAt: '2026-11-30T10:00:00.000Z', pdfFileId: 'file-1', contentHash: 'abc', lines: [LINE()], totals: TOTALS, paidAmount: 0, openAmount: 19_440, amountDue: 19_440, ...overrides });
+  const REVISION = {
+    revision: 1, isCurrent: true, number: '2026-0010', issueDate: '2026-11-26', grossTotal: 19_440, issuedAt: '2026-11-30T10:00:00.000Z', issuedBy: { type: 'user', id: 'u-1' }, supersededAt: null, supersededBy: null,
+    supersededByRevision: null, reason: null, policy: null, leftMarie: { left: false, at: null, kind: null }, pdfFileId: 'file-1', structuredFileId: null, contentHash: 'abc',
+  };
+  const detail = (document: Record<string, unknown>) => ({ document, issues: [], numberToBe: null, policy: 'until_released', revisions: [REVISION], reopen: { allowed: true, reasonCode: 'ok', requiresReason: false, warning: null }, reopenEpisode: null, deliveries: [], advancePlan: null });
+  const routes = (body: Record<string, unknown>) =>
+    signedInRoutes({
+      'POST /api/commands/invoice.get': () => ok(body),
+      'POST /api/commands/invoice.history': () => ok({ events: [], nextBeforeSeq: null }),
+      'POST /api/commands/file_access.list': () => ok({ entries: [], nextBeforeId: null }),
+      'POST /api/commands/contact.get': () => ok({ contact: { id: 'c-1', name: 'Muster GmbH' }, inUse: true }),
+      'POST /api/commands/bank_account.list': () => ok({ bankAccounts: [] }),
+      'GET /api/files/file-1': () => ({ status: 422, body: { error: { reason: 'domain_error', message: 'no pdf in tests' } } }),
+    });
+
+  it('shows the block of deductions and what is still due, as a final invoice does, under the title of an ordinary invoice', async () => {
+    mockApi(
+      routes(
+        detail(
+          ISSUED({
+            advanceDeductions: [{ advanceInvoiceId: 'adv-1', amount: 6000 }], deductedAmount: 6000, amountDue: 13_440, openAmount: 13_440,
+            deductions: [{ advanceInvoiceId: 'adv-1', advanceNumber: '2026-0001', advanceIssueDate: '2026-10-01', rateBp: 2000, net: 5000, tax: 1000, gross: 6000 }],
+          }),
+        ),
+      ),
+    );
+    renderApp('/invoices/inv-1');
+    const block = await screen.findByTestId('deductions');
+    expect(within(block).getByTestId('deduction-row')).toHaveTextContent('Anzahlungsrechnung 2026-0001 vom 01.10.2026, 20 %');
+    expect(screen.getByTestId('issued-deducted')).toHaveTextContent('60,00');
+    expect(screen.getByTestId('issued-amount-due')).toHaveTextContent('134,40');
+    expect(screen.queryByTestId('final-tag')).not.toBeInTheDocument();
+  });
+
+  it('an ordinary invoice without deductions shows no block', async () => {
+    mockApi(routes(detail(ISSUED())));
+    renderApp('/invoices/inv-1');
+    await screen.findByTestId('issued-gross');
+    expect(screen.queryByTestId('deductions')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('issued-amount-due')).not.toBeInTheDocument();
+  });
+
+  it('an advance invoice lists the invoices that deducted from it, linked, and what is left', async () => {
+    mockApi(
+      routes(
+        detail(
+          ISSUED({
+            kind: 'advance', expectedSupply: 'none_agreed', status: 'paid', paidAmount: 12_000, openAmount: 0,
+            creditLeft: { net: 2500, tax: 500, gross: 3000, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 2500, tax: 500 }] },
+            deductedBy: [{ documentId: 'inv-7', number: '2026-0007', gross: 6000 }, { documentId: 'inv-8', number: '2026-0008', gross: 3000 }],
+          }),
+        ),
+      ),
+    );
+    renderApp('/invoices/inv-1');
+    const block = await screen.findByTestId('deducted-by');
+    const rows = within(block).getAllByTestId('deducted-by-row');
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0] as HTMLElement).getByRole('link', { name: 'Rechnung 2026-0007' })).toHaveAttribute('href', '/invoices/inv-7');
+    expect(rows[0]).toHaveTextContent('60,00');
+    expect(within(block).getByTestId('credit-left')).toHaveTextContent('30,00');
+    expect(within(block).getByRole('heading', { name: 'Davon abgezogen' })).toBeInTheDocument();
   });
 });
