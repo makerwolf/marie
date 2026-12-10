@@ -1498,3 +1498,105 @@ describe('draft vouchers (ADR-0042)', () => {
     expect(byNumber(await receiptsOf(env), 'RN-7100')).toMatchObject({ status: 'needs_review' });
   });
 });
+
+describe('income receipts and overpaid vouchers of open years (backlog tests)', () => {
+  const banksOf = async (env: Env): Promise<Record<string, any>> => ((await call(env, 'bank_account.list'))['bankAccounts'] as Array<Record<string, any>>)[0] as Record<string, any>;
+  const transactionOf = async (env: Env, reference: string): Promise<Record<string, any>> => {
+    const listed = (await call(env, 'bank_transaction.list', { bankAccountId: (await banksOf(env))['id'], limit: 200, order: 'oldest' }))['transactions'] as Array<Record<string, any>>;
+    return listed.find((transaction) => transaction['bankReference'] === reference) as Record<string, any>;
+  };
+
+  it('a revenue voucher paid from the cash box is an income receipt booked on the cash account on the payment date, as income received', async () => {
+    const env = await setup({ cashAccount: true });
+    const exported = exportOf((b) => {
+      b.transaction(380, 202, '2026-06-03', { amount: 12000 });
+      b.voucher({ id: 7601, date: '2026-06-02', direction: 'D', status: '1000', positions: [{ account: 102, rate: 20, net: 10000 }], file: samplePdf('o7601') });
+      b.link({ object: 'Voucher', documentId: 7601, transaction: 380, amount: 12000, date: '2026-06-03' });
+    });
+    const plan = planOf(exported, { cash: true });
+    expect(plan.openReceipts.find((receipt) => receipt.sourceId === '7601')).toMatchObject({ direction: 'income', state: 'paid', payments: [{ checkAccountId: '202', amount: 12000, date: '2026-06-03' }] });
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    expect(applied.status).toBe('completed');
+    const receipt = byNumber(await receiptsOf(env), 'RN-7601');
+    expect(receipt).toMatchObject({ direction: 'income', kind: 'other', status: 'booked', origin: 'import', grossTotal: 12000 });
+    const entry = await call(env, 'journal.get', { id: receipt['journalEntryId'] });
+    expect(entry).toMatchObject({ sourceType: 'receipt', status: 'posted', entryDate: '2026-06-03' });
+    const cash = ((await call(env, 'account.list', { activeOnly: false }))['accounts'] as Array<Record<string, any>>).find((account) => account['systemRole'] === 'cash') as Record<string, any>;
+    // money comes in: the cash account is debited
+    expect(entry['lines'].filter((line: any) => line.accountId === cash['id']).map((line: any) => line.amount)).toEqual([12000]);
+    // no bank transaction for the cash desk
+    expect(await transactionOf(env, 'sevdesk:380')).toBeUndefined();
+  });
+
+  it('an overpaid receipt is booked at its own gross, the match covers that amount only, and the rest of the bank transaction stays open', async () => {
+    const env = await setup();
+    const exported = exportOf((b) => {
+      b.transaction(390, 201, '2026-06-20', { amount: -15000 });
+      b.voucher({ id: 7611, date: '2026-06-18', positions: [{ account: 101, rate: 20, net: 10000 }], file: samplePdf('o7611') });
+      b.link({ object: 'Voucher', documentId: 7611, transaction: 390, amount: 15000, date: '2026-06-20' });
+    });
+    const plan = planOf(exported);
+    expect(plan.openReceipts.find((receipt) => receipt.sourceId === '7611')).toMatchObject({ state: 'paid', payments: [{ amount: 12000, date: '2026-06-20', excess: 3000 }] });
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    expect(applied.status).toBe('completed');
+    expect(problemsOf(applied, 'open_receipt_amount_differs')).toBe(0);
+    const receipt = byNumber(await receiptsOf(env), 'RN-7611');
+    expect(receipt).toMatchObject({ status: 'booked', grossTotal: 12000 });
+    const transaction = await transactionOf(env, 'sevdesk:390');
+    expect(transaction['links'].map((link: any) => [link.entryStatus, Math.abs(link.amount)])).toEqual([['posted', 12000]]);
+    // the transaction is not covered: 3000 of it is left to book
+    expect(transaction['state']).not.toBe('matched');
+    expect(transaction['amount']).toBe(-15000);
+  });
+
+  it('a revenue voucher in a foreign currency on a tax office account needs no choice and is a payment in Euro; one on an ordinary account still waits for the choice', () => {
+    const exported = exportOf((b) => {
+      b.accountingType(104, 'Bezahlte Umsatzsteuer', '3500');
+      b.transaction(395, 201, '2026-06-22', { amount: 30000, payee: 'Finanzamt Zzyzx' });
+      b.voucher({ id: 7621, date: '2026-06-22', direction: 'D', currency: 'USD', foreignAmounts: { perEuro: 1.1 }, positions: [{ account: 104, rate: 0, net: 30000 }], file: null });
+      b.link({ object: 'Voucher', documentId: 7621, transaction: 395, amount: 30000, date: '2026-06-22' });
+      b.voucher({ id: 7622, date: '2026-06-23', direction: 'D', status: '100', currency: 'USD', foreignAmounts: { perEuro: 1.1 }, positions: [{ account: 102, rate: 20, net: 10000 }], file: null });
+    });
+    const asTaxOffice = (row: Record<string, unknown>): void => {
+      if (row['accountId'] !== '104') return;
+      row['target'] = 'tax_office_vat';
+      row['category'] = null;
+      row['taxCodeKey'] = null;
+    };
+    // without a mapping target it is an open candidate, not held for the foreign-currency choice, and its figures are the Euro ones of the old system
+    const unmapped = planOf(exported);
+    expect(problemsOf(unmapped, 'currency_foreign_choice_missing', 'voucher')).toBe(1);
+    expect(unmapped.exceptions.find((exception) => exception.sourceId === '7621')?.reason).not.toBe('currency_foreign_choice_missing');
+    expect(unmapped.exceptions.find((exception) => exception.sourceId === '7622')?.reason).toBe('currency_foreign_choice_missing');
+    const candidate = unmapped.openCandidates.find((item) => item.sourceId === '7621');
+    expect(candidate).toMatchObject({ vatPaymentOnly: true, direction: 'D' });
+    expect(candidate?.foreign ?? null).toBeNull();
+    expect(candidate?.grossTotal).toBe(30000);
+    // with the target it is a tax office payment of the Euro amount
+    const mapped = planOf(exported, { mapping: asTaxOffice });
+    expect(mapped.taxOfficePayments.find((payment) => payment.sourceId === '7621')).toEqual({ kind: 'vat', sourceId: '7621', year: 2026, date: '2026-06-22', amount: 30000, transactionId: '395', checkAccountId: '201' });
+  });
+});
+
+describe('a draft voucher of the revenue direction (ADR-0042, ADR-0045)', () => {
+  it('comes in as an income receipt in review, on the income side; an expense draft stays an expense receipt; a second run makes nothing more', async () => {
+    const env = await setup();
+    const exported = exportOf((b) => {
+      b.voucher({ id: 7191, date: '2026-09-10', status: '50', direction: 'D', positions: [{ account: 102, rate: 20, net: 10000 }], file: samplePdf('d7191') });
+      b.voucher({ id: 7192, date: '2026-09-11', status: '50', positions: [{ account: 101, rate: 20, net: 10000 }], file: samplePdf('d7192') });
+    });
+    const plan = planOf(exported);
+    expect(plan.draftVouchers.find((draft) => draft.sourceId === '7191')).toMatchObject({ direction: 'income' });
+    expect(plan.draftVouchers.find((draft) => draft.sourceId === '7192')?.direction).toBeUndefined();
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    expect(applied.status).toBe('completed');
+    expect(applied.drafts).toEqual({ created: 2, existing: 0, refused: {} });
+    const receipts = await receiptsOf(env);
+    expect(byNumber(receipts, 'RN-7191')).toMatchObject({ direction: 'income', status: 'needs_review', origin: 'import', journalEntryId: null, entries: [] });
+    expect(byNumber(receipts, 'RN-7191')['lines']).toEqual([expect.objectContaining({ taxCodeKey: 'XX:std', net: 10000 })]);
+    expect(byNumber(receipts, 'RN-7192')).toMatchObject({ direction: 'expense', status: 'needs_review' });
+    const again = await applyPlan(plan, portsOf(env, exported));
+    expect(again.drafts).toEqual({ created: 0, existing: 2, refused: {} });
+    expect(await receiptsOf(env)).toHaveLength(receipts.length);
+  });
+});
