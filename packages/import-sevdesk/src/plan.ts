@@ -135,6 +135,8 @@ export interface PlannedOpenPayment {
   /** The bank transaction of the payment link and its check account; both `null` for a payment without a usable link. */
   readonly transactionId: string | null;
   readonly checkAccountId: string | null;
+  /** Minor units, positive: what the payment link was larger than what was open of the document. `amount` is the part that counts; the excess is not booked. Absent: none. */
+  readonly excess?: number;
   /**
    * The id of the bank transaction when it is a settlement (`planSettlements`, ADR-0025, section 5): the payment is booked, together with the
    * others of that transaction, by one `bank_transaction.settle`, never alone. Absent otherwise.
@@ -914,11 +916,13 @@ interface PaymentsOfDocument {
 
 /** What became of one payment of a document. */
 interface PaymentInfo {
-  readonly outcome: 'imported' | 'open_year' | 'after_cutover' | 'opposite' | 'refused';
+  readonly outcome: 'imported' | 'open_year' | 'after_cutover' | 'opposite' | 'refused' | 'already_paid';
   /** `null` when the date is missing or implausible. */
   readonly date: string | null;
-  /** Minor units, positive; `null` when unreadable. */
+  /** Minor units, positive; `null` when unreadable. For a payment larger than what was open: the part that counts (what was open). */
   readonly amount: number | null;
+  /** Minor units, positive: what the payment is larger than what was open of the document (not imported, not booked); `0` when it fits. */
+  readonly excess: number;
   readonly transactionId: string | null;
   readonly checkAccountId: string | null;
   /** The payment has a link whose bank transaction and check account are in the export. */
@@ -1212,12 +1216,14 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     const infos: PaymentInfo[] = [];
     for (const { payment, checked } of dated) {
       let amount = payment.amount;
+      let excess = 0;
       const info = { date: 'date' in checked ? checked.date : null, amount };
       const noted = (outcome: PaymentInfo['outcome']): void => {
         infos.push({
           outcome,
           date: info.date,
           amount: amount === null ? null : Math.abs(amount),
+          excess,
           transactionId: payment.bankTransaction?.transactionId ?? null,
           checkAccountId: payment.bankTransaction?.checkAccountId ?? null,
           resolved: payment.bankTransaction !== null,
@@ -1254,13 +1260,32 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
         continue;
       }
       const date = checked.date;
-      const parts = takePayment(open, amount);
+      let parts = takePayment(open, amount);
       if (parts === null) {
-        noted('refused');
-        local.add(Math.abs(amount) > Math.abs(sumAmounts(open).gross) ? 'payment_exceeds_document' : 'payment_mixed_sign_partial', 'payment', info);
-        continue;
+        const openGross = sumAmounts(open).gross;
+        if (openGross === 0) {
+          // a document that is paid in full has nothing left for this payment: it is not imported and does not hold the document
+          noted('already_paid');
+          local.add('payment_document_already_paid', 'payment', info);
+          continue;
+        }
+        if (Math.sign(amount) === Math.sign(openGross) && Math.abs(amount) > Math.abs(openGross)) {
+          // the customer paid more than was open: the payment counts up to what is open, the excess is reported and not booked
+          parts = takePayment(open, openGross);
+          if (parts !== null) {
+            excess = Math.abs(amount) - Math.abs(openGross);
+            amount = openGross;
+            local.add('payment_exceeds_document', 'payment', { date: info.date, amount: excess });
+          }
+        }
+        if (parts === null) {
+          noted('refused');
+          local.add(Math.abs(amount) > Math.abs(openGross) ? 'payment_exceeds_document' : 'payment_mixed_sign_partial', 'payment', info);
+          continue;
+        }
       }
-      open = subtractAmounts(open, parts);
+      const taken: Amounts[] = parts;
+      open = subtractAmounts(open, taken);
       if (date >= cutover) {
         noted('after_cutover');
         local.add('payment_after_cutover', 'payment', info);
@@ -1281,7 +1306,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       let taxTotal = 0;
       let grossTotal = 0;
       doc.positions.forEach((position, index) => {
-        const part = parts[index] as Amounts;
+        const part = taken[index] as Amounts;
         taxTotal += part.tax;
         grossTotal += part.gross;
         if (part.net === 0) return;
@@ -1317,7 +1342,9 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
    */
   function keepPaymentFindings(local: Local, afterCutover: boolean): void {
     for (const item of local.excluded) {
-      const keep = afterCutover ? item.reason === 'payment_in_open_year' : (REASONS[item.reason] as ReasonInfo).disposition === 'skipped' && item.reason !== 'payment_after_cutover';
+      const keep = afterCutover
+        ? item.reason === 'payment_in_open_year'
+        : ((REASONS[item.reason] as ReasonInfo).disposition === 'skipped' || item.reason === 'payment_exceeds_document' || item.reason === 'payment_document_already_paid') && item.reason !== 'payment_after_cutover';
       if (!keep) continue;
       problems.add(item.reason, item.kind);
       excluded.push(item);
@@ -1687,7 +1714,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       if (reason !== 'document_after_cutover') {
         const built = headerOf(row, issueDate, prepared.currency, direction, prepared.positions, supplierName, documentNumber, vatId);
         const valid = payments.infos.filter((info) => info.outcome === 'open_year' && info.date !== null && info.amount !== null);
-        const openPayments = valid.map((info): PlannedOpenPayment => ({ date: info.date as string, amount: info.amount as number, transactionId: info.transactionId, checkAccountId: info.checkAccountId }));
+        const openPayments = valid.map((info): PlannedOpenPayment => ({ date: info.date as string, amount: info.amount as number, transactionId: info.transactionId, checkAccountId: info.checkAccountId, ...(info.excess > 0 && { excess: info.excess }) }));
         const relatesTo = [issueDate, ...openPayments.map((payment) => payment.date)].reduce((a, b) => (a > b ? a : b));
         // a revenue voucher on a tax office, private or income tax account is booked in Euro through its bank transaction; every other voucher of an open year is converted by the person's choice
         const taxOfficeLike = direction === 'D' && vatPaymentOnly;
@@ -1827,7 +1854,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     const keepAsCandidate = (partlyBefore: boolean): void => {
       const lines = buildInvoiceLines(prepared.positions, unitOf);
       const valid = payments.infos.filter((info) => info.outcome === 'open_year' && info.date !== null && info.amount !== null);
-      const openPayments = valid.map((info): PlannedOpenPayment => ({ date: info.date as string, amount: info.amount as number, transactionId: info.transactionId, checkAccountId: info.checkAccountId }));
+      const openPayments = valid.map((info): PlannedOpenPayment => ({ date: info.date as string, amount: info.amount as number, transactionId: info.transactionId, checkAccountId: info.checkAccountId, ...(info.excess > 0 && { excess: info.excess }) }));
       const issueDate = prepared.date;
       const relatesTo = [issueDate, ...openPayments.map((payment) => payment.date)].reduce((a, b) => (a > b ? a : b));
       const contactId = idOf(row['contact']);

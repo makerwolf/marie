@@ -38,14 +38,14 @@ describe('the synthetic export, as a whole', () => {
   });
 
   it('plans the receipts, entries, accounts and years the rules lead to', () => {
-    expect(plan.receipts).toHaveLength(11);
-    expect(plan.receipts.filter((receipt) => receipt.fileName !== null)).toHaveLength(7);
-    expect(plan.entries).toHaveLength(13);
+    expect(plan.receipts).toHaveLength(12);
+    expect(plan.receipts.filter((receipt) => receipt.fileName !== null)).toHaveLength(8);
+    expect(plan.entries).toHaveLength(14);
     const later = { documentsLater: 0, paymentsLater: 0 };
     expect(plan.years).toEqual([
       { year: 2023, mode: 'closed', receipts: 1, receiptsWithFile: 1, entries: 1, ...later },
       { year: 2024, mode: 'closed', receipts: 4, receiptsWithFile: 4, entries: 5, ...later },
-      { year: 2025, mode: 'closed', receipts: 6, receiptsWithFile: 2, entries: 7, ...later },
+      { year: 2025, mode: 'closed', receipts: 7, receiptsWithFile: 3, entries: 8, ...later },
     ]);
     expect(plan.openYears).toEqual([]);
     expect(plan.closedThroughYear).toBe(2025);
@@ -133,8 +133,8 @@ describe('the synthetic export, as a whole', () => {
     expect(entriesOf(plan, '5005')).toEqual([]);
     expect(plan.receipts.find((receipt) => receipt.sourceId === '5005')).toBeUndefined();
     expect(plan.receipts.find((receipt) => receipt.sourceId === '5006')).toBeUndefined();
-    // 5005 unpaid, 5013 paid after the cut-over, 5017 overpaid (its payment is refused)
-    expect(count(plan, 'document_open_at_boundary', 'voucher')).toBe(3);
+    // 5005 unpaid, 5013 paid after the cut-over (5017 is overpaid and comes in, see below)
+    expect(count(plan, 'document_open_at_boundary', 'voucher')).toBe(2);
     expect(count(plan, 'document_open_at_boundary', 'invoice')).toBe(1);
     expect(count(plan, 'document_draft', 'voucher')).toBe(0);
     expect(count(plan, 'open_receipt_draft', 'voucher')).toBe(1);
@@ -174,9 +174,11 @@ describe('the synthetic export, as a whole', () => {
     expect(count(plan, 'payment_link_unsupported_object', 'payment')).toBe(1);
     expect(count(plan, 'row_duplicate_merged', 'voucher')).toBe(1);
     for (const id of ['5008', '5010', '5011', '5016']) expect(plan.receipts.find((receipt) => receipt.sourceId === id), id).toBeUndefined();
-    // the overpaid voucher has no payment that can be imported: it is not imported (the refusal of the payment stays visible)
-    expect(plan.receipts.find((receipt) => receipt.sourceId === '5017')).toBeUndefined();
-    expect(entriesOf(plan, '5017')).toEqual([]);
+    // the overpaid voucher is imported with its payment up to the open amount: one entry of the voucher's gross, the excess is not booked
+    expect(plan.receipts.find((receipt) => receipt.sourceId === '5017')).toBeDefined();
+    const overpaid = entriesOf(plan, '5017');
+    expect(overpaid).toHaveLength(1);
+    expect(overpaid[0]?.lines.find((line) => line.accountRef.kind === 'check_account')?.amount).toBe(-1200);
   });
 
   it('rule: files — none, not in the export, not a document, the same bytes twice', () => {

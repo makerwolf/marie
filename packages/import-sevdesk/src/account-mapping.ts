@@ -924,6 +924,7 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
     if (foreign !== null && choice !== null) problems.add(choice === 'as_booked' ? 'currency_foreign_as_booked' : 'currency_foreign_marie', 'voucher');
     if (reinterpreted.changed) problems.add('open_receipt_zero_rate_reinterpreted', 'voucher');
     if (before) problems.add('open_document_before_knowledge', 'voucher');
+    if (payments.some((payment) => payment.excess !== undefined)) problems.add('open_receipt_overpaid', 'voucher');
     if (fileProblem !== null) problems.add(fileProblem, 'file');
     if (truncated) problems.add('field_truncated', 'voucher');
     problems.add('position_asset_open_year', 'position', candidate.assetPositions);

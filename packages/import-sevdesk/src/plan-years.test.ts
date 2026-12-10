@@ -204,12 +204,26 @@ describe('the reasons at the boundary, one rule at a time', () => {
 
   it('refusals of payments stay visible when their document is not imported', () => {
     const exp = small((b) => {
-      voucher(b, 1, '2024-05-01', [[5000, '2024-06-01']]); // more than the voucher
-      voucher(b, 2, '2025-05-01', [[5000, '2025-06-01']]);
+      voucher(b, 1, '2024-05-01', [[-1000, '2024-06-01']]); // the sign of a refund
+      voucher(b, 2, '2025-05-01', [[-1000, '2025-06-01']]);
     });
     const plan = planOf(exp, THROUGH_2024);
-    expect(count(plan, 'payment_exceeds_document', 'payment')).toBe(2);
+    expect(count(plan, 'payment_opposite_direction', 'payment')).toBe(2);
     expect(count(plan, 'document_open_at_boundary', 'voucher')).toBe(1);
+    expect(count(plan, 'document_in_open_year', 'voucher')).toBe(1);
+  });
+
+  it('a payment larger than the voucher is imported up to the open amount in a closed year; the excess is reported and not booked', () => {
+    const exp = small((b) => {
+      voucher(b, 1, '2024-05-01', [[5000, '2024-06-01']]); // more than the voucher (12.00)
+      voucher(b, 2, '2024-05-02', [[1200, '2024-06-01'], [800, '2024-06-02']]); // paid in full, then once more
+      voucher(b, 3, '2025-05-01', [[5000, '2025-06-01']]);
+    });
+    const plan = planOf(exp, THROUGH_2024);
+    expect(plan.receipts.map((receipt) => receipt.sourceId)).toEqual(['1', '2']);
+    expect(plan.entries.map((entry) => [entry.receiptSourceId, entry.lines.find((line) => line.accountRef.kind === 'check_account')?.amount])).toEqual([['1', -1200], ['2', -1200]]);
+    expect(count(plan, 'payment_exceeds_document', 'payment')).toBe(2); // voucher 1 and the open-year voucher 3
+    expect(count(plan, 'payment_document_already_paid', 'payment')).toBe(1);
     expect(count(plan, 'document_in_open_year', 'voucher')).toBe(1);
   });
 

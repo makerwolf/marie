@@ -89,7 +89,7 @@ describe('--closed-through and --until', () => {
     const result = await cli(['--until', '2026-01-01', '--closed-through', '2025']);
     expect(result.out).toContain('years to close: 2023, 2024, 2025');
     expect(result.out).not.toContain('open (not imported yet)');
-    expect(result.out).toContain('receipts: 11 (7 with a file)');
+    expect(result.out).toContain('receipts: 12 (8 with a file)');
   });
 
   it('a mid-year --until makes the year it lies in an open year', async () => {

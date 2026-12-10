@@ -254,6 +254,13 @@ Jahre. Er zeigt:
   - **Kommt mit, bitte nach dem Import ansehen**: Jetzt ist nichts zu tun.
   - **Zur Kenntnis**: eingeklappt, nichts zu tun.
 
+  Hat ein Kunde mehr gezahlt, als die Rechnung oder der Beleg sagt, kommt der Beleg trotzdem mit: Die Zahlung zählt bis
+  zum offenen Betrag, der Mehrbetrag wird vom Import nicht gebucht. Bei einer offenen Rechnung oder einem offenen Beleg
+  bleibt der Rest der Banktransaktion in MARIE offen; Sie buchen ihn auf der Bankseite mit **Ohne Beleg buchen**, zum
+  Beispiel als Einnahme. Lag die Zahlung in der Kasse, gibt es keine Banktransaktion und der Mehrbetrag wird nirgends
+  gebucht. Eine weitere Zahlung auf einen Beleg, der schon voll bezahlt war, wird nicht übernommen und hält den Beleg
+  nicht auf.
+
   Das Kästchen **Codes anzeigen** blendet hinter jedem Satz den Grundcode ein, wie ihn auch die Befehlszeile und die
   Unterstützung nennen. Fehlende Dateien des Exports werden gesondert genannt, und welche davon den Import unmöglich
   machen.
