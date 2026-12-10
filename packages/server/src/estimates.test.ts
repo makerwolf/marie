@@ -127,6 +127,14 @@ describe('estimate commands (in memory, Austrian module, real renderer)', () => 
       expect(held.status).toBe('confirmation_required');
       expect(JSON.stringify(held)).toContain('AN-2026-0001');
     });
+
+    it('carries the currency of the estimate in the preview of its issue (wouldIssue), as the preview of an invoice does', async () => {
+      const contact = await newContact();
+      const draft = await run(env, 'estimate.draft.create', { contactId: contact['id'], lines: [{ description: 'Fotoshooting', unitPrice: 100_00 }] }, agent);
+      const held = await env.executor.execute('estimate.issue', { id: draft['id'] }, { actor: agent, channel: 'mcp', organizationId: '00000000-0000-7000-8000-000000000001', now: new Date('2026-05-20T10:00:00Z') });
+      expect(held.status).toBe('confirmation_required');
+      expect((held as { preview: any }).preview.wouldIssue).toMatchObject({ documentId: draft['id'], currency: 'EUR', numberToBe: 'AN-2026-0001' });
+    });
   });
 
   describe('accepting, declining and expiry', () => {
