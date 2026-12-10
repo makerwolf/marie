@@ -7,7 +7,7 @@
 import { z } from 'zod';
 import { AGENT_GRANT_STORE, type ActivitySubject } from './agent-grants.js';
 import { PENDING_ACTION_STORE } from './unit-of-work.js';
-import { defineCommand, type CommandRegistry } from './commands.js';
+import { defineCommand, type CommandRegistry, type HandlerContext } from './commands.js';
 import { DomainError } from './errors.js';
 
 export { AGENT_GRANT_STORE, type ActivitySubject, type AgentActivityEntry, type AgentGrantRecord, type AgentGrantStore } from './agent-grants.js';
@@ -61,7 +61,7 @@ export function activitySubject(command: string, output: unknown): ActivitySubje
 }
 
 /** Scopes that only a person holds: never part of a grant. */
-export const HUMAN_ONLY_SCOPES: ReadonlySet<string> = new Set(['agents:read', 'agents:write', 'file_access:read', 'mail_settings:read', 'mail_settings:write', 'bank_fetch_key:read', 'bank_fetch_key:write']);
+export const HUMAN_ONLY_SCOPES: ReadonlySet<string> = new Set(['agents:read', 'agents:write', 'file_access:read', 'mail_settings:read', 'mail_settings:write', 'bank_fetch_key:read', 'bank_fetch_key:write', 'members:read', 'members:write']);
 
 const id = z.uuid();
 
@@ -81,6 +81,33 @@ const grantOutput = z.object({
 
 function requireUser(actorType: string): void {
   if (actorType !== 'user') throw new DomainError('not_a_user', 'Only a person can manage agent grants.');
+}
+
+/**
+ * What an agent left waiting for a person is declined in the same transaction as the revocation of its grant: nobody approves it any more.
+ * The state is `rejected`, decided by the person who revokes (there is no reason field; the audit event names the grant).
+ */
+async function rejectPendingOfGrant(context: HandlerContext, grantId: string): Promise<void> {
+  const pendingStore = context.tx.tryGet?.(PENDING_ACTION_STORE);
+  if (pendingStore === undefined) return;
+  for (const action of await pendingStore.list(context.organizationId, { status: 'pending', grantId })) {
+    await pendingStore.save({ ...action, status: 'rejected', decidedByUserId: context.actor.id, decidedAt: context.now.toISOString() });
+  }
+}
+
+/** Revokes every grant a person holds in this organization (their membership ended, or they may not have agents any more); returns how many. */
+export async function revokeGrantsOfUser(context: HandlerContext, userId: string): Promise<number> {
+  const store = context.tx.tryGet?.(AGENT_GRANT_STORE);
+  if (store === undefined) return 0;
+  const grants = await store.list({ userId, includeRevoked: false, now: context.now });
+  let revoked = 0;
+  for (const grant of grants) {
+    if (await store.revoke(grant.id, context.now)) {
+      revoked += 1;
+      await rejectPendingOfGrant(context, grant.id);
+    }
+  }
+  return revoked;
 }
 
 export function registerAgentCommands(registry: CommandRegistry): void {
@@ -117,14 +144,7 @@ export function registerAgentCommands(registry: CommandRegistry): void {
           throw new DomainError('grant_not_found', 'No such grant of yours in this organization.');
         }
         if (!(await store.revoke(input.id, context.now))) throw new DomainError('grant_already_revoked', 'The grant was revoked already.');
-        // What the agent left waiting for a person is declined in the same transaction: nobody approves it any more.
-        // The state is `rejected`, decided by the revoking person (there is no reason field; the audit event names the grant).
-        const pendingStore = context.tx.tryGet?.(PENDING_ACTION_STORE);
-        if (pendingStore !== undefined) {
-          for (const action of await pendingStore.list(context.organizationId, { status: 'pending', grantId: input.id })) {
-            await pendingStore.save({ ...action, status: 'rejected', decidedByUserId: context.actor.id, decidedAt: context.now.toISOString() });
-          }
-        }
+        await rejectPendingOfGrant(context, input.id);
         return { id: input.id, revokedAt: context.now.toISOString() };
       },
     }),

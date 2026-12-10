@@ -24,7 +24,7 @@ function OriginActions({ setup }: { setup: Setup }) {
   const { t } = useI18n();
   const client = useQueryClient();
   const navigate = useNavigate();
-  const canWrite = useCan('ledger:write');
+  const canWrite = useCan('setup:write');
   const answer = useMutation({
     mutationFn: (origin: 'sevdesk' | 'new') => callCommand('setup.set_origin', { origin }),
     onSuccess: async (_result, origin) => {
@@ -105,7 +105,7 @@ export function setupItems(setup: Setup, t: ReturnType<typeof useI18n>['t'], bac
 export function SetupList() {
   const { t } = useI18n();
   const client = useQueryClient();
-  const canWrite = useCan('ledger:write');
+  const canWrite = useCan('setup:write');
   const setup = useCommandQuery('setup.get', {}, { staleTime: 0 });
   const dismiss = useMutation({
     mutationFn: () => callCommand('setup.set_list_dismissed', { dismissed: true }),

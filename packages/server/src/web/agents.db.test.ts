@@ -129,7 +129,7 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
     return server;
   };
 
-  async function addAccount(email: string, options: { organizationId?: string; role?: 'owner' | 'member' | 'accountant_readonly'; name?: string } = {}): Promise<Account> {
+  async function addAccount(email: string, options: { organizationId?: string; role?: 'owner' | 'member' | 'advisor_reads' | 'advisor_books'; agentsAllowed?: boolean; name?: string } = {}): Promise<Account> {
     let userId: string;
     let organizationId: string;
     if (options.organizationId === undefined) {
@@ -139,7 +139,7 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
     } else {
       organizationId = options.organizationId;
       userId = (await t.admin.query<{ id: string }>(`INSERT INTO app_user (email, display_name) VALUES ($1, $1) RETURNING id`, [email])).rows[0]?.id as string;
-      await t.admin.query(`INSERT INTO membership (organization_id, user_id, role) VALUES ($1, $2, $3)`, [organizationId, userId, options.role ?? 'member']);
+      await t.admin.query(`INSERT INTO membership (organization_id, user_id, role, agents_allowed) VALUES ($1, $2, $3, $4)`, [organizationId, userId, options.role ?? 'member', options.agentsAllowed ?? true]);
     }
     const secret = generateTotpSecret();
     const password = `pw-${randomBytes(9).toString('hex')}`;
@@ -490,7 +490,7 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       expect(log[0]).toMatchObject({ documentId: draft.id, receiptId: null, actorId: owner.userId, channel: 'ui' });
 
       // roles: the read-only accountant lists invoices but can neither draft nor issue; a member can draft and issue
-      const accountant = await addAccount('invoice-accountant@example.test', { organizationId: owner.organizationId, role: 'accountant_readonly' });
+      const accountant = await addAccount('invoice-accountant@example.test', { organizationId: owner.organizationId, role: 'advisor_reads' });
       const reader = new Api(app.origin);
       await signIn(reader, accountant);
       expect((await reader.command('invoice.list', {})).status).toBe(200);
@@ -644,11 +644,55 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       await expect(leaving.callTool({ name: 'account.list', arguments: {} })).rejects.toThrow();
     });
 
+    it('stops the agents of a person whose membership ended or expired, and the owner ending it also revokes the grants and what waits for approval', async () => {
+      const ownerApi = new Api(app.origin);
+      await signIn(ownerApi, owner);
+      const member = await addAccount('ending@example.test', { organizationId: owner.organizationId, role: 'member' });
+      const { client } = await agent(app, member, ['ledger:read']);
+      expect((await client.callTool({ name: 'account.list', arguments: {} })).isError).toBeFalsy();
+      const members = (await ownerApi.command('member.list')).json.members as Array<{ id: string; userId: string }>;
+      const mine = members.find((candidate) => candidate.userId === member.userId) as { id: string };
+      expect((await ownerApi.command('member.end', { id: mine.id })).status).toBe(200);
+      await expect(client.callTool({ name: 'account.list', arguments: {} })).rejects.toThrow();
+      const grant = (await t.admin.query<{ revoked_at: Date | null }>(`SELECT revoked_at FROM agent_grant WHERE granted_by_user_id = $1`, [member.userId])).rows;
+      expect(grant.length).toBeGreaterThan(0);
+      expect(grant.every((row) => row.revoked_at !== null)).toBe(true);
+
+      // an end date in the past does the same without any command
+      const timed = await addAccount('lapsing@example.test', { organizationId: owner.organizationId, role: 'member' });
+      const { client: lapsing } = await agent(app, timed, ['ledger:read']);
+      expect((await lapsing.callTool({ name: 'account.list', arguments: {} })).isError).toBeFalsy();
+      await t.admin.query(`UPDATE membership SET expires_at = $2 WHERE user_id = $1`, [timed.userId, new Date(now.getTime() - 1000)]);
+      await expect(lapsing.callTool({ name: 'account.list', arguments: {} })).rejects.toThrow();
+    });
+
+    it('refuses the consent of a person whose membership allows no agents, and stops a grant of theirs when the owner switches agents off', async () => {
+      const advisor = await addAccount('no-agents@example.test', { organizationId: owner.organizationId, role: 'advisor_reads', agentsAllowed: false });
+      const shown = await authorize(app, advisor, 'deny');
+      expect(shown.consentHtml).toContain('You may not connect an application in this organization');
+      expect(shown.consentHtml).not.toMatch(/value="approve"/u);
+      // a form that says "approve" anyway (a forged post) is shown the same page again, never a grant: the flow does not finish
+      await expect(authorize(app, advisor, ['ledger:read'])).rejects.toThrow('did not finish');
+      expect((await t.admin.query(`SELECT 1 FROM agent_grant WHERE granted_by_user_id = $1`, [advisor.userId])).rowCount).toBe(0);
+
+      // an advisor with the switch on connects; the owner turns it off; the grant is revoked and stops working
+      const allowed = await addAccount('with-agents@example.test', { organizationId: owner.organizationId, role: 'advisor_reads', agentsAllowed: true });
+      const { client } = await agent(app, allowed, ['ledger:read']);
+      expect((await client.callTool({ name: 'account.list', arguments: {} })).isError).toBeFalsy();
+      const ownerApi = new Api(app.origin);
+      await signIn(ownerApi, owner);
+      const mine = ((await ownerApi.command('member.list')).json.members as Array<{ id: string; userId: string }>).find((candidate) => candidate.userId === allowed.userId) as { id: string };
+      expect((await ownerApi.command('member.update', { id: mine.id, agentsAllowed: false })).json.agentsAllowed).toBe(false);
+      await expect(client.callTool({ name: 'account.list', arguments: {} })).rejects.toThrow();
+      const revoked = (await t.admin.query<{ revoked_at: Date | null }>(`SELECT revoked_at FROM agent_grant WHERE granted_by_user_id = $1`, [allowed.userId])).rows;
+      expect(revoked.every((row) => row.revoked_at !== null)).toBe(true);
+    });
+
     it('cuts a grant to what the user may do today when the role is downgraded', async () => {
       const account = await addAccount('downgrade@example.test', { organizationId: owner.organizationId, role: 'member' });
       const { tokens: issued, client } = await agent(app, account, ['ledger:read', 'ledger:write']);
       expect(await toolNames(client)).toContain('booking.record_expense');
-      await t.admin.query(`UPDATE membership SET role = 'accountant_readonly' WHERE user_id = $1`, [account.userId]);
+      await t.admin.query(`UPDATE membership SET role = 'advisor_reads' WHERE user_id = $1`, [account.userId]);
       const downgraded = await connect(app, issued.access);
       const names = await toolNames(downgraded);
       expect(names).toContain('account.list');
@@ -658,9 +702,9 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
 
   describe('roles and organizations', () => {
     it('lets a read-only accountant grant read scopes only, whatever the form says', async () => {
-      const accountant = await addAccount('accountant@example.test', { organizationId: owner.organizationId, role: 'accountant_readonly' });
+      const accountant = await addAccount('accountant@example.test', { organizationId: owner.organizationId, role: 'advisor_reads' });
       const flow = await authorize(app, accountant, ['ledger:read', 'ledger:write', 'ledger:post'], { scope: 'ledger:read ledger:write ledger:post' });
-      expect(flow.consentHtml).toContain('your role there: Accountant (read only)');
+      expect(flow.consentHtml).toContain('your role there: Tax advisor, reads');
       expect(flow.consentHtml).toMatch(/value="ledger:write" disabled/u);
       expect(flow.consentHtml).toMatch(/value="ledger:post" disabled/u);
       expect(flow.consentHtml).toMatch(/value="ledger:read" checked/u);

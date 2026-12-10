@@ -1,0 +1,228 @@
+import { createHash, randomBytes } from 'node:crypto';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { InvitationConflictError, PgAuthStore } from './auth-store.js';
+import { createOrganization } from './bootstrap.js';
+import { PgMemberRepository } from './member-repository.js';
+import { bindTransaction } from './unit-of-work.js';
+import { createTestDatabase, databaseTestsEnabled, seedOrganization, type TestDatabase } from './testing.js';
+
+const T0 = new Date('2026-03-01T10:00:00Z');
+const at = (seconds: number): Date => new Date(T0.getTime() + seconds * 1000);
+const DAY = 86_400;
+const sha = (token: string): Buffer => createHash('sha256').update(token).digest();
+
+describe.skipIf(!databaseTestsEnabled)('members and invitations (migration 0075)', () => {
+  let t: TestDatabase;
+  let store: PgAuthStore;
+  let org: { organizationId: string; ownerUserId: string };
+  let counter = 0;
+
+  beforeAll(async () => {
+    t = await createTestDatabase();
+    store = new PgAuthStore(t.db);
+    org = await createOrganization(t.db, { name: 'Owner GmbH', country: 'AT', baseCurrency: 'EUR', ownerEmail: 'owner@example.test', ownerName: 'Olga Owner' });
+  });
+  afterAll(async () => {
+    await t.drop();
+  });
+
+  /** Runs `work` as the application role in an organization, like the unit of work does. */
+  const inOrg = <T>(organizationId: string, work: (repository: PgMemberRepository) => Promise<T>): Promise<T> =>
+    t.db.transaction().execute(async (trx) => {
+      await bindTransaction(trx, organizationId, { type: 'user', id: org.ownerUserId, scopes: new Set() });
+      return work(new PgMemberRepository(trx, organizationId));
+    });
+
+  const invite = async (email: string, role: 'member' | 'advisor_reads' | 'advisor_books' = 'advisor_books', options: { membershipExpiresAt?: string | null; organizationId?: string; days?: number } = {}) => {
+    const token = randomBytes(32).toString('base64url');
+    const record = await inOrg(options.organizationId ?? org.organizationId, (repository) =>
+      repository.createInvitation({
+        email,
+        displayName: `Person ${email}`,
+        role,
+        agentsAllowed: role === 'member',
+        membershipExpiresAt: options.membershipExpiresAt ?? null,
+        tokenHash: sha(token).toString('hex'),
+        createdBy: org.ownerUserId,
+        now: T0,
+        expiresAt: at((options.days ?? 7) * DAY),
+      }),
+    );
+    return { token, record };
+  };
+
+  /** A person with a sign-in and a confirmed second factor, as an existing user of another organization. */
+  const signInUser = async (email: string): Promise<{ userId: string; organizationId: string }> => {
+    counter += 1;
+    const own = await createOrganization(t.db, { name: `Own ${counter} KG`, country: 'AT', baseCurrency: 'EUR', ownerEmail: email, ownerName: `Name ${counter}` });
+    await store.replaceCredential(own.ownerUserId, '$argon2id$stored', randomBytes(20), T0);
+    await store.confirmPendingTotp(own.ownerUserId, 1, T0);
+    return { userId: own.ownerUserId, organizationId: own.organizationId };
+  };
+
+  describe('a membership that is ended or expired does not exist for sign-in', () => {
+    it('is left out of the memberships, does not resolve a session and cannot be switched to', async () => {
+      const person = await signInUser('expiring@example.test');
+      await t.admin.query(`INSERT INTO membership (organization_id, user_id, role, expires_at) VALUES ($1, $2, 'advisor_reads', $3)`, [org.organizationId, person.userId, at(1000)]);
+      expect((await store.memberships(person.userId, at(10))).map((m) => m.organizationId).sort()).toEqual([org.organizationId, person.organizationId].sort());
+      const token = randomBytes(32);
+      const sessionId = await store.createSession({ tokenHash: token, userId: person.userId, organizationId: org.organizationId, now: at(10), absoluteSeconds: 100_000, clientAddress: null, userAgent: null });
+      expect((await store.resolveSession(token, at(20), 100_000, 60))?.sessionId).toBe(sessionId);
+
+      // at the end date: gone from the list, the session of that organization does not resolve, switching is refused
+      expect((await store.memberships(person.userId, at(1000))).map((m) => m.organizationId)).toEqual([person.organizationId]);
+      expect(await store.resolveSession(token, at(1000), 100_000, 60)).toBeUndefined();
+      const other = randomBytes(32);
+      const otherId = await store.createSession({ tokenHash: other, userId: person.userId, organizationId: person.organizationId, now: at(1000), absoluteSeconds: 1000, clientAddress: null, userAgent: null });
+      expect(await store.setSessionOrganization(person.userId, otherId, org.organizationId, at(1001))).toBe(false);
+    });
+
+    it('does the same for an ended membership, and an owner can never be ended (the database refuses)', async () => {
+      const person = await signInUser('ended@example.test');
+      await t.admin.query(`INSERT INTO membership (organization_id, user_id, role) VALUES ($1, $2, 'advisor_books')`, [org.organizationId, person.userId]);
+      const token = randomBytes(32);
+      await store.createSession({ tokenHash: token, userId: person.userId, organizationId: org.organizationId, now: T0, absoluteSeconds: 100_000, clientAddress: null, userAgent: null });
+      expect(await store.resolveSession(token, at(5), 100_000, 60)).toBeDefined();
+      await t.admin.query(`UPDATE membership SET ended_at = $3 WHERE organization_id = $1 AND user_id = $2`, [org.organizationId, person.userId, at(10)]);
+      expect(await store.resolveSession(token, at(20), 100_000, 60)).toBeUndefined();
+      expect((await store.memberships(person.userId, at(20))).map((m) => m.organizationId)).toEqual([person.organizationId]);
+      await expect(t.admin.query(`UPDATE membership SET ended_at = now() WHERE organization_id = $1 AND user_id = $2`, [org.organizationId, org.ownerUserId])).rejects.toThrow(/membership_owner_stays/u);
+    });
+
+    it('ends the sessions of that person in that organization only, when the repository ends the membership', async () => {
+      const person = await signInUser('sessions@example.test');
+      const { token } = await invite('sessions@example.test', 'advisor_reads');
+      expect(await store.acceptAsMember({ tokenHash: sha(token), now: at(1), userId: person.userId, email: 'sessions@example.test' })).toMatchObject({ role: 'advisor_reads' });
+      const here = randomBytes(32);
+      const there = randomBytes(32);
+      await store.createSession({ tokenHash: here, userId: person.userId, organizationId: org.organizationId, now: at(2), absoluteSeconds: 100_000, clientAddress: null, userAgent: null });
+      await store.createSession({ tokenHash: there, userId: person.userId, organizationId: person.organizationId, now: at(2), absoluteSeconds: 100_000, clientAddress: null, userAgent: null });
+      const member = (await inOrg(org.organizationId, (repository) => repository.list())).find((m) => m.userId === person.userId);
+      const ended = await inOrg(org.organizationId, (repository) => repository.end(member?.id as string, at(10)));
+      expect(ended?.endedAt).toBe(at(10).toISOString());
+      expect(await store.resolveSession(here, at(11), 100_000, 60)).toBeUndefined();
+      expect((await store.resolveSession(there, at(11), 100_000, 60))?.organizationId).toBe(person.organizationId);
+      // the row stays: the name still resolves in the history
+      expect((await inOrg(org.organizationId, (repository) => repository.list())).find((m) => m.userId === person.userId)?.name).toBeDefined();
+    });
+  });
+
+  describe('invitations', () => {
+    it('shows an open invitation by its token, and one and the same nothing for every other token', async () => {
+      const { token, record } = await invite('shown@example.test');
+      const found = await store.findInvitation(sha(token), at(60));
+      expect(found).toMatchObject({ email: 'shown@example.test', organizationName: 'Owner GmbH', role: 'advisor_books', agentsAllowed: false, hasLogin: false, userId: null });
+      expect(found?.expiresAt.toISOString()).toBe(record.expiresAt);
+      expect(await store.findInvitation(sha('not-a-token'), at(60))).toBeUndefined();
+      // seven days: still open a second before, gone at the end
+      expect(await store.findInvitation(sha(token), at(7 * DAY - 1))).toBeDefined();
+      expect(await store.findInvitation(sha(token), at(7 * DAY))).toBeUndefined();
+    });
+
+    it('stores the hash of the token, never the token', async () => {
+      const { token } = await invite('hashed@example.test');
+      const rows = (await t.admin.query<{ token_hash: Buffer }>(`SELECT token_hash FROM invitation WHERE email = 'hashed@example.test'`)).rows;
+      expect(rows).toHaveLength(1);
+      expect(rows[0]?.token_hash.equals(sha(token))).toBe(true);
+      expect((await t.admin.query(`SELECT 1 FROM invitation WHERE strpos(convert_from(token_hash, 'LATIN1'), $1) > 0`, [token])).rowCount).toBe(0);
+    });
+
+    it('lets a new invitation to the same address replace the open one, and a revoked one stops working', async () => {
+      const first = await invite('twice@example.test');
+      const second = await invite('twice@example.test');
+      expect(await store.findInvitation(sha(first.token), at(1))).toBeUndefined();
+      expect(await store.findInvitation(sha(second.token), at(1))).toBeDefined();
+      expect((await inOrg(org.organizationId, (repository) => repository.openInvitations(at(1)))).filter((i) => i.email === 'twice@example.test')).toHaveLength(1);
+      expect(await inOrg(org.organizationId, (repository) => repository.revokeInvitation(second.record.id, at(2)))).toBe(true);
+      expect(await inOrg(org.organizationId, (repository) => repository.revokeInvitation(second.record.id, at(3)))).toBe(false);
+      expect(await store.findInvitation(sha(second.token), at(3))).toBeUndefined();
+    });
+
+    it('keeps the invitations of one organization out of sight of another', async () => {
+      const other = await seedOrganization(t.admin, 'Other org');
+      const { record } = await invite('hidden@example.test');
+      expect(await inOrg(other, (repository) => repository.openInvitations(at(1)))).toEqual([]);
+      expect(await inOrg(other, (repository) => repository.revokeInvitation(record.id, at(1)))).toBe(false);
+    });
+
+    it('is used once by a person who can sign in, only with the invited address, and makes the membership with the invited role', async () => {
+      const person = await signInUser('once@example.test');
+      const { token } = await invite('once@example.test', 'advisor_books', { membershipExpiresAt: at(30 * DAY).toISOString() });
+      expect((await store.findInvitation(sha(token), at(1)))?.hasLogin).toBe(true);
+      // somebody else's session does not take it, and nothing is used up
+      const stranger = await signInUser('stranger@example.test');
+      expect(await store.acceptAsMember({ tokenHash: sha(token), now: at(1), userId: stranger.userId, email: 'stranger@example.test' })).toBeUndefined();
+      expect(await store.findInvitation(sha(token), at(1))).toBeDefined();
+      expect(await store.acceptAsMember({ tokenHash: sha(token), now: at(2), userId: person.userId, email: 'once@example.test' })).toEqual({ organizationId: org.organizationId, role: 'advisor_books' });
+      expect(await store.acceptAsMember({ tokenHash: sha(token), now: at(3), userId: person.userId, email: 'once@example.test' })).toBeUndefined();
+      expect(await store.findInvitation(sha(token), at(3))).toBeUndefined();
+      const mine = (await store.memberships(person.userId, at(4))).find((m) => m.organizationId === org.organizationId);
+      expect(mine).toMatchObject({ role: 'advisor_books', agentsAllowed: false });
+      const row = (await t.admin.query<{ expires_at: Date }>(`SELECT expires_at FROM membership WHERE organization_id = $1 AND user_id = $2`, [org.organizationId, person.userId])).rows[0];
+      expect(row?.expires_at.toISOString()).toBe(at(30 * DAY).toISOString());
+    });
+
+    it('makes an ended membership current again with the invited role', async () => {
+      const person = await signInUser('back@example.test');
+      const first = await invite('back@example.test', 'member');
+      await store.acceptAsMember({ tokenHash: sha(first.token), now: at(1), userId: person.userId, email: 'back@example.test' });
+      const member = (await inOrg(org.organizationId, (repository) => repository.list())).find((m) => m.userId === person.userId);
+      await inOrg(org.organizationId, (repository) => repository.end(member?.id as string, at(5)));
+      expect((await store.memberships(person.userId, at(6))).some((m) => m.organizationId === org.organizationId)).toBe(false);
+      const again = await invite('back@example.test', 'advisor_reads');
+      expect(await store.acceptAsMember({ tokenHash: sha(again.token), now: at(7), userId: person.userId, email: 'back@example.test' })).toMatchObject({ role: 'advisor_reads' });
+      expect((await store.memberships(person.userId, at(8))).find((m) => m.organizationId === org.organizationId)).toMatchObject({ role: 'advisor_reads', agentsAllowed: false });
+      const now = await inOrg(org.organizationId, (repository) => repository.get(member?.id as string));
+      expect(now).toMatchObject({ id: member?.id, endedAt: null, role: 'advisor_reads' });
+    });
+
+    it('never changes an owner: the acceptance fails and the invitation stays open', async () => {
+      const { token } = await invite('owner@example.test', 'advisor_reads');
+      await expect(store.acceptAsMember({ tokenHash: sha(token), now: at(1), userId: org.ownerUserId, email: 'owner@example.test' })).rejects.toBeInstanceOf(InvitationConflictError);
+      expect(await store.findInvitation(sha(token), at(1))).toBeDefined();
+      expect((await store.memberships(org.ownerUserId, at(2)))[0]?.role).toBe('owner');
+    });
+
+    it('lets a new person choose a password, prove the second factor and become a member in one step', async () => {
+      const { token } = await invite('newcomer@example.test', 'advisor_reads');
+      const hash = sha(token);
+      const view = await store.findInvitation(hash, at(1));
+      expect(view).toMatchObject({ hasLogin: false, userId: null });
+      const userId = '0197a0a0-0000-7000-8000-000000000001';
+      expect(await store.inviteeEnrolment(hash, at(2))).toBeUndefined();
+      expect(await store.enrolInvitee(hash, at(2), userId, '$argon2id$first', Buffer.from('sealed-1'))).toBe(true);
+      // choosing again replaces the earlier attempt
+      expect(await store.enrolInvitee(hash, at(3), userId, '$argon2id$second', Buffer.from('sealed-2'))).toBe(true);
+      expect(await store.inviteeEnrolment(hash, at(4))).toEqual({ userId, passwordHash: '$argon2id$second', pendingSecret: Buffer.from('sealed-2') });
+      // nothing exists yet
+      expect(await store.loginLookup('newcomer@example.test')).toBeUndefined();
+      expect(await store.memberships(userId, at(4))).toEqual([]);
+
+      const accepted = await store.acceptAsNewPerson({
+        tokenHash: hash,
+        now: at(5),
+        userId,
+        userExists: false,
+        passwordHash: '$argon2id$second',
+        pendingSecret: Buffer.from('sealed-2'),
+        step: 12345,
+        recoveryHashes: ['a'.repeat(64), 'b'.repeat(64)],
+      });
+      expect(accepted).toEqual({ organizationId: org.organizationId, role: 'advisor_reads' });
+      expect(await store.loginLookup('newcomer@example.test')).toMatchObject({ userId, displayName: 'Person newcomer@example.test', passwordHash: '$argon2id$second', totpConfirmed: true });
+      expect((await store.memberships(userId, at(6))).map((m) => m.role)).toEqual(['advisor_reads']);
+      expect(await store.remainingRecoveryCodes(userId)).toBe(2);
+      // used up: no second go, no enrolment left
+      expect(await store.findInvitation(hash, at(6))).toBeUndefined();
+      expect(await store.enrolInvitee(hash, at(7), userId, '$argon2id$x', Buffer.from('x'))).toBe(false);
+      expect(await store.acceptAsNewPerson({ tokenHash: hash, now: at(8), userId, userExists: true, passwordHash: 'x', pendingSecret: Buffer.from('x'), step: 1, recoveryHashes: [] })).toBeUndefined();
+    });
+
+    it('refuses the enrolment of an address that can sign in already', async () => {
+      await signInUser('known@example.test');
+      const { token } = await invite('known@example.test', 'advisor_reads');
+      expect((await store.findInvitation(sha(token), at(1)))?.hasLogin).toBe(true);
+      expect(await store.enrolInvitee(sha(token), at(2), '0197a0a0-0000-7000-8000-000000000002', '$argon2id$x', Buffer.from('x'))).toBe(false);
+    });
+  });
+});

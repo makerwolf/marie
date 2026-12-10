@@ -12,9 +12,9 @@ const SECRET_DATA = 'connection-data-that-must-stay-secret';
 const FLOW = 'flow-handle-that-must-stay-secret';
 const BANK_URL = 'https://bank.example/login?session=bank-session-secret';
 
-const user: Actor = { type: 'user', id: 'u1', scopes: new Set(['bank:read', 'bank:write']) };
-const other: Actor = { type: 'user', id: 'u2', scopes: new Set(['bank:read', 'bank:write']) };
-const agent: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes: new Set(['bank:read', 'bank:write']) };
+const user: Actor = { type: 'user', id: 'u1', scopes: new Set(['bank:read', 'bank:write', 'bank_connections:write']) };
+const other: Actor = { type: 'user', id: 'u2', scopes: new Set(['bank:read', 'bank:write', 'bank_connections:write']) };
+const agent: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes: new Set(['bank:read', 'bank:write', 'bank_connections:write']) };
 const at = (time: string): CommandContext['now'] => new Date(`2026-12-04T${time}Z`);
 const context = (actor: Actor, now = at('10:00:00')): CommandContext => ({ actor, channel: 'api', organizationId: ORG, now });
 
@@ -115,10 +115,10 @@ describe('connecting a bank account (ADR-0032, slice 2a)', () => {
     const byName = Object.fromEntries(env.registry.list().map((command) => [command.name, [command.scope, command.risk]]));
     expect(byName).toEqual({
       'bank_connection.search_banks': ['bank:read', 'read'],
-      'bank_connection.start': ['bank:write', 'draft'],
-      'bank_connection.renew': ['bank:write', 'irreversible'],
-      'bank_connection.continue': ['bank:write', 'draft'],
-      'bank_connection.end': ['bank:write', 'irreversible'],
+      'bank_connection.start': ['bank_connections:write', 'draft'],
+      'bank_connection.renew': ['bank_connections:write', 'irreversible'],
+      'bank_connection.continue': ['bank_connections:write', 'draft'],
+      'bank_connection.end': ['bank_connections:write', 'irreversible'],
       'bank_connection.list': ['bank:read', 'read'],
     });
     expect(env.registry.problems()).toEqual([]);

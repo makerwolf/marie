@@ -71,7 +71,7 @@ function ProfileSection() {
         <dt>{t('settings.account.role')}</dt>
         <dd>{t(`settings.role.${organization.role}`)}</dd>
       </dl>
-      {organization.role === 'accountant_readonly' && (
+      {organization.role === 'advisor_reads' && (
         <Alert kind="info" title={t('settings.readonly.title')}>
           <span>{t('settings.readonly.body')}</span>
           <small>

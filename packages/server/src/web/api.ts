@@ -70,12 +70,16 @@ export interface ApiOptions {
 /** Largest body of the auth, setup and pending-action endpoints. */
 export const SMALL_BODY_LIMIT = 16 * 1024;
 const COMMAND_EXTRA_BYTES = 256 * 1024;
+/** Scopes of connecting and managing agents: a membership with `agentsAllowed: false` holds none of them. */
+const AGENT_SCOPES: ReadonlySet<string> = new Set(['agents:read', 'agents:write']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 const INLINE_TYPES: ReadonlySet<string> = new Set(['application/pdf', 'image/png', 'image/jpeg']);
 
 interface Signed extends SignedInContext {
   readonly role: MembershipRole;
   readonly scopes: ReadonlySet<string>;
+  /** The person may connect agents and use approvals in this organization (the membership's switch). */
+  readonly agentsAllowed: boolean;
 }
 
 type Handler = (req: IncomingMessage, res: ServerResponse, request: RequestInfo) => Promise<void>;
@@ -107,15 +111,22 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
   const transport: TransportOptions = { trustedProxies: options.trustedProxies ?? 0, publicOrigin: options.publicOrigin };
   const { auth, executor, unitOfWork } = options;
   const roles = roleScopes(options.registry);
-  const catalogs = new Map<MembershipRole, Catalog>();
+  const catalogs = new Map<string, Catalog>();
   const log = options.log ?? (() => undefined);
   const commandBodyLimit = base64Length(options.maxFileBytes) + COMMAND_EXTRA_BYTES;
 
+  /** The scopes of a role for a person: without the agent scopes when the membership does not allow agents. */
+  const scopesFor = (role: MembershipRole, agentsAllowed: boolean): ReadonlySet<string> => {
+    const own = roles.scopes.get(role) ?? new Set<string>();
+    return agentsAllowed ? own : new Set([...own].filter((scope) => !AGENT_SCOPES.has(scope)));
+  };
+
   const catalogFor = (role: MembershipRole, scopes: ReadonlySet<string>): Catalog => {
-    let catalog = catalogs.get(role);
+    const key = `${role}:${scopes.has('agents:read')}`;
+    let catalog = catalogs.get(key);
     if (catalog === undefined) {
       catalog = buildCatalog(options.registry, scopes);
-      catalogs.set(role, catalog);
+      catalogs.set(key, catalog);
     }
     return catalog;
   };
@@ -137,7 +148,8 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     if (context === undefined) throw new HttpError(401, 'unauthenticated', 'Sign in first.');
     if (context.organization === undefined) throw new HttpError(403, 'no_organization', 'This account belongs to no organization.');
     const role = context.organization.role;
-    return { ...context, role, scopes: roles.scopes.get(role) ?? new Set() };
+    const agentsAllowed = context.organization.agentsAllowed;
+    return { ...context, role, agentsAllowed, scopes: scopesFor(role, agentsAllowed) };
   }
 
   const commandContext = (signed: Signed): CommandContext => {
@@ -223,8 +235,8 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
       remember: optionalBoolean(body, 'remember') ?? false,
     });
     setSessionCookie(res, token, info.secure, context.remembered ? lifetimeSeconds : undefined);
-    const role = (context.organization as NonNullable<typeof context.organization>).role;
-    const signed: Signed = { ...context, role, scopes: roles.scopes.get(role) ?? new Set() };
+    const organization = context.organization as NonNullable<typeof context.organization>;
+    const signed: Signed = { ...context, role: organization.role, agentsAllowed: organization.agentsAllowed, scopes: scopesFor(organization.role, organization.agentsAllowed) };
     sendJson(res, 200, sessionView(signed));
   });
   route('POST', '/api/auth/sign-out', async (req, res, info) => {
@@ -297,6 +309,34 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     }));
   });
 
+  // Invitations (ADR-0048): the token names the invitation; no session is needed to look at it or to accept as a new person.
+  const TOKEN = '([A-Za-z0-9_-]{1,200})';
+  route('GET', `/api/invitations/${TOKEN}`, async (_req, res, info) => {
+    sendJson(res, 200, await auth.invitationView({ token: info.segments[3] as string, address: info.address }), { 'Cache-Control': 'no-store' });
+  });
+  route('POST', `/api/invitations/${TOKEN}/accept`, async (req, res, info) => {
+    const token = info.segments[3] as string;
+    const body = await readJson(req, SMALL_BODY_LIMIT);
+    const password = body['password'];
+    if (typeof password === 'string' && password !== '') {
+      // A new person: the password starts the second-factor enrolment.
+      const begun = await auth.invitationBegin({ token, password: password.slice(0, 1024), address: info.address });
+      sendJson(res, 201, begun, { 'Cache-Control': 'no-store' });
+      return;
+    }
+    // A person who can sign in: their session decides who accepts.
+    const cookie = sessionTokenOf(req.headers.cookie);
+    const context = cookie === undefined ? undefined : await auth.resolve(cookie);
+    if (context === undefined) throw new HttpError(401, 'unauthenticated', 'Sign in first, or choose a password if you have no sign-in yet.');
+    const accepted = await auth.invitationAcceptExisting(context, { token, address: info.address });
+    sendJson(res, 200, accepted, { 'Cache-Control': 'no-store' });
+  });
+  route('POST', `/api/invitations/${TOKEN}/confirm`, async (req, res, info) => {
+    const body = await readJson(req, SMALL_BODY_LIMIT);
+    const done = await auth.invitationConfirm({ token: info.segments[3] as string, code: stringField(body, 'code', 64), address: info.address });
+    sendJson(res, 200, { recoveryCodes: done.recoveryCodes, organizationName: done.organizationName, next: 'POST /api/auth/sign-in' }, { 'Cache-Control': 'no-store' });
+  });
+
   // The backup key of the installation (ADR-0034): people only, by their session; an agent's token reaches neither route.
   const backupKeys = (): BackupKeyService => {
     if (options.backupKeys === undefined) throw new HttpError(404, 'not_found', 'No such endpoint.');
@@ -346,8 +386,9 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
   });
 
   // Pending actions (agents' commands waiting for a human) -----------------------------------------
+  // Approvals and the agent connection belong to a person who may have agents (ADR-0048): an advisor with the switch on uses them like a member.
   const humanOnly = (signed: Signed): void => {
-    if (signed.role === 'accountant_readonly') throw new HttpError(403, 'forbidden', 'You are not allowed to do this.');
+    if (!signed.agentsAllowed) throw new HttpError(403, 'forbidden', 'You are not allowed to do this.');
   };
   route('GET', '/api/pending-actions', async (req, res) => {
     const signed = await authenticate(req);

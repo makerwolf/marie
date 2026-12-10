@@ -41,6 +41,22 @@ const SCOPES: Readonly<Record<string, Wording>> = {
     'de-AT': { title: 'Bankkonten verwalten und Kontoauszüge einlesen', text: 'Bankkonten anlegen und ändern (Name, IBAN, Startdatum, aktiv; ein weiteres Bankkonto legt auch ein eigenes Konto im Kontenplan an). Kontoauszüge (camt.053, CSV) hochladen, einlesen oder wieder verwerfen und Bankbewegungen beiseitelegen. Gebucht wird dabei nichts.' },
     en: { title: 'Manage bank accounts and import statements', text: 'Create and change bank accounts (name, IBAN, start date, active; a further bank account also creates an account of its own in the chart). Upload and import bank statements (camt.053, CSV) or discard them again, and set bank transactions aside. Nothing is booked by this.' },
   },
+  'bank_connections:write': {
+    'de-AT': { title: 'Bankverbindungen herstellen und abrufen', text: 'Ein Bankkonto mit der Bank verbinden, die Verbindung erneuern oder beenden und Umsätze von der Bank abrufen.' },
+    en: { title: 'Connect banks and fetch transactions', text: 'Connect a bank account to the bank, renew or end the connection and fetch transactions from the bank.' },
+  },
+  'setup:write': {
+    'de-AT': { title: 'Einrichtungsliste bedienen', text: 'Die Herkunft (Neustart oder Umzug) angeben und die Einrichtungsliste ausblenden oder wieder einblenden.' },
+    en: { title: 'Use the set-up list', text: 'Say where the books come from (new start or move) and hide or show the set-up list again.' },
+  },
+  'members:read': {
+    'de-AT': { title: 'Mitglieder und Einladungen ansehen', text: 'Wer in der Organisation mitarbeitet, mit Rolle und Enddatum, und welche Einladungen offen sind.' },
+    en: { title: 'View members and invitations', text: 'See who works in the organization, with role and end date, and which invitations are open.' },
+  },
+  'members:write': {
+    'de-AT': { title: 'Mitglieder einladen und verwalten', text: 'Personen einladen, Einladungen zurückziehen, Rollen und Enddaten ändern und Mitgliedschaften beenden.' },
+    en: { title: 'Invite and manage members', text: 'Invite people, withdraw invitations, change roles and end dates and end memberships.' },
+  },
   'files:read': {
     'de-AT': { title: 'Belegdateien lesen', text: 'Den Inhalt der Belegdateien und der ausgestellten Rechnungen (PDF, Bilder) abrufen. Jeder Abruf wird im Zugriffsprotokoll festgehalten.' },
     en: { title: 'Read receipt files', text: 'Fetch the content of receipt files and issued invoices (PDF, images). Every access is recorded in the access log.' },

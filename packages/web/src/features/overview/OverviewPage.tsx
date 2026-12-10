@@ -313,7 +313,7 @@ export function OverviewPage() {
   const session = useSession();
   const overview = useCommandQuery('overview.get', {}, { staleTime: 0 });
   // Approvals are the agents' requests to this person: they come from their own endpoint, not from the books. A failure here only leaves the row out.
-  const approvals = useQuery({ ...pendingListQuery, enabled: session.organization.role !== 'accountant_readonly' });
+  const approvals = useQuery({ ...pendingListQuery, enabled: session.scopes.includes('agents:read') });
   const data = overview.data;
   return (
     <>

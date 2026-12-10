@@ -16,8 +16,8 @@ import type { ParsedEntry } from './types.js';
 const ORG = '00000000-0000-7000-8000-000000000001';
 const IBAN = 'FR1420041010050500013M02606';
 const NOW = '2026-12-05';
-const user: Actor = { type: 'user', id: 'u1', scopes: new Set(['bank:read', 'bank:write', 'files:read']) };
-const agent: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes: new Set(['bank:read', 'bank:write']) };
+const user: Actor = { type: 'user', id: 'u1', scopes: new Set(['bank:read', 'bank:write', 'bank_connections:write', 'files:read']) };
+const agent: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes: new Set(['bank:read', 'bank:write', 'bank_connections:write']) };
 const context = (actor: Actor): CommandContext => ({ actor, channel: 'api', organizationId: ORG, now: new Date(`${NOW}T10:00:00Z`) });
 const enc = (text: string): Uint8Array => new TextEncoder().encode(text);
 
@@ -188,7 +188,7 @@ describe('bank_connection.fetch (in memory)', () => {
   });
 
   it('tells the provider a person is present only when a person fetches (an agent and the schedule are not)', async () => {
-    const system: Actor = { type: 'system', id: 'bank-fetch-schedule', scopes: new Set(['bank:read', 'bank:write']) };
+    const system: Actor = { type: 'system', id: 'bank-fetch-schedule', scopes: new Set(['bank:read', 'bank:write', 'bank_connections:write']) };
     for (const actor of [user, agent, system]) {
       env.fetches.push(delivered([]));
       env.balances.push(balanceOf(null));

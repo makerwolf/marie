@@ -7,8 +7,8 @@ Was diese Befehle in der Anwendung tun, steht unter [Erste Schritte](../erste-sc
 | Befehl | Scope | Risiko |
 |---|---|---|
 | [`setup.get`](#setupget) | `ledger:read` | `read` |
-| [`setup.set_list_dismissed`](#setupset_list_dismissed) | `ledger:write` | `draft` |
-| [`setup.set_origin`](#setupset_origin) | `ledger:write` | `draft` |
+| [`setup.set_list_dismissed`](#setupset_list_dismissed) | `setup:write` | `draft` |
+| [`setup.set_origin`](#setupset_origin) | `setup:write` | `draft` |
 
 ## setup.get
 
@@ -50,7 +50,7 @@ Hide (true) or show again (false) the set-up list on the overview. Only steers a
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
-| `ledger:write` | `draft` (Entwurf) | [`setup.set_list_dismissed`](#setupset_list_dismissed) |
+| `setup:write` | `draft` (Entwurf) | [`setup.set_list_dismissed`](#setupset_list_dismissed) |
 
 Eingabe:
 
@@ -77,7 +77,7 @@ Answer the first question of the guided start: "sevdesk" (move from sevdesk) or 
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
-| `ledger:write` | `draft` (Entwurf) | [`setup.set_origin`](#setupset_origin) |
+| `setup:write` | `draft` (Entwurf) | [`setup.set_origin`](#setupset_origin) |
 
 Eingabe:
 

@@ -18,8 +18,9 @@ import { useTheme, type ThemeChoice } from './theme';
 
 function RoleBadge({ role }: { role: Role }) {
   const { t } = useI18n();
-  if (role !== 'accountant_readonly') return null;
-  return <span className={styles['badge']}>{t('shell.role.readonly')}</span>;
+  if (role === 'advisor_reads') return <span className={styles['badge']}>{t('shell.role.readonly')}</span>;
+  if (role === 'advisor_books') return <span className={styles['badge']}>{t('shell.role.advisorBooks')}</span>;
+  return null;
 }
 
 function OrganizationSwitcher() {

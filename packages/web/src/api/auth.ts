@@ -1,7 +1,7 @@
 /** The endpoints that are not commands: sign-in, session, setup. Shapes as in docs/spikes/0018-http-api-sign-in-notes.md. */
 import { apiRequest } from './client';
 
-export type Role = 'owner' | 'member' | 'accountant_readonly';
+export type Role = 'owner' | 'member' | 'advisor_reads' | 'advisor_books';
 
 export interface OrganizationView {
   readonly id: string;
@@ -9,6 +9,8 @@ export interface OrganizationView {
   readonly country: string;
   readonly baseCurrency: string;
   readonly role: Role;
+  /** False: this person may not connect agents here and has no approvals (ADR-0048). */
+  readonly agentsAllowed: boolean;
 }
 
 export interface SessionView {

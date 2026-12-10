@@ -14,7 +14,7 @@ import type { KeyBackTarget } from './connectionModel';
  */
 export function BankConnectEntry({ account, back }: { account: BankAccount; back: KeyBackTarget }) {
   const { t, date } = useI18n();
-  const canWrite = useCan('bank:write');
+  const canWrite = useCan('bank_connections:write');
   const canReadKey = useCan('bank_fetch_key:read');
   const list = useQuery(commandQuery('bank_connection.list', {}, 10_000));
   const statements = useQuery(commandQuery('bank_statement.list', { bankAccountId: account.id }, 10_000));

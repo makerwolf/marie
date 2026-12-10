@@ -6,13 +6,13 @@ Was diese Befehle in der Anwendung tun, steht unter [Bankabruf](../bankabruf.md)
 
 | Befehl | Scope | Risiko |
 |---|---|---|
-| [`bank_connection.continue`](#bank_connectioncontinue) | `bank:write` | `draft` |
-| [`bank_connection.end`](#bank_connectionend) | `bank:write` | `irreversible` |
-| [`bank_connection.fetch`](#bank_connectionfetch) | `bank:write` | `draft` |
+| [`bank_connection.continue`](#bank_connectioncontinue) | `bank_connections:write` | `draft` |
+| [`bank_connection.end`](#bank_connectionend) | `bank_connections:write` | `irreversible` |
+| [`bank_connection.fetch`](#bank_connectionfetch) | `bank_connections:write` | `draft` |
 | [`bank_connection.list`](#bank_connectionlist) | `bank:read` | `read` |
-| [`bank_connection.renew`](#bank_connectionrenew) | `bank:write` | `irreversible` |
+| [`bank_connection.renew`](#bank_connectionrenew) | `bank_connections:write` | `irreversible` |
 | [`bank_connection.search_banks`](#bank_connectionsearch_banks) | `bank:read` | `read` |
-| [`bank_connection.start`](#bank_connectionstart) | `bank:write` | `draft` |
+| [`bank_connection.start`](#bank_connectionstart) | `bank_connections:write` | `draft` |
 
 ## bank_connection.continue
 
@@ -20,7 +20,7 @@ Continue a started connection after the person came back from the bank (people o
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
-| `bank:write` | `draft` (Entwurf) | [`bank_connection.end`](#bank_connectionend) |
+| `bank_connections:write` | `draft` (Entwurf) | [`bank_connection.end`](#bank_connectionend) |
 
 Eingabe:
 
@@ -66,7 +66,7 @@ End the connection of a bank account (people only): sets the last day the fetch 
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
-| `bank:write` | `irreversible` (nicht umkehrbar) | – |
+| `bank_connections:write` | `irreversible` (nicht umkehrbar) | – |
 
 Eingabe:
 
@@ -105,7 +105,7 @@ Fetch the booked transactions of a connected bank account from the bank now (peo
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
-| `bank:write` | `draft` (Entwurf) | [`bank_statement.discard`](bank_statement.md#bank_statementdiscard) |
+| `bank_connections:write` | `draft` (Entwurf) | [`bank_statement.discard`](bank_statement.md#bank_statementdiscard) |
 
 Eingabe:
 
@@ -193,7 +193,7 @@ Renew the connection of a bank account (people only; the step ends in the person
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
-| `bank:write` | `irreversible` (nicht umkehrbar) | – |
+| `bank_connections:write` | `irreversible` (nicht umkehrbar) | – |
 
 Eingabe:
 
@@ -275,7 +275,7 @@ Start connecting a bank account to its bank (people only; the step ends in the p
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
-| `bank:write` | `draft` (Entwurf) | [`bank_connection.end`](#bank_connectionend) |
+| `bank_connections:write` | `draft` (Entwurf) | [`bank_connection.end`](#bank_connectionend) |
 
 Eingabe:
 

@@ -167,7 +167,7 @@ describe('the overview', () => {
   });
 
   it('a read-only person does not ask for approvals', async () => {
-    const api = mockApi(routes(OVERVIEW, { 'GET /api/auth/session': () => ok(sessionView({ role: 'accountant_readonly' })) }));
+    const api = mockApi(routes(OVERVIEW, { 'GET /api/auth/session': () => ok(sessionView({ role: 'advisor_reads' })) }));
     renderApp('/');
     await screen.findByRole('table', { name: 'Was auf Sie wartet' });
     expect(api.callsTo('GET /api/pending-actions')).toHaveLength(0);
@@ -366,7 +366,7 @@ describe('the set-up list', () => {
   });
 
   it('has no "Ausblenden" for a person who may not write', async () => {
-    mockApi(withSetup(SETUP({ origin: 'new' }), { 'GET /api/auth/session': () => ok(sessionView({ role: 'accountant_readonly' })) }));
+    mockApi(withSetup(SETUP({ origin: 'new' }), { 'GET /api/auth/session': () => ok(sessionView({ role: 'advisor_reads' })) }));
     renderApp('/');
     await screen.findByTestId('setup-list');
     expect(screen.queryByRole('button', { name: 'Ausblenden' })).not.toBeInTheDocument();

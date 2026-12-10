@@ -4,7 +4,7 @@
  *
  * Time is a variable the test moves: sessions, throttling and TOTP all read the server's clock.
  */
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -156,7 +156,7 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
 
   const newClient = (server: WebServer = app) => new Client(server.origin);
 
-  async function addAccount(options: { email: string; organizationId?: string; role?: 'owner' | 'member' | 'accountant_readonly'; name?: string }): Promise<Account & { organizationId: string }> {
+  async function addAccount(options: { email: string; organizationId?: string; role?: 'owner' | 'member' | 'advisor_reads' | 'advisor_books'; agentsAllowed?: boolean; name?: string }): Promise<Account & { organizationId: string }> {
     let userId: string;
     let organizationId: string;
     if (options.organizationId === undefined) {
@@ -166,7 +166,7 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
     } else {
       organizationId = options.organizationId;
       userId = (await t.admin.query<{ id: string }>(`INSERT INTO app_user (email, display_name) VALUES ($1, $1) RETURNING id`, [options.email])).rows[0]?.id as string;
-      await t.admin.query(`INSERT INTO membership (organization_id, user_id, role) VALUES ($1, $2, $3)`, [organizationId, userId, options.role ?? 'member']);
+      await t.admin.query(`INSERT INTO membership (organization_id, user_id, role, agents_allowed) VALUES ($1, $2, $3, $4)`, [organizationId, userId, options.role ?? 'member', options.agentsAllowed ?? true]);
     }
     const secret = generateTotpSecret();
     const recoveryCodes = Array.from({ length: 10 }, newRecoveryCode);
@@ -680,14 +680,14 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
 
     it('switches the organization of a user with several, and only to one they belong to', async () => {
       const account = await addAccount({ email: 'two-orgs@example.test', organizationId: orgA, role: 'owner' });
-      await t.admin.query(`INSERT INTO membership (organization_id, user_id, role) VALUES ($1, $2, 'accountant_readonly')`, [orgB, account.userId]);
+      await t.admin.query(`INSERT INTO membership (organization_id, user_id, role) VALUES ($1, $2, 'advisor_reads')`, [orgB, account.userId]);
       const client = await signedIn(account);
       const session = (await client.get('/api/auth/session')).json();
       expect(session.organizations.map((o: { name: string }) => o.name)).toEqual(['Alpha GmbH', 'Beta KG']);
       expect(session.organization.id).toBe(orgA);
       const switched = await client.post('/api/auth/organization', { organizationId: orgB });
       expect(switched.status).toBe(200);
-      expect(switched.json().organization).toMatchObject({ id: orgB, role: 'accountant_readonly' });
+      expect(switched.json().organization).toMatchObject({ id: orgB, role: 'advisor_reads' });
       expect(switched.json().scopes).not.toContain('ledger:post');
       expect((await client.post('/api/auth/organization', { organizationId: '00000000-0000-7000-8000-00000000dead' })).json().error.reason).toBe('not_a_member');
       expect((await client.get('/api/auth/session')).json().organization.id).toBe(orgB);
@@ -912,14 +912,16 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
 
   describe('roles', () => {
     it('keeps a read-only accountant from changing anything, and shows only what they may call', async () => {
-      const accountant = await addAccount({ email: 'accountant@example.test', organizationId: orgA, role: 'accountant_readonly' });
+      // an advisor comes in without agents (the switch of the membership is off): no agent scopes, no approvals
+      const accountant = await addAccount({ email: 'accountant@example.test', organizationId: orgA, role: 'advisor_reads', agentsAllowed: false });
       const client = await signedIn(accountant);
       const session = (await client.get('/api/auth/session')).json();
-      expect(session.organization.role).toBe('accountant_readonly');
-      expect(session.scopes).toEqual(['agents:read', 'agents:write', 'audit:read', 'bank:read', 'contacts:read', 'estimates:read', 'files:read', 'import:read', 'invoices:read', 'items:read', 'ledger:read', 'receipts:read']);
+      expect(session.organization).toMatchObject({ role: 'advisor_reads', agentsAllowed: false });
+      expect(session.scopes).toEqual(['audit:read', 'bank:read', 'contacts:read', 'estimates:read', 'files:read', 'import:read', 'invoices:read', 'items:read', 'ledger:read', 'receipts:read']);
       expect((await client.post('/api/commands/account.list')).status).toBe(200);
       const catalog = (await client.get('/api/commands')).json();
-      expect(catalog.commands.filter((command: { risk: string; name: string }) => command.risk !== 'read').map((command: { name: string }) => command.name)).toEqual(['agent.revoke_grant']);
+      expect(catalog.commands.filter((command: { risk: string; name: string }) => command.risk !== 'read').map((command: { name: string }) => command.name)).toEqual([]);
+      expect((await client.post('/api/commands/agent.list_grants')).status).toBe(403);
 
       const post = await client.post('/api/commands/journal.post', { id: '00000000-0000-7000-8000-00000000dead' });
       expect([post.status, post.json().error.reason]).toEqual([403, 'forbidden']);
@@ -932,6 +934,32 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       expect((await client.post('/api/commands/receipt.list')).status).toBe(200);
     });
 
+    it('lets an advisor with agents switched on use approvals like a member, and keeps the owner-only commands out of reach of every advisor', async () => {
+      const reader = await signedIn(await addAccount({ email: 'agents-on@example.test', organizationId: orgA, role: 'advisor_reads', agentsAllowed: true }));
+      expect((await reader.get('/api/pending-actions')).status).toBe(200);
+      expect((await reader.get('/api/auth/session')).json().scopes).toEqual(expect.arrayContaining(['agents:read', 'agents:write']));
+      for (const name of ['member.list', 'member.invite', 'member.end']) expect((await reader.post(`/api/commands/${name}`, {})).status, name).toBe(403);
+    });
+
+    it('lets an advisor who books capture receipts and draft entries, and refuses everything that issues, sends or changes the organization', async () => {
+      const books = await signedIn(await addAccount({ email: 'books@example.test', organizationId: orgA, role: 'advisor_books', agentsAllowed: false }));
+      const session = (await books.get('/api/auth/session')).json();
+      expect(session.organization.role).toBe('advisor_books');
+      expect(session.scopes).toEqual(expect.arrayContaining(['ledger:write', 'ledger:post', 'filings:write', 'receipts:write', 'bank:write', 'contacts:write']));
+      expect(session.scopes).not.toEqual(expect.arrayContaining(['invoices:issue']));
+      // allowed: the upload gets past the scope check (an empty file is what is wrong), an entry draft is tried (400: the empty input is wrong, not the caller)
+      const captured = await books.upload(Buffer.alloc(0), 'advisor.pdf');
+      expect([captured.status, captured.json().error.reason]).toEqual([400, 'empty_file']);
+      expect((await books.post('/api/commands/journal.draft.create', {})).status).toBe(400);
+      expect((await books.post('/api/commands/receipt.list')).status).toBe(200);
+      // refused
+      for (const name of ['invoice.issue', 'invoice.draft.create', 'bank_connection.start', 'document.send', 'organization_profile.set', 'import.start_run', 'mail_settings.set', 'member.invite', 'agent.list_grants']) {
+        const reply = await books.post(`/api/commands/${name}`, {});
+        expect([name, reply.status, reply.json().error.reason]).toEqual([name, 403, 'forbidden']);
+      }
+      expect((await books.get('/api/pending-actions')).status).toBe(403);
+    });
+
     it('lets members do everything but read the file access log', async () => {
       const member = await addAccount({ email: 'member@example.test', organizationId: orgA, role: 'member' });
       const client = await signedIn(member);
@@ -942,7 +970,7 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
 
     it('keeps the mail server settings from a read-only accountant and from a member, and never shows the password', async () => {
       const settings = { host: 'smtp.example.com', port: 587, security: 'starttls', username: 'office@example.test', password: 'http-geheim', fromName: 'Alpha', fromAddress: 'office@example.test', bccSelf: false };
-      const accountant = await signedIn(await addAccount({ email: 'mail-accountant@example.test', organizationId: orgA, role: 'accountant_readonly' }));
+      const accountant = await signedIn(await addAccount({ email: 'mail-accountant@example.test', organizationId: orgA, role: 'advisor_reads' }));
       const member = await signedIn(await addAccount({ email: 'mail-member@example.test', organizationId: orgA, role: 'member' }));
       for (const [who, client] of [['accountant', accountant], ['member', member]] as const) {
         for (const [name, body] of [['mail_settings.get', {}], ['mail_settings.set', settings], ['mail_settings.test', { to: 'x@example.com' }]] as const) {
@@ -1011,7 +1039,7 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       expect([big.status, big.json().error.reason]).toEqual([413, 'payload_too_large']);
       const badKind = await client.upload(Buffer.from(samplePdf('badkind')), 'a.pdf', '?kind=bogus');
       expect([badKind.status, badKind.json().error.reason]).toEqual([400, 'invalid_input']);
-      const accountant = await addAccount({ email: 'upload-ro@example.test', organizationId: orgA, role: 'accountant_readonly' });
+      const accountant = await addAccount({ email: 'upload-ro@example.test', organizationId: orgA, role: 'advisor_reads' });
       const ro = await signedIn(accountant);
       expect((await ro.upload(Buffer.from(samplePdf('ro')), 'ro.pdf')).status).toBe(403);
       // a body that lies about its length (chunked, no Content-Length) is cut off while it streams
@@ -1214,7 +1242,7 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       const foreign = await other.get(`/api/organization/logo/${fileId}`);
       expect([foreign.status, foreign.json().error.reason]).toEqual([404, 'file_not_found']);
       expect((await newClient().get(`/api/organization/logo/${fileId}`)).status).toBe(401);
-      const accountant = await addAccount({ email: 'logo-accountant@example.test', organizationId: orgA, role: 'accountant_readonly' });
+      const accountant = await addAccount({ email: 'logo-accountant@example.test', organizationId: orgA, role: 'advisor_reads' });
       const readonly = await signedIn(accountant);
       expect((await readonly.raw('POST', '/api/files/logo', { headers: headers(readonly), body: png })).status).toBe(403);
       expect((await readonly.get(`/api/organization/logo/${fileId}`)).status).toBe(200);
@@ -1327,7 +1355,7 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       const reply = await file('voucher', '7006'); // an open voucher (not an exception), listed through its positions
       expect([reply.status, reply.headers['content-type']]).toEqual([200, 'application/pdf']);
       expect(reply.body.equals(Buffer.from(samplePdf('o7006')))).toBe(true);
-      const accountant = await addAccount({ email: 'import-files-accountant@example.test', organizationId: orgA, role: 'accountant_readonly' });
+      const accountant = await addAccount({ email: 'import-files-accountant@example.test', organizationId: orgA, role: 'advisor_reads' });
       const reader = newClient(importApp);
       expect((await signIn(reader, accountant)).status).toBe(200);
       const read = await file('voucher', '7006', reader);
@@ -1401,6 +1429,177 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       expect(reply.status).toBe(400);
       expect(reply.nosniff).toBe('nosniff');
       expect(reply.body).toBeTruthy();
+    });
+  });
+
+  describe('members and invitations (ADR-0048)', () => {
+    const tokenOf = (link: string): string => link.slice(link.lastIndexOf('/invitation/') + '/invitation/'.length);
+    const invite = async (client: Client, body: Record<string, unknown>): Promise<{ link: string; token: string; invitationId: string }> => {
+      const reply = await client.post('/api/commands/member.invite', body);
+      expect([reply.status, reply.status === 200 ? '' : reply.body.toString()]).toEqual([200, '']);
+      const { link, invitationId } = reply.json();
+      return { link, token: tokenOf(link), invitationId };
+    };
+
+    it('brings a new person in by link, password and second factor, and never stores or logs the token or the address', async () => {
+      const ownerClient = await signedIn(owner);
+      const { link, token, invitationId } = await invite(ownerClient, { email: ' Nora.Berater@Example.TEST ', displayName: 'Nora Berater', role: 'advisor_books' });
+      expect(link).toBe(`${app.origin}/invitation/${token}`);
+      expect(token).toMatch(/^[A-Za-z0-9_-]{43}$/u);
+
+      // the audit log: ids and roles, no address, no name, no token
+      const audit = (await t.admin.query<{ entry: string }>(`SELECT entry::text AS entry FROM audit_event WHERE organization_id = $1 AND command = 'member.invite'`, [orgA])).rows.map((row) => row.entry).join('\n');
+      expect(audit).toContain('advisor_books');
+      for (const secret of [token, 'example.test', 'Nora', 'Berater']) expect(audit).not.toContain(secret);
+      expect((await t.admin.query(`SELECT 1 FROM invitation WHERE token_hash = decode($1, 'hex')`, [createHash('sha256').update(token).digest('hex')])).rowCount).toBe(1);
+
+      const list = (await ownerClient.post('/api/commands/member.list')).json();
+      expect(list.invitations.find((i: { id: string }) => i.id === invitationId)).toMatchObject({ email: 'nora.berater@example.test', name: 'Nora Berater', role: 'advisor_books', agentsAllowed: false });
+      expect(list.members.find((m: { role: string }) => m.role === 'owner')).toMatchObject({ email: 'owner@example.test', agentsAllowed: true });
+
+      const anonymous = newClient();
+      const view = await anonymous.get(`/api/invitations/${token}`);
+      expect(view.status).toBe(200);
+      expect(view.json()).toEqual({ organizationName: 'Alpha GmbH', email: 'nora.berater@example.test', displayName: 'Nora Berater', role: 'advisor_books', expiresAt: expect.any(String), hasLogin: false });
+      expect(new Date(view.json().expiresAt).getTime() - now.getTime()).toBe(7 * 86_400_000);
+
+      expect((await anonymous.post(`/api/invitations/${token}/accept`, { password: 'short' })).json().error.reason).toBe('invalid_password');
+      const password = `pw-${randomBytes(9).toString('hex')}`;
+      const begun = await anonymous.post(`/api/invitations/${token}/accept`, { password });
+      expect(begun.status).toBe(201);
+      const secret = base32Decode(begun.json().totp.secret);
+      expect((await anonymous.post(`/api/invitations/${token}/confirm`, { code: '000000' })).json().error.reason).toBe('invalid_code');
+      // nothing exists before the code is right: the person cannot sign in
+      expect((await newClient().post('/api/auth/sign-in', { email: 'nora.berater@example.test', password })).json().error.reason).toBe('invalid_credentials');
+      const done = await anonymous.post(`/api/invitations/${token}/confirm`, { code: freshCode(secret) });
+      expect(done.status).toBe(200);
+      expect(done.json().recoveryCodes).toHaveLength(10);
+
+      // used once
+      expect((await anonymous.get(`/api/invitations/${token}`)).status).toBe(404);
+      expect((await anonymous.post(`/api/invitations/${token}/accept`, { password })).status).toBe(404);
+      expect((await anonymous.post(`/api/invitations/${token}/confirm`, { code: freshCode(secret) })).status).toBe(404);
+
+      const nora: Account = { email: 'nora.berater@example.test', password, secret, userId: '', recoveryCodes: done.json().recoveryCodes };
+      const client = await signedIn(nora);
+      const session = (await client.get('/api/auth/session')).json();
+      expect(session.organization).toMatchObject({ name: 'Alpha GmbH', role: 'advisor_books', agentsAllowed: false });
+      expect(session.scopes).toContain('receipts:write');
+      expect(session.scopes).not.toContain('agents:read');
+    });
+
+    it('answers an unknown, a revoked, a replaced and an expired token with one and the same 404', async () => {
+      const ownerClient = await signedIn(owner);
+      const revoked = await invite(ownerClient, { email: 'revoked@example.test', displayName: 'Rita Revoked', role: 'member' });
+      expect((await ownerClient.post('/api/commands/member.revoke_invitation', { id: revoked.invitationId })).status).toBe(200);
+      const replaced = await invite(ownerClient, { email: 'replaced@example.test', displayName: 'Rolf Replaced', role: 'member' });
+      await invite(ownerClient, { email: 'replaced@example.test', displayName: 'Rolf Replaced', role: 'advisor_reads' });
+      const anonymous = newClient();
+      const answers = [];
+      for (const token of ['x'.repeat(43), revoked.token, replaced.token]) {
+        const reply = await anonymous.get(`/api/invitations/${token}`);
+        answers.push([reply.status, reply.body.toString()]);
+      }
+      expect(answers[0]?.[0]).toBe(404);
+      expect(answers[1]).toEqual(answers[0]);
+      expect(answers[2]).toEqual(answers[0]);
+
+      const late = await invite(ownerClient, { email: 'late@example.test', displayName: 'Lars Late', role: 'member' });
+      await t.admin.query(`UPDATE invitation SET expires_at = $2 WHERE organization_id = $1 AND email = 'late@example.test'`, [orgA, new Date(now.getTime() - 1000)]);
+      const expired = await anonymous.get(`/api/invitations/${late.token}`);
+      expect([expired.status, expired.body.toString()]).toEqual(answers[0]);
+    });
+
+    it('lets a person who can sign in accept with their session, only with the invited address', async () => {
+      const ownerClient = await signedIn(owner);
+      const person = await addAccount({ email: 'existing@example.test', name: 'Existing KG' });
+      const stranger = await addAccount({ email: 'stranger@example.test', name: 'Stranger KG' });
+      const { token } = await invite(ownerClient, { email: 'existing@example.test', displayName: 'Ernst Existing', role: 'advisor_reads', agentsAllowed: true });
+      const anonymous = newClient();
+      expect((await anonymous.get(`/api/invitations/${token}`)).json()).toMatchObject({ hasLogin: true });
+      // without a session and without a password: sign in first; with a password: the address has a sign-in already
+      expect((await anonymous.post(`/api/invitations/${token}/accept`, {})).status).toBe(401);
+      expect((await anonymous.post(`/api/invitations/${token}/accept`, { password: `pw-${randomBytes(9).toString('hex')}` })).json().error.reason).toBe('sign_in_required');
+      // somebody else's session
+      const wrong = await signedIn(stranger);
+      expect((await wrong.post(`/api/invitations/${token}/accept`, {})).json().error.reason).toBe('wrong_account');
+      // theirs
+      const right = await signedIn(person);
+      const accepted = await right.post(`/api/invitations/${token}/accept`, {});
+      expect(accepted.status).toBe(200);
+      expect(accepted.json()).toMatchObject({ organizationName: 'Alpha GmbH', role: 'advisor_reads' });
+      expect((await right.post(`/api/invitations/${token}/accept`, {})).status).toBe(404);
+      const organizations = (await right.get('/api/auth/session')).json().organizations as Array<{ id: string; role: string; agentsAllowed: boolean }>;
+      expect(organizations.find((o) => o.id === orgA)).toMatchObject({ role: 'advisor_reads', agentsAllowed: true });
+      const switched = await right.post('/api/auth/organization', { organizationId: orgA });
+      expect(switched.json().organization).toMatchObject({ id: orgA, role: 'advisor_reads' });
+    });
+
+    it('stops a membership at its end date, and ends it at once on request while the person keeps their other organization', async () => {
+      const ownerClient = await signedIn(owner);
+      const timed = await addAccount({ email: 'timed@example.test', name: 'Timed KG' });
+      const { token } = await invite(ownerClient, { email: 'timed@example.test', displayName: 'Tim Timed', role: 'advisor_reads', membershipExpiresAt: new Date(now.getTime() + 120_000).toISOString() });
+      const timedClient = await signedIn(timed);
+      expect((await timedClient.post(`/api/invitations/${token}/accept`, {})).status).toBe(200);
+      expect((await timedClient.post('/api/auth/organization', { organizationId: orgA })).status).toBe(200);
+      expect((await timedClient.post('/api/commands/account.list')).status).toBe(200);
+      advance(150);
+      // the session of that organization is gone; the person signs in again and lands in their own
+      expect((await timedClient.post('/api/commands/account.list')).status).toBe(401);
+      const again = await signedIn(timed);
+      expect((await again.get('/api/auth/session')).json().organization.name).toBe('Timed KG');
+      expect((await again.post('/api/auth/organization', { organizationId: orgA })).json().error.reason).toBe('not_a_member');
+
+      // ended by the owner: sessions in this organization stop, the person's own organization stays
+      const ownerAgain = await signedIn(owner);
+      const ended = await addAccount({ email: 'ended@example.test', name: 'Ended KG' });
+      const second = await invite(ownerAgain, { email: 'ended@example.test', displayName: 'Enna Ended', role: 'advisor_books' });
+      const endedClient = await signedIn(ended);
+      expect((await endedClient.post(`/api/invitations/${second.token}/accept`, {})).status).toBe(200);
+      expect((await endedClient.post('/api/auth/organization', { organizationId: orgA })).status).toBe(200);
+      const member = ((await ownerAgain.post('/api/commands/member.list')).json().members as Array<{ id: string; email: string }>).find((m) => m.email === 'ended@example.test');
+      const end = await ownerAgain.post('/api/commands/member.end', { id: member?.id });
+      expect(end.status).toBe(200);
+      expect(end.json()).toMatchObject({ role: 'advisor_books', endedAt: expect.any(String) });
+      expect((await endedClient.post('/api/commands/account.list')).status).toBe(401);
+      const back = await signedIn(ended);
+      expect((await back.get('/api/auth/session')).json().organization.name).toBe('Ended KG');
+      // the name still resolves in the list, marked ended
+      expect(((await ownerAgain.post('/api/commands/member.list')).json().members as Array<{ email: string; endedAt: string | null }>).find((m) => m.email === 'ended@example.test')?.endedAt).not.toBeNull();
+      // and the audit entries of both commands name ids and roles only
+      const audit = (await t.admin.query<{ entry: string }>(`SELECT entry::text AS entry FROM audit_event WHERE organization_id = $1 AND command IN ('member.end', 'member.update')`, [orgA])).rows.map((row) => row.entry).join('\n');
+      expect(audit).not.toContain('example.test');
+      expect(audit).not.toContain('Enna');
+    });
+
+    it('refuses to change oneself or an owner, to make an owner, to invite a member twice and to end an ended membership', async () => {
+      const ownerClient = await signedIn(owner);
+      const members = (await ownerClient.post('/api/commands/member.list')).json().members as Array<{ id: string; email: string; role: string }>;
+      const own = members.find((m) => m.email === 'owner@example.test') as { id: string };
+      for (const [name, body] of [['member.update', { id: own.id, agentsAllowed: false }], ['member.end', { id: own.id }]] as const) {
+        const reply = await ownerClient.post(`/api/commands/${name}`, body);
+        expect([name, reply.status, reply.json().error.code]).toEqual([name, 422, 'cannot_change_self']);
+      }
+      expect((await ownerClient.post('/api/commands/member.invite', { email: 'x@example.test', displayName: 'X', role: 'owner' })).status).toBe(400);
+      const active = members.find((m) => m.email === 'existing@example.test') as { id: string };
+      expect((await ownerClient.post('/api/commands/member.update', { id: active.id, role: 'owner' })).status).toBe(400);
+      const dup = await ownerClient.post('/api/commands/member.invite', { email: 'EXISTING@example.test', displayName: 'Dup', role: 'member' });
+      expect([dup.status, dup.json().error.code]).toEqual([422, 'already_member']);
+      const past = await ownerClient.post('/api/commands/member.update', { id: active.id, expiresAt: new Date(now.getTime() - 1000).toISOString() });
+      expect(past.json().error.code).toBe('expiry_in_past');
+      const ended = members.find((m) => m.email === 'ended@example.test') as { id: string };
+      expect((await ownerClient.post('/api/commands/member.end', { id: ended.id })).json().error.code).toBe('member_ended');
+      // a member cannot do any of it
+      const memberClient = await signedIn(await addAccount({ email: 'plain-member@example.test', organizationId: orgA, role: 'member' }));
+      expect((await memberClient.post('/api/commands/member.list')).status).toBe(403);
+    });
+
+    it('keeps the invitation and hands out the link when the mail cannot go out', async () => {
+      const ownerClient = await signedIn(owner);
+      const reply = await ownerClient.post('/api/commands/member.invite', { email: 'unmailed@example.test', displayName: 'Uwe Unmailed', role: 'member', send: true });
+      expect(reply.status).toBe(200);
+      // the mail server of this organization (an earlier test saved one) cannot be reached: the invitation stays, the link is there, the reason is told
+      expect(reply.json()).toMatchObject({ mailed: false, mailError: expect.any(String), link: expect.stringContaining('/invitation/') });
     });
   });
 });

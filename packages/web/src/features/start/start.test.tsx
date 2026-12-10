@@ -189,7 +189,7 @@ describe('the guard of the shell and the notice', () => {
   });
 
   it('does not send a person who may not write; the notice is still there', async () => {
-    mockApi({ ...NO_PROFILE('new'), 'GET /api/auth/session': () => ok(sessionView({ role: 'accountant_readonly' })) });
+    mockApi({ ...NO_PROFILE('new'), 'GET /api/auth/session': () => ok(sessionView({ role: 'advisor_reads' })) });
     const { history } = renderApp('/journal');
     expect(await screen.findByText('Die Einrichtung ist nicht abgeschlossen')).toBeInTheDocument();
     expect(history.location.pathname).toBe('/journal');
