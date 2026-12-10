@@ -35,6 +35,7 @@ import {
   InMemoryOrganizationSetupRepository,
   InMemoryTaxProfileRepository,
   LEDGER_STORE,
+  LedgerError,
   ORGANIZATION_SETUP_STORE,
   ORGANIZATION_STORE,
   TAX_PROFILE_STORE,
@@ -86,6 +87,10 @@ export function setup(options: { failRender?: boolean; failMail?: string; fxSour
     return hit === undefined ? null : { at: hit.occurredAt, kind: hit.actorType === 'agent' ? 'agent' : hit.kind };
   };
   const stores = createInMemoryInvoicing({ entryState, constraints: austria.invoiceRules.numbering(), leftMarie });
+  ledger.setReversalGuard(async (entry) => {
+    const blocked = await stores.paymentReversalBlocker(entry.id);
+    if (blocked !== undefined) throw new LedgerError(blocked.code, blocked.message);
+  });
   const banks = new InMemoryBankAccountRepository();
   const receipts = new InMemoryReceiptRepository(ledger);
   // What the in-memory bank store needs to know of the entries, which live in the ledger and the invoice store.
