@@ -292,17 +292,23 @@ Es gibt bis zu drei Abschnitte:
     Der Import darf auch ohne die Zuordnung starten. Das sagen Sie mit dem unauffälligen Knopf **Ohne Zuordnung im
     alten System lassen** ausdrücklich; die Belege tragen dann **Bleibt im alten System**, und **Zurücknehmen** nimmt es
     zurück. Wird die Zuordnung später angewendet, ändert sich der Grund der Belege und die Entscheidung gilt nicht mehr.
-- **Hier haben Sie die Wahl**: Belege mit zwei Wegen, je Grund auf einmal oder Beleg für Beleg.
+- **Hier haben Sie die Wahl**: Belege mit zwei Wegen, je Grund auf einmal oder Beleg für Beleg. Fast jeder
+  Eingangsbeleg steht hier, gleich aus welchem Grund er nicht automatisch mitkommt (negativer Betrag, Betrag null,
+  Zahlung nicht verwendbar, Fremdwährung, fehlende Angaben und mehr).
   - **Auslassen**: Der Beleg wird nicht übernommen und bleibt im versiegelten Export.
-  - **Zur Prüfung übernehmen**: Der Beleg kommt mit seiner Datei als Beleg in die Prüfung, nicht gebucht, ohne
-    Zahlung aus dem alten System. Sie ergänzen und buchen ihn selbst (siehe [belege.md](belege.md)).
+  - **Zur Prüfung übernehmen**: Der Beleg kommt „in Prüfung" mit seiner Originaldatei und dem, was das alte System
+    dazu hält (Lieferant, Datum, Beträge, soweit lesbar). Nichts wird gebucht, keine Zahlung aus dem alten System wird
+    übernommen. Sie ergänzen und buchen ihn selbst oder lehnen ihn dort ab (siehe [belege.md](belege.md)). Ein Beleg
+    der Richtung Einnahme kommt als Einnahmebeleg, einer ohne erkennbare Richtung als Ausgabe (ändern Sie die Richtung
+    im Beleg, wenn es anders ist). Liegt der Beleg in einem Jahr, das der Import abschließt, bucht MARIE dort nichts;
+    die Übernahme lohnt sich dann, wenn seine Zahlung in ein offenes Jahr fällt.
   Eine Wahl lässt sich mit **Zurücknehmen** zurücknehmen. Eine Wahl ist keine steuerliche Beurteilung.
-- **Das bleibt im alten System**: Belege, für die MARIE keinen anderen Weg hat. Mit **... bleiben im alten System:
+- **Das bleibt im alten System**: Belege, für die MARIE keinen anderen Weg hat: ausgestellte Rechnungen, Belege mit
+  doppelter Kennung im Export, Zahlungen ans Finanzamt, private Zahlungen und Einkommensteuer sowie Einnahmebelege, die
+  die Zuordnung als Ausgabe führt. Mit **... bleiben im alten System:
   bestätigen** bestätigen Sie das je Grund einmal; **Bestätigung zurücknehmen** nimmt es zurück. Pro Grund steht
   unter **Was Sie stattdessen tun können:** ein Hinweis, zum Beispiel den Beleg neu zu erfassen. Die Belege, die nur
-  auf eine Angabe warten (oberer Abschnitt), gehören nicht dazu und werden von dieser Bestätigung nicht berührt. Bei
-  Belegen, die nach der Zuordnung der Buchungskonten auch zur Prüfung übernommen werden könnten, steht der Link **Zu den
-  Buchungskonten**.
+  auf eine Angabe warten (oberer Abschnitt), gehören nicht dazu und werden von dieser Bestätigung nicht berührt.
 
 Zu jedem Beleg zeigt die Seite Datum, Nummer, Kontakt, Brutto (in der Währung des alten Systems, nicht Euro, bei
 Fremdwährung), Richtung und Entscheidung (**Offen**, **Wird ausgelassen**, **Kommt zur Prüfung**) und **Original

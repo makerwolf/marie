@@ -19,7 +19,7 @@ export interface VoucherTemplate {
   readonly hasFile: boolean;
 }
 
-/** `leave_out`: the document is not imported. `as_receipt_for_review`: an expense voucher comes in as a receipt in review, not booked. */
+/** `leave_out`: the document is not imported. `as_receipt_for_review`: a voucher comes in as a receipt in review, not booked, not matched, with no payment. */
 export type DecisionChoice = 'leave_out' | 'as_receipt_for_review';
 
 export interface PlanException {
@@ -54,15 +54,35 @@ export interface ImportDecision {
   readonly choice: DecisionChoice;
 }
 
-/** Reasons for which a voucher may come in as a receipt for review: the hold is about the payment (ADR-0024, section 5). */
+/**
+ * Reasons for which a voucher can come in by the strict path of a decision (`receiptByDecision`): the hold is about the payment (ADR-0024, section 5).
+ * With an applied account mapping that has a target for every line, such a voucher comes in as the receipt of an unpaid voucher, with its categories and tax codes.
+ */
 export const REVIEW_REASONS: ReadonlySet<ReasonCode> = new Set<ReasonCode>(['open_receipt_part_payments', 'open_receipt_payment_unresolved']);
 
 /**
- * What a person may choose. `as_receipt_for_review` is offered only where it can work: after an account mapping is applied, for a voucher
- * held for its payment whose lines all have a target in that mapping (`receiptPossible`). Before a mapping, and by default, it is not.
+ * Reasons of a voucher for which `as_receipt_for_review` is NOT offered, although every other voucher offers it (the lenient path of ADR-0042 serves them):
+ * - `document_in_open_year`, `currency_foreign_choice_missing`: the document only waits for an input of the person (a mapping, the foreign-currency choice) and
+ *   comes along or gets its exact reason once that is given;
+ * - `row_conflicting_duplicate`: two different rows claim the id, nothing of them can be trusted;
+ * - `open_receipt_revenue_voucher`: a payment of the tax office, a private deposit or a refund of income tax, mapped as an expense row: the person maps the
+ *   account, then it is booked through its bank transaction;
+ * and every reason of `NO_REVIEW_PREFIXES` (the tax office, private money and income tax: payments, not receipts).
  */
-export function choicesFor(sourceKind: 'voucher' | 'invoice', reason: ReasonCode, receiptPossible = false): readonly DecisionChoice[] {
-  return receiptPossible && sourceKind === 'voucher' && REVIEW_REASONS.has(reason) ? ['leave_out', 'as_receipt_for_review'] : ['leave_out'];
+export const NO_REVIEW_REASONS: ReadonlySet<ReasonCode> = new Set<ReasonCode>(['document_in_open_year', 'currency_foreign_choice_missing', 'row_conflicting_duplicate', 'open_receipt_revenue_voucher']);
+export const NO_REVIEW_PREFIXES: readonly string[] = ['open_tax_office_', 'open_private_', 'open_income_tax_'];
+
+/** Whether a voucher with this reason offers to come in as a receipt for review (the plan holds a fallback for every voucher that is on the list). */
+export const reviewOffered = (sourceKind: 'voucher' | 'invoice', reason: ReasonCode): boolean =>
+  sourceKind === 'voucher' && !NO_REVIEW_REASONS.has(reason) && !NO_REVIEW_PREFIXES.some((prefix) => (reason as string).startsWith(prefix));
+
+/**
+ * What a person may choose. `leave_out` always. `as_receipt_for_review` for a voucher of nearly every reason (`reviewOffered`): it comes in as a receipt in review
+ * with its original file and whatever reads from the export, never booked, never matched, no payment (the fallback the plan holds, ADR-0042 reading rules).
+ * An issued invoice offers `leave_out` only.
+ */
+export function choicesFor(sourceKind: 'voucher' | 'invoice', reason: ReasonCode): readonly DecisionChoice[] {
+  return reviewOffered(sourceKind, reason) ? ['leave_out', 'as_receipt_for_review'] : ['leave_out'];
 }
 
 export const exceptionKey = (sourceKind: 'voucher' | 'invoice', sourceId: string): string => `${sourceKind}:${sourceId}`;
@@ -82,16 +102,15 @@ export function sortExceptions(list: readonly PlanException[]): PlanException[] 
 
 /**
  * A mapping looked at the candidates of an open year: `null` for a document that is planned now (it leaves the list), a reason for
- * one that is not (it gets the specific one). `receiptPossible`: the keys of the vouchers that can come in as a receipt for review. A document that has no entry is not added: it is imported (or out of scope).
+ * one that is not (it gets the specific one, and the choices that reason offers). A document that has no entry is not added: it is imported (or out of scope).
  */
-export function refineExceptions(list: readonly PlanException[], outcomes: ReadonlyMap<string, ReasonCode | null>, receiptPossible: ReadonlySet<string> = new Set()): PlanException[] {
+export function refineExceptions(list: readonly PlanException[], outcomes: ReadonlyMap<string, ReasonCode | null>): PlanException[] {
   const refined: PlanException[] = [];
   for (const exception of list) {
     const outcome = outcomes.get(exceptionKey(exception.sourceKind, exception.sourceId));
     if (outcome === undefined) refined.push(exception);
     else if (outcome !== null) {
-      const key = exceptionKey(exception.sourceKind, exception.sourceId);
-      refined.push({ ...exception, reason: outcome, choices: choicesFor(exception.sourceKind, outcome, receiptPossible.has(key)), decision: null });
+      refined.push({ ...exception, reason: outcome, choices: choicesFor(exception.sourceKind, outcome), decision: null });
     }
   }
   return sortExceptions(refined);

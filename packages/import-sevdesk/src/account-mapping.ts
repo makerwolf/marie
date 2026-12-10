@@ -16,7 +16,7 @@
  * category is in the template, that the tax code is one the country lists as valid for input tax on the dates it is used on,
  * and that its rate equals the rate of the source. None of this was reviewed by a tax advisor.
  */
-import { REVIEW_REASONS, exceptionKey, refineExceptions } from './exceptions.js';
+import { exceptionKey, refineExceptions } from './exceptions.js';
 import type { ImportPlan, OpenCandidate, OpenYearPlan, PlannedOpenReceipt, PlannedTaxOfficePayment, ReceiptHeader } from './plan.js';
 import { planSettlements } from './settlements.js';
 import { seriesRecurringCounts } from './series-template.js';
@@ -947,14 +947,7 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
   });
   problems.add('receipt_series_template_incomplete', 'voucher', seriesRecurringCounts({ receiptSeries: plan.receiptSeries, accountTargets: Object.fromEntries(mapping.targets) }).incomplete);
   const withMapping = { ...plan, accounts, accountMapping: true, taxOfficePayments, openReceipts: receipts, accountTargets: Object.fromEntries(mapping.targets), accountRefunds: [...(mapping.expenseRefund ?? [])], openYearPlans, problems: problems.list() };
-  // A held voucher may come in as a receipt for review only where `applyDecisions` can plan it with this mapping (ADR-0024, section 5).
-  const reviewable = new Set<string>();
-  for (const candidate of plan.openCandidates) {
-    const key = exceptionKey('voucher', candidate.sourceId);
-    const reason = outcomes.get(key);
-    if (reason !== undefined && reason !== null && REVIEW_REASONS.has(reason) && canBePlannedByDecision(withMapping, candidate, country)) reviewable.add(key);
-  }
-  return planSettlements({ ...withMapping, exceptions: refineExceptions(plan.exceptions, outcomes, reviewable) });
+  return planSettlements({ ...withMapping, exceptions: refineExceptions(plan.exceptions, outcomes) });
 }
 
 /**

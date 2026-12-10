@@ -330,11 +330,15 @@ test('exceptions: single decision and take back and a receipt for review where o
     }
   }
 
-  // What stays in the old system: read-only documents with their originals, then one confirmation.
+  // What stays in the old system (issued invoices, a few kinds of voucher; the synthetic export may have none): read-only documents, then one confirmation.
+  // The original of a document is shown from the stay block where there is one, else from a block of the choice.
   const stay = page.getByTestId('import-exceptions-stay');
   const stayBlock = stay.locator('section[data-testid^="import-exception-stay-"]').first();
-  await stayBlock.getByRole('button', { name: 'Belege zeigen' }).click();
-  await expect(stayBlock.locator('li[data-decision]').first().getByRole('button', { name: 'Auslassen' })).toHaveCount(0);
+  const hasStay = (await stayBlock.count()) > 0;
+  if (hasStay) {
+    await stayBlock.getByRole('button', { name: 'Belege zeigen' }).click();
+    await expect(stayBlock.locator('li[data-decision]').first().getByRole('button', { name: 'Auslassen' })).toHaveCount(0);
+  }
   const fileRowId = await page.locator('li[data-decision]').filter({ has: page.getByRole('button', { name: 'Original zeigen' }) }).first().getAttribute('data-testid');
   const withFile = page.getByTestId(fileRowId!);
   await withFile.getByRole('button', { name: 'Original zeigen' }).click();
@@ -343,8 +347,10 @@ test('exceptions: single decision and take back and a receipt for review where o
   await capture('94f-import-exceptions-original');
   await withFile.getByRole('button', { name: 'Original ausblenden' }).click();
   await expect(withFile.getByTestId('import-exception-original')).toHaveCount(0);
-  await stay.getByTestId('import-exceptions-stay-confirm').click();
-  await expect(stay.getByTestId('import-exceptions-stay-confirmed')).toContainText('Bestätigt:');
+  if (hasStay) {
+    await stay.getByTestId('import-exceptions-stay-confirm').click();
+    await expect(stay.getByTestId('import-exceptions-stay-confirmed')).toContainText('Bestätigt:');
+  }
   await expect(summary.getByRole('link', { name: 'Weiter zum Start des Imports' })).toBeVisible();
   await expect(page.getByTestId('import-step-exceptions')).toContainText('Alles entschieden');
   await capture('94g-import-exceptions-done');

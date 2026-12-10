@@ -339,6 +339,8 @@ export interface PlannedDraftVoucher {
   readonly fileName: string | null;
   /** The date of the voucher, else the day it was created in the old system, else the day of the run. */
   readonly relatesTo: string;
+  /** `income`: a revenue voucher (only on a review fallback, see `ImportPlan.reviewFallbacks`); absent: an expense receipt. */
+  readonly direction?: 'income';
 }
 
 /**
@@ -601,6 +603,12 @@ export interface ImportPlan {
   readonly openYearPlans: readonly OpenYearPlan[];
   /** The vouchers that are drafts in the old system, whatever their date (ADR-0042). The runner makes receipts in review of them, after the receipts of the open years. */
   readonly draftVouchers: readonly PlannedDraftVoucher[];
+  /**
+   * For every voucher on the list of documents that fall out: what it would be as a receipt in review, read as leniently as a draft (ADR-0042; a revenue voucher
+   * carries `direction: 'income'`). Not applied by itself: `applyDecisions` moves the ones a person chose into `draftVouchers`. Holds names and amounts: never
+   * part of the report.
+   */
+  readonly reviewFallbacks: readonly PlannedDraftVoucher[];
   /** The templates of recurring vouchers (type `RV`) that at least one voucher of the plan was made from: each becomes a receipt series. The runner applies them after the receipts exist (`runner-series.ts`). */
   readonly receiptSeries: readonly PlannedReceiptSeries[];
   /** The vouchers of the plan that the old system made from a template that is in `receiptSeries`: their receipts join the series. */
@@ -971,6 +979,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
 
   /** The documents that are not imported, by `<kind>:<id>` (ADR-0024); the mappings refine the reasons of the candidates among them. */
   const documentExceptions = new Map<string, PlanException>();
+  /** The vouchers among them as a lenient receipt in review, by id (collected here, their files are looked at last). */
+  const rawFallbacks = new Map<string, Omit<PlannedDraftVoucher, 'fileName'>>();
   const except = (kind: 'voucher' | 'invoice', id: string, row: Row, reason: ReasonCode, contactName: string | null, positions?: readonly ParsedPosition[]): void => {
     if (reason === 'document_after_cutover') return;
     const date = calendarDate(row[kind === 'voucher' ? 'voucherDate' : 'invoiceDate']);
@@ -994,6 +1004,10 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       choices: choicesFor(kind, reason),
       decision: null,
     });
+    if (kind === 'voucher') {
+      const fallback = draftOf(id, row, voucherPositions.byParent.get(id));
+      rawFallbacks.set(id, scalarText(row['creditDebit']) === 'D' ? { ...fallback, direction: 'income' } : fallback);
+    }
   };
 
   for (const resource of data.missing) problems.add('resource_missing', 'resource');
@@ -2067,6 +2081,13 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.amount - b.amount));
   problems.add('probably_tax_account', 'payment', probablyTaxAccount.length);
 
+  // The lenient receipts of the vouchers that fall out, with their files, looked at after every other file so that no planned document loses its file to one of
+  // them. A voucher that is an open-year candidate keeps the file the candidate got; a voucher made from a template has none of its own.
+  const candidateFiles = new Map(openCandidates.map((candidate) => [candidate.sourceId, candidate.fileName]));
+  const reviewFallbacks: PlannedDraftVoucher[] = [...rawFallbacks.entries()]
+    .sort(([a], [b]) => compareIds(a, b))
+    .map(([id, fallback]) => ({ ...fallback, fileName: candidateFiles.has(id) ? (candidateFiles.get(id) as string | null) : fileOf(id, vouchers.get(id) as Row).fileName }));
+
   const blockingResources = ESSENTIAL_RESOURCES.filter((name) => data.missing.includes(name) || data.unreadable.includes(name));
   return {
     sourceSystem: SOURCE_SYSTEM,
@@ -2084,6 +2105,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     accountTargets: {},
     openYearPlans: [],
     draftVouchers,
+    reviewFallbacks,
     receiptSeries: seriesPlan.series,
     receiptSeriesLinks: seriesPlan.links,
     voucherTemplateIds,

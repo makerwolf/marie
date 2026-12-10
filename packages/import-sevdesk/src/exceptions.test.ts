@@ -7,7 +7,8 @@ import { samplePdf } from '@marie/files/testing';
 import { describe, expect, it } from 'vitest';
 import { accountCombinations, applyAccountMapping, buildAccountMappingTemplate, parseAccountMapping, type OpenYearCountry, type OpenYearTaxCode } from './account-mapping.js';
 import { applyDecisions } from './decisions.js';
-import { undecidedExceptions, type ImportDecision, type PlanException } from './exceptions.js';
+import { NO_REVIEW_PREFIXES, NO_REVIEW_REASONS, choicesFor, reviewOffered, undecidedExceptions, type ImportDecision, type PlanException } from './exceptions.js';
+import type { ReasonCode } from './reasons.js';
 import { applyInvoiceMapping, buildInvoiceMappingTemplate, invoiceCombinations, parseInvoiceMapping } from './invoice-mapping.js';
 import { buildPlan, type ImportPlan } from './plan.js';
 import { buildReport, formatReport } from './report.js';
@@ -217,7 +218,7 @@ describe('the list after the account mapping', () => {
     }
     const plan = applyAccountMapping(withBank(base), parseAccountMapping(template, accountCombinations(withBank(base), country), country, { until: base.cutover, closedThroughYear: 2025 }), country);
     expect(find(plan, 'v7006').reason).toBe('open_receipt_not_an_expense');
-    expect(find(plan, 'v7006').choices).toEqual(['leave_out']);
+    expect(find(plan, 'v7006').choices).toEqual(['leave_out', 'as_receipt_for_review']);
   });
 });
 
@@ -242,26 +243,44 @@ describe('the list after the invoice mapping', () => {
 });
 
 describe('the choices', () => {
-  it('are leave_out for every reason, and as_receipt_for_review for a voucher held for its payment', () => {
+  const REVIEW_PAYMENT_REASONS = ['open_receipt_part_payments', 'open_receipt_payment_unresolved'];
+
+  it('are leave_out for an invoice, and as_receipt_for_review besides for a voucher unless its reason is one that waits or is a payment', () => {
     for (const exception of full.exceptions) {
-      const review = exception.sourceKind === 'voucher' && (exception.reason === 'open_receipt_part_payments' || exception.reason === 'open_receipt_payment_unresolved');
+      const review = exception.sourceKind === 'voucher' && !NO_REVIEW_REASONS.has(exception.reason) && !NO_REVIEW_PREFIXES.some((prefix) => exception.reason.startsWith(prefix));
       expect(exception.choices, keyOf(exception)).toEqual(review ? ['leave_out', 'as_receipt_for_review'] : ['leave_out']);
     }
-    expect(find(full, 'v7003').choices).toContain('as_receipt_for_review');
-    expect(find(full, 'v7008').choices).toContain('as_receipt_for_review');
-    expect(find(full, 'v7005').choices).toEqual(['leave_out']);
+    for (const key of ['v7003', 'v7005', 'v7008', 'v7010', 'v7012', 'v7014', 'v7051']) expect(find(full, key).choices, key).toContain('as_receipt_for_review');
     expect(find(full, 'i8002').choices).toEqual(['leave_out']);
+    expect(find(full, 'i8003').choices).toEqual(['leave_out']);
   });
 
-  it('do not offer as_receipt_for_review before an account mapping is applied', () => {
-    for (const plan of [base, withBank(base)]) {
-      for (const exception of plan.exceptions) expect(exception.choices, keyOf(exception)).toEqual(['leave_out']);
+  it('are decided per reason by one list: the reasons that wait, duplicates and payments to the tax office or private money offer leave_out only', () => {
+    const excluded = ['document_in_open_year', 'currency_foreign_choice_missing', 'row_conflicting_duplicate', 'open_receipt_revenue_voucher', 'open_tax_office_mixed_lines', 'open_tax_office_payment_unusable', 'open_private_mixed_lines', 'open_private_payment_unusable', 'open_income_tax_payment_unusable'] as ReasonCode[];
+    for (const reason of excluded) {
+      expect(reviewOffered('voucher', reason), reason).toBe(false);
+      expect(choicesFor('voucher', reason), reason).toEqual(['leave_out']);
+    }
+    for (const reason of ['open_receipt_negative', 'open_receipt_zero_total', 'open_receipt_payment_opposite', 'open_receipt_not_an_expense', 'open_year_outside_knowledge', 'currency_foreign', 'document_draft', 'document_direction_unknown', 'account_mapping_undecided', ...REVIEW_PAYMENT_REASONS] as ReasonCode[]) {
+      expect(choicesFor('voucher', reason), reason).toEqual(['leave_out', 'as_receipt_for_review']);
+      expect(choicesFor('invoice', reason), reason).toEqual(['leave_out']);
     }
   });
 
-  it('offer as_receipt_for_review only for a held voucher whose lines all have a target in the applied mapping', () => {
+  it('are the same before and after an account mapping, except for the reasons that wait', () => {
+    for (const plan of [base, withBank(base)]) {
+      for (const exception of plan.exceptions) {
+        const review = exception.sourceKind === 'voucher' && exception.reason !== 'document_in_open_year';
+        expect(exception.choices, keyOf(exception)).toEqual(review ? ['leave_out', 'as_receipt_for_review'] : ['leave_out']);
+      }
+    }
+    expect(find(base, 'v7051').choices).toContain('as_receipt_for_review');
+    expect(find(base, 'v7002').choices).toEqual(['leave_out']);
+  });
+
+  it('survive the account mapping under the same rule: a reason that the mapping gives a held voucher still offers the choice, also with no target for its line', () => {
     // 7060 is held for its payments and is the only voucher with this combination (account 103 at 13 %): held vouchers are not among the
-    // combinations the mapping answers, so the mapping has no target for its line.
+    // combinations the mapping answers, so the mapping has no target for its line: the strict path cannot plan it, the lenient one can.
     const lonely = exported((b) => {
       b.voucher({ id: 7060, date: '2026-05-02', positions: [{ account: 103, rate: 13, net: 1000 }], file: samplePdf('o7060') });
       b.link({ object: 'Voucher', documentId: 7060, transaction: 303, amount: 600, date: '2026-05-04' });
@@ -269,19 +288,85 @@ describe('the choices', () => {
     });
     const mapped = accountMapped(withBank(baseOf(lonely)));
     const reason = find(mapped, 'v7060').reason;
-    expect(['open_receipt_part_payments', 'open_receipt_payment_unresolved']).toContain(reason);
-    expect(find(mapped, 'v7060').choices).toEqual(['leave_out']);
-    // the others are as before
-    expect(find(mapped, 'v7004').choices).toEqual(['leave_out', 'as_receipt_for_review']);
-    // a decision for it, forced or stored from earlier, is stale and plans nothing
+    expect(REVIEW_PAYMENT_REASONS).toContain(reason);
+    expect(find(mapped, 'v7060').choices).toEqual(['leave_out', 'as_receipt_for_review']);
     const result = applyDecisions(mapped, [decide('voucher', '7060', reason, 'as_receipt_for_review')], country);
-    expect(result).toMatchObject({ stale: 1, unknown: 0 });
-    expect(result.plan.openReceipts.some((receipt) => receipt.byDecision)).toBe(false);
-    // and where the choice is offered, the decision plans the receipt: what is offered is what works
+    expect(result).toMatchObject({ stale: 0, unknown: 0 });
+    expect(result.plan.openReceipts.some((receipt) => receipt.sourceId === '7060')).toBe(false);
+    expect(result.plan.draftVouchers.find((draft) => draft.sourceId === '7060')).toMatchObject({ grossTotal: 1130, lines: [{ accountingTypeId: '103', rateBp: 1300 }] });
+    // what is offered is what works
     for (const exception of mapped.exceptions) {
       if (!exception.choices.includes('as_receipt_for_review')) continue;
       expect(applyDecisions(mapped, [decide('voucher', exception.sourceId, exception.reason, 'as_receipt_for_review')], country).stale, keyOf(exception)).toBe(0);
     }
+  });
+});
+
+describe('the receipt in review that a decision brings in without the strict path', () => {
+  it('holds a lenient fallback for every voucher of the list and none for an invoice', () => {
+    const listed = base.exceptions.filter((exception) => exception.sourceKind === 'voucher').map((exception) => exception.sourceId);
+    expect(base.reviewFallbacks.map((fallback) => fallback.sourceId).sort()).toEqual([...listed].sort());
+    expect(full.reviewFallbacks).toEqual(base.reviewFallbacks);
+    // an income voucher carries its direction, an expense voucher does not
+    expect(base.reviewFallbacks.find((fallback) => fallback.sourceId === '7011')).toMatchObject({ direction: 'income' });
+    expect(base.reviewFallbacks.find((fallback) => fallback.sourceId === '7002')?.direction).toBeUndefined();
+  });
+
+  it('gives the original file of a voucher to its fallback, as a draft would have it, and none to a template voucher', () => {
+    expect(base.reviewFallbacks.find((fallback) => fallback.sourceId === '7002')?.fileName).toBe(base.openCandidates.find((candidate) => candidate.sourceId === '7002')?.fileName);
+    expect(base.reviewFallbacks.find((fallback) => fallback.sourceId === '7002')?.fileName).not.toBeNull();
+    expect(base.reviewFallbacks.find((fallback) => fallback.sourceId === '7015')?.fileName).toBeNull();
+  });
+
+  it('plans a voucher that is negative, with no payment taken over, as a draft of the plan and flags it', () => {
+    const { plan, stale } = applyDecisions(full, [decide('voucher', '7005', 'open_receipt_negative', 'as_receipt_for_review')], country);
+    expect(stale).toBe(0);
+    expect(plan.openReceipts).toEqual(full.openReceipts);
+    expect(plan.draftVouchers).toHaveLength(full.draftVouchers.length + 1);
+    expect(plan.draftVouchers.find((draft) => draft.sourceId === '7005')).toMatchObject({ grossTotal: -6000 });
+    expect(find(plan, 'v7005')).toMatchObject({ decision: 'as_receipt_for_review', reason: 'open_receipt_negative' });
+    expect(count(plan, 'open_receipt_by_decision', 'voucher')).toBe(1);
+    // the year says one less is left, and is not counted as unpaid
+    const [yearBefore, yearAfter] = [full, plan].map((candidate) => candidate.openYearPlans.find((year) => year.year === 2026));
+    expect(yearAfter?.unpaid).toBe(yearBefore?.unpaid);
+    expect(yearAfter?.notPlanned['open_receipt_negative'] ?? 0).toBe((yearBefore?.notPlanned['open_receipt_negative'] ?? 0) - 1);
+  });
+
+  it('plans an income voucher with its direction, and a foreign-currency voucher of a closed year too', () => {
+    // a revenue voucher with a negative total is held (not planned as an income receipt): it is on the list and comes in as an income receipt in review
+    const withIncome = accountMapped(
+      withBank(
+        baseOf(
+          exported((b) => {
+            b.voucher({ id: 7070, date: '2026-06-26', direction: 'D', status: '100', positions: [{ account: 102, rate: 20, net: -5000 }], file: samplePdf('o7070') });
+          }),
+        ),
+      ),
+    );
+    const income = find(withIncome, 'v7070');
+    expect(income.choices).toContain('as_receipt_for_review');
+    const { plan, stale } = applyDecisions(withIncome, [decide('voucher', '7070', income.reason, 'as_receipt_for_review'), decide('voucher', '7051', 'currency_foreign', 'as_receipt_for_review')], country);
+    expect(stale).toBe(0);
+    expect(plan.draftVouchers.find((draft) => draft.sourceId === '7070')).toMatchObject({ direction: 'income', grossTotal: -6000 });
+    expect(plan.draftVouchers.find((draft) => draft.sourceId === '7051')).toMatchObject({ currency: 'USD' });
+    expect(plan.draftVouchers.find((draft) => draft.sourceId === '7051')?.direction).toBeUndefined();
+  });
+
+  it('is stale when the plan has no fallback for the voucher, and does not count a reason that is not in the year twice', () => {
+    const noFallback: ImportPlan = { ...full, reviewFallbacks: [] };
+    expect(applyDecisions(noFallback, [decide('voucher', '7005', 'open_receipt_negative', 'as_receipt_for_review')], country)).toMatchObject({ stale: 1, unknown: 0 });
+    // a voucher that is no candidate of an open year (a closed year's foreign voucher): no year plan to count in, and nothing goes below zero
+    const { plan } = applyDecisions(full, [decide('voucher', '7051', 'currency_foreign', 'as_receipt_for_review')], country);
+    for (const year of plan.openYearPlans) for (const left of Object.values(year.notPlanned)) expect(left).toBeGreaterThan(0);
+  });
+
+  it('is the same plan for the same input, and applying twice adds nothing twice', () => {
+    const decisions = [decide('voucher', '7005', 'open_receipt_negative', 'as_receipt_for_review'), decide('voucher', '7014', 'open_receipt_zero_total', 'as_receipt_for_review')];
+    const once = applyDecisions(full, decisions, country);
+    expect(JSON.stringify(applyDecisions(full, decisions, country).plan)).toBe(JSON.stringify(once.plan));
+    const twice = applyDecisions(once.plan, decisions, country);
+    expect(twice.plan.draftVouchers).toHaveLength(once.plan.draftVouchers.length);
+    expect(count(twice.plan, 'open_receipt_by_decision', 'voucher')).toBe(2);
   });
 });
 
@@ -330,30 +415,37 @@ describe('applyDecisions', () => {
   it('counts a decision as stale when the reason differs or the choice is not offered, and as unknown when the document is not listed', () => {
     const decisions = [
       decide('voucher', '7005', 'open_receipt_part_payments', 'leave_out'), // another reason
-      decide('voucher', '7005', 'open_receipt_negative', 'as_receipt_for_review'), // not offered
       decide('invoice', '8002', 'open_invoice_number_missing', 'as_receipt_for_review'), // an invoice is never a receipt
       decide('voucher', '7001', 'document_in_open_year', 'leave_out'), // planned, no longer listed
       decide('voucher', '7050', 'document_after_cutover', 'leave_out'), // out of scope, never listed
       decide('invoice', '8999', 'document_draft', 'leave_out'),
     ];
     const { plan, stale, unknown } = applyDecisions(full, decisions, country);
-    expect([stale, unknown]).toEqual([3, 3]);
+    expect([stale, unknown]).toEqual([2, 3]);
     expect(plan.exceptions.every((exception) => exception.decision === null)).toBe(true);
     expect(plan.openReceipts).toEqual(full.openReceipts);
+    expect(plan.draftVouchers).toEqual(full.draftVouchers);
+    // a reason that waits does not offer the choice (7002 is on the list before the mapping)
+    expect(applyDecisions(base, [decide('voucher', '7002', 'document_in_open_year', 'as_receipt_for_review')], country)).toMatchObject({ stale: 1, unknown: 0 });
   });
 
-  it('counts a decision for a receipt that cannot be planned as stale, and without an account mapping', () => {
-    // 7012 is dated before the range of the country: held for its date, and its reason does not offer the choice. Forge the choice to see the checks.
-    const forged: ImportPlan = { ...full, exceptions: full.exceptions.map((exception) => (exception.sourceId === '7003' ? { ...exception, choices: ['leave_out', 'as_receipt_for_review'] as const } : exception)) };
+  it('falls back to the lenient receipt where the strict one cannot be planned, and is stale only without a fallback', () => {
+    // the country knows nothing of the voucher's date, or the mapping has no target for it: the strict receipt of a held voucher is not possible, the lenient one is
     const narrow: OpenYearCountry = { ...country, knowledgeFrom: '2026-04-01' };
-    expect(applyDecisions(forged, [decide('voucher', '7003', 'open_receipt_part_payments', 'as_receipt_for_review')], narrow)).toMatchObject({ stale: 1, unknown: 0 });
-    // no target for its combination
-    const noTargets: ImportPlan = { ...forged, accountTargets: {} };
-    expect(applyDecisions(noTargets, [decide('voucher', '7003', 'open_receipt_part_payments', 'as_receipt_for_review')], country)).toMatchObject({ stale: 1 });
-    // without an account mapping the vouchers are still on the list with their reason of today, which does not offer the choice
+    const held = decide('voucher', '7003', 'open_receipt_part_payments', 'as_receipt_for_review');
+    const viaNarrow = applyDecisions(full, [held], narrow);
+    expect(viaNarrow.stale).toBe(0);
+    expect(viaNarrow.plan.openReceipts).toEqual(full.openReceipts);
+    expect(viaNarrow.plan.draftVouchers.map((draft) => draft.sourceId)).toContain('7003');
+    const noTargets: ImportPlan = { ...full, accountTargets: {} };
+    expect(applyDecisions(noTargets, [held], country)).toMatchObject({ stale: 0 });
+    // the strict path is taken where it works
+    expect(applyDecisions(full, [held], country).plan.openReceipts.some((receipt) => receipt.sourceId === '7003' && receipt.byDecision)).toBe(true);
+    // without a fallback, nothing to bring in
+    expect(applyDecisions({ ...noTargets, reviewFallbacks: [] }, [held], country)).toMatchObject({ stale: 1, unknown: 0 });
+    // before an account mapping a voucher of a reason that waits is still on the list and does not offer the choice
     const early = applyDecisions(withBank(base), [decide('voucher', '7003', 'document_in_open_year', 'as_receipt_for_review')], country);
     expect(early).toMatchObject({ stale: 1, unknown: 0 });
-    expect(applyDecisions({ ...forged, accountMapping: false }, [decide('voucher', '7003', 'open_receipt_part_payments', 'as_receipt_for_review')], country).stale).toBe(1);
   });
 
   it('is the same plan for the same input, and applying twice adds nothing twice', () => {
@@ -374,14 +466,16 @@ describe('applyDecisions', () => {
 
 describe('what a report may hold', () => {
   it('names none of the values of the list and has no list', () => {
-    const { plan } = applyDecisions(full, [decide('voucher', '7004', 'open_receipt_part_payments', 'as_receipt_for_review'), decide('voucher', '7005', 'open_receipt_negative', 'leave_out')], country);
+    const { plan } = applyDecisions(full, [decide('voucher', '7004', 'open_receipt_part_payments', 'as_receipt_for_review'), decide('voucher', '7005', 'open_receipt_negative', 'leave_out'), decide('voucher', '7014', 'open_receipt_zero_total', 'as_receipt_for_review')], country);
     expect(plan.exceptions.length).toBeGreaterThan(10);
+    expect(plan.reviewFallbacks.length).toBeGreaterThan(5);
     const report = buildReport(plan, 'dry_run');
     const visible = `${JSON.stringify(report)}\n${formatReport(report)}`;
     expect(visible).not.toContain('exceptions');
     const distinctive = [...FIXTURE_SECRETS, 'Plover Girokonto', BANK_IBAN, 'RN-7004', 'RN-7005', 'RE-2026-0003', 'ST-2026-0006', 'Corge Kunde GmbH'];
     for (const secret of distinctive) expect(visible, secret).not.toContain(secret);
     // the count of the reason that a decision adds is there, as a count
-    expect(report.problems.find((problem) => problem.reason === 'open_receipt_by_decision')).toMatchObject({ kind: 'voucher', count: 1 });
+    expect(report.problems.find((problem) => problem.reason === 'open_receipt_by_decision')).toMatchObject({ kind: 'voucher', count: 2 });
+    expect(visible).not.toContain('reviewFallbacks');
   });
 });

@@ -58,6 +58,7 @@ export function ChoiceBlock({ group, toggled, onToggle, actions }: { group: Exce
           <div key={choice} className={styles['way']} data-testid={`import-exception-way-${choice}`}>
             <p className="h5">{t(`import.exceptions.choice.${choice}.title`)}</p>
             <p>{t(`import.exceptions.choice.${choice}.body`)}</p>
+            {choice === 'as_receipt_for_review' && <p className="hint">{t('import.exceptions.choice.as_receipt_for_review.closedYear')}</p>}
             {actions.canWrite && undecided > 0 && (
               <div>
                 <button type="button" className="btn" disabled={actions.busy} onClick={() => actions.decideGroup({ reason: group.reason, alternative: true, choice })} data-testid={`import-exceptions-all-${choice}`}>
