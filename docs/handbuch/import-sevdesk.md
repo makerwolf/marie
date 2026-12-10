@@ -324,6 +324,28 @@ Es gibt bis zu drei Abschnitte:
   unter **Was Sie stattdessen tun können:** ein Hinweis, zum Beispiel den Beleg neu zu erfassen. Die Belege, die nur
   auf eine Angabe warten (oberer Abschnitt), gehören nicht dazu und werden von dieser Bestätigung nicht berührt.
 
+### Belege mit Positionen auf verschiedenen Zielen
+
+Hat ein Beleg eines offenen Jahres Positionen mit unterschiedlichen Zielen der Zuordnung, plant der Import zwei Formen
+automatisch, wenn eine einzige Banküberweisung ihn bezahlt hat:
+
+- **Betriebliche und private Positionen** (zum Beispiel ein Einkauf, der zum Teil privat war): Aus den betrieblichen
+  Positionen entsteht ein Beleg, der mit seinem Bruttobetrag auf die Banktransaktion gebucht wird (die Vorsteuer kommt nur
+  aus diesen Positionen). Die privaten Positionen werden auf derselben Banktransaktion als **Privatentnahme** gebucht.
+  Das ist eine Entnahme, kein Aufwand mit privatem Anteil.
+- **Umsatzsteuer und Einkommensteuer** in einer Überweisung ans Finanzamt: Es entsteht kein Beleg; die Überweisung wird
+  in einer Buchung mit zwei Teilen gebucht (Umsatzsteuer und Einkommensteuer), je Teil die Summe der Bruttobeträge der
+  Positionen. Zuschläge (zum Beispiel Säumniszuschlag) erkennt der Import nicht; was auf den Positionen steht, geht in
+  den Teil des Kontos, auf dem es steht. Der Verwendungszweck wird nicht gelesen.
+
+In beiden Fällen müssen die Teile **auf den Cent** die Zahlung ergeben (und die Banktransaktion muss genau diese Zahlung
+sein). Alles andere fällt mit einem eigenen Grund heraus und bleibt im alten System (und Sie buchen es unter **Bank**
+selbst): eine Position, die keine Ausgabe ist, eine andere Mischung von Zielen, mehrere oder keine Zahlungen, eine
+Zahlung aus der Kassa oder von einem nicht zugeordneten Konto, Teile, die nicht aufgehen, und ein Beleg, den der Import
+selbst nicht buchen würde (Fremdwährung, Anlage, 0-%-Position mit anderem Steuercode, Datum vor dem bekannten Zeitraum).
+Der Importlauf bucht den privaten Teil nur, wenn von der Banktransaktion nach dem Beleg genau dieser Betrag übrig ist;
+sonst bleibt er ungebucht und wird gezählt.
+
 Zu jedem Beleg zeigt die Seite Datum, Nummer, Kontakt, Brutto (in der Währung des alten Systems, nicht Euro, bei
 Fremdwährung), Richtung und Entscheidung (**Offen**, **Wird ausgelassen**, **Kommt zur Prüfung**) und **Original
 zeigen** blendet die Originaldatei aus dem Export ein (nur ansehen; XML wird zum Download angeboten). Gruppen laden
@@ -417,6 +439,10 @@ Die Kommandozeile: [import-kommandozeile.md](import-kommandozeile.md).
 - Noch nie mit dem echten Export oder dem echten Dienst ausgeführt: das Abholen mit Token, die Zuordnungs-
   oberflächen und die Seite der nicht übernommenen Belege wurden nicht mit einem echten Export benutzt; die Hinweise
   unter **Was Sie stattdessen tun können** wurden noch nicht an echten Fällen gelesen.
+- Aufgeteilte Belege (betrieblich plus privat, Umsatzsteuer plus Einkommensteuer): genau eine Banküberweisung, die Teile
+  müssen auf den Cent aufgehen; Zuschläge auf denselben Konten gehen unerkannt in den Teil ihres Kontos; zwischen dem
+  privaten Eintrag und dem Beleg besteht keine Verknüpfung außer der gemeinsamen Banktransaktion; noch nie mit dem
+  echten Export ausgeführt.
 - Der Stand eines Laufs und eines Abrufs liegt im Arbeitsspeicher des Servers; nach einem Neustart ist er "unklar".
   Es gibt kein Fortsetzen eines Abrufs und keine Prüfung des Plattenplatzes.
 - Der Importordner gehört nicht zur Sicherung von `deploy/marie backup`; ein Beleg, der nicht mitkommt, existiert

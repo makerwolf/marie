@@ -30,7 +30,7 @@ export function bookingYearsOf(plan: ImportPlan): number[] {
       if (payment.settlement === undefined) years.add(yearOf(payment.date));
     }
   }
-  for (const payment of plan.taxOfficePayments) if (payment.kind === 'vat') years.add(yearOf(payment.date));
+  for (const payment of plan.taxOfficePayments) if (payment.kind === 'vat' || payment.kind === 'parts') years.add(yearOf(payment.date));
   for (const settlement of plan.settlements) {
     if (settlement.status === 'planned' && settlement.paymentDate !== null) years.add(yearOf(settlement.paymentDate));
   }

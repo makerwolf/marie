@@ -316,7 +316,7 @@ export interface ImportReport {
 }
 
 function taxOfficeFindings(plan: ImportPlan, deviations: readonly ClosedYearVatDeviation[]): TaxOfficeFindings | undefined {
-  const vatPayments = plan.taxOfficePayments.filter((payment) => payment.kind === 'vat');
+  const vatPayments = plan.taxOfficePayments.filter((payment) => payment.kind === 'vat' || (payment.kind === 'parts' && payment.parts?.some((part) => part.part === 'vat') === true));
   const years = [...new Set(vatPayments.map((payment) => payment.year))].sort((a, b) => a - b);
   const plannedPayments = years.map((year) => ({ year, count: vatPayments.filter((payment) => payment.year === year).length }));
   const probablyTaxAccount = plan.probablyTaxAccount.map((item) => ({ date: item.date, amount: item.amount }));

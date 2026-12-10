@@ -154,6 +154,11 @@ export interface PlannedBankPayment {
   readonly amount: number;
   readonly transactionId: string | null;
   readonly checkAccountId: string | null;
+  /**
+   * The amount of the bank transaction itself, signed (money out is negative), when the export holds it; absent otherwise. A voucher that is split over
+   * several bookings on one transaction (ADR-0049) is planned only when the transaction is exactly this payment.
+   */
+  readonly transactionAmount?: number;
 }
 
 /**
@@ -543,8 +548,18 @@ export interface YearSummary {
  * of ADR-0040: `income_tax` (kind `tax_office`, part `income_tax`) and `private` (kind `private`, a withdrawal or deposit by the sign).
  */
 export interface PlannedTaxOfficePayment {
-  /** What the payment is: `vat` (the default of the target `tax_office_vat`), `income_tax` or `private`. */
-  readonly kind: 'vat' | 'income_tax' | 'private';
+  /**
+   * What the payment is: `vat` (the default of the target `tax_office_vat`), `income_tax` or `private`; `parts`: one transfer that pays both taxes (ADR-0049),
+   * with `parts` (the lines of the voucher on `tax_office_vat` and on `income_tax`).
+   */
+  readonly kind: 'vat' | 'income_tax' | 'private' | 'parts';
+  /** Only for `parts`: the amount per tax, minor units, positive; they add up to the absolute `amount`. */
+  readonly parts?: readonly { readonly part: 'vat' | 'income_tax'; readonly amount: number }[];
+  /**
+   * Only for `private` (ADR-0049): the private lines of a voucher whose other lines are an ordinary receipt on the same bank transaction. `amount` is
+   * the share of the transaction, not the whole of it; the run books it only when exactly this much of the transaction is left after the receipt.
+   */
+  readonly share?: true;
   /** The voucher of the old system. */
   readonly sourceId: string;
   readonly year: number;
@@ -948,6 +963,8 @@ interface PaymentInfo {
   readonly resolved: boolean;
   /** The amount of a payment link as the bank moved it (signed: money out is negative); `null` for a payment without a link or an unreadable amount. */
   readonly bankAmount: number | null;
+  /** The amount of the whole bank transaction (signed); `null` when the transaction is not known or its amount unreadable. */
+  readonly transactionAmount: number | null;
 }
 
 /** Problems of one document, kept apart until the document is known to be kept; with year and amount for the totals. */
@@ -1254,6 +1271,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
           checkAccountId: payment.bankTransaction?.checkAccountId ?? null,
           resolved: payment.bankTransaction !== null,
           bankAmount: payment.bank && payment.amount !== null ? payment.amount : null,
+          transactionAmount: payment.bankTransaction === null ? null : (transactions.get(payment.bankTransaction.transactionId)?.amount ?? null),
         });
       };
       if (amount === null || amount === 0) {
@@ -1810,7 +1828,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
           vatPaymentOnly,
           bankPayments: payments.infos
             .filter((info) => (info.outcome === 'open_year' || info.outcome === 'opposite') && info.date !== null && info.date < cutover && !beforeBoundary(info.date) && info.bankAmount !== null)
-            .map((info): PlannedBankPayment => ({ date: info.date as string, amount: info.bankAmount as number, transactionId: info.transactionId, checkAccountId: info.checkAccountId })),
+            .map((info): PlannedBankPayment => ({ date: info.date as string, amount: info.bankAmount as number, transactionId: info.transactionId, checkAccountId: info.checkAccountId, ...(info.transactionAmount !== null && { transactionAmount: info.transactionAmount }) })),
         });
       }
       continue;

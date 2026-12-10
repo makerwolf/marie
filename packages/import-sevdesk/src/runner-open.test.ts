@@ -1138,7 +1138,9 @@ describe('payments to and from the tax office: vouchers on a VAT payment account
       });
       const plan = planOf(exported, { mapping: both });
       expect(plan.taxOfficePayments.map((payment) => payment.sourceId)).toEqual(['7401', '7402', '7501', '7502']);
-      expect(problemsOf(plan, 'open_private_mixed_lines', 'voucher')).toBe(1);
+      // ADR-0049: private and income tax lines on one voucher are not a shape that is split (it had `open_private_mixed_lines` before)
+      expect(problemsOf(plan, 'open_split_kinds_mixed', 'voucher')).toBe(1);
+      expect(problemsOf(plan, 'open_private_mixed_lines')).toBe(0);
       expect(problemsOf(plan, 'open_private_payment_unusable', 'voucher')).toBe(2);
       expect(problemsOf(plan, 'open_income_tax_payment_unusable', 'voucher')).toBe(1);
     });
@@ -1183,6 +1185,222 @@ describe('payments to and from the tax office: vouchers on a VAT payment account
     const second = await applyPlan(plan, portsOf(env, exported));
     expect(second.taxOffice?.years[0]).toMatchObject({ booked: 2, existing: 0, skipped: 0 });
     expect((await transactionsOf(env)).filter((transaction) => ['sevdesk:401', 'sevdesk:402'].includes(transaction['bankReference'])).map((transaction) => [transaction['state'], transaction['links'].length])).toEqual([['matched', 1], ['matched', 1]]);
+  });
+
+  describe('a voucher that is split over two bookings on one payment (ADR-0049)', () => {
+    const asTarget = (accountId: string, target: string) => (row: Record<string, unknown>): void => {
+      if (row['accountId'] !== accountId) return;
+      row['target'] = target;
+      row['category'] = null;
+      row['taxCodeKey'] = null;
+    };
+    /** 104 VAT payment, 105 private, 106 income tax, 107 not an expense; 101 is an ordinary expense account. */
+    const everyTarget = (row: Record<string, unknown>): void => {
+      asTarget('104', 'tax_office_vat')(row);
+      asTarget('105', 'private')(row);
+      asTarget('106', 'income_tax')(row);
+      asTarget('107', 'not_an_expense')(row);
+    };
+    const splitExport = (extend?: Parameters<typeof exportOf>[0]) =>
+      exportOf((b) => {
+        b.accountingType(104, 'Bezahlte Umsatzsteuer', '3500');
+        b.accountingType(105, 'Privatentnahmen', '9120');
+        b.accountingType(106, 'Einkommensteuer', '9220');
+        b.accountingType(107, 'Quux Durchlaufposten', '9999');
+        // a purchase: the office part (4990 gross with 20 % VAT) and a private part (2500), one payment of 7490
+        b.transaction(601, 201, '2026-07-01', { amount: -7490, payee: 'Quux Markt' });
+        b.voucher({ id: 7601, date: '2026-07-01', positions: [{ account: 101, rate: 20, net: 4158 }, { account: 105, rate: 0, net: 2500 }], file: null });
+        b.link({ object: 'Voucher', documentId: 7601, transaction: 601, amount: 7490, date: '2026-07-01' });
+        // the transfer to the tax office for VAT and income tax together
+        b.transaction(602, 201, '2026-07-15', { amount: -429200, payee: 'Finanzamt Zzyzx' });
+        b.voucher({ id: 7602, date: '2026-07-15', positions: [{ account: 104, rate: 0, net: 375700 }, { account: 106, rate: 0, net: 53500 }], file: null });
+        b.link({ object: 'Voucher', documentId: 7602, transaction: 602, amount: 429200, date: '2026-07-15' });
+        extend?.(b);
+      });
+
+    it('plans the receipt of the receipt lines only, with its payment reduced, and the private lines as a share of the same transaction', () => {
+      const plan = planOf(splitExport(), { mapping: everyTarget });
+      const receipt = plan.openReceipts.find((candidate) => candidate.sourceId === '7601');
+      expect(receipt).toMatchObject({ state: 'paid', netTotal: 4158, taxTotal: 832, grossTotal: 4990 });
+      expect(receipt?.lines).toHaveLength(1);
+      expect(receipt?.payments).toEqual([expect.objectContaining({ amount: 4990, transactionId: '601' })]);
+      expect(plan.taxOfficePayments.find((payment) => payment.sourceId === '7601')).toEqual({ kind: 'private', share: true, sourceId: '7601', year: 2026, date: '2026-07-01', amount: -2500, transactionId: '601', checkAccountId: '201' });
+      expect(problemsOf(plan, 'open_receipt_split_private', 'voucher')).toBe(1);
+      expect(plan.exceptions.map((exception) => exception.sourceId)).not.toContain('7601');
+    });
+
+    it('plans a transfer for two taxes as one booking with two parts', () => {
+      const plan = planOf(splitExport(), { mapping: everyTarget });
+      expect(plan.taxOfficePayments.find((payment) => payment.sourceId === '7602')).toEqual({
+        kind: 'parts',
+        parts: [{ part: 'vat', amount: 375700 }, { part: 'income_tax', amount: 53500 }],
+        sourceId: '7602',
+        year: 2026,
+        date: '2026-07-15',
+        amount: -429200,
+        transactionId: '602',
+        checkAccountId: '201',
+      });
+      expect(plan.openReceipts.map((receipt) => receipt.sourceId)).not.toContain('7602');
+      expect(problemsOf(plan, 'open_receipt_tax_office_parts', 'voucher')).toBe(1);
+      expect(plan.exceptions.map((exception) => exception.sourceId)).not.toContain('7602');
+    });
+
+    it('counts both cases in the report', () => {
+      const plan = planOf(splitExport(), { mapping: everyTarget });
+      const report = buildReport(plan, 'dry_run');
+      expect(report.problems.filter((problem) => problem.reason === 'open_receipt_split_private').map((problem) => problem.count)).toEqual([1]);
+      expect(report.problems.filter((problem) => problem.reason === 'open_receipt_tax_office_parts').map((problem) => problem.count)).toEqual([1]);
+      expect(report.planned.taxOffice?.plannedPayments).toEqual([{ year: 2026, count: 1 }]);
+    });
+
+    it('books the receipt and the private share on one transaction, and the two taxes in one entry; a second run changes nothing', async () => {
+      const env = await setup();
+      const exported = splitExport();
+      const plan = planOf(exported, { mapping: everyTarget });
+      const applied = await applyPlan(plan, portsOf(env, exported));
+      expect(applied.taxOffice).toEqual({ years: [{ year: 2026, booked: 2, existing: 0, skipped: 0, refused: {} }] });
+      expect(problemsOf(applied, 'open_tax_office_not_booked')).toBe(0);
+
+      const accounts = (await call(env, 'account.list', { activeOnly: false }))['accounts'] as Array<{ id: string; systemRole: string | null }>;
+      const privateAccount = (accounts.find((account) => account.systemRole === 'private') as { id: string }).id;
+      const vat = (accounts.find((account) => account.systemRole === 'vat_payable') as { id: string }).id;
+      const bank = await bankOf(env);
+      const transactions = await transactionsOf(env);
+
+      const purchase = transactions.find((candidate) => candidate['bankReference'] === 'sevdesk:601') as Record<string, any>;
+      expect(purchase['state']).toBe('matched');
+      expect(purchase['links'].map((link: any) => [link.entryStatus, link.amount, link.receiptId === null])).toEqual([['posted', -4990, false], ['posted', -2500, true]]);
+      const receipt = byNumber(await receiptsOf(env), 'RN-7601');
+      expect(receipt).toMatchObject({ status: 'booked', grossTotal: 4990 });
+      const privateEntry = await call(env, 'journal.get', { id: purchase['links'][1].entryId });
+      expect(privateEntry['lines'].find((line: any) => line.accountId === privateAccount)).toMatchObject({ amount: 2500 });
+      expect(privateEntry['lines'].find((line: any) => line.accountId === bank['ledgerAccountId'])).toMatchObject({ amount: -2500 });
+
+      const taxes = transactions.find((candidate) => candidate['bankReference'] === 'sevdesk:602') as Record<string, any>;
+      expect(taxes['state']).toBe('matched');
+      expect(taxes['links']).toHaveLength(1);
+      const taxEntry = await call(env, 'journal.get', { id: taxes['links'][0].entryId });
+      expect(taxEntry['lines'].find((line: any) => line.accountId === bank['ledgerAccountId'])).toMatchObject({ amount: -429200 });
+      expect(taxEntry['lines'].find((line: any) => line.accountId === vat)).toMatchObject({ amount: 375700 });
+      expect(taxEntry['lines'].find((line: any) => line.accountId === privateAccount)).toMatchObject({ amount: 53500 });
+
+      const before = await snapshot(env);
+      const again = await applyPlan(plan, portsOf(env, exported));
+      expect(again.taxOffice).toEqual({ years: [{ year: 2026, booked: 0, existing: 2, skipped: 0, refused: {} }] });
+      expect(await snapshot(env)).toEqual(before);
+    });
+
+    it('posts the drafts of an earlier run that stopped before posting, for the receipt and for the share', async () => {
+      const env = await setup();
+      const exported = splitExport();
+      const plan = planOf(exported, { mapping: everyTarget });
+      let refusePosting = true;
+      const ports = portsOf(env, exported, {
+        wrap: async (name, _input, run) => (refusePosting && name === 'journal.post' ? ({ status: 'rejected', code: 'period_closed', reason: 'refused' } as unknown as ExecutionResult) : run()),
+      });
+      await applyPlan(plan, ports);
+      refusePosting = false;
+      const purchase = (await transactionsOf(env)).find((candidate) => candidate['bankReference'] === 'sevdesk:601') as Record<string, any>;
+      expect(purchase['state']).toBe('drafted');
+      expect(purchase['links'].map((link: any) => link.entryStatus)).toEqual(['draft', 'draft']);
+
+      const second = await applyPlan(plan, portsOf(env, exported));
+      expect(second.taxOffice?.years[0]).toMatchObject({ booked: 2, skipped: 0 });
+      const after = (await transactionsOf(env)).find((candidate) => candidate['bankReference'] === 'sevdesk:601') as Record<string, any>;
+      expect(after['state']).toBe('matched');
+      expect(after['links'].map((link: any) => [link.entryStatus, link.amount])).toEqual([['posted', -4990], ['posted', -2500]]);
+    });
+
+    it('does not force the private share when the receipt was not booked: the rest of the transaction is not the private amount', async () => {
+      const env = await setup();
+      const exported = splitExport();
+      const plan = planOf(exported, { mapping: everyTarget });
+      const ports = portsOf(env, exported, {
+        wrap: async (name, _input, run) => (name === 'bank_transaction.match' ? ({ status: 'rejected', code: 'period_closed', reason: 'refused' } as unknown as ExecutionResult) : run()),
+      });
+      const applied = await applyPlan(plan, ports);
+      expect(problemsOf(applied, 'open_tax_office_not_booked', 'payment')).toBe(1);
+      expect(applied.taxOffice?.years[0]).toMatchObject({ booked: 1, skipped: 1 });
+      const purchase = (await transactionsOf(env)).find((candidate) => candidate['bankReference'] === 'sevdesk:601') as Record<string, any>;
+      expect(purchase['state']).toBe('open');
+      expect(purchase['links']).toEqual([]);
+    });
+
+    it('lets a voucher fall out, each with its own reason, when it is not one of the two shapes or does not add up', () => {
+      const exported = splitExport((b) => {
+        // not an expense line next to a private line
+        b.transaction(611, 201, '2026-08-01', { amount: -3000 });
+        b.voucher({ id: 7611, date: '2026-08-01', positions: [{ account: 107, rate: 0, net: 1000 }, { account: 105, rate: 0, net: 2000 }], file: null });
+        b.link({ object: 'Voucher', documentId: 7611, transaction: 611, amount: 3000, date: '2026-08-01' });
+        // a receipt line, a private line and an income tax line
+        b.transaction(612, 201, '2026-08-02', { amount: -3000 });
+        b.voucher({ id: 7612, date: '2026-08-02', positions: [{ account: 101, rate: 0, net: 1000 }, { account: 105, rate: 0, net: 1000 }, { account: 106, rate: 0, net: 1000 }], file: null });
+        b.link({ object: 'Voucher', documentId: 7612, transaction: 612, amount: 3000, date: '2026-08-02' });
+        // VAT and private
+        b.transaction(613, 201, '2026-08-03', { amount: -3000 });
+        b.voucher({ id: 7613, date: '2026-08-03', positions: [{ account: 104, rate: 0, net: 1000 }, { account: 105, rate: 0, net: 2000 }], file: null });
+        b.link({ object: 'Voucher', documentId: 7613, transaction: 613, amount: 3000, date: '2026-08-03' });
+        // two payments
+        b.transaction(614, 201, '2026-08-04', { amount: -1000 });
+        b.transaction(615, 201, '2026-08-05', { amount: -2000 });
+        b.voucher({ id: 7614, date: '2026-08-04', positions: [{ account: 101, rate: 0, net: 1000 }, { account: 105, rate: 0, net: 2000 }], file: null });
+        b.link({ object: 'Voucher', documentId: 7614, transaction: 614, amount: 1000, date: '2026-08-04' });
+        b.link({ object: 'Voucher', documentId: 7614, transaction: 615, amount: 2000, date: '2026-08-05' });
+        // no payment
+        b.voucher({ id: 7615, date: '2026-08-06', status: '100', positions: [{ account: 101, rate: 0, net: 1000 }, { account: 105, rate: 0, net: 2000 }], file: null });
+        // paid from a check account that is not mapped to a bank account
+        b.transaction(616, 202, '2026-08-07', { amount: -3000 });
+        b.voucher({ id: 7616, date: '2026-08-07', positions: [{ account: 101, rate: 0, net: 1000 }, { account: 105, rate: 0, net: 2000 }], file: null });
+        b.link({ object: 'Voucher', documentId: 7616, transaction: 616, amount: 3000, date: '2026-08-07' });
+        // the payment is less than the voucher
+        b.transaction(617, 201, '2026-08-08', { amount: -2500 });
+        b.voucher({ id: 7617, date: '2026-08-08', positions: [{ account: 101, rate: 0, net: 1000 }, { account: 105, rate: 0, net: 2000 }], file: null });
+        b.link({ object: 'Voucher', documentId: 7617, transaction: 617, amount: 2500, date: '2026-08-08' });
+        // the transaction is larger than the payment of the voucher
+        b.transaction(618, 201, '2026-08-09', { amount: -4000 });
+        b.voucher({ id: 7618, date: '2026-08-09', positions: [{ account: 101, rate: 0, net: 1000 }, { account: 105, rate: 0, net: 2000 }], file: null });
+        b.link({ object: 'Voucher', documentId: 7618, transaction: 618, amount: 3000, date: '2026-08-09' });
+        // two taxes whose transfer does not match the sum
+        b.transaction(619, 201, '2026-08-10', { amount: -4000 });
+        b.voucher({ id: 7619, date: '2026-08-10', positions: [{ account: 104, rate: 0, net: 1000 }, { account: 106, rate: 0, net: 2000 }], file: null });
+        b.link({ object: 'Voucher', documentId: 7619, transaction: 619, amount: 4000, date: '2026-08-10' });
+        // an asset position among the receipt lines
+        b.transaction(620, 201, '2026-08-11', { amount: -3000 });
+        b.voucher({ id: 7620, date: '2026-08-11', positions: [{ account: 101, rate: 0, net: 1000 }, { account: 105, rate: 0, net: 2000 }], file: null });
+        b.link({ object: 'Voucher', documentId: 7620, transaction: 620, amount: 3000, date: '2026-08-11' });
+        // a 0 % line that would be reinterpreted at the code of the mapping
+        b.transaction(621, 201, '2026-08-12', { amount: -3000 });
+        b.voucher({ id: 7621, date: '2026-08-12', positions: [{ account: 103, rate: 0, net: 1000 }, { account: 105, rate: 0, net: 2000 }], file: null });
+        b.link({ object: 'Voucher', documentId: 7621, transaction: 621, amount: 3000, date: '2026-08-12' });
+      });
+      for (const position of exported.resources.voucherPositions as Array<Record<string, any>>) {
+        if (position['voucher'].id === '7620' && position['accountingType']?.id === '101') position['isAsset'] = '1';
+      }
+      const codes = (): readonly TaxCode[] => [...CODES, taxCode('XX:nd', { direction: 'input', inputDeductible: false })];
+      const plan = planOf(exported, { codes, mapping: (row) => (everyTarget(row), void (row['accountId'] === '103' && row['ratePercent'] === 0 && Object.assign(row, { taxCodeKey: 'XX:nd' }))) });
+      const reasonOf = (id: string): unknown => plan.exceptions.find((exception) => exception.sourceId === id)?.reason;
+      expect(reasonOf('7611')).toBe('open_split_not_an_expense');
+      expect(reasonOf('7612')).toBe('open_split_kinds_mixed');
+      expect(reasonOf('7613')).toBe('open_split_kinds_mixed');
+      expect(reasonOf('7614')).toBe('open_split_several_payments');
+      expect(reasonOf('7615')).toBe('open_split_unpaid');
+      expect(reasonOf('7616')).toBe('open_split_payment_not_bank');
+      expect(reasonOf('7617')).toBe('open_split_amount_differs');
+      expect(reasonOf('7618')).toBe('open_split_amount_differs');
+      expect(reasonOf('7619')).toBe('open_split_amount_differs');
+      expect(reasonOf('7620')).toBe('open_split_receipt_not_booked');
+      expect(reasonOf('7621')).toBe('open_split_receipt_not_booked');
+      // none of them offers more than leaving it out (a split voucher is no receipt for review, as the private mixed ones before)
+      for (const id of ['7611', '7612', '7613', '7614', '7615', '7616', '7617', '7618', '7619', '7620', '7621']) {
+        expect(plan.exceptions.find((exception) => exception.sourceId === id)?.choices, id).toEqual(['leave_out']);
+      }
+      expect(problemsOf(plan, 'open_private_mixed_lines')).toBe(0);
+      for (const code of ['open_split_not_an_expense', 'open_split_unpaid', 'open_split_payment_not_bank', 'open_split_several_payments', 'open_split_receipt_not_booked']) expect(problemsOf(plan, code, 'voucher'), code).toBeGreaterThan(0);
+      expect(problemsOf(plan, 'open_split_amount_differs', 'voucher')).toBe(3);
+      // the two good ones are still planned
+      expect(plan.taxOfficePayments.map((payment) => payment.sourceId).sort()).toEqual(['7601', '7602']);
+    });
   });
 
   it('does not plan a voucher that has lines on a VAT payment account and on another', () => {

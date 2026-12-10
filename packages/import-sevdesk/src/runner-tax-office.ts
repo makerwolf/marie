@@ -3,7 +3,9 @@
  * are the payments of vouchers whose booking account the account mapping calls `tax_office_vat` (for example "bezahlte Umsatzsteuer", DATEV
  * 3500): no receipt exists for such a voucher, its payment on the stored bank transaction `sevdesk:<id>` is booked with
  * `bank_transaction.book`, kind `tax_office`, one part `vat` (the amount of the transaction without its sign; a payment for money out, a refund
- * for money in), on the payment date, and the entry is posted.
+ * for money in), on the payment date, and the entry is posted. A transfer that pays both taxes (kind `parts`, ADR-0049) is booked with its parts.
+ * The private lines of a voucher that also has receipt lines (`share`, ADR-0049) are booked on the same transaction after the receipt: only when exactly
+ * their amount is left of the transaction.
  *
  * Resumable in every state: a transaction that is covered by a posted entry is left alone; one with a draft entry (an earlier run stopped before
  * posting) gets that entry posted; an open one is booked; anything else (set aside, before the start date, partly covered) is skipped and counted,
@@ -26,7 +28,9 @@ export interface TaxOfficeContext {
 interface TransactionView {
   readonly state: string;
   readonly matchedAmount: number;
-  readonly links: ReadonlyArray<{ readonly entryId: string; readonly entryStatus: string; readonly amount: number }>;
+  /** The amount less the matched amount, signed like the transaction. */
+  readonly openAmount: number;
+  readonly links: ReadonlyArray<{ readonly entryId: string; readonly entryStatus: string; readonly amount: number; readonly receiptId: string | null; readonly invoice: unknown }>;
 }
 
 export async function applyTaxOfficePayments(plan: ImportPlan, ports: OpenPartPorts, context: TaxOfficeContext): Promise<AppliedTaxOffice | undefined> {
@@ -74,20 +78,37 @@ export async function applyTaxOfficePayments(plan: ImportPlan, ports: OpenPartPo
       continue;
     }
     const view = (await ports.call('bank_transaction.get', { id: transactionId }))['transaction'] as TransactionView;
-    if (view.state === 'matched') {
+    if (payment.share === true) {
+      // ADR-0049: the private lines of a voucher whose receipt lines were booked on the same transaction. Only what is left of the transaction counts:
+      // a link of exactly the private amount that no receipt or invoice owns is this booking (post it if it is still a draft); otherwise the
+      // transaction must have exactly the planned private amount left (the receipt part was booked, nothing else is on it), or nothing is forced.
+      const own = view.links.find((link) => link.entryStatus !== 'reversed' && link.receiptId === null && link.invoice === null && link.amount === payment.amount);
+      if (own !== undefined) {
+        if (own.entryStatus === 'draft') {
+          if (await post(own.entryId)) year.booked += 1;
+        } else year.existing += 1;
+        continue;
+      }
+      if (view.state !== 'open' || view.openAmount !== payment.amount) {
+        skip('open_tax_office_not_booked');
+        continue;
+      }
+    } else if (view.state === 'matched') {
       year.existing += 1;
       continue;
     }
-    if (view.state === 'drafted') {
-      // an earlier run made the entry and did not post it
-      const draft = view.links.find((link) => link.entryStatus === 'draft');
-      if (draft === undefined) skip('open_tax_office_not_booked');
-      else if (await post(draft.entryId)) year.booked += 1;
-      continue;
-    }
-    if (view.state !== 'open' || view.matchedAmount !== 0) {
-      skip('open_tax_office_not_booked');
-      continue;
+    if (payment.share !== true) {
+      if (view.state === 'drafted') {
+        // an earlier run made the entry and did not post it
+        const draft = view.links.find((link) => link.entryStatus === 'draft');
+        if (draft === undefined) skip('open_tax_office_not_booked');
+        else if (await post(draft.entryId)) year.booked += 1;
+        continue;
+      }
+      if (view.state !== 'open' || view.matchedAmount !== 0) {
+        skip('open_tax_office_not_booked');
+        continue;
+      }
     }
 
     let booked: Record<string, any>;
@@ -98,7 +119,7 @@ export async function applyTaxOfficePayments(plan: ImportPlan, ports: OpenPartPo
         booking:
           payment.kind === 'private'
             ? { kind: 'private' }
-            : { kind: 'tax_office', parts: [{ part: payment.kind === 'income_tax' ? 'income_tax' : 'vat', amount: Math.abs(payment.amount) }] },
+            : { kind: 'tax_office', parts: payment.kind === 'parts' ? (payment.parts ?? []).map((part) => ({ part: part.part, amount: part.amount })) : [{ part: payment.kind === 'income_tax' ? 'income_tax' : 'vat', amount: Math.abs(payment.amount) }] },
       });
     } catch (error) {
       if (!(error instanceof Refused)) throw error;

@@ -777,7 +777,121 @@ function finish(found: ReadonlyMap<AccountMappingProblemCode, number>, targets: 
 }
 
 /** The reason codes that explain why a document of an open year is left unplanned, in the order they are looked at. */
-export type NotPlannedReason = Extract<ReasonCode, 'open_year_outside_knowledge' | 'open_document_before_knowledge_unpaid' | 'open_document_before_knowledge_payment_unusable' | 'open_document_before_knowledge_code_unfit' | 'open_document_before_knowledge_tax_at_supply' | 'open_receipt_part_payments' | 'open_receipt_negative' | 'open_receipt_zero_total' | 'open_receipt_payment_opposite' | 'open_receipt_payment_unresolved' | 'open_receipt_not_an_expense' | 'open_tax_office_mixed_lines' | 'open_tax_office_payment_unusable' | 'open_private_mixed_lines' | 'open_private_payment_unusable' | 'open_income_tax_payment_unusable' | 'open_receipt_revenue_voucher' | 'open_receipt_refund_mixed_lines'>;
+export type NotPlannedReason = Extract<ReasonCode, 'open_year_outside_knowledge' | 'open_document_before_knowledge_unpaid' | 'open_document_before_knowledge_payment_unusable' | 'open_document_before_knowledge_code_unfit' | 'open_document_before_knowledge_tax_at_supply' | 'open_receipt_part_payments' | 'open_receipt_negative' | 'open_receipt_zero_total' | 'open_receipt_payment_opposite' | 'open_receipt_payment_unresolved' | 'open_receipt_not_an_expense' | 'open_tax_office_mixed_lines' | 'open_tax_office_payment_unusable' | 'open_split_not_an_expense' | 'open_split_kinds_mixed' | 'open_split_several_payments' | 'open_split_unpaid' | 'open_split_payment_not_bank' | 'open_split_amount_differs' | 'open_split_receipt_not_booked' | 'open_private_payment_unusable' | 'open_income_tax_payment_unusable' | 'open_receipt_revenue_voucher' | 'open_receipt_refund_mixed_lines'>;
+
+/** What a voucher with lines on different targets becomes (ADR-0049): a split that the run can book, or the reason why it falls out. */
+type SplitVerdict =
+  | { readonly reason: NotPlannedReason }
+  | { readonly kind: 'parts'; readonly payment: PlannedTaxOfficePayment }
+  | {
+      readonly kind: 'private_share';
+      /** The lines that become the receipt, with its totals and its one payment (reduced to the gross of these lines). */
+      readonly lines: readonly OpenCandidate['candidateLines'][number][];
+      readonly netTotal: number;
+      readonly taxTotal: number;
+      readonly payment: PlannedOpenReceipt['payments'][number];
+      /** The private lines as a booking of the same transaction. */
+      readonly share: PlannedTaxOfficePayment;
+    };
+
+/**
+ * ADR-0049: a voucher of an open year with lines on `private` or `income_tax` together with lines on other targets. Two shapes are planned, everything
+ * else falls out with a reason of its own (nothing is guessed):
+ *  - receipt lines + private lines, one bank payment that pays both: a receipt of the receipt lines (its payment reduced to their gross) and a private
+ *    withdrawal of the private lines on the same transaction (`share`);
+ *  - `tax_office_vat` lines + `income_tax` lines, one bank payment: one transfer booked with two parts.
+ * The gross amounts of the parts must add up to the payment to the cent, and to the bank transaction itself where the plan knows it.
+ */
+function splitVerdict(
+  candidate: OpenCandidate,
+  mapping: AccountMapping,
+  keyOf: (line: OpenCandidate['candidateLines'][number]) => string,
+  context: { readonly country: OpenYearCountry; readonly bankOf: ReadonlySet<string>; readonly before: boolean; readonly codesAt: (date: string) => readonly OpenYearTaxCode[] },
+): SplitVerdict {
+  const fall = (reason: NotPlannedReason): SplitVerdict => ({ reason });
+  const hold = candidate.hold;
+  if (hold === 'open_receipt_negative' || hold === 'open_receipt_zero_total' || hold === 'open_receipt_payment_opposite') return fall(hold);
+  if (hold === 'open_receipt_payment_unresolved') return fall('open_split_payment_not_bank');
+  if (hold === 'open_receipt_part_payments') return fall(candidate.payments.length > 1 ? 'open_split_several_payments' : 'open_split_amount_differs');
+
+  type Kind = 'receipt' | 'vat' | 'private' | 'income_tax' | 'not_an_expense';
+  const kindOf = (line: OpenCandidate['candidateLines'][number]): Kind => {
+    const key = keyOf(line);
+    return mapping.notAnExpense.has(key) ? 'not_an_expense' : mapping.taxOfficeVat?.has(key) ? 'vat' : mapping.privateTarget?.has(key) ? 'private' : mapping.incomeTax?.has(key) ? 'income_tax' : 'receipt';
+  };
+  const kinds = new Set(candidate.candidateLines.map(kindOf));
+  if (kinds.has('not_an_expense')) return fall('open_split_not_an_expense');
+  const isReceiptAndPrivate = kinds.size === 2 && kinds.has('receipt') && kinds.has('private');
+  const isTaxes = kinds.size === 2 && kinds.has('vat') && kinds.has('income_tax');
+  if (!isReceiptAndPrivate && !isTaxes) return fall('open_split_kinds_mixed');
+
+  if (candidate.payments.length > 1 || candidate.bankPayments.length > 1) return fall('open_split_several_payments');
+  if (candidate.payments.length === 0 && candidate.bankPayments.length === 0) return fall('open_split_unpaid');
+  const only = candidate.bankPayments[0];
+  const payment = candidate.payments[0];
+  if (
+    only === undefined ||
+    payment === undefined ||
+    only.transactionId === null ||
+    only.checkAccountId === null ||
+    !context.bankOf.has(only.checkAccountId) ||
+    payment.transactionId !== only.transactionId
+  ) {
+    return fall('open_split_payment_not_bank');
+  }
+  const grossOf = (kind: Kind): number => candidate.candidateLines.filter((line) => kindOf(line) === kind).reduce((sum, line) => sum + line.net + line.tax, 0);
+  // the transaction is exactly this payment where the plan knows it (a transaction with other links is not split)
+  const transactionFits = only.transactionAmount === undefined || only.transactionAmount === only.amount;
+  const paid = Math.abs(only.amount);
+  const year = Number(only.date.slice(0, 4));
+
+  if (isTaxes) {
+    const vat = grossOf('vat');
+    const incomeTax = grossOf('income_tax');
+    if (vat <= 0 || incomeTax <= 0 || vat + incomeTax !== paid || !transactionFits) return fall('open_split_amount_differs');
+    return {
+      kind: 'parts',
+      payment: {
+        kind: 'parts',
+        parts: [{ part: 'vat', amount: vat }, { part: 'income_tax', amount: incomeTax }],
+        sourceId: candidate.sourceId,
+        year,
+        date: only.date,
+        amount: only.amount,
+        transactionId: only.transactionId,
+        checkAccountId: only.checkAccountId,
+      },
+    };
+  }
+
+  const receiptGross = grossOf('receipt');
+  const privateGross = grossOf('private');
+  if (receiptGross <= 0 || privateGross <= 0 || receiptGross + privateGross !== paid || only.amount >= 0 || !transactionFits) return fall('open_split_amount_differs');
+  // the receipt part must be one that the run books itself
+  const receiptLines = candidate.candidateLines.filter((line) => kindOf(line) === 'receipt');
+  if (candidate.direction !== 'C' || candidate.foreign !== null || candidate.assetPositions > 0 || candidate.candidateLines.some((line) => line.asset) || context.before || receiptLines.some((line) => !mapping.targets.has(keyOf(line)))) {
+    return fall('open_split_receipt_not_booked');
+  }
+  if (!answers(context.country, candidate.issueDate, candidate.issueDate)) return fall('open_year_outside_knowledge');
+  const netTotal = receiptLines.reduce((sum, line) => sum + line.net, 0);
+  const taxTotal = receiptLines.reduce((sum, line) => sum + line.tax, 0);
+  const codes = context.codesAt(candidate.issueDate);
+  const reinterpreted = reinterpretZeroRated(
+    receiptLines.map((line) => ({ net: line.net, tax: line.tax, rateBp: line.rateBp, taxCodeKey: mapping.targets.get(keyOf(line))?.taxCodeKey ?? null })),
+    { netTotal, taxTotal },
+    (key) => codes.find((code) => code.key === key),
+  );
+  if (reinterpreted.changed) return fall('open_split_receipt_not_booked');
+  const { excess: _excess, ...own } = payment;
+  return {
+    kind: 'private_share',
+    lines: receiptLines,
+    netTotal,
+    taxTotal,
+    payment: { ...own, amount: receiptGross },
+    share: { kind: 'private', share: true, sourceId: candidate.sourceId, year, date: only.date, amount: -privateGross, transactionId: only.transactionId, checkAccountId: only.checkAccountId },
+  };
+}
 
 /**
  * The plan with the account mapping applied: every expense voucher of an open year that MARIE can represent becomes a
@@ -809,6 +923,8 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
     let reason: NotPlannedReason | null = null;
     let reasonOfYear = false;
     let bookedAsTaxOffice = false;
+    /** ADR-0049: receipt lines and private lines on one payment: the receipt is made of the receipt lines only. */
+    let privateShare: Extract<SplitVerdict, { kind: 'private_share' }> | null = null;
     const keyOf = (line: OpenCandidate['candidateLines'][number]): string => lineKeyOf(candidate, line);
     const income = directionOfCandidate(candidate) === 'income';
     const countLines = (set: ReadonlySet<string> | undefined): number => candidate.candidateLines.filter((line) => set?.has(keyOf(line)) === true).length;
@@ -822,6 +938,13 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
     /** Which no-receipt target the whole voucher has (all lines on it); `null` when no line has one or the lines are mixed. */
     const wholeKind: 'vat' | 'private' | 'income_tax' | null = totalLines === 0 ? null : taxOfficeLines === totalLines ? 'vat' : privateLines === totalLines ? 'private' : incomeTaxLines === totalLines ? 'income_tax' : null;
     const before = beforeKnowledge(country, candidate.issueDate);
+    const codesAt = (date: string | undefined): readonly OpenYearTaxCode[] => {
+      try {
+        return date === undefined ? [] : income && !refund ? incomeTaxCodesOf(country, date) : country.taxCodes(date);
+      } catch {
+        return [];
+      }
+    };
     const paymentDates = before ? paymentDatesInside(plan, country, candidate.payments) : null;
     const paidInside = paymentDates !== null && candidate.payments.reduce((sum, payment) => sum + payment.amount, 0) === candidate.grossTotal;
     if (!inside.has(candidate.planYear)) {
@@ -829,7 +952,21 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
       reasonOfYear = true;
     } else if (wholeKind === null && taxOfficeLines + privateLines + incomeTaxLines > 0) {
       // the lines do not all have the same no-receipt target (or some have none): only VAT lines among others keep the older code
-      reason = privateLines + incomeTaxLines === 0 ? 'open_tax_office_mixed_lines' : 'open_private_mixed_lines';
+      if (privateLines + incomeTaxLines === 0) reason = 'open_tax_office_mixed_lines';
+      else {
+        // ADR-0049: two shapes are planned, the rest falls out with a reason of its own
+        const verdict = splitVerdict(candidate, mapping, keyOf, { country, bankOf, before, codesAt });
+        if ('reason' in verdict) reason = verdict.reason;
+        else if (verdict.kind === 'parts') {
+          taxOfficePayments.push(verdict.payment);
+          problems.add('open_receipt_tax_office_parts', 'voucher');
+          bookedAsTaxOffice = true;
+        } else {
+          taxOfficePayments.push(verdict.share);
+          problems.add('open_receipt_split_private', 'voucher');
+          privateShare = verdict;
+        }
+      }
     } else if (wholeKind !== null) {
       // VAT paid to or refunded by the tax office: no receipt; the payment is booked as a tax office payment (kind tax_office, part vat)
       const only = candidate.bankPayments.length === 1 ? (candidate.bankPayments[0] as NonNullable<OpenCandidate['bankPayments'][number]>) : undefined;
@@ -880,21 +1017,16 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
       if (!reasonOfYear) problems.add(reason, 'voucher');
       continue;
     }
-    const lines = candidate.candidateLines.map((line) => {
+    const lines = (privateShare?.lines ?? candidate.candidateLines).map((line) => {
       const target = mapping.targets.get(keyOf(line));
       // an asset line needs no category: without a target it comes in empty and the person capitalises it
       if (target === undefined && !line.asset) throw new Error('A combination of a plannable voucher has no target: the mapping was not checked against this plan.');
       return { description: line.description, categoryKey: target?.category ?? null, taxCodeKey: target?.taxCodeKey ?? null, net: line.net, tax: line.tax, rateBp: line.rateBp, ...(line.asset && { asset: true }) };
     });
-    const { planYear, relatesTo, fileName, fileProblem, truncated, payments } = candidate;
+    const { planYear, relatesTo, fileName, fileProblem, truncated } = candidate;
+    const payments = privateShare === null ? candidate.payments : [privateShare.payment];
     const taxDate = before ? (paymentDates as string[])[0] : candidate.issueDate;
-    const taxCodes = ((): readonly OpenYearTaxCode[] => {
-      try {
-        return taxDate === undefined ? [] : income && !refund ? incomeTaxCodesOf(country, taxDate) : country.taxCodes(taxDate);
-      } catch {
-        return [];
-      }
-    })();
+    const taxCodes = codesAt(taxDate);
     // a voucher in a foreign currency (ADR-0041): the lines and totals are those of the document, nothing is reinterpreted at the rate of a code
     const foreign = candidate.foreign;
     const choice = plan.foreignCurrencyOpenYears;
@@ -903,7 +1035,7 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
         ? { lines: lines.map((line, index) => ({ ...line, net: (foreign.lines[index] as { net: number }).net, tax: (foreign.lines[index] as { tax: number }).tax })), netTotal: foreign.netTotal, taxTotal: foreign.taxTotal, changed: false }
         : income && !refund
           ? { lines, netTotal: candidate.netTotal, taxTotal: candidate.taxTotal, changed: false }
-          : reinterpretZeroRated(lines, { netTotal: candidate.netTotal, taxTotal: candidate.taxTotal }, (key) => taxCodes.find((code) => code.key === key));
+          : reinterpretZeroRated(lines, { netTotal: privateShare?.netTotal ?? candidate.netTotal, taxTotal: privateShare?.taxTotal ?? candidate.taxTotal }, (key) => taxCodes.find((code) => code.key === key));
     const header: ReceiptHeader = {
       sourceId: candidate.sourceId,
       kind: candidate.kind,
@@ -915,7 +1047,7 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
       currency: candidate.currency,
       netTotal: reinterpreted.netTotal,
       taxTotal: reinterpreted.taxTotal,
-      grossTotal: foreign === null ? candidate.grossTotal : foreign.grossTotal,
+      grossTotal: privateShare !== null ? privateShare.netTotal + privateShare.taxTotal : foreign === null ? candidate.grossTotal : foreign.grossTotal,
       iban: candidate.iban,
     };
     const state = payments.length === 0 ? 'unpaid' : 'paid';
