@@ -13,7 +13,7 @@ import { listBankConnectionSecrets, resealBankConnection } from './bank-connecti
 import { createTestDatabase, databaseTestsEnabled, inOrganization, type TestDatabase } from './testing.js';
 import { PgUnitOfWork } from './unit-of-work.js';
 
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'bank:read', 'bank:write', 'bank_fetch_key:read', 'bank_fetch_key:write']);
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'bank:read', 'bank:write', 'bank_connections:write', 'bank_fetch_key:read', 'bank_fetch_key:write']);
 const IBAN = 'AT611904300234573201';
 const SECRET_DATA = 'connection-data-that-must-stay-secret';
 const KEY = randomBytes(32);

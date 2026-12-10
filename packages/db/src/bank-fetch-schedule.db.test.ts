@@ -15,7 +15,7 @@ import { listBankFetchSchedule } from './bank-connection-repository.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, type TestDatabase } from './testing.js';
 import { PgUnitOfWork } from './unit-of-work.js';
 
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'bank:read', 'bank:write', 'bank_fetch_key:read', 'bank_fetch_key:write']);
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'bank:read', 'bank:write', 'bank_connections:write', 'bank_fetch_key:read', 'bank_fetch_key:write']);
 const KEY = randomBytes(32);
 
 /** Stands in for the secret box of the server: a value with its layout (0x01, key id, nonce, ciphertext, tag). */
@@ -166,7 +166,7 @@ describe.skipIf(!databaseTestsEnabled)('the bank fetch schedule and renewal on P
   });
 
   it('records a fetch by the system actor as such, and tells the provider no person is present', async () => {
-    const system: Actor = { type: 'system', id: 'bank-fetch-schedule', scopes: new Set(['bank:read', 'bank:write']) };
+    const system: Actor = { type: 'system', id: 'bank-fetch-schedule', scopes: new Set(['bank:read', 'bank:write', 'bank_connections:write']) };
     const result = await executor.execute('bank_connection.fetch', { bankAccountId: accounts.other }, { ...ctx(orgs.other, system, '2027-01-10T20:00:00Z'), channel: 'job' });
     expect(result).toMatchObject({ status: 'executed', output: { status: 'nothing_new' } });
     expect(presence.at(-1)).toBe(false);

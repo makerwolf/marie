@@ -15,7 +15,7 @@ import { resealSecrets } from './web/admin.js';
 import { bankConnectionAad, bankFetchKeyAad } from './web/keys.js';
 import { SecretBox } from './web/secret-box.js';
 
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'bank:read', 'bank:write', 'bank_fetch_key:read', 'bank_fetch_key:write']);
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'bank:read', 'bank:write', 'bank_connections:write', 'bank_fetch_key:read', 'bank_fetch_key:write']);
 const SECRET_DATA = 'connection-data-that-must-stay-secret';
 const KEY_SECRET = Buffer.from('yaxi-secret-that-must-stay-secret').toString('base64');
 const OLD = randomBytes(32);
