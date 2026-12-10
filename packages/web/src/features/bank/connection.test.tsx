@@ -17,7 +17,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const BANK_SCOPES = ['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'invoices:read', 'invoices:write', 'contacts:read', 'bank:read', 'bank:write', 'bank_connections:write'];
+const BANK_SCOPES = ['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'invoices:read', 'invoices:write', 'contacts:read', 'bank:read', 'bank:write', 'bank_connections:write', 'agents:read'];
 const ACCOUNT = { id: 'ba-1', name: 'Girokonto', iban: 'AT611904300234573201', currency: 'EUR', ledgerAccountId: 'a-bank', startDate: '2026-01-01', seamDate: null, csvMapping: null, active: true, createdAt: '2026-01-02T08:00:00.000Z' };
 const SUMMARY = { bankAccountId: 'ba-1', openCredits: { count: 0, sum: 0 }, openDebits: { count: 0, sum: 0 }, draftedCredits: { count: 0, sum: 0 }, draftedDebits: { count: 0, sum: 0 }, firstBookingDate: null, lastBookingDate: null };
 const STATEMENT = { id: 'st-1', bankAccountId: 'ba-1', fileId: 'f-1', fileName: 'auszug.xml', format: 'camt.053.001.02', periodFrom: '2026-03-01', periodTo: '2026-03-31', openingBalance: 0, closingBalance: 0, entryCount: 0, addedCount: 0, duplicateCount: 0, skippedPending: 0, skippedBeforeSeam: 0, skippedAfterSeam: 0, sourceAccountRef: null, status: 'imported', warnings: [], createdAt: '2026-04-01T08:00:00.000Z', createdBy: { type: 'user', id: 'u-1' } };
