@@ -7,7 +7,7 @@ import { samplePdf } from '@marie/files/testing';
 import { describe, expect, it } from 'vitest';
 import { accountCombinations, applyAccountMapping, buildAccountMappingTemplate, parseAccountMapping, type OpenYearCountry, type OpenYearTaxCode } from './account-mapping.js';
 import { applyDecisions } from './decisions.js';
-import { NO_REVIEW_PREFIXES, NO_REVIEW_REASONS, choicesFor, reviewOffered, undecidedExceptions, type ImportDecision, type PlanException } from './exceptions.js';
+import { NO_REVIEW_INVOICE_PREFIXES, NO_REVIEW_INVOICE_REASONS, NO_REVIEW_PREFIXES, NO_REVIEW_REASONS, choicesFor, reviewOffered, undecidedExceptions, type ImportDecision, type PlanException } from './exceptions.js';
 import type { ReasonCode } from './reasons.js';
 import { applyInvoiceMapping, buildInvoiceMappingTemplate, invoiceCombinations, parseInvoiceMapping } from './invoice-mapping.js';
 import { buildPlan, type ImportPlan } from './plan.js';
@@ -245,14 +245,30 @@ describe('the list after the invoice mapping', () => {
 describe('the choices', () => {
   const REVIEW_PAYMENT_REASONS = ['open_receipt_part_payments', 'open_receipt_payment_unresolved'];
 
-  it('are leave_out for an invoice, and as_receipt_for_review besides for a voucher unless its reason is one that waits or is a payment', () => {
+  it('are leave_out and as_receipt_for_review for a voucher or an invoice, unless its reason is one that waits, is a payment or (invoice) a draft, a zero or negative total or a cancellation', () => {
     for (const exception of full.exceptions) {
-      const review = exception.sourceKind === 'voucher' && !NO_REVIEW_REASONS.has(exception.reason) && !NO_REVIEW_PREFIXES.some((prefix) => exception.reason.startsWith(prefix));
+      const review =
+        exception.sourceKind === 'voucher'
+          ? !NO_REVIEW_REASONS.has(exception.reason) && !NO_REVIEW_PREFIXES.some((prefix) => exception.reason.startsWith(prefix))
+          : !NO_REVIEW_INVOICE_REASONS.has(exception.reason) && !NO_REVIEW_INVOICE_PREFIXES.some((prefix) => exception.reason.startsWith(prefix));
       expect(exception.choices, keyOf(exception)).toEqual(review ? ['leave_out', 'as_receipt_for_review'] : ['leave_out']);
     }
-    for (const key of ['v7003', 'v7005', 'v7008', 'v7010', 'v7012', 'v7014', 'v7051']) expect(find(full, key).choices, key).toContain('as_receipt_for_review');
-    expect(find(full, 'i8002').choices).toEqual(['leave_out']);
-    expect(find(full, 'i8003').choices).toEqual(['leave_out']);
+    for (const key of ['v7003', 'v7005', 'v7008', 'v7010', 'v7012', 'v7014', 'v7051', 'i8002', 'i8003', 'i8004']) expect(find(full, key).choices, key).toContain('as_receipt_for_review');
+    // a draft and a cancellation invoice whose invoice is not usable offer the one choice only
+    expect(find(full, 'i8005').choices).toEqual(['leave_out']);
+    expect(find(full, 'i8006').choices).toEqual(['leave_out']);
+  });
+
+  it('are decided per reason for an invoice by one list, with the exclusions as constants', () => {
+    for (const reason of ['document_draft', 'document_in_open_year', 'currency_foreign_choice_missing', 'row_conflicting_duplicate', 'open_invoice_zero_total', 'open_invoice_negative', 'open_invoice_cancelled', 'open_invoice_cancellation', 'open_invoice_cancellation_in_closed_year', 'open_invoice_cancellation_with_payments', 'open_invoice_cancellation_differs', 'open_invoice_cancellation_origin_unusable', 'open_invoice_cancellation_number_duplicate'] as ReasonCode[]) {
+      expect(reviewOffered('invoice', reason), reason).toBe(false);
+      expect(choicesFor('invoice', reason), reason).toEqual(['leave_out']);
+    }
+    for (const reason of ['open_invoice_advance_or_final', 'open_invoice_partly_paid_before_boundary', 'open_invoice_number_missing', 'open_invoice_number_duplicate', 'open_invoice_type_unsupported', 'open_invoice_payment_opposite', 'open_invoice_payment_unresolved', 'currency_foreign', 'sums_mismatch', 'open_year_outside_knowledge', 'document_without_positions'] as ReasonCode[]) {
+      expect(choicesFor('invoice', reason), reason).toEqual(['leave_out', 'as_receipt_for_review']);
+      // an invoice without a fallback (a negative gross total) offers no choice, whatever its reason
+      expect(choicesFor('invoice', reason, false), reason).toEqual(['leave_out']);
+    }
   });
 
   it('are decided per reason by one list: the reasons that wait, duplicates and payments to the tax office or private money offer leave_out only', () => {
@@ -263,14 +279,13 @@ describe('the choices', () => {
     }
     for (const reason of ['open_receipt_negative', 'open_receipt_zero_total', 'open_receipt_payment_opposite', 'open_receipt_not_an_expense', 'open_year_outside_knowledge', 'currency_foreign', 'document_draft', 'document_direction_unknown', 'account_mapping_undecided', ...REVIEW_PAYMENT_REASONS] as ReasonCode[]) {
       expect(choicesFor('voucher', reason), reason).toEqual(['leave_out', 'as_receipt_for_review']);
-      expect(choicesFor('invoice', reason), reason).toEqual(['leave_out']);
     }
   });
 
   it('are the same before and after an account mapping, except for the reasons that wait', () => {
     for (const plan of [base, withBank(base)]) {
       for (const exception of plan.exceptions) {
-        const review = exception.sourceKind === 'voucher' && exception.reason !== 'document_in_open_year';
+        const review = exception.reason !== 'document_in_open_year' && exception.reason !== 'document_draft';
         expect(exception.choices, keyOf(exception)).toEqual(review ? ['leave_out', 'as_receipt_for_review'] : ['leave_out']);
       }
     }
@@ -303,9 +318,11 @@ describe('the choices', () => {
 });
 
 describe('the receipt in review that a decision brings in without the strict path', () => {
-  it('holds a lenient fallback for every voucher of the list and none for an invoice', () => {
-    const listed = base.exceptions.filter((exception) => exception.sourceKind === 'voucher').map((exception) => exception.sourceId);
-    expect(base.reviewFallbacks.map((fallback) => fallback.sourceId).sort()).toEqual([...listed].sort());
+  it('holds a lenient fallback for every voucher and every invoice of the list, an invoice one as an income receipt of its own kind', () => {
+    // an invoice with a negative gross total (a credit, a cancellation invoice) has none
+    const listed = (kind: string): string[] => base.exceptions.filter((exception) => exception.sourceKind === kind && (kind === 'voucher' || exception.gross === null || exception.gross >= 0)).map((exception) => exception.sourceId);
+    expect(base.reviewFallbacks.filter((fallback) => fallback.fromInvoice !== true).map((fallback) => fallback.sourceId).sort()).toEqual([...listed('voucher')].sort());
+    expect(base.reviewFallbacks.filter((fallback) => fallback.fromInvoice === true).map((fallback) => fallback.sourceId).sort()).toEqual([...listed('invoice')].sort());
     expect(full.reviewFallbacks).toEqual(base.reviewFallbacks);
     // an income voucher carries its direction, an expense voucher does not
     expect(base.reviewFallbacks.find((fallback) => fallback.sourceId === '7011')).toMatchObject({ direction: 'income' });
@@ -415,7 +432,7 @@ describe('applyDecisions', () => {
   it('counts a decision as stale when the reason differs or the choice is not offered, and as unknown when the document is not listed', () => {
     const decisions = [
       decide('voucher', '7005', 'open_receipt_part_payments', 'leave_out'), // another reason
-      decide('invoice', '8002', 'open_invoice_number_missing', 'as_receipt_for_review'), // an invoice is never a receipt
+      decide('invoice', '8005', 'document_draft', 'as_receipt_for_review'), // a draft invoice is no receipt
       decide('voucher', '7001', 'document_in_open_year', 'leave_out'), // planned, no longer listed
       decide('voucher', '7050', 'document_after_cutover', 'leave_out'), // out of scope, never listed
       decide('invoice', '8999', 'document_draft', 'leave_out'),
@@ -464,6 +481,91 @@ describe('applyDecisions', () => {
   });
 });
 
+describe('an issued invoice that falls out, brought in as an income receipt for review', () => {
+  const exportWith = (extend: (b: ExportBuilder) => void): ImportPlan => invoiceMapped(accountMapped(withBank(baseOf(exported(extend)))));
+
+  it('is read like a draft voucher: number, customer, dates, totals and lines as far as they read, as income, from the invoice mapping, flagged as from an invoice', () => {
+    const fallback = full.reviewFallbacks.find((candidate) => candidate.fromInvoice === true && candidate.sourceId === '8004');
+    expect(fallback).toMatchObject({
+      fromInvoice: true,
+      direction: 'income',
+      kind: 'other',
+      supplierName: 'Corge Kunde GmbH',
+      supplierVatId: null,
+      iban: null,
+      documentNumber: 'RE-2026-0004',
+      issueDate: '2026-02-13',
+      dueDate: '2026-02-27',
+      currency: 'EUR',
+      netTotal: 10000,
+      taxTotal: 2000,
+      grossTotal: 12000,
+    });
+    expect(fallback?.lines).toEqual([expect.objectContaining({ net: 10000, tax: 2000, rateBp: 2000, accountingTypeId: null, asset: false, invoiceKey: expect.any(String) })]);
+    // the PDF of the invoice, as an invoice of the export has it
+    expect(fallback?.fileName).toBe('invoice-8004.pdf');
+    // the confirmed targets of the invoice mapping are there to look the combination up; without that mapping there are none
+    expect(Object.keys(full.invoiceTargets ?? {})).toContain(fallback?.lines[0]?.invoiceKey);
+    expect(accounts.invoiceTargets).toBeUndefined();
+  });
+
+  it('keeps the document in a foreign currency with its totals null where the export has no amounts of the document, and has no positions that do not read as a whole', () => {
+    const usd = full.reviewFallbacks.find((candidate) => candidate.fromInvoice === true && candidate.sourceId === '8003');
+    expect(usd).toMatchObject({ currency: 'USD', netTotal: null, taxTotal: null, grossTotal: null, lines: [] });
+    const plan = exportWith((b) => {
+      b.invoice({ id: 8040, date: '2026-04-01', status: '200', number: 'RE-2026-0040', positions: [ONE], extra: { currency: 'USD', sumNetForeignCurrency: '100.00', sumTaxForeignCurrency: '20.00', sumGrossForeignCurrency: '120.00' } });
+    });
+    expect(plan.reviewFallbacks.find((candidate) => candidate.fromInvoice === true && candidate.sourceId === '8040')).toMatchObject({ currency: 'USD', netTotal: 10000, taxTotal: 2000, grossTotal: 12000, lines: [] });
+    const unreadable = exportWith((b) => {
+      b.invoice({ id: 8041, date: '2026-04-02', status: '200', number: 'RE-2026-0041', positions: [ONE], extra: { sumGross: 'garbage', invoiceDate: 'not a date' } });
+    });
+    const found = unreadable.reviewFallbacks.find((candidate) => candidate.fromInvoice === true && candidate.sourceId === '8041');
+    expect(found).toMatchObject({ issueDate: null, grossTotal: expect.anything() });
+  });
+
+  it('is not offered for a negative gross total (no fallback), nor for a draft, a zero or negative invoice or a cancellation', () => {
+    const plan = exportWith((b) => {
+      b.invoice({ id: 8050, date: '2026-04-03', status: '200', number: 'RE-2026-0050', positions: [{ rate: 20, net: -10000 }] });
+      b.invoice({ id: 8051, date: '2026-04-04', status: '200', number: 'RE-2026-0051', type: 'ER', positions: [{ rate: 20, net: -5000 }] });
+    });
+    // 8050 is held as negative, 8051 (a final invoice) has no fallback because of its sign: its reason would offer the choice otherwise
+    expect(find(plan, 'i8050').choices).toEqual(['leave_out']);
+    expect(find(plan, 'i8051').reason).toBe('open_invoice_advance_or_final');
+    expect(find(plan, 'i8051').choices).toEqual(['leave_out']);
+    expect(plan.reviewFallbacks.some((candidate) => candidate.fromInvoice === true && ['8050', '8051'].includes(candidate.sourceId))).toBe(false);
+    // the same holds after the invoice mapping changed the reason of the invoice
+    expect(applyDecisions(plan, [decide('invoice', '8051', 'open_invoice_advance_or_final', 'as_receipt_for_review')], country)).toMatchObject({ stale: 1, unknown: 0 });
+  });
+
+  it('is planned as an income receipt draft, not as an invoice, and a voucher and an invoice of the same id do not meet', () => {
+    const plan = exportWith((b) => b.voucher({ id: 8004, date: '2026-05-05', status: '100', positions: [{ account: 101, rate: 20, net: -5000 }], file: null }));
+    const voucher = find(plan, 'v8004');
+    const { plan: decided, stale } = applyDecisions(plan, [decide('invoice', '8004', 'open_invoice_advance_or_final', 'as_receipt_for_review'), decide('voucher', '8004', voucher.reason, 'leave_out')], country);
+    expect(stale).toBe(0);
+    expect(decided.openInvoices).toEqual(plan.openInvoices);
+    const made = decided.draftVouchers.filter((draft) => draft.sourceId === '8004');
+    expect(made).toHaveLength(1);
+    expect(made[0]).toMatchObject({ fromInvoice: true, direction: 'income', documentNumber: 'RE-2026-0004' });
+    expect(find(decided, 'i8004')).toMatchObject({ decision: 'as_receipt_for_review', reason: 'open_invoice_advance_or_final' });
+    expect(count(decided, 'open_invoice_by_decision', 'invoice')).toBe(1);
+    expect(count(decided, 'open_receipt_by_decision')).toBe(0);
+    // the year of the invoices says one less is not planned for that reason
+    const [before, after] = [plan, decided].map((candidate) => candidate.openInvoiceYearPlans.find((year) => year.year === 2026)?.notPlanned['open_invoice_advance_or_final'] ?? 0) as [number, number];
+    expect(after).toBe(before - 1);
+    // applied again over its own result: nothing twice
+    const again = applyDecisions(decided, [decide('invoice', '8004', 'open_invoice_advance_or_final', 'as_receipt_for_review')], country);
+    expect(again.plan.draftVouchers).toHaveLength(decided.draftVouchers.length);
+    expect(count(again.plan, 'open_invoice_by_decision', 'invoice')).toBe(1);
+  });
+
+  it('survives the invoice mapping: the choice stays for an invoice whose reason the mapping refines, and the exclusions stay out', () => {
+    for (const exception of full.exceptions.filter((candidate) => candidate.sourceKind === 'invoice')) {
+      const result = applyDecisions(full, [decide('invoice', exception.sourceId, exception.reason, 'as_receipt_for_review')], country);
+      expect(result.stale, keyOf(exception)).toBe(exception.choices.includes('as_receipt_for_review') ? 0 : 1);
+    }
+  });
+});
+
 describe('what a report may hold', () => {
   it('names none of the values of the list and has no list', () => {
     const { plan } = applyDecisions(full, [decide('voucher', '7004', 'open_receipt_part_payments', 'as_receipt_for_review'), decide('voucher', '7005', 'open_receipt_negative', 'leave_out'), decide('voucher', '7014', 'open_receipt_zero_total', 'as_receipt_for_review')], country);
@@ -477,5 +579,13 @@ describe('what a report may hold', () => {
     // the count of the reason that a decision adds is there, as a count
     expect(report.problems.find((problem) => problem.reason === 'open_receipt_by_decision')).toMatchObject({ kind: 'voucher', count: 2 });
     expect(visible).not.toContain('reviewFallbacks');
+  });
+
+  it('names none of the values of an invoice that was brought in, and counts it', () => {
+    const { plan } = applyDecisions(full, [decide('invoice', '8004', 'open_invoice_advance_or_final', 'as_receipt_for_review'), decide('invoice', '8002', 'open_invoice_number_missing', 'as_receipt_for_review')], country);
+    const report = buildReport(plan, 'dry_run');
+    const visible = `${JSON.stringify(report)}\n${formatReport(report)}`;
+    for (const secret of [...FIXTURE_SECRETS, 'RE-2026-0004', 'Corge Kunde GmbH', 'invoice-8004.pdf', 'fromInvoice', 'invoiceTargets']) expect(visible, secret).not.toContain(secret);
+    expect(report.problems.find((problem) => problem.reason === 'open_invoice_by_decision')).toMatchObject({ kind: 'invoice', count: 2 });
   });
 });

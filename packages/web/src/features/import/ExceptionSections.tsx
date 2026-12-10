@@ -42,6 +42,9 @@ export function ChoiceBlock({ group, toggled, onToggle, actions }: { group: Exce
   const { t } = i18n;
   const base = useId();
   const { total, undecided } = choiceCount(group);
+  /** How many of the documents that offer the choice are issued invoices (they come in as income receipts, with their own sentence and, for some reasons, a hint). */
+  const invoices = group.withAlternative.invoices;
+  const hintKey = `import.exceptions.choice.hint.${group.reason}`;
   // A short list is open at first; the person can close it, a long one can be opened.
   const open = (total <= FILTER_FROM) !== toggled;
   const ways = ['leave_out', 'as_receipt_for_review'] as const;
@@ -57,8 +60,20 @@ export function ChoiceBlock({ group, toggled, onToggle, actions }: { group: Exce
         {ways.map((choice) => (
           <div key={choice} className={styles['way']} data-testid={`import-exception-way-${choice}`}>
             <p className="h5">{t(`import.exceptions.choice.${choice}.title`)}</p>
-            <p>{t(`import.exceptions.choice.${choice}.body`)}</p>
-            {choice === 'as_receipt_for_review' && <p className="hint">{t('import.exceptions.choice.as_receipt_for_review.closedYear')}</p>}
+            {choice === 'as_receipt_for_review' ? (
+              <>
+                {invoices < total && <p>{t('import.exceptions.choice.as_receipt_for_review.body')}</p>}
+                {invoices > 0 && <p data-testid="import-exception-way-invoice">{t('import.exceptions.choice.as_receipt_for_review.bodyInvoice')}</p>}
+                {invoices < total && <p className="hint">{t('import.exceptions.choice.as_receipt_for_review.closedYear')}</p>}
+                {invoices > 0 && i18n.has(hintKey) && (
+                  <p className="hint" data-testid="import-exception-way-hint">
+                    {t(hintKey)}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p>{t(`import.exceptions.choice.${choice}.body`)}</p>
+            )}
             {actions.canWrite && undecided > 0 && (
               <div>
                 <button type="button" className="btn" disabled={actions.busy} onClick={() => actions.decideGroup({ reason: group.reason, alternative: true, choice })} data-testid={`import-exceptions-all-${choice}`}>

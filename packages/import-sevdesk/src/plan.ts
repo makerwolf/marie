@@ -16,6 +16,7 @@ import { calendarDate, cleanText, compareIds, flag, idOf, parseBasisPoints, pars
 import { scanEstimates, type EstimateCandidate, type EstimateCounts, type PlannedEstimate } from './estimates.js';
 import type { ExportData, FileCheck, ResourceName } from './export-reader.js';
 import { ESSENTIAL_RESOURCES } from './export-reader.js';
+import { invoiceCombinationKey } from './combination-key.js';
 import { exceptionKey, choicesFor, sortExceptions, type PlanException, type VoucherTemplate } from './exceptions.js';
 import { planContacts, type ContactChecks, type PlannedContact } from './contacts.js';
 import { planItems, type PlannedItem } from './items.js';
@@ -311,6 +312,8 @@ export interface DraftVoucherLine {
   readonly net: number;
   readonly tax: number;
   readonly asset: boolean;
+  /** An invoice position (`PlannedDraftVoucher.fromInvoice`): the combination key of the invoice mapping (`invoiceCombinationKey`), `null` where the rate cannot be read; absent on a voucher. */
+  readonly invoiceKey?: string | null;
 }
 
 /**
@@ -341,6 +344,12 @@ export interface PlannedDraftVoucher {
   readonly relatesTo: string;
   /** `income`: a revenue voucher (only on a review fallback, see `ImportPlan.reviewFallbacks`); absent: an expense receipt. */
   readonly direction?: 'income';
+  /**
+   * `true`: not a voucher but an ISSUED INVOICE of the old system that falls out, read as leniently (it is `direction: 'income'`, the customer is `supplierName`, the invoice
+   * number is `documentNumber`). Only on a review fallback. It is no invoice of MARIE: the runner makes an income receipt in review of it, with its own source kind
+   * (`invoice_receipt`), so that it never meets the reference an issued invoice uses. Its `sourceId` is the id of the invoice (a different id space than the vouchers').
+   */
+  readonly fromInvoice?: true;
 }
 
 /**
@@ -600,6 +609,8 @@ export interface ImportPlan {
   readonly accountTargets: Readonly<Record<string, { readonly category: string; readonly taxCodeKey: string }>>;
   /** The keys (of `accountTargets`) of the income rows that the mapping calls the refund of an expense (`expense_refund`): their category and code are an expense category and an input code. Absent: none. */
   readonly accountRefunds?: readonly string[];
+  /** The confirmed targets of the applied invoice mapping by combination key (`invoiceCombinationKey`); absent without one. What the lines of an invoice that comes in as an income receipt for review are given, where the key fits. */
+  readonly invoiceTargets?: Readonly<Record<string, { readonly category: string; readonly taxCodeKey: string }>>;
   readonly openYearPlans: readonly OpenYearPlan[];
   /** The vouchers that are drafts in the old system, whatever their date (ADR-0042). The runner makes receipts in review of them, after the receipts of the open years. */
   readonly draftVouchers: readonly PlannedDraftVoucher[];
@@ -979,7 +990,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
 
   /** The documents that are not imported, by `<kind>:<id>` (ADR-0024); the mappings refine the reasons of the candidates among them. */
   const documentExceptions = new Map<string, PlanException>();
-  /** The vouchers among them as a lenient receipt in review, by id (collected here, their files are looked at last). */
+  /** The documents among them as a lenient receipt in review, by `<kind>:<id>` (collected here, their files are looked at last); an invoice with a negative gross total has none. */
   const rawFallbacks = new Map<string, Omit<PlannedDraftVoucher, 'fileName'>>();
   const except = (kind: 'voucher' | 'invoice', id: string, row: Row, reason: ReasonCode, contactName: string | null, positions?: readonly ParsedPosition[]): void => {
     if (reason === 'document_after_cutover') return;
@@ -988,6 +999,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     const check = fileChecks.get(kind === 'voucher' ? id : `invoice:${id}`);
     const header = parseMinorUnits(row['sumGross']);
     const direction = kind === 'invoice' ? 'income' : scalarText(row['creditDebit']) === 'C' ? 'expense' : scalarText(row['creditDebit']) === 'D' ? 'income' : null;
+    const invoiceFallback = kind === 'invoice' ? invoiceReceiptOf(id, row, invoicePositions.byParent.get(id), contactName) : null;
     documentExceptions.set(exceptionKey(kind, id), {
       sourceKind: kind,
       sourceId: id,
@@ -1001,13 +1013,13 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       direction,
       hasFile: exported && check !== undefined && check.ok && (kind === 'voucher' || check.mimeType === 'application/pdf'),
       template: kind === 'voucher' ? templateOf(row) : null,
-      choices: choicesFor(kind, reason),
+      choices: choicesFor(kind, reason, kind === 'voucher' || invoiceFallback !== null),
       decision: null,
     });
     if (kind === 'voucher') {
       const fallback = draftOf(id, row, voucherPositions.byParent.get(id));
-      rawFallbacks.set(id, scalarText(row['creditDebit']) === 'D' ? { ...fallback, direction: 'income' } : fallback);
-    }
+      rawFallbacks.set(exceptionKey('voucher', id), scalarText(row['creditDebit']) === 'D' ? { ...fallback, direction: 'income' } : fallback);
+    } else if (invoiceFallback !== null) rawFallbacks.set(exceptionKey('invoice', id), invoiceFallback);
   };
 
   for (const resource of data.missing) problems.add('resource_missing', 'resource');
@@ -1586,12 +1598,14 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
   /** The draft vouchers, collected while the vouchers are read; their files are looked at afterwards. */
   const rawDrafts: Array<Omit<PlannedDraftVoucher, 'fileName'>> = [];
   /** A draft voucher as it is: every field that is missing or does not read is `null`, positions that do not read as a whole are left out (ADR-0042). */
-  function draftOf(id: string, row: Row, positionRows: readonly Row[] | undefined): Omit<PlannedDraftVoucher, 'fileName'> {
+  function draftOf(id: string, row: Row, positionRows: readonly Row[] | undefined, invoice?: { readonly contactName: string | null }): Omit<PlannedDraftVoucher, 'fileName'> {
     const rawCurrency = cleanText(row['currency']);
     const currency = rawCurrency !== null && /^[A-Z]{3}$/.test(rawCurrency) ? rawCurrency : null;
     const foreign = currency !== null && currency !== baseCurrency;
     const sumNames = foreign ? (['sumNetForeignCurrency', 'sumTaxForeignCurrency', 'sumGrossForeignCurrency'] as const) : (['sumNet', 'sumTax', 'sumGross'] as const);
     const taxType = scalarText(row['taxType']) ?? 'unspecified';
+    const taxSetId = idOf(row['taxSet']);
+    const smallSettlement = flag(row['smallSettlement']);
     // the positions: all of them read, or none is used
     let lines: DraftVoucherLine[] = [];
     let linesRead = positionRows !== undefined && positionRows.length > 0 && (currency !== null || rawCurrency === null);
@@ -1605,13 +1619,16 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
           break;
         }
         if (net === 0 && tax === 0) continue;
+        const rateBp = parseBasisPoints(pick(position, 'taxRate'));
         lines.push({
           description: clip(cleanText(position['comment'] ?? position['name'] ?? position['text']), 300) ?? `Position ${index + 1}`,
-          accountingTypeId: idOf(position['accountingType']),
-          rateBp: parseBasisPoints(pick(position, 'taxRate')),
+          // an invoice position has no booking account of the old system: the key of the invoice mapping is what a target is looked up by
+          accountingTypeId: invoice === undefined ? idOf(position['accountingType']) : null,
+          rateBp,
           net,
           tax,
-          asset: flag(position['isAsset']),
+          asset: invoice === undefined && flag(position['isAsset']),
+          ...(invoice !== undefined && { invoiceKey: rateBp === null ? null : invoiceCombinationKey(taxType, taxType === 'custom' ? taxSetId : null, smallSettlement, rateBp) }),
         });
       }
     }
@@ -1626,25 +1643,34 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       const date = calendarDate(value);
       return date !== null && plausible(date) ? date : null;
     };
-    const issueDate = plausibleDate(row['voucherDate']);
+    const issueDate = plausibleDate(row[invoice === undefined ? 'voucherDate' : 'invoiceDate']);
     return {
       sourceId: id,
-      kind: scalarText(row['creditDebit']) === 'C' ? 'invoice' : 'other',
-      supplierName: clip(cleanText(row['supplierName']), 300),
-      supplierVatId: clip(cleanText(row['vatNumber']), 50),
-      documentNumber: clip(cleanText(row['description']), 100),
+      kind: invoice === undefined && scalarText(row['creditDebit']) === 'C' ? 'invoice' : 'other',
+      supplierName: clip(invoice === undefined ? cleanText(row['supplierName']) : invoice.contactName, 300),
+      supplierVatId: invoice === undefined ? clip(cleanText(row['vatNumber']), 50) : null,
+      documentNumber: clip(cleanText(row[invoice === undefined ? 'description' : 'invoiceNumber']), 100),
       issueDate,
-      dueDate: plausibleDate(row['paymentDeadline']),
+      dueDate: invoice === undefined ? plausibleDate(row['paymentDeadline']) : issueDate === null ? plausibleDate(row['paymentDeadline']) : plausibleDate(dueDateOf(row, issueDate)),
       currency,
       netTotal,
       taxTotal,
       grossTotal,
-      iban: clip(cleanText(row['iban'])?.replace(/\s+/g, '') ?? null, 34),
+      iban: invoice === undefined ? clip(cleanText(row['iban'])?.replace(/\s+/g, '') ?? null, 34) : null,
       taxType,
-      taxSetId: idOf(row['taxSet']),
+      taxSetId,
       lines,
       relatesTo: issueDate ?? plausibleDate(row['create']) ?? options.today,
     };
+  }
+  /**
+   * An issued invoice that falls out, as an income receipt in review (the owner's decision of 2026-12-10): read as leniently as a draft voucher, from the invoice row and its
+   * positions (the customer's name from its contact). `null` for a negative gross total: a credit is no income receipt, the invoice offers no choice.
+   */
+  function invoiceReceiptOf(id: string, row: Row, positionRows: readonly Row[] | undefined, contactName: string | null): Omit<PlannedDraftVoucher, 'fileName'> | null {
+    const receipt = draftOf(id, row, positionRows, { contactName });
+    if (receipt.grossTotal !== null && receipt.grossTotal < 0) return null;
+    return { ...receipt, direction: 'income', fromInvoice: true };
   }
   // --- vouchers ----------------------------------------------------------------------------------------------
   const voucherIds = [...vouchers.keys()].sort(compareIds);
@@ -2084,9 +2110,13 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
   // The lenient receipts of the vouchers that fall out, with their files, looked at after every other file so that no planned document loses its file to one of
   // them. A voucher that is an open-year candidate keeps the file the candidate got; a voucher made from a template has none of its own.
   const candidateFiles = new Map(openCandidates.map((candidate) => [candidate.sourceId, candidate.fileName]));
-  const reviewFallbacks: PlannedDraftVoucher[] = [...rawFallbacks.entries()]
-    .sort(([a], [b]) => compareIds(a, b))
-    .map(([id, fallback]) => ({ ...fallback, fileName: candidateFiles.has(id) ? (candidateFiles.get(id) as string | null) : fileOf(id, vouchers.get(id) as Row).fileName }));
+  const invoiceCandidateFiles = new Map(openInvoiceCandidates.map((candidate) => [candidate.sourceId, candidate.fileName]));
+  const fallbackIds = (kind: 'voucher' | 'invoice'): string[] => [...rawFallbacks.entries()].filter(([, fallback]) => (fallback.fromInvoice === true) === (kind === 'invoice')).map(([, fallback]) => fallback.sourceId).sort(compareIds);
+  const reviewFallbacks: PlannedDraftVoucher[] = [
+    ...fallbackIds('voucher').map((id) => ({ ...(rawFallbacks.get(exceptionKey('voucher', id)) as Omit<PlannedDraftVoucher, 'fileName'>), fileName: candidateFiles.has(id) ? (candidateFiles.get(id) as string | null) : fileOf(id, vouchers.get(id) as Row).fileName })),
+    // an invoice keeps the file the candidate got; any other falls back to its PDF of the export, if that is usable and no other file has the same bytes
+    ...fallbackIds('invoice').map((id) => ({ ...(rawFallbacks.get(exceptionKey('invoice', id)) as Omit<PlannedDraftVoucher, 'fileName'>), fileName: invoiceCandidateFiles.has(id) ? (invoiceCandidateFiles.get(id) as string | null) : invoiceFileOf(id).fileName })),
+  ];
 
   const blockingResources = ESSENTIAL_RESOURCES.filter((name) => data.missing.includes(name) || data.unreadable.includes(name));
   return {

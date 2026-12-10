@@ -256,6 +256,10 @@ im alten System vergleichen können.
 - Belege aus offenen Jahren und Entwürfe aus dem alten System (ADR-0042) kommen **in Prüfung** und mit ihrer
   Originaldatei: was das alte System kannte, ist eingetragen, der Rest ist leer. Sie prüfen, ergänzen und buchen
   sie wie jeden anderen Beleg.
+- Ein Einnahmebeleg mit dem Hinweis **Rechnung aus dem alten System (nicht von MARIE ausgestellt)** ist eine ausgestellte
+  Rechnung des alten Systems, die Sie im Import als Einnahmebeleg zur Prüfung übernommen haben. Er trägt die
+  Rechnungsnummer als Belegnummer und den Kunden als Gegenpartei; die Rechnung gibt es in MARIE nicht (nicht unter
+  „Rechnungen“, nicht im Nummernkreis). Sie wählen Kategorie und Steuersatz und buchen ihn mit der Zahlung.
 - Eine Zeile, die das alte System mit 0 % führte, kann als 20 % nicht abziehbar übernommen sein. Die Seite sagt es
   (**Im alten System mit 0 % gebucht …**); prüfen Sie, ob der Beleg wirklich 20 % ausweist.
 - Eine Zeile, die das alte System als Anlage markierte, trägt den Hinweis **Im alten System als Anlage markiert**.

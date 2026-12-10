@@ -195,6 +195,7 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'review.frozen.draft.action': 'View and book the draft',
   'review.imported.from': 'This receipt was imported from {system}.',
   'review.imported.generic': 'This receipt was imported from the previous system.',
+  'review.imported.fromInvoice': 'Invoice from the old system (not issued by MARIE)',
   'review.imported.checksum': 'Checksum of the original file (SHA-256)',
   'series.title': 'Recurring receipt',
   'series.lead': 'The template of a recurring receipt from the previous system. The receipts below were made from it.',

@@ -8,9 +8,15 @@ const file = { id: '00000000-0000-7000-8000-0000000000f1', sha256: SHA } as neve
 
 describe('ImportedNote', () => {
   it('says where an imported receipt comes from and shows the checksum of the original file', () => {
-    renderIn(<ImportedNote receipt={{ origin: 'import', importedFrom: { sourceSystem: 'sevdesk' }, files: [file] }} />);
+    renderIn(<ImportedNote receipt={{ origin: 'import', importedFrom: { sourceSystem: 'sevdesk', sourceKind: 'voucher' }, files: [file] }} />);
     expect(screen.getByTestId('imported-from')).toHaveTextContent('Dieser Beleg wurde aus sevdesk importiert.');
     expect(screen.getByTestId('imported-checksum')).toHaveTextContent(`Prüfsumme der Originaldatei (SHA-256): ${SHA}`);
+    expect(screen.queryByTestId('imported-from-invoice')).not.toBeInTheDocument();
+  });
+
+  it('says that a receipt made of an issued invoice of the old system is no invoice of MARIE', () => {
+    renderIn(<ImportedNote receipt={{ origin: 'import', importedFrom: { sourceSystem: 'sevdesk', sourceKind: 'invoice_receipt' }, files: [file] }} />);
+    expect(screen.getByTestId('imported-from-invoice')).toHaveTextContent('Rechnung aus dem alten System (nicht von MARIE ausgestellt)');
   });
 
   it('names the previous system in general when the source is not known', () => {

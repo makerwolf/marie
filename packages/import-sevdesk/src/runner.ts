@@ -118,7 +118,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
         if (afterId === undefined) return found;
       }
     };
-    for (const kind of ['booking_account', 'check_account', 'technical_account', 'voucher', 'payment_link', 'unlinked_payment', 'contact', 'part', 'invoice', 'estimate']) known.set(kind, await refsOf(kind));
+    for (const kind of ['booking_account', 'check_account', 'technical_account', 'voucher', 'payment_link', 'unlinked_payment', 'contact', 'part', 'invoice', 'invoice_receipt', 'estimate']) known.set(kind, await refsOf(kind));
 
     // accounts
     const accountIds = new Map<string, string>();
@@ -509,7 +509,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
     const drafts = await applyDraftVouchers(
       plan,
       { call, readFile: (name) => ports.readFile(name), country: ports.openYearCountry },
-      { runId, sourceSystem: SOURCE_SYSTEM, problems, bankAccountOf: new Map(), knownVouchers: receiptsKnown, log },
+      { runId, sourceSystem: SOURCE_SYSTEM, problems, bankAccountOf: new Map(), knownVouchers: receiptsKnown, knownInvoiceReceipts: known.get('invoice_receipt') as Map<string, string>, knownInvoices: known.get('invoice') as Map<string, string>, log },
     );
 
     // the issued invoices of open years: issued with their original PDF, paid the ordinary way, after the receipts
@@ -517,7 +517,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
     const openInvoicesStage = await beginOpenInvoices(
       plan,
       { call, readFile: (name) => ports.readFile(name), country: ports.openYearCountry as OpenYearCountry },
-      { runId, sourceSystem: SOURCE_SYSTEM, problems, bankAccountOf, cash, contactIds, itemIds, knownInvoices: known.get('invoice') as Map<string, string>, log },
+      { runId, sourceSystem: SOURCE_SYSTEM, problems, bankAccountOf, cash, contactIds, itemIds, knownInvoices: known.get('invoice') as Map<string, string>, knownInvoiceReceipts: known.get('invoice_receipt') as Map<string, string>, log },
     );
 
     // the estimates of the old system: issued with their original PDF, whatever year they are in (nothing is booked)

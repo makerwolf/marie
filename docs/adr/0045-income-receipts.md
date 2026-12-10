@@ -444,6 +444,25 @@ Limits:
 - The dialogue treats a row that already is a refund as such (it goes straight to the refund questions); to make it income again edit the file or use the screen.
 - The check of the target is the one of an expense row: nothing checks that the account really is an expense account (a person's choice, as everywhere in the mapping).
 
+## An issued invoice of the old system as an income receipt (2026-12-10)
+
+Decided by the project owner (2026-12-10, on the proposal of the main
+session). An income receipt is a document of another party **or an invoice
+that MARIE did not issue**: an issued invoice of the old system that falls
+out of the import (ADR-0024, section 5) can come in by the person's choice
+as an income receipt in review, with its PDF, its number as the document
+number and the customer as text. Never booked, never matched, no payment;
+not in the invoice list and not in the number series. The receipt page
+says "Rechnung aus dem alten System (nicht von MARIE ausgestellt)". Its
+reference kind is `invoice_receipt`, so the same invoice never exists as
+an invoice of MARIE and as a receipt (`open_invoice_receipt_conflict`).
+
+Not offered: drafts, cancellation pairs, a total of zero, a negative
+total, a duplicate id, documents that only wait for an input. Limits are
+in spike notes 0017, "Review for an issued invoice". Whether such an
+invoice may serve as the income document is Q-76; nothing is booked by the
+choice itself.
+
 ## Alternatives considered
 
 - **A file on the booking "without a document".** Small, and enough for

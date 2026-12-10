@@ -90,10 +90,11 @@ export interface ImportDraftEnv {
 }
 
 /**
- * The export `open-year`: the open-year export with one issued invoice without a number. It is held, so it adds no row to the invoice mapping, and an issued invoice
- * offers "leave out" only (every voucher but a few kinds offers "as a receipt for review").
+ * The export `open-year`: the open-year export with one issued invoice without a number (it offers "as a receipt for review") and one draft invoice. The draft
+ * is no issued document: it offers "leave out" only (so there is always a document with one choice).
  */
-export const openYearSource = () => openYearExport((b) => b.invoice({ id: 8090, date: '2026-04-02', status: '200', number: null, positions: [{ rate: 20, net: 10000 }] }));
+export const openYearSource = () =>
+  openYearExport((b) => b.invoice({ id: 8090, date: '2026-04-02', status: '200', number: null, positions: [{ rate: 20, net: 10000 }] }).invoice({ id: 8091, date: '2026-04-03', status: '100', number: 'RE-8091', positions: [{ rate: 20, net: 10000 }] }));
 
 /** `open-year`: the export with the open year; `plain`: the small export of closed years. Both sealed. */
 export async function importDraftEnv(options: { readonly configured?: boolean; readonly apply?: ImportRunJobOptions['apply']; readonly log?: (line: string) => void; readonly fetching?: Pick<ImportFetchJobOptions, 'fetch' | 'delayMs' | 'sleep'>; readonly companyTimeoutMs?: number; readonly companyGate?: ExternalCallGate; readonly companyDeadlineMarginMs?: number; readonly taxProfile?: boolean; readonly standardAccounts?: ImportDraftServiceOptions['standardAccounts'] } = {}): Promise<ImportDraftEnv> {

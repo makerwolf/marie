@@ -49,6 +49,8 @@ export interface OpenInvoicesContext {
   readonly itemIds: ReadonlyMap<string, string>;
   /** The invoice references that exist already (invoices of the earlier runs), by source id. */
   readonly knownInvoices: ReadonlyMap<string, string>;
+  /** The invoices of the old system that earlier runs brought in as income receipts for review (reference kind `invoice_receipt`): such an invoice is not made as an invoice of MARIE too. */
+  readonly knownInvoiceReceipts?: ReadonlyMap<string, string>;
   readonly log: (line: string) => void;
 }
 
@@ -183,8 +185,11 @@ export async function applyOpenInvoices(plan: ImportPlan, ports: OpenPartPorts, 
  * `applySettlements`. `finish` says what the invoices are now and continues the number series.
  */
 export async function beginOpenInvoices(plan: ImportPlan, ports: OpenPartPorts, context: OpenInvoicesContext): Promise<OpenStage<AppliedOpenInvoices | undefined>> {
-  const invoices = plan.openInvoices;
   const { problems } = context;
+  // an invoice that an earlier run brought in as an income receipt for review is not made as an invoice as well: the receipt stays, the run counts it
+  const receipts = context.knownInvoiceReceipts;
+  const invoices = receipts === undefined ? plan.openInvoices : plan.openInvoices.filter((invoice) => !receipts.has(invoice.sourceId) || context.knownInvoices.has(invoice.sourceId));
+  problems.add('open_invoice_receipt_conflict', 'invoice', plan.openInvoices.length - invoices.length);
   if (invoices.length === 0) return { finish: async () => undefined };
   const yearsOf = [...new Set(invoices.map((invoice) => invoice.planYear))].sort((a, b) => a - b);
 

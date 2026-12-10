@@ -72,18 +72,44 @@ export const REVIEW_REASONS: ReadonlySet<ReasonCode> = new Set<ReasonCode>(['ope
 export const NO_REVIEW_REASONS: ReadonlySet<ReasonCode> = new Set<ReasonCode>(['document_in_open_year', 'currency_foreign_choice_missing', 'row_conflicting_duplicate', 'open_receipt_revenue_voucher']);
 export const NO_REVIEW_PREFIXES: readonly string[] = ['open_tax_office_', 'open_private_', 'open_income_tax_'];
 
-/** Whether a voucher with this reason offers to come in as a receipt for review (the plan holds a fallback for every voucher that is on the list). */
+/**
+ * Reasons of an issued INVOICE for which `as_receipt_for_review` is NOT offered (the invoice would come in as an income receipt in review, never as an invoice of MARIE):
+ * - `document_draft`: a draft is no issued document;
+ * - `document_in_open_year`, `currency_foreign_choice_missing`: the document only waits for an input of the person (the invoice mapping, the foreign-currency
+ *   choice) and comes along or gets its exact reason once that is given;
+ * - `row_conflicting_duplicate`: two different rows claim the id, nothing of them can be trusted;
+ * - `open_invoice_zero_total`, `open_invoice_negative`: nothing to receive, or a credit: no income receipt is made of it;
+ * and every reason of `NO_REVIEW_INVOICE_PREFIXES` (cancelled invoices and cancellation invoices: the pair cancels out, a receipt of one half would mislead).
+ * An invoice without a fallback in the plan (a negative gross total) offers no choice either, whatever its reason.
+ */
+export const NO_REVIEW_INVOICE_REASONS: ReadonlySet<ReasonCode> = new Set<ReasonCode>([
+  'document_draft',
+  'document_in_open_year',
+  'currency_foreign_choice_missing',
+  'row_conflicting_duplicate',
+  'open_invoice_zero_total',
+  'open_invoice_negative',
+]);
+export const NO_REVIEW_INVOICE_PREFIXES: readonly string[] = ['open_invoice_cancel'];
+
+/** Whether a document with this reason offers to come in as a receipt for review (for an invoice: if the plan holds a fallback for it, see `choicesFor`). */
 export const reviewOffered = (sourceKind: 'voucher' | 'invoice', reason: ReasonCode): boolean =>
-  sourceKind === 'voucher' && !NO_REVIEW_REASONS.has(reason) && !NO_REVIEW_PREFIXES.some((prefix) => (reason as string).startsWith(prefix));
+  sourceKind === 'voucher'
+    ? !NO_REVIEW_REASONS.has(reason) && !NO_REVIEW_PREFIXES.some((prefix) => (reason as string).startsWith(prefix))
+    : !NO_REVIEW_INVOICE_REASONS.has(reason) && !NO_REVIEW_INVOICE_PREFIXES.some((prefix) => (reason as string).startsWith(prefix));
 
 /**
- * What a person may choose. `leave_out` always. `as_receipt_for_review` for a voucher of nearly every reason (`reviewOffered`): it comes in as a receipt in review
- * with its original file and whatever reads from the export, never booked, never matched, no payment (the fallback the plan holds, ADR-0042 reading rules).
- * An issued invoice offers `leave_out` only.
+ * What a person may choose. `leave_out` always. `as_receipt_for_review` for a document of nearly every reason (`reviewOffered`): a voucher comes in as a receipt in review
+ * with its original file and whatever reads from the export, never booked, never matched, no payment (the fallback the plan holds, ADR-0042 reading rules); an
+ * issued invoice comes in the same way as an INCOME receipt in review (not an invoice of MARIE), where the plan holds a fallback for it (`hasFallback`; none for a negative gross total).
  */
-export function choicesFor(sourceKind: 'voucher' | 'invoice', reason: ReasonCode): readonly DecisionChoice[] {
-  return reviewOffered(sourceKind, reason) ? ['leave_out', 'as_receipt_for_review'] : ['leave_out'];
+export function choicesFor(sourceKind: 'voucher' | 'invoice', reason: ReasonCode, hasFallback = true): readonly DecisionChoice[] {
+  return hasFallback && reviewOffered(sourceKind, reason) ? ['leave_out', 'as_receipt_for_review'] : ['leave_out'];
 }
+
+/** The ids of the invoices that have a review fallback in the plan (what `refineExceptions` needs for an invoice whose reason changes). */
+export const invoiceFallbackIds = (plan: { readonly reviewFallbacks: ReadonlyArray<{ readonly sourceId: string; readonly fromInvoice?: true }> }): ReadonlySet<string> =>
+  new Set(plan.reviewFallbacks.filter((fallback) => fallback.fromInvoice === true).map((fallback) => fallback.sourceId));
 
 export const exceptionKey = (sourceKind: 'voucher' | 'invoice', sourceId: string): string => `${sourceKind}:${sourceId}`;
 
@@ -101,16 +127,16 @@ export function sortExceptions(list: readonly PlanException[]): PlanException[] 
 }
 
 /**
- * A mapping looked at the candidates of an open year: `null` for a document that is planned now (it leaves the list), a reason for
+ * A mapping looked at the candidates of an open year (`invoiceFallbacks`: the ids of the invoices the plan has a review fallback for, see `invoiceFallbackIds`; left out: all have one): `null` for a document that is planned now (it leaves the list), a reason for
  * one that is not (it gets the specific one, and the choices that reason offers). A document that has no entry is not added: it is imported (or out of scope).
  */
-export function refineExceptions(list: readonly PlanException[], outcomes: ReadonlyMap<string, ReasonCode | null>): PlanException[] {
+export function refineExceptions(list: readonly PlanException[], outcomes: ReadonlyMap<string, ReasonCode | null>, invoiceFallbacks?: ReadonlySet<string>): PlanException[] {
   const refined: PlanException[] = [];
   for (const exception of list) {
     const outcome = outcomes.get(exceptionKey(exception.sourceKind, exception.sourceId));
     if (outcome === undefined) refined.push(exception);
     else if (outcome !== null) {
-      refined.push({ ...exception, reason: outcome, choices: choicesFor(exception.sourceKind, outcome), decision: null });
+      refined.push({ ...exception, reason: outcome, choices: choicesFor(exception.sourceKind, outcome, exception.sourceKind === 'voucher' || invoiceFallbacks === undefined || invoiceFallbacks.has(exception.sourceId)), decision: null });
     }
   }
   return sortExceptions(refined);

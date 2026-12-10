@@ -2019,3 +2019,25 @@ Added 2026-12-06 with the standard table of the import mappings (ADR-0038).
   sources of ADR-0023; nothing was read at the source for the tip and
   the mistaken payment [?].
 - **Priority.** B
+
+### Q-76 An invoice of the old system as the document of an income booked in the new one
+
+- **Question.** An invoice was issued with the old software and is not
+  taken over as an invoice of the new one (issued in a closed year and
+  paid after the switch, a number the new system cannot take, a partial
+  or final invoice). The new system keeps its PDF as the document of the
+  income and books income and VAT at the payment (Istbesteuerung, cash
+  basis). (a) Is that enough as the record of the income, with the
+  invoice itself kept in the sealed export of the old system? (b) For an
+  invoice partly paid before the switch only the rest is booked: is
+  anything else owed? (c) For a final invoice only what is still paid is
+  booked, the advances were taxed at their receipt: correct?
+- **Why it matters.** ADR-0045, "An issued invoice of the old system as
+  an income receipt": the person may bring such an invoice in as an
+  income receipt in review; without it the income is booked at the bank
+  transaction without a document.
+- **MARIE assumes.** Yes to (a) to (c); nothing is booked by the import,
+  the person chooses category and tax code and books with the payment.
+- **Relies on.** No source was read for this [?]; the tax point at the
+  receipt follows the sources of the tax profile (§ 17 UStG).
+- **Priority.** B

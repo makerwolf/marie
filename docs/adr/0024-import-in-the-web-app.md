@@ -127,9 +127,11 @@ who has to decide what happens to a document has to see the document.
   path MARIE already has and no tax treatment. Not offered: documents that
   only wait for an input, `row_conflicting_duplicate`, and payments to the
   tax office, private money and income tax (payments, not receipts).
-  Issued invoices keep `leave_out` only: an old invoice as MARIE's own
-  document or as an income receipt needs its own decision (ADR-0045 keeps
-  income receipts for documents of another party).
+  An issued invoice comes in the same way as an income receipt in review
+  (the owner's decision of the same day,
+  [ADR-0045](0045-income-receipts.md), "An issued invoice of the old
+  system as an income receipt"); not a draft, a cancellation pair, or a
+  zero or negative total.
 - **A real run needs every document on the list decided.** A dry run does
   not. This follows ADR-0022: nothing is guessed, and nothing is left out
   without somebody having said so.

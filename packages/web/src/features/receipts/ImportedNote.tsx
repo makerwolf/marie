@@ -16,6 +16,11 @@ export function ImportedNote({ receipt }: { receipt: Pick<ReceiptDetail, 'origin
   return (
     <Alert kind="info" live={false}>
       <span data-testid="imported-from">{system === undefined ? t('review.imported.generic') : t('review.imported.from', { system })}</span>
+      {receipt.importedFrom?.sourceKind === 'invoice_receipt' && (
+        <p data-testid="imported-from-invoice">
+          <strong>{t('review.imported.fromInvoice')}</strong>
+        </p>
+      )}
       {receipt.files.map((file) => (
         <p key={file.id} className="muted" data-testid="imported-checksum">
           {t('review.imported.checksum')}: <code>{file.sha256}</code>

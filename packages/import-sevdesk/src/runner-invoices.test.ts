@@ -52,6 +52,7 @@ import { accountCombinations, applyAccountMapping, buildAccountMappingTemplate, 
 import { applyBankMapping, buildBankMappingTemplate, checkAccountsUsedBy, parseBankMapping, summarizeCheckAccounts } from './bank-mapping.js';
 import { toyContactChecks, toyIdentifiers } from './contact-testing.js';
 import { applyInvoiceMapping, buildInvoiceMappingTemplate, invoiceCombinations, parseInvoiceMapping } from './invoice-mapping.js';
+import { applyDecisions } from './decisions.js';
 import { discountedSums } from './estimates.js';
 import { buildPlan, type ImportPlan } from './plan.js';
 import { buildReport, formatReport } from './report.js';
@@ -2038,5 +2039,88 @@ describe('the estimates of the old system', () => {
     expect(sequence).toMatchObject({ pattern: 'AN-{YYYY}-{seq:4}' });
     // never at or below the highest old number of the cut-over year (0008, planned or not)
     expect(sequence?.['nextValue']).toBeGreaterThan(8);
+  });
+});
+
+describe('an issued invoice that falls out, brought in as an income receipt for review', () => {
+  const FINAL = { id: 8030, date: '2026-05-20', status: '200', number: 'RE-2026-0030', positions: [ONE] } as const;
+  const withFinal = (type: string): SyntheticExport => exportOf((b) => b.invoice({ ...FINAL, type }));
+  const decided = (exported: SyntheticExport): ImportPlan => {
+    const plan = planOf(exported);
+    const result = applyDecisions(plan, [{ sourceKind: 'invoice', sourceId: '8030', reason: 'open_invoice_advance_or_final', choice: 'as_receipt_for_review' }], portOf());
+    expect(result).toMatchObject({ stale: 0, unknown: 0 });
+    return result.plan;
+  };
+  const receiptsOf = async (env: Env) => {
+    const listed = (await call(env, 'receipt.list', { limit: 200 }))['receipts'] as Array<Record<string, any>>;
+    return Promise.all(listed.map(async (receipt) => call(env, 'receipt.get', { id: receipt['id'] })));
+  };
+
+  it('makes an income receipt in review with its original, not an invoice of MARIE, and nothing twice', async () => {
+    const env = await setup();
+    const exported = withFinal('ER');
+    const plan = decided(exported);
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    const [receipt] = (await receiptsOf(env)).filter((candidate) => candidate['documentNumber'] === 'RE-2026-0030');
+    expect(receipt).toMatchObject({ status: 'needs_review', origin: 'import', direction: 'income', kind: 'other', supplierName: 'Corge Kunde GmbH', issueDate: '2026-05-20', netTotal: 10000, taxTotal: 2000, grossTotal: 12000, journalEntryId: null, entries: [] });
+    expect(receipt?.['files']).toHaveLength(1);
+    expect(receipt?.['importedFrom']).toEqual({ sourceSystem: 'sevdesk', sourceKind: 'invoice_receipt' });
+    // the lines have the category and the tax code of the confirmed invoice mapping
+    expect(receipt?.['lines']).toEqual([expect.objectContaining({ net: 10000, tax: 2000, taxCodeKey: 'XX:out', accountId: expect.any(String) })]);
+    // not an invoice of MARIE: not in the list, no number taken
+    expect((await invoicesOf(env)).some((invoice) => invoice['number'] === 'RE-2026-0030')).toBe(false);
+    expect(applied.drafts).toMatchObject({ created: 1 });
+    expect(problemsOf(applied, 'open_invoice_by_decision', 'invoice')).toBe(0); // counted in the plan, not made by the run
+    expect(problemsOf(plan, 'open_invoice_by_decision', 'invoice')).toBe(1);
+    // a second run makes nothing twice
+    const before = await snapshot(env);
+    const receiptsBefore = (await receiptsOf(env)).length;
+    const again = await applyPlan(plan, portsOf(env, exported));
+    expect(again.drafts).toMatchObject({ created: 0, existing: 1 });
+    expect((await receiptsOf(env)).length).toBe(receiptsBefore);
+    expect(await snapshot(env)).toEqual(before);
+    // the reference is of its own kind: the one an issued invoice uses is not taken
+    const kinds = new Set(((await call(env, 'import.list_refs', { sourceSystem: 'sevdesk', sourceKind: 'invoice_receipt', limit: 100 }))['references'] as Array<Record<string, any>>).map((reference) => reference['sourceId']));
+    expect([...kinds]).toEqual(['8030']);
+    const invoiceRefs = ((await call(env, 'import.list_refs', { sourceSystem: 'sevdesk', sourceKind: 'invoice', limit: 100 }))['references'] as Array<Record<string, any>>).map((reference) => reference['sourceId']);
+    expect(invoiceRefs).not.toContain('8030');
+  });
+
+  it('offers nothing while the invoice waits for the invoice mapping, and reads the line key for later', async () => {
+    const env = await setup();
+    const exported = withFinal('ER');
+    const plan = applyDecisions(planOf(exported, { withoutInvoiceMapping: true }), [{ sourceKind: 'invoice', sourceId: '8030', reason: 'document_in_open_year', choice: 'as_receipt_for_review' }], portOf());
+    // before the invoice mapping the invoice waits (document_in_open_year): no choice, nothing made
+    expect(plan.stale).toBe(1);
+    const lenient = planOf(exported, { withoutInvoiceMapping: true }).reviewFallbacks.find((fallback) => fallback.fromInvoice === true && fallback.sourceId === '8030');
+    expect(lenient?.lines[0]?.invoiceKey).toEqual(expect.any(String));
+    const applied = await applyPlan(plan.plan, portsOf(env, exported));
+    expect(applied.drafts).toBeUndefined();
+  });
+
+  it('does not make the invoice too when it was brought in as a receipt earlier and is planned as an invoice now', async () => {
+    const env = await setup();
+    // run 1: a final invoice, decided as a receipt
+    const first = withFinal('ER');
+    await applyPlan(decided(first), portsOf(env, first));
+    // run 2: the same record is a regular invoice now (the mapping, or the export, changed): the invoice is planned, the receipt exists
+    const second = withFinal('RE');
+    const plan = planOf(second);
+    expect(plan.openInvoices.some((invoice) => invoice.sourceId === '8030')).toBe(true);
+    const applied = await applyPlan(plan, portsOf(env, second));
+    expect(problemsOf(applied, 'open_invoice_receipt_conflict', 'invoice')).toBe(1);
+    expect((await invoicesOf(env)).some((invoice) => invoice['number'] === 'RE-2026-0030')).toBe(false);
+    expect((await receiptsOf(env)).filter((receipt) => receipt['documentNumber'] === 'RE-2026-0030')).toHaveLength(1);
+  });
+
+  it('does not make the receipt too when the invoice exists as an invoice of MARIE and falls out again', async () => {
+    const env = await setup();
+    const first = withFinal('RE');
+    await applyPlan(planOf(first), portsOf(env, first));
+    expect((await invoicesOf(env)).some((invoice) => invoice['number'] === 'RE-2026-0030')).toBe(true);
+    const second = withFinal('ER');
+    const applied = await applyPlan(decided(second), portsOf(env, second));
+    expect(problemsOf(applied, 'open_invoice_receipt_conflict', 'invoice')).toBe(1);
+    expect((await receiptsOf(env)).some((receipt) => receipt['documentNumber'] === 'RE-2026-0030')).toBe(false);
   });
 });

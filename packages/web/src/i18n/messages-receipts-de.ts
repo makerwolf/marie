@@ -199,6 +199,7 @@ export const receiptsDe = {
   'review.frozen.draft.action': 'Entwurf ansehen und buchen',
   'review.imported.from': 'Dieser Beleg wurde aus {system} importiert.',
   'review.imported.generic': 'Dieser Beleg wurde aus dem bisherigen System importiert.',
+  'review.imported.fromInvoice': 'Rechnung aus dem alten System (nicht von MARIE ausgestellt)',
   'review.imported.checksum': 'Prüfsumme der Originaldatei (SHA-256)',
   'series.title': 'Wiederkehrender Beleg',
   'series.lead': 'Die Vorlage eines wiederkehrenden Belegs aus dem bisherigen System. Aus ihr sind die Belege unten entstanden.',

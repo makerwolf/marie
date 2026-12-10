@@ -160,6 +160,7 @@ Eingabe:
     }[];
     importedFrom: {
       sourceSystem: string;
+      sourceKind: string;
     } | null;
     extractionState: {
       providerOn: boolean;
@@ -455,6 +456,7 @@ Eingabe:
     }[];
     importedFrom: {
       sourceSystem: string;
+      sourceKind: string;
     } | null;
     extractionState: {
       providerOn: boolean;
