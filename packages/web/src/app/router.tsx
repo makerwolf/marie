@@ -268,9 +268,12 @@ const newInvoiceRoute = createRoute({
 const invoiceRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'invoices/$invoiceId',
+  // The bank transaction a customer credit comes from (ADR-0047, section 4): the page reminds of matching its rest.
+  validateSearch: (search: Record<string, unknown>): { fromTx?: string } => (typeof search['fromTx'] === 'string' && search['fromTx'] !== '' ? { fromTx: search['fromTx'] } : {}),
   component: function InvoiceRoute() {
     const { invoiceId } = invoiceRoute.useParams();
-    return <InvoicePage invoiceId={invoiceId} />;
+    const { fromTx } = invoiceRoute.useSearch();
+    return <InvoicePage invoiceId={invoiceId} fromTransaction={fromTx} />;
   },
 });
 const estimatesRoute = createRoute({

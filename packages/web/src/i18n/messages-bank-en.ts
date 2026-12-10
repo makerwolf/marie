@@ -427,4 +427,21 @@ export const bankEn: Record<keyof typeof bankDe, string> = {
   'bankIgnore.reason.hint': 'Required: whoever sees the transaction later should know why.',
   'bankIgnore.confirm': 'Set aside',
   'bankSuggest.income': 'Income',
+
+  // --- customer credit (ADR-0047, section 4)
+  'bankCredit.title': 'Credit of the customer',
+  'bankCredit.lead': 'The customer paid more than the invoice had open, and the money is to stay for later work.',
+  'bankCredit.open': 'Create a credit of the customer',
+  'bankCredit.dialog.title': 'Credit of the customer',
+  'bankCredit.dialog.does': 'You issue an advance invoice over {amount}; later invoices deduct it. MARIE issues nothing by itself: you get a draft first.',
+  'bankCredit.dialog.next': 'Then: check and issue the draft, and match the rest of the bank transaction to the advance invoice.',
+  'bankCredit.several': 'The transaction is matched to several invoices: please choose the customer yourself.',
+  'bankCredit.account': 'Category',
+  'bankCredit.taxCode': 'Tax code',
+  'bankCredit.taxCode.hint': 'Preset with the tax code of the invoice this payment paid. The amount is a gross amount; the tax is taken out of it.',
+  'bankCredit.default': 'Default',
+  'bankCredit.confirm': 'Create the draft',
+  'bankCredit.note': 'Now match the rest of the bank transaction of {date} ({amount}) to this advance invoice.',
+  'bankCredit.note.draft': 'This draft holds the credit from the bank transaction of {date} ({amount}). Issue it, then match the rest of the transaction to it.',
+  'bankCredit.note.link': 'To the bank transaction',
 };

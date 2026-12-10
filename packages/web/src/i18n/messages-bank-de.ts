@@ -425,4 +425,21 @@ export const bankDe = {
   'bankIgnore.reason.hint': 'Pflicht: Wer die Bewegung später sieht, soll wissen, warum.',
   'bankIgnore.confirm': 'Beiseitelegen',
   'bankSuggest.income': 'Einnahme',
+
+  // --- customer credit (ADR-0047, section 4)
+  'bankCredit.title': 'Guthaben des Kunden',
+  'bankCredit.lead': 'Der Kunde hat mehr überwiesen, als die Rechnung offen hatte, und das Geld soll für spätere Arbeit stehen bleiben.',
+  'bankCredit.open': 'Guthaben des Kunden anlegen',
+  'bankCredit.dialog.title': 'Guthaben des Kunden',
+  'bankCredit.dialog.does': 'Sie stellen eine Anzahlungsrechnung über {amount} aus; spätere Rechnungen ziehen davon ab. MARIE stellt nichts von selbst aus: Sie erhalten zuerst einen Entwurf.',
+  'bankCredit.dialog.next': 'Danach: Entwurf prüfen und ausstellen, dann den Rest der Banktransaktion der Anzahlungsrechnung zuordnen.',
+  'bankCredit.several': 'Die Transaktion ist mehreren Rechnungen zugeordnet: Bitte wählen Sie den Kunden selbst.',
+  'bankCredit.account': 'Kategorie',
+  'bankCredit.taxCode': 'Steuercode',
+  'bankCredit.taxCode.hint': 'Vorbelegt mit dem Steuercode der Rechnung, die diese Zahlung bezahlt hat. Der Betrag gilt brutto; die Steuer wird daraus herausgerechnet.',
+  'bankCredit.default': 'Standard',
+  'bankCredit.confirm': 'Entwurf anlegen',
+  'bankCredit.note': 'Ordnen Sie jetzt den Rest der Banktransaktion vom {date} ({amount}) dieser Anzahlungsrechnung zu.',
+  'bankCredit.note.draft': 'Dieser Entwurf hält das Guthaben aus der Banktransaktion vom {date} ({amount}). Stellen Sie ihn aus und ordnen Sie danach den Rest der Transaktion zu.',
+  'bankCredit.note.link': 'Zur Banktransaktion',
 } as const satisfies Record<string, string>;
