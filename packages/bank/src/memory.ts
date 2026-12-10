@@ -28,7 +28,9 @@ type Mutable<T> = { -readonly [K in keyof T]: T[K] };
  * ledger (and the invoice store) in here, the way the in-memory invoicing store is given `entryState`.
  */
 // Accent- and case-insensitive text for searches (the database side uses `unaccent`).
-const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+// "ß" becomes "ss" as `unaccent` does; it has no decomposition, so NFD leaves it alone.
+const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ß/gu, 'ss');
+export { fold as foldBankSearch };
 
 export interface BankLinkEnvironment {
   /** Where an entry stands in the journal; `gone` for a discarded draft. */

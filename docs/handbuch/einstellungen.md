@@ -174,7 +174,7 @@ Filter (**Filter anwenden**, **Zurücksetzen**):
 
 | Filter | Werte |
 |---|---|
-| **Worauf** | **Rechnungen und Belege**, **Nur Rechnungen**, **Nur Belege** |
+| **Worauf** | **Rechnungen und Belege**, **Nur Rechnungen**, **Nur Belege**, **Nur wiederkehrende Belege** |
 | **Art des Zugriffs** | **angesehen**, **heruntergeladen**, **von einem Agenten abgerufen**, **exportiert**, **versendet**, **Namen und Texte des Imports gelesen** |
 | **Wer** | eine Person, oder **Ich (…)** |
 | **Agent** | ein verbundener Agent |

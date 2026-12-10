@@ -7,6 +7,8 @@ export type ReportProblem = Report['problems'][number];
  * The reasons a person can still change before the import starts, and the step where they do it. Only these: every other
  * reason is a fact about the export or about what a run does, and nothing on the screens changes it.
  * `document_in_open_year`: the document waits for the account mapping (the exceptions step says so as well).
+ * `estimate_combination_unmapped`: the invoice mapping lists the combinations of the estimates too, a target there plans the estimate.
+ * `payment_in_open_year` is not here on purpose: the payment waits for the open year by design and no mapping makes it go away.
  */
 export const TODO_STEP: Readonly<Record<string, ImportStep>> = {
   currency_foreign_choice_missing: 'scope',
@@ -16,6 +18,7 @@ export const TODO_STEP: Readonly<Record<string, ImportStep>> = {
   document_in_open_year: 'accounts',
   invoice_mapping_proposal_open: 'invoices',
   invoice_mapping_undecided: 'invoices',
+  estimate_combination_unmapped: 'invoices',
 };
 
 export type ProblemGroupKey = 'todo' | 'skipped' | 'flagged' | 'info';

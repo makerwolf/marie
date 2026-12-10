@@ -168,9 +168,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Advance and final invoices (ADR-0023): the editor does not explain a
   refused expected supply date beyond the module's knowledge (after
   2027-12-31 since the extension of 2026-12-06); taking back a
-  saved expected period; the cancellation document of a final invoice; the
-  approvals preview shows amounts in Euro always (`wouldIssue` carries no
-  currency).
+  saved expected period; the cancellation document of a final invoice.
 - An existing organization gets new template defaults only when
   `chart.install_country_template` runs again; nothing runs it by itself.
 - Receipt review: the part amount for receipts (a receipt is booked whole).
@@ -248,7 +246,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 - Draft vouchers (ADR-0042, built 2026-12-08): not tried with the real
   export (does `/Voucher` list drafts, do they carry a `document`?); a draft
-  of the revenue direction comes in too; a position without a mapping
+  of the revenue direction comes in as an income receipt (since
+  2026-12-10; one without a readable direction as an expense); a position without a mapping
   target has no category; the decision list no longer offers drafts; the
   source name on the receipt page is a fixed list; no e2e.
 
@@ -352,8 +351,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `node scripts/generate-api-client.mjs` after building the server side).
 - Search without accents (migration 0042, `unaccent`): creating the
   extension as `marie_owner` was not tried through
-  `deploy/smoke-test.sh`; the in-memory search does not fold "ß" to "ss"
-  as the database does.
+  `deploy/smoke-test.sh`; the filters in the web app (client side) do not
+  fold "ß" to "ss" as the database and the in-memory stores do.
 - Agent names in the invoice history come from the newest grant of the
   client in the organization: a renamed client shows its new name on old
   entries, a client without grants none.
@@ -364,8 +363,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Code review of 2026-12-03 (docs/CODE_REVIEW.md lists what is open; merged
   2026-12-04): a PDF e-invoice the isolated reader gives up on (memory,
   time), or one above 5 MB, counts as "no e-invoice" without a note to
-  the person (the server logs the code); a pending
-  action whose grant was revoked stays pending; for a foreign-currency
+  the person (the server logs the code); revoking a grant rejects its
+  pending actions (since 2026-12-10; a pending action has no reason
+  field, the audit event of the revoke names the grant); for a foreign-currency
   line "input tax was deducted" is read per entry, not per line; an export
   must lie under `<MARIE_IMPORT_DIR>/<organizationId>/`; `cap_drop: ALL`
   in `compose.yaml` was tried on Docker Desktop only; the suggestion of
@@ -427,8 +427,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   the key and its audit entry are not one transaction; the prompts of
   `deploy/marie restore` and `deploy/setup.sh --recovery` were never
   typed into (the smoke test uses the environment); the print layout of
-  the sheet was not looked at; `MARIE_BACKUP_KEY_PREVIOUS` is still read
-  by `backup-crypto.js` and used by nothing.
+  the sheet was not looked at.
 
 - Import mapping screens (2026-12-05): the plain-language examples of a
   category (`examples` of the chart template, German only) reach the
@@ -443,9 +442,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   not for the invoice mapping; "Keine Zahlung bekannt" means no payment in
   the open years the plan knows; the date is the voucher's own; whether a
   voucher in another currency without `foreign` holds Euro amounts was not
-  checked; opening the original file is not in the file access log and the
-  widened route (`/api/import/sevdesk/files/voucher/…`, now also vouchers
-  of open years) has no server test; not looked at on a phone or with the
+  checked; opening the original file is not in the file access log; the
+  route (`/api/import/sevdesk/files/voucher/…`) has no test of a
+  refusal for a missing scope (every web role has `import:read`); not looked at on a phone or with the
   real export.
 
 - Tax account (ADR-0035, built 2026-12-05): no transition correction for
@@ -573,7 +572,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   never applied with the real export (the dry run plans every template);
   pages not looked at by eye or on a phone, no e2e; a series cannot be
   made, edited or deleted and makes no receipts; the access log filter
-  has no choice for series; vouchers with a recurring start date but no
+  has no choice for bank statements (the server knows one); vouchers with a recurring start date but no
   `origin` join no series.
 
 - Recurring receipts made in MARIE (ADR-0044, slices 1 to 3 built
@@ -603,7 +602,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   says so); a later import run books a reversed tax-office payment again
   (read from code, no test); reversing a year's depreciation while a later
   year stands only warns; a closed year has no way forward (Q-71); the
-  receipt page does not mark a reversed original; the dialog shows a payment
+  receipt page says "Buchung storniert" (since 2026-12-10) only while the
+  receipt is not booked again, and the original entry in its list is still
+  not marked; the dialog shows a payment
   amount in the currency of the first line and takes the VAT period from the
   tax profile; the lines table scrolls sideways on a phone; an agent's
   default reversal description is English; e2e covers a receipt, a filed
@@ -613,8 +614,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `blockersOf`, notes grouped by disposition, `reportGroups.ts`): the 108
   new reason sentences (German and English) were not read by the owner or
   a tax advisor; the map "you can still change this" (`TODO_STEP`) is
-  small: `payment_in_open_year` and `estimate_combination_unmapped` are
-  not in it although a mapping may change them; reasons of a run that
+  small (`payment_in_open_year` is left out on purpose: no step makes
+  it go away); reasons of a run that
   failed a check ("werden nicht übernommen") stand in the group "comes
   over, look at it" because their disposition is `flagged`; a missing
   mapping is no blocker in the verdict (the import starts without it);
@@ -624,7 +625,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   vouchers (2026-12-09)"): a closed year takes them as booked (Euro
   amounts of the old system, an assumption like Q-59/Q-60); an open year
   follows the person's choice since ADR-0045 slice 4, and one on a tax-office or
-  private account becomes a candidate in the base currency (not tested);
+  private account becomes a candidate in the base currency (a plan test
+  for the tax office since 2026-12-10, none for a private account or a
+  booking run);
   the payment on a stored bank transaction has no test; not tried with
   the real export. The rewritten advice texts of the exceptions page add
   the closed-year sentence to every reason that can fire before the year
@@ -639,9 +642,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   or draft lacks the income rows, so a run reports
   `account_mapping_undecided` until they are decided; no proposals for
   income rows; a foreign-currency income receipt is not applied in a
-  settlement; cash-box payment of an income receipt and the database
-  match of a foreign one have no test; the select "Art" cuts its text
-  off on an income row; never run with the real export. Tests that
+  settlement; the database match of a foreign income receipt has no
+  test and its cash-box payment is not booked; the option texts of the
+  select "Art" were shortened (2026-12-10) and not looked at by eye;
+  never run with the real export. Tests that
   failed once under load at a load average of 14 and passed alone:
   `packages/web/src/features/bank/connection.test.tsx` ("goes to the
   return page when the provider says waiting"), one run of
@@ -660,8 +664,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   were decided.
 
 - Income receipts, model and server (ADR-0045 slice 1, built 2026-12-10,
-  migration 0072, limits in its "As built"): base currency only; the
-  direction the sevdesk runner sends has no test of its own; a negative
+  migration 0072, limits in its "As built"): base currency only; a negative
   income document is not turned; the tax code direction is checked only
   where the country registry is at hand (the booking decides otherwise);
   the page "Privat" with an income receipt paid privately was read from
@@ -705,9 +708,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Overpaid documents in the import (ADR-0047 slice 1, built 2026-12-10):
   a payment larger than what is open counts up to the open amount, the
   rest of the bank transaction stays open; a further payment of a paid
-  document is left out. No runner or database test applies such an
-  invoice or receipt (the capped `bank_transaction.match` is read from
-  code); a settlement part with a capped payment is `part_not_planned`;
+  document is left out. A settlement part with a capped payment is `part_not_planned`;
   a foreign-currency voucher with an excess was not looked at; the excess
   of a cash payment and of a closed year is booked nowhere; never run with
   the real export; the new sentences were not read by the owner; Q-75.
@@ -740,11 +741,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 - Review option for vouchers that fall out (ADR-0024 section 5, widened
   2026-12-10, spike notes 0017 "Review for nearly every voucher"): a voucher
-  without a readable direction comes in as an expense receipt; a draft
-  voucher of the revenue direction still comes in as an expense; a
+  without a readable direction comes in as an expense receipt; a
   foreign-currency income voucher by this path has no test; the report's
-  `draftVouchers` count includes the chosen vouchers; the hint texts
-  `import.exceptions.stay.blocked.*` are unreachable; never run with the
+  `draftVouchers` count includes the chosen vouchers; never run with the
   real export; the new sentences were not read by the owner.
 
 - Issued invoices that fall out as income receipts in review (ADR-0045

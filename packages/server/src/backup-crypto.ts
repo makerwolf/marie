@@ -44,19 +44,13 @@ export function decodeBackupKey(raw: string, label = 'MARIE_BACKUP_KEY'): Buffer
 
 export function parseBackupKeys(env: Readonly<Record<string, string | undefined>>, mode: 'encrypt' | 'decrypt'): Buffer[] {
   const primaryRaw = env['MARIE_BACKUP_KEY']?.trim() ?? '';
-  const prevRaw = env['MARIE_BACKUP_KEY_PREVIOUS']?.trim() ?? '';
   if (mode === 'encrypt') {
     if (primaryRaw === '') throw new BackupCryptoError('MARIE_BACKUP_KEY is not set.');
     return [decodeBackupKey(primaryRaw, 'MARIE_BACKUP_KEY')];
   }
   const keys: Buffer[] = [];
   if (primaryRaw !== '') keys.push(decodeBackupKey(primaryRaw, 'MARIE_BACKUP_KEY'));
-  if (prevRaw !== '') {
-    for (const part of prevRaw.split(',')) {
-      if (part.trim() !== '') keys.push(decodeBackupKey(part, 'MARIE_BACKUP_KEY_PREVIOUS'));
-    }
-  }
-  if (keys.length === 0) throw new BackupCryptoError('MARIE_BACKUP_KEY (or MARIE_BACKUP_KEY_PREVIOUS) is not set.');
+  if (keys.length === 0) throw new BackupCryptoError('MARIE_BACKUP_KEY is not set.');
   return keys;
 }
 

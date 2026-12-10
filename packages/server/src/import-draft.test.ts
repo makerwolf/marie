@@ -328,13 +328,12 @@ describe('the commands of the import draft', () => {
         const review = item.sourceKind === 'voucher' || item.reason !== 'document_draft';
         expect(item.choices, `${item.sourceKind}:${item.sourceId} ${item.reason}`).toEqual(review ? ['leave_out', 'as_receipt_for_review'] : ['leave_out']);
       }
-      const groups = listed['groups'] as Array<{ reason: string; total: number; withAlternative: { total: number; invoices: number }; reviewBlocked: number; choices: string[] }>;
+      const groups = listed['groups'] as Array<{ reason: string; total: number; withAlternative: { total: number; invoices: number }; choices: string[] }>;
       for (const group of groups) {
         const inGroup = items.filter((item) => item.reason === group.reason);
         const offering = inGroup.filter((item) => item.choices.includes('as_receipt_for_review'));
         expect(group.withAlternative.total, group.reason).toBe(offering.length);
         expect(group.withAlternative.invoices, group.reason).toBe(offering.filter((item) => item.sourceKind === 'invoice').length);
-        expect(group.reviewBlocked, group.reason).toBe(0);
       }
       // an invoice without a number is an income receipt in review like any other; a draft invoice is not
       expect(groups.find((group) => group.reason === 'open_invoice_number_missing')?.withAlternative).toMatchObject({ total: 1, invoices: 1 });
@@ -386,7 +385,7 @@ describe('the commands of the import draft', () => {
       const reviewGroup = groups.find((group) => group.reason === reviewReason) as (typeof groups)[number];
       expect(reviewGroup.withAlternative.total).toBe(withChoice.filter((item) => item.reason === reviewReason).length);
       expect(reviewGroup.withAlternative.undecided).toBe(withChoice.filter((item) => item.reason === reviewReason && item.decision === null).length);
-      expect(reviewGroup.reviewBlocked + reviewGroup.withAlternative.total).toBe(reviewGroup.total);
+      expect(reviewGroup.withAlternative.total).toBe(reviewGroup.total);
 
       // the choice for review reaches only the documents that offer it, in every reason
       const review = await env.run('import_draft.decide', { choice: 'as_receipt_for_review', alternative: true });

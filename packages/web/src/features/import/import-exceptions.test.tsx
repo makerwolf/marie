@@ -87,7 +87,6 @@ function server(initial: Doc[], scopes = SCOPES, draft: Record<string, unknown> 
         choices,
         withAlternative: { total: alt.length, undecided: alt.filter((entry) => entry.decision === null).length, invoices: alt.filter((entry) => entry.sourceKind === 'invoice').length },
         waiting: { total: wait.length, undecided: wait.filter(open).length, waitsFor: [...new Set(wait.map((entry) => entry.waitsFor))].sort() },
-        reviewBlocked: own.filter((entry) => entry.sourceKind === 'voucher' && !offersReview(entry) && entry.reason.startsWith('open_receipt_')).length,
       };
     });
   const list: Handler = (call: Call) => {
@@ -372,20 +371,6 @@ describe('import: documents that fall out', () => {
     await user.click(within(stay).getByRole('button', { name: 'Bestätigung zurücknehmen' }));
     await waitFor(() => expect(within(stay).getByRole('button', { name: '3 Belege bleiben im alten System: bestätigen' })).toBeInTheDocument());
     expect(api.callsTo(`${COMMANDS}import_draft.undecide`)[0]?.body).toEqual({ alternative: false });
-  });
-
-  it('says why a voucher has no choice: a link to the accounts before the mapping is applied, the reason after it', async () => {
-    const docs = [doc('1', 'open_receipt_part_payments'), doc('2', 'open_receipt_part_payments')];
-    const pending = server(docs, SCOPES, { mappings: { bank: { state: 'ok', problems: [], rows: 1 }, account: { state: 'missing', problems: [], rows: 0 }, invoice: { state: 'ok', problems: [], rows: 0 } } });
-    mockApi(pending.routes);
-    const view = renderApp('/settings/import?step=exceptions');
-    const hint = await screen.findByTestId('import-exceptions-blocked');
-    expect(hint).toHaveTextContent('Nach der Zuordnung der Buchungskonten können Sie 2 dieser Belege auch zur Prüfung übernehmen.');
-    expect(within(hint).getByRole('link', { name: 'Zu den Buchungskonten' })).toHaveAttribute('href', expect.stringContaining('step=accounts'));
-    view.unmount();
-    mockApi(server(docs).routes);
-    renderApp('/settings/import?step=exceptions');
-    expect(await screen.findByTestId('import-exceptions-blocked')).toHaveTextContent('Bei 2 Belegen hat eine Position kein Ziel in der Zuordnung der Buchungskonten; deshalb gibt es hier keine Wahl.');
   });
 
   it('shows the currency of each document; without a name in the export a foreign document gets no euro sign', async () => {

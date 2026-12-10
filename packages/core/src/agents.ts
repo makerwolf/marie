@@ -6,6 +6,7 @@
  */
 import { z } from 'zod';
 import { AGENT_GRANT_STORE, type ActivitySubject } from './agent-grants.js';
+import { PENDING_ACTION_STORE } from './unit-of-work.js';
 import { defineCommand, type CommandRegistry } from './commands.js';
 import { DomainError } from './errors.js';
 
@@ -116,6 +117,14 @@ export function registerAgentCommands(registry: CommandRegistry): void {
           throw new DomainError('grant_not_found', 'No such grant of yours in this organization.');
         }
         if (!(await store.revoke(input.id, context.now))) throw new DomainError('grant_already_revoked', 'The grant was revoked already.');
+        // What the agent left waiting for a person is declined in the same transaction: nobody approves it any more.
+        // The state is `rejected`, decided by the revoking person (there is no reason field; the audit event names the grant).
+        const pendingStore = context.tx.tryGet?.(PENDING_ACTION_STORE);
+        if (pendingStore !== undefined) {
+          for (const action of await pendingStore.list(context.organizationId, { status: 'pending', grantId: input.id })) {
+            await pendingStore.save({ ...action, status: 'rejected', decidedByUserId: context.actor.id, decidedAt: context.now.toISOString() });
+          }
+        }
         return { id: input.id, revokedAt: context.now.toISOString() };
       },
     }),

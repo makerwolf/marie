@@ -2124,3 +2124,31 @@ describe('an issued invoice that falls out, brought in as an income receipt for 
     expect((await receiptsOf(env)).some((receipt) => receipt['documentNumber'] === 'RE-2026-0030')).toBe(false);
   });
 });
+
+describe('an invoice that the customer paid more than it was worth (ADR-0047 slice 1)', () => {
+  it('is paid up to what is open: the match covers that amount, the rest of the bank transaction stays open, a second run changes nothing', async () => {
+    const env = await setup();
+    const exported = exportOf((b) => {
+      b.transaction(480, 201, '2026-06-10', { amount: 15000 });
+      b.invoice({ id: 8080, date: '2026-06-01', number: 'RE-2026-0080', positions: [ONE] });
+      b.link({ object: 'Invoice', documentId: 8080, transaction: 480, amount: 15000, date: '2026-06-10' });
+    });
+    const plan = planOf(exported);
+    expect(plan.openInvoices.find((invoice) => invoice.sourceId === '8080')).toMatchObject({ state: 'paid', payments: [{ amount: 12000, date: '2026-06-10', excess: 3000 }] });
+    expect(problemsOf(plan, 'payment_exceeds_document', 'payment')).toBe(1);
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    expect(applied.status).toBe('completed');
+    const invoice = byNumber(await invoicesOf(env), 'RE-2026-0080');
+    expect(invoice).toMatchObject({ status: 'paid', payments: [expect.objectContaining({ paymentDate: '2026-06-10', amount: 12000, state: 'posted' })] });
+    const banks = (await call(env, 'bank_account.list'))['bankAccounts'] as Array<Record<string, any>>;
+    const listed = (await call(env, 'bank_transaction.list', { bankAccountId: banks[0]?.['id'], limit: 200, order: 'oldest' }))['transactions'] as Array<Record<string, any>>;
+    const transaction = listed.find((candidate) => candidate['bankReference'] === 'sevdesk:480') as Record<string, any>;
+    expect(transaction['links'].map((link: any) => [link.entryStatus, link.amount])).toEqual([['posted', 12000]]);
+    expect(transaction['amount']).toBe(15000);
+    expect(transaction['state']).not.toBe('matched');
+    const before = await snapshot(env);
+    const again = await applyPlan(plan, portsOf(env, exported));
+    expect(again.status).toBe('completed');
+    expect(await snapshot(env)).toEqual(before);
+  });
+});

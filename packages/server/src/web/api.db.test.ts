@@ -5,7 +5,7 @@
  * Time is a variable the test moves: sessions, throttling and TOTP all read the server's clock.
  */
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { request } from 'node:http';
@@ -1238,6 +1238,8 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
         b.recurringVoucher({ id: 7110, interval: 'P1Y', start: '2023-01-10', file: samplePdf('lonely') });
         b.recurringVoucher({ id: 7120, interval: 'P1Y', start: '2023-01-10' });
         b.voucher({ id: 7121, date: '2026-03-07', status: '100', positions: [{ account: 101, rate: 20, net: 10000 }], origin: 7120 });
+        // a voucher whose file the test turns into a link out of the export directory
+        b.voucher({ id: 7200, date: '2026-03-08', status: '100', positions: [{ account: 101, rate: 20, net: 10000 }], file: samplePdf('escape') });
       });
       exported.files.set('voucher-5555.pdf', samplePdf('orphan')); // a file for a document that is not in the export at all
       exported.files.set('voucher-7002.txt', Buffer.from('not a document')); // another type under a voucher name is never served
@@ -1319,6 +1321,42 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       const foreignSet = await other.post('/api/commands/import_draft.set_source', { exportName: 'open-year' });
       expect([foreignSet.status, foreignSet.json().error.code]).toEqual([422, 'import_source_unknown']);
       expect((await file('voucher', '7001', other)).status).toBe(404);
+    });
+
+    it('serves the file of a voucher of an open year that the account mapping shows, also to a member who can only read', async () => {
+      const reply = await file('voucher', '7006'); // an open voucher (not an exception), listed through its positions
+      expect([reply.status, reply.headers['content-type']]).toEqual([200, 'application/pdf']);
+      expect(reply.body.equals(Buffer.from(samplePdf('o7006')))).toBe(true);
+      const accountant = await addAccount({ email: 'import-files-accountant@example.test', organizationId: orgA, role: 'accountant_readonly' });
+      const reader = newClient(importApp);
+      expect((await signIn(reader, accountant)).status).toBe(200);
+      const read = await file('voucher', '7006', reader);
+      expect([read.status, read.body.equals(reply.body)]).toEqual([200, true]);
+      expect((await file('voucher', '7006', newClient(importApp))).status).toBe(401);
+    });
+
+    it('serves nothing from outside the export directory: an export name with a path, a link out of the folder, an id with a path', async () => {
+      for (const exportName of ['../open-year', `../${orgA}/open-year`, '..', '/etc', 'open-year/..']) {
+        const refused = await client.post('/api/commands/import_draft.set_source', { exportName });
+        expect(refused.status, exportName).not.toBe(200);
+      }
+      // a voucher on the list whose file turns into a link to a file outside of the export directory
+      const inside = join(work, orgA, 'open-year', 'files', 'voucher-7200.pdf');
+      expect((await file('voucher', '7200')).status).toBe(200);
+      await writeFile(join(work, 'outside.pdf'), samplePdf('escape'));
+      await rm(inside);
+      await symlink(join(work, 'outside.pdf'), inside);
+      try {
+        const linked = await file('voucher', '7200');
+        expect([linked.status, linked.json().error.reason]).toEqual([404, 'file_not_found']);
+      } finally {
+        await rm(inside);
+        await writeFile(inside, samplePdf('escape'));
+      }
+      expect((await file('voucher', '7200')).status).toBe(200);
+      for (const id of ['..', '..%2F..%2Foutside', '7001%2F..%2F7002', '%2e%2e%2fmanifest.json']) {
+        expect((await file('voucher', id)).status, id).toBe(404);
+      }
     });
 
     it('does not write the file access log (the export files are not stored files of MARIE)', async () => {

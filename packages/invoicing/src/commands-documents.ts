@@ -820,7 +820,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         const { checked: _checked, plan, ...evaluated } = await evaluateDraft(context, draft);
         const reissue = draft.status === 'reopened';
         const replaced = reissue ? (await draftView(context, draft)).replaces ?? null : null;
-        return { wouldIssue: { ...evaluated, kind: draft.kind, ...(plan !== undefined && { advancePlan: advancePlanOf(plan) }), reissue, revision: draft.revision + 1, replacesIssueDate: replaced?.issueDate ?? null, documentId: draft.id, issueDate: draft.issueDate, serviceFrom: draft.serviceFrom, serviceTo: draft.serviceTo, dueDate: draft.dueDate, language: draft.language } };
+        return { wouldIssue: { ...evaluated, kind: draft.kind, ...(plan !== undefined && { advancePlan: advancePlanOf(plan) }), reissue, revision: draft.revision + 1, replacesIssueDate: replaced?.issueDate ?? null, documentId: draft.id, issueDate: draft.issueDate, serviceFrom: draft.serviceFrom, serviceTo: draft.serviceTo, dueDate: draft.dueDate, language: draft.language, currency: draft.currency } };
       },
     }),
   );

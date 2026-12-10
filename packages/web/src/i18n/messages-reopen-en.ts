@@ -142,6 +142,7 @@ export const reopenEn: Record<keyof typeof reopenDe, string> = {
   'accessLog.filter.subject.all': 'Invoices and receipts',
   'accessLog.filter.subject.document': 'Invoices only',
   'accessLog.filter.subject.receipt': 'Receipts only',
+  'accessLog.filter.subject.receiptSeries': 'Recurring receipts only',
   'accessLog.filter.kind': 'Kind of access',
   'accessLog.filter.kind.all': 'All',
   'accessLog.filter.actor': 'Who',

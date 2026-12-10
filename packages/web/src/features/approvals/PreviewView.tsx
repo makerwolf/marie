@@ -129,12 +129,14 @@ function InvoiceIssuePreview({ preview, acknowledged }: { preview: Json; acknowl
   const due = str(preview['dueDate']);
   const language = str(preview['language']) === 'en' ? 'en' : 'de-AT';
   const gross = num(totals['gross']);
+  // A preview stored before the currency was added carries none: the base currency of today.
+  const currency = str(preview['currency']) ?? 'EUR';
   const rows: [string, string][] = [
     [t('approvals.invoice.number'), str(preview['numberToBe']) ?? '–'],
     [t('approvals.invoice.recipient'), [str(recipient['name']), ...lines, str(recipient['vatId'])].filter(Boolean).join(', ')],
   ];
   if (issue !== undefined && from !== undefined && to !== undefined) rows.push([t('approvals.invoice.dates'), t('invoice.issue.datesValue', { issue: date(issue), service: from === to ? date(from) : `${date(from)} – ${date(to)}`, due: due === undefined ? '–' : date(due) })]);
-  if (gross !== undefined) rows.push([t('approvals.invoice.total'), money(gross, 'EUR')]);
+  if (gross !== undefined) rows.push([t('approvals.invoice.total'), money(gross, currency)]);
   const kind = str(preview['kind']);
   if (kind === 'advance' || kind === 'final' || kind === 'regular') rows.splice(1, 0, [t('approvals.invoice.kind'), t(`invoice.kind.${kind}`)]);
   // A final invoice, or an ordinary one that deducts in parts (ADR-0047): the advance invoices it deducts and what is still due, as the server's own plan reports them.
@@ -168,7 +170,7 @@ function InvoiceIssuePreview({ preview, acknowledged }: { preview: Json; acknowl
                 const taken = planDeductions.filter((row) => row['advanceInvoiceId'] === advanceId).reduce((sum, row) => sum + (num(row['gross']) ?? 0), 0);
                 return (
                   <li key={advanceId ?? index}>
-                    {t('approvals.invoice.deductions.row', { number: str(advance['number']) ?? '–', amount: money(taken, 'EUR') })}
+                    {t('approvals.invoice.deductions.row', { number: str(advance['number']) ?? '–', amount: money(taken, currency) })}
                   </li>
                 );
               })}
@@ -176,8 +178,8 @@ function InvoiceIssuePreview({ preview, acknowledged }: { preview: Json; acknowl
           )}
           <Facts
             rows={[
-              ...(deducted === undefined ? [] : [[t('invoice.final.deduct.deducted'), money(deducted, 'EUR')] as const]),
-              ...(amountDue === undefined ? [] : [[t('invoice.final.deduct.due'), money(amountDue, 'EUR')] as const]),
+              ...(deducted === undefined ? [] : [[t('invoice.final.deduct.deducted'), money(deducted, currency)] as const]),
+              ...(amountDue === undefined ? [] : [[t('invoice.final.deduct.due'), money(amountDue, currency)] as const]),
             ]}
           />
         </div>

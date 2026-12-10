@@ -435,7 +435,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
         const draft = await requireDocument(context, input.id);
         requireEstimateDraft(draft);
         const { checked: _checked, contact: _contact, profile: _profile, ...evaluated } = await evaluate(context, draft);
-        return { wouldIssue: { ...estimateIssueCheck.parse(evaluated), documentId: draft.id, issueDate: draft.issueDate, validUntil: draft.validUntil, language: draft.language } };
+        return { wouldIssue: { ...estimateIssueCheck.parse(evaluated), documentId: draft.id, issueDate: draft.issueDate, validUntil: draft.validUntil, language: draft.language, currency: draft.currency } };
       },
     }),
   );

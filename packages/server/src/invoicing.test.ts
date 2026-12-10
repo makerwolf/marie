@@ -631,6 +631,7 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
         totals: { net: 950_00, tax: 0, gross: 950_00 },
         canIssue: true,
         embeddedXml: true,
+        currency: 'EUR',
       });
       expect(preview.requiredNotes[0].key).toBe('AT:invoice_note.recipient_liable');
       expect(preview.requiredNotes[0].texts['de-AT']).toContain('FR12345678901');

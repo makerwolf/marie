@@ -174,9 +174,9 @@ dem Grund dabei. Siehe [privat.md](privat.md) und [steuerkonto.md](steuerkonto.m
 Belege anderer über Geld, das Sie erhalten haben, etwa Auszahlungsabrechnungen oder Gutschriften anstelle einer
 Rechnung, stehen im alten System als Einnahmebelege. Ihre Kombinationen stehen unter dem Abschnitt **Einnahmen ohne
 eigene Rechnung**, getrennt von den Ausgaben; ein Konto, das in beiden Richtungen vorkommt, hat zwei Blöcke. Zur Wahl
-stehen **Einnahme: wird ein Einnahmebeleg** (mit einer **Kategorie** aus den Einnahmenkonten und einem **Steuercode** der
-Ausgangsseite, auch die steuerfreien Codes), **Keine Einnahme** (kein Beleg) und **Erstattung einer Ausgabe: wird eine
-Gutschrift eines Lieferanten**. Die Erstattung ist für einen Beleg gedacht, der eine Ausgabe zurückgibt, etwa eine
+stehen **Einnahme: Einnahmebeleg** (mit einer **Kategorie** aus den Einnahmenkonten und einem **Steuercode** der
+Ausgangsseite, auch die steuerfreien Codes), **Keine Einnahme** (kein Beleg) und **Erstattung einer Ausgabe** (der Beleg
+wird eine Gutschrift eines Lieferanten). Die Erstattung ist für einen Beleg gedacht, der eine Ausgabe zurückgibt, etwa eine
 Rücksendung oder die Gutschrift eines Lieferanten auf demselben Ausgabenkonto: Sie wählen dann eine Ausgabenkategorie
 und einen Vorsteuercode, und die Werte der Ausgabenzeile desselben Kontos werden vorgeschlagen. Der Beleg kommt
 unter **Belege** als Gutschrift eines Lieferanten an und wird so gebucht wie jede solche Gutschrift; eine bezahlte

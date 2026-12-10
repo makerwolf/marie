@@ -1690,7 +1690,9 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     }
     const direction = scalarText(row['creditDebit']);
     if (scalarText(row['status']) === DRAFT_VOUCHER) {
-      rawDrafts.push(draftOf(id, row, voucherPositions.byParent.get(id)));
+      // a draft of the revenue direction comes in as an income receipt (ADR-0045); a draft without a readable direction stays an expense one
+      const draft = draftOf(id, row, voucherPositions.byParent.get(id));
+      rawDrafts.push(direction === 'D' ? { ...draft, direction: 'income' } : draft);
       problems.add('open_receipt_draft', 'voucher');
       continue;
     }
