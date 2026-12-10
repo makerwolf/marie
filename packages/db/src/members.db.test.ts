@@ -124,7 +124,7 @@ describe.skipIf(!databaseTestsEnabled)('members and invitations (migration 0075)
       const rows = (await t.admin.query<{ token_hash: Buffer }>(`SELECT token_hash FROM invitation WHERE email = 'hashed@example.test'`)).rows;
       expect(rows).toHaveLength(1);
       expect(rows[0]?.token_hash.equals(sha(token))).toBe(true);
-      expect((await t.admin.query(`SELECT 1 FROM invitation WHERE strpos(convert_from(token_hash, 'LATIN1'), $1) > 0`, [token])).rowCount).toBe(0);
+      expect((await t.admin.query(`SELECT 1 FROM invitation i WHERE strpos(to_jsonb(i)::text, $1) > 0`, [token])).rowCount).toBe(0);
     });
 
     it('lets a new invitation to the same address replace the open one, and a revoked one stops working', async () => {
