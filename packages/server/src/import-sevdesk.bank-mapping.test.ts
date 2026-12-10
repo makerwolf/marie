@@ -117,10 +117,10 @@ describe('the bank mapping on the command line', () => {
       const result = await cli(['--bank-mapping', file, '--report', report]);
       expect(result).toMatchObject({ code: 0, err: '' });
       expect(result.out).toContain('accounts: 4 booking, 1 check, 3 technical');
-      expect(result.out).toContain('bank accounts: 1 (11 entries move their ledger accounts)');
+      expect(result.out).toContain('bank accounts: 1 (12 entries move their ledger accounts)');
       expect(result.out).not.toContain('bank_mapping_missing');
       const parsed = JSON.parse(await readFile(report, 'utf8'));
-      expect(parsed.planned.bank).toEqual({ accounts: 1, entries: 11 });
+      expect(parsed.planned.bank).toEqual({ accounts: 1, entries: 12 });
       expect(parsed.problems.some((problem: { reason: string }) => problem.reason === 'bank_mapping_missing')).toBe(false);
       for (const secret of SECRETS) {
         expect(result.out + (await readFile(report, 'utf8')), secret).not.toContain(secret);
@@ -133,9 +133,9 @@ describe('the bank mapping on the command line', () => {
       const result = await cli(['--bank-mapping', file, '--report', report]);
       expect(result).toMatchObject({ code: 0, err: '' });
       expect(result.out).toContain('accounts: 4 booking, 0 check, 3 technical');
-      expect(result.out).toContain('bank accounts: 1 (11 entries move their ledger accounts)');
+      expect(result.out).toContain('bank accounts: 1 (12 entries move their ledger accounts)');
       expect(result.out).toContain('cash box: 1 check accounts (1 entries move the cash account)');
-      expect(JSON.parse(await readFile(report, 'utf8')).planned.bank).toEqual({ accounts: 1, entries: 11, cash: { accounts: 1, entries: 1 } });
+      expect(JSON.parse(await readFile(report, 'utf8')).planned.bank).toEqual({ accounts: 1, entries: 12, cash: { accounts: 1, entries: 1 } });
       // both check accounts may be the cash box
       const both = await fillIn(template, join(work, 'cash-both.json'), (accounts) => accounts.forEach((account) => Object.assign(account, { target: 'cash' })));
       const twice = await cli(['--bank-mapping', both]);
