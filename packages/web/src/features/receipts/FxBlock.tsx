@@ -8,10 +8,12 @@ import type { ReceiptDetail } from './receiptModel';
  * its currency, the rate the VAT base was converted with (day, source), what was paid in the base currency and the rate that
  * payment implies, and why the two differ. Display only: every figure but the derived rate comes from the server.
  */
-export function FxBlock({ receipt, baseCurrency, compact = false }: { receipt: Pick<ReceiptDetail, 'currency' | 'grossTotal' | 'fx'>; baseCurrency: string; compact?: boolean }) {
+export function FxBlock({ receipt, baseCurrency, compact = false }: { receipt: Pick<ReceiptDetail, 'currency' | 'grossTotal' | 'fx'> & Partial<Pick<ReceiptDetail, 'direction'>>; baseCurrency: string; compact?: boolean }) {
   const i18n = useI18n();
   const { t, money, date } = i18n;
   const { fx, currency, grossTotal } = receipt;
+  // An income receipt speaks of what was credited, not of what was paid (ADR-0045 section 6).
+  const suffix = receipt.direction === 'income' ? '.income' : '';
   if (fx === null || currency === null) return null;
   const implied = grossTotal === null ? null : derivedRate(Math.abs(grossTotal), currency, fx.paidBase, baseCurrency);
   const rateLine = (rate: string): string => t('fx.rate.value', { base: baseCurrency, rate: i18n.number(Number(rate), { minimumFractionDigits: 4, maximumFractionDigits: 8 }), currency });
@@ -42,7 +44,7 @@ export function FxBlock({ receipt, baseCurrency, compact = false }: { receipt: P
           </dd>
         </div>
         <div>
-          <dt>{t('fx.paid')}</dt>
+          <dt>{t(`fx.paid${suffix}`)}</dt>
           <dd className="num" data-testid="fx-paid">
             {money(fx.paidBase, baseCurrency)}
           </dd>
@@ -54,7 +56,7 @@ export function FxBlock({ receipt, baseCurrency, compact = false }: { receipt: P
           </div>
         )}
       </dl>
-      {!compact && <p className="hint">{t('fx.why', { base: baseCurrency })}</p>}
+      {!compact && <p className="hint">{t(`fx.why${suffix}`, { base: baseCurrency })}</p>}
     </section>
   );
 }

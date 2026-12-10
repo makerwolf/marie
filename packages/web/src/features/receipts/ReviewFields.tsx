@@ -90,7 +90,8 @@ export function ReviewFields({
   // `frozen` covers a receipt imported as booked (status imported); a receipt of an open year has origin import and is ordinary
   const readOnly = locked || frozen !== undefined || rejected;
 
-  const [form, setForm] = useState<ReviewForm>(() => formFromReceipt(receipt, { amount: (minor) => i18n.amount(minor, currency), percentBp: (bp) => i18n.percentBp(bp) }));
+  const baseCurrency = session.organization.baseCurrency;
+  const [form, setForm] = useState<ReviewForm>(() => formFromReceipt(receipt, { amount: (minor) => i18n.amount(minor, currency), baseAmount: (minor) => i18n.amount(minor, baseCurrency), percentBp: (bp) => i18n.percentBp(bp) }));
   const [baseline, setBaseline] = useState(() => signature(form));
   const dirty = signature(form) !== baseline || currency !== storedCurrency;
   const [showMissing, setShowMissing] = useState(false);
@@ -104,7 +105,7 @@ export function ReviewFields({
   }, [dirty]);
 
   // --- the marks of a model's proposal (ADR-0030): only while the receipt holds the proposed value and the person has not changed it here
-  const reference = useMemo(() => formFromReceipt(receipt, { amount: (minor) => i18n.amount(minor, storedCurrency), percentBp: (bp) => i18n.percentBp(bp) }), [receipt, i18n, storedCurrency]);
+  const reference = useMemo(() => formFromReceipt(receipt, { amount: (minor) => i18n.amount(minor, storedCurrency), baseAmount: (minor) => i18n.amount(minor, baseCurrency), percentBp: (bp) => i18n.percentBp(bp) }), [receipt, i18n, storedCurrency, baseCurrency]);
   const untouched = (name: FieldName): boolean => {
     const was = reference.header;
     const now = form.header;
@@ -142,6 +143,8 @@ export function ReviewFields({
   const on = referenceDate(form.header, today);
   const income = receipt.direction === 'income';
   const taxCodes = useTaxCodes(on, receipt.direction).codes;
+  // The tax a foreign-currency document states in the base currency (ADR-0045 section 6): asked for an income receipt only.
+  const offersStatedTax = income && currency !== baseCurrency;
   const deriveText = JSON.stringify(toDeriveInput(form, on, currency));
   const debounced = useDebounced(deriveText, 300);
   const derive = useQuery({
@@ -183,6 +186,7 @@ export function ReviewFields({
       const built = toUpdateInput(receipt.id, form, derive.data, {
         currency,
         paymentHints: receipt.paymentHints,
+        offersStatedTax,
         accountName: (id) => accounts.find((account) => account.id === id)?.name,
         ...(assetRules !== undefined && { assetClasses: assetRules.classes }),
       });
@@ -331,6 +335,19 @@ export function ReviewFields({
           warnings={warnings}
           marks={{ lines: markOf('lines'), netTotal: markOf('netTotal'), taxTotal: markOf('taxTotal'), grossTotal: markOf('grossTotal') }}
         />
+        {offersStatedTax && (
+          <TextField
+            label={t('review.statedTax', { currencyName: currencyName(baseCurrency, i18n.locale) })}
+            value={header.statedTax}
+            onChange={(event) => setHeader({ statedTax: event.target.value })}
+            error={fieldError('statedTax')}
+            hint={t('review.statedTax.hint')}
+            inputMode="decimal"
+            autoComplete="off"
+            name="statedTax"
+            style={{ maxWidth: '14rem' }}
+          />
+        )}
       </fieldset>
 
       {!readOnly && (
@@ -366,6 +383,15 @@ export function ReviewFields({
 }
 
 class FormProblems extends Error {}
+
+/** The name of a currency in the language of the screen (`Euro`); the code when the runtime does not know it. */
+function currencyName(code: string, locale: string): string {
+  try {
+    return new Intl.DisplayNames(locale === 'de-AT' ? 'de-AT' : 'en-GB', { type: 'currency' }).of(code) ?? code;
+  } catch {
+    return code;
+  }
+}
 
 /**
  * The direction of the receipt (ADR-0045): shown always, changeable while the receipt is editable and nothing typed is unsaved

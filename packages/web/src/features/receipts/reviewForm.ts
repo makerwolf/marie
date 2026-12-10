@@ -6,6 +6,7 @@
 import type { ApiError } from '../../api/errors';
 import type { CommandInput, CommandOutput } from '../../api/client';
 import { isoToInput, parseDateText } from '../../lib/dateInput';
+import { parseMoneyText } from '../../lib/moneyInput';
 import type { ReceiptDetail } from './receiptModel';
 
 export type Derived = CommandOutput<'receipt.derive_amounts'>;
@@ -57,6 +58,8 @@ export interface HeaderForm {
   /** The supplier's IBAN and the payment reference: the payment hints of the receipt. */
   readonly iban: string;
   readonly paymentReference: string;
+  /** The tax the document states in the base currency, as typed (a foreign-currency income receipt only, ADR-0045 section 6). */
+  readonly statedTax: string;
 }
 
 export interface OverrideForm {
@@ -82,6 +85,8 @@ export function emptyLine(overrides: Partial<LineForm> = {}): LineForm {
 /** Number formatting for the texts the form shows back (the locale's way of writing an amount). */
 export interface Formatter {
   amount(minor: number): string;
+  /** An amount of the base currency (the stated tax); `amount` when absent. */
+  baseAmount?(minor: number): string;
   percentBp(bp: number): string;
 }
 
@@ -130,6 +135,7 @@ export function formFromReceipt(receipt: ReceiptDetail, format: Formatter): Revi
       dueDate: isoToInput(receipt.dueDate),
       iban: receipt.paymentHints.iban ?? '',
       paymentReference: receipt.paymentHints.reference ?? '',
+      statedTax: typeof receipt.statedTaxBase === 'number' ? (format.baseAmount ?? format.amount)(receipt.statedTaxBase) : '',
     },
     lines: lines.length > 0 ? lines : [emptyLine()],
     override: { open: net !== '' || tax !== '' || gross !== '', net, tax, gross },
@@ -179,6 +185,8 @@ export function toUpdateInput(
     assetClasses?: readonly { key: string; minLifeYears: number | null }[];
     /** The hints as stored: the other parts of them (paid already, note) are kept when the IBAN or the reference change. */
     paymentHints?: ReceiptDetail['paymentHints'];
+    /** The form offers the tax stated in the base currency (an income receipt in a foreign currency): it is read and sent, empty clears it. */
+    offersStatedTax?: boolean;
   },
 ): { input: UpdateInput } | { problems: FieldErrors } {
   const problems: FieldErrors = {};
@@ -193,6 +201,13 @@ export function toUpdateInput(
   const serviceDateFrom = date('serviceFrom', form.header.serviceFrom);
   const serviceDateTo = date('serviceTo', form.header.serviceTo);
   const dueDate = date('dueDate', form.header.dueDate);
+  let statedTaxBase: number | null | undefined;
+  if (options.offersStatedTax === true) {
+    const parsed = parseMoneyText(form.header.statedTax);
+    if (parsed.ok) statedTaxBase = parsed.minor;
+    else if (parsed.code === 'empty') statedTaxBase = null;
+    else problems['statedTax'] = parsed.code === 'ambiguous' ? 'amounts.error.ambiguousAmount' : 'amounts.error.invalidAmount';
+  }
 
   const lines: NonNullable<UpdateInput['lines']> = [];
   form.lines.forEach((line, index) => {
@@ -246,13 +261,14 @@ export function toUpdateInput(
     netTotal: lines.length === 0 || totals === null ? null : totals.net,
     taxTotal: lines.length === 0 || totals === null ? null : totals.tax,
     grossTotal: lines.length === 0 || totals === null ? null : totals.gross,
+    ...(statedTaxBase !== undefined && { statedTaxBase }),
     lines,
     ...(hintsChanged && { paymentHints: { ...otherHints, ...(iban !== null && { iban }), ...(paymentReference !== null && { reference: paymentReference }) } }),
   };
   return { input };
 }
 
-const PATHS = ['iban', 'paymentReference', 'supplierName', 'supplierVatId', 'documentNumber', 'issueDate', 'serviceDateFrom', 'serviceDateTo', 'dueDate', 'currency'] as const;
+const PATHS = ['statedTaxBase', 'iban', 'paymentReference', 'supplierName', 'supplierVatId', 'documentNumber', 'issueDate', 'serviceDateFrom', 'serviceDateTo', 'dueDate', 'currency'] as const;
 
 /**
  * Maps the server's rejection of an input to a field of the form: the message of an `invalid_input` starts with the path
@@ -270,7 +286,7 @@ export function fieldOfValidationError(error: ApiError): { field: string; messag
   }
   for (const path of PATHS) {
     if (new RegExp(`(^|[^\\w.])${path}\\b`, 'u').test(text)) {
-      const field = path === 'iban' || path === 'paymentReference' ? path : path === 'serviceDateFrom' ? 'serviceFrom' : path === 'serviceDateTo' ? 'serviceTo' : path;
+      const field = path === 'iban' || path === 'paymentReference' ? path : path === 'statedTaxBase' ? 'statedTax' : path === 'serviceDateFrom' ? 'serviceFrom' : path === 'serviceDateTo' ? 'serviceTo' : path;
       return { field, message: text };
     }
   }
