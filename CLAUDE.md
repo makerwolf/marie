@@ -662,6 +662,14 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   module refuses the accrual tax point); never tried with a real payout
   statement, a real dollar credit or fetched rates; not seen on a phone.
 
+- Provision number for line 020 of the U 30 (ADR-0046, built
+  2026-12-10; form parameters declared by the country module, stored in
+  the filing's diagnostics): one number per return (the XSD has one
+  `VST`); a return stored before has none; the prefill reads the newest
+  200 returns; never uploaded to FinanzOnline; the full-page e2e
+  screenshot shows the app header displaced (not checked whether only the
+  capture does that); not seen on a phone.
+
 ## Waiting for the owner
 
 - Income receipts and exempt supplies (ADR-0045 slices 1 to 3, ADR-0046,
