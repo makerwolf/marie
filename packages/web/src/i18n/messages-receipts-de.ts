@@ -359,6 +359,7 @@ export const receiptsDe = {
   'amounts.category.placeholder': 'Suchen: Name oder Schlüssel',
   'amounts.taxCode': 'Steuercode',
   'amounts.taxCode.none': 'Bitte wählen',
+  'amounts.taxCode.noInputDeduction': 'Für Ausgaben, die zu steuerfreien Umsätzen ohne Vorsteuerabzug gehören, steht kein Vorsteuerabzug zu. Wählen Sie dort „Vorsteuer nicht abziehbar“; gemischte Ausgaben teilt MARIE nicht auf.',
   'amounts.printed': 'Betrag laut Beleg',
   'amounts.mode.legend': 'Zeile {number}: Betrag ist',
   'amounts.mode.gross': 'Brutto',

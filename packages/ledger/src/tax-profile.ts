@@ -201,6 +201,8 @@ export function registerTaxProfileCommands(registry: CommandRegistry, countries:
             category: z.string(),
             rateBp: z.int(),
             inputDeductible: z.boolean(),
+            /** An output code whose supply is exempt without input tax deduction: a screen shows a hint (ADR-0046). */
+            noInputDeduction: z.boolean().optional(),
             validFrom: isoDate,
             validUntil: isoDate.nullable(),
             /** Short names by locale, from the country module; empty when the module has none. */
@@ -223,6 +225,7 @@ export function registerTaxProfileCommands(registry: CommandRegistry, countries:
                 category: code.category,
                 rateBp: code.rate,
                 inputDeductible: code.inputDeductible ?? true,
+                noInputDeduction: code.noInputDeduction ?? false,
                 validFrom: code.validFrom,
                 validUntil: code.validUntil ?? null,
                 labels: { ...code.labels },

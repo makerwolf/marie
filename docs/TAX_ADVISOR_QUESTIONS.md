@@ -1964,3 +1964,32 @@ Added 2026-12-06 with the standard table of the import mappings (ADR-0038).
   damages are no consideration: `[inferred]`; the UStR were not
   read [?].
 - **Priority.** B
+
+### Q-74 Exempt supplies of § 6 Abs 1 UStG: lines, note, precedence, input tax
+
+- **Question.** (a) Is the assignment of exemptions to U 30 lines right:
+  export (§ 6 Abs 1 Z 1 iVm § 7) to line 011, processing for export
+  (iVm § 8) to 012, Z 2 to 6 to 015, real estate (Z 9 lit a) to 019, and
+  the other exemptions without input tax deduction to 020 (with which
+  number in the field `VST` when several apply in one period)? (b) Is
+  "Für diese Leistung gilt eine Steuerbefreiung nach § 6 Abs. 1 UStG." a
+  sufficient note on an invoice (§ 11 Abs 1 Z 3 lit e UStG), or must the
+  Ziffer be named? (c) A business with supplies of Z 7 to 26 that is also
+  below the limit of Z 27: which exemption applies, and does it matter for
+  the invoice, the U 30 and the input tax? (d) Which of the exemptions
+  count towards the small-business limit; is the split of the six codes
+  (Z 27 leaves out Z 8 lit d and j, Z 9 lit b and d, Z 10 to 15, Z 17 to
+  26, Z 28 and auxiliary transactions) right? (e) Expenses that belong
+  partly to exempt supplies without input tax deduction: how is the input
+  tax excluded or apportioned (§ 12 Abs 3 to 5), and from which size does
+  it matter for a sole proprietor?
+- **Why it matters.** ADR-0046 gives six codes. A wrong line makes the U 30
+  wrong; the note and the precedence decide what an invoice says; MARIE
+  does not apportion input tax and hints only.
+- **MARIE assumes.** The assignment and split of ADR-0046; the note text
+  above; a small business uses its own code; the person excludes input tax
+  by choosing "Vorsteuer nicht abziehbar".
+- **Relies on.** § 6 Abs 1 and 2, § 11 Abs 1 Z 3 lit e, § 12 Abs 3 to 5
+  UStG [L] (RIS, read 2026-12-10); the line texts of the U 30-PDF-2026
+  [L]; the UStR were not read [?].
+- **Priority.** B

@@ -74,6 +74,61 @@ describe('country module AT: invoicing', () => {
     expect(codes.get('AT:vat.input.non_deductible')).toBeUndefined();
   });
 
+  describe('exempt supplies of § 6 Abs 1 UStG (ADR-0046)', () => {
+    const exempt = new Map(austria.tax.codes('2026-12-01').filter((code) => code.key.startsWith('AT:vat.exempt.') && code.key !== 'AT:vat.exempt.small_business').map((code) => [code.key, code]));
+    const invoiceable = ['AT:vat.exempt.real_estate_supply', 'AT:vat.exempt.no_deduction_counted', 'AT:vat.exempt.no_deduction_not_counted'];
+
+    it('has six codes: the three without input tax deduction are for invoices (E, with the note), the three export-like ones are not', () => {
+      expect([...exempt.keys()].sort()).toEqual([...invoiceable, 'AT:vat.exempt.export', 'AT:vat.exempt.export_processing', 'AT:vat.exempt.international'].sort());
+      for (const key of invoiceable) {
+        expect(exempt.get(key)).toMatchObject({ category: 'exempt', rate: 0, direction: 'output', en16931Category: 'E', invoiceNoteKey: 'AT:invoice_note.exemption' });
+        expect(exempt.get(key)?.forInvoices).not.toBe(false);
+      }
+      for (const key of ['AT:vat.exempt.export', 'AT:vat.exempt.export_processing', 'AT:vat.exempt.international']) {
+        expect(exempt.get(key)).toMatchObject({ forInvoices: false });
+        expect(exempt.get(key)?.en16931Category).toBeUndefined();
+      }
+      expect([...exempt.values()].filter((code) => code.noInputDeduction === true).map((code) => code.key).sort()).toEqual([...invoiceable].sort());
+      expect(Object.fromEntries([...exempt].map(([key, code]) => [key, code.countsForSmallBusinessLimit]))).toEqual({
+        'AT:vat.exempt.export': true,
+        'AT:vat.exempt.export_processing': true,
+        'AT:vat.exempt.international': true,
+        'AT:vat.exempt.real_estate_supply': true,
+        'AT:vat.exempt.no_deduction_counted': true,
+        'AT:vat.exempt.no_deduction_not_counted': false,
+      });
+    });
+
+    it('reports the base in 000 and in the line of the exemption', () => {
+      const lines = Object.fromEntries([...exempt].map(([key, code]) => [key, (code.reportLines ?? []).map((l) => l.lineKey)]));
+      expect(lines).toEqual({
+        'AT:vat.exempt.export': ['000', '011'],
+        'AT:vat.exempt.export_processing': ['000', '012'],
+        'AT:vat.exempt.international': ['000', '015'],
+        'AT:vat.exempt.real_estate_supply': ['000', '019'],
+        'AT:vat.exempt.no_deduction_counted': ['000', '020'],
+        'AT:vat.exempt.no_deduction_not_counted': ['000', '020'],
+      });
+    });
+
+    it('adds the exemption note for the invoiceable codes only, and never suggests one by itself', () => {
+      for (const key of invoiceable) {
+        const line = { ...facts().lines[0]!, taxCodeKey: key, rateBp: 0, category: 'exempt' as const, tax: 0 };
+        const document = facts({ lines: [line] });
+        const notes = austria.invoiceRules.requiredNotes(document, { sellerScheme: 'AT:standard', on: '2026-05-10' });
+        expect(notes.map((note) => note.key)).toEqual(['AT:invoice_note.exemption']);
+        expect(notes[0]?.texts['de-AT']).toBe('Für diese Leistung gilt eine Steuerbefreiung nach § 6 Abs. 1 UStG.');
+      }
+      expect(austria.invoiceRules.requiredNotes(facts(), { sellerScheme: 'AT:standard', on: '2026-05-10' }).map((note) => note.key)).not.toContain('AT:invoice_note.exemption');
+      for (const country of ['AT', 'DE', 'US']) {
+        for (const scheme of ['AT:standard', 'AT:small_business'] as const) {
+          const keys = austria.tax.resolve({ sellerScheme: scheme, supplyDate: '2026-05-02', buyerCountry: country, buyerIsBusiness: true, buyerHasVatId: true, kind: 'service' }).suggestions.map((s) => s.taxCodeKey);
+          expect(keys.filter((key) => exempt.has(key))).toEqual([]);
+        }
+      }
+    });
+  });
+
   it('refuses to answer outside the years it knows', () => {
     expect(() => austria.invoiceRules.validate(facts(), { sellerScheme: 'AT:standard', on: '2028-02-01' })).toThrow(OutsideKnowledgeError);
     expect(() => austria.tax.resolve({ sellerScheme: 'AT:standard', supplyDate: '2025-12-31', buyerCountry: 'AT', buyerIsBusiness: true, buyerHasVatId: true, kind: 'service' })).toThrow(OutsideKnowledgeError);

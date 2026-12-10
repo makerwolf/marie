@@ -112,6 +112,17 @@ describe('the amount block', () => {
     expect(firstLine().getByLabelText('Steuercode')).toHaveValue('');
   });
 
+  it('shows the input tax hint when an exempt code without input tax deduction is chosen, and not for other codes (ADR-0046)', async () => {
+    const exempt: TaxCodeInfo = { key: 'AT:vat.exempt.no_deduction_counted', direction: 'output', category: 'exempt', rateBp: 0, inputDeductible: true, noInputDeduction: true, validFrom: '2026-01-01', validUntil: null, labels: { 'de-AT': 'Steuerfrei ohne Vorsteuerabzug', en: 'Exempt without deduction' } };
+    const user = userEvent.setup();
+    renderIn(<Harness codes={[...CODES, exempt]} />);
+    expect(screen.queryByText(/steht kein Vorsteuerabzug zu/u)).not.toBeInTheDocument();
+    await user.selectOptions(firstLine().getByLabelText('Steuercode'), 'AT:vat.exempt.no_deduction_counted');
+    expect(screen.getByText(/steht kein Vorsteuerabzug zu\. Wählen Sie dort „Vorsteuer nicht abziehbar“; gemischte Ausgaben teilt MARIE nicht auf\./u)).toBeInTheDocument();
+    await user.selectOptions(firstLine().getByLabelText('Steuercode'), 'AT:vat.standard');
+    expect(screen.queryByText(/steht kein Vorsteuerabzug zu/u)).not.toBeInTheDocument();
+  });
+
   it('the linked pair: typing the tax makes the rate calculated, typing the rate makes the tax calculated', async () => {
     const user = userEvent.setup();
     renderIn(<Harness />);

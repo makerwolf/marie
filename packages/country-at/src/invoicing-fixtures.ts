@@ -1,5 +1,5 @@
 import type { ConformanceFixture, InvoiceContext, InvoiceFacts, InvoiceLineFacts, InvoiceParty } from '@marie/country-api';
-import { AT_TAX_CODES, NOTE_RECIPIENT_LIABLE, NOTE_SMALL_BUSINESS, invoiceSources } from './invoicing.js';
+import { AT_TAX_CODES, NOTE_EXEMPTION, NOTE_RECIPIENT_LIABLE, NOTE_SMALL_BUSINESS, invoiceSources } from './invoicing.js';
 import { taxOn } from './uva/u30.js';
 
 const seller: InvoiceParty = {
@@ -101,6 +101,16 @@ export const invoiceFixtures: readonly ConformanceFixture[] = [
     expectNoteKeys: [NOTE_SMALL_BUSINESS],
     expectSimplified: true,
     source: invoiceSources.smallBusiness,
+  },
+  {
+    kind: 'invoice_rules',
+    name: 'an exempt supply without input tax deduction (§ 6 Abs 1 UStG): exemption note, no tax',
+    document: invoice({ lines: [{ ...line(500_00, 'smallBusiness'), taxCodeKey: 'AT:vat.exempt.no_deduction_counted', category: 'exempt' }] }),
+    context: standard,
+    expectIssues: [],
+    expectNoteKeys: [NOTE_EXEMPTION],
+    expectSimplified: false,
+    source: invoiceSources.netAndRate,
   },
   {
     kind: 'invoice_rules',

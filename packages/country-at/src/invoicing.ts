@@ -44,6 +44,14 @@ export const AT_TAX_CODES = {
   thirdCountryService: 'AT:vat.out_of_scope.third_country_service',
 } as const;
 
+/** Exempt supplies without input tax deduction that may be invoiced (ADR-0046); the invoice says that an exemption applies. */
+export const EXEMPT_INVOICE_CODES: readonly string[] = [
+  'AT:vat.exempt.real_estate_supply',
+  'AT:vat.exempt.no_deduction_counted',
+  'AT:vat.exempt.no_deduction_not_counted',
+];
+
+export const NOTE_EXEMPTION = 'AT:invoice_note.exemption';
 export const NOTE_SMALL_BUSINESS = 'AT:invoice_note.small_business';
 export const NOTE_RECIPIENT_LIABLE = 'AT:invoice_note.recipient_liable';
 export const NOTE_REPLACES_EARLIER = 'AT:invoice_note.replaces_earlier_version';
@@ -142,6 +150,15 @@ function notesFor(document: InvoiceFacts, context: InvoiceContext): InvoiceNote[
     notes.push({
       key: NOTE_SMALL_BUSINESS,
       texts: text('Umsatzsteuerfrei aufgrund der Kleinunternehmerregelung.', 'Exempt from VAT under the small-business scheme.'),
+      wordingNeedsReview: true,
+      source: SRC.netAndRate,
+    });
+  }
+  if (document.lines.some((line) => EXEMPT_INVOICE_CODES.includes(line.taxCodeKey))) {
+    // § 11 Abs 1 Z 3 lit e UStG asks for a note that an exemption applies; the wording is MARIE's proposal (ADR-0046, Q-74).
+    notes.push({
+      key: NOTE_EXEMPTION,
+      texts: text('Für diese Leistung gilt eine Steuerbefreiung nach § 6 Abs. 1 UStG.', 'A tax exemption under § 6 (1) of the Austrian VAT Act applies to this supply.'),
       wordingNeedsReview: true,
       source: SRC.netAndRate,
     });

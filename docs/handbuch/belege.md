@@ -203,6 +203,8 @@ mit der Art **Gutschrift** hoch.
   echter Zuschuss oder Schadenersatz. Er steht in keiner Kennzahl der Umsatzsteuervoranmeldung. Ob eine Zahlung
   ein echter Zuschuss ist oder ein Entgelt für eine Leistung, prüft MARIE nicht: Das entscheiden Sie
   (Quelle: § 1 Abs 1 Z 1 UStG, am 2026-12-10 auf RIS gelesen; die UStR nicht; von keiner Steuerberatung geprüft).
+  Für steuerfreie Umsätze nach § 6 Abs 1 UStG (zum Beispiel Mieten) gibt es die Codes **Steuerfrei …**
+  ([umsatzsteuer.md](umsatzsteuer.md)); bei den Codes ohne Vorsteuerabzug erscheint ein Hinweis zur Vorsteuer.
 - Es gibt keine Anlagen. Eine Einnahme in Fremdwährung lässt sich noch nicht buchen
   (**Ein Einnahmebeleg in Fremdwährung lässt sich noch nicht buchen.**).
 - Bei **Gutschrift statt Rechnung** steht ein Hinweis: MARIE prüft nicht, ob das Dokument die Bedingungen nach
@@ -285,8 +287,9 @@ Befehle der Belege (Details in [befehle/receipt.md](befehle/receipt.md)):
   ([fremdwaehrung.md](fremdwaehrung.md)).
 - Einnahmebelege: nur in der Währung der Buchhaltung; nicht wiederkehrend; Einnahmebelege offener Jahre aus dem alten
   System kommen noch nicht mit ([import-sevdesk.md](import-sevdesk.md)). Die Steuerregeln für Zahlungen ohne Leistung (Zuschuss,
-  Schadenersatz) und für steuerfreie Umsätze ohne Vorsteuerabzug (zum Beispiel Mieten, § 6 Abs 1 UStG) sind nicht
-  vollständig abgebildet: für Letztere gibt es noch keinen Steuercode.
+  Schadenersatz) und für steuerfreie Umsätze (zum Beispiel Mieten, § 6 Abs 1 UStG) sind nicht
+  vollständig abgebildet: Es gibt Steuercodes dafür ([umsatzsteuer.md](umsatzsteuer.md), „Steuerfreie Umsätze“), aber
+  MARIE schließt Vorsteuer nicht aus und teilt sie nicht auf.
 
 ## Siehe auch
 

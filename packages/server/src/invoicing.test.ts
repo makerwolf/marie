@@ -329,6 +329,28 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
       expect(issued['totals']).toMatchObject({ tax: 0, gross: 1000_00 });
     });
 
+    it('an exempt supply without input tax deduction (ADR-0046): chosen by hand, no tax, the exemption note, category E in the XML; the export codes are refused; no suggestion offers one', async () => {
+      const contact = await newContact();
+      const suggestion = await run(env, 'invoice.tax_suggestion', { contactId: contact['id'], serviceTo: '2026-05-10' });
+      const offered = suggestion['allowedCodes'].map((code: { key: string }) => code.key);
+      expect(offered).toEqual(expect.arrayContaining(['AT:vat.exempt.real_estate_supply', 'AT:vat.exempt.no_deduction_counted', 'AT:vat.exempt.no_deduction_not_counted']));
+      expect(offered).not.toEqual(expect.arrayContaining(['AT:vat.exempt.export']));
+      expect(offered).not.toContain('AT:vat.exempt.international');
+      expect(suggestion['suggestions'].map((s: { taxCodeKey: string }) => s.taxCodeKey).filter((key: string) => key.startsWith('AT:vat.exempt.'))).toEqual([]);
+      for (const key of ['AT:vat.exempt.export', 'AT:vat.exempt.export_processing', 'AT:vat.exempt.international']) {
+        const out = await draft(contact['id']);
+        expect(await refused(env, 'invoice.draft.update', { id: out['id'], lines: [{ description: 'x', unitPrice: 100, taxCodeKey: key }] })).toMatchObject({ code: 'tax_code_not_allowed' });
+      }
+      const out = await draft(contact['id'], { lines: [{ description: 'Vermietung', quantity: '1', unit: 'day', unitPrice: 800_00, taxCodeKey: 'AT:vat.exempt.no_deduction_counted' }] });
+      expect(out['lines'][0]).toMatchObject({ taxCodeKey: 'AT:vat.exempt.no_deduction_counted', rateBp: 0, tax: 0, gross: 800_00 });
+      // the person chose a code that is not the suggestion: the warning says so and is acknowledged
+      const issued = await run(env, 'invoice.issue', { id: out['id'], acknowledgedWarnings: ['tax_code_differs_from_suggestion@taxCode:AT:vat.exempt.no_deduction_counted'] });
+      expect(issued['legalNotes'].map((note: { key: string }) => note.key)).toEqual(['AT:invoice_note.exemption']);
+      expect(issued['legalNotes'][0]['texts']['de-AT']).toBe('Für diese Leistung gilt eine Steuerbefreiung nach § 6 Abs. 1 UStG.');
+      expect(issued['embeddedXml']).toBe(true);
+      expect(issued['totals']).toMatchObject({ tax: 0, gross: 800_00 });
+    });
+
     it('a code without an EN 16931 category still issues: a plain PDF, and the result says so', async () => {
       // Without a tax number and VAT ID the seller cannot be written as an e-invoice either.
       await run(env, 'organization_profile.set', { ...PROFILE, taxNumber: null });

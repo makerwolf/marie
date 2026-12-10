@@ -68,3 +68,4 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 | [0043](0043-receipt-series-for-recurring-vouchers.md) | Recurring vouchers of the old system become receipt series | Accepted, built |
 | [0044](0044-recurring-receipts-made-in-marie.md) | Recurring receipts made in MARIE | Accepted, slice 1 built |
 | [0045](0045-income-receipts.md) | Income receipts: a receipt has a direction | Accepted, slices 1 and 2 built |
+| [0046](0046-exempt-supplies.md) | Tax codes for exempt supplies of § 6 Abs 1 UStG | Accepted, built |
