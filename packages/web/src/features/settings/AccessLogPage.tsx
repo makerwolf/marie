@@ -14,7 +14,7 @@ type Kind = NonNullable<CommandInput<'file_access.list'>['kind']>;
 const KINDS: readonly Kind[] = ['view', 'download', 'agent', 'export', 'send', 'import_context'];
 
 interface Filters {
-  subject: '' | 'document' | 'receipt';
+  subject: '' | 'document' | 'receipt' | 'receipt_series';
   kind: '' | Kind;
   actor: '' | 'me';
   /** The id of an agent grant, or '' for all. */
@@ -117,6 +117,7 @@ export function AccessLogPage() {
                   <option value="">{t('accessLog.filter.subject.all')}</option>
                   <option value="document">{t('accessLog.filter.subject.document')}</option>
                   <option value="receipt">{t('accessLog.filter.subject.receipt')}</option>
+                  <option value="receipt_series">{t('accessLog.filter.subject.receiptSeries')}</option>
                 </select>
               </div>
               <div className="field">

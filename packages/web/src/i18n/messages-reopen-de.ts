@@ -149,6 +149,7 @@ export const reopenDe = {
   'accessLog.filter.subject.all': 'Rechnungen und Belege',
   'accessLog.filter.subject.document': 'Nur Rechnungen',
   'accessLog.filter.subject.receipt': 'Nur Belege',
+  'accessLog.filter.subject.receiptSeries': 'Nur wiederkehrende Belege',
   'accessLog.filter.kind': 'Art des Zugriffs',
   'accessLog.filter.kind.all': 'Alle',
   'accessLog.filter.actor': 'Wer',
