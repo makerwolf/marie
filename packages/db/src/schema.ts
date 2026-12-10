@@ -262,6 +262,7 @@ export interface ReceiptTable {
   net_total: number | null;
   tax_total: number | null;
   gross_total: number | null;
+  stated_tax_base: number | null;
   payment_hints: ColumnType<unknown, string, string>;
   rejected_reason: string | null;
   reviewed_at: Date | null;
