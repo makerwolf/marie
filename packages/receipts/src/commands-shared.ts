@@ -253,8 +253,8 @@ export const receiptDetailOutput = receiptOutput.extend({
   extraction: extractionOutput.nullable(),
   /** What stands in the way of `mark_ready` (errors) and what to look at (warnings). */
   checks: z.array(checkOutput),
-  /** The system the receipt was imported from (a code such as `sevdesk`), for a receipt of origin `import`; null for any other, or when the import store does not know the receipt. */
-  importedFrom: z.object({ sourceSystem: z.string() }).nullable(),
+  /** The system the receipt was imported from (a code such as `sevdesk`) and the kind of record it was made of (`voucher`, or `invoice_receipt`: an issued invoice of the old system, not an invoice of MARIE), for a receipt of origin `import`; null for any other, or when the import store does not know the receipt. */
+  importedFrom: z.object({ sourceSystem: z.string(), sourceKind: z.string() }).nullable(),
 });
 
 /** Whether a model can read documents on this installation and whether it is reading this receipt now. */
@@ -398,7 +398,7 @@ export async function toDetailOutput(context: HandlerContext, detail: ReceiptDet
   // The checks are about booking a receipt; an imported one is kept as booked elsewhere and is never booked here.
   const checks: ReceiptCheck[] = detail.status === 'imported' ? [] : await receiptChecks(context, detail, countries);
   const reference = detail.origin === 'import' ? await context.tx.tryGet?.(IMPORT_STORE)?.findReferenceByTarget({ targetType: 'receipt', targetId: detail.id }) : undefined;
-  return receiptDetailOutput.parse({ ...detail, extraction: toExtractionOutput(detail), checks, importedFrom: reference === undefined ? null : { sourceSystem: reference.sourceSystem } });
+  return receiptDetailOutput.parse({ ...detail, extraction: toExtractionOutput(detail), checks, importedFrom: reference === undefined ? null : { sourceSystem: reference.sourceSystem, sourceKind: reference.sourceKind } });
 }
 
 /** The receipt with what a page needs to know about the model: is a provider on, is a job reading this receipt (`asking`: one was asked for in this command). Every command that answers with the receipt uses it. */

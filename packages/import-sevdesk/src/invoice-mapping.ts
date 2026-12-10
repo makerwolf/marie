@@ -21,7 +21,7 @@
 import { answers, beforeKnowledge, beforeKnowledgeVerdict, insideYears, paymentDatesInside, taxCodeFits, yearSpan, type CombinationObserver, type OpenYearCountry, type OpenYearTaxCode } from './account-mapping.js';
 import { invoiceCombinationKey } from './combination-key.js';
 import { estimateCombinationKey, plannableEstimates, planEstimates } from './estimates.js';
-import { exceptionKey, refineExceptions } from './exceptions.js';
+import { exceptionKey, invoiceFallbackIds, refineExceptions } from './exceptions.js';
 import { withPlannedNumbers, type OpenInvoiceCandidate } from './open-invoices.js';
 import type { EstimateLink, ImportPlan, OpenInvoiceYearPlan, PlannedOpenInvoice } from './plan.js';
 import { MAPPING_VERSION, MAPPING_VERSIONS_READ, PERSON_DECISION, PROVENANCE_KEYS, hasValue, readProvenance, type RowProposal, type RowProvenance } from './provenance.js';
@@ -610,7 +610,9 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
     estimateLinksInvoiceNotImported,
     estimateCounts: estimatePlan.counts,
     estimateNumberFormats: estimatePlan.numberFormats,
-    exceptions: refineExceptions(plan.exceptions, outcomes),
+    exceptions: refineExceptions(plan.exceptions, outcomes, invoiceFallbackIds(plan)),
+    // the confirmed targets, for the lines of an invoice that comes in as an income receipt for review (`runner-drafts.ts`)
+    invoiceTargets: Object.fromEntries(mapping.targets),
     openInvoices: invoices,
     openInvoiceYearPlans: yearPlans,
     invoiceNumberFormats: formats,

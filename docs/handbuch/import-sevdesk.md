@@ -294,7 +294,9 @@ Es gibt bis zu drei Abschnitte:
     zurück. Wird die Zuordnung später angewendet, ändert sich der Grund der Belege und die Entscheidung gilt nicht mehr.
 - **Hier haben Sie die Wahl**: Belege mit zwei Wegen, je Grund auf einmal oder Beleg für Beleg. Fast jeder
   Eingangsbeleg steht hier, gleich aus welchem Grund er nicht automatisch mitkommt (negativer Betrag, Betrag null,
-  Zahlung nicht verwendbar, Fremdwährung, fehlende Angaben und mehr).
+  Zahlung nicht verwendbar, Fremdwährung, fehlende Angaben und mehr). Auch eine **ausgestellte Rechnung** des alten
+  Systems steht hier, die nicht als Rechnung mitkommt (zum Beispiel eine Schluss- oder Teilrechnung, eine ohne Nummer,
+  eine mit Teilzahlung vor dem Umstieg oder in Fremdwährung).
   - **Auslassen**: Der Beleg wird nicht übernommen und bleibt im versiegelten Export.
   - **Zur Prüfung übernehmen**: Der Beleg kommt „in Prüfung" mit seiner Originaldatei und dem, was das alte System
     dazu hält (Lieferant, Datum, Beträge, soweit lesbar). Nichts wird gebucht, keine Zahlung aus dem alten System wird
@@ -302,8 +304,20 @@ Es gibt bis zu drei Abschnitte:
     der Richtung Einnahme kommt als Einnahmebeleg, einer ohne erkennbare Richtung als Ausgabe (ändern Sie die Richtung
     im Beleg, wenn es anders ist). Liegt der Beleg in einem Jahr, das der Import abschließt, bucht MARIE dort nichts;
     die Übernahme lohnt sich dann, wenn seine Zahlung in ein offenes Jahr fällt.
+  - **Eine Rechnung zur Prüfung übernehmen**: Eine Rechnung des alten Systems kommt als **Einnahmebeleg** in Prüfung:
+    mit Original-PDF, der Rechnungsnummer als Belegnummer, dem Kunden als Gegenpartei und den Beträgen, soweit lesbar.
+    Sie ist **keine Rechnung von MARIE**: Sie erscheint nicht unter „Rechnungen“ und nicht im Nummernkreis. Nichts wird
+    gebucht und keine Zahlung übernommen; Sie wählen Kategorie und Steuersatz und buchen sie mit der Zahlung (siehe
+    [belege.md](belege.md)). Kategorie und Steuercode stehen nur dann schon in den Zeilen, wenn die Zuordnung der
+    Ausgangsrechnungen für die Kombination der Zeile einen bestätigten Eintrag hat. Bei einer Schlussrechnung steht der
+    Gesamtbetrag im Beleg; zu buchen ist nur, was noch gezahlt wurde. Bei einer Rechnung, die teils vor dem Umstieg
+    bezahlt wurde, nehmen Sie den bezahlten Teil im Beleg heraus, bevor Sie buchen. **Nicht angeboten** wird die Übernahme
+    für Entwürfe, Rechnungen mit Betrag null oder mit negativem Betrag, stornierte Rechnungen und Stornorechnungen,
+    Rechnungen mit doppelter Kennung, Rechnungen, die noch auf die Zuordnung oder die Währungswahl warten, und Rechnungen,
+    aus denen sich kein Beleg lesen lässt. Gibt es dieselbe Rechnung später doch als Rechnung (die Zuordnung hat sich
+    geändert), legt MARIE nicht beides an: Was schon da ist, bleibt; der Probelauf-Bericht zählt es.
   Eine Wahl lässt sich mit **Zurücknehmen** zurücknehmen. Eine Wahl ist keine steuerliche Beurteilung.
-- **Das bleibt im alten System**: Belege, für die MARIE keinen anderen Weg hat: ausgestellte Rechnungen, Belege mit
+- **Das bleibt im alten System**: Belege, für die MARIE keinen anderen Weg hat: Entwürfe, stornierte und Storno-Rechnungen, Rechnungen mit Betrag null oder negativem Betrag, Belege mit
   doppelter Kennung im Export, Zahlungen ans Finanzamt, private Zahlungen und Einkommensteuer sowie Einnahmebelege, die
   die Zuordnung als Ausgabe führt. Mit **... bleiben im alten System:
   bestätigen** bestätigen Sie das je Grund einmal; **Bestätigung zurücknehmen** nimmt es zurück. Pro Grund steht
@@ -355,7 +369,7 @@ Danach gehen Sie mit dem Übertrag weiter: Eröffnungssalden, Umsatzsteuer der a
 
 Nicht übernommen werden: Auftragsbestätigungen und Lieferscheine, Gutschriften und Rückzahlungen, Stornos und
 stornierte Rechnungen, Anzahlungs- und Schlussrechnungen des alten Systems,
-Rechnungen und Belege ohne Nummer oder Positionen, Schlagworte, Lagerbestände. Alles steht im Probelauf-Bericht
+Rechnungen und Belege ohne Nummer oder Positionen (als Rechnung; in Schritt 8 können Sie sie als Einnahmebeleg in Prüfung übernehmen), Schlagworte, Lagerbestände. Alles steht im Probelauf-Bericht
 oder unter **Nicht übernommene Belege**.
 
 ## Import begleiten (mit einem Agenten)

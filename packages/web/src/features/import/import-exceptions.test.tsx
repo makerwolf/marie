@@ -85,7 +85,7 @@ function server(initial: Doc[], scopes = SCOPES, draft: Record<string, unknown> 
         total: own.length,
         undecided: own.filter(open).length,
         choices,
-        withAlternative: { total: alt.length, undecided: alt.filter((entry) => entry.decision === null).length },
+        withAlternative: { total: alt.length, undecided: alt.filter((entry) => entry.decision === null).length, invoices: alt.filter((entry) => entry.sourceKind === 'invoice').length },
         waiting: { total: wait.length, undecided: wait.filter(open).length, waitsFor: [...new Set(wait.map((entry) => entry.waitsFor))].sort() },
         reviewBlocked: own.filter((entry) => entry.sourceKind === 'voucher' && !offersReview(entry) && entry.reason.startsWith('open_receipt_')).length,
       };
@@ -216,6 +216,36 @@ describe('import: documents that fall out', () => {
     await user.click(within(block).getByTestId('import-exceptions-all-as_receipt_for_review'));
     await waitFor(() => expect(api.callsTo(`${COMMANDS}import_draft.decide`)).toHaveLength(1));
     expect(api.callsTo(`${COMMANDS}import_draft.decide`)[0]?.body).toEqual({ reason: 'open_receipt_negative', alternative: true, choice: 'as_receipt_for_review' });
+  });
+
+  it('describes an invoice that comes in as an income receipt in its own words, with the hint of its reason, and a mixed block says both', async () => {
+    const { routes } = server([
+      doc('11', 'open_invoice_advance_or_final', { sourceKind: 'invoice', direction: 'income', gross: 12000, choices: BOTH }),
+      doc('12', 'open_invoice_partly_paid_before_boundary', { sourceKind: 'invoice', direction: 'income', gross: 12000, choices: BOTH }),
+      doc('13', 'open_invoice_number_missing', { sourceKind: 'invoice', direction: 'income', gross: 12000, choices: BOTH }),
+      doc('14', 'sums_mismatch', { choices: BOTH }),
+      doc('15', 'sums_mismatch', { sourceKind: 'invoice', direction: 'income', gross: 12000, choices: BOTH }),
+    ]);
+    mockApi(routes);
+    renderApp('/settings/import?step=exceptions');
+    const choice = await screen.findByTestId('import-exceptions-choice');
+    const final = within(within(choice).getByTestId('import-exception-group-open_invoice_advance_or_final')).getByTestId('import-exception-way-as_receipt_for_review');
+    expect(final).toHaveTextContent('Eine Rechnung des alten Systems kommt als Einnahmebeleg in Prüfung: mit Original, Nummer, Kunde und Beträgen, soweit lesbar.');
+    expect(final).toHaveTextContent('Sie erscheint nicht unter „Rechnungen“ und nicht im Nummernkreis.');
+    expect(final).toHaveTextContent('Nichts wird gebucht; Sie wählen Kategorie und Steuersatz und buchen sie mit der Zahlung.');
+    expect(final).toHaveTextContent('Bei einer Schlussrechnung steht der Gesamtbetrag im Beleg; zu buchen ist nur, was noch gezahlt wurde.');
+    // no sentence of the voucher in a block of invoices only
+    expect(final).not.toHaveTextContent('Der Beleg kommt „in Prüfung“');
+    expect(final).not.toHaveTextContent('Liegt der Beleg in einem Jahr');
+    expect(within(within(choice).getByTestId('import-exception-group-open_invoice_partly_paid_before_boundary')).getByTestId('import-exception-way-as_receipt_for_review')).toHaveTextContent(
+      'Ein Teil wurde schon vor dem Umstieg bezahlt und ist dort erfasst; nehmen Sie ihn im Beleg heraus, bevor Sie buchen.',
+    );
+    // a reason without a hint shows none
+    expect(within(within(choice).getByTestId('import-exception-group-open_invoice_number_missing')).queryByTestId('import-exception-way-hint')).not.toBeInTheDocument();
+    // a block of a voucher and an invoice has both sentences
+    const mixed = within(within(choice).getByTestId('import-exception-group-sums_mismatch')).getByTestId('import-exception-way-as_receipt_for_review');
+    expect(mixed).toHaveTextContent('Der Beleg kommt „in Prüfung“ mit seiner Originaldatei');
+    expect(mixed).toHaveTextContent('Eine Rechnung des alten Systems kommt als Einnahmebeleg in Prüfung');
   });
 
   it('shows the documents of a short choice block at once, with date, number, contact, signed amount, direction, kind and decision, and offers the choices of the document', async () => {

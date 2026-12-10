@@ -1,7 +1,8 @@
 /**
  * The draft vouchers of the old system (status 50) as receipts in review (ADR-0042). Applied after the receipts of the open years, with the same
  * command (`receipt.import_open`, always with `leaveInReview`), the same reference (`voucher`, the id of the voucher) and the same original file.
- * Never booked, never matched, no payments. Also applies the vouchers a person chose to bring in for review (`as_receipt_for_review`, see `applyDecisions`): they
+ * Never booked, never matched, no payments. An issued invoice of the old system that a person chose to bring in (`fromInvoice`) is applied here too, as an income receipt
+ * in review with the reference kind `invoice_receipt`; if the same invoice is (or was) an invoice of MARIE the receipt is not made (`open_invoice_receipt_conflict`). Also applies the vouchers a person chose to bring in for review (`as_receipt_for_review`, see `applyDecisions`): they
  * are drafts of the plan from then on. A revenue voucher among them (`direction: 'income'`) comes in as an income receipt: its categories are income categories and
  * its tax codes are those of the output side.
  *
@@ -27,7 +28,16 @@ import type { AppliedDrafts } from './report.js';
 export type DraftPorts = Omit<OpenPartPorts, 'country'> & { readonly country?: OpenYearCountry | undefined };
 
 /** Applies `plan.draftVouchers`. `undefined`: the plan has none. */
-export async function applyDraftVouchers(plan: ImportPlan, ports: DraftPorts, context: OpenPartContext): Promise<AppliedDrafts | undefined> {
+/** The reference kind of an income receipt that was made of an issued invoice of the old system (never `invoice`: that is the kind of an invoice MARIE issued from one). */
+export const INVOICE_RECEIPT_SOURCE_KIND = 'invoice_receipt';
+
+/** What the drafts runner needs besides the open part's context: the references of the invoice receipts and of the invoices of earlier runs. */
+export type DraftContext = OpenPartContext & {
+  readonly knownInvoiceReceipts?: ReadonlyMap<string, string>;
+  readonly knownInvoices?: ReadonlyMap<string, string>;
+};
+
+export async function applyDraftVouchers(plan: ImportPlan, ports: DraftPorts, context: DraftContext): Promise<AppliedDrafts | undefined> {
   const drafts = plan.draftVouchers;
   if (drafts.length === 0) return undefined;
   const { problems } = context;
@@ -52,8 +62,19 @@ export async function applyDraftVouchers(plan: ImportPlan, ports: DraftPorts, co
 
   const result = { created: 0, existing: 0, refused: {} as Record<string, number> };
   for (const draft of drafts) {
-    if (context.knownVouchers.has(draft.sourceId)) {
+    const fromInvoice = draft.fromInvoice === true;
+    if ((fromInvoice ? context.knownInvoiceReceipts : context.knownVouchers)?.has(draft.sourceId) === true) {
       result.existing += 1;
+      continue;
+    }
+    // the same invoice exists as an invoice of MARIE (planned that way in an earlier run): only one of the two is made
+    if (fromInvoice && context.knownInvoices?.has(draft.sourceId) === true) {
+      problems.add('open_invoice_receipt_conflict', 'invoice');
+      continue;
+    }
+    // ... or is planned as an invoice now (the invoice mapping applies it): the invoice wins, nothing is made twice
+    if (fromInvoice && plan.openInvoices.some((invoice) => invoice.sourceId === draft.sourceId)) {
+      problems.add('open_invoice_receipt_conflict', 'invoice');
       continue;
     }
     const file = draft.fileName === null ? undefined : { fileName: draft.fileName, contentBase64: encodeBase64(await ports.readFile(draft.fileName)) };
@@ -62,7 +83,7 @@ export async function applyDraftVouchers(plan: ImportPlan, ports: DraftPorts, co
       made = await ports.call('receipt.import_open', {
         runId: context.runId,
         sourceSystem: context.sourceSystem,
-        sourceKind: 'voucher',
+        sourceKind: fromInvoice ? INVOICE_RECEIPT_SOURCE_KIND : 'voucher',
         sourceId: draft.sourceId,
         kind: draft.kind,
         supplierName: draft.supplierName,
@@ -102,10 +123,15 @@ export async function applyDraftVouchers(plan: ImportPlan, ports: DraftPorts, co
 function linesOf(draft: PlannedDraftVoucher, plan: ImportPlan, usable: ReadonlyMap<string, string>, codes: ReturnType<OpenYearCountry['taxCodes']>) {
   const income = draft.direction === 'income';
   return draft.lines.map((line) => {
+    // an invoice's line: the confirmed target of the invoice mapping for its combination (nothing is guessed: no mapping, no target); a voucher's line: the account mapping's
     const target =
-      line.accountingTypeId === null || line.rateBp === null
-        ? undefined
-        : plan.accountTargets[combinationKey(line.accountingTypeId, draft.taxType, draft.taxType === 'custom' ? draft.taxSetId : null, line.rateBp, income ? 'income' : 'expense')];
+      draft.fromInvoice === true
+        ? line.invoiceKey == null
+          ? undefined
+          : plan.invoiceTargets?.[line.invoiceKey]
+        : line.accountingTypeId === null || line.rateBp === null
+          ? undefined
+          : plan.accountTargets[combinationKey(line.accountingTypeId, draft.taxType, draft.taxType === 'custom' ? draft.taxSetId : null, line.rateBp, income ? 'income' : 'expense')];
     const accountId = target === undefined ? null : (usable.get(target.category) ?? null);
     const code = target === undefined ? undefined : codes.find((candidate) => candidate.key === target.taxCodeKey);
     const fits = income ? incomeTaxCodeFits : taxCodeFits;

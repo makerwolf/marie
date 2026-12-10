@@ -320,19 +320,40 @@ describe('the commands of the import draft', () => {
       await env.run('import_draft.undecide', { keys: whole['decided'].map((entry: any) => ({ sourceKind: entry.sourceKind, sourceId: entry.sourceId })) });
     });
 
-    it('offers "as a receipt for review" for every voucher and for no invoice, and the groups say so', async () => {
+    it('offers "as a receipt for review" for every voucher and for every invoice but a draft, and the groups say so', async () => {
       const listed = await env.run('import_draft.list_exceptions', { limit: 500 });
       const items = listed['items'] as any[];
       expect(items.some((item) => item.sourceKind === 'invoice')).toBe(true);
-      for (const item of items) expect(item.choices, `${item.sourceKind}:${item.sourceId} ${item.reason}`).toEqual(item.sourceKind === 'voucher' ? ['leave_out', 'as_receipt_for_review'] : ['leave_out']);
-      const groups = listed['groups'] as Array<{ reason: string; total: number; withAlternative: { total: number }; reviewBlocked: number; choices: string[] }>;
+      for (const item of items) {
+        const review = item.sourceKind === 'voucher' || item.reason !== 'document_draft';
+        expect(item.choices, `${item.sourceKind}:${item.sourceId} ${item.reason}`).toEqual(review ? ['leave_out', 'as_receipt_for_review'] : ['leave_out']);
+      }
+      const groups = listed['groups'] as Array<{ reason: string; total: number; withAlternative: { total: number; invoices: number }; reviewBlocked: number; choices: string[] }>;
       for (const group of groups) {
         const inGroup = items.filter((item) => item.reason === group.reason);
-        expect(group.withAlternative.total, group.reason).toBe(inGroup.filter((item) => item.sourceKind === 'voucher').length);
+        const offering = inGroup.filter((item) => item.choices.includes('as_receipt_for_review'));
+        expect(group.withAlternative.total, group.reason).toBe(offering.length);
+        expect(group.withAlternative.invoices, group.reason).toBe(offering.filter((item) => item.sourceKind === 'invoice').length);
         expect(group.reviewBlocked, group.reason).toBe(0);
       }
-      expect(groups.some((group) => group.reason === 'open_invoice_number_missing' && group.withAlternative.total === 0)).toBe(true);
+      // an invoice without a number is an income receipt in review like any other; a draft invoice is not
+      expect(groups.find((group) => group.reason === 'open_invoice_number_missing')?.withAlternative).toMatchObject({ total: 1, invoices: 1 });
+      expect(groups.find((group) => group.reason === 'document_draft')?.withAlternative).toMatchObject({ total: 0, invoices: 0 });
       expect(groups.some((group) => group.withAlternative.total > 1)).toBe(true);
+    });
+
+    it('brings in an issued invoice as an income receipt for review by a decision, flags it and counts it', async () => {
+      const items = (await env.run('import_draft.list_exceptions', { limit: 500 }))['items'] as any[];
+      const invoice = items.find((item) => item.sourceKind === 'invoice' && item.choices.includes('as_receipt_for_review'));
+      expect(invoice, 'an invoice that offers the choice').toBeDefined();
+      await env.run('import_draft.decide', { decisions: [{ sourceKind: 'invoice', sourceId: invoice.sourceId, reason: invoice.reason, choice: 'as_receipt_for_review' }] });
+      const after = await env.run('import_draft.preview');
+      expect(after['report'].problems).toContainEqual({ reason: 'open_invoice_by_decision', kind: 'invoice', count: 1, disposition: 'flagged' });
+      expect(after['decisions']).toMatchObject({ stale: 0, unknown: 0 });
+      // a draft invoice is refused
+      const draft = items.find((item) => item.reason === 'document_draft');
+      expect(await reasonOf(env.attempt('import_draft.decide', { decisions: [{ sourceKind: 'invoice', sourceId: draft.sourceId, reason: draft.reason, choice: 'as_receipt_for_review' }] }))).toBe('import_decision_refused');
+      await env.run('import_draft.undecide', { keys: [{ sourceKind: 'invoice', sourceId: invoice.sourceId }] });
     });
 
     it('offers "as a receipt for review" for a voucher held for its payment, and plans it as one', async () => {
@@ -347,8 +368,8 @@ describe('the commands of the import draft', () => {
       expect(after['report'].problems).toContainEqual({ reason: 'open_receipt_by_decision', kind: 'voucher', count: 1, disposition: 'flagged' });
       expect(before['report'].problems.some((problem: any) => problem.reason === 'open_receipt_by_decision')).toBe(false);
       expect(after['decisions']).toMatchObject({ stale: 0, unknown: 0 });
-      // an invoice never offers it
-      expect(await reasonOf(env.attempt('import_draft.decide', { decisions: [{ sourceKind: 'invoice', sourceId: held.sourceId, reason: held.reason, choice: 'as_receipt_for_review' }] }))).toBe('import_decision_refused');
+      // a document that is no invoice on the list is refused
+      expect(await reasonOf(env.attempt('import_draft.decide', { decisions: [{ sourceKind: 'invoice', sourceId: 'not-an-invoice', reason: held.reason, choice: 'as_receipt_for_review' }] }))).toBe('import_decision_refused');
       await env.run('import_draft.undecide', { keys: [{ sourceKind: held.sourceKind, sourceId: held.sourceId }] });
     });
 
