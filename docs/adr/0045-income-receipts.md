@@ -1,6 +1,6 @@
 # ADR-0045: Income receipts: a receipt has a direction
 
-- Status: Accepted; slices 1 and 2 built 2026-12-10
+- Status: Accepted; slices 1 to 3 built 2026-12-10
 - Decided by: project owner (2026-12-09: work it out as an ADR;
   2026-12-10: one list with a filter; other income documents exist; it is
   built for all self-employed people, so a case that can exist is built,
@@ -311,6 +311,53 @@ Limits:
   `receipts.spec.ts`. The database tests were not run for this slice (they need `pnpm db:up`'s database; the change to the server is the one
   optional output field and the `forInvoices` filter, both covered by unit tests).
 - The wording of the new sentences was not read by the owner or a tax advisor.
+
+## As built (slice 3, 2026-12-10)
+
+An income receipt in a foreign currency, without and with tax (section 6). Server, screens, handbook.
+
+- **Posting** (`postCashBasis`): a foreign currency is allowed for `income_received` with `fx`. `fx.paidBase` is what arrived for the whole
+  document, gross. Per line the tax base is the line net converted with `fx.vatRate`, the tax is the tax of the document line converted with the
+  same rate (0 for a code without tax); the warning `tax_differs_from_rate` compares in the document's currency. Money side: debit the payment
+  account `paidBase`, credit `vat_payable` the sum of the converted taxes, credit the income categories `paidBase` less that sum, split over the lines
+  in proportion to their net (`apportion`, exact). A rest that is not positive, or a line whose share is 0, is refused with `invalid_amount`.
+  Category lines carry `original`. Reverse charge on income stays refused; `foreign_currency_tax_on_document` stays for expenses only.
+  Example (rate 1.25, 100.00 USD net, 20.00 USD tax, 96.00 EUR arrived): bank D 96.00, `vat_payable` C 16.00 (tax base 80.00), income C 80.00.
+- **Rate day** (`receipt.book`): income under cash-basis VAT (the tax profile of the payment date) takes the day the money was received; any other
+  income takes the supply day as an expense does (supply date if not after the payment date, else the payment date). Found or given exactly as for an
+  expense (`vatRate` by hand, stored or fetched rate, `fx_rate_missing`); `baseAmount` is required. `income_receipt_foreign_currency` is gone (booking,
+  checks, texts).
+- **Stated tax** (migration `0073_receipt_stated_tax_base.sql`): `receipt.stated_tax_base`, nullable, minor units of the base currency, at least 0; in
+  both stores, `receipt.update` (refused with `invalid_input` for a receipt whose currency is the base currency or missing; cleared when the currency
+  changes to the base currency) and `receipt.get`; the receipt guard freezes it with the other header fields (the guard of 0072 plus this field). At
+  booking an income receipt in a foreign currency compares it with the converted tax of the lines: more than 1 minor unit per line apart gives the
+  warning `stated_tax_differs` naming both amounts, the entry takes the converted amount (`[inferred]` until Q-72 e). The warning comes from the receipt
+  layer (`ReceiptBookingPlan.plan.warnings`), so a booking through the bank carries it too.
+- **Bank**: no change of rules. A foreign income receipt is matched to a credit as an expense receipt in a foreign currency to a debit: the amount of the
+  link is what this link received for the whole document (default what is left of the transaction); the suggestions find it by its number only
+  (amount not compared, currency named). **Settlement** (`bank_transaction.settle`): a receipt in a currency other than that of the bank account is
+  refused with `not_supported_yet`, income receipts too.
+- **Screens**: the review form shows "Steuerbetrag in Euro laut Dokument" (label with the currency name of the base currency) with a one-line hint for an
+  income receipt in a foreign currency; its text is read as an amount and sent with `receipt.update` (empty clears). The booking dialog speaks of income
+  for such a receipt ("In EUR gutgeschriebener Betrag", income hints), names the rate day in a sentence (day of receipt under cash-basis VAT, otherwise
+  the day of the supply; the dialog reads the tax profile of the payment date from `tax_profile.list`) and uses that day for the rate line; the preview
+  shows `stated_tax_differs` with both amounts; the box "Umrechnung" says "Gutgeschrieben".
+
+Limits:
+
+- `booking.record_income` stays in the base currency only. `receipt.import` of closed years and the import of revenue vouchers of open years are untouched (slice 4).
+- An expense receipt may store `statedTaxBase`; booking ignores it. The review form does not offer it for expenses.
+- A foreign income receipt cannot be part of a settlement; no payment in several parts for a foreign receipt.
+- The tax of a line is the tax shown on the document converted; for a code that charges tax while the document shows none the posting books no tax and warns
+  (`tax_differs_from_rate`), as for an income receipt in the base currency.
+- The rate-day sentence in the dialog follows the tax profile of the payment date as the server does; with no tax profile covering that date the dialog
+  falls back to the supply rule and the booking is refused anyway (`no_tax_profile`).
+- The stated tax is compared in the base currency per receipt (sum of the lines against the number of lines as tolerance); a document with more than one
+  rate that states one amount per rate is entered as one sum.
+- The Austrian module does not support the accrual tax point (`not_supported_yet`), so the supply-day branch for income was tested with the toy country
+  only; the cash-basis branch with the Austrian module (in-memory and PostgreSQL).
+- Which of the two tax amounts is owed (stated or converted) is Q-72 e; nothing here was reviewed by a tax advisor.
+- The wording of the new sentences was not read by the owner.
 
 ## Alternatives considered
 

@@ -5,8 +5,12 @@ eine Rechnung in US-Dollar. Er behält seine Währung und seine Beträge, wie si
 zwei Euro-Beträge, die voneinander abweichen dürfen: einer für die Umsatzsteuer (Bemessungsgrundlage, umgerechnet mit
 einem Kurs) und einer für das, was tatsächlich von Ihrem Konto abgegangen ist.
 
-Heute gilt das für **Eingangsbelege ohne ausgewiesene Steuer** (zum Beispiel Reverse Charge, innergemeinschaftlich,
-Codes ohne Steuer). Ausgangsrechnungen und Einnahmen in Fremdwährung gibt es noch nicht.
+Heute gilt das für zwei Arten von Belegen:
+
+- **Ausgabebelege ohne ausgewiesene Steuer** (zum Beispiel Reverse Charge, innergemeinschaftlich, Codes ohne Steuer);
+- **Einnahmebelege**, mit oder ohne ausgewiesene Steuer (siehe [Einnahmebeleg in Fremdwährung](#einnahmebeleg-in-fremdwährung)).
+
+Ausgangsrechnungen in Fremdwährung gibt es noch nicht.
 
 ## Wo Sie es finden
 
@@ -27,7 +31,7 @@ Die gespeicherten Kurse haben keinen eigenen Bildschirm; sie gibt es nur als Bef
 2. Geben Sie die Beträge in dieser Währung ein, wie sie auf dem Beleg stehen. Die Liste der Belege zeigt den Betrag
    mit der Währung des Belegs.
 3. Wählen Sie Kategorie und einen Steuercode **ohne** Steuer auf dem Dokument.
-4. Weist der Beleg Umsatzsteuer aus, lässt er sich noch nicht bereitmarken oder buchen. Die Seite meldet je Zeile:
+4. Weist ein Ausgabebeleg Umsatzsteuer aus, lässt er sich noch nicht bereitmarken oder buchen. Die Seite meldet je Zeile:
    **Ein Beleg in Fremdwährung, der Umsatzsteuer ausweist, lässt sich noch nicht buchen. Nur Belege ohne
    ausgewiesene Steuer (zum Beispiel Reverse Charge) sind möglich.**
 
@@ -59,6 +63,38 @@ Welcher Tag zählt: das **Leistungsdatum**, sonst das Ende des Leistungszeitraum
 dem Zahltag (Vorauszahlung), gilt der Zahltag. Ist der Kurs fixiert, ändert ihn kein späterer Kurs mehr: Die Buchung
 behält, was beim Buchen galt.
 
+## Einnahmebeleg in Fremdwährung
+
+Ein Einnahmebeleg ([belege.md](belege.md)) darf in einer Fremdwährung lauten, etwa die Auszahlungsabrechnung einer
+Plattform in US-Dollar, mit oder ohne ausgewiesene Umsatzsteuer. Erfassen und Prüfen gehen wie oben, mit dem
+Steuercode für Einnahmen, der zum Beleg passt.
+
+- **Steuerbetrag in Euro laut Dokument** (Prüfseite, nur bei einer Einnahme in Fremdwährung, freiwillig): Nennt das
+  Dokument die Steuer in Euro, tragen Sie den Betrag ein. Er ist keine Buchungsgrundlage: MARIE bucht den Betrag, den
+  die eigene Umrechnung ergibt, und zeigt beim Buchen die Warnung **Der Beleg nennt <Betrag> Umsatzsteuer, die
+  Umrechnung ergibt <Betrag>. Gebucht wird <Betrag>. Prüfen Sie Kurs und Beträge.**, wenn beide um mehr als einen
+  Cent je Zeile voneinander abweichen. Welcher der beiden Beträge geschuldet ist, ist eine offene Frage an die
+  Steuerberatung (Q-72 e); bis dahin gilt der Betrag der Umrechnung (**[inferred]**, nicht geprüft).
+- Im Dialog **Einnahmebeleg buchen** heißt das Feld **In EUR gutgeschriebener Betrag**: der Betrag, der für den ganzen
+  Beleg auf Ihrem Konto eingegangen ist, mit der Umsatzsteuer (laut Kontoauszug oder Abrechnung). Er ist Pflicht und
+  größer als null.
+- Gebucht wird so: Der gutgeschriebene Betrag geht auf das Konto. Die Umsatzsteuer jeder Zeile (die auf dem Beleg
+  ausgewiesene, umgerechnet mit dem Kurs) geht auf das Umsatzsteuerkonto. Der Rest ist die Einnahme und wird auf die
+  Zeilen im Verhältnis ihrer Nettobeträge verteilt, auf den Cent genau. Ist der Rest nicht größer als null, bricht das
+  Buchen ab (Betrag, Kurs und Steuer prüfen).
+- **Welcher Tag für den Kurs zählt**, sagt der Dialog in einem Satz: Bei **Istbesteuerung** (Steuerregelung nach
+  vereinnahmten Entgelten) der Tag des Zahlungseingangs, sonst der Tag der Leistung, wie bei einer Ausgabe (liegt er
+  nach dem Eingang, gilt der Tag des Eingangs). Der Kurs ist der letzte Referenzkurs der EZB am Tag oder bis 7 Tage
+  davor oder der von Hand eingegebene (**Kurs für die Umsatzsteuer selbst eingeben**). Er wird mit der Buchung fixiert.
+- Der Kasten **Umrechnung** spricht bei einer Einnahme von **Gutgeschrieben** statt von **Bezahlt**.
+- Auf der Bankseite ordnen Sie den Beleg wie einen Ausgabebeleg in Fremdwährung einer Gutschrift zu: Er wird nur über
+  seine Nummer gefunden, der Betrag ist der Teil, den diese Zuordnung für den ganzen Beleg gutschreibt (Voreinstellung:
+  was von der Bewegung noch offen ist). In einer Sammelabrechnung kann ein Beleg in Fremdwährung nicht stehen.
+
+Beispiel (Kurs `1,25`, Auszahlung 120,00 USD mit 20 % Steuer auf 100,00 USD netto, 96,00 EUR gutgeschrieben): Steuer
+20,00 USD sind 16,00 EUR, die Einnahme ist 80,00 EUR. Gebucht wird Bank 96,00 Soll, Umsatzsteuer 16,00 Haben, Einnahme
+80,00 Haben.
+
 ## Der Kasten „Umrechnung“
 
 Hat ein Beleg einen Entwurf oder ist er gebucht, zeigt die Prüfseite **Umrechnung**:
@@ -67,7 +103,7 @@ Hat ein Beleg einen Entwurf oder ist er gebucht, zeigt die Prüfseite **Umrechnu
 |---|---|
 | **Belegsumme** | Betrag in der Währung des Belegs |
 | **Kurs für die Umsatzsteuer** | der Kurs, **vom** Tag, mit Quelle: **EZB-Referenzkurs**, **von Hand eingegeben** oder **aus dem alten System übernommen** |
-| **Bezahlt** | der bezahlte Betrag in Euro |
+| **Bezahlt** (Einnahme: **Gutgeschrieben**) | der bezahlte beziehungsweise gutgeschriebene Betrag in Euro |
 | **Daraus abgeleiteter Kurs** | `1 EUR = x USD`, aus Belegsumme und bezahltem Betrag |
 
 Darunter erklärt ein Satz, warum die beiden Euro-Beträge abweichen.
@@ -112,12 +148,19 @@ Befehle (Details in [befehle/fx_rate.md](befehle/fx_rate.md)):
 - `fx_rate.set` trägt einen Kurs für einen Tag von Hand ein (Einheiten der Währung für 1 Euro, bis 8 Nachkommastellen);
   er ersetzt einen früheren Handkurs desselben Tages. Bestehende Buchungen ändert er nie.
 - `receipt.book` und `bank_transaction.match` nehmen für einen Beleg in Fremdwährung den bezahlten Betrag in Euro
-  (`baseAmount`, bei der Zuordnung der Betrag des Anteils) und optional einen Kurs für die Umsatzsteuer.
+  (`baseAmount`, bei der Zuordnung der Betrag des Anteils) und optional einen Kurs für die Umsatzsteuer. Bei einem
+  Einnahmebeleg ist es der gutgeschriebene Betrag samt Steuer.
+- `receipt.update` nimmt `statedTaxBase`, den Steuerbetrag in Euro laut Dokument, für einen Beleg in Fremdwährung
+  (sonst `invalid_input`; er wird gelöscht, wenn die Währung auf Euro wechselt). Die Antwort von `receipt.book`
+  nennt eine Abweichung als Warnung `stated_tax_differs`.
 
 ## Grenzen
 
-- Nur Eingangsbelege ohne ausgewiesene Steuer. Ein Beleg in Fremdwährung mit österreichischer Steuer, Einnahmen,
-  Ausgangsrechnungen und `booking.record_expense` in Fremdwährung fehlen.
+- Ausgabebelege nur ohne ausgewiesene Steuer. Ein Ausgabebeleg in Fremdwährung mit österreichischer Steuer,
+  Ausgangsrechnungen und `booking.record_expense` und `booking.record_income` in Fremdwährung fehlen.
+- Einnahmebeleg: Reverse Charge bleibt bei Einnahmen verwehrt. Der Steuerbetrag in Euro laut Dokument gilt nur für
+  Einnahmen; bei einem Ausgabebeleg wird er gespeichert, aber beim Buchen nicht beachtet. Die Auszahlungsabrechnung
+  einer Plattform und das Verhältnis zur Umsatzsteuer sind nicht von einer Steuerberatung geprüft.
 - Nicht gebaut: der Monatskurs des Ministeriums als Einstellung, ein Bildschirm für die gespeicherten Kurse, ein
   Beleg in Fremdwährung in einer Sammelabrechnung und in mehreren Zahlungen (er wird ganz mit dem Betrag einer
   Zuordnung gebucht).
