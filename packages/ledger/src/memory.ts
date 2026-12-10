@@ -479,6 +479,7 @@ export class InMemoryFilingRepository implements FilingRepository {
       correctsFilingId: input.correctsFilingId,
       note: null,
       withdrawnReason: null,
+      parameters: input.diagnostics.parameters ?? {},
       lines: input.lines,
       summary: input.summary,
       diagnostics: input.diagnostics,

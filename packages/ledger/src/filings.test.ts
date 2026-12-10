@@ -83,12 +83,34 @@ const toy: CountryModule = {
   conformance: { fixtures: () => [] },
 };
 
+/** The toy with a declared parameter `section`, needed when line BASE is not zero (like VST for line 020 of the Austrian U 30). */
+const toyWithParameter: CountryModule = {
+  ...toy,
+  forms: {
+    ...toy.forms,
+    parameters: () => [{ key: 'section', labels: { en: 'Section' }, hints: { en: 'The section number.' }, neededWhenLine: 'BASE' }],
+    finalize: (input) => {
+      const result = toy.forms.finalize(input);
+      const section = input.parameters?.['section'];
+      const needs = input.amounts.some((line) => line.lineKey === 'BASE' && line.amount !== 0);
+      if (section !== undefined && !/^[0-9]{1,2}$/.test(section)) {
+        return { ...result, problems: [{ severity: 'error', rule: 'section_format', message: 'The section is one or two digits.', lineKeys: [] }] };
+      }
+      return needs && section === undefined ? { ...result, problems: [{ severity: 'error', rule: 'section_missing', message: 'BASE needs the section.', lineKeys: ['BASE'] }] } : result;
+    },
+    exportFile: (input) => {
+      const file = toy.forms.exportFile(input);
+      return { ...file, content: `${file.content};section=${input.parameters['section'] ?? ''};taxNumber=${input.parameters['taxNumber'] ?? ''}` };
+    },
+  },
+};
+
 const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'filings:write']);
 const user: Actor = { type: 'user', id: 'u1', scopes: SCOPES };
 const agent: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes: SCOPES };
 const context = (actor: Actor): CommandContext => ({ actor, channel: 'api', organizationId: ORG, now: new Date('2026-11-26T10:00:00Z') });
 
-function setup() {
+function setup(module: CountryModule = toy) {
   const filings = new InMemoryFilingRepository();
   const ledger = new InMemoryLedgerRepository(filings);
   const profiles = new InMemoryTaxProfileRepository();
@@ -111,7 +133,7 @@ function setup() {
   };
   const pending = new InMemoryPendingActionStore();
   const countries = new CountryRegistry();
-  countries.register(toy);
+  countries.register(module);
   const registry = new CommandRegistry();
   registerLedgerCommands(registry);
   registerVatReturnCommands(registry, countries);
@@ -729,3 +751,88 @@ describe('filings (in memory, toy country)', () => {
     });
   });
 });
+
+describe('extra parameters of a form (declared by the country module)', () => {
+  let env: Env;
+  let bank: string;
+  let sales: string;
+  let vat: string;
+  const run2 = async (name: string, input: unknown) => run(env, name, input);
+  async function income(entryDate: string, base: number, tax: number) {
+    const draft = await run(env, 'journal.draft.create', {
+      entryDate,
+      description: `income ${base}`,
+      lines: [
+        { accountId: bank, amount: base + tax, currency: 'EUR' },
+        { accountId: sales, amount: -base, currency: 'EUR', tax: { code: STD, rateBp: 1000, baseAmount: base, amount: tax, pointDate: entryDate } },
+        { accountId: vat, amount: -tax, currency: 'EUR' },
+      ],
+    });
+    await run(env, 'journal.post', { id: draft['id'] });
+  }
+
+  beforeEach(async () => {
+    env = setup(toyWithParameter);
+    bank = (await run(env, 'account.create', { key: 'bank', name: 'Bank', kind: 'asset' }))['id'];
+    sales = (await run(env, 'account.create', { key: 'sales', name: 'Sales', kind: 'income' }))['id'];
+    vat = (await run(env, 'account.create', { key: 'vat', name: 'VAT', kind: 'liability' }))['id'];
+    await income('2026-07-03', 1000_00, 100_00);
+  });
+
+  it('lists the declaration with whether it is needed, and shows the problem without a value', async () => {
+    const computed = await run2('vat_return.compute', { period: july });
+    expect(computed['parameterDeclarations']).toEqual([{ key: 'section', labels: { en: 'Section' }, hints: { en: 'The section number.' }, neededWhenLine: 'BASE', needed: true }]);
+    expect(computed['problems'].map((p: { rule: string }) => p.rule)).toEqual(['section_missing']);
+    expect(computed['parameters']).toEqual({});
+  });
+
+  it('passes the value to the module: compute has no problem, prepare stores it, get and export use it', async () => {
+    const computed = await run2('vat_return.compute', { period: july, parameters: { section: ' 16 ' } });
+    expect(computed['problems']).toEqual([]);
+    expect(computed['parameters']).toEqual({ section: '16' });
+    await refused(env, 'vat_return.prepare', { period: july });
+    const prepared = await run2('vat_return.prepare', { period: july, parameters: { section: '16' } });
+    expect(prepared['parameters']).toEqual({ section: '16' });
+    expect((await run2('vat_return.get', { filingId: prepared['id'] }))['parameters']).toEqual({ section: '16' });
+    expect((await run2('vat_return.list', {}))['filings']).toHaveLength(1);
+    // A later view and an export without parameters use the stored value.
+    expect((await run2('vat_return.compute', { period: july }))['parameters']).toEqual({ section: '16' });
+    const fromFiling = await run2('vat_return.export', { filingId: prepared['id'], taxNumber: '123456789' });
+    expect(fromFiling['content']).toContain('section=16;taxNumber=123456789');
+    const fromPeriod = await run2('vat_return.export', { period: july, taxNumber: '123456789' });
+    expect(fromPeriod['content']).toContain('section=16;');
+    // Preparing again without parameters keeps the value of the prepared filing it replaces; marking as submitted checks with it.
+    const again = await run2('vat_return.prepare', { period: july });
+    expect(again['parameters']).toEqual({ section: '16' });
+    await run2('vat_return.mark_submitted', { filingId: again['id'], submittedOn: '2026-08-05' });
+    expect((await run2('vat_return.get', { filingId: again['id'] }))['status']).toBe('submitted');
+  });
+
+  it('exports from a period with the given value, and refuses a value together with a stored filing', async () => {
+    expect((await run2('vat_return.export', { period: july, taxNumber: '1', parameters: { section: '7' } }))['content']).toContain('section=7;');
+    const prepared = await run2('vat_return.prepare', { period: july, parameters: { section: '7' } });
+    await refused(env, 'vat_return.export', { filingId: prepared['id'], taxNumber: '1', parameters: { section: '8' } });
+  });
+
+  it('refuses an unknown key on compute, prepare and export', async () => {
+    for (const [name, input] of [
+      ['vat_return.compute', { period: july, parameters: { sektion: '16' } }],
+      ['vat_return.prepare', { period: july, parameters: { sektion: '16' } }],
+      ['vat_return.export', { period: july, taxNumber: '1', parameters: { sektion: '16' } }],
+      ['vat_return.compute', { period: july, parameters: { taxNumber: '123456789' } }],
+    ] as const) {
+      expect(await refused(env, name, input)).toMatchObject({ code: 'invalid_parameters' });
+    }
+  });
+
+  it('leaves the module to validate the value', async () => {
+    const computed = await run2('vat_return.compute', { period: july, parameters: { section: 'abc' } });
+    expect(computed['problems'].map((p: { rule: string }) => p.rule)).toEqual(['section_format']);
+  });
+
+  it('refuses a key for a country whose form declares none', async () => {
+    env = setup(toy);
+    expect(await refused(env, 'vat_return.compute', { period: july, parameters: { section: '16' } })).toMatchObject({ code: 'invalid_parameters' });
+  });
+});
+
