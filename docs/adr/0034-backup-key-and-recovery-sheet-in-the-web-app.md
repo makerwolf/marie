@@ -139,8 +139,8 @@ Known limits:
   and the sheet not on a phone.
 - The date on the sheet is the day of the server's time in UTC.
 - The set-up list leaves the item out when the status cannot be read.
-- `backup-crypto.js` still reads `MARIE_BACKUP_KEY_PREVIOUS`; no script
-  passes it any more.
+- `MARIE_BACKUP_KEY_PREVIOUS` is no longer read by `backup-crypto.js`
+  (removed 2026-12-10; nothing passed it).
 - The memory server has no backup key; the routes answer 404 there.
 
 ## Consequences
