@@ -94,6 +94,7 @@ function BlockerItem({ blocker }: { blocker: Blocker }) {
     case 'overrefund':
     case 'settled_by_final_invoice':
     case 'refund_of_cancelled_invoice':
+    case 'advance_credit_held':
       return (
         <p>
           {t(`reverse.blocker.${blocker.code}`)}{' '}

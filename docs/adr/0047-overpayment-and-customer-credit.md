@@ -178,3 +178,33 @@ stays what ADR-0023 says; a regular invoice gets a deduction of its own.
   them, and every check of "paid in full" would need a second meaning.
 - **The import books the excess as income by itself.** Refused: the import
   cannot know which of the three cases it is.
+
+## As built (slice 2a)
+
+Model, commands, in-memory store and database of section 6 are built (migration 0074). Not built: the PDF, the e-invoice data, the web screens and the
+handbook (slice 2b). Nothing here was reviewed by a tax advisor.
+
+- A draft of kind `regular` carries `advanceDeductions: [{advanceInvoiceId, amount?}]` (gross, minor units; absent amount: all that is left). A final
+  invoice keeps `advanceInvoiceIds`. Both on one draft, the field on another kind, and a discount on the whole document together with deductions are
+  refused. Issuing freezes the rows in `document_deduction` and a `deducts_from` link; the advance invoice is not settled. Reissuing a reopened invoice
+  rewrites `document.advance_deductions` to explicit amounts per advance invoice.
+- What is left (per tax code and rate): received less the rows of invoices in status issued, partly paid or paid. A cancelled, reopened or draft invoice
+  holds nothing, so cancelling or reopening releases its amount without deleting rows (rows go only at the next issue). SQL: `document_credit_left_by_rate`,
+  `document_deducted_live_by_rate`, `document_advance_credit_short`, `document_advance_deducted`, `document_paid_by_own_deductions`. Domain: `leftByRate`,
+  `takeDeductions` (`deductions.ts`).
+- A final invoice deducts what is left of each advance invoice it names and settles it; a final invoice with nothing left to deduct is still allowed
+  (the warning of ADR-0023 stands); a regular invoice with nothing left is refused (`advance_nothing_left`).
+- Holding fast: cancelling or reopening an advance invoice with live deductions is refused (`advance_deducted`; a settled advance invoice keeps
+  `settled_by_final_invoice`); a refund or the reversal of a payment that would leave less received than deducted at any tax code and rate is refused
+  (`advance_credit_held`; also in `journal.reverse_preview`). A regular invoice fully covered by deductions is issued as paid with no entry and can be
+  cancelled and reopened like a final invoice.
+- Outputs: `advanceDeductions`, `advancePlan`, `deductions` for regular; an advance invoice shows `creditLeft` and `deductedBy`; `invoice.advance_candidates`
+  takes `for` (or the draft) and lists the advance invoices with something left and `left*` fields.
+
+Decisions beyond the text of section 6, and known limits:
+
+- A refund is split proportionally over the rates and refused when any rate would drop below its deductions, also where the total room would still allow it.
+- Restoring a reopened invoice (`invoice.reopen.cancel`) is refused (`advance_credit_held`) if its amount was used meanwhile.
+- `creditLeft` is null in list rows. The reversal check is not mirrored in the in-memory store (the ledger side has none).
+- An issued regular invoice with deductions prints without a deduction block and its e-invoice data carries none until slice 2b.
+- The three e2e-level paths and the screens do not exist yet; the web app only compiles against the new fields.

@@ -13,7 +13,7 @@
 import { defineCommand, takePayment, type Amounts, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { FILING_STORE, LEDGER_STORE, entryOutput, organizationOf, planBooking, type BookingLine, type BookingPlan } from '@marie/ledger';
 import { z } from 'zod';
-import { lineDeductions } from './deductions.js';
+import { leftByRate, lineDeductions, receivedBelow, receivedByRate } from './deductions.js';
 import { requireDocument, toDocumentOutput } from './engine.js';
 import { InvoicingError } from './errors.js';
 import { DOCUMENT_STORE, type DocumentDetail, type PaymentAllocationLine } from './repository.js';
@@ -250,6 +250,19 @@ export async function recordInvoiceRefund(context: HandlerContext, countries: Co
     const existing = grouped.get(key);
     grouped.set(key, { accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: (existing?.net ?? 0) - part.net, tax: (existing?.tax ?? 0) - part.tax });
   });
+
+  if (document.kind === 'advance' && document.deductedBy.length > 0) {
+    // while issued invoices deduct from it, a refund takes back only what is left of what was received (ADR-0047, section 6): the received amount may not fall below the deducted one at any tax code and rate
+    const before = receivedByRate(document.lines, counted.map((payment) => ({ state: 'posted' as const, allocation: payment.allocation })));
+    const after = receivedByRate(document.lines, [...counted.map((payment) => ({ state: 'posted' as const, allocation: payment.allocation })), { state: 'posted' as const, allocation }]);
+    if (receivedBelow(after, document.deductedBy)) {
+      const room = leftByRate(before, document.deductedBy).reduce((sum, row) => sum + row.net + row.tax, 0);
+      throw new InvoicingError(
+        'advance_credit_held',
+        `Invoices deduct from this advance invoice (${[...new Set(document.deductedBy.map((row) => row.number ?? row.documentId))].join(', ')}): only what is left of it can be paid back (${room} minor units in total, and each tax rate on its own). Correct those invoices first.`,
+      );
+    }
+  }
 
   const organization = await organizationOf(context);
   const description = `${document.number ?? ''} ${document.contactSnapshot?.name ?? ''}`.trim().slice(0, 480);

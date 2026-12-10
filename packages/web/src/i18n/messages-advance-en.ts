@@ -74,4 +74,8 @@ export const advanceEn: Record<keyof typeof advanceDe, string> = {
   'error.domain.deduction_exceeds_lines': 'The deduction is larger than the lines at that tax rate.',
   'error.domain.advance_has_draft_payment': 'A payment of an advance invoice is still a draft entry. Post or discard it first.',
   'error.domain.final_needs_advance_invoice': 'A final invoice names at least one advance invoice.',
+  'error.domain.deduction_amount_too_large': 'The amount to deduct from the advance invoice is more than what is left at the tax rates of this invoice.',
+  'error.domain.advance_nothing_left': 'Nothing is left of this advance invoice to deduct.',
+  'error.domain.advance_deducted': 'Other invoices deduct from this advance invoice. Correct those invoices first.',
+  'error.domain.advance_credit_held': 'Other invoices deduct from this advance invoice. Only what is left of it can be paid back.',
 };

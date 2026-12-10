@@ -83,6 +83,10 @@ export function translateInvoicingDbError(error: unknown): unknown {
     case 'deduction_amount':
     case 'advance_links':
       return new InvoicingError('validation_failed', message);
+    case 'advance_deducted':
+      return new InvoicingError('advance_deducted', message);
+    case 'advance_credit_held':
+      return new InvoicingError('advance_credit_held', message);
     case 'final_needs_advance':
       return new InvoicingError('final_needs_advance_invoice', message);
     default:
@@ -113,6 +117,7 @@ export interface DocumentRow {
   kind: DocumentRecord['kind'];
   expected_supply: DocumentRecord['expectedSupply'];
   advance_invoice_ids: string[];
+  advance_deductions: unknown;
   buyer_address: string | null;
   contact_id: string | null;
   issue_date: string;
@@ -196,6 +201,15 @@ export interface SequenceRow {
 
 export const toSequence = (row: SequenceRow): NumberSequence => ({ id: row.id, scope: row.scope, pattern: row.pattern, nextValue: row.next_value, reset: row.reset, lastYear: row.last_year });
 
+/** The stored list of a regular invoice's deductions: `[{advanceInvoiceId, amount?}]`. */
+function parseAdvanceDeductions(value: unknown): DocumentRecord['advanceDeductions'] {
+  if (!Array.isArray(value)) return [];
+  return value.map((entry: { advanceInvoiceId: string; amount?: number | string | null }) => ({
+    advanceInvoiceId: entry.advanceInvoiceId,
+    ...(entry.amount !== undefined && entry.amount !== null && { amount: Number(entry.amount) }),
+  }));
+}
+
 export function toRecord(row: DocumentRow): DocumentRecord {
   return {
     revision: row.revision ?? 0,
@@ -207,8 +221,10 @@ export function toRecord(row: DocumentRow): DocumentRecord {
     kind: row.kind,
     expectedSupply: row.expected_supply,
     advanceInvoiceIds: row.advance_invoice_ids,
+    advanceDeductions: parseAdvanceDeductions(row.advance_deductions),
     settledBy: null,
     deductions: [],
+    deductedBy: [],
     buyerAddress: row.buyer_address,
     contactId: row.contact_id,
     issueDate: row.issue_date,

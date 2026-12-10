@@ -798,6 +798,7 @@ export interface DocumentTable {
   kind: Generated<'regular' | 'advance' | 'final'>;
   expected_supply: 'dated' | 'none_agreed' | null;
   advance_invoice_ids: Generated<string[]>;
+  advance_deductions: ColumnType<unknown, string | undefined, string>;
   discount_bp: number | null;
   discount_amount: number | null;
   discount_net: Generated<number>;
@@ -832,7 +833,7 @@ export interface DocumentLinkTable {
   organization_id: string;
   from_document_id: string;
   to_document_id: string;
-  relation: 'converted_to' | 'corrects' | 'cancels' | 'deposit_for' | 'final_for';
+  relation: 'converted_to' | 'corrects' | 'cancels' | 'deposit_for' | 'final_for' | 'deducts_from';
   created_at: Created;
 }
 

@@ -58,6 +58,7 @@ export const journalDe = {
   'reverse.blocker.asset_disposed': 'Die Anlage „{designation}“ ist ausgeschieden. Nehmen Sie zuerst auf der Seite der Anlage das Ausscheiden zurück.',
   'reverse.blocker.overrefund': 'Die Zahlung wurde schon an den Kunden zurückgezahlt. Stornieren Sie zuerst die Buchung der Rückzahlung, danach diese Zahlung.',
   'reverse.blocker.settled_by_final_invoice': 'Die Anzahlungsrechnung ist mit einer Schlussrechnung abgerechnet. Solange die Schlussrechnung die Anzahlung verrechnet, bleibt die Zahlung stehen.',
+  'reverse.blocker.advance_credit_held': 'Von dieser Anzahlungsrechnung wurde schon etwas auf andere Rechnungen angerechnet. Die Zahlung lässt sich erst stornieren, wenn diese Rechnungen korrigiert sind.',
   'reverse.blocker.refund_of_cancelled_invoice': 'Die Rechnung ist schon storniert. Ihre Rückzahlung lässt sich deshalb nicht mehr stornieren.',
   'reverse.done.title': 'Die Buchung ist storniert.',
   'reverse.done.lead': 'Die Gegenbuchung ist gebucht. Hier geht es weiter:',
