@@ -100,9 +100,10 @@ Built:
 Open:
 - Passkeys
 - More than one person per organization and the tax advisor access
-  ([ADR-0048](adr/0048-tax-advisor-access.md)), in this order: invitations
-  and the two advisor levels; inquiries with a counter and mail; the
-  handover package; booking files for RZL, then BMD; web push
+  ([ADR-0048](adr/0048-tax-advisor-access.md)): invitations and the two
+  advisor levels are built; open, in this order: the list of what an
+  advisor booked; inquiries with a counter and mail; the handover
+  package; booking files for RZL, then BMD; web push
 - The guided switch between Kleinunternehmer and standard VAT; correcting a
   period of the tax profile
 - The complete export of an organization (the handover package of
