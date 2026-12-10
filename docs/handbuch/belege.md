@@ -171,6 +171,7 @@ gesperrt; **Entwurf ansehen und buchen** öffnet die Vorschau wieder.
 Nach dem Buchen zeigt die Prüfseite **Gebucht: nicht mehr änderbar** mit Links auf die Buchung. Zum Ändern muss die
 Buchung storniert werden: Öffnen Sie sie über den Link auf der Prüfseite und klicken Sie auf **Stornieren**
 ([journal.md](journal.md)). Danach ist der Beleg wieder **bereit**, und Sie können ihn ändern und neu buchen.
+Die Prüfseite zeigt dann den Hinweis **Buchung storniert** mit dem Datum des Stornos und einem Link **Storno ansehen**.
 `receipt.reopen` ist dafür nicht gedacht; es gilt nur für abgelehnte Belege. Was das Stornieren verhindert, steht in
 [journal.md](journal.md).
 
