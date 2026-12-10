@@ -19,7 +19,7 @@ export function cleanTaxNumber(text: string): string {
   return text.replace(/[\s/-]/gu, '');
 }
 
-function ExportForm({ period, active, onDone }: { period: PeriodRef; active: FilingSummary | undefined; onDone: () => void }) {
+function ExportForm({ period, active, parameters, onDone }: { period: PeriodRef; active: FilingSummary | undefined; parameters: Readonly<Record<string, string>>; onDone: () => void }) {
   const { t } = useI18n();
   const [text, setText] = useState('');
   const [touched, setTouched] = useState(false);
@@ -27,7 +27,10 @@ function ExportForm({ period, active, onDone }: { period: PeriodRef; active: Fil
   const valid = /^\d{9}$/u.test(cleanTaxNumber(text));
   const mutation = useMutation({
     mutationFn: () =>
-      callCommand('vat_return.export', { ...(active === undefined ? { period: commandPeriod(period) } : { filingId: active.id }), taxNumber: cleanTaxNumber(text) }),
+      callCommand('vat_return.export', {
+        ...(active === undefined ? { period: commandPeriod(period), ...(Object.keys(parameters).length > 0 && { parameters: { ...parameters } }) } : { filingId: active.id }),
+        taxNumber: cleanTaxNumber(text),
+      }),
     onSuccess: (file) => {
       downloadBlob(file.fileName, new Blob([file.content], { type: file.mediaType }));
       setName(file.fileName);
@@ -270,6 +273,7 @@ export function VatActions({
   state,
   active,
   errorCount,
+  parameters = {},
   drift,
   canFile,
   notice,
@@ -280,6 +284,8 @@ export function VatActions({
   state: State;
   active: FilingSummary | undefined;
   errorCount: number;
+  /** The extra parameters of the form that apply to the figures shown (e.g. the number of the exemption provision); kept in the prepared filing. */
+  parameters?: Readonly<Record<string, string>>;
   drift: boolean;
   canFile: boolean;
   /** The sentence about what was just done, kept by the page: recording or withdrawing swaps the whole view, which would lose it. */
@@ -295,7 +301,7 @@ export function VatActions({
   const headingId = useId();
   const refresh = (): Promise<void> => client.invalidateQueries({ predicate: (query) => String(query.queryKey[1] ?? '').startsWith('vat_return') });
   const prepare = useMutation({
-    mutationFn: () => callCommand('vat_return.prepare', { period: commandPeriod(period) }),
+    mutationFn: () => callCommand('vat_return.prepare', { period: commandPeriod(period), ...(Object.keys(parameters).length > 0 && { parameters: { ...parameters } }) }),
     onSuccess: async () => {
       setMessage(t('vat.done.prepared'));
       await refresh();
@@ -370,7 +376,7 @@ export function VatActions({
       {(state === 'figures' || state === 'empty') && <p className="hint">{t('vat.prepare.hint')}</p>}
       {(state === 'figures' || state === 'empty') && <p className="hint">{t('vat.hint.recordExternal')}</p>}
       <Dialog open={dialog !== undefined} onClose={() => setDialog(undefined)} labelledBy={dialog === undefined ? titles.export : titles[dialog]}>
-        {dialog === 'export' && <ExportForm period={period} active={active} onDone={() => close()} />}
+        {dialog === 'export' && <ExportForm period={period} active={active} parameters={parameters} onDone={() => close()} />}
         {dialog === 'submit' && active !== undefined && <SubmitForm range={range} active={active} onDone={() => close(t('vat.done.submitted'))} />}
         {dialog === 'correct' && active !== undefined && <ConfirmForm kind="correct" range={range} active={active} onDone={() => close(t('vat.done.corrected'))} />}
         {dialog === 'discard' && active !== undefined && <ConfirmForm kind="discard" range={range} active={active} onDone={() => close(t('vat.done.discarded'))} />}

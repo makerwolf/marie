@@ -30,7 +30,7 @@ import {
 } from '@marie/country-api';
 import { KNOWLEDGE_UNTIL } from './knowledge.js';
 import { BMR_URL, bgbl2026I37, bmfXsd, ustg2027, E1A_2025_URL, ESTG_URL, USTG_URL, E2_URL, U30_URL, e2Note, source as source26, u1aNote, u30Item } from './sources.js';
-import { U30_FORM_KEY, exportU30, finalizeU30, u30LineLabels } from './uva/form.js';
+import { U30_FORM_KEY, exportU30, finalizeU30, u30LineLabels, u30Parameters } from './uva/form.js';
 import { dueDateOf } from './due-dates.js';
 import { parseTaxOfficeRemittance, recogniseTaxOffice } from './tax-office.js';
 import { E1A, FORM_YEAR, chartTemplate, systemAccounts } from './chart.js';
@@ -1323,6 +1323,7 @@ export const austria: CountryModule = {
       assertU30Period(from);
       return finalizeU30(input);
     },
+    parameters: (formKey, formVersion) => (formKey === U30_FORM_KEY && (formVersion === '2026' || formVersion === '2027') ? u30Parameters() : []),
     lineLabels: (formKey, formVersion) => (formKey === U30_FORM_KEY && (formVersion === '2026' || formVersion === '2027') ? u30LineLabels() : {}),
     exportFile(input) {
       const { from, to } = returnPeriodDates(input.period);

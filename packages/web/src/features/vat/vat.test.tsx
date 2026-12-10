@@ -290,6 +290,85 @@ describe('VAT period', () => {
     expect(await screen.findByTestId('submit')).toBeEnabled();
   });
 
+  describe('extra parameter of the form (number of the exemption provision for line 020)', () => {
+    const DECLARATION = (needed: boolean) => ({
+      key: 'exemptSection',
+      labels: { 'de-AT': 'Ziffer des § 6 Abs. 1 UStG', en: 'Number of the provision in § 6 (1) UStG' },
+      hints: { 'de-AT': 'Die U 30 verlangt zur Zeile 020 die Ziffer der Befreiung, zum Beispiel 16 für Vermietung.', en: 'For line 020 the U 30 asks for the number of the exemption, for example 16 for letting.' },
+      neededWhenLine: '020',
+      needed,
+    });
+    const MISSING = { source: 'form', severity: 'error', rule: 'KZ020 nur zusammen mit VST', message: 'Für die Geltendmachung ... ist die entsprechende Ziffer des § 6 Abs. 1 anzugeben.', lineKeys: ['020', 'VST'] };
+    /** Computes with the problem until a value arrives, as the server does. */
+    const compute = (input: { parameters?: Record<string, string> }) => {
+      const given = input.parameters?.['exemptSection'];
+      return ok(COMPUTED({ parameterDeclarations: [DECLARATION(true)], parameters: given === undefined ? {} : { exemptSection: given }, problems: given === undefined ? [MISSING] : [] }));
+    };
+
+    it('shows the field with the hint next to a sentence about the problem, and the figures are computed again with the number; prepare and export send it', async () => {
+      const api = mockApi(
+        routes({
+          'POST /api/commands/vat_return.compute': (call) => compute(call.body as { parameters?: Record<string, string> }),
+          'POST /api/commands/vat_return.prepare': () => ok(FILING('prepared')),
+          'POST /api/commands/vat_return.export': () => ok({ fileName: 'U30.xml', mediaType: 'application/xml', content: '<x/>' }),
+        }),
+      );
+      vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: () => 'blob:x', revokeObjectURL: () => undefined }));
+      const user = userEvent.setup();
+      renderApp('/vat/month/2026/7');
+      const errors = await screen.findByTestId('vat-errors');
+      expect(errors).toHaveTextContent('Zur Zeile 020 verlangt die U 30 die Ziffer des § 6 Abs. 1 UStG');
+      const field = await screen.findByRole('textbox', { name: 'Ziffer des § 6 Abs. 1 UStG' });
+      expect(screen.getByTestId('vat-parameters')).toHaveTextContent('Die U 30 verlangt zur Zeile 020 die Ziffer der Befreiung, zum Beispiel 16 für Vermietung.');
+      expect(screen.getByTestId('prepare')).toBeDisabled();
+      await user.type(field, '16');
+      await user.click(screen.getByTestId('apply-exemptSection'));
+      await waitFor(() => expect(screen.queryByTestId('vat-errors')).not.toBeInTheDocument());
+      expect(api.callsTo('POST /api/commands/vat_return.compute').at(-1)?.body).toEqual({ period: { kind: 'month', year: 2026, month: 7 }, parameters: { exemptSection: '16' } });
+      await waitFor(() => expect(screen.getByTestId('prepare')).toBeEnabled());
+      await user.click(screen.getByTestId('export'));
+      await user.type(await screen.findByLabelText('Steuernummer'), '123456789');
+      await user.click(screen.getByRole('button', { name: 'Datei herunterladen' }));
+      await waitFor(() => expect(api.callsTo('POST /api/commands/vat_return.export')).toHaveLength(1));
+      expect(api.callsTo('POST /api/commands/vat_return.export')[0]?.body).toEqual({ period: { kind: 'month', year: 2026, month: 7 }, parameters: { exemptSection: '16' }, taxNumber: '123456789' });
+      await user.click(screen.getByRole('button', { name: 'Schließen' }));
+      await user.click(screen.getByTestId('prepare'));
+      await waitFor(() => expect(api.callsTo('POST /api/commands/vat_return.prepare')).toHaveLength(1));
+      expect(api.callsTo('POST /api/commands/vat_return.prepare')[0]?.body).toEqual({ period: { kind: 'month', year: 2026, month: 7 }, parameters: { exemptSection: '16' } });
+    });
+
+    it('prefills the number of the newest stored return that has one, and says so', async () => {
+      const api = mockApi(
+        routes({
+          'POST /api/commands/vat_return.compute': (call) => compute(call.body as { parameters?: Record<string, string> }),
+          'POST /api/commands/vat_return.list': (call) =>
+            (call.body as { limit?: number }).limit === 200
+              ? ok({ filings: [FILING('submitted', { id: 'f-old', parameters: { exemptSection: '9' } }), FILING('submitted', { id: 'f-new', parameters: { exemptSection: '16' } })], nextAfterId: null })
+              : ok({ filings: [], nextAfterId: null }),
+        }),
+      );
+      renderApp('/vat/month/2026/7');
+      await waitFor(() => expect(screen.getByRole('textbox', { name: 'Ziffer des § 6 Abs. 1 UStG' })).toHaveValue('16'));
+      expect(screen.getByTestId('vat-parameters')).toHaveTextContent('Vorgeschlagen nach Ihrer letzten gespeicherten Meldung');
+      await waitFor(() => expect(screen.queryByTestId('vat-errors')).not.toBeInTheDocument());
+      expect(api.callsTo('POST /api/commands/vat_return.compute').at(-1)?.body).toMatchObject({ parameters: { exemptSection: '16' } });
+    });
+
+    it('shows no field when the figures do not need the parameter, and says the same in English', async () => {
+      mockApi(routes({ 'POST /api/commands/vat_return.compute': () => ok(COMPUTED({ parameterDeclarations: [DECLARATION(false)], parameters: {} })) }));
+      renderApp('/vat/month/2026/7');
+      await screen.findByTestId('vat-lines');
+      expect(screen.queryByTestId('vat-parameters')).not.toBeInTheDocument();
+    });
+
+    it('English wording', async () => {
+      mockApi(routes({ 'POST /api/commands/vat_return.compute': (call) => compute(call.body as { parameters?: Record<string, string> }) }));
+      renderApp('/vat/month/2026/7', { locale: 'en' });
+      expect(await screen.findByRole('textbox', { name: 'Number of the provision in § 6 (1) UStG' })).toBeInTheDocument();
+      expect(screen.getByTestId('vat-errors')).toHaveTextContent('For line 020 the U 30 asks for the number of the provision');
+    });
+  });
+
   it('says that the form was not published yet and the lines of the earlier version were carried over', async () => {
     mockApi(routes({ 'POST /api/commands/vat_return.compute': () => ok(COMPUTED({ formVersion: '2027', formStatus: 'assumed', assumedFrom: '2026' })) }));
     renderApp('/vat/month/2026/7');

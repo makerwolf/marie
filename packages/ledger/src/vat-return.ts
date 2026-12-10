@@ -15,7 +15,7 @@ import { FormError, OutsideKnowledgeError, returnPeriodDates, type CountryModule
 import { z } from 'zod';
 import { FILING_STORE } from './filing-repository.js';
 import { differences, filingOutput, registerFilingCommands, returnPeriodOf, toFilingLines, toFilingOutput } from './filings.js';
-import { computeVatReturn, externalFilingOver, filedElsewhereError, mapFormError, periodInput, resolveReturnForm, VatReturnError, vatReturnOutput, type VatReturn } from './vat-return-figures.js';
+import { computeVatReturn, externalFilingOver, filedElsewhereError, mapFormError, parametersInput, periodInput, resolveReturnForm, VatReturnError, vatReturnOutput, type VatReturn } from './vat-return-figures.js';
 import { organizationOf } from './tax-profile.js';
 import { TAX_PROFILE_STORE } from './repository.js';
 
@@ -149,6 +149,7 @@ export async function vatPeriodState(period: ReturnPeriod, context: HandlerConte
         unavailable: null,
       };
     }
+    // A filing of exactly this period keeps the parameters it was prepared with; `computeVatReturn` takes them from it.
     const result = await computeVatReturn(period, context, countries);
     const all = await context.tx.get(FILING_STORE).overlapping(result.formKey, dates.from, dates.to);
     const exact = all.filter((filing) => filing.periodStart === dates.from && filing.periodEnd === dates.to);
@@ -217,13 +218,15 @@ export function registerVatReturnCommands(registry: CommandRegistry, countries: 
         'their lines, not the entry date. Returns every line of the form with its amount and the journal lines behind it (reversals ' +
         'net out), the figures the authority computes as estimates, and problems: tax codes the country module does not know, lines that ' +
         'cannot be placed, rules of the form that the figures break. Also reports the state of the period (filing): the prepared or ' +
-        'submitted filing, and whether the live figures differ from it. Read-only; nothing is stored or filed.',
-      input: z.object({ period: periodInput }),
+        'submitted filing, and whether the live figures differ from it. Some forms need an extra fact besides the figures (the output lists them in ' +
+        'parameterDeclarations, with whether they are needed): give them in parameters; without parameters the values of the prepared or submitted filing of the period are used. ' +
+        'Read-only; nothing is stored or filed.',
+      input: z.object({ period: periodInput, parameters: parametersInput }),
       output: computeOutput,
       scope: 'ledger:read',
       risk: 'read',
       handler: async (input, context) => {
-        const result = await computeVatReturn(input.period, context, countries);
+        const result = await computeVatReturn(input.period, context, countries, input.parameters);
         return { ...result, filing: await filingState(result, context) };
       },
     }),
@@ -236,23 +239,30 @@ export function registerVatReturnCommands(registry: CommandRegistry, countries: 
         'Produce the file for submitting the periodic VAT return of a month or quarter. Give the period to build it from the ledger ' +
         '(same figures as vat_return.compute), or a filingId to build it from the figures stored in that filing, which are never recomputed. ' +
         'Refuses while the figures have problems of severity error, and for periods the country module has no file format for. ' +
-        'The tax number is an input because the organization does not store one yet. Read-only: nothing is submitted.',
+        'The tax number is an input because the organization does not store one yet. Extra facts the form needs (parameters, see vat_return.compute) ' +
+        'are given for a period; a stored filing is exported with the parameters it was prepared with. Read-only: nothing is submitted.',
       input: z
         .object({
           period: periodInput.optional(),
           filingId: z.uuid().optional().describe('A stored filing: the file is built from its figures. Not together with period.'),
           taxNumber: z.string().trim().min(1).max(64),
+          parameters: parametersInput,
         })
         .refine((value) => (value.period === undefined) !== (value.filingId === undefined), {
           message: 'Give either period or filingId.',
           path: ['filingId'],
+        })
+        .refine((value) => value.filingId === undefined || value.parameters === undefined, {
+          message: 'A stored filing is exported with the parameters it was prepared with: give parameters with a period only.',
+          path: ['parameters'],
         }),
       output: z.object({ fileName: z.string(), mediaType: z.string(), content: z.string() }),
       scope: 'ledger:read',
       risk: 'read',
       handler: async (input, context) => {
         const module = countries.get((await organizationOf(context)).country);
-        let source: Pick<VatReturn, 'formKey' | 'formVersion' | 'lines' | 'problems'>;
+        let source: Pick<VatReturn, 'formKey' | 'formVersion' | 'lines' | 'problems'> & { parameters?: Readonly<Record<string, string>> };
+        let parameters: Record<string, string> = {};
         let period;
         if (input.filingId !== undefined) {
           const filing = await context.tx.get(FILING_STORE).get(input.filingId);
@@ -260,10 +270,12 @@ export function registerVatReturnCommands(registry: CommandRegistry, countries: 
           if (filing.status === 'discarded') throw new VatReturnError('filing_wrong_status', 'The filing was discarded; export a prepared or submitted one.');
           if (filing.origin === 'external') throw filedElsewhereError(filing);
           period = returnPeriodOf(filing);
+          parameters = { ...(filing.parameters ?? {}) };
           source = { formKey: filing.formKey, formVersion: filing.formVersion, lines: filing.lines.map((line) => ({ ...line, contributions: [...line.contributions] })), problems: [] };
         } else if (input.period !== undefined) {
           period = input.period;
-          source = await computeVatReturn(period, context, countries);
+          source = await computeVatReturn(period, context, countries, input.parameters);
+          parameters = { ...source.parameters };
         } else {
           throw new VatReturnError('invalid_input', 'Give either period or filingId.');
         }
@@ -275,7 +287,7 @@ export function registerVatReturnCommands(registry: CommandRegistry, countries: 
             formVersion: source.formVersion,
             period,
             lines: source.lines.filter((line) => line.origin === 'derived' || line.amount !== 0).map(({ lineKey, amount }) => ({ lineKey, amount })),
-            parameters: { taxNumber: input.taxNumber },
+            parameters: { ...parameters, taxNumber: input.taxNumber },
             createdAt: context.now,
           });
         } catch (error) {

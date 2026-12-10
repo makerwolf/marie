@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "cd4057915b1dc35a";
+export const GENERATED_COMMANDS_VERSION = "7a672e89e1a9a830";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -11816,7 +11816,7 @@ export interface CommandTypes {
       flatRateScheme: string | null;
     };
   };
-  /** Compute the periodic VAT return for a calendar month or quarter from the posted ledger. Entries count by the tax point date of their lines, not the entry date. Returns every line of the form with its amount and the journal lines behind it (reversals net out), the figures the authority computes as estimates, and problems: tax codes the country module does not know, lines that cannot be placed, rules of the form that the figures break. Also reports the state of the period (filing): the prepared or submitted filing, and whether the live figures differ from it. Read-only; nothing is stored or filed. */
+  /** Compute the periodic VAT return for a calendar month or quarter from the posted ledger. Entries count by the tax point date of their lines, not the entry date. Returns every line of the form with its amount and the journal lines behind it (reversals net out), the figures the authority computes as estimates, and problems: tax codes the country module does not know, lines that cannot be placed, rules of the form that the figures break. Also reports the state of the period (filing): the prepared or submitted filing, and whether the live figures differ from it. Some forms need an extra fact besides the figures (the output lists them in parameterDeclarations, with whether they are needed): give them in parameters; without parameters the values of the prepared or submitted filing of the period are used. Read-only; nothing is stored or filed. */
   "vat_return.compute": {
     input: {
       /** A calendar month (kind "month", month 1 to 12) or quarter (kind "quarter", quarter 1 to 4). */
@@ -11828,6 +11828,10 @@ export interface CommandTypes {
         kind: "quarter";
         year: number;
         quarter: number;
+      };
+      /** Extra facts the form needs, by the keys the country module declares (see parameterDeclarations of vat_return.compute), e.g. the number of the exemption provision for a line. Unknown keys are refused. */
+      parameters?: {
+        [key: string]: string;
       };
     };
     output: {
@@ -11885,6 +11889,20 @@ export interface CommandTypes {
         code: string;
         message: string;
       }[];
+      parameters: {
+        [key: string]: string;
+      };
+      parameterDeclarations: {
+        key: string;
+        labels: {
+          [key: string]: string;
+        };
+        hints: {
+          [key: string]: string;
+        };
+        neededWhenLine?: string;
+        needed: boolean;
+      }[];
       filing: {
         active: {
           id: string;
@@ -11914,6 +11932,9 @@ export interface CommandTypes {
           correctsFilingId: string | null;
           note: string | null;
           withdrawnReason: string | null;
+          parameters: {
+            [key: string]: string;
+          };
         } | null;
         differsFromActive: boolean | null;
         differingKeys: string[];
@@ -11945,6 +11966,9 @@ export interface CommandTypes {
           correctsFilingId: string | null;
           note: string | null;
           withdrawnReason: string | null;
+          parameters: {
+            [key: string]: string;
+          };
         }[];
       };
     };
@@ -11982,9 +12006,12 @@ export interface CommandTypes {
       correctsFilingId: string | null;
       note: string | null;
       withdrawnReason: string | null;
+      parameters: {
+        [key: string]: string;
+      };
     };
   };
-  /** Produce the file for submitting the periodic VAT return of a month or quarter. Give the period to build it from the ledger (same figures as vat_return.compute), or a filingId to build it from the figures stored in that filing, which are never recomputed. Refuses while the figures have problems of severity error, and for periods the country module has no file format for. The tax number is an input because the organization does not store one yet. Read-only: nothing is submitted. */
+  /** Produce the file for submitting the periodic VAT return of a month or quarter. Give the period to build it from the ledger (same figures as vat_return.compute), or a filingId to build it from the figures stored in that filing, which are never recomputed. Refuses while the figures have problems of severity error, and for periods the country module has no file format for. The tax number is an input because the organization does not store one yet. Extra facts the form needs (parameters, see vat_return.compute) are given for a period; a stored filing is exported with the parameters it was prepared with. Read-only: nothing is submitted. */
   "vat_return.export": {
     input: {
       /** A calendar month (kind "month", month 1 to 12) or quarter (kind "quarter", quarter 1 to 4). */
@@ -12000,6 +12027,10 @@ export interface CommandTypes {
       /** A stored filing: the file is built from its figures. Not together with period. */
       filingId?: string;
       taxNumber: string;
+      /** Extra facts the form needs, by the keys the country module declares (see parameterDeclarations of vat_return.compute), e.g. the number of the exemption provision for a line. Unknown keys are refused. */
+      parameters?: {
+        [key: string]: string;
+      };
     };
     output: {
       fileName: string;
@@ -12040,6 +12071,9 @@ export interface CommandTypes {
       correctsFilingId: string | null;
       note: string | null;
       withdrawnReason: string | null;
+      parameters: {
+        [key: string]: string;
+      };
       lines: {
         lineKey: string;
         label?: string;
@@ -12127,6 +12161,9 @@ export interface CommandTypes {
         correctsFilingId: string | null;
         note: string | null;
         withdrawnReason: string | null;
+        parameters: {
+          [key: string]: string;
+        };
       }[];
       nextAfterId: string | null;
     };
@@ -12168,6 +12205,9 @@ export interface CommandTypes {
       correctsFilingId: string | null;
       note: string | null;
       withdrawnReason: string | null;
+      parameters: {
+        [key: string]: string;
+      };
     };
   };
   /** The periodic VAT return periods of a calendar year (months or quarters, by the filing frequency of the tax profile at the end of the year, unless kind is given) with the state of each in one call: nothing booked, figures available, prepared, submitted, correction started; whether the live figures differ from the stored ones; a submitted filing of another period that covers it; a period recorded as filed in another system (state external, no figures); counts of problems and warnings; the estimate of the amount payable. A period the figures cannot be computed for (outside the knowledge of the country module, inside an imported year) is listed as unavailable with the reason, not as an error. Read-only. */
@@ -12211,7 +12251,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** Compute the periodic VAT return of a calendar month or quarter (as vat_return.compute does) and store it as a prepared filing: the figures and the journal lines behind each one. Refused while the figures have problems of severity error, and while a submitted filing covers any day of the period (start a correction of it first). A prepared filing of the same period is discarded and replaced. After a correction was started, the new filing records which filing it corrects. Nothing is submitted. */
+  /** Compute the periodic VAT return of a calendar month or quarter (as vat_return.compute does) and store it as a prepared filing: the figures and the journal lines behind each one. Refused while the figures have problems of severity error, and while a submitted filing covers any day of the period (start a correction of it first). A prepared filing of the same period is discarded and replaced. After a correction was started, the new filing records which filing it corrects. Extra facts the form needs (parameters, see vat_return.compute) are stored with the filing and used for its export and its later checks. Nothing is submitted. */
   "vat_return.prepare": {
     input: {
       /** A calendar month (kind "month", month 1 to 12) or quarter (kind "quarter", quarter 1 to 4). */
@@ -12223,6 +12263,10 @@ export interface CommandTypes {
         kind: "quarter";
         year: number;
         quarter: number;
+      };
+      /** Extra facts the form needs, by the keys the country module declares (see parameterDeclarations of vat_return.compute), e.g. the number of the exemption provision for a line. Unknown keys are refused. */
+      parameters?: {
+        [key: string]: string;
       };
     };
     output: {
@@ -12253,6 +12297,9 @@ export interface CommandTypes {
       correctsFilingId: string | null;
       note: string | null;
       withdrawnReason: string | null;
+      parameters: {
+        [key: string]: string;
+      };
       lines: {
         lineKey: string;
         label?: string;
@@ -12350,6 +12397,9 @@ export interface CommandTypes {
       correctsFilingId: string | null;
       note: string | null;
       withdrawnReason: string | null;
+      parameters: {
+        [key: string]: string;
+      };
     };
   };
   /** Supersede a submitted filing so that its period can change again: entries can be posted and reversed there, and the next vat_return.prepare for the period records that it corrects this filing. The superseded filing and its figures stay stored. Irreversible: needs a human when called by an agent. */
@@ -12385,6 +12435,9 @@ export interface CommandTypes {
       correctsFilingId: string | null;
       note: string | null;
       withdrawnReason: string | null;
+      parameters: {
+        [key: string]: string;
+      };
     };
   };
   /** Withdraw the record of a period that was recorded as filed in another system, because it was wrong. The record stays stored with the reason; afterwards the period is ordinary again and unlocked. Works only on such a record, never on a filing of MARIE (that is corrected with vat_return.start_correction). Irreversible: needs a human when called by an agent. */
@@ -12422,6 +12475,9 @@ export interface CommandTypes {
       correctsFilingId: string | null;
       note: string | null;
       withdrawnReason: string | null;
+      parameters: {
+        [key: string]: string;
+      };
     };
   };
   /** Add a vehicle of the organization: a name, its kind (passenger_car: Personenkraftwagen or Kombinationskraftwagen with CO2 emissions; zero_emission: 0 g CO2/km; light_truck: Kleinlastkraftwagen or Kleinbus; motorcycle) and the first day of use (from); until is the last day (empty: still in use). The kind decides whether input tax on the costs of the vehicle may be deducted; nothing is booked. */

@@ -18,6 +18,7 @@ import {
   type FormExport,
   type FormLine,
   type FormLineAmount,
+  type FormParameter,
   type FormProblem,
   type FormSummaryItem,
 } from '@marie/country-api';
@@ -123,6 +124,21 @@ function applyFormRules(amounts: readonly FormLineAmount[]): { lines: Partial<Re
   return { lines, derived, problems };
 }
 
+/** The extra parameter of the U 30: the number of the § 6 Abs 1 UStG provision that line 020 relates to (`VST`). */
+export function u30Parameters(): readonly FormParameter[] {
+  return [
+    {
+      key: 'exemptSection',
+      labels: { 'de-AT': 'Ziffer des § 6 Abs. 1 UStG', en: 'Number of the provision in § 6 (1) UStG' },
+      hints: {
+        'de-AT': 'Die U 30 verlangt zur Zeile 020 die Ziffer der Befreiung, zum Beispiel 16 für Vermietung.',
+        en: 'For line 020 the U 30 asks for the number of the exemption, for example 16 for letting.',
+      },
+      neededWhenLine: '020',
+    },
+  ];
+}
+
 /** German is the form's own wording; English is the module's unofficial translation. */
 export function labelsOf(kz: Kz): Readonly<Record<string, string>> {
   return { 'de-AT': lineOf(kz).label, en: U30_LABELS_EN[kz] };
@@ -147,7 +163,8 @@ export function finalizeU30(input: FinalizeFormInput): FinalizedForm {
     throw new FormError('unknown_form', `This module has no form ${input.formKey} version ${input.formVersion}.`);
   }
   const { lines, derived, problems } = applyFormRules(input.amounts);
-  const ret: U30Return = { period: input.period, taxNumber: PLACEHOLDER_TAX_NUMBER, lines };
+  const exemptSection = input.parameters?.['exemptSection'];
+  const ret: U30Return = { period: input.period, taxNumber: PLACEHOLDER_TAX_NUMBER, lines, ...(exemptSection !== undefined && exemptSection !== '' && { exemptSection }) };
   for (const check of checkU30(ret)) {
     if (check.rule === 'xsd:FASTNR') continue;
     problems.push(problem('error', check.rule, check.message, check.lines));
@@ -232,6 +249,9 @@ export function exportU30(input: ExportFormInput): FormExport {
   const problems = checkU30(ret, { now: vienna.month });
   if (problems.some((p) => p.rule === 'xsd:FASTNR')) {
     throw new FormError('invalid_parameters', 'taxNumber must be nine digits between 010000010 and 989999999.');
+  }
+  if (problems.some((p) => p.rule === 'xsd:VST')) {
+    throw new FormError('invalid_parameters', 'exemptSection must be 1 to 4 characters, the first a digit, the others digits, letters or comma.');
   }
   if (problems.length > 0) {
     throw new FormError('checks_failed', `The return fails ${problems.length} check(s):\n${problems.map((p) => `- ${p.rule}: ${p.message}`).join('\n')}`);

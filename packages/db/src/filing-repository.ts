@@ -42,6 +42,7 @@ function toFiling(row: FilingRow): Filing {
     correctsFilingId: row.corrects_filing_id,
     note: row.external_note,
     withdrawnReason: row.withdrawn_reason,
+    parameters: (row.diagnostics as FilingDiagnostics | null)?.parameters ?? {},
   };
 }
 

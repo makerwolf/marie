@@ -7,7 +7,7 @@
  * the ledger only sums (`report-lines.ts`).
  */
 import { DomainError, type CountryRegistry, type HandlerContext } from '@marie/core';
-import { FormError, OutsideKnowledgeError, returnPeriodDates, type CountryModule, type FormVersion, type ReturnPeriod } from '@marie/country-api';
+import { FormError, OutsideKnowledgeError, returnPeriodDates, type CountryModule, type FormParameter, type FormVersion, type ReturnPeriod } from '@marie/country-api';
 import { z } from 'zod';
 import { FILING_STORE, type Filing } from './filing-repository.js';
 import { IMPORT_STORE } from './imports.js';
@@ -47,6 +47,52 @@ export const periodInput = z
     z.object({ kind: z.literal('quarter'), year: z.int().min(2000).max(2100), quarter: z.int().min(1).max(4) }),
   ])
   .describe('A calendar month (kind "month", month 1 to 12) or quarter (kind "quarter", quarter 1 to 4).');
+
+/**
+ * Extra parameters of the form besides the tax number, for `vat_return.compute`, `prepare` and `export`: a record of strings. The
+ * keys are those the country module declares for the form (`forms.parameters`, listed in the output of `vat_return.compute`);
+ * an unknown key is refused, the module validates the values.
+ */
+export const parametersInput = z
+  .record(z.string().min(1).max(64), z.string().max(200))
+  .optional()
+  .describe('Extra facts the form needs, by the keys the country module declares (see parameterDeclarations of vat_return.compute), e.g. the number of the exemption provision for a line. Unknown keys are refused.');
+
+export const parameterDeclarationOutput = z.object({
+  key: z.string(),
+  /** The name of the field by locale. */
+  labels: z.record(z.string(), z.string()),
+  /** What to enter and why, by locale. */
+  hints: z.record(z.string(), z.string()),
+  /** The form line that makes the parameter necessary (when it is not zero), if any. */
+  neededWhenLine: z.string().optional(),
+  /** True when the line of `neededWhenLine` is not zero in these figures. */
+  needed: z.boolean(),
+});
+
+/** The extra parameters the country module declares for a form version (none when it declares none). */
+export function declaredParameters(module: CountryModule, form: Pick<FormVersion, 'formKey' | 'version'>): readonly FormParameter[] {
+  return module.forms.parameters?.(form.formKey, form.version) ?? [];
+}
+
+/**
+ * The parameters as the module takes them: keys must be declared (else `invalid_parameters`), values are trimmed and empty ones
+ * dropped. The module validates the content itself (a malformed value comes back as a problem or as `invalid_parameters`).
+ */
+export function resolveParameters(module: CountryModule, form: Pick<FormVersion, 'formKey' | 'version'>, given: Readonly<Record<string, string>> | undefined): Record<string, string> {
+  const declared = new Set(declaredParameters(module, form).map((parameter) => parameter.key));
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(given ?? {})) {
+    if (!declared.has(key)) {
+      throw new VatReturnError(
+        'invalid_parameters',
+        `Unknown parameter "${key}" for ${form.formKey} ${form.version}.${declared.size === 0 ? ' This form takes none.' : ` Known: ${[...declared].join(', ')}.`}`,
+      );
+    }
+    if (value.trim() !== '') result[key] = value.trim();
+  }
+  return result;
+}
 
 export const contributionOutput = z.object({
   entryId: z.uuid(),
@@ -114,6 +160,10 @@ export const vatReturnOutput = z.object({
   ),
   /** About the request itself, e.g. a period kind that differs from the filing frequency of the tax profile. */
   warnings: z.array(z.object({ code: z.string(), message: z.string() })),
+  /** The extra parameters the figures were computed with (given, or taken from the stored filing of the period). */
+  parameters: z.record(z.string(), z.string()),
+  /** The extra parameters the form declares, and whether these figures need each one. */
+  parameterDeclarations: z.array(parameterDeclarationOutput),
 });
 
 export type VatReturn = z.output<typeof vatReturnOutput>;
@@ -203,12 +253,27 @@ export function formStatusOf(form: FormVersion): { formStatus: 'published' | 'as
   return { formStatus: form.status, ...(form.status === 'assumed' && form.assumedFrom !== undefined && { assumedFrom: form.assumedFrom }) };
 }
 
-export async function computeVatReturn(period: ReturnPeriod, context: HandlerContext, countries: CountryRegistry): Promise<VatReturn> {
+export async function computeVatReturn(
+  period: ReturnPeriod,
+  context: HandlerContext,
+  countries: CountryRegistry,
+  parameters?: Readonly<Record<string, string>>,
+): Promise<VatReturn> {
   const { module, form, dates } = await resolveReturnForm(period, context, countries);
 
   // A period the person says was filed in another system has no figures here.
   const external = await externalFilingOver(form.formKey, dates.from, dates.to, context);
   if (external !== undefined) throw filedElsewhereError(external);
+
+  // Without parameters given, a prepared or submitted filing of exactly this period keeps the value it was prepared with.
+  let given = parameters;
+  if (given === undefined) {
+    const stored = (await context.tx.get(FILING_STORE).overlapping(form.formKey, dates.from, dates.to)).find(
+      (filing) => filing.periodStart === dates.from && filing.periodEnd === dates.to && filing.origin === 'marie' && (filing.status === 'prepared' || filing.status === 'submitted'),
+    );
+    given = stored?.parameters;
+  }
+  const applied = resolveParameters(module, form, given);
 
   const profiles = await context.tx.get(TAX_PROFILE_STORE).list();
   const schemes = module.taxProfile.schemes();
@@ -234,6 +299,7 @@ export async function computeVatReturn(period: ReturnPeriod, context: HandlerCon
       formVersion: form.version,
       period,
       amounts: aggregation.lines.map((line) => ({ lineKey: line.lineKey, amount: line.amount })),
+      ...(Object.keys(applied).length > 0 && { parameters: applied }),
     });
   } catch (error) {
     return mapFormError(error);
@@ -305,6 +371,14 @@ export async function computeVatReturn(period: ReturnPeriod, context: HandlerCon
     summary: finalized.summary.map((item) => ({ ...item })),
     problems,
     warnings,
+    parameters: applied,
+    parameterDeclarations: declaredParameters(module, form).map((parameter) => ({
+      key: parameter.key,
+      labels: { ...parameter.labels },
+      hints: { ...parameter.hints },
+      ...(parameter.neededWhenLine !== undefined && { neededWhenLine: parameter.neededWhenLine }),
+      needed: parameter.neededWhenLine !== undefined && lines.some((line) => line.lineKey === parameter.neededWhenLine && line.amount !== 0),
+    })),
   };
 }
 

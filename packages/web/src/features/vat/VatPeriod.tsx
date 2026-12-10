@@ -1,11 +1,12 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { Fragment, useState } from 'react';
+import { Fragment, useState, type FormEvent } from 'react';
 import { callCommand } from '../../api/client';
 import { commandQuery, useCan, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { AssumedFormNotice } from './AssumedFormNotice';
+import { TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
 import { useAccounts } from '../journal/shared';
 import { useTaxCodeNames } from '../journal/taxNames';
@@ -270,6 +271,101 @@ function Problems({ problems, warnings }: { problems: Computed['problems']; warn
   );
 }
 
+type Declaration = Computed['parameterDeclarations'][number];
+
+/** The wording of a declared parameter in the person's language; the module's first locale when the language has none. */
+function declared(texts: Readonly<Record<string, string>>, locale: string): string {
+  return texts[locale] ?? Object.values(texts)[0] ?? '';
+}
+
+/**
+ * The extra facts a form needs for the figures shown (the country module declares them; line 020 of the Austrian U 30 needs the number
+ * of the exemption provision). Shown only for a parameter these figures need. A value is applied with the button or when the field is left.
+ */
+function ParameterFields({
+  declarations,
+  values,
+  suggested,
+  locked,
+  onApply,
+}: {
+  declarations: readonly Declaration[];
+  values: Readonly<Record<string, string>>;
+  suggested: ReadonlySet<string>;
+  locked: boolean;
+  onApply: (key: string, value: string) => void;
+}) {
+  const { t, locale } = useI18n();
+  return (
+    <section className="card stack-sm" aria-labelledby="parameters-title" data-testid="vat-parameters">
+      <h2 id="parameters-title" className="h3">
+        {t('vat.parameters.title')}
+      </h2>
+      {declarations.map((declaration) => (
+        <ParameterField
+          key={`${declaration.key}-${values[declaration.key] ?? ''}`}
+          declaration={declaration}
+          value={values[declaration.key] ?? ''}
+          suggested={suggested.has(declaration.key)}
+          locked={locked}
+          onApply={onApply}
+          locale={locale}
+        />
+      ))}
+      <p className="muted">{t('vat.parameters.oneNumber')}</p>
+    </section>
+  );
+}
+
+function ParameterField({
+  declaration,
+  value,
+  suggested,
+  locked,
+  onApply,
+  locale,
+}: {
+  declaration: Declaration;
+  value: string;
+  suggested: boolean;
+  locked: boolean;
+  onApply: (key: string, value: string) => void;
+  locale: string;
+}) {
+  const { t } = useI18n();
+  const [draft, setDraft] = useState(value);
+  const apply = (): void => {
+    if (draft.trim() !== value) onApply(declaration.key, draft.trim());
+  };
+  const submit = (event: FormEvent): void => {
+    event.preventDefault();
+    apply();
+  };
+  return (
+    <form className="stack-sm" onSubmit={submit} noValidate>
+      <TextField
+        label={declared(declaration.labels, locale)}
+        hint={`${declared(declaration.hints, locale)}${suggested && !locked ? ` ${t('vat.parameters.prefilled')}` : ''}${locked ? ` ${t('vat.parameters.locked')}` : ''}`}
+        value={draft}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={apply}
+        disabled={locked}
+        autoComplete="off"
+        spellCheck={false}
+        maxLength={4}
+        name={declaration.key}
+      />
+      {!locked && (
+        <div className="cluster">
+          <button type="submit" className="btn btn-sm" data-testid={`apply-${declaration.key}`}>
+            {t('vat.parameters.apply')}
+          </button>
+        </div>
+      )}
+    </form>
+  );
+}
+
 /** Lines that differ between the stored state and now: both values side by side (the server says which lines differ). */
 function Compare({ stored, live, keys, status }: { stored: Filing; live: Computed; keys: readonly string[]; status: 'prepared' | 'submitted' }) {
   const { t, money, locale } = useI18n();
@@ -385,7 +481,25 @@ export function VatPeriod({ period }: { period: PeriodRef }) {
   const filings = useQuery({ ...commandQuery('vat_return.list', { from: days.from, to: days.to, limit: 50 }, 0), refetchOnMount: 'always' });
   const exactFilings: FilingSummary[] = (filings.data?.filings ?? []).filter((filing) => filing.period.from === days.from && filing.period.to === days.to);
   const elsewhere = exactFilings.find((filing) => filing.origin === 'external' && filing.status === 'submitted');
-  const compute = useQuery({ ...commandQuery('vat_return.compute', { period: commandPeriod(period) }, 0), refetchOnMount: 'always', enabled: filings.isSuccess && elsewhere === undefined });
+  const firstCompute = useQuery({ ...commandQuery('vat_return.compute', { period: commandPeriod(period) }, 0), refetchOnMount: 'always', enabled: filings.isSuccess && elsewhere === undefined });
+  // Extra facts the form needs for these figures (number of the exemption provision for line 020): what the person entered, what the
+  // stored filing of the period holds, else the newest stored return of the organization that has one. Applied figures are computed again with them.
+  const [entered, setEntered] = useState<Readonly<Record<string, string>>>({});
+  const needed = (firstCompute.data?.parameterDeclarations ?? []).filter((declaration) => declaration.needed);
+  const stored0 = firstCompute.data?.parameters ?? {};
+  const history = useQuery({ ...commandQuery('vat_return.list', { limit: 200 }, 60_000), enabled: needed.length > 0 });
+  const newest = (key: string): string | undefined =>
+    [...(history.data?.filings ?? [])].reverse().find((filing) => filing.origin === 'marie' && filing.status !== 'discarded' && (filing.parameters[key] ?? '') !== '')?.parameters[key];
+  const valueOf = (key: string): string => entered[key] ?? stored0[key] ?? newest(key) ?? '';
+  const applied = Object.fromEntries(needed.map((declaration) => [declaration.key, valueOf(declaration.key).trim()] as const).filter(([, value]) => value !== ''));
+  const changed = Object.keys(applied).length > 0 && JSON.stringify(applied) !== JSON.stringify(stored0);
+  const secondCompute = useQuery({
+    ...commandQuery('vat_return.compute', { period: commandPeriod(period), parameters: applied }, 0),
+    refetchOnMount: 'always',
+    enabled: changed,
+    placeholderData: keepPreviousData,
+  });
+  const compute = changed && secondCompute.data !== undefined ? secondCompute : firstCompute;
   const range = compute.data?.period;
   const exact = exactFilings;
   const active = exact.find((filing) => filing.status === 'prepared' || filing.status === 'submitted');
@@ -393,6 +507,10 @@ export function VatPeriod({ period }: { period: PeriodRef }) {
   const snapshot = useQuery({ ...commandQuery('vat_return.get', { filingId: active?.id ?? '00000000-0000-0000-0000-000000000000' }, 0), enabled: active !== undefined, refetchOnMount: 'always' });
 
   const live = compute.data;
+  const parameterValues = Object.fromEntries(needed.map((declaration) => [declaration.key, valueOf(declaration.key)] as const));
+  const suggested = new Set(
+    needed.filter((declaration) => entered[declaration.key] === undefined && stored0[declaration.key] === undefined && newest(declaration.key) !== undefined).map((declaration) => declaration.key),
+  );
   const state: State | undefined = live === undefined ? undefined : active !== undefined ? (active.status as 'prepared' | 'submitted') : superseded !== undefined ? 'correction' : live.lines.some((line) => line.contributions.length > 0) ? 'figures' : 'empty';
   const name = periodName(i18n, period, range?.from ?? `${period.year}-${String(period.kind === 'month' ? period.number : (period.number - 1) * 3 + 1).padStart(2, '0')}-01`);
   const stored = active !== undefined ? snapshot.data : undefined;
@@ -434,6 +552,7 @@ export function VatPeriod({ period }: { period: PeriodRef }) {
             state={state}
             active={active}
             errorCount={errorCount}
+            parameters={applied}
             drift={drift}
             canFile={canFile}
             notice={notice}
@@ -442,6 +561,15 @@ export function VatPeriod({ period }: { period: PeriodRef }) {
 
           <AssumedFormNotice version={live.formVersion} status={live.formStatus} assumedFrom={live.assumedFrom} />
           <Problems problems={live.problems} warnings={live.warnings} />
+          {needed.length > 0 && (
+            <ParameterFields
+              declarations={needed}
+              values={parameterValues}
+              suggested={suggested}
+              locked={state === 'submitted'}
+              onApply={(key, value) => setEntered((current) => ({ ...current, [key]: value }))}
+            />
+          )}
           {drift && active !== undefined && stored !== undefined && <Compare stored={stored} live={live} keys={live.filing.differingKeys} status={active.status as 'prepared' | 'submitted'} />}
 
           <section className="stack-sm" aria-labelledby="figures-title">

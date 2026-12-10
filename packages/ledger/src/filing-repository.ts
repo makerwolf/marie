@@ -62,6 +62,8 @@ export interface FilingDiagnostics {
     readonly journalLineId?: string | undefined;
   }[];
   readonly warnings: readonly { readonly code: string; readonly message: string }[];
+  /** The values of the form's extra parameters the return was prepared with (absent on a filing stored before they existed). */
+  readonly parameters?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface Filing {
@@ -90,6 +92,8 @@ export interface Filing {
   readonly note: string | null;
   /** Why the record of a period filed elsewhere was withdrawn; null otherwise. */
   readonly withdrawnReason: string | null;
+  /** The extra parameters of the form the filing was prepared with (e.g. the number of the exemption provision); empty for none. */
+  readonly parameters?: Readonly<Record<string, string>> | undefined;
 }
 
 export interface FilingDetail extends Filing {

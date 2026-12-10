@@ -142,3 +142,40 @@ describe('forms.exportFile for the U 30', () => {
     expect(code(() => austria.forms.exportFile({ ...base, period: { kind: 'month', year: 2025, month: 12 } }))).toBe('period_not_supported');
   });
 });
+
+describe('the U 30 parameter exemptSection (VST, line 020)', () => {
+  const withLine = { '000': 100_00, '020': 100_00 };
+  const rules = (result: ReturnType<typeof finalize>) => errors(result).map((p) => p.rule);
+
+  it('declares it for both form versions, needed when line 020 is not zero', () => {
+    for (const version of ['2026', '2027']) {
+      expect(austria.forms.parameters?.('AT:U30', version)).toMatchObject([{ key: 'exemptSection', neededWhenLine: '020', labels: { 'de-AT': 'Ziffer des § 6 Abs. 1 UStG' } }]);
+    }
+    expect(austria.forms.parameters?.('AT:E1a', '2026')).toEqual([]);
+  });
+
+  it('finalize names the missing number, and accepts it when given', () => {
+    expect(rules(finalize(withLine))).toEqual(['KZ020 nur zusammen mit VST']);
+    const given = austria.forms.finalize({ formKey: 'AT:U30', formVersion: '2026', period: July, amounts: amounts(withLine), parameters: { exemptSection: '16' } });
+    expect(given.problems.filter((p) => p.severity === 'error')).toEqual([]);
+    const bad = austria.forms.finalize({ formKey: 'AT:U30', formVersion: '2026', period: July, amounts: amounts(withLine), parameters: { exemptSection: 'x1' } });
+    expect(bad.problems.map((p) => p.rule)).toContain('xsd:VST');
+    const without020 = austria.forms.finalize({ formKey: 'AT:U30', formVersion: '2026', period: July, amounts: amounts({ '000': 100_00, '022': 100_00 }), parameters: { exemptSection: '16' } });
+    expect(without020.problems.map((p) => p.rule)).toContain('VST nur zusammen mit KZ020');
+  });
+
+  it('exportFile writes VST with line 020 and refuses a malformed number as invalid_parameters', () => {
+    const base = { formKey: 'AT:U30', formVersion: '2026', period: July, lines: amounts(withLine), createdAt: new Date('2026-11-26T09:30:00Z') };
+    const file = austria.forms.exportFile({ ...base, parameters: { taxNumber: '123456789', exemptSection: '16' } });
+    expect(file.content).toContain('<VST>16</VST>');
+    expect(() => austria.forms.exportFile({ ...base, parameters: { taxNumber: '123456789' } })).toThrow(/KZ020 nur zusammen mit VST/);
+    try {
+      austria.forms.exportFile({ ...base, parameters: { taxNumber: '123456789', exemptSection: 'abcde' } });
+      throw new Error('not refused');
+    } catch (error) {
+      expect(error).toBeInstanceOf(FormError);
+      expect((error as FormError).code).toBe('invalid_parameters');
+    }
+  });
+});
+

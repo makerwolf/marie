@@ -36,7 +36,7 @@ import {
   type FilingRepository,
   type FilingSummaryItem,
 } from './filing-repository.js';
-import { computeVatReturn, formStatusOf, periodInput, resolveReturnForm, VatReturnError, vatReturnOutput, type VatReturn } from './vat-return-figures.js';
+import { computeVatReturn, formStatusOf, parametersInput, periodInput, resolveReturnForm, VatReturnError, vatReturnOutput, type VatReturn } from './vat-return-figures.js';
 
 const id = z.uuid();
 const isoDate = z.iso.date();
@@ -65,6 +65,8 @@ export const filingOutput = z.object({
   note: z.string().nullable(),
   /** Why the record of a period filed elsewhere was withdrawn. */
   withdrawnReason: z.string().nullable(),
+  /** The extra parameters of the form the return was prepared with (e.g. the number of the exemption provision); empty when none. */
+  parameters: z.record(z.string(), z.string()),
 });
 
 export const filingDetailOutput = filingOutput.extend({
@@ -94,6 +96,7 @@ export function toFilingOutput(filing: Filing): z.output<typeof filingOutput> {
     correctsFilingId: filing.correctsFilingId,
     note: filing.note,
     withdrawnReason: filing.withdrawnReason,
+    parameters: filing.parameters ?? {},
   });
 }
 
@@ -249,7 +252,7 @@ async function checkSubmittable(
   if (clash !== undefined) {
     throw new VatReturnError('period_already_filed', `The submitted filing ${clash.id} (${describePeriod(clash)}) overlaps this period; start a correction of it first.`);
   }
-  const live = await computeVatReturn(returnPeriodOf(filing), context, countries);
+  const live = await computeVatReturn(returnPeriodOf(filing), context, countries, { ...(filing.diagnostics.parameters ?? {}) });
   assertNoErrors(live, 'marking the filing as submitted');
   const changed = differences(filing, live);
   if (changed.length > 0) {
@@ -308,16 +311,18 @@ export function registerFilingCommands(registry: CommandRegistry, countries: Cou
         'Compute the periodic VAT return of a calendar month or quarter (as vat_return.compute does) and store it as a prepared filing: ' +
         'the figures and the journal lines behind each one. Refused while the figures have problems of severity error, and while a ' +
         'submitted filing covers any day of the period (start a correction of it first). A prepared filing of the same period is discarded ' +
-        'and replaced. After a correction was started, the new filing records which filing it corrects. Nothing is submitted.',
-      input: z.object({ period: periodInput }),
+        'and replaced. After a correction was started, the new filing records which filing it corrects. Extra facts the form needs (parameters, see ' +
+        'vat_return.compute) are stored with the filing and used for its export and its later checks. Nothing is submitted.',
+      input: z.object({ period: periodInput, parameters: parametersInput }),
       output: filingDetailOutput.extend({ replacedFilingId: id.nullable() }),
       scope: 'filings:write',
       risk: 'draft',
       inverse: 'vat_return.discard',
-      handler: async ({ period }, context) => {
+      handler: async ({ period, parameters }, context) => {
         const repository = filings(context);
         await repository.lockLedger();
-        const result = await computeVatReturn(period, context, countries);
+        // Without parameters given the new filing keeps those of the prepared one it replaces (computeVatReturn takes them from it).
+        const result = await computeVatReturn(period, context, countries, parameters);
         assertNoErrors(result, 'preparing the filing');
         const { from, to } = result.period;
         const others = await repository.overlapping(result.formKey, from, to);
@@ -343,7 +348,7 @@ export function registerFilingCommands(registry: CommandRegistry, countries: Cou
           periodEnd: to,
           lines: toFilingLines(result.lines),
           summary: result.summary,
-          diagnostics: { problems: result.problems, warnings: result.warnings },
+          diagnostics: { problems: result.problems, warnings: result.warnings, parameters: result.parameters },
           correctsFilingId: corrects?.id ?? null,
           actor: { type: context.actor.type, id: context.actor.id },
         });
