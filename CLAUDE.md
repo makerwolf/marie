@@ -640,6 +640,17 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `pnpm test:e2e:only import`, and `bank/batch.test.tsx` (seen by a
   subagent).
 
+- Refund of an expense in the import (ADR-0045 "As built (expense
+  refund target)", built 2026-12-10): an income row of the account mapping
+  takes `expense_refund` and the voucher comes in as a supplier credit
+  note. Never run with the real export; a voucher with refund and income
+  lines stays open (`open_receipt_refund_mixed_lines`); nothing links the
+  credit note to the original receipt; foreign currency and settlements
+  have no test of their own; the e2e only counts the three kinds, it does
+  not choose the refund; the new sentences were not read by the owner. A
+  filled mapping file or draft of before keeps its income rows as they
+  were decided.
+
 - Income receipts, model and server (ADR-0045 slice 1, built 2026-12-10,
   migration 0072, limits in its "As built"): base currency only; the
   direction the sevdesk runner sends has no test of its own; a negative
@@ -685,6 +696,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 ## Waiting for the owner
 
+- Refund of an expense in the import (2026-12-10): `pnpm web:build`, then
+  in the accounts step of the import draft look at the rows under
+  "Einnahmen ohne eigene Rechnung" on expense accounts: confirm or set
+  "Erstattung einer Ausgabe" (and write the filled mapping file again).
 - Income receipts and exempt supplies (ADR-0045 all four slices,
   ADR-0046, built 2026-12-10): `pnpm db:migrate` (migrations 0072 and
   0073), `pnpm web:build`, then upload one document as "Einnahme" under

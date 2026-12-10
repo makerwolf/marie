@@ -847,6 +847,44 @@ describe('revenue vouchers as income receipts (ADR-0045 slice 4)', () => {
     expect(count(result, 'open_receipt_not_an_expense', 'voucher')).toBe(3);
   });
 
+  describe('the target expense_refund (a revenue voucher that refunds an expense)', () => {
+    const income20 = (row: Row): boolean => row['direction'] === 'income' && row['ratePercent'] === 20 && row['accountId'] === '101';
+    const asRefund = (row: Row): void => void (income20(row) && Object.assign(row, { target: 'expense_refund', category: 'XX:office', taxCodeKey: 'XX:std' }));
+
+    it('plans the voucher as an expense receipt of kind credit_note with the positive amounts, an expense category and an input code', () => {
+      const result = apply(both, country, filled(both, country, asRefund));
+      const receipt = result.openReceipts.find((r) => r.sourceId === '7201') as PlannedOpenReceipt;
+      expect(receipt.direction).toBeUndefined();
+      expect(receipt).toMatchObject({ kind: 'credit_note', state: 'unpaid', netTotal: 5000, lines: [{ categoryKey: 'XX:office', taxCodeKey: 'XX:std', net: 5000 }] });
+      expect(receipt.netTotal).toBeGreaterThan(0);
+      // the other revenue voucher stays an income receipt
+      expect(result.openReceipts.find((r) => r.sourceId === '7202')).toMatchObject({ direction: 'income', kind: 'other' });
+      expect(result.accountRefunds).toHaveLength(1);
+    });
+
+    it('is refused on an expense row, and checked like an expense row: an income category, an output-only code or a wrong rate is refused', () => {
+      expect(Object.keys(refusal(both, country, filled(both, country, (row) => (row['direction'] !== 'income' && row['ratePercent'] === 20 ? Object.assign(row, { target: 'expense_refund' }) : undefined))))).toContain('account_mapping_target_invalid');
+      expect(Object.keys(refusal(both, country, filled(both, country, (row) => (asRefund(row), income20(row) ? (row['category'] = 'XX:sales') : undefined))))).toContain('account_mapping_category_unknown');
+      expect(Object.keys(refusal(both, country, filled(both, country, (row) => (asRefund(row), income20(row) ? (row['taxCodeKey'] = 'XX:out') : undefined))))).toContain('account_mapping_tax_code_invalid');
+      expect(refusal(both, country, filled(both, country, (row) => (asRefund(row), income20(row) ? (row['taxCodeKey'] = 'XX:red') : undefined)))).toMatchObject({ account_mapping_tax_code_rate_mismatch: 1 });
+      // a row without a category or code is undecided, as a receipt row is
+      expect(refusal(both, country, filled(both, country, (row) => (asRefund(row), income20(row) ? (row['taxCodeKey'] = null) : undefined)))).toEqual({ account_mapping_undecided: 1 });
+    });
+
+    it('keeps a voucher open whose lines are refund and income rows together', () => {
+      const mixed = withBank(
+        planOf(
+          openYearExport((b) => {
+            b.voucher({ id: 7401, date: '2026-09-01', direction: 'D', status: '100', positions: [{ account: 101, rate: 20, net: 5000 }, { account: 102, rate: 20, net: 3000 }] });
+          }),
+        ),
+      );
+      const result = apply(mixed, country, filled(mixed, country, (row) => (row['direction'] === 'income' && row['accountId'] === '101' ? Object.assign(row, { target: 'expense_refund', category: 'XX:office', taxCodeKey: 'XX:std' }) : undefined)));
+      expect(result.openReceipts.some((r) => r.sourceId === '7401')).toBe(false);
+      expect(count(result, 'open_receipt_refund_mixed_lines', 'voucher')).toBe(1);
+    });
+  });
+
   it('still accepts a file written before: the rows of the expense vouchers keep their keys; the income rows are asked for', () => {
     const old = filled(both, country);
     old.combinations = old.combinations.filter((row) => row['direction'] !== 'income');

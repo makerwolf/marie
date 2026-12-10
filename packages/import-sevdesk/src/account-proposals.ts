@@ -156,3 +156,21 @@ function baseProposal(
   if (combination.taxType === 'default' && taxCodes.length === 1) return { origin: 'rule', reason: 'rule_single_tax_code', target: 'receipt', category: null, taxCodeKey: (taxCodes[0] as { key: string }).key, groupable: true, complete: false };
   return null;
 }
+
+/**
+ * The proposal for a row of the direction `income` whose booking account is an expense account (the refund of an expense, ADR-0045 "expense refund target"):
+ * what the expense side would propose for the same booking account, tax type, tax set and rate, as the target `expense_refund`. `categories` and `taxCodes`
+ * are the lists of the EXPENSE side for the combination (`categoriesFor`, `taxCodesFor` of the combination with the direction `expense`). `null` when the
+ * expense side proposes no receipt target with a category (a tax office, private or income tax account, "not an expense", nothing). Origin `rule`, reason
+ * `rule_expense_account_refund`; never groupable: a person looks at each, the voucher may as well be income.
+ */
+export function proposeExpenseRefund(
+  combination: Pick<AccountCombination, 'accountId' | 'accountName' | 'accountNumber' | 'builtIn' | 'translationCode' | 'taxType' | 'firstDate' | 'lastDate'>,
+  categories: readonly CategoryChoice[],
+  taxCodes: readonly TaxCodeChoice[],
+  table: readonly StandardAccountEntry[] = STANDARD_ACCOUNTS_AT,
+): AccountRowProposal | null {
+  const base = proposeAccountRow(combination, categories, taxCodes, table);
+  if (base === null || base.target !== 'receipt' || base.category === null) return null;
+  return { origin: 'rule', reason: 'rule_expense_account_refund', target: 'expense_refund', category: base.category, taxCodeKey: base.taxCodeKey, groupable: false, complete: base.taxCodeKey !== null };
+}

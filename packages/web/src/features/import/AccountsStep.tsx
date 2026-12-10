@@ -48,6 +48,7 @@ export function AccountsStep({ draft, canWrite }: { draft: Draft; canWrite: bool
         problems: entry.problems,
         categories: entry.categories,
         taxCodes: entry.taxCodes,
+        ...(entry.refundCategories !== undefined && entry.refundTaxCodes !== undefined && { refund: { categories: entry.refundCategories, taxCodes: entry.refundTaxCodes } }),
         vehicleZeroRate: entry.vehicleZeroRate,
         vehicle: entry.vehicle,
         positionsView: { identity: { accountId: row.accountId, taxType: row.taxType, taxSetId: row.taxSetId, ratePercent: row.ratePercent, ...(income && { direction }) }, count: row.positions },

@@ -16,6 +16,7 @@ import {
   hasValue,
   proposalGroupable,
   proposeAccountRow,
+  proposeExpenseRefund,
   isVehicleCategory,
   proposeInvoiceRow,
   readProvenance,
@@ -358,7 +359,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
       name: 'import_draft.account_mapping',
       description:
         'The account mapping of the import draft as a form: every combination (booking account, tax type, tax set, rate, direction) that the vouchers of open years use, ' +
-        'with what is saved for it (a row of a revenue voucher has direction "income": it comes in as an income receipt, with an income category, an output tax code and the targets "receipt" or "not_an_expense" only; target "receipt", "not_an_expense", "tax_office_vat" for VAT paid to or refunded by the tax office, "private" for private withdrawals and deposits, "income_tax" for income tax or its refund; category, taxCodeKey; origin, reason and confirmed: where the value came from), whether the row is decided, and the targets it may take: ' +
+        'with what is saved for it (a row of a revenue voucher has direction "income": it comes in as an income receipt, with an income category, an output tax code and the targets "receipt" or "not_an_expense", or as the refund of an expense with the target "expense_refund" (a credit note of a supplier: an expense category and an input tax code, listed in refundCategories and refundTaxCodes of the row); target "receipt", "not_an_expense", "tax_office_vat" for VAT paid to or refunded by the tax office, "private" for private withdrawals and deposits, "income_tax" for income tax or its refund; category, taxCodeKey; origin, reason and confirmed: where the value came from), whether the row is decided, and the targets it may take: ' +
         'A combination without a saved value is filled with the usual mapping where MARIE has one (origin "standard" from the table of the old system\'s built-in accounts, or "rule"), as a proposal (state "proposal", confirmed false, computed true): it is computed again at every read, and only a person confirms it (send the row back with confirmed true). ' +
         'A combination whose category is one of the vehicle categories is a vehicle combination (ADR-0038, section 8): when exactly one vehicle of the organization (vehicle.list) covers its dates, its category and tax code follow the kind of the vehicle (origin "rule", reason rule_vehicle_<kind>); with no or several vehicles the tax code stays open (vehicle "none" or "several"). ' +
         '`vehicleQuestion` says that vehicle combinations occur: the person is asked for the vehicles (vehicle.create); the proposals follow them at the next read. ' +
@@ -387,7 +388,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
               positions: z.int(),
               firstDate: isoDate,
               lastDate: isoDate,
-              target: z.enum(['receipt', 'not_an_expense', 'tax_office_vat', 'private', 'income_tax']),
+              target: z.enum(['receipt', 'not_an_expense', 'tax_office_vat', 'private', 'income_tax', 'expense_refund']),
               category: z.string().nullable(),
               taxCodeKey: z.string().nullable(),
               ...provenanceFields,
@@ -397,6 +398,9 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
             ...proposalFields,
             categories: z.array(optionCategory),
             taxCodes: z.array(optionTax),
+            /** Only a row with direction "income": the EXPENSE categories and INPUT tax codes the target `expense_refund` takes (valid on both dates, the codes that pass the check). */
+            refundCategories: z.array(optionCategory).optional(),
+            refundTaxCodes: z.array(optionTax).optional(),
             /** The booking account looks like a vehicle account and the source rate is 0 %: the screen says the receipt probably shows 20 % tax. */
             vehicleZeroRate: z.boolean(),
             /** The row is a vehicle combination: null when it is none, else what the vehicles of the organization say for its dates. */
@@ -421,7 +425,16 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
             const taxCodes = taxCodesFor(built.country, combination);
             // a combination without a stored value gets the usual mapping, computed now and never stored (ADR-0038, section 6); a revenue voucher gets none: the standard table has no target for an income account
             const open = saved === undefined || (saved.undecided && !hasValue(saved.category) && !hasValue(saved.taxCodeKey));
-            const proposal = open && combination.direction === 'expense' ? proposeAccountRow(combination, categories, taxCodes, built.standardTable, vehicleContext) : null;
+            // a row of a revenue voucher: the expense side's lists and, when that side proposes a receipt for the same account, the refund of an expense as the proposal (ADR-0045, expense refund target)
+            const expenseView = combination.direction === 'income' ? { ...combination, direction: 'expense' as const } : null;
+            const refundCategories = expenseView === null ? undefined : categoriesFor(built.country, expenseView);
+            const refundTaxCodes = expenseView === null ? undefined : taxCodesFor(built.country, expenseView);
+            const proposal =
+              open && expenseView === null
+                ? proposeAccountRow(combination, categories, taxCodes, built.standardTable, vehicleContext)
+                : open && expenseView !== null
+                  ? proposeExpenseRefund(expenseView, refundCategories ?? [], refundTaxCodes ?? [], built.standardTable)
+                  : null;
             const kept = saved !== undefined && !open ? saved : undefined;
             const shownCategory = kept !== undefined ? kept.category : (proposal?.category ?? null);
             const isVehicleRow = isVehicleCategory(shownCategory, knowledge);
@@ -439,6 +452,10 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
               computed: kept === undefined && proposal !== null,
               categories: categories.map(categoryOption),
               taxCodes: taxCodes.map((code) => ({ key: code.key, ratePercent: code.rateBp === null ? null : percent(code.rateBp), reverseCharge: code.reverseCharge, label: code.label })),
+              ...(refundCategories !== undefined && refundTaxCodes !== undefined && {
+                refundCategories: refundCategories.map(categoryOption),
+                refundTaxCodes: refundTaxCodes.map((code) => ({ key: code.key, ratePercent: code.rateBp === null ? null : percent(code.rateBp), reverseCharge: code.reverseCharge, label: code.label })),
+              }),
               vehicleZeroRate: combination.rateBp === 0 && combination.taxAllZero && isVehicleCostAccount({ name: combination.accountName, number: combination.accountNumber }),
               vehicle: isVehicleRow ? (proposal?.vehicle ?? null) : null,
             };

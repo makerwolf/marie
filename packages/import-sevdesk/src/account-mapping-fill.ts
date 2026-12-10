@@ -33,7 +33,7 @@ import {
   type OpenYearTaxCode,
   type ParseAccountMappingOptions,
 } from './account-mapping.js';
-import { proposeAccountRow, type AccountRowProposal } from './account-proposals.js';
+import { proposeAccountRow, proposeExpenseRefund, type AccountRowProposal } from './account-proposals.js';
 import { MAPPING_VERSION, PERSON_DECISION, hasValue, type MappingOrigin } from './provenance.js';
 import type { StandardAccountEntry } from './standard-accounts.js';
 
@@ -62,10 +62,10 @@ export type FillAccountMappingResult =
       readonly problems: readonly AccountMappingProblem[];
     };
 
-const COMMANDS = 'Commands: a number, a key or part of a key or label to choose; Enter takes the default [..] (a proposal: the usual mapping, not a statement that it is right); n not an expense: no receipt is made; t VAT paid to or refunded by the tax office: no receipt, the payment is booked as a tax office payment; p private withdrawal or deposit: no receipt, the payment is booked as private; i income tax or its refund: no receipt, the payment is booked as a tax office payment (income tax); s skip this row; b back to the previous row; q save and quit; ? this help.';
+const COMMANDS = 'Commands: a number, a key or part of a key or label to choose; Enter takes the default [..] (a proposal: the usual mapping, not a statement that it is right); n not an expense: no receipt is made; r (only for a revenue voucher) the refund of an expense: it comes in as a credit note of a supplier, you choose an expense category and an input tax code; t VAT paid to or refunded by the tax office: no receipt, the payment is booked as a tax office payment; p private withdrawal or deposit: no receipt, the payment is booked as private; i income tax or its refund: no receipt, the payment is booked as a tax office payment (income tax); s skip this row; b back to the previous row; q save and quit; ? this help.';
 const percentText = (rateBp: number | null): string => (rateBp === null ? 'no rate' : `${rateBp / 100} %`);
 
-type Choice = { readonly kind: 'pick'; readonly key: string } | { readonly kind: 'not_an_expense' } | { readonly kind: 'tax_office_vat' } | { readonly kind: 'private' } | { readonly kind: 'income_tax' } | { readonly kind: 'skip' } | { readonly kind: 'back' } | { readonly kind: 'quit' };
+type Choice = { readonly kind: 'pick'; readonly key: string } | { readonly kind: 'not_an_expense' } | { readonly kind: 'tax_office_vat' } | { readonly kind: 'private' } | { readonly kind: 'income_tax' } | { readonly kind: 'refund' } | { readonly kind: 'skip' } | { readonly kind: 'back' } | { readonly kind: 'quit' };
 interface Option {
   readonly key: string;
   readonly text: string;
@@ -131,7 +131,7 @@ export async function fillAccountMapping(raw: unknown, combinations: readonly Ac
   const stateOf = (index: number): { target: AccountMappingRowTarget; category: string | null; taxCodeKey: string | null; confirmed: boolean; origin: MappingOrigin; reason: string | null } => {
     const entry = entryOf(index);
     return {
-      target: entry['target'] === 'not_an_expense' || entry['target'] === 'tax_office_vat' || entry['target'] === 'private' || entry['target'] === 'income_tax' ? entry['target'] : 'receipt',
+      target: entry['target'] === 'not_an_expense' || entry['target'] === 'tax_office_vat' || entry['target'] === 'private' || entry['target'] === 'income_tax' || entry['target'] === 'expense_refund' ? entry['target'] : 'receipt',
       category: typeof entry['category'] === 'string' ? entry['category'] : null,
       taxCodeKey: typeof entry['taxCodeKey'] === 'string' ? entry['taxCodeKey'] : null,
       confirmed: entry['confirmed'] !== false,
@@ -143,11 +143,13 @@ export async function fillAccountMapping(raw: unknown, combinations: readonly Ac
   const problemsOf = (index: number): AccountMappingProblemCode[] => {
     const { target, category, taxCodeKey, confirmed } = stateOf(index);
     if (!confirmed && (target !== 'receipt' || hasValue(category) || hasValue(taxCodeKey))) return ['account_mapping_proposal_open'];
-    if (target !== 'receipt') return (category ?? '').trim() === '' && (taxCodeKey ?? '').trim() === '' ? [] : ['account_mapping_target_conflict'];
+    if (target !== 'receipt' && target !== 'expense_refund') return (category ?? '').trim() === '' && (taxCodeKey ?? '').trim() === '' ? [] : ['account_mapping_target_conflict'];
     if (category === null || taxCodeKey === null || category.trim() === '' || taxCodeKey.trim() === '') return ['account_mapping_undecided'];
-    return accountMappingRowProblems(combinations[index] as AccountCombination, category, taxCodeKey, country);
+    return accountMappingRowProblems(combinations[index] as AccountCombination, category, taxCodeKey, country, target);
   };
 
+  /** Whether the row asked for is a revenue voucher: the answer `r` (the refund of an expense) is taken then. */
+  let refundAllowed = false;
   /** Reads an answer to a list of options. */
   const choose = async (label: string, options: readonly Option[], defaultKey: string | null, allowNot = false, defaultNot = false, defaultTax = false, defaultOther: 'private' | 'income_tax' | null = null): Promise<Choice> => {
     let shown = options;
@@ -168,6 +170,7 @@ export async function fillAccountMapping(raw: unknown, combinations: readonly Ac
       if (lower === 't') return { kind: 'tax_office_vat' };
       if (lower === 'p') return { kind: 'private' };
       if (lower === 'i') return { kind: 'income_tax' };
+      if (refundAllowed && lower === 'r') return { kind: 'refund' };
       if (lower === 's') return { kind: 'skip' };
       if (lower === 'b') return { kind: 'back' };
       if (lower === 'q') return { kind: 'quit' };
@@ -211,14 +214,17 @@ export async function fillAccountMapping(raw: unknown, combinations: readonly Ac
               ? 'decided: private withdrawal or deposit'
               : state.target === 'income_tax'
                 ? 'decided: income tax'
-                : `decided: ${state.category}, ${state.taxCodeKey}`
+                : state.target === 'expense_refund'
+                  ? `decided: refund of an expense, ${state.category}, ${state.taxCodeKey}`
+                  : `decided: ${state.category}, ${state.taxCodeKey}`
         : problems[0] === 'account_mapping_undecided'
           ? 'undecided'
           : problems[0] === 'account_mapping_proposal_open'
             ? 'proposal, not confirmed'
             : `decided, but invalid: ${problems.join(', ')}`;
     const income = combination.direction === 'income';
-    io.print(`Row ${index + 1} of ${total} (${status})${income ? ' - a revenue voucher: it comes in as an income receipt (income category, output tax code)' : ''}`);
+    refundAllowed = income;
+    io.print(`Row ${index + 1} of ${total} (${status})${income ? ' - a revenue voucher: it comes in as an income receipt (income category, output tax code); r = the refund of an expense' : ''}`);
     io.print(`  Account ${combination.accountNumber ?? '(no number)'} ${combination.accountName ?? '(no name)'}`);
     io.print(`  Tax type ${combination.taxType}${combination.taxSetId === null ? '' : `, tax set ${combination.taxSetId}`}, rate ${percentText(combination.rateBp)}`);
     io.print(`  ${combination.positions} position${combination.positions === 1 ? '' : 's'}, ${combination.firstDate} to ${combination.lastDate}`);
@@ -229,6 +235,11 @@ export async function fillAccountMapping(raw: unknown, combinations: readonly Ac
     const held = !state.confirmed && state.origin !== 'person' ? { origin: state.origin, reason: state.reason } : null;
     // no proposal for a revenue voucher: the standard table has no target for an income account (ADR-0045 slice 4)
     const proposal: AccountRowProposal | null = income ? null : proposeAccountRow(combination, categories, codes, options.standardTable);
+    // the refund of an expense (ADR-0045): the expense side's lists for the same account, and what that side proposes as a receipt
+    const expenseView = { ...combination, direction: 'expense' as const };
+    const refundCategories = income ? categoriesFor(country, expenseView) : [];
+    const refundCodes = income ? taxCodesFor(country, expenseView) : [];
+    const refundProposal: AccountRowProposal | null = income ? proposeExpenseRefund(expenseView, refundCategories, refundCodes, options.standardTable) : null;
     /** Asks as `choose` does; a revenue voucher takes no tax office, private or income tax target. */
     const ask = async (...args: Parameters<typeof choose>): Promise<Choice> => {
       for (;;) {
@@ -245,6 +256,7 @@ export async function fillAccountMapping(raw: unknown, combinations: readonly Ac
       const same = (other: { readonly target: string; readonly category: string | null; readonly taxCodeKey: string | null }): boolean => other.target === answer.target && other.category === answer.category && other.taxCodeKey === answer.taxCodeKey;
       if (held !== null && same(state)) return held;
       if (held === null && proposal !== null && same(proposal)) return { origin: proposal.origin, reason: proposal.reason };
+      if (held === null && refundProposal !== null && same(refundProposal)) return { origin: refundProposal.origin, reason: refundProposal.reason };
       return { origin: 'person', reason: null };
     };
     const write = (answer: { readonly target: AccountMappingRowTarget; readonly category: string | null; readonly taxCodeKey: string | null }): void => {
@@ -278,8 +290,31 @@ export async function fillAccountMapping(raw: unknown, combinations: readonly Ac
       io.print(target === 'private' ? '  Saved: private (no receipt is made; the payment is booked as a private withdrawal or deposit).' : '  Saved: income tax (no receipt is made; the payment is booked as income tax paid to or refunded by the tax office).');
       return { kind: 'done' };
     };
-    const decideChoice = (choice: Choice): Promise<{ readonly kind: 'done' }> | null =>
-      choice.kind === 'not_an_expense' ? decideNot() : choice.kind === 'tax_office_vat' ? decideTax() : choice.kind === 'private' || choice.kind === 'income_tax' ? decideOther(choice.kind) : null;
+    /** The refund of an expense: an expense category and an input tax code (the defaults: this row's own values, else what the expense side proposes). */
+    const decideRefund = async (): Promise<Choice | { readonly kind: 'done' }> => {
+      if (refundCategories.length === 0 || refundCodes.length === 0) {
+        io.print(refundCodes.length === 0 ? '  No input tax code of the country fits this rate on both dates: the row stays undecided.' : '  No expense category is valid on both dates: the row stays undecided.');
+        return { kind: 'skip' };
+      }
+      io.print('  The refund of an expense: it comes in as a credit note of a supplier. Expense categories:');
+      refundCategories.forEach((entry, number) => io.print(`    ${number + 1}. ${entry.key}${entry.label === null ? '' : `  ${entry.label}`}`));
+      const ownCategory = state.target === 'expense_refund' && state.category !== null && refundCategories.some((entry) => entry.key === state.category) ? state.category : null;
+      const usual = refundProposal !== null && refundCategories.some((entry) => entry.key === refundProposal.category) ? refundProposal.category : null;
+      const chosen = await choose('Category', refundCategories.map((entry) => ({ key: entry.key, text: `${entry.key}${entry.label === null ? '' : ` ${entry.label}`}` })), ownCategory ?? usual);
+      if (chosen.kind !== 'pick') return chosen.kind === 'refund' ? { kind: 'skip' } : chosen;
+      io.print('  Input tax codes that fit:');
+      refundCodes.forEach((entry, number) => io.print(`    ${number + 1}. ${entry.key}  ${percentText(entry.rateBp)}${entry.label === null ? '' : `  ${entry.label}`}${entry.reverseCharge ? '  [reverse charge]' : ''}`));
+      const ownCode = state.target === 'expense_refund' && state.taxCodeKey !== null && refundCodes.some((entry) => entry.key === state.taxCodeKey) ? state.taxCodeKey : null;
+      const usualCode = refundProposal !== null && refundProposal.category === chosen.key && refundProposal.taxCodeKey !== null && refundCodes.some((entry) => entry.key === refundProposal.taxCodeKey) ? refundProposal.taxCodeKey : null;
+      const code = await choose('Tax code', refundCodes.map((entry) => ({ key: entry.key, text: `${entry.key}${entry.label === null ? '' : ` ${entry.label}`}` })), ownCode ?? usualCode ?? (refundCodes.length === 1 ? (refundCodes[0] as OpenYearTaxCode).key : null));
+      if (code.kind !== 'pick') return code.kind === 'refund' ? { kind: 'skip' } : code;
+      write({ target: 'expense_refund', category: chosen.key, taxCodeKey: code.key });
+      await io.save(file);
+      io.print(`  Saved: refund of an expense, ${chosen.key}, ${code.key} (a credit note of a supplier).`);
+      return { kind: 'done' };
+    };
+    const decideChoice = (choice: Choice): Promise<Choice | { readonly kind: 'done' }> | null =>
+      choice.kind === 'refund' ? decideRefund() : choice.kind === 'not_an_expense' ? decideNot() : choice.kind === 'tax_office_vat' ? decideTax() : choice.kind === 'private' || choice.kind === 'income_tax' ? decideOther(choice.kind) : null;
 
     // what another row of the same booking account that is decided and valid has: a category, or "not an expense"
     const sameAccount = keys
@@ -305,6 +340,9 @@ export async function fillAccountMapping(raw: unknown, combinations: readonly Ac
     if (defaultTax) io.print('  This looks like VAT paid to or refunded by the tax office (t = tax office payment: no receipt; Enter takes it).');
     const proposedNot = state.target === 'receipt' && proposal !== null && proposal.target === 'not_an_expense' && sameAccount === undefined;
     if (proposal !== null && problems.length > 0 && !defaultTax && defaultOther === null) io.print(`  Usual mapping (${proposal.origin}, ${proposal.reason}): ${proposal.target === 'receipt' ? `${proposal.category ?? '(no category)'}, ${proposal.taxCodeKey ?? '(no tax code)'}` : proposal.target}. A proposal, not a statement that it is right.`);
+    // a row that is the refund of an expense already (decided but invalid, or a proposal): asked again as such
+    if (income && state.target === 'expense_refund') return decideRefund();
+    if (income && refundProposal !== null && problems.length > 0) io.print(`  This booking account is an expense account: r = the refund of an expense (a credit note of a supplier), usual mapping ${refundProposal.category ?? '(no category)'}, ${refundProposal.taxCodeKey ?? '(no tax code)'}.`);
     if (codes.length === 0 || categories.length === 0) {
       io.print(codes.length === 0 ? '  No tax code of the country fits this rate on both dates: the row stays undecided.' : `  No ${income ? 'income' : 'expense'} category is valid on both dates: the row stays undecided.`);
       io.print('  n = not an expense: no receipt is made for a voucher with this combination (s skips the row).');

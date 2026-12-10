@@ -404,6 +404,46 @@ Limits:
 - A foreign-currency income receipt in a settlement stays out (the settle command refuses it); the settlement is then not applied and its documents stay
   as far as they got.
 
+## As built (expense refund target, 2026-12-10)
+
+Many revenue vouchers of the old system are the refund of an expense (goods sent back, a credit note of a supplier booked on the same expense account).
+Such a voucher must reduce the expense and the input tax, not become revenue. An income row of the account mapping has a third target.
+
+- **Target.** `expense_refund`, only on a row of the direction `income` (on an expense row: `account_mapping_target_invalid`). The row has an EXPENSE
+  category and an INPUT tax code, checked as for an expense row with the target `receipt` (`accountMappingRowProblems(..., target)`: expense categories,
+  `taxCodeFits`; an income category or an output-only code gives `account_mapping_category_unknown` / `account_mapping_tax_code_invalid`). Without both
+  values the row is undecided. `AccountMapping.expenseRefund` holds the keys; the category and code are in `targets` too, `ImportPlan.accountRefunds` carries
+  the keys for decisions.
+- **Run.** A voucher whose lines are all on such rows is planned as an expense receipt of kind `credit_note` (no `direction`), with the positive amounts of
+  the voucher credited; `receipt.import_open` needed no change (it already takes the kind for the expense direction), `receipt.book` reverses the signs. A
+  0 % line is reinterpreted and kept in review as on any expense receipt. Paid on a bank credit it is matched with `bank_transaction.match` (a credit note
+  matches a credit) and posted: the expense account and the input tax go down. A settlement part has the expected payment `+amount`
+  (`settlements.ts`). The voucher is booked as the existing supplier credit note, nothing else.
+- **Mixed lines.** A voucher with lines on refund rows and on other income rows stays open with the new flagged reason `open_receipt_refund_mixed_lines`
+  (de/en texts and advice added). A decision "as receipt for review" (`decisions.ts`) follows the same rule.
+- **Proposal.** An income row gets the proposal `expense_refund` where the expense side proposes a receipt with a category for the same booking account,
+  tax type, tax set and rate (standard table and rules of ADR-0038, `proposeExpenseRefund`): origin `rule`, reason `rule_expense_account_refund`, not
+  confirmed, never groupable. None where the expense side proposes nothing, a target other than `receipt` or no category. The form read
+  (`import_draft.account_mapping`) gives an income row `refundCategories` and `refundTaxCodes` (the expense lists) and the proposal; the agent command
+  `import_draft.propose_account_mapping` takes the target.
+- **Screens.** The target list of an income row has a third entry "Erstattung einer Ausgabe: wird eine Gutschrift eines Lieferanten"; it switches the lists to
+  the expense categories and input codes and, when category and code are empty, takes over the values of the expense row of the same account, tax type, tax
+  set and rate. The command-line dialogue knows the answer `r` on a revenue row (and asks again for a row that already is a refund). The help note of the
+  mapping file describes the target.
+- **Tests.** `account-mapping.test.ts`, `account-proposals.test.ts`, the dialogue (`import-sevdesk.fill-account-mapping.test.ts`), the web unit test
+  `import-mappings.test.tsx`, and `import-sevdesk.db.test.ts` (an open-year revenue voucher mapped to `expense_refund`, paid on a credit: credit note booked,
+  expense account credited, input tax reduced, matched; a second run changes nothing).
+
+Limits:
+
+- Never run with the real export; the new sentences were not read by the owner.
+- A refund in a foreign currency, and a refund in a settlement with a foreign currency, follow the expense rules of ADR-0041 and are not tested.
+- A partly refunded or part-paid voucher holds as on the expense side (`open_receipt_part_payments`). The refund of a purchase that was not in the import
+  (an earlier year) comes in as a credit note without the original; nothing links the two.
+- The VAT return shows the reduced input tax on its correction line (067 in the DB test), as for any credit note of a supplier; not compared with a filed return.
+- The dialogue treats a row that already is a refund as such (it goes straight to the refund questions); to make it income again edit the file or use the screen.
+- The check of the target is the one of an expense row: nothing checks that the account really is an expense account (a person's choice, as everywhere in the mapping).
+
 ## Alternatives considered
 
 - **A file on the booking "without a document".** Small, and enough for

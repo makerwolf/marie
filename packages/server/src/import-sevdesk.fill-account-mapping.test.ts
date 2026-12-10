@@ -159,4 +159,26 @@ describe('--fill-account-mapping', () => {
     expect(filled.combinations[3]).toMatchObject({ direction: 'income', category: 'AT:ea.revenue_services', taxCodeKey: 'AT:vat.standard' });
     expect(await run(['--account-mapping', revenueFile])).toMatchObject({ code: 0, err: '' });
   });
+
+  it('takes the answer r on the row of a revenue voucher: the refund of an expense, with an expense category and an input tax code', async () => {
+    const withRevenue = join(work, 'export-refund');
+    await writeExport(withRevenue, openYearExport());
+    const revenueFile = join(work, 'out', 'accounts-refund.json');
+    const run = async (extra: string[], terminal?: () => Terminal | null) => {
+      let out = '';
+      let err = '';
+      const code = await runImportCli(['--export-dir', withRevenue, '--until', '2026-11-30', '--closed-through', '2025', '--dry-run', ...extra], { env: {}, out: (text) => (out += text), err: (text) => (err += text), today: () => '2026-11-29', ...(terminal === undefined ? {} : { terminal }) });
+      return { code, out, err };
+    };
+    expect(await run(['--write-account-mapping', revenueFile])).toMatchObject({ code: 0 });
+    const { terminal, shown } = scripted(['AT:ea.office_supplies', 'AT:vat.input.none', 'AT:ea.office_supplies', 'AT:vat.standard', 'AT:ea.office_supplies', 'AT:vat.reduced_10', 'r', 'AT:ea.office_supplies', 'AT:vat.standard']);
+    const result = await run(['--fill-account-mapping', revenueFile], terminal);
+    expect(result).toMatchObject({ code: 0, err: '' });
+    expect(result.out.trim().split('\n').pop()).toBe('Account mapping: 4 of 4 decided, 0 undecided; the file passes the check.');
+    expect(shown.join('\n')).toMatch(/Saved: refund of an expense/);
+    const filled = JSON.parse(await readFile(revenueFile, 'utf8'));
+    expect(filled.combinations[3]).toMatchObject({ direction: 'income', target: 'expense_refund', category: 'AT:ea.office_supplies', taxCodeKey: 'AT:vat.standard' });
+    // an expense row does not take the answer r (it is no choice there)
+    expect(await run(['--account-mapping', revenueFile])).toMatchObject({ code: 0, err: '' });
+  });
 });

@@ -64,7 +64,7 @@ nicht überschrieben. In Konsole und Bericht erscheinen nur Anzahlen.
 | Datei | Vorlage schreiben | Ausgefüllt lesen | Inhalt |
 |---|---|---|---|
 | Bankzuordnung | `--write-bank-mapping <Datei>` | `--bank-mapping <Datei>` | jedes Bankkonto des Exports mit Ziel `bank_account`, `cash` (Kassa) oder `none`, bei `bank_account` Name, IBAN und Stichtag des Übergangs. Ohne diese Datei werden alte Banktransaktionen nicht übernommen |
-| Kontenzuordnung | `--write-account-mapping <Datei>` | `--account-mapping <Datei>` | jede Kombination aus Buchungskonto, Steuerart, Steuersatz und Satz der Ausgabenbelege offener Jahre mit Ziel (`receipt`, `not_an_expense`, `tax_office_vat`, `private`, `income_tax`), Kategorie und Steuercode (`taxCodeKey`); Kategorie und Steuercode nur bei `receipt` |
+| Kontenzuordnung | `--write-account-mapping <Datei>` | `--account-mapping <Datei>` | jede Kombination aus Buchungskonto, Steuerart, Steuersatz und Satz der Ausgabenbelege offener Jahre mit Ziel (`receipt`, `not_an_expense`, `tax_office_vat`, `private`, `income_tax`; bei einer Zeile eines Einnahmebelegs auch `expense_refund`, die Erstattung einer Ausgabe), Kategorie und Steuercode (`taxCodeKey`); Kategorie und Steuercode nur bei `receipt` |
 | Rechnungszuordnung | `--write-invoice-mapping <Datei>` | `--invoice-mapping <Datei>` | jede Kombination der ausgestellten Rechnungen offener Jahre mit Kategorie und Steuercode |
 
 Beide Vorlagen von Konten und Rechnungen enthalten einen Hilfeblock mit den Kategorien und Steuercodes, die das Land kennt.
