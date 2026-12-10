@@ -133,6 +133,14 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   (`toolSchemasOf` in `packages/mcp-server/src/tools.ts`). Anything handed to the SDK per request must be the same
   object every time.
 
+- The agents e2e test ("connected agents, keyboard only") failed in every
+  full run on 2026-12-10 and passed alone: Escape hides a native dialog at
+  once, but its `close` event reaches React a task later; Enter on the
+  opener in between changes nothing, because the state still says open. A
+  test waits until the dialog's content has left the document before it
+  opens the dialog again (`packages/web/src/ui/Dialog.tsx` renders the
+  content only while open).
+
 ## After moving the repository to another folder
 
 - `git worktree prune` (old agent worktrees under `.claude/worktrees/` point
@@ -714,11 +722,21 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   not shown on the advance page; the in-memory store does not mirror the
   payment-reversal check; PDF, XML, phone and dark mode were not looked
   at by eye; the new sentences were not read by the owner. Seen in full
-  e2e runs at a load of 7 to 10 and passed alone: `approvals.spec.ts`
-  "connected agents, keyboard only" (twice), `receipts.spec.ts` "model
-  proposal" (accessibility on the phone), and the 5 s limit of "does
+  runs at a load of 7 to 10 and passed alone: `receipts.spec.ts` "model
+  proposal" (serious accessibility violations on the phone review, three
+  of eight full runs, also before this work), and the 5 s limit of "does
   nothing at all when it runs again" in
   `packages/server/src/import-sevdesk.db.test.ts`.
+
+- "Guthaben des Kunden" on the bank page (ADR-0047 slice 3, built
+  2026-12-10, web only, limits in its "As built"): opens the draft of an
+  advance invoice over the rest of a credit transaction; the person issues
+  it and matches the rest. A debit cannot be matched to an invoice as a
+  refund on the bank screen (the refund is recorded on the advance invoice
+  page); presets come from the first line of the one matched invoice; no
+  check against the base currency; the note with `fromTx` shows on any
+  advance invoice opened with it; not seen on a phone or in dark mode; the
+  new sentences were not read by the owner.
 
 ## Waiting for the owner
 
@@ -731,6 +749,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   (migration 0074), `pnpm web:build`; issue an advance invoice, record
   its payment, then deduct a part of it on an ordinary invoice ("Anzahlung
   abziehen") and look at the PDF.
+- Customer credit (ADR-0047 slice 3): on the bank page try "Guthaben des
+  Kunden" on a transaction that is larger than its invoice, issue the
+  advance invoice and match the rest.
 - Refund of an expense in the import (2026-12-10): `pnpm web:build`, then
   in the accounts step of the import draft look at the rows under
   "Einnahmen ohne eigene Rechnung" on expense accounts: confirm or set

@@ -1,6 +1,6 @@
 # ADR-0047: Money received beyond an invoice: overpayment and customer credit
 
-- Status: Accepted (2026-12-10); slices 1 and 2 built
+- Status: Accepted (2026-12-10); built (slices 1 to 3)
 - Decided by: main session (2026-12-10), on the owner's decisions of that
   day: the import takes an overpaid invoice; a customer credit is built as
   one possibility; an overpayment is ordinary income with VAT
@@ -138,7 +138,7 @@ stays what ADR-0023 says; a regular invoice gets a deduction of its own.
 1. Import (section 2). Built 2026-12-10.
 2. A regular invoice deducts advance invoices in parts (section 6): 2a
    model, commands, database; 2b documents and screens. Built 2026-12-10.
-3. "Guthaben des Kunden" on the bank page (section 4).
+3. "Guthaben des Kunden" on the bank page (section 4). Built 2026-12-10.
 
 ## Consequences
 
