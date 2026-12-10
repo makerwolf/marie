@@ -76,12 +76,20 @@ PostgreSQL with `booking.record_income` for all six codes and
 and payable are 0. The paths of an income receipt and `bank_transaction.book`
 go through the same policy.
 
-**Line 020 cannot be exported yet.** The U 30 checks require the number of
-the § 6 Abs 1 provision (field `VST`) together with line 020 (rule "KZ020
-nur zusammen mit VST"). The form module accepts it as the parameter
-`exemptSection`, but `vat_return.compute`, `prepare` and `export` do not
-pass one, so a period with the two `no_deduction_*` codes shows this as an
-error problem and `vat_return.export` refuses it. Built as a follow-up.
+**Line 020 and the number of the provision (built 2026-12-10).** The U 30 requires the number of the § 6 Abs 1 provision
+(field `VST`) together with line 020 (rule "KZ020 nur zusammen mit VST"). Country-neutral: a form module may declare extra
+parameters (`forms.parameters(formKey, formVersion)`, `FormParameter`: key, labels and hints by locale, and
+`neededWhenLine`); the U 30 declares `exemptSection`, needed when line 020 is not zero. `vat_return.compute`, `prepare` and
+`export` take an optional `parameters` record of strings, refuse a key the form does not declare (`invalid_parameters`; the
+tax number stays its own input), and pass the values to `finalize` and `exportFile`; the module validates the value (1 to 4
+characters, the first a digit). `vat_return.compute` lists the declarations with `needed` (whether these figures need the
+parameter) and the values it used. `prepare` stores the parameters in the `diagnostics` JSON of the filing (no migration);
+`vat_return.get` and `list` return them as `parameters`. A stored filing is exported and re-checked (`mark_submitted`) with
+its own values, a later `compute` of a period with a prepared or submitted filing and `vat_return.periods` use them when none
+are given, and a `prepare` without parameters keeps those of the prepared filing it replaces. After a correction was
+started the new `prepare` takes the value the caller gives (the web page prefills it from the newest stored return that has
+one). `export` with a `filingId` takes no `parameters`. The VAT page shows the field (label and hint from the declaration)
+when line 020 is not zero.
 
 Under the small-business scheme the codes are not refused: they post and
 report in 000 and their own line (019 or 020), not in 016. Nothing checks the
@@ -128,7 +136,11 @@ tax advisor (Q-74).
   exemption Z 27 is not decided; a small business uses its own code today.
 - The small-business monitor is not computed; `countsForSmallBusinessLimit`
   is data only.
-- The `VST` number of line 020 has no input (section 3).
+- The U 30 takes ONE `VST` per return: the XSD (`BMF_ERKLAERUNGS_UEBERMITTLUNG_U30_07_2026.xsd`) has one optional element
+  `VST` (type `vst`, 1 to 4 characters, the first a digit, the others digits, letters or a comma) in `STEUERFREI`. A business with
+  exempt supplies of two provisions in one period cannot state both; whether FinanzOnline accepts a list such as "16,17" is not
+  documented in the files read and not tried. The web field has no check of the number against the provisions of § 6 Abs 1.
+- The prefill of the web field reads the newest 200 stored returns; a return stored before 2026-12-10 has no parameters.
 - A sevdesk invoice cannot be mapped to these codes (section 5).
 - Not tried with a real export or a real invoice; the PDF and the note were
   not looked at by eye.

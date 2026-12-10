@@ -359,6 +359,23 @@ export interface FinalizeFormInput {
   readonly period: ReturnPeriod;
   /** Sum per form line of the booked amounts mapped by the tax codes' `reportLines`. Lines with no booking may be absent. */
   readonly amounts: readonly FormLineAmount[];
+  /** Values of the form's declared parameters (`forms.parameters`) that the rules of the form need; absent means none given. */
+  readonly parameters?: Readonly<Record<string, string>>;
+}
+
+/**
+ * An extra fact a form needs besides what the ledger holds and besides the tax number, declared by the country module so that
+ * the commands and screens stay country-neutral (Austria: the number of the § 6 Abs 1 UStG provision for line 020, key `exemptSection`).
+ * The module validates the value; the ledger passes it through and stores it with a prepared return.
+ */
+export interface FormParameter {
+  readonly key: string;
+  /** Name of the field by locale (the module's first locale is required). */
+  readonly labels: Readonly<Record<string, string>>;
+  /** A sentence that says what to enter and why, by locale. */
+  readonly hints: Readonly<Record<string, string>>;
+  /** The parameter is needed when this form line is not zero. Absent: the parameter is never required by a line. */
+  readonly neededWhenLine?: string;
 }
 
 export interface ExportFormInput {
@@ -707,6 +724,11 @@ export interface CountryModule {
      * back as problems; they do not throw.
      */
     finalize(input: FinalizeFormInput): FinalizedForm;
+    /**
+     * The extra parameters of a form version besides the tax number (`ExportFormInput.parameters`, `FinalizeFormInput.parameters`).
+     * A key that is not declared is refused by the commands. Absent or empty: the form needs none.
+     */
+    parameters?(formKey: string, formVersion: string): readonly FormParameter[];
     /** The wording of every line of a form version, by line key and then by locale. Empty for a form the module does not have. */
     lineLabels(formKey: string, formVersion: string): Readonly<Record<string, Readonly<Record<string, string>>>>;
     /**

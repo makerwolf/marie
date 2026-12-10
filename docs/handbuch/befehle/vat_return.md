@@ -20,7 +20,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Umsatzsteuer](../umsatzsteu
 
 ## vat_return.compute
 
-Compute the periodic VAT return for a calendar month or quarter from the posted ledger. Entries count by the tax point date of their lines, not the entry date. Returns every line of the form with its amount and the journal lines behind it (reversals net out), the figures the authority computes as estimates, and problems: tax codes the country module does not know, lines that cannot be placed, rules of the form that the figures break. Also reports the state of the period (filing): the prepared or submitted filing, and whether the live figures differ from it. Read-only; nothing is stored or filed.
+Compute the periodic VAT return for a calendar month or quarter from the posted ledger. Entries count by the tax point date of their lines, not the entry date. Returns every line of the form with its amount and the journal lines behind it (reversals net out), the figures the authority computes as estimates, and problems: tax codes the country module does not know, lines that cannot be placed, rules of the form that the figures break. Also reports the state of the period (filing): the prepared or submitted filing, and whether the live figures differ from it. Some forms need an extra fact besides the figures (the output lists them in parameterDeclarations, with whether they are needed): give them in parameters; without parameters the values of the prepared or submitted filing of the period are used. Read-only; nothing is stored or filed.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -39,6 +39,10 @@ Eingabe:
     kind: "quarter";
     year: number;
     quarter: number;
+  };
+  /** Extra facts the form needs, by the keys the country module declares (see parameterDeclarations of vat_return.compute), e.g. the number of the exemption provision for a line. Unknown keys are refused. */
+  parameters?: {
+    [key: string]: string;
   };
 }
 ```
@@ -101,6 +105,20 @@ Eingabe:
     code: string;
     message: string;
   }[];
+  parameters: {
+    [key: string]: string;
+  };
+  parameterDeclarations: {
+    key: string;
+    labels: {
+      [key: string]: string;
+    };
+    hints: {
+      [key: string]: string;
+    };
+    neededWhenLine?: string;
+    needed: boolean;
+  }[];
   filing: {
     active: {
       id: string;
@@ -130,6 +148,9 @@ Eingabe:
       correctsFilingId: string | null;
       note: string | null;
       withdrawnReason: string | null;
+      parameters: {
+        [key: string]: string;
+      };
     } | null;
     differsFromActive: boolean | null;
     differingKeys: string[];
@@ -161,6 +182,9 @@ Eingabe:
       correctsFilingId: string | null;
       note: string | null;
       withdrawnReason: string | null;
+      parameters: {
+        [key: string]: string;
+      };
     }[];
   };
 }
@@ -215,6 +239,9 @@ Eingabe:
   correctsFilingId: string | null;
   note: string | null;
   withdrawnReason: string | null;
+  parameters: {
+    [key: string]: string;
+  };
 }
 ```
 
@@ -222,7 +249,7 @@ Eingabe:
 
 ## vat_return.export
 
-Produce the file for submitting the periodic VAT return of a month or quarter. Give the period to build it from the ledger (same figures as vat_return.compute), or a filingId to build it from the figures stored in that filing, which are never recomputed. Refuses while the figures have problems of severity error, and for periods the country module has no file format for. The tax number is an input because the organization does not store one yet. Read-only: nothing is submitted.
+Produce the file for submitting the periodic VAT return of a month or quarter. Give the period to build it from the ledger (same figures as vat_return.compute), or a filingId to build it from the figures stored in that filing, which are never recomputed. Refuses while the figures have problems of severity error, and for periods the country module has no file format for. The tax number is an input because the organization does not store one yet. Extra facts the form needs (parameters, see vat_return.compute) are given for a period; a stored filing is exported with the parameters it was prepared with. Read-only: nothing is submitted.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -245,6 +272,10 @@ Eingabe:
   /** A stored filing: the file is built from its figures. Not together with period. */
   filingId?: string;
   taxNumber: string;
+  /** Extra facts the form needs, by the keys the country module declares (see parameterDeclarations of vat_return.compute), e.g. the number of the exemption provision for a line. Unknown keys are refused. */
+  parameters?: {
+    [key: string]: string;
+  };
 }
 ```
 
@@ -307,6 +338,9 @@ Eingabe:
   correctsFilingId: string | null;
   note: string | null;
   withdrawnReason: string | null;
+  parameters: {
+    [key: string]: string;
+  };
   lines: {
     lineKey: string;
     label?: string;
@@ -411,6 +445,9 @@ Eingabe:
     correctsFilingId: string | null;
     note: string | null;
     withdrawnReason: string | null;
+    parameters: {
+      [key: string]: string;
+    };
   }[];
   nextAfterId: string | null;
 }
@@ -469,6 +506,9 @@ Eingabe:
   correctsFilingId: string | null;
   note: string | null;
   withdrawnReason: string | null;
+  parameters: {
+    [key: string]: string;
+  };
 }
 ```
 
@@ -534,7 +574,7 @@ Eingabe:
 
 ## vat_return.prepare
 
-Compute the periodic VAT return of a calendar month or quarter (as vat_return.compute does) and store it as a prepared filing: the figures and the journal lines behind each one. Refused while the figures have problems of severity error, and while a submitted filing covers any day of the period (start a correction of it first). A prepared filing of the same period is discarded and replaced. After a correction was started, the new filing records which filing it corrects. Nothing is submitted.
+Compute the periodic VAT return of a calendar month or quarter (as vat_return.compute does) and store it as a prepared filing: the figures and the journal lines behind each one. Refused while the figures have problems of severity error, and while a submitted filing covers any day of the period (start a correction of it first). A prepared filing of the same period is discarded and replaced. After a correction was started, the new filing records which filing it corrects. Extra facts the form needs (parameters, see vat_return.compute) are stored with the filing and used for its export and its later checks. Nothing is submitted.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -553,6 +593,10 @@ Eingabe:
     kind: "quarter";
     year: number;
     quarter: number;
+  };
+  /** Extra facts the form needs, by the keys the country module declares (see parameterDeclarations of vat_return.compute), e.g. the number of the exemption provision for a line. Unknown keys are refused. */
+  parameters?: {
+    [key: string]: string;
   };
 }
 ```
@@ -588,6 +632,9 @@ Eingabe:
   correctsFilingId: string | null;
   note: string | null;
   withdrawnReason: string | null;
+  parameters: {
+    [key: string]: string;
+  };
   lines: {
     lineKey: string;
     label?: string;
@@ -702,6 +749,9 @@ Eingabe:
   correctsFilingId: string | null;
   note: string | null;
   withdrawnReason: string | null;
+  parameters: {
+    [key: string]: string;
+  };
 }
 ```
 
@@ -754,6 +804,9 @@ Eingabe:
   correctsFilingId: string | null;
   note: string | null;
   withdrawnReason: string | null;
+  parameters: {
+    [key: string]: string;
+  };
 }
 ```
 
@@ -808,6 +861,9 @@ Eingabe:
   correctsFilingId: string | null;
   note: string | null;
   withdrawnReason: string | null;
+  parameters: {
+    [key: string]: string;
+  };
 }
 ```
 

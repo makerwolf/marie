@@ -128,6 +128,9 @@ Siehe [befehle/vat_return.md](befehle/vat_return.md).
 - `vat_return.prepare`, `vat_return.discard`: Stand festhalten und wieder verwerfen.
 - `vat_return.get`, `vat_return.list`: festgehaltene Meldungen mit den Buchungen dahinter lesen.
 - `vat_return.export`: die Datei erzeugen (Steuernummer als Eingabe); reicht nichts ein.
+- `parameters` (bei `compute`, `prepare`, `export`): zusätzliche Angaben, die ein Formular verlangt, mit den Schlüsseln,
+  die das Länder-Modul erklärt (`parameterDeclarations` in der Antwort von `compute`, mit `needed`); ein unbekannter
+  Schlüssel wird abgelehnt. `prepare` speichert sie mit der Meldung, `vat_return.get` und `list` geben sie zurück.
 - `vat_return.mark_submitted`, `vat_return.start_correction`, `vat_return.record_external`,
   `vat_return.withdraw_external`: Sperre setzen oder aufheben; sie sind nicht rückgängig zu machen, ein Agent
   braucht dafür die Freigabe einer Person.
@@ -156,8 +159,18 @@ Steuer; die Bemessungsgrundlage steht in Zeile 000 und in der Zeile des Codes.
   Ausgaben, die zu solchen Umsätzen gehören, kein Vorsteuerabzug zusteht; wählen Sie dort **Vorsteuer nicht
   abziehbar**. Gemischte Ausgaben teilt MARIE nicht auf.
 - Die Kleinunternehmergrenze wird noch nicht berechnet; wie ein Code dazu zählt, ist nur hinterlegt.
-- Zeile 020 verlangt in der Meldung die Nummer des § 6 Abs 1. Dafür hat MARIE noch keine Eingabe: Ein Zeitraum mit
-  einem der beiden Codes zu Zeile 020 zeigt dieses Problem, und die Datei lässt sich nicht erzeugen.
+- **Ziffer zur Zeile 020:** Die U 30 verlangt zur Zeile 020 die Ziffer der Befreiung nach § 6 Abs. 1 UStG (Feld `VST`
+  der Datei, zum Beispiel 16 für die Vermietung von Geschäftsräumen). Hat ein Zeitraum einen Betrag in Zeile 020, zeigt die Seite des
+  Zeitraums das Problem als Satz und darunter das Feld **Ziffer des § 6 Abs. 1 UStG**. Tragen Sie die Ziffer ein und
+  klicken Sie auf **Übernehmen** (oder verlassen Sie das Feld): Die Zahlen werden damit neu berechnet, und
+  **Vorbereiten** und der Export gehen. Das Feld ist mit der Ziffer Ihrer letzten gespeicherten Meldung
+  vorbelegt, wenn es eine gibt. MARIE hält die Ziffer mit der vorbereiteten Meldung fest; Export, spätere Ansicht,
+  Einreichen und eine Korrektur nehmen dieselbe Ziffer. Bei einer eingereichten Meldung ist das Feld gesperrt (erst
+  eine Korrektur beginnen). Ein Agent gibt sie als `parameters` mit, zum Beispiel `{ "exemptSection": "16" }`.
+- **Nur eine Ziffer je Meldung:** Die Datei der U 30 hat ein einziges Feld `VST` (höchstens vier Zeichen: zuerst
+  eine Ziffer, dann Ziffern, Buchstaben oder Komma). Wer im selben Zeitraum nach zwei Ziffern des § 6 Abs. 1
+  steuerfrei umsetzt, kann nicht beide angeben; ob FinanzOnline eine Liste wie „16,17“ in diesem Feld annimmt, ist nicht
+  geprüft. Fragen Sie in dem Fall Ihre Steuerberatung.
 - Die Zuordnung zu den Zeilen und der Hinweistext wurden von keiner Steuerberatung geprüft (Q-74 in
   [TAX_ADVISOR_QUESTIONS.md](../TAX_ADVISOR_QUESTIONS.md)); Quelle: § 6 Abs 1 und 2, § 11 Abs 1 Z 3 lit e, § 12 Abs 3
   bis 5 UStG, am 2026-12-10 auf RIS gelesen; die UStR nicht gelesen. Siehe [ADR-0046](../adr/0046-exempt-supplies.md).

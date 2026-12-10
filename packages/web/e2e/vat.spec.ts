@@ -353,3 +353,41 @@ test('phone: overview and period at 360 px', async () => {
   await expectAccessible(page, 'VAT period on a phone');
   await page.setViewportSize({ width: 1280, height: 800 });
 });
+
+test('line 020: the number of the § 6 Abs. 1 provision is asked for, stored with the prepared return and exported as VST', async () => {
+  const accounts = await owner.command<{ accounts: { id: string; kind: string }[] }>('account.list', { activeOnly: true });
+  const incomeId = (accounts.accounts.find((account) => account.kind === 'income') as { id: string }).id;
+  const booked = await owner.command<{ entry: { id: string } }>('booking.record_income', {
+    paymentDate: '2026-10-10', paymentAccount: 'bank', description: 'Vermietung Oktober',
+    lines: [{ accountId: incomeId, taxCodeKey: 'AT:vat.exempt.no_deduction_counted', net: 50_000, tax: 0 }],
+  });
+  await owner.command('journal.post', { id: booked.entry.id });
+
+  await page.goto('/vat/month/2026/10');
+  await expect(page.getByRole('heading', { name: 'Oktober 2026', level: 1 })).toBeVisible();
+  await expect(page.getByTestId('vat-errors')).toContainText('Zur Zeile 020 verlangt die U 30 die Ziffer des § 6 Abs. 1 UStG');
+  await expect(page.getByTestId('prepare')).toBeDisabled();
+  const field = page.getByRole('textbox', { name: 'Ziffer des § 6 Abs. 1 UStG' });
+  await expect(page.getByTestId('vat-parameters')).toContainText('zum Beispiel 16 für die Vermietung von Geschäftsräumen');
+  await field.fill('16');
+  await page.getByTestId('apply-exemptSection').click();
+  await expect(page.getByTestId('vat-errors')).toHaveCount(0);
+  await captureScreen(page, '46-vat-period-exempt-section');
+
+  await page.getByTestId('prepare').click();
+  await expect(page.getByText('Vorbereitet: Der Stand ist festgehalten.')).toBeVisible();
+  await page.getByTestId('export').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Steuernummer').fill('123456789');
+  const download = page.waitForEvent('download');
+  await dialog.getByRole('button', { name: 'Datei herunterladen' }).click();
+  const { readFile } = await import('node:fs/promises');
+  const content = await readFile((await (await download).path()) as string, 'utf8');
+  expect(content).toContain('<VST>16</VST>');
+  await dialog.getByRole('button', { name: 'Schließen' }).click();
+
+  // Seen again after a reload, the stored number is in the field and the period has no problem.
+  await page.reload();
+  await expect(page.getByRole('textbox', { name: 'Ziffer des § 6 Abs. 1 UStG' })).toHaveValue('16');
+  await expect(page.getByTestId('vat-errors')).toHaveCount(0);
+});

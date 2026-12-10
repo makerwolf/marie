@@ -8,7 +8,7 @@ afterEach(() => vi.unstubAllGlobals());
 
 const filing = (id: string, kind: 'month' | 'quarter', from: string, to: string, status: 'submitted' | 'prepared' | 'superseded' = 'submitted', origin: 'marie' | 'external' = 'marie') => ({
   id, formKey: 'AT:U30', formVersion: '2026', period: { kind, from, to }, status, origin, note: null, withdrawnReason: null, preparedAt: '2026-04-02T08:00:00Z', preparedBy: { type: 'user', id: 'u' },
-  submittedOn: '2026-04-12', markedSubmittedAt: null, markedSubmittedBy: null, submissionReference: null, supersededAt: null, discardedAt: null, correctsFilingId: null,
+  submittedOn: '2026-04-12', markedSubmittedAt: null, markedSubmittedBy: null, submissionReference: null, supersededAt: null, discardedAt: null, correctsFilingId: null, parameters: {},
 });
 const MARCH = filing('f-3', 'month', '2026-03-01', '2026-03-31');
 

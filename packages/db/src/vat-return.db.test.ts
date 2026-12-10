@@ -16,7 +16,7 @@ import { createOrganization } from './bootstrap.js';
 import { createTestDatabase, databaseTestsEnabled, type TestDatabase } from './testing.js';
 import { PgUnitOfWork } from './unit-of-work.js';
 
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'audit:read']);
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'audit:read', 'filings:write']);
 const user = (id: string): Actor => ({ type: 'user', id, scopes: SCOPES });
 
 const root = join(import.meta.dirname, '..', '..', '..');
@@ -243,11 +243,48 @@ describe.skipIf(!databaseTestsEnabled)('VAT return on PostgreSQL with the Austri
       expect(summary(result)).toEqual({ output_tax: 0, input_tax: 0, payable: 0 });
     });
 
-    it('line 020 is filled, and compute names the missing § 6 Abs 1 number (VST) as a problem: the command has no input for it yet', async () => {
+    it('line 020 is filled, and compute names the missing § 6 Abs 1 number (VST) as a problem', async () => {
       const result = await compute(orgs.exempt, month(9));
       expect(amounts(result)).toEqual({ '000': 1100_00, '020': 1100_00 });
       expect(result['problems']).toMatchObject([{ rule: 'KZ020 nur zusammen mit VST', severity: 'error' }]);
+      expect(result['parameterDeclarations']).toMatchObject([{ key: 'exemptSection', neededWhenLine: '020', needed: true }]);
       expect(summary(result)).toEqual({ output_tax: 0, input_tax: 0, payable: 0 });
+      expect(await refused(orgs.exempt, 'vat_return.prepare', { period: month(9) })).toMatchObject({ code: 'has_problems' });
+      expect(await refused(orgs.exempt, 'vat_return.export', { period: month(9), taxNumber: '123456789' })).toMatchObject({ code: 'has_problems' });
+      // The August period has no line 020: the parameter is declared and not needed.
+      expect((await compute(orgs.exempt, month(8)))['parameterDeclarations']).toMatchObject([{ key: 'exemptSection', needed: false }]);
+    });
+
+    it('with the number (parameter exemptSection) line 020 computes without the problem, is prepared, exported with VST, and get returns it', async () => {
+      const o = orgs.exempt;
+      expect(await refused(o, 'vat_return.compute', { period: month(9), parameters: { vst: '16' } })).toMatchObject({ code: 'invalid_parameters' });
+      const computed = await run(o, 'vat_return.compute', { period: month(9), parameters: { exemptSection: '16' } });
+      expect(computed['problems']).toEqual([]);
+      expect(computed['parameters']).toEqual({ exemptSection: '16' });
+      const wrong = await run(o, 'vat_return.compute', { period: month(9), parameters: { exemptSection: 'x1' } });
+      expect(wrong['problems'].map((p: { rule: string }) => p.rule)).toContain('xsd:VST');
+
+      const prepared = await run(o, 'vat_return.prepare', { period: month(9), parameters: { exemptSection: '16' } });
+      expect(prepared['parameters']).toEqual({ exemptSection: '16' });
+      expect((await run(o, 'vat_return.get', { filingId: prepared['id'] }))['parameters']).toEqual({ exemptSection: '16' });
+      expect((await run(o, 'vat_return.list', {}))['filings']).toHaveLength(1);
+      // A later view of the period, the export of the stored filing and the state list use the stored number.
+      expect((await compute(o, month(9)))['problems']).toEqual([]);
+      const file = await run(o, 'vat_return.export', { filingId: prepared['id'], taxNumber: '123456789' });
+      expect(file['content']).toContain('<VST>16</VST>');
+      expect((await run(o, 'vat_return.export', { period: month(9), taxNumber: '123456789' }))['content']).toContain('<VST>16</VST>');
+      expect((await run(o, 'vat_return.periods', { year: 2026, kind: 'month' }))['periods'].find((p: any) => p.period.month === 9)).toMatchObject({ state: 'prepared', errorCount: 0 });
+      if (canValidate) {
+        const path = join(scratch, 'exempt-2026-09.xml');
+        writeFileSync(path, file['content'], 'latin1');
+        expect(spawnSync(XMLLINT, ['--schema', XSD, '--noout', path], { encoding: 'utf8' }).status).toBe(0);
+      }
+      // Marking as submitted recomputes with the stored number; a correction can be prepared again with it.
+      await run(o, 'vat_return.mark_submitted', { filingId: prepared['id'], submittedOn: '2026-10-05' });
+      await run(o, 'vat_return.start_correction', { filingId: prepared['id'] });
+      const corrected = await run(o, 'vat_return.prepare', { period: month(9), parameters: { exemptSection: '16' } });
+      expect(corrected).toMatchObject({ correctsFilingId: prepared['id'], parameters: { exemptSection: '16' } });
+      await run(o, 'vat_return.discard', { filingId: corrected['id'] });
     });
 
     it('under the small-business scheme the codes post and report like the small-business code (no check against the scheme)', async () => {
