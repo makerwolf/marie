@@ -1,8 +1,15 @@
 import { isoToInput } from '../../lib/dateInput';
+import { minorToInput } from '../../lib/moneyInput';
 import type { Locale } from '../../i18n';
 import { blankRow, discountFieldOf, type Doc, type DiscountMode, type Kind, type Row } from './model';
 
 export type SaveState = 'saved' | 'dirty' | 'saving' | 'error' | 'invalid';
+
+/** One advance invoice an ordinary invoice deducts: the amount as typed (gross); empty means all that is left. */
+export interface DeductionChoice {
+  advanceInvoiceId: string;
+  amountText: string;
+}
 
 export interface Header {
   kind: Kind;
@@ -10,6 +17,8 @@ export interface Header {
   noSupply: boolean;
   /** Final invoices: the advance invoices this invoice settles. */
   advanceIds: string[];
+  /** Ordinary invoices (ADR-0047): the advance invoices this invoice deducts in parts; an empty amount text is all that is left. */
+  advanceDeductions: DeductionChoice[];
   contactId: string;
   issueDate: string;
   serviceFrom: string;
@@ -38,6 +47,7 @@ export function headerOf(doc: Doc, locale: Locale): Header {
     kind: doc.kind,
     noSupply: doc.kind === 'advance' && doc.expectedSupply === 'none_agreed',
     advanceIds: [...doc.advanceInvoiceIds],
+    advanceDeductions: doc.advanceDeductions.map((entry) => ({ advanceInvoiceId: entry.advanceInvoiceId, amountText: entry.amount === null ? '' : minorToInput(entry.amount, locale) })),
     contactId: doc.contactId ?? '',
     issueDate: isoToInput(doc.issueDate),
     serviceFrom: hasServiceDates(doc) ? isoToInput(doc.serviceFrom) : '',

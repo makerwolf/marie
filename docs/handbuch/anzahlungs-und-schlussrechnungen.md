@@ -66,6 +66,39 @@ Auf der ausgestellten Schlussrechnung zeigt der Block **Abzug der Anzahlungen** 
 Links, **Abzüglich Anzahlungen (brutto)** und **Noch zu zahlen nach Abzug**. Die Zahlung wird mit dem Restbetrag
 vorbelegt. War auf eine Anzahlungsrechnung nichts eingegangen, steht dort „es wurde nichts abgezogen“.
 
+## Eine Anzahlung auf einer gewöhnlichen Rechnung abziehen
+
+Nicht jede Anzahlung wird mit einer Schlussrechnung abgerechnet. Auf jeder gewöhnlichen **Rechnung** können Sie
+einen Teil einer Anzahlung abziehen, oder alles, was davon übrig ist (ADR-0047). Zum Beispiel: 1.200,00 € sind auf
+eine Anzahlungsrechnung eingegangen, die erste Teilrechnung zieht 300,00 € ab, die zweite zieht den Rest ab.
+
+- Im Editor einer Rechnung (Art **Rechnung**) erscheint der Abschnitt **Anzahlung abziehen**, sobald der Kunde
+  Anzahlungsrechnungen hat, von denen noch etwas übrig ist. Hat er keine, sehen Sie den Abschnitt nicht.
+- Jede Anzahlungsrechnung steht mit Nummer, Datum und **Noch übrig** (was darauf eingegangen ist, abzüglich dessen,
+  was andere Rechnungen schon abgezogen haben) da. Haken Sie sie an, erscheint das Feld **Abzuziehender Betrag
+  (brutto)**. **Lassen Sie es leer, wird alles abgezogen, was übrig ist.** Mit der Tabulatortaste und der
+  Leertaste lässt sich der Abschnitt ohne Maus bedienen.
+- Darunter zeigt **Abzug und Restbetrag**, wie die Rechnung heute ausgestellt würde: die Abzüge je Steuersatz,
+  **Abzüglich Anzahlungen (brutto)** und **Noch zu zahlen**. Die Beträge kommen vom Server.
+- Der Abzug nimmt nur von den Steuersätzen, die die Rechnung selbst hat, und höchstens so viel, wie die Positionen mit
+  diesem Satz hergeben. Ist der Betrag größer als das, was möglich ist, sagt der Block das in einem Satz, und die
+  Rechnung lässt sich noch nicht ausstellen. Ist nichts mehr übrig, steht das ebenfalls dort.
+- Zusammen mit einem **Rabatt auf das ganze Dokument** lässt sich keine Anzahlung abziehen: Ist ein Rabatt eingetragen,
+  verschwindet die Auswahl mit einem kurzen Hinweis; entfernen Sie den Rabatt, kehrt sie zurück.
+- Beim Ausstellen werden die Abzüge festgehalten. Die ausgestellte Rechnung bleibt eine **Rechnung** (Titel und
+  Nummer), zeigt aber wie eine Schlussrechnung den Block **Abzug der Anzahlungen** und **Noch zu zahlen nach Abzug**.
+  Im PDF steht derselbe Block, in der E-Rechnung sind die Anzahlungsrechnungen als vorangegangene Rechnungen genannt
+  und der abgezogene Betrag als bereits bezahlt. Der Code zum Bezahlen (Zahlen mit Code) nennt den Restbetrag. Decken
+  die Abzüge den ganzen Betrag, wird die Rechnung als bezahlt ausgestellt.
+- Die Anzahlungsrechnung wird dadurch **nicht** abgerechnet; sie bleibt, wie sie ist, und kann weiter bezahlt
+  werden. Auf ihrer Seite zeigt **Davon abgezogen** die Rechnungen, die abgezogen haben (mit Link und Betrag), und
+  **Noch übrig**, was für eine weitere Rechnung bleibt. Nur eine Schlussrechnung rechnet ab (siehe oben); sie zieht
+  ab, was dann noch übrig ist.
+- Solange eine ausgestellte Rechnung von einer Anzahlungsrechnung abzieht, lässt diese sich nicht stornieren oder wieder
+  öffnen („Andere Rechnungen ziehen etwas von dieser Anzahlungsrechnung ab“), und eine Rückzahlung oder das Rückgängigmachen
+  einer Zahlung geht nur bis zu dem, was übrig ist. Stornieren oder öffnen Sie die abziehende Rechnung wieder, gibt sie
+  ihren Abzug frei.
+
 ## Der Stand „Abgerechnet“
 
 Sobald eine ausgestellte Schlussrechnung eine Anzahlungsrechnung nennt, wird diese **Abgerechnet**, ob bezahlt oder
@@ -92,7 +125,11 @@ Rechte wie bei Rechnungen. Referenz: [befehle/invoice.md](befehle/invoice.md).
   Anzahlungsrechnung braucht ihren erwarteten Zeitraum oder `noSupplyTimeAgreed`; eine Schlussrechnung nennt ihre
   Anzahlungsrechnungen mit `advanceInvoiceIds`.
 - `invoice.advance_candidates`: lesen, welche Anzahlungsrechnungen eine Schlussrechnung für einen Kontakt nennen
-  könnte.
+  könnte; mit `for: 'regular'` (oder dem Entwurf einer gewöhnlichen Rechnung als `finalId`) nur die, von denen noch
+  etwas übrig ist, mit `leftGross` und `leftByRate`.
+- `invoice.draft.create` und `invoice.draft.update` einer gewöhnlichen Rechnung nehmen `advanceDeductions`: Liste
+  aus `advanceInvoiceId` und optional `amount` (brutto, kleinste Einheit; ohne Betrag: alles, was übrig ist).
+  `invoice.get` zeigt den Plan (`advancePlan`), bei einer Anzahlungsrechnung `creditLeft` und `deductedBy`.
 - `invoice.validate`, `invoice.issue`, `invoice.cancel`, `invoice.record_payment`: wie bei Rechnungen. Die
   Freigabe zum Ausstellen zeigt Art und abgezogene Anzahlungsrechnungen an.
 
@@ -106,6 +143,10 @@ Rechte wie bei Rechnungen. Referenz: [befehle/invoice.md](befehle/invoice.md).
 - Ein einmal gespeicherter erwarteter Zeitraum lässt sich nicht wieder zurücknehmen; der Editor zeigt dann „nicht
   gespeichert“.
 - Der Stornobeleg einer Schlussrechnung zeigt die Abzüge nicht.
+- Abzug auf gewöhnlichen Rechnungen: Der Abschnitt zeigt Beträge in der Währung der Anzahlungsrechnung (sie muss die der
+  Rechnung sein); die Seite der Anzahlungsrechnung zeigt „Noch übrig“ je Steuersatz nicht, nur den Gesamtbetrag. Nichts
+  hiervon ist von einer Steuerberatung geprüft; das PDF und die E-Rechnung wurden nur in Tests, nicht auf Papier oder in
+  einem Prüfdienst angesehen.
 - Die Freigabeansicht zeigt Beträge immer in Euro.
 - Aus dem alten System kommt eine Anzahlungsrechnung als gewöhnliche Rechnung mit der Kennzeichnung
   **Anzahlungsrechnung**; Schlussrechnungen aus dem alten System kommen nicht herein.

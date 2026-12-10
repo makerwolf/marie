@@ -226,7 +226,7 @@ describe('the contact picker', () => {
 
 describe('the draft editor', () => {
   const DRAFT = (overrides: Record<string, unknown> = {}) => ({
-    id: 'inv-1', type: 'invoice', kind: 'regular', expectedSupply: null, advanceInvoiceIds: [], settledBy: null, deductions: [], deductedAmount: 0, amountDue: 0, status: 'draft', overdue: false, number: null, contactId: 'c-1', contactName: 'Muster GmbH', issueDate: '2026-11-26', serviceFrom: '2026-11-26', serviceTo: '2026-11-26', dueDate: '2026-12-26', currency: 'EUR',
+    id: 'inv-1', type: 'invoice', kind: 'regular', expectedSupply: null, advanceInvoiceIds: [], advanceDeductions: [], creditLeft: null, deductedBy: [], settledBy: null, deductions: [], deductedAmount: 0, amountDue: 0, status: 'draft', overdue: false, number: null, contactId: 'c-1', contactName: 'Muster GmbH', issueDate: '2026-11-26', serviceFrom: '2026-11-26', serviceTo: '2026-11-26', dueDate: '2026-12-26', currency: 'EUR',
     language: 'de-AT', priceMode: 'net', headerText: null, footerText: null, paymentTerms: null, discount: null, totals: { discountNet: 0, net: 0, tax: 0, gross: 0, byRate: [] }, paidAmount: 0, openAmount: 0, lines: [], organizationSnapshot: null, contactSnapshot: null,
     taxProfileSnapshot: null, legalNotes: null, acknowledgedWarnings: null, pdfFileId: null, contentHash: null, embeddedXml: null, xmlSkippedReason: null, issuedAt: null, payments: [], links: [], createdAt: '', ...overrides,
   });

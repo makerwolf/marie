@@ -239,6 +239,15 @@ describe('advance and final invoices (ADR-0023)', () => {
     expect(texts.indexOf('750,00 €')).toBeLessThan(texts.indexOf('Zahlbar innerhalb von 14 Tagen ohne Abzug.'));
   });
 
+  it('prints the same block under the title of an ordinary invoice when it deducts advance invoices in parts (ADR-0047)', async () => {
+    const regular = { ...finalPrintable(finalTwoAdvances), title: 'Rechnung', advanceFinal: { ...finalTwoAdvances.advanceFinal, kind: 'regular' as const } };
+    const { texts } = await drawn(regular);
+    for (const wanted of ['Rechnung 2026-0030', 'Abzug erhaltener Anzahlungen', 'Abzüglich erhaltener Anzahlungen (brutto)', '-1.000,00 €', 'Noch zu zahlen', '750,00 €']) {
+      expect(texts).toContain(wanted);
+    }
+    expect(texts.some((text) => text.startsWith('Schlussrechnung'))).toBe(false);
+  });
+
   it('lists an advance invoice with nothing received with zero, and shows an amount due of zero in English', async () => {
     const { texts } = await drawn(finalPrintable(finalCovered, { locale: 'en' }));
     expect(texts).toContain('Advance invoice 2026-0017 (21 October 2026)');
@@ -339,6 +348,8 @@ describe('the payment code "Zahlen mit Code" (ADR-0039)', () => {
     // a final invoice is paid by its amount due: 0 here, more than 0 there
     expect((await render({ ...finalPrintable(finalCovered), scanToPay: true })).frames).toBe(0);
     expect((await render({ ...finalPrintable(finalTwoAdvances), scanToPay: true })).frames).toBe(1);
+    // a regular invoice that deducts advance invoices is paid by its amount due as well (ADR-0047)
+    expect((await render({ ...finalPrintable(finalCovered), advanceFinal: { ...finalCovered.advanceFinal, kind: 'regular' }, scanToPay: true })).frames).toBe(0);
   });
 
   it('draws the code on the last page of a long invoice, and on a page of its own when the content reaches into its corner', async () => {

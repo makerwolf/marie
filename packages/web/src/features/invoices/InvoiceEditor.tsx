@@ -6,6 +6,7 @@ import { commandQuery, useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { isoToInput, parseDateText } from '../../lib/dateInput';
 import { addDaysIso, daysBetweenIso } from '../../lib/dates';
+import { parseMoneyText } from '../../lib/moneyInput';
 import { readStored, writeStored } from '../../lib/storage';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
@@ -14,7 +15,7 @@ import { PageHeader } from '../../ui/PageHeader';
 import { FromEstimate } from '../estimates/FromEstimate';
 import { localized } from '../contacts/model';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
-import { AdvanceSection } from './AdvanceSection';
+import { AdvanceSection, PartDeductionSection } from './AdvanceSection';
 import { InvoiceHeaderSection } from './InvoiceHeaderSection';
 import { ScanToPayChoice } from './ScanToPayChoice';
 import { useItemChoices } from '../items/model';
@@ -152,6 +153,16 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
       setSaveState('invalid');
       return;
     }
+    // An ordinary invoice deducts advance invoices in parts (ADR-0047): the amounts as typed; with a discount on the whole document none are sent (the server refuses both).
+    const deductionAmounts = h.advanceDeductions.map((choice) => (choice.amountText.trim() === '' ? ({ ok: true, minor: undefined } as const) : parseMoneyText(choice.amountText)));
+    if (h.kind === 'regular' && h.discountText.trim() === '' && deductionAmounts.some((amount) => !amount.ok || (amount.minor !== undefined && amount.minor <= 0))) {
+      setSaveState('invalid');
+      return;
+    }
+    const advanceDeductions = h.advanceDeductions.map((choice, index) => {
+      const amount = deductionAmounts[index];
+      return { advanceInvoiceId: choice.advanceInvoiceId, ...(amount?.ok === true && amount.minor !== undefined && { amount: amount.minor }) };
+    });
     const read = current.map((row) => ({ row, read: readRow(row, code) }));
     const sendable = read.filter((entry) => entry.read.input !== undefined);
     const started = version.current;
@@ -166,6 +177,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
         kind: h.kind,
         ...supply,
         ...(h.kind === 'final' && { advanceInvoiceIds: h.advanceIds }),
+        ...(h.kind === 'regular' && { advanceDeductions: h.discountText.trim() === '' ? advanceDeductions : [] }),
         ...(h.dueSource === 'date' && { dueDate: h.dueDate.trim() === '' ? null : due.ok ? due.iso : null }),
         language: h.language,
         priceMode: h.priceMode,
@@ -193,7 +205,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
       await client.invalidateQueries({ queryKey: ['command', 'invoice.validate'] });
       await client.invalidateQueries({ queryKey: ['command', 'invoice.list'] });
       // The deductions a final invoice would freeze come with `invoice.get`: asked again after each save (the lines, the list or the payments may have changed).
-      if (result.kind === 'final') await client.invalidateQueries({ queryKey: ['command', 'invoice.get'] });
+      if (result.kind === 'final' || result.advanceDeductions.length > 0) await client.invalidateQueries({ queryKey: ['command', 'invoice.get'] });
     } catch (error) {
       failedVersion.current = started;
       setSaveError(error);
@@ -260,7 +272,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
   const setKind = (kind: Kind): void => {
     setHeader((state) => {
       if (state.kind === kind) return state;
-      const next: Header = { ...state, kind, advanceIds: kind === 'final' ? state.advanceIds : [] };
+      const next: Header = { ...state, kind, advanceIds: kind === 'final' ? state.advanceIds : [], advanceDeductions: kind === 'regular' ? state.advanceDeductions : [] };
       if (kind === 'advance') return { ...next, noSupply: false, serviceFrom: '', serviceTo: '' };
       if (state.kind === 'advance') return { ...next, noSupply: false, serviceFrom: state.serviceFrom.trim() === '' ? state.issueDate : state.serviceFrom };
       return next;
@@ -300,7 +312,9 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
   const validation = useQuery({ ...commandQuery('invoice.validate', { id }, 0), enabled: saveState === 'saved' || saveState === 'dirty' || saveState === 'saving' || saveState === 'invalid' });
   const unsaved = version.current !== savedVersion.current;
   // A final invoice: the deductions an issue now would freeze and the amount still due (`advancePlan` of `invoice.get`, the server's own answer to the last save).
-  const planQuery = useQuery({ ...commandQuery('invoice.get', { id }, 0), enabled: doc.kind === 'final' });
+  // An ordinary invoice that deducts advance invoices in parts has the same plan.
+  const deducting = doc.kind === 'regular' && (doc.advanceDeductions.length > 0 || header.advanceDeductions.length > 0);
+  const planQuery = useQuery({ ...commandQuery('invoice.get', { id }, 0), enabled: doc.kind === 'final' || deducting });
   const plan = planQuery.data?.advancePlan;
   const planStale = unsaved || planQuery.isFetching || header.kind !== doc.kind || saveState !== 'saved';
   const problemsByRow = rows.map((row) => readRow(row, defaultCode));
@@ -478,6 +492,21 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
           planStale={planStale}
           grossTotal={doc.totals.gross}
           currency={doc.currency}
+          disabled={!canWrite}
+        />
+      )}
+
+      {header.kind === 'regular' && (
+        <PartDeductionSection
+          contactId={header.contactId}
+          invoiceId={id}
+          choices={header.advanceDeductions}
+          onChange={(advanceDeductions) => setH({ advanceDeductions })}
+          plan={plan}
+          planStale={planStale}
+          grossTotal={doc.totals.gross}
+          currency={doc.currency}
+          discountSet={header.discountText.trim() !== ''}
           disabled={!canWrite}
         />
       )}

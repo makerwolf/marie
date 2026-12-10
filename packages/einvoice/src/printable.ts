@@ -50,7 +50,8 @@ export interface PrintableRateTotal {
  * are in `labels`. Amounts are minor units.
  */
 export interface PrintableAdvanceFinal {
-  readonly kind: 'advance' | 'final';
+  /** `regular`: an ordinary invoice that deducts advance invoices in parts (ADR-0047); it prints the block of a final invoice. */
+  readonly kind: 'advance' | 'final' | 'regular';
   /** Advance invoice: `dated` (the service period is what is expected) or `none_agreed` (no time of supply is agreed). */
   readonly expectedSupply?: 'dated' | 'none_agreed' | undefined;
   /** Final invoice: one entry per advance invoice named, in the order of the list; `byRate` is empty when nothing was received on it. */

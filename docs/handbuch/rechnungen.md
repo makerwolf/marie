@@ -36,7 +36,8 @@ Rechnung zeigt zusätzlich ein Kennzeichen in ihrer Zeile. Spalten: **Nummer**, 
 Beträge. Weitere Bedienung:
 
 - **Suchen** (Platzhalter „Nummer oder Kunde“) und der Filter **Art** (**Alle**, **Rechnung**,
-  **Anzahlungsrechnung**, **Schlussrechnung**).
+  **Anzahlungsrechnung**, **Schlussrechnung**). Eine gewöhnliche Rechnung kann auch einen Teil einer Anzahlung abziehen
+  (Abschnitt **Anzahlung abziehen**, siehe [Anzahlungs- und Schlussrechnungen](anzahlungs-und-schlussrechnungen.md)).
 - **Weitere laden** holt die nächsten Zeilen.
 - Zeilen tragen Marker: „Wieder geöffnet“, „Fassung 2“ (bei mehreren Fassungen) und „übernommen“ (aus dem alten
   System).
@@ -107,7 +108,8 @@ Nettopreisen netto, bei Bruttopreisen brutto). Er wird auf die Steuersätze und 
 Umsatzsteuer wird vom Entgelt nach dem Rabatt berechnet. Die Beträge der Positionen im Editor enthalten ihren
 Anteil, die Summen zeigen **Summe der Positionen vor Rabatt (netto)** und den Rabatt. Im PDF stehen die Positionen vor
 dem Rabatt; ein Bruttobetrag kann um bis zu zwei Cent von „Brutto vorher minus Rabatt“ abweichen. Der
-Rabatt ist bei Anzahlungs- und Schlussrechnungen nicht erlaubt. Siehe
+Rabatt ist bei Anzahlungs- und Schlussrechnungen nicht erlaubt, und eine gewöhnliche Rechnung mit Rabatt kann keine
+Anzahlung abziehen. Siehe
 [ADR-0037](../adr/0037-discount-on-the-whole-document.md).
 
 ### Zahlen mit Code
@@ -272,7 +274,7 @@ Rechte: `invoices:read`, `invoices:write`, `invoices:issue`, `ledger:write` (Zah
 - `invoice.reopen`, `invoice.reopen.cancel`: wieder öffnen und wiederherstellen (Freigabe einer Person nötig);
   `invoice_policy.get` und `invoice_policy.set`: die Stufe lesen und ändern.
 - `number_sequence.list`, `number_sequence.preview`, `number_sequence.set`: Nummernkreise.
-- `invoice.advance_candidates`: Anzahlungsrechnungen für eine Schlussrechnung.
+- `invoice.advance_candidates`: Anzahlungsrechnungen für eine Schlussrechnung oder für eine gewöhnliche Rechnung, die davon abzieht.
 - `invoice.import_issued`, `invoice.import_cancellation`: Übernahme aus dem alten System.
 
 ## Grenzen

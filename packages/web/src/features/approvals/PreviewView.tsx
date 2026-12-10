@@ -137,12 +137,13 @@ function InvoiceIssuePreview({ preview, acknowledged }: { preview: Json; acknowl
   if (gross !== undefined) rows.push([t('approvals.invoice.total'), money(gross, 'EUR')]);
   const kind = str(preview['kind']);
   if (kind === 'advance' || kind === 'final' || kind === 'regular') rows.splice(1, 0, [t('approvals.invoice.kind'), t(`invoice.kind.${kind}`)]);
-  // A final invoice: the advance invoices it deducts and what is still due, as the server's own plan reports them.
+  // A final invoice, or an ordinary one that deducts in parts (ADR-0047): the advance invoices it deducts and what is still due, as the server's own plan reports them.
   const plan = isRecord(preview['advancePlan']) ? preview['advancePlan'] : undefined;
   const planAdvances = Array.isArray(plan?.['advances']) ? plan['advances'].filter(isRecord) : [];
   const planDeductions = Array.isArray(plan?.['deductions']) ? plan['deductions'].filter(isRecord) : [];
-  const deducted = kind === 'final' && plan !== undefined ? num(plan['deductedAmount']) : undefined;
-  const amountDue = kind === 'final' && plan !== undefined ? num(plan['amountDue']) : undefined;
+  const deductsAdvances = plan !== undefined && (kind === 'final' || planAdvances.length > 0);
+  const deducted = deductsAdvances && plan !== undefined ? num(plan['deductedAmount']) : undefined;
+  const amountDue = deductsAdvances && plan !== undefined ? num(plan['amountDue']) : undefined;
   const documentId = str(preview['documentId']);
   // The warnings the agent listed in `acknowledgedWarnings`, in the words the check gave them (by id), else the code itself.
   const acknowledgedIds = Array.isArray(acknowledged) ? acknowledged.filter((value): value is string => typeof value === 'string') : [];
@@ -155,7 +156,7 @@ function InvoiceIssuePreview({ preview, acknowledged }: { preview: Json; acknowl
     <div className="stack-sm" data-testid="invoice-issue-preview">
       <p>{t('approvals.invoice.issue.lead')}</p>
       <Facts rows={rows} />
-      {kind === 'final' && plan !== undefined && (
+      {deductsAdvances && (
         <div className="stack-sm" data-testid="invoice-issue-deductions">
           <h4 className={styles['subhead']}>{t('approvals.invoice.deductions')}</h4>
           {planAdvances.length === 0 ? (

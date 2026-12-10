@@ -412,7 +412,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   const notesHeight = invoice.notes.reduce((sum, note) => sum + height(note, WIDTH) + 4, 0);
   const paymentBlock = paymentLines(invoice);
   const paymentHeight = paymentBlock.reduce((sum, row) => sum + height(row, WIDTH, 8.5) + 2, 0);
-  const final = advance?.kind === 'final' ? advance : undefined;
+  const final = advance !== undefined && advance.kind !== 'advance' ? advance : undefined;
   const deduction = final === undefined ? undefined : deductionLayout(final);
   const needed = totalRows.length * 14 + 18 + (deduction === undefined ? notesHeight + paymentHeight + 24 : deduction.minHeight);
   if (y + needed > BODY_BOTTOM) {
@@ -510,7 +510,7 @@ function scanToPayMatrixOf(invoice: PrintableInvoice): boolean[][] | undefined {
   if (invoice.scanToPay !== true || invoice.isDraft || invoice.kind === 'estimate' || invoice.number === undefined) return undefined;
   const bank = invoice.seller.bank;
   if (bank === undefined) return undefined;
-  const amountMinor = invoice.advanceFinal?.kind === 'final' ? invoice.advanceFinal.amountDue : invoice.grossTotal;
+  const amountMinor = invoice.advanceFinal !== undefined && invoice.advanceFinal.kind !== 'advance' ? invoice.advanceFinal.amountDue : invoice.grossTotal;
   try {
     return scanToPayMatrix(
       scanToPayPayload({ name: bank.accountHolder ?? invoice.seller.name, iban: bank.iban, bic: bank.bic, amountMinor, currency: invoice.currency, remittance: invoice.number }),
