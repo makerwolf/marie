@@ -203,6 +203,8 @@ mit der Art **Gutschrift** hoch.
   echter Zuschuss oder Schadenersatz. Er steht in keiner Kennzahl der Umsatzsteuervoranmeldung. Ob eine Zahlung
   ein echter Zuschuss ist oder ein Entgelt für eine Leistung, prüft MARIE nicht: Das entscheiden Sie
   (Quelle: § 1 Abs 1 Z 1 UStG, am 2026-12-10 auf RIS gelesen; die UStR nicht; von keiner Steuerberatung geprüft).
+  Für steuerfreie Umsätze nach § 6 Abs 1 UStG (zum Beispiel die Vermietung von Geschäftsräumen) gibt es die Codes **Steuerfrei …**
+  ([umsatzsteuer.md](umsatzsteuer.md)); bei den Codes ohne Vorsteuerabzug erscheint ein Hinweis zur Vorsteuer.
 - Es gibt keine Anlagen.
 - Lautet die Einnahme auf eine **Fremdwährung** (Feld **Währung**, zum Beispiel `USD`), auch mit ausgewiesener
   Umsatzsteuer, erscheint unter den Beträgen das Feld **Steuerbetrag in Euro laut Dokument**. Es ist freiwillig:
@@ -289,10 +291,11 @@ Befehle der Belege (Details in [befehle/receipt.md](befehle/receipt.md)):
 - Belege aus dem alten System: nicht mit dem echten Export ausprobiert; die Quelle zeigt nur sevdesk als Namen.
 - Ein Beleg in fremder Währung mit ausgewiesener österreichischer Steuer lässt sich nicht buchen
   ([fremdwaehrung.md](fremdwaehrung.md)).
-- Einnahmebelege: nicht wiederkehrend; in Fremdwährung ohne Anlagen und ohne Steuer in einer Sammelabrechnung ([fremdwaehrung.md](fremdwaehrung.md)); Einnahmebelege offener Jahre aus dem alten
+- Einnahmebelege: nicht wiederkehrend; in Fremdwährung nicht als Teil einer Zuordnung mit mehreren Teilen und nicht in Teilzahlungen ([fremdwaehrung.md](fremdwaehrung.md)); Einnahmebelege offener Jahre aus dem alten
   System kommen noch nicht mit ([import-sevdesk.md](import-sevdesk.md)). Die Steuerregeln für Zahlungen ohne Leistung (Zuschuss,
-  Schadenersatz) und für steuerfreie Umsätze ohne Vorsteuerabzug (zum Beispiel Mieten, § 6 Abs 1 UStG) sind nicht
-  vollständig abgebildet: für Letztere gibt es noch keinen Steuercode.
+  Schadenersatz) und für steuerfreie Umsätze (zum Beispiel die Vermietung von Geschäftsräumen, § 6 Abs 1 UStG) sind nicht
+  vollständig abgebildet: Es gibt Steuercodes dafür ([umsatzsteuer.md](umsatzsteuer.md), „Steuerfreie Umsätze“), aber
+  MARIE schließt Vorsteuer nicht aus und teilt sie nicht auf.
 
 ## Siehe auch
 

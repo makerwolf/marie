@@ -132,6 +132,36 @@ Siehe [befehle/vat_return.md](befehle/vat_return.md).
   `vat_return.withdraw_external`: Sperre setzen oder aufheben; sie sind nicht rückgängig zu machen, ein Agent
   braucht dafür die Freigabe einer Person.
 
+## Steuerfreie Umsätze
+
+Für Umsätze, die nach § 6 Abs 1 UStG steuerfrei sind, gibt es sechs Steuercodes für Einnahmen. Sie buchen keine
+Steuer; die Bemessungsgrundlage steht in Zeile 000 und in der Zeile des Codes.
+
+| Steuercode | Zeile der U 30 |
+|---|---|
+| Steuerfrei – Ausfuhrlieferung | 011 |
+| Steuerfrei – Lohnveredelung an Ausfuhrgegenständen | 012 |
+| Steuerfrei – § 6 Abs 1 Z 2 bis 6 (z. B. grenzüberschreitende Beförderung) | 015 |
+| Steuerfrei – Grundstückslieferung | 019 |
+| Steuerfrei ohne Vorsteuerabzug – zählt zur Kleinunternehmergrenze (z. B. Vermietung von Geschäftsräumen, Kreditgewährung) | 020 |
+| Steuerfrei ohne Vorsteuerabzug – zählt nicht zur Kleinunternehmergrenze (z. B. Privatlehrer, Versicherungsvertreter) | 020 |
+
+- Sie wählen den Code selbst; MARIE schlägt keinen vor und prüft nicht, ob die Befreiung zu Ihrer Tätigkeit passt.
+- Auf **Rechnungen** und **Angeboten** sind die drei Codes ohne Vorsteuerabzug (Grundstückslieferung und die zwei
+  letzten) wählbar. Die Rechnung trägt dann den Hinweis „Für diese Leistung gilt eine Steuerbefreiung nach § 6 Abs. 1
+  UStG.“ Die drei Codes mit Vorsteuerabzug (Ausfuhr, Lohnveredelung, § 6 Abs 1 Z 2 bis 6) gibt es nur für Einnahmen
+  ohne Rechnung aus MARIE, etwa am Einnahmebeleg oder an einer Banktransaktion.
+- **Vorsteuer:** MARIE schließt Vorsteuer nicht aus und teilt sie nicht auf (§ 12 Abs 3 bis 5 UStG). Wählen Sie einen
+  der drei Codes ohne Vorsteuerabzug, erscheint am Einnahmebeleg und unter **Ohne Beleg buchen** der Hinweis, dass für
+  Ausgaben, die zu solchen Umsätzen gehören, kein Vorsteuerabzug zusteht; wählen Sie dort **Vorsteuer nicht
+  abziehbar**. Gemischte Ausgaben teilt MARIE nicht auf.
+- Die Kleinunternehmergrenze wird noch nicht berechnet; wie ein Code dazu zählt, ist nur hinterlegt.
+- Zeile 020 verlangt in der Meldung die Nummer des § 6 Abs 1. Dafür hat MARIE noch keine Eingabe: Ein Zeitraum mit
+  einem der beiden Codes zu Zeile 020 zeigt dieses Problem, und die Datei lässt sich nicht erzeugen.
+- Die Zuordnung zu den Zeilen und der Hinweistext wurden von keiner Steuerberatung geprüft (Q-74 in
+  [TAX_ADVISOR_QUESTIONS.md](../TAX_ADVISOR_QUESTIONS.md)); Quelle: § 6 Abs 1 und 2, § 11 Abs 1 Z 3 lit e, § 12 Abs 3
+  bis 5 UStG, am 2026-12-10 auf RIS gelesen; die UStR nicht gelesen. Siehe [ADR-0046](../adr/0046-exempt-supplies.md).
+
 ## Grenzen
 
 - Nur die Voranmeldung U 30. Jahreserklärung (U 1), Zusammenfassende Meldung und Einreichen über Web-Service gibt

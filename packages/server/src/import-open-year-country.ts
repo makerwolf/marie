@@ -17,7 +17,11 @@ export function openYearCountryOf(module: Module): OpenYearCountry {
     knowledgeUntil: module.meta.knowledgeUntil,
     vehicles: vehicleKnowledge,
     taxCodes: (on): readonly OpenYearTaxCode[] =>
-      module.tax.codes(on).map((code) => ({
+      module.tax.codes(on).filter(
+        // The exempt output codes of § 6 Abs 1 UStG (ADR-0046) are not offered as targets of the invoice mapping: an imported invoice
+        // would need the exemption note and the check of the code against the activity, which the import does not do.
+        (code) => !(code.category === 'exempt' && code.direction === 'output'),
+      ).map((code) => ({
         key: code.key,
         direction: code.direction,
         rateBp: code.rate,

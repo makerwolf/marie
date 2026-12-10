@@ -34,7 +34,7 @@ import { U30_FORM_KEY, exportU30, finalizeU30, u30LineLabels } from './uva/form.
 import { dueDateOf } from './due-dates.js';
 import { parseTaxOfficeRemittance, recogniseTaxOffice } from './tax-office.js';
 import { E1A, FORM_YEAR, chartTemplate, systemAccounts } from './chart.js';
-import { NOTE_RECIPIENT_LIABLE, NOTE_SMALL_BUSINESS, invoiceLabels, invoiceRules, resolveTax, validateIdentifier } from './invoicing.js';
+import { NOTE_EXEMPTION, NOTE_RECIPIENT_LIABLE, NOTE_SMALL_BUSINESS, invoiceLabels, invoiceRules, resolveTax, validateIdentifier } from './invoicing.js';
 import { assetRules } from './assets.js';
 import { invoiceFixtures } from './invoicing-fixtures.js';
 
@@ -251,6 +251,96 @@ const taxCodes: readonly TaxCode[] = [
     // Exempt supplies are taxable supplies (line 000) shown again as exempt without input-tax deduction (line 016).
     reportLines: [out('000', 'base'), out('016', 'base')],
     reportLinesSource: u1aNote('1 and 10 (lines 000 and 016); U 30-PDF-2026 Ziffer 4.1 and 4.11'),
+  },
+  {
+    // Export delivery (§ 6 Abs 1 Z 1 iVm § 7). With input tax deduction. Not for invoices yet: it needs proof of export and its own e-invoice category. Read at RIS on 2026-12-10 by the main session (§ 6 Abs 1 and 2, § 11 Abs 1 Z 3 lit e, § 12 Abs 3 to 5 UStG); UStR not read; not reviewed by a tax advisor (Q-74; ADR-0046).
+    key: 'AT:vat.exempt.export',
+    labels: { 'de-AT': 'Steuerfrei – Ausfuhrlieferung', en: 'Exempt – export delivery' },
+    direction: 'output',
+    category: 'exempt',
+    rate: 0,
+    forInvoices: false,
+    countsForSmallBusinessLimit: true,
+    validFrom: KNOWLEDGE_FROM,
+    source: source26('§ 6 Abs 1 Z 1 iVm § 7 UStG', USTG_URL('6')),
+    reportLines: [out('000', 'base'), out('011', 'base')],
+    reportLinesSource: u30Item('4.1 and 4.5', '000, 011'),
+  },
+  {
+    // Processing of goods for export (§ 6 Abs 1 Z 1 iVm § 8). With input tax deduction. Not for invoices yet. Read at RIS on 2026-12-10 by the main session (§ 6 Abs 1 and 2, § 11 Abs 1 Z 3 lit e, § 12 Abs 3 to 5 UStG); UStR not read; not reviewed by a tax advisor (Q-74; ADR-0046).
+    key: 'AT:vat.exempt.export_processing',
+    labels: { 'de-AT': 'Steuerfrei – Lohnveredelung an Ausfuhrgegenständen', en: 'Exempt – processing of goods for export' },
+    direction: 'output',
+    category: 'exempt',
+    rate: 0,
+    forInvoices: false,
+    countsForSmallBusinessLimit: true,
+    validFrom: KNOWLEDGE_FROM,
+    source: source26('§ 6 Abs 1 Z 1 iVm § 8 UStG', USTG_URL('6')),
+    reportLines: [out('000', 'base'), out('012', 'base')],
+    reportLinesSource: u30Item('4.1 and 4.6', '000, 012'),
+  },
+  {
+    // Supplies of § 6 Abs 1 Z 2 to 6 (sea and air transport, cross-border passenger transport and the like; the wording of U 30 item 4.7). Not for invoices yet. Read at RIS on 2026-12-10 by the main session (§ 6 Abs 1 and 2, § 11 Abs 1 Z 3 lit e, § 12 Abs 3 to 5 UStG); UStR not read; not reviewed by a tax advisor (Q-74; ADR-0046).
+    key: 'AT:vat.exempt.international',
+    labels: { 'de-AT': 'Steuerfrei – § 6 Abs 1 Z 2 bis 6 (z. B. grenzüberschreitende Beförderung)', en: 'Exempt – § 6 Abs 1 Z 2 to 6 (e.g. cross-border transport)' },
+    direction: 'output',
+    category: 'exempt',
+    rate: 0,
+    forInvoices: false,
+    countsForSmallBusinessLimit: true,
+    validFrom: KNOWLEDGE_FROM,
+    source: source26('§ 6 Abs 1 Z 2 bis 6 UStG', USTG_URL('6')),
+    reportLines: [out('000', 'base'), out('015', 'base')],
+    reportLinesSource: u30Item('4.1 and 4.7', '000, 015'),
+  },
+  {
+    // Supply of real estate (§ 6 Abs 1 Z 9 lit a). No input tax deduction on the expenses that belong to it (MARIE does not exclude or apportion them: ADR-0046). The option to tax (§ 6 Abs 2) is the plain rate code and is not checked. Read at RIS on 2026-12-10 by the main session (§ 6 Abs 1 and 2, § 11 Abs 1 Z 3 lit e, § 12 Abs 3 to 5 UStG); UStR not read; not reviewed by a tax advisor (Q-74; ADR-0046).
+    key: 'AT:vat.exempt.real_estate_supply',
+    en16931Category: 'E',
+    invoiceNoteKey: NOTE_EXEMPTION,
+    labels: { 'de-AT': 'Steuerfrei – Grundstückslieferung', en: 'Exempt – supply of real estate' },
+    direction: 'output',
+    category: 'exempt',
+    rate: 0,
+    noInputDeduction: true,
+    countsForSmallBusinessLimit: true,
+    validFrom: KNOWLEDGE_FROM,
+    source: source26('§ 6 Abs 1 Z 9 lit a UStG', USTG_URL('6')),
+    reportLines: [out('000', 'base'), out('019', 'base')],
+    reportLinesSource: u30Item('4.1 and 4.10', '000, 019'),
+  },
+  {
+    // Other exempt supplies without input tax deduction that count towards the small-business limit. Read at RIS on 2026-12-10 by the main session (§ 6 Abs 1 and 2, § 11 Abs 1 Z 3 lit e, § 12 Abs 3 to 5 UStG); UStR not read; not reviewed by a tax advisor (Q-74; ADR-0046).
+    key: 'AT:vat.exempt.no_deduction_counted',
+    en16931Category: 'E',
+    invoiceNoteKey: NOTE_EXEMPTION,
+    labels: { 'de-AT': 'Steuerfrei ohne Vorsteuerabzug – zählt zur Kleinunternehmergrenze (z. B. Vermietung von Geschäftsräumen, Kreditgewährung)', en: 'Exempt without input tax deduction – counts towards the small-business limit (e.g. letting of business premises, lending)' },
+    direction: 'output',
+    category: 'exempt',
+    rate: 0,
+    noInputDeduction: true,
+    countsForSmallBusinessLimit: true,
+    validFrom: KNOWLEDGE_FROM,
+    source: source26('§ 6 Abs 1 Z 7, Z 8 lit a bis c und e bis i, Z 9 lit c, Z 16 UStG', USTG_URL('6')),
+    reportLines: [out('000', 'base'), out('020', 'base')],
+    reportLinesSource: u30Item('4.1 and 4.12', '000, 020'),
+  },
+  {
+    // Other exempt supplies without input tax deduction that § 6 Abs 1 Z 27 leaves out of the small-business limit. Read at RIS on 2026-12-10 by the main session (§ 6 Abs 1 and 2, § 11 Abs 1 Z 3 lit e, § 12 Abs 3 to 5 UStG); UStR not read; not reviewed by a tax advisor (Q-74; ADR-0046).
+    key: 'AT:vat.exempt.no_deduction_not_counted',
+    en16931Category: 'E',
+    invoiceNoteKey: NOTE_EXEMPTION,
+    labels: { 'de-AT': 'Steuerfrei ohne Vorsteuerabzug – zählt nicht zur Kleinunternehmergrenze (z. B. Privatlehrer, Versicherungsvertreter)', en: 'Exempt without input tax deduction – does not count towards the small-business limit (e.g. private tutor, insurance agent)' },
+    direction: 'output',
+    category: 'exempt',
+    rate: 0,
+    noInputDeduction: true,
+    countsForSmallBusinessLimit: false,
+    validFrom: KNOWLEDGE_FROM,
+    source: source26('§ 6 Abs 1 Z 8 lit d und j, Z 9 lit b und d, Z 10 bis 15, Z 17 bis 26, Z 28 UStG', USTG_URL('6')),
+    reportLines: [out('000', 'base'), out('020', 'base')],
+    reportLinesSource: u30Item('4.1 and 4.12', '000, 020'),
   },
   {
     // Input tax shown on an invoice that may not be deducted (passenger cars, expenses that
