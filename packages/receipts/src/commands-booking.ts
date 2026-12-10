@@ -1,10 +1,11 @@
-import type { CountryRegistry, HandlerContext } from '@marie/core';
+import { minorUnitExponent, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { OutsideKnowledgeError } from '@marie/country-api';
 import { FILE_STORE, checkUpload, decodeBase64, sanitizeFileName } from '@marie/files';
 import {
   ASSET_STORE,
   LEDGER_STORE,
   LedgerError,
+  TAX_PROFILE_STORE,
   assetRulesOf,
   ensureSystemAccount,
   entryOutput,
@@ -55,10 +56,13 @@ export interface BookReceiptInput {
   readonly vatRateSource?: 'import' | undefined;
 }
 
+/** What the booking of a receipt makes of it: the posting plan, with the warnings of the receipt layer (`stated_tax_differs`) among the posting's. */
+export type ReceiptPlan = Omit<BookingPlan, 'warnings'> & { readonly warnings: ReadonlyArray<{ code: string; lineIndex: number; message: string }> };
+
 /** A booking worked out but not stored: what `receipt.book` would make of a ready receipt. */
 export interface ReceiptBookingPlan {
   readonly receipt: ReceiptDetail;
-  readonly plan: BookingPlan;
+  readonly plan: ReceiptPlan;
   readonly input: BookReceiptInput;
   /** The conversion of a foreign-currency receipt, stored with the link to the entry. */
   readonly fx?: ReceiptFxSnapshot | undefined;
@@ -95,6 +99,26 @@ async function assertLowValueWithinLimit(context: HandlerContext, countries: Cou
   });
 }
 
+const formatBase = (amount: number, currency: string): string => {
+  const exponent = minorUnitExponent(currency);
+  return `${(amount / 10 ** exponent).toFixed(exponent)} ${currency}`;
+};
+
+/**
+ * The tax a document in a foreign currency states in the base currency against the tax the conversion gave (ADR-0045 section 6, Q-72 e).
+ * More than one minor unit per line apart is a warning; the entry keeps the amount of the method either way.
+ */
+function statedTaxWarning(receipt: ReceiptDetail, plan: BookingPlan, base: string): { code: 'stated_tax_differs'; lineIndex: number; message: string } | undefined {
+  if (receipt.statedTaxBase === null) return undefined;
+  const converted = plan.result.lines.slice(0, receipt.lines.length).reduce((total, line) => total + Math.abs(line.tax?.amount ?? 0), 0);
+  if (Math.abs(receipt.statedTaxBase - converted) <= receipt.lines.length) return undefined;
+  return {
+    code: 'stated_tax_differs',
+    lineIndex: 0,
+    message: `The document states a tax of ${formatBase(receipt.statedTaxBase, base)}; the conversion gives ${formatBase(converted, base)}. The entry takes ${formatBase(converted, base)}.`,
+  };
+}
+
 /**
  * The first half of `receipt.book`: checks that the receipt can be booked and works out the entry (posting policy, nothing stored).
  * Commands that book a receipt for a reason of their own (a bank transaction) look at the plan before they store it.
@@ -109,9 +133,6 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
 
   const organization = await organizationOf(context);
   const income = receipt.direction === 'income';
-  if (income && receipt.currency !== organization.baseCurrency) {
-    throw new ReceiptError('income_receipt_foreign_currency', `An income receipt in ${receipt.currency} cannot be booked yet; only one in ${organization.baseCurrency} can (ADR-0045, slice 3).`);
-  }
   const errors = (await receiptChecks(context, receipt, countries)).filter((check) => check.severity === 'error');
   if (errors.length > 0) throw new ReceiptError('not_ready', `The receipt cannot be booked: ${errors.map((check) => check.message).join(' ')}`);
 
@@ -151,8 +172,11 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
 
   let fx: ReceiptFxSnapshot | undefined;
   if (foreign && input.baseAmount !== undefined) {
-    // The day of the supply decides the rate; a supply after the payment (a prepayment) cannot be looked up before it is made: the payment day.
-    const day = supplyDate !== undefined && supplyDate <= input.paymentDate ? supplyDate : input.paymentDate;
+    // An expense, and income whose VAT follows the supply: the day of the supply decides the rate; a supply after the payment (a prepayment)
+    // cannot be looked up before it is made: the payment day. Income under cash-basis VAT: the day the money was received (ADR-0026 section 3,
+    // ADR-0045 section 6); the tax profile of the payment day says which basis applies.
+    const cashBasis = income && (await context.tx.get(TAX_PROFILE_STORE).at(input.paymentDate))?.vatBasis === 'cash';
+    const day = !cashBasis && supplyDate !== undefined && supplyDate <= input.paymentDate ? supplyDate : input.paymentDate;
     if (input.vatRate !== undefined) {
       const vatRate = normalizeRate(input.vatRate);
       if (vatRate === undefined) throw new ReceiptError('invalid_input', `"${input.vatRate}" is not a rate: give a number greater than zero with at most 8 decimals, such as 1.0850.`);
@@ -184,7 +208,8 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
     input.bankAccountId,
   );
   if (!income) await assertLowValueWithinLimit(context, countries, receipt, plan, input.paymentDate);
-  return { receipt, plan, input, fx };
+  const stated = fx !== undefined && income ? statedTaxWarning(receipt, plan, organization.baseCurrency) : undefined;
+  return { receipt, plan: stated === undefined ? plan : { ...plan, warnings: [...plan.warnings, stated] }, input, fx };
 }
 
 /**

@@ -138,4 +138,26 @@ describe('BookDialog for an income receipt (ADR-0045)', () => {
     expect(within(dialog).getByText('Auf dem Geschäftskonto eingegangen.')).toBeInTheDocument();
     expect(within(dialog).queryByText(/Bezahlt/u)).not.toBeInTheDocument();
   });
+
+  it('in a foreign currency: income wording, the rate of the day of receipt under cash-basis VAT, the amount credited', async () => {
+    const income = { ...receipt('r-usd', '2026-04-01', 'Plattform Inc', 'USD'), kind: 'other', direction: 'income', paymentHints: {}, statedTaxBase: 1500, fx: null };
+    mockApi(
+      signedInRoutes({
+        'POST /api/commands/receipt.get': () => ok(income),
+        'POST /api/commands/receipt.list': () => ok({ receipts: [income] }),
+        'POST /api/commands/receipt.derive_amounts': () =>
+          ok({ lines: [], sums: null, totals: null, overrideDiff: { net: 0, tax: 0, gross: 0 }, overrideErrors: {}, warnings: [], ok: true }),
+        'POST /api/commands/asset.classes': () => ({ status: 422, body: { error: { reason: 'domain_error', message: 'no assets' } } }),
+        'POST /api/commands/fx_rate.find': () => ok({ rate: { currency: 'USD', date: '2026-04-01', source: 'ecb', rate: '1.25000000' } }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/receipts/r-usd');
+    await user.click(await screen.findByTestId('book'));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByLabelText(/In EUR gutgeschriebener Betrag/u)).toBeInTheDocument();
+    expect(within(dialog).queryByText(/Bezahlter Betrag/u)).not.toBeInTheDocument();
+    expect(await within(dialog).findByTestId('book-fx-rate-day')).toHaveTextContent('Tag des Zahlungseingangs');
+    expect(within(dialog).queryByText('Als Ausgabe wird gebucht', { exact: false })).not.toBeInTheDocument();
+  });
 });

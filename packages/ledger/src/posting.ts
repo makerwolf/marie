@@ -33,9 +33,16 @@
  * A document in a foreign currency (ADR-0026) is booked in the base currency only, with two Euro amounts: the VAT side
  * (tax base and tax) converts every line net with `fx.vatRate`; the money side splits `fx.paidBase`, the amount that
  * really moved, over the lines in proportion to their net (largest remainder, so the shares add up exactly). The table
- * above holds with "net" meaning that share. Only an expense whose lines show no tax on the document is supported
- * (reverse charge, intra-community, or codes without tax); every journal line carries the base currency, and each
- * category line also carries the line net in the document's currency (`original`), signed as the tax base.
+ * above holds with "net" meaning that share. Two cases are supported (every journal line carries the base currency, and
+ * each category line also carries the line net in the document's currency (`original`), signed as the tax base):
+ *
+ * - An expense whose lines show no tax on the document (reverse charge, intra-community, or codes without tax).
+ * - Income (ADR-0045, slice 3), with or without tax shown. `fx.paidBase` is what arrived for the whole document, tax
+ *   included. The tax of a line is the tax shown on the document converted with `fx.vatRate` (0 for a code without
+ *   tax); the income categories get `paidBase` minus all the tax, split over the lines in proportion to their net.
+ *   D payment `paidBase`, C vat_payable the sum of the converted taxes, C categories the rest. A rest that is not
+ *   positive, or a line whose share is 0, is refused. The warning `tax_differs_from_rate` compares in the document's
+ *   currency. Reverse charge on income stays refused.
  *
  * Deductible means: the scheme may deduct input VAT and the tax code is
  * input-deductible. The deductibility cap of an account (`deductibleBp`, for
@@ -159,8 +166,8 @@ const isReverse = (code: TaxCode): boolean => code.category === 'reverse_charge'
 
 export function postCashBasis(event: BookingEvent, context: PostingContext): PostingResult {
   const foreign = event.currency !== context.baseCurrency;
-  if (foreign && (event.kind !== 'expense_paid' || event.fx === undefined)) {
-    throw new PostingError('foreign_currency_unsupported', `Foreign currency not supported here (${event.currency}, the organization books in ${context.baseCurrency}); only a paid expense with its amounts in ${context.baseCurrency} is.`);
+  if (foreign && event.fx === undefined) {
+    throw new PostingError('foreign_currency_unsupported', `Foreign currency not supported here (${event.currency}, the organization books in ${context.baseCurrency}); only a document with the amounts in ${context.baseCurrency} that moved is.`);
   }
   if (!foreign && event.fx !== undefined) {
     throw new PostingError('invalid_amount', `The conversion data is for a foreign currency; the document is in ${event.currency}, the currency of the organization.`);
@@ -181,11 +188,27 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
     if (new Set(event.lines.map((line) => Math.sign(line.net))).size > 1) {
       throw new PostingError('inconsistent_signs', 'The lines of a document in a foreign currency must all be positive or all negative.');
     }
-    shares = apportion(event.fx.paidBase, event.lines.map((line) => Math.abs(line.net)));
     try {
       convertToBase(1, event.currency, base, vatRate);
     } catch (error) {
       throw new PostingError('invalid_amount', error instanceof Error ? error.message : 'Invalid rate.');
+    }
+    if (event.kind === 'expense_paid') {
+      shares = apportion(event.fx.paidBase, event.lines.map((line) => Math.abs(line.net)));
+    } else {
+      // Income: the tax shown on the document comes out of what arrived; the income categories share the rest.
+      if (event.lines.some((line) => !Number.isSafeInteger(line.tax))) {
+        throw new PostingError('invalid_amount', 'Tax must be an integer, in minor units.');
+      }
+      const taxTotal = event.lines.reduce((total, line) => total + Math.abs(convertToBase(line.tax, event.currency, base, vatRate)), 0);
+      const rest = event.fx.paidBase - taxTotal;
+      if (rest <= 0) {
+        throw new PostingError(
+          'invalid_amount',
+          `The amount that arrived (${event.fx.paidBase}) is not more than the tax of the document converted to ${base} (${taxTotal}); check the amount, the rate and the tax.`,
+        );
+      }
+      shares = apportion(rest, event.lines.map((line) => Math.abs(line.net)));
     }
   }
 
@@ -241,7 +264,7 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
     if (!expense && code.category === 'taxable' && !context.scheme.chargesVat) {
       throw new PostingError('scheme_does_not_charge_vat', `${at}: scheme ${context.scheme.key} does not charge VAT; ${code.key} is a taxable code.`);
     }
-    if (foreign && (line.tax !== 0 || (!reverse && code.category === 'taxable' && code.rate !== 0))) {
+    if (foreign && expense && (line.tax !== 0 || (!reverse && code.category === 'taxable' && code.rate !== 0))) {
       throw new PostingError(
         'foreign_currency_tax_on_document',
         `${at}: a document in ${event.currency} that shows tax (or whose tax code ${code.key} charges tax) is not supported yet; only reverse-charge, intra-community and tax-free lines are.`,
@@ -257,9 +280,11 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
     if (money === 0) {
       throw new PostingError('invalid_amount', `${at}: the line is too small to carry a share of the amount that moved.`);
     }
-    const expected = applyBasisPoints(vatBase, code.rate);
+    // Income in a foreign currency: the tax shown on the document, converted; the comparison with the rate is in the document's currency.
+    const incomeForeign = foreign && !expense;
+    const expected = applyBasisPoints(incomeForeign ? line.net : vatBase, code.rate);
     // Under reverse charge the document shows no tax: the tax is computed. Otherwise the document's tax stands.
-    const tax = reverse ? expected : line.tax;
+    const tax = reverse ? expected : incomeForeign ? convertToBase(line.tax, event.currency, base, vatRate) : line.tax;
     if ((!reverse || line.tax !== 0) && Math.abs(line.tax - expected) > TAX_TOLERANCE) {
       warnings.push({
         code: 'tax_differs_from_rate',

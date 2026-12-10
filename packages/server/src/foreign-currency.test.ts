@@ -347,3 +347,69 @@ describe('the ECB source', () => {
     expect(lines[0]).toMatch(/HTTP 503/);
   });
 });
+
+describe('income receipts in a foreign currency (ADR-0045, slice 3; in memory, Austrian module)', () => {
+  let env: Env;
+  let fetched: Array<{ currency: string; from: string; to: string }>;
+  const accounts: Record<string, Account> = {};
+  const revenue = () => (accounts['AT:ea.revenue_services'] as Account).id;
+  const source: FxRateSource = {
+    baseCurrency: 'EUR',
+    ratesFor: async (currency, from, to) => {
+      fetched.push({ currency, from, to });
+      return [
+        { date: '2026-05-01', rate: '1.1000' },
+        { date: '2026-05-18', rate: '1.2500' },
+      ].filter((entry) => entry.date >= from && entry.date <= to);
+    },
+  };
+
+  async function usdIncome(extra: Record<string, unknown> = {}) {
+    const captured = await run(env, 'receipt.capture', { fileName: 'scan.pdf', contentBase64: encodeBase64(samplePdf(`i${Math.random()}`)), direction: 'income' });
+    const id = captured['receipt'].id as string;
+    await run(env, 'receipt.update', {
+      id,
+      supplierName: 'Platform Inc.',
+      documentNumber: 'PAY-1',
+      issueDate: '2026-05-03',
+      currency: 'USD',
+      netTotal: 100_00,
+      taxTotal: 20_00,
+      grossTotal: 120_00,
+      lines: [{ description: 'Payout', accountId: revenue(), taxCodeKey: 'AT:vat.standard', net: 100_00, tax: 20_00 }],
+      ...extra,
+    });
+    await run(env, 'receipt.mark_ready', { id });
+    return id;
+  }
+  const book = (id: string, extra: Record<string, unknown> = {}) => run(env, 'receipt.book', { id, paymentDate: '2026-05-20', paymentAccount: 'bank', baseAmount: 96_00, ...extra });
+
+  beforeEach(async () => {
+    fetched = [];
+    env = setup({ fxSource: source });
+    await run(env, 'chart.install_template', { locale: 'de-AT', accounts: austria.chart.template('AT:standard', '2026-03-15'), systemAccounts: austria.chart.systemAccounts('AT:standard') });
+    for (const account of await env.ledger.listAccounts({ activeOnly: false })) accounts[account.templateKey ?? account.key] = account;
+    await run(env, 'organization_profile.set', PROFILE);
+  });
+
+  it('cash-basis VAT: the rate is the one of the day the money was received', async () => {
+    await run(env, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
+    const id = await usdIncome({ statedTaxBase: 15_00 });
+    const booked = await book(id);
+    // payment day 2026-05-20: the rate of 2026-05-18, 1.25; 20.00 USD tax = 16.00 EUR; 80.00 EUR base; 96.00 EUR arrived
+    expect(booked['receipt']).toMatchObject({ fx: { vatRate: '1.25000000', vatRateDate: '2026-05-18', vatRateSource: 'ecb', paidBase: 96_00 } });
+    expect(booked['entry'].lines.map((line: { amount: number }) => line.amount)).toEqual([-80_00, -16_00, 96_00]);
+    expect(booked['entry'].lines[0]).toMatchObject({ currency: 'EUR', original: { amount: 100_00, currency: 'USD' }, tax: { baseAmount: 80_00, amount: 16_00, rateBp: 2000 } });
+    expect(booked['warnings']).toEqual([expect.objectContaining({ code: 'stated_tax_differs' })]);
+  });
+
+  it('needs baseAmount, and a typed rate stands in for the stored one', async () => {
+    await run(env, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
+    const id = await usdIncome();
+    expect(await refused(env, 'receipt.book', { id, paymentDate: '2026-05-20', paymentAccount: 'bank' })).toMatchObject({ code: 'invalid_input' });
+    const booked = await book(id, { vatRate: '1.5', baseAmount: 80_00 });
+    expect(fetched).toEqual([]);
+    expect(booked['receipt']).toMatchObject({ fx: { vatRate: '1.50000000', vatRateDate: '2026-05-20', vatRateSource: 'manual' } });
+    expect(booked['entry'].lines.map((line: { amount: number }) => line.amount)).toEqual([-66_67, -13_33, 80_00]);
+  });
+});

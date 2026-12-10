@@ -657,3 +657,71 @@ test('income receipt: uploaded as Einnahme, marked and filtered in the list, rev
   await expect(page.locator('.status-r-booked')).toBeVisible();
 
 });
+
+test('income receipt in US dollars with 20 % tax: the tax stated in Euro is kept, the booking warns when it differs and books the converted tax', async () => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  const accounts = await owner.command<{ accounts: { id: string; kind: string }[] }>('account.list', { activeOnly: true });
+  const incomeId = (accounts.accounts.find((account) => account.kind === 'income') as { id: string }).id;
+  const captured = await owner.command<{ receipt: { id: string } }>('receipt.capture', {
+    fileName: 'auszahlung-usd.pdf',
+    contentBase64: makePdf(['Platform Inc.', 'Payout statement PAY-2026-9', 'Total 120.00 USD incl. 20.00 USD VAT']).toString('base64'),
+    direction: 'income',
+  });
+  const id = captured.receipt.id;
+  await owner.command('receipt.update', {
+    id,
+    kind: 'other',
+    supplierName: 'Platform Inc.',
+    documentNumber: 'PAY-2026-9',
+    issueDate: '2026-04-10',
+    currency: 'USD',
+    netTotal: 100_00,
+    taxTotal: 20_00,
+    grossTotal: 120_00,
+    lines: [{ description: 'Payout', accountId: incomeId, taxCodeKey: 'AT:vat.standard', net: 100_00, tax: 20_00 }],
+  });
+
+  // Review: the field for the tax the document states in Euro, with its one-line hint.
+  await page.goto(`/receipts/${id}`);
+  const stated = page.getByLabel('Steuerbetrag in Euro laut Dokument');
+  await expect(stated).toBeVisible();
+  await expect(page.getByTestId('review-form')).toContainText('warnt, wenn beide voneinander abweichen');
+  await stated.fill('15,00');
+  await stated.evaluate((element) => element.scrollIntoView({ block: 'center' }));
+  await captureScreen(page, '37-income-foreign-review', { fullPage: false });
+  await page.getByTestId('save').click();
+  await expect(page.getByText('Gespeichert')).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Steuerbetrag in Euro laut Dokument')).toHaveValue('15,00');
+  await page.getByTestId('mark-ready').click();
+  await expect(page.locator('.status-r-ready')).toBeVisible();
+
+  // Booking: the words of income, the day of receipt as the day of the rate (cash-basis VAT), a rate typed by hand.
+  await page.getByTestId('book').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByRole('heading', { name: 'Einnahmebeleg buchen' })).toBeVisible();
+  await dialog.getByLabel('Erhalten am').fill('20.4.2026');
+  await expect(dialog.getByTestId('book-fx-rate-day')).toContainText('Tag des Zahlungseingangs');
+  await expect(dialog.getByLabel('In EUR gutgeschriebener Betrag')).toBeVisible();
+  await dialog.getByLabel('In EUR gutgeschriebener Betrag').fill('96,00');
+  await dialog.getByText('Kurs für die Umsatzsteuer selbst eingeben').click();
+  await dialog.getByLabel('Kurs (USD für 1 EUR)').fill('1,25');
+  await expect(dialog.getByTestId('book-fx-tax-base')).toContainText(/80,00\s€/u);
+  await expectAccessible(page, 'booking dialog of an income receipt in a foreign currency');
+  await captureScreen(page, '38-income-foreign-book', { fullPage: false });
+  await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).click();
+
+  // The preview: the warning with both amounts, the entry with the converted tax, what was credited.
+  await expect(dialog.getByRole('heading', { name: 'Vorschau der Buchung' })).toBeVisible();
+  await expect(dialog.getByTestId('book-warnings')).toContainText(/15,00\s€/u);
+  await expect(dialog.getByTestId('book-warnings')).toContainText(/16,00\s€/u);
+  const block = dialog.getByTestId('fx-block');
+  await expect(block.getByTestId('fx-paid')).toContainText(/96,00\s€/u);
+  await expect(block.getByTestId('fx-vat-rate')).toContainText('1 EUR = 1,2500 USD');
+  await dialog.getByTestId('post-entry').click();
+  await expect(dialog.getByText(/Gebucht als Buchung \d+/u)).toBeVisible();
+  await dialog.getByRole('button', { name: 'Schließen' }).click();
+  await expect(page.locator('.status-r-booked')).toBeVisible();
+  await expect(page.getByTestId('fx-block').getByTestId('fx-paid')).toContainText(/96,00\s€/u);
+});
+

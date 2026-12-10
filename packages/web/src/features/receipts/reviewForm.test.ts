@@ -88,6 +88,22 @@ describe('the review form', () => {
     expect('input' in changed && changed.input.paymentHints).toEqual({ alreadyPaid: true, note: 'n', iban: 'DE89370400440532013000' });
   });
 
+  it('the tax stated in the base currency: read and sent only when the form offers it, empty clears it, a text that is no amount stops saving', () => {
+    const form = formFromReceipt({ ...RECEIPT, statedTaxBase: 1600 } as unknown as ReceiptDetail, format);
+    expect(form.header.statedTax).toBe('16,00');
+    const options = { currency: 'USD', accountName: () => undefined };
+    const without = toUpdateInput('r-1', form, derived(), options);
+    expect('input' in without && without.input).not.toHaveProperty('statedTaxBase');
+    const sent = toUpdateInput('r-1', form, derived(), { ...options, offersStatedTax: true });
+    expect('input' in sent && sent.input.statedTaxBase).toBe(1600);
+    const cleared = toUpdateInput('r-1', { ...form, header: { ...form.header, statedTax: '  ' } }, derived(), { ...options, offersStatedTax: true });
+    expect('input' in cleared && cleared.input.statedTaxBase).toBeNull();
+    const bad = toUpdateInput('r-1', { ...form, header: { ...form.header, statedTax: 'zwanzig' } }, derived(), { ...options, offersStatedTax: true });
+    expect(bad).toEqual({ problems: { statedTax: 'amounts.error.invalidAmount' } });
+    const ambiguous = toUpdateInput('r-1', { ...form, header: { ...form.header, statedTax: '1.234' } }, derived(), { ...options, offersStatedTax: true });
+    expect(ambiguous).toEqual({ problems: { statedTax: 'amounts.error.ambiguousAmount' } });
+  });
+
   it('a line without a description gets its category’s name; empty header texts become null', () => {
     const form = formFromReceipt({ ...RECEIPT, supplierName: null, lines: [{ ...RECEIPT.lines[0], description: '' }] } as unknown as ReceiptDetail, format);
     const built = toUpdateInput('r-1', form, derived({ lines: [derived().lines[0] as Derived['lines'][number]], sums: { net: 1000, tax: 200, gross: 1200 }, totals: { net: 1000, tax: 200, gross: 1200 } }), { currency: 'EUR', accountName: (id) => (id === 'a-1' ? 'Büromaterial' : undefined) });

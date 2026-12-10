@@ -135,6 +135,11 @@ export interface ReceiptRecord {
   readonly netTotal: number | null;
   readonly taxTotal: number | null;
   readonly grossTotal: number | null;
+  /**
+   * The tax the document states in the base currency (ADR-0045 slice 3), minor units; only for a receipt whose currency is not the base
+   * currency. Booking an income receipt compares it with the tax its own conversion gives; an expense receipt ignores it.
+   */
+  readonly statedTaxBase: number | null;
   readonly paymentHints: PaymentHints;
   readonly rejectedReason: string | null;
   readonly reviewedAt: string | null;
@@ -422,6 +427,7 @@ export interface ReceiptPatch {
   readonly netTotal?: number | null | undefined;
   readonly taxTotal?: number | null | undefined;
   readonly grossTotal?: number | null | undefined;
+  readonly statedTaxBase?: number | null | undefined;
   readonly paymentHints?: PaymentHints | undefined;
 }
 
@@ -520,7 +526,6 @@ export type ReceiptErrorCode =
   | 'period_taken'
   | 'kind_not_for_direction'
   | 'asset_on_income_receipt'
-  | 'income_receipt_foreign_currency'
   | 'direction_not_for_series';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
