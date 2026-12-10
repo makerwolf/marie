@@ -141,6 +141,12 @@ Built ([notes](spikes/0024-invoices-notes.md),
   per tax rate and settles its advance invoices
   ([ADR-0023](adr/0023-advance-and-final-invoices.md)). For taxation by
   received payments only
+- Money beyond an invoice: an ordinary invoice deducts a part of an
+  advance invoice, several invoices use one up; an overpayment is kept as
+  income or as a credit of the customer (a paid advance invoice, started
+  from the bank page); the sevdesk import takes an overpaid document up
+  to its open amount
+  ([ADR-0047](adr/0047-overpayment-and-customer-credit.md))
 - Sending by e-mail from the organization's own mail server, with a
   delivery record
 - Open and overdue invoices on the overview
