@@ -97,14 +97,51 @@ A debit bank transaction is matched to the credit, at most for what is
 left of it. It books negative income and tax on the day of the refund, as
 the refund of an invoice does (ADR-0021).
 
-### 6. Slices
+### 6. Deducting an advance invoice in parts (slice 2, design)
+
+The owner's decision (2026-12-10): any invoice may deduct. A final invoice
+stays what ADR-0023 says; a regular invoice gets a deduction of its own.
+
+- **A regular invoice names advance invoices with an amount.** The draft
+  holds a list `advanceDeductions`: the advance invoice and an optional
+  gross amount. Without an amount it is all that is left. Kind `advance`
+  and cancellation documents deduct nothing. A document discount and a
+  deduction on the same invoice are refused.
+- **What is left of an advance invoice** is, per tax code and rate, what
+  was received on it (posted payments less refunds) less what issued
+  invoices that are not cancelled have deducted.
+- **How an amount is taken.** From what is left, in the order rate, tax
+  code, only at the tax codes and rates the invoice has lines of, each
+  limited by the room of those lines, until the amount is reached. Within
+  one tax code and rate the tax is the share of the tax left (rounded half
+  up), the net is the rest; an amount that takes all that is left there
+  takes its net and tax exactly. An amount that cannot be taken in full is
+  a problem of the draft, not a smaller deduction.
+- **Frozen at the issue**, in the same table of deductions, with the link
+  `deducts_from`. Income and tax are booked once, as for a final invoice.
+- **A regular invoice never settles an advance invoice.** The advance
+  invoice keeps its state; it can still be paid, and what is paid later is
+  left for a later invoice. Only a final invoice settles (ADR-0023,
+  section 4), and it deducts all that is left, no longer all that was
+  received.
+- **What a deduction holds fast.** While an issued invoice deducts from an
+  advance invoice, the advance invoice cannot be cancelled or reopened, a
+  refund on it is limited to what is left, and a payment of it cannot be
+  reversed below what was deducted. Cancelling or reopening the deducting
+  invoice releases its deductions.
+- **Printed and sent** as on a final invoice: the block of deductions and
+  the amount still due, the advance invoices as preceding invoices and the
+  prepaid amount in the e-invoice data. The title stays "Rechnung".
+- The advance invoice shows which invoices deducted how much and what is
+  left.
+
+### 7. Slices
 
 1. Import (section 2). Built 2026-12-10.
-2. The credit from the rest of a bank transaction: model, command, the
-   choice "Guthaben des Kunden" on the bank screen, the credits of a
-   contact.
-3. Deducting a credit on an invoice; part deduction of an advance invoice
-   by several invoices.
+2. A regular invoice deducts advance invoices in parts (section 6): 2a
+   model, commands, database; 2b documents and screens.
+3. The credit from the rest of a bank transaction ("Guthaben des Kunden"),
+   deducted the same way.
 4. Paying a credit back.
 
 ## Consequences
@@ -113,17 +150,17 @@ the refund of an invoice does (ADR-0021).
   profit holds advance money of work done later (the nature of cash basis).
 - The model of slice 2 serves only schemes where the receipt is the tax
   point. The Austrian module knows no other today.
-- Section 4 loosens two rules of ADR-0023 (one final invoice per advance
-  invoice; everything received is deducted). Its text is amended when
-  slice 3 is built.
+- Section 6 changes one rule of ADR-0023: a final invoice deducts what is
+  left of an advance invoice, not all that was received. Its other rules
+  stand.
 
 ## Open
 
 - Q-75 (tax advisor): the tip and the credit; whether a document is owed
   for a credit that no advance invoice names (see also Q-52, last part);
   the mistaken payment that is returned.
-- Which kind of invoice deducts a credit: only `final`, or any invoice
-  with a deduction block and its ordinary title. To decide with slice 3.
+- An advance invoice that will not be paid further and has nothing left
+  is closed only by a final invoice that names it.
 - The excess on a payment in cash, on an expense document (the business
   overpaid a supplier), and a credit in a foreign currency.
 - A credit at the end of the business, and one that the customer never
