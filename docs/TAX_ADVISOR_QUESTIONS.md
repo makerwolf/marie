@@ -2041,3 +2041,24 @@ Added 2026-12-06 with the standard table of the import mappings (ADR-0038).
 - **Relies on.** No source was read for this [?]; the tax point at the
   receipt follows the sources of the tax profile (§ 17 UStG).
 - **Priority.** B
+
+### Q-77 One purchase with a private part; one transfer to the tax office for several taxes
+
+- **Question.** (a) One shop receipt paid from the business account holds
+  positions for the business and positions for the household. Is it right
+  to book the business positions as an expense with their input tax and
+  the amount of the private positions as a withdrawal of money, with no
+  expense and no input tax for them? Is the one document enough for the
+  business part although it shows the private positions too? (b) One
+  transfer to the tax office pays VAT and income tax and the old system
+  booked a late-payment surcharge on the same account as the tax: must
+  the surcharge be taken apart afterwards for the years taken over?
+- **Why it matters.** ADR-0049: the import from the old system books
+  both vouchers this way and does not recognise surcharges.
+- **MARIE assumes.** Yes to (a). For (b): the surcharge stays in the part
+  of its line until a person corrects it.
+- **Relies on.** § 20 Abs 1 Z 6 EStG and § 214 Abs 4 BAO as read for
+  ADR-0035 and ADR-0040; for (a) nothing was read at the source [?]
+  (§ 4, § 20 Abs 1 Z 1 and Z 2 lit a EStG, § 12 Abs 1 Z 1 UStG are where
+  to look).
+- **Priority.** B

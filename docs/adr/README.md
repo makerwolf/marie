@@ -71,3 +71,4 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 | [0046](0046-exempt-supplies.md) | Tax codes for exempt supplies of § 6 Abs 1 UStG | Accepted, built |
 | [0047](0047-overpayment-and-customer-credit.md) | Money received beyond an invoice: the import caps the payment, any invoice deducts an advance invoice in parts, a credit is a paid advance invoice | Accepted, built |
 | [0048](0048-tax-advisor-access.md) | Tax advisor access: members by invitation, two advisor levels, inquiries as records, a handover package instead of a live interface | Accepted, not built |
+| [0049](0049-vouchers-with-two-kinds-of-lines-in-the-import.md) | The import takes a purchase with a private part (receipt and private withdrawal on one bank transaction) and a tax office payment for several taxes (one booking with parts) | Accepted |
