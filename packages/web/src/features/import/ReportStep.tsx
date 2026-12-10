@@ -16,6 +16,8 @@ function stepOf(blocker: Blocker): ImportStep | null {
       return blocker.mapping === 'bank' ? 'bank' : blocker.mapping === 'account' ? 'accounts' : 'invoices';
     case 'undecided':
       return 'exceptions';
+    case 'foreignCurrency':
+      return null;
     case 'blocking':
       return 'source';
     case 'taxYears':

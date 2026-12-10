@@ -29,6 +29,7 @@ interface Doc {
   template: { voucherId: string; name: string; intervalMonths: number | null; hasFile: boolean } | null;
   choices: ('leave_out' | 'as_receipt_for_review')[];
   decision: 'leave_out' | 'as_receipt_for_review' | null;
+  waitsFor: 'foreign_currency' | 'account_mapping' | 'invoice_mapping' | null;
 }
 
 const doc = (sourceId: string, reason: string, extra: Partial<Doc> = {}): Doc => ({
@@ -46,6 +47,7 @@ const doc = (sourceId: string, reason: string, extra: Partial<Doc> = {}): Doc =>
   template: null,
   choices: ['leave_out'],
   decision: null,
+  waitsFor: null,
   ...extra,
 });
 
@@ -53,7 +55,7 @@ const READY_DRAFT = (overrides: Record<string, unknown> = {}) => ({
   configured: true,
   draft: { id: 'd-1', version: 3, updatedAt: '2026-12-01T08:00:00.000Z' },
   source: { exportName: 'export-1', manifestSha256: 'a'.repeat(64), seal: 'ok', sealProblems: [] },
-  scope: { cutoverDate: '2026-11-30', closedThroughYear: 2025, closedThroughChosen: true, assumeBaseCurrency: false },
+  scope: { cutoverDate: '2026-11-30', closedThroughYear: 2025, closedThroughChosen: true, assumeBaseCurrency: false, foreignCurrencyOpenYears: null, foreignCurrencyNeeded: false },
   plan: { state: 'ready', code: null },
   mappings: {
     bank: { state: 'ok', problems: [], rows: 1 },
@@ -70,27 +72,32 @@ function server(initial: Doc[], scopes = SCOPES, draft: Record<string, unknown> 
   const docs = initial.map((entry) => ({ ...entry }));
   const reasons = [...new Set(docs.map((entry) => entry.reason))];
   const offersReview = (entry: Doc) => entry.choices.includes('as_receipt_for_review');
+  // a document that waits for the foreign-currency choice takes no decision, so it is never open
+  const open = (entry: Doc) => entry.decision === null && entry.waitsFor !== 'foreign_currency';
   const groups = () =>
     reasons.map((reason) => {
       const own = docs.filter((entry) => entry.reason === reason);
       const choices = (['leave_out', 'as_receipt_for_review'] as const).filter((choice) => own.some((entry) => entry.choices.includes(choice)));
       const alt = own.filter(offersReview);
+      const wait = own.filter((entry) => entry.waitsFor !== null);
       return {
         reason,
         total: own.length,
-        undecided: own.filter((entry) => entry.decision === null).length,
+        undecided: own.filter(open).length,
         choices,
         withAlternative: { total: alt.length, undecided: alt.filter((entry) => entry.decision === null).length },
+        waiting: { total: wait.length, undecided: wait.filter(open).length, waitsFor: [...new Set(wait.map((entry) => entry.waitsFor))].sort() },
         reviewBlocked: own.filter((entry) => entry.sourceKind === 'voucher' && !offersReview(entry) && entry.reason.startsWith('open_receipt_')).length,
       };
     });
   const list: Handler = (call: Call) => {
-    const input = call.body as { reason?: string; decided?: boolean; alternative?: boolean; sourceKind?: string; after?: string; limit?: number };
+    const input = call.body as { reason?: string; decided?: boolean; alternative?: boolean; waiting?: boolean; sourceKind?: string; after?: string; limit?: number };
     let rows = docs.filter(
       (entry) =>
         (input.reason === undefined || entry.reason === input.reason) &&
         (input.decided === undefined || (entry.decision !== null) === input.decided) &&
-        (input.alternative === undefined || offersReview(entry) === input.alternative) &&
+        (input.alternative === undefined || (offersReview(entry) === input.alternative && (input.alternative || entry.waitsFor === null))) &&
+        (input.waiting === undefined || (entry.waitsFor !== null) === input.waiting) &&
         (input.sourceKind === undefined || entry.sourceKind === input.sourceKind),
     );
     const total = rows.length;
@@ -104,27 +111,27 @@ function server(initial: Doc[], scopes = SCOPES, draft: Record<string, unknown> 
     const last = page[page.length - 1];
     return ok({ total, items: page.map((entry) => ({ ...entry })), next: rows.length > limit && last !== undefined ? `${last.sourceKind}:${last.sourceId}` : null, groups: groups() });
   };
-  const undecided = () => docs.filter((entry) => entry.decision === null).length;
+  const undecided = () => docs.filter(open).length;
   const routes = signedInRoutes({
     'GET /api/auth/session': () => ok(sessionView({ scopes })),
     [`${COMMANDS}import_draft.get`]: () => ok(READY_DRAFT({ undecided: undecided(), ...draft })),
     [`${COMMANDS}import_draft.run_status`]: () => ok({ state: 'idle', origin: 'none', startedAt: null, finishedAt: null, progress: [], report: null, failure: null, run: null }),
     [`${COMMANDS}import_draft.list_exceptions`]: list,
     [`${COMMANDS}import_draft.decide`]: (call) => {
-      const body = call.body as { decisions?: { sourceKind: string; sourceId: string; choice: Doc['decision'] }[]; reason?: string; alternative?: boolean; choice?: NonNullable<Doc['decision']> };
+      const body = call.body as { decisions?: { sourceKind: string; sourceId: string; choice: Doc['decision'] }[]; reason?: string; alternative?: boolean; waiting?: true; choice?: NonNullable<Doc['decision']> };
       for (const entry of docs) {
         const single = body.decisions?.find((decision) => decision.sourceKind === entry.sourceKind && decision.sourceId === entry.sourceId);
         if (single !== undefined) entry.decision = single.choice;
-        else if (body.decisions === undefined && entry.decision === null && (body.reason === undefined || entry.reason === body.reason) && (body.alternative === undefined || offersReview(entry) === body.alternative) && body.choice !== undefined && entry.choices.includes(body.choice)) {
+        else if (body.decisions === undefined && entry.decision === null && entry.waitsFor !== 'foreign_currency' && (entry.waitsFor !== null) === (body.waiting === true) && (body.reason === undefined || entry.reason === body.reason) && (body.alternative === undefined || offersReview(entry) === body.alternative) && body.choice !== undefined && entry.choices.includes(body.choice)) {
           entry.decision = body.choice;
         }
       }
       return ok({ decided: [], undecided: undecided() });
     },
     [`${COMMANDS}import_draft.undecide`]: (call) => {
-      const body = call.body as { keys?: { sourceKind: string; sourceId: string }[]; alternative?: false };
+      const body = call.body as { keys?: { sourceKind: string; sourceId: string }[]; alternative?: false; waiting?: true };
       for (const entry of docs) {
-        if (body.keys?.some((key) => key.sourceKind === entry.sourceKind && key.sourceId === entry.sourceId) === true || (body.alternative === false && !offersReview(entry))) entry.decision = null;
+        if (body.keys?.some((key) => key.sourceKind === entry.sourceKind && key.sourceId === entry.sourceId) === true || (body.alternative === false && !offersReview(entry) && entry.waitsFor === null) || (body.waiting === true && entry.waitsFor !== null)) entry.decision = null;
       }
       return ok({ removed: body.keys ?? [] });
     },
@@ -392,6 +399,100 @@ describe('import: documents that fall out', () => {
     expect(screen.queryByRole('button', { name: /offenen auslassen|offenen zur Prüfung/u })).not.toBeInTheDocument();
     expect(await screen.findByTestId('import-exceptions-stay-confirmed')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Bestätigung zurücknehmen' })).not.toBeInTheDocument();
+  });
+
+  describe('documents that wait for an input', () => {
+    const NEEDED = { scope: { cutoverDate: '2026-11-30', closedThroughYear: 2025, closedThroughChosen: true, assumeBaseCurrency: false, foreignCurrencyOpenYears: null, foreignCurrencyNeeded: true } };
+    const NO_ACCOUNTS = { mappings: { bank: { state: 'ok', problems: [], rows: 1 }, account: { state: 'missing', problems: [], rows: 0 }, invoice: { state: 'missing', problems: [], rows: 0 } } };
+
+    it('has a first block for the foreign-currency choice: the question right there, the documents read-only, nothing of it in the stay block or its confirmation', async () => {
+      const { routes } = server(
+        [doc('1', 'currency_foreign_choice_missing', { waitsFor: 'foreign_currency', currency: 'USD' }), doc('2', 'date_missing')],
+        SCOPES,
+        { ...NEEDED, undecided: 1 },
+      );
+      const api = mockApi({ ...routes, [`${COMMANDS}import_draft.set_foreign_currency`]: () => ok({ foreignCurrencyOpenYears: 'marie', version: 5 }) });
+      const user = userEvent.setup();
+      renderApp('/settings/import?step=exceptions');
+      const waiting = await screen.findByTestId('import-exceptions-waiting');
+      expect(within(waiting).getByRole('heading', { level: 3, name: 'Wartet auf Ihre Angabe' })).toBeInTheDocument();
+      expect(waiting).toHaveTextContent('Diese Belege fallen nicht aus dem Import heraus.');
+      // the waiting block comes first
+      expect(waiting.compareDocumentPosition(screen.getByTestId('import-exceptions-stay')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      const block = within(waiting).getByTestId('import-exception-waiting-currency_foreign_choice_missing');
+      expect(block).toHaveTextContent('es ist nicht gewählt, wie er umgerechnet wird');
+      const question = within(block).getByTestId('import-foreign-currency');
+      expect(within(question).getByRole('radio', { name: /Nach den Regeln von MARIE/u })).not.toBeChecked();
+      await user.click(within(question).getByRole('radio', { name: /Nach den Regeln von MARIE/u }));
+      await waitFor(() => expect(api.callsTo(`${COMMANDS}import_draft.set_foreign_currency`)[0]?.body).toEqual({ foreignCurrencyOpenYears: 'marie' }));
+      // read-only documents with their own state tag, no decision button
+      await user.click(within(block).getByRole('button', { name: 'Belege zeigen' }));
+      const row = await within(block).findByTestId('import-exception-voucher-1');
+      expect(within(row).getByTestId('import-exception-decision')).toHaveTextContent('Wartet auf die Umrechnung');
+      expect(within(row).queryByRole('button', { name: 'Auslassen' })).not.toBeInTheDocument();
+      expect(api.callsTo(`${COMMANDS}import_draft.list_exceptions`).some((call) => call.body.reason === 'currency_foreign_choice_missing' && call.body.waiting === true)).toBe(true);
+      // the stay block and its confirmation count the other document only
+      const stay = screen.getByTestId('import-exceptions-stay');
+      expect(within(stay).queryByTestId('import-exception-stay-currency_foreign_choice_missing')).not.toBeInTheDocument();
+      expect(within(stay).getByRole('button', { name: '1 Beleg bleibt im alten System: bestätigen' })).toBeInTheDocument();
+      // the summary: its own line, and no way on to the run while the choice is missing
+      const summary = screen.getByTestId('import-exceptions-summary');
+      expect(summary).toHaveTextContent('1 Beleg wartet auf Ihre Angabe; er fällt nicht heraus.');
+      expect(summary).toHaveTextContent('1 Beleg kommt nicht automatisch mit.');
+      expect(summary).toHaveTextContent('Wählen Sie zuerst, wie Belege in Fremdwährung umgerechnet werden.');
+      expect(within(summary).queryByRole('link')).not.toBeInTheDocument();
+    });
+
+    it('a mapping block: the sentence, links to the steps, a quiet button that leaves them in the old system by the group form with waiting, and the way back', async () => {
+      const { routes } = server(
+        [
+          doc('1', 'document_in_open_year', { waitsFor: 'account_mapping' }),
+          doc('2', 'document_in_open_year', { waitsFor: 'invoice_mapping', sourceKind: 'invoice' }),
+          doc('3', 'date_missing'),
+        ],
+        SCOPES,
+        NO_ACCOUNTS,
+      );
+      const api = mockApi(routes);
+      const user = userEvent.setup();
+      renderApp('/settings/import?step=exceptions');
+      const waiting = await screen.findByTestId('import-exceptions-waiting');
+      const block = within(waiting).getByTestId('import-exception-waiting-document_in_open_year');
+      expect(block).toHaveTextContent('Der Beleg wird erst geprüft, wenn die Zuordnungen angewendet sind.');
+      expect(within(block).getByRole('link', { name: 'Zu den Buchungskonten' })).toHaveAttribute('href', expect.stringContaining('step=accounts'));
+      expect(within(block).getByRole('link', { name: 'Zu den Ausgangsrechnungen' })).toHaveAttribute('href', expect.stringContaining('step=invoices'));
+      expect(within(block).getByTestId('import-exception-group-undecided')).toHaveTextContent('2 offen');
+      await user.click(within(block).getByRole('button', { name: 'Belege zeigen' }));
+      expect(await within(block).findByTestId('import-exception-voucher-1')).toHaveTextContent('Wartet auf die Zuordnung');
+      // the confirmation of the stay block does not reach them
+      const stay = screen.getByTestId('import-exceptions-stay');
+      await user.click(within(stay).getByRole('button', { name: '1 Beleg bleibt im alten System: bestätigen' }));
+      await waitFor(() => expect(within(stay).getByTestId('import-exceptions-stay-confirmed')).toBeInTheDocument());
+      expect(api.callsTo(`${COMMANDS}import_draft.decide`)[0]?.body).toEqual({ choice: 'leave_out', alternative: false });
+      expect(within(block).getByTestId('import-exception-group-undecided')).toHaveTextContent('2 offen');
+      // knowingly without the mapping
+      await user.click(within(block).getByRole('button', { name: 'Ohne Zuordnung im alten System lassen' }));
+      await waitFor(() => expect(within(block).getByTestId('import-exceptions-waiting-left')).toHaveTextContent('2 Belege bleiben ohne Zuordnung im alten System.'));
+      expect(api.callsTo(`${COMMANDS}import_draft.decide`)[1]?.body).toEqual({ choice: 'leave_out', reason: 'document_in_open_year', waiting: true });
+      expect(within(block).getByTestId('import-exception-voucher-1')).toHaveTextContent('Bleibt im alten System');
+      expect(within(block).queryByRole('button', { name: 'Ohne Zuordnung im alten System lassen' })).not.toBeInTheDocument();
+      await user.click(within(block).getByRole('button', { name: 'Zurücknehmen' }));
+      await waitFor(() => expect(within(block).getByRole('button', { name: 'Ohne Zuordnung im alten System lassen' })).toBeInTheDocument());
+      expect(api.callsTo(`${COMMANDS}import_draft.undecide`)[0]?.body).toEqual({ waiting: true });
+    });
+
+    it('shows no waiting block when nothing waits, and offers no decision buttons without import:write', async () => {
+      mockApi(server([doc('1', 'date_missing')]).routes);
+      const view = renderApp('/settings/import?step=exceptions');
+      await screen.findByTestId('import-exceptions-stay');
+      expect(screen.queryByTestId('import-exceptions-waiting')).not.toBeInTheDocument();
+      view.unmount();
+      mockApi(server([doc('1', 'document_in_open_year', { waitsFor: 'account_mapping' })], ['ledger:read', 'import:read'], NO_ACCOUNTS).routes);
+      renderApp('/settings/import?step=exceptions');
+      const waiting = await screen.findByTestId('import-exceptions-waiting');
+      expect(within(waiting).getByRole('link', { name: 'Zu den Buchungskonten' })).toBeInTheDocument();
+      expect(within(waiting).queryByRole('button', { name: 'Ohne Zuordnung im alten System lassen' })).not.toBeInTheDocument();
+    });
   });
 
   it('says which step comes first when there is no plan yet, and asks for no list', async () => {

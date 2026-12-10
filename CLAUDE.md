@@ -246,10 +246,19 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 - Documents that fall out of the import (page rebuilt 2026-12-08, spike
   notes 0017 "Screens (step 3c)"): the sentences "Was Sie stattdessen tun
-  können" were not read by the owner; a document that only waits for the
-  mappings (`document_in_open_year`) can be confirmed as staying; filters
+  können" were not read by the owner; filters
   and lists above 10 documents have a unit test only; not seen with the
   real export.
+
+- Documents that wait for an input (built 2026-12-10, spike notes 0017
+  "Documents that wait for an input"): the block "Wartet auf Ihre Angabe"
+  was never seen by eye, on a phone or with the real export, and has no
+  e2e (the harness export has no foreign-currency voucher and applies
+  both mappings); a mixed `document_in_open_year` group has one "leave
+  out" button for vouchers and invoices together; a `leave_out` stored
+  for a foreign-currency voucher before 2026-12-10 shows until the
+  conversion is chosen and is stale after; the new sentences were not
+  read by the owner.
 
 - Opening balances (ADR-0027, slice 1): not tried with a real import and statement yet. VAT of the
   old time (slice 2): no e2e test with a carry-over date (the harness cannot

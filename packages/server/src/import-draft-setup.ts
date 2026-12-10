@@ -160,3 +160,15 @@ export async function importDraftEnv(options: { readonly configured?: boolean; r
     dispose: () => rm(work, { recursive: true, force: true }),
   };
 }
+
+/**
+ * Leaves out every document of the list that can be decided: each group of its reason, and the documents that wait for a mapping by their own call (`waiting: true`).
+ * What waits for the foreign-currency choice takes no decision.
+ */
+export async function leaveOutAll(run: (name: string, input?: Record<string, unknown>) => Promise<Record<string, any>>): Promise<void> {
+  const groups = (await run('import_draft.list_exceptions', { limit: 1 }))['groups'] as Array<{ reason: string; waiting: { total: number } }>;
+  for (const group of groups) {
+    await run('import_draft.decide', { reason: group.reason, choice: 'leave_out' });
+    if (group.waiting.total > 0) await run('import_draft.decide', { reason: group.reason, choice: 'leave_out', waiting: true });
+  }
+}

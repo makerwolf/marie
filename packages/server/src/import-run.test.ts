@@ -12,7 +12,7 @@ import type { AppliedSummary, ImportPlan, RunnerOptions, RunnerPorts } from '@ma
 import { FIXTURE_SECRETS, openYearExport, syntheticExport, writeExport, writeManifestFor } from '@marie/import-sevdesk/testing';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { ImportDraftError } from './import-draft-service.js';
-import { importDraftEnv, ORG, type ImportDraftEnv } from './import-draft-setup.js';
+import { importDraftEnv, leaveOutAll, ORG, type ImportDraftEnv } from './import-draft-setup.js';
 
 const reasonOf = async (result: ReturnType<ImportDraftEnv['attempt']>): Promise<string | undefined> => {
   const outcome = await result;
@@ -64,8 +64,7 @@ const settle = async (env: ImportDraftEnv, state: string): Promise<Record<string
 async function prepare(env: ImportDraftEnv, name = 'plain'): Promise<void> {
   await env.run('import_draft.set_source', { exportName: name });
   await env.run('import_draft.set_scope', { cutoverDate: '2026-01-01', closedThroughYear: 2025, assumeBaseCurrency: false });
-  const groups = (await env.run('import_draft.list_exceptions', { limit: 1 }))['groups'] as Array<{ reason: string }>;
-  for (const group of groups) await env.run('import_draft.decide', { reason: group.reason, choice: 'leave_out' });
+  await leaveOutAll(env.run);
 }
 
 describe('import_draft.start_run and run_status', () => {
@@ -150,8 +149,7 @@ describe('import_draft.start_run and run_status', () => {
       await prepare(env, 'broken').catch(() => undefined);
       await env.run('import_draft.set_source', { exportName: 'broken' });
       await env.run('import_draft.set_scope', { cutoverDate: '2026-01-01', closedThroughYear: 2025, assumeBaseCurrency: false });
-      const groups = (await env.run('import_draft.list_exceptions', { limit: 1 }))['groups'] as Array<{ reason: string }>;
-      for (const group of groups) await env.run('import_draft.decide', { reason: group.reason, choice: 'leave_out' });
+      await leaveOutAll(env.run);
       expect(await reasonOf(env.attempt('import_draft.start_run', { confirmClosedThroughYear: 2025 }))).toBe('import_run_blocking_resources');
       expect(gate.calls).toBe(0);
     });
@@ -160,11 +158,11 @@ describe('import_draft.start_run and run_status', () => {
       await writeExport(join(env.orgRoot, 'foreign'), openYearExport((b) => b.voucher({ id: 7090, date: '2026-09-01', currency: 'USD', foreignAmounts: { perEuro: 1.1 }, positions: [{ account: 101, rate: 0, net: 5000 }], file: null })));
       await env.run('import_draft.set_source', { exportName: 'foreign' });
       await env.run('import_draft.set_scope', { cutoverDate: '2027-01-01', closedThroughYear: 2025, assumeBaseCurrency: false });
-      for (const group of (await env.run('import_draft.list_exceptions', { limit: 1 }))['groups'] as Array<{ reason: string }>) await env.run('import_draft.decide', { reason: group.reason, choice: 'leave_out' });
+      await leaveOutAll(env.run);
       expect(await reasonOf(env.attempt('import_draft.start_run', { confirmClosedThroughYear: 2025 }))).toBe('import_foreign_currency_choice_missing');
       expect(gate.calls).toBe(0);
       await env.run('import_draft.set_foreign_currency', { foreignCurrencyOpenYears: 'marie' });
-      for (const group of (await env.run('import_draft.list_exceptions', { limit: 1 }))['groups'] as Array<{ reason: string }>) await env.run('import_draft.decide', { reason: group.reason, choice: 'leave_out' });
+      await leaveOutAll(env.run);
       expect(await env.run('import_draft.start_run', { confirmClosedThroughYear: 2025 })).toEqual({ started: true });
       await settle(env, 'finished');
       expect(gate.calls).toBe(1);
@@ -191,7 +189,7 @@ describe('import_draft.start_run and run_status', () => {
       expect(await reasonOf(env.attempt('import_draft.start_run', { confirmClosedThroughYear: 2024 }))).toBe('import_run_closed_year_differs');
       expect(await reasonOf(env.attempt('import_draft.start_run', { confirmClosedThroughYear: null }))).toBe('import_run_closed_year_differs');
       await env.run('import_draft.set_scope', { cutoverDate: '2026-01-01', closedThroughYear: null, assumeBaseCurrency: false });
-      for (const group of ((await env.run('import_draft.list_exceptions', { limit: 1 }))['groups'] as Array<{ reason: string }>)) await env.run('import_draft.decide', { reason: group.reason, choice: 'leave_out' });
+      await leaveOutAll(env.run);
       expect(await reasonOf(env.attempt('import_draft.start_run', { confirmClosedThroughYear: 2025 }))).toBe('import_run_closed_year_differs');
       expect(gate.calls).toBe(0);
     });

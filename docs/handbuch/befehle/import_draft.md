@@ -322,7 +322,7 @@ Record<string, unknown>
 
 ## import_draft.decide
 
-Decide what happens to documents that fall out of the import. Either `decisions` (each: sourceKind, sourceId, the reason it answers, the choice), or, for a group, `choice` ("leave_out" or "as_receipt_for_review") with at least one of `reason` (omitted: all reasons) and `alternative` (true: only undecided documents that offer "as_receipt_for_review"; false: only undecided documents whose one choice is "leave_out"; omitted: every undecided document of the reason). "as_receipt_for_review" is applied only to documents that offer it, whatever `alternative` says. An empty selection decides nothing and is no error. Every decision is checked against the current plan (the document is on the list with that reason and the choice is offered, and for "as_receipt_for_review" the voucher can be planned as a receipt): one that does not fit refuses all of them. "leave_out": the document is not imported (it stays in the sealed export). "as_receipt_for_review": an expense voucher whose payment is the hold comes in as a receipt in review, not booked. A choice never makes a tax treatment. Replaces an earlier decision for the same document.
+Decide what happens to documents that fall out of the import. Either `decisions` (each: sourceKind, sourceId, the reason it answers, the choice), or, for a group, `choice` ("leave_out" or "as_receipt_for_review") with at least one of `reason` (omitted: all reasons) and `alternative` (true: only undecided documents that offer "as_receipt_for_review"; false: only undecided documents whose one choice is "leave_out"; omitted: every undecided document of the reason). "as_receipt_for_review" is applied only to documents that offer it, whatever `alternative` says. An empty selection decides nothing and is no error. Every decision is checked against the current plan (the document is on the list with that reason and the choice is offered, and for "as_receipt_for_review" the voucher can be planned as a receipt): one that does not fit refuses all of them. "leave_out": the document is not imported (it stays in the sealed export). "as_receipt_for_review": an expense voucher whose payment is the hold comes in as a receipt in review, not booked. A choice never makes a tax treatment. Replaces an earlier decision for the same document. Documents that only WAIT for an input of the person (`waitsFor` of `import_draft.list_exceptions`) are not part of a group by default: a group (`alternative` too) leaves them out. A document that waits for the account or the invoice mapping can be left out knowingly: name it in `decisions`, or decide the group of one `reason` with `waiting: true` (every open waiting document of it; `waiting` needs `reason`). A document that waits for the foreign-currency choice takes no decision (`import_decision_waiting_for_foreign_currency`; a group skips it): choose the conversion first (`import_draft.set_foreign_currency`).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -340,6 +340,7 @@ Eingabe:
   }[];
   reason?: string;
   alternative?: boolean;
+  waiting?: true;
   choice?: "leave_out" | "as_receipt_for_review";
 }
 ```
@@ -655,7 +656,7 @@ Record<string, unknown>
 
 ## import_draft.list_exceptions
 
-The documents (vouchers and issued invoices) of the export that are not imported, one entry each, in the order of the plan (year, date, kind, id): the reason code, the year, date, number, contact name, gross amount (minor units, signed), its currency (as the export names it, null if it names none), direction, whether the export has a file, the choices offered and the decision made, if any. Filter by reason, by sourceKind, by decided and by `alternative` (true: only documents that offer "as_receipt_for_review"; false: only those whose one choice is "leave_out"); page with `after` (the `next` of the page before). `groups` counts per reason the documents in all and the undecided ones, with the choices offered, `withAlternative` (the documents of the group that offer "as_receipt_for_review": total and undecided) and `reviewBlocked` (vouchers of a reason that may come in as a receipt for review but offer "leave_out" only, for example while the account mapping is not applied). The entries carry names and amounts of the documents: for the person who decides, never for a log. Needs the export and the years. Read-only.
+The documents (vouchers and issued invoices) of the export that are not imported, one entry each, in the order of the plan (year, date, kind, id): the reason code, the year, date, number, contact name, gross amount (minor units, signed), its currency (as the export names it, null if it names none), direction, whether the export has a file, the choices offered and the decision made, if any. Filter by reason, by sourceKind, by decided, by `alternative` (true: only documents that offer "as_receipt_for_review"; false: only those whose one choice is "leave_out" that do not wait for an input) and by `waiting` (true: only documents that wait for an input of the person, false: only the others); page with `after` (the `next` of the page before). `groups` counts per reason the documents in all and the undecided ones, with the choices offered, `withAlternative` (the documents of the group that offer "as_receipt_for_review": total and undecided) and `waiting` (the documents of the group that only wait: `total`, `undecided` (without the ones that wait for the foreign-currency choice, which cannot be decided) and `waitsFor`, the kinds of input), and `reviewBlocked` (vouchers of a reason that may come in as a receipt for review but offer "leave_out" only, for example while the account mapping is not applied). The entries carry names and amounts of the documents: for the person who decides, never for a log. Every entry carries `waitsFor`: "foreign_currency" (a foreign-currency voucher of an open year, while the way to convert it is not chosen: `import_draft.set_foreign_currency`), "account_mapping" or "invoice_mapping" (a document of an open year while that mapping is not applied), otherwise null. Such a document does not fall out for good: it comes along or gets its exact reason once the input is given. Needs the export and the years. Read-only.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -668,6 +669,7 @@ Eingabe:
   reason?: string;
   decided?: boolean;
   alternative?: boolean;
+  waiting?: boolean;
   sourceKind?: "voucher" | "invoice";
   after?: string;
   limit?: number;
@@ -699,6 +701,7 @@ Eingabe:
     } | null;
     choices: ("leave_out" | "as_receipt_for_review")[];
     decision: ("leave_out" | "as_receipt_for_review") | null;
+    waitsFor: ("foreign_currency" | "account_mapping" | "invoice_mapping") | null;
   }[];
   next: string | null;
   groups: {
@@ -709,6 +712,11 @@ Eingabe:
     withAlternative: {
       total: number;
       undecided: number;
+    };
+    waiting: {
+      total: number;
+      undecided: number;
+      waitsFor: ("foreign_currency" | "account_mapping" | "invoice_mapping")[];
     };
     reviewBlocked: number;
   }[];
@@ -1267,7 +1275,7 @@ Eingabe:
 
 ## import_draft.undecide
 
-Take back decisions about documents that fall out of the import: the documents are undecided again. Either `keys`, or `alternative: false`: every document of the current list whose one choice is "leave_out" is taken back. A document without a decision is skipped. The answer lists the ones that were taken back.
+Take back decisions about documents that fall out of the import: the documents are undecided again. Either `keys`, or `alternative: false`: every document of the current list whose one choice is "leave_out" is taken back (not the ones that only wait for an input), or `waiting: true`: every document that waits for the account or the invoice mapping is taken back. A document without a decision is skipped. The answer lists the ones that were taken back.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -1282,6 +1290,7 @@ Eingabe:
     sourceId: string;
   }[];
   alternative?: false;
+  waiting?: true;
 }
 ```
 

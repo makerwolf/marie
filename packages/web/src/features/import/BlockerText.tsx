@@ -15,6 +15,15 @@ export function BlockerText({ blocker }: { blocker: Blocker }) {
       return <>{t('import.run.blocker.mapping', { name: t(`import.run.mapping.${blocker.mapping}`), state: t(`import.run.mapping.state.${blocker.state}`) })}</>;
     case 'undecided':
       return <>{t('import.run.blocker.undecided', { count: blocker.count })}</>;
+    case 'foreignCurrency':
+      return (
+        <>
+          {t('import.run.blocker.foreignCurrency')}{' '}
+          <Link to="/settings/import" search={{ step: 'exceptions' }}>
+            {t('import.run.blocker.foreignCurrency.link')}
+          </Link>
+        </>
+      );
     case 'blocking':
       return <>{t('import.run.blocker.blocking')}</>;
     case 'taxYears':

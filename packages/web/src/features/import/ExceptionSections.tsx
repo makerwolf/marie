@@ -2,12 +2,18 @@ import { Link } from '@tanstack/react-router';
 import { useId, useState } from 'react';
 import { useI18n } from '../../i18n';
 import { DocumentList, FILTER_FROM, type Actions, type ExceptionGroup } from './ExceptionParts';
-import { reasonText } from './importModel';
+import { ForeignCurrencyQuestion } from './ForeignCurrencyQuestion';
+import { reasonText, type Draft } from './importModel';
 import styles from './Import.module.css';
 
 /** Documents of a group that offer a choice (section A) and those that have no other way than staying (section B). */
 export const choiceCount = (group: ExceptionGroup): { total: number; undecided: number } => group.withAlternative;
-export const stayCount = (group: ExceptionGroup): { total: number; undecided: number } => ({ total: group.total - group.withAlternative.total, undecided: group.undecided - group.withAlternative.undecided });
+export const stayCount = (group: ExceptionGroup): { total: number; undecided: number } => ({
+  total: group.total - group.withAlternative.total - group.waiting.total,
+  undecided: group.undecided - group.withAlternative.undecided - group.waiting.undecided,
+});
+/** Documents that only wait for an input of the person (the foreign-currency choice, a mapping): the first block of the page. */
+export const waitingCount = (group: ExceptionGroup): { total: number; undecided: number } => group.waiting;
 
 function Tags({ total, undecided }: { total: number; undecided: number }) {
   const { t, number } = useI18n();
@@ -67,6 +73,81 @@ export function ChoiceBlock({ group, toggled, onToggle, actions }: { group: Exce
       </div>
       <div id={`${base}-list`} hidden={!open}>
         {open && <DocumentList reason={group.reason} alternative count={total} readOnly={false} actions={actions} labelledBy={`${base}-title`} />}
+      </div>
+    </section>
+  );
+}
+
+/**
+ * Block "waits for your input", one reason. Foreign currency: the question itself, right here. A mapping: the sentence of what happens once it is applied,
+ * the way to it and, quieter, the way to leave the documents in the old system knowingly. The documents are read-only.
+ */
+export function WaitingBlock({ group, draft, toggled, onToggle, actions }: { group: ExceptionGroup; draft: Draft; toggled: boolean; onToggle: () => void; actions: Actions }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const base = useId();
+  const { total, undecided } = waitingCount(group);
+  const currency = group.waiting.waitsFor.includes('foreign_currency');
+  const insteadKey = `import.exceptions.instead.${group.reason}`;
+  const left = total - undecided;
+  return (
+    <section className={styles['exBlock']} aria-labelledby={`${base}-title`} data-testid={`import-exception-waiting-${group.reason}`} data-open={toggled}>
+      <div className={styles['blockHead']}>
+        <h4 id={`${base}-title`} className="h4">
+          {reasonText(i18n, group.reason)}
+        </h4>
+        {currency ? (
+          <span className={styles['tags']}>
+            <span className={styles['tag']}>{t('import.exceptions.group.total', { count: total, number: i18n.number(total) })}</span>
+          </span>
+        ) : (
+          <Tags total={total} undecided={undecided} />
+        )}
+      </div>
+      {currency ? (
+        <ForeignCurrencyQuestion draft={draft} canWrite={actions.canWrite} />
+      ) : (
+        <>
+          {i18n.has(insteadKey) && <p>{t(insteadKey)}</p>}
+          <div className="cluster">
+            {group.waiting.waitsFor.includes('account_mapping') && (
+              <Link to="/settings/import" search={{ step: 'accounts' }} className="btn btn-primary" data-testid="import-exceptions-waiting-accounts">
+                {t('import.exceptions.waiting.toAccounts')}
+              </Link>
+            )}
+            {group.waiting.waitsFor.includes('invoice_mapping') && (
+              <Link to="/settings/import" search={{ step: 'invoices' }} className="btn btn-primary" data-testid="import-exceptions-waiting-invoices">
+                {t('import.exceptions.waiting.toInvoices')}
+              </Link>
+            )}
+          </div>
+          {actions.canWrite && undecided > 0 && (
+            <div className="stack-sm">
+              <div>
+                <button type="button" className="btn btn-quiet btn-sm" disabled={actions.busy} onClick={() => actions.decideGroup({ choice: 'leave_out', reason: group.reason, waiting: true })} data-testid="import-exceptions-waiting-leave">
+                  {t('import.exceptions.waiting.leave')}
+                </button>
+              </div>
+              <p className="hint">{t('import.exceptions.waiting.leave.hint')}</p>
+            </div>
+          )}
+          {left > 0 && (
+            <div className="cluster" data-testid="import-exceptions-waiting-left">
+              <p role="status">{t('import.exceptions.waiting.left', { count: left })}</p>
+              {actions.canWrite && (
+                <button type="button" className="btn btn-quiet btn-sm" disabled={actions.busy} onClick={actions.undecideWaiting}>
+                  {t('import.exceptions.waiting.undo')}
+                </button>
+              )}
+            </div>
+          )}
+        </>
+      )}
+      <div>
+        <OpenToggle open={toggled} listId={`${base}-list`} onToggle={onToggle} />
+      </div>
+      <div id={`${base}-list`} hidden={!toggled}>
+        {toggled && <DocumentList reason={group.reason} waiting count={total} readOnly actions={actions} labelledBy={`${base}-title`} />}
       </div>
     </section>
   );
