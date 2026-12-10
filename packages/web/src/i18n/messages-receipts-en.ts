@@ -192,6 +192,7 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'review.frozen.booked.body': 'This receipt is booked. Its details stay as they were booked. To change it, open the entry below and reverse it: the receipt is then "ready" again, and you can change it and book it again.',
   'review.reversed.title': 'Booking reversed',
   'review.reversed.body': 'The booking of this receipt was reversed on {date}. The receipt can be changed and booked again.',
+  'review.entry.reversed': 'reversed on {date}',
   'review.reversed.link': 'View the reversal',
   'review.frozen.draft.title': 'A booking draft exists',
   'review.frozen.draft.body': 'There is a booking draft for this receipt. While it exists, the details are locked. Book the draft or discard it.',

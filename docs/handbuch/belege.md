@@ -171,7 +171,8 @@ gesperrt; **Entwurf ansehen und buchen** öffnet die Vorschau wieder.
 Nach dem Buchen zeigt die Prüfseite **Gebucht: nicht mehr änderbar** mit Links auf die Buchung. Zum Ändern muss die
 Buchung storniert werden: Öffnen Sie sie über den Link auf der Prüfseite und klicken Sie auf **Stornieren**
 ([journal.md](journal.md)). Danach ist der Beleg wieder **bereit**, und Sie können ihn ändern und neu buchen.
-Die Prüfseite zeigt dann den Hinweis **Buchung storniert** mit dem Datum des Stornos und einem Link **Storno ansehen**.
+Die Prüfseite zeigt dann den Hinweis **Buchung storniert** mit dem Datum des Stornos und einem Link **Storno ansehen** und der Liste der Buchungen des Belegs; das stornierte Original trägt dort den Zusatz
+**storniert am …** mit dem Datum des Stornos.
 `receipt.reopen` ist dafür nicht gedacht; es gilt nur für abgelehnte Belege. Was das Stornieren verhindert, steht in
 [journal.md](journal.md).
 
@@ -291,8 +292,7 @@ Befehle der Belege (Details in [befehle/receipt.md](befehle/receipt.md)):
 - Mehrere Belege auf einmal buchen oder Massenaktionen gibt es nicht; auch keine Zähler auf den Reitern.
 - Der Stand **Doppelt** wird von keinem Befehl gesetzt; Duplikate erkennt MARIE nur an identischen Dateien.
 - Ein gebuchter Beleg wird nur über das Stornieren seiner Buchung wieder änderbar ([journal.md](journal.md)); in
-  einem abgeschlossenen Jahr geht auch das nicht. Die Liste der Buchungen auf der Prüfseite kennzeichnet ein
-  storniertes Original nicht.
+  einem abgeschlossenen Jahr geht auch das nicht.
 - Belege aus dem alten System: nicht mit dem echten Export ausprobiert; die Quelle zeigt nur sevdesk als Namen.
 - Ein Beleg in fremder Währung mit ausgewiesener österreichischer Steuer lässt sich nicht buchen
   ([fremdwaehrung.md](fremdwaehrung.md)).

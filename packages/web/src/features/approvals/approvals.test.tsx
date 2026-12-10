@@ -327,6 +327,29 @@ describe('the approvals screen', () => {
     expect(api.callsTo('GET /api/pending-actions').some((call) => call.query.get('before') === '2026-11-25T09:00:00.000Z|h-2')).toBe(true);
   });
 
+  it('shows a change of the company data as field, old and new value, and private IBANs only as a count', async () => {
+    const would = {
+      first: false,
+      changes: [{ field: 'iban', from: 'AT611904300234573201', to: 'AT483200000012345864' }, { field: 'email', from: 'a@x.example', to: null }, { field: 'scanToPay', from: false, to: true }],
+      privateIbans: { added: 1, removed: 0 },
+    };
+    mockApi(routes(() => [pending('p-20', 'organization_profile.set', { iban: 'AT483200000012345864', privateIbans: ['AT611904300234573201'] }, { wouldChange: would })]));
+    renderApp('/approvals');
+    const view = await screen.findByTestId('profile-change-preview');
+    expect(within(view).getByText('AT611904300234573201 → AT483200000012345864')).toBeInTheDocument();
+    expect(within(view).getByText('a@x.example → (leer)')).toBeInTheDocument();
+    expect(within(view).getByText('nein → ja')).toBeInTheDocument();
+    expect(within(view).getByText('1 hinzugefügt')).toBeInTheDocument();
+    expect(within(view).queryByText(/privateIbans/u)).not.toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: 'Firmendaten ändern' })).toBeInTheDocument();
+  });
+
+  it('says so when a change of the company data changes nothing', async () => {
+    mockApi(routes(() => [pending('p-21', 'organization_profile.set', {}, { wouldChange: { first: false, changes: [], privateIbans: { added: 0, removed: 0 } } })]));
+    renderApp('/approvals');
+    expect(await screen.findByText('An den Angaben ändert sich nichts.')).toBeInTheDocument();
+  });
+
   it('is in English when the language is English', async () => {
     mockApi(routes(() => [POST_ACTION]));
     renderApp('/approvals', { locale: 'en' });

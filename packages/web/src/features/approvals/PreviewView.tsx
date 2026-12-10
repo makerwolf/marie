@@ -330,6 +330,37 @@ function PolicyPreview({ would }: { would: Json }) {
   );
 }
 
+function ProfileChangePreview({ would }: { would: Json }) {
+  const { t } = useI18n();
+  const changes = Array.isArray(would['changes']) ? would['changes'].filter(isRecord) : [];
+  const privateIbans = isRecord(would['privateIbans']) ? would['privateIbans'] : {};
+  const added = num(privateIbans['added']) ?? 0;
+  const removed = num(privateIbans['removed']) ?? 0;
+  const shown = (field: string, value: unknown): string => {
+    if (value === null || value === undefined || value === '') return t('approvals.profile.empty');
+    if (typeof value === 'boolean') return value ? t('approvals.generic.yes') : t('approvals.generic.no');
+    if (field === 'logoFileId') return t('approvals.profile.logo.set');
+    if (field === 'defaultIncomeAccountId') return t('approvals.profile.account.set');
+    return String(value);
+  };
+  const rows: [string, string][] = changes.map((change) => {
+    const field = str(change['field']) ?? '';
+    const label = `approvals.profile.field.${field}`;
+    return [t(label as never), t('approvals.profile.change', { from: shown(field, change['from']), to: shown(field, change['to']) })];
+  });
+  if (added > 0 || removed > 0) {
+    rows.push([t('approvals.profile.privateIbans'), [added > 0 ? t('approvals.profile.privateIbans.added', { count: added }) : '', removed > 0 ? t('approvals.profile.privateIbans.removed', { count: removed }) : ''].filter(Boolean).join(', ')]);
+  }
+  return (
+    <div className="stack-sm" data-testid="profile-change-preview">
+      <p>{t('approvals.profile.lead')}</p>
+      {would['first'] === true && <p>{t('approvals.profile.first')}</p>}
+      {rows.length === 0 ? <p className="muted">{t('approvals.profile.none')}</p> : <Facts rows={rows} />}
+      {(added > 0 || removed > 0) && <p className="muted">{t('approvals.profile.privateIbans.note')}</p>}
+    </div>
+  );
+}
+
 function SequencePreview({ input }: { input: Json }) {
   const { t } = useI18n();
   return (
@@ -418,6 +449,7 @@ export function PreviewView({ command, input, preview }: { command: string; inpu
       if (command === 'invoice.reopen' && isRecord(preview['wouldReopen'])) return <InvoiceReopenPreview would={preview['wouldReopen']} invoiceId={isRecord(input) ? str(input['id']) : undefined} />;
       if (command === 'invoice.reopen.cancel' && isRecord(preview['wouldRestore'])) return <InvoiceRestorePreview would={preview['wouldRestore']} invoiceId={isRecord(input) ? str(input['id']) : undefined} />;
       if (command === 'invoice_policy.set' && isRecord(preview['wouldChangePolicy'])) return <PolicyPreview would={preview['wouldChangePolicy']} />;
+      if (command === 'organization_profile.set' && isRecord(preview['wouldChange'])) return <ProfileChangePreview would={preview['wouldChange']} />;
       if (command === 'vat_return.mark_submitted' || command === 'vat_return.start_correction' || command === 'vat_return.record_external' || command === 'vat_return.withdraw_external') {
         const filing = asFilingPreview(command, preview);
         if (filing !== undefined) return <FilingPreviewView command={command} filing={filing} />;
