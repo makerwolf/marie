@@ -702,19 +702,35 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   code); a settlement part with a capped payment is `part_not_planned`;
   a foreign-currency voucher with an excess was not looked at; the excess
   of a cash payment and of a closed year is booked nowhere; never run with
-  the real export; the new sentences were not read by the owner. Customer
-  credit (slices 2 to 4: credit from the rest of a bank transaction,
-  deduction on later invoices also in parts of an advance invoice, paying
-  back) is decided and not built; Q-75.
+  the real export; the new sentences were not read by the owner; Q-75.
+
+- Deducting an advance invoice in parts (ADR-0047 slice 2, built
+  2026-12-10, migration 0074, limits in its "As built"): a regular
+  invoice names advance invoices with an amount and does not settle them;
+  a final invoice deducts what is left. Not together with a document
+  discount; an advance invoice with nothing left that will not be paid
+  further is closed only by a final invoice; `creditLeft` is null in list
+  rows, so no list of customers with a credit; what is left per rate is
+  not shown on the advance page; the in-memory store does not mirror the
+  payment-reversal check; PDF, XML, phone and dark mode were not looked
+  at by eye; the new sentences were not read by the owner. Seen in full
+  e2e runs at a load of 7 to 10 and passed alone: `approvals.spec.ts`
+  "connected agents, keyboard only" (twice), `receipts.spec.ts` "model
+  proposal" (accessibility on the phone), and the 5 s limit of "does
+  nothing at all when it runs again" in
+  `packages/server/src/import-sevdesk.db.test.ts`.
 
 ## Waiting for the owner
 
 - Overpaid invoice (ADR-0047, 2026-12-10): `pnpm web:build`, then look at
   the dry-run report: the invoice with the excess should stand under
   "comes over, look at it"; after an import book the rest of its bank
-  transaction with "Ohne Beleg buchen" as income (the tip). Read
-  ADR-0047 section 4 (customer credit) and say which invoice may deduct a
-  credit (only a final invoice, or any); Q-75 goes to the tax advisor.
+  transaction with "Ohne Beleg buchen" as income (the tip).
+  Q-75 goes to the tax advisor.
+- Advance invoice in parts (ADR-0047 slice 2): `pnpm db:migrate`
+  (migration 0074), `pnpm web:build`; issue an advance invoice, record
+  its payment, then deduct a part of it on an ordinary invoice ("Anzahlung
+  abziehen") and look at the PDF.
 - Refund of an expense in the import (2026-12-10): `pnpm web:build`, then
   in the accounts step of the import draft look at the rows under
   "Einnahmen ohne eigene Rechnung" on expense accounts: confirm or set

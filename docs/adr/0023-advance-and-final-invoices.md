@@ -217,6 +217,11 @@ deductions of a held issue; the cancellation document of a final invoice
 shows no deductions; the documents were looked at as images, not on paper.
 Not reviewed by a tax advisor.
 
+Changed by [ADR-0047](0047-overpayment-and-customer-credit.md) (2026-12-10):
+a regular invoice may deduct a part of an advance invoice without settling
+it, and a final invoice deducts what is then left, not all that was
+received.
+
 ## Alternatives considered
 
 - **Deduct the amounts invoiced in advance instead of the payments

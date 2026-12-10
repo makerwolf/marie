@@ -1,7 +1,6 @@
 # ADR-0047: Money received beyond an invoice: overpayment and customer credit
 
-- Status: Accepted (2026-12-10); slice 1 (import) built, slices 2 to 4 not
-  built
+- Status: Accepted (2026-12-10); slices 1 and 2 built
 - Decided by: main session (2026-12-10), on the owner's decisions of that
   day: the import takes an overpaid invoice; a customer credit is built as
   one possibility; an overpayment is ordinary income with VAT
@@ -65,37 +64,36 @@ transaction. The person says which of the three cases it is.
 is owed with the receipt, like any income under taxation by received
 payments.
 
-### 4. Customer credit (slices 2 and 3)
+### 4. A customer credit is a paid advance invoice (slice 3)
+
+Decided on 2026-12-10 after slice 2 was built; it replaces the first draft
+of this section, which planned a credit record of its own.
 
 - **Tax and income at the receipt.** The owner's statement (2026-12-10): an
   overpayment is ordinary income with VAT. A credit is therefore not a
   liability account: the money is booked as income and output tax when it
   arrives, exactly as the payment of an advance invoice is (ADR-0023,
-  section 2). What MARIE adds is the memory of it. Not reviewed by a tax
-  advisor (Q-75).
-- **A credit** belongs to a contact and a currency and has a source: the
-  posted entry of a rest of a bank transaction booked as "Guthaben des
-  Kunden" (category, tax code and rate chosen by the person, the
-  suggestion is the invoice the transaction paid), or the posted payments
-  of an advance invoice. It knows per tax rate the net and tax received
-  and what later invoices have deducted.
-- **Use.** An invoice to the same contact in the same currency deducts
-  credit the way a final invoice deducts an advance invoice: frozen at
-  the issue in the table of deductions, shown in the same block of the
-  printed invoice, spread over the lines of the same rate, so income and
-  tax are booked once. New against ADR-0023: the person chooses the
-  amount, up to what is left of the credit and up to the lines of that
-  rate; a credit can be used by several invoices; an advance invoice is
-  `settled` when its credit is used up or the person says nothing more
-  will be deducted.
-- The rule of ADR-0023 holds: a deduction needs a line of the same rate.
-  A change of the rate between the receipt and the supply is refused.
+  section 2). Not reviewed by a tax advisor (Q-75).
+- **No second kind of credit.** Money a customer leaves for later work is
+  put on an advance invoice: the person issues one over the amount and
+  matches the rest of the bank transaction to it. From there everything of
+  section 6 holds: later invoices deduct it in parts, the advance invoice
+  shows what is left, a final invoice closes it. The customer holds a
+  document for the money given in advance. Whether such a document is
+  owed, or right, for an overpayment is part of Q-75.
+- **The guided way.** On the bank page the rest of a credit transaction
+  offers "Guthaben des Kunden": it opens the draft of an advance invoice
+  with the customer (of the invoice the transaction paid, when there is
+  one), the amount of the rest and the tax code of that invoice. The
+  person looks at it, issues it and matches the rest to it. MARIE issues
+  nothing by itself.
 
-### 5. Paying a credit back (slice 4)
+### 5. Paying a credit back
 
-A debit bank transaction is matched to the credit, at most for what is
-left of it. It books negative income and tax on the day of the refund, as
-the refund of an invoice does (ADR-0021).
+The refund of the advance invoice (`invoice.record_refund`, or a debit
+bank transaction matched to it as a refund), limited to what is left of it
+(section 6). It books negative income and tax on the day of the refund
+(ADR-0021). Built with slice 2.
 
 ### 6. Deducting an advance invoice in parts (slice 2, design)
 
@@ -139,17 +137,15 @@ stays what ADR-0023 says; a regular invoice gets a deduction of its own.
 
 1. Import (section 2). Built 2026-12-10.
 2. A regular invoice deducts advance invoices in parts (section 6): 2a
-   model, commands, database; 2b documents and screens.
-3. The credit from the rest of a bank transaction ("Guthaben des Kunden"),
-   deducted the same way.
-4. Paying a credit back.
+   model, commands, database; 2b documents and screens. Built 2026-12-10.
+3. "Guthaben des Kunden" on the bank page (section 4).
 
 ## Consequences
 
 - Money a customer paid in advance is taxed when it arrives; a year's
   profit holds advance money of work done later (the nature of cash basis).
-- The model of slice 2 serves only schemes where the receipt is the tax
-  point. The Austrian module knows no other today.
+- Deductions serve only schemes where the receipt is the tax point
+  (`advanceFinalSupport`). The Austrian module knows no other today.
 - Section 6 changes one rule of ADR-0023: a final invoice deducts what is
   left of an advance invoice, not all that was received. Its other rules
   stand.
@@ -178,6 +174,11 @@ stays what ADR-0023 says; a regular invoice gets a deduction of its own.
   them, and every check of "paid in full" would need a second meaning.
 - **The import books the excess as income by itself.** Refused: the import
   cannot know which of the three cases it is.
+
+- **A credit record of its own** (contact, currency, the entry of the
+  booked rest), deducted beside advance invoices. Refused after slice 2:
+  every guard of the deductions would need a second source, and the
+  customer would hold no document for the money.
 
 ## As built (slice 2a)
 
