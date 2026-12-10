@@ -197,6 +197,7 @@ export const receiptsDe = {
   'review.reversed.title': 'Buchung storniert',
   'review.reversed.body': 'Die Buchung dieses Belegs wurde am {date} storniert. Der Beleg ist wieder änderbar und kann neu gebucht werden.',
   'review.reversed.link': 'Storno ansehen',
+  'review.entry.reversed': 'storniert am {date}',
   'review.frozen.draft.title': 'Buchungsentwurf vorhanden',
   'review.frozen.draft.body': 'Zu diesem Beleg gibt es einen Buchungsentwurf. Solange er besteht, bleiben die Angaben gesperrt. Buchen Sie den Entwurf oder verwerfen Sie ihn.',
   'review.frozen.draft.action': 'Entwurf ansehen und buchen',

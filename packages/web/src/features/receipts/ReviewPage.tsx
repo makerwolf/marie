@@ -44,6 +44,32 @@ export function ReceiptStatus({ status }: { status: ReceiptDetail['status'] }) {
   return <span className={`status status-r-${status}`}>{t(`receipts.status.${status}`)}</span>;
 }
 
+type ReceiptEntry = ReceiptDetail['entries'][number];
+
+/** The entries of a receipt; an original that a later entry reversed is marked with the date of that reversal. */
+function EntryList({ entries }: { entries: readonly ReceiptEntry[] }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  if (entries.length === 0) return null;
+  return (
+    <ul className="stack-sm" data-testid="receipt-entries">
+      {entries.map((entry) => {
+        const reversedBy = entries.find((other) => other.reversesEntryId === entry.id && other.status === 'posted');
+        return (
+          <li key={entry.id}>
+            <Link to="/journal/$entryId" params={{ entryId: entry.id }}>
+              {entry.sequenceNo === null ? t('journal.detail.draft') : t('journal.detail.numbered', { number: entry.sequenceNo })} · {i18n.date(entry.entryDate)}
+              {entry.reversesEntryId !== null ? ` · ${t('journal.status.reversal')}` : ''}
+            </Link>
+            {reversedBy !== undefined && <span data-testid="entry-reversed"> · {t('review.entry.reversed', { date: i18n.date(reversedBy.entryDate) })}</span>}
+            <EntryLockNote entryId={entry.id} />
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
 /**
  * The review: the document on the left, fitted to the height of its pane; the fields on the right. On a phone the two are tabs.
  * Reading the document never leaves a copy behind and is in the access log; unsaved changes are never dropped silently.
@@ -235,24 +261,13 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
                   {t('review.reversed.link')}
                 </Link>
               </span>
+              <EntryList entries={data.entries} />
             </Alert>
           )}
           {frozen !== undefined && (
             <Alert kind="info" title={t(`review.frozen.${frozen}.title`)}>
               <span>{t(`review.frozen.${frozen}.body`)}</span>
-              {data.entries.length > 0 && (
-                <ul className="stack-sm" data-testid="receipt-entries">
-                  {data.entries.map((entry) => (
-                    <li key={entry.id}>
-                      <Link to="/journal/$entryId" params={{ entryId: entry.id }}>
-                        {entry.sequenceNo === null ? t('journal.detail.draft') : t('journal.detail.numbered', { number: entry.sequenceNo })} · {i18n.date(entry.entryDate)}
-                        {entry.reversesEntryId !== null ? ` · ${t('journal.status.reversal')}` : ''}
-                      </Link>
-                      <EntryLockNote entryId={entry.id} />
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <EntryList entries={data.entries} />
               {frozen === 'draft' && draftEntry !== undefined && canWrite && (
                 <p>
                   <button type="button" className="btn btn-primary btn-sm" onClick={openBook} data-testid="open-draft">
