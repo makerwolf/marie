@@ -206,13 +206,9 @@ advisor.
    small-business code, the two out-of-scope codes for services to
    businesses (EU, third country) and the new
    `AT:vat.out_of_scope.no_supply` (money received without a supply in
-   return: a genuine grant, damages; § 1 Abs 1 Z 1 UStG). **Still missing,
-   named and not built:** a code for exempt supplies **without** input tax
-   deduction (§ 6 Abs 1 UStG, for example rent of a flat: no tax on the
-   income, and the input tax of costs tied to it is not deductible). The
-   only exempt code that exists, `AT:vat.input.none`, is an input code. Until
-   one is built, such income has no suitable code on an income receipt. Needs its own look at § 6 Abs 1 and § 12 Abs 3 UStG
-   and a tax advisor (Q-72 or a new question).
+   return: a genuine grant, damages; § 1 Abs 1 Z 1 UStG). Exempt supplies of § 6 Abs 1 UStG have
+   six codes since 2026-12-10 ([ADR-0046](0046-exempt-supplies.md), Q-74);
+   input tax tied to them is not excluded or apportioned.
 3. The output side of ADR-0026, section 3, names the day for cash-basis
    VAT only; the day of the supply for the other case is read from its
    source point 2 `[inferred]`.
