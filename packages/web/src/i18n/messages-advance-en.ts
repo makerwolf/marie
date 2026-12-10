@@ -79,7 +79,7 @@ export const advanceEn: Record<keyof typeof advanceDe, string> = {
   'invoice.part.deduct.lead': 'This is how the invoice would be issued today. Issuing freezes what is left of the advance payments by then.',
   'invoice.part.deduct.covered': 'The deducted advance payments cover the whole amount. The invoice is issued as paid; nothing is left to pay.',
   'invoice.part.problems.title': 'The invoice cannot be issued like this yet',
-  'invoice.final.problem.deduction_amount_too_large': 'Less is left of advance invoice {number} than you want to deduct (or the lines of this invoice allow less at the matching tax rates). Enter a smaller amount, or leave the field empty to deduct what is possible.',
+  'invoice.final.problem.deduction_amount_too_large': 'Less is left of advance invoice {number} than you want to deduct (or the lines of this invoice allow less at the matching tax rates). Enter a smaller amount.',
   'invoice.final.problem.advance_nothing_left': 'Nothing is left of advance invoice {number}; other invoices have deducted all of it. Remove it from the choice.',
   'invoice.view.deductedBy': 'Deducted from it',
   'invoice.view.deductedBy.invoice': 'Invoice {number}',

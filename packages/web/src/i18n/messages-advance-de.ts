@@ -85,7 +85,7 @@ export const advanceDe = {
   'invoice.part.deduct.lead': 'So würde die Rechnung heute ausgestellt. Beim Ausstellen wird festgehalten, was bis dahin von den Anzahlungen übrig ist.',
   'invoice.part.deduct.covered': 'Die abgezogenen Anzahlungen decken den ganzen Betrag. Die Rechnung wird als bezahlt ausgestellt; es bleibt nichts zu zahlen.',
   'invoice.part.problems.title': 'So lässt sich die Rechnung noch nicht ausstellen',
-  'invoice.final.problem.deduction_amount_too_large': 'Von der Anzahlungsrechnung {number} ist weniger übrig, als Sie abziehen möchten (oder die Positionen dieser Rechnung geben bei den passenden Steuersätzen weniger her). Geben Sie einen kleineren Betrag ein oder lassen Sie das Feld leer, dann wird abgezogen, was möglich ist.',
+  'invoice.final.problem.deduction_amount_too_large': 'Von der Anzahlungsrechnung {number} ist weniger übrig, als Sie abziehen möchten (oder die Positionen dieser Rechnung geben bei den passenden Steuersätzen weniger her). Geben Sie einen kleineren Betrag ein.',
   'invoice.final.problem.advance_nothing_left': 'Von der Anzahlungsrechnung {number} ist nichts mehr übrig; andere Rechnungen haben alles abgezogen. Nehmen Sie sie aus der Auswahl.',
   'invoice.view.deductedBy': 'Davon abgezogen',
   'invoice.view.deductedBy.invoice': 'Rechnung {number}',
