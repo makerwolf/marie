@@ -272,7 +272,7 @@ describe('the choices', () => {
   });
 
   it('are decided per reason by one list: the reasons that wait, duplicates and payments to the tax office or private money offer leave_out only', () => {
-    const excluded = ['document_in_open_year', 'currency_foreign_choice_missing', 'row_conflicting_duplicate', 'open_receipt_revenue_voucher', 'open_tax_office_mixed_lines', 'open_tax_office_payment_unusable', 'open_private_mixed_lines', 'open_private_payment_unusable', 'open_income_tax_payment_unusable'] as ReasonCode[];
+    const excluded = ['document_in_open_year', 'currency_foreign_choice_missing', 'row_conflicting_duplicate', 'open_receipt_revenue_voucher', 'open_tax_office_mixed_lines', 'open_tax_office_payment_unusable', 'open_private_mixed_lines', 'open_split_not_an_expense', 'open_split_kinds_mixed', 'open_split_several_payments', 'open_split_unpaid', 'open_split_payment_not_bank', 'open_split_amount_differs', 'open_split_receipt_not_booked', 'open_private_payment_unusable', 'open_income_tax_payment_unusable'] as ReasonCode[];
     for (const reason of excluded) {
       expect(reviewOffered('voucher', reason), reason).toBe(false);
       expect(choicesFor('voucher', reason), reason).toEqual(['leave_out']);

@@ -54,6 +54,9 @@ Buchungstext, Betrag, Währung); die Datei wird im Browser aus den Zeilen gebaut
   **Einkommensteuer** bekommen; der Import bucht dann die zugehörige Bankbewegung. Konten abgeschlossener Jahre,
   die privat sind, werden als Privatkonto eingeordnet, die Beträge bleiben wie gebucht
   ([import-sevdesk.md](import-sevdesk.md)).
+  Hat ein Beleg betriebliche und private Positionen und wurde mit einer einzigen Überweisung bezahlt, entsteht ein
+  Beleg aus den betrieblichen Positionen und auf derselben Banktransaktion eine **Privatentnahme** über die privaten
+  Positionen (eine Entnahme, kein Aufwand mit privatem Anteil).
 
 ## Für Agenten
 
@@ -80,6 +83,8 @@ Siehe [befehle/private.md](befehle/private.md) und [befehle/bank_transaction.md]
   bucht auf das Privatkonto. Ohne das Systemkonto **Privat** (kein Kontenplan installiert) fehlt das Konto in der
   Seite. Ein von einem früheren Lauf angelegtes Konto wird nicht nachträglich umgestuft. Nichts davon lief mit
   der echten Datei.
+- Import, aufgeteilte Belege: genau eine Bankzahlung; die Teile müssen auf den Cent aufgehen; der private Eintrag
+  hängt mit dem Beleg nur über die gemeinsame Banktransaktion zusammen; noch nie mit dem echten Export ausgeführt.
 - Entnahmen von Waren und der private Anteil von Kosten gehören nicht dazu (der private Anteil wartet auf die
   Antwort der Steuerberatung).
 

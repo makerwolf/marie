@@ -70,7 +70,7 @@ export const REVIEW_REASONS: ReadonlySet<ReasonCode> = new Set<ReasonCode>(['ope
  * and every reason of `NO_REVIEW_PREFIXES` (the tax office, private money and income tax: payments, not receipts).
  */
 export const NO_REVIEW_REASONS: ReadonlySet<ReasonCode> = new Set<ReasonCode>(['document_in_open_year', 'currency_foreign_choice_missing', 'row_conflicting_duplicate', 'open_receipt_revenue_voucher']);
-export const NO_REVIEW_PREFIXES: readonly string[] = ['open_tax_office_', 'open_private_', 'open_income_tax_'];
+export const NO_REVIEW_PREFIXES: readonly string[] = ['open_tax_office_', 'open_private_', 'open_income_tax_', 'open_split_'];
 
 /**
  * Reasons of an issued INVOICE for which `as_receipt_for_review` is NOT offered (the invoice would come in as an income receipt in review, never as an invoice of MARIE):
