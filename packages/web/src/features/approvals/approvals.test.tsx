@@ -146,6 +146,7 @@ describe('the approvals screen', () => {
       routes(() => [
         pending('p-9', 'invoice.issue', { id: 'inv-9' }, { wouldIssue: { ...would, kind: 'final', advancePlan: plan } }),
         pending('p-10', 'invoice.issue', { id: 'inv-10' }, { wouldIssue: { ...would, kind: 'advance' } }),
+        pending('p-11', 'invoice.issue', { id: 'inv-11' }, { wouldIssue: { ...would, currency: 'USD' } }),
       ]),
     );
     renderApp('/approvals');
@@ -156,6 +157,9 @@ describe('the approvals screen', () => {
     expect(deductions).toHaveTextContent('Noch zu zahlen');
     expect(within(previews[1] as HTMLElement).getByText('Anzahlungsrechnung')).toBeInTheDocument();
     expect(within(previews[1] as HTMLElement).queryByTestId('invoice-issue-deductions')).toBeNull();
+    // The currency of the document: an older preview without it shows Euro, a new one its own.
+    expect(previews[1]).toHaveTextContent(/240,00\s€/);
+    expect(previews[2]).toHaveTextContent(/240,00\s(US)?\$/);
   });
 
   it('names a command it has no title for by its name instead of hiding it', () => {

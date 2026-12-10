@@ -187,7 +187,7 @@ Export und Abruf durch Agenten stehen getrennt. Auch das Lesen der Namen und Pos
 Import steht dort. Das Protokoll lässt sich weder abschalten noch ändern und ist für Eigentümerinnen und
 Eigentümer gedacht (andere Rollen sehen den Hinweis, dass ihre Rolle kein Recht dazu hat).
 
-Filter: **Worauf** (Rechnungen und Belege, nur Rechnungen, nur Belege), **Art des Zugriffs**, **Wer** (alle oder
+Filter: **Worauf** (Rechnungen und Belege, nur Rechnungen, nur Belege, nur wiederkehrende Belege), **Art des Zugriffs**, **Wer** (alle oder
 **Ich**), **Agent**, **Von** und **Bis (einschließlich)**, mit **Filter anwenden** und **Zurücksetzen**. Spalten:
 **Wann**, **Wer**, **Was**, **Art**, **Weg** (in der App, Programmierschnittstelle, Agent, E-Mail,
 Hintergrundauftrag). **Ältere Einträge laden** blättert.

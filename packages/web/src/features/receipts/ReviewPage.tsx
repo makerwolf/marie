@@ -163,6 +163,8 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
   const series = data.series ?? null;
   const frozen = frozenReason(data);
   const draftEntry = data.entries.find((entry) => entry.status === 'draft' && entry.id === data.journalEntryId);
+  // The booking of a receipt that is not booked now but was: the posted reversal still carries the receipt, and the page says when.
+  const reversal = frozen === undefined ? data.entries.find((entry) => entry.reversesEntryId !== null && entry.status === 'posted') : undefined;
   const title = data.supplierName !== null && data.supplierName !== '' ? data.supplierName : (file?.originalName ?? t('receipts.unnamed'));
   const tab = data.status === 'booked' || data.status === 'imported' ? 'booked' : data.status === 'rejected' ? 'rejected' : data.status === 'ready' ? 'ready' : data.status === 'needs_review' ? 'needs_review' : 'inbox';
 
@@ -225,6 +227,16 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
             </div>
           )}
           <ImportedNote receipt={data} />
+          {reversal !== undefined && (
+            <Alert kind="info" title={t('review.reversed.title')}>
+              <span data-testid="receipt-reversed">
+                {t('review.reversed.body', { date: i18n.date(reversal.entryDate) })}{' '}
+                <Link to="/journal/$entryId" params={{ entryId: reversal.id }}>
+                  {t('review.reversed.link')}
+                </Link>
+              </span>
+            </Alert>
+          )}
           {frozen !== undefined && (
             <Alert kind="info" title={t(`review.frozen.${frozen}.title`)}>
               <span>{t(`review.frozen.${frozen}.body`)}</span>

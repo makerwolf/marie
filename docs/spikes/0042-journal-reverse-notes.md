@@ -54,7 +54,7 @@ Built 2026-12-09. Not reviewed by a tax advisor. Handbook page: [journal.md](../
 - Reversing the depreciation of a year while a later year stands is allowed; the dialog warns.
 - A closed year has no way forward: no command reopens a year. Whether an error of a closed year may be corrected in
   the open year is a question to the tax advisor (Q-71).
-- The receipt page's list of entries does not mark a reversed original (`receipt.get` carries no `reversedByEntryId`).
+- The receipt page marks a reversed booking with a note (date, link to the reversal) once the receipt is not frozen; it reads the posted reversal in `receipt.get`'s entries, so the reversed original in the list of a rebooked receipt is still not marked.
 - A payment amount in the dialog is shown in the currency of the entry's first line; the dialog names the VAT period
   from the tax profile, not from a server field.
 - On a phone the lines table of the dialog scrolls sideways.
