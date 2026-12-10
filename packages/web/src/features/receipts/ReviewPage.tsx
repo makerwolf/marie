@@ -47,12 +47,12 @@ export function ReceiptStatus({ status }: { status: ReceiptDetail['status'] }) {
 type ReceiptEntry = ReceiptDetail['entries'][number];
 
 /** The entries of a receipt; an original that a later entry reversed is marked with the date of that reversal. */
-function EntryList({ entries }: { entries: readonly ReceiptEntry[] }) {
+function EntryList({ entries, testId = 'receipt-entries' }: { entries: readonly ReceiptEntry[]; testId?: string }) {
   const i18n = useI18n();
   const { t } = i18n;
   if (entries.length === 0) return null;
   return (
-    <ul className="stack-sm" data-testid="receipt-entries">
+    <ul className="stack-sm" data-testid={testId}>
       {entries.map((entry) => {
         const reversedBy = entries.find((other) => other.reversesEntryId === entry.id && other.status === 'posted');
         return (
@@ -261,7 +261,8 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
                   {t('review.reversed.link')}
                 </Link>
               </span>
-              <EntryList entries={data.entries} />
+              {/* its own test id: "receipt-entries" stands for the list of a frozen receipt */}
+              <EntryList entries={data.entries} testId="receipt-reversed-entries" />
             </Alert>
           )}
           {frozen !== undefined && (
