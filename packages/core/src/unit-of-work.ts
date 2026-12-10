@@ -61,6 +61,8 @@ export function storeKey<T>(name: string): StoreKey<T> {
 }
 
 export const COMMIT_HOOKS = storeKey<CommitHooks>('commitHooks');
+/** The pending actions of the unit of work, for handlers that must end them (e.g. revoking a grant). */
+export const PENDING_ACTION_STORE = storeKey<PendingActionStore>('pendingActions');
 
 /** Opaque, transaction-scoped access to stores. Handlers ask for the store they need by key. */
 export interface TransactionHandle {
@@ -134,7 +136,10 @@ export class InMemoryUnitOfWork implements UnitOfWork {
       result = await work({
         audit: this.#audit,
         pending: this.#pending,
-        tx: new StoreRegistryHandle([[COMMIT_HOOKS, hooks]]),
+        tx: new StoreRegistryHandle([
+          [COMMIT_HOOKS, hooks],
+          [PENDING_ACTION_STORE, this.#pending],
+        ]),
         newId: this.#newId,
         actAs: () => undefined,
       });

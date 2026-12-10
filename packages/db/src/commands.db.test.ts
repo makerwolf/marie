@@ -270,7 +270,7 @@ describe.skipIf(!databaseTestsEnabled)('command layer on PostgreSQL', () => {
     expect(pendingOnly.every((a) => a.status === 'pending')).toBe(true);
   });
 
-  it('refuses approval of an already-queued action after its agent grant is revoked', async () => {
+  it('declines an already-queued action when its agent grant is revoked, and refuses its approval', async () => {
     const tempGrantId = (
       await t.admin.query<{ id: string }>(
         `INSERT INTO agent_grant (organization_id, client_id, client_name, granted_by_user_id, scopes) VALUES ($1, 'agent-temp', 'Temp Agent', $2, $3) RETURNING id`,
@@ -282,8 +282,9 @@ describe.skipIf(!databaseTestsEnabled)('command layer on PostgreSQL', () => {
     if (held.status !== 'confirmation_required') throw new Error('expected a held action');
 
     await run(orgA, user(ownerA), 'agent.revoke_grant', { id: tempGrantId });
-    expect(await executor.approve(held.pendingActionId, ctx(orgA, user(ownerA)))).toMatchObject({ status: 'rejected', reason: 'forbidden' });
+    // Revoking ends what the agent left waiting, in the same transaction.
+    expect((await t.admin.query(`SELECT status, decided_by_user_id FROM pending_action WHERE id = $1`, [held.pendingActionId])).rows[0]).toEqual({ status: 'rejected', decided_by_user_id: ownerA });
+    expect(await executor.approve(held.pendingActionId, ctx(orgA, user(ownerA)))).toMatchObject({ status: 'rejected', reason: 'not_pending' });
     expect(await count(`SELECT count(*)::int AS n FROM journal_entry WHERE id = $1 AND status = 'posted'`, [draftId])).toBe(0);
-    expect((await t.admin.query(`SELECT status FROM pending_action WHERE id = $1`, [held.pendingActionId])).rows[0]).toEqual({ status: 'pending' });
   });
 });
