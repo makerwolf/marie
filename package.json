@@ -17,7 +17,7 @@
     "check:licenses": "node scripts/check-licenses.mjs",
     "check:api-client": "tsc -b && node scripts/generate-api-client.mjs --check",
     "check": "tsc -b && node scripts/generate-api-client.mjs --check && node scripts/generate-command-reference.mjs --check && node scripts/check-handbook-links.mjs && vitest run && node scripts/check-boundaries.mjs && node scripts/check-files.mjs && node scripts/check-licenses.mjs",
-    "web:generate": "tsc -b && node scripts/generate-api-client.mjs && node scripts/generate-command-reference.mjs",
+    "web:generate": "tsc -b packages/server && node scripts/generate-api-client.mjs && node scripts/generate-command-reference.mjs",
     "web:build": "tsc -b && pnpm --filter @marie/web run build",
     "web:dev": "pnpm --filter @marie/web run dev",
     "test:e2e": "tsc -b && pnpm --filter @marie/web run build && MARIE_TEST_DATABASE_URL=${MARIE_TEST_DATABASE_URL:-postgres://marie_admin:marie-dev-only@localhost:54329/postgres} pnpm --filter @marie/web run test:e2e",
