@@ -128,7 +128,7 @@ The first user is the project owner, a sole proprietor in Austria:
 | 8 | Deductibility and fixed assets | Q-30 to Q-32 |
 | 9 | Retention, integrity, scanned originals, cash | Q-33 to Q-36 |
 | 10 | Booking incoming receipts and bank movements | Q-37 to Q-39, Q-49 to Q-51 |
-| 11 | Invoices | Q-40, Q-48, Q-52 |
+| 11 | Invoices | Q-40, Q-48, Q-52, Q-75 |
 | 12 | Kleinunternehmer | Q-41, Q-42 |
 | 13 | Migration from sevdesk and imported years | Q-43 to Q-47 |
 | 14 | Points settled by testing, not by the advisor | |
@@ -1992,4 +1992,30 @@ Added 2026-12-06 with the standard table of the import mappings (ADR-0038).
 - **Relies on.** § 6 Abs 1 and 2, § 11 Abs 1 Z 3 lit e, § 12 Abs 3 to 5
   UStG [L] (RIS, read 2026-12-10); the line texts of the U 30-PDF-2026
   [L]; the UStR were not read [?].
+- **Priority.** B
+
+### Q-75 A customer pays more than the invoice says (tip, credit, mistake)
+
+- **Question.** A customer transfers more than the invoice amount.
+  (a) The business keeps the excess as a tip: is it consideration for
+  the same supply, taxed at its rate, in the month of the receipt, and
+  must any document be issued for it? (b) The excess stays as a credit
+  for later work and later invoices deduct it: is it taxed at the
+  receipt like a payment in advance, at which rate when the later work
+  is not known yet, and is a document owed for it (compare Q-52, last
+  part)? May a later ordinary invoice deduct it, or must that be a
+  final invoice? (c) The excess was a mistake and is paid back: is it
+  income and consideration at all between receipt and return? (d) A
+  credit that the customer never uses.
+- **Why it matters.** ADR-0047: the import takes an overpaid invoice as
+  paid and leaves the rest of the bank transaction open; a customer
+  credit is planned as income and tax at the receipt, remembered per
+  contact and deducted on later invoices.
+- **MARIE assumes.** The excess is income with VAT when it arrives (the
+  owner's statement, 2026-12-10); the person chooses category and tax
+  code; no document is made for it; paying it back books negative income
+  and tax on the day of the refund.
+- **Relies on.** The owner's statement; for payments in advance the
+  sources of ADR-0023; nothing was read at the source for the tip and
+  the mistaken payment [?].
 - **Priority.** B

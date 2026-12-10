@@ -694,8 +694,27 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   screenshot shows the app header displaced (not checked whether only the
   capture does that); not seen on a phone.
 
+- Overpaid documents in the import (ADR-0047 slice 1, built 2026-12-10):
+  a payment larger than what is open counts up to the open amount, the
+  rest of the bank transaction stays open; a further payment of a paid
+  document is left out. No runner or database test applies such an
+  invoice or receipt (the capped `bank_transaction.match` is read from
+  code); a settlement part with a capped payment is `part_not_planned`;
+  a foreign-currency voucher with an excess was not looked at; the excess
+  of a cash payment and of a closed year is booked nowhere; never run with
+  the real export; the new sentences were not read by the owner. Customer
+  credit (slices 2 to 4: credit from the rest of a bank transaction,
+  deduction on later invoices also in parts of an advance invoice, paying
+  back) is decided and not built; Q-75.
+
 ## Waiting for the owner
 
+- Overpaid invoice (ADR-0047, 2026-12-10): `pnpm web:build`, then look at
+  the dry-run report: the invoice with the excess should stand under
+  "comes over, look at it"; after an import book the rest of its bank
+  transaction with "Ohne Beleg buchen" as income (the tip). Read
+  ADR-0047 section 4 (customer credit) and say which invoice may deduct a
+  credit (only a final invoice, or any); Q-75 goes to the tax advisor.
 - Refund of an expense in the import (2026-12-10): `pnpm web:build`, then
   in the accounts step of the import draft look at the rows under
   "Einnahmen ohne eigene Rechnung" on expense accounts: confirm or set
