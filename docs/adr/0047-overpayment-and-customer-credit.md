@@ -230,3 +230,26 @@ Known limits: the plan problem texts for `deduction_amount_too_large` name no ra
 section and the page show amounts in the currency of the advance invoice; the PDF, the e-invoice XML and the screens were not looked at by eye or on a phone, and in
 dark mode not at all; the invoice editor does not warn when the amount typed is more than what is left before the server's plan answers; no e2e of the keyboard path,
 of the issue by an agent or of cancelling the deducting invoice.
+
+## As built (slice 3)
+
+The guided way of section 4 is built in the web app; no server change. Nothing here was reviewed by a tax advisor (Q-75).
+
+- Bank page: on a credit transaction with an open rest (also one with nothing matched), the section "Guthaben des Kunden" (`CustomerCredit.tsx`, next to "Ohne Beleg buchen")
+  opens a dialog: customer (`ContactPicker`), category (income accounts) and tax code (output side), each preset from the first line of the one invoice the
+  transaction is matched to (`invoice.get`); with none or several matched invoices the customer is chosen, category and tax code stay "Standard".
+- Confirming calls `invoice.draft.create` with kind `advance`, `noSupplyTimeAgreed: true`, `priceMode: 'gross'` and one line whose unit price is the open rest. The gross price mode is
+  the answer to the rounding question: the line's gross is the rest to the cent at every rate, so no net has to be found. The description is "Guthaben aus Überzahlung" or
+  "Credit from overpayment" by the language of the matched invoice (`language` is passed on only then; otherwise the server's default language applies and the text is German).
+  The draft opens in the editor at `/invoices/<id>?fromTx=<transaction>`; nothing is issued.
+- The page of that advance invoice (draft and issued) shows a note "Ordnen Sie jetzt den Rest der Banktransaktion vom … zu" with a link back to the transaction while the
+  transaction has an open rest. The existing search "Rechnung oder Beleg suchen" and the suggestions already offer an advance invoice (`invoice.list` with `type: invoice` covers all kinds), so no
+  matching code changed.
+- Tests: `customerCredit.test.tsx` (unit), `packages/web/e2e/bank-credit.spec.ts` (invoice 120,00, transaction 170,00, credit draft, issue, match of the rest, 50,00 left).
+- Handbook: "Der Kunde hat zu viel überwiesen" in `bank.md`, a pointer in `anzahlungs-und-schlussrechnungen.md`.
+
+Known limits: the paying back is not offered on the bank screen (a debit transaction cannot be matched to an invoice there; the command `bank_transaction.match` with `refund: true` and
+the refund on the invoice page work); the section is shown to a person with `invoices:write` and not checked against the base currency (a foreign-currency transaction is refused by the server
+when matched); the note on the invoice page appears for any `fromTx` in the address, also for an advance invoice that did not come from the credit; the customer cannot be created in the
+dialog; the matched invoice is read for its first line only (a mixed-rate invoice presets the rate of line 1); the screens were not looked at on a phone or in dark mode, only in e2e
+screenshots (German, light); the matching of the rest is not guided beyond the note (the person searches the advance invoice by number).

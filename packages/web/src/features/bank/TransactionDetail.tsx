@@ -8,6 +8,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { EntryLines } from '../journal/JournalDetail';
 import { BookWithoutDocument, type BookResult } from './BookWithoutDocument';
+import { CustomerCredit } from './CustomerCredit';
 import { counterpartyOf, type BankAccount, type Transaction, type TransactionLink } from './bankModel';
 import { useRefreshBank } from './bankQueries';
 import { FindDocument, PartAmountField, Suggestions, type MatchResult } from './Matching';
@@ -420,6 +421,7 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
             <Suggestions transaction={transaction} onMatched={(result) => void onCreated(result)} partText={partText} />
           </section>
           <FindDocument transaction={transaction} onMatched={(result) => void onCreated(result)} partText={partText} />
+          <CustomerCredit key={`credit-${transaction.id}`} transaction={transaction} />
           <BookWithoutDocument key={transaction.id} transaction={transaction} bankAccounts={bankAccounts} onBooked={(result) => void onCreated(result)} />
         </>
       )}

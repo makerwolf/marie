@@ -206,6 +206,36 @@ Optional geben Sie einen **Buchungstext** an; ohne Angabe nimmt MARIE Name und V
 Die Schaltfläche heißt **Als Entwurf anlegen**. Eine Kategoriebuchung deckt immer den ganzen offenen Betrag; die
 Zeilen müssen genau dessen Summe ergeben.
 
+### Der Kunde hat zu viel überwiesen
+
+Überweist ein Kunde mehr, als die Rechnung offen hatte, ordnen Sie die Bewegung der Rechnung zu: MARIE bucht nur
+den offenen Betrag der Rechnung (eine Rechnung wird nie überzahlt), der Rest bleibt an der Bewegung **offen**
+(**Noch offen** in den Daten der Bewegung). Für diesen Rest gibt es drei Wege:
+
+1. **Als Einnahme behalten.** Unter **Ohne Beleg buchen** wählen Sie **Ausgabe oder Einnahme in einer Kategorie**
+   (siehe oben). Der Rest ist eine gewöhnliche Einnahme mit Umsatzsteuer, die mit dem Zahlungseingang geschuldet ist.
+2. **Als Guthaben des Kunden für spätere Arbeit.** Unter **Guthaben des Kunden** wählen Sie **Guthaben des Kunden
+   anlegen**. MARIE stellt nichts von selbst aus: Es entsteht der **Entwurf einer Anzahlungsrechnung** über genau den
+   offenen Rest (Bruttobetrag, Zeile „Guthaben aus Überzahlung“, kein Leistungszeitpunkt vereinbart), und der
+   Rechnungseditor öffnet sich. Im Dialog stehen:
+   - **Kunde**: vorbelegt mit dem Kunden der Rechnung, der die Bewegung schon zugeordnet ist (bei mehreren Rechnungen
+     wählen Sie selbst; ohne Zuordnung ebenfalls),
+   - **Kategorie** und **Steuercode**: vorbelegt von der ersten Zeile dieser Rechnung, sonst **Standard**.
+
+   Prüfen Sie den Entwurf, stellen Sie ihn aus und ordnen Sie dann den Rest der Bewegung der Anzahlungsrechnung zu
+   (**Rechnung oder Beleg suchen**, Nummer eintragen, **Zuordnen**, **Buchen**). Ein Hinweis oben auf der Seite
+   („Ordnen Sie jetzt den Rest der Banktransaktion vom … zu“) führt mit **Zur Banktransaktion** zurück. Danach zeigt die
+   Anzahlungsrechnung **Noch übrig**; spätere Rechnungen ziehen davon ab (siehe
+   [anzahlungs-und-schlussrechnungen.md](anzahlungs-und-schlussrechnungen.md)). Die Einnahme und die Umsatzsteuer
+   entstehen mit dem Zahlungseingang wie bei jeder Anzahlung.
+3. **Zurückzahlen.** Überweisen Sie den Betrag zurück und erfassen Sie die Rückzahlung auf der Seite der
+   Anzahlungsrechnung (**Rückzahlung erfassen**, höchstens das, was noch übrig ist). Wer mit Agenten arbeitet: Eine
+   Ausgangsbewegung lässt sich dort auch mit `bank_transaction.match` als Rückzahlung der Anzahlungsrechnung
+   zuordnen. Das Bankfenster selbst bietet das für eine Ausgangsbewegung noch nicht an.
+
+Ob die Behandlung einer Überzahlung als Einnahme mit Umsatzsteuer und ein Beleg dafür (die Anzahlungsrechnung)
+richtig sind, hat noch keine Steuerberatung bestätigt (Q-75).
+
 ## Beiseitelegen und wieder aufnehmen
 
 Eine Bewegung, die nicht gebucht werden soll (eine private Zahlung, die anderswo erledigt ist, oder ein

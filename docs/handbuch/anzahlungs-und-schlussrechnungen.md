@@ -99,6 +99,13 @@ eine Anzahlungsrechnung eingegangen, die erste Teilrechnung zieht 300,00 € ab,
   einer Zahlung geht nur bis zu dem, was übrig ist. Stornieren oder öffnen Sie die abziehende Rechnung wieder, gibt sie
   ihren Abzug frei.
 
+## Ein Guthaben nach einer Überzahlung
+
+Hat ein Kunde mehr überwiesen, als die Rechnung offen hatte, können Sie den Rest als Anzahlungsrechnung festhalten: Bei
+der Bankbewegung legt **Guthaben des Kunden anlegen** den Entwurf an, Sie stellen ihn aus und ordnen den Rest der
+Bewegung zu. Dann zieht jede spätere Rechnung davon ab. Die Schritte stehen in [bank.md](bank.md), Abschnitt „Der
+Kunde hat zu viel überwiesen“.
+
 ## Der Stand „Abgerechnet“
 
 Sobald eine ausgestellte Schlussrechnung eine Anzahlungsrechnung nennt, wird diese **Abgerechnet**, ob bezahlt oder

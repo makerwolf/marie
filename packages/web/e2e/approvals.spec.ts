@@ -420,6 +420,9 @@ test('connected agents, keyboard only: the revoke dialog opens, closes with Esca
   await captureScreen(page, '67-agents-revoke-dialog', { fullPage: false });
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
+  // The browser tells the page that the dialog closed a moment after it hides it; until then the page still holds it open and Enter on the button changes
+  // nothing. The content leaves the document when the page knows (no person is that fast).
+  await expect(page.getByText(`Zugriff von ${AGENT_NAME} beenden?`)).toHaveCount(0);
   await expect(page.getByRole('button', { name: `Zugriff beenden: ${AGENT_NAME}` })).toBeFocused();
   // The agent still works.
   expect(structured(await mcp.callTool({ name: 'account.list', arguments: {} }))['accounts']).toBeTruthy();

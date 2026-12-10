@@ -4,14 +4,14 @@ import { useEffect, useRef, useState } from 'react';
 import { callCommand } from '../../api/client';
 import { commandQuery } from '../../api/hooks';
 import { useI18n } from '../../i18n';
-import { ErrorNotice } from '../../ui/Alert';
+import { Alert, ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { ContactPicker } from '../contacts/ContactPicker';
 import { InvoiceEditor } from './InvoiceEditor';
 import { IssuedInvoice } from './IssuedInvoice';
 
 /** A draft opens in the editor, anything else as the frozen invoice. The route decides by the status the server reports. */
-export function InvoicePage({ invoiceId }: { invoiceId: string }) {
+export function InvoicePage({ invoiceId, fromTransaction }: { invoiceId: string; fromTransaction?: string | undefined }) {
   const { t } = useI18n();
   const invoice = useQuery(commandQuery('invoice.get', { id: invoiceId }, 0));
   if (invoice.isError) {
@@ -39,7 +39,30 @@ export function InvoicePage({ invoiceId }: { invoiceId: string }) {
   }
   const document = invoice.data.document;
   // A draft, and an issued invoice that was reopened for correction, are edited; anything else is shown as issued.
-  return document.status === 'draft' || document.reopened ? <InvoiceEditor key={document.id} doc={document} detail={invoice.data} /> : <IssuedInvoice key={document.id} doc={document} detail={invoice.data} />;
+  const editing = document.status === 'draft' || document.reopened;
+  return (
+    <>
+      {fromTransaction !== undefined && document.kind === 'advance' && <CreditFromBankNote transactionId={fromTransaction} draft={editing} />}
+      {editing ? <InvoiceEditor key={document.id} doc={document} detail={invoice.data} /> : <IssuedInvoice key={document.id} doc={document} detail={invoice.data} />}
+    </>
+  );
+}
+
+/** The reminder on the advance invoice of a customer credit: its rest on the bank transaction is still to be matched (ADR-0047, section 4). */
+function CreditFromBankNote({ transactionId, draft }: { transactionId: string; draft: boolean }) {
+  const { t, date, money } = useI18n();
+  const query = useQuery(commandQuery('bank_transaction.get', { id: transactionId }, 0));
+  const transaction = query.data?.transaction;
+  if (transaction === undefined || transaction.openAmount <= 0) return null;
+  const values = { date: date(transaction.bookingDate), amount: money(transaction.openAmount, transaction.currency) };
+  return (
+    <Alert kind="info" live={false}>
+      <span data-testid="credit-from-bank-note">{t(draft ? 'bankCredit.note.draft' : 'bankCredit.note', values)}</span>{' '}
+      <Link to="/bank" search={{ account: transaction.bankAccountId, tx: transaction.id }} data-testid="credit-from-bank-link">
+        {t('bankCredit.note.link')}
+      </Link>
+    </Alert>
+  );
 }
 
 /** "Neue Rechnung": choose the customer, and the draft exists. With a customer in the address it is created at once. */
