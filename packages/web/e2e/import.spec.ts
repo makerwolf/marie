@@ -241,11 +241,13 @@ test('booking accounts: the offers come from the check, the filter hides decided
   await expect(page.getByTestId('import-step-accounts')).toContainText('Vollständig');
   await expect(page.getByTestId('import-agent-box')).toHaveCount(0);
   await capture('94b-import-accounts');
-  // The revenue voucher of the export is an income receipt: its row stands apart, under its own heading, with income categories only.
+  // The revenue voucher of the export is an income receipt: its row stands apart, under its own heading, apart from the expense rows.
   const income = form.getByTestId('import-income-rows');
   await expect(income.getByRole('heading', { name: 'Einnahmen ohne eigene Rechnung' })).toBeVisible();
   await expect(income.locator('section[data-state]')).toHaveCount(1);
-  await expect(income.getByRole('combobox', { name: 'Art' }).locator('option')).toHaveCount(2);
+  // Three kinds: income, the refund of an expense (a supplier's credit note), no income.
+  await expect(income.getByRole('combobox', { name: 'Art' }).locator('option')).toHaveCount(3);
+  await expect(income.getByRole('combobox', { name: 'Art' }).locator('option', { hasText: 'Erstattung einer Ausgabe' })).toHaveCount(1);
   await income.scrollIntoViewIfNeeded();
   await capture('94-import-accounts-revenue');
   // The single positions behind a combination: a dialog, as many rows as the button counts; the form behind it stays clean.
