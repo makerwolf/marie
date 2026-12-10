@@ -7,7 +7,7 @@ import { encodeBase64 } from '@marie/files';
 import { samplePdf } from '@marie/files/testing';
 import type { Account } from '@marie/ledger';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { PROFILE, austria, run, setup, user, type Env } from './invoicing-setup.js';
+import { PROFILE, austria, refused, run, setup, user, type Env } from './invoicing-setup.js';
 
 describe('journal.reverse_preview (in memory, Austrian module)', () => {
   let env: Env;
@@ -70,5 +70,58 @@ describe('journal.reverse_preview (in memory, Austrian module)', () => {
     await env.ledger.closeFiscalYear(2025, { imported: true });
     expect((await preview(old['id']))['blockers']).toEqual([expect.objectContaining({ code: 'period_closed', year: 2025, imported: true })]);
     await expect(run(env, 'journal.reverse', { id: old['id'] })).rejects.toThrow(/period_closed/);
+  });
+
+  // The refusals of document_payment_guard for posted -> reversed; the same cases with the real triggers are in journal-reverse.db.test.ts.
+  describe('invoice payments the guard of the database refuses to retire', () => {
+    const invoice = async () => run(env, 'invoice.issue', { id: (await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-10', serviceTo: '2026-05-10', lines: [{ description: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: 1000_00 }] }))['id'] });
+    const pay = async (id: string, amount: number) => (await post((await run(env, 'invoice.record_payment', { id, paymentDate: '2026-05-20', amount, account: 'bank' }))['entry'].id))['id'] as string;
+    const refund = async (id: string, amount: number) => (await post((await run(env, 'invoice.record_refund', { id, refundDate: '2026-05-25', amount, account: 'bank' }))['entry'].id))['id'] as string;
+    const codes = (out: Record<string, any>): string[] => (out['blockers'] as Array<{ code: string }>).map((blocker) => blocker.code);
+    /** The preview names a blocker, and the real reversal is refused with the first one. */
+    async function blocked(entryId: string) {
+      const out = await preview(entryId);
+      expect(codes(out).length).toBeGreaterThan(0);
+      expect((await refused(env, 'journal.reverse', { id: entryId })).code).toBe(codes(out)[0]);
+      return out;
+    }
+
+    it('a payment that was paid back: overrefund, until the refund is reversed', async () => {
+      const issued = await invoice();
+      const gross = issued['totals'].gross as number;
+      const paymentEntry = await pay(issued['id'], gross);
+      const refundEntry = await refund(issued['id'], 300_00);
+      expect((await blocked(paymentEntry))['blockers']).toEqual([expect.objectContaining({ code: 'overrefund', documentId: issued['id'] })]);
+      await run(env, 'journal.reverse', { id: refundEntry });
+      expect((await preview(paymentEntry))['blockers']).toEqual([]);
+    });
+
+    it('the refund of a cancelled invoice cannot be reversed (the payment would count again)', async () => {
+      const issued = await invoice();
+      const gross = issued['totals'].gross as number;
+      const paymentEntry = await pay(issued['id'], gross);
+      const refundEntry = await refund(issued['id'], gross);
+      await run(env, 'invoice.cancel', { id: issued['id'], acknowledgedWarnings: ['AT:invoice.late_invoice@issueDate'] });
+      expect((await blocked(refundEntry))['blockers']).toEqual([expect.objectContaining({ code: 'refund_of_cancelled_invoice', documentId: issued['id'] })]);
+      expect(codes(await blocked(paymentEntry))).toEqual(['overrefund']);
+    });
+
+    it('the payment of an advance invoice that a final invoice settles', async () => {
+      const advance = await run(env, 'invoice.issue', { id: (await run(env, 'invoice.draft.create', { contactId, kind: 'advance', issueDate: '2026-05-02', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ description: 'Anzahlung', unitPrice: 1000_00 }] }))['id'] });
+      const paymentEntry = await pay(advance['id'], 1200_00);
+      const finalDraft = await run(env, 'invoice.draft.create', { contactId, kind: 'final', advanceInvoiceIds: [advance['id']], issueDate: '2026-06-15', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ description: 'Fotoshooting', unitPrice: 2000_00 }] });
+      await run(env, 'invoice.issue', { id: finalDraft['id'] });
+      expect((await blocked(paymentEntry))['blockers']).toEqual([expect.objectContaining({ code: 'settled_by_final_invoice', documentId: advance['id'] })]);
+    });
+
+    it('the payment of an advance invoice is not reversed below what invoices deducted (advance_credit_held)', async () => {
+      const advance = await run(env, 'invoice.issue', { id: (await run(env, 'invoice.draft.create', { contactId, kind: 'advance', issueDate: '2026-05-10', noSupplyTimeAgreed: true, lines: [{ description: 'Anzahlung', unitPrice: 1000_00 }] }))['id'] });
+      const paymentEntry = await pay(advance['id'], 1200_00);
+      const regular = await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-06-10', serviceFrom: '2026-06-01', serviceTo: '2026-06-01', lines: [{ description: 'Leistung', unitPrice: 400_00 }], advanceDeductions: [{ advanceInvoiceId: advance['id'], amount: 300_00 }] });
+      await run(env, 'invoice.issue', { id: regular['id'] });
+      expect((await blocked(paymentEntry))['blockers']).toEqual([expect.objectContaining({ code: 'advance_credit_held', documentId: advance['id'] })]);
+      await run(env, 'invoice.cancel', { id: regular['id'] });
+      expect((await preview(paymentEntry))['blockers']).toEqual([]);
+    });
   });
 });

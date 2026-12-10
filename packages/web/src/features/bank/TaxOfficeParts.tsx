@@ -29,7 +29,7 @@ function useSmallBusiness(on: string): boolean {
   return scheme !== undefined && !scheme.chargesVat;
 }
 
-function reasonText(reason: TaxOfficeReason, t: Translator['t']): string | undefined {
+export function taxOfficeReasonText(reason: TaxOfficeReason, t: Translator['t']): string | undefined {
   switch (reason.code) {
     case 'tax_office_name':
       return t('bankBook.taxOffice.reason.name');
@@ -77,7 +77,7 @@ export function TaxOfficeParts({ transaction, onParts }: { transaction: Transact
   }, [key]);
 
   const reasons = proposal === null ? [] : taxReasonsOf(proposal).flatMap((reason) => {
-    const text = reasonText(reason, t);
+    const text = taxOfficeReasonText(reason, t);
     return text === undefined ? [] : [text];
   });
   const chargesPending = proposal?.parts.some((entry) => entry.part === null) === true;

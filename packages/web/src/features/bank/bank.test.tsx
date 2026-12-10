@@ -6,6 +6,8 @@ import { renderApp } from '../../test/render';
 import { fitFormToPreview, mappingFormFrom, mappingProblems, toCsvMapping, type Preview } from './bankModel';
 import { groupIban } from './BankAccountsPage';
 import { reasonText } from './Matching';
+import { taxOfficeReasonText } from './TaxOfficeParts';
+import type { TaxOfficeReason } from './taxPartsModel';
 import { createTranslator } from '../../i18n/translator';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -133,6 +135,35 @@ describe('bank model', () => {
     expect(reasonText(german, { code: 'iban_known', iban: 'AT00', source: 'receipt_hint' }, 'EUR')).toContain('Beleg');
     expect(reasonText(german, { code: 'name_close', transactionName: 'E. Beispiel', candidateName: 'Erika Beispiel', how: 'overlap' }, 'EUR')).toContain('ähneln');
     expect(reasonText(german, { code: 'date_distance', days: -3 }, 'EUR')).toContain('3 Tage');
+  });
+
+  it('puts the reason codes of a tax-office proposal into words from the message files, not from the API text', () => {
+    const german = createTranslator('de-AT');
+    const english = createTranslator('en');
+    const text = 'API TEXT, NOT SHOWN';
+    const reasons = [
+      { code: 'tax_office_name', text },
+      { code: 'tax_office_iban', iban: 'AT00', basis: 'iban_other_period', text },
+      { code: 'remittance_code', settlementCode: 'E 1', period: '2026', text },
+      { code: 'remittance_code', settlementCode: 'U 30', period: null, text },
+      { code: 'charges_choose_tax', settlementCode: 'E 10', text },
+      { code: 'unknown_code', settlementCode: 'X 9', text },
+      { code: 'no_code', text },
+      { code: 'several_parts', text },
+      { code: 'vat_filing_payable_equal', filingId: 'f-1', from: '2026-01-01', to: '2026-03-31', amount: 100, text },
+    ] as unknown as TaxOfficeReason[];
+    for (const reason of reasons) {
+      expect(taxOfficeReasonText(reason, german.t)).toBeTruthy();
+      expect(taxOfficeReasonText(reason, german.t)).not.toContain('API TEXT');
+      expect(taxOfficeReasonText(reason, english.t)).not.toContain('API TEXT');
+      expect(taxOfficeReasonText(reason, english.t)).not.toBe(taxOfficeReasonText(reason, german.t));
+    }
+    expect(taxOfficeReasonText(reasons[0]!, german.t)).toContain('Finanzamt');
+    expect(taxOfficeReasonText(reasons[2]!, german.t)).toBe('Der Verwendungszweck nennt die Abgabenart E 1 für 2026.');
+    expect(taxOfficeReasonText(reasons[3]!, english.t)).toContain('U 30');
+    expect(taxOfficeReasonText(reasons[8]!, german.t)).toContain('2026-01-01');
+    // Shown elsewhere in the form, so it has no sentence of its own.
+    expect(taxOfficeReasonText({ code: 'amount_to_choose', text } as unknown as TaxOfficeReason, german.t)).toBeUndefined();
   });
 });
 

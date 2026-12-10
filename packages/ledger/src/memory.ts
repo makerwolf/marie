@@ -51,6 +51,15 @@ export class InMemoryLedgerRepository implements LedgerRepository {
   readonly #filings: InMemoryFilingRepository | undefined;
   readonly #years = new Map<number, FiscalYear>();
   #lastSequenceNo = 0;
+  #reversalGuard: ((entry: JournalEntry) => Promise<void>) | undefined;
+
+  /**
+   * What the database triggers of other areas refuse when an entry is reversed (the payment guard of invoices): the composition root
+   * hands in a function that throws a `LedgerError`. Runs before the reversal draft exists.
+   */
+  setReversalGuard(guard: (entry: JournalEntry) => Promise<void>): void {
+    this.#reversalGuard = guard;
+  }
 
   constructor(filings?: InMemoryFilingRepository) {
     this.#filings = filings;
@@ -368,6 +377,7 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     // Checked before the draft exists: this repository has no transaction to roll back.
     this.#assertYearOpen(options.entryDate ?? original.entryDate);
     this.#assertNotFiled({ entryDate: options.entryDate ?? original.entryDate, lines: original.lines.map(mirror) });
+    await this.#reversalGuard?.(original);
     const draft = await this.createDraft(
       {
         entryDate: options.entryDate ?? original.entryDate,

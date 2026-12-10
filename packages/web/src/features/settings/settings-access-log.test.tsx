@@ -46,6 +46,21 @@ describe('the access log agent filter', () => {
     await waitFor(() => expect(api.callsTo('POST /api/commands/file_access.list').some((call) => (call.body as { subject?: string } | undefined)?.subject === 'receipt_series')).toBe(true));
   });
 
+  it('offers bank statements as a subject and sends it', async () => {
+    const api = mockApi(
+      signedInRoutes({
+        'GET /api/auth/session': () => ok(sessionView({ scopes: ['file_access:read'] })),
+        ...LOG,
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/access-log');
+    const select = await screen.findByLabelText('Worauf');
+    await user.selectOptions(select, 'Nur Kontoauszüge');
+    await user.click(screen.getByTestId('access-apply'));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/file_access.list').some((call) => (call.body as { subject?: string } | undefined)?.subject === 'bank_statement')).toBe(true));
+  });
+
   it('shows the read of the import context as an entry without a file', async () => {
     const entry = { id: 'a-1', occurredAt: '2026-12-07T08:00:00.000Z', actorName: 'Claude Code', documentNumber: null, documentRevision: null, receiptLabel: null, bankStatementLabel: null, actorType: 'agent', actorId: 'c-1', onBehalfOfUserId: null, grantId: 'g-1', channel: 'mcp', fileId: null, kind: 'import_context', receiptId: null, documentId: null, bankStatementId: null };
     mockApi(signedInRoutes({ 'GET /api/auth/session': () => ok(sessionView({ scopes: ['file_access:read'] })), 'POST /api/commands/file_access.list': () => ok({ entries: [entry], nextBeforeId: null }) }));

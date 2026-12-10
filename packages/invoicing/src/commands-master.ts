@@ -143,6 +143,23 @@ export function checkedIban(value: string): string | undefined {
 /** What the audit log keeps of a profile: the private IBANs as a count, never as text (ADR-0040). */
 const withoutPrivateIbans = <T extends { privateIbans: readonly string[] }>(value: T): Omit<T, 'privateIbans'> & { privateIbans: string } => ({ ...value, privateIbans: `(${value.privateIbans.length} not logged)` });
 
+/** The private IBANs as stored: checked, without spaces, each once. */
+function normalizedPrivateIbans(raw: readonly string[]): string[] {
+  const result: string[] = [];
+  for (const entry of raw) {
+    const iban = checkedIban(entry);
+    if (iban === undefined) throw new InvoicingError('private_iban_invalid', 'A private IBAN is not valid (shape or check digits). Enter it as the bank prints it.');
+    if (!result.includes(iban)) result.push(iban);
+  }
+  return result;
+}
+
+/** The profile fields that `organization_profile.set` can change and a person can read as a value; the private IBANs are counted, never shown (ADR-0040). */
+const PREVIEW_FIELDS = [
+  'legalName', 'addressLine1', 'addressLine2', 'postalCode', 'city', 'country', 'vatId', 'taxNumber', 'email', 'phone', 'web', 'bankAccountHolder', 'iban', 'bic',
+  'companyRegisterNumber', 'invoiceFooterText', 'defaultPaymentDays', 'defaultIncomeAccountId', 'logoFileId', 'scanToPay',
+] as const;
+
 export function registerMasterDataCommands(registry: CommandRegistry, countries: CountryRegistry): void {
   registry.register(
     defineCommand({
@@ -221,12 +238,7 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
       auditOutput: (output) => ({ ...output, profile: withoutPrivateIbans(output.profile) }),
       handler: async (input, context) => {
         const vatId = await normalizedVatId(context, countries, input.vatId, input.country);
-        const privateIbans: string[] = [];
-        for (const raw of input.privateIbans) {
-          const iban = checkedIban(raw);
-          if (iban === undefined) throw new InvoicingError('private_iban_invalid', 'A private IBAN is not valid (shape or check digits). Enter it as the bank prints it.');
-          if (!privateIbans.includes(iban)) privateIbans.push(iban);
-        }
+        const privateIbans = normalizedPrivateIbans(input.privateIbans);
         if (input.scanToPay && (input.iban === null || input.iban.trim() === '')) {
           throw new InvoicingError('scan_to_pay_needs_iban', 'The payment code "Zahlen mit Code" needs the IBAN of the organization: enter it first, or leave the code off.');
         }
@@ -246,6 +258,28 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
           { path: 'taxNumber', kind: 'tax_number', value: input.taxNumber, country: input.country },
         ]);
         return { profile: profileOutput.parse(profile), hints };
+      },
+      // What a person sees before releasing an agent's request: the fields that would change, old and new. The IBAN and the VAT id are
+      // shown (the audit log keeps them too); the private IBANs only as a count of those added and removed.
+      preview: async (input, context) => {
+        const current = (await context.tx.get(ORGANIZATION_PROFILE_STORE).current()) ?? null;
+        const vatId = await normalizedVatId(context, countries, input.vatId, input.country);
+        const next: Record<string, unknown> = { ...input, vatId };
+        const previous: Record<string, unknown> = current === null ? {} : { ...current };
+        const changes = PREVIEW_FIELDS.filter((field) => current === null || (previous[field] ?? null) !== (next[field] ?? null)).map((field) => ({
+          field,
+          from: current === null ? null : (previous[field] ?? null),
+          to: next[field] ?? null,
+        }));
+        const before = [...(current?.privateIbans ?? [])];
+        const after = normalizedPrivateIbans(input.privateIbans);
+        return {
+          wouldChange: {
+            first: current === null,
+            changes,
+            privateIbans: { added: after.filter((iban) => !before.includes(iban)).length, removed: before.filter((iban) => !after.includes(iban)).length },
+          },
+        };
       },
     }),
   );

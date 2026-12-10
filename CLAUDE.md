@@ -288,7 +288,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   so `depreciation_missing` reaches people only through agents and
   approvals (`asset_has_depreciation` shows in the reversal dialog since
   2026-12-09). The post dialog builds its preview from `asset.list`, not from
-  the server's preview.
+  the server's preview (which runs only for an approval; a read-only
+  command like `asset.dispose_preview` is missing).
 - Disposal (ADR-0028, slice 3): private withdrawal (`withdrawn`) is refused
   until Q-56; the disposal-year rule is an assumption (Q-62 a); the E 2 note numbers in
   `packages/country-at/src/chart.ts` for 9060 ("20 to 23", a guess) and
@@ -346,9 +347,6 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   are optional, so an agent that leaves them out still overwrites; no
   other command has such a check; the draft version is one number for the whole draft, so any
   change of the draft makes a mapping save stale.
-- `pnpm web:generate` runs `tsc -b` first and fails while the web app
-  already uses an input the generated client does not have yet (run
-  `node scripts/generate-api-client.mjs` after building the server side).
 - Search without accents (migration 0042, `unaccent`): creating the
   extension as `marie_owner` was not tried through
   `deploy/smoke-test.sh`; the filters in the web app (client side) do not
@@ -405,8 +403,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   (no test in the suite, no real mail server).
 - `organization_profile.set` is risk `irreversible` since 2026-12-04 (the
   owner's decision: an agent changes the IBAN or the VAT id only with a
-  person's approval): the approval shows the raw input, there is no
-  preview that names what would change against the current profile.
+  person's approval): the approval names the fields that would change, old and new (since
+  2026-12-10; private IBANs as counts): a change of the logo or the
+  default income account says only that it changes; never tried
+  through a real MCP client and approval.
 - Sealed secrets (migration 0047, merged 2026-12-04): the server no
   longer checks or re-seals authenticator secrets and mail passwords at
   start; after a change of `MARIE_SECRET_KEY` in development run
@@ -453,7 +453,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   line 9230 of `AT:ea.tax_office_charges` and a refund of charges (Q-65);
   the remittance layout is not verified (the period is mostly null); the
   VAT return signal does not check whether a period was paid; the
-  suggestion reasons have English texts in the API; no e2e of the parts
+  suggestion reasons carry a code the web app words (the English text of
+  the API is for agents); the English sentence of `reason.filing` says
+  "payable" for a refundable return too; no e2e of the parts
   form and the set-off dialog; the import step `tax_office_vat` never ran
   with a real export or in an e2e against PostgreSQL; gross profit of an
   imported closed year ignores its technical VAT accounts; next slice:
@@ -511,8 +513,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 - Proposals in the import mappings (ADR-0038 slice 1, built 2026-12-06,
   limits in its "As built"): no e2e shows a proposal (harness exports use
-  `custom`); group layout not looked at by eye; the fill dialogue's origin
-  texts are English. The fetch test of `import.spec.ts` failed once
+  `custom`); group layout not looked at by eye (the command-line fill
+  dialogue is English as a whole). The fetch test of `import.spec.ts` failed once
   (one export fewer in the list than expected) and passed on the rerun.
 - Vehicles (ADR-0038 slice 3, built 2026-12-07, limits in its "As
   built"): the command-line fill dialogue knows no vehicles; a vehicle
@@ -572,7 +574,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   never applied with the real export (the dry run plans every template);
   pages not looked at by eye or on a phone, no e2e; a series cannot be
   made, edited or deleted and makes no receipts; the access log filter
-  has no choice for bank statements (the server knows one); vouchers with a recurring start date but no
+  has a choice for series and bank statements since 2026-12-10; vouchers with a recurring start date but no
   `origin` join no series.
 
 - Recurring receipts made in MARIE (ADR-0044, slices 1 to 3 built
@@ -595,19 +597,19 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 - Reversal in the web app (built 2026-12-09, docs/spikes/0042, Q-71): the
   preview repeats the trigger rules (the database decides; the in-memory
-  server does not refuse `overrefund`, `settled_by_final_invoice`,
-  `refund_of_cancelled_invoice` and has no assets); `period_filed` names the
+  server refuses the same payment cases since 2026-12-10 and has no assets); `period_filed` names the
   first filing; an entry without a tax line (tax-office payment, tax account
   transfer) can be reversed inside a submitted VAT period (the dialog only
   says so); a later import run books a reversed tax-office payment again
   (read from code, no test); reversing a year's depreciation while a later
   year stands only warns; a closed year has no way forward (Q-71); the
   receipt page says "Buchung storniert" (since 2026-12-10) only while the
-  receipt is not booked again, and the original entry in its list is still
-  not marked; the dialog shows a payment
+  receipt is not booked again (its entry list marks the reversed original
+  always); the dialog shows a payment
   amount in the currency of the first line and takes the VAT period from the
   tax profile; the lines table scrolls sideways on a phone; an agent's
-  default reversal description is English; e2e covers a receipt, a filed
+  default reversal description is English (the organization has no
+  language setting); e2e covers a receipt, a filed
   period and the phone view only; no date can be chosen.
 
 - Dry-run report of the import (rebuilt 2026-12-09: verdict from
@@ -625,10 +627,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   vouchers (2026-12-09)"): a closed year takes them as booked (Euro
   amounts of the old system, an assumption like Q-59/Q-60); an open year
   follows the person's choice since ADR-0045 slice 4, and one on a tax-office or
-  private account becomes a candidate in the base currency (a plan test
-  for the tax office since 2026-12-10, none for a private account or a
-  booking run);
-  the payment on a stored bank transaction has no test; not tried with
+  private account becomes a candidate in the base currency (tested since
+  2026-12-10, also on a stored bank transaction); not tried with
   the real export. The rewritten advice texts of the exceptions page add
   the closed-year sentence to every reason that can fire before the year
   is known, and were not read by the owner. An income without any document is booked in the web app at its
@@ -642,8 +642,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   or draft lacks the income rows, so a run reports
   `account_mapping_undecided` until they are decided; no proposals for
   income rows; a foreign-currency income receipt is not applied in a
-  settlement; the database match of a foreign income receipt has no
-  test and its cash-box payment is not booked; the option texts of the
+  settlement; the cash-box payment of a foreign income receipt is not
+  booked; the option texts of the
   select "Art" were shortened (2026-12-10) and not looked at by eye;
   never run with the real export. Tests that
   failed once under load at a load average of 14 and passed alone:
@@ -657,8 +657,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   takes `expense_refund` and the voucher comes in as a supplier credit
   note. Never run with the real export; a voucher with refund and income
   lines stays open (`open_receipt_refund_mixed_lines`); nothing links the
-  credit note to the original receipt; foreign currency and settlements
-  have no test of their own; the e2e only counts the three kinds, it does
+  credit note to the original receipt; a refund in a foreign currency is not applied in a settlement
+  (`not_supported_yet`, the receipts stay ready); the e2e only counts the three kinds, it does
   not choose the refund; the new sentences were not read by the owner. A
   filled mapping file or draft of before keeps its income rows as they
   were decided.
@@ -720,8 +720,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   discount; an advance invoice with nothing left that will not be paid
   further is closed only by a final invoice; `creditLeft` is null in list
   rows, so no list of customers with a credit; what is left per rate is
-  not shown on the advance page; the in-memory store does not mirror the
-  payment-reversal check; PDF, XML, phone and dark mode were not looked
+  not shown on the advance page; PDF, XML, phone and dark mode were not looked
   at by eye; the new sentences were not read by the owner. Seen in full
   runs at a load of 7 to 10 and passed alone: `receipts.spec.ts` "model
   proposal" (serious accessibility violations on the phone review, three
@@ -742,7 +741,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Review option for vouchers that fall out (ADR-0024 section 5, widened
   2026-12-10, spike notes 0017 "Review for nearly every voucher"): a voucher
   without a readable direction comes in as an expense receipt; a
-  foreign-currency income voucher by this path has no test; the report's
+  foreign-currency voucher offers the review choice only once the
+  conversion is chosen; the report's
   `draftVouchers` count includes the chosen vouchers; never run with the
   real export; the new sentences were not read by the owner.
 

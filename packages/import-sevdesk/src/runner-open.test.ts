@@ -57,6 +57,7 @@ import { toyContactChecks, toyIdentifiers, inMemoryContactStore } from './contac
 import { applyDecisions } from './decisions.js';
 import { buildPlan, type ImportPlan } from './plan.js';
 import { buildReport, formatReport } from './report.js';
+import { planSettlements } from './settlements.js';
 import { applyPlan, RunnerError, type RunnerPorts } from './runner.js';
 import { BANK_IBAN, ExportBuilder, FIXTURE_SECRETS, fileChecksOf, openYearExport, toExportData, type SyntheticExport } from './testing.js';
 
@@ -1598,5 +1599,192 @@ describe('a draft voucher of the revenue direction (ADR-0042, ADR-0045)', () => 
     const again = await applyPlan(plan, portsOf(env, exported));
     expect(again.drafts).toEqual({ created: 0, existing: 2, refused: {} });
     expect(await receiptsOf(env)).toHaveLength(receipts.length);
+  });
+});
+
+describe('foreign-currency revenue vouchers on tax office and private accounts (ADR-0041, backlog tests)', () => {
+  /** Dollar vouchers of the revenue direction: 30000 Euro cents on "Bezahlte Umsatzsteuer", 15000 on "Privateinlagen", 8000 on "Einkommensteuer". */
+  const dollarExport = () =>
+    exportOf((b) => {
+      b.accountingType(104, 'Bezahlte Umsatzsteuer', '3500');
+      b.accountingType(105, 'Privateinlagen', '9130');
+      b.accountingType(106, 'Einkommensteuer', '9220');
+      b.transaction(701, 201, '2026-06-22', { amount: 30000, payee: 'Finanzamt Zzyzx' });
+      b.voucher({ id: 7701, date: '2026-06-22', direction: 'D', currency: 'USD', foreignAmounts: { perEuro: 1.1 }, positions: [{ account: 104, rate: 0, net: 30000 }], file: null });
+      b.link({ object: 'Voucher', documentId: 7701, transaction: 701, amount: 30000, date: '2026-06-22' });
+      b.transaction(702, 201, '2026-06-23', { amount: 15000, payee: 'Wolfgang' });
+      b.voucher({ id: 7702, date: '2026-06-23', direction: 'D', currency: 'USD', foreignAmounts: { perEuro: 1.1 }, positions: [{ account: 105, rate: 0, net: 15000 }], file: null });
+      b.link({ object: 'Voucher', documentId: 7702, transaction: 702, amount: 15000, date: '2026-06-23' });
+      b.transaction(703, 201, '2026-06-24', { amount: 8000, payee: 'Finanzamt Zzyzx' });
+      b.voucher({ id: 7703, date: '2026-06-24', direction: 'D', currency: 'USD', foreignAmounts: { perEuro: 1.1 }, positions: [{ account: 106, rate: 0, net: 8000 }], file: null });
+      b.link({ object: 'Voucher', documentId: 7703, transaction: 703, amount: 8000, date: '2026-06-24' });
+    });
+  const targets = (row: Record<string, unknown>): void => {
+    const target = { '104': 'tax_office_vat', '105': 'private', '106': 'income_tax' }[String(row['accountId'])];
+    if (target === undefined) return;
+    row['target'] = target;
+    row['category'] = null;
+    row['taxCodeKey'] = null;
+  };
+
+  it('a voucher on a private account is a candidate in the base currency without the foreign-currency choice; mapped, it is a private payment of the Euro amount', () => {
+    const exported = dollarExport();
+    const unmapped = planOf(exported);
+    expect(problemsOf(unmapped, 'currency_foreign_choice_missing', 'voucher')).toBe(0);
+    for (const id of ['7702', '7703']) {
+      expect(unmapped.exceptions.find((exception) => exception.sourceId === id)?.reason, id).not.toBe('currency_foreign_choice_missing');
+      expect(unmapped.openCandidates.find((item) => item.sourceId === id), id).toMatchObject({ direction: 'D' });
+      expect(unmapped.openCandidates.find((item) => item.sourceId === id)?.foreign ?? null, id).toBeNull();
+    }
+    expect(unmapped.openCandidates.find((item) => item.sourceId === '7702')?.grossTotal).toBe(15000);
+    const mapped = planOf(exported, { mapping: targets });
+    expect(mapped.taxOfficePayments.map((payment) => [payment.sourceId, payment.kind, payment.amount])).toEqual([['7701', 'vat', 30000], ['7702', 'private', 15000], ['7703', 'income_tax', 8000]]);
+    expect(mapped.openReceipts.map((receipt) => receipt.sourceId)).toEqual(expect.not.arrayContaining(['7701', '7702', '7703']));
+  });
+
+  it('books the three on their stored transactions in Euro: no receipt, no new transaction, a second run changes nothing', async () => {
+    const env = await setup();
+    const exported = dollarExport();
+    const plan = planOf(exported, { mapping: targets });
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    expect(applied.taxOffice).toEqual({ years: [{ year: 2026, booked: 3, existing: 0, skipped: 0, refused: {} }] });
+    expect((await receiptsOf(env)).map((receipt) => receipt['documentNumber'])).not.toContain('RN-7702');
+    const accounts = (await call(env, 'account.list', { activeOnly: false }))['accounts'] as Array<{ id: string; systemRole: string | null }>;
+    const roleId = (role: string) => (accounts.find((account) => account.systemRole === role) as { id: string }).id;
+    const bank = ((await call(env, 'bank_account.list'))['bankAccounts'] as Array<Record<string, any>>)[0] as Record<string, any>;
+    const listed = async () => (await call(env, 'bank_transaction.list', { bankAccountId: bank['id'], limit: 200, order: 'oldest' }))['transactions'] as Array<Record<string, any>>;
+    const transactions = await listed();
+    const entryOf = async (reference: string) => {
+      const transaction = transactions.find((candidate) => candidate['bankReference'] === reference) as Record<string, any>;
+      expect(transaction['state'], reference).toBe('matched');
+      expect(transaction['currency'], reference).toBe('EUR');
+      return call(env, 'journal.get', { id: transaction['links'][0].entryId });
+    };
+    const lineOn = (entry: Record<string, any>, accountId: string) => entry['lines'].find((line: any) => line.accountId === accountId);
+    const vatEntry = await entryOf('sevdesk:701');
+    expect(vatEntry).toMatchObject({ status: 'posted', entryDate: '2026-06-22' });
+    expect(lineOn(vatEntry, bank['ledgerAccountId'])).toMatchObject({ amount: 30000 });
+    expect(lineOn(vatEntry, roleId('vat_payable'))).toMatchObject({ amount: -30000 });
+    // a deposit: the bank is debited, the private account credited
+    const deposit = await entryOf('sevdesk:702');
+    expect(deposit).toMatchObject({ status: 'posted', entryDate: '2026-06-23' });
+    expect(lineOn(deposit, bank['ledgerAccountId'])).toMatchObject({ amount: 15000 });
+    expect(lineOn(deposit, roleId('private'))).toMatchObject({ amount: -15000 });
+    const refund = await entryOf('sevdesk:703');
+    expect(lineOn(refund, bank['ledgerAccountId'])).toMatchObject({ amount: 8000 });
+    expect(lineOn(refund, roleId('private'))).toMatchObject({ amount: -8000 });
+
+    const before = { transactions: transactions.length, entries: ((await call(env, 'journal.list', { limit: 200 }))['entries'] as unknown[]).length };
+    const again = await applyPlan(plan, portsOf(env, exported));
+    expect(again.taxOffice).toEqual({ years: [{ year: 2026, booked: 0, existing: 3, skipped: 0, refused: {} }] });
+    expect({ transactions: (await listed()).length, entries: ((await call(env, 'journal.list', { limit: 200 }))['entries'] as unknown[]).length }).toEqual(before);
+  });
+});
+
+describe('foreign-currency vouchers: a review decision and the expense refund target (ADR-0024, ADR-0045, backlog tests)', () => {
+  const dollar = { currency: 'USD', foreignAmounts: { perEuro: 1.1 } } as const;
+  const asRefund = (row: Record<string, unknown>): void => {
+    if (row['direction'] !== 'income' || row['accountId'] !== '101') return;
+    row['target'] = 'expense_refund';
+    row['category'] = 'XX:office';
+    row['taxCodeKey'] = row['ratePercent'] === 20 ? 'XX:std' : 'XX:rc';
+  };
+
+  it('a foreign-currency income voucher is offered no review while the conversion choice is missing; with the choice, one held for a zero total or part payments can come in as an income receipt in its currency, in review, not booked, with its file', async () => {
+    const env = await setup();
+    const exported = exportOf((b) => {
+      // 7801: a total of zero (lenient path); 7802: paid in two parts (strict path, income category from the mapping)
+      b.voucher({ id: 7801, date: '2026-09-10', direction: 'D', status: '100', ...dollar, positions: [{ account: 102, rate: 20, net: 0 }], file: samplePdf('f7801') });
+      b.transaction(820, 201, '2026-09-20', { amount: 5000 });
+      b.transaction(821, 201, '2026-09-21', { amount: 6000 });
+      b.voucher({ id: 7802, date: '2026-09-11', direction: 'D', status: '1000', ...dollar, positions: [{ account: 102, rate: 20, net: 10000 }], file: samplePdf('f7802') });
+      b.link({ object: 'Voucher', documentId: 7802, transaction: 820, amount: 5000, date: '2026-09-20' });
+      b.link({ object: 'Voucher', documentId: 7802, transaction: 821, amount: 6000, date: '2026-09-21' });
+    });
+    const waiting = planOf(exported);
+    const exceptionOf = (plan: ImportPlan, id: string) => plan.exceptions.find((exception) => exception.sourceId === id);
+    expect(exceptionOf(waiting, '7801')).toMatchObject({ reason: 'currency_foreign_choice_missing', choices: ['leave_out'] });
+    const planned = planOf(exported, { foreign: 'as_booked' });
+    const reasons = (id: string) => exceptionOf(planned, id);
+    expect(reasons('7801')).toMatchObject({ reason: 'open_receipt_zero_total', direction: 'income', currency: 'USD', choices: ['leave_out', 'as_receipt_for_review'] });
+    expect(reasons('7802')).toMatchObject({ reason: 'open_receipt_part_payments', direction: 'income', currency: 'USD', choices: ['leave_out', 'as_receipt_for_review'] });
+    expect(planned.openReceipts.map((receipt) => receipt.sourceId)).not.toContain('7801');
+    expect(planned.openReceipts.map((receipt) => receipt.sourceId)).not.toContain('7802');
+    const decided = applyDecisions(
+      planned,
+      ['7801', '7802'].map((sourceId) => ({ sourceKind: 'voucher' as const, sourceId, reason: reasons(sourceId)?.reason as 'open_receipt_zero_total', choice: 'as_receipt_for_review' as const })),
+      portOf(),
+    );
+    expect(decided).toMatchObject({ stale: 0, unknown: 0 });
+    const applied = await applyPlan(decided.plan, portsOf(env, exported));
+    expect(applied.status).toBe('completed');
+    const receipts = await receiptsOf(env);
+    const planCalls = (id: string) => decided.plan.openReceipts.find((receipt) => receipt.sourceId === id) ?? decided.plan.draftVouchers.find((draft) => draft.sourceId === id);
+    expect(planCalls('7801')).toMatchObject({ currency: 'USD', grossTotal: 0 });
+    expect(planCalls('7802')).toMatchObject({ currency: 'USD', grossTotal: 13200 });
+    for (const number of ['RN-7801', 'RN-7802']) {
+      expect(byNumber(receipts, number), number).toMatchObject({ direction: 'income', status: 'needs_review', origin: 'import', currency: 'USD', journalEntryId: null, entries: [] });
+      expect(byNumber(receipts, number)['files'], number).toHaveLength(1);
+    }
+    expect(byNumber(receipts, 'RN-7802')).toMatchObject({ grossTotal: 13200, netTotal: 11000 });
+    // nothing is matched: no payment of the old system is carried over, both transactions stay open
+    const bank = ((await call(env, 'bank_account.list'))['bankAccounts'] as Array<Record<string, any>>)[0] as Record<string, any>;
+    const transactions = (await call(env, 'bank_transaction.list', { bankAccountId: bank['id'], limit: 200, order: 'oldest' }))['transactions'] as Array<Record<string, any>>;
+    for (const key of ['sevdesk:820', 'sevdesk:821']) expect(transactions.find((transaction) => transaction['bankReference'] === key), key).toMatchObject({ state: 'open', links: [] });
+    const before = receipts.length;
+    await applyPlan(decided.plan, portsOf(env, exported));
+    expect(await receiptsOf(env)).toHaveLength(before);
+  });
+
+  it('an expense refund in a foreign currency comes in as a credit note in that currency, booked and matched with the paid amount; without a conversion choice it waits', async () => {
+    const env = await setup();
+    const exported = exportOf((b) => {
+      b.transaction(810, 201, '2026-10-12', { amount: 5000 });
+      b.voucher({ id: 7811, date: '2026-10-05', direction: 'D', status: '1000', ...dollar, positions: [{ account: 101, rate: 0, net: 5000 }], file: samplePdf('f7811') });
+      b.link({ object: 'Voucher', documentId: 7811, transaction: 810, amount: 5000, date: '2026-10-12' });
+    });
+    const waiting = planOf(exported, { mapping: asRefund });
+    expect(waiting.exceptions.find((exception) => exception.sourceId === '7811')).toMatchObject({ reason: 'currency_foreign_choice_missing', choices: ['leave_out'] });
+    expect(waiting.openReceipts.map((receipt) => receipt.sourceId)).not.toContain('7811');
+
+    const plan = planOf(exported, { mapping: asRefund, foreign: 'as_booked' });
+    expect(plan.openReceipts.find((receipt) => receipt.sourceId === '7811')).toMatchObject({ kind: 'credit_note', currency: 'USD', grossTotal: 5500, state: 'paid', foreignConversion: { choice: 'as_booked', rate: '1.10000000' } });
+    const calls: Array<{ name: string; input: any }> = [];
+    const applied = await applyPlan(plan, portsOf(env, exported, { wrap: (name, input, run) => (calls.push({ name, input }), run()) }));
+    expect(applied.open?.stopped).toBe(false);
+    const match = calls.filter((entry) => entry.name === 'bank_transaction.match' && entry.input.target.vatRate !== undefined);
+    expect(match).toHaveLength(1);
+    expect(match[0]?.input.target).toMatchObject({ amount: 5000, vatRate: '1.10000000', vatRateSource: 'import' });
+    const receipt = byNumber(await receiptsOf(env), 'RN-7811');
+    expect(receipt).toMatchObject({ status: 'booked', direction: 'expense', kind: 'credit_note', currency: 'USD', grossTotal: 5500, fx: { vatRate: '1.10000000', vatRateSource: 'import', paidBase: 5000 } });
+    const entry = await call(env, 'journal.get', { id: receipt['journalEntryId'] });
+    expect(entry).toMatchObject({ status: 'posted', entryDate: '2026-10-12' });
+    const bank = ((await call(env, 'bank_account.list'))['bankAccounts'] as Array<Record<string, any>>)[0] as Record<string, any>;
+    // the Euro amounts: the bank is debited by what came in, the expense credited by the same
+    expect(entry['lines'].filter((line: any) => line.accountId === bank['ledgerAccountId']).map((line: any) => line.amount)).toEqual([5000]);
+    expect(entry['lines'].reduce((sum: number, line: any) => sum + line.amount, 0)).toBe(0);
+    const transactions = (await call(env, 'bank_transaction.list', { bankAccountId: bank['id'], limit: 200, order: 'oldest' }))['transactions'] as Array<Record<string, any>>;
+    expect(transactions.find((transaction) => transaction['bankReference'] === 'sevdesk:810')).toMatchObject({ state: 'matched' });
+  });
+
+  it('documents a limit: a foreign refund in a settlement with a Euro receipt is planned as a settlement, but the command refuses it (not_supported_yet); both receipts stay ready, unbooked', async () => {
+    const env = await setup();
+    const exported = exportOf((b) => {
+      // one transaction of +26.00: the refund of 50.00 (dollars) comes in, a Euro receipt of 24.00 goes out
+      b.transaction(830, 201, '2026-10-14', { amount: 2600 });
+      b.voucher({ id: 7821, date: '2026-10-05', direction: 'D', status: '1000', ...dollar, positions: [{ account: 101, rate: 0, net: 5000 }], file: samplePdf('f7821') });
+      b.voucher({ id: 7822, date: '2026-10-06', positions: [{ account: 101, rate: 20, net: 2000 }], file: samplePdf('f7822') });
+      b.link({ object: 'Voucher', documentId: 7821, transaction: 830, amount: 5000, date: '2026-10-14' });
+      b.link({ object: 'Voucher', documentId: 7822, transaction: 830, amount: 2400, date: '2026-10-14' });
+    });
+    const plan = planSettlements(planOf(exported, { mapping: asRefund, foreign: 'as_booked' }));
+    expect(plan.settlements).toEqual([expect.objectContaining({ transactionId: '830', status: 'planned', amount: 2600, parts: [expect.objectContaining({ sourceId: '7821', planned: true }), expect.objectContaining({ sourceId: '7822', planned: true })] })]);
+    const applied = await applyPlan(plan, portsOf(env, exported));
+    expect(applied.settlements).toEqual({ years: [{ year: 2026, applied: 0, existing: 0, skipped: 0, refused: { 'rejected:not_supported_yet': 1 } }] });
+    const receipts = await receiptsOf(env);
+    for (const number of ['RN-7821', 'RN-7822']) expect(byNumber(receipts, number), number).toMatchObject({ status: 'ready', entries: [] });
+    const bank = ((await call(env, 'bank_account.list'))['bankAccounts'] as Array<Record<string, any>>)[0] as Record<string, any>;
+    const transactions = (await call(env, 'bank_transaction.list', { bankAccountId: bank['id'], limit: 200, order: 'oldest' }))['transactions'] as Array<Record<string, any>>;
+    expect(transactions.find((transaction) => transaction['bankReference'] === 'sevdesk:830')).toMatchObject({ state: 'open', links: [] });
   });
 });

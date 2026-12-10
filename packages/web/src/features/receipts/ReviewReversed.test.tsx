@@ -38,6 +38,11 @@ describe('review page of a receipt whose booking was reversed', () => {
     const note = await screen.findByTestId('receipt-reversed');
     expect(note).toHaveTextContent('Die Buchung dieses Belegs wurde am 03.11.2026 storniert.');
     expect(screen.getByRole('link', { name: 'Storno ansehen' })).toHaveAttribute('href', '/journal/e-2');
+    // The list marks the original, not the reversal.
+    const marks = screen.getAllByTestId('entry-reversed');
+    expect(marks).toHaveLength(1);
+    expect(marks[0]).toHaveTextContent('storniert am 03.11.2026');
+    expect(marks[0]?.closest('li')).toHaveTextContent('Buchung 4');
   });
 
   it('shows no such note for a receipt that was never booked', async () => {

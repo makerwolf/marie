@@ -14,7 +14,7 @@ type Kind = NonNullable<CommandInput<'file_access.list'>['kind']>;
 const KINDS: readonly Kind[] = ['view', 'download', 'agent', 'export', 'send', 'import_context'];
 
 interface Filters {
-  subject: '' | 'document' | 'receipt' | 'receipt_series';
+  subject: '' | 'document' | 'receipt' | 'receipt_series' | 'bank_statement';
   kind: '' | Kind;
   actor: '' | 'me';
   /** The id of an agent grant, or '' for all. */
@@ -118,6 +118,7 @@ export function AccessLogPage() {
                   <option value="document">{t('accessLog.filter.subject.document')}</option>
                   <option value="receipt">{t('accessLog.filter.subject.receipt')}</option>
                   <option value="receipt_series">{t('accessLog.filter.subject.receiptSeries')}</option>
+                  <option value="bank_statement">{t('accessLog.filter.subject.bankStatement')}</option>
                 </select>
               </div>
               <div className="field">
@@ -203,7 +204,7 @@ export function AccessLogPage() {
                 </thead>
                 <tbody>
                   {entries.map((entry) => (
-                    <tr key={entry.id} data-kind={entry.kind} data-subject={entry.documentId !== null ? 'document' : entry.receiptSeriesId !== null ? 'receipt_series' : 'receipt'}>
+                    <tr key={entry.id} data-kind={entry.kind} data-subject={entry.documentId !== null ? 'document' : entry.receiptSeriesId !== null ? 'receipt_series' : entry.bankStatementId !== null ? 'bank_statement' : 'receipt'}>
                       <td>{dateTime(entry.occurredAt)}</td>
                       <td>{who({ type: entry.actorType, id: entry.actorId, name: entry.actorName })}</td>
                       <td>
