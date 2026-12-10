@@ -2,7 +2,7 @@
  * Decisions of a person about the documents that fall out (ADR-0024, section 5), as input of the plan, like a mapping: the same
  * export, the same mappings and the same decisions give the same plan. Called after the mappings. Pure.
  */
-import { canBePlannedByDecision, combinationKey, reinterpretZeroRated, type OpenYearCountry } from './account-mapping.js';
+import { canBePlannedByDecision, directionOfCandidate, incomeTaxCodesOf, lineKeyOf, reinterpretZeroRated, type OpenYearCountry } from './account-mapping.js';
 import { exceptionKey, type DecisionChoice, type ImportDecision, type PlanException } from './exceptions.js';
 import type { ImportPlan, OpenCandidate, PlannedOpenReceipt } from './plan.js';
 import { planSettlements } from './settlements.js';
@@ -24,13 +24,14 @@ function receiptByDecision(plan: ImportPlan, candidate: OpenCandidate, country: 
   if (!canBePlannedByDecision(plan, candidate, country)) return null;
   const lines = [];
   for (const line of candidate.candidateLines) {
-    const target = plan.accountTargets[combinationKey(line.accountingTypeId, candidate.taxType, candidate.taxType === 'custom' ? candidate.taxSetId : null, line.rateBp)];
+    const target = plan.accountTargets[lineKeyOf(candidate, line)];
     if (target === undefined && !line.asset) return null;
     lines.push({ description: line.description, categoryKey: target?.category ?? null, taxCodeKey: target?.taxCodeKey ?? null, net: line.net, tax: line.tax, rateBp: line.rateBp, ...(line.asset && { asset: true }) });
   }
+  const income = directionOfCandidate(candidate) === 'income';
   const codes = ((): ReturnType<OpenYearCountry['taxCodes']> => {
     try {
-      return country.taxCodes(candidate.issueDate);
+      return income ? incomeTaxCodesOf(country, candidate.issueDate) : country.taxCodes(candidate.issueDate);
     } catch {
       return [];
     }
@@ -40,8 +41,11 @@ function receiptByDecision(plan: ImportPlan, candidate: OpenCandidate, country: 
   const reinterpreted =
     foreign !== null
       ? { lines: lines.map((line, index) => ({ ...line, net: (foreign.lines[index] as { net: number }).net, tax: (foreign.lines[index] as { tax: number }).tax })), netTotal: foreign.netTotal, taxTotal: foreign.taxTotal, changed: false }
-      : reinterpretZeroRated(lines, { netTotal: candidate.netTotal, taxTotal: candidate.taxTotal }, (key) => codes.find((code) => code.key === key));
+      : income
+        ? { lines, netTotal: candidate.netTotal, taxTotal: candidate.taxTotal, changed: false }
+        : reinterpretZeroRated(lines, { netTotal: candidate.netTotal, taxTotal: candidate.taxTotal }, (key) => codes.find((code) => code.key === key));
   return {
+    ...(income && { direction: 'income' as const }),
     sourceId: candidate.sourceId,
     kind: candidate.kind,
     supplierName: candidate.supplierName,

@@ -227,7 +227,7 @@ export interface OpenCandidate extends ReceiptHeader {
   readonly payments: readonly PlannedOpenPayment[];
   /** Why it cannot be planned whatever the mapping says; `null`: it can. */
   readonly hold: OpenHold | null;
-  /** `C`: an expense voucher; `D`: a revenue voucher (only kept when every position is on a VAT payment, private or income tax account, see `vat-payment.ts`). */
+  /** `C`: an expense voucher; `D`: a revenue voucher. A revenue voucher on a VAT payment, private or income tax account (`vatPaymentOnly`) is a tax office or private payment; any other is an income receipt (ADR-0045 slice 4). */
   readonly direction: 'C' | 'D';
   /** Every position is on a VAT payment account of the old system (name "bezahlte Umsatzsteuer" or DATEV number 3500) or on a private or income tax account (ADR-0040). */
   readonly vatPaymentOnly: boolean;
@@ -255,6 +255,8 @@ export interface PlannedOpenReceiptLine {
  * `paid`: exactly one payment that covers the whole document, it is booked on that date through the stored bank transaction.
  */
 export interface PlannedOpenReceipt extends ReceiptHeader {
+  /** `income`: a revenue voucher that comes in as an income receipt (ADR-0045 slice 4; its lines name income categories and output tax codes). Absent: an expense receipt. */
+  readonly direction?: 'income';
   readonly state: 'unpaid' | 'paid';
   readonly planYear: number;
   readonly lines: readonly PlannedOpenReceiptLine[];
@@ -1661,28 +1663,28 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
       const foreignChoice = options.foreignCurrencyOpenYears;
       const planYearOfVoucher = boundary !== null && issueDate < boundary ? Number(boundary.slice(0, 4)) : Number(issueDate.slice(0, 4));
       const inOpenYear = closedThrough === null || planYearOfVoucher > closedThrough;
-      if (foreignVoucher && direction === 'C' && foreignChoice === undefined && reason !== 'document_after_cutover' && inOpenYear) reason = 'currency_foreign_choice_missing';
       const typeOfPosition = (position: ParsedPosition): { name: string | null; number: string | null; translationCode: string | null } | undefined => accountingTypes.get(String(position.bucket).split(':')[0] as string);
       const vatPaymentOnly = prepared.positions.length > 0 && prepared.positions.every((position) => {
         const type = typeOfPosition(position);
         return type !== undefined && (isVatPaymentAccount(type) || isPrivateOrIncomeTaxAccount(type));
       });
-      // A revenue voucher of an open year that is not on a tax-office, private or income-tax account (by the built-in account, the test below) never becomes a candidate, whatever the mapping says:
-      // it is not imported at all (ADR-0045 section 7), and its reason says so instead of "left for later". Foreign currency included.
-      if (direction === 'D' && !vatPaymentOnly && reason === 'document_in_open_year') reason = 'open_revenue_voucher_not_imported';
+      // ADR-0041 section 3 and ADR-0045 slice 4: the choice is asked for an expense voucher and for a revenue voucher that comes in as an income receipt; a revenue voucher
+      // on a tax-office, private or income-tax account is a payment booked in Euro through its bank transaction and needs none.
+      if (foreignVoucher && !(direction === 'D' && vatPaymentOnly) && foreignChoice === undefined && reason !== 'document_after_cutover' && inOpenYear) reason = 'currency_foreign_choice_missing';
       exclude(reason, 'voucher', prepared.date, total);
       except('voucher', id, row, reason, supplierName, prepared.positions);
       keepPaymentFindings(payments.local, issueDate >= cutover);
       if (reason === 'currency_foreign_choice_missing') continue;
-      // An expense voucher in scope for an open year is a candidate for the plan of open years (see `applyAccountMapping`).
-      // a revenue voucher is kept only when it is a refund of VAT or of income tax, or a private deposit (every position on such an account): it may be booked through the tax office or as private
-      if ((direction === 'C' || vatPaymentOnly) && reason !== 'document_after_cutover') {
+      // A voucher in scope for an open year is a candidate for the plan of open years (see `applyAccountMapping`): an expense voucher, a revenue voucher that is a refund of VAT or of income tax or a private
+      // deposit (every position on such an account: it may be booked through the tax office or as private), and any other revenue voucher, which comes in as an income receipt (ADR-0045 slice 4).
+      if (reason !== 'document_after_cutover') {
         const built = headerOf(row, issueDate, prepared.currency, direction, prepared.positions, supplierName, documentNumber, vatId);
         const valid = payments.infos.filter((info) => info.outcome === 'open_year' && info.date !== null && info.amount !== null);
         const openPayments = valid.map((info): PlannedOpenPayment => ({ date: info.date as string, amount: info.amount as number, transactionId: info.transactionId, checkAccountId: info.checkAccountId }));
         const relatesTo = [issueDate, ...openPayments.map((payment) => payment.date)].reduce((a, b) => (a > b ? a : b));
-        // only an expense voucher is converted in an open year; a revenue voucher that gets here is a tax office or private payment, booked in Euro through its bank transaction
-        const foreignTotals = direction === 'C' ? prepared.foreignTotals : null;
+        // a revenue voucher on a tax office, private or income tax account is booked in Euro through its bank transaction; every other voucher of an open year is converted by the person's choice
+        const taxOfficeLike = direction === 'D' && vatPaymentOnly;
+        const foreignTotals = taxOfficeLike ? null : prepared.foreignTotals;
         const deliveryFrom = calendarDate(row['deliveryDate']);
         const deliveryUntil = calendarDate(row['deliveryDateUntil']);
         const serviceTo = deliveryFrom === null ? null : deliveryUntil !== null && deliveryUntil >= deliveryFrom ? deliveryUntil : deliveryFrom;
@@ -1700,8 +1702,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
               };
         rawCandidates.push({
           ...built.header,
-          // the amounts of a foreign revenue voucher are the Euro amounts of the old system (see above)
-          ...(direction === 'D' && { currency: baseCurrency }),
+          // the amounts of a foreign tax office or private revenue voucher are the Euro amounts of the old system (see above)
+          ...(taxOfficeLike && { currency: baseCurrency }),
           foreign: foreignOfCandidate,
           planYear: boundary !== null && issueDate < boundary ? Number(boundary.slice(0, 4)) : Number(issueDate.slice(0, 4)),
           taxType: scalarText(row['taxType']) ?? 'unspecified',
@@ -1719,11 +1721,12 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
               net: position.amounts.net,
               tax: position.amounts.tax,
               rateBp: position.rateBp,
-              asset: position.asset,
+              // an income receipt has no asset (ADR-0045 section 2): the flag of a revenue position is not carried
+              asset: direction === 'C' && position.asset,
             };
           }),
           truncated: built.truncated,
-          assetPositions: prepared.positions.filter((position) => position.asset).length,
+          assetPositions: direction === 'C' ? prepared.positions.filter((position) => position.asset).length : 0,
           payments: openPayments,
           relatesTo,
           hold: holdOf(total, payments.infos, valid.length),

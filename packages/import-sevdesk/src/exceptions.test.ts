@@ -54,7 +54,7 @@ const withBank = (plan: ImportPlan): ImportPlan => ({ ...plan, bankMapping: true
 const accountMapped = (plan: ImportPlan): ImportPlan => {
   const template = JSON.parse(JSON.stringify(buildAccountMappingTemplate(plan, country))) as { combinations: Array<Record<string, unknown>> };
   for (const row of template.combinations) {
-    row['category'] = 'XX:office';
+    row['category'] = row['direction'] === 'income' ? 'XX:sales' : 'XX:office';
     row['taxCodeKey'] = row['ratePercent'] === 20 ? 'XX:std' : row['ratePercent'] === 10 ? 'XX:red' : 'XX:zero';
   }
   return applyAccountMapping(plan, parseAccountMapping(template, accountCombinations(plan, country), country, { until: plan.cutover, closedThroughYear: plan.closedThroughYear }), country);
@@ -92,7 +92,7 @@ describe('the list after buildPlan', () => {
       v7008: 'document_in_open_year',
       v7009: 'document_in_open_year',
       v7010: 'document_in_open_year',
-      v7011: 'open_revenue_voucher_not_imported',
+      v7011: 'document_in_open_year',
       v7012: 'document_open_at_boundary',
       v7013: 'document_in_open_year',
       v7014: 'document_in_open_year',
@@ -188,7 +188,6 @@ describe('the list after the account mapping', () => {
       v7010: 'open_receipt_payment_opposite',
       v7012: 'open_document_before_knowledge_unpaid',
       v7014: 'open_receipt_zero_total',
-      v7011: 'open_revenue_voucher_not_imported',
       v7051: 'currency_foreign',
     });
   });

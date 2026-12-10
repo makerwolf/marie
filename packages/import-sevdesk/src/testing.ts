@@ -638,10 +638,10 @@ export function syntheticExport(extend?: (builder: ExportBuilder) => void): Synt
  * through 2025; booking accounts 101 and 103 for expenses, 102 for revenue; the bank account 201 and the cash desk 202).
  * Ids: 7001 unpaid; 7002 paid once in full through 201; 7003 a part payment; 7004 two payments that cover it; 7005 negative;
  * 7006 custom tax set 55, rate 10, unpaid; 7007 rate 0, unpaid; 7008 paid through the cash desk 202; 7009 paid without a link;
- * 7010 a payment with the opposite sign; 7011 a revenue voucher; 7012 dated 2025-12-20, unpaid (open at the boundary);
+ * 7010 a payment with the opposite sign; 7011 a revenue voucher (an income receipt; `revenue: false` leaves it out); 7012 dated 2025-12-20, unpaid (open at the boundary);
  * 7013 paid only after the cut-over; 7014 total zero; 7015 paid in full through 201, no file.
  */
-export function openYearExport(extend?: (builder: ExportBuilder) => void): SyntheticExport {
+export function openYearExport(extend?: (builder: ExportBuilder) => void, options: { readonly revenue?: boolean } = {}): SyntheticExport {
   const b = new ExportBuilder();
   b.accountingType(101, 'Zzyzx Papier', '6000').accountingType(102, 'Quux Beratung', '4000').accountingType(103, 'Plugh Reisen', '7000');
   b.checkAccount(201, 'Fixture Bank Alpha', { iban: BANK_IBAN, type: 'online' }).checkAccount(202, 'Fixture Cash Desk');
@@ -666,7 +666,7 @@ export function openYearExport(extend?: (builder: ExportBuilder) => void): Synth
   b.voucher({ id: 7009, date: '2026-06-10', positions: [one], file: pdf('o7009'), payDate: '2026-06-12' });
   b.voucher({ id: 7010, date: '2026-06-20', positions: [one], file: pdf('o7010') });
   b.link({ object: 'Voucher', documentId: 7010, transaction: 305, amount: 12000, date: '2026-07-01', raw: true });
-  b.voucher({ id: 7011, date: '2026-06-25', direction: 'D', status: '100', positions: [{ account: 102, rate: 20, net: 20000 }], file: pdf('o7011') });
+  if (options.revenue !== false) b.voucher({ id: 7011, date: '2026-06-25', direction: 'D', status: '100', positions: [{ account: 102, rate: 20, net: 20000 }], file: pdf('o7011') });
   b.voucher({ id: 7012, date: '2025-12-20', status: '100', positions: [one], file: pdf('o7012') });
   b.voucher({ id: 7013, date: '2026-07-10', positions: [one], file: pdf('o7013') });
   b.link({ object: 'Voucher', documentId: 7013, transaction: 306, amount: 12000, date: '2026-12-10' });
@@ -681,7 +681,7 @@ export function openYearExport(extend?: (builder: ExportBuilder) => void): Synth
  * Two settlements for an open-year export (ADR-0025, section 5; the bank account 201 and the contact 33 are the caller's).
  * The first can be applied: transaction 501 (2026-08-12, +24.00) carries the payment of the invoice 8101 in full (+120.00) and of the expense
  * voucher 7101 in full (-96.00). The second cannot: transaction 502 (2026-08-20, +84.00) carries the invoice 8102 (+120.00), the expense voucher
- * 7103 (-96.00) and a revenue voucher 7102 (+60.00), which the import does not plan yet.
+ * 7103 (-96.00) and a revenue voucher 7102 (+60.00 here, +12.00 more on transaction 503), which is paid in two parts and so not planned.
  */
 export function addSettlements(b: ExportBuilder): void {
   const pdf = (salt: string) => samplePdf(salt);
@@ -691,11 +691,14 @@ export function addSettlements(b: ExportBuilder): void {
   b.link({ object: 'Invoice', documentId: 8101, transaction: 501, amount: 12000, date: '2026-08-12' });
   b.link({ object: 'Voucher', documentId: 7101, transaction: 501, amount: 9600, date: '2026-08-12' });
   b.voucher({ id: 7103, date: '2026-08-06', positions: [{ account: 101, rate: 20, net: 8000 }], file: pdf('s7103') });
-  b.voucher({ id: 7102, date: '2026-08-07', direction: 'D', positions: [{ account: 102, rate: 20, net: 5000 }], file: pdf('s7102') });
+  b.voucher({ id: 7102, date: '2026-08-07', direction: 'D', positions: [{ account: 102, rate: 20, net: 6000 }], file: pdf('s7102') });
   b.invoice({ id: 8102, date: '2026-08-02', number: 'RE-2026-0102', positions: [{ rate: 20, net: 10000 }] });
   b.link({ object: 'Invoice', documentId: 8102, transaction: 502, amount: 12000, date: '2026-08-20' });
   b.link({ object: 'Voucher', documentId: 7103, transaction: 502, amount: 9600, date: '2026-08-20' });
   b.link({ object: 'Voucher', documentId: 7102, transaction: 502, amount: 6000, date: '2026-08-20' });
+  // the rest of the revenue voucher comes on another day: a part payment, which the import does not plan
+  b.transaction(503, 201, '2026-08-25', { amount: 1200 });
+  b.link({ object: 'Voucher', documentId: 7102, transaction: 503, amount: 1200, date: '2026-08-25' });
 }
 
 export async function writeExport(directory: string, exported: SyntheticExport): Promise<void> {

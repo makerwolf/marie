@@ -183,6 +183,13 @@ describe('the commands of the import draft', () => {
         expect(entry['vehicleZeroRate']).toBe(false);
         expect(entry['categories'].length).toBeGreaterThan(0);
         // the plain-language examples of a category travel with the option (null where the template has none)
+        // (a revenue voucher's row offers income categories and the output codes: no vehicle, no office supplies)
+        if (entry['row'].direction === 'income') {
+          expect(entry['categories'].map((category: any) => category.key)).toContain('AT:ea.revenue_services');
+          expect(entry['categories'].map((category: any) => category.key)).not.toContain('AT:ea.office_supplies');
+          expect(entry['taxCodes'].length).toBeGreaterThan(0);
+          continue;
+        }
         expect(entry['categories'].find((category: any) => category.key === 'AT:ea.office_supplies')).toMatchObject({ examples: expect.stringContaining('Druckerpatronen') });
         // the chart's default tax code of a category travels with the option (null where the category has none)
         expect(entry['categories'].find((category: any) => category.key === 'AT:ea.vehicle_costs')).toMatchObject({ defaultTaxCodeKey: 'AT:vat.input.non_deductible' });

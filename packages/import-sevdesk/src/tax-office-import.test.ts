@@ -167,7 +167,7 @@ describe('the account mapping target tax_office_vat', () => {
 
   it('is proposed for the account "bezahlte Umsatzsteuer" or the number 3500, and for no other', () => {
     const proposals = combinations.map((combination) => [combination.accountId, proposedTarget(combination)]);
-    expect(proposals).toEqual([['101', 'receipt'], ['101', 'receipt'], ['103', 'receipt'], ['104', 'tax_office_vat']]);
+    expect(proposals).toEqual([['101', 'receipt'], ['101', 'receipt'], ['103', 'receipt'], ['104', 'tax_office_vat'], ['102', 'receipt']]);
     expect(proposedTarget({ accountName: null, accountNumber: '3500' })).toBe('tax_office_vat');
     // the template file does not decide for the person
     expect(taxRow(template())['target']).toBe('receipt');
@@ -176,13 +176,13 @@ describe('the account mapping target tax_office_vat', () => {
   it('is accepted with no category and no tax code, and refused with one', () => {
     const file = template();
     for (const row of file.combinations) {
-      row['category'] = 'XX:office';
+      row['category'] = row['direction'] === 'income' ? 'XX:sales' : 'XX:office';
       row['taxCodeKey'] = row['ratePercent'] === 20 ? 'XX:std' : row['ratePercent'] === 10 ? 'XX:red' : 'XX:zero';
     }
     Object.assign(taxRow(file), { target: 'tax_office_vat', category: null, taxCodeKey: null });
     const mapping = parseAccountMapping(file, combinations, country, options);
     expect(mapping.taxOfficeVat?.size).toBe(1);
-    expect(mapping.targets.size).toBe(3);
+    expect(mapping.targets.size).toBe(4);
 
     taxRow(file)['category'] = 'XX:office';
     expect(() => parseAccountMapping(file, combinations, country, options)).toThrow(AccountMappingError);
@@ -206,7 +206,7 @@ describe('the account mapping target tax_office_vat', () => {
       print: (line) => lines.push(line),
       save: async (saved) => void saves.push(JSON.parse(JSON.stringify(saved)) as { combinations: Row[] }),
     });
-    expect(result).toMatchObject({ status: 'done', total: 4, decided: 1, undecided: 3 });
+    expect(result).toMatchObject({ status: 'done', total: 5, decided: 1, undecided: 4 });
     const last = saves[saves.length - 1] as { combinations: Row[] };
     expect(taxRow(last)).toMatchObject({ target: 'tax_office_vat', category: null, taxCodeKey: null });
     expect(last.combinations.filter((row) => row['accountId'] !== '104').every((row) => row['target'] === 'receipt' && row['category'] === null)).toBe(true);

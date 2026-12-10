@@ -174,8 +174,9 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
     expect(await dry(['--bank-mapping', bankMappingFile, '--write-account-mapping', accountTemplate])).toBe(0);
     const accounts = JSON.parse(await readFile(accountTemplate, 'utf8')) as { combinations: Array<Record<string, unknown>> };
     for (const row of accounts.combinations) {
-      row['category'] = 'AT:ea.office_supplies';
-      row['taxCodeKey'] = row['accountId'] === '102' ? 'AT:vat.reverse_charge.foreign_service' : row['ratePercent'] === 20 ? 'AT:vat.standard' : row['ratePercent'] === 10 ? 'AT:vat.reduced_10' : 'AT:vat.input.none';
+      const income = row['direction'] === 'income';
+      row['category'] = income ? 'AT:ea.revenue_services' : 'AT:ea.office_supplies';
+      row['taxCodeKey'] = income ? 'AT:vat.standard' : row['accountId'] === '102' ? 'AT:vat.reverse_charge.foreign_service' : row['ratePercent'] === 20 ? 'AT:vat.standard' : row['ratePercent'] === 10 ? 'AT:vat.reduced_10' : 'AT:vat.input.none';
     }
     accountMappingFile = join(work, 'accounts-filled.json');
     await writeFile(accountMappingFile, JSON.stringify(accounts));

@@ -1016,7 +1016,7 @@ Eingabe:
 
 ## receipt.import_open
 
-Import one receipt of another system as an ORDINARY receipt (ADR-0022, section 3: a voucher of an open year): its header data, its lines (category, tax code, net, tax as the document shows it) and its original file, stored once. Origin import, but not frozen: it is checked like any receipt by receipt.mark_ready and becomes ready if it passes, otherwise it stays in needs_review with the problems listed (with leaveInReview it stays in needs_review in every case, for a person to look at). Nothing is booked. It can then be edited, rejected, booked and posted like any other receipt. If the source receipt was imported before, nothing changes and the current status is returned. Retention as for receipt.import.
+Import one receipt of another system as an ORDINARY receipt (ADR-0022, section 3: a voucher of an open year): its header data, its lines (category, tax code, net, tax as the document shows it) and its original file, stored once. Origin import, but not frozen: it is checked like any receipt by receipt.mark_ready and becomes ready if it passes, otherwise it stays in needs_review with the problems listed (with leaveInReview it stays in needs_review in every case, for a person to look at). Nothing is booked. It can then be edited, rejected, booked and posted like any other receipt. If the source receipt was imported before, nothing changes and the current status is returned. Retention as for receipt.import. direction income (default expense) makes an income receipt (ADR-0045): kind other, income categories.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -1031,6 +1031,7 @@ Eingabe:
   sourceKind: string;
   sourceId: string;
   kind: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+  direction?: "expense" | "income";
   supplierName: string | null;
   supplierVatId: string | null;
   documentNumber: string | null;

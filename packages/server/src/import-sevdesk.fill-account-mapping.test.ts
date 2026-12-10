@@ -46,7 +46,8 @@ describe('--fill-account-mapping', () => {
   beforeAll(async () => {
     work = await mkdtemp(join(tmpdir(), 'marie-fill-'));
     exportDir = join(work, 'export');
-    await writeExport(exportDir, openYearExport());
+    // the expense vouchers only: the tests count the rows; the revenue voucher has its own test at the end
+    await writeExport(exportDir, openYearExport(undefined, { revenue: false }));
     await mkdir(join(work, 'out'), { recursive: true });
     file = join(work, 'out', 'accounts.json');
   });
@@ -135,5 +136,27 @@ describe('--fill-account-mapping', () => {
     expect(result.code).toBe(3);
     expect(result.out.trim().split('\n').pop()).toMatch(/^Account mapping: 1 of 3 decided, 2 undecided; the file does not pass the check yet \(account_mapping_undecided: 2\)\.$/);
     expect(JSON.parse(await readFile(file, 'utf8')).combinations[0]).toMatchObject({ category: 'AT:ea.office_supplies', taxCodeKey: 'AT:vat.input.none' });
+  });
+
+  it('asks for the row of a revenue voucher with the income categories, refuses an expense answer there, and writes the direction into the row', async () => {
+    const withRevenue = join(work, 'export-revenue');
+    await writeExport(withRevenue, openYearExport());
+    const revenueFile = join(work, 'out', 'accounts-revenue.json');
+    const run = async (extra: string[], terminal?: () => Terminal | null) => {
+      let out = '';
+      let err = '';
+      const code = await runImportCli(['--export-dir', withRevenue, '--until', '2026-11-30', '--closed-through', '2025', '--dry-run', ...extra], { env: {}, out: (text) => (out += text), err: (text) => (err += text), today: () => '2026-11-29', ...(terminal === undefined ? {} : { terminal }) });
+      return { code, out, err };
+    };
+    expect(await run(['--write-account-mapping', revenueFile])).toMatchObject({ code: 0 });
+    // the fourth row is the income row: an expense category is not offered there (asked again), an income category is taken
+    const { terminal, shown } = scripted(['AT:ea.office_supplies', 'AT:vat.input.none', 'AT:ea.office_supplies', 'AT:vat.standard', 'AT:ea.office_supplies', 'AT:vat.reduced_10', 'AT:ea.office_supplies', 'AT:ea.revenue_services', 'AT:vat.standard']);
+    const result = await run(['--fill-account-mapping', revenueFile], terminal);
+    expect(result).toMatchObject({ code: 0, err: '' });
+    expect(result.out.trim().split('\n').pop()).toBe('Account mapping: 4 of 4 decided, 0 undecided; the file passes the check.');
+    expect(shown.join('\n')).toMatch(/revenue voucher/);
+    const filled = JSON.parse(await readFile(revenueFile, 'utf8'));
+    expect(filled.combinations[3]).toMatchObject({ direction: 'income', category: 'AT:ea.revenue_services', taxCodeKey: 'AT:vat.standard' });
+    expect(await run(['--account-mapping', revenueFile])).toMatchObject({ code: 0, err: '' });
   });
 });

@@ -197,6 +197,7 @@ async function setup(options: Setup = {}) {
   await ledger.createAccount({ key: 'vat_payable', name: 'VAT payable', kind: 'liability', systemRole: 'vat_payable' });
   await ledger.createAccount({ key: 'private', name: 'Private', kind: 'equity', systemRole: 'private' });
   if (options.withoutCategory !== 'XX:office') await ledger.createAccount({ key: 'office', name: 'Office', kind: options.incomeCategory === 'XX:office' ? 'income' : 'expense', templateKey: 'XX:office' });
+  await ledger.createAccount({ key: 'sales', name: 'Sales', kind: 'income', templateKey: 'XX:sales' });
   const travel = await ledger.createAccount({ key: 'travel', name: 'Travel', kind: 'expense', templateKey: 'XX:travel' });
   if (options.archivedCategory === 'XX:travel') await ledger.setAccountActive(travel.id, false);
   const unitOfWork: UnitOfWork = {
@@ -279,7 +280,7 @@ function planOf(exported: SyntheticExport, options: { codes?: (on: string) => re
   const country = portOf(options.codes);
   const template = JSON.parse(JSON.stringify(buildAccountMappingTemplate(withBank, country))) as { combinations: Array<Record<string, unknown>> };
   for (const row of template.combinations) {
-    row['category'] = 'XX:office';
+    row['category'] = row['direction'] === 'income' ? 'XX:sales' : 'XX:office';
     row['taxCodeKey'] = row['ratePercent'] === 20 ? 'XX:std' : row['ratePercent'] === 10 ? 'XX:red' : 'XX:zero';
     options.mapping?.(row);
   }
@@ -337,7 +338,7 @@ describe('a run with the plan for open years', () => {
     const env = await setup();
     const exported = exportOf();
     const plan = planOf(exported);
-    expect(plan.openReceipts.map((receipt) => `${receipt.sourceId}:${receipt.state}`).sort()).toEqual(['7001:unpaid', '7002:paid', '7006:unpaid', '7007:unpaid', '7013:unpaid', '7015:paid', '7030:paid', '7031:paid']);
+    expect(plan.openReceipts.map((receipt) => `${receipt.sourceId}:${receipt.state}`).sort()).toEqual(['7001:unpaid', '7002:paid', '7006:unpaid', '7007:unpaid', '7011:unpaid', '7013:unpaid', '7015:paid', '7030:paid', '7031:paid']);
     const applied = await applyPlan(plan, portsOf(env, exported));
 
     expect(applied.status).toBe('completed');
@@ -345,17 +346,20 @@ describe('a run with the plan for open years', () => {
     expect(applied.yearsClosed).toEqual([]);
     expect(applied.open?.stopped).toBe(false);
     expect(applied.open?.years).toEqual([
-      { year: 2026, receipts: { created: 8, existing: 0 }, ready: 6, inReview: 0, booked: 2, other: 0, refused: { 'rejected:amount_exceeds_remaining': 1 } },
+      { year: 2026, receipts: { created: 9, existing: 0 }, ready: 7, inReview: 0, booked: 2, other: 0, refused: { 'rejected:amount_exceeds_remaining': 1 } },
     ]);
     expect(problemsOf(applied, 'bank_match_transaction_missing', 'receipt')).toBe(1);
     expect(problemsOf(applied, 'open_receipt_not_booked', 'receipt')).toBe(2);
     expect(problemsOf(applied, 'rejected:amount_exceeds_remaining', 'receipt')).toBe(1);
 
     const receipts = await receiptsOf(env);
-    expect(receipts).toHaveLength(8);
+    expect(receipts).toHaveLength(9);
     expect(receipts.every((receipt) => receipt['origin'] === 'import')).toBe(true);
     // ordinary: not frozen, not `imported`; the lines carry the category and tax code the mapping chose
-    expect(receipts.map((receipt) => receipt['status']).sort()).toEqual(['booked', 'booked', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready']);
+    expect(receipts.map((receipt) => receipt['status']).sort()).toEqual(['booked', 'booked', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready', 'ready']);
+    // the unpaid revenue voucher is an income receipt of kind other, ready, on an income category (ADR-0045 slice 4)
+    expect(byNumber(receipts, 'RN-7011')).toMatchObject({ direction: 'income', kind: 'other', status: 'ready', origin: 'import', netTotal: 20000, taxTotal: 4000 });
+    expect(receipts.filter((receipt) => receipt['direction'] === 'income')).toHaveLength(1);
     const paid = byNumber(receipts, 'RN-7002');
     expect(paid).toMatchObject({ status: 'booked', origin: 'import', supplierName: 'Zzyzx Papier', issueDate: '2026-03-05', netTotal: 10000, taxTotal: 2000, grossTotal: 12000, reviewedBy: { type: 'user', id: 'u1' } });
     expect(paid['lines']).toEqual([expect.objectContaining({ taxCodeKey: 'XX:std', net: 10000, tax: 2000, rateBpSnapshot: 2000 })]);
@@ -444,7 +448,7 @@ describe('a run with the plan for open years', () => {
     const second = await applyPlan(planOf(exported), portsOf(env, exported));
     expect(await snapshot(env)).toEqual(before);
     expect(second.open?.years).toEqual([
-      { year: 2026, receipts: { created: 0, existing: 8 }, ready: 6, inReview: 0, booked: 2, other: 0, refused: { 'rejected:amount_exceeds_remaining': 1 } },
+      { year: 2026, receipts: { created: 0, existing: 9 }, ready: 7, inReview: 0, booked: 2, other: 0, refused: { 'rejected:amount_exceeds_remaining': 1 } },
     ]);
     expect(second.receipts.created).toBe(0);
     // the unpaid and the refused ones are still listed as flagged; nothing was made
@@ -554,8 +558,8 @@ describe('a run with the plan for open years', () => {
       const env = await setup();
       const applied = await applyPlan(planOf(exported), portsOf(env, exported, { country: narrow }));
       expect(applied.open?.stopped).toBe(true);
-      // the receipts that a booking or their own date puts after 9 March: 7002 (paid on 10 March), 7013 (dated in July), 7015, 7030, 7031
-      expect(problemsOf(applied, 'open_tax_code_invalid', 'receipt')).toBe(5);
+      // the receipts that a booking or their own date puts after 9 March: 7002 (paid on 10 March), 7011 (the income receipt, dated in June), 7013 (dated in July), 7015, 7030, 7031
+      expect(problemsOf(applied, 'open_tax_code_invalid', 'receipt')).toBe(6);
       expect(await receiptsOf(env)).toHaveLength(0);
       // and when the rate date throws (outside the knowledge range): the paid receipts, which are the ones that ask for it
       const outside: OpenYearCountry = { ...portOf(), rateDate: () => { throw new OutsideKnowledgeError('XX', '2026-03-10', '2030-01-01', '2030-12-31'); } };
@@ -693,7 +697,7 @@ describe('a run with the plan for open years', () => {
       const plan = planOf(exported);
       expect(plan.openReceipts.find((receipt) => receipt.sourceId === '7002')).toMatchObject({ state: 'paid', hasAsset: true });
       const applied = await applyPlan(plan, portsOf(env, exported));
-      expect(applied.open?.years[0]).toMatchObject({ receipts: { created: 8, existing: 0 }, inReview: 1, booked: 1 });
+      expect(applied.open?.years[0]).toMatchObject({ receipts: { created: 9, existing: 0 }, inReview: 1, booked: 1 });
       expect(problemsOf(plan, 'position_asset_open_year', 'position')).toBe(1);
       expect(problemsOf(plan, 'position_asset')).toBe(0);
       expect(problemsOf(applied, 'open_receipt_needs_review')).toBe(0);
@@ -729,7 +733,7 @@ describe('a run with the plan for open years', () => {
       await applyPlan(planOf(exported), portsOf(env, exported));
       const first = await snapshot(env);
       const again = await applyPlan(planOf(exported), portsOf(env, exported));
-      expect(again.open?.years[0]).toMatchObject({ receipts: { created: 0, existing: 8 }, inReview: 1 });
+      expect(again.open?.years[0]).toMatchObject({ receipts: { created: 0, existing: 9 }, inReview: 1 });
       expect(await snapshot(env)).toEqual(first);
       const receipt = byNumber(await receiptsOf(env), 'RN-7002');
       const line = receipt['lines'][0];
@@ -760,7 +764,7 @@ describe('a run with the plan for open years', () => {
     const applied = await applyPlan(planOf(exported), portsOf(env, exported, { wrap: refuse }));
     expect(applied.status).toBe('completed');
     expect(problemsOf(applied, 'rejected:period_closed', 'receipt')).toBe(2);
-    expect(applied.open?.years[0]).toMatchObject({ booked: 0, ready: 8 });
+    expect(applied.open?.years[0]).toMatchObject({ booked: 0, ready: 9 });
     expect(byNumber(await receiptsOf(env), 'RN-7002')['entries']).toEqual([expect.objectContaining({ status: 'draft' })]);
     // the next run posts them
     const later = await applyPlan(planOf(exported), portsOf(env, exported));
@@ -781,7 +785,7 @@ describe('a run with the plan for open years', () => {
     const refused = applied.problems.filter((problem) => problem.reason.startsWith('rejected:') && problem.kind === 'receipt');
     expect(refused.length).toBeGreaterThan(0);
     expect(applied.open?.years[0]?.booked).toBe(0);
-    expect(applied.open?.years[0]?.ready).toBe(8);
+    expect(applied.open?.years[0]?.ready).toBe(9);
   });
 });
 
@@ -823,7 +827,7 @@ describe('what a report may contain, with the receipts of open years', () => {
     expect(dry).not.toContain('not applied yet');
     expect(real).not.toContain('not applied yet');
     expect(real).not.toContain('planned, nothing is written');
-    expect(real).toContain('2026: 8 receipts created, 0 already there; now 6 ready, 0 in review, 2 booked; refused: rejected:amount_exceeds_remaining 1');
+    expect(real).toContain('2026: 9 receipts created, 0 already there; now 7 ready, 0 in review, 2 booked; refused: rejected:amount_exceeds_remaining 1');
     expect(real).toContain('open_receipt_not_booked [flagged] receipt: 2');
   });
 });
@@ -839,7 +843,7 @@ describe('a receipt paid in cash', () => {
     expect(plan.openReceipts.find((receipt) => receipt.sourceId === '7008')).toMatchObject({ state: 'paid', payments: [{ checkAccountId: '202', amount: 12000, date: '2026-06-01' }] });
     const applied = await applyPlan(plan, portsOf(env, exported));
     expect(applied.status).toBe('completed');
-    expect(applied.open?.years).toEqual([{ year: 2026, receipts: { created: 9, existing: 0 }, ready: 6, inReview: 0, booked: 3, other: 0, refused: { 'rejected:amount_exceeds_remaining': 1 } }]);
+    expect(applied.open?.years).toEqual([{ year: 2026, receipts: { created: 10, existing: 0 }, ready: 7, inReview: 0, booked: 3, other: 0, refused: { 'rejected:amount_exceeds_remaining': 1 } }]);
     expect(applied.bank?.accounts).toEqual({ created: 1, existing: 0 });
 
     const receipt = byNumber(await receiptsOf(env), 'RN-7008');
@@ -864,7 +868,7 @@ describe('a receipt paid in cash', () => {
     const before = await snapshot(env);
     const second = await applyPlan(plan, portsOf(env, exported));
     expect(await snapshot(env)).toEqual(before);
-    expect(second.open?.years[0]?.receipts).toEqual({ created: 0, existing: 9 });
+    expect(second.open?.years[0]?.receipts).toEqual({ created: 0, existing: 10 });
     expect(second.open?.years[0]?.booked).toBe(3);
   });
 

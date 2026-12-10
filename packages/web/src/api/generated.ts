@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "ae59a977d3d13929";
+export const GENERATED_COMMANDS_VERSION = "176a31b07facdf2a";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -4544,7 +4544,7 @@ export interface CommandTypes {
       closedThroughYear: number | null;
     };
   };
-  /** The account mapping of the import draft as a form: every combination (booking account, tax type, tax set, rate) that the expense vouchers of open years use, with what is saved for it (target "receipt", "not_an_expense", "tax_office_vat" for VAT paid to or refunded by the tax office, "private" for private withdrawals and deposits, "income_tax" for income tax or its refund; category, taxCodeKey; origin, reason and confirmed: where the value came from), whether the row is decided, and the targets it may take: A combination without a saved value is filled with the usual mapping where MARIE has one (origin "standard" from the table of the old system's built-in accounts, or "rule"), as a proposal (state "proposal", confirmed false, computed true): it is computed again at every read, and only a person confirms it (send the row back with confirmed true). A combination whose category is one of the vehicle categories is a vehicle combination (ADR-0038, section 8): when exactly one vehicle of the organization (vehicle.list) covers its dates, its category and tax code follow the kind of the vehicle (origin "rule", reason rule_vehicle_<kind>); with no or several vehicles the tax code stays open (vehicle "none" or "several"). `vehicleQuestion` says that vehicle combinations occur: the person is asked for the vehicles (vehicle.create); the proposals follow them at the next read. Only the expense categories valid on both dates and the tax codes that pass the check. Also the state of the saved mapping as a whole with its problem codes. Needs the export and the years. Send the rows back to `import_draft.set_account_mapping`. Read-only. */
+  /** The account mapping of the import draft as a form: every combination (booking account, tax type, tax set, rate, direction) that the vouchers of open years use, with what is saved for it (a row of a revenue voucher has direction "income": it comes in as an income receipt, with an income category, an output tax code and the targets "receipt" or "not_an_expense" only; target "receipt", "not_an_expense", "tax_office_vat" for VAT paid to or refunded by the tax office, "private" for private withdrawals and deposits, "income_tax" for income tax or its refund; category, taxCodeKey; origin, reason and confirmed: where the value came from), whether the row is decided, and the targets it may take: A combination without a saved value is filled with the usual mapping where MARIE has one (origin "standard" from the table of the old system's built-in accounts, or "rule"), as a proposal (state "proposal", confirmed false, computed true): it is computed again at every read, and only a person confirms it (send the row back with confirmed true). A combination whose category is one of the vehicle categories is a vehicle combination (ADR-0038, section 8): when exactly one vehicle of the organization (vehicle.list) covers its dates, its category and tax code follow the kind of the vehicle (origin "rule", reason rule_vehicle_<kind>); with no or several vehicles the tax code stays open (vehicle "none" or "several"). `vehicleQuestion` says that vehicle combinations occur: the person is asked for the vehicles (vehicle.create); the proposals follow them at the next read. Only the categories (a row with direction "income": income categories) valid on both dates and the tax codes that pass the check. Also the state of the saved mapping as a whole with its problem codes. Needs the export and the years. Send the rows back to `import_draft.set_account_mapping`. Read-only. */
   "import_draft.account_mapping": {
     input: Record<string, unknown>;
     output: {
@@ -4569,6 +4569,7 @@ export interface CommandTypes {
       }[];
       rows: {
         row: {
+          direction?: "income";
           accountId: string;
           accountNumber: string | null;
           accountName: string | null;
@@ -4615,6 +4616,7 @@ export interface CommandTypes {
         taxType: string;
         taxSetId: string | null;
         ratePercent: number;
+        direction?: "income";
         names: {
           text: string;
           count: number;
@@ -4633,6 +4635,7 @@ export interface CommandTypes {
       taxType: string;
       taxSetId: string | null;
       ratePercent: number;
+      direction?: "income";
     };
     output: {
       total: number;
@@ -5068,6 +5071,7 @@ export interface CommandTypes {
         taxType: string;
         taxSetId: string | null;
         ratePercent: number;
+        direction?: "income";
         /** Default "receipt". "private": private withdrawals and deposits; "income_tax": income tax or its refund. For every target but "receipt" leave category and taxCodeKey out (null). */
         target?: "receipt" | "not_an_expense" | "tax_office_vat" | "private" | "income_tax";
         /** A category key of `categories` of the row in import_draft.account_mapping (required for target "receipt"). */
@@ -5089,6 +5093,7 @@ export interface CommandTypes {
           taxType: string;
           taxSetId: string | null;
           ratePercent: number;
+          direction?: "income";
         }[];
       };
       skippedUnknown: {
@@ -5098,6 +5103,7 @@ export interface CommandTypes {
           taxType: string;
           taxSetId: string | null;
           ratePercent: number;
+          direction?: "income";
         }[];
       };
       state: "missing" | "incomplete" | "ok" | "unchecked";
@@ -10021,7 +10027,7 @@ export interface CommandTypes {
       retentionExpired: boolean;
     };
   };
-  /** Import one receipt of another system as an ORDINARY receipt (ADR-0022, section 3: a voucher of an open year): its header data, its lines (category, tax code, net, tax as the document shows it) and its original file, stored once. Origin import, but not frozen: it is checked like any receipt by receipt.mark_ready and becomes ready if it passes, otherwise it stays in needs_review with the problems listed (with leaveInReview it stays in needs_review in every case, for a person to look at). Nothing is booked. It can then be edited, rejected, booked and posted like any other receipt. If the source receipt was imported before, nothing changes and the current status is returned. Retention as for receipt.import. */
+  /** Import one receipt of another system as an ORDINARY receipt (ADR-0022, section 3: a voucher of an open year): its header data, its lines (category, tax code, net, tax as the document shows it) and its original file, stored once. Origin import, but not frozen: it is checked like any receipt by receipt.mark_ready and becomes ready if it passes, otherwise it stays in needs_review with the problems listed (with leaveInReview it stays in needs_review in every case, for a person to look at). Nothing is booked. It can then be edited, rejected, booked and posted like any other receipt. If the source receipt was imported before, nothing changes and the current status is returned. Retention as for receipt.import. direction income (default expense) makes an income receipt (ADR-0045): kind other, income categories. */
   "receipt.import_open": {
     input: {
       runId?: string;
@@ -10029,6 +10035,7 @@ export interface CommandTypes {
       sourceKind: string;
       sourceId: string;
       kind: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+      direction?: "expense" | "income";
       supplierName: string | null;
       supplierVatId: string | null;
       documentNumber: string | null;

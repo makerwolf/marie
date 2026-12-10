@@ -1,6 +1,6 @@
 /** The single positions behind a combination of the account mapping (`accountMappingPositions`). */
 import { describe, expect, it } from 'vitest';
-import { accountCombinations, combinationKey, type OpenYearCountry, type OpenYearTaxCode } from './account-mapping.js';
+import { accountCombinations, combinationKey, keyOfCombination, type OpenYearCountry, type OpenYearTaxCode } from './account-mapping.js';
 import { accountMappingPositions, POSITIONS_LIMIT } from './mapping-context.js';
 import { buildPlan, type ImportPlan } from './plan.js';
 import { samplePdf } from '@marie/files/testing';
@@ -22,7 +22,7 @@ describe('accountMappingPositions', () => {
     const combinations = accountCombinations(plan, country);
     expect(combinations.length).toBeGreaterThan(0);
     for (const combination of combinations) {
-      const found = accountMappingPositions(plan, country, combinationKey(combination.accountId, combination.taxType, combination.taxSetId, combination.rateBp));
+      const found = accountMappingPositions(plan, country, keyOfCombination(combination));
       expect(found.total).toBe(combination.positions);
       expect(found.positions).toHaveLength(combination.positions);
       const dates = found.positions.map((position) => position.date);

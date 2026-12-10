@@ -25,7 +25,7 @@ import {
   invoiceCombinationKey,
   invoiceMappingRowProblems,
   taxCodesFor,
-  combinationKey,
+  keyOfCombination,
   type AccountCombination,
   type InvoiceCombination,
 } from '@marie/import-sevdesk';
@@ -357,12 +357,12 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
     defineCommand({
       name: 'import_draft.account_mapping',
       description:
-        'The account mapping of the import draft as a form: every combination (booking account, tax type, tax set, rate) that the expense vouchers of open years use, ' +
-        'with what is saved for it (target "receipt", "not_an_expense", "tax_office_vat" for VAT paid to or refunded by the tax office, "private" for private withdrawals and deposits, "income_tax" for income tax or its refund; category, taxCodeKey; origin, reason and confirmed: where the value came from), whether the row is decided, and the targets it may take: ' +
+        'The account mapping of the import draft as a form: every combination (booking account, tax type, tax set, rate, direction) that the vouchers of open years use, ' +
+        'with what is saved for it (a row of a revenue voucher has direction "income": it comes in as an income receipt, with an income category, an output tax code and the targets "receipt" or "not_an_expense" only; target "receipt", "not_an_expense", "tax_office_vat" for VAT paid to or refunded by the tax office, "private" for private withdrawals and deposits, "income_tax" for income tax or its refund; category, taxCodeKey; origin, reason and confirmed: where the value came from), whether the row is decided, and the targets it may take: ' +
         'A combination without a saved value is filled with the usual mapping where MARIE has one (origin "standard" from the table of the old system\'s built-in accounts, or "rule"), as a proposal (state "proposal", confirmed false, computed true): it is computed again at every read, and only a person confirms it (send the row back with confirmed true). ' +
         'A combination whose category is one of the vehicle categories is a vehicle combination (ADR-0038, section 8): when exactly one vehicle of the organization (vehicle.list) covers its dates, its category and tax code follow the kind of the vehicle (origin "rule", reason rule_vehicle_<kind>); with no or several vehicles the tax code stays open (vehicle "none" or "several"). ' +
         '`vehicleQuestion` says that vehicle combinations occur: the person is asked for the vehicles (vehicle.create); the proposals follow them at the next read. ' +
-        'Only the expense categories valid on both dates and the tax codes that pass the check. Also the state of the saved mapping as a whole with its problem codes. Needs the export and the years. Send the rows back to `import_draft.set_account_mapping`. Read-only.',
+        'Only the categories (a row with direction "income": income categories) valid on both dates and the tax codes that pass the check. Also the state of the saved mapping as a whole with its problem codes. Needs the export and the years. Send the rows back to `import_draft.set_account_mapping`. Read-only.',
       input: z.object({}),
       output: z.object({
         state: mappingStatusSchema.shape.state,
@@ -376,6 +376,8 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
         rows: z.array(
           z.object({
             row: z.object({
+              /** `income`: a revenue voucher that comes in as an income receipt (ADR-0045 slice 4): income categories, output tax codes, the targets `receipt` and `not_an_expense` only. Absent: `expense`. */
+              direction: z.literal('income').optional(),
               accountId: z.string(),
               accountNumber: z.string().nullable(),
               accountName: z.string().nullable(),
@@ -413,13 +415,13 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
         const vehicleContext = knowledge === undefined ? undefined : { knowledge, vehicles };
         let vehicleQuestion = false;
         const rows = built.accountCombinations.map((combination: AccountCombination) => {
-            const saved = inspection.rows.get(combinationKey(combination.accountId, combination.taxType, combination.taxSetId, combination.rateBp));
+            const saved = inspection.rows.get(keyOfCombination(combination));
             const template = accountMappingTemplateRow(combination);
             const categories = categoriesFor(built.country, combination);
             const taxCodes = taxCodesFor(built.country, combination);
-            // a combination without a stored value gets the usual mapping, computed now and never stored (ADR-0038, section 6)
+            // a combination without a stored value gets the usual mapping, computed now and never stored (ADR-0038, section 6); a revenue voucher gets none: the standard table has no target for an income account
             const open = saved === undefined || (saved.undecided && !hasValue(saved.category) && !hasValue(saved.taxCodeKey));
-            const proposal = open ? proposeAccountRow(combination, categories, taxCodes, built.standardTable, vehicleContext) : null;
+            const proposal = open && combination.direction === 'expense' ? proposeAccountRow(combination, categories, taxCodes, built.standardTable, vehicleContext) : null;
             const kept = saved !== undefined && !open ? saved : undefined;
             const shownCategory = kept !== undefined ? kept.category : (proposal?.category ?? null);
             const isVehicleRow = isVehicleCategory(shownCategory, knowledge);
