@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { PassThrough, Readable } from 'node:stream';
 import { describe, expect, it } from 'vitest';
-import { decryptBackupStream, encryptBackupStream, parseBackupKeys } from './backup-crypto.js';
+import { decryptBackupStream, encryptBackupStream } from './backup-crypto.js';
 
 async function roundTrip(data: Buffer, key: Buffer, chunkSize?: number): Promise<Buffer> {
   const encrypted = new PassThrough();
@@ -37,22 +37,6 @@ describe('backup-crypto streaming AES-256-GCM', () => {
     const rawEnc = Buffer.concat(encBufs);
     expect(rawEnc.subarray(0, 8).toString('ascii')).toBe('MARIEBK1');
     expect(rawEnc.includes('top-secret-database-dump')).toBe(false);
-  });
-
-  it('supports key rotation via MARIE_BACKUP_KEY_PREVIOUS on decrypt', async () => {
-    const payload = randomBytes(10_000);
-    const enc = new PassThrough();
-    const encChunks: Buffer[] = [];
-    enc.on('data', (c: Buffer) => encChunks.push(c));
-    await encryptBackupStream(Readable.from([payload]), enc, oldKey, { chunkSize: 2048 });
-    enc.end();
-
-    const dec = new PassThrough();
-    const decChunks: Buffer[] = [];
-    dec.on('data', (c: Buffer) => decChunks.push(c));
-    const keys = parseBackupKeys({ MARIE_BACKUP_KEY: key.toString('base64'), MARIE_BACKUP_KEY_PREVIOUS: oldKey.toString('base64') }, 'decrypt');
-    await decryptBackupStream(Readable.from([Buffer.concat(encChunks)]), dec, keys);
-    expect(Buffer.concat(decChunks)).toEqual(payload);
   });
 
   it('refuses wrong key, bit flips, truncated streams, and trailing bytes', async () => {

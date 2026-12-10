@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { AGENT_GRANT_STORE, COMMIT_HOOKS, CommitHookList, StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork, type UnitScope } from '@marie/core';
+import { AGENT_GRANT_STORE, COMMIT_HOOKS, PENDING_ACTION_STORE, CommitHookList, StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork, type UnitScope } from '@marie/core';
 import { ASSET_STORE, AUDIT_VERIFIER, BANK_ACCOUNT_STORE, FILING_STORE, FX_RATE_STORE, IMPORT_DRAFT_STORE, IMPORT_STORE, LEDGER_STORE, ORGANIZATION_SETUP_STORE, ORGANIZATION_STORE, TAX_PROFILE_STORE, VAT_CARRY_OVER_STORE, VEHICLE_STORE } from '@marie/ledger';
 import { FILE_ACCESS_LOG, FILE_LOCATOR } from '@marie/files';
 import { CONTACT_STORE, DOCUMENT_STORE, ITEM_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE } from '@marie/invoicing';
@@ -93,6 +93,7 @@ export class PgUnitOfWork implements UnitOfWork {
           [MAIL_SETTINGS_STORE, new PgMailSettingsRepository(trx, context.organizationId)],
           [FILE_LOCATOR, new PgFileLocator(trx, context.organizationId)],
           [AGENT_GRANT_STORE, new PgAgentGrantStore(trx)],
+          [PENDING_ACTION_STORE, new PgPendingActionStore(trx)],
           [AUDIT_VERIFIER, audit],
           [TAX_PROFILE_STORE, new PgTaxProfileRepository(trx, context.organizationId)],
           [BANK_ACCOUNT_STORE, new PgBankAccountRepository(trx, context.organizationId)],

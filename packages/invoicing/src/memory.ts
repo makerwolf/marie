@@ -45,7 +45,9 @@ import type {
 import { receivedBelow, receivedByRate } from './deductions.js';
 
 // Accent- and case-insensitive text for searches (the database side uses `unaccent`).
-const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+// "ß" becomes "ss" as `unaccent` does; it has no decomposition, so NFD leaves it alone.
+const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ß/gu, 'ss');
+export { fold as foldInvoicingSearch };
 
 export interface MemoryOptions {
   /** Where an entry stands in the journal; the in-memory tests wire the in-memory ledger in here. */
