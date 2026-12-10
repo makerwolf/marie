@@ -96,6 +96,17 @@ export interface InMemoryInvoicing {
   readonly items: ItemRepository;
   readonly documents: DocumentRepository;
   readonly mailSettings: MailSettingsRepository;
+  /**
+   * The in-memory twin of `document_payment_guard` for the step posted -> reversed (0044, 0071, 0074): what stops the reversal of the entry
+   * because of an invoice payment or refund it holds, in the order of the trigger; undefined when nothing does. The server's in-memory
+   * composition hands it to the in-memory ledger as its reversal guard.
+   */
+  readonly paymentReversalBlocker: (entryId: string) => Promise<PaymentReversalBlocker | undefined>;
+}
+
+export interface PaymentReversalBlocker {
+  readonly code: 'settled_by_final_invoice' | 'refund_of_cancelled_invoice' | 'overrefund' | 'advance_credit_held';
+  readonly message: string;
 }
 
 /** The columns of a document that hold the discount on the whole document (ADR-0037). */
@@ -849,5 +860,33 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
     },
   };
 
-  return { profiles, contacts, items, documents, mailSettings };
+  async function paymentReversalBlocker(entryId: string): Promise<PaymentReversalBlocker | undefined> {
+    for (const stored of documentRows.values()) {
+      const all = await paymentsOf(stored);
+      for (const payment of all.filter((row) => row.journalEntryId === entryId && row.state === 'posted')) {
+        if ((await statusOf(stored, all)) === 'settled') {
+          return { code: 'settled_by_final_invoice', message: 'A final invoice settles this advance invoice; its payments stay as they are.' };
+        }
+        if (payment.amount < 0 && stored.record.status === 'cancelled') {
+          return { code: 'refund_of_cancelled_invoice', message: 'The invoice was cancelled after this refund; its refund cannot be reversed.' };
+        }
+        if (payment.amount > 0) {
+          const counted = all.filter((row) => row.state === 'posted' || (row.state === 'draft' && row.amount < 0));
+          if (counted.reduce((sum, row) => sum + row.amount, 0) - payment.amount < 0) {
+            return { code: 'overrefund', message: 'This payment was paid back (in part) already; reverse the refund first.' };
+          }
+          const held = deductedByOf(stored.record.id);
+          if (stored.record.kind === 'advance' && held.length > 0) {
+            const staying = counted.filter((row) => row.id !== payment.id).map((row) => ({ state: 'posted' as const, allocation: row.allocation }));
+            if (receivedBelow(receivedByRate(stored.lines, staying), held)) {
+              return { code: 'advance_credit_held', message: 'Invoices deduct from this advance invoice; this payment cannot be reversed while what they deducted is more than what would stay received.' };
+            }
+          }
+        }
+      }
+    }
+    return undefined;
+  }
+
+  return { profiles, contacts, items, documents, mailSettings, paymentReversalBlocker };
 }
