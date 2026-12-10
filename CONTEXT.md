@@ -54,6 +54,50 @@ _Avoid_: ScanToPay, GiroCode, QR invoice, payment code
 
 ## Organization
 
+**Member** (Mitglied):
+A person with a sign-in of their own in an organization. Every member has
+exactly one role there; a person can be a member of several organizations.
+_Avoid_: user, account (an account is a booking account)
+
+**Invitation** (Einladung):
+The owner's offer to a named person to become a member with a stated role:
+a link that works once and for a limited time.
+_Avoid_: invite link, registration, sign-up
+
+**Tax advisor access** (Steuerberaterzugang):
+The membership of a person of the tax advisor's office, at one of two levels:
+*reads* (Steuerberatung, liest) sees everything of the organization and
+changes nothing; *books* (Steuerberatung, bucht) also keeps the books. Neither
+level acts for the business towards customers or changes the organization
+itself.
+_Avoid_: accountant, read-only role, advisor login
+
+**Inquiry** (Rückfrage):
+A question between the members of the organization and its tax advisors,
+asked by either side, about at most one thing of the books (a receipt, an
+invoice, an estimate, an entry, a bank transaction, an asset, a VAT return) or
+about none. It is *open*, *answered* or *done*; only who asked says it is
+done. An inquiry holds nothing up.
+_Avoid_: question, comment, note, ticket, thread
+
+**Post** (Beitrag):
+One text in an inquiry by one person. A post is never changed or removed; a
+correction is a further post. Posts are part of the records and are kept as
+long as the thing they are about.
+_Avoid_: message, reply, comment
+
+**Handover package** (Übergabepaket):
+The books of a period as files that need no program to be read: journal,
+balances, chart of accounts, asset register, VAT figures, open items, the
+inquiries, and every document file with a list that says which entry it
+belongs to.
+_Avoid_: export (too wide), DATEV export, backup
+
+**Booking file** (Buchungsdatei):
+The entries of a period in the import format of one tax advisor program,
+with the advisor's own account numbers and tax keys.
+_Avoid_: interface, API, export
+
 **Vehicle** (Fahrzeug):
 A vehicle the business uses, with its kind (passenger car, zero-emission,
 light truck, motorcycle) and the period of use; its kind decides whether input

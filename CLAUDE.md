@@ -759,6 +759,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 ## Waiting for the owner
 
+- Tax advisor access (ADR-0048, decided 2026-12-10, not built): ask the
+  tax advisor which program the office uses (assumed RZL) and whether it
+  would read a test file.
+
 - Review option on "Nicht übernommene Belege" (2026-12-10): `pnpm
   web:build` (the deployment on port 3950: `deploy/marie update`), then
   look at the section "Hier haben Sie die Wahl" (vouchers and issued

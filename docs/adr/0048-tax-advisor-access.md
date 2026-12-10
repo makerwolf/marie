@@ -1,0 +1,182 @@
+# ADR-0048: Tax advisor access
+
+- Status: Accepted (2026-12-10); not built
+- Decided by: the owner in an interview with the main session (2026-12-10)
+- Date: 2026-12-10
+
+Builds on [ADR-0002](0002-self-hosting-first-tenant-ready.md) (a person can belong
+to several organizations), [ADR-0010](0010-immutability-and-audit-log.md)
+(who did what is recorded), [ADR-0011](0011-one-command-layer-for-ui-and-mcp.md) (roles
+are sets of scopes over commands) and [ADR-0012](0012-mcp-server-transport-and-auth.md)
+(agents and approvals). The terms are in [CONTEXT.md](../../CONTEXT.md),
+section "Organization".
+
+## Context
+
+A self-employed person works with a tax advisor. The advisor needs the
+figures of the books, and both sides have questions about single receipts,
+invoices and entries. Many self-employed people also pay the advisor's
+office to keep the books.
+
+Before this decision:
+
+- A membership has one of three roles: `owner`, `member`,
+  `accountant_readonly`. The last one gets every scope whose commands only
+  read. Nothing can add a second person to an organization.
+- There are no comments on anything, no notification inside the
+  application and no mail to members (mail goes to customers with
+  documents only).
+- The only exports of the books are the asset register and the VAT return
+  file.
+
+What is known about the advisors' programs in Austria (web research by a
+subagent on 2026-12-10 from vendor pages; a sample was not checked again by
+the main session, so treat every line as unverified until a test file was
+accepted):
+
+- No common live interface exists. RZL publishes file interfaces only; no
+  official documentation of a BMD interface for third parties was found;
+  the DATEV data service is the German one and needs a partner agreement.
+- DATEV announced on 2026-05-06 that its products for Austria end (use
+  until the end of 2028, wind-down until the end of 2029).
+- RZL reads DATEV CSV and describes its own import interface in a public
+  PDF; it asks vendors for test files first. dvo reads BMD's third-party
+  format ("BuErf variabel") with a public field table. No public field
+  description of the BMD NTCS booking import was found.
+- Account numbers and tax keys differ per receiving program and office.
+- SAF-T AT is published by the ministry for tax audits; no evidence that
+  advisor programs import it.
+
+Sources: rzlsoftware.at (`RZL_FIBU_Import_Schnittstelle.pdf`,
+`RZL_Programme_DATEV_Schnittstelle.pdf`), dvo.at (handbook "BuErf Import
+Fibu", 2021), the DATEV press release "DATEV-Portfolio" of 2026,
+freefinance.at ("Export für Berater"), bmf.gv.at ("Standard Audit
+File-Tax").
+
+## Decision
+
+### 1. A tax advisor is a member with a sign-in of their own
+
+No link without a sign-in. Every person of the office has their own
+membership and second factor, so the logs name people. An organization can
+have several advisor members; an office is no object of its own.
+
+### 2. Members come in by invitation
+
+The owner names a person, an e-mail address and a role. MARIE makes a
+link that works once and for seven days; it is mailed when mail is set
+up, otherwise the owner copies it. The invited person sets the sign-in and
+the second factor. This is the way in for every further member, not for
+advisors only. A membership can carry an end date and can be withdrawn at
+any time; what the person booked and posted stays.
+
+### 3. Two advisor levels
+
+The owner chooses the level with the invitation and can change it.
+
+- *Reads*: everything of the organization in all years, including
+  document files, the bank and private money; no change. Every file
+  access is in the file access log (which only the owner reads).
+- *Books*: also everything of bookkeeping: capturing, reviewing and
+  booking receipts, matching bank transactions, reversals, assets and
+  depreciation, opening values, preparing a VAT return and marking it as
+  submitted, closing a year, the tax profile.
+
+Neither level issues or sends invoices and estimates, changes the
+organization's own data (IBAN, VAT id), the bank connection, mail
+settings, members, agents, the import or the backup.
+
+### 4. An advisor who books needs no approval
+
+An agent needs a person's approval for a command that cannot be undone;
+an advisor does not. The advisor is a person with professional
+responsibility, and an approval per step would make the mandate
+unworkable. Instead the owner sees a list of what the advisor did since
+the owner's last visit.
+
+Whether an advisor member may connect an agent of their own is a switch
+per membership, off by default: the organization's data would go to the
+office's model provider.
+
+### 5. Inquiries
+
+- An inquiry is asked by a member or by an advisor, about at most one
+  thing (receipt, invoice, estimate, entry, bank transaction, asset, VAT
+  return) or about none. An inquiry of the organization goes to all its
+  advisor members, not to one of them. Every member may ask and read.
+- It consists of posts (text only at first) and is open, answered or
+  done. Only who asked sets it done.
+- A post is never changed or removed. Posts are records: they often say
+  why something was booked as it was. They are kept as long as their
+  thing and are part of the handover package.
+- An inquiry holds nothing up. Lists mark and filter things with an open
+  inquiry; booking a receipt and preparing a VAT return say when
+  inquiries of the period are open.
+- Without an advisor member the button leads to the invitation.
+- An agent reads inquiries with a scope of its own and writes a post only
+  as a draft that a person sends (the advisor bills by time).
+
+### 6. Notifications
+
+A counter in the application. Mail is collected: once a day, or at once
+when the person presses "notify now". A mail holds the number of new
+posts and a link, never amounts, names or text. The same holds for the
+owner about answers. Web push comes later and for all members, with the
+same empty wording.
+
+### 7. Figures go out as files, not through a live interface
+
+- The handover package for a period: journal, balances, chart of
+  accounts, asset register, VAT figures, open items and inquiries as CSV
+  and PDF, and every document file with a list of the entries it belongs
+  to. An advisor member or the owner downloads it; the download is
+  logged. It is also the first form of the complete export.
+- Booking files per advisor program come after it, RZL first (the
+  owner's advisor is assumed to use it; to be confirmed), then BMD's
+  format, which dvo reads too. A format ships only after the receiving
+  program accepted a test file. The owner or the advisor maps MARIE's
+  accounts and tax codes to the advisor's numbers and keys.
+- Who wants to fetch automatically uses MARIE's own interface (HTTP and
+  MCP) with read scopes.
+
+### 8. Order
+
+1. Invitations and the two advisor levels
+2. Inquiries with the counter and mail
+3. The handover package
+4. Booking files (RZL, then BMD)
+5. Web push
+
+## Alternatives
+
+- **The advisor only reads and proposes; the owner approves.** Rejected by
+  the owner: paying the office to keep the books is ordinary practice,
+  and the audit log already says who booked.
+- **A live interface into the advisor's program.** No common one exists
+  in Austria, and each would need a contract with a vendor.
+- **Only program-specific booking files.** They serve an advisor who
+  books in an own program, which makes two sets of books; the neutral
+  package serves every advisor and the year-end work.
+- **An inquiry blocks its receipt or the VAT return.** A deadline would
+  then force people to close inquiries unanswered.
+- **Mail with the question text.** Mail is not a safe place for amounts
+  and names of customers.
+
+## Consequences
+
+- The role `accountant_readonly` becomes the level *reads*; a new role
+  carries *books*. Its scopes are a fixed list, not derived from command
+  risk, because it leaves out commands that write (invoicing, settings).
+- Mail to members and a daily job are new; an installation without mail
+  has the counter only.
+- The books can now be changed by a person outside the business. The
+  owner's list of the advisor's work replaces the approval.
+
+## Open
+
+- Which program the owner's advisor uses and whether the office reads a
+  test file (the owner asks).
+- The formats of section 7 are known from vendor pages only; no file was
+  written or imported.
+- Whether the handover package meets what an audit asks of a data export
+  (§§ 131, 132 BAO) was not checked at the source.
