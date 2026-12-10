@@ -21,8 +21,12 @@ export function AccountsStep({ draft, canWrite }: { draft: Draft; canWrite: bool
     read.data?.rows.map((entry) => {
       const row = entry.row;
       const account = [row.accountNumber, row.accountName].filter((part): part is string => part !== null && part !== '').join(' ');
+      // a revenue voucher (income receipt) has its own row, also for an account that expenses use (ADR-0045 slice 4); a row of the expense side is sent back as it always was
+      const { direction, ...base } = row;
+      const income = direction === 'income';
       return {
-        id: [row.accountId, row.taxType, row.taxSetId ?? '', row.ratePercent].join('|'),
+        id: [row.accountId, row.taxType, row.taxSetId ?? '', row.ratePercent, ...(income ? ['income'] : [])].join('|'),
+        ...(income && { section: 'income' as const }),
         title: account === '' ? t('import.accounts.noName') : account,
         facts: [
           { label: t('import.mapping.taxType'), value: taxTypeText(i18n, row.taxType) },
@@ -30,7 +34,7 @@ export function AccountsStep({ draft, canWrite }: { draft: Draft; canWrite: bool
           { label: t('import.mapping.positions'), value: number(row.positions) },
           { label: t('import.mapping.dates'), value: row.firstDate === row.lastDate ? date(row.firstDate) : `${date(row.firstDate)} – ${date(row.lastDate)}` },
         ],
-        payload: { ...row },
+        payload: income ? { ...base, direction } : { ...base },
         hasTarget: true,
         target: row.target,
         category: row.category,
@@ -46,7 +50,7 @@ export function AccountsStep({ draft, canWrite }: { draft: Draft; canWrite: bool
         taxCodes: entry.taxCodes,
         vehicleZeroRate: entry.vehicleZeroRate,
         vehicle: entry.vehicle,
-        positionsView: { identity: { accountId: row.accountId, taxType: row.taxType, taxSetId: row.taxSetId, ratePercent: row.ratePercent }, count: row.positions },
+        positionsView: { identity: { accountId: row.accountId, taxType: row.taxType, taxSetId: row.taxSetId, ratePercent: row.ratePercent, ...(income && { direction }) }, count: row.positions },
       };
     }) ?? [];
 

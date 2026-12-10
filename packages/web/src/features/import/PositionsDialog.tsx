@@ -11,6 +11,8 @@ export interface PositionsIdentity {
   readonly taxType: string;
   readonly taxSetId: string | null;
   readonly ratePercent: number;
+  /** `income`: the row of a revenue voucher (ADR-0045 slice 4); absent: the expense row. */
+  readonly direction?: 'income';
 }
 
 const COLUMNS = 9;
