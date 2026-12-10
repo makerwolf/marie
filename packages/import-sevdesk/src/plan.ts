@@ -254,7 +254,12 @@ export interface PlannedOpenReceiptLine {
  * `unpaid`: no payment before the cut-over, it comes in ready (or in review, if it does not pass the checks of a receipt).
  * `paid`: exactly one payment that covers the whole document, it is booked on that date through the stored bank transaction.
  */
-export interface PlannedOpenReceipt extends ReceiptHeader {
+export interface PlannedOpenReceipt extends Omit<ReceiptHeader, 'kind'> {
+  /**
+   * `credit_note`: a revenue voucher that the mapping calls the refund of an expense (`expense_refund`): an expense receipt of kind `credit_note` (positive
+   * amounts credited, an expense category, input tax codes; booking reverses the signs), its payment a credit on the bank account. `direction` is absent then.
+   */
+  readonly kind: ReceiptHeader['kind'] | 'credit_note';
   /** `income`: a revenue voucher that comes in as an income receipt (ADR-0045 slice 4; its lines name income categories and output tax codes). Absent: an expense receipt. */
   readonly direction?: 'income';
   readonly state: 'unpaid' | 'paid';
@@ -589,6 +594,8 @@ export interface ImportPlan {
   readonly openReceipts: readonly PlannedOpenReceipt[];
   /** The receipt targets of the applied account mapping by combination key (empty without one): what a decision `as_receipt_for_review` plans a voucher with. */
   readonly accountTargets: Readonly<Record<string, { readonly category: string; readonly taxCodeKey: string }>>;
+  /** The keys (of `accountTargets`) of the income rows that the mapping calls the refund of an expense (`expense_refund`): their category and code are an expense category and an input code. Absent: none. */
+  readonly accountRefunds?: readonly string[];
   readonly openYearPlans: readonly OpenYearPlan[];
   /** The vouchers that are drafts in the old system, whatever their date (ADR-0042). The runner makes receipts in review of them, after the receipts of the open years. */
   readonly draftVouchers: readonly PlannedDraftVoucher[];

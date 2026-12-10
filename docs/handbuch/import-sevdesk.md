@@ -174,8 +174,15 @@ dem Grund dabei. Siehe [privat.md](privat.md) und [steuerkonto.md](steuerkonto.m
 Belege anderer über Geld, das Sie erhalten haben, etwa Auszahlungsabrechnungen oder Gutschriften anstelle einer
 Rechnung, stehen im alten System als Einnahmebelege. Ihre Kombinationen stehen unter dem Abschnitt **Einnahmen ohne
 eigene Rechnung**, getrennt von den Ausgaben; ein Konto, das in beiden Richtungen vorkommt, hat zwei Blöcke. Zur Wahl
-stehen nur **Einnahme: wird ein Einnahmebeleg** (mit einer **Kategorie** aus den Einnahmenkonten und einem **Steuercode** der
-Ausgangsseite, auch die steuerfreien Codes) und **Keine Einnahme** (kein Beleg). Vorschläge gibt es hier nicht. Die
+stehen **Einnahme: wird ein Einnahmebeleg** (mit einer **Kategorie** aus den Einnahmenkonten und einem **Steuercode** der
+Ausgangsseite, auch die steuerfreien Codes), **Keine Einnahme** (kein Beleg) und **Erstattung einer Ausgabe: wird eine
+Gutschrift eines Lieferanten**. Die Erstattung ist für einen Beleg gedacht, der eine Ausgabe zurückgibt, etwa eine
+Rücksendung oder die Gutschrift eines Lieferanten auf demselben Ausgabenkonto: Sie wählen dann eine Ausgabenkategorie
+und einen Vorsteuercode, und die Werte der Ausgabenzeile desselben Kontos werden vorgeschlagen. Der Beleg kommt
+unter **Belege** als Gutschrift eines Lieferanten an und wird so gebucht wie jede solche Gutschrift; eine bezahlte
+wird der eingegangenen Zahlung zugeordnet. Hat ein Beleg Positionen mit der Erstattung und andere mit Einnahme, wird er
+nicht übernommen; ordnen Sie alle Positionen gleich zu. Für die Erstattung macht MARIE einen Vorschlag, wenn das Konto
+ein Ausgabenkonto mit üblicher Zuordnung ist; für die anderen Wahlen gibt es hier keine Vorschläge. Die
 Einnahmebelege kommen unter **Belege** an, bezahlte als erhaltene Einnahme auf ihrer Banktransaktion. Eine
 Zuordnung, die vor dieser Änderung gespeichert wurde, kennt die neuen Blöcke nicht: Sie bleiben offen, bis Sie sie
 entscheiden. Die Texte wurden nicht von einer Steuerberatung geprüft.

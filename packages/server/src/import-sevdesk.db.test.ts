@@ -707,6 +707,96 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
       });
     });
 
+    describe('a revenue voucher that refunds an expense (ADR-0045, expense refund target)', () => {
+      const FROM = '2026-11-30';
+      let org: Org;
+      let dir: string;
+      let bankMappingFile: string;
+      let accountMappingFile: string;
+      const receiptOf = async (number: string) => {
+        const found = (await rows(`SELECT id FROM receipt WHERE organization_id = $1 AND document_number = $2`, [org.id, number]))[0];
+        return run(org, 'receipt.get', { id: found?.id });
+      };
+      const tally = async (target: Org) => ({
+        receipts: await count(`SELECT count(*) AS n FROM receipt WHERE organization_id = $1`, [target.id]),
+        entries: await count(`SELECT count(*) AS n FROM journal_entry WHERE organization_id = $1`, [target.id]),
+        journalLines: await count(`SELECT count(*) AS n FROM journal_line WHERE organization_id = $1`, [target.id]),
+        matches: await count(`SELECT count(*) AS n FROM bank_match WHERE organization_id = $1`, [target.id]),
+        statuses: (await rows(`SELECT status, count(*)::int AS n FROM receipt WHERE organization_id = $1 GROUP BY status ORDER BY status`, [target.id])).map((row) => `${row.status}:${row.n}`),
+      });
+      const prepare = async (name: string): Promise<Org> => {
+        const created = await newOrg(name);
+        await run(created, 'chart.install_country_template', { vatScheme: 'AT:standard', on: '2026-03-15' });
+        await run(created, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
+        return created;
+      };
+
+      beforeAll(async () => {
+        dir = join(work, 'export-refund');
+        await writeExport(
+          dir,
+          openYearExport((b) => {
+            // goods bought on account 101 and sent back: the supplier's credit note is a revenue voucher on the same expense account, paid on a credit in October
+            b.transaction(352, 201, '2026-10-12', { amount: 12000 });
+            b.voucher({ id: 7061, date: '2026-10-05', direction: 'D', status: '1000', positions: [{ account: 101, rate: 20, net: 10000 }], file: new TextEncoder().encode('%PDF-1.7 refund') });
+            b.link({ object: 'Voucher', documentId: 7061, transaction: 352, amount: 12000, date: '2026-10-12' });
+          }),
+        );
+        const bankTemplate = join(work, 'refund-bank-template.json');
+        expect(await cli(null, ['--dry-run', '--write-bank-mapping', bankTemplate], { dir, until: FROM })).toMatchObject({ code: 0, err: '' });
+        const bankFile = JSON.parse(await readFile(bankTemplate, 'utf8')) as { checkAccounts: Array<Record<string, any>> };
+        for (const account of bankFile.checkAccounts) {
+          account['target'] = account['id'] === '201' ? 'bank_account' : 'none';
+          if (account['id'] === '201') account['bankAccount'] = { name: 'Plover Girokonto', iban: BANK_IBAN };
+        }
+        bankMappingFile = join(work, 'refund-bank-filled.json');
+        await writeFile(bankMappingFile, JSON.stringify(bankFile));
+        const template = join(work, 'refund-accounts-template.json');
+        expect(await cli(null, ['--dry-run', '--bank-mapping', bankMappingFile, '--write-account-mapping', template], { dir, until: FROM })).toMatchObject({ code: 0, err: '' });
+        const mapping = JSON.parse(await readFile(template, 'utf8')) as { combinations: Array<Record<string, unknown>> };
+        for (const row of mapping.combinations) {
+          const income = row['direction'] === 'income';
+          // the income row of the expense account 101 is the refund; any other income row is income as before
+          const refund = income && row['accountId'] === '101';
+          if (refund) row['target'] = 'expense_refund';
+          row['category'] = income && !refund ? 'AT:ea.revenue_services' : 'AT:ea.office_supplies';
+          row['taxCodeKey'] = income ? 'AT:vat.standard' : row['accountId'] === '102' ? 'AT:vat.reverse_charge.foreign_service' : row['ratePercent'] === 20 ? 'AT:vat.standard' : row['ratePercent'] === 10 ? 'AT:vat.reduced_10' : 'AT:vat.input.none';
+        }
+        accountMappingFile = join(work, 'refund-accounts-filled.json');
+        await writeFile(accountMappingFile, JSON.stringify(mapping));
+        org = await prepare('Expense Refund Org');
+      });
+
+      it('books the credit as a credit note of a supplier: the expense and the input tax go down, the bank account goes up, the transaction is matched', async () => {
+        const result = await cli(org, ['--bank-mapping', bankMappingFile, '--account-mapping', accountMappingFile], { dir, until: FROM });
+        expect(result).toMatchObject({ code: 0, err: '' });
+        const receipt = await receiptOf('RN-7061');
+        expect(receipt).toMatchObject({ status: 'booked', origin: 'import', direction: 'expense', kind: 'credit_note', netTotal: 10000, taxTotal: 2000, grossTotal: 12000 });
+        expect((await rows(`SELECT template_key, kind FROM account WHERE id = $1`, [receipt['lines'][0].accountId]))[0]).toEqual({ template_key: 'AT:ea.office_supplies', kind: 'expense' });
+        const entry = await run(org, 'journal.get', { id: receipt['entries'][0].id });
+        expect(entry).toMatchObject({ sourceType: 'receipt', status: 'posted', entryDate: '2026-10-12' });
+        const bank = (await rows(`SELECT id, ledger_account_id FROM bank_account WHERE organization_id = $1`, [org.id]))[0];
+        expect(entry['lines'].filter((line: any) => line.accountId === bank?.ledger_account_id).map((line: any) => line.amount)).toEqual([12000]);
+        // the expense account is credited by the net amount, the input tax by the tax
+        expect(entry['lines'].map((line: any) => line.amount).sort((a: number, b: number) => a - b)).toEqual([-10000, -2000, 12000]);
+        const transactions = (await run(org, 'bank_transaction.list', { bankAccountId: bank?.id, limit: 100, order: 'oldest' }))['transactions'] as Array<Record<string, any>>;
+        expect(transactions.find((transaction) => transaction['bankReference'] === 'sevdesk:352')).toMatchObject({ state: 'matched' });
+        // the input tax of October is reduced by the tax of the credit note (the VAT return shows it on its correction line 067, as for any credit note of a supplier)
+        const october = ((await run(org, 'vat_return.compute', { period: { kind: 'month', year: 2026, month: 10 } }))['lines'] as Array<Record<string, any>>).filter((line) => line['amount'] !== 0);
+        expect(october.map((line) => [line['lineKey'], line['amount']])).toEqual([['067', -2000]]);
+        // the other revenue voucher (account 102) stays an income receipt
+        expect(await receiptOf('RN-7011')).toMatchObject({ direction: 'income', kind: 'other' });
+      });
+
+      it('changes nothing when it runs again', async () => {
+        const before = await tally(org);
+        const again = await cli(org, ['--bank-mapping', bankMappingFile, '--account-mapping', accountMappingFile], { dir, until: FROM });
+        expect(again).toMatchObject({ code: 0, err: '' });
+        expect(await tally(org)).toEqual(before);
+        expect(await run(org, 'audit.verify')).toMatchObject({ intact: true });
+      });
+    });
+
     it('refuses a database whose schema is not up to date', async () => {
       const old = await createTestDatabase({ migrations: false });
       const directory = await mkdtemp(join(tmpdir(), 'marie-0007-only-'));

@@ -28,7 +28,13 @@ function receiptByDecision(plan: ImportPlan, candidate: OpenCandidate, country: 
     if (target === undefined && !line.asset) return null;
     lines.push({ description: line.description, categoryKey: target?.category ?? null, taxCodeKey: target?.taxCodeKey ?? null, net: line.net, tax: line.tax, rateBp: line.rateBp, ...(line.asset && { asset: true }) });
   }
-  const income = directionOfCandidate(candidate) === 'income';
+  const direction = directionOfCandidate(candidate) === 'income';
+  // a revenue voucher whose lines are all the refund of an expense is a credit note of a supplier; a mix of refund and income lines cannot be planned
+  const refundKeys = new Set(plan.accountRefunds ?? []);
+  const refundLines = direction ? candidate.candidateLines.filter((line) => refundKeys.has(lineKeyOf(candidate, line))).length : 0;
+  if (refundLines > 0 && refundLines !== candidate.candidateLines.length) return null;
+  const refund = refundLines > 0;
+  const income = direction && !refund;
   const codes = ((): ReturnType<OpenYearCountry['taxCodes']> => {
     try {
       return income ? incomeTaxCodesOf(country, candidate.issueDate) : country.taxCodes(candidate.issueDate);
@@ -47,7 +53,7 @@ function receiptByDecision(plan: ImportPlan, candidate: OpenCandidate, country: 
   return {
     ...(income && { direction: 'income' as const }),
     sourceId: candidate.sourceId,
-    kind: candidate.kind,
+    kind: refund ? 'credit_note' : candidate.kind,
     supplierName: candidate.supplierName,
     supplierVatId: candidate.supplierVatId,
     documentNumber: candidate.documentNumber,

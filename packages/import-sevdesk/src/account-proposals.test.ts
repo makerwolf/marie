@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { AccountMappingError, accountCombinations, buildAccountMappingTemplate, parseAccountMapping, type AccountCombination, type OpenYearCountry, type OpenYearTaxCode } from './account-mapping.js';
-import { proposeAccountRow, standardEntryFor } from './account-proposals.js';
+import { proposeAccountRow, proposeExpenseRefund, standardEntryFor } from './account-proposals.js';
 import { INVOICE_MAPPING_VERSION, InvoiceMappingError, buildInvoiceMappingTemplate, invoiceCombinations, parseInvoiceMapping, proposeInvoiceRow } from './invoice-mapping.js';
 import { buildPlan, type ImportPlan, type PlanOptions } from './plan.js';
 import { readProvenance } from './provenance.js';
@@ -296,5 +296,19 @@ describe('the real standard table (ADR-0040)', () => {
   it('proposes private for the private accounts and income_tax for income tax', () => {
     const targetOf = (id: string): string | null | undefined => STANDARD_ACCOUNTS_AT.find((entry) => entry.id === id)?.target;
     expect([targetOf('76'), targetOf('37'), targetOf('2818'), targetOf('85')]).toEqual(['private', 'private', 'private', 'income_tax']);
+  });
+});
+
+describe('the refund of an expense on a revenue voucher (ADR-0045)', () => {
+  it('proposes what the expense side proposes for the same account, as the target expense_refund, never groupable', () => {
+    expect(proposeExpenseRefund(combo({ direction: 'income' }), CATEGORIES, TAX_CODES, TABLE)).toEqual({ origin: 'rule', reason: 'rule_expense_account_refund', target: 'expense_refund', category: 'XX:ea.office', taxCodeKey: 'XX:vat.std', groupable: false, complete: true });
+  });
+
+  it('keeps a missing tax code open, and proposes nothing where the expense side proposes no receipt with a category', () => {
+    expect(proposeExpenseRefund(combo({ accountId: '5', translationCode: 'T_5' }), CATEGORIES, TAX_CODES, TABLE)).toMatchObject({ target: 'expense_refund', category: 'XX:ea.office', taxCodeKey: null, complete: false });
+    for (const id of ['3', '31', '32', '4', '7']) expect(proposeExpenseRefund(combo({ accountId: id, translationCode: `T_${id}` }), CATEGORIES, TAX_CODES, TABLE), id).toBeNull();
+    // no category on the expense side
+    expect(proposeExpenseRefund(combo({ accountId: '6', translationCode: 'T_6' }), CATEGORIES, TAX_CODES, TABLE)).toBeNull();
+    expect(proposeExpenseRefund(combo({ translationCode: 'T_OTHER', taxType: 'custom' }), CATEGORIES, TAX_CODES, TABLE)).toBeNull();
   });
 });

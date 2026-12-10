@@ -181,7 +181,7 @@ export const ACCOUNT_MAPPING_PROBLEMS = {
   account_mapping_unknown_field: 'A field the mapping does not have (a typo would otherwise be ignored).',
   account_mapping_duplicate_combination: 'A combination is listed twice.',
   account_mapping_unknown_combination: 'A combination is listed that the vouchers of the open years do not use (a row of the direction "income" is one of the revenue vouchers).',
-  account_mapping_target_invalid: 'A category or tax code key is neither a text nor null, the "target" of a row is none of "receipt", "not_an_expense", "tax_office_vat", "private" and "income_tax", the "direction" of a row is neither "expense" nor "income", or a row of the direction "income" has a target other than "receipt" and "not_an_expense".',
+  account_mapping_target_invalid: 'A category or tax code key is neither a text nor null, the "target" of a row is none of "receipt", "not_an_expense", "tax_office_vat", "private", "income_tax" and "expense_refund", the "direction" of a row is neither "expense" nor "income", or a row of the direction "income" has a target other than "receipt", "not_an_expense" and "expense_refund", or a row of the direction "expense" has the target "expense_refund".',
   account_mapping_target_conflict: 'A row with the target "not_an_expense", "tax_office_vat", "private" or "income_tax" also has a category or a tax code key: it must have none (null), since no receipt is made for it.',
   account_mapping_undecided: 'A combination in use has no category or no tax code key (null), or is missing from the file.',
   account_mapping_proposal_open: 'A combination still holds a proposal (a row with "confirmed": false that has a value): a person has not confirmed it yet.',
@@ -386,7 +386,7 @@ export function accountCombinations(plan: ImportPlan, country: OpenYearCountry, 
     .sort((a, b) => (a.direction === b.direction ? 0 : a.direction === 'expense' ? -1 : 1) || compare(a.accountId, b.accountId) || compare(a.taxType, b.taxType) || compare(a.taxSetId, b.taxSetId) || a.rateBp - b.rateBp);
 }
 
-export type AccountMappingRowTarget = 'receipt' | 'not_an_expense' | 'tax_office_vat' | 'private' | 'income_tax';
+export type AccountMappingRowTarget = 'receipt' | 'not_an_expense' | 'tax_office_vat' | 'private' | 'income_tax' | 'expense_refund';
 
 /**
  * The target a combination is proposed with: the booking accounts of payments to the tax office ("bezahlte Umsatzsteuer", DATEV 3500) are
@@ -441,6 +441,8 @@ export interface AccountMappingRow {
    * transaction is booked as a payment to the tax office (part vat) and `category` and `taxCodeKey` must be null;
    * `private` (ADR-0040): a private withdrawal or deposit, the transaction is booked with the kind `private`; `income_tax`: income tax or its
    * refund, booked as a payment to the tax office with the part `income_tax`. Both without category and tax code key.
+   * `expense_refund` (only a row of the direction `income`): the revenue voucher is the refund of an expense (a return, a supplier's credit note on an
+   * expense account): it comes in as an expense receipt of kind `credit_note`, with an expense category and an input tax code like an expense row.
    */
   readonly target: AccountMappingRowTarget;
   /** The key of an expense category of the country template (a row of the direction `income`: an income category); `null`: not decided. */
@@ -535,7 +537,7 @@ export function buildAccountMappingTemplate(plan: ImportPlan, country: OpenYearC
     until: plan.cutover,
     closedThrough: plan.closedThroughYear,
     help: {
-      note: 'Choose for every combination a category key and a tax code key from the lists below, and write them into "category" and "taxCodeKey". Every row also has "origin", "reason" and "confirmed" (version 2): a value you write is your decision (origin "person", confirmed true); a row that holds a proposal has "confirmed": false and the import refuses while one is open - set "confirmed" to true to accept it. Every row has "target": "receipt" (the default: the combination is an expense and becomes a receipt). If a booking account holds payments of VAT to the tax office (for example "bezahlte Umsatzsteuer", 3500), set "target": "tax_office_vat" and leave "category" and "taxCodeKey" null: no receipt is made, the payment on its bank transaction is booked as a payment to the tax office (a refund for money in), part VAT. If a booking account holds private withdrawals or deposits, set "target": "private" (null category and tax code key): the payment on its bank transaction is booked as a private withdrawal or deposit. If it holds income tax or its refund, set "target": "income_tax" (null again): booked as a payment to the tax office, part income tax. A voucher needs all its lines on one of these two targets and exactly one payment on a bank account, else it stays open (flagged). If a booking account is not an expense at all (a loan repayment, a transit account), set "target": "not_an_expense" and leave "category" and "taxCodeKey" null: the whole voucher is then not planned as a receipt (flagged open_receipt_not_an_expense), its bank transaction is stored through the bank mapping and stays open, and you book it in MARIE through bank matching. MARIE checks only that the category is an expense category of the country template, that the tax code is valid for input tax on the dates the combination is used on, and that its rate equals the source rate (a code marked reverseCharge also fits a source with rate 0 and tax 0: the document shows no tax and the booking computes it). The choice is yours; nothing here was reviewed by a tax advisor. A row with "direction": "income" is a revenue voucher (a document of another party about money you received: a payout statement, a credit note in place of an invoice): it comes in as an income receipt; give it an income category from "incomeCategories" and an output tax code from "incomeTaxCodes" whose rate equals the source rate (target "receipt"), or "not_an_expense" if the booking account is no income at all; the other targets are not for these rows. This block is not read back.',
+      note: 'Choose for every combination a category key and a tax code key from the lists below, and write them into "category" and "taxCodeKey". Every row also has "origin", "reason" and "confirmed" (version 2): a value you write is your decision (origin "person", confirmed true); a row that holds a proposal has "confirmed": false and the import refuses while one is open - set "confirmed" to true to accept it. Every row has "target": "receipt" (the default: the combination is an expense and becomes a receipt). If a booking account holds payments of VAT to the tax office (for example "bezahlte Umsatzsteuer", 3500), set "target": "tax_office_vat" and leave "category" and "taxCodeKey" null: no receipt is made, the payment on its bank transaction is booked as a payment to the tax office (a refund for money in), part VAT. If a booking account holds private withdrawals or deposits, set "target": "private" (null category and tax code key): the payment on its bank transaction is booked as a private withdrawal or deposit. If it holds income tax or its refund, set "target": "income_tax" (null again): booked as a payment to the tax office, part income tax. A voucher needs all its lines on one of these two targets and exactly one payment on a bank account, else it stays open (flagged). If a booking account is not an expense at all (a loan repayment, a transit account), set "target": "not_an_expense" and leave "category" and "taxCodeKey" null: the whole voucher is then not planned as a receipt (flagged open_receipt_not_an_expense), its bank transaction is stored through the bank mapping and stays open, and you book it in MARIE through bank matching. MARIE checks only that the category is an expense category of the country template, that the tax code is valid for input tax on the dates the combination is used on, and that its rate equals the source rate (a code marked reverseCharge also fits a source with rate 0 and tax 0: the document shows no tax and the booking computes it). The choice is yours; nothing here was reviewed by a tax advisor. A row with "direction": "income" is a revenue voucher (a document of another party about money you received: a payout statement, a credit note in place of an invoice): it comes in as an income receipt; give it an income category from "incomeCategories" and an output tax code from "incomeTaxCodes" whose rate equals the source rate (target "receipt"), or "not_an_expense" if the booking account is no income at all; or "expense_refund" if the booking account is an expense account and the voucher is the refund of an expense (goods sent back, a credit note of a supplier): then give an expense category from "expenseCategories" and an input tax code from "taxCodes" as for an expense row, and the voucher comes in as a credit note of a supplier (it reduces the expense and the input tax); the other targets are not for these rows. This block is not read back.',
       knowledge: { from: country.knowledgeFrom, until: country.knowledgeUntil },
       openYears: plan.openYears.map((year) => ({ year, inside: insideYears(plan, country).has(year) })),
       taxCodes: [...codes.values()].sort(byKey),
@@ -558,6 +560,11 @@ export interface AccountMapping {
   readonly privateTarget?: ReadonlySet<string>;
   /** The combinations the person marked as income tax or its refund (ADR-0040). Absent: none. */
   readonly incomeTax?: ReadonlySet<string>;
+  /**
+   * The income rows the person marked as the refund of an expense (`expense_refund`): their category and tax code are in `targets` too (an expense category and an
+   * input code); a voucher whose lines are all on such rows comes in as a credit note of a supplier. Absent: none.
+   */
+  readonly expenseRefund?: ReadonlySet<string>;
 }
 
 const FILE_KEYS = new Set(['version', 'until', 'closedThrough', 'help', 'combinations']);
@@ -575,10 +582,11 @@ export interface ParseAccountMappingOptions {
 export type AccountMappingRowProblem = Extract<AccountMappingProblemCode, 'account_mapping_category_unknown' | 'account_mapping_tax_code_invalid' | 'account_mapping_tax_code_rate_mismatch' | 'account_mapping_target_conflict'>;
 
 /** The category and the tax code of a combination, checked against the country on the dates the combination is used on. Codes only. */
-export function accountMappingRowProblems(combination: AccountCombination, category: string, taxCodeKey: string, country: OpenYearCountry): AccountMappingRowProblem[] {
+export function accountMappingRowProblems(combination: AccountCombination, category: string, taxCodeKey: string, country: OpenYearCountry, target: AccountMappingRowTarget = 'receipt'): AccountMappingRowProblem[] {
   const problems: AccountMappingRowProblem[] = [];
   const dates = [combination.firstDate, combination.lastDate];
-  const income = combination.direction === 'income';
+  // the refund of an expense is checked as an expense row: an expense category, an input code
+  const income = combination.direction === 'income' && target !== 'expense_refund';
   const categoriesAt = (date: string): ReadonlySet<string> => {
     try {
       return new Set((income ? country.incomeCategories(date) : country.expenseCategories(date)).map((entry) => entry.key));
@@ -693,16 +701,21 @@ export function inspectAccountMapping(raw: unknown, combinations: readonly Accou
     const category = entry['category'];
     const taxCodeKey = entry['taxCodeKey'];
     const provenance = readProvenance(entry, version);
-    if ((target !== 'receipt' && target !== 'not_an_expense' && target !== 'tax_office_vat' && target !== 'private' && target !== 'income_tax') || (category !== null && typeof category !== 'string') || (taxCodeKey !== null && typeof taxCodeKey !== 'string') || provenance === null) {
+    if ((target !== 'receipt' && target !== 'not_an_expense' && target !== 'tax_office_vat' && target !== 'private' && target !== 'income_tax' && target !== 'expense_refund') || (category !== null && typeof category !== 'string') || (taxCodeKey !== null && typeof taxCodeKey !== 'string') || provenance === null) {
       problem('account_mapping_target_invalid');
       continue;
     }
     // a revenue voucher is an income receipt or no income at all: the tax office, private and income tax targets belong to the expense side (ADR-0040)
-    if (combination.direction === 'income' && target !== 'receipt' && target !== 'not_an_expense') {
+    if (combination.direction === 'income' && target !== 'receipt' && target !== 'not_an_expense' && target !== 'expense_refund') {
       problem('account_mapping_target_invalid');
       continue;
     }
-    if (target !== 'receipt') {
+    // the refund of an expense is a revenue voucher only
+    if (combination.direction !== 'income' && target === 'expense_refund') {
+      problem('account_mapping_target_invalid');
+      continue;
+    }
+    if (target !== 'receipt' && target !== 'expense_refund') {
       const blank = (value: string | null): boolean => value === null || value.trim() === '';
       rows.set(key, { combination, entry, target, category, taxCodeKey, undecided: false, provenance, proposal: !provenance.confirmed, problems: blank(category) && blank(taxCodeKey) ? [] : ['account_mapping_target_conflict'] });
       continue;
@@ -713,7 +726,7 @@ export function inspectAccountMapping(raw: unknown, combinations: readonly Accou
       rows.set(key, { combination, entry, target, category, taxCodeKey, undecided: !proposal, provenance, proposal, problems: [] });
       continue;
     }
-    rows.set(key, { combination, entry, target, category, taxCodeKey, undecided: false, provenance, proposal: !provenance.confirmed, problems: accountMappingRowProblems(combination, category, taxCodeKey, country) });
+    rows.set(key, { combination, entry, target, category, taxCodeKey, undecided: false, provenance, proposal: !provenance.confirmed, problems: accountMappingRowProblems(combination, category, taxCodeKey, country, target) });
   }
   const missing = [...known.entries()].filter(([key]) => !seen.has(key)).map(([, combination]) => combination);
   return { structural, rows, missing };
@@ -732,6 +745,7 @@ export function parseAccountMapping(raw: unknown, combinations: readonly Account
   const taxOfficeVat = new Set<string>();
   const privateTarget = new Set<string>();
   const incomeTax = new Set<string>();
+  const expenseRefund = new Set<string>();
   for (const [key, row] of inspection.rows) {
     if (row.proposal) add('account_mapping_proposal_open');
     else if (row.undecided) add('account_mapping_undecided');
@@ -741,26 +755,29 @@ export function parseAccountMapping(raw: unknown, combinations: readonly Account
       else if (row.target === 'tax_office_vat') taxOfficeVat.add(key);
       else if (row.target === 'private') privateTarget.add(key);
       else if (row.target === 'income_tax') incomeTax.add(key);
-      else targets.set(key, { category: row.category as string, taxCodeKey: row.taxCodeKey as string });
+      else {
+        if (row.target === 'expense_refund') expenseRefund.add(key);
+        targets.set(key, { category: row.category as string, taxCodeKey: row.taxCodeKey as string });
+      }
     }
   }
   // a combination in use that the file does not list at all is undecided, too
   add('account_mapping_undecided', inspection.missing.length);
-  return finish(found, targets, notAnExpense, taxOfficeVat, privateTarget, incomeTax);
+  return finish(found, targets, notAnExpense, taxOfficeVat, privateTarget, incomeTax, expenseRefund);
 }
 
 /** The problems as a sorted list. */
 export const sortedProblems = (found: ReadonlyMap<AccountMappingProblemCode, number>): AccountMappingProblem[] =>
   [...found.entries()].filter(([, count]) => count > 0).map(([code, count]) => ({ code, count })).sort((a, b) => (a.code < b.code ? -1 : a.code > b.code ? 1 : 0));
 
-function finish(found: ReadonlyMap<AccountMappingProblemCode, number>, targets: ReadonlyMap<string, { category: string; taxCodeKey: string }>, notAnExpense: ReadonlySet<string>, taxOfficeVat: ReadonlySet<string>, privateTarget: ReadonlySet<string>, incomeTax: ReadonlySet<string>): AccountMapping {
+function finish(found: ReadonlyMap<AccountMappingProblemCode, number>, targets: ReadonlyMap<string, { category: string; taxCodeKey: string }>, notAnExpense: ReadonlySet<string>, taxOfficeVat: ReadonlySet<string>, privateTarget: ReadonlySet<string>, incomeTax: ReadonlySet<string>, expenseRefund: ReadonlySet<string>): AccountMapping {
   const problems = sortedProblems(found);
   if (problems.length > 0) throw new AccountMappingError(problems);
-  return { targets, notAnExpense, taxOfficeVat, privateTarget, incomeTax };
+  return { targets, notAnExpense, taxOfficeVat, privateTarget, incomeTax, expenseRefund };
 }
 
 /** The reason codes that explain why a document of an open year is left unplanned, in the order they are looked at. */
-export type NotPlannedReason = Extract<ReasonCode, 'open_year_outside_knowledge' | 'open_document_before_knowledge_unpaid' | 'open_document_before_knowledge_payment_unusable' | 'open_document_before_knowledge_code_unfit' | 'open_document_before_knowledge_tax_at_supply' | 'open_receipt_part_payments' | 'open_receipt_negative' | 'open_receipt_zero_total' | 'open_receipt_payment_opposite' | 'open_receipt_payment_unresolved' | 'open_receipt_not_an_expense' | 'open_tax_office_mixed_lines' | 'open_tax_office_payment_unusable' | 'open_private_mixed_lines' | 'open_private_payment_unusable' | 'open_income_tax_payment_unusable' | 'open_receipt_revenue_voucher'>;
+export type NotPlannedReason = Extract<ReasonCode, 'open_year_outside_knowledge' | 'open_document_before_knowledge_unpaid' | 'open_document_before_knowledge_payment_unusable' | 'open_document_before_knowledge_code_unfit' | 'open_document_before_knowledge_tax_at_supply' | 'open_receipt_part_payments' | 'open_receipt_negative' | 'open_receipt_zero_total' | 'open_receipt_payment_opposite' | 'open_receipt_payment_unresolved' | 'open_receipt_not_an_expense' | 'open_tax_office_mixed_lines' | 'open_tax_office_payment_unusable' | 'open_private_mixed_lines' | 'open_private_payment_unusable' | 'open_income_tax_payment_unusable' | 'open_receipt_revenue_voucher' | 'open_receipt_refund_mixed_lines'>;
 
 /**
  * The plan with the account mapping applied: every expense voucher of an open year that MARIE can represent becomes a
@@ -799,6 +816,9 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
     const privateLines = countLines(mapping.privateTarget);
     const incomeTaxLines = countLines(mapping.incomeTax);
     const totalLines = candidate.candidateLines.length;
+    // ADR-0045 (expense refund): a revenue voucher whose lines are all on income rows with the target `expense_refund` comes in as a credit note of a supplier
+    const refundLines = income ? countLines(mapping.expenseRefund) : 0;
+    const refund = income && totalLines > 0 && refundLines === totalLines;
     /** Which no-receipt target the whole voucher has (all lines on it); `null` when no line has one or the lines are mixed. */
     const wholeKind: 'vat' | 'private' | 'income_tax' | null = totalLines === 0 ? null : taxOfficeLines === totalLines ? 'vat' : privateLines === totalLines ? 'private' : incomeTaxLines === totalLines ? 'income_tax' : null;
     const before = beforeKnowledge(country, candidate.issueDate);
@@ -829,6 +849,9 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
     } else if (candidate.direction === 'D' && !income) {
       // a revenue voucher on a tax office, private or income tax account that the mapping does not call such a payment: it is no income receipt
       reason = 'open_receipt_revenue_voucher';
+    } else if (refundLines > 0 && !refund) {
+      // refund and income lines on one voucher: it is either, not both
+      reason = 'open_receipt_refund_mixed_lines';
     } else if (candidate.hold !== null) {
       reason = candidate.hold;
     } else if (!answers(country, candidate.issueDate, candidate.issueDate) && !before) {
@@ -845,7 +868,7 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
       reason = beforeKnowledgeVerdict(
         paymentDates as string[],
         candidate.candidateLines.map((line) => ({ taxCodeKey: mapping.targets.get(keyOf(line))?.taxCodeKey, rateBp: line.rateBp, tax: line.tax })),
-        income ? 'output' : 'input',
+        income && !refund ? 'output' : 'input',
         country,
       );
     }
@@ -867,7 +890,7 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
     const taxDate = before ? (paymentDates as string[])[0] : candidate.issueDate;
     const taxCodes = ((): readonly OpenYearTaxCode[] => {
       try {
-        return taxDate === undefined ? [] : income ? incomeTaxCodesOf(country, taxDate) : country.taxCodes(taxDate);
+        return taxDate === undefined ? [] : income && !refund ? incomeTaxCodesOf(country, taxDate) : country.taxCodes(taxDate);
       } catch {
         return [];
       }
@@ -878,7 +901,7 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
     const reinterpreted =
       foreign !== null
         ? { lines: lines.map((line, index) => ({ ...line, net: (foreign.lines[index] as { net: number }).net, tax: (foreign.lines[index] as { tax: number }).tax })), netTotal: foreign.netTotal, taxTotal: foreign.taxTotal, changed: false }
-        : income
+        : income && !refund
           ? { lines, netTotal: candidate.netTotal, taxTotal: candidate.taxTotal, changed: false }
           : reinterpretZeroRated(lines, { netTotal: candidate.netTotal, taxTotal: candidate.taxTotal }, (key) => taxCodes.find((code) => code.key === key));
     const header: ReceiptHeader = {
@@ -897,7 +920,7 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
     };
     const state = payments.length === 0 ? 'unpaid' : 'paid';
     year[state] += 1;
-    receipts.push({ ...header, ...(income && { direction: 'income' as const }), state, planYear, lines: reinterpreted.lines, fileName, relatesTo, payments, byDecision: false, ...(candidate.assetPositions > 0 && { hasAsset: true }), ...(reinterpreted.changed && { zeroRateReinterpreted: true }), ...(before && { rateFromSource: true }), ...(foreign !== null && choice !== null && { foreignConversion: { choice, rate: choice === 'as_booked' ? foreign.impliedRate : null, serviceDateFrom: foreign.serviceDateFrom, serviceDateTo: foreign.serviceDateTo } }) });
+    receipts.push({ ...header, ...(refund && { kind: 'credit_note' as const }), ...(income && !refund && { direction: 'income' as const }), state, planYear, lines: reinterpreted.lines, fileName, relatesTo, payments, byDecision: false, ...(candidate.assetPositions > 0 && { hasAsset: true }), ...(reinterpreted.changed && { zeroRateReinterpreted: true }), ...(before && { rateFromSource: true }), ...(foreign !== null && choice !== null && { foreignConversion: { choice, rate: choice === 'as_booked' ? foreign.impliedRate : null, serviceDateFrom: foreign.serviceDateFrom, serviceDateTo: foreign.serviceDateTo } }) });
     if (foreign !== null && choice !== null) problems.add(choice === 'as_booked' ? 'currency_foreign_as_booked' : 'currency_foreign_marie', 'voucher');
     if (reinterpreted.changed) problems.add('open_receipt_zero_rate_reinterpreted', 'voucher');
     if (before) problems.add('open_document_before_knowledge', 'voucher');
@@ -922,7 +945,7 @@ export function applyAccountMapping(plan: ImportPlan, mapping: AccountMapping, c
     return { ...account, accountKind: 'equity' as const, privateKind: kind };
   });
   problems.add('receipt_series_template_incomplete', 'voucher', seriesRecurringCounts({ receiptSeries: plan.receiptSeries, accountTargets: Object.fromEntries(mapping.targets) }).incomplete);
-  const withMapping = { ...plan, accounts, accountMapping: true, taxOfficePayments, openReceipts: receipts, accountTargets: Object.fromEntries(mapping.targets), openYearPlans, problems: problems.list() };
+  const withMapping = { ...plan, accounts, accountMapping: true, taxOfficePayments, openReceipts: receipts, accountTargets: Object.fromEntries(mapping.targets), accountRefunds: [...(mapping.expenseRefund ?? [])], openYearPlans, problems: problems.list() };
   // A held voucher may come in as a receipt for review only where `applyDecisions` can plan it with this mapping (ADR-0024, section 5).
   const reviewable = new Set<string>();
   for (const candidate of plan.openCandidates) {

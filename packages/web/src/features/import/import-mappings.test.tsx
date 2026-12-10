@@ -311,6 +311,45 @@ describe('import: booking accounts', () => {
     expect(saved.combinations[1]).toMatchObject({ accountId: 'acc-3', direction: 'income', target: 'receipt', category: 'at:ea.revenue', taxCodeKey: 'AT:vat.output.20' });
   });
 
+  it('offers the refund of an expense on a revenue voucher row, takes over category and code of the expense row of the same account, and saves it with the expense lists (ADR-0045)', async () => {
+    let saved: any;
+    const expense = ACCOUNT_ROW('acc-3', 'Beratung', { category: 'at:ea.office', taxCodeKey: 'AT:vat.input.20' }, { state: 'decided' });
+    const income = ACCOUNT_ROW(
+      'acc-3',
+      'Beratung',
+      { direction: 'income' },
+      {
+        categories: [{ key: 'at:ea.revenue', label: 'Erlöse', examples: null }],
+        taxCodes: [{ key: 'AT:vat.output.20', ratePercent: 20, reverseCharge: false, label: 'Umsatzsteuer 20 %' }],
+        refundCategories: CATEGORIES,
+        refundTaxCodes: TAX_CODES,
+      },
+    );
+    mockApi(
+      routes({
+        'POST /api/commands/import_draft.account_mapping': () => ok(ACCOUNT_READ([expense, income])),
+        'POST /api/commands/import_draft.set_account_mapping': (call) => {
+          saved = call.body.mapping;
+          return ok(SAVED);
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=accounts');
+    const section = await screen.findByTestId('import-income-rows');
+    expect(within(section).getByText(/Rücksendung/u)).toBeInTheDocument();
+    const row = within(section);
+    const target = row.getByRole('combobox', { name: 'Art' });
+    expect(target.querySelectorAll('option')).toHaveLength(3);
+    await user.selectOptions(target, 'expense_refund');
+    // the expense lists are offered, and the expense row's values are taken over
+    expect(row.getByText(/Erstattung einer Ausgabe: wird eine Gutschrift eines Lieferanten/u)).toBeInTheDocument();
+    expect(row.getByRole('combobox', { name: 'Kategorie' })).toHaveDisplayValue(/Büromaterial/u);
+    await user.click(screen.getByTestId('import-mapping-save'));
+    await waitFor(() => expect(saved).toBeDefined());
+    expect(saved.combinations[1]).toMatchObject({ accountId: 'acc-3', direction: 'income', target: 'expense_refund', category: 'at:ea.office', taxCodeKey: 'AT:vat.input.20' });
+  });
+
   it('a row that is not an expense sends no category and no tax code', async () => {
     let saved: any;
     mockApi(

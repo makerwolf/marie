@@ -99,7 +99,7 @@ export function planSettlements(plan: ImportPlan): ImportPlan {
         const receipt = receipts.get(link.documentId);
         const own = receipt?.payments.filter((payment) => payment.transactionId === group.transactionId) ?? [];
         const payment = own[0];
-        if (receipt === undefined || receipt.state !== 'paid' || receipt.hasAsset === true || receipt.payments.length !== 1 || own.length !== 1 || payment === undefined || payment.amount !== (receipt.direction === 'income' ? link.amount : -link.amount)) planned = false;
+        if (receipt === undefined || receipt.state !== 'paid' || receipt.hasAsset === true || receipt.payments.length !== 1 || own.length !== 1 || payment === undefined || payment.amount !== (receipt.direction === 'income' || receipt.kind === 'credit_note' ? link.amount : -link.amount)) planned = false;
         else if (planned) dates.add(payment.date);
         rateFromSource = receipt?.rateFromSource === true;
       } else {

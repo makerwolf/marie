@@ -10,7 +10,7 @@ import { UnsavedGuard } from './UnsavedGuard';
 import styles from './Import.module.css';
 
 export type RowState = 'undecided' | 'proposal' | 'decided' | 'invalid';
-export type RowTarget = 'receipt' | 'not_an_expense' | 'tax_office_vat' | 'private' | 'income_tax';
+export type RowTarget = 'receipt' | 'not_an_expense' | 'tax_office_vat' | 'private' | 'income_tax' | 'expense_refund';
 /** Where the value of a row came from (ADR-0038). */
 export type RowOrigin = 'standard' | 'rule' | 'agent' | 'person';
 
@@ -56,6 +56,8 @@ export interface CombinationRow {
   readonly problems: readonly string[];
   readonly categories: readonly OptionCategory[];
   readonly taxCodes: readonly OptionTax[];
+  /** Only a row of a revenue voucher (`section` income): the lists the target `expense_refund` takes, expense categories and input tax codes (ADR-0045, expense refund target). */
+  readonly refund?: { readonly categories: readonly OptionCategory[]; readonly taxCodes: readonly OptionTax[] };
   /** A vehicle account booked at 0 %: the screen points out that the receipt probably shows tax that is not deductible. */
   readonly vehicleZeroRate?: boolean;
   /** A vehicle combination: what the vehicles of the organization say for its dates (ADR-0038, section 8); `none` and `several` leave the tax code open. */
@@ -87,8 +89,15 @@ const choiceOf = (row: CombinationRow): Choice => ({ target: row.target, categor
 /** What a person's own input makes of a row: their decision. */
 const PERSON = { origin: 'person', reason: null, confirmed: true } as const;
 
+/** The target has a category and a tax code (a receipt, the refund of an expense); the other targets need nothing. */
+const takesCategory = (choice: Choice): boolean => choice.target === 'receipt' || choice.target === 'expense_refund';
+
+/** The lists a row offers for its chosen target: the refund of an expense takes the expense side's lists. */
+const listsOf = (row: CombinationRow, choice: Choice): { readonly categories: readonly OptionCategory[]; readonly taxCodes: readonly OptionTax[] } =>
+  choice.target === 'expense_refund' && row.refund !== undefined ? row.refund : row;
+
 /** A row can be confirmed as it is: a receipt has a category and a tax code, the other targets need nothing. */
-const complete = (row: CombinationRow, choice: Choice): boolean => !row.hasTarget || choice.target !== 'receipt' || (choice.category !== null && choice.taxCodeKey !== null);
+const complete = (row: CombinationRow, choice: Choice): boolean => !row.hasTarget || !takesCategory(choice) || (choice.category !== null && choice.taxCodeKey !== null);
 
 /** The tag of a row, as the person can read it. The server's state is what is saved; "changed" says the screen holds something else. */
 function RowTag({ state, changed }: { state: RowState; changed: boolean }) {
@@ -139,16 +148,35 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
       return next;
     });
   // The tax code follows the category's default while the field is empty or still holds the default of the category chosen before.
-  const defaultTaxCodeOf = (row: CombinationRow, category: string | null): string | null => {
-    const key = row.categories.find((entry) => entry.key === category)?.defaultTaxCodeKey ?? null;
-    return key !== null && row.taxCodes.some((code) => code.key === key) ? key : null;
+  const defaultTaxCodeOf = (row: CombinationRow, choice: Choice, category: string | null): string | null => {
+    const lists = listsOf(row, choice);
+    const key = lists.categories.find((entry) => entry.key === category)?.defaultTaxCodeKey ?? null;
+    return key !== null && lists.taxCodes.some((code) => code.key === key) ? key : null;
   };
   const chooseCategory = (row: CombinationRow, category: string | null): void => {
     const current = choices[row.id] as Choice;
-    const previousDefault = defaultTaxCodeOf(row, current.category);
-    const next = defaultTaxCodeOf(row, category);
+    const previousDefault = defaultTaxCodeOf(row, current, current.category);
+    const next = defaultTaxCodeOf(row, current, category);
     const follows = current.taxCodeKey === null || current.taxCodeKey === previousDefault;
     change(row.id, { category, ...(follows && next !== null && { taxCodeKey: next }) });
+  };
+  /**
+   * The person chooses another target. The refund of an expense has its own lists (expense categories, input codes): a value of the other side is dropped; when the
+   * expense row of the same account, tax type, tax set and rate has values and they are offered, they are taken over (the refund usually goes where the expense went).
+   */
+  const changeTarget = (row: CombinationRow, target: RowTarget): void => {
+    const current = choices[row.id] as Choice;
+    if ((current.target === 'expense_refund') === (target === 'expense_refund')) return change(row.id, { target });
+    let category: string | null = null;
+    let taxCodeKey: string | null = null;
+    if (target === 'expense_refund' && row.refund !== undefined) {
+      const sibling = choices[row.id.replace(/\|income$/u, '')];
+      if (sibling !== undefined && sibling.target === 'receipt' && sibling.category !== null && sibling.taxCodeKey !== null && row.refund.categories.some((entry) => entry.key === sibling.category) && row.refund.taxCodes.some((code) => code.key === sibling.taxCodeKey)) {
+        category = sibling.category;
+        taxCodeKey = sibling.taxCodeKey;
+      }
+    }
+    change(row.id, { target, category, taxCodeKey });
   };
   const open = (row: CombinationRow): boolean => row.state === 'undecided' || row.state === 'proposal';
   const undecided = data.rows.filter(open).length;
@@ -160,9 +188,9 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
   // The proposals that may be confirmed together stand in groups (by the category or target they are proposed with), the others for themselves.
   // The sections follow what the server read, not what is typed or confirmed since: a row stays where it is while the person works.
   const labelOf = (row: CombinationRow, choice: Choice): string => {
-    if (!row.hasTarget || choice.target === 'receipt') {
+    if (!row.hasTarget || takesCategory(choice)) {
       if (choice.category === null) return t('import.mapping.group.noCategory');
-      const found = row.categories.find((category) => category.key === choice.category);
+      const found = listsOf(row, choice).categories.find((category) => category.key === choice.category);
       return found?.label ?? choice.category;
     }
     return t(`import.accounts.target.${choice.target}`);
@@ -175,7 +203,7 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
     else if (!row.groupable) singles.push(row);
     else {
       const choice = initial[row.id] as Choice;
-      const key = !row.hasTarget || choice.target === 'receipt' ? `category:${choice.category ?? ''}` : `target:${choice.target}`;
+      const key = !row.hasTarget || takesCategory(choice) ? `category:${choice.category ?? ''}` : `target:${choice.target}`;
       const found = groups.find((group) => group.key === key);
       if (found === undefined) groups.push({ key, title: labelOf(row, choice), rows: [row] });
       else groups[groups.indexOf(found)] = { ...found, rows: [...found.rows, row] };
@@ -193,7 +221,7 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
         .filter((row) => !(row.computed && !(choices[row.id] as Choice).confirmed))
         .map((row) => {
           const choice = choices[row.id] as Choice;
-          const expense = !row.hasTarget || choice.target === 'receipt';
+          const expense = !row.hasTarget || takesCategory(choice);
           return {
             ...row.payload,
             ...(row.hasTarget && { target: choice.target }),
@@ -207,20 +235,24 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
     });
   };
 
-  const categoryOptions = (row: CombinationRow, current: string | null): ComboOption[] => {
-    const options: ComboOption[] = row.categories.map((category) => ({ value: category.key, label: category.label ?? category.key, keywords: category.key, ...(category.examples !== null && { hint: category.examples }) }));
+  const categoryOptions = (row: CombinationRow, choice: Choice): ComboOption[] => {
+    const current = choice.category;
+    const lists = listsOf(row, choice);
+    const options: ComboOption[] = lists.categories.map((category) => ({ value: category.key, label: category.label ?? category.key, keywords: category.key, ...(category.examples !== null && { hint: category.examples }) }));
     // A saved value the check does not accept stays visible (and is flagged by the row's problems) until the person chooses another one.
-    if (current !== null && !row.categories.some((category) => category.key === current)) options.unshift({ value: current, label: current, hint: t('import.mapping.notOffered') });
+    if (current !== null && !lists.categories.some((category) => category.key === current)) options.unshift({ value: current, label: current, hint: t('import.mapping.notOffered') });
     return options;
   };
-  const taxOptions = (row: CombinationRow, current: string | null): ComboOption[] => {
-    const options: ComboOption[] = row.taxCodes.map((code) => ({
+  const taxOptions = (row: CombinationRow, choice: Choice): ComboOption[] => {
+    const current = choice.taxCodeKey;
+    const lists = listsOf(row, choice);
+    const options: ComboOption[] = lists.taxCodes.map((code) => ({
       value: code.key,
       label: `${code.label ?? code.key}${code.ratePercent === null ? '' : ` (${number(code.ratePercent)} %)`}`,
       keywords: code.key,
       ...(code.reverseCharge && { hint: t('import.mapping.reverseCharge') }),
     }));
-    if (current !== null && !row.taxCodes.some((code) => code.key === current)) options.unshift({ value: current, label: current, hint: t('import.mapping.notOffered') });
+    if (current !== null && !lists.taxCodes.some((code) => code.key === current)) options.unshift({ value: current, label: current, hint: t('import.mapping.notOffered') });
     return options;
   };
 
@@ -240,9 +272,9 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
     const choice = choices[row.id] as Choice;
     const changed = JSON.stringify(choice) !== JSON.stringify(initial[row.id]);
     const titleId = `import-${kind}-${row.id.replace(/[^A-Za-z0-9_-]/gu, '_')}`;
-    const expense = !row.hasTarget || choice.target === 'receipt';
+    const expense = !row.hasTarget || takesCategory(choice);
     // The examples of the chosen category stay readable under the field: the category is the main decision of the row.
-    const chosenExamples = row.categories.find((category) => category.key === choice.category)?.examples ?? null;
+    const chosenExamples = listsOf(row, choice).categories.find((category) => category.key === choice.category)?.examples ?? null;
     const origin = originText(row, choice);
     const reason = reasonOf(choice.reason);
     const waiting = !choice.confirmed;
@@ -291,11 +323,12 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
             {row.hasTarget && (
               <Field label={t('import.accounts.target')}>
                 {(aria) => (
-                  <select className="select" {...aria} value={choice.target} disabled={!canWrite} onChange={(event) => change(row.id, { target: event.target.value as RowTarget })}>
+                  <select className="select" {...aria} value={choice.target} disabled={!canWrite} onChange={(event) => changeTarget(row, event.target.value as RowTarget)}>
                     {row.section === 'income' ? (
                       <>
                         <option value="receipt">{t('import.accounts.target.receipt.income')}</option>
                         <option value="not_an_expense">{t('import.accounts.target.not_an_expense.income')}</option>
+                        {row.refund !== undefined && <option value="expense_refund">{t('import.accounts.target.expense_refund')}</option>}
                       </>
                     ) : (
                       <>
@@ -312,8 +345,8 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
             )}
             {expense && (
               <>
-                <Combobox label={t('import.mapping.category')} options={categoryOptions(row, choice.category)} value={choice.category} onChange={(value) => chooseCategory(row, value)} disabled={!canWrite} placeholder={t('import.mapping.choose')} {...(chosenExamples !== null && { hint: chosenExamples })} />
-                <Combobox label={t('import.mapping.taxCode')} options={taxOptions(row, choice.taxCodeKey)} value={choice.taxCodeKey} onChange={(value) => change(row.id, { taxCodeKey: value })} disabled={!canWrite} placeholder={t('import.mapping.choose')} />
+                <Combobox label={t('import.mapping.category')} options={categoryOptions(row, choice)} value={choice.category} onChange={(value) => chooseCategory(row, value)} disabled={!canWrite} placeholder={t('import.mapping.choose')} {...(chosenExamples !== null && { hint: chosenExamples })} />
+                <Combobox label={t('import.mapping.taxCode')} options={taxOptions(row, choice)} value={choice.taxCodeKey} onChange={(value) => change(row.id, { taxCodeKey: value })} disabled={!canWrite} placeholder={t('import.mapping.choose')} />
               </>
             )}
             {expense && (row.vehicle === 'none' || row.vehicle === 'several') && choice.taxCodeKey === null && (
@@ -326,6 +359,7 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
                 {t('import.mapping.vehicleZeroRate')}
               </p>
             )}
+            {expense && choice.target === 'expense_refund' && <p className="hint">{t('import.accounts.target.expense_refund.hint')}</p>}
             {!expense && row.section === 'income' && <p className="hint">{t('import.accounts.target.not_an_expense.income.hint')}</p>}
             {!expense && row.section !== 'income' && <p className="hint">{t(choice.target === 'tax_office_vat' ? 'import.accounts.target.tax_office_vat.hint' : choice.target === 'private' ? 'import.accounts.target.private.hint' : choice.target === 'income_tax' ? 'import.accounts.target.income_tax.hint' : 'import.accounts.target.not_an_expense.hint')}</p>}
             {canWrite && waiting && (

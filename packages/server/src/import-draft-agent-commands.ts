@@ -263,7 +263,7 @@ export function registerImportDraftAgentCommands(registry: CommandRegistry, impo
   // -- proposals ------------------------------------------------------------------------------------------------------------------------
   const accountRow = z.object({
     ...accountIdentity,
-    target: z.enum(['receipt', 'not_an_expense', 'tax_office_vat', 'private', 'income_tax']).optional().describe('Default "receipt". "private": private withdrawals and deposits; "income_tax": income tax or its refund. For every target but "receipt" leave category and taxCodeKey out (null).'),
+    target: z.enum(['receipt', 'not_an_expense', 'tax_office_vat', 'private', 'income_tax', 'expense_refund']).optional().describe('Default "receipt". "private": private withdrawals and deposits; "income_tax": income tax or its refund. "expense_refund" (only for a row with direction "income"): the revenue voucher is the refund of an expense (goods sent back, a credit note of a supplier on an expense account); it comes in as a credit note with an EXPENSE category and an INPUT tax code (`refundCategories` and `refundTaxCodes` of the row in import_draft.account_mapping). For every target but "receipt" and "expense_refund" leave category and taxCodeKey out (null).'),
     category: z.string().nullable().optional().describe('A category key of `categories` of the row in import_draft.account_mapping (required for target "receipt").'),
     taxCodeKey: z.string().nullable().optional().describe('A tax code key of `taxCodes` of the row (required for target "receipt").'),
     reason: reasonField,
@@ -304,13 +304,14 @@ export function registerImportDraftAgentCommands(registry: CommandRegistry, impo
           const saved = inspection.rows.get(key);
           if (saved !== undefined && !saved.undecided && !saved.proposal) return void decided.push(identityOf(row));
           const target = row.target ?? 'receipt';
-          if (combination.direction === 'income' && target !== 'receipt' && target !== 'not_an_expense') return void refused.push(`row ${index + 1}: account_mapping_target_invalid`);
+          if (combination.direction === 'income' && target !== 'receipt' && target !== 'not_an_expense' && target !== 'expense_refund') return void refused.push(`row ${index + 1}: account_mapping_target_invalid`);
           const category = hasValue(row.category) ? (row.category as string).trim() : null;
           const taxCodeKey = hasValue(row.taxCodeKey) ? (row.taxCodeKey as string).trim() : null;
+          if (combination.direction !== 'income' && target === 'expense_refund') return void refused.push(`row ${index + 1}: account_mapping_target_invalid`);
           const codes: string[] = [];
-          if (target === 'receipt') {
+          if (target === 'receipt' || target === 'expense_refund') {
             if (category === null || taxCodeKey === null) codes.push('proposal_incomplete');
-            else codes.push(...accountMappingRowProblems(combination, category, taxCodeKey, built.country));
+            else codes.push(...accountMappingRowProblems(combination, category, taxCodeKey, built.country, target));
           } else if (category !== null || taxCodeKey !== null) codes.push('account_mapping_target_conflict');
           if (codes.length > 0) return void refused.push(`row ${index + 1}: ${codes.join(', ')}`);
           writes.set(key, { ...accountMappingTemplateRow(combination), target, category, taxCodeKey, origin: 'agent', reason: row.reason.slice(0, MAX_REASON_LENGTH), confirmed: false });
