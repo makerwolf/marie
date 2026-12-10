@@ -23,8 +23,10 @@ export interface Actions {
   readonly decide: (item: ExceptionItem, choice: Choice) => void;
   readonly undecide: (item: ExceptionItem) => void;
   /** The group form of `import_draft.decide`: every open document of a reason and/or of the alternative kind. */
-  readonly decideGroup: (input: { readonly choice: Choice; readonly reason?: string; readonly alternative?: boolean }) => void;
+  readonly decideGroup: (input: { readonly choice: Choice; readonly reason?: string; readonly alternative?: boolean; readonly waiting?: true }) => void;
   readonly undecideStay: () => void;
+  /** The way back of the documents that wait for a mapping and were left out knowingly. */
+  readonly undecideWaiting: () => void;
 }
 
 const PAGE = 50;
@@ -61,6 +63,13 @@ export function OriginalFile({ item }: { item: { sourceKind: string; sourceId: s
   );
 }
 
+/** The state tag of a read-only row: a document that waits says for what; the others say whether staying is confirmed. */
+function stateKey(item: ExceptionItem): 'import.exceptions.waiting.state.foreign_currency' | 'import.exceptions.waiting.state.mapping' | 'import.exceptions.stay.state.open' | 'import.exceptions.stay.state.confirmed' {
+  if (item.waitsFor === 'foreign_currency') return 'import.exceptions.waiting.state.foreign_currency';
+  if (item.decision !== null) return 'import.exceptions.stay.state.confirmed';
+  return item.waitsFor === null ? 'import.exceptions.stay.state.open' : 'import.exceptions.waiting.state.mapping';
+}
+
 function ExceptionRow({ item, actions, readOnly, shown, onToggleOriginal }: { item: ExceptionItem; actions: Actions; readOnly: boolean; shown: boolean; onToggleOriginal: () => void }) {
   const { t, date, amount, money } = useI18n();
   const titleId = useId();
@@ -84,7 +93,7 @@ function ExceptionRow({ item, actions, readOnly, shown, onToggleOriginal }: { it
           <span className={styles['tag']}>{t(`import.exceptions.kind.${item.sourceKind}`)}</span>
           <span className={`${styles['tag']} ${item.decision !== null ? styles['tag-decided'] : ''}`} data-testid="import-exception-decision">
             {readOnly
-              ? t(item.decision === null ? 'import.exceptions.stay.state.open' : 'import.exceptions.stay.state.confirmed')
+              ? t(stateKey(item))
               : item.decision === null
                 ? t('import.exceptions.decision.none')
                 : t(`import.exceptions.decision.${item.decision}`)}
@@ -150,17 +159,18 @@ function FilterSelect({ id, label, value, options, onChange }: { id: string; lab
 }
 
 /**
- * The documents of one reason and one kind of choice (`alternative`: they offer the receipt for review, or leave out is all they have).
+ * The documents of one reason and one kind of choice (`alternative`: they offer the receipt for review, or leave out is all they have and they fall out for good;
+ * `waiting`: the ones that only wait for an input of the person).
  * With more than `FILTER_FROM` documents the list can be narrowed (state and kind); with fewer there is nothing to narrow.
  */
-export function DocumentList({ reason, alternative, count, readOnly, actions, labelledBy }: { reason: string; alternative: boolean; count: number; readOnly: boolean; actions: Actions; labelledBy: string }) {
+export function DocumentList({ reason, alternative, waiting, count, readOnly, actions, labelledBy }: { reason: string; alternative?: boolean; waiting?: boolean; count: number; readOnly: boolean; actions: Actions; labelledBy: string }) {
   const { t, number } = useI18n();
   const base = useId();
   const [shown, setShown] = useState<string | null>(null);
   const [decided, setDecided] = useState<DecidedFilter>('all');
   const [kind, setKind] = useState<KindFilter>('all');
   const filtered = count > FILTER_FROM;
-  const input = { reason, alternative, limit: PAGE, ...(filtered && decided !== 'all' && { decided: decided === 'decided' }), ...(filtered && kind !== 'all' && { sourceKind: kind }) };
+  const input = { reason, ...(alternative !== undefined && { alternative }), ...(waiting !== undefined && { waiting }), limit: PAGE, ...(filtered && decided !== 'all' && { decided: decided === 'decided' }), ...(filtered && kind !== 'all' && { sourceKind: kind }) };
   // The pages are refetched together after a decision (`useRefreshImport`); the old pages stay on the screen until the new ones are there.
   const query = useInfiniteQuery({
     queryKey: ['command', 'import_draft.list_exceptions', 'pages', input] as const,

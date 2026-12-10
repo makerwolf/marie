@@ -93,7 +93,7 @@ describe.skipIf(!databaseTestsEnabled)('the commands of the import draft on Post
     const group = (listed['groups'] as any[]).find((entry) => entry.reason !== first.reason);
     await run(orgA, 'import_draft.decide', { reason: group.reason, choice: 'leave_out' });
     const stored = Number((await t.admin.query(`SELECT count(*)::int AS n FROM import_decision WHERE organization_id = $1`, [orgA.id])).rows[0]?.n);
-    expect(stored).toBe(1 + group.undecided);
+    expect(stored).toBe(1 + group.undecided - group.waiting.undecided);
     expect((await run(orgA, 'import_draft.preview'))['undecided']).toBe(listed['total'] - stored);
     await run(orgA, 'import_draft.undecide', { keys: [{ sourceKind: first.sourceKind, sourceId: first.sourceId }] });
     expect(Number((await t.admin.query(`SELECT count(*)::int AS n FROM import_decision WHERE organization_id = $1`, [orgA.id])).rows[0]?.n)).toBe(group.undecided);

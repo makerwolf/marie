@@ -110,7 +110,8 @@ wählen, was ins Formular kommt; gespeichert wird erst mit **Speichern**.
    übernommen.
 4. **Belege in fremder Währung aus offenen Jahren**: Enthält der Export solche Ausgabenbelege, erscheint eine
    Frage ohne Voreinstellung. Der Import startet erst nach der Antwort; sie gilt für alle solchen Belege und
-   lässt sich bis zum Start ändern.
+   lässt sich bis zum Start ändern. Dieselbe Frage steht auch auf der Seite **Nicht übernommene Belege** (Schritt 8),
+   wo die betroffenen Belege warten.
    - **Wie im alten System**: Kurs und Euro-Beträge von sevdesk bleiben, wie sie dort gebucht waren.
    - **Nach den Regeln von MARIE**: Die Umsatzsteuer rechnet mit dem EZB-Kurs des Leistungstags, der Gewinn mit
      dem bezahlten Euro-Betrag.
@@ -259,10 +260,24 @@ Manche Belege kommen nicht automatisch mit: Entwürfe von Rechnungen, in einem g
 Belege in fehlenden Währungen, Rechnungen mit Storno, Anzahlungs- und Schlussrechnungen des alten Systems,
 Teilzahlungen und mehr. Ein **echter Import startet erst, wenn nichts mehr offen ist**; der Probelauf geht auch so.
 
-Die Seite zeigt oben den **Stand** (wie viele, bei wie vielen Sie die Wahl haben, wie viele noch offen sind) und
+Die Seite zeigt oben den **Stand** (wie viele, bei wie vielen Sie die Wahl haben, wie viele noch offen sind, in einer
+eigenen Zeile die Belege, die auf Ihre Angabe warten) und
 Filter **Anzeigen** (**Alle**, **Offene**, **Entschiedene**) und **Art** (**Eingangsbelege**, **Ausgangsrechnungen**).
-Es gibt zwei Abschnitte:
+Es gibt bis zu drei Abschnitte:
 
+- **Wartet auf Ihre Angabe** (steht oben, nur wenn etwas wartet): Diese Belege fallen nicht aus dem Import heraus. Sie
+  warten auf eine Angabe von Ihnen; sobald sie da ist, kommen sie mit oder bekommen ihren genauen Grund. Die Belege stehen
+  hinter **Belege zeigen** und sind nur zum Ansehen.
+  - **Belege in Fremdwährung aus offenen Jahren**, solange nicht gewählt ist, wie sie umgerechnet werden: Die Frage
+    aus Schritt 2 (**Wie im alten System** oder **Nach den Regeln von MARIE**) steht gleich hier und gilt dort wie hier.
+    Die Belege tragen **Wartet auf die Umrechnung** und nehmen keine Entscheidung an. Ohne diese Wahl startet kein Import;
+    unter **Das hält den Start noch auf** steht es mit einem Link zur Wahl.
+  - **Belege eines offenen Jahres, die auf eine Zuordnung warten** (Zuordnung der Buchungskonten für Eingangsbelege,
+    der Ausgangsrechnungen für Rechnungen), solange diese Zuordnung nicht angewendet ist: Die Links **Zu den
+    Buchungskonten** und **Zu den Ausgangsrechnungen** führen dorthin; die Belege tragen **Wartet auf die Zuordnung**.
+    Der Import darf auch ohne die Zuordnung starten. Das sagen Sie mit dem unauffälligen Knopf **Ohne Zuordnung im
+    alten System lassen** ausdrücklich; die Belege tragen dann **Bleibt im alten System**, und **Zurücknehmen** nimmt es
+    zurück. Wird die Zuordnung später angewendet, ändert sich der Grund der Belege und die Entscheidung gilt nicht mehr.
 - **Hier haben Sie die Wahl**: Belege mit zwei Wegen, je Grund auf einmal oder Beleg für Beleg.
   - **Auslassen**: Der Beleg wird nicht übernommen und bleibt im versiegelten Export.
   - **Zur Prüfung übernehmen**: Der Beleg kommt mit seiner Datei als Beleg in die Prüfung, nicht gebucht, ohne
@@ -270,9 +285,10 @@ Es gibt zwei Abschnitte:
   Eine Wahl lässt sich mit **Zurücknehmen** zurücknehmen. Eine Wahl ist keine steuerliche Beurteilung.
 - **Das bleibt im alten System**: Belege, für die MARIE keinen anderen Weg hat. Mit **... bleiben im alten System:
   bestätigen** bestätigen Sie das je Grund einmal; **Bestätigung zurücknehmen** nimmt es zurück. Pro Grund steht
-  unter **Was Sie stattdessen tun können:** ein Hinweis, zum Beispiel den Beleg neu zu erfassen. Ein Beleg, der nur
-  auf die Zuordnung der Buchungskonten wartet, kann ebenfalls bestätigt werden; danach kann er
-  eventuell zur Prüfung übernommen werden (Link **Zu den Buchungskonten**).
+  unter **Was Sie stattdessen tun können:** ein Hinweis, zum Beispiel den Beleg neu zu erfassen. Die Belege, die nur
+  auf eine Angabe warten (oberer Abschnitt), gehören nicht dazu und werden von dieser Bestätigung nicht berührt. Bei
+  Belegen, die nach der Zuordnung der Buchungskonten auch zur Prüfung übernommen werden könnten, steht der Link **Zu den
+  Buchungskonten**.
 
 Zu jedem Beleg zeigt die Seite Datum, Nummer, Kontakt, Brutto (in der Währung des alten Systems, nicht Euro, bei
 Fremdwährung), Richtung und Entscheidung (**Offen**, **Wird ausgelassen**, **Kommt zur Prüfung**) und **Original

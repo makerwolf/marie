@@ -134,7 +134,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
           scope: { cutoverDate: draft?.cutoverDate ?? null, closedThroughYear: draft?.closedThroughYear ?? null, closedThroughChosen: draft?.closedThroughChosen ?? false, assumeBaseCurrency: draft?.assumeBaseCurrency ?? false, foreignCurrencyOpenYears: draft?.foreignCurrencyOpenYears ?? null, foreignCurrencyNeeded: foreignCurrencyNeeded(draft, built) },
           plan: planStateOf(importer, draft, outcome),
           mappings: plainMappings(withSavedState(draft, mappingsOf(outcome), outcome)),
-          undecided: built === undefined ? null : undecidedOf(built.plan),
+          undecided: built === undefined ? null : undecidedOf(built),
           decisions: { stored: decisions.length, stale: built?.stale ?? null, unknown: built?.unknown ?? null },
         };
       },

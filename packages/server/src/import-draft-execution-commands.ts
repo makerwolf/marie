@@ -37,6 +37,9 @@ import {
   sourceKind,
   SOURCE_SYSTEM,
   undecidedOf,
+  waitsFor,
+  waitsForOf,
+  type WaitsFor,
   type CompanyFetchOptions,
 } from './import-draft-schemas.js';
 
@@ -81,7 +84,7 @@ export function registerImportDraftExecutionCommands(
           report: { ...report, missingResources: [...report.missingResources], blockingResources: [...report.blockingResources], blockingTaxYears: [...report.blockingTaxYears], rowsRead: { ...report.rowsRead }, planned: { ...report.planned }, problems: report.problems.map((problem) => ({ ...problem })) },
           seal: built.seal.state,
           mappings: plainMappings(built.mappings),
-          undecided: undecidedOf(built.plan),
+          undecided: undecidedOf(built),
           decisions: { stored: built.decisions, stale: built.stale, unknown: built.unknown },
           startDate: startDateProposalOf(built.plan),
         };
@@ -95,9 +98,9 @@ export function registerImportDraftExecutionCommands(
       name: 'import_draft.list_exceptions',
       description:
         'The documents (vouchers and issued invoices) of the export that are not imported, one entry each, in the order of the plan (year, date, kind, id): the reason code, the year, date, number, contact name, gross amount (minor units, signed), its currency (as the export names it, null if it names none), direction, whether the export has a file, ' +
-        'the choices offered and the decision made, if any. Filter by reason, by sourceKind, by decided and by `alternative` (true: only documents that offer "as_receipt_for_review"; false: only those whose one choice is "leave_out"); page with `after` (the `next` of the page before). ' +
-        '`groups` counts per reason the documents in all and the undecided ones, with the choices offered, `withAlternative` (the documents of the group that offer "as_receipt_for_review": total and undecided) and `reviewBlocked` (vouchers of a reason that may come in as a receipt for review but offer "leave_out" only, for example while the account mapping is not applied). The entries carry names and amounts of the documents: for the person who decides, never for a log. Needs the export and the years. Read-only.',
-      input: z.object({ reason: z.string().max(100).optional(), decided: z.boolean().optional(), alternative: z.boolean().optional(), sourceKind: sourceKind.optional(), after: z.string().max(300).optional(), limit: z.int().min(1).max(500).default(100) }),
+        'the choices offered and the decision made, if any. Filter by reason, by sourceKind, by decided, by `alternative` (true: only documents that offer "as_receipt_for_review"; false: only those whose one choice is "leave_out" that do not wait for an input) and by `waiting` (true: only documents that wait for an input of the person, false: only the others); page with `after` (the `next` of the page before). ' +
+        '`groups` counts per reason the documents in all and the undecided ones, with the choices offered, `withAlternative` (the documents of the group that offer "as_receipt_for_review": total and undecided) and `waiting` (the documents of the group that only wait: `total`, `undecided` (without the ones that wait for the foreign-currency choice, which cannot be decided) and `waitsFor`, the kinds of input), and `reviewBlocked` (vouchers of a reason that may come in as a receipt for review but offer "leave_out" only, for example while the account mapping is not applied). The entries carry names and amounts of the documents: for the person who decides, never for a log. Every entry carries `waitsFor`: "foreign_currency" (a foreign-currency voucher of an open year, while the way to convert it is not chosen: `import_draft.set_foreign_currency`), "account_mapping" or "invoice_mapping" (a document of an open year while that mapping is not applied), otherwise null. Such a document does not fall out for good: it comes along or gets its exact reason once the input is given. Needs the export and the years. Read-only.',
+      input: z.object({ reason: z.string().max(100).optional(), decided: z.boolean().optional(), alternative: z.boolean().optional(), waiting: z.boolean().optional(), sourceKind: sourceKind.optional(), after: z.string().max(300).optional(), limit: z.int().min(1).max(500).default(100) }),
       output: z.object({
         total: z.int(),
         items: z.array(exceptionSchema),
@@ -109,6 +112,7 @@ export function registerImportDraftExecutionCommands(
             undecided: z.int(),
             choices: z.array(choice),
             withAlternative: z.object({ total: z.int(), undecided: z.int() }),
+            waiting: z.object({ total: z.int(), undecided: z.int(), waitsFor: z.array(waitsFor) }),
             reviewBlocked: z.int(),
           }),
         ),
@@ -118,6 +122,7 @@ export function registerImportDraftExecutionCommands(
       handler: async (input, context) => {
         const { built } = await needPlan(service(importer), context);
         const all = built.plan.exceptions;
+        const waitsOf = (exception: PlanException): WaitsFor | null => waitsForOf(exception, built.mappings);
         let start = 0;
         if (input.after !== undefined) {
           const index = all.findIndex((exception) => `${exception.sourceKind}:${exception.sourceId}` === input.after);
@@ -128,7 +133,8 @@ export function registerImportDraftExecutionCommands(
           (input.reason === undefined || exception.reason === input.reason) &&
           (input.sourceKind === undefined || exception.sourceKind === input.sourceKind) &&
           (input.decided === undefined || (exception.decision !== null) === input.decided) &&
-          (input.alternative === undefined || offersReview(exception) === input.alternative);
+          (input.alternative === undefined || (offersReview(exception) === input.alternative && (input.alternative || waitsOf(exception) === null))) &&
+          (input.waiting === undefined || (waitsOf(exception) !== null) === input.waiting);
         const filtered = all.filter(matches);
         const page: PlanException[] = [];
         let more = false;
@@ -143,23 +149,31 @@ export function registerImportDraftExecutionCommands(
         }
         const last = page.at(-1);
         const next = more && last !== undefined ? `${last.sourceKind}:${last.sourceId}` : null;
-        const groups = new Map<string, { total: number; undecided: number; choices: Set<string>; altTotal: number; altUndecided: number; blocked: number }>();
+        const groups = new Map<string, { total: number; undecided: number; choices: Set<string>; altTotal: number; altUndecided: number; blocked: number; waitTotal: number; waitUndecided: number; waitsFor: Set<WaitsFor> }>();
         for (const exception of all) {
-          const group = groups.get(exception.reason) ?? { total: 0, undecided: 0, choices: new Set<string>(), altTotal: 0, altUndecided: 0, blocked: 0 };
+          const group = groups.get(exception.reason) ?? { total: 0, undecided: 0, choices: new Set<string>(), altTotal: 0, altUndecided: 0, blocked: 0, waitTotal: 0, waitUndecided: 0, waitsFor: new Set<WaitsFor>() };
+          const waits = waitsOf(exception);
+          // a document that waits for the foreign-currency choice cannot be decided: it is not undecided
+          const open = exception.decision === null && waits !== 'foreign_currency';
           group.total += 1;
-          if (exception.decision === null) group.undecided += 1;
+          if (open) group.undecided += 1;
+          if (waits !== null) {
+            group.waitTotal += 1;
+            group.waitsFor.add(waits);
+            if (open) group.waitUndecided += 1;
+          }
           for (const offered of exception.choices) group.choices.add(offered);
           if (offersReview(exception)) {
             group.altTotal += 1;
-            if (exception.decision === null) group.altUndecided += 1;
+            if (open) group.altUndecided += 1;
           } else if (exception.sourceKind === 'voucher' && REVIEW_REASONS.has(exception.reason as ReasonCode)) group.blocked += 1;
           groups.set(exception.reason, group);
         }
         return {
           total: filtered.length,
-          items: page.map((exception) => ({ ...exception, choices: [...exception.choices] })),
+          items: page.map((exception) => ({ ...exception, choices: [...exception.choices], waitsFor: waitsOf(exception) })),
           next,
-          groups: [...groups].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([reason, group]) => ({ reason, total: group.total, undecided: group.undecided, choices: [...group.choices].sort() as ('leave_out' | 'as_receipt_for_review')[], withAlternative: { total: group.altTotal, undecided: group.altUndecided }, reviewBlocked: group.blocked })),
+          groups: [...groups].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([reason, group]) => ({ reason, total: group.total, undecided: group.undecided, choices: [...group.choices].sort() as ('leave_out' | 'as_receipt_for_review')[], withAlternative: { total: group.altTotal, undecided: group.altUndecided }, waiting: { total: group.waitTotal, undecided: group.waitUndecided, waitsFor: [...group.waitsFor].sort() }, reviewBlocked: group.blocked })),
         };
       },
     }),
@@ -216,7 +230,7 @@ export function registerImportDraftExecutionCommands(
         if (built.plan.problems.some((problem) => (problem.reason as string) === 'currency_foreign_choice_missing')) {
           throw new ImportDraftError('import_foreign_currency_choice_missing', 'The export holds vouchers in a foreign currency in open years. Choose how they are converted first.');
         }
-        const undecided = undecidedOf(built.plan);
+        const undecided = undecidedOf(built);
         if (undecided > 0) throw new ImportDraftError('import_run_undecided', `${undecided} document(s) that fall out of the import are not decided yet.`);
         if (input.confirmClosedThroughYear !== draft.closedThroughYear) {
           throw new ImportDraftError('import_run_closed_year_differs', 'The year that was confirmed is not the last closed year of the draft. Look at the draft again.');
@@ -441,11 +455,14 @@ export function registerImportDraftExecutionCommands(
         'Decide what happens to documents that fall out of the import. Either `decisions` (each: sourceKind, sourceId, the reason it answers, the choice), or, for a group, `choice` ("leave_out" or "as_receipt_for_review") with at least one of `reason` (omitted: all reasons) and `alternative` ' +
         '(true: only undecided documents that offer "as_receipt_for_review"; false: only undecided documents whose one choice is "leave_out"; omitted: every undecided document of the reason). "as_receipt_for_review" is applied only to documents that offer it, whatever `alternative` says. An empty selection decides nothing and is no error. ' +
         'Every decision is checked against the current plan (the document is on the list with that reason and the choice is offered, and for "as_receipt_for_review" the voucher can be planned as a receipt): one that does not fit refuses all of them. ' +
-        '"leave_out": the document is not imported (it stays in the sealed export). "as_receipt_for_review": an expense voucher whose payment is the hold comes in as a receipt in review, not booked. A choice never makes a tax treatment. Replaces an earlier decision for the same document.',
+        '"leave_out": the document is not imported (it stays in the sealed export). "as_receipt_for_review": an expense voucher whose payment is the hold comes in as a receipt in review, not booked. A choice never makes a tax treatment. Replaces an earlier decision for the same document. ' +
+        'Documents that only WAIT for an input of the person (`waitsFor` of `import_draft.list_exceptions`) are not part of a group by default: a group (`alternative` too) leaves them out. A document that waits for the account or the invoice mapping can be left out knowingly: name it in `decisions`, or decide the group of one `reason` with `waiting: true` (every open waiting document of it; `waiting` needs `reason`). ' +
+        'A document that waits for the foreign-currency choice takes no decision (`import_decision_waiting_for_foreign_currency`; a group skips it): choose the conversion first (`import_draft.set_foreign_currency`).',
       input: z.object({
         decisions: z.array(z.object({ sourceKind, sourceId, reason: z.string().min(1).max(100), choice })).min(1).max(5000).optional(),
         reason: z.string().min(1).max(100).optional(),
         alternative: z.boolean().optional(),
+        waiting: z.literal(true).optional(),
         choice: choice.optional(),
       }),
       output: z.object({ decided: z.array(decisionOutput), undecided: z.int() }),
@@ -454,8 +471,8 @@ export function registerImportDraftExecutionCommands(
       inverse: 'import_draft.undecide',
       handler: async (input, context) => {
         const { draft, built } = await needPlan(service(importer), context);
-        const byGroup = input.reason !== undefined || input.choice !== undefined || input.alternative !== undefined;
-        if ((input.decisions === undefined) === !byGroup || (byGroup && (input.choice === undefined || (input.reason === undefined && input.alternative === undefined)))) {
+        const byGroup = input.reason !== undefined || input.choice !== undefined || input.alternative !== undefined || input.waiting !== undefined;
+        if ((input.decisions === undefined) === !byGroup || (byGroup && (input.choice === undefined || (input.reason === undefined && input.alternative === undefined) || (input.waiting !== undefined && input.reason === undefined)))) {
           throw new ImportDraftError('import_decision_input', 'Give either decisions, or choice with reason and/or alternative for a group.');
         }
         let proposed: NewImportDecision[];
@@ -468,17 +485,30 @@ export function registerImportDraftExecutionCommands(
           if (checked.stale > 0 || checked.unknown > 0) {
             throw new ImportDraftError('import_decision_refused', `${checked.unknown} decision(s) name no document of the list and ${checked.stale} do not fit its reason or the choices offered. Nothing was stored.`);
           }
+          const byKey = new Map(built.plan.exceptions.map((exception) => [`${exception.sourceKind}:${exception.sourceId}`, exception]));
+          const waitingForCurrency = proposed.filter((decision) => {
+            const exception = byKey.get(`${decision.sourceKind}:${decision.sourceId}`);
+            return exception !== undefined && waitsForOf(exception, built.mappings) === 'foreign_currency';
+          });
+          if (waitingForCurrency.length > 0) {
+            throw new ImportDraftError('import_decision_waiting_for_foreign_currency', `${waitingForCurrency.length} document(s) wait for the choice of how foreign-currency vouchers are converted and take no decision yet. Nothing was stored.`);
+          }
         } else {
           const group = built.plan.exceptions.filter((exception) => input.reason === undefined || exception.reason === input.reason);
           if (input.reason !== undefined && group.length === 0) throw new ImportDraftError('import_group_unknown', 'No document of the list has that reason.');
           const chosen = input.choice as 'leave_out' | 'as_receipt_for_review';
           proposed = group
-            .filter((exception) => exception.decision === null && (input.alternative === undefined || offersReview(exception) === input.alternative) && exception.choices.includes(chosen))
+            .filter((exception) => {
+              const waits = waitsForOf(exception, built.mappings);
+              // a document that waits for the foreign-currency choice is never decided; one that waits for a mapping only when it is asked for
+              if (waits === 'foreign_currency' || (waits !== null) !== (input.waiting === true)) return false;
+              return exception.decision === null && (input.alternative === undefined || offersReview(exception) === input.alternative) && exception.choices.includes(chosen);
+            })
             .map((exception) => ({ sourceKind: exception.sourceKind, sourceId: exception.sourceId, reason: exception.reason, choice: chosen }));
         }
         if (proposed.length > 0) await context.tx.get(IMPORT_DRAFT_STORE).putDecisions(draft.id, proposed);
         const touched = new Set(proposed.map((decision) => `${decision.sourceKind}:${decision.sourceId}`));
-        const undecided = built.plan.exceptions.filter((exception) => exception.decision === null && !touched.has(`${exception.sourceKind}:${exception.sourceId}`)).length;
+        const undecided = built.plan.exceptions.filter((exception) => exception.decision === null && !touched.has(`${exception.sourceKind}:${exception.sourceId}`) && waitsForOf(exception, built.mappings) !== 'foreign_currency').length;
         return { decided: proposed.map((decision) => ({ sourceKind: decision.sourceKind, sourceId: decision.sourceId, reason: decision.reason, choice: decision.choice })), undecided };
       },
     }),
@@ -488,21 +518,23 @@ export function registerImportDraftExecutionCommands(
     defineCommand({
       name: 'import_draft.undecide',
       description:
-        'Take back decisions about documents that fall out of the import: the documents are undecided again. Either `keys`, or `alternative: false`: every document of the current list whose one choice is "leave_out" is taken back. A document without a decision is skipped. The answer lists the ones that were taken back.',
-      input: z.object({ keys: z.array(decisionKey).min(1).max(5000).optional(), alternative: z.literal(false).optional() }),
+        'Take back decisions about documents that fall out of the import: the documents are undecided again. Either `keys`, or `alternative: false`: every document of the current list whose one choice is "leave_out" is taken back (not the ones that only wait for an input), or `waiting: true`: every document that waits for the account or the invoice mapping is taken back. A document without a decision is skipped. The answer lists the ones that were taken back.',
+      input: z.object({ keys: z.array(decisionKey).min(1).max(5000).optional(), alternative: z.literal(false).optional(), waiting: z.literal(true).optional() }),
       output: z.object({ removed: z.array(decisionKey) }),
       scope: 'import:write',
       risk: 'draft',
       inverse: 'import_draft.decide',
       handler: async (input, context) => {
-        if ((input.keys === undefined) === (input.alternative === undefined)) throw new ImportDraftError('import_decision_input', 'Give either keys, or alternative false.');
+        if ([input.keys, input.alternative, input.waiting].filter((given) => given !== undefined).length !== 1) throw new ImportDraftError('import_decision_input', 'Give either keys, or alternative false, or waiting true.');
         service(importer);
         const { draft, decisions } = await readDraft(context);
         if (draft === undefined) return { removed: [] };
         let keys = input.keys;
         if (keys === undefined) {
           const { built } = await needPlan(service(importer), context);
-          keys = built.plan.exceptions.filter((exception) => !offersReview(exception)).map((exception) => ({ sourceKind: exception.sourceKind, sourceId: exception.sourceId }));
+          keys = built.plan.exceptions
+            .filter((exception) => (input.waiting === true ? waitsForOf(exception, built.mappings) !== null : !offersReview(exception) && waitsForOf(exception, built.mappings) === null))
+            .map((exception) => ({ sourceKind: exception.sourceKind, sourceId: exception.sourceId }));
         }
         const stored = new Set(decisions.map((decision) => `${decision.sourceKind}:${decision.sourceId}`));
         const seen = new Set<string>();

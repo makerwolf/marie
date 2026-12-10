@@ -4,8 +4,8 @@ import { useCommandMutation, useCommandQuery } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import type { Actions } from './ExceptionParts';
-import { ChoiceBlock, choiceCount, StayBlock, StayConfirmation, stayCount } from './ExceptionSections';
-import type { Draft } from './importModel';
+import { ChoiceBlock, choiceCount, StayBlock, StayConfirmation, stayCount, waitingCount, WaitingBlock } from './ExceptionSections';
+import { foreignChoiceMissing, type Draft } from './importModel';
 import { useRefreshImport } from './importQueries';
 import { PlanGate } from './MappingParts';
 
@@ -31,8 +31,11 @@ function ExceptionsBody({ draft, canWrite }: { draft: Draft; canWrite: boolean }
   const groups = overview.data.groups;
   const choiceGroups = groups.filter((group) => choiceCount(group).total > 0);
   const stayGroups = groups.filter((group) => stayCount(group).total > 0);
+  const waitingGroups = groups.filter((group) => waitingCount(group).total > 0);
   const sum = (counts: { total: number; undecided: number }[]) => ({ total: counts.reduce((all, one) => all + one.total, 0), undecided: counts.reduce((all, one) => all + one.undecided, 0) });
-  const total = groups.reduce((all, group) => all + group.total, 0);
+  const waiting = sum(groups.map(waitingCount));
+  // what falls out for good; the documents that wait are counted on their own line
+  const total = groups.reduce((all, group) => all + group.total, 0) - waiting.total;
   const undecided = groups.reduce((all, group) => all + group.undecided, 0);
   const choice = sum(groups.map(choiceCount));
   const stay = sum(groups.map(stayCount));
@@ -43,6 +46,7 @@ function ExceptionsBody({ draft, canWrite }: { draft: Draft; canWrite: boolean }
     undecide: (item) => undecide.mutate({ keys: [{ sourceKind: item.sourceKind, sourceId: item.sourceId }] }),
     decideGroup: (input) => decide.mutate(input),
     undecideStay: () => undecide.mutate({ alternative: false }),
+    undecideWaiting: () => undecide.mutate({ waiting: true }),
   };
   const toggle = (key: string): void =>
     setToggled((current) => {
@@ -51,6 +55,7 @@ function ExceptionsBody({ draft, canWrite }: { draft: Draft; canWrite: boolean }
       return next;
     });
   const accountsApplied = draft.mappings.account.state === 'ok';
+  const currencyMissing = foreignChoiceMissing(draft);
 
   return (
     <div className="stack">
@@ -58,16 +63,18 @@ function ExceptionsBody({ draft, canWrite }: { draft: Draft; canWrite: boolean }
         <h3 id={`${ids}-summary`} className="h4">
           {t('import.exceptions.summary.title')}
         </h3>
-        {total === 0 ? (
-          <p>{t('import.exceptions.summary.none')}</p>
-        ) : (
+        {total === 0 && waiting.total === 0 && <p>{t('import.exceptions.summary.none')}</p>}
+        {waiting.total > 0 && <p data-testid="import-exceptions-summary-waiting">{t('import.exceptions.summary.waiting', { total: waiting.total })}</p>}
+        {total > 0 && (
           <>
             <p>{t('import.exceptions.summary.total', { total })}</p>
             {choice.total > 0 && <p>{t('import.exceptions.summary.choice', { total: choice.total, open: choice.undecided })}</p>}
             {stay.total > 0 && <p>{t(stay.undecided > 0 ? 'import.exceptions.summary.stayOpen' : 'import.exceptions.summary.stayConfirmed', { total: stay.total })}</p>}
           </>
         )}
-        {total > 0 &&
+        {currencyMissing && <p className="muted">{t('import.exceptions.summary.needCurrency')}</p>}
+        {total + waiting.total > 0 &&
+          !currencyMissing &&
           (undecided > 0 ? (
             <p className="muted">{t('import.exceptions.summary.needAll')}</p>
           ) : (
@@ -81,6 +88,17 @@ function ExceptionsBody({ draft, canWrite }: { draft: Draft; canWrite: boolean }
       </section>
       {decide.error !== null && <ErrorNotice error={decide.error} />}
       {undecide.error !== null && <ErrorNotice error={undecide.error} />}
+      {waitingGroups.length > 0 && (
+        <section className="stack" aria-labelledby={`${ids}-waiting`} data-testid="import-exceptions-waiting">
+          <h3 id={`${ids}-waiting`} className="h3">
+            {t('import.exceptions.waiting.title')}
+          </h3>
+          <p className="muted">{t('import.exceptions.waiting.intro')}</p>
+          {waitingGroups.map((group) => (
+            <WaitingBlock key={group.reason} group={group} draft={draft} toggled={toggled.has(`c:${group.reason}`)} onToggle={() => toggle(`c:${group.reason}`)} actions={actions} />
+          ))}
+        </section>
+      )}
       {choiceGroups.length > 0 && (
         <section className="stack" aria-labelledby={`${ids}-choice`} data-testid="import-exceptions-choice">
           <h3 id={`${ids}-choice`} className="h3">

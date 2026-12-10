@@ -79,6 +79,7 @@ export type ImportDraftErrorCode =
   | 'import_cursor_invalid'
   | 'import_decision_input'
   | 'import_decision_refused'
+  | 'import_decision_waiting_for_foreign_currency'
   | 'import_group_unknown'
   | 'import_run_unsealed'
   | 'import_run_mapping_not_ready'

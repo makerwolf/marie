@@ -40,10 +40,14 @@ export function domainText(i18n: Translator, code: string | null): string {
   return i18n.has(key) ? i18n.t(key) : code;
 }
 
+/** Foreign-currency vouchers of open years are in the export and the way to convert them is not chosen (ADR-0041). */
+export const foreignChoiceMissing = (draft: Draft): boolean => draft.scope.foreignCurrencyNeeded && draft.scope.foreignCurrencyOpenYears === null;
+
 export type Blocker =
   | { readonly kind: 'plan'; readonly code: string | null; readonly state: Draft['plan']['state'] }
   | { readonly kind: 'mapping'; readonly mapping: MappingKey; readonly state: 'incomplete' | 'unchecked' }
   | { readonly kind: 'undecided'; readonly count: number }
+  | { readonly kind: 'foreignCurrency' }
   | { readonly kind: 'blocking' }
   | { readonly kind: 'taxYears'; readonly years: readonly number[] }
   | { readonly kind: 'running' };
@@ -60,6 +64,8 @@ export function blockersOf(draft: Draft, preview: Preview | undefined, running: 
     if (state === 'incomplete' || state === 'unchecked') found.push({ kind: 'mapping', mapping, state });
   }
   if (draft.undecided !== null && draft.undecided > 0) found.push({ kind: 'undecided', count: draft.undecided });
+  // the documents that wait for it are no "undecided" ones (they take no decision), the run is refused all the same
+  if (foreignChoiceMissing(draft)) found.push({ kind: 'foreignCurrency' });
   if (preview !== undefined && preview.report.blockingResources.length > 0) found.push({ kind: 'blocking' });
   if (preview !== undefined && preview.report.blockingTaxYears.length > 0) found.push({ kind: 'taxYears', years: preview.report.blockingTaxYears });
   if (running) found.push({ kind: 'running' });
@@ -86,6 +92,7 @@ export function stepStateKey(step: ImportStep, draft: Draft, run: RunStatus | un
       return { key: `import.state.mapping.${draft.mappings.invoice.state}` };
     case 'exceptions':
       if (draft.undecided === null) return { key: 'import.state.exceptions.unknown' };
+      if (foreignChoiceMissing(draft)) return { key: 'import.state.exceptions.currency' };
       return draft.undecided === 0 ? { key: 'import.state.exceptions.done' } : { key: 'import.state.exceptions.open', values: { count: draft.undecided } };
     case 'report':
       return { key: draft.plan.state === 'ready' ? 'import.state.report.ready' : 'import.state.report.waiting' };

@@ -1,7 +1,6 @@
 import type { HandlerContext } from '@marie/core';
 import {
   taxCodeFits,
-  undecidedExceptions,
   type InvoiceCombination,
   type OpenYearCountry,
   type PlanException,
@@ -33,6 +32,14 @@ export const sourceKind = z.enum(['voucher', 'invoice']);
 export const choice = z.enum(['leave_out', 'as_receipt_for_review']);
 export const sourceId = z.string().min(1).max(200);
 
+/**
+ * What a document that is on the list only waits for (it does not fall out for good): the answer of the person to the question of how foreign-currency vouchers are
+ * converted (`foreign_currency`), or the mapping that turns a document of an open year into a planned one or into its exact reason (`account_mapping` for a voucher,
+ * `invoice_mapping` for an invoice).
+ */
+export const waitsFor = z.enum(['foreign_currency', 'account_mapping', 'invoice_mapping']);
+export type WaitsFor = z.infer<typeof waitsFor>;
+
 export const exceptionSchema = z.object({
   sourceKind,
   sourceId,
@@ -48,6 +55,8 @@ export const exceptionSchema = z.object({
   template: z.object({ voucherId: z.string(), name: z.string(), intervalMonths: z.int().nullable(), hasFile: z.boolean() }).nullable(),
   choices: z.array(choice),
   decision: choice.nullable(),
+  /** What the document waits for (null: it falls out; or its mapping is applied and the reason still stands). */
+  waitsFor: waitsFor.nullable(),
 });
 
 export const reportSchema = z.object({
@@ -124,8 +133,20 @@ export const categoryOption = (entry: { readonly key: string; readonly label: st
 export const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
 export const stringOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 
-export function undecidedOf(plan: { readonly exceptions: readonly PlanException[] }): number {
-  return undecidedExceptions(plan);
+/**
+ * What the document waits for. `document_in_open_year` waits for the mapping that would plan it, but only while that mapping is not applied: once it is, the reason is
+ * replaced (every candidate of an open year gets an outcome of the mapping) and one that stands then is a document the mapping never looked at, which is no waiting.
+ */
+export function waitsForOf(exception: Pick<PlanException, 'sourceKind' | 'reason'>, mappings: { readonly account: { readonly state: string }; readonly invoice: { readonly state: string } }): WaitsFor | null {
+  if ((exception.reason as string) === 'currency_foreign_choice_missing') return 'foreign_currency';
+  if (exception.reason !== 'document_in_open_year') return null;
+  if (exception.sourceKind === 'voucher') return mappings.account.state === 'ok' ? null : 'account_mapping';
+  return mappings.invoice.state === 'ok' ? null : 'invoice_mapping';
+}
+
+/** The documents of the list without a decision that a person can decide: one that waits for the foreign-currency choice cannot be (the run is refused until it is made). */
+export function undecidedOf(built: { readonly plan: { readonly exceptions: readonly PlanException[] }; readonly mappings: Parameters<typeof waitsForOf>[1] }): number {
+  return built.plan.exceptions.filter((exception) => exception.decision === null && waitsForOf(exception, built.mappings) !== 'foreign_currency').length;
 }
 
 /** What the fetch of the company record needs from outside: for tests only (the host itself is fixed in the fetch module). */

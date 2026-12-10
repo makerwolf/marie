@@ -101,7 +101,10 @@ describe.skipIf(!databaseTestsEnabled)('the run from the import draft on Postgre
     expect(reviewable, 'the export has a voucher that may come in as a receipt for review').toBeDefined();
     reviewKey = { sourceKind: reviewable.sourceKind, sourceId: reviewable.sourceId };
     await run('import_draft.decide', { decisions: [{ ...reviewKey, reason: reviewable.reason, choice: 'as_receipt_for_review' }] });
-    for (const group of listed['groups'] as Array<{ reason: string }>) await run('import_draft.decide', { reason: group.reason, choice: 'leave_out' });
+    for (const group of listed['groups'] as Array<{ reason: string; waiting: { total: number } }>) {
+      await run('import_draft.decide', { reason: group.reason, choice: 'leave_out' });
+      if (group.waiting.total > 0) await run('import_draft.decide', { reason: group.reason, choice: 'leave_out', waiting: true });
+    }
     expect((await run('import_draft.get'))['undecided']).toBe(0);
     expect((await run('import_draft.run_status'))['state']).toBe('idle');
   });

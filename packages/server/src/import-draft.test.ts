@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { FIXTURE_SECRETS, openYearExport, writeExport } from '@marie/import-sevdesk/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { EXPORT_NAME, ImportDraftError } from './import-draft-service.js';
-import { ORG, importDraftEnv, type ImportDraftEnv } from './import-draft-setup.js';
+import { ORG, importDraftEnv, leaveOutAll, type ImportDraftEnv } from './import-draft-setup.js';
 
 const OTHER_ORG = '00000000-0000-7000-8000-000000000002';
 
@@ -302,17 +302,19 @@ describe('the commands of the import draft', () => {
 
       // the group of another reason: only undecided documents are touched
       const groups = (await env.run('import_draft.list_exceptions', {}))['groups'] as Array<{ reason: string; undecided: number }>;
-      const group = groups.find((entry) => entry.reason !== one.reason) as { reason: string; undecided: number };
+      const group = groups.find((entry) => entry.reason !== one.reason) as { reason: string; undecided: number; waiting: { undecided: number } };
       const whole = await env.run('import_draft.decide', { reason: group.reason, choice: 'leave_out' });
-      expect(whole['decided']).toHaveLength(group.undecided);
+      // a group leaves out the documents that only wait for an input
+      const open = group.undecided - group.waiting.undecided;
+      expect(whole['decided']).toHaveLength(open);
       expect(whole['decided'].every((entry: any) => entry.reason === group.reason && entry.choice === 'leave_out')).toBe(true);
       const afterGroup = await env.run('import_draft.preview');
-      expect(afterGroup['decisions'].stored).toBe(1 + group.undecided);
-      expect(afterGroup['undecided']).toBe(before['undecided'] - 1 - group.undecided);
+      expect(afterGroup['decisions'].stored).toBe(1 + open);
+      expect(afterGroup['undecided']).toBe(before['undecided'] - 1 - open);
 
       const taken = await env.run('import_draft.undecide', { keys: [{ sourceKind: one.sourceKind, sourceId: one.sourceId }, { sourceKind: 'voucher', sourceId: 'never-decided' }] });
       expect(taken['removed']).toEqual([{ sourceKind: one.sourceKind, sourceId: one.sourceId }]);
-      expect((await env.run('import_draft.preview'))['undecided']).toBe(before['undecided'] - group.undecided);
+      expect((await env.run('import_draft.preview'))['undecided']).toBe(before['undecided'] - open);
       expect((await env.run('import_draft.undecide', { keys: [{ sourceKind: one.sourceKind, sourceId: one.sourceId }] }))['removed']).toEqual([]);
       // leave nothing behind for the tests that follow (the group may be one that offers the choice for review)
       await env.run('import_draft.undecide', { keys: whole['decided'].map((entry: any) => ({ sourceKind: entry.sourceKind, sourceId: entry.sourceId })) });
@@ -613,7 +615,7 @@ describe('the tax profile check before the run', () => {
       entry['taxCodes'].length > 0 ? { ...entry['row'], target: 'receipt', category: entry['categories'][0].key, taxCodeKey: entry['taxCodes'][0].key } : { ...entry['row'], target: 'not_an_expense', category: null, taxCodeKey: null },
     );
     await env.run('import_draft.set_account_mapping', { mapping: { version: 2, until: form['until'], closedThrough: form['closedThroughYear'], combinations: decided } });
-    for (const group of (await env.run('import_draft.list_exceptions', { limit: 1 }))['groups'] as Array<{ reason: string }>) await env.run('import_draft.decide', { reason: group.reason, choice: 'leave_out' });
+    await leaveOutAll(env.run);
   }
 
   it('reports the uncovered year in the preview and refuses the run with one code; with a profile there is nothing to report', async () => {
