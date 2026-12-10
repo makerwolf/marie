@@ -3,8 +3,8 @@
  * export, the same mappings and the same decisions give the same plan. Called after the mappings. Pure.
  */
 import { canBePlannedByDecision, directionOfCandidate, incomeTaxCodesOf, lineKeyOf, reinterpretZeroRated, type OpenYearCountry } from './account-mapping.js';
-import { exceptionKey, type DecisionChoice, type ImportDecision, type PlanException } from './exceptions.js';
-import type { ImportPlan, OpenCandidate, PlannedOpenReceipt } from './plan.js';
+import { REVIEW_REASONS, exceptionKey, type DecisionChoice, type ImportDecision, type PlanException } from './exceptions.js';
+import type { ImportPlan, OpenCandidate, PlannedDraftVoucher, PlannedOpenReceipt } from './plan.js';
 import { planSettlements } from './settlements.js';
 import { Problems } from './reasons.js';
 
@@ -80,16 +80,21 @@ function receiptByDecision(plan: ImportPlan, candidate: OpenCandidate, country: 
 /**
  * The plan with the decisions applied. A decision counts only when a document with the same key and the same reason is on the list
  * and offers the choice; any other is ignored and counted (`stale`: the document is there with another reason or without that choice,
- * `unknown`: no such document). `leave_out` only marks the document as decided. `as_receipt_for_review` plans the voucher as a receipt
- * of its year, as an unpaid voucher would be, with no payments, and flagged `open_receipt_by_decision`: it needs an applied account
- * mapping, and a voucher that the mapping or the country would not plan for another reason makes the decision stale. The document stays
- * on the list with its decision.
+ * `unknown`: no such document). `leave_out` only marks the document as decided. `as_receipt_for_review` plans the voucher as a receipt in review,
+ * flagged `open_receipt_by_decision`, never booked, with no payments, by one of two ways:
+ * - strict: a voucher held for its payment (`REVIEW_REASONS`) whose lines all have a target in an applied account mapping comes in as the receipt of an
+ *   unpaid voucher, with those categories and tax codes (`receiptByDecision`);
+ * - lenient: every other voucher that offers the choice comes in as the receipt the plan holds for it (`plan.reviewFallbacks`, read as a draft voucher is,
+ *   ADR-0042), applied by the drafts runner: whatever the export holds, no booking, no target asked of the mapping.
+ * A decision is stale only when neither exists. The document stays on the list with its decision.
  */
 export function applyDecisions(plan: ImportPlan, decisions: readonly ImportDecision[], country: OpenYearCountry): AppliedDecisions {
   const listed = new Map(plan.exceptions.map((exception) => [exceptionKey(exception.sourceKind, exception.sourceId), exception]));
   const candidates = new Map(plan.openCandidates.map((candidate) => [candidate.sourceId, candidate]));
+  const fallbacks = new Map(plan.reviewFallbacks.map((fallback) => [fallback.sourceId, fallback]));
   const taken = new Map<string, DecisionChoice>();
   const made = new Map<string, PlannedOpenReceipt>();
+  const lenient = new Map<string, PlannedDraftVoucher>();
   let stale = 0;
   let unknown = 0;
   for (const decision of decisions) {
@@ -105,12 +110,14 @@ export function applyDecisions(plan: ImportPlan, decisions: readonly ImportDecis
     }
     if (decision.choice === 'as_receipt_for_review') {
       const candidate = candidates.get(decision.sourceId);
-      const receipt = candidate === undefined ? null : receiptByDecision(plan, candidate, country);
-      if (receipt === null) {
+      const receipt = candidate === undefined || !REVIEW_REASONS.has(exception.reason) ? null : receiptByDecision(plan, candidate, country);
+      const fallback = fallbacks.get(decision.sourceId);
+      if (receipt !== null) made.set(key, receipt);
+      else if (fallback !== undefined) lenient.set(key, fallback);
+      else {
         stale += 1;
         continue;
       }
-      made.set(key, receipt);
     }
     taken.set(key, decision.choice);
   }
@@ -119,7 +126,7 @@ export function applyDecisions(plan: ImportPlan, decisions: readonly ImportDecis
     const choice = taken.get(exceptionKey(exception.sourceKind, exception.sourceId));
     return choice === undefined ? exception : { ...exception, decision: choice };
   });
-  if (made.size === 0) return { plan: { ...plan, exceptions }, stale, unknown };
+  if (made.size === 0 && lenient.size === 0) return { plan: { ...plan, exceptions }, stale, unknown };
 
   // the receipts of the decisions, in the order of the candidates, next to the planned ones
   const problems = new Problems();
@@ -143,9 +150,24 @@ export function applyDecisions(plan: ImportPlan, decisions: readonly ImportDecis
       else delete year.notPlanned[reason];
     }
   }
+  const drafts = new Map(plan.draftVouchers.map((draft) => [draft.sourceId, draft]));
+  for (const [key, fallback] of lenient) {
+    if (drafts.has(fallback.sourceId)) continue; // applied before: nothing is added twice
+    drafts.set(fallback.sourceId, fallback);
+    problems.add('open_receipt_by_decision', 'voucher');
+    // a candidate of an open year was counted as not planned for its reason: it is planned now (not as an unpaid receipt of the open years, the runner of drafts makes it)
+    const candidate = candidates.get(fallback.sourceId);
+    const year = candidate === undefined ? undefined : years.get(candidate.planYear);
+    const reason = (listed.get(key) as PlanException).reason;
+    if (year !== undefined && (year.notPlanned[reason] ?? 0) > 0) {
+      const left = (year.notPlanned[reason] as number) - 1;
+      if (left > 0) year.notPlanned[reason] = left;
+      else delete year.notPlanned[reason];
+    }
+  }
   const openReceipts = plan.openCandidates.map((candidate) => byId.get(candidate.sourceId)).filter((receipt): receipt is PlannedOpenReceipt => receipt !== undefined);
   return {
-    plan: planSettlements({ ...plan, exceptions, openReceipts, openYearPlans: plan.openYearPlans.map((year) => years.get(year.year) ?? year), problems: problems.list() }),
+    plan: planSettlements({ ...plan, exceptions, openReceipts, draftVouchers: [...drafts.values()], openYearPlans: plan.openYearPlans.map((year) => years.get(year.year) ?? year), problems: problems.list() }),
     stale,
     unknown,
   };

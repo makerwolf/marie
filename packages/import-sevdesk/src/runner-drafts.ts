@@ -1,7 +1,9 @@
 /**
  * The draft vouchers of the old system (status 50) as receipts in review (ADR-0042). Applied after the receipts of the open years, with the same
  * command (`receipt.import_open`, always with `leaveInReview`), the same reference (`voucher`, the id of the voucher) and the same original file.
- * Never booked, never matched, no payments.
+ * Never booked, never matched, no payments. Also applies the vouchers a person chose to bring in for review (`as_receipt_for_review`, see `applyDecisions`): they
+ * are drafts of the plan from then on. A revenue voucher among them (`direction: 'income'`) comes in as an income receipt: its categories are income categories and
+ * its tax codes are those of the output side.
  *
  * Lenient on purpose: the receipt gets whatever the draft holds. What is lenient here is also what keeps the draft apart from the rest of the
  * open part: it asks nothing of the account mapping, and what does not fit is left out of the line, not made a reason to stop:
@@ -13,7 +15,7 @@
  * Resumable like the other open receipts: a draft that is there is not made again. A refusal is counted as `rejected:<code>` and the run goes on.
  */
 import { encodeBase64 } from '@marie/files';
-import { combinationKey, taxCodeFits } from './account-mapping.js';
+import { combinationKey, incomeTaxCodeFits, incomeTaxCodesOf, taxCodeFits } from './account-mapping.js';
 import type { ImportPlan, PlannedDraftVoucher } from './plan.js';
 import { rejectedReason } from './reasons.js';
 import type { OpenYearCountry } from './account-mapping.js';
@@ -30,17 +32,20 @@ export async function applyDraftVouchers(plan: ImportPlan, ports: DraftPorts, co
   if (drafts.length === 0) return undefined;
   const { problems } = context;
   const accounts = (await ports.call('account.list', { activeOnly: false }))['accounts'] as Array<{ id: string; active: boolean; kind: string; templateKey: string | null }>;
-  const usable = new Map(accounts.filter((account) => account.templateKey !== null && account.kind === 'expense' && account.active).map((account) => [account.templateKey as string, account.id]));
+  const usableOf = (kind: 'expense' | 'income'): Map<string, string> =>
+    new Map(accounts.filter((account) => account.templateKey !== null && account.kind === kind && account.active).map((account) => [account.templateKey as string, account.id]));
+  const usableByKind = { expense: usableOf('expense'), income: usableOf('income') };
   const codesByDate = new Map<string, ReturnType<OpenYearCountry['taxCodes']>>();
-  const codesOn = (date: string): ReturnType<OpenYearCountry['taxCodes']> => {
-    let codes = codesByDate.get(date);
+  const codesOn = (date: string, income: boolean): ReturnType<OpenYearCountry['taxCodes']> => {
+    const cacheKey = `${income ? 'income' : 'expense'}:${date}`;
+    let codes = codesByDate.get(cacheKey);
     if (codes === undefined) {
       try {
-        codes = ports.country === undefined ? [] : ports.country.taxCodes(date);
+        codes = ports.country === undefined ? [] : income ? incomeTaxCodesOf(ports.country, date) : ports.country.taxCodes(date);
       } catch {
         codes = [];
       }
-      codesByDate.set(date, codes);
+      codesByDate.set(cacheKey, codes);
     }
     return codes;
   };
@@ -70,9 +75,10 @@ export async function applyDraftVouchers(plan: ImportPlan, ports: DraftPorts, co
         taxTotal: draft.taxTotal,
         grossTotal: draft.grossTotal,
         paymentHints: draft.iban === null ? {} : { iban: draft.iban },
-        lines: linesOf(draft, plan, usable, draft.issueDate === null ? [] : codesOn(draft.issueDate)),
+        lines: linesOf(draft, plan, usableByKind[draft.direction ?? 'expense'], draft.issueDate === null ? [] : codesOn(draft.issueDate, draft.direction === 'income')),
         relatesTo: draft.relatesTo,
         leaveInReview: true,
+        ...(draft.direction === 'income' && { direction: 'income' }),
         ...(file !== undefined && { file }),
       });
     } catch (error) {
@@ -94,14 +100,16 @@ export async function applyDraftVouchers(plan: ImportPlan, ports: DraftPorts, co
 }
 
 function linesOf(draft: PlannedDraftVoucher, plan: ImportPlan, usable: ReadonlyMap<string, string>, codes: ReturnType<OpenYearCountry['taxCodes']>) {
+  const income = draft.direction === 'income';
   return draft.lines.map((line) => {
     const target =
       line.accountingTypeId === null || line.rateBp === null
         ? undefined
-        : plan.accountTargets[combinationKey(line.accountingTypeId, draft.taxType, draft.taxType === 'custom' ? draft.taxSetId : null, line.rateBp)];
+        : plan.accountTargets[combinationKey(line.accountingTypeId, draft.taxType, draft.taxType === 'custom' ? draft.taxSetId : null, line.rateBp, income ? 'income' : 'expense')];
     const accountId = target === undefined ? null : (usable.get(target.category) ?? null);
     const code = target === undefined ? undefined : codes.find((candidate) => candidate.key === target.taxCodeKey);
-    const taxCodeKey = code !== undefined && code.direction !== 'output' && line.rateBp !== null && taxCodeFits(code, { rateBp: line.rateBp, taxZero: line.tax === 0 }) ? code.key : null;
+    const fits = income ? incomeTaxCodeFits : taxCodeFits;
+    const taxCodeKey = code !== undefined && code.direction !== (income ? 'input' : 'output') && line.rateBp !== null && fits(code, { rateBp: line.rateBp, taxZero: line.tax === 0 }) ? code.key : null;
     return { description: line.description, accountId, taxCodeKey, net: line.net, tax: line.tax, importedAsset: line.asset };
   });
 }

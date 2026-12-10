@@ -738,7 +738,22 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   advance invoice opened with it; not seen on a phone or in dark mode; the
   new sentences were not read by the owner.
 
+- Review option for vouchers that fall out (ADR-0024 section 5, widened
+  2026-12-10, spike notes 0017 "Review for nearly every voucher"): issued
+  invoices still offer "leave out" only (needs a decision); a voucher
+  without a readable direction comes in as an expense receipt; a draft
+  voucher of the revenue direction still comes in as an expense; a
+  foreign-currency income voucher by this path has no test; the report's
+  `draftVouchers` count includes the chosen vouchers; the hint texts
+  `import.exceptions.stay.blocked.*` are unreachable; never run with the
+  real export; the new sentences were not read by the owner.
+
 ## Waiting for the owner
+
+- Review option on "Nicht übernommene Belege" (2026-12-10): `pnpm
+  web:build` (the deployment on port 3950: `deploy/marie update`), then
+  look at the section "Hier haben Sie die Wahl"; say whether issued
+  invoices that fall out need a second way too.
 
 - Overpaid invoice (ADR-0047, 2026-12-10): `pnpm web:build`, then look at
   the dry-run report: the invoice with the excess should stand under

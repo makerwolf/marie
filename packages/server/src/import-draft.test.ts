@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { FIXTURE_SECRETS, openYearExport, writeExport } from '@marie/import-sevdesk/testing';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { EXPORT_NAME, ImportDraftError } from './import-draft-service.js';
-import { ORG, importDraftEnv, leaveOutAll, type ImportDraftEnv } from './import-draft-setup.js';
+import { ORG, importDraftEnv, leaveOutAll, openYearSource, type ImportDraftEnv } from './import-draft-setup.js';
 
 const OTHER_ORG = '00000000-0000-7000-8000-000000000002';
 
@@ -320,6 +320,21 @@ describe('the commands of the import draft', () => {
       await env.run('import_draft.undecide', { keys: whole['decided'].map((entry: any) => ({ sourceKind: entry.sourceKind, sourceId: entry.sourceId })) });
     });
 
+    it('offers "as a receipt for review" for every voucher and for no invoice, and the groups say so', async () => {
+      const listed = await env.run('import_draft.list_exceptions', { limit: 500 });
+      const items = listed['items'] as any[];
+      expect(items.some((item) => item.sourceKind === 'invoice')).toBe(true);
+      for (const item of items) expect(item.choices, `${item.sourceKind}:${item.sourceId} ${item.reason}`).toEqual(item.sourceKind === 'voucher' ? ['leave_out', 'as_receipt_for_review'] : ['leave_out']);
+      const groups = listed['groups'] as Array<{ reason: string; total: number; withAlternative: { total: number }; reviewBlocked: number; choices: string[] }>;
+      for (const group of groups) {
+        const inGroup = items.filter((item) => item.reason === group.reason);
+        expect(group.withAlternative.total, group.reason).toBe(inGroup.filter((item) => item.sourceKind === 'voucher').length);
+        expect(group.reviewBlocked, group.reason).toBe(0);
+      }
+      expect(groups.some((group) => group.reason === 'open_invoice_number_missing' && group.withAlternative.total === 0)).toBe(true);
+      expect(groups.some((group) => group.withAlternative.total > 1)).toBe(true);
+    });
+
     it('offers "as a receipt for review" for a voucher held for its payment, and plans it as one', async () => {
       const items = (await env.run('import_draft.list_exceptions', { limit: 500 }))['items'] as any[];
       const held = items.find((item) => item.choices.includes('as_receipt_for_review'));
@@ -586,7 +601,7 @@ describe('the plan cache', () => {
   it('builds the plan once per version of the draft and once more after a change', async () => {
     const env = await importDraftEnv();
     try {
-      await writeExport(join(env.root, OTHER_ORG, 'open-year'), openYearExport());
+      await writeExport(join(env.root, OTHER_ORG, 'open-year'), openYearSource());
       await env.run('import_draft.set_source', { exportName: 'open-year' });
       await env.run('import_draft.set_scope', { cutoverDate: '2026-11-30', closedThroughYear: 2025, assumeBaseCurrency: false });
       const draft = (await env.repository.find()) as NonNullable<Awaited<ReturnType<typeof env.repository.find>>>;

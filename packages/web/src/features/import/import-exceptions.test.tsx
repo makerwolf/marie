@@ -170,7 +170,11 @@ describe('import: documents that fall out', () => {
     expect(within(part).getByTestId('import-exception-group-undecided')).toHaveTextContent('1 offen');
     // both ways, once, with their consequence
     expect(within(part).getByTestId('import-exception-way-leave_out')).toHaveTextContent('Er bleibt im versiegelten Export');
-    expect(within(part).getByTestId('import-exception-way-as_receipt_for_review')).toHaveTextContent('Es kommt keine Zahlung aus dem alten System mit');
+    const review = within(part).getByTestId('import-exception-way-as_receipt_for_review');
+    expect(review).toHaveTextContent('„in Prüfung“ mit seiner Originaldatei');
+    expect(review).toHaveTextContent('Nichts wird gebucht, keine Zahlung wird übernommen.');
+    expect(review).toHaveTextContent('oder lehnen ihn dort ab');
+    expect(review).toHaveTextContent('Liegt der Beleg in einem Jahr, das der Import abschließt, bucht MARIE dort nichts.');
     expect(within(part).getByRole('button', { name: 'Den offenen Beleg zur Prüfung übernehmen' })).toBeInTheDocument();
     expect(within(part).getByRole('button', { name: 'Den offenen Beleg auslassen' })).toBeInTheDocument();
     // what stays: one block per reason, an instead sentence (own or the general one), a code without a sentence shows as it is
@@ -192,6 +196,26 @@ describe('import: documents that fall out', () => {
     // no filters at the top, no names before a list is opened
     expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
     expect(screen.queryByText(/Testfirma 5/u)).not.toBeInTheDocument();
+  });
+
+  it('puts the vouchers of a reason in the choice and the invoices of the same reason in what stays, with the counts of each', async () => {
+    const { routes } = server([
+      doc('1', 'open_receipt_negative', { choices: BOTH }),
+      doc('2', 'open_receipt_negative', { choices: BOTH }),
+      doc('3', 'open_receipt_negative', { sourceKind: 'invoice' }),
+    ]);
+    const api = mockApi(routes);
+    renderApp('/settings/import?step=exceptions');
+    const choice = await screen.findByTestId('import-exceptions-choice');
+    const block = within(choice).getByTestId('import-exception-group-open_receipt_negative');
+    expect(within(block).getByText('2 Belege')).toBeInTheDocument();
+    const stay = screen.getByTestId('import-exceptions-stay');
+    expect(within(within(stay).getByTestId('import-exception-stay-open_receipt_negative')).getByText('1 Beleg')).toBeInTheDocument();
+    expect(screen.getByTestId('import-exceptions-summary')).toHaveTextContent('Bei 2 Belegen haben Sie die Wahl, 2 davon sind noch offen.');
+    const user = userEvent.setup();
+    await user.click(within(block).getByTestId('import-exceptions-all-as_receipt_for_review'));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}import_draft.decide`)).toHaveLength(1));
+    expect(api.callsTo(`${COMMANDS}import_draft.decide`)[0]?.body).toEqual({ reason: 'open_receipt_negative', alternative: true, choice: 'as_receipt_for_review' });
   });
 
   it('shows the documents of a short choice block at once, with date, number, contact, signed amount, direction, kind and decision, and offers the choices of the document', async () => {

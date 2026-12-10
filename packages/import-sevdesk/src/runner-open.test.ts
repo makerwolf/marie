@@ -1447,6 +1447,44 @@ describe('draft vouchers (ADR-0042)', () => {
     expect(full['lines']).toEqual([expect.objectContaining({ accountId: null, taxCodeKey: 'XX:std' })]);
   });
 
+  it('brings in the vouchers a person chose for review through the same runner: an expense and an income receipt, with their file, never booked, a second run makes nothing more', async () => {
+    const env = await setup();
+    const exported = exportOf((b) => {
+      // two vouchers held for a reason that is no payment hold (a zero total, a negative total): the strict path does not serve them
+      b.voucher({ id: 7120, date: '2026-09-05', positions: [{ account: 101, rate: 20, net: 0 }], file: samplePdf('d7120') });
+      b.voucher({ id: 7121, date: '2026-09-05', status: '100', positions: [{ account: 101, rate: 20, net: -5000 }], file: samplePdf('d7121') });
+      // a revenue voucher with a total of zero
+      b.voucher({ id: 7122, date: '2026-09-07', direction: 'D', status: '100', positions: [{ account: 102, rate: 20, net: 0 }], file: samplePdf('d7122') });
+    });
+    const planned = planOf(exported);
+    const reasonOf = (id: string) => planned.exceptions.find((exception) => exception.sourceId === id)?.reason;
+    expect(reasonOf('7120')).toBe('open_receipt_zero_total');
+    expect(reasonOf('7121')).toBe('open_receipt_negative');
+    expect(reasonOf('7122')).toBe('open_receipt_zero_total');
+    const decided = applyDecisions(
+      planned,
+      ['7120', '7121', '7122'].map((sourceId) => ({ sourceKind: 'voucher' as const, sourceId, reason: reasonOf(sourceId) as 'open_receipt_zero_total', choice: 'as_receipt_for_review' as const })),
+      portOf(),
+    );
+    expect(decided).toMatchObject({ stale: 0, unknown: 0 });
+    expect(decided.plan.openReceipts.map((receipt) => receipt.sourceId)).toEqual(planned.openReceipts.map((receipt) => receipt.sourceId));
+    const applied = await applyPlan(decided.plan, portsOf(env, exported));
+    expect(applied.status).toBe('completed');
+    expect(applied.drafts).toEqual({ created: 3, existing: 0, refused: {} });
+    const receipts = await receiptsOf(env);
+    for (const number of ['RN-7120', 'RN-7121', 'RN-7122']) {
+      expect(byNumber(receipts, number), number).toMatchObject({ status: 'needs_review', origin: 'import', journalEntryId: null, entries: [] });
+      expect(byNumber(receipts, number)['files'], number).toHaveLength(1);
+    }
+    expect(byNumber(receipts, 'RN-7121')).toMatchObject({ direction: 'expense', grossTotal: -6000 });
+    expect(byNumber(receipts, 'RN-7122')).toMatchObject({ direction: 'income' });
+    // the lines take the category and tax code of the mapping, on the side of the voucher
+    expect(byNumber(receipts, 'RN-7121')['lines']).toEqual([expect.objectContaining({ taxCodeKey: 'XX:std' })]);
+    const again = await applyPlan(decided.plan, portsOf(env, exported));
+    expect(again.drafts).toEqual({ created: 0, existing: 3, refused: {} });
+    expect(await receiptsOf(env)).toHaveLength(receipts.length);
+  });
+
   it('adds no reason to stop and no row to the mapping when it is the only voucher of the plan', async () => {
     const env = await setup({ withoutCategory: 'XX:office' });
     const b = new ExportBuilder();

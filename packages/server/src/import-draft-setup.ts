@@ -89,13 +89,19 @@ export interface ImportDraftEnv {
   dispose(): Promise<void>;
 }
 
+/**
+ * The export `open-year`: the open-year export with one issued invoice without a number. It is held, so it adds no row to the invoice mapping, and an issued invoice
+ * offers "leave out" only (every voucher but a few kinds offers "as a receipt for review").
+ */
+export const openYearSource = () => openYearExport((b) => b.invoice({ id: 8090, date: '2026-04-02', status: '200', number: null, positions: [{ rate: 20, net: 10000 }] }));
+
 /** `open-year`: the export with the open year; `plain`: the small export of closed years. Both sealed. */
 export async function importDraftEnv(options: { readonly configured?: boolean; readonly apply?: ImportRunJobOptions['apply']; readonly log?: (line: string) => void; readonly fetching?: Pick<ImportFetchJobOptions, 'fetch' | 'delayMs' | 'sleep'>; readonly companyTimeoutMs?: number; readonly companyGate?: ExternalCallGate; readonly companyDeadlineMarginMs?: number; readonly taxProfile?: boolean; readonly standardAccounts?: ImportDraftServiceOptions['standardAccounts'] } = {}): Promise<ImportDraftEnv> {
   const work = await mkdtemp(join(tmpdir(), 'marie-import-draft-'));
   const root = join(work, 'imports');
   const orgRoot = join(root, ORG);
   await mkdir(orgRoot, { recursive: true });
-  await writeExport(join(orgRoot, 'open-year'), openYearExport());
+  await writeExport(join(orgRoot, 'open-year'), openYearSource());
   await writeExport(join(orgRoot, 'plain'), syntheticExport());
   await writeExport(join(orgRoot, 'invoices'), openYearExport((b) => b.invoice({ id: 8001, date: '2026-03-01', status: '200', positions: [{ rate: 20, net: 10000 }] }).invoice({ id: 8002, date: '2026-04-01', status: '1000', positions: [{ rate: 10, net: 5000 }] })));
   const service = new ImportDraftService({ root, today: () => TODAY, ...(options.standardAccounts !== undefined && { standardAccounts: options.standardAccounts }) });

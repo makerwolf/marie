@@ -118,6 +118,18 @@ who has to decide what happens to a document has to see the document.
   already has. Where MARIE has no path (foreign currency, a credit, a
   partial or final invoice of the old system) the only choice is
   `leave_out`, until that path is built by its own decision.
+- **Widened 2026-12-10 (the owner: documents on the page had nothing to
+  decide).** `as_receipt_for_review` is offered for a voucher of nearly
+  every reason, whatever its year: it comes in as a receipt in review by the
+  lenient reading of [ADR-0042](0042-draft-vouchers-come-in-as-receipts-in-review.md)
+  (original file, whatever reads from the export, an income voucher as an
+  income receipt), never booked, never matched, no payment. This is still a
+  path MARIE already has and no tax treatment. Not offered: documents that
+  only wait for an input, `row_conflicting_duplicate`, and payments to the
+  tax office, private money and income tax (payments, not receipts).
+  Issued invoices keep `leave_out` only: an old invoice as MARIE's own
+  document or as an income receipt needs its own decision (ADR-0045 keeps
+  income receipts for documents of another party).
 - **A real run needs every document on the list decided.** A dry run does
   not. This follows ADR-0022: nothing is guessed, and nothing is left out
   without somebody having said so.
