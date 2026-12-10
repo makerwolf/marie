@@ -315,7 +315,7 @@ const taxCodes: readonly TaxCode[] = [
     key: 'AT:vat.exempt.no_deduction_counted',
     en16931Category: 'E',
     invoiceNoteKey: NOTE_EXEMPTION,
-    labels: { 'de-AT': 'Steuerfrei ohne Vorsteuerabzug – zählt zur Kleinunternehmergrenze (z. B. Vermietung, Kreditgewährung)', en: 'Exempt without input tax deduction – counts towards the small-business limit (e.g. letting, lending)' },
+    labels: { 'de-AT': 'Steuerfrei ohne Vorsteuerabzug – zählt zur Kleinunternehmergrenze (z. B. Vermietung von Geschäftsräumen, Kreditgewährung)', en: 'Exempt without input tax deduction – counts towards the small-business limit (e.g. letting of business premises, lending)' },
     direction: 'output',
     category: 'exempt',
     rate: 0,

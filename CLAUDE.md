@@ -645,6 +645,15 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   nowhere; the new sentences were not read by the owner; seen in e2e
   screenshots (German, light; phone for the review) only.
 
+- Exempt supplies of § 6 Abs 1 UStG (ADR-0046, built 2026-12-10, limits
+  in the ADR; Q-74): no exclusion or apportionment of input tax (a hint
+  only, not in the invoice editor); the three export-like codes are not
+  for invoices; nothing checks a code against the activity or the
+  small-business scheme; not offered in the invoice mapping of the
+  import; the invoice note was not looked at in a PDF, no e2e of an
+  exempt invoice; the labels are long for a select and were not seen on
+  a phone.
+
 ## Waiting for the owner
 
 - Income receipts (ADR-0045, slices 1 and 2 built 2026-12-10):

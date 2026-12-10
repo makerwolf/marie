@@ -143,7 +143,7 @@ Steuer; die Bemessungsgrundlage steht in Zeile 000 und in der Zeile des Codes.
 | Steuerfrei – Lohnveredelung an Ausfuhrgegenständen | 012 |
 | Steuerfrei – § 6 Abs 1 Z 2 bis 6 (z. B. grenzüberschreitende Beförderung) | 015 |
 | Steuerfrei – Grundstückslieferung | 019 |
-| Steuerfrei ohne Vorsteuerabzug – zählt zur Kleinunternehmergrenze (z. B. Vermietung, Kreditgewährung) | 020 |
+| Steuerfrei ohne Vorsteuerabzug – zählt zur Kleinunternehmergrenze (z. B. Vermietung von Geschäftsräumen, Kreditgewährung) | 020 |
 | Steuerfrei ohne Vorsteuerabzug – zählt nicht zur Kleinunternehmergrenze (z. B. Privatlehrer, Versicherungsvertreter) | 020 |
 
 - Sie wählen den Code selbst; MARIE schlägt keinen vor und prüft nicht, ob die Befreiung zu Ihrer Tätigkeit passt.

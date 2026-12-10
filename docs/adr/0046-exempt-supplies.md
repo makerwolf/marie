@@ -14,7 +14,7 @@ the Austrian module (`packages/country-at/src/index.ts`).
 
 The Austrian module had one exempt output code: the small-business code
 (`AT:vat.exempt.small_business`, § 6 Abs 1 Z 27 UStG). Any other exempt
-supply (rent of a flat, a loan, an export, the work of a private tutor) had
+supply (rent of business premises, a loan, an export, the work of a private tutor) had
 no code, so a person chose a rate or a code of another case. The U 30 has
 lines for these supplies: 011, 012, 015, 019 and 020.
 
@@ -31,7 +31,7 @@ the module's knowledge. The base goes to line 000 and to the line below.
 | `AT:vat.exempt.export_processing` | Steuerfrei – Lohnveredelung an Ausfuhrgegenständen | § 6 Abs 1 Z 1 iVm § 8 | 000, 012 |
 | `AT:vat.exempt.international` | Steuerfrei – § 6 Abs 1 Z 2 bis 6 (z. B. grenzüberschreitende Beförderung) | § 6 Abs 1 Z 2 bis 6 | 000, 015 |
 | `AT:vat.exempt.real_estate_supply` | Steuerfrei – Grundstückslieferung | § 6 Abs 1 Z 9 lit a | 000, 019 |
-| `AT:vat.exempt.no_deduction_counted` | Steuerfrei ohne Vorsteuerabzug – zählt zur Kleinunternehmergrenze (z. B. Vermietung, Kreditgewährung) | § 6 Abs 1 Z 7, Z 8 lit a bis c und e bis i, Z 9 lit c, Z 16 | 000, 020 |
+| `AT:vat.exempt.no_deduction_counted` | Steuerfrei ohne Vorsteuerabzug – zählt zur Kleinunternehmergrenze (z. B. Vermietung von Geschäftsräumen, Kreditgewährung) | § 6 Abs 1 Z 7, Z 8 lit a bis c und e bis i, Z 9 lit c, Z 16 | 000, 020 |
 | `AT:vat.exempt.no_deduction_not_counted` | Steuerfrei ohne Vorsteuerabzug – zählt nicht zur Kleinunternehmergrenze (z. B. Privatlehrer, Versicherungsvertreter) | § 6 Abs 1 Z 8 lit d und j, Z 9 lit b und d, Z 10 bis 15, Z 17 bis 26, Z 28 | 000, 020 |
 
 English labels exist for all six. A new optional field of `TaxCode`,
