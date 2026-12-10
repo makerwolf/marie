@@ -397,10 +397,26 @@ describe('bank matching (in memory, Austrian module)', () => {
       expect((await run(env, 'invoice.get', { id: invoice['id'] }))['document']).toMatchObject({ status: 'paid' });
     });
 
-    it('refuses a receipt in a foreign currency with a typed error and keeps a debit away from it', async () => {
-      const receiptId = await readyIncomeReceipt();
-      await run(env, 'receipt.update', { id: receiptId, currency: 'USD' });
-      expect(await failing('receipt.mark_ready', { id: receiptId })).toMatchObject({ code: 'not_ready' });
+    it('in a foreign currency (slice 3): found by its number, matched to a credit with the amount that arrived, refused for a debit and in a settlement', async () => {
+      const receiptId = await readyIncomeReceipt({ currency: 'USD' });
+      const credit = await one({ amount: 96_00, bookingDate: '2026-05-12', remittance: 'GS-2026-5' });
+      const suggested = (await run(env, 'bank_transaction.suggest', { id: credit.id }))['suggestions'];
+      expect(suggested[0]).toMatchObject({ kind: 'receipt', id: receiptId, receiptDirection: 'income', currency: 'USD', step: 2 });
+      const debit = await one({ amount: -96_00, bookingDate: '2026-05-12' });
+      expect(await failing('bank_transaction.match', { id: debit.id, target: { receiptId, vatRate: '1.25' } })).toMatchObject({ code: 'wrong_direction' });
+
+      // the amount of the link is what arrived for the whole document (here: what the credit leaves open); 20.00 USD tax at 1.25 is 16.00 EUR
+      const matched = await match(credit.id, { receiptId, vatRate: '1.25' });
+      expect(matched['entry'].lines.map((line: { amount: number }) => line.amount)).toEqual([-80_00, -16_00, 96_00]);
+      expect(matched['entry'].lines.at(-1)).toMatchObject({ accountId: main.ledgerAccountId });
+      expect(matched['transaction']).toMatchObject({ state: 'drafted', matchedAmount: 96_00, openAmount: 0 });
+      expect(await run(env, 'receipt.get', { id: receiptId })).toMatchObject({ journalEntryId: matched['entry'].id, fx: { vatRate: '1.25000000', paidBase: 96_00 } });
+
+      // a settlement does not take a receipt in another currency than the bank account
+      const other = await readyIncomeReceipt({ currency: 'USD' });
+      const invoice = await issued(100_00);
+      const second = await one({ amount: 216_00, bookingDate: '2026-05-13' });
+      expect(await failing('bank_transaction.settle', { id: second.id, parts: [{ invoiceId: invoice['id'] }, { receiptId: other }] })).toMatchObject({ code: 'not_supported_yet' });
     });
   });
 
