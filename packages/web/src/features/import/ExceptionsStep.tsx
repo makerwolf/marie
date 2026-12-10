@@ -54,7 +54,6 @@ function ExceptionsBody({ draft, canWrite }: { draft: Draft; canWrite: boolean }
       if (!next.delete(key)) next.add(key);
       return next;
     });
-  const accountsApplied = draft.mappings.account.state === 'ok';
   const currencyMissing = foreignChoiceMissing(draft);
 
   return (
@@ -117,7 +116,7 @@ function ExceptionsBody({ draft, canWrite }: { draft: Draft; canWrite: boolean }
           </h3>
           <p className="muted">{t('import.exceptions.stay.intro')}</p>
           {stayGroups.map((group) => (
-            <StayBlock key={group.reason} group={group} toggled={toggled.has(`b:${group.reason}`)} onToggle={() => toggle(`b:${group.reason}`)} actions={actions} accountsApplied={accountsApplied} />
+            <StayBlock key={group.reason} group={group} toggled={toggled.has(`b:${group.reason}`)} onToggle={() => toggle(`b:${group.reason}`)} actions={actions} />
           ))}
           <StayConfirmation total={stay.total} undecided={stay.undecided} actions={actions} />
         </section>

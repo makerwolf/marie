@@ -343,7 +343,7 @@ describe('import: booking accounts', () => {
     expect(target.querySelectorAll('option')).toHaveLength(3);
     await user.selectOptions(target, 'expense_refund');
     // the expense lists are offered, and the expense row's values are taken over
-    expect(row.getByText(/Erstattung einer Ausgabe: wird eine Gutschrift eines Lieferanten/u)).toBeInTheDocument();
+    expect(row.getByText('Erstattung einer Ausgabe')).toBeInTheDocument();
     expect(row.getByRole('combobox', { name: 'Kategorie' })).toHaveDisplayValue(/Büromaterial/u);
     await user.click(screen.getByTestId('import-mapping-save'));
     await waitFor(() => expect(saved).toBeDefined());
