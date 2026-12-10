@@ -226,7 +226,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   Austrian tax; the monthly rate of the ministry as a setting; a screen for
   the stored rates; a foreign receipt in a settlement, in several payments
   and in the sevdesk import (expense vouchers come in since 2026-12-08,
-  ADR-0041; revenue vouchers and invoices still skip); matching by
+  ADR-0041, revenue vouchers since 2026-12-10, ADR-0045; invoices still skip); matching by
   amount on the bank screen (found by its number only).
 - Not verified yet: Claude Code against the server with real sign-in, HTTPS
   behind a reverse proxy, a real import run, the import totals against the
@@ -606,7 +606,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Foreign-currency revenue vouchers in the import (ADR-0041, "Revenue
   vouchers (2026-12-09)"): a closed year takes them as booked (Euro
   amounts of the old system, an assumption like Q-59/Q-60); an open year
-  leaves them out like a Euro revenue voucher, and one on a tax-office or
+  follows the person's choice since ADR-0045 slice 4, and one on a tax-office or
   private account becomes a candidate in the base currency (not tested);
   the payment on a stored bank transaction has no test; not tried with
   the real export. The rewritten advice texts of the exceptions page add
