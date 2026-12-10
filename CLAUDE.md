@@ -194,8 +194,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Settlements (ADR-0025; command and import built): no screen; a link to a
   settlement entry shows one of its documents only; the import applies no
   settlement with a part payment, with a fee without a document, with
-  payment links on several days or with a revenue voucher (revenue vouchers
-  of open years are not imported).
+  payment links on several days or in a foreign currency.
 - sevdesk import, tax profile check before the first write (2026-12-02,
   `import_tax_profile_missing`): a year counts as covered only when
   profiles cover all of it, so an organization whose profile starts in the
@@ -618,14 +617,19 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   with the choice "Einnahme"). Income received in cash without a document
   has no screen (`booking.record_income` is for agents).
 
-- Revenue vouchers of open years in the import (2026-12-10,
-  `open_revenue_voucher_not_imported`, set in the plan before any
-  mapping; goes when ADR-0045 slice 4 is built): the sentence was not seen
-  on the page or with the real export. In the full checks before the
-  merge `packages/web/src/features/bank/connection.test.tsx` ("goes to the
-  return page when the provider says waiting") and one run of
-  `pnpm test:e2e:only import` (the failing test was not noted) failed
-  once at a load average of 14 and passed alone and on the rerun.
+- Revenue vouchers of open years in the import (ADR-0045 slice 4, built
+  2026-12-10, limits in its "As built"): an existing filled mapping file
+  or draft lacks the income rows, so a run reports
+  `account_mapping_undecided` until they are decided; no proposals for
+  income rows; a foreign-currency income receipt is not applied in a
+  settlement; cash-box payment of an income receipt and the database
+  match of a foreign one have no test; the select "Art" cuts its text
+  off on an income row; never run with the real export. Tests that
+  failed once under load at a load average of 14 and passed alone:
+  `packages/web/src/features/bank/connection.test.tsx` ("goes to the
+  return page when the provider says waiting"), one run of
+  `pnpm test:e2e:only import`, and `bank/batch.test.tsx` (seen by a
+  subagent).
 
 - Income receipts, model and server (ADR-0045 slice 1, built 2026-12-10,
   migration 0072, limits in its "As built"): base currency only; the
@@ -672,10 +676,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 ## Waiting for the owner
 
-- Income receipts and exempt supplies (ADR-0045 slices 1 to 3, ADR-0046,
-  built 2026-12-10): `pnpm db:migrate` (migrations 0072 and 0073),
-  `pnpm web:build`, then upload one document as "Einnahme" under "Belege"
-  and book it (one in dollars too); Q-72 to Q-74 go to the tax advisor.
+- Income receipts and exempt supplies (ADR-0045 all four slices,
+  ADR-0046, built 2026-12-10): `pnpm db:migrate` (migrations 0072 and
+  0073), `pnpm web:build`, then upload one document as "Einnahme" under
+  "Belege" and book it (one in dollars too); in the import draft decide
+  the new rows "Einnahmen ohne eigene Rechnung" of the accounts step
+  (and write the filled mapping file again); Q-72 to Q-74 go to the tax
+  advisor.
 - Reversal in the web app: `pnpm db:migrate` (migration 0071); try
   "Stornieren" once on the local server (a receipt, a bank booking); Q-71
   goes to the tax advisor.
