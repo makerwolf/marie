@@ -143,7 +143,8 @@ Die Seite **Freigaben** hat zwei Ansichten, **Offen** (mit Zahl) und **Entschied
    Buchung stornieren (Original und Gegenbuchung), Kontenplan einrichten (Anzahl der Konten), Voranmeldung als
    eingereicht markieren (Zeitraum, Datum, geschätzter Betrag, welche Buchungen gesperrt würden), Korrektur
    beginnen, Erfassung einer anderswo eingereichten Voranmeldung samt Rücknahme, Rechnung wieder öffnen und
-   wiederherstellen und Einstellung zum Ändern von Rechnungen. Ohne eigene Vorschau zeigt die Karte die gespeicherte
+   wiederherstellen, Einstellung zum Ändern von Rechnungen und Firmendaten ändern (nur die geänderten Angaben mit
+   altem und neuem Wert; private IBANs nur als Anzahl, nie im Wortlaut). Ohne eigene Vorschau zeigt die Karte die gespeicherte
    Eingabe als Liste, mit dem Satz, dass es keine Vorschau gibt: Nichts wird blind freigegeben.
 3. Unter **Was der Agent genau gesendet hat (technisch)** steht die Eingabe im Wortlaut.
 4. Wählen Sie **Freigeben** oder **Ablehnen**. Freigeben führt den Befehl in Ihrem Namen aus ("Freigegeben und
@@ -247,8 +248,6 @@ Regeln, die für jeden Agenten gelten: Er bekommt eine Fehlermeldung mit Code (`
 - Die Einstellung "ohne Freigabe erlaubt" gibt es im Datenmodell, aber keine Oberfläche, sie zu ändern.
 - Die Namen der Agenten in der Rechnungshistorie kommen vom neuesten Zugang des Programms: Wird es umbenannt,
   zeigen alte Einträge den neuen Namen.
-- Bei `organization_profile.set` (zum Beispiel IBAN oder UID ändern) zeigt die Freigabe die rohe Eingabe, keine
-  Vorschau, was sich gegenüber dem Stand ändern würde.
 - Die Zugriffsprotokoll-Einträge beim Import nennen weder Zuordnung noch Zeilen.
 - Ein Agent liest Text von Dritten (Belege, Überweisungstexte); deshalb prüft MARIE selbst, was freigegeben
   werden muss, und berechnet die Vorschau aus der gespeicherten Eingabe, nicht aus Angaben des Agenten.
