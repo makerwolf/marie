@@ -768,7 +768,23 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   got `agents:read`, the cause was not found); scopes inside stored OAuth
   grant payloads were not migrated, only `agent_grant.scopes`.
 
+- Vouchers with two kinds of lines in the import (ADR-0049, built
+  2026-12-11, limits in its "As built"): in-memory tests only, no
+  PostgreSQL test; never run with the real export; a surcharge on a tax
+  account goes along in the part of its line; a "leave out" stored for
+  `open_private_mixed_lines` has no effect any more; the sentences were
+  not read by the owner; Q-77. Full `pnpm test:db` runs at a load of 15
+  to 19 failed in 3 to 4 changing files by the 5 s limit (all passed
+  alone), and the development PostgreSQL restarted once after "untracked
+  child process exited with exit code 2" (cause not found).
+
 ## Waiting for the owner
+
+- Split vouchers in the import (ADR-0049, 2026-12-11): `pnpm web:build`,
+  restart the server, run the dry run of the import draft and look for the
+  two vouchers (a purchase with a private position, a transfer to the tax
+  office for VAT and income tax) under "comes over"; Q-77 goes to the tax
+  advisor.
 
 - Tax advisor access (ADR-0048): `pnpm db:migrate` (migration 0075),
   `pnpm web:build`, then invite a person under "Einstellungen, Personen"

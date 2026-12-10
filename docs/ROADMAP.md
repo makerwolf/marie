@@ -151,6 +151,11 @@ Built ([notes](spikes/0024-invoices-notes.md),
   from the bank page); the sevdesk import takes an overpaid document up
   to its open amount
   ([ADR-0047](adr/0047-overpayment-and-customer-credit.md))
+- The sevdesk import takes a purchase with a private part (a receipt of
+  the business lines and a private withdrawal on one bank transaction)
+  and a transfer to the tax office for VAT and income tax (one booking
+  with parts)
+  ([ADR-0049](adr/0049-vouchers-with-two-kinds-of-lines-in-the-import.md))
 - Sending by e-mail from the organization's own mail server, with a
   delivery record
 - Open and overdue invoices on the overview

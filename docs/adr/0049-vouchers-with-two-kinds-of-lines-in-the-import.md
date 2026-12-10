@@ -1,6 +1,6 @@
 # ADR-0049: The import takes two vouchers with lines of two kinds: a purchase with a private part, and a tax office payment for several taxes
 
-- Status: Accepted (2026-12-11)
+- Status: Accepted (2026-12-11), built 2026-12-11 (never run with the real export)
 - Date: 2026-12-11
 - Decided by: project owner (2026-12-11: both cases, what keeps falling
   out, surcharges are not assigned); the main session chose two entries
@@ -160,3 +160,35 @@ keeps `open_tax_office_mixed_lines`, unchanged.
 2. Whether a later slice reads the remittance codes to propose
    `vat_charges` for a line: only with the account information of
    FinanzOnline (ADR-0035, Consequences).
+
+## As built (2026-12-11)
+
+- Plan: `splitVerdict` in `packages/import-sevdesk/src/account-mapping.ts`.
+  Case 1 gives a paid receipt of the receipt lines (its payment reduced to
+  their gross) and an entry in `taxOfficePayments` with the kind `private`
+  and `share: true`; case 2 one entry with the kind `parts`. The reasons
+  that count them: `open_receipt_split_private`,
+  `open_receipt_tax_office_parts`.
+- The plan now knows the amount of the bank transaction itself
+  (`PlannedBankPayment.transactionAmount`). A split is planned only when
+  the transaction is exactly the payment; a transaction that also pays
+  another document gives `open_split_amount_differs`.
+- Run (`runner-tax-office.ts`): a share is booked only while exactly its
+  amount is left of the transaction; a draft of an earlier run is posted;
+  if the receipt part was not booked, the share is skipped and counted
+  (`open_tax_office_not_booked`).
+- Beyond the table of section 3: a single payment that differs from the
+  voucher total is `open_split_amount_differs`; a payment without a stored
+  link is `open_split_payment_not_bank`; an asset position anywhere on the
+  voucher, or a receipt line without a target, is
+  `open_split_receipt_not_booked`; a negative or zero voucher and a
+  payment of the opposite direction keep their older codes.
+- Decisions of the import draft: the new reasons offer "leave out" only,
+  as `open_private_mixed_lines` did. A "leave out" stored for that old
+  reason no longer matches and has no effect: the voucher is planned now,
+  or shows under its new reason without a decision.
+- Limits: tested with in-memory stores only (no PostgreSQL test of a
+  share or of parts); never run with the real export; the new sentences
+  (German, English, handbook) were not read by the owner; the receipt of
+  case 1 shows a total that differs from its file; nothing but the bank
+  transaction joins the withdrawal to the receipt.
