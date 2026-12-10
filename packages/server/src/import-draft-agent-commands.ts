@@ -18,6 +18,7 @@ import {
   accountMappingRowProblems,
   accountMappingTemplateRow,
   combinationKey,
+  keyOfCombination,
   hasValue,
   inspectAccountMapping,
   invoiceCombinationKey,
@@ -47,7 +48,14 @@ const contextFields = {
 const expectedVersionField = z.int().min(0).describe('The `draft.version` of import_draft.get (0 while there is no draft) the mapping was read at. Required: if the draft changed since, the call is refused with import_draft_changed and nothing is stored.');
 const reasonField = z.string().trim().min(1).max(MAX_REASON).describe(`Why, in one or two sentences the person can check (at most ${MAX_REASON} characters). Shown beside the row.`);
 
-const accountIdentity = { accountId: z.string().min(1), taxType: z.string().min(1), taxSetId: z.string().nullable(), ratePercent: z.number() };
+const accountIdentity = {
+  accountId: z.string().min(1),
+  taxType: z.string().min(1),
+  taxSetId: z.string().nullable(),
+  ratePercent: z.number(),
+  /** `income`: the row of a revenue voucher (ADR-0045 slice 4); absent: the expense row of the same booking account. An account used in both directions has two rows. */
+  direction: z.literal('income').optional(),
+};
 const invoiceIdentity = { taxType: z.string().min(1), taxSetId: z.string().nullable(), smallSettlement: z.boolean(), ratePercent: z.number() };
 
 /** Reading names and texts of third parties is an access to personal data: it goes into the file access log, without the content. */
@@ -72,7 +80,7 @@ function accountEntryKey(entry: Record<string, unknown>): string | null {
   const bp = typeof entry['ratePercent'] === 'number' ? rateBpOf(entry['ratePercent']) : null;
   const taxSet = entry['taxSetId'] === undefined ? null : entry['taxSetId'];
   if (typeof entry['accountId'] !== 'string' || typeof entry['taxType'] !== 'string' || bp === null || !(taxSet === null || typeof taxSet === 'string')) return null;
-  return combinationKey(entry['accountId'].trim(), entry['taxType'], taxSet, bp);
+  return combinationKey(entry['accountId'].trim(), entry['taxType'], taxSet, bp, entry['direction'] === 'income' ? 'income' : 'expense');
 }
 
 function invoiceEntryKey(entry: Record<string, unknown>): string | null {
@@ -179,8 +187,8 @@ export function registerImportDraftAgentCommands(registry: CommandRegistry, impo
         await recordContextRead(context);
         return {
           rows: built.accountCombinations.map((combination: AccountCombination) => {
-            const own = found.get(combinationKey(combination.accountId, combination.taxType, combination.taxSetId, combination.rateBp)) ?? noContext;
-            return { accountId: combination.accountId, taxType: combination.taxType, taxSetId: combination.taxSetId, ratePercent: percent(combination.rateBp), names: [...own.names], positionTexts: [...own.positionTexts] };
+            const own = found.get(keyOfCombination(combination)) ?? noContext;
+            return { ...(combination.direction === 'income' && { direction: 'income' as const }), accountId: combination.accountId, taxType: combination.taxType, taxSetId: combination.taxSetId, ratePercent: percent(combination.rateBp), names: [...own.names], positionTexts: [...own.positionTexts] };
           }),
         };
       },
@@ -221,7 +229,7 @@ export function registerImportDraftAgentCommands(registry: CommandRegistry, impo
       handler: async (input, context) => {
         const { built } = await needPlan(service(importer), context);
         const bp = rateBpOf(input.ratePercent);
-        const found = bp === null ? { total: 0, positions: [] } : built.mappingContext.accountPositions(combinationKey(input.accountId.trim(), input.taxType, input.taxSetId, bp));
+        const found = bp === null ? { total: 0, positions: [] } : built.mappingContext.accountPositions(combinationKey(input.accountId.trim(), input.taxType, input.taxSetId, bp, input.direction ?? 'expense'));
         await recordContextRead(context);
         return { total: found.total, truncated: found.total > found.positions.length, positions: found.positions.map((position) => ({ ...position })) };
       },
@@ -281,21 +289,22 @@ export function registerImportDraftAgentCommands(registry: CommandRegistry, impo
         const options = { until: built.plan.cutover, closedThroughYear: built.plan.closedThroughYear };
         const file = baseFile(draft.accountMapping, options.until, options.closedThroughYear);
         const inspection = inspectAccountMapping(draft.accountMapping, built.accountCombinations, built.country, options);
-        const known = new Map(built.accountCombinations.map((combination) => [combinationKey(combination.accountId, combination.taxType, combination.taxSetId, combination.rateBp), combination]));
-        const identityOf = (row: (typeof input.rows)[number]) => ({ accountId: row.accountId, taxType: row.taxType, taxSetId: row.taxSetId, ratePercent: row.ratePercent });
+        const known = new Map(built.accountCombinations.map((combination) => [keyOfCombination(combination), combination]));
+        const identityOf = (row: (typeof input.rows)[number]) => ({ accountId: row.accountId, taxType: row.taxType, taxSetId: row.taxSetId, ratePercent: row.ratePercent, ...(row.direction === 'income' && { direction: 'income' as const }) });
         const decided: ReturnType<typeof identityOf>[] = [];
         const unknown: ReturnType<typeof identityOf>[] = [];
         const refused: string[] = [];
         const writes = new Map<string, Record<string, unknown>>();
         input.rows.forEach((row, index) => {
           const bp = rateBpOf(row.ratePercent);
-          const key = bp === null ? null : combinationKey(row.accountId.trim(), row.taxType, row.taxSetId, bp);
+          const key = bp === null ? null : combinationKey(row.accountId.trim(), row.taxType, row.taxSetId, bp, row.direction === 'income' ? 'income' : 'expense');
           const combination = key === null ? undefined : known.get(key);
           if (key === null || combination === undefined) return void unknown.push(identityOf(row));
           if (writes.has(key)) return void refused.push(`row ${index + 1}: duplicate_row`);
           const saved = inspection.rows.get(key);
           if (saved !== undefined && !saved.undecided && !saved.proposal) return void decided.push(identityOf(row));
           const target = row.target ?? 'receipt';
+          if (combination.direction === 'income' && target !== 'receipt' && target !== 'not_an_expense') return void refused.push(`row ${index + 1}: account_mapping_target_invalid`);
           const category = hasValue(row.category) ? (row.category as string).trim() : null;
           const taxCodeKey = hasValue(row.taxCodeKey) ? (row.taxCodeKey as string).trim() : null;
           const codes: string[] = [];

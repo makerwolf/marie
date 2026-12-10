@@ -490,6 +490,19 @@ pnpm import:sevdesk -- --export-dir <export directory> --until 2026-01-01 --clos
 `--closed-through` is required since ADR-0022; for the owner's account the years he treats as finished are the ones to name there. Which year that is, is his decision (the first run above used 2025, i.e. everything before 2026).
 
 
+## Revenue vouchers of open years as income receipts (ADR-0045 slice 4, 2026-12-10)
+
+The account mapping above has a second direction. A voucher with `creditDebit` D in scope for an open year is a candidate like an expense voucher
+(except `vatPaymentOnly`, rule of "Payments to the tax office", which keeps its expense-direction rows). Its combinations are listed after the expense
+rows with `direction: "income"` in the row and a fifth value `'income'` in the key (`keyOfCombination`, `lineKeyOf`); the key of an expense row is
+unchanged, so old files and drafts are valid and miss only the new rows (`account_mapping_undecided`). Targets of an income row: `receipt` (income
+category, output code of the country, rate equal to the source rate, no reverse charge or intra-community, no 0 % reinterpretation) and
+`not_an_expense`; the rest is `account_mapping_target_invalid`. The help block holds `incomeCategories` and `incomeTaxCodes` (all output codes,
+exempt ones too) when income rows exist. No proposals. The planned receipt has `direction: 'income'`; the run passes it to `receipt.import_open`
+(kind `other`, income category). The reason `open_revenue_voucher_not_imported` is removed. `currency_foreign_choice_missing` also applies to a foreign
+revenue voucher (not a tax-office-like one). A settlement part of a revenue voucher expects the payment `+link.amount`. The text of rule 103 and the
+list of limits above ("revenue vouchers" not imported in open years) are history: revenue vouchers are imported as income receipts since this slice.
+
 ## Documents that fall out (ADR-0024)
 
 Step 1 of ADR-0024 is pure code in `packages/import-sevdesk` (`exceptions.ts`, `decisions.ts`). Nothing reads it yet: no server, no database, no screen.

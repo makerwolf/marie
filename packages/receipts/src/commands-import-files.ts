@@ -154,13 +154,15 @@ export function registerReceiptImportAndFileCommands(
         'any receipt by receipt.mark_ready and becomes ready if it passes, otherwise it stays in needs_review with the problems listed (with leaveInReview ' +
         'it stays in needs_review in every case, for a person to look at). Nothing is booked. ' +
         'It can then be edited, rejected, booked and posted like any other receipt. If the source receipt was imported before, nothing changes and the current status is returned. ' +
-        'Retention as for receipt.import.',
+        'Retention as for receipt.import. direction income (default expense) makes an income receipt (ADR-0045): kind other, income categories.',
       input: z.object({
         runId: id.optional(),
         sourceSystem: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
         sourceKind: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/),
         sourceId: z.string().min(1).max(200),
         kind,
+        /** `income` (ADR-0045 slice 4): a revenue voucher of an open year, an income receipt of kind `other`; default `expense`. */
+        direction: direction.default('expense'),
         supplierName: z.string().min(1).max(300).nullable(),
         supplierVatId: z.string().min(1).max(50).nullable(),
         documentNumber: z.string().min(1).max(100).nullable(),
@@ -210,6 +212,7 @@ export function registerReceiptImportAndFileCommands(
           if (current === undefined) throw new ReceiptError('not_found', 'The receipt of this source record is gone.');
           return { id: current.id, created: false, status: current.status, problems: [], fileStored: false, fileShared: false, retentionBasis: null, retentionExpired: false };
         }
+        assertKindFits(input.direction, input.kind);
         const serviceFrom = input.serviceDateFrom ?? null;
         const serviceTo = input.serviceDateTo ?? null;
         if ((serviceFrom === null) !== (serviceTo === null)) throw new ReceiptError('invalid_input', 'serviceDateFrom and serviceDateTo go together.');
@@ -220,11 +223,13 @@ export function registerReceiptImportAndFileCommands(
           const account = accounts.find((candidate) => candidate.id === line.accountId);
           if (account === undefined) throw new ReceiptError('unknown_account', `Line ${index + 1}: no account ${line.accountId}.`);
           if (!account.active) throw new ReceiptError('inactive_account', `Line ${index + 1}: account ${account.key} is archived.`);
-          if (account.kind !== 'expense') throw new ReceiptError('invalid_input', `Line ${index + 1}: account ${account.key} is ${account.kind}; a receipt line needs an expense category.`);
+          const wanted = input.direction === 'income' ? 'income' : 'expense';
+          if (account.kind !== wanted) throw new ReceiptError('invalid_input', `Line ${index + 1}: account ${account.key} is ${account.kind}; a receipt line needs ${wanted === 'income' ? 'an income' : 'an expense'} category.`);
         });
         const { file, retentionBasis, retentionExpired } = await prepareImportedFile(context, countries, maxFileBytes, input.file, input.relatesTo);
         const { receipt, fileShared } = await repo.createImported({
           kind: input.kind,
+          direction: input.direction,
           supplierName: input.supplierName,
           supplierVatId: input.supplierVatId,
           documentNumber: input.documentNumber,

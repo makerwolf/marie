@@ -637,32 +637,33 @@ describe('vouchers in a foreign currency (ADR-0041)', () => {
     expect(entries[0]?.lines.map((line) => line.amount).sort((a, b) => a - b)).toEqual([-7000, 7000]);
   });
 
-  it('open year: a revenue voucher needs no choice and is not converted; it is left out like a Euro one', () => {
+  it('open year: a revenue voucher that would come in as an income receipt needs the choice like an expense voucher, and keeps its foreign amounts (ADR-0045 slice 4)', () => {
     const exp = small((b) => {
       b.voucher({ id: 1, date: '2026-03-10', currency: 'USD', direction: 'D', foreignAmounts: usd, positions: [{ account: 102, rate: 0, net: 5000 }] });
       b.link({ object: 'Voucher', documentId: 1, transaction: 301, amount: 5000, date: '2026-03-12' });
     });
-    for (const choice of [undefined, 'marie' as const]) {
-      const plan = planOf(exp, { cutover: '2026-06-01', closedThroughYear: 2025, ...(choice !== undefined && { foreignCurrencyOpenYears: choice }) });
-      expect(count(plan, 'currency_foreign')).toBe(0);
-      expect(count(plan, 'currency_foreign_choice_missing')).toBe(0);
-      expect(plan.receipts).toHaveLength(0);
-      expect(plan.openCandidates.every((candidate) => candidate.foreign === null)).toBe(true);
-      expect(plan.exceptions.find((item) => item.sourceId === '1')?.reason).toBe('open_revenue_voucher_not_imported');
-      expect(count(plan, 'document_in_open_year')).toBe(0);
-      expect(plan.years.find((year) => year.year === 2026)?.documentsLater).toBe(0);
-    }
+    const missing = planOf(exp, { cutover: '2026-06-01', closedThroughYear: 2025 });
+    expect(count(missing, 'currency_foreign')).toBe(0);
+    expect(count(missing, 'currency_foreign_choice_missing')).toBe(1);
+    expect(missing.exceptions.find((item) => item.sourceId === '1')?.reason).toBe('currency_foreign_choice_missing');
+    expect(missing.openCandidates).toHaveLength(0);
+    const plan = planOf(exp, { cutover: '2026-06-01', closedThroughYear: 2025, foreignCurrencyOpenYears: 'marie' });
+    expect(count(plan, 'currency_foreign_choice_missing')).toBe(0);
+    expect(plan.receipts).toHaveLength(0);
+    expect(plan.openCandidates).toHaveLength(1);
+    expect(plan.openCandidates[0]).toMatchObject({ direction: 'D', vatPaymentOnly: false, currency: 'USD', foreign: expect.objectContaining({ grossTotal: expect.any(Number) }) });
+    expect(plan.exceptions.find((item) => item.sourceId === '1')?.reason).toBe('document_in_open_year');
   });
 
-  it('open year: a revenue voucher in Euro gets the same reason', () => {
+  it('open year: a revenue voucher in Euro waits for the mapping like an expense voucher', () => {
     const exp = small((b) => {
       b.voucher({ id: 1, date: '2026-03-10', direction: 'D', positions: [{ account: 102, rate: 20, net: 5000 }] });
       b.link({ object: 'Voucher', documentId: 1, transaction: 301, amount: 6000, date: '2026-03-12' });
     });
     const plan = planOf(exp, { cutover: '2026-06-01', closedThroughYear: 2025 });
-    expect(plan.exceptions.find((item) => item.sourceId === '1')?.reason).toBe('open_revenue_voucher_not_imported');
-    expect(plan.openCandidates).toHaveLength(0);
-    expect(plan.years.find((year) => year.year === 2026)?.documentsLater).toBe(0);
+    expect(plan.exceptions.find((item) => item.sourceId === '1')?.reason).toBe('document_in_open_year');
+    expect(plan.openCandidates.map((candidate) => [candidate.sourceId, candidate.direction, candidate.vatPaymentOnly])).toEqual([['1', 'D', false]]);
+    expect(plan.years.find((year) => year.year === 2026)?.documentsLater).toBe(1);
   });
 
   describe('in an open year', () => {

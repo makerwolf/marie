@@ -99,8 +99,9 @@ describe.skipIf(!databaseTestsEnabled)('the settlements of open years on Postgre
     expect((await dry(['--bank-mapping', bankMappingFile, '--write-account-mapping', accountTemplate])).code).toBe(0);
     const accounts = JSON.parse(await readFile(accountTemplate, 'utf8')) as { combinations: Array<Record<string, unknown>> };
     for (const row of accounts.combinations) {
-      row['category'] = 'AT:ea.office_supplies';
-      row['taxCodeKey'] = row['ratePercent'] === 20 ? 'AT:vat.standard' : row['ratePercent'] === 10 ? 'AT:vat.reduced_10' : 'AT:vat.input.none';
+      const income = row['direction'] === 'income';
+      row['category'] = income ? 'AT:ea.revenue_services' : 'AT:ea.office_supplies';
+      row['taxCodeKey'] = income ? 'AT:vat.standard' : row['ratePercent'] === 20 ? 'AT:vat.standard' : row['ratePercent'] === 10 ? 'AT:vat.reduced_10' : 'AT:vat.input.none';
     }
     accountMappingFile = join(work, 'accounts-filled.json');
     await writeFile(accountMappingFile, JSON.stringify(accounts));
@@ -156,5 +157,69 @@ describe.skipIf(!databaseTestsEnabled)('the settlements of open years on Postgre
     expect(again.out).toContain('2026: 0 applied, 1 already there, 0 skipped; refused: none');
     expect(await tally(org)).toEqual(before);
     expect(await run(org, 'audit.verify')).toMatchObject({ intact: true });
+  });
+
+  it('applies a settlement with an income receipt (a revenue voucher): one entry, the income received and the invoice payment share the bank transaction', async () => {
+    const own = join(work, 'export-income');
+    await writeExport(
+      own,
+      openYearExport((b) => {
+        b.contact({ id: 33, name: 'Corge Kunde GmbH', customerNumber: 'KD-33', vatNumber: '' });
+        // +120.00 invoice, +60.00 revenue voucher (a payout statement), -96.00 expense voucher: the bank moves +84.00
+        b.transaction(601, 201, '2026-09-12', { amount: 8400 });
+        b.invoice({ id: 8201, date: '2026-09-01', number: 'RE-2026-0201', positions: [{ rate: 20, net: 10000 }] });
+        b.voucher({ id: 7201, date: '2026-09-02', direction: 'D', positions: [{ account: 102, rate: 20, net: 5000 }], file: new TextEncoder().encode('%PDF-1.7 payout') });
+        b.voucher({ id: 7202, date: '2026-09-03', positions: [{ account: 101, rate: 20, net: 8000 }], file: new TextEncoder().encode('%PDF-1.7 buy') });
+        b.link({ object: 'Invoice', documentId: 8201, transaction: 601, amount: 12000, date: '2026-09-12' });
+        b.link({ object: 'Voucher', documentId: 7201, transaction: 601, amount: 6000, date: '2026-09-12' });
+        b.link({ object: 'Voucher', documentId: 7202, transaction: 601, amount: 9600, date: '2026-09-12' });
+      }),
+    );
+    const keep = { dir, accountMappingFile, bankMappingFile };
+    dir = own;
+    try {
+      let out = '';
+      const dry = (extra: string[]) => runImportCli(['--export-dir', own, '--until', FROM, '--closed-through', '2025', '--dry-run', ...extra], { env: {}, out: (text) => (out += text), err: () => undefined, today: () => '2026-11-29' });
+      // the bank mapping of this export (the seam of the bank account lies after its last transaction)
+      const bankTemplate = join(work, 'income-bank-template.json');
+      expect(await dry(['--write-bank-mapping', bankTemplate])).toBe(0);
+      const bankFile = JSON.parse(await readFile(bankTemplate, 'utf8')) as { checkAccounts: Array<Record<string, any>> };
+      for (const account of bankFile.checkAccounts) {
+        account['target'] = account['id'] === '201' ? 'bank_account' : 'none';
+        if (account['id'] === '201') account['bankAccount'] = { name: 'Plover Girokonto', iban: BANK_IBAN };
+      }
+      bankMappingFile = join(work, 'income-bank-filled.json');
+      await writeFile(bankMappingFile, JSON.stringify(bankFile));
+      const template = join(work, 'income-accounts-template.json');
+      expect(await dry(['--bank-mapping', bankMappingFile, '--write-account-mapping', template])).toBe(0);
+      const accounts = JSON.parse(await readFile(template, 'utf8')) as { combinations: Array<Record<string, unknown>> };
+      for (const row of accounts.combinations) {
+        const income = row['direction'] === 'income';
+        row['category'] = income ? 'AT:ea.revenue_services' : 'AT:ea.office_supplies';
+        row['taxCodeKey'] = row['ratePercent'] === 20 ? 'AT:vat.standard' : row['ratePercent'] === 10 ? 'AT:vat.reduced_10' : 'AT:vat.input.none';
+      }
+      accountMappingFile = join(work, 'income-accounts-filled.json');
+      await writeFile(accountMappingFile, JSON.stringify(accounts));
+      const org = await prepare('Income Settlement Org');
+      const first = await cli(org);
+      expect(first).toMatchObject({ code: 0, err: '' });
+      expect(first.out).toMatch(/2026: [1-9]\d* applied, 0 already there/);
+      const invoice = await invoiceOf(org, 'RE-2026-0201');
+      expect(invoice).toMatchObject({ status: 'paid', paidAmount: 12000 });
+      const entryId = invoice['payments'][0].journalEntryId as string;
+      const entry = await run(org, 'journal.get', { id: entryId });
+      expect(entry).toMatchObject({ status: 'posted', entryDate: '2026-09-12' });
+      const bank = (await rows(`SELECT id, ledger_account_id FROM bank_account WHERE organization_id = $1`, [org.id]))[0] as Record<string, any>;
+      expect(entry['lines'].filter((line: any) => line.accountId === bank['ledger_account_id']).reduce((sum: number, line: any) => sum + line.amount, 0)).toBe(8400);
+      expect(await rows(`SELECT direction, status FROM receipt WHERE organization_id = $1 AND journal_entry_id = $2 AND direction = 'income'`, [org.id, entryId])).toEqual([{ direction: 'income', status: 'booked' }]);
+      const before = await tally(org);
+      const again = await cli(org);
+      expect(again).toMatchObject({ code: 0, err: '' });
+      expect(await tally(org)).toEqual(before);
+    } finally {
+      dir = keep.dir;
+      accountMappingFile = keep.accountMappingFile;
+      bankMappingFile = keep.bankMappingFile;
+    }
   });
 });

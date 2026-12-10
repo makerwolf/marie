@@ -24,7 +24,7 @@
  */
 import { encodeBase64 } from '@marie/files';
 import type { OpenYearCountry } from './account-mapping.js';
-import { ZERO_RATE_REINTERPRETED_NOTE, taxCodeFits } from './account-mapping.js';
+import { ZERO_RATE_REINTERPRETED_NOTE, incomeTaxCodeFits, incomeTaxCodesOf, taxCodeFits } from './account-mapping.js';
 import type { ImportPlan, PlannedOpenReceipt } from './plan.js';
 import { Problems, rejectedReason } from './reasons.js';
 import type { AppliedOpen, AppliedOpenYear } from './report.js';
@@ -84,22 +84,26 @@ function datesOf(receipt: PlannedOpenReceipt, country: OpenYearCountry): string[
   return [...dates];
 }
 
-/** Whether every line of the receipt has a tax code that is valid for input tax on every date a booking looks at, with a rate that fits the line. */
+/**
+ * Whether every line of the receipt has a tax code that is valid for input tax (an income receipt: output tax, not reverse charge) on every date a booking looks at,
+ * with a rate that fits the line.
+ */
 function taxCodesFit(receipt: PlannedOpenReceipt, country: OpenYearCountry): boolean {
   const dates = datesOf(receipt, country);
   if (dates === null) return false;
+  const income = receipt.direction === 'income';
   for (const date of dates) {
     let codes;
     try {
-      codes = country.taxCodes(date);
+      codes = income ? incomeTaxCodesOf(country, date) : country.taxCodes(date);
     } catch {
       return false;
     }
     for (const line of receipt.lines) {
       if (line.taxCodeKey === null) continue; // an asset line without a target: the person completes it
       const code = codes.find((candidate) => candidate.key === line.taxCodeKey);
-      if (code === undefined || code.direction === 'output') return false;
-      if (!taxCodeFits(code, { rateBp: line.rateBp, taxZero: line.tax === 0 })) return false;
+      if (code === undefined || code.direction === (income ? 'input' : 'output')) return false;
+      if (!(income ? incomeTaxCodeFits : taxCodeFits)(code, { rateBp: line.rateBp, taxZero: line.tax === 0 })) return false;
     }
   }
   return true;
@@ -115,7 +119,15 @@ interface Resolved {
 async function resolveCategories(receipts: readonly PlannedOpenReceipt[], ports: OpenPartPorts, problems: Problems): Promise<Resolved> {
   const accounts = (await ports.call('account.list', { activeOnly: false }))['accounts'] as Array<{ id: string; active: boolean; kind: string; templateKey: string | null; systemRole?: string | null }>;
   const byTemplateKey = new Map(accounts.filter((account) => account.templateKey !== null).map((account) => [account.templateKey as string, account]));
-  const keys = new Set(receipts.flatMap((receipt) => receipt.lines.map((line) => line.categoryKey).filter((key): key is string => key !== null)));
+  // the kind a category must have: an expense receipt names expense categories, an income receipt income categories (ADR-0045 slice 4)
+  const wanted = new Map<string, Set<'expense' | 'income'>>();
+  for (const receipt of receipts) {
+    for (const line of receipt.lines) {
+      if (line.categoryKey === null) continue;
+      wanted.set(line.categoryKey, (wanted.get(line.categoryKey) ?? new Set()).add(receipt.direction === 'income' ? 'income' : 'expense'));
+    }
+  }
+  const keys = wanted.keys();
   const accountOf = new Map<string, string>();
   let missing = 0;
   let archived = 0;
@@ -123,7 +135,7 @@ async function resolveCategories(receipts: readonly PlannedOpenReceipt[], ports:
   for (const key of keys) {
     const account = byTemplateKey.get(key);
     if (account === undefined) missing += 1;
-    else if (account.kind !== 'expense') notExpense += 1;
+    else if ([...(wanted.get(key) as Set<string>)].some((kind) => kind !== account.kind)) notExpense += 1;
     else if (!account.active) archived += 1;
     else accountOf.set(key, account.id);
   }
@@ -198,6 +210,7 @@ export async function beginOpenReceipts(plan: ImportPlan, ports: OpenPartPorts, 
         sourceKind: 'voucher',
         sourceId: receipt.sourceId,
         kind: receipt.kind,
+        ...(receipt.direction === 'income' && { direction: 'income' }),
         supplierName: receipt.supplierName,
         supplierVatId: receipt.supplierVatId,
         documentNumber: receipt.documentNumber,

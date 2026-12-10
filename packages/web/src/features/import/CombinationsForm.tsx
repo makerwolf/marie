@@ -33,6 +33,8 @@ export interface OptionTax {
 export interface CombinationRow {
   /** Identity of the combination within the form. */
   readonly id: string;
+  /** `income`: the row of a revenue voucher (an income receipt), shown apart from the others under its own heading (ADR-0045 slice 4). */
+  readonly section?: 'income';
   readonly title: string;
   readonly facts: readonly { readonly label: string; readonly value: string }[];
   /** The fields of the row as the set command expects them (the target, category, tax code key and origin are put on top). */
@@ -151,7 +153,9 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
   const open = (row: CombinationRow): boolean => row.state === 'undecided' || row.state === 'proposal';
   const undecided = data.rows.filter(open).length;
   // The filter follows what is saved, not what is typed: a row does not jump away while the person is deciding it.
-  const visible = onlyUndecided ? data.rows.filter(open) : data.rows;
+  const shown = onlyUndecided ? data.rows.filter(open) : data.rows;
+  const visible = shown.filter((row) => row.section !== 'income');
+  const incomeRows = shown.filter((row) => row.section === 'income');
 
   // The proposals that may be confirmed together stand in groups (by the category or target they are proposed with), the others for themselves.
   // The sections follow what the server read, not what is typed or confirmed since: a row stays where it is while the person works.
@@ -288,11 +292,20 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
               <Field label={t('import.accounts.target')}>
                 {(aria) => (
                   <select className="select" {...aria} value={choice.target} disabled={!canWrite} onChange={(event) => change(row.id, { target: event.target.value as RowTarget })}>
-                    <option value="receipt">{t('import.accounts.target.receipt')}</option>
-                    <option value="not_an_expense">{t('import.accounts.target.not_an_expense')}</option>
-                    <option value="tax_office_vat">{t('import.accounts.target.tax_office_vat')}</option>
-                    <option value="private">{t('import.accounts.target.private')}</option>
-                    <option value="income_tax">{t('import.accounts.target.income_tax')}</option>
+                    {row.section === 'income' ? (
+                      <>
+                        <option value="receipt">{t('import.accounts.target.receipt.income')}</option>
+                        <option value="not_an_expense">{t('import.accounts.target.not_an_expense.income')}</option>
+                      </>
+                    ) : (
+                      <>
+                        <option value="receipt">{t('import.accounts.target.receipt')}</option>
+                        <option value="not_an_expense">{t('import.accounts.target.not_an_expense')}</option>
+                        <option value="tax_office_vat">{t('import.accounts.target.tax_office_vat')}</option>
+                        <option value="private">{t('import.accounts.target.private')}</option>
+                        <option value="income_tax">{t('import.accounts.target.income_tax')}</option>
+                      </>
+                    )}
                   </select>
                 )}
               </Field>
@@ -313,7 +326,8 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
                 {t('import.mapping.vehicleZeroRate')}
               </p>
             )}
-            {!expense && <p className="hint">{t(choice.target === 'tax_office_vat' ? 'import.accounts.target.tax_office_vat.hint' : choice.target === 'private' ? 'import.accounts.target.private.hint' : choice.target === 'income_tax' ? 'import.accounts.target.income_tax.hint' : 'import.accounts.target.not_an_expense.hint')}</p>}
+            {!expense && row.section === 'income' && <p className="hint">{t('import.accounts.target.not_an_expense.income.hint')}</p>}
+            {!expense && row.section !== 'income' && <p className="hint">{t(choice.target === 'tax_office_vat' ? 'import.accounts.target.tax_office_vat.hint' : choice.target === 'private' ? 'import.accounts.target.private.hint' : choice.target === 'income_tax' ? 'import.accounts.target.income_tax.hint' : 'import.accounts.target.not_an_expense.hint')}</p>}
             {canWrite && waiting && (
               <div className="cluster">
                 <button type="button" className="btn btn-primary" disabled={!complete(row, choice)} aria-label={t('import.mapping.confirmRow.label', { title: row.title })} onClick={() => confirm([row.id])} data-testid="import-confirm-row">
@@ -338,7 +352,7 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
         </label>
       </div>
       {data.rows.length === 0 && <p className="muted">{t(kind === 'account' ? 'import.accounts.none' : 'import.invoices.none')}</p>}
-      {data.rows.length > 0 && visible.length === 0 && <p className="muted">{t('import.mapping.filter.empty')}</p>}
+      {data.rows.length > 0 && shown.length === 0 && <p className="muted">{t('import.mapping.filter.empty')}</p>}
       {(groups.length > 0 || singles.length > 0) && <p className="muted">{t('import.mapping.proposals.lead')}</p>}
       {canWrite && groups.length > 0 && <p className="muted">{t('import.mapping.confirmGroup.hint')}</p>}
       {groups.map((group) => {
@@ -383,6 +397,17 @@ export function CombinationsForm({ kind, data, canWrite, mutation }: { kind: 'ac
       <ul className={`${styles['blocks']}${groups.length > 0 || singles.length > 0 ? ` ${styles['section']}` : ''}`} aria-label={t(kind === 'account' ? 'import.accounts.list' : 'import.invoices.list')}>
         {rest.map(renderRow)}
       </ul>
+      {incomeRows.length > 0 && (
+        <section className={`stack-sm ${styles['section']}`} aria-labelledby={`import-${kind}-income`} data-testid="import-income-rows">
+          <h3 id={`import-${kind}-income`} className="h4">
+            {t('import.accounts.income.title')}
+          </h3>
+          <p className="muted">{t('import.accounts.income.lead')}</p>
+          <ul className={styles['blocks']} aria-label={t('import.accounts.income.list')}>
+            {incomeRows.map(renderRow)}
+          </ul>
+        </section>
+      )}
       {lookedAt?.positionsView !== undefined && <PositionsDialog title={lookedAt.title} identity={lookedAt.positionsView.identity} onClose={() => setLookingAt(null)} />}
       <SaveBar canWrite={canWrite} dirty={dirty} mutation={mutation} openCount={openCount} onJumpOpen={jumpToOpen} />
       <UnsavedGuard dirty={dirty} />

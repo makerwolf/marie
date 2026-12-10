@@ -38,6 +38,7 @@ const TABLE: readonly StandardAccountEntry[] = [
 ];
 
 const combo = (over: Partial<AccountCombination> = {}): AccountCombination => ({
+  direction: 'expense',
   accountId: '1',
   accountNumber: null,
   accountName: 'Some name',
@@ -200,7 +201,7 @@ describe('a mapping file with proposals', () => {
   const decided = (): File => {
     const file = JSON.parse(JSON.stringify(buildAccountMappingTemplate(plan, country))) as File;
     for (const row of file.combinations) {
-      row['category'] = 'XX:office';
+      row['category'] = row['direction'] === 'income' ? 'XX:sales' : 'XX:office';
       row['taxCodeKey'] = row['ratePercent'] === 20 ? 'XX:std' : row['ratePercent'] === 10 ? 'XX:red' : 'XX:zero';
     }
     return file;

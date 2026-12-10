@@ -16,7 +16,9 @@ import {
   AccountMappingError,
   accountMappingRowProblems,
   accountMappingTemplateRow,
-  combinationKey,
+  keyOfCombination,
+  incomeTaxCodeFits,
+  incomeTaxCodesOf,
   formatAccountMappingProblems,
   inspectAccountMapping,
   parseAccountMapping,
@@ -77,14 +79,26 @@ const safe = <T>(read: () => readonly T[]): readonly T[] => {
   }
 };
 
-/** The expense categories valid on both dates. */
+/** The categories valid on both dates: expense categories, for a revenue voucher (direction `income`) income categories. */
 export function categoriesFor(country: OpenYearCountry, combination: AccountCombination): OpenYearCategory[] {
-  const last = new Set(safe(() => country.expenseCategories(combination.lastDate)).map((category) => category.key));
-  return safe(() => country.expenseCategories(combination.firstDate)).filter((category) => last.has(category.key));
+  const of = (date: string): readonly OpenYearCategory[] => (combination.direction === 'income' ? country.incomeCategories(date) : country.expenseCategories(date));
+  const last = new Set(safe(() => of(combination.lastDate)).map((category) => category.key));
+  return safe(() => of(combination.firstDate)).filter((category) => last.has(category.key));
 }
 
-/** The tax codes that would pass the check: valid for input tax on both dates, and fitting the rate and the tax of the source. */
+/**
+ * The tax codes that would pass the check: valid for input tax on both dates, and fitting the rate and the tax of the source. For a revenue voucher
+ * (direction `income`): output tax codes, not reverse charge, of the same rate (the exempt codes included).
+ */
 export function taxCodesFor(country: OpenYearCountry, combination: AccountCombination): OpenYearTaxCode[] {
+  if (combination.direction === 'income') {
+    const lastIncome = new Map(safe(() => incomeTaxCodesOf(country, combination.lastDate)).map((code) => [code.key, code]));
+    const sourceIncome = { rateBp: combination.rateBp, taxZero: combination.taxAllZero };
+    return safe(() => incomeTaxCodesOf(country, combination.firstDate)).filter((code) => {
+      const other = lastIncome.get(code.key);
+      return other !== undefined && incomeTaxCodeFits(code, sourceIncome) && incomeTaxCodeFits(other, sourceIncome);
+    });
+  }
   const last = new Map(safe(() => country.taxCodes(combination.lastDate)).map((code) => [code.key, code]));
   const source = { rateBp: combination.rateBp, taxZero: combination.taxAllZero };
   return safe(() => country.taxCodes(combination.firstDate)).filter((code) => {
@@ -111,7 +125,7 @@ export async function fillAccountMapping(raw: unknown, combinations: readonly Ac
   for (const combination of inspection.missing) file.combinations.push({ ...accountMappingTemplateRow(combination) });
   const rows = inspectAccountMapping(file, combinations, country, options).rows;
   const total = combinations.length;
-  const keys = combinations.map((combination) => combinationKey(combination.accountId, combination.taxType, combination.taxSetId, combination.rateBp));
+  const keys = combinations.map((combination) => keyOfCombination(combination));
   const entryOf = (index: number): Record<string, unknown> => (rows.get(keys[index] as string) as { entry: Record<string, unknown> }).entry;
 
   const stateOf = (index: number): { target: AccountMappingRowTarget; category: string | null; taxCodeKey: string | null; confirmed: boolean; origin: MappingOrigin; reason: string | null } => {
@@ -203,7 +217,8 @@ export async function fillAccountMapping(raw: unknown, combinations: readonly Ac
           : problems[0] === 'account_mapping_proposal_open'
             ? 'proposal, not confirmed'
             : `decided, but invalid: ${problems.join(', ')}`;
-    io.print(`Row ${index + 1} of ${total} (${status})`);
+    const income = combination.direction === 'income';
+    io.print(`Row ${index + 1} of ${total} (${status})${income ? ' - a revenue voucher: it comes in as an income receipt (income category, output tax code)' : ''}`);
     io.print(`  Account ${combination.accountNumber ?? '(no number)'} ${combination.accountName ?? '(no name)'}`);
     io.print(`  Tax type ${combination.taxType}${combination.taxSetId === null ? '' : `, tax set ${combination.taxSetId}`}, rate ${percentText(combination.rateBp)}`);
     io.print(`  ${combination.positions} position${combination.positions === 1 ? '' : 's'}, ${combination.firstDate} to ${combination.lastDate}`);
@@ -212,7 +227,19 @@ export async function fillAccountMapping(raw: unknown, combinations: readonly Ac
     const codes = taxCodesFor(country, combination);
     const categories = categoriesFor(country, combination);
     const held = !state.confirmed && state.origin !== 'person' ? { origin: state.origin, reason: state.reason } : null;
-    const proposal: AccountRowProposal | null = proposeAccountRow(combination, categories, codes, options.standardTable);
+    // no proposal for a revenue voucher: the standard table has no target for an income account (ADR-0045 slice 4)
+    const proposal: AccountRowProposal | null = income ? null : proposeAccountRow(combination, categories, codes, options.standardTable);
+    /** Asks as `choose` does; a revenue voucher takes no tax office, private or income tax target. */
+    const ask = async (...args: Parameters<typeof choose>): Promise<Choice> => {
+      for (;;) {
+        const answer = await choose(...args);
+        if (income && (answer.kind === 'tax_office_vat' || answer.kind === 'private' || answer.kind === 'income_tax')) {
+          io.print('This answer is not for a revenue voucher: choose an income category, n (no income at all), s, b or q.');
+          continue;
+        }
+        return answer;
+      }
+    };
     /** The origin the answer carries: a proposal accepted as it is keeps its origin; anything else is the person's. */
     const provenanceOf = (answer: { readonly target: string; readonly category: string | null; readonly taxCodeKey: string | null }): { origin: MappingOrigin; reason: string | null } => {
       const same = (other: { readonly target: string; readonly category: string | null; readonly taxCodeKey: string | null }): boolean => other.target === answer.target && other.category === answer.category && other.taxCodeKey === answer.taxCodeKey;
@@ -257,7 +284,7 @@ export async function fillAccountMapping(raw: unknown, combinations: readonly Ac
     // what another row of the same booking account that is decided and valid has: a category, or "not an expense"
     const sameAccount = keys
       .map((_, other) => other)
-      .filter((other) => other !== index && (combinations[other] as AccountCombination).accountId === combination.accountId && problemsOf(other).length === 0)
+      .filter((other) => other !== index && (combinations[other] as AccountCombination).accountId === combination.accountId && (combinations[other] as AccountCombination).direction === combination.direction && problemsOf(other).length === 0)
       .map((other): { readonly not: true } | { readonly tax: true } | { readonly other: 'private' | 'income_tax' } | { readonly category: string } | undefined => {
         const earlier = stateOf(other);
         if (earlier.target === 'not_an_expense') return { not: true };
@@ -279,12 +306,12 @@ export async function fillAccountMapping(raw: unknown, combinations: readonly Ac
     const proposedNot = state.target === 'receipt' && proposal !== null && proposal.target === 'not_an_expense' && sameAccount === undefined;
     if (proposal !== null && problems.length > 0 && !defaultTax && defaultOther === null) io.print(`  Usual mapping (${proposal.origin}, ${proposal.reason}): ${proposal.target === 'receipt' ? `${proposal.category ?? '(no category)'}, ${proposal.taxCodeKey ?? '(no tax code)'}` : proposal.target}. A proposal, not a statement that it is right.`);
     if (codes.length === 0 || categories.length === 0) {
-      io.print(codes.length === 0 ? '  No tax code of the country fits this rate on both dates: the row stays undecided.' : '  No expense category is valid on both dates: the row stays undecided.');
+      io.print(codes.length === 0 ? '  No tax code of the country fits this rate on both dates: the row stays undecided.' : `  No ${income ? 'income' : 'expense'} category is valid on both dates: the row stays undecided.`);
       io.print('  n = not an expense: no receipt is made for a voucher with this combination (s skips the row).');
-      const only = await choose('Category', [], null, true, ownNot || proposedNot || (sameAccount !== undefined && 'not' in sameAccount), defaultTax, defaultOther);
+      const only = await ask('Category', [], null, true, ownNot || proposedNot || (sameAccount !== undefined && 'not' in sameAccount), defaultTax, defaultOther);
       return decideChoice(only) ?? (only.kind === 'pick' ? { kind: 'skip' } : (only as Exclude<Choice, { kind: 'pick' }>));
     }
-    io.print('  Expense categories:');
+    io.print(income ? '  Income categories:' : '  Expense categories:');
     categories.forEach((category, number) => io.print(`    ${number + 1}. ${category.key}${category.label === null ? '' : `  ${category.label}`}`));
     const own = state.target === 'receipt' && state.category !== null && categories.some((entry) => entry.key === state.category) ? state.category : null;
     const sameCategory = sameAccount !== undefined && 'category' in sameAccount ? sameAccount.category : null;
@@ -292,7 +319,7 @@ export async function fillAccountMapping(raw: unknown, combinations: readonly Ac
     if (own === null && !ownNot && sameCategory !== null) io.print(`  (Enter takes ${sameCategory}: another row of this account has it.)`);
     if (own === null && !ownNot && sameNot) io.print('  (Enter takes "not an expense": another row of this account is.)');
     io.print('  n = not an expense: no receipt is made for a voucher with this combination.');
-    const category = await choose('Category', categories.map((entry) => ({ key: entry.key, text: `${entry.key}${entry.label === null ? '' : ` ${entry.label}`}` })), own ?? sameCategory ?? (proposal !== null && proposal.target === 'receipt' && state.target === 'receipt' ? proposal.category : null), true, ownNot || (own === null && sameNot), defaultTax && own === null, own === null ? defaultOther : null);
+    const category = await ask('Category', categories.map((entry) => ({ key: entry.key, text: `${entry.key}${entry.label === null ? '' : ` ${entry.label}`}` })), own ?? sameCategory ?? (proposal !== null && proposal.target === 'receipt' && state.target === 'receipt' ? proposal.category : null), true, ownNot || (own === null && sameNot), defaultTax && own === null, own === null ? defaultOther : null);
     const decidedHere = decideChoice(category);
     if (decidedHere !== null) return decidedHere;
     if (category.kind !== 'pick') return category;

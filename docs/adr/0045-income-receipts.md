@@ -1,6 +1,6 @@
 # ADR-0045: Income receipts: a receipt has a direction
 
-- Status: Accepted; slices 1 to 3 built 2026-12-10
+- Status: Accepted; all four slices built 2026-12-10
 - Decided by: project owner (2026-12-09: work it out as an ADR;
   2026-12-10: one list with a filter; other income documents exist; it is
   built for all self-employed people, so a case that can exist is built,
@@ -147,10 +147,9 @@ With income receipts, a revenue voucher of an open year is planned like an
 expense voucher: it needs a target per combination (an income category and
 an output tax code), comes in as an income receipt and is booked and
 matched by its payment. The combinations of revenue vouchers are part of
-the account mapping, shown apart from the expense rows. Until this slice
-is built, the voucher gets a reason of its own with a true sentence in
-place of `document_in_open_year` (built 2026-12-10:
-`open_revenue_voucher_not_imported`).
+the account mapping, shown apart from the expense rows (built, slice 4;
+until then the voucher had the reason `open_revenue_voucher_not_imported`,
+which is gone).
 
 A foreign-currency revenue voucher of an open year follows section 6 and
 the person's choice of ADR-0041, section 3.
@@ -169,8 +168,7 @@ code lists with it. The page "Privat" and the VAT pages need no change
    check of `bank_transaction.match`, suggestions. Base currency only.
 2. Screens under "Belege" and the bank page; handbook.
 3. Foreign currency, without and with tax (section 6).
-4. Import of revenue vouchers of open years (section 7). The true reason
-   and sentence for them can be done before, on its own.
+4. Import of revenue vouchers of open years (section 7).
 
 Cash income (`booking.record_income` on a screen) is not part of this ADR.
 
@@ -341,7 +339,7 @@ An income receipt in a foreign currency, without and with tax (section 6). Serve
 
 Limits:
 
-- `booking.record_income` stays in the base currency only. `receipt.import` of closed years and the import of revenue vouchers of open years are untouched (slice 4).
+- `booking.record_income` stays in the base currency only. `receipt.import` of closed years is untouched.
 - An expense receipt may store `statedTaxBase`; booking ignores it. The review form does not offer it for expenses.
 - A foreign income receipt cannot be part of a settlement; no payment in several parts for a foreign receipt.
 - The tax of a line is the tax shown on the document converted; for a code that charges tax while the document shows none the posting books no tax and warns
@@ -354,6 +352,57 @@ Limits:
   only; the cash-basis branch with the Austrian module (in-memory and PostgreSQL).
 - Which of the two tax amounts is owed (stated or converted) is Q-72 e; nothing here was reviewed by a tax advisor.
 - The wording of the new sentences was not read by the owner.
+
+## As built (slice 4, 2026-12-10)
+
+Revenue vouchers (`creditDebit` D) of open years of the sevdesk import come in as income receipts (section 7). Plan, mapping (file, dialogue, screens,
+agent commands), run, tests, handbook.
+
+- **Candidate.** A D voucher in scope (open year, or by its payment under the rule of an expense voucher) is a candidate like an expense voucher.
+  `vatPaymentOnly` vouchers (tax office, ADR-0040 private and income tax) keep their expense-direction rows and their behaviour; the reason
+  `open_receipt_revenue_voucher` stays for a D voucher whose mapping gives no such target. The interim reason `open_revenue_voucher_not_imported` is
+  removed everywhere (reasons, plan, tests, i18n, exceptions advice, report groups); a revenue voucher waiting for its mapping is
+  `document_in_open_year` again. Its positions carry no asset flag.
+- **How a row carries the direction.** A combination of an expense voucher keeps its key, `[accountId, taxType, taxSetId, rateBp]`. An income
+  combination has a fifth value, `'income'`, in its key and a field `direction: "income"` in its row of the mapping file and of the draft (absent or
+  `"expense"` means expense). An account used in both directions has two rows; income rows are listed after the expense rows. Old mapping files and
+  stored drafts stay valid: their rows are expense rows. A run whose export has revenue vouchers finds the income rows missing in such a file and
+  reports `account_mapping_undecided` until they are decided (or set to `not_an_expense`), like any new combination. The agent commands
+  `import_draft.account_mapping_context`, `account_mapping_positions` and `propose_account_mapping` carry `direction` in the row identity.
+- **Targets.** An income row takes `receipt` (an income category and an output code) or `not_an_expense`; every other target is refused
+  (`account_mapping_target_invalid`). The country's output codes are offered, exempt ones (ADR-0046 category `exempt`) and
+  `AT:vat.out_of_scope.no_supply` included (`OpenYearCountry.incomeTaxCodes`; `taxCodes` is the fallback). A code must not be input-only, reverse
+  charge or intra-community, and its rate must equal the source rate (a code without a rate fits a source whose tax is 0); there is no 0 % reinterpretation.
+  The filter for the invoice mapping in `import-open-year-country.ts` is unchanged.
+- **Proposals.** None for income rows (the standard table has no income targets); the fill dialogue and the server skip them and say so.
+- **Screens.** The accounts step shows income rows apart under "Einnahmen ohne eigene Rechnung" with one sentence; the target list has two entries,
+  categories are income accounts, codes are the output codes. "Buchungen ansehen" works for them. The command-line dialogue asks for them with the income
+  lists and refuses the `t`, `p` and `i` answers there.
+- **Run.** `receipt.import_open` takes `direction` (default `expense`); `income` makes kind `other` and an income category (checked at
+  `open_category_not_expense`, one reason for both directions). A paid income receipt is booked as `income_received` by `bank_transaction.match` on a
+  credit (slice 1 rules, slice 3 for a foreign currency); a cash payment goes through `receipt.book` as for an expense (the code is shared; no test of an income receipt paid from the cash box). An unpaid one is ready (or in review
+  by its checks). Negative totals, part payments and opposite-direction payments hold as on the expense side.
+- **Foreign currency** (ADR-0041 section 3): `currency_foreign_choice_missing` is asked for a foreign revenue voucher of an open year too (not for a
+  tax-office-like one); where the person's choice imports it, booking goes through slice 3 (`as_booked` with `vatRateSource: 'import'`, `marie` by the rate day).
+- **Settlements** (ADR-0025): a revenue voucher is a part of a settlement; its expected payment is `+link.amount`. DB test:
+  `import-sevdesk.settlements.db.test.ts` (invoice, income receipt and expense receipt on one credit, one `bank_transaction.settle`). A foreign-currency
+  income receipt cannot be part of a settlement (`not_supported_yet`, slice 3).
+- **Tests.** Plan and mapping unit tests (`account-mapping.test.ts`: candidate, two-direction account, targets refused and accepted, old file, foreign
+  choice), the dialogue (`import-sevdesk.fill-account-mapping.test.ts`), `import-sevdesk.db.test.ts` (an open-year revenue voucher paid on a credit is
+  booked as income received, matched, in the VAT return lines 000 and 022; a second run changes nothing), a web unit test of the income section and the e2e
+  `import.spec.ts` (screenshot `94-import-accounts-revenue`).
+
+Limits:
+
+- Never run with the real export or a real account mapping; the sentences (income section, reasons, advice) were not read by the owner.
+- The fill dialogue and the file template give income rows no proposal; a person decides each.
+- An income receipt of an open year takes no asset, vehicle, private or income-tax target (a revenue voucher on a private or income-tax account is the
+  ADR-0040 candidate and stays so).
+- A revenue voucher of a foreign currency on a tax-office-like account becomes a candidate in the base currency as before; the payment on a stored bank
+  transaction of a foreign income receipt has a plan-level test only.
+- A mapping saved before the change misses the income rows: the person (or the agent) must decide them before the run starts.
+- A foreign-currency income receipt in a settlement stays out (the settle command refuses it); the settlement is then not applied and its documents stay
+  as far as they got.
 
 ## Alternatives considered
 

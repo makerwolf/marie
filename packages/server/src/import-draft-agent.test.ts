@@ -66,7 +66,7 @@ describe('the agent commands of the import mappings', () => {
       expect(row['positionTexts'].length).toBeLessThanOrEqual(5);
       expect(row['positionTexts'][0]).toEqual({ text: 'Bürobedarf Marke Foo', count: expect.any(Number) });
       // only the key fields, names and texts: no amount, no number, no date
-      for (const item of context['rows']) expect(Object.keys(item).sort()).toEqual(['accountId', 'names', 'positionTexts', 'ratePercent', 'taxSetId', 'taxType']);
+      for (const item of context['rows']) expect(Object.keys(item).filter((key) => key !== 'direction').sort()).toEqual(['accountId', 'names', 'positionTexts', 'ratePercent', 'taxSetId', 'taxType']);
       const text = JSON.stringify(context);
       expect(text).not.toMatch(/1234|12\.34|RE-2026|2026-0/);
     });

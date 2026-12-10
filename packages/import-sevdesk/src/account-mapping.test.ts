@@ -17,6 +17,7 @@ import {
   type AccountMapping,
   type AccountMappingFile,
   type OpenYearCountry,
+  keyOfCombination,
   type OpenYearTaxCode,
 } from './account-mapping.js';
 import { buildPlan, type ImportPlan, type PlanOptions, type PlannedOpenReceipt } from './plan.js';
@@ -68,7 +69,7 @@ type Row = Record<string, unknown>;
 function filled(plan: ImportPlan, country: OpenYearCountry, decide?: (row: Row) => void): Omit<AccountMappingFile, 'combinations'> & { combinations: Row[] } {
   const template = JSON.parse(JSON.stringify(buildAccountMappingTemplate(plan, country))) as Omit<AccountMappingFile, 'combinations'> & { combinations: Row[] };
   for (const row of template.combinations) {
-    row['category'] = 'XX:office';
+    row['category'] = row['direction'] === 'income' ? 'XX:sales' : 'XX:office';
     row['taxCodeKey'] = row['ratePercent'] === 20 ? 'XX:std' : row['ratePercent'] === 10 ? 'XX:red' : 'XX:zero';
     decide?.(row);
   }
@@ -91,15 +92,14 @@ const refusal = (plan: ImportPlan, country: OpenYearCountry, file: unknown, opti
 describe('the candidates of an open year', () => {
   const plan = planOf(openYearExport());
 
-  it('are the expense vouchers in scope for the open year, and none of the others; the plan without a mapping is as it was', () => {
+  it('are the vouchers in scope for the open year (a revenue voucher too), and none of the others; the plan without a mapping is as it was', () => {
     expect(plan.openYears).toEqual([2026]);
-    expect(plan.openCandidates.map((c) => c.sourceId).sort()).toEqual(['7001', '7002', '7003', '7004', '7005', '7006', '7007', '7008', '7009', '7010', '7012', '7013', '7014', '7015']);
+    expect(plan.openCandidates.map((c) => c.sourceId).sort()).toEqual(['7001', '7002', '7003', '7004', '7005', '7006', '7007', '7008', '7009', '7010', '7011', '7012', '7013', '7014', '7015']);
     expect(plan.openReceipts).toEqual([]);
     expect(plan.openYearPlans).toEqual([]);
     expect(plan.accountMapping).toBe(false);
     // today's reasons are all there, with nothing new
-    expect(count(plan, 'document_in_open_year', 'voucher')).toBe(13);
-    expect(count(plan, 'open_revenue_voucher_not_imported', 'voucher')).toBe(1);
+    expect(count(plan, 'document_in_open_year', 'voucher')).toBe(14);
     expect(count(plan, 'document_open_at_boundary', 'voucher')).toBe(1);
     for (const reason of ['open_year_outside_knowledge', 'open_receipt_part_payments', 'open_receipt_negative', 'open_receipt_payment_unresolved']) expect(count(plan, reason)).toBe(0);
   });
@@ -138,10 +138,10 @@ describe('the candidates of an open year', () => {
       '7010': 'open_receipt_payment_opposite',
       '7014': 'open_receipt_zero_total',
     });
-    for (const id of ['7001', '7002', '7006', '7007', '7008', '7012', '7013', '7015']) expect(holds[id], id).toBeNull();
+    for (const id of ['7001', '7002', '7006', '7007', '7008', '7011', '7012', '7013', '7015']) expect(holds[id], id).toBeNull();
   });
 
-  it('are not made for a document with a payment before the boundary (it is imported), for revenue, or for a document after the cut-over', () => {
+  it('are not made for a document with a payment before the boundary (it is imported) or for a document after the cut-over; a revenue voucher is one', () => {
     const b = new ExportBuilder();
     b.accountingType(101, 'Zzyzx Papier', '6000').checkAccount(201, 'Fixture Bank Alpha').transaction(301, 201, '2025-03-10', { amount: -12000 }).transaction(302, 201, '2026-03-10', { amount: -12000 });
     b.voucher({ id: 1, date: '2025-03-01', positions: [{ account: 101, rate: 20, net: 10000 }] });
@@ -149,7 +149,8 @@ describe('the candidates of an open year', () => {
     b.voucher({ id: 2, date: '2026-12-15', status: '100', positions: [{ account: 101, rate: 20, net: 10000 }] });
     b.voucher({ id: 3, date: '2026-03-01', direction: 'D', status: '100', positions: [{ account: 101, rate: 20, net: 10000 }] });
     const small = planOf(b.build());
-    expect(small.openCandidates).toEqual([]);
+    // the unpaid revenue voucher of the open year is a candidate (an income receipt, ADR-0045 slice 4)
+    expect(small.openCandidates.map((c) => [c.sourceId, c.direction])).toEqual([['3', 'D']]);
     expect(small.receipts).toHaveLength(1);
   });
 });
@@ -271,6 +272,8 @@ describe('the template', () => {
       { accountId: '101', accountNumber: '6000', accountName: 'Zzyzx Papier', taxType: 'custom', taxSetId: null, ratePercent: 0, positions: 1, firstDate: '2026-05-21', lastDate: '2026-05-21', target: 'receipt', category: null, taxCodeKey: null },
       { accountId: '101', accountNumber: '6000', accountName: 'Zzyzx Papier', taxType: 'custom', taxSetId: null, ratePercent: 20, positions: 5, firstDate: '2026-02-02', lastDate: '2026-07-20', target: 'receipt', category: null, taxCodeKey: null },
       { accountId: '103', accountNumber: '7000', accountName: 'Plugh Reisen', taxType: 'custom', taxSetId: null, ratePercent: 10, positions: 1, firstDate: '2026-05-20', lastDate: '2026-05-20', target: 'receipt', category: null, taxCodeKey: null },
+      // the revenue voucher 7011 (an income receipt): its own row, after the rows of the expense vouchers
+      { direction: 'income', accountId: '102', accountNumber: '4000', accountName: 'Quux Beratung', taxType: 'custom', taxSetId: null, ratePercent: 20, positions: 1, firstDate: '2026-06-25', lastDate: '2026-06-25', target: 'receipt', category: null, taxCodeKey: null },
     ].map((row) => ({ ...(row.accountId === '103' ? { ...row, taxSetId: '55' } : row), origin: 'person', reason: null, confirmed: true })));
   });
 
@@ -300,10 +303,13 @@ describe('the strict reading', () => {
   it('takes a complete file and applies it: the plan gets its receipts, the lines the keys of the mapping, the source figures stay', () => {
     const result = apply(plan, country, filled(plan, country, (row) => (row['accountId'] === '103' ? ((row['category'] = 'XX:travel'), (row['taxCodeKey'] = 'XX:red')) : undefined)));
     expect(result.accountMapping).toBe(true);
-    expect(result.openReceipts.map((r) => `${r.sourceId}:${r.state}`).sort()).toEqual(['7001:unpaid', '7002:paid', '7006:unpaid', '7007:unpaid', '7013:unpaid', '7015:paid']);
+    expect(result.openReceipts.map((r) => `${r.sourceId}:${r.state}`).sort()).toEqual(['7001:unpaid', '7002:paid', '7006:unpaid', '7007:unpaid', '7011:unpaid', '7013:unpaid', '7015:paid']);
     const travel = result.openReceipts.find((r) => r.sourceId === '7006');
     expect(travel?.lines).toEqual([{ description: 'Bürobedarf Marke Foo', categoryKey: 'XX:travel', taxCodeKey: 'XX:red', net: 4000, tax: 400, rateBp: 1000 }]);
     expect(result.openReceipts.find((r) => r.sourceId === '7007')?.lines[0]).toMatchObject({ taxCodeKey: 'XX:zero', tax: 0, rateBp: 0 });
+    // the revenue voucher is an income receipt of kind other, on an income category and an output code
+    expect(result.openReceipts.find((r) => r.sourceId === '7011')).toMatchObject({ direction: 'income', kind: 'other', state: 'unpaid', lines: [{ categoryKey: 'XX:sales', taxCodeKey: 'XX:std', net: 20000, tax: 4000, rateBp: 2000 }] });
+    expect(result.openReceipts.filter((r) => r.direction === 'income')).toHaveLength(1);
     // the receipt carries the header like a closed receipt
     expect(result.openReceipts.find((r) => r.sourceId === '7002')).toMatchObject({ kind: 'invoice', supplierName: 'Zzyzx Papier', documentNumber: 'RN-7002', issueDate: '2026-03-05', grossTotal: 12000, fileName: 'voucher-7002.pdf', planYear: 2026, state: 'paid' });
     // nothing of the closed years changes
@@ -319,7 +325,7 @@ describe('the strict reading', () => {
     expect(refusal(plan, country, { ...good, closedThrough: null })).toEqual({ account_mapping_wrong_closed_through: 1 });
     expect(refusal(plan, country, { ...good, extra: 1 })).toEqual({ account_mapping_unknown_field: 1 });
     const typo = filled(plan, country, (row) => Object.assign(row, { taxCode: 'XX:std' }));
-    expect(refusal(plan, country, typo)).toEqual({ account_mapping_unknown_field: 3 });
+    expect(refusal(plan, country, typo)).toEqual({ account_mapping_unknown_field: 4 });
     const wrongRow = filled(plan, country);
     wrongRow.combinations.push('nonsense' as unknown as Row);
     expect(refusal(plan, country, wrongRow)).toEqual({ account_mapping_unreadable: 1 });
@@ -334,7 +340,7 @@ describe('the strict reading', () => {
     expect(refusal(plan, country, unknownRate)).toEqual({ account_mapping_unknown_combination: 1, account_mapping_undecided: 1 });
     const duplicate = { ...good, combinations: [...good.combinations, { ...(good.combinations[0] as Row) }] };
     expect(refusal(plan, country, duplicate)).toEqual({ account_mapping_duplicate_combination: 1 });
-    expect(refusal(plan, country, buildAccountMappingTemplate(plan, country))).toEqual({ account_mapping_undecided: 3 });
+    expect(refusal(plan, country, buildAccountMappingTemplate(plan, country))).toEqual({ account_mapping_undecided: 4 });
     expect(refusal(plan, country, filled(plan, country, (row) => (row['accountId'] === '103' ? (row['taxCodeKey'] = null) : undefined)))).toEqual({ account_mapping_undecided: 1 });
     expect(refusal(plan, country, filled(plan, country, (row) => (row['accountId'] === '103' ? (row['category'] = null) : undefined)))).toEqual({ account_mapping_undecided: 1 });
     expect(refusal(plan, country, { ...good, combinations: good.combinations.slice(1) })).toEqual({ account_mapping_undecided: 1 });
@@ -344,11 +350,11 @@ describe('the strict reading', () => {
   it('refuses a category the template does not know (the real chart is checked when the plan is applied)', () => {
     expect(refusal(plan, country, filled(plan, country, (row) => (row['accountId'] === '103' ? (row['category'] = 'XX:nothing') : undefined)))).toEqual({ account_mapping_category_unknown: 1 });
     // an income category or a key of another country is as unknown as a typo
-    expect(refusal(plan, country, filled(plan, country, (row) => (row['category'] = 'YY:office')))).toEqual({ account_mapping_category_unknown: 3 });
+    expect(refusal(plan, country, filled(plan, country, (row) => (row['category'] = 'YY:office')))).toEqual({ account_mapping_category_unknown: 4 });
   });
 
   it('refuses a tax code the country does not list as valid for input tax on a date of use: unknown, output only, not yet valid, no longer valid', () => {
-    const only101 = (taxCodeKey: string) => filled(plan, country, (row) => (row['ratePercent'] === 20 ? (row['taxCodeKey'] = taxCodeKey) : undefined));
+    const only101 = (taxCodeKey: string) => filled(plan, country, (row) => (row['ratePercent'] === 20 && row['direction'] !== 'income' ? (row['taxCodeKey'] = taxCodeKey) : undefined));
     expect(refusal(plan, country, only101('XX:missing'))).toEqual({ account_mapping_tax_code_invalid: 1 });
     expect(refusal(plan, country, only101('XX:out'))).toEqual({ account_mapping_tax_code_invalid: 1 });
     // used from 2026-02-02 to 2026-07-20: valid from June is too late for the first date, valid until March too early for the last
@@ -363,23 +369,23 @@ describe('the strict reading', () => {
   });
 
   it('refuses a tax code whose rate is not the source rate; a code without a rate needs a source whose tax is 0', () => {
-    expect(refusal(plan, country, filled(plan, country, (row) => (row['ratePercent'] === 20 ? (row['taxCodeKey'] = 'XX:red') : undefined)))).toEqual({ account_mapping_tax_code_rate_mismatch: 1 });
-    expect(refusal(plan, country, filled(plan, country, (row) => (row['ratePercent'] === 0 ? (row['taxCodeKey'] = 'XX:std') : undefined)))).toEqual({ account_mapping_tax_code_rate_mismatch: 1 });
+    expect(refusal(plan, country, filled(plan, country, (row) => (row['ratePercent'] === 20 && row['direction'] !== 'income' ? (row['taxCodeKey'] = 'XX:red') : undefined)))).toEqual({ account_mapping_tax_code_rate_mismatch: 1 });
+    expect(refusal(plan, country, filled(plan, country, (row) => (row['ratePercent'] === 0 && row['direction'] !== 'income' ? (row['taxCodeKey'] = 'XX:std') : undefined)))).toEqual({ account_mapping_tax_code_rate_mismatch: 1 });
     // a 0 % position (tax 0) may take the code without a rate; a 20 % one may not
-    expect(() => apply(plan, country, filled(plan, country, (row) => (row['ratePercent'] === 0 ? (row['taxCodeKey'] = 'XX:norate') : undefined)))).not.toThrow();
-    expect(refusal(plan, country, filled(plan, country, (row) => (row['ratePercent'] === 20 ? (row['taxCodeKey'] = 'XX:norate') : undefined)))).toEqual({ account_mapping_tax_code_rate_mismatch: 1 });
+    expect(() => apply(plan, country, filled(plan, country, (row) => (row['ratePercent'] === 0 && row['direction'] !== 'income' ? (row['taxCodeKey'] = 'XX:norate') : undefined)))).not.toThrow();
+    expect(refusal(plan, country, filled(plan, country, (row) => (row['ratePercent'] === 20 && row['direction'] !== 'income' ? (row['taxCodeKey'] = 'XX:norate') : undefined)))).toEqual({ account_mapping_tax_code_rate_mismatch: 1 });
   });
 
   it('lets a code of the reverse-charge kind take a source with rate 0 and tax 0, and nothing else: every other rate check stays', () => {
     // the document shows no tax (0 %, tax 0); the code computes it at its own rate when the receipt is booked
-    const taken = apply(plan, country, filled(plan, country, (row) => (row['ratePercent'] === 0 ? (row['taxCodeKey'] = 'XX:rc') : undefined)));
+    const taken = apply(plan, country, filled(plan, country, (row) => (row['ratePercent'] === 0 && row['direction'] !== 'income' ? (row['taxCodeKey'] = 'XX:rc') : undefined)));
     expect(taken.openReceipts.find((r) => r.sourceId === '7007')?.lines[0]).toMatchObject({ taxCodeKey: 'XX:rc', tax: 0, rateBp: 0 });
     // a source that has a rate and a tax is not a reverse charge: the rates must be equal as before
-    expect(refusal(plan, country, filled(plan, country, (row) => (row['ratePercent'] === 10 ? (row['taxCodeKey'] = 'XX:rc') : undefined)))).toEqual({ account_mapping_tax_code_rate_mismatch: 1 });
+    expect(refusal(plan, country, filled(plan, country, (row) => (row['ratePercent'] === 10 && row['direction'] !== 'income' ? (row['taxCodeKey'] = 'XX:rc') : undefined)))).toEqual({ account_mapping_tax_code_rate_mismatch: 1 });
     // a code that is not of that kind still needs the rate of the source
-    expect(refusal(plan, country, filled(plan, country, (row) => (row['ratePercent'] === 0 ? (row['taxCodeKey'] = 'XX:std') : undefined)))).toEqual({ account_mapping_tax_code_rate_mismatch: 1 });
+    expect(refusal(plan, country, filled(plan, country, (row) => (row['ratePercent'] === 0 && row['direction'] !== 'income' ? (row['taxCodeKey'] = 'XX:std') : undefined)))).toEqual({ account_mapping_tax_code_rate_mismatch: 1 });
     // the same rate with the tax shown is the ordinary case, also for such a code
-    expect(() => apply(plan, country, filled(plan, country, (row) => (row['ratePercent'] === 20 ? (row['taxCodeKey'] = 'XX:rc') : undefined)))).not.toThrow();
+    expect(() => apply(plan, country, filled(plan, country, (row) => (row['ratePercent'] === 20 && row['direction'] !== 'income' ? (row['taxCodeKey'] = 'XX:rc') : undefined)))).not.toThrow();
   });
 
   it('counts a refusal by code only: the message of the error holds no value of the file', () => {
@@ -405,7 +411,7 @@ describe('the knowledge range of the country', () => {
     const country = toy({ from: '2027-01-01', until: '2027-12-31' });
     const result = apply(base, country, { version: 1, until: '2026-11-30', closedThrough: 2025, combinations: [] });
     expect(result.openReceipts).toEqual([]);
-    expect(result.openYearPlans).toEqual([{ year: 2026, insideKnowledge: false, unpaid: 0, paid: 0, notPlanned: { open_year_outside_knowledge: 14 } }]);
+    expect(result.openYearPlans).toEqual([{ year: 2026, insideKnowledge: false, unpaid: 0, paid: 0, notPlanned: { open_year_outside_knowledge: 15 } }]);
     expect(count(result, 'open_year_outside_knowledge', 'year')).toBe(1);
     expect(count(result, 'open_year_outside_knowledge', 'voucher')).toBe(0);
     // no combination to decide, and no new reason of a single document
@@ -428,7 +434,7 @@ describe('the knowledge range of the country', () => {
   it('plans a year that is inside; a document dated before the range is flagged on its own, the others are planned', () => {
     const country = toy();
     const result = apply(base, country, filled(base, country));
-    expect(result.openYearPlans[0]).toMatchObject({ year: 2026, insideKnowledge: true, unpaid: 4, paid: 2 });
+    expect(result.openYearPlans[0]).toMatchObject({ year: 2026, insideKnowledge: true, unpaid: 5, paid: 2 });
     // 7012 is dated 2025-12-20, before what the country knows
     expect(result.openYearPlans[0]?.notPlanned).toEqual({
       open_document_before_knowledge_unpaid: 1,
@@ -549,7 +555,7 @@ describe('the report and the totals', () => {
     const text = formatReport(report);
     expect(text).toContain('2026 open (not imported yet; the receipts are only planned):');
     expect(text).toContain('plan for open years (planned, nothing is written):');
-    expect(text).toMatch(/^ {4}2026: 6 receipts planned \(4 unpaid, 2 paid\); not planned: open_document_before_knowledge_unpaid 1, open_receipt_negative 1, open_receipt_part_payments 2, /m);
+    expect(text).toMatch(/^ {4}2026: 7 receipts planned \(5 unpaid, 2 paid\); not planned: open_document_before_knowledge_unpaid 1, open_receipt_negative 1, open_receipt_part_payments 2, /m);
     expect(text).toContain('open_receipt_part_payments [flagged] voucher: 2');
     // without a mapping nothing of this is said, and the year label is as before
     const without = formatReport(buildReport(plan0, 'dry_run'));
@@ -565,11 +571,12 @@ describe('the report and the totals', () => {
 
   it('adds a block of the planned open receipts per year and per category and tax code, and leaves it out without a mapping', () => {
     const totals = buildTotals(plan, new Date('2026-11-29T10:00:00Z'));
-    expect(totals.openReceipts?.years).toEqual([{ year: 2026, unpaid: 4, paid: 2, net: '470.00', tax: '84.00' }]);
+    expect(totals.openReceipts?.years).toEqual([{ year: 2026, unpaid: 5, paid: 2, net: '670.00', tax: '124.00' }]);
     expect(totals.openReceipts?.byCode).toEqual([
       { year: 2026, categoryKey: 'XX:office', taxCodeKey: 'XX:red', net: '40.00', tax: '4.00', lines: 1 },
       { year: 2026, categoryKey: 'XX:office', taxCodeKey: 'XX:std', net: '400.00', tax: '80.00', lines: 4 },
       { year: 2026, categoryKey: 'XX:office', taxCodeKey: 'XX:zero', net: '30.00', tax: '0.00', lines: 1 },
+      { year: 2026, categoryKey: 'XX:sales', taxCodeKey: 'XX:std', net: '200.00', tax: '40.00', lines: 1 },
     ]);
     const csv = totalsToCsv(totals);
     expect(csv).toContain('# open_receipts_planned_not_applied');
@@ -603,14 +610,14 @@ describe('a combination that is not an expense', () => {
 
   it('is written into the template as the target "receipt" on every row, and the note explains both values', () => {
     const template = buildAccountMappingTemplate(plan, country);
-    expect(template.combinations.map((row) => row.target)).toEqual(['receipt', 'receipt', 'receipt']);
+    expect(template.combinations.map((row) => row.target)).toEqual(['receipt', 'receipt', 'receipt', 'receipt']);
     expect(template.help.note).toContain('"target": "not_an_expense"');
     expect(template.help.note).toContain('"target": "receipt"');
   });
 
   it('counts as decided: no receipt is made for the whole voucher, which keeps its reason of today and gets open_receipt_not_an_expense', () => {
     const result = apply(plan, country, filled(plan, country, notExpense));
-    expect(result.openReceipts.map((r) => r.sourceId).sort()).toEqual(['7001', '7002', '7007', '7013', '7015']);
+    expect(result.openReceipts.map((r) => r.sourceId).sort()).toEqual(['7001', '7002', '7007', '7011', '7013', '7015']);
     expect(result.openYearPlans[0]?.notPlanned).toMatchObject({ open_receipt_not_an_expense: 1 });
     expect(count(result, 'open_receipt_not_an_expense', 'voucher')).toBe(1);
     expect(count(result, 'document_in_open_year', 'voucher')).toBe(count(plan, 'document_in_open_year', 'voucher'));
@@ -671,7 +678,7 @@ describe('a combination that is not an expense', () => {
     const old = filled(plan, country, (row) => void delete row['target']);
     expect(old.combinations.every((row) => !('target' in row))).toBe(true);
     const result = apply(plan, country, old);
-    expect(result.openReceipts.map((r) => r.sourceId).sort()).toEqual(['7001', '7002', '7006', '7007', '7013', '7015']);
+    expect(result.openReceipts.map((r) => r.sourceId).sort()).toEqual(['7001', '7002', '7006', '7007', '7011', '7013', '7015']);
     expect(count(result, 'open_receipt_not_an_expense')).toBe(0);
   });
 });
@@ -787,6 +794,78 @@ describe('the templates of recurring vouchers that were still running', () => {
     expect(count(applied, 'receipt_series_template_incomplete', 'voucher')).toBe(1);
     expect(seriesRecurringCounts(applied)).toMatchObject({ planned: 2, running: 2, withTemplate: 1, incomplete: 1, notRunning: 0 });
     // a combination that only a template uses is not added to the mapping
-    expect(accountCombinations(plan, country).some((combination) => combination.accountId === '102')).toBe(false);
+    expect(accountCombinations(plan, country).some((combination) => combination.accountId === '102' && combination.direction === 'expense')).toBe(false);
+  });
+});
+
+describe('revenue vouchers as income receipts (ADR-0045 slice 4)', () => {
+  const country = toy();
+  // account 101 is used by expense vouchers and, here, by a revenue voucher too: two rows
+  const both = withBank(
+    planOf(
+      openYearExport((b) => {
+        b.voucher({ id: 7201, date: '2026-09-01', direction: 'D', status: '100', positions: [{ account: 101, rate: 20, net: 5000 }] });
+        b.voucher({ id: 7202, date: '2026-09-02', direction: 'D', status: '100', positions: [{ account: 102, rate: 0, net: 3000 }] });
+      }),
+    ),
+  );
+
+  it('gives an account used in both directions two rows, the income rows after the expense rows, with the direction in the row and in the key', () => {
+    const combinations = accountCombinations(both, country);
+    const of101 = combinations.filter((c) => c.accountId === '101');
+    expect(of101.map((c) => [c.direction, c.rateBp])).toEqual([['expense', 0], ['expense', 2000], ['income', 2000]]);
+    expect(new Set(combinations.map((c) => keyOfCombination(c))).size).toBe(combinations.length);
+    const template = buildAccountMappingTemplate(both, country);
+    expect(template.combinations.map((row) => row.direction)).toEqual([undefined, undefined, undefined, 'income', 'income', 'income']);
+    expect(template.help.incomeCategories).toEqual([{ key: 'XX:sales', label: 'Sales' }]);
+    expect(template.help.incomeTaxCodes?.map((c) => c.key)).not.toContain('XX:rc');
+  });
+
+  it('takes an income category with an output code, and plans an income receipt of kind other', () => {
+    const result = apply(both, country, filled(both, country));
+    const receipt = result.openReceipts.find((r) => r.sourceId === '7201');
+    expect(receipt).toMatchObject({ direction: 'income', kind: 'other', lines: [{ categoryKey: 'XX:sales', taxCodeKey: 'XX:std' }] });
+    expect(result.openReceipts.find((r) => r.sourceId === '7202')?.lines[0]).toMatchObject({ categoryKey: 'XX:sales', taxCodeKey: 'XX:zero' });
+    expect(result.openReceipts.find((r) => r.sourceId === '7001')?.direction).toBeUndefined();
+  });
+
+  it('refuses an expense category or a reverse-charge code or a wrong rate on an income row, and an income category on an expense row', () => {
+    const income20 = (row: Row): boolean => row['direction'] === 'income' && row['ratePercent'] === 20;
+    expect(Object.keys(refusal(both, country, filled(both, country, (row) => (income20(row) ? (row['category'] = 'XX:office') : undefined))))).toContain('account_mapping_category_unknown');
+    expect(Object.keys(refusal(both, country, filled(both, country, (row) => (income20(row) ? (row['taxCodeKey'] = 'XX:rc') : undefined))))).toContain('account_mapping_tax_code_invalid');
+    expect(refusal(both, country, filled(both, country, (row) => (income20(row) ? (row['taxCodeKey'] = 'XX:red') : undefined)))).toMatchObject({ account_mapping_tax_code_rate_mismatch: 2 });
+    expect(Object.keys(refusal(both, country, filled(both, country, (row) => (row['direction'] !== 'income' && row['ratePercent'] === 20 ? (row['category'] = 'XX:sales') : undefined))))).toContain('account_mapping_category_unknown');
+  });
+
+  it('refuses a vehicle, asset, private or tax-office target on an income row, and accepts not_an_expense', () => {
+    for (const target of ['vehicle_costs', 'asset', 'private', 'tax_office_vat']) {
+      const problems = refusal(both, country, filled(both, country, (row) => (row['direction'] === 'income' ? Object.assign(row, { target, category: null, taxCodeKey: null }) : undefined)));
+      expect(Object.keys(problems), target).toContain('account_mapping_target_invalid');
+    }
+    const result = apply(both, country, filled(both, country, (row) => (row['direction'] === 'income' ? Object.assign(row, { target: 'not_an_expense', category: null, taxCodeKey: null }) : undefined)));
+    expect(result.openReceipts.some((r) => r.direction === 'income')).toBe(false);
+    expect(count(result, 'open_receipt_not_an_expense', 'voucher')).toBe(3);
+  });
+
+  it('still accepts a file written before: the rows of the expense vouchers keep their keys; the income rows are asked for', () => {
+    const old = filled(both, country);
+    old.combinations = old.combinations.filter((row) => row['direction'] !== 'income');
+    expect(refusal(both, country, old)).toEqual({ account_mapping_undecided: 3 });
+    // a plan with no revenue voucher: the old file is whole, with or without the direction "expense" on its rows
+    const plain = withBank(planOf(openYearExport(undefined, { revenue: false })));
+    const file = filled(plain, country);
+    expect(file.combinations.every((row) => row['direction'] === undefined)).toBe(true);
+    expect(() => apply(plain, country, file)).not.toThrow();
+    for (const row of file.combinations) row['direction'] = 'expense';
+    expect(() => apply(plain, country, file)).not.toThrow();
+  });
+
+  it('asks for the choice of a foreign currency like an expense voucher', () => {
+    const exp = planOf(
+      openYearExport((b) => {
+        b.voucher({ id: 7301, date: '2026-09-03', direction: 'D', currency: 'USD', foreignAmounts: { perEuro: 1.1 }, positions: [{ account: 102, rate: 0, net: 4000 }] });
+      }),
+    );
+    expect(count(exp, 'currency_foreign_choice_missing', 'voucher')).toBeGreaterThanOrEqual(1);
   });
 });

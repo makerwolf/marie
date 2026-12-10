@@ -33,7 +33,8 @@ const country: OpenYearCountry = {
   incomeCategories: () => [{ key: 'XX:sales', label: 'Sales' }],
   rateDate: (input) => input.supplyDate ?? input.paymentDate,
 };
-const plan: ImportPlan = buildPlan(toExportData(openYearExport()), fileChecksOf(openYearExport()), OPTIONS);
+// the expense vouchers only: the tests below count the rows; the revenue voucher has its own tests at the end
+const plan: ImportPlan = buildPlan(toExportData(openYearExport(undefined, { revenue: false })), fileChecksOf(openYearExport(undefined, { revenue: false })), OPTIONS);
 const combinations = accountCombinations(plan, country);
 const options = { until: plan.cutover, closedThroughYear: plan.closedThroughYear };
 type Row = Record<string, unknown>;
@@ -215,7 +216,7 @@ describe('filling in the account mapping', () => {
   it('asks again for a decided row that is invalid, with its code, and leaves a valid one alone', async () => {
     const file = template();
     for (const row of file.combinations) {
-      row['category'] = 'XX:office';
+      row['category'] = row['direction'] === 'income' ? 'XX:sales' : 'XX:office';
       row['taxCodeKey'] = row['ratePercent'] === 20 ? 'XX:std' : row['ratePercent'] === 10 ? 'XX:red' : 'XX:zero';
     }
     file.combinations[1]!['taxCodeKey'] = 'XX:red'; // the rate of the source is 20 %
@@ -234,7 +235,7 @@ describe('filling in the account mapping', () => {
   it('counts an invalid row that is skipped as undecided, and says why the file does not pass', async () => {
     const file = template();
     for (const row of file.combinations) {
-      row['category'] = 'XX:office';
+      row['category'] = row['direction'] === 'income' ? 'XX:sales' : 'XX:office';
       row['taxCodeKey'] = 'XX:std';
     }
     const { result } = await run(file, ['s', 's']);

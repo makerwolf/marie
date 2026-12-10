@@ -36,7 +36,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Umstieg von sevdesk](../imp
 
 ## import_draft.account_mapping
 
-The account mapping of the import draft as a form: every combination (booking account, tax type, tax set, rate) that the expense vouchers of open years use, with what is saved for it (target "receipt", "not_an_expense", "tax_office_vat" for VAT paid to or refunded by the tax office, "private" for private withdrawals and deposits, "income_tax" for income tax or its refund; category, taxCodeKey; origin, reason and confirmed: where the value came from), whether the row is decided, and the targets it may take: A combination without a saved value is filled with the usual mapping where MARIE has one (origin "standard" from the table of the old system's built-in accounts, or "rule"), as a proposal (state "proposal", confirmed false, computed true): it is computed again at every read, and only a person confirms it (send the row back with confirmed true). A combination whose category is one of the vehicle categories is a vehicle combination (ADR-0038, section 8): when exactly one vehicle of the organization (vehicle.list) covers its dates, its category and tax code follow the kind of the vehicle (origin "rule", reason rule_vehicle_&lt;kind&gt;); with no or several vehicles the tax code stays open (vehicle "none" or "several"). `vehicleQuestion` says that vehicle combinations occur: the person is asked for the vehicles (vehicle.create); the proposals follow them at the next read. Only the expense categories valid on both dates and the tax codes that pass the check. Also the state of the saved mapping as a whole with its problem codes. Needs the export and the years. Send the rows back to `import_draft.set_account_mapping`. Read-only.
+The account mapping of the import draft as a form: every combination (booking account, tax type, tax set, rate, direction) that the vouchers of open years use, with what is saved for it (a row of a revenue voucher has direction "income": it comes in as an income receipt, with an income category, an output tax code and the targets "receipt" or "not_an_expense" only; target "receipt", "not_an_expense", "tax_office_vat" for VAT paid to or refunded by the tax office, "private" for private withdrawals and deposits, "income_tax" for income tax or its refund; category, taxCodeKey; origin, reason and confirmed: where the value came from), whether the row is decided, and the targets it may take: A combination without a saved value is filled with the usual mapping where MARIE has one (origin "standard" from the table of the old system's built-in accounts, or "rule"), as a proposal (state "proposal", confirmed false, computed true): it is computed again at every read, and only a person confirms it (send the row back with confirmed true). A combination whose category is one of the vehicle categories is a vehicle combination (ADR-0038, section 8): when exactly one vehicle of the organization (vehicle.list) covers its dates, its category and tax code follow the kind of the vehicle (origin "rule", reason rule_vehicle_&lt;kind&gt;); with no or several vehicles the tax code stays open (vehicle "none" or "several"). `vehicleQuestion` says that vehicle combinations occur: the person is asked for the vehicles (vehicle.create); the proposals follow them at the next read. Only the categories (a row with direction "income": income categories) valid on both dates and the tax codes that pass the check. Also the state of the saved mapping as a whole with its problem codes. Needs the export and the years. Send the rows back to `import_draft.set_account_mapping`. Read-only.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -73,6 +73,7 @@ Record<string, unknown>
   }[];
   rows: {
     row: {
+      direction?: "income";
       accountId: string;
       accountNumber: string | null;
       accountName: string | null;
@@ -136,6 +137,7 @@ Record<string, unknown>
     taxType: string;
     taxSetId: string | null;
     ratePercent: number;
+    direction?: "income";
     names: {
       text: string;
       count: number;
@@ -166,6 +168,7 @@ Eingabe:
   taxType: string;
   taxSetId: string | null;
   ratePercent: number;
+  direction?: "income";
 }
 ```
 
@@ -839,6 +842,7 @@ Eingabe:
     taxType: string;
     taxSetId: string | null;
     ratePercent: number;
+    direction?: "income";
     /** Default "receipt". "private": private withdrawals and deposits; "income_tax": income tax or its refund. For every target but "receipt" leave category and taxCodeKey out (null). */
     target?: "receipt" | "not_an_expense" | "tax_office_vat" | "private" | "income_tax";
     /** A category key of `categories` of the row in import_draft.account_mapping (required for target "receipt"). */
@@ -865,6 +869,7 @@ Eingabe:
       taxType: string;
       taxSetId: string | null;
       ratePercent: number;
+      direction?: "income";
     }[];
   };
   skippedUnknown: {
@@ -874,6 +879,7 @@ Eingabe:
       taxType: string;
       taxSetId: string | null;
       ratePercent: number;
+      direction?: "income";
     }[];
   };
   state: "missing" | "incomplete" | "ok" | "unchecked";

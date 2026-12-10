@@ -890,7 +890,7 @@ function buildAccountMappingFilled(plan: ImportPlan, country: OpenYearCountry): 
     version: 1,
     until: plan.cutover,
     closedThrough: plan.closedThroughYear,
-    combinations: combinations.map((c) => ({ accountId: c.accountId, taxType: c.taxType, taxSetId: c.taxSetId, ratePercent: c.rateBp / 100, category: 'XX:office', taxCodeKey: c.rateBp === 2000 ? 'XX:in' : c.rateBp === 1000 ? 'XX:in10' : 'XX:in0' })),
+    combinations: combinations.map((c) => ({ ...(c.direction === 'income' && { direction: 'income' }), accountId: c.accountId, taxType: c.taxType, taxSetId: c.taxSetId, ratePercent: c.rateBp / 100, category: c.direction === 'income' ? 'XX:sales' : 'XX:office', taxCodeKey: c.direction === 'income' ? 'XX:out' : c.rateBp === 2000 ? 'XX:in' : c.rateBp === 1000 ? 'XX:in10' : 'XX:in0' })),
   };
   return applyAccountMapping(plan, parseAccountMapping(file, combinations, input, { until: plan.cutover, closedThroughYear: plan.closedThroughYear }), input);
 }

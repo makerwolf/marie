@@ -279,6 +279,38 @@ describe('import: booking accounts', () => {
     await waitFor(() => expect(api.callsTo('POST /api/commands/import_draft.account_mapping').length).toBeGreaterThan(before));
   });
 
+  it('shows the rows of revenue vouchers apart, with income categories and output codes only, and saves them with the direction (ADR-0045 slice 4)', async () => {
+    let saved: any;
+    const income = ACCOUNT_ROW('acc-3', 'Beratung', { direction: 'income' }, { categories: [{ key: 'at:ea.revenue', label: 'Erlöse', examples: null }], taxCodes: [{ key: 'AT:vat.output.20', ratePercent: 20, reverseCharge: false, label: 'Umsatzsteuer 20 %' }] });
+    mockApi(
+      routes({
+        'POST /api/commands/import_draft.account_mapping': () => ok(ACCOUNT_READ([ACCOUNT_ROW('acc-1', 'Büromaterial'), income])),
+        'POST /api/commands/import_draft.set_account_mapping': (call) => {
+          saved = call.body.mapping;
+          return ok(SAVED);
+        },
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=accounts');
+    const section = await screen.findByTestId('import-income-rows');
+    expect(within(section).getByRole('heading', { name: 'Einnahmen ohne eigene Rechnung' })).toBeInTheDocument();
+    expect(within(section).getByText(/Auszahlungsabrechnungen/u)).toBeInTheDocument();
+    // the expense row is not in that section
+    expect(within(section).queryByText(/4200 Büromaterial/u)).not.toBeInTheDocument();
+    const row = await rowOf(/7700 Beratung/u);
+    // only two targets: an income receipt or "not an expense"
+    expect(row.getByRole('combobox', { name: 'Art' }).querySelectorAll('option')).toHaveLength(2);
+    await user.click(row.getByRole('combobox', { name: 'Kategorie' }));
+    await user.click(row.getByRole('option', { name: /Erlöse/u }));
+    await user.click(row.getByRole('combobox', { name: 'Steuercode' }));
+    await user.click(row.getByRole('option', { name: /Umsatzsteuer 20 %/u }));
+    await user.click(screen.getByTestId('import-mapping-save'));
+    await waitFor(() => expect(saved).toBeDefined());
+    expect(saved.combinations[0]['direction']).toBeUndefined();
+    expect(saved.combinations[1]).toMatchObject({ accountId: 'acc-3', direction: 'income', target: 'receipt', category: 'at:ea.revenue', taxCodeKey: 'AT:vat.output.20' });
+  });
+
   it('a row that is not an expense sends no category and no tax code', async () => {
     let saved: any;
     mockApi(

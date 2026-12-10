@@ -36,8 +36,9 @@ describe('the account mapping on the command line', () => {
   const fillIn = async (template: string, target: string, change: (rows: Row[]) => void = () => undefined): Promise<string> => {
     const file = JSON.parse(await readFile(template, 'utf8')) as { combinations: Row[] };
     for (const row of file.combinations) {
-      row['category'] = 'AT:ea.office_supplies';
-      row['taxCodeKey'] = row['ratePercent'] === 20 ? 'AT:vat.standard' : row['ratePercent'] === 10 ? 'AT:vat.reduced_10' : 'AT:vat.input.none';
+      const income = row['direction'] === 'income';
+      row['category'] = income ? 'AT:ea.revenue_services' : 'AT:ea.office_supplies';
+      row['taxCodeKey'] = income ? 'AT:vat.standard' : row['ratePercent'] === 20 ? 'AT:vat.standard' : row['ratePercent'] === 10 ? 'AT:vat.reduced_10' : 'AT:vat.input.none';
     }
     change(file.combinations);
     await writeFile(target, JSON.stringify(file));
@@ -65,7 +66,7 @@ describe('the account mapping on the command line', () => {
       const report = join(work, 'report-template.json');
       const result = await run2026(['--write-account-mapping', target, '--report', report]);
       expect(result).toMatchObject({ code: 0, err: '' });
-      expect(result.out).toMatch(/^Account mapping template written: 3 combinations to decide\.$/m);
+      expect(result.out).toMatch(/^Account mapping template written: 4 combinations to decide\.$/m);
       expect((await stat(target)).mode & 0o777).toBe(0o600);
       const file = JSON.parse(await readFile(target, 'utf8'));
       expect(file).toMatchObject({ version: 2, until: '2026-11-30', closedThrough: 2025 });
@@ -73,6 +74,8 @@ describe('the account mapping on the command line', () => {
         { accountId: '101', accountNumber: '6000', accountName: 'Zzyzx Papier', taxType: 'custom', taxSetId: null, ratePercent: 0, positions: 1, firstDate: '2026-05-21', lastDate: '2026-05-21', target: 'receipt', category: null, taxCodeKey: null },
         { accountId: '101', accountNumber: '6000', accountName: 'Zzyzx Papier', taxType: 'custom', taxSetId: null, ratePercent: 20, positions: 6, firstDate: '2025-12-20', lastDate: '2026-07-20', target: 'receipt', category: null, taxCodeKey: null },
         { accountId: '103', accountNumber: '7000', accountName: 'Plugh Reisen', taxType: 'custom', taxSetId: '55', ratePercent: 10, positions: 1, firstDate: '2026-05-20', lastDate: '2026-05-20', target: 'receipt', category: null, taxCodeKey: null },
+        // the revenue voucher: an income receipt, its own row after the expense rows
+        { direction: 'income', accountId: '102', accountNumber: '4000', accountName: 'Quux Beratung', taxType: 'custom', taxSetId: null, ratePercent: 20, positions: 1, firstDate: '2026-06-25', lastDate: '2026-06-25', target: 'receipt', category: null, taxCodeKey: null },
       ].map((row) => ({ ...row, origin: 'person', reason: null, confirmed: true })));
       // the help block: the codes the module lists for input tax (no output-only code), the expense categories of its template (no income category, no system account)
       expect(file.help.knowledge).toEqual({ from: '2025-01-01', until: '2027-12-31' });
@@ -139,7 +142,7 @@ describe('the account mapping on the command line', () => {
       // without a bank mapping no paid voucher can be planned: the four unpaid ones come in
       expect(result.out).toContain('2026 open (not imported yet; the receipts are only planned)');
       expect(result.out).toContain('plan for open years (planned, nothing is written):');
-      expect(result.out).toMatch(/^ {4}2026: 5 receipts planned \(5 unpaid, 0 paid\); not planned: /m);
+      expect(result.out).toMatch(/^ {4}2026: 6 receipts planned \(6 unpaid, 0 paid\); not planned: /m);
       expect(result.out).toContain('open_receipt_payment_unresolved [flagged] voucher: 4');
       expect(result.out).toContain('open_receipt_part_payments [flagged] voucher: 2');
       expect(result.out).toContain('open_receipt_negative [flagged] voucher: 1');
@@ -150,7 +153,7 @@ describe('the account mapping on the command line', () => {
         {
           year: 2026,
           insideKnowledge: true,
-          unpaid: 5,
+          unpaid: 6,
           paid: 0,
           notPlanned: { open_receipt_negative: 1, open_receipt_part_payments: 2, open_receipt_payment_opposite: 1, open_receipt_payment_unresolved: 4, open_receipt_zero_total: 1 },
         },
@@ -173,7 +176,7 @@ describe('the account mapping on the command line', () => {
       const totals = join(work, 'totals-secret', 'totals.csv');
       const result = await run2026(['--bank-mapping', bankFile, '--account-mapping', file, '--totals', totals]);
       expect(result).toMatchObject({ code: 0, err: '' });
-      expect(result.out).toMatch(/^ {4}2026: 7 receipts planned \(5 unpaid, 2 paid\); not planned: /m);
+      expect(result.out).toMatch(/^ {4}2026: 8 receipts planned \(6 unpaid, 2 paid\); not planned: /m);
       const csv = await readFile(totals, 'utf8');
       expect(csv).toContain('# open_receipts_planned_not_applied');
       expect(csv).toContain('AT:ea.office_supplies;AT:vat.standard');
@@ -189,7 +192,7 @@ describe('the account mapping on the command line', () => {
       const report = join(work, 'report-not-expense.json');
       const result = await run2026(['--account-mapping', file, '--report', report]);
       expect(result).toMatchObject({ code: 0, err: '' });
-      expect(result.out).toMatch(/^ {4}2026: 4 receipts planned \(4 unpaid, 0 paid\); not planned: /m);
+      expect(result.out).toMatch(/^ {4}2026: 5 receipts planned \(5 unpaid, 0 paid\); not planned: /m);
       expect(result.out).toContain('open_receipt_not_an_expense [flagged] voucher: 1');
       expect(JSON.parse(await readFile(report, 'utf8')).planned.openYearPlans[0].notPlanned).toMatchObject({ open_receipt_not_an_expense: 1 });
       // an older file: no "target" on any row
@@ -216,7 +219,7 @@ describe('the account mapping on the command line', () => {
       const result = await run2026(['--account-mapping', file]);
       expect(result.code).toBe(1);
       expect(result.out).not.toContain('Import from');
-      expect(result.err).toContain('Refusing the account mapping (account_mapping_tax_code_rate_mismatch: 1)');
+      expect(result.err).toContain('Refusing the account mapping (account_mapping_tax_code_rate_mismatch: 2)');
       for (const secret of SECRETS) expect(result.out + result.err, secret).not.toContain(secret);
     });
 
@@ -235,7 +238,7 @@ describe('the account mapping on the command line', () => {
         (rows[1] as Row)['taxCodeKey'] = 'AT:vat.exempt.small_business';
       });
       expect((await run2026(['--account-mapping', output])).err).toContain('account_mapping_tax_code_invalid: 1');
-      expect((await run2026(['--account-mapping', template])).err).toContain('Refusing the account mapping (account_mapping_undecided: 3)');
+      expect((await run2026(['--account-mapping', template])).err).toContain('Refusing the account mapping (account_mapping_undecided: 4)');
       const file = await fillIn(template, join(work, 'ok.json'));
       const other = await cli(open2026, '2026-12-01', '2025', ['--account-mapping', file]);
       expect(other.code).toBe(1);

@@ -3,7 +3,7 @@
  * other party of the documents (suppliers, customers) and the texts of their positions that occur most often. Never an amount, a number or
  * a date. Third parties' personal data: the command that gives it is recorded in the file access log.
  */
-import { accountCombinations, combinationKey, plannable, type CombinationObserver, type OpenYearCountry } from './account-mapping.js';
+import { accountCombinations, lineKeyOf, plannable, type CombinationObserver, type OpenYearCountry } from './account-mapping.js';
 import type { VoucherTemplate } from './exceptions.js';
 import { invoiceCombinations } from './invoice-mapping.js';
 import type { ImportPlan } from './plan.js';
@@ -116,7 +116,7 @@ export function accountMappingPositions(plan: ImportPlan, country: OpenYearCount
   for (const { candidate } of plannable(plan, country)) {
     const paid = candidate.payments.reduce((sum, payment) => sum + payment.amount, 0);
     candidate.candidateLines.forEach((line, index) => {
-      if (combinationKey(line.accountingTypeId, candidate.taxType, candidate.taxType === 'custom' ? candidate.taxSetId : null, line.rateBp) !== key) return;
+      if (lineKeyOf(candidate, line) !== key) return;
       const own = candidate.foreign?.lines[index] ?? line;
       found.push({
         sourceId: `${candidate.sourceId}:${index}`,

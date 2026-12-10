@@ -386,7 +386,7 @@ function planOf(exported: SyntheticExport, options: PlanOptions = {}): ImportPla
   const country = portOf(options.codes);
   const accountTemplate = JSON.parse(JSON.stringify(buildAccountMappingTemplate(withBank, country))) as { combinations: Array<Record<string, unknown>> };
   for (const row of accountTemplate.combinations) {
-    row['category'] = 'XX:office';
+    row['category'] = row['direction'] === 'income' ? 'XX:sales' : 'XX:office';
     row['taxCodeKey'] = row['ratePercent'] === 20 ? 'XX:std' : row['ratePercent'] === 10 ? 'XX:red' : 'XX:zero';
   }
   const withReceipts = applyAccountMapping(withBank, parseAccountMapping(accountTemplate, accountCombinations(withBank, country), country, { until: UNTIL, closedThroughYear: 2025 }), country);
@@ -659,7 +659,7 @@ describe('a run with the plan for the issued invoices of open years', () => {
   describe('before anything of the invoices is written', () => {
     const receiptsOf = async (env: Env) => ((await call(env, 'receipt.list', { limit: 200 }))['receipts'] as unknown[]).length;
 
-    it('stops the invoices when a category is not in the chart, and still applies the receipts and the contacts', async () => {
+    it('stops the invoices when a category is not in the chart, and still applies the contacts (the receipts stop for the income category too)', async () => {
       const env = await setup({ withoutIncome: true });
       const exported = exportOf();
       const applied = await applyPlan(planOf(exported), portsOf(env, exported));
@@ -667,9 +667,10 @@ describe('a run with the plan for the issued invoices of open years', () => {
       expect(problemsOf(applied, 'open_invoice_category_missing', 'account')).toBe(1);
       expect(problemsOf(applied, 'open_invoice_part_not_applied', 'year')).toBe(1);
       expect(applied.status).toBe('completed');
-      // the receipts and the contacts are there, no invoice and no reference to one
-      expect(applied.open?.stopped).toBe(false);
-      expect(await receiptsOf(env)).toBeGreaterThan(0);
+      // the contacts are there, no invoice and no reference to one
+      // the income receipt of the export needs the same category: the receipts of open years stop with it (as for an expense category)
+      expect(applied.open?.stopped).toBe(true);
+      expect(await receiptsOf(env)).toBe(0);
       expect(applied.contacts.created).toBe(2);
       expect((await invoicesOf(env)).filter((invoice) => invoice['type'] === 'invoice')).toHaveLength(0);
       expect(((await call(env, 'import.list_refs', { sourceSystem: 'sevdesk', sourceKind: 'invoice', limit: 100 }))['references'] as unknown[]).length).toBe(0);

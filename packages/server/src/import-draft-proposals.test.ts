@@ -72,7 +72,7 @@ describe('the proposals of the mappings', () => {
     // the person confirms the complete proposal as it is and leaves everything else out
     const confirmed = { ...byAccount(form, '101', 20)['row'], confirmed: true };
     const saved = await env.run('import_draft.set_account_mapping', { mapping: accountFile(form, [confirmed]) });
-    expect(saved).toMatchObject({ state: 'incomplete', problems: [{ code: 'account_mapping_undecided', count: 2 }] });
+    expect(saved).toMatchObject({ state: 'incomplete', problems: [{ code: 'account_mapping_undecided', count: 3 }] });
     let again = await env.run('import_draft.account_mapping');
     expect(byAccount(again, '101', 20)).toMatchObject({ state: 'decided', computed: false, groupable: false, row: { origin: 'standard', reason: 'standard_checked', confirmed: true, category: 'AT:ea.office_supplies' } });
     // the other combinations are still computed, not stored
