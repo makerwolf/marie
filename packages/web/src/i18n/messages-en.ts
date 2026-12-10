@@ -11,6 +11,7 @@ import { bankEn } from './messages-bank-en';
 import { bankConnectionEn } from './messages-bank-connection-en';
 import { bankFetchKeyEn } from './messages-bank-fetch-key-en';
 import { backupEn } from './messages-backup-en';
+import { membersEn } from './messages-members-en';
 import { openingEn } from './messages-opening-en';
 import { vehiclesEn } from './messages-vehicles-en';
 import { privateEn } from './messages-private-en';
@@ -33,6 +34,7 @@ export const en: Record<keyof typeof de, string> = {
   ...bankConnectionEn,
   ...bankFetchKeyEn,
   ...backupEn,
+  ...membersEn,
   ...openingEn,
   ...vehiclesEn,
   ...privateEn,
@@ -280,6 +282,8 @@ export const en: Record<keyof typeof de, string> = {
   'settings.role.advisor_books': 'Tax advisor, books',
   'settings.readonly.title': 'You have read access',
   'settings.readonly.body': 'You can see the books but not change them. That is why you have no approvals and no booking functions.',
+  'settings.advisorBooks.title': 'You have access as a tax advisor who books',
+  'settings.advisorBooks.body': 'You see everything and keep the books. You do not issue invoices, and you do not change the company data, the bank connection or the people. Your bookings are in the log under your name.',
   'settings.readonly.scopes': 'Permissions',
   'settings.prefs.title': 'Language and appearance',
   'settings.prefs.lead': 'Applies to this browser only.',

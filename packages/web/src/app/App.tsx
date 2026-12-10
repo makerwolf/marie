@@ -26,7 +26,7 @@ export function App({ history, queryClient, locale }: { history?: RouterHistory;
   useEffect(() => {
     setUnauthenticatedHandler(() => {
       const { pathname, href } = router.state.location;
-      if (pathname === '/sign-in' || pathname === '/setup') return;
+      if (pathname === '/sign-in' || pathname === '/setup' || pathname.startsWith('/invitation/')) return;
       client.clear();
       void router.navigate({ to: '/sign-in', search: { redirect: href } });
     });

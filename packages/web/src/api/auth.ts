@@ -65,6 +65,25 @@ export const authApi = {
     apiRequest<{ recoveryCodes: readonly string[] }>('POST', '/api/auth/recovery-codes', body),
 };
 
+export interface InvitationView {
+  readonly organizationName: string;
+  readonly email: string;
+  readonly displayName: string;
+  readonly role: 'member' | 'advisor_reads' | 'advisor_books';
+  readonly expiresAt: string;
+  readonly hasLogin: boolean;
+}
+
+/** The token names the invitation; none of these routes needs a session (ADR-0048), so a 401 is an answer here. */
+export const invitationApi = {
+  view: (token: string) => apiRequest<InvitationView>('GET', `/api/invitations/${encodeURIComponent(token)}`, undefined, quiet),
+  /** A new person: the password starts the second-factor enrolment. */
+  begin: (token: string, password: string) => apiRequest<{ totp: TotpEnrolment; email: string }>('POST', `/api/invitations/${encodeURIComponent(token)}/accept`, { password }, quiet),
+  confirm: (token: string, code: string) => apiRequest<{ recoveryCodes: readonly string[]; organizationName: string }>('POST', `/api/invitations/${encodeURIComponent(token)}/confirm`, { code }, quiet),
+  /** A person who is signed in: the session decides who accepts. */
+  acceptExisting: (token: string) => apiRequest<{ organizationId: string; organizationName: string; role: string }>('POST', `/api/invitations/${encodeURIComponent(token)}/accept`, {}, quiet),
+};
+
 export const setupApi = {
   status: () => apiRequest<{ needed: boolean; stage: SetupStage }>('GET', '/api/setup', undefined, quiet),
   start: (body: { setupToken: string; email: string; displayName: string; password: string; organizationName: string; country: string }) =>

@@ -25,8 +25,9 @@ nur, wenn Ihre Rolle den Bereich sehen darf.
 | **Eröffnungssalden** | `/settings/opening-balances` | [eroeffnung.md](eroeffnung.md) |
 | **Import aus dem alten System** | `/settings/import` | [import-sevdesk.md](import-sevdesk.md) |
 | **Einrichtung** | nur wenn die Einrichtungsliste ausgeblendet ist | [erste-schritte.md](erste-schritte.md) |
+| **Personen** | `/settings/members` (nur Inhaber) | [personen.md](personen.md) |
 | **Sicherung** | `/settings/backup` | [sicherung.md](sicherung.md) |
-| **Zugriffsprotokoll** | `/settings/access-log` | unten |
+| **Zugriffsprotokoll** | `/settings/access-log` (nur Inhaber) | unten |
 
 Danach folgen die Abschnitte zu Ihrem Zugang: **Zugang**, **Sprache und Darstellung**,
 **Angemeldete Geräte**, **Passwort ändern**, **Authenticator neu verbinden** und **Neue

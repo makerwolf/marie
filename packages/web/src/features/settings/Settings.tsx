@@ -79,6 +79,11 @@ function ProfileSection() {
           </small>
         </Alert>
       )}
+      {organization.role === 'advisor_books' && (
+        <Alert kind="info" title={t('settings.advisorBooks.title')}>
+          <span>{t('settings.advisorBooks.body')}</span>
+        </Alert>
+      )}
     </Section>
   );
 }
@@ -382,6 +387,26 @@ function MailLink() {
   );
 }
 
+/** "Personen": who has access, invitations, the tax advisor levels (ADR-0048); the owner only. */
+function MembersLink() {
+  const { t } = useI18n();
+  const canRead = useCan('members:read');
+  if (!canRead) return null;
+  return (
+    <section className="card stack-sm" aria-labelledby="settings-members">
+      <h2 id="settings-members" className="h3">
+        {t('members.title')}
+      </h2>
+      <p className="muted">{t('members.settingsLead')}</p>
+      <p>
+        <Link to="/settings/members" className="btn" data-testid="members-link">
+          {t('members.open')}
+        </Link>
+      </p>
+    </section>
+  );
+}
+
 /** "Bankabruf": the key of the organization's own YAXI account, for the people who may read it. */
 function BankFetchKeyLink() {
   const { t } = useI18n();
@@ -529,6 +554,9 @@ function BackupLink() {
 
 function AccessLogLink() {
   const { t } = useI18n();
+  // Only the owner reads the file access log (ADR-0048, section 3).
+  const canRead = useCan('file_access:read');
+  if (!canRead) return null;
   return (
     <section className="card stack-sm" aria-labelledby="settings-access-log">
       <h2 id="settings-access-log" className="h3">
@@ -552,6 +580,7 @@ export function SettingsPage() {
       <div className="stack-lg">
         <CompanyLink />
         <MailLink />
+        <MembersLink />
         <BankFetchKeyLink />
         <BankAccountsLink />
         <VehiclesLink />
