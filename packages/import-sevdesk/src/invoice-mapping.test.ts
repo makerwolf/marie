@@ -399,11 +399,41 @@ describe('each state and each reason, on single-rule exports', () => {
         b.link({ object: 'Invoice', documentId: 4, transaction: 401, amount: 12000, date: '1899-01-01' });
         b.invoice({ id: 5, date: '2026-02-05', positions: [ONE] });
         b.link({ object: 'Invoice', documentId: 5, transaction: 410, amount: 12000, date: '2026-03-10' });
-        b.invoice({ id: 6, date: '2026-02-06', positions: [ONE] });
-        b.link({ object: 'Invoice', documentId: 6, transaction: 401, amount: 20000, date: '2026-03-10' });
       }),
     );
-    expect(only(plan)).toEqual({ planned: [], left: { open_invoice_payment_unresolved: 6 } });
+    expect(only(plan)).toEqual({ planned: [], left: { open_invoice_payment_unresolved: 5 } });
+  });
+
+  it('a payment larger than the invoice: planned as paid with the open amount, the excess is reported', () => {
+    const plan = applied(
+      single((b) => {
+        b.invoice({ id: 1, date: '2026-02-01', positions: [ONE] });
+        b.link({ object: 'Invoice', documentId: 1, transaction: 401, amount: 17000, date: '2026-03-10' });
+      }),
+    );
+    expect(only(plan)).toEqual({ planned: ['1:paid'], left: {} });
+    expect(plan.openInvoices[0]?.payments).toEqual([{ date: '2026-03-10', amount: 12000, transactionId: '401', checkAccountId: '201', excess: 5000 }]);
+    expect(plan.openInvoices[0]?.paidTotal).toBe(12000);
+    expect(count(plan, 'payment_exceeds_document', 'payment')).toBe(1);
+    expect(count(plan, 'open_invoice_overpaid', 'invoice')).toBe(1);
+  });
+
+  it('a payment after the invoice is paid in full does not hold the invoice; a part payment and an overpaying second one are capped to the rest', () => {
+    const plan = applied(
+      single((b) => {
+        b.invoice({ id: 1, date: '2026-02-01', positions: [ONE] });
+        b.link({ object: 'Invoice', documentId: 1, transaction: 401, amount: 12000, date: '2026-03-10' });
+        b.link({ object: 'Invoice', documentId: 1, transaction: 402, amount: 3000, date: '2026-03-11' });
+        b.invoice({ id: 2, date: '2026-02-02', status: '750', positions: [ONE] });
+        b.link({ object: 'Invoice', documentId: 2, transaction: 403, amount: 5000, date: '2026-03-10' });
+        b.link({ object: 'Invoice', documentId: 2, transaction: 404, amount: 9000, date: '2026-03-11' });
+      }),
+    );
+    expect(only(plan)).toEqual({ planned: ['1:paid', '2:paid'], left: {} });
+    expect(plan.openInvoices[0]?.payments).toEqual([{ date: '2026-03-10', amount: 12000, transactionId: '401', checkAccountId: '201' }]);
+    expect(plan.openInvoices[1]?.payments.map((payment) => [payment.amount, payment.excess])).toEqual([[5000, undefined], [7000, 2000]]);
+    expect(count(plan, 'payment_document_already_paid', 'payment')).toBe(1);
+    expect(count(plan, 'open_invoice_overpaid', 'invoice')).toBe(1);
   });
 
   it('without a bank mapping an unpaid invoice is planned and a paid one is not', () => {

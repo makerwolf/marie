@@ -19,8 +19,8 @@ describe('reconciliation totals', () => {
     expect(year(2023)).toEqual({ year: 2023, revenueNet: '0.00', expensesNet: '50.00', outputTax: '0.00', inputTax: '10.00', entries: 1 });
     // 5001: 100.00; 5002 (two payments): 41.67 + 40.00; 5003: 20.00 + 10.00; 5004: 99.00
     expect(year(2024)).toEqual({ year: 2024, revenueNet: '0.00', expensesNet: '310.67', outputTax: '0.00', inputTax: '57.43', entries: 5 });
-    // 5007 revenue voucher 500.00 and invoice 1000.00; four vouchers of 10.00 paid in July; 5020 paid half in 2025 (5.00 net)
-    expect(year(2025)).toEqual({ year: 2025, revenueNet: '1500.00', expensesNet: '45.00', outputTax: '300.00', inputTax: '9.00', entries: 7 });
+    // 5007 revenue voucher 500.00 and invoice 1000.00; four vouchers of 10.00 paid in July; 5017 (10.00 net, overpaid, imported with its payment up to its gross); 5020 paid half in 2025 (5.00 net)
+    expect(year(2025)).toEqual({ year: 2025, revenueNet: '1500.00', expensesNet: '55.00', outputTax: '300.00', inputTax: '11.00', entries: 8 });
     expect(totals.years.map((row) => row.year)).toEqual([2023, 2024, 2025]);
   });
 
@@ -62,10 +62,10 @@ describe('reconciliation totals', () => {
     expect(row(2024, 'document_open_at_boundary')).toMatchObject({ kind: 'voucher', count: 1, amount: '12.00' }); // 5005, unpaid
     expect(totals.notInSums.filter((item) => item.year === 2025 && item.reason === 'document_open_at_boundary').map((item) => [item.kind, item.count, item.amount]).sort()).toEqual([
       ['invoice', 1, '12.00'], // 6002, unpaid
-      ['voucher', 2, '24.00'], // 5013 paid after the cut-over, 5017 overpaid
+      ['voucher', 1, '12.00'], // 5013 paid after the cut-over
     ]);
     expect(row(2026, 'payment_after_cutover')).toMatchObject({ count: 1, amount: '6.00' }); // the second half of 5020
-    expect(row(2025, 'payment_exceeds_document')).toMatchObject({ count: 1, amount: '50.00' });
+    expect(row(2025, 'payment_exceeds_document')).toBeUndefined(); // 5017: imported up to its gross, so it is no longer left out of the sums
     expect(row(2025, 'currency_foreign')).toMatchObject({ count: 1, amount: '' });
     expect(row(2026, 'document_after_cutover')).toMatchObject({ count: 1, amount: '12.00' });
     // flagged and informational codes are not "missing from the sums"

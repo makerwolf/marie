@@ -224,7 +224,7 @@ describe('a run with a bank mapping', () => {
     expect(applied.status).toBe('completed');
     // 9 accounts without a mapping; the bank's check account is the bank account now
     expect(applied.accounts).toEqual({ created: 8, existing: 0 });
-    expect(applied.entries).toEqual({ created: 13, existing: 0 });
+    expect(applied.entries).toEqual({ created: 14, existing: 0 });
     expect(applied.bank?.accounts).toEqual({ created: 1, existing: 0 });
 
     const banks = (await call(env, 'bank_account.list'))['bankAccounts'] as Array<Record<string, any>>;
@@ -261,12 +261,12 @@ describe('a run with a bank mapping', () => {
     const summaries = (await call(env, 'journal.list', { limit: 200 }))['entries'] as Array<{ id: string }>;
     const entries = await Promise.all(summaries.map(async (summary) => call(env, 'journal.get', { id: summary.id })));
     const onBank = entries.filter((entry) => entry['lines'].some((line: any) => line.accountId === bank['ledgerAccountId']));
-    // 13 entries: the payment without a link and the one on the cash desk are not on the bank
-    expect(onBank).toHaveLength(11);
+    // 14 entries: the payment without a link and the one on the cash desk are not on the bank
+    expect(onBank).toHaveLength(12);
     for (const entry of entries) expect(entry).toMatchObject({ sourceType: 'import', status: 'posted' });
 
     // 10 of the 11 are linked; the payment on the transaction that could not be read has no transaction to link
-    expect(applied.bank?.matches).toEqual({ created: 10, existing: 0 });
+    expect(applied.bank?.matches).toEqual({ created: 11, existing: 0 });
     expect(problemsOf(applied, 'bank_match_transaction_missing')).toBe(1);
     expect(applied.yearsClosed).toEqual([2023, 2024, 2025]);
     expect(applied.yearsLeftOpen).toEqual([]);
@@ -289,7 +289,7 @@ describe('a run with a bank mapping', () => {
       }
     }
     // a transaction that no payment links to is open to match, but lies before the start date, so it is not open
-    expect(entries.filter((entry) => entry['lines'].some((line: any) => line.accountId === bank['ledgerAccountId']))).toHaveLength(11);
+    expect(entries.filter((entry) => entry['lines'].some((line: any) => line.accountId === bank['ledgerAccountId']))).toHaveLength(12);
   });
 
   it('does nothing when it runs again with the same export: nothing new, nothing doubled', async () => {
@@ -299,12 +299,12 @@ describe('a run with a bank mapping', () => {
     const second = await applyPlan(planOf(exported), portsOf(env, exported));
     expect(second.accounts).toEqual({ created: 0, existing: 8 });
     expect(second.receipts.created).toBe(0);
-    expect(second.entries).toEqual({ created: 0, existing: 13 });
+    expect(second.entries).toEqual({ created: 0, existing: 14 });
     expect(second.bank).toEqual({
       accounts: { created: 0, existing: 1 },
       statements: { created: 0, existing: 1 },
       transactions: { added: 0, duplicates: 0, skippedAfterSeam: 0, skippedZero: 0, unreadable: {} },
-      matches: { created: 0, existing: 10 },
+      matches: { created: 0, existing: 11 },
     });
     expect(second.problems.filter((problem) => problem.reason.startsWith('rejected:'))).toEqual([]);
     expect((await call(env, 'bank_account.list'))['bankAccounts']).toHaveLength(1);
@@ -335,8 +335,8 @@ describe('a run with a bank mapping', () => {
     // the entries of 2024 are there already and keep their links; the entries of 2025 are new, with links made in the run that closes the year
     expect(two.entries.existing).toBe(6);
     expect(two.bank?.matches.existing).toBe(5);
-    // 2025: payments 5007 (cash desk, no link), 6001, 5014, 5015, 5018, 5019 (unreadable), 5020 and 5021 (new): 6 links, 1 missing
-    expect(two.bank?.matches.created).toBe(6);
+    // 2025: payments 5007 (cash desk, no link), 6001, 5014, 5015, 5017, 5018, 5019 (unreadable), 5020 and 5021 (new): 7 links, 1 missing
+    expect(two.bank?.matches.created).toBe(7);
     expect(problemsOf(two, 'bank_match_transaction_missing')).toBe(1);
     const stored = await transactionsOf(env, bank['id']);
     expect(stored).toHaveLength(7);
@@ -345,7 +345,7 @@ describe('a run with a bank mapping', () => {
     const three = await applyPlan(planOf(exported, { closedThroughYear: 2025 }), portsOf(env, exported));
     expect(three.bank?.transactions.added).toBe(0);
     expect(three.bank?.statements).toEqual({ created: 0, existing: 1 });
-    expect(three.bank?.matches).toEqual({ created: 0, existing: 11 });
+    expect(three.bank?.matches).toEqual({ created: 0, existing: 12 });
   });
 
   it('finds a bank account that has the IBAN already, and keeps it as it is', async () => {
@@ -411,8 +411,8 @@ describe('a run with a bank mapping', () => {
       expect(applied.bank?.transactions.added).toBe(0);
       expect(applied.bank?.matches).toEqual({ created: 0, existing: 0 });
       // every payment of the bank has its link missing, and none of that leaves a year open
-      expect(problemsOf(applied, 'bank_match_transaction_missing')).toBe(11);
-      expect(applied.entries.created).toBe(13);
+      expect(problemsOf(applied, 'bank_match_transaction_missing')).toBe(12);
+      expect(applied.entries.created).toBe(14);
       expect(applied.yearsClosed).toEqual([2023, 2024, 2025]);
       expect(applied.yearsLeftOpen).toEqual([]);
       expect(((await call(env, 'bank_statement.list', {}))['statements'] as unknown[]).length).toBe(0);
@@ -421,8 +421,8 @@ describe('a run with a bank mapping', () => {
       expect(later.bank?.statements).toEqual({ created: 1, existing: 0 });
       expect(later.bank?.transactions.added).toBe(6);
       // the years are closed: the entries are there already, the links are made all the same
-      expect(later.entries).toEqual({ created: 0, existing: 13 });
-      expect(later.bank?.matches).toEqual({ created: 10, existing: 0 });
+      expect(later.entries).toEqual({ created: 0, existing: 14 });
+      expect(later.bank?.matches).toEqual({ created: 11, existing: 0 });
       expect(later.problems.filter((problem) => problem.reason.startsWith('rejected:'))).toEqual([]);
     });
 
@@ -434,7 +434,7 @@ describe('a run with a bank mapping', () => {
       const applied = await applyPlan(planOf(exported), portsOf(env, exported, refuseUpload));
       expect(problemsOf(applied, 'rejected:file_not_supported')).toBe(1);
       expect(problemsOf(applied, 'bank_transactions_not_stored')).toBe(1);
-      expect(applied.entries.created).toBe(13);
+      expect(applied.entries.created).toBe(14);
     });
   });
 
@@ -445,7 +445,7 @@ describe('a run with a bank mapping', () => {
       name === 'import.bank_account' ? Promise.resolve({ status: 'rejected', code: 'duplicate_iban', reason: 'refused for the test' } as unknown as ExecutionResult) : run();
     const applied = await applyPlan(planOf(exported), portsOf(env, exported, refuseBank));
     expect(problemsOf(applied, 'rejected:duplicate_iban')).toBe(1);
-    expect(problemsOf(applied, 'dependency_failed')).toBe(11);
+    expect(problemsOf(applied, 'dependency_failed')).toBe(12);
     expect(applied.entries.created).toBe(2);
     expect(applied.yearsLeftOpen.length).toBeGreaterThan(0);
   });
@@ -516,7 +516,7 @@ describe('what a report may contain, with a bank mapping', () => {
     expect(JSON.stringify(run.counts)).toContain('"bank"');
     // what it does hold: counts and codes
     expect(formatReport(real)).toContain('bank transactions: 6 added, 0 duplicates, 1 after the seam, 0 of amount 0, unreadable: bad_amount 1');
-    expect(formatReport(real)).toContain('bank matches: 10 created, 0 already there');
+    expect(formatReport(real)).toContain('bank matches: 11 created, 0 already there');
     expect(formatReport(real)).toContain('bank_match_transaction_missing [flagged] payment: 1');
   });
 
@@ -531,6 +531,6 @@ describe('what a report may contain, with a bank mapping', () => {
     };
     collect(report);
     for (const text of strings) expect(text).toMatch(/^(\d{4}-\d{2}-\d{2}|[a-z_:A-Za-z]+)$/);
-    expect(report.planned.bank).toEqual({ accounts: 1, entries: 11 });
+    expect(report.planned.bank).toEqual({ accounts: 1, entries: 12 });
   });
 });

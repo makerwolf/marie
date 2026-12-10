@@ -167,6 +167,7 @@ describe('each state and each reason, on single-rule exports', () => {
     return apply(plan, country, filled(plan, country));
   };
   const only = (plan: ImportPlan) => ({ planned: plan.openReceipts.map((r) => `${r.sourceId}:${r.state}`), left: plan.openYearPlans[0]?.notPlanned ?? {} });
+  const count = (plan: ImportPlan, reason: string, kind: string): number => plan.problems.filter((problem) => problem.reason === reason && problem.kind === kind).reduce((sum, problem) => sum + problem.count, 0);
 
   it('unpaid: no payment at all, or a payment only on or after the cut-over', () => {
     const plan = single((b) => {
@@ -235,12 +236,27 @@ describe('each state and each reason, on single-rule exports', () => {
     expect(only(plan)).toEqual({ planned: [], left: { open_receipt_payment_unresolved: 5 } });
   });
 
-  it('a payment larger than the document is refused for its own reason: the voucher is not planned', () => {
+  it('a payment larger than the document counts up to the open amount: the voucher is planned paid and the excess is reported', () => {
     const plan = single((b) => {
       b.voucher({ id: 1, date: '2026-02-01', positions: [one] });
       b.link({ object: 'Voucher', documentId: 1, transaction: 301, amount: 20000, date: '2026-03-10' });
     });
-    expect(only(plan)).toEqual({ planned: [], left: { open_receipt_payment_unresolved: 1 } });
+    expect(only(plan)).toEqual({ planned: ['1:paid'], left: {} });
+    expect(plan.openReceipts[0]?.payments).toEqual([{ date: '2026-03-10', amount: 12000, transactionId: '301', checkAccountId: '201', excess: 8000 }]);
+    expect(count(plan, 'payment_exceeds_document', 'payment')).toBe(1);
+    expect(count(plan, 'open_receipt_overpaid', 'voucher')).toBe(1);
+  });
+
+  it('a second payment of a voucher that is paid in full is not imported and does not hold the voucher', () => {
+    const plan = single((b) => {
+      b.voucher({ id: 1, date: '2026-02-01', positions: [one] });
+      b.link({ object: 'Voucher', documentId: 1, transaction: 301, amount: 12000, date: '2026-03-10' });
+      b.link({ object: 'Voucher', documentId: 1, transaction: 302, amount: 5000, date: '2026-03-11' });
+    });
+    expect(only(plan)).toEqual({ planned: ['1:paid'], left: {} });
+    expect(plan.openReceipts[0]?.payments).toEqual([{ date: '2026-03-10', amount: 12000, transactionId: '301', checkAccountId: '201' }]);
+    expect(count(plan, 'payment_document_already_paid', 'payment')).toBe(1);
+    expect(count(plan, 'open_receipt_overpaid', 'voucher')).toBe(0);
   });
 
   it('a total of zero: open_receipt_zero_total', () => {

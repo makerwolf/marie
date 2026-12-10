@@ -551,6 +551,7 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
       ...(before && { rateFromSource: true }),
     });
     if (before) problems.add('open_document_before_knowledge', 'invoice');
+    if (candidate.payments.some((payment) => payment.excess !== undefined)) problems.add('open_invoice_overpaid', 'invoice');
     if (candidate.contactSourceId === null) problems.add('open_invoice_contact_missing', 'invoice');
     else year.contacts.add(candidate.contactSourceId);
     if (candidate.fileProblem !== null) problems.add(candidate.fileProblem, 'file');

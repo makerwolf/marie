@@ -153,7 +153,8 @@ Everything a report may say besides counts, field and resource names and year la
 | `payment_negative_total` | skipped | The document has a negative total (a credit); the bank sign of its payments is not in the documented structure, so its payment links are not imported. |
 | `payment_link_status_200` | info | Payment links whose status after the link is 200 (the others are 400); imported like the rest, counted to show the difference. Meaning not known. |
 | `payment_link_status_other` | info | Payment links whose status after the link is neither 400 nor 200; imported like the rest. |
-| `payment_exceeds_document` | skipped | The payment is larger than what is still open of the document; it is not imported. |
+| `payment_exceeds_document` | flagged | The payment is larger than what was still open of the document: it is imported up to the open amount; the excess is not booked by the import. |
+| `payment_document_already_paid` | flagged | The document was paid in full by earlier payments: this further payment is not imported and does not hold the document. |
 | `payment_mixed_sign_partial` | skipped | A partial payment of a document whose positions have different signs cannot be split. |
 | `payment_after_cutover` | skipped | The payment is dated on or after the cut-over date: it belongs to the time after the old system (open items at the cut-over). |
 | `payment_in_open_year` | skipped | The payment is dated in an open year (after the last closed year, before the cut-over date): left for the open year, not imported yet. |
@@ -186,6 +187,7 @@ Everything a report may say besides counts, field and resource names and year la
 | `open_receipt_zero_total` | flagged | An expense voucher of an open year has a total of zero: not planned. |
 | `open_receipt_payment_opposite` | flagged | A payment of an expense voucher of an open year has the sign of a refund: the voucher is not planned. |
 | `open_receipt_payment_unresolved` | flagged | The payment of an expense voucher of an open year cannot be used (no link, transaction or check account not in the export, check account not mapped to a bank account, or the payment was refused): the voucher is not planned. |
+| `open_receipt_overpaid` | flagged | A payment of a voucher of an open year is larger than the voucher: the receipt is booked whole, the payment counts up to the open amount; the excess stays on the bank transaction (open in MARIE) or, from the cash box, is booked nowhere. |
 | `open_receipt_not_an_expense` | flagged | The account mapping says that a booking account of the voucher is not an expense (`target: not_an_expense`): no receipt is planned for the voucher; its bank transaction is stored and stays open for bank matching (kind `voucher`). |
 | `open_invoice_cancellation` | flagged | An issued invoice of an open year is a cancellation invoice (type `SR`) that is not planned together with the invoice it cancels (rules 74 to 77); it gets one more reason that says why, and is not planned of its own. |
 | `open_invoice_cancelled` | flagged | An issued invoice of an open year is cancelled (an `SR` invoice of the export names it as its `origin`) and the pair is not planned (rules 74 to 77): not planned. |
@@ -204,6 +206,7 @@ Everything a report may say besides counts, field and resource names and year la
 | `open_invoice_partly_paid_before_boundary` | flagged | An issued invoice is paid partly in a closed year and not in full: its payments of the closed years are imported as before, it is not planned for the open years. |
 | `open_invoice_payment_opposite` | flagged | A payment of an issued invoice of an open year has the sign of a refund: the invoice is not planned. |
 | `open_invoice_payment_unresolved` | flagged | A payment of an issued invoice of an open year cannot be used (no link, transaction or check account not in the export, check account not mapped to a bank account, or the payment was refused): the invoice is not planned. |
+| `open_invoice_overpaid` | flagged | A payment of an issued invoice of an open year is larger than the invoice (or than what was open): planned as paid with the capped amount; `bank_transaction.match` with that amount leaves the rest of the transaction open. On the cash box the excess is booked nowhere. |
 | `open_invoice_contact_missing` | flagged | The contact of a planned issued invoice is not planned (not in the export, no name, or two different rows claim its id): the invoice is planned without a contact reference. |
 | `open_invoice_line_details_differ` | flagged | Quantity, unit price or discount of a position of a planned issued invoice cannot be read or do not give its net: planned as quantity 1 at its net (kind `position`). |
 | `open_invoice_unit_assumed` | flagged | The unit of a position of a planned issued invoice is not in the export or not a unit of MARIE: planned as `piece`. |

@@ -221,8 +221,8 @@ describe('applying a mapping to a plan', () => {
     expect(mapped.bankMapping).toBe(true);
     expect(mapped.bankAccounts).toEqual(mapping.accounts);
     const onBank = mapped.entries.filter((entry) => entry.lines.some((line) => line.accountRef.kind === 'bank_ledger'));
-    // 13 entries: all but the payment without a link and the payment on the cash desk
-    expect(onBank).toHaveLength(11);
+    // 14 entries: all but the payment without a link and the payment on the cash desk
+    expect(onBank).toHaveLength(12);
     for (const entry of onBank) {
       expect(entry.payment?.checkAccountId).toBe('201');
       expect(entry.lines.filter((line) => line.accountRef.kind === 'bank_ledger')).toHaveLength(1);
@@ -256,9 +256,9 @@ describe('applying a mapping to a plan', () => {
 
     it('the report counts the cash box next to the bank accounts', () => {
       const report = buildReport(withCash, 'dry_run');
-      expect(report.planned.bank).toEqual({ accounts: 1, entries: 11, cash: { accounts: 1, entries: 1 } });
+      expect(report.planned.bank).toEqual({ accounts: 1, entries: 12, cash: { accounts: 1, entries: 1 } });
       expect(formatReport(report)).toContain('cash box: 1 check accounts (1 entries move the cash account)');
-      expect(buildReport(mapped, 'dry_run').planned.bank).toEqual({ accounts: 1, entries: 11 });
+      expect(buildReport(mapped, 'dry_run').planned.bank).toEqual({ accounts: 1, entries: 12 });
     });
   });
 
