@@ -26,7 +26,7 @@ Links in der Seitenleiste führen durch die Schritte; unter jedem Schrittnamen s
 | 2 | **Jahre** | Umstiegsdatum, abgeschlossene Jahre, Währungsfrage |
 | 3 | **Steuerprofil** | Umsatzsteuer-Behandlung und Beginn |
 | 4 | **Bankkonten** | alte Konten Bankkonten, Kassa oder keinem zuordnen |
-| 5 | **Buchungskonten** | Ausgaben offener Jahre Kategorien und Steuercodes zuordnen |
+| 5 | **Buchungskonten** | Ausgaben und Einnahmebelege offener Jahre Kategorien und Steuercodes zuordnen |
 | 6 | **Ausgangsrechnungen** | Erlöskategorie und Steuercode für Rechnungen offener Jahre |
 | 7 | **Probelauf-Bericht** | was der Import täte |
 | 8 | **Nicht übernommene Belege** | über Belege entscheiden, die nicht automatisch mitkommen |
@@ -116,7 +116,7 @@ wählen, was ins Formular kommt; gespeichert wird erst mit **Speichern**.
      dem bezahlten Euro-Betrag.
    In beiden Fällen bleiben die Bankspesen ein eigener Beleg. Belege abgeschlossener Jahre kommen so oder so
    wie gebucht, Einnahmebelege (zum Beispiel Auszahlungen in US-Dollar) abgeschlossener Jahre ebenfalls. Einnahmebelege
-   in Fremdwährung offener Jahre kommen nicht mit und brauchen die Frage nicht. Siehe [fremdwaehrung.md](fremdwaehrung.md) und
+   in Fremdwährung offener Jahre brauchen die Frage ebenso und kommen als Einnahmebelege in Fremdwährung mit. Siehe [fremdwaehrung.md](fremdwaehrung.md) und
    [ADR-0041](../adr/0041-import-of-foreign-currency-vouchers.md).
 5. **Jahre speichern.** Unter **Was in den Jahren liegt** erscheinen nach dem Speichern die Zahlen je Jahr aus der
    gespeicherten Auswahl (nicht aus dem, was Sie gerade tippen).
@@ -167,6 +167,17 @@ Die letzten drei wirken nur, wenn alle Positionen des Belegs so zugeordnet sind 
 Bankkonto liegt; sonst bleibt die Zahlung offen. MARIE bietet nur Kategorien und Steuercodes an, die die Prüfung
 annimmt; ein gespeicherter Wert, der nicht mehr angeboten wird, steht als "gespeichert, wird nicht angeboten" mit
 dem Grund dabei. Siehe [privat.md](privat.md) und [steuerkonto.md](steuerkonto.md) für das, was daraus später wird.
+
+### Einnahmen ohne eigene Rechnung
+
+Belege anderer über Geld, das Sie erhalten haben, etwa Auszahlungsabrechnungen oder Gutschriften anstelle einer
+Rechnung, stehen im alten System als Einnahmebelege. Ihre Kombinationen stehen unter dem Abschnitt **Einnahmen ohne
+eigene Rechnung**, getrennt von den Ausgaben; ein Konto, das in beiden Richtungen vorkommt, hat zwei Blöcke. Zur Wahl
+stehen nur **Einnahme: wird ein Einnahmebeleg** (mit einer **Kategorie** aus den Einnahmenkonten und einem **Steuercode** der
+Ausgangsseite, auch die steuerfreien Codes) und **Keine Einnahme** (kein Beleg). Vorschläge gibt es hier nicht. Die
+Einnahmebelege kommen unter **Belege** an, bezahlte als erhaltene Einnahme auf ihrer Banktransaktion. Eine
+Zuordnung, die vor dieser Änderung gespeichert wurde, kennt die neuen Blöcke nicht: Sie bleiben offen, bis Sie sie
+entscheiden. Die Texte wurden nicht von einer Steuerberatung geprüft.
 
 ### Vorschläge
 
@@ -294,6 +305,7 @@ Danach gehen Sie mit dem Übertrag weiter: Eröffnungssalden, Umsatzsteuer der a
 |---|---|
 | Geschlossene Jahre | Konten mit alten Namen (archiviert), Belege eingefroren, Buchungen je Zahlung, Jahr gesperrt |
 | Offene Jahre: Ausgabenbelege | als gewöhnliche Belege mit Original, bereit oder in Prüfung; bezahlte über ihre gespeicherte Banktransaktion gebucht (Kassa: auf dem Kassakonto) |
+| Offene Jahre: Einnahmebelege (Belege anderer über Geld, das Sie erhalten haben) | als **Einnahmebelege** (Art „Sonstiges“) mit Original; bezahlte über ihre Banktransaktion als erhaltene Einnahme gebucht und abgeglichen, unbezahlte bereit oder in Prüfung; Kategorie (Einnahmenkonto) und Steuercode wählen Sie in Schritt 5 |
 | Offene Jahre: Ausgangsrechnungen | als **ausgestellte** Rechnungen mit ihrer Nummer und dem **Original-PDF** (MARIE rendert nicht neu); Zahlungen gebucht; der Nummernkreis von MARIE läuft hinter der höchsten alten Nummer weiter, wenn er das Format hat |
 | Angebote | als ausgestellte Angebote (Status angenommen, abgelehnt oder ausgestellt); Verweise auf Rechnungen, die aus ihnen entstanden, werden übernommen; ohne **Ablaufdatum** (das alte System hat keines) |
 | Kontakte | alle, als gewöhnliche Kontakte; ein früher übernommener wird nie verändert |
@@ -306,7 +318,7 @@ Danach gehen Sie mit dem Übertrag weiter: Eröffnungssalden, Umsatzsteuer der a
 | Nummernkreise | von Rechnungen und Angeboten, wenn MARIEs Kreis noch keine Nummer vergeben hat |
 
 Nicht übernommen werden: Auftragsbestätigungen und Lieferscheine, Gutschriften und Rückzahlungen, Stornos und
-stornierte Rechnungen, Anzahlungs- und Schlussrechnungen des alten Systems, Einnahmebelege offener Jahre,
+stornierte Rechnungen, Anzahlungs- und Schlussrechnungen des alten Systems,
 Rechnungen und Belege ohne Nummer oder Positionen, Schlagworte, Lagerbestände. Alles steht im Probelauf-Bericht
 oder unter **Nicht übernommene Belege**.
 

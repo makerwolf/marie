@@ -188,11 +188,14 @@ year exactly like an expense voucher: info reason `currency_foreign_closed`
 (text speaks of "a voucher"), a receipt record in the document's currency
 (kind `other`, as for a Euro revenue voucher), entries and payment entries
 in Euro as the old system booked them, the same bank matching as any
-revenue voucher. In an open year it never gets `currency_foreign_choice_missing`
-(that reason is for expense vouchers); it falls into the path of a Euro revenue
-voucher (since 2026-12-10 `open_revenue_voucher_not_imported`, or
-`open_receipt_revenue_voucher` once the mapping is applied and its accounts
-are tax office, private or income tax accounts). `currency_foreign` stays for issued invoices, a currency without a
+revenue voucher. In an open year (ADR-0045 slice 4, 2026-12-10) it gets
+`currency_foreign_choice_missing` like an expense voucher, unless its accounts
+are tax office, private or income tax accounts (then it is a candidate in the
+base currency, as before). Where the person's choice imports it, it is an
+income receipt in the document's currency, booked through ADR-0045 slice 3
+(`as_booked`: the rate of the old system; `marie`: the rate of the day). It
+needs an income category and an output code in the account mapping like a
+Euro one. `currency_foreign` stays for issued invoices, a currency without a
 three-letter code and a voucher without foreign amounts. DB test:
 `import-sevdesk.db.test.ts`, "vouchers in a foreign currency of a closed year".
 Not tried: with a bank mapping (payments of a revenue voucher on stored bank
