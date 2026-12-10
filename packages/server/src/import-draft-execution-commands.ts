@@ -11,9 +11,7 @@ import {
   taxProfileGapsOf,
   TAX_PROFILE_MISSING,
   type ImportDecision,
-  reviewOffered,
   type PlanException,
-  type ReasonCode,
   type ProblemCount,
 } from '@marie/import-sevdesk';
 import { IMPORT_DRAFT_STORE, IMPORT_STORE, organizationOf, TAX_PROFILE_STORE, type NewImportDecision } from '@marie/ledger';
@@ -99,7 +97,7 @@ export function registerImportDraftExecutionCommands(
       description:
         'The documents (vouchers and issued invoices) of the export that are not imported, one entry each, in the order of the plan (year, date, kind, id): the reason code, the year, date, number, contact name, gross amount (minor units, signed), its currency (as the export names it, null if it names none), direction, whether the export has a file, ' +
         'the choices offered and the decision made, if any. Filter by reason, by sourceKind, by decided, by `alternative` (true: only documents that offer "as_receipt_for_review"; false: only those whose one choice is "leave_out" that do not wait for an input) and by `waiting` (true: only documents that wait for an input of the person, false: only the others); page with `after` (the `next` of the page before). ' +
-        '`groups` counts per reason the documents in all and the undecided ones, with the choices offered, `withAlternative` (the documents of the group that offer "as_receipt_for_review": total, undecided and how many of them are issued invoices) and `waiting` (the documents of the group that only wait: `total`, `undecided` (without the ones that wait for the foreign-currency choice, which cannot be decided) and `waitsFor`, the kinds of input), and `reviewBlocked` (vouchers of a reason that should offer "as_receipt_for_review" but offer "leave_out" only: none in practice, kept as a check). Nearly every voucher offers "as_receipt_for_review" (it comes in as a receipt in review, never booked or matched, with no payment); only the vouchers that wait for an input (`waitsFor`), duplicates by id and payments to the tax office, private money or income tax offer "leave_out" only. An issued invoice of the old system offers it too (it comes in as an INCOME receipt in review, never as an invoice of MARIE, not in the invoice list or the number series) except a draft, one that waits for an input, a duplicate by id, one with a total of zero or a negative one, a cancelled invoice and a cancellation invoice. The entries carry names and amounts of the documents: for the person who decides, never for a log. Every entry carries `waitsFor`: "foreign_currency" (a foreign-currency voucher of an open year, while the way to convert it is not chosen: `import_draft.set_foreign_currency`), "account_mapping" or "invoice_mapping" (a document of an open year while that mapping is not applied), otherwise null. Such a document does not fall out for good: it comes along or gets its exact reason once the input is given. Needs the export and the years. Read-only.',
+        '`groups` counts per reason the documents in all and the undecided ones, with the choices offered, `withAlternative` (the documents of the group that offer "as_receipt_for_review": total, undecided and how many of them are issued invoices) and `waiting` (the documents of the group that only wait: `total`, `undecided` (without the ones that wait for the foreign-currency choice, which cannot be decided) and `waitsFor`, the kinds of input). Nearly every voucher offers "as_receipt_for_review" (it comes in as a receipt in review, never booked or matched, with no payment); only the vouchers that wait for an input (`waitsFor`), duplicates by id and payments to the tax office, private money or income tax offer "leave_out" only. An issued invoice of the old system offers it too (it comes in as an INCOME receipt in review, never as an invoice of MARIE, not in the invoice list or the number series) except a draft, one that waits for an input, a duplicate by id, one with a total of zero or a negative one, a cancelled invoice and a cancellation invoice. The entries carry names and amounts of the documents: for the person who decides, never for a log. Every entry carries `waitsFor`: "foreign_currency" (a foreign-currency voucher of an open year, while the way to convert it is not chosen: `import_draft.set_foreign_currency`), "account_mapping" or "invoice_mapping" (a document of an open year while that mapping is not applied), otherwise null. Such a document does not fall out for good: it comes along or gets its exact reason once the input is given. Needs the export and the years. Read-only.',
       input: z.object({ reason: z.string().max(100).optional(), decided: z.boolean().optional(), alternative: z.boolean().optional(), waiting: z.boolean().optional(), sourceKind: sourceKind.optional(), after: z.string().max(300).optional(), limit: z.int().min(1).max(500).default(100) }),
       output: z.object({
         total: z.int(),
@@ -113,7 +111,6 @@ export function registerImportDraftExecutionCommands(
             choices: z.array(choice),
             withAlternative: z.object({ total: z.int(), undecided: z.int(), invoices: z.int() }),
             waiting: z.object({ total: z.int(), undecided: z.int(), waitsFor: z.array(waitsFor) }),
-            reviewBlocked: z.int(),
           }),
         ),
       }),
@@ -149,9 +146,9 @@ export function registerImportDraftExecutionCommands(
         }
         const last = page.at(-1);
         const next = more && last !== undefined ? `${last.sourceKind}:${last.sourceId}` : null;
-        const groups = new Map<string, { total: number; undecided: number; choices: Set<string>; altTotal: number; altUndecided: number; altInvoices: number; blocked: number; waitTotal: number; waitUndecided: number; waitsFor: Set<WaitsFor> }>();
+        const groups = new Map<string, { total: number; undecided: number; choices: Set<string>; altTotal: number; altUndecided: number; altInvoices: number; waitTotal: number; waitUndecided: number; waitsFor: Set<WaitsFor> }>();
         for (const exception of all) {
-          const group = groups.get(exception.reason) ?? { total: 0, undecided: 0, choices: new Set<string>(), altTotal: 0, altUndecided: 0, altInvoices: 0, blocked: 0, waitTotal: 0, waitUndecided: 0, waitsFor: new Set<WaitsFor>() };
+          const group = groups.get(exception.reason) ?? { total: 0, undecided: 0, choices: new Set<string>(), altTotal: 0, altUndecided: 0, altInvoices: 0, waitTotal: 0, waitUndecided: 0, waitsFor: new Set<WaitsFor>() };
           const waits = waitsOf(exception);
           // a document that waits for the foreign-currency choice cannot be decided: it is not undecided
           const open = exception.decision === null && waits !== 'foreign_currency';
@@ -167,14 +164,14 @@ export function registerImportDraftExecutionCommands(
             group.altTotal += 1;
             if (exception.sourceKind === 'invoice') group.altInvoices += 1;
             if (open) group.altUndecided += 1;
-          } else if (exception.sourceKind === 'voucher' && reviewOffered(exception.sourceKind, exception.reason as ReasonCode)) group.blocked += 1;
+          }
           groups.set(exception.reason, group);
         }
         return {
           total: filtered.length,
           items: page.map((exception) => ({ ...exception, choices: [...exception.choices], waitsFor: waitsOf(exception) })),
           next,
-          groups: [...groups].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([reason, group]) => ({ reason, total: group.total, undecided: group.undecided, choices: [...group.choices].sort() as ('leave_out' | 'as_receipt_for_review')[], withAlternative: { total: group.altTotal, undecided: group.altUndecided, invoices: group.altInvoices }, waiting: { total: group.waitTotal, undecided: group.waitUndecided, waitsFor: [...group.waitsFor].sort() }, reviewBlocked: group.blocked })),
+          groups: [...groups].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([reason, group]) => ({ reason, total: group.total, undecided: group.undecided, choices: [...group.choices].sort() as ('leave_out' | 'as_receipt_for_review')[], withAlternative: { total: group.altTotal, undecided: group.altUndecided, invoices: group.altInvoices }, waiting: { total: group.waitTotal, undecided: group.waitUndecided, waitsFor: [...group.waitsFor].sort() } })),
         };
       },
     }),

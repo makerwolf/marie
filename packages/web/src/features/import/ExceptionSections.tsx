@@ -170,7 +170,7 @@ export function WaitingBlock({ group, draft, toggled, onToggle, actions }: { gro
 }
 
 /** Section B, one reason: what it says, what a person can do instead, and (behind a button) the documents, read-only. */
-export function StayBlock({ group, toggled, onToggle, actions, accountsApplied }: { group: ExceptionGroup; toggled: boolean; onToggle: () => void; actions: Actions; accountsApplied: boolean }) {
+export function StayBlock({ group, toggled, onToggle, actions }: { group: ExceptionGroup; toggled: boolean; onToggle: () => void; actions: Actions }) {
   const i18n = useI18n();
   const { t } = i18n;
   const base = useId();
@@ -188,20 +188,6 @@ export function StayBlock({ group, toggled, onToggle, actions, accountsApplied }
       <p>
         <strong>{t('import.exceptions.instead.title')}</strong> {i18n.has(insteadKey) ? t(insteadKey) : t('import.exceptions.instead.default')}
       </p>
-      {group.reviewBlocked > 0 && (
-        <p className="hint" data-testid="import-exceptions-blocked">
-          {accountsApplied ? (
-            t('import.exceptions.stay.blocked.applied', { count: group.reviewBlocked })
-          ) : (
-            <>
-              {t('import.exceptions.stay.blocked.pending', { count: group.reviewBlocked })}{' '}
-              <Link to="/settings/import" search={{ step: 'accounts' }}>
-                {t('import.exceptions.stay.blocked.toAccounts')}
-              </Link>
-            </>
-          )}
-        </p>
-      )}
       <div>
         <OpenToggle open={open} listId={`${base}-list`} onToggle={onToggle} />
       </div>

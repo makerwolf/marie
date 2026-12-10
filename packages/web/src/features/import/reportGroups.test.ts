@@ -11,6 +11,8 @@ describe('groupProblems', () => {
     problem('bank_mapping_missing', 'resource', 1, 'flagged'),
     problem('field_truncated', 'contact', 3, 'flagged'),
     problem('position_empty', 'position', 1, 'info'),
+    problem('estimate_combination_unmapped', 'estimate', 2, 'flagged'),
+    problem('payment_in_open_year', 'payment', 5, 'skipped'),
   ];
 
   it('puts what a person can still change into the group "todo", the rest by disposition, rows by count', () => {
@@ -18,9 +20,10 @@ describe('groupProblems', () => {
     expect(groups.map((group) => group.key)).toEqual(['todo', 'skipped', 'flagged', 'info']);
     expect(groups[0]?.rows.map((row) => [row.reason, row.step])).toEqual([
       ['document_in_open_year', 'accounts'],
+      ['estimate_combination_unmapped', 'invoices'],
       ['bank_mapping_missing', 'bank'],
     ]);
-    expect(groups[1]?.rows.map((row) => row.reason)).toEqual(['date_missing', 'currency_foreign']);
+    expect(groups[1]?.rows.map((row) => row.reason)).toEqual(['date_missing', 'payment_in_open_year', 'currency_foreign']);
     expect(groups[2]?.rows.map((row) => row.reason)).toEqual(['field_truncated']);
   });
 
