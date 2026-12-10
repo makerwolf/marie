@@ -32,7 +32,7 @@ const RC = 'AT:vat.reverse_charge.foreign_service';
 describe.skipIf(!databaseTestsEnabled)('VAT return on PostgreSQL with the Austrian module', () => {
   let t: TestDatabase;
   let executor: CommandExecutor;
-  const orgs = {} as Record<'standard' | 'small' | 'broken' | 'empty', Org>;
+  const orgs = {} as Record<'standard' | 'small' | 'broken' | 'empty' | 'exempt', Org>;
 
   const ctx = (org: Org): CommandContext => ({ actor: user(org.user), channel: 'api', organizationId: org.id, now: new Date('2026-11-26T09:00:00Z') });
   const run = async (org: Org, name: string, input: unknown) => {
@@ -70,7 +70,7 @@ describe.skipIf(!databaseTestsEnabled)('VAT return on PostgreSQL with the Austri
 
   beforeAll(async () => {
     t = await createTestDatabase();
-    for (const key of ['standard', 'small', 'broken', 'empty'] as const) {
+    for (const key of ['standard', 'small', 'broken', 'empty', 'exempt'] as const) {
       const created = await createOrganization(t.db, { name: key, country: 'AT', baseCurrency: 'EUR', ownerEmail: `${key}@example.test`, ownerName: key });
       orgs[key] = { id: created.organizationId, user: created.ownerUserId };
     }
@@ -208,6 +208,54 @@ describe.skipIf(!databaseTestsEnabled)('VAT return on PostgreSQL with the Austri
         writeFileSync(path, file['content'], 'latin1');
         expect(spawnSync(XMLLINT, ['--schema', XSD, '--noout', path], { encoding: 'utf8' }).status).toBe(0);
       }
+    });
+  });
+
+  describe('exempt supplies of § 6 Abs 1 UStG (ADR-0046)', () => {
+    const lineOf: Record<string, string> = {
+      'AT:vat.exempt.export': '011',
+      'AT:vat.exempt.export_processing': '012',
+      'AT:vat.exempt.international': '015',
+      'AT:vat.exempt.real_estate_supply': '019',
+      'AT:vat.exempt.no_deduction_counted': '020',
+      'AT:vat.exempt.no_deduction_not_counted': '020',
+    };
+
+    it('posts no tax and reports the base in 000 and in the line of the code', async () => {
+      const o = orgs.exempt;
+      await install(o, 'AT:standard');
+      await run(o, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
+      let net = 100_00;
+      for (const code of Object.keys(lineOf)) {
+        // the two codes of line 020 go to September, see the next test
+        const paymentDate = lineOf[code] === '020' ? '2026-09-05' : '2026-08-05';
+        const entry = await book(o, 'income', 'AT:ea.revenue_services', code, net, 0, paymentDate);
+        const taxLines = await rows(`SELECT 1 FROM journal_line WHERE entry_id = $1 AND tax_code IS NOT NULL AND tax_amount <> 0`, [entry['id']]);
+        expect(taxLines, code).toEqual([]);
+        // a tax amount on an exempt code is refused
+        await refused(o, 'booking.record_income', { paymentDate: '2026-08-06', paymentAccount: 'bank', description: 'tax on exempt', lines: [{ accountId: await accountId(o, 'AT:ea.revenue_services'), taxCodeKey: code, net, tax: 20 }] });
+        net += 100_00;
+      }
+      const result = await compute(o, month(8));
+      expect(amounts(result)).toEqual({ '000': 1000_00, '011': 100_00, '012': 200_00, '015': 300_00, '019': 400_00 });
+      expect(result['problems']).toEqual([]);
+      expect(result['warnings']).toEqual([]);
+      expect(summary(result)).toEqual({ output_tax: 0, input_tax: 0, payable: 0 });
+    });
+
+    it('line 020 is filled, and compute names the missing § 6 Abs 1 number (VST) as a problem: the command has no input for it yet', async () => {
+      const result = await compute(orgs.exempt, month(9));
+      expect(amounts(result)).toEqual({ '000': 1100_00, '020': 1100_00 });
+      expect(result['problems']).toMatchObject([{ rule: 'KZ020 nur zusammen mit VST', severity: 'error' }]);
+      expect(summary(result)).toEqual({ output_tax: 0, input_tax: 0, payable: 0 });
+    });
+
+    it('under the small-business scheme the codes post and report like the small-business code (no check against the scheme)', async () => {
+      const o = orgs.small;
+      await book(o, 'income', 'AT:ea.revenue_services', 'AT:vat.exempt.real_estate_supply', 200_00, 0, '2026-10-06');
+      const result = await compute(o, { kind: 'quarter', year: 2026, quarter: 4 });
+      expect(amounts(result)).toEqual({ '000': 200_00, '019': 200_00 });
+      expect(result['problems']).toEqual([]);
     });
   });
 

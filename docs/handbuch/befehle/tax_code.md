@@ -34,6 +34,7 @@ Eingabe:
     category: string;
     rateBp: number;
     inputDeductible: boolean;
+    noInputDeduction?: boolean;
     validFrom: string;
     validUntil: string | null;
     labels: {

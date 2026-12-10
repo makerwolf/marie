@@ -117,6 +117,17 @@ export interface TaxCode {
    */
   readonly forInvoices?: boolean;
   /**
+   * For an exempt output code: whether the turnover counts towards the small-business limit (§ 6 Abs 1 Z 27 UStG leaves some exempt
+   * turnover out). Absent: not stated. The monitor `AT:small_business_turnover` is computed nowhere yet, so nothing reads this field
+   * today; turnover from auxiliary transactions (Hilfsgeschäfte), which Z 27 also leaves out, is not modelled.
+   */
+  readonly countsForSmallBusinessLimit?: boolean;
+  /**
+   * For an output code: the supply is exempt without a right to deduct input tax on the expenses that belong to it. Only a hint for
+   * screens ("choose the non-deductible code for such expenses"); the core excludes and apportions nothing. Absent: not stated.
+   */
+  readonly noInputDeduction?: boolean;
+  /**
    * Whether the tax of this code may be deducted as input tax, for codes that
    * have an input side. Absent means `true`. Whether the taxpayer may deduct at
    * all is decided separately by `VatScheme.mayDeductInputVat`; both must hold.

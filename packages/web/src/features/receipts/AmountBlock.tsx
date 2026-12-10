@@ -344,6 +344,11 @@ function LineEditor({
           </select>
           {error('taxCode') !== undefined && <div className="field-error">{error('taxCode')}</div>}
           {warning('taxCode') !== undefined && <div className={styles['warn']}>{warning('taxCode')}</div>}
+          {taxCodes.find((code) => code.key === line.taxCodeKey)?.noInputDeduction === true && (
+            <div className={styles['warn']} id={`${id}-code-hint`}>
+              {t('amounts.taxCode.noInputDeduction')}
+            </div>
+          )}
         </div>
       </div>
 
