@@ -320,6 +320,30 @@ describe('the commands of the import draft', () => {
       await env.run('import_draft.undecide', { keys: whole['decided'].map((entry: any) => ({ sourceKind: entry.sourceKind, sourceId: entry.sourceId })) });
     });
 
+    it('takes back the group form of a decision for one reason and one choice, and leaves the others', async () => {
+      const groups = (await env.run('import_draft.list_exceptions', {}))['groups'] as Array<{ reason: string; withAlternative: { total: number; undecided: number } }>;
+      const group = groups.find((entry) => entry.withAlternative.undecided > 1) as { reason: string; withAlternative: { undecided: number } };
+      expect(group, 'a group with two open documents that offer the choice').toBeDefined();
+      const items = (await env.run('import_draft.list_exceptions', { reason: group.reason, alternative: true, decided: false, limit: 500 }))['items'] as any[];
+      const kept = items[0];
+      // one document for review by hand, the rest left out as a group
+      await env.run('import_draft.decide', { decisions: [{ sourceKind: kept.sourceKind, sourceId: kept.sourceId, reason: kept.reason, choice: 'as_receipt_for_review' }] });
+      const whole = await env.run('import_draft.decide', { reason: group.reason, alternative: true, choice: 'leave_out' });
+      expect(whole['decided']).toHaveLength(group.withAlternative.undecided - 1);
+      const counted = ((await env.run('import_draft.list_exceptions', {}))['groups'] as any[]).find((entry) => entry.reason === group.reason);
+      expect(counted.withAlternative).toMatchObject({ undecided: 0, leftOut: group.withAlternative.undecided - 1, forReview: 1 });
+
+      const back = await env.run('import_draft.undecide', { reason: group.reason, alternative: true, choice: 'leave_out' });
+      expect(back['removed']).toHaveLength(group.withAlternative.undecided - 1);
+      const after = ((await env.run('import_draft.list_exceptions', {}))['groups'] as any[]).find((entry) => entry.reason === group.reason);
+      expect(after.withAlternative).toMatchObject({ undecided: group.withAlternative.undecided - 1, leftOut: 0, forReview: 1 });
+      expect((await env.run('import_draft.undecide', { reason: group.reason, alternative: true, choice: 'leave_out' }))['removed']).toEqual([]);
+
+      expect(await reasonOf(env.attempt('import_draft.undecide', { choice: 'leave_out' }))).toBe('import_decision_input');
+      expect(await reasonOf(env.attempt('import_draft.undecide', { reason: group.reason, waiting: true }))).toBe('import_decision_input');
+      await env.run('import_draft.undecide', { keys: [{ sourceKind: kept.sourceKind, sourceId: kept.sourceId }] });
+    });
+
     it('offers "as a receipt for review" for every voucher and for every invoice but a draft, and the groups say so', async () => {
       const listed = await env.run('import_draft.list_exceptions', { limit: 500 });
       const items = listed['items'] as any[];

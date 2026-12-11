@@ -25,6 +25,8 @@ export interface Actions {
   /** The group form of `import_draft.decide`: every open document of a reason and/or of the alternative kind. */
   readonly decideGroup: (input: { readonly choice: Choice; readonly reason?: string; readonly alternative?: boolean; readonly waiting?: true }) => void;
   readonly undecideStay: () => void;
+  /** The way back of the group form: every document of a reason that offers the choice and was decided with `choice`. */
+  readonly undecideGroup: (input: { readonly reason: string; readonly choice: Choice }) => void;
   /** The way back of the documents that wait for a mapping and were left out knowingly. */
   readonly undecideWaiting: () => void;
 }

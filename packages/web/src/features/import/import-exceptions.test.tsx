@@ -85,7 +85,7 @@ function server(initial: Doc[], scopes = SCOPES, draft: Record<string, unknown> 
         total: own.length,
         undecided: own.filter(open).length,
         choices,
-        withAlternative: { total: alt.length, undecided: alt.filter((entry) => entry.decision === null).length, invoices: alt.filter((entry) => entry.sourceKind === 'invoice').length },
+        withAlternative: { total: alt.length, undecided: alt.filter((entry) => entry.decision === null).length, invoices: alt.filter((entry) => entry.sourceKind === 'invoice').length, leftOut: alt.filter((entry) => entry.decision === 'leave_out').length, forReview: alt.filter((entry) => entry.decision === 'as_receipt_for_review').length },
         waiting: { total: wait.length, undecided: wait.filter(open).length, waitsFor: [...new Set(wait.map((entry) => entry.waitsFor))].sort() },
       };
     });
@@ -128,9 +128,11 @@ function server(initial: Doc[], scopes = SCOPES, draft: Record<string, unknown> 
       return ok({ decided: [], undecided: undecided() });
     },
     [`${COMMANDS}import_draft.undecide`]: (call) => {
-      const body = call.body as { keys?: { sourceKind: string; sourceId: string }[]; alternative?: false; waiting?: true };
+      const body = call.body as { keys?: { sourceKind: string; sourceId: string }[]; reason?: string; alternative?: boolean; choice?: Doc['decision']; waiting?: true };
+      const inGroup = (entry: Doc) =>
+        body.keys === undefined && body.waiting === undefined && entry.waitsFor === null && (body.reason === undefined || entry.reason === body.reason) && (body.alternative === undefined || offersReview(entry) === body.alternative) && (body.choice === undefined || entry.decision === body.choice);
       for (const entry of docs) {
-        if (body.keys?.some((key) => key.sourceKind === entry.sourceKind && key.sourceId === entry.sourceId) === true || (body.alternative === false && !offersReview(entry) && entry.waitsFor === null) || (body.waiting === true && entry.waitsFor !== null)) entry.decision = null;
+        if (body.keys?.some((key) => key.sourceKind === entry.sourceKind && key.sourceId === entry.sourceId) === true || inGroup(entry) || (body.waiting === true && entry.waitsFor !== null)) entry.decision = null;
       }
       return ok({ removed: body.keys ?? [] });
     },
@@ -346,6 +348,23 @@ describe('import: documents that fall out', () => {
     await user.click(within(group).getByRole('button', { name: 'Alle 2 offenen auslassen' }));
     await waitFor(() => expect(api.callsTo(`${COMMANDS}import_draft.decide`)).toHaveLength(1));
     expect(api.callsTo(`${COMMANDS}import_draft.decide`)[0]?.body).toEqual({ reason: 'open_receipt_part_payments', alternative: true, choice: 'leave_out' });
+  });
+
+  it('takes back every document of a block left out at once, and keeps the ones decided the other way', async () => {
+    const { routes } = server([doc('1', 'open_receipt_part_payments', { choices: BOTH }), doc('2', 'open_receipt_part_payments', { choices: BOTH }), doc('3', 'open_receipt_part_payments', { choices: BOTH, decision: 'as_receipt_for_review' })]);
+    const api = mockApi(routes);
+    const user = userEvent.setup();
+    renderApp('/settings/import?step=exceptions');
+    const group = await screen.findByTestId('import-exception-group-open_receipt_part_payments');
+    await user.click(within(group).getByRole('button', { name: 'Alle 2 offenen auslassen' }));
+    const left = await within(group).findByTestId('import-exceptions-decided-leave_out');
+    expect(left).toHaveTextContent('2 Belege werden ausgelassen.');
+    expect(within(group).getByTestId('import-exceptions-decided-as_receipt_for_review')).toHaveTextContent('1 Beleg kommt zur Prüfung.');
+    await user.click(within(left).getByRole('button', { name: 'Alle 2 zurücknehmen' }));
+    await waitFor(() => expect(within(group).getByRole('button', { name: 'Alle 2 offenen auslassen' })).toBeInTheDocument());
+    expect(api.callsTo(`${COMMANDS}import_draft.undecide`)[0]?.body).toEqual({ reason: 'open_receipt_part_payments', alternative: true, choice: 'leave_out' });
+    expect(within(group).queryByTestId('import-exceptions-decided-leave_out')).not.toBeInTheDocument();
+    expect(within(group).getByTestId('import-exceptions-decided-as_receipt_for_review')).toBeInTheDocument();
   });
 
   it('confirms what stays in one step, shows it as confirmed, and takes the confirmation back', async () => {

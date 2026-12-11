@@ -46,6 +46,7 @@ function ExceptionsBody({ draft, canWrite }: { draft: Draft; canWrite: boolean }
     undecide: (item) => undecide.mutate({ keys: [{ sourceKind: item.sourceKind, sourceId: item.sourceId }] }),
     decideGroup: (input) => decide.mutate(input),
     undecideStay: () => undecide.mutate({ alternative: false }),
+    undecideGroup: ({ reason, choice }) => undecide.mutate({ reason, alternative: true, choice }),
     undecideWaiting: () => undecide.mutate({ waiting: true }),
   };
   const toggle = (key: string): void =>
