@@ -485,6 +485,50 @@ test('own fonts: a file that is no font is refused with its name; two font files
   await dialog.getByRole('button', { name: 'Abbrechen' }).click();
 });
 
+test('a layout as a file: saved from the list, made again from that file, with the own font matched by name', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/settings/layouts');
+  const table = page.getByTestId('layouts-table');
+  const row = table.locator(`[data-layout="${layoutUrl.split('/').at(-1)}"]`);
+  const name = (await row.locator('th').innerText()).trim();
+  const [download] = await Promise.all([page.waitForEvent('download'), row.getByTestId('layout-export').click()]);
+  expect(download.suggestedFilename()).toBe(`${name}.marie-layout.json`);
+  const path = await download.path();
+  const content = JSON.parse(readFileSync(path, 'utf8')) as { format: string; layout: { type: { baseFont: string } }; fonts: Record<string, unknown> };
+  expect(content.format).toBe('marie-layout');
+  // The own font is named in the file, its bytes and the ids of this installation are not.
+  expect(content.layout.type.baseFont).toBe('font:Hausschrift');
+  expect(Object.keys(content.fonts)).toEqual(['font:Hausschrift']);
+  const text = readFileSync(path, 'utf8');
+  expect(text).not.toContain(layoutUrl.split('/').at(-1) as string);
+  await expect(page.getByText(/Eigene Schriften sind nicht Teil der Datei/u)).toBeVisible();
+
+  await page.getByTestId('layout-import').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Layout-Datei').setInputFiles(path);
+  await dialog.getByRole('button', { name: 'Layout anlegen' }).click();
+  const notice = page.getByTestId('layout-import-notice');
+  await expect(notice).toContainText(`Das Layout „${name} (2)“ wurde angelegt.`);
+  // The same installation has the font: nothing was replaced.
+  await expect(page.getByTestId('layout-import-font')).toHaveCount(0);
+  await expect(table.getByRole('row').filter({ hasText: `${name} (2)` })).toBeVisible();
+  await captureScreen(page, '91-layout-from-file', { settle: async () => { await expect(notice).toBeVisible(); } });
+  await page.getByRole('link', { name: `Layout „${name} (2)“ öffnen` }).click();
+  await expect(page.getByRole('heading', { level: 1, name: `Layout ${name} (2)` })).toBeVisible();
+  await expect(page.getByLabel('Grundschrift').locator('option:checked')).toHaveText('Hausschrift');
+
+  // A file that is no layout file is refused in words and creates nothing.
+  await page.goto('/settings/layouts');
+  await expect(table).toBeVisible();
+  const before = await table.getByRole('row').count();
+  await page.getByTestId('layout-import').click();
+  await page.getByRole('dialog').getByLabel('Layout-Datei').setInputFiles({ name: 'x.marie-layout.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"anderes"}') });
+  await page.getByRole('dialog').getByRole('button', { name: 'Layout anlegen' }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Format oder eine Version');
+  await page.getByRole('dialog').getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(table.getByRole('row')).toHaveCount(before);
+});
+
 test('phone width: the panel with the preview below it, nothing scrolls sideways', async () => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto(layoutUrl);

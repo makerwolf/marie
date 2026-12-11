@@ -805,3 +805,69 @@ describe('the group "Zusätzliche Elemente" (slice 6)', () => {
     expect(within(group).queryByRole('button', { name: 'Text hinzufügen' })).toBeNull();
   });
 });
+
+describe('a layout as a file (slice 6)', () => {
+  const FILE = () => new File(['{"format":"marie-layout"}'], 'Reich.marie-layout.json', { type: 'application/json' });
+  const IMPORTED = { ...OTHER, id: 'l-9', name: 'Reich', versionNo: 1 };
+
+  it('offers "Als Datei speichern" per layout as a download of the server route, with the hint on own fonts, also to a reader', async () => {
+    mockApi(routes({}, ['invoices:read']));
+    renderApp('/settings/layouts');
+    const table = await screen.findByTestId('layouts-table');
+    expect(within(table).getByRole('link', { name: 'Als Datei speichern: Schlicht' })).toHaveAttribute('href', '/api/layouts/l-2/export');
+    expect(within(table).getByRole('link', { name: 'Als Datei speichern: MARIE Standard' })).toHaveAttribute('href', '/api/layouts/marie_standard/export');
+    expect(within(table).getAllByRole('link', { name: /Als Datei speichern/u })[0]).toHaveAttribute('download');
+    expect(screen.getByText(/Eigene Schriften sind nicht Teil der Datei/u)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Layout aus Datei anlegen' })).toBeNull();
+  });
+
+  it('sends the file with the name, and shows the new layout, a replaced font and the warnings', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    const api = mockApi(
+      routes({
+        'POST /api/layouts/import': () => ok({ created: true, layout: IMPORTED, replacedFonts: ['Hausschrift'], problems: [{ severity: 'warning', code: 'elements_overlap', path: 'extras.0' }] }),
+      }),
+    );
+    renderApp('/settings/layouts');
+    await user.click(await screen.findByRole('button', { name: 'Layout aus Datei anlegen' }));
+    const dialog = screen.getByRole('dialog');
+    expect(within(dialog).getByRole('button', { name: 'Layout anlegen' })).toBeDisabled();
+    await user.upload(within(dialog).getByLabelText('Layout-Datei'), FILE());
+    await user.type(within(dialog).getByLabelText(/^Name/u), 'Reich');
+    await user.click(within(dialog).getByRole('button', { name: 'Layout anlegen' }));
+    await waitFor(() => expect(api.callsTo('POST /api/layouts/import')).toHaveLength(1));
+    expect(api.callsTo('POST /api/layouts/import')[0]?.headers.get('X-Marie-Layout-Name')).toBe('Reich');
+    const notice = await screen.findByTestId('layout-import-notice');
+    expect(notice).toHaveTextContent('Das Layout „Reich“ wurde angelegt.');
+    expect(screen.getByRole('link', { name: 'Layout „Reich“ öffnen' })).toHaveAttribute('href', '/settings/layouts/l-9');
+    expect(screen.getByTestId('layout-import-font')).toHaveTextContent('Die Schrift „Hausschrift“ gibt es hier nicht; das Layout verwendet stattdessen Inter. Laden Sie die Schrift unter „Eigene Schriften“ hoch und wählen Sie sie im Layout.');
+    expect(screen.getByText('Zwei Elemente überlappen einander.')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Hinweis schließen' }));
+    expect(screen.queryByTestId('layout-import-notice')).toBeNull();
+  });
+
+  it('shows the problems of a refused layout in the words of the editor and keeps the dialog open', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    mockApi(routes({ 'POST /api/layouts/import': () => ok({ created: false, layout: null, replacedFonts: [], problems: [{ severity: 'error', code: 'contrast_too_low', path: 'type.accentColor' }] }) }));
+    renderApp('/settings/layouts');
+    await user.click(await screen.findByRole('button', { name: 'Layout aus Datei anlegen' }));
+    const dialog = screen.getByRole('dialog');
+    await user.upload(within(dialog).getByLabelText('Layout-Datei'), FILE());
+    await user.click(within(dialog).getByRole('button', { name: 'Layout anlegen' }));
+    const problems = await within(dialog).findByTestId('layout-import-problems');
+    expect(problems).toHaveTextContent('Die Akzentfarbe');
+    expect(screen.queryByTestId('layout-import-notice')).toBeNull();
+  });
+
+  it('shows a file MARIE does not read in words', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    mockApi(routes({ 'POST /api/layouts/import': () => fail(422, 'domain_error', 'bad', { code: 'layout_file_unsupported' }) }));
+    renderApp('/settings/layouts');
+    await user.click(await screen.findByRole('button', { name: 'Layout aus Datei anlegen' }));
+    const dialog = screen.getByRole('dialog');
+    await user.upload(within(dialog).getByLabelText('Layout-Datei'), FILE());
+    await user.click(within(dialog).getByRole('button', { name: 'Layout anlegen' }));
+    expect(await within(dialog).findByText('Diese Datei hat ein Format oder eine Version, die diese MARIE-Version nicht lesen kann.')).toBeInTheDocument();
+  });
+});

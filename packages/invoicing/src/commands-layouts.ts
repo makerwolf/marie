@@ -29,16 +29,17 @@ import {
   type LayoutProblem,
   type RequiredSellerStatement,
 } from '@marie/einvoice';
-import { encodeBase64 } from '@marie/files';
+import { base64Length, decodeBase64, encodeBase64, sha256Hex } from '@marie/files';
 import { organizationOf } from '@marie/ledger';
 import { z } from 'zod';
-import { ownFontOptions, ownFontsForCheck, ownFontRefsOf } from './commands-fonts.js';
+import { ownFontOptions, ownFontRef, ownFontsForCheck, ownFontRefsOf, stylesOf } from './commands-fonts.js';
 import { logoOf, profileOf, taxEnvironment } from './engine.js';
 import { ownFontInputs } from './layout-fonts.js';
 import { extraImagesOf } from './layout-resolve.js';
 import { InvoicingError } from './errors.js';
-import { DOCUMENT_LAYOUT_STORE, type LayoutFiles, type LayoutRecord, type LayoutVersionRecord } from './layouts.js';
-import { LOGO_TYPES } from './commands-master.js';
+import { DOCUMENT_LAYOUT_STORE, FONT_STORE, type LayoutFiles, type LayoutRecord, type LayoutVersionRecord } from './layouts.js';
+import { LOGO_TYPES, MAX_LETTER_PAPER_BYTES, MAX_LOGO_BYTES, checkLogoBytes, storeLogoFile } from './commands-master.js';
+import { MAX_LAYOUT_FILE_BYTES, buildLayoutFile, embeddedBytes, freeLayoutName, layoutFileName, parseLayoutFile, resolveFonts, type ExportImage } from './layout-file.js';
 import { ORGANIZATION_PROFILE_STORE } from './repository.js';
 import { printableSellerOf } from './snapshot.js';
 import { actorOutput, id } from './schemas.js';
@@ -193,6 +194,11 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
     return extraImages === undefined ? {} : { extraImages };
   }
 
+  /** The check of a layout against what is known of its files: whether there is a logo, the ids of the image extras and the letter paper (with the ratios of its images). */
+  async function checkWith(context: HandlerContext, layout: unknown, known: { readonly hasLogo: boolean; readonly extraImageIds: readonly string[]; readonly paper?: { readonly hasFollowing: boolean; readonly ratio?: number | undefined; readonly followingRatio?: number | undefined } | undefined }): Promise<LayoutProblem[]> {
+    return checkLayout(layout, { requiredSellerStatements: await requiredStatementsOf(context), hasLogo: known.hasLogo, extraImageIds: known.extraImageIds, ownFonts: await ownFontsForCheck(context), ...(known.paper !== undefined && { letterPaper: known.paper }) });
+  }
+
   async function problemsOf(context: HandlerContext, layout: unknown, files: LayoutFiles): Promise<LayoutProblem[]> {
     const paper =
       files.letterPaperFileId === null || files.letterPaperFileId === undefined
@@ -202,7 +208,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
             ratio: await ratioOf(context, files.letterPaperFileId),
             followingRatio: await ratioOf(context, files.letterPaperFollowingFileId),
           };
-    return checkLayout(layout, { requiredSellerStatements: await requiredStatementsOf(context), hasLogo: files.logoFileId !== null, extraImageIds: Object.keys(files.extraImageFileIds ?? {}), ownFonts: await ownFontsForCheck(context), ...(paper !== undefined && { letterPaper: paper }) });
+    return checkWith(context, layout, { hasLogo: files.logoFileId !== null, extraImageIds: Object.keys(files.extraImageFileIds ?? {}), paper });
   }
 
   /** Refuses a layout that is no valid layout or drops a statement the country asks for on the first page. The problems are in the message, as JSON. */
@@ -550,6 +556,114 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         } catch (error) {
           throw new InvoicingError('render_failed', `The preview could not be rendered (${error instanceof Error ? error.message : String(error)}).`);
         }
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'layout.export',
+      description:
+        'Export a layout as a file to pass on (the current version of an own layout, or `marie_standard`, which takes the logo of the organization profile): ' +
+        '`fileName` (`<layout name>.marie-layout.json`) and `contentBase64`, one UTF-8 JSON file with the layout data and its images (logo, letter paper, further images) as base64 with their sha256. ' +
+        'No data of the organization is in it (no ids, no profile, no contact). **Own fonts are not put into the file** (passing a font file on is a matter of its licence): the file names them, ' +
+        'and whoever imports it uses an own font of the same name or Inter instead. The file is read by layout.import, here or in another organization or installation.',
+      input: z.object({ id: layoutRef }),
+      output: z.object({ fileName: z.string(), contentBase64: z.string() }),
+      scope: 'invoices:read',
+      risk: 'read',
+      auditOutput: (output) => ({ fileName: output.fileName, size: output.contentBase64.length }),
+      handler: async (input, context) => {
+        const { summary, layout } = await resolveRef(context, input.id);
+        const image = async (fileId: string | null | undefined): Promise<ExportImage | undefined> => {
+          const found = await logoOf(context, fileId);
+          return found === undefined ? undefined : { bytes: found.bytes, mimeType: found.mimeType };
+        };
+        const extraImages: Record<string, ExportImage> = {};
+        for (const [extraId, fileId] of Object.entries(alignedImages(layout, summary.extraImageFileIds))) {
+          const found = await image(fileId);
+          if (found !== undefined) extraImages[extraId] = found;
+        }
+        const fontNames: Record<string, { name: string; styles: string[] }> = {};
+        for (const ref of ownFontRefsOf(layout)) {
+          const font = await context.tx.get(FONT_STORE).get(ref.slice('own:'.length), { includeDeleted: true });
+          if (font !== undefined) fontNames[ref] = { name: font.name, styles: stylesOf(font.files) };
+        }
+        const bytes = buildLayoutFile({
+          name: summary.name,
+          layout,
+          exportedAt: context.now.toISOString(),
+          logo: await image(summary.logoFileId),
+          letterPaper: await image(summary.letterPaperFileId),
+          letterPaperFollowing: await image(summary.letterPaperFollowingFileId),
+          extraImages,
+          fontNames,
+        });
+        return { fileName: layoutFileName(summary.name), contentBase64: encodeBase64(bytes) };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'layout.import',
+      description:
+        'Make a new layout from a layout file (`contentBase64`: the bytes of a file made by layout.export, at most 25 MB; `name`: optional, else the name in the file; a name that is taken gets " (2)", " (3)" ...). ' +
+        'The file is untrusted: it must be of the format `marie-layout` version 1 (`layout_file_unsupported` otherwise) with the expected shape (`layout_file_invalid`, also for a damaged or changed image: the checksum is checked); ' +
+        'every image goes through the same checks as an upload of its purpose (type by content, size, pixels). The layout is checked as layout.update checks it, with THIS organization\'s statements, own fonts and images. ' +
+        'With errors nothing is created and nothing is stored: `{ created: false, problems }`. Otherwise `created: true`, the new layout (version 1, never the standard, never an existing one overwritten) and the warnings in `problems`. ' +
+        'Own fonts are not in a file: where the organization has an own font of exactly the named name it is used, else the layout takes Inter and `replacedFonts` lists the names.',
+      input: z.object({ contentBase64: z.string().min(1).max(base64Length(MAX_LAYOUT_FILE_BYTES)), name: layoutName.optional() }),
+      output: z.object({ created: z.boolean(), layout: summaryOutput.nullable(), replacedFonts: z.array(z.string()), problems: z.array(problemOutput) }),
+      scope: 'invoices:write',
+      risk: 'draft',
+      inverse: 'layout.delete',
+      auditInput: (input) => {
+        const bytes = Buffer.from(input.contentBase64, 'base64');
+        return { size: bytes.length, sha256: sha256Hex(bytes), ...(input.name !== undefined && { name: input.name }) };
+      },
+      handler: async (input, context) => {
+        const file = parseLayoutFile(decodeBase64(input.contentBase64, MAX_LAYOUT_FILE_BYTES));
+        // Every embedded file is checked as the upload of its purpose is, before anything is stored: a refused file leaves nothing behind.
+        const checked = (embedded: { mimeType: string; contentBase64: string; sha256: string } | undefined, purpose: 'logo' | 'letter_paper', what: string): { bytes: Uint8Array; mimeType: string; fileName: string } | undefined => {
+          if (embedded === undefined) return undefined;
+          const bytes = embeddedBytes(embedded, purpose === 'letter_paper' ? MAX_LETTER_PAPER_BYTES : MAX_LOGO_BYTES, what);
+          return { bytes, mimeType: checkLogoBytes(bytes, purpose), fileName: what };
+        };
+        const logo = checked(file.files.logo, 'logo', 'logo');
+        const paper = checked(file.files.letterPaper, 'letter_paper', 'letter-paper');
+        const following = checked(file.files.letterPaperFollowing, 'letter_paper', 'letter-paper-following');
+        const extras: Record<string, { bytes: Uint8Array; mimeType: string; fileName: string }> = {};
+        const imageExtraIds = new Set(Object.keys(alignedImages(file.layout, Object.fromEntries(Object.keys(file.files.extraImages ?? {}).map((extraId) => [extraId, extraId])))));
+        for (const [extraId, embedded] of Object.entries(file.files.extraImages ?? {})) {
+          // A file of an id that is no image extra of the layout is dropped, as layout.update drops it.
+          if (!imageExtraIds.has(extraId)) continue;
+          extras[extraId] = checked(embedded, 'logo', `extra-${extraId}`) as { bytes: Uint8Array; mimeType: string; fileName: string };
+        }
+        const own = new Map((await context.tx.get(FONT_STORE).list()).map((font) => [font.name, font.id]));
+        const { layout, replacedFonts } = resolveFonts(file.layout, file.fonts, own);
+        const ratio = (image: { bytes: Uint8Array } | undefined): number | undefined => {
+          const size = image === undefined ? undefined : imageSize(image.bytes);
+          return size === undefined ? undefined : size.height / size.width;
+        };
+        const problems = await checkWith(context, layout, {
+          hasLogo: logo !== undefined,
+          extraImageIds: Object.keys(extras),
+          ...(paper !== undefined && { paper: { hasFollowing: following !== undefined, ratio: ratio(paper), followingRatio: ratio(following) } }),
+        });
+        if (layoutErrors(problems).length > 0) return { created: false, layout: null, replacedFonts, problems: problems.map((problem) => ({ ...problem })) };
+        const store = async (image: { bytes: Uint8Array; mimeType: string; fileName: string } | undefined): Promise<string | null> =>
+          image === undefined ? null : storeLogoFile(context, countries, image.bytes, image.mimeType, `${image.fileName}.${image.mimeType === 'image/png' ? 'png' : 'jpg'}`);
+        const files = {
+          logoFileId: await store(logo),
+          letterPaperFileId: await store(paper),
+          letterPaperFollowingFileId: await store(following),
+          extraImageFileIds: Object.fromEntries(await Promise.all(Object.entries(extras).map(async ([extraId, image]) => [extraId, (await store(image)) as string] as const))),
+        };
+        const taken = (await context.tx.get(DOCUMENT_LAYOUT_STORE).list()).map((record) => record.name);
+        const name = freeLayoutName(input.name ?? file.name, taken, BUILT_IN_NAME);
+        const created = await context.tx.get(DOCUMENT_LAYOUT_STORE).create({ name, layout: layout as unknown as DocumentLayout, ...files });
+        return { created: true, layout: summaryOf(created), replacedFonts, problems: problems.map((problem) => ({ ...problem })) };
       },
     }),
   );

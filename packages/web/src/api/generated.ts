@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "921232d2e58505b4";
+export const GENERATED_COMMANDS_VERSION = "65084fcea6af13f2";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -9757,6 +9757,16 @@ export interface CommandTypes {
       deleted: boolean;
     };
   };
+  /** Export a layout as a file to pass on (the current version of an own layout, or `marie_standard`, which takes the logo of the organization profile): `fileName` (`<layout name>.marie-layout.json`) and `contentBase64`, one UTF-8 JSON file with the layout data and its images (logo, letter paper, further images) as base64 with their sha256. No data of the organization is in it (no ids, no profile, no contact). **Own fonts are not put into the file** (passing a font file on is a matter of its licence): the file names them, and whoever imports it uses an own font of the same name or Inter instead. The file is read by layout.import, here or in another organization or installation. */
+  "layout.export": {
+    input: {
+      id: string | "marie_standard";
+    };
+    output: {
+      fileName: string;
+      contentBase64: string;
+    };
+  };
   /** One layout with its data (`layout`, a schema version 1 object), its logo and the list of its versions, newest first. `id` is the id of an own layout or `marie_standard`. */
   "layout.get": {
     input: {
@@ -9785,6 +9795,37 @@ export interface CommandTypes {
           type: string;
           id: string;
         };
+      }[];
+    };
+  };
+  /** Make a new layout from a layout file (`contentBase64`: the bytes of a file made by layout.export, at most 25 MB; `name`: optional, else the name in the file; a name that is taken gets " (2)", " (3)" ...). The file is untrusted: it must be of the format `marie-layout` version 1 (`layout_file_unsupported` otherwise) with the expected shape (`layout_file_invalid`, also for a damaged or changed image: the checksum is checked); every image goes through the same checks as an upload of its purpose (type by content, size, pixels). The layout is checked as layout.update checks it, with THIS organization's statements, own fonts and images. With errors nothing is created and nothing is stored: `{ created: false, problems }`. Otherwise `created: true`, the new layout (version 1, never the standard, never an existing one overwritten) and the warnings in `problems`. Own fonts are not in a file: where the organization has an own font of exactly the named name it is used, else the layout takes Inter and `replacedFonts` lists the names. */
+  "layout.import": {
+    input: {
+      contentBase64: string;
+      name?: string;
+    };
+    output: {
+      created: boolean;
+      layout: {
+        builtIn: boolean;
+        key: string | null;
+        id: string | null;
+        name: string;
+        versionNo: number | null;
+        isStandard: boolean;
+        logoFileId: string | null;
+        letterPaperFileId: string | null;
+        letterPaperFollowingFileId: string | null;
+        extraImageFileIds: {
+          [key: string]: string;
+        };
+      } | null;
+      replacedFonts: string[];
+      problems: {
+        severity: "error" | "warning";
+        code: string;
+        path: string;
+        subject?: string;
       }[];
     };
   };
@@ -14316,7 +14357,9 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "journal.reverse_preview": { scope: "ledger:read", risk: "read", inverse: null },
   "layout.create": { scope: "invoices:write", risk: "draft", inverse: "layout.delete" },
   "layout.delete": { scope: "invoices:write", risk: "draft", inverse: "layout.delete" },
+  "layout.export": { scope: "invoices:read", risk: "read", inverse: null },
   "layout.get": { scope: "invoices:read", risk: "read", inverse: null },
+  "layout.import": { scope: "invoices:write", risk: "draft", inverse: "layout.delete" },
   "layout.list": { scope: "invoices:read", risk: "read", inverse: null },
   "layout.options": { scope: "invoices:read", risk: "read", inverse: null },
   "layout.preview": { scope: "invoices:read", risk: "read", inverse: null },

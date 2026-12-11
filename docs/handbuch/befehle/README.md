@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 256 Befehle in 44 Gruppen.
+Stand: 258 Befehle in 44 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -52,7 +52,7 @@ Stand: 256 Befehle in 44 Gruppen.
 | [`invoice_policy.*`](invoice_policy.md) | 2 | [Einstellungen](../einstellungen.md) |
 | [`item.*`](item.md) | 8 | [Artikel](../artikel.md) |
 | [`journal.*`](journal.md) | 7 | [Journal und Kontenplan](../journal.md) |
-| [`layout.*`](layout.md) | 10 | – |
+| [`layout.*`](layout.md) | 12 | – |
 | [`mail_settings.*`](mail_settings.md) | 3 | [Versand per E-Mail](../versand-per-e-mail.md) |
 | [`member.*`](member.md) | 7 | – |
 | [`number_sequence.*`](number_sequence.md) | 3 | [Einstellungen](../einstellungen.md) |
@@ -99,8 +99,8 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `inquiries:read` | 6 | ja | ja | ja | ja |
 | `inquiries:write` | 7 | ja | ja | ja | ja |
 | `invoices:issue` | 6 | ja | ja | – | – |
-| `invoices:read` | 19 | ja | ja | ja | ja |
-| `invoices:write` | 14 | ja | ja | – | – |
+| `invoices:read` | 20 | ja | ja | ja | ja |
+| `invoices:write` | 15 | ja | ja | – | – |
 | `items:read` | 2 | ja | ja | ja | ja |
 | `items:write` | 5 | ja | ja | – | – |
 | `ledger:post` | 10 | ja | ja | – | ja |
@@ -295,7 +295,9 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`journal.reverse_preview`](journal.md#journalreverse_preview) | `ledger:read` | `read` |
 | [`layout.create`](layout.md#layoutcreate) | `invoices:write` | `draft` |
 | [`layout.delete`](layout.md#layoutdelete) | `invoices:write` | `draft` |
+| [`layout.export`](layout.md#layoutexport) | `invoices:read` | `read` |
 | [`layout.get`](layout.md#layoutget) | `invoices:read` | `read` |
+| [`layout.import`](layout.md#layoutimport) | `invoices:write` | `draft` |
 | [`layout.list`](layout.md#layoutlist) | `invoices:read` | `read` |
 | [`layout.options`](layout.md#layoutoptions) | `invoices:read` | `read` |
 | [`layout.preview`](layout.md#layoutpreview) | `invoices:read` | `read` |

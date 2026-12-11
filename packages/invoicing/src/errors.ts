@@ -66,6 +66,8 @@ export type InvoicingErrorCode =
   | 'layout_is_standard'
   | 'layout_invalid'
   | 'layout_name_taken'
+  | 'layout_file_invalid'
+  | 'layout_file_unsupported'
   | 'layout_version_conflict'
   | 'font_not_found'
   | 'font_name_taken'

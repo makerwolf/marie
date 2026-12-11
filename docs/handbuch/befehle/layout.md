@@ -8,7 +8,9 @@ Zurück zur [Übersicht aller Befehle](README.md).
 |---|---|---|
 | [`layout.create`](#layoutcreate) | `invoices:write` | `draft` |
 | [`layout.delete`](#layoutdelete) | `invoices:write` | `draft` |
+| [`layout.export`](#layoutexport) | `invoices:read` | `read` |
 | [`layout.get`](#layoutget) | `invoices:read` | `read` |
+| [`layout.import`](#layoutimport) | `invoices:write` | `draft` |
 | [`layout.list`](#layoutlist) | `invoices:read` | `read` |
 | [`layout.options`](#layoutoptions) | `invoices:read` | `read` |
 | [`layout.preview`](#layoutpreview) | `invoices:read` | `read` |
@@ -94,6 +96,33 @@ Eingabe:
 
 </details>
 
+## layout.export
+
+Export a layout as a file to pass on (the current version of an own layout, or `marie_standard`, which takes the logo of the organization profile): `fileName` (`&lt;layout name&gt;.marie-layout.json`) and `contentBase64`, one UTF-8 JSON file with the layout data and its images (logo, letter paper, further images) as base64 with their sha256. No data of the organization is in it (no ids, no profile, no contact). **Own fonts are not put into the file** (passing a font file on is a matter of its licence): the file names them, and whoever imports it uses an own font of the same name or Inter instead. The file is read by layout.import, here or in another organization or installation.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `invoices:read` | `read` (liest nur) | – |
+
+Eingabe:
+
+```ts
+{
+  id: string | "marie_standard";
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  fileName: string;
+  contentBase64: string;
+}
+```
+
+</details>
+
 ## layout.get
 
 One layout with its data (`layout`, a schema version 1 object), its logo and the list of its versions, newest first. `id` is the id of an own layout or `marie_standard`.
@@ -136,6 +165,54 @@ Eingabe:
       type: string;
       id: string;
     };
+  }[];
+}
+```
+
+</details>
+
+## layout.import
+
+Make a new layout from a layout file (`contentBase64`: the bytes of a file made by layout.export, at most 25 MB; `name`: optional, else the name in the file; a name that is taken gets " (2)", " (3)" ...). The file is untrusted: it must be of the format `marie-layout` version 1 (`layout_file_unsupported` otherwise) with the expected shape (`layout_file_invalid`, also for a damaged or changed image: the checksum is checked); every image goes through the same checks as an upload of its purpose (type by content, size, pixels). The layout is checked as layout.update checks it, with THIS organization's statements, own fonts and images. With errors nothing is created and nothing is stored: `{ created: false, problems }`. Otherwise `created: true`, the new layout (version 1, never the standard, never an existing one overwritten) and the warnings in `problems`. Own fonts are not in a file: where the organization has an own font of exactly the named name it is used, else the layout takes Inter and `replacedFonts` lists the names.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `invoices:write` | `draft` (Entwurf) | [`layout.delete`](#layoutdelete) |
+
+Eingabe:
+
+```ts
+{
+  contentBase64: string;
+  name?: string;
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  created: boolean;
+  layout: {
+    builtIn: boolean;
+    key: string | null;
+    id: string | null;
+    name: string;
+    versionNo: number | null;
+    isStandard: boolean;
+    logoFileId: string | null;
+    letterPaperFileId: string | null;
+    letterPaperFollowingFileId: string | null;
+    extraImageFileIds: {
+      [key: string]: string;
+    };
+  } | null;
+  replacedFonts: string[];
+  problems: {
+    severity: "error" | "warning";
+    code: string;
+    path: string;
+    subject?: string;
   }[];
 }
 ```

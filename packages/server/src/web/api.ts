@@ -12,7 +12,7 @@ import { PgUnitOfWork, type MembershipRole, type createDatabase } from '@marie/d
 
 type Db = ReturnType<typeof createDatabase>;
 import { MAX_FONT_FILE_BYTES } from '@marie/einvoice';
-import { MAX_LETTER_PAPER_BYTES, MAX_LOGO_BYTES, readLogo } from '@marie/invoicing';
+import { MAX_LAYOUT_FILE_BYTES, MAX_LETTER_PAPER_BYTES, MAX_LOGO_BYTES, readLogo } from '@marie/invoicing';
 import { newErrorRef, type CommandErrorReport } from '@marie/mcp-server';
 import { RECEIPT_DIRECTIONS, RECEIPT_KINDS } from '@marie/receipts';
 import { once } from 'node:events';
@@ -750,6 +750,58 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
       'Cache-Control': 'private, no-store',
     });
     res.end(Buffer.from(logo.bytes));
+  });
+
+  // A layout as a file to pass on (ADR-0050 slice 6): the bytes of `layout.export`, as a download. Nothing is stored; the file holds no data of the organization.
+  route('GET', '/api/layouts/([0-9a-f-]{36}|marie_standard)/export', async (req, res, info) => {
+    const signed = await authenticate(req);
+    let result;
+    try {
+      result = await executor.execute('layout.export', { id: info.segments[3] as string }, commandContext(signed));
+    } catch (error) {
+      return internalError(res, 'layout.export', error);
+    }
+    if (result.status !== 'executed') {
+      const mapped = toHttpResult(result);
+      sendJson(res, mapped.status, mapped.body, mapped.headers);
+      return;
+    }
+    const output = result.output as { fileName: string; contentBase64: string };
+    const bytes = decodeBase64(output.contentBase64, MAX_LAYOUT_FILE_BYTES);
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Length': bytes.length,
+      'Content-Disposition': contentDisposition('attachment', output.fileName),
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-store',
+    });
+    res.end(Buffer.from(bytes));
+  });
+  // The file of a layout as the raw request body (up to 25 MB, more than a command body may be), the name to give it in `X-Marie-Layout-Name` (percent-encoded, optional).
+  route('POST', '/api/layouts/import', async (req, res) => {
+    const signed = await authenticate(req);
+    if (!signed.scopes.has('invoices:write')) throw new HttpError(403, 'forbidden', 'You are not allowed to do this.');
+    const type = (req.headers['content-type'] ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+    if (type === 'multipart/form-data' || type === 'application/x-www-form-urlencoded') {
+      throw new HttpError(415, 'unsupported_media_type', 'Send the layout file itself as the request body (not a form).');
+    }
+    let name: string | undefined;
+    try {
+      const header = req.headers['x-marie-layout-name'];
+      name = typeof header === 'string' && header !== '' ? decodeURIComponent(header) : undefined;
+    } catch {
+      throw new HttpError(400, 'invalid_input', 'X-Marie-Layout-Name must be percent-encoded UTF-8.');
+    }
+    const bytes = await readBody(req, MAX_LAYOUT_FILE_BYTES);
+    if (bytes.length === 0) throw new HttpError(400, 'empty_file', 'The file is empty.');
+    let result;
+    try {
+      result = await executor.execute('layout.import', { contentBase64: bytes.toString('base64'), ...(name !== undefined && { name }) }, commandContext(signed));
+    } catch (error) {
+      return internalError(res, 'layout.import', error);
+    }
+    const mapped = toHttpResult(result);
+    sendJson(res, mapped.status, mapped.body, mapped.headers);
   });
 
   // A draft invoice as a PDF, rendered on demand and never stored: nothing to clean up, nothing outlives the request.

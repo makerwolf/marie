@@ -24,6 +24,8 @@ Version und der Status (**Standard**, **Mitgeliefert**). Genau ein Layout ist de
 | **Bearbeiten** / **Ansehen** | Öffnet den Editor. Das mitgelieferte Layout und wer nur lesen darf, sehen **Ansehen**. |
 | **Umbenennen** | Ändert den Namen. Ein Name, den schon ein anderes Layout hat, wird abgelehnt. Das mitgelieferte Layout lässt sich nicht umbenennen. |
 | **Zum Standard machen** | Macht das Layout zum Standard; **MARIE Standard** kann wieder Standard werden. |
+| **Als Datei speichern** | Lädt das Layout als Datei herunter (siehe [Ein Layout als Datei weitergeben](#ein-layout-als-datei-weitergeben)). Das geht auch, wenn Sie Layouts nur ansehen dürfen. |
+| **Layout aus Datei anlegen** (oben) | Legt aus einer solchen Datei ein neues Layout an. |
 | **Löschen** | Fragt vorher nach. Das Standard-Layout und **MARIE Standard** lassen sich nicht löschen; machen Sie zuerst ein anderes Layout zum Standard. |
 
 ## Der Editor
@@ -243,6 +245,38 @@ so, fragt der Ausstellen-Dialog nach: **Der Text passt nicht in einen Rahmen des
 ändern oder mit **Zur Kenntnis nehmen und ausstellen** trotzdem ausstellen; die Bestätigung steht danach wie die
 anderen bestätigten Hinweise im Beleg.
 
+### Ein Layout als Datei weitergeben
+
+**Als Datei speichern** (je Zeile der Liste) lädt eine Datei mit dem Namen `<Name des Layouts>.marie-layout.json`
+herunter: die aktuelle Version des Layouts mit ihren Bildern (Logo, Briefpapier, weitere Bilder). Bei **MARIE Standard**
+ist das Logo das Ihrer Firmendaten. Die Datei enthält keine Daten Ihres Unternehmens: keine Firmendaten, Kontakte,
+Personen und keine Kennungen aus Ihrer MARIE. **Eigene Schriften sind nicht Teil der Datei**, denn ob eine
+Schriftdatei weitergegeben werden darf, ist eine Frage ihrer Lizenz, die MARIE nicht kennt. Die Datei nennt die Schrift
+nur mit Namen und Schnitten.
+
+**Layout aus Datei anlegen** (oben) fragt nach der Datei und, wenn Sie möchten, nach einem **Namen** (leer: der
+Name aus der Datei). Das geht in derselben oder in einer anderen Firma oder MARIE-Installation:
+
+- Es entsteht immer ein **neues** Layout als Version 1. Es wird nicht zum Standard, und kein vorhandenes Layout wird
+  überschrieben. Heißt schon ein Layout so, hängt MARIE " (2)", " (3)" … an.
+- Die Datei wird wie jede fremde Datei geprüft: Format und Version, jedes Bild (der Inhalt entscheidet, nicht die
+  Angabe in der Datei; dieselben Grenzen für Größe und Bildpunkte wie beim Hochladen) und seine Prüfsumme, dann das
+  Layout selbst mit den Pflichtangaben **Ihres** Unternehmens. Gibt es Fehler, legt MARIE nichts an und speichert
+  keine Bilder; die offenen Punkte stehen im Dialog in den Worten des Editors. Hinweise (gelb) hindern das Anlegen nicht.
+- Hat Ihre Firma eine eigene Schrift mit genau dem Namen aus der Datei, verwendet das Layout sie. Sonst nimmt es
+  stattdessen **Inter** (eine Schrift der Überschriften entfällt, die Überschriften folgen dann der Grundschrift), und
+  die Meldung nach dem Anlegen sagt es: „Die Schrift „X“ gibt es hier nicht; das Layout verwendet stattdessen Inter.“
+  Laden Sie die Schrift unter **Eigene Schriften** hoch und wählen Sie sie im Layout.
+- Nach dem Anlegen steht über der Liste der Name des neuen Layouts mit einem Link zum Editor.
+
+**Das Dateiformat** (für Agenten und Werkzeuge): eine JSON-Datei in UTF-8 mit `format: "marie-layout"`,
+`formatVersion: 1`, `exportedAt`, `name`, `layout` (die Layoutdaten wie `layout.get`), `files` (`logo`,
+`letterPaper`, `letterPaperFollowing` und `extraImages` je Kennung des Elements; jede Datei ist
+`{ mimeType, contentBase64, sha256 }`) und `fonts` (je Schrift `font:<Name>` mit `name` und `styles`; im Layout steht
+`font:<Name>` statt `own:<id>`). Mehr steht nicht darin. MARIE lehnt Dateien anderer Formate oder Versionen ab
+(`layout_file_unsupported`) und solche, die nicht lesbar sind, deren Aufbau nicht stimmt oder deren Bilder nicht zur
+Prüfsumme passen (`layout_file_invalid`). Eine Datei darf bis zu 25 MB groß sein.
+
 ### Übernehmen, Verwerfen, Versionen
 
 - **Übernehmen** speichert den Stand als neue **Version**. Der Knopf ist gesperrt, solange nichts geändert ist
@@ -260,7 +294,7 @@ anderen bestätigten Hinweise im Beleg.
 ## Für Agenten
 
 `layout.list`, `layout.get`, `layout.options`, `layout.preview`, `layout.create`, `layout.update`,
-`layout.rename`, `layout.set_standard`, `layout.restore_version`, `layout.delete`. Ein Agent schreibt ohne
+`layout.rename`, `layout.set_standard`, `layout.restore_version`, `layout.delete`, `layout.export` (lesend; die Datei als `contentBase64`) und `layout.import` (legt aus einer solchen Datei ein neues Layout an; Antwort `created`, `layout`, `replacedFonts`, `problems`; bei Fehlern `created: false` und nichts angelegt). Ein Agent schreibt ohne
 Freigabe, weil jede Version zurückgeholt werden kann und kein ausgestellter Beleg berührt wird. Das Logo eines
 Layouts wird mit `organization_logo.store` abgelegt und mit `layout.update` (`logoFileId`) gesetzt; ein Briefpapier mit
 `organization_logo.store` und `purpose: "letter_paper"` und mit `layout.update` (`letterPaperFileId`,
@@ -285,6 +319,7 @@ wird mit `organization_logo.store` abgelegt und in `extraImageFileIds` (Kennung 
   nicht. Die Prüfung der Pflichtangaben hängt an Ihrer Bestätigung; ob das Papier sie wirklich trägt, sieht MARIE nicht.
   Jeder ausgestellte Beleg enthält das Bild noch einmal in seinem PDF (die Datei wird größer).
 - Eigene Schriften: variable Schriften und Sammlungen werden nicht angenommen; kursiv wird noch nirgends gedruckt; eine Schrift lässt sich nach dem Anlegen nicht ändern (legen Sie sie neu an); MARIE prüft die Zeichen Latein, Latein erweitert, Griechisch und Kyrillisch, mehr nicht.
+- Eine Layout-Datei enthält keine eigenen Schriften; ein Layout aus einer Datei kann mit Inter statt der gewünschten Schrift entstehen. Ein Layout lässt sich nur als ganze Datei weitergeben (nicht nur seine Bilder), und ein Name-Treffer bei der Schrift gilt ohne Rücksicht auf den Inhalt der Schriftdatei.
 - Ein eben hochgeladenes Logo zeigt die Seite aus der gewählten Datei an; der Server liefert ein Logo erst aus,
   wenn eine gespeicherte Version es nennt.
 - Die Seite wurde noch nicht von Ihnen geprüft; die Schriftenliste und die Pflichtangaben stehen im ADR zur Prüfung.

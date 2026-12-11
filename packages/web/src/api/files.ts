@@ -136,3 +136,35 @@ export async function uploadLogo(file: File, purpose: 'logo' | 'letter_paper' | 
   }
   return (body as { fileId: string }).fileId;
 }
+
+export type LayoutImportResult = CommandOutput<'layout.import'>;
+
+/**
+ * Makes a layout from a layout file (ADR-0050 slice 6): the file is the raw request body (up to 25 MB), the optional name goes in a header. A file MARIE
+ * refuses as a whole rejects with an `ApiError`; a layout with problems resolves with `created: false` and the problems.
+ */
+export async function importLayoutFile(file: File, name?: string): Promise<LayoutImportResult> {
+  let response: Response;
+  try {
+    response = await fetch('/api/layouts/import', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'X-Marie-Request': '1', 'Content-Type': 'application/octet-stream', Accept: 'application/json', ...(name !== undefined && name.trim() !== '' && { 'X-Marie-Layout-Name': encodeURIComponent(name.trim()) }) },
+      body: file,
+    });
+  } catch (error) {
+    throw new NetworkError({ cause: error });
+  }
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    body = undefined;
+  }
+  if (!response.ok) {
+    const error = new ApiError(response.status, parseErrorBody(body, response.status, response.headers.get('Retry-After')));
+    if (response.status === 401 && error.reason === 'unauthenticated') notifyUnauthenticated();
+    throw error;
+  }
+  return body as LayoutImportResult;
+}

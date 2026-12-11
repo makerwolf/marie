@@ -97,6 +97,23 @@ export function checkFontBytes(bytes: Uint8Array): 'font/ttf' | 'font/otf' {
   throw new FileError('unsupported_file_type', 'A font must be a TrueType or OpenType file (.ttf or .otf); the content of this file is neither.');
 }
 
+/**
+ * Writes the checked bytes of an image or font as a stored file of the organization (`organization_logo.store` and `layout.import` do it) and returns the file id.
+ * The caller has checked the bytes (`checkLogoBytes`, `checkFontBytes`); the mime type is the one that check returned.
+ */
+export async function storeLogoFile(context: HandlerContext, countries: CountryRegistry, bytes: Uint8Array, mimeType: string, fileName: string): Promise<string> {
+  const organization = await organizationOf(context);
+  const blob = await context.tx.get(FILE_STORE).put(context.organizationId, bytes);
+  return context.tx.get(ORGANIZATION_PROFILE_STORE).registerLogoFile({
+    sha256: blob.sha256,
+    size: blob.size,
+    mimeType,
+    originalName: sanitizeFileName(fileName),
+    storageKey: blob.storageKey,
+    retainUntil: countries.get(organization.country).retention.retainUntil('issued_invoice', context.now.toISOString().slice(0, 10)),
+  });
+}
+
 /** Syntax hints for the identifiers of a contact or of the organization. Never a refusal. */
 export async function identifierHints(context: HandlerContext, countries: CountryRegistry, entries: ReadonlyArray<{ path: string; kind: 'vat_id' | 'tax_number'; value: string | null; country: string | null }>): Promise<Hint[]> {
   const organization = await organizationOf(context);
@@ -245,16 +262,7 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
       handler: async (input, context) => {
         const bytes = decodeBase64(input.contentBase64, input.purpose === 'letter_paper' ? MAX_LETTER_PAPER_BYTES : input.purpose === 'font' ? MAX_FONT_FILE_BYTES : MAX_LOGO_BYTES);
         const mimeType = input.purpose === 'font' ? checkFontBytes(bytes) : checkLogoBytes(bytes, input.purpose);
-        const organization = await organizationOf(context);
-        const blob = await context.tx.get(FILE_STORE).put(context.organizationId, bytes);
-        const fileId = await context.tx.get(ORGANIZATION_PROFILE_STORE).registerLogoFile({
-          sha256: blob.sha256,
-          size: blob.size,
-          mimeType,
-          originalName: sanitizeFileName(input.fileName),
-          storageKey: blob.storageKey,
-          retainUntil: countries.get(organization.country).retention.retainUntil('issued_invoice', context.now.toISOString().slice(0, 10)),
-        });
+        const fileId = await storeLogoFile(context, countries, bytes, mimeType, input.fileName);
         return { fileId };
       },
     }),
