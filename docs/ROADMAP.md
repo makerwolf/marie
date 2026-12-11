@@ -174,7 +174,9 @@ Open:
   ([ADR-0050](adr/0050-document-layouts.md)). Built 2026-12-11 (slice 1):
   the layout as data with its check, six fonts with Latin Extended, the
   renderer drawing from a layout, the commands `layout.*`, the layout
-  frozen in an issued document. Open: the editor (slice 2) and the rest
+  frozen in an issued document; (slice 2) the page "Layouts" with the
+  editor: properties panel, the real PDF of a sample document as the
+  preview, versions. Open: dragging over the page (slice 3) and the rest
 
 Not in this phase: recurring invoices, dunning, Peppol, invoices to federal
 agencies.
