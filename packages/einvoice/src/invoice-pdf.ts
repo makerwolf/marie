@@ -147,7 +147,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   }
   // Opened once, so that the small logo of every following page is one image object (`image` embeds a Buffer again on every call).
   // `openImage` is public in pdfkit but missing from its type definitions.
-  const logoImage = options.logo === undefined ? undefined : (doc as unknown as { openImage(source: Buffer): unknown }).openImage(Buffer.from(options.logo.bytes));
+  const logoImage = options.logo === undefined ? undefined : (doc as unknown as { openImage(source: Buffer): PDFKit.Mixins.ImageSrc }).openImage(Buffer.from(options.logo.bytes));
 
   type TextOptions = { font?: FontKey; size?: number; color?: string; width?: number; align?: Align; lineGap?: number; unscaled?: boolean };
   const text = (value: string, x: number, y: number, o: TextOptions = {}): number => {
