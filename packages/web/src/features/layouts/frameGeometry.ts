@@ -99,3 +99,78 @@ export function reordered<T>(list: readonly T[], from: number, to: number): read
   next.splice(to, 0, item as T);
   return next;
 }
+
+// --- free positions (ADR-0050 slice 4) ---------------------------------------------------------------------------------------------
+
+export type Anchor = 'left' | 'right';
+
+/** A rectangle in millimetres from the top left of the page. */
+export interface RectMm {
+  readonly xMm: number;
+  readonly yMm: number;
+  readonly widthMm: number;
+  readonly heightMm: number;
+}
+
+/** A free position as the layout stores it: x is the distance of the anchor-side edge from that page edge, y the distance of the top from the top of the page. */
+export interface FreePoint {
+  readonly anchor: Anchor;
+  readonly xMm: number;
+  readonly yMm: number;
+}
+
+/** Positions are kept in steps of this many millimetres when dragged or moved with the keys. */
+export const FREE_STEP_MM = 0.5;
+export const FREE_STEP_BIG_MM = 5;
+
+const half = (value: number): number => Math.round(value * 2) / 2;
+const tenthOf = (value: number): number => Math.round(value * 10) / 10;
+
+/** The left edge (mm from the page's left edge) of a free box. */
+export const freeLeftMm = (point: FreePoint, widthMm: number, pageWidthMm: number): number => (point.anchor === 'left' ? point.xMm : pageWidthMm - point.xMm - widthMm);
+
+/** The free position that puts a box (as drawn now) where it is: the anchor is the page side its centre is nearer to. Rounded to 0.1 mm. */
+export function freeFromRect(rect: RectMm, pageWidthMm: number): FreePoint {
+  const anchor: Anchor = rect.xMm + rect.widthMm / 2 < pageWidthMm / 2 ? 'left' : 'right';
+  const x = anchor === 'left' ? rect.xMm : pageWidthMm - (rect.xMm + rect.widthMm);
+  return { anchor, xMm: tenthOf(x), yMm: tenthOf(rect.yMm) };
+}
+
+/**
+ * A free box moved by `dxMm`/`dyMm` (the pointer's move, or a key's step) from where it stands, kept entirely inside `area`. The anchor stays;
+ * the new x and y are relative to it and rounded to 0.5 mm (inwards, so rounding never leaves the area).
+ */
+export function moveFree(input: { point: FreePoint; widthMm: number; heightMm: number; dxMm: number; dyMm: number; area: RectMm; pageWidthMm: number }): FreePoint {
+  const { point, widthMm, heightMm, dxMm, dyMm, area, pageWidthMm } = input;
+  const left = freeLeftMm(point, widthMm, pageWidthMm) + dxMm;
+  const top = point.yMm + dyMm;
+  // The anchor-side distance range that keeps the box in the area.
+  const loX = point.anchor === 'left' ? area.xMm : pageWidthMm - (area.xMm + area.widthMm);
+  const hiX = point.anchor === 'left' ? area.xMm + area.widthMm - widthMm : pageWidthMm - area.xMm - widthMm;
+  const x = point.anchor === 'left' ? left : pageWidthMm - left - widthMm;
+  const within = (value: number, lo: number, hi: number): number => {
+    const low = Math.ceil(lo * 2) / 2;
+    const high = Math.floor(hi * 2) / 2;
+    return high < low ? low : Math.min(Math.max(half(value), low), high);
+  };
+  return { anchor: point.anchor, xMm: within(x, loX, hiX), yMm: within(top, area.yMm, area.yMm + area.heightMm - heightMm) };
+}
+
+/**
+ * A free frame resized at the corner away from its anchor: width and largest height grow with the pointer, each kept inside its range and
+ * inside the area (a left anchor grows to the right, a right anchor to the left). Rounded to 0.5 mm.
+ */
+export function resizeFree(input: { point: FreePoint; widthMm: number; heightMm: number; dxMm: number; dyMm: number; area: RectMm; pageWidthMm: number; widthRange: SizeRange; heightRange: SizeRange }): { widthMm: number; heightMm: number } {
+  const { point, widthMm, heightMm, dxMm, dyMm, area, pageWidthMm, widthRange, heightRange } = input;
+  const left = freeLeftMm(point, widthMm, pageWidthMm);
+  const room = point.anchor === 'left' ? area.xMm + area.widthMm - left : left + widthMm - area.xMm;
+  const roomHeight = area.yMm + area.heightMm - point.yMm;
+  const bound = (value: number, range: SizeRange, space: number): number => {
+    const high = Math.min(range.max, Math.floor(space * 2) / 2);
+    return Math.min(Math.max(half(value), range.min), Math.max(high, range.min));
+  };
+  return {
+    widthMm: bound(widthMm + (point.anchor === 'left' ? dxMm : -dxMm), widthRange, room),
+    heightMm: bound(heightMm + dyMm, heightRange, roomHeight),
+  };
+}

@@ -5,7 +5,9 @@ import { ErrorNotice } from '../../ui/Alert';
 import { Field } from '../../ui/Field';
 import { CheckInput, Group, NumberInput, SelectInput, SignButton, type Choice } from './controls';
 import { FooterEditor } from './FooterEditor';
-import { columnName, contrastOnWhite, moved, problemAt, problemWords, type Layout, type LayoutOptions, type Place, type Problem, type Side, type Working } from './model';
+import { PositionControl } from './FreeControls';
+import { freeBoxOf, startBox, withFree, withoutFree, type Box, type Target } from './freePosition';
+import { columnName, contrastOnWhite, moved, problemAt, problemWords, type Layout, type LayoutOptions, type PageFrame, type Place, type Problem, type Side, type Working } from './model';
 import styles from './Layouts.module.css';
 
 const HEX = /^#[0-9a-fA-F]{6}$/u;
@@ -14,7 +16,7 @@ const HEX = /^#[0-9a-fA-F]{6}$/u;
  * The properties of a layout, grouped. It edits the working copy through `onChange`; it decides nothing: ranges, fonts and the rest come
  * from `layout.options`, and what is wrong is what the server's check says (`problems`).
  */
-export function LayoutPanel({ working, options, problems, disabled, onChange }: { working: Working; options: LayoutOptions; problems: readonly Problem[]; disabled: boolean; onChange: (next: Working) => void }) {
+export function LayoutPanel({ working, options, problems, frames = [], pageWidthMm = 210, disabled, onChange }: { working: Working; options: LayoutOptions; problems: readonly Problem[]; frames?: readonly PageFrame[]; pageWidthMm?: number; disabled: boolean; onChange: (next: Working) => void }) {
   const i18n = useI18n();
   const { t } = i18n;
   const { layout } = working;
@@ -23,6 +25,12 @@ export function LayoutPanel({ working, options, problems, disabled, onChange }: 
     const problem = problemAt(problems, path);
     return problem === undefined ? undefined : problemWords(problem, i18n);
   };
+  const notesAt = (prefix: string): string[] => problems.filter((problem) => problem.path.startsWith(prefix)).map((problem) => problemWords(problem, i18n));
+  // Switching to a free position starts where the element is drawn now (the last preview), so nothing jumps; switching back removes `free`.
+  const switchFree = (target: Target, toFree: boolean): void => onChange({ ...working, layout: toFree ? withFree(layout, target, startBox(layout, options, frames, target, pageWidthMm)) : withoutFree(layout, target) });
+  const setFree = (target: Target, box: Box): void => onChange({ ...working, layout: withFree(layout, target, box) });
+  const logoFree = freeBoxOf(layout, { element: 'logo' });
+  const contactFree = freeBoxOf(layout, { element: 'contact' });
   const placeChoices: Choice[] = (['left', 'center', 'right'] as const).map((value) => ({ value, label: t(`layouts.place.${value}`) }));
   const sideChoices = (['left', 'right'] as const).map((value) => ({ value, label: t(`layouts.place.${value}`) }));
   const { ranges } = options;
@@ -99,13 +107,15 @@ export function LayoutPanel({ working, options, problems, disabled, onChange }: 
 
       <Group id="layout-g-letterhead" title={t('layouts.group.letterhead')}>
         <LogoControl working={working} disabled={disabled} onChange={onChange} />
-        <SelectInput label={t('layouts.letterhead.logoPlace')} value={layout.letterhead.logo.place} choices={placeChoices} disabled={disabled} error={err('letterhead.logo.place')} onChange={(place) => edit({ letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, place: place as Place } } })} />
+        <PositionControl name={t('layouts.frames.name.logo')} free={logoFree} sized={false} disabled={disabled} ranges={ranges} pageWidthMm={pageWidthMm} notes={notesAt('letterhead.logo.free')} onSwitch={(toFree) => switchFree({ element: 'logo' }, toFree)} onChange={(box) => setFree({ element: 'logo' }, box)} />
+        <SelectInput label={t('layouts.letterhead.logoPlace')} value={layout.letterhead.logo.place} choices={placeChoices} disabled={disabled || logoFree !== undefined} error={err('letterhead.logo.place')} onChange={(place) => edit({ letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, place: place as Place } } })} />
         <div className={styles['pair']}>
           <NumberInput label={t('layouts.letterhead.logoWidth')} value={layout.letterhead.logo.widthMm} min={ranges.logoWidthMm.min} max={ranges.logoWidthMm.max} disabled={disabled} error={err('letterhead.logo.widthMm')} onChange={(widthMm) => edit({ letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, widthMm } } })} />
           <NumberInput label={t('layouts.letterhead.logoHeight')} value={layout.letterhead.logo.heightMm} min={ranges.logoHeightMm.min} max={ranges.logoHeightMm.max} disabled={disabled} error={err('letterhead.logo.heightMm')} onChange={(heightMm) => edit({ letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, heightMm } } })} />
         </div>
         <CheckInput label={t('layouts.letterhead.contactVisible')} checked={layout.letterhead.contact.visible} disabled={disabled} onChange={(visible) => edit({ letterhead: { ...layout.letterhead, contact: { ...layout.letterhead.contact, visible } } })} />
-        <SelectInput label={t('layouts.letterhead.contactPlace')} value={layout.letterhead.contact.place} choices={placeChoices} disabled={disabled || !layout.letterhead.contact.visible} error={err('letterhead.contact.place')} onChange={(place) => edit({ letterhead: { ...layout.letterhead, contact: { ...layout.letterhead.contact, place: place as Place } } })} />
+        <PositionControl name={t('layouts.frames.name.contact')} free={contactFree} sized disabled={disabled} locked={!layout.letterhead.contact.visible} ranges={ranges} pageWidthMm={pageWidthMm} notes={notesAt('letterhead.contact.free')} onSwitch={(toFree) => switchFree({ element: 'contact' }, toFree)} onChange={(box) => setFree({ element: 'contact' }, box)} />
+        <SelectInput label={t('layouts.letterhead.contactPlace')} value={layout.letterhead.contact.place} choices={placeChoices} disabled={disabled || !layout.letterhead.contact.visible || contactFree !== undefined} error={err('letterhead.contact.place')} onChange={(place) => edit({ letterhead: { ...layout.letterhead, contact: { ...layout.letterhead.contact, place: place as Place } } })} />
       </Group>
 
       <Group id="layout-g-address" title={t('layouts.group.address')}>
@@ -182,7 +192,17 @@ export function LayoutPanel({ working, options, problems, disabled, onChange }: 
             {problemWords(problem, i18n)}
           </div>
         ))}
-        <FooterEditor footer={layout.footer} options={options} disabled={disabled} onChange={(footer) => edit({ footer })} />
+        <FooterEditor
+          footer={layout.footer}
+          options={options}
+          disabled={disabled}
+          pageWidthMm={pageWidthMm}
+          freeOf={(index) => freeBoxOf(layout, { element: 'footerColumn', index })}
+          notesOf={(index) => notesAt(`footer.columnFrames.${index}`)}
+          onSwitchFree={(index, toFree) => switchFree({ element: 'footerColumn', index }, toFree)}
+          onFree={(index, box) => setFree({ element: 'footerColumn', index }, box)}
+          onChange={(footer) => edit({ footer })}
+        />
       </Group>
 
       <Group id="layout-g-following" title={t('layouts.group.following')}>

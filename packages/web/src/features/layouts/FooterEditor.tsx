@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useI18n } from '../../i18n';
 import { CheckInput, SelectInput, SignButton } from './controls';
-import { footerFieldName, moved, type FooterItem, type Layout, type LayoutOptions } from './model';
+import { PositionControl } from './FreeControls';
+import type { Box } from './freePosition';
+import { footerFieldName, moved, withColumns, type FooterItem, type Layout, type LayoutOptions } from './model';
 import styles from './Layouts.module.css';
 
 type Columns = Layout['footer']['columns'];
@@ -10,11 +12,35 @@ type Columns = Layout['footer']['columns'];
  * The footer: one to four columns; per column an ordered list of items, each a field of the company data or free text. Every move is a
  * button, so the whole editor works with the keyboard (no dragging).
  */
-export function FooterEditor({ footer, options, disabled, onChange }: { footer: Layout['footer']; options: LayoutOptions; disabled: boolean; onChange: (footer: Layout['footer']) => void }) {
+export function FooterEditor({
+  footer,
+  options,
+  disabled,
+  pageWidthMm,
+  freeOf,
+  notesOf,
+  onSwitchFree,
+  onFree,
+  onChange,
+}: {
+  footer: Layout['footer'];
+  options: LayoutOptions;
+  disabled: boolean;
+  pageWidthMm: number;
+  /** The free box of a column, or undefined while it has its place. */
+  freeOf: (index: number) => Box | undefined;
+  notesOf: (index: number) => string[];
+  onSwitchFree: (index: number, toFree: boolean) => void;
+  onFree: (index: number, box: Box) => void;
+  onChange: (footer: Layout['footer']) => void;
+}) {
   const i18n = useI18n();
   const { t } = i18n;
   const [chosen, setChosen] = useState<Record<number, string>>({});
   const columns = footer.columns;
+  const identity = columns.map((_, at) => at);
+  /** The columns changed in number or order: the free frames go along with their columns. */
+  const restructure = (next: Columns, order: readonly (number | undefined)[]): void => onChange(withColumns(footer, next, order));
   const set = (next: Columns): void => onChange({ ...footer, columns: next });
   const setColumn = (index: number, items: readonly FooterItem[]): void => set(columns.map((column, at) => (at === index ? items : column)));
   const moveToColumn = (from: number, item: number, to: number): void => {
@@ -35,10 +61,11 @@ export function FooterEditor({ footer, options, disabled, onChange }: { footer: 
               <legend>{t('layouts.footer.column', { n })}</legend>
               {!disabled && columns.length > 1 && (
                 <span className={styles['footerMoves']}>
-                  <SignButton sign="←" label={t('layouts.footer.columnLeft', { n })} disabled={index === 0} onClick={() => set(moved(columns, index, -1))} />
-                  <SignButton sign="→" label={t('layouts.footer.columnRight', { n })} disabled={index === columns.length - 1} onClick={() => set(moved(columns, index, 1))} />
+                  <SignButton sign="←" label={t('layouts.footer.columnLeft', { n })} disabled={index === 0} onClick={() => restructure(moved(columns, index, -1), moved(identity, index, -1))} />
+                  <SignButton sign="→" label={t('layouts.footer.columnRight', { n })} disabled={index === columns.length - 1} onClick={() => restructure(moved(columns, index, 1), moved(identity, index, 1))} />
                 </span>
               )}
+              <PositionControl name={t('layouts.frames.name.footerColumn', { n })} free={freeOf(index)} sized disabled={disabled} ranges={options.ranges} pageWidthMm={pageWidthMm} notes={notesOf(index)} onSwitch={(toFree) => onSwitchFree(index, toFree)} onChange={(box) => onFree(index, box)} />
               {column.length === 0 && <p className="muted">{t('layouts.footer.columnEmpty')}</p>}
               <ol className={styles['footerItems']}>
                 {column.map((item, at) => {
@@ -88,7 +115,7 @@ export function FooterEditor({ footer, options, disabled, onChange }: { footer: 
                     <button type="button" className="btn btn-sm" disabled={column.length >= itemsMax} onClick={() => setColumn(index, [...column, { text: '' }])}>
                       {t('layouts.footer.addText', { n })}
                     </button>
-                    <button type="button" className="btn btn-sm" disabled={columns.length <= options.ranges.footerColumns.min} onClick={() => set(columns.filter((_, position) => position !== index))}>
+                    <button type="button" className="btn btn-sm" disabled={columns.length <= options.ranges.footerColumns.min} onClick={() => restructure(columns.filter((_, position) => position !== index), identity.filter((position) => position !== index))}>
                       {t('layouts.footer.removeColumn', { n })}
                     </button>
                   </div>
@@ -100,7 +127,7 @@ export function FooterEditor({ footer, options, disabled, onChange }: { footer: 
       </div>
       {!disabled && (
         <div>
-          <button type="button" className="btn" disabled={columns.length >= options.ranges.footerColumns.max} onClick={() => set([...columns, []])}>
+          <button type="button" className="btn" disabled={columns.length >= options.ranges.footerColumns.max} onClick={() => restructure([...columns, []], [...identity, undefined])}>
             {t('layouts.footer.addColumn')}
           </button>
         </div>

@@ -2,7 +2,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { renderIn } from '../../test/render';
 import { LayoutFrames, type FramesProps } from './LayoutFrames';
-import type { Layout, PageFrame, Working } from './model';
+import type { FreeFrame, Layout, PageFrame, Working } from './model';
 
 // jsdom has no PointerEvent; a mouse event with the same fields is enough for the coordinates and the modifier.
 beforeAll(() => {
@@ -42,6 +42,14 @@ const OPTIONS = {
     footerItemsPerColumnMax: 8,
     footerTextLength: { min: 1, max: 200 },
     minAccentContrast: 4.5,
+    freeXMm: { min: 0, max: 210 },
+    freeYMm: { min: 0, max: 297 },
+    frameWidthMm: { min: 20, max: 190 },
+    frameMaxHeightMm: { min: 5, max: 60 },
+  },
+  areas: {
+    A: { letterhead: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 27 }, footer: { xMm: 0, yMm: 252, widthMm: 210, heightMm: 45 } },
+    B: { letterhead: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 45 }, footer: { xMm: 0, yMm: 252, widthMm: 210, heightMm: 45 } },
   },
   lockedTableColumns: [],
   optionalTableColumns: [],
@@ -73,8 +81,8 @@ function setup(extra: Partial<FramesProps> = {}) {
   return { onChange, onJump };
 }
 
-const drag = (element: HTMLElement, from: { x: number; y: number }, to: { x: number; y: number }, extra: { shiftKey?: boolean } = {}): void => {
-  fireEvent.pointerDown(element, { clientX: from.x, clientY: from.y, button: 0, pointerId: 1 });
+const drag = (element: HTMLElement, from: { x: number; y: number }, to: { x: number; y: number }, extra: { shiftKey?: boolean; altKey?: boolean } = {}): void => {
+  fireEvent.pointerDown(element, { clientX: from.x, clientY: from.y, button: 0, pointerId: 1, altKey: extra.altKey === true });
   fireEvent.pointerMove(window, { clientX: (from.x + to.x) / 2, clientY: (from.y + to.y) / 2, ...extra });
   fireEvent.pointerMove(window, { clientX: to.x, clientY: to.y, ...extra });
 };
@@ -244,5 +252,138 @@ describe('resizing the logo', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+const withLayout = (change: (layout: Layout) => Layout): Working => ({ layout: change(LAYOUT), logoFileId: null });
+const freeLogo = (anchor: 'left' | 'right', xMm: number, yMm: number): Working => withLayout((layout) => ({ ...layout, letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, free: { anchor, xMm, yMm } } } }));
+const FREE_CONTACT: FreeFrame = { anchor: 'right', xMm: 20, yMm: 10, widthMm: 60, maxHeightMm: 25 };
+const lastOf = (onChange: ReturnType<typeof vi.fn>): [Working, boolean] => onChange.mock.calls.at(-1) as [Working, boolean];
+
+describe('free positions', () => {
+  it('drags a free logo anywhere in the letterhead: x and y relative to its anchor, in half millimetres', () => {
+    const { onChange } = setup({ working: freeLogo('left', 20, 10) });
+    // 2 px per mm: 41 px right is 20.5 mm, 11 px down is 5.5 mm.
+    drag(screen.getByTestId('frame-logo'), { x: 100, y: 40 }, { x: 141, y: 51 });
+    expect(screen.getByTestId('layout-ghost')).toBeInTheDocument();
+    // The area is shown while dragging, no places.
+    expect(screen.getAllByTestId('layout-zone')).toHaveLength(1);
+    release();
+    const [next, live] = lastOf(onChange);
+    expect(live).toBe(false);
+    expect(next.layout.letterhead.logo.free).toEqual({ anchor: 'left', xMm: 40.5, yMm: 15.5 });
+    expect(next.layout.letterhead.logo.place).toBe('left');
+  });
+
+  it('measures from the right edge for a right anchor', () => {
+    const { onChange } = setup({ working: freeLogo('right', 20, 10) });
+    drag(screen.getByTestId('frame-logo'), { x: 100, y: 40 }, { x: 120, y: 40 });
+    release();
+    expect(lastOf(onChange)[0].layout.letterhead.logo.free).toEqual({ anchor: 'right', xMm: 10, yMm: 10 });
+  });
+
+  it('clamps the outline and the result to the area', () => {
+    const { onChange } = setup({ working: freeLogo('left', 20, 10) });
+    drag(screen.getByTestId('frame-logo'), { x: 100, y: 40 }, { x: 5000, y: 5000 });
+    release();
+    // The letterhead of form B is 45 mm high and the logo 20 mm: y at most 25; 60 mm wide on 210 mm: x at most 150.
+    expect(lastOf(onChange)[0].layout.letterhead.logo.free).toEqual({ anchor: 'left', xMm: 150, yMm: 25 });
+  });
+
+  it('changes nothing for a free element that was not moved', () => {
+    const { onChange } = setup({ working: freeLogo('left', 20, 10) });
+    drag(screen.getByTestId('frame-logo'), { x: 100, y: 40 }, { x: 100, y: 40 });
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('leaves a placed logo at its places without Alt, and frees it where it is dropped with Alt', () => {
+    const { onChange } = setup();
+    drag(screen.getByTestId('frame-logo'), { x: 100, y: 40 }, { x: 140, y: 50 });
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+    drag(screen.getByTestId('frame-logo'), { x: 100, y: 40 }, { x: 140, y: 50 }, { altKey: true });
+    expect(screen.getAllByTestId('layout-zone')).toHaveLength(1);
+    release();
+    // Moved by 20 mm and 5 mm from the drawn frame (x 20, y 10).
+    expect(lastOf(onChange)[0].layout.letterhead.logo.free).toEqual({ anchor: 'left', xMm: 40, yMm: 15 });
+  });
+
+  it('frees a placed contact block with the width and height it was drawn with, anchored at the side it is nearer to', () => {
+    const { onChange } = setup();
+    drag(screen.getByTestId('frame-contact'), { x: 300, y: 40 }, { x: 280, y: 40 }, { altKey: true });
+    release();
+    expect(lastOf(onChange)[0].layout.letterhead.contact.free).toEqual({ anchor: 'right', xMm: 30, yMm: 10, widthMm: 60, maxHeightMm: 25 });
+  });
+
+  it('moves a free footer column and keeps one frame per column', () => {
+    const { onChange } = setup();
+    drag(screen.getByTestId('frame-footerColumn-1'), { x: 200, y: 550 }, { x: 200, y: 530 }, { altKey: true });
+    release();
+    const footer = lastOf(onChange)[0].layout.footer;
+    // The column's centre lies on the middle of the page: that counts as the right half.
+    expect(footer.columnFrames).toEqual([null, { anchor: 'right', xMm: 80, yMm: 260, widthMm: 50, maxHeightMm: 15 }, null]);
+    expect(footer.columns).toHaveLength(3);
+  });
+
+  it('moves a free element with the arrow keys by 0.5 mm, with Shift by 5 mm, and Tab is not caught', () => {
+    const { onChange, onJump } = setup({ working: freeLogo('left', 20, 10) });
+    const logo = screen.getByTestId('frame-logo');
+    fireEvent.keyDown(logo, { key: 'ArrowRight' });
+    expect(lastOf(onChange)[0].layout.letterhead.logo.free).toEqual({ anchor: 'left', xMm: 20.5, yMm: 10 });
+    fireEvent.keyDown(logo, { key: 'ArrowDown', shiftKey: true });
+    expect(lastOf(onChange)[0].layout.letterhead.logo.free).toEqual({ anchor: 'left', xMm: 20, yMm: 15 });
+    const before = onChange.mock.calls.length;
+    expect(fireEvent.keyDown(logo, { key: 'Tab' })).toBe(true);
+    expect(onChange.mock.calls.length).toBe(before);
+    // A click (Enter on a button) still jumps to the settings.
+    fireEvent.click(logo);
+    expect(onJump).toHaveBeenCalledWith('layout-g-letterhead');
+  });
+
+  it('keeps a small frame of a free element a keyboard target of at least 24 px, a placed one a mark for the pointer only', () => {
+    const thin = FRAMES.map((frame) => (frame.element === 'logo' ? { ...frame, kind: 'name' as const, heightMm: 4 } : frame));
+    setup({ working: freeLogo('left', 20, 10), frames: thin });
+    const logo = screen.getByTestId('frame-logo');
+    expect(logo.tagName).toBe('BUTTON');
+    expect(logo).toHaveStyle({ minHeight: '24px', minWidth: '24px' });
+    fireEvent.keyDown(logo, { key: 'ArrowLeft' });
+  });
+
+  it('does not move a placed element with the arrow keys', () => {
+    const { onChange } = setup();
+    fireEvent.keyDown(screen.getByTestId('frame-logo'), { key: 'ArrowRight' });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('resizes a free contact block at the corner away from its anchor: width and largest height', () => {
+    const { onChange } = setup({ working: withLayout((layout) => ({ ...layout, letterhead: { ...layout.letterhead, contact: { ...layout.letterhead.contact, free: FREE_CONTACT } } })) });
+    // A right anchor: the handle is on the left and a move to the left widens.
+    drag(screen.getByTestId('frame-free-resize'), { x: 260, y: 70 }, { x: 240, y: 74 });
+    expect(screen.getByTestId('layout-ghost')).toHaveTextContent('70 × 27 mm');
+    release();
+    expect(lastOf(onChange)[0].layout.letterhead.contact.free).toEqual({ anchor: 'right', xMm: 20, yMm: 10, widthMm: 70, maxHeightMm: 27 });
+  });
+
+  it('offers no resize handle for an element with its place, and none when it cannot be changed', () => {
+    setup();
+    expect(screen.queryByTestId('frame-free-resize')).toBeNull();
+  });
+
+  it('marks a frame whose text was cut off', () => {
+    setup({ frames: FRAMES.map((frame) => (frame.element === 'contact' ? { ...frame, overflow: true } : frame)) });
+    expect(screen.getByTestId('frame-overflow')).toHaveTextContent('Text abgeschnitten');
+    expect(screen.getByRole('button', { name: /Kontaktblock.*Text abgeschnitten/u })).toBeInTheDocument();
+  });
+
+  it('carries the frames of the footer columns along when a column is reordered', () => {
+    const frame: FreeFrame = { anchor: 'left', xMm: 80, yMm: 260, widthMm: 50, maxHeightMm: 15 };
+    const working = withLayout((layout) => ({ ...layout, footer: { ...layout.footer, columnFrames: [null, frame, null] } }));
+    const { onChange } = setup({ working });
+    drag(screen.getByTestId('frame-footerColumn-0'), { x: 90, y: 550 }, { x: 390, y: 550 });
+    release();
+    const footer = lastOf(onChange)[0].layout.footer;
+    expect(footer.columns[2]).toEqual([{ field: 'name' }]);
+    expect(footer.columnFrames).toEqual([frame, null, null]);
   });
 });

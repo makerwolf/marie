@@ -5,6 +5,7 @@ import { commandQuery } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
+import { LAYOUT_OVERFLOW_WARNING, LayoutOverflowNotice, needsLayoutOverflowAck } from './LayoutOverflowAck';
 import { addressLines } from '../contacts/model';
 import { DeductionBlock } from './AdvanceSection';
 import { issueText, type AdvancePlan, type Doc, type Validation } from './model';
@@ -35,9 +36,10 @@ export function IssueDialog({
   const titleId = useId();
   const contact = useQuery(commandQuery('contact.get', { id: doc.contactId ?? '' }, 30_000));
   const issue = useMutation({
-    mutationFn: () => callCommand('invoice.issue', { id: doc.id, acknowledgedWarnings: [...acknowledged] }),
+    mutationFn: (extra: readonly string[]) => callCommand('invoice.issue', { id: doc.id, acknowledgedWarnings: [...acknowledged, ...extra] }),
     onSuccess: onIssued,
   });
+  const needsLayoutAck = needsLayoutOverflowAck(issue.error);
   const acknowledgedIssues = validation.issues.filter((entry) => acknowledged.includes(entry.id));
   return (
     <Dialog
@@ -47,8 +49,8 @@ export function IssueDialog({
       wide
       footer={
         <div className="cluster">
-          <button type="button" className="btn btn-primary" disabled={issue.isPending} onClick={() => issue.mutate()} data-testid="confirm-issue">
-            {issue.isPending ? t('invoice.issue.working') : t('invoice.issue.confirm', { number: validation.numberToBe ?? '' })}
+          <button type="button" className="btn btn-primary" disabled={issue.isPending} onClick={() => issue.mutate(needsLayoutAck ? [LAYOUT_OVERFLOW_WARNING] : [])} data-testid="confirm-issue">
+            {issue.isPending ? t('invoice.issue.working') : needsLayoutAck ? t('invoice.issue.layoutOverflow.confirm') : t('invoice.issue.confirm', { number: validation.numberToBe ?? '' })}
           </button>
           <button type="button" className="btn" onClick={onClose} disabled={issue.isPending}>
             {t('common.cancel')}
@@ -127,7 +129,8 @@ export function IssueDialog({
           </section>
         )}
         {!validation.embeddedXml && <p className="muted">{t('invoice.validation.noXml')}</p>}
-        {issue.error !== null && <ErrorNotice error={issue.error} />}
+        {needsLayoutAck && <LayoutOverflowNotice />}
+        {issue.error !== null && !needsLayoutAck && <ErrorNotice error={issue.error} />}
       </div>
     </Dialog>
   );

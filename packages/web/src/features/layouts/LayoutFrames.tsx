@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../../i18n';
-import { clampResize, columnTargetIndex, frameToBox, nearestPlace, placeLeftMm, pxToMm, reordered, mmToPx, type Box } from './frameGeometry';
-import type { Layout, LayoutOptions, PageFrame, Place, Side, Working } from './model';
+import { FREE_STEP_BIG_MM, FREE_STEP_MM, clampResize, columnTargetIndex, frameToBox, freeLeftMm, moveFree, nearestPlace, placeLeftMm, pxToMm, reordered, mmToPx, resizeFree, type Box } from './frameGeometry';
+import { areaOf, freeBoxOf, startBox, targetOf, withFree } from './freePosition';
+import { withColumns, type Layout, type LayoutOptions, type PageFrame, type Place, type Side, type Working } from './model';
 import styles from './LayoutFrames.module.css';
 
 /** The ids of the panel's group headings (`Group` in controls.tsx) that an element belongs to. */
@@ -48,6 +49,8 @@ interface Drag {
   readonly dx: number;
   readonly dy: number;
   readonly shift: boolean;
+  /** Alt was held when the drag began: a placed element goes to a free position where it is dropped. */
+  readonly alt: boolean;
   readonly start: Working;
 }
 
@@ -75,14 +78,41 @@ function outcomeOf(drag: Drag, props: Pick<FramesProps, 'page' | 'width' | 'heig
   const edit = (change: Partial<Layout>): Working => ({ ...working, layout: { ...layout, ...change } });
   const none: Outcome = { ghost: { ...box, x: box.x + drag.dx, y: box.y + drag.dy }, zones: [], active: undefined, next: undefined };
 
+  const target = targetOf(frame);
+  const free = target === undefined ? undefined : freeBoxOf(layout, target);
+  if (target !== undefined && (free !== undefined || (drag.alt && drag.mode === 'move')) && !(drag.mode === 'resize' && frame.element === 'logo')) {
+    // A free element: it moves (or, at its corner, is resized) anywhere inside its area; the outline is clamped to the area.
+    const area = areaOf(props.options, layout, target);
+    const startAt = free ?? startBox(layout, props.options, [{ ...frame, page: 1 }], target, pageMm.width);
+    const dyMm = pxToMm(drag.dy, pageMm.height, px.height);
+    const outline = (point: { anchor: 'left' | 'right'; xMm: number; yMm: number }, widthMm: number, heightMm: number): Box => ({
+      x: mmToPx(freeLeftMm(point, widthMm, pageMm.width), pageMm.width, px.width),
+      y: mmToPx(point.yMm, pageMm.height, px.height),
+      w: mmToPx(widthMm, pageMm.width, px.width),
+      h: mmToPx(heightMm, pageMm.height, px.height),
+    });
+    const zones = [frameToBox({ xMm: area.xMm, yMm: area.yMm, widthMm: area.widthMm, heightMm: area.heightMm }, pageMm, px)];
+    if (drag.mode === 'resize') {
+      const { ranges } = props.options;
+      const size = resizeFree({ point: startAt.point, widthMm: startAt.widthMm, heightMm: startAt.heightMm, dxMm, dyMm, area, pageWidthMm: pageMm.width, widthRange: ranges.frameWidthMm, heightRange: ranges.frameMaxHeightMm });
+      const same = size.widthMm === startAt.widthMm && size.heightMm === startAt.heightMm;
+      return { ghost: outline(startAt.point, size.widthMm, size.heightMm), ghostLabel: `${size.widthMm} × ${size.heightMm} mm`, zones, active: undefined, next: same && free !== undefined ? undefined : edit(withFree(layout, target, { point: startAt.point, widthMm: size.widthMm, heightMm: size.heightMm })) };
+    }
+    const point = moveFree({ point: startAt.point, widthMm: startAt.widthMm, heightMm: startAt.heightMm, dxMm, dyMm, area, pageWidthMm: pageMm.width });
+    const same = free !== undefined && point.xMm === free.point.xMm && point.yMm === free.point.yMm;
+    return { ghost: outline(point, startAt.widthMm, startAt.heightMm), ghostLabel: `${point.anchor === 'left' ? '←' : '→'} ${point.xMm} · ↓ ${point.yMm} mm`, zones, active: undefined, next: same ? undefined : edit(withFree(layout, target, { ...startAt, point })) };
+  }
+
   if (drag.mode === 'resize') {
     const { ranges } = props.options;
     const heightMax = layout.addressField.form === 'A' ? Math.min(ranges.logoHeightMm.max, ranges.logoHeightFormAMaxMm) : ranges.logoHeightMm.max;
     const logo = layout.letterhead.logo;
+    // A logo anchored at the right edge grows to the left: its handle is on the left, so the pointer's move counts the other way.
+    const flipped = logo.free?.anchor === 'right';
     const size = clampResize({
       width: logo.widthMm,
       height: logo.heightMm,
-      dxMm,
+      dxMm: flipped ? -dxMm : dxMm,
       dyMm: pxToMm(drag.dy, pageMm.height, px.height),
       keepAspect: !drag.shift,
       widthRange: ranges.logoWidthMm,
@@ -90,7 +120,7 @@ function outcomeOf(drag: Drag, props: Pick<FramesProps, 'page' | 'width' | 'heig
     });
     const same = size.width === logo.widthMm && size.height === logo.heightMm;
     return {
-      ghost: { ...box, w: mmToPx(size.width, pageMm.width, px.width), h: mmToPx(size.height, pageMm.height, px.height) },
+      ghost: { ...box, x: flipped ? box.x + box.w - mmToPx(size.width, pageMm.width, px.width) : box.x, w: mmToPx(size.width, pageMm.width, px.width), h: mmToPx(size.height, pageMm.height, px.height) },
       ghostLabel: `${size.width} × ${size.height} mm`,
       zones: [],
       active: undefined,
@@ -103,16 +133,21 @@ function outcomeOf(drag: Drag, props: Pick<FramesProps, 'page' | 'width' | 'heig
     const from = columns.findIndex((entry) => entry.index === frame.index);
     if (from < 0) return none;
     const centres = columns.map((entry) => entry.xMm + entry.widthMm / 2);
-    const target = columnTargetIndex(centres, from, centres[from]! + dxMm);
+    const targetColumn = columnTargetIndex(centres, from, centres[from]! + dxMm);
     const fromIndex = columns[from]!.index ?? from;
-    const toIndex = columns[target]?.index ?? target;
+    const toIndex = columns[targetColumn]?.index ?? targetColumn;
     const moved = reordered(layout.footer.columns, fromIndex, toIndex);
+    const order = reordered(
+      layout.footer.columns.map((_, at) => at),
+      fromIndex,
+      toIndex,
+    );
     return {
       ...none,
       ghost: { ...box, x: box.x + drag.dx, y: box.y },
       zones: columns.map((entry) => frameToBox(entry, pageMm, px)),
-      active: target,
-      next: moved === layout.footer.columns ? undefined : edit({ footer: { ...layout.footer, columns: moved } }),
+      active: targetColumn,
+      next: moved === layout.footer.columns ? undefined : edit({ footer: withColumns(layout.footer, moved, order) }),
     };
   }
 
@@ -164,7 +199,7 @@ export function LayoutFrames(props: FramesProps) {
     if (disabled || event.button !== 0 || dragRef.current !== undefined) return;
     if (mode === 'resize') event.stopPropagation();
     const start = latest.current.working;
-    const first: Drag = { frame, mode, startX: event.clientX, startY: event.clientY, dx: 0, dy: 0, shift: event.shiftKey, start };
+    const first: Drag = { frame, mode, startX: event.clientX, startY: event.clientY, dx: 0, dy: 0, shift: event.shiftKey, alt: event.altKey, start };
     dragRef.current = first;
     setDrag(first);
     swallowClick.current = false;
@@ -234,6 +269,18 @@ export function LayoutFrames(props: FramesProps) {
     cleanup.current = finish;
   };
 
+  /** A key's step for a free element: the same move as a drag of that many millimetres, clamped to the area. */
+  const nudge = (frame: PageFrame, dxMm: number, dyMm: number): void => {
+    const current = latest.current;
+    const target = targetOf(frame);
+    const box = target === undefined ? undefined : freeBoxOf(current.working.layout, target);
+    if (target === undefined || box === undefined) return;
+    const area = areaOf(current.options, current.working.layout, target);
+    const point = moveFree({ point: box.point, widthMm: box.widthMm, heightMm: box.heightMm, dxMm, dyMm, area, pageWidthMm: current.pageMm.width });
+    if (point.xMm === box.point.xMm && point.yMm === box.point.yMm) return;
+    current.onChange({ ...current.working, layout: withFree(current.working.layout, target, { ...box, point }) }, false);
+  };
+
   const shown = frames.filter((frame) => frame.page === page && GROUP_OF[frame.element] !== undefined);
   const outcome = drag === undefined ? undefined : outcomeOf(drag, props, drag.start);
   const style = (box: Box): React.CSSProperties => ({ left: box.x, top: box.y, width: box.w, height: box.h });
@@ -252,11 +299,17 @@ export function LayoutFrames(props: FramesProps) {
         const name = nameOf(frame);
         const locked = LOCKED.has(frame.element);
         const movable = !disabled && MOVABLE.has(frame.element);
+        const target = targetOf(frame);
+        const freeBox = target === undefined ? undefined : freeBoxOf(working.layout, target);
+        const isFreeNow = freeBox !== undefined;
+        // The corner away from the anchor: a right-anchored element grows to the left.
+        const handleLeft = freeBox?.point.anchor === 'right';
         const resizable = !disabled && frame.element === 'logo' && frame.kind !== 'name';
+        const freeResizable = !disabled && isFreeNow && frame.element !== 'logo';
         const dragged = drag !== undefined && drag.frame === frame;
         const common = {
           className: `${styles['hit']} ${movable ? styles['movable'] : ''}`,
-          title: locked ? t('layouts.frames.locked') : movable ? t(frame.element === 'footerColumn' ? 'layouts.frames.draggableColumn' : 'layouts.frames.draggable') : undefined,
+          title: locked ? t('layouts.frames.locked') : movable ? (isFreeNow ? t('layouts.frames.draggableFree') : t(frame.element === 'footerColumn' ? 'layouts.frames.draggableColumn' : 'layouts.frames.draggable')) : undefined,
           'data-testid': `frame-${frame.element}${frame.index === undefined ? '' : `-${frame.index}`}`,
           onPointerDown: movable ? (event: React.PointerEvent) => begin(event, frame, 'move') : undefined,
           onClick: () => {
@@ -277,24 +330,47 @@ export function LayoutFrames(props: FramesProps) {
             <span className={styles['label']} aria-hidden="true">
               {name}
               {locked && <span className={styles['lockedText']}>{t('layouts.frames.locked')}</span>}
+              {frame.overflow === true && <span className={styles['lockedText']}>{t('layouts.frames.overflow')}</span>}
             </span>
+            {frame.overflow === true && (
+              <span className={styles['overflowMark']} aria-hidden="true" data-testid="frame-overflow">
+                {t('layouts.frames.overflowShort')}
+              </span>
+            )}
           </>
         );
         const geometry = frameToBox(frame, pageMm, { width, height });
         const small = geometry.w < MIN_TARGET_PX || geometry.h < MIN_TARGET_PX;
         return (
-          <div key={keyOf(frame)} className={`${styles['frame']} ${locked ? styles['locked'] : ''} ${dragged ? styles['dragged'] : ''}`} style={style(geometry)} data-element={frame.element} data-index={frame.index}>
-            {small ? (
+          <div key={keyOf(frame)} className={`${styles['frame']} ${locked ? styles['locked'] : ''} ${dragged ? styles['dragged'] : ''} ${frame.overflow === true ? styles['overflow'] : ''}`} style={style(geometry)} data-element={frame.element} data-index={frame.index} data-free={isFreeNow ? 'true' : undefined} data-overflow={frame.overflow === true ? 'true' : undefined}>
+            {small && !(isFreeNow && !disabled) ? (
               // Too small to be a target of its own (WCAG 2.2, 24 px): a mark for the pointer; the keyboard has the panel.
               <div {...common} aria-hidden="true">
                 {inner}
               </div>
             ) : (
-              <button type="button" {...common} aria-label={t('layouts.frames.jump', { name })}>
+              <button
+                type="button"
+                {...common}
+                {...(small && { style: { minWidth: MIN_TARGET_PX, minHeight: MIN_TARGET_PX } })}
+                aria-label={frame.overflow === true ? `${t('layouts.frames.jump', { name })} (${t('layouts.frames.overflowShort')})` : t('layouts.frames.jump', { name })}
+                onKeyDown={
+                  isFreeNow && !disabled
+                    ? (event) => {
+                        const step = event.shiftKey ? FREE_STEP_BIG_MM : FREE_STEP_MM;
+                        const move = event.key === 'ArrowLeft' ? [-step, 0] : event.key === 'ArrowRight' ? [step, 0] : event.key === 'ArrowUp' ? [0, -step] : event.key === 'ArrowDown' ? [0, step] : undefined;
+                        if (move === undefined || event.altKey || event.ctrlKey || event.metaKey) return;
+                        event.preventDefault();
+                        nudge(frame, move[0]!, move[1]!);
+                      }
+                    : undefined
+                }
+              >
                 {inner}
               </button>
             )}
-            {resizable && <span className={styles['handle']} onPointerDown={(event) => begin(event, frame, 'resize')} title={t('layouts.frames.resize')} data-testid="frame-logo-resize" aria-hidden="true" />}
+            {resizable && <span className={`${styles['handle']} ${handleLeft ? styles['handleLeft'] : ''}`} onPointerDown={(event) => begin(event, frame, 'resize')} title={t('layouts.frames.resize')} data-testid="frame-logo-resize" aria-hidden="true" />}
+            {freeResizable && <span className={`${styles['handle']} ${handleLeft ? styles['handleLeft'] : ''}`} onPointerDown={(event) => begin(event, frame, 'resize')} title={t('layouts.frames.resizeFree')} data-testid="frame-free-resize" aria-hidden="true" />}
           </div>
         );
       })}

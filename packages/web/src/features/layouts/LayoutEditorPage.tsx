@@ -12,7 +12,7 @@ import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
 import { CheckInput } from './controls';
 import { LayoutFrames } from './LayoutFrames';
 import { LayoutPanel } from './LayoutPanel';
-import { asLayout, layoutData, problemWords, sameWorking, type LayoutDetail, type LayoutOptions, type Working } from './model';
+import { asLayout, errorsOf, layoutData, problemWords, sameWorking, warningsOf, type LayoutDetail, type LayoutOptions, type Working } from './model';
 import { useLayoutPreview } from './useLayoutPreview';
 import styles from './Layouts.module.css';
 
@@ -128,6 +128,8 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
 
   const preview = useLayoutPreview({ layout: working.layout, logoFileId: working.logoFileId, sample, language: locale === 'en' ? 'en' : 'de', enabled: true, immediate: live });
   const problems = preview.problems;
+  const errors = errorsOf(problems);
+  const hints = warningsOf(problems);
 
   const refresh = async (): Promise<void> => {
     await client.invalidateQueries({ queryKey: ['command', 'layout.get'] });
@@ -164,7 +166,7 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
     await refresh();
   };
 
-  const canApply = !readOnly && dirty && problems.length === 0 && !preview.checking && !save.isPending;
+  const canApply = !readOnly && dirty && errors.length === 0 && !preview.checking && !save.isPending;
   const state = preview.checking ? t('layouts.editor.checking') : dirty ? t('layouts.editor.dirty') : savedNo !== undefined ? t('layouts.editor.saved', { n: savedNo }) : t('layouts.editor.unchanged');
   const sampleChoices = options.samples.map((id) => ({ id, label: i18n.has(`layouts.sample.${id}`) ? t(`layouts.sample.${id}` as MessageKey) : id }));
 
@@ -188,11 +190,21 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
         )}
         {!detail.builtIn && !canWrite && <Alert kind="info" live={false}>{t('layouts.editor.readOnly')}</Alert>}
         {copy.error !== null && <ErrorNotice error={copy.error} />}
-        {problems.length > 0 && (
+        {errors.length > 0 && (
           <Alert kind="error" title={t('layouts.editor.problems.title')}>
             <span>{t('layouts.editor.problems.lead')}</span>
             <ul className={styles['problems']} data-testid="layout-problems">
-              {problems.map((problem, index) => (
+              {errors.map((problem, index) => (
+                <li key={`${problem.code}-${problem.path}-${index}`}>{problemWords(problem, i18n)}</li>
+              ))}
+            </ul>
+          </Alert>
+        )}
+        {hints.length > 0 && (
+          <Alert kind="warn" live={false} title={t('layouts.editor.hints.title')}>
+            <span>{t('layouts.editor.hints.lead')}</span>
+            <ul className={styles['problems']} data-testid="layout-hints">
+              {hints.map((problem, index) => (
                 <li key={`${problem.code}-${problem.path}-${index}`}>{problemWords(problem, i18n)}</li>
               ))}
             </ul>
@@ -212,7 +224,7 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
         {!conflict && restore.error !== null && <ErrorNotice error={restore.error} />}
         <div className={styles['editor']}>
           <div className={styles['panelPane']}>
-            <LayoutPanel working={working} options={options} problems={problems} disabled={readOnly} onChange={change} />
+            <LayoutPanel working={working} options={options} problems={problems} frames={preview.frames} {...(preview.pageMm !== undefined && { pageWidthMm: preview.pageMm.width })} disabled={readOnly} onChange={change} />
             <Versions detail={detail} dirty={dirty} canRestore={!detail.builtIn && canWrite && !restore.isPending} onRestore={(versionNo) => restore.mutate(versionNo)} />
             {!readOnly && (
               <div className={styles['bar']} role="region" aria-label={t('layouts.editor.bar')}>
@@ -242,7 +254,7 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
               </div>
             </div>
             <p className="hint" role="status" data-testid="layout-preview-state">
-              {preview.checking ? t('layouts.preview.updating') : problems.length > 0 && preview.bytes !== undefined ? t('layouts.preview.stale') : preview.bytes === undefined ? t('layouts.preview.none') : ''}
+              {preview.checking ? t('layouts.preview.updating') : errors.length > 0 && preview.bytes !== undefined ? t('layouts.preview.stale') : preview.bytes === undefined ? t('layouts.preview.none') : ''}
             </p>
             {preview.error !== undefined && <ErrorNotice error={preview.error} />}
             {wide && (

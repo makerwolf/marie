@@ -175,6 +175,88 @@ test('frames over the page: a click jumps to the settings, Escape cancels a drag
   await expect(place).toHaveValue('left');
 });
 
+test('free position: the logo switched to it from where it stands, set by the fields, dragged, applied and still there after a reload', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const preview = page.getByTestId('layout-preview');
+  const panel = page.getByTestId('layout-panel');
+  const position = panel.getByTestId('position-Logo');
+  const x = panel.getByLabel('Logo: Abstand vom Seitenrand (mm)');
+  const y = panel.getByLabel('Logo: Abstand von oben (mm)');
+  await expect(preview.getByTestId('frame-logo')).toBeVisible();
+  // The page of the discarded drag has been drawn again: the logo stands at the left (the frames are those of the last preview).
+  await expect(page.getByTestId('layout-preview-state')).toHaveText('');
+  await expect.poll(async () => {
+    const [logoBox, pageBox] = [await preview.getByTestId('frame-logo').boundingBox(), await preview.locator('canvas').boundingBox()];
+    return logoBox !== null && pageBox !== null && logoBox.x + logoBox.width / 2 < pageBox.x + pageBox.width / 2;
+  }).toBe(true);
+
+  // Switching fills the fields from the drawn frame (left side, the margin), and puts the place aside.
+  const switched = nextPreview();
+  await position.getByRole('radio', { name: 'Freie Position' }).check();
+  await switched;
+  await expect(panel.getByLabel('Logo: Bezugsseite')).toHaveValue('left');
+  await expect(panel.getByLabel('Platz des Logos')).toBeDisabled();
+  const startX = Number(await x.inputValue());
+  expect(startX).toBeGreaterThan(5);
+  await expect(preview.getByTestId('frame-logo')).toHaveAttribute('title', /Pfeiltasten/u);
+
+  // The fields set the position and the preview follows.
+  const typed = nextPreview();
+  await x.fill('25');
+  await y.fill('12');
+  await typed;
+  await expect.poll(async () => (await preview.getByTestId('frame-logo').boundingBox())?.x ?? 0).toBeGreaterThan(0);
+  const canvas = (await preview.locator('canvas').boundingBox())!;
+  const mm = canvas.width / 210;
+  await expect.poll(async () => Math.round((((await preview.getByTestId('frame-logo').boundingBox())?.x ?? 0) - canvas.x) / mm)).toBe(25);
+
+  // Dragging: the outline follows inside the letterhead, one change on release, rounded to half a millimetre.
+  const box = (await preview.getByTestId('frame-logo').boundingBox())!;
+  const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 20 * mm, from.y + 6 * mm, { steps: 8 });
+  await expect(preview.getByTestId('layout-ghost')).toBeVisible();
+  await expect(preview.getByTestId('layout-zone')).toHaveCount(1);
+  const dragged = nextPreview();
+  await page.mouse.up();
+  await dragged;
+  await expect(preview.getByTestId('layout-ghost')).toHaveCount(0);
+  const newX = Number(await x.inputValue());
+  const newY = Number(await y.inputValue());
+  expect(newX).toBeGreaterThan(42);
+  expect(newX).toBeLessThan(48);
+  expect(newY).toBeGreaterThan(16);
+  expect(newY).toBeLessThan(20);
+  expect((newX * 2) % 1).toBe(0);
+  expect((newY * 2) % 1).toBe(0);
+
+  // An arrow key on the focused frame moves it by half a millimetre; Tab is not caught.
+  await preview.getByTestId('frame-logo').focus();
+  await expect(preview.getByTestId('frame-logo')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(x).toHaveValue(String(newX + 0.5));
+  await expect(page.getByTestId('layout-preview-state')).toHaveText('', { timeout: 15_000 });
+  await page.screenshot({ path: '/private/tmp/claude-501/s/900191160183/scratchpad/layout-free-desktop.png' });
+  await captureScreen(page, '86-layout-free-position', { settle: async () => { await expect(page.getByTestId('layout-state')).toBeVisible(); } });
+
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeEnabled({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByTestId('layout-state')).toContainText('Als Version 3 gespeichert.');
+  await page.reload();
+  await expect(panel.getByLabel('Logo: Bezugsseite')).toHaveValue('left');
+  await expect(x).toHaveValue(String(newX + 0.5));
+  await expect(y).toHaveValue(String(newY));
+  await expect(panel.getByLabel('Platz des Logos')).toBeDisabled();
+
+  // Back to the place: the free position goes, the old place applies again.
+  await panel.getByTestId('position-Logo').getByRole('radio', { name: 'Platz' }).check();
+  await expect(panel.getByLabel('Platz des Logos')).toBeEnabled();
+  await expect(panel.getByLabel('Logo: Abstand von oben (mm)')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Verwerfen' }).click();
+  await expect(y).toHaveValue(String(newY));
+});
+
 test('the layout becomes the standard from the list', async () => {
   await page.getByRole('link', { name: 'Zu den Layouts' }).click();
   const table = page.getByTestId('layouts-table');

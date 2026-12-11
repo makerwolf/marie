@@ -5,6 +5,16 @@ import type { Translator } from '../../i18n';
 export type Place = 'left' | 'center' | 'right';
 export type Side = 'left' | 'right';
 export type FooterItem = { readonly field: string } | { readonly text: string };
+/** A free position (anchor side, distances in mm) and a free frame (the same, with width and largest height); see ADR-0050 slice 4. */
+export interface FreePoint {
+  readonly anchor: Side;
+  readonly xMm: number;
+  readonly yMm: number;
+}
+export interface FreeFrame extends FreePoint {
+  readonly widthMm: number;
+  readonly maxHeightMm: number;
+}
 
 /** `DocumentLayoutV1` of the server (packages/einvoice), written out here because the web app does not import that package. */
 export interface Layout {
@@ -12,13 +22,13 @@ export interface Layout {
   readonly page: { readonly marginMm: number };
   readonly type: { readonly baseFont: string; readonly headingFont?: string | undefined; readonly baseSizePt: number; readonly accentColor: string };
   readonly letterhead: {
-    readonly logo: { readonly place: Place; readonly widthMm: number; readonly heightMm: number };
-    readonly contact: { readonly visible: boolean; readonly place: Place };
+    readonly logo: { readonly place: Place; readonly widthMm: number; readonly heightMm: number; readonly free?: FreePoint };
+    readonly contact: { readonly visible: boolean; readonly place: Place; readonly free?: FreeFrame };
   };
   readonly addressField: { readonly form: 'A' | 'B'; readonly window: Side; readonly returnAddressLine: boolean; readonly foldMarks: boolean };
   readonly table: { readonly columns: readonly string[] };
   readonly payment: { readonly scanToPayPlace: Side };
-  readonly footer: { readonly columns: readonly (readonly FooterItem[])[]; readonly onEveryPage: boolean; readonly pageNumbers: boolean };
+  readonly footer: { readonly columns: readonly (readonly FooterItem[])[]; readonly columnFrames?: readonly (FreeFrame | null)[]; readonly onEveryPage: boolean; readonly pageNumbers: boolean };
   readonly followingPages: { readonly logo: boolean };
 }
 
@@ -27,6 +37,29 @@ export type LayoutDetail = CommandOutput<'layout.get'>;
 export type LayoutOptions = CommandOutput<'layout.options'>;
 export type Problem = CommandOutput<'layout.preview'>['problems'][number];
 export type PageFrame = CommandOutput<'layout.preview'>['frames'][number];
+export type Area = { readonly xMm: number; readonly yMm: number; readonly widthMm: number; readonly heightMm: number };
+
+export const errorsOf = (problems: readonly Problem[]): Problem[] => problems.filter((problem) => problem.severity !== 'warning');
+export const warningsOf = (problems: readonly Problem[]): Problem[] => problems.filter((problem) => problem.severity === 'warning');
+
+/** The frame of a footer column, or null for a column that has its place. */
+export const columnFrameOf = (footer: Layout['footer'], index: number): FreeFrame | null => footer.columnFrames?.[index] ?? null;
+
+/**
+ * The footer with new column frames, one per column (padded with null). Without any free column the key is left out, so a layout
+ * that never had free columns stays as it was.
+ */
+export function withColumnFrames(footer: Layout['footer'], frames: readonly (FreeFrame | null)[]): Layout['footer'] {
+  const { columnFrames: _drop, ...rest } = footer;
+  const padded = footer.columns.map((_, index) => frames[index] ?? null);
+  return padded.every((frame) => frame === null) ? rest : { ...rest, columnFrames: padded };
+}
+
+/** The footer with new columns and the frames carried along: `frameOrder` says, per new column, which old column it was (undefined: a new, empty one). */
+export function withColumns(footer: Layout['footer'], columns: Layout['footer']['columns'], frameOrder: readonly (number | undefined)[]): Layout['footer'] {
+  const frames = frameOrder.map((from) => (from === undefined ? null : columnFrameOf(footer, from)));
+  return withColumnFrames({ ...footer, columns }, frames);
+}
 
 /** What the editor changes: the layout data and its logo (a stored file id, or none). */
 export interface Working {
@@ -90,6 +123,14 @@ export function problemWords(problem: Problem, i18n: Translator): string {
       return t('layouts.problem.places_collide');
     case 'contrast_too_low':
       return t('layouts.problem.contrast_too_low');
+    case 'outside_area':
+      return t('layouts.problem.outside_area');
+    case 'covers_required':
+      return t('layouts.problem.covers_required');
+    case 'elements_overlap':
+      return t('layouts.problem.elements_overlap');
+    case 'content_overflows':
+      return t('layouts.problem.content_overflows');
     case 'seller_statement_missing': {
       const key = `layouts.problem.seller_statement_missing.${subject}`;
       return i18n.has(key) ? t(key) : t('layouts.problem.seller_statement_missing.other', { subject });

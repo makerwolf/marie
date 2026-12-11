@@ -30,7 +30,7 @@ Version und der Status (**Standard**, **Mitgeliefert**). Genau ein Layout ist de
 
 Auf einem breiten Bildschirm stehen die Einstellungen links und die Vorschau rechts, auf dem Telefon die
 Einstellungen mit der Vorschau darunter. Jede Einstellung ist ein beschriftetes Feld und mit der Tastatur
-erreichbar; gezogen wird nichts.
+erreichbar; das Ziehen auf der Seite ist eine zweite Möglichkeit für dieselben Einstellungen.
 
 Die Einstellungen sind in Gruppen geordnet:
 
@@ -38,11 +38,11 @@ Die Einstellungen sind in Gruppen geordnet:
 |---|---|
 | **Seite** | **Seitenrand links und rechts (mm)** |
 | **Schrift und Farbe** | **Grundschrift**, **Schrift der Überschriften** (oder **wie die Grundschrift**), **Schriftgröße (pt)**, **Akzentfarbe** als Farbwähler und als Farbwert `#rrggbb`. Unter der Schrift steht, für welche Schriftzeichen sie Zeichen hat (Latein, Griechisch, Kyrillisch). Unter der Farbe steht der Kontrast zu weißem Papier und der verlangte Mindestwert. |
-| **Briefkopf** | **Logo hochladen** (PNG oder JPEG), **Logo entfernen**, **Platz des Logos**, **Breite** und **Höhe des Logos (mm)**, Kontaktblock zeigen und sein **Platz** |
+| **Briefkopf** | **Logo hochladen** (PNG oder JPEG), **Logo entfernen**, **Platz des Logos**, **Breite** und **Höhe des Logos (mm)**, Kontaktblock zeigen und sein **Platz**; für Logo und Kontaktblock die Wahl **Platz** oder **Freie Position** |
 | **Anschriftfeld** | **Form** (A oder B), **Fenster des Umschlags** (links oder rechts), **Absenderzeile**, **Falzmarken** |
 | **Positionstabelle** | Welche der Spalten **Position** und **Einheit** gezeigt werden, und die Reihenfolge der Spalten mit den Knöpfen **nach vorn** und **nach hinten**. Beschreibung, Menge, Einzelpreis, Steuersatz und Betrag stehen immer in der Tabelle. |
 | **Zahlen mit Code** | **Platz des Zahlungscodes** (links oder rechts). Ob der Code gedruckt wird, entscheiden Sie bei **Meine Firma** und je Rechnung. |
-| **Fußzeile** | Eine bis vier Spalten. In jeder Spalte steht eine Reihe von Einträgen: eine Angabe aus Ihren Firmendaten (zum Beispiel **UID-Nummer**, **IBAN**) oder freier Text (bis 200 Zeichen). Jeder Eintrag lässt sich mit Knöpfen nach oben, nach unten, in die Spalte davor oder danach verschieben und entfernen. Dazu **Fußzeile auf jeder Seite** und **Seitenzahlen zeigen**. |
+| **Fußzeile** | Eine bis vier Spalten. In jeder Spalte steht eine Reihe von Einträgen: eine Angabe aus Ihren Firmendaten (zum Beispiel **UID-Nummer**, **IBAN**) oder freier Text (bis 200 Zeichen). Jeder Eintrag lässt sich mit Knöpfen nach oben, nach unten, in die Spalte davor oder danach verschieben und entfernen. Dazu **Fußzeile auf jeder Seite** und **Seitenzahlen zeigen**. Je Spalte die Wahl **Platz** oder **Freie Position**. |
 | **Folgeseiten** | **Kleines Logo im Kopf der Folgeseiten** |
 
 Alle Grenzen (Seitenrand, Schriftgröße, Logogröße, Zahl der Fußzeilenspalten) und die Liste der Schriften
@@ -75,7 +75,9 @@ Gezogen werden können:
   größten Logohöhe dieser Form); das Seitenverhältnis bleibt, mit gehaltener Umschalttaste ändern Sie beides
   getrennt. Die Vorschau zieht dabei mit.
 - **Kontaktblock** und **Zahlungscode**: auf die andere Seite (links oder rechts).
-- **Fußzeilenspalten**: waagerecht, um die Reihenfolge der Spalten zu ändern.
+- **Fußzeilenspalten**: waagerecht, um die Reihenfolge der Spalten zu ändern. Hat eine Spalte eine freie Position,
+  wandert ihr Rahmen mit ihr, wenn Sie die Reihenfolge ändern.
+- **Elemente mit freier Position** (siehe unten): überallhin im erlaubten Bereich.
 
 **Anschriftfeld** und **Absenderzeile** tragen ein Schloss und sind nicht ziehbar: Ihre Lage folgt dem Fenster des
 Kuverts; Form und Seite stellen Sie in der Gruppe „Anschriftfeld“ ein.
@@ -88,10 +90,35 @@ und Höhe, Platz des Kontaktblocks, Platz des Zahlungscodes und bei der Fußzeil
 „Spalte nach links / rechts“. Belegen Sie den Platz des Logos mit dem Platz des Kontaktblocks, meldet das Layout
 einen Konflikt; ändern Sie dann einen der beiden.
 
-### Probleme
+### Freie Position
+
+Logo, Kontaktblock und jede Fußzeilenspalte haben die Wahl **Platz** oder **Freie Position**. Mit **Freie Position**
+stehen sie nicht mehr an einem Platz (links, Mitte, rechts), sondern an einer Stelle, die Sie in Millimetern
+angeben. Freie Positionen gibt es nur im Briefkopf und in der Fußzeile; im Hauptteil der Seite bestimmen
+Reihenfolge und Plätze, weil die Summen bei 3 und bei 40 Positionen nicht an derselben Stelle stehen können.
+
+- **Umschalten**: MARIE übernimmt die Stelle, an der das Element in der Vorschau gerade steht, damit nichts
+  springt. Die **Bezugsseite** ist die Seite (links oder rechts), der es näher liegt. Zurück zu **Platz** gilt der
+  alte Platz wieder; das Feld **Platz** ist gesperrt, solange die Position frei ist.
+- **Felder**: **Bezugsseite**, **Abstand vom Seitenrand (mm)**, gemessen von der Bezugsseite bis zur nächsten Kante des
+  Elements, und **Abstand von oben (mm)**. Bei einer rechten Bezugsseite bleibt ein kleiner werdendes Logo am
+  rechten Rand stehen. Kontaktblock und Fußzeilenspalten haben dazu einen Rahmen: **Breite** und **größte Höhe**.
+  Der Text bricht innerhalb des Rahmens um; ganze Zeilen, die nicht mehr hineinpassen, werden nicht gedruckt.
+- **Ziehen**: Ein Element mit freier Position ziehen Sie überallhin im erlaubten Bereich (Briefkopf oder Fußzeile,
+  beim Ziehen leicht eingefärbt); der Umriss bleibt im Bereich. Beim Loslassen werden die Abstände auf 0,5 mm
+  gerundet. Rahmen von Kontaktblock und Fußzeilenspalten haben an der Ecke gegenüber der Bezugsseite einen Griff für
+  Breite und größte Höhe.
+- **Alt-Taste**: Ziehen Sie ein Element mit festem Platz bei gehaltener Alt-Taste, wird es dort, wo Sie es
+  loslassen, zu einem Element mit freier Position. Ohne Alt-Taste rastet es wie bisher an den Plätzen ein.
+- **Pfeiltasten**: Ist der Rahmen eines Elements mit freier Position markiert (Tab), verschieben die Pfeiltasten es
+  um 0,5 mm, mit Umschalttaste um 5 mm. Die Eingabetaste springt wie ein Klick zur Gruppe der Einstellungen; Tab
+  verlässt den Rahmen wie immer.
+
+### Probleme und Hinweise
 
 Lehnt der Server das Layout ab, steht über den Einstellungen ein Hinweis **Dieses Layout lässt sich so nicht
-übernehmen** mit den Punkten in Worten, und das Feld, das gemeint ist, ist markiert. Zum Beispiel:
+übernehmen** mit den Punkten in Worten, und das Feld, das gemeint ist, ist markiert. Solange er offen ist, sperrt
+er **Übernehmen**. Zum Beispiel:
 
 - Die Akzentfarbe hat zu wenig Kontrast zu weißem Papier.
 - Logo und Kontaktblock liegen am selben Platz, oder der Kontaktblock reicht ins Anschriftfenster (Form A).
@@ -99,11 +126,28 @@ Lehnt der Server das Layout ab, steht über den Einstellungen ein Hinweis **Dies
 - Ein Wert liegt außerhalb des erlaubten Bereichs.
 - Eine Pflichtangabe fehlt: Der Name oder die Anschrift des Unternehmens (je nach Land auch die
   Firmenbuchnummer) muss auf dem Beleg stehen, in der Fußzeile, in der Absenderzeile oder im Briefkopf.
+- Ein frei platziertes Element liegt nicht ganz im Briefkopf bzw. in der Fußzeile, oder es verdeckt eine
+  Pflichtangabe. Der Briefkopf reicht von oben bis zur Absenderzeile (bei Form A 27 mm, bei Form B 45 mm), die Fußzeile
+  umfasst die 45 mm über dem Seitenende.
+
+Daneben gibt es **Hinweise** (**Hinweise zu diesem Layout**, gelb). Sie hindern **Übernehmen** nicht; sehen Sie in
+der Vorschau nach, ob es so gewollt ist:
+
+- **Zwei Elemente überlappen einander.**
+- **Der Inhalt passt nicht ganz in den Rahmen**: Was nicht hineinpasst, wird nicht gedruckt. Der betroffene Rahmen
+  trägt über der Vorschau die Marke **Text abgeschnitten**. Die Vorschau prüft die erfundenen Beispieltexte; welche
+  Texte Ihr Beleg hat, zeigt sich erst beim Ausstellen.
+
+**Beim Ausstellen** (Rechnung, Angebot, Neuausstellung; ein Stornobeleg übernimmt, was das Original bestätigt hat)
+zeichnet MARIE den Beleg und prüft dabei, ob ein Text in einem frei platzierten Rahmen abgeschnitten würde. Ist das
+so, fragt der Ausstellen-Dialog nach: **Der Text passt nicht in einen Rahmen des Layouts**. Sie können das Layout
+ändern oder mit **Zur Kenntnis nehmen und ausstellen** trotzdem ausstellen; die Bestätigung steht danach wie die
+anderen bestätigten Hinweise im Beleg.
 
 ### Übernehmen, Verwerfen, Versionen
 
 - **Übernehmen** speichert den Stand als neue **Version**. Der Knopf ist gesperrt, solange nichts geändert ist
-  oder die letzte Prüfung Probleme meldet. Hat das Layout inzwischen eine neuere Version (etwa weil ein Agent oder
+  oder die letzte Prüfung Probleme meldet (Hinweise sperren ihn nicht). Hat das Layout inzwischen eine neuere Version (etwa weil ein Agent oder
   eine andere Person es geändert hat), meldet die Seite das; **Neu laden** holt den aktuellen Stand und verwirft
   Ihre Änderungen.
 - **Verwerfen** setzt die Einstellungen auf die gespeicherte Version zurück.
@@ -123,8 +167,11 @@ Layouts wird mit `organization_logo.store` abgelegt und mit `layout.update` (`lo
 
 ## Grenzen
 
-- Nichts wird frei positioniert; gezogen wird an Plätze (links, Mitte, rechts) und Zahlen in Millimetern. Freie Positionen und Abweichungen je Belegart sind spätere Schritte
+- Frei positioniert werden nur Logo, Kontaktblock und Fußzeilenspalten; Absenderzeile, Anschriftfeld, Info-Block,
+  Tabelle und Zahlungscode nicht. Abweichungen je Belegart sind ein späterer Schritt
   ([ADR-0050](../adr/0050-document-layouts.md)).
+- Eine Hinweis-Meldung über abgeschnittenen Text kennt die Vorschau nur für ihre Beispieltexte.
+- Ein Rahmen kleiner als 24 Pixel auf dem Bildschirm ist nur für die Maus; die Tastatur hat dann die Felder.
 - Ein Entwurf kann kein Layout wählen; er folgt dem Standard.
 - Ein eben hochgeladenes Logo zeigt die Seite aus der gewählten Datei an; der Server liefert ein Logo erst aus,
   wenn eine gespeicherte Version es nennt.

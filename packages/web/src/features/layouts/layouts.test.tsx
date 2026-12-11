@@ -42,6 +42,14 @@ const OPTIONS = {
     footerItemsPerColumnMax: 8,
     footerTextLength: { min: 1, max: 200 },
     minAccentContrast: 4.5,
+    freeXMm: { min: 0, max: 210 },
+    freeYMm: { min: 0, max: 297 },
+    frameWidthMm: { min: 20, max: 190 },
+    frameMaxHeightMm: { min: 5, max: 60 },
+  },
+  areas: {
+    A: { letterhead: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 27 }, footer: { xMm: 0, yMm: 252, widthMm: 210, heightMm: 45 } },
+    B: { letterhead: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 45 }, footer: { xMm: 0, yMm: 252, widthMm: 210, heightMm: 45 } },
   },
   lockedTableColumns: ['description', 'quantity', 'unitPrice', 'vatRate', 'amount'],
   optionalTableColumns: ['position', 'unit'],
@@ -71,6 +79,18 @@ function routes(overrides: Record<string, Handler> = {}, scopes?: string[]) {
     ...overrides,
   });
 }
+
+const WITH_FRAMES = {
+  ...PDF(3),
+  pageWidthMm: 210,
+  pageHeightMm: 297,
+  pageCount: 1,
+  frames: [
+    { element: 'logo', kind: 'logo', page: 1, xMm: 130.04, yMm: 12, widthMm: 60, heightMm: 20 },
+    { element: 'contact', page: 1, xMm: 20, yMm: 10, widthMm: 70, heightMm: 24 },
+    { element: 'footerColumn', index: 1, page: 1, xMm: 80, yMm: 270, widthMm: 50, heightMm: 15 },
+  ],
+};
 
 describe('the layouts list', () => {
   it('lists the built-in and the own layouts and marks the standard', async () => {
@@ -310,5 +330,81 @@ describe('the layout editor', () => {
     await screen.findByTestId('layout-panel');
     expect(screen.getByLabelText('Grundschrift')).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Übernehmen' })).toBeNull();
+  });
+});
+
+describe('free positions in the panel', () => {
+  it('switches the logo to a free position from where it is drawn, edits the numbers, and switches back', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes({ [`${COMMANDS}layout.preview`]: () => ok(WITH_FRAMES) }));
+    renderApp('/settings/layouts/l-1');
+    await screen.findByTestId('layout-panel');
+    await waitFor(() => expect(screen.getByTestId('viewer-stub')).toBeInTheDocument());
+    expect(screen.queryByLabelText('Logo: Abstand von oben (mm)')).toBeNull();
+    await user.click(within(screen.getByTestId('position-Logo')).getByRole('radio', { name: 'Freie Position' }));
+    // Filled from the drawn frame: it is nearer to the right edge, so the anchor is right and x is measured from there.
+    expect(screen.getByLabelText('Logo: Bezugsseite')).toHaveValue('right');
+    expect(screen.getByLabelText('Logo: Abstand vom Seitenrand (mm)')).toHaveValue(20);
+    expect(screen.getByLabelText('Logo: Abstand von oben (mm)')).toHaveValue(12);
+    // The place is put aside while the position is free.
+    expect(screen.getByLabelText('Platz des Logos')).toBeDisabled();
+    await user.clear(screen.getByLabelText('Logo: Abstand von oben (mm)'));
+    await user.type(screen.getByLabelText('Logo: Abstand von oben (mm)'), '15.5');
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.letterhead.logo).toEqual({ place: 'left', widthMm: 60, heightMm: 20, free: { anchor: 'right', xMm: 20, yMm: 15.5 } }), { timeout: 3000 });
+
+    await user.click(within(screen.getByTestId('position-Logo')).getByRole('radio', { name: 'Platz' }));
+    expect(screen.getByLabelText('Platz des Logos')).toBeEnabled();
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.letterhead.logo).toEqual({ place: 'left', widthMm: 60, heightMm: 20 }), { timeout: 3000 });
+  });
+
+  it('gives a footer column its frame at its own index, and frees the contact block with width and height', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes({ [`${COMMANDS}layout.preview`]: () => ok(WITH_FRAMES) }));
+    renderApp('/settings/layouts/l-1');
+    await waitFor(() => expect(screen.getByTestId('viewer-stub')).toBeInTheDocument());
+    await user.click(within(screen.getByTestId('position-Fußzeile, Spalte 2')).getByRole('radio', { name: 'Freie Position' }));
+    await user.click(within(screen.getByTestId('position-Kontaktblock')).getByRole('radio', { name: 'Freie Position' }));
+    expect(screen.getByLabelText('Kontaktblock: Breite (mm)')).toHaveValue(70);
+    await waitFor(
+      () => {
+        const layout = api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout;
+        expect(layout.footer.columnFrames).toEqual([null, { anchor: 'right', xMm: 80, yMm: 270, widthMm: 50, maxHeightMm: 15 }, null]);
+        expect(layout.letterhead.contact.free).toEqual({ anchor: 'left', xMm: 20, yMm: 10, widthMm: 70, maxHeightMm: 24 });
+      },
+      { timeout: 3000 },
+    );
+    // A column moved with its button takes its frame along.
+    await user.click(within(screen.getByTestId('footer-column-2')).getByRole('button', { name: 'Spalte 2 nach rechts' }));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.footer.columnFrames?.[2]).toMatchObject({ xMm: 80 }), { timeout: 3000 });
+    expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.footer.columnFrames?.[1]).toBeNull();
+  });
+
+  it('shows warnings as notes and keeps "Übernehmen" for them, but errors keep it disabled', async () => {
+    const user = userEvent.setup();
+    let mode: 'warning' | 'error' = 'warning';
+    mockApi(
+      routes({
+        [`${COMMANDS}layout.preview`]: () =>
+          mode === 'warning'
+            ? ok({ ...WITH_FRAMES, problems: [{ severity: 'warning', code: 'elements_overlap', path: 'letterhead' }, { severity: 'warning', code: 'content_overflows', path: 'letterhead.contact.free' }] })
+            : ok({ problems: [{ severity: 'error', code: 'outside_area', path: 'letterhead.logo.free' }, { severity: 'error', code: 'covers_required', path: 'letterhead.contact.free' }], contentBase64: null, frames: [] }),
+      }),
+    );
+    renderApp('/settings/layouts/l-1');
+    await screen.findByTestId('layout-panel');
+    await user.selectOptions(screen.getByLabelText('Grundschrift'), 'lora');
+    const hints = await screen.findByTestId('layout-hints', {}, { timeout: 3000 });
+    expect(within(hints).getByText('Zwei Elemente überlappen einander.')).toBeInTheDocument();
+    expect(within(hints).getByText(/Der Inhalt passt nicht ganz in den Rahmen; was nicht passt, wird nicht gedruckt\. Beim Ausstellen eines Belegs fragt MARIE dann nach\./u)).toBeInTheDocument();
+    expect(screen.queryByTestId('layout-problems')).toBeNull();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeEnabled(), { timeout: 3000 });
+
+    mode = 'error';
+    await user.selectOptions(screen.getByLabelText('Grundschrift'), 'inter');
+    await user.selectOptions(screen.getByLabelText('Grundschrift'), 'lora');
+    const problems = await screen.findByTestId('layout-problems', {}, { timeout: 3000 });
+    expect(within(problems).getByText('Das Element muss ganz im Briefkopf bzw. in der Fußzeile liegen.')).toBeInTheDocument();
+    expect(within(problems).getByText('Das Element verdeckt eine Pflichtangabe.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
   });
 });

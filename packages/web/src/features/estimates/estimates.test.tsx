@@ -186,6 +186,34 @@ describe('the draft editor', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Fertigstellen als AN-2026-0001' }));
     await waitFor(() => expect(issued).toEqual([{ id: 'est-1', acknowledgedWarnings: ['w@x'] }]));
   });
+
+  it('asks to acknowledge a text that does not fit a frame of the layout, and sends the warning with the next try', async () => {
+    const issued: { acknowledgedWarnings: string[] }[] = [];
+    const user = userEvent.setup();
+    mockApi(
+      editorRoutes({
+        'POST /api/commands/estimate.get': () => ok({ document: DOC({ lines: [LINE], totals: TOTALS }), issues: [], numberToBe: 'AN-2026-0001' }),
+        'POST /api/commands/contact.get': () => ok({ contact: { id: 'c-1', kind: 'company', isBusiness: true, name: 'Muster GmbH', addressLine1: 'Hauptstraße 1', addressLine2: null, postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU12345678' }, inUse: false }),
+        'POST /api/commands/estimate.issue': (call) => {
+          const body = call.body as { acknowledgedWarnings: string[] };
+          issued.push(body);
+          if (!body.acknowledgedWarnings.includes('layout_content_overflows@layout')) {
+            return fail(422, 'domain_error', 'Warnings need to be acknowledged (acknowledgedWarnings): layout_content_overflows@layout (the text does not fit the frame of footerColumn 1 in the layout: lines are cut off)', { code: 'warnings_not_acknowledged' });
+          }
+          return ok(ISSUED());
+        },
+      }),
+    );
+    renderApp('/estimates/est-1');
+    await waitFor(() => expect(screen.getByTestId('open-issue')).toBeEnabled());
+    await user.click(screen.getByTestId('open-issue'));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Fertigstellen als AN-2026-0001' }));
+    expect(await within(dialog).findByTestId('layout-overflow-notice')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Zur Kenntnis nehmen und ausstellen' }));
+    await waitFor(() => expect(issued).toHaveLength(2));
+    expect(issued[1]).toEqual({ id: 'est-1', acknowledgedWarnings: ['layout_content_overflows@layout'] });
+  });
 });
 
 describe('an issued estimate', () => {

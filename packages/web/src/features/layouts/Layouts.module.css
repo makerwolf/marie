@@ -220,3 +220,20 @@
 .versionMeta {
   flex: 1 1 12rem;
 }
+
+/* The choice "Platz" / "Freie Position" of one element and its fields. */
+.position {
+  display: grid;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) 0 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  min-inline-size: 0;
+}
+
+.position legend {
+  padding: 0 var(--space-2) 0 0;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}

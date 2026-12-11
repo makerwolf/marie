@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampResize, columnTargetIndex, frameToBox, mmToPx, nearestPlace, placeLeftMm, pxToMm, reordered } from './frameGeometry';
+import { FREE_STEP_BIG_MM, FREE_STEP_MM, clampResize, freeFromRect, freeLeftMm, moveFree, resizeFree, columnTargetIndex, frameToBox, mmToPx, nearestPlace, placeLeftMm, pxToMm, reordered } from './frameGeometry';
 
 describe('mm and px', () => {
   it('converts both ways at the shown size of an A4 page', () => {
@@ -68,5 +68,49 @@ describe('footer columns', () => {
     const list = ['a', 'b'];
     expect(reordered(list, 1, 1)).toBe(list);
     expect(reordered(list, 0, 5)).toBe(list);
+  });
+});
+
+describe('free positions', () => {
+  const area = { xMm: 0, yMm: 0, widthMm: 210, heightMm: 45 };
+  const input = (point: { anchor: 'left' | 'right'; xMm: number; yMm: number }, dxMm: number, dyMm: number) => ({ point, widthMm: 60, heightMm: 20, dxMm, dyMm, area, pageWidthMm: 210 });
+
+  it('takes the anchor from the side the box is nearer to and measures from that edge', () => {
+    expect(freeFromRect({ xMm: 20, yMm: 10, widthMm: 60, heightMm: 20 }, 210)).toEqual({ anchor: 'left', xMm: 20, yMm: 10 });
+    expect(freeFromRect({ xMm: 130, yMm: 10.04, widthMm: 60, heightMm: 20 }, 210)).toEqual({ anchor: 'right', xMm: 20, yMm: 10 });
+    expect(freeLeftMm({ anchor: 'right', xMm: 20, yMm: 10 }, 60, 210)).toBe(130);
+    expect(freeLeftMm({ anchor: 'left', xMm: 20, yMm: 10 }, 60, 210)).toBe(20);
+  });
+  it('moves a left-anchored box by the pointer and rounds to half a millimetre', () => {
+    expect(moveFree(input({ anchor: 'left', xMm: 20, yMm: 10 }, 10.3, 5.2))).toEqual({ anchor: 'left', xMm: 30.5, yMm: 15 });
+  });
+  it('measures x from the right edge for a right anchor: moving right makes the distance smaller', () => {
+    expect(moveFree(input({ anchor: 'right', xMm: 20, yMm: 10 }, 10, 0))).toEqual({ anchor: 'right', xMm: 10, yMm: 10 });
+    expect(moveFree(input({ anchor: 'right', xMm: 20, yMm: 10 }, -15, 0))).toEqual({ anchor: 'right', xMm: 35, yMm: 10 });
+  });
+  it('keeps the box inside the area on every side, for both anchors', () => {
+    expect(moveFree(input({ anchor: 'left', xMm: 20, yMm: 10 }, 500, 500))).toEqual({ anchor: 'left', xMm: 150, yMm: 25 });
+    expect(moveFree(input({ anchor: 'left', xMm: 20, yMm: 10 }, -500, -500))).toEqual({ anchor: 'left', xMm: 0, yMm: 0 });
+    expect(moveFree(input({ anchor: 'right', xMm: 20, yMm: 10 }, -500, 0))).toEqual({ anchor: 'right', xMm: 150, yMm: 10 });
+    expect(moveFree(input({ anchor: 'right', xMm: 20, yMm: 10 }, 500, 0))).toEqual({ anchor: 'right', xMm: 0, yMm: 10 });
+  });
+  it('rounds inwards, so a rounded value is never outside an area with fractional edges', () => {
+    const odd = { xMm: 0.3, yMm: 0.3, widthMm: 100.2, heightMm: 40.2 };
+    const moved = moveFree({ point: { anchor: 'left', xMm: 5, yMm: 5 }, widthMm: 50, heightMm: 20, dxMm: -500, dyMm: -500, area: odd, pageWidthMm: 210 });
+    expect(moved).toEqual({ anchor: 'left', xMm: 0.5, yMm: 0.5 });
+  });
+  it('steps by 0.5 mm, and by 5 mm with Shift', () => {
+    expect(moveFree(input({ anchor: 'left', xMm: 20, yMm: 10 }, FREE_STEP_MM, 0)).xMm).toBe(20.5);
+    expect(moveFree(input({ anchor: 'left', xMm: 20, yMm: 10 }, 0, FREE_STEP_BIG_MM)).yMm).toBe(15);
+    expect(moveFree(input({ anchor: 'right', xMm: 20, yMm: 10 }, -FREE_STEP_MM, 0)).xMm).toBe(20.5);
+  });
+  it('resizes at the corner away from the anchor, inside ranges and area', () => {
+    const base = { widthMm: 60, heightMm: 20, area, pageWidthMm: 210, widthRange: { min: 20, max: 100 }, heightRange: { min: 5, max: 40 } };
+    expect(resizeFree({ ...base, point: { anchor: 'left', xMm: 20, yMm: 10 }, dxMm: 10.2, dyMm: 4 })).toEqual({ widthMm: 70, heightMm: 24 });
+    // A right anchor grows to the left: moving the pointer left widens.
+    expect(resizeFree({ ...base, point: { anchor: 'right', xMm: 20, yMm: 10 }, dxMm: -10, dyMm: 0 })).toEqual({ widthMm: 70, heightMm: 20 });
+    expect(resizeFree({ ...base, point: { anchor: 'left', xMm: 20, yMm: 10 }, dxMm: 500, dyMm: 500 })).toEqual({ widthMm: 100, heightMm: 35 });
+    expect(resizeFree({ ...base, point: { anchor: 'left', xMm: 150, yMm: 10 }, dxMm: 500, dyMm: -500 })).toEqual({ widthMm: 60, heightMm: 5 });
+    expect(resizeFree({ ...base, point: { anchor: 'left', xMm: 20, yMm: 10 }, dxMm: -500, dyMm: 0 }).widthMm).toBe(20);
   });
 });

@@ -347,6 +347,36 @@ describe('the draft editor', () => {
     await waitFor(() => expect(issued).toEqual([{ id: 'inv-1', acknowledgedWarnings: ['w@x'] }]));
   });
 
+  it('asks to acknowledge a text that does not fit a frame of the layout, and sends the warning with the next try', async () => {
+    const issued: { acknowledgedWarnings: string[] }[] = [];
+    const user = userEvent.setup();
+    mockApi(
+      routes({
+        'POST /api/commands/invoice.get': () => ok({ document: DRAFT({ lines: [LINE()], totals: { discountNet: 0, net: 16_200, tax: 3240, gross: 19_440, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 16_200, tax: 3240 }] } }), issues: [], numberToBe: '2026-0001' }),
+        'POST /api/commands/invoice.validate': () => ok(VALIDATION({ issues: [], canIssue: true })),
+        'POST /api/commands/contact.get': () => ok({ contact: { id: 'c-1', kind: 'company', isBusiness: true, name: 'Muster GmbH', addressLine1: 'Hauptstraße 1', addressLine2: null, postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU12345678' }, inUse: false }),
+        'POST /api/commands/invoice.issue': (call) => {
+          issued.push(call.body as { acknowledgedWarnings: string[] });
+          if (!(call.body as { acknowledgedWarnings: string[] }).acknowledgedWarnings.includes('layout_content_overflows@layout')) {
+            return fail(422, 'domain_error', 'Warnings need to be acknowledged (acknowledgedWarnings): layout_content_overflows@layout (the text does not fit the frame of contact in the layout: lines are cut off)', { code: 'warnings_not_acknowledged' });
+          }
+          return ok(DRAFT({ status: 'issued', number: '2026-0001' }));
+        },
+      }),
+    );
+    renderApp('/invoices/inv-1');
+    await waitFor(() => expect(screen.getByTestId('open-issue')).toBeEnabled());
+    await user.click(screen.getByTestId('open-issue'));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Ausstellen als 2026-0001' }));
+    expect(await within(dialog).findByTestId('layout-overflow-notice')).toHaveTextContent('was nicht passt, wird nicht gedruckt');
+    // The server's own English sentence is not shown next to the explanation.
+    expect(within(dialog).queryByText(/Warnings need to be acknowledged/u)).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Zur Kenntnis nehmen und ausstellen' }));
+    await waitFor(() => expect(issued).toHaveLength(2));
+    expect(issued[1]).toEqual({ id: 'inv-1', acknowledgedWarnings: ['layout_content_overflows@layout'] });
+  });
+
   it('stops autosave retrying on server failure until manual retry or a new edit', async () => {
     let attempts = 0;
     let shouldFail = true;
