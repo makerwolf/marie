@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "4ba8a939e56e4f6b";
+export const GENERATED_COMMANDS_VERSION = "cd874bd228d4783b";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -9451,6 +9451,150 @@ export interface CommandTypes {
       notes: "untaxed_in_filed_period"[];
     };
   };
+  /** Make a new layout as a copy of another one: `copyFrom` is an id or `marie_standard` (the default). It becomes version 1 and is not the standard until layout.set_standard. A copy of the built-in layout takes the logo of the organization profile; a copy of an own layout takes that layout's logo. */
+  "layout.create": {
+    input: {
+      name: string;
+      copyFrom?: string | "marie_standard";
+    };
+    output: {
+      builtIn: boolean;
+      key: string | null;
+      id: string | null;
+      name: string;
+      versionNo: number | null;
+      isStandard: boolean;
+      logoFileId: string | null;
+    };
+  };
+  /** Delete a layout (it is kept and can be brought back with `deleted: false`; its name must then be free). The standard layout and the built-in one cannot be deleted (`layout_is_standard`, `layout_built_in`): choose another standard first. Issued documents keep their layout. */
+  "layout.delete": {
+    input: {
+      id: string | "marie_standard";
+      deleted?: boolean;
+    };
+    output: {
+      builtIn: boolean;
+      key: string | null;
+      id: string | null;
+      name: string;
+      versionNo: number | null;
+      isStandard: boolean;
+      logoFileId: string | null;
+      deleted: boolean;
+    };
+  };
+  /** One layout with its data (`layout`, a schema version 1 object), its logo and the list of its versions, newest first. `id` is the id of an own layout or `marie_standard`. */
+  "layout.get": {
+    input: {
+      id: string | "marie_standard";
+    };
+    output: {
+      builtIn: boolean;
+      key: string | null;
+      id: string | null;
+      name: string;
+      versionNo: number | null;
+      isStandard: boolean;
+      logoFileId: string | null;
+      layout: {
+        [key: string]: unknown;
+      };
+      versions: {
+        versionNo: number;
+        createdAt: string;
+        createdBy: {
+          type: string;
+          id: string;
+        };
+      }[];
+    };
+  };
+  /** The layouts of outgoing documents (invoices, estimates, cancellation documents): the built-in "MARIE Standard" first (`builtIn: true`, key `marie_standard`), then the organization's own. Exactly one is the standard: new documents are issued with it. Deleted layouts are left out. */
+  "layout.list": {
+    input: Record<string, unknown>;
+    output: {
+      layouts: {
+        builtIn: boolean;
+        key: string | null;
+        id: string | null;
+        name: string;
+        versionNo: number | null;
+        isStandard: boolean;
+        logoFileId: string | null;
+      }[];
+    };
+  };
+  /** Rename a layout (1 to 80 characters, not used by another layout, not the name of the built-in one). */
+  "layout.rename": {
+    input: {
+      id: string | "marie_standard";
+      name: string;
+    };
+    output: {
+      builtIn: boolean;
+      key: string | null;
+      id: string | null;
+      name: string;
+      versionNo: number | null;
+      isStandard: boolean;
+      logoFileId: string | null;
+    };
+  };
+  /** Bring an older version of a layout back as a new version (`versionNo` is the one to copy, `expectedVersion` the newest you read). The layout is checked again against what the country asks for now. */
+  "layout.restore_version": {
+    input: {
+      id: string | "marie_standard";
+      versionNo: number;
+      expectedVersion: number;
+    };
+    output: {
+      builtIn: boolean;
+      key: string | null;
+      id: string | null;
+      name: string;
+      versionNo: number | null;
+      isStandard: boolean;
+      logoFileId: string | null;
+    };
+  };
+  /** Make a layout the standard: documents issued from now on use it, and so do the previews of drafts. `id` is an id or `marie_standard`. Issued documents keep their layout. */
+  "layout.set_standard": {
+    input: {
+      id: string | "marie_standard";
+    };
+    output: {
+      layouts: {
+        builtIn: boolean;
+        key: string | null;
+        id: string | null;
+        name: string;
+        versionNo: number | null;
+        isStandard: boolean;
+        logoFileId: string | null;
+      }[];
+    };
+  };
+  /** Save a new version of a layout: give the whole layout (as layout.get shows it), the version you read (`expectedVersion`, required) and, to change the logo, `logoFileId` (a file stored with organization_logo.store; null takes the logo away; left out keeps it). The layout is checked: a problem refuses it with `layout_invalid` and lists the problems (code, path) in the message, for example a statement of the business the country asks for on the first page that the footer leaves out. A newer version refuses with `layout_version_conflict`. The built-in layout cannot be changed (`layout_built_in`). Documents already issued keep the layout they were issued with. */
+  "layout.update": {
+    input: {
+      id: string | "marie_standard";
+      layout: {
+        [key: string]: unknown;
+      };
+      logoFileId?: string | null;
+      expectedVersion: number;
+    };
+    output: {
+      builtIn: boolean;
+      key: string | null;
+      id: string | null;
+      name: string;
+      versionNo: number | null;
+      isStandard: boolean;
+      logoFileId: string | null;
+    };
+  };
   /** The outgoing mail server settings of the organization (host, port, security, user name, sender, reply-to, copy to self). The password is never returned: passwordSet says whether one is stored. People only. */
   "mail_settings.get": {
     input: Record<string, unknown>;
@@ -9869,7 +10013,7 @@ export interface CommandTypes {
       reversedEntryId: string | null;
     };
   };
-  /** Store an image to be used as the company logo: PNG or JPEG (decided from the content), at most 1 MB, no CMYK JPEG. Returns the file id; it becomes the logo with organization_profile.set (logoFileId). Printed top left on documents issued afterwards; issued documents keep the logo of their day. */
+  /** Store an image to be used as the company logo: PNG or JPEG (decided from the content), at most 1 MB, no CMYK JPEG. Returns the file id; it becomes the logo of the company with organization_profile.set (logoFileId) or the logo of a layout with layout.update (logoFileId); storing it changes no profile and no layout. Printed top left on documents issued afterwards; issued documents keep the logo of their day. */
   "organization_logo.store": {
     input: {
       fileName: string;
@@ -13690,6 +13834,14 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "journal.post": { scope: "ledger:post", risk: "book", inverse: "journal.reverse" },
   "journal.reverse": { scope: "ledger:post", risk: "book", inverse: "journal.reverse" },
   "journal.reverse_preview": { scope: "ledger:read", risk: "read", inverse: null },
+  "layout.create": { scope: "invoices:write", risk: "draft", inverse: "layout.delete" },
+  "layout.delete": { scope: "invoices:write", risk: "draft", inverse: "layout.delete" },
+  "layout.get": { scope: "invoices:read", risk: "read", inverse: null },
+  "layout.list": { scope: "invoices:read", risk: "read", inverse: null },
+  "layout.rename": { scope: "invoices:write", risk: "draft", inverse: "layout.rename" },
+  "layout.restore_version": { scope: "invoices:write", risk: "draft", inverse: "layout.restore_version" },
+  "layout.set_standard": { scope: "invoices:write", risk: "draft", inverse: "layout.set_standard" },
+  "layout.update": { scope: "invoices:write", risk: "draft", inverse: "layout.restore_version" },
   "mail_settings.get": { scope: "mail_settings:read", risk: "read", inverse: null },
   "mail_settings.set": { scope: "mail_settings:write", risk: "draft", inverse: "mail_settings.set" },
   "mail_settings.test": { scope: "mail_settings:write", risk: "draft", inverse: "mail_settings.test" },

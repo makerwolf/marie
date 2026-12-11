@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 243 Befehle in 42 Gruppen.
+Stand: 251 Befehle in 43 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -51,6 +51,7 @@ Stand: 243 Befehle in 42 Gruppen.
 | [`invoice_policy.*`](invoice_policy.md) | 2 | [Einstellungen](../einstellungen.md) |
 | [`item.*`](item.md) | 8 | [Artikel](../artikel.md) |
 | [`journal.*`](journal.md) | 7 | [Journal und Kontenplan](../journal.md) |
+| [`layout.*`](layout.md) | 8 | – |
 | [`mail_settings.*`](mail_settings.md) | 3 | [Versand per E-Mail](../versand-per-e-mail.md) |
 | [`member.*`](member.md) | 7 | – |
 | [`number_sequence.*`](number_sequence.md) | 3 | [Einstellungen](../einstellungen.md) |
@@ -97,8 +98,8 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `inquiries:read` | 6 | ja | ja | ja | ja |
 | `inquiries:write` | 7 | ja | ja | ja | ja |
 | `invoices:issue` | 6 | ja | ja | – | – |
-| `invoices:read` | 14 | ja | ja | ja | ja |
-| `invoices:write` | 6 | ja | ja | – | – |
+| `invoices:read` | 16 | ja | ja | ja | ja |
+| `invoices:write` | 12 | ja | ja | – | – |
 | `items:read` | 2 | ja | ja | ja | ja |
 | `items:write` | 5 | ja | ja | – | – |
 | `ledger:post` | 10 | ja | ja | – | ja |
@@ -288,6 +289,14 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`journal.post`](journal.md#journalpost) | `ledger:post` | `book` |
 | [`journal.reverse`](journal.md#journalreverse) | `ledger:post` | `book` |
 | [`journal.reverse_preview`](journal.md#journalreverse_preview) | `ledger:read` | `read` |
+| [`layout.create`](layout.md#layoutcreate) | `invoices:write` | `draft` |
+| [`layout.delete`](layout.md#layoutdelete) | `invoices:write` | `draft` |
+| [`layout.get`](layout.md#layoutget) | `invoices:read` | `read` |
+| [`layout.list`](layout.md#layoutlist) | `invoices:read` | `read` |
+| [`layout.rename`](layout.md#layoutrename) | `invoices:write` | `draft` |
+| [`layout.restore_version`](layout.md#layoutrestore_version) | `invoices:write` | `draft` |
+| [`layout.set_standard`](layout.md#layoutset_standard) | `invoices:write` | `draft` |
+| [`layout.update`](layout.md#layoutupdate) | `invoices:write` | `draft` |
 | [`mail_settings.get`](mail_settings.md#mail_settingsget) | `mail_settings:read` | `read` |
 | [`mail_settings.set`](mail_settings.md#mail_settingsset) | `mail_settings:write` | `draft` |
 | [`mail_settings.test`](mail_settings.md#mail_settingstest) | `mail_settings:write` | `draft` |
