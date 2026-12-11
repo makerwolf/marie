@@ -403,3 +403,19 @@ Limits:
   12 runs each at a load average of 8): median 6 to 54 ms per render, 18
   to 30 kB; Inter is the slowest font. The way through the command, the
   transfer and pdf.js in the browser was not measured yet.
+
+## As built (slice 3, web, 2026-12-11)
+
+- Frames over the preview page (`LayoutFrames.tsx`, pure geometry in `frameGeometry.ts`): `DocumentViewer` got an optional `overlay`
+  render prop (page number and shown pixel size; PDF only, not while rotated), other users are unchanged. Frames come from
+  `layout.preview` and follow zoom and resize (mm to pixels). Wide screens only (the width of the side-by-side editor); switch
+  "Rahmen zeigen".
+- Draggable: logo (to left/center/right, corner handle for width and height, ratio kept unless Shift), contact block and payment code
+  (left/right), footer columns (reorder). Address field and return address are locked. One change on release; Escape cancels. A
+  logo resize also drives the preview live (no debounce, one change every 150 ms, an older request is aborted): measured in a real
+  browser the request takes median 85 ms (short sample) and 97 ms (several pages), request to painted page median 116 and 132 ms,
+  max 143 ms, at a load average of about 4.
+- The panel got buttons "move footer column left/right", so everything dragging does stays possible with the keyboard.
+- Limits: a frame smaller than 24 px is a pointer-only mark (WCAG target size), not a button; dragging the logo onto the place of the
+  contact block gives the server's `places_collide` problem (zones do not show the clash); the frames of an old page stay until
+  the new answer arrives; no free positions; the footer frames of later pages show but only reorder the columns.

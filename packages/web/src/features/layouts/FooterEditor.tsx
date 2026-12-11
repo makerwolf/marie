@@ -33,6 +33,12 @@ export function FooterEditor({ footer, options, disabled, onChange }: { footer: 
           return (
             <fieldset key={index} className={styles['footerColumn']} data-testid={`footer-column-${n}`}>
               <legend>{t('layouts.footer.column', { n })}</legend>
+              {!disabled && columns.length > 1 && (
+                <span className={styles['footerMoves']}>
+                  <SignButton sign="←" label={t('layouts.footer.columnLeft', { n })} disabled={index === 0} onClick={() => set(moved(columns, index, -1))} />
+                  <SignButton sign="→" label={t('layouts.footer.columnRight', { n })} disabled={index === columns.length - 1} onClick={() => set(moved(columns, index, 1))} />
+                </span>
+              )}
               {column.length === 0 && <p className="muted">{t('layouts.footer.columnEmpty')}</p>}
               <ol className={styles['footerItems']}>
                 {column.map((item, at) => {

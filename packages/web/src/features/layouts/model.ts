@@ -26,6 +26,7 @@ export type LayoutSummary = CommandOutput<'layout.list'>['layouts'][number];
 export type LayoutDetail = CommandOutput<'layout.get'>;
 export type LayoutOptions = CommandOutput<'layout.options'>;
 export type Problem = CommandOutput<'layout.preview'>['problems'][number];
+export type PageFrame = CommandOutput<'layout.preview'>['frames'][number];
 
 /** What the editor changes: the layout data and its logo (a stored file id, or none). */
 export interface Working {

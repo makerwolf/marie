@@ -79,7 +79,7 @@ export function SignButton({ sign, label, onClick, disabled }: { sign: string; l
 export function Group({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
     <section className={`card stack ${styles['group']}`} aria-labelledby={id}>
-      <h3 id={id} className="h3">
+      <h3 id={id} className="h3" tabIndex={-1}>
         {title}
       </h3>
       {children}

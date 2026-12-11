@@ -61,6 +61,33 @@ Vorschau wählen Sie das **Beispiel**: **Kurze Rechnung**, **Mehrere Seiten**, *
 **Mit Zahlen mit Code**, **Langer Empfängername**, **Angebot**. Die Sprache der Vorschau folgt der Sprache der
 Oberfläche.
 
+### Rahmen und Ziehen
+
+Auf einem breiten Bildschirm liegen über der Vorschau **Rahmen** um die Elemente der Seite (Schalter **Rahmen
+zeigen** über der Vorschau; ausgeschaltet sehen Sie die nackte Seite). Fahren Sie mit der Maus über einen Rahmen,
+erscheint sein Name; ein Klick springt zur passenden Gruppe der Einstellungen.
+
+Gezogen werden können:
+
+- **Logo** (bei einem Layout ohne Logo der Firmenname): waagerecht an den Platz links, Mitte oder rechts. Beim
+  Ziehen zeigen gestrichelte Zonen die erlaubten Plätze, der nächste ist hervorgehoben. Der Griff an der unteren
+  rechten Ecke ändert Breite und Höhe in Millimetern, innerhalb der Grenzen des Layouts (bei Form A mit der
+  größten Logohöhe dieser Form); das Seitenverhältnis bleibt, mit gehaltener Umschalttaste ändern Sie beides
+  getrennt. Die Vorschau zieht dabei mit.
+- **Kontaktblock** und **Zahlungscode**: auf die andere Seite (links oder rechts).
+- **Fußzeilenspalten**: waagerecht, um die Reihenfolge der Spalten zu ändern.
+
+**Anschriftfeld** und **Absenderzeile** tragen ein Schloss und sind nicht ziehbar: Ihre Lage folgt dem Fenster des
+Kuverts; Form und Seite stellen Sie in der Gruppe „Anschriftfeld“ ein.
+
+Beim Ziehen folgt ein Umriss dem Zeiger; erst beim Loslassen ändert sich das Layout, als eine Änderung (**Verwerfen**
+nimmt sie zurück). **Escape** bricht das Ziehen ab. Auf dem Telefon gibt es weder Rahmen noch Ziehen.
+
+Alles, was sich ziehen lässt, geht auch in den Feldern der Einstellungen, mit der Tastatur: Platz des Logos, Breite
+und Höhe, Platz des Kontaktblocks, Platz des Zahlungscodes und bei der Fußzeile die Pfeiltasten-Schaltflächen
+„Spalte nach links / rechts“. Belegen Sie den Platz des Logos mit dem Platz des Kontaktblocks, meldet das Layout
+einen Konflikt; ändern Sie dann einen der beiden.
+
 ### Probleme
 
 Lehnt der Server das Layout ab, steht über den Einstellungen ein Hinweis **Dieses Layout lässt sich so nicht
@@ -96,8 +123,7 @@ Layouts wird mit `organization_logo.store` abgelegt und mit `layout.update` (`lo
 
 ## Grenzen
 
-- Nichts wird gezogen und nichts frei positioniert; es gibt Plätze (links, Mitte, rechts) und Zahlen in
-  Millimetern. Freie Positionen und Abweichungen je Belegart sind spätere Schritte
+- Nichts wird frei positioniert; gezogen wird an Plätze (links, Mitte, rechts) und Zahlen in Millimetern. Freie Positionen und Abweichungen je Belegart sind spätere Schritte
   ([ADR-0050](../adr/0050-document-layouts.md)).
 - Ein Entwurf kann kein Layout wählen; er folgt dem Standard.
 - Ein eben hochgeladenes Logo zeigt die Seite aus der gewählten Datei an; der Server liefert ein Logo erst aus,

@@ -113,6 +113,68 @@ test('the keyboard moves a table column and the sample document can be chosen', 
   expect((await names()).slice(0, 3)).toEqual(['position', 'description', 'quantity']);
 });
 
+test('frames over the page: a click jumps to the settings, Escape cancels a drag, dragging the logo to the right sets its place and draws the page again', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const preview = page.getByTestId('layout-preview');
+  const panel = page.getByTestId('layout-panel');
+  await expect(preview.getByTestId('layout-frames')).toBeVisible();
+  const logo = preview.getByTestId('frame-logo');
+  await expect(logo).toBeVisible();
+  await expect(preview.getByTestId('frame-addressField')).toBeVisible();
+  await expect(preview.getByTestId('frame-lock').first()).toBeVisible();
+
+  // A click goes to the group of the panel and focuses its heading.
+  await preview.getByTestId('frame-contact').click();
+  await expect(panel.getByRole('heading', { name: 'Briefkopf' })).toBeFocused();
+
+  // Logo and contact block may not share a place (the server says so): the contact block goes to the middle first, by the field.
+  const place = panel.getByLabel('Platz des Logos');
+  await expect(place).toHaveValue('left');
+  const moved = nextPreview();
+  await panel.getByLabel('Platz des Kontaktblocks').selectOption('center');
+  await moved;
+  await expect(preview.getByTestId('layout-frames')).toBeVisible();
+  const canvas = (await preview.locator('canvas').boundingBox())!;
+  const box = (await logo.boundingBox())!;
+  const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const to = { x: canvas.x + canvas.width * (1 - 50 / 210), y: from.y };
+
+  // Escape: the outline is there while dragging, nothing changes after it.
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+  await expect(preview.getByTestId('layout-ghost')).toBeVisible();
+  await expect(preview.getByTestId('layout-zone')).toHaveCount(3);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(preview.getByTestId('layout-ghost')).toHaveCount(0);
+  await expect(place).toHaveValue('left');
+
+  // The drag itself.
+  const requested = page.waitForRequest((request) => request.url().endsWith('/api/commands/layout.preview') && (request.postData() ?? '').includes('"logo":{"place":"right"'));
+  const drawn = nextPreview();
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+  await expect(preview.locator('[data-testid=layout-zone][data-active=true]')).toHaveCount(1);
+  await page.mouse.up();
+  await requested;
+  await drawn;
+  await expect(place).toHaveValue('right');
+  await expect(page.getByTestId('layout-state')).toContainText('Nicht übernommene Änderungen');
+  await captureScreen(page, '85-layout-frames');
+
+  // "Rahmen zeigen" off: the bare page.
+  await page.getByLabel('Rahmen zeigen').uncheck();
+  await expect(preview.getByTestId('layout-frames')).toHaveCount(0);
+  await page.getByLabel('Rahmen zeigen').check();
+  await expect(preview.getByTestId('layout-frames')).toBeVisible();
+
+  // One change: "Verwerfen" takes it back.
+  await page.getByRole('button', { name: 'Verwerfen' }).click();
+  await expect(place).toHaveValue('left');
+});
+
 test('the layout becomes the standard from the list', async () => {
   await page.getByRole('link', { name: 'Zu den Layouts' }).click();
   const table = page.getByTestId('layouts-table');
@@ -131,6 +193,9 @@ test('phone width: the panel with the preview below it, nothing scrolls sideways
   await page.goto(layoutUrl);
   await expect(page.getByTestId('layout-panel')).toBeVisible();
   await expect(page.getByTestId('layout-preview').locator('canvas')).toBeVisible();
+  // No dragging on a phone: no layer and no switch.
+  await expect(page.getByTestId('layout-frames')).toHaveCount(0);
+  await expect(page.getByLabel('Rahmen zeigen')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const panel = await page.getByTestId('layout-panel').boundingBox();
   const preview = await page.getByTestId('layout-preview').boundingBox();

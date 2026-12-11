@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { callCommand } from '../../api/client';
-import { bytesOfBase64, layoutData, type Layout, type Problem } from './model';
+import { bytesOfBase64, layoutData, type Layout, type PageFrame, type Problem } from './model';
 
 /** The wait after the last change before the page is drawn again. */
 export const PREVIEW_DELAY_MS = 400;
@@ -14,14 +14,18 @@ export interface LayoutPreview {
   readonly checking: boolean;
   /** The request failed (network, server): the last page stays. */
   readonly error: unknown;
+  /** Where the renderer drew each element on the page `bytes` shows (mm from the top left); stays with the page. */
+  readonly frames: readonly PageFrame[];
+  /** The page size in mm of the page `bytes` shows, or undefined before the first page. */
+  readonly pageMm: { readonly width: number; readonly height: number } | undefined;
 }
 
 /**
  * The real PDF of a layout that is not saved (`layout.preview`), drawn again `PREVIEW_DELAY_MS` after the input stopped changing.
  * An answer counts only if no newer request was started since: a slow old answer never replaces a newer one.
  */
-export function useLayoutPreview(input: { layout: Layout; logoFileId: string | null; sample: string; language: 'de' | 'en'; enabled: boolean }): LayoutPreview {
-  const [state, setState] = useState<LayoutPreview>({ bytes: undefined, problems: [], checking: true, error: undefined });
+export function useLayoutPreview(input: { layout: Layout; logoFileId: string | null; sample: string; language: 'de' | 'en'; enabled: boolean; immediate?: boolean }): LayoutPreview {
+  const [state, setState] = useState<LayoutPreview>({ bytes: undefined, problems: [], checking: true, error: undefined, frames: [], pageMm: undefined });
   const latest = useRef(0);
   const first = useRef(true);
   const key = JSON.stringify([input.layout, input.logoFileId, input.sample, input.language]);
@@ -43,7 +47,18 @@ export function useLayoutPreview(input: { layout: Layout; logoFileId: string | n
         ).then(
           (answer) => {
             if (mine !== latest.current) return;
-            setState((previous) => ({ bytes: answer.contentBase64 === null ? previous.bytes : bytesOfBase64(answer.contentBase64), problems: answer.problems, checking: false, error: undefined }));
+            setState((previous) =>
+              answer.contentBase64 === null
+                ? { ...previous, problems: answer.problems, checking: false, error: undefined }
+                : {
+                    bytes: bytesOfBase64(answer.contentBase64),
+                    problems: answer.problems,
+                    checking: false,
+                    error: undefined,
+                    frames: answer.frames ?? [],
+                    pageMm: answer.pageWidthMm == null || answer.pageHeightMm == null ? undefined : { width: answer.pageWidthMm, height: answer.pageHeightMm },
+                  },
+            );
           },
           (error: unknown) => {
             if (mine !== latest.current || controller.signal.aborted) return;
@@ -51,7 +66,7 @@ export function useLayoutPreview(input: { layout: Layout; logoFileId: string | n
           },
         );
       },
-      first.current ? 0 : PREVIEW_DELAY_MS,
+      first.current || current.current.immediate === true ? 0 : PREVIEW_DELAY_MS,
     );
     first.current = false;
     return () => {

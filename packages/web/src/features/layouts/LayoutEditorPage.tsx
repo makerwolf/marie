@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useBlocker, useNavigate } from '@tanstack/react-router';
-import { useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { callCommand } from '../../api/client';
 import { ApiError } from '../../api/errors';
 import { commandQuery, useCan } from '../../api/hooks';
@@ -9,12 +9,38 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { PageHeader } from '../../ui/PageHeader';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
+import { CheckInput } from './controls';
+import { LayoutFrames } from './LayoutFrames';
 import { LayoutPanel } from './LayoutPanel';
 import { asLayout, layoutData, problemWords, sameWorking, type LayoutDetail, type LayoutOptions, type Working } from './model';
 import { useLayoutPreview } from './useLayoutPreview';
 import styles from './Layouts.module.css';
 
 const SAMPLE_KEY = 'short';
+/** From this width the panel and the preview stand side by side (as in Layouts.module.css); below it there is no dragging. */
+const WIDE_QUERY = '(min-width: 56rem)';
+
+function useWide(): boolean {
+  const read = (): boolean => typeof globalThis.matchMedia !== 'function' || globalThis.matchMedia(WIDE_QUERY).matches;
+  const [wide, setWide] = useState(read);
+  useEffect(() => {
+    if (typeof globalThis.matchMedia !== 'function') return;
+    const query = globalThis.matchMedia(WIDE_QUERY);
+    const on = (): void => setWide(query.matches);
+    on();
+    query.addEventListener('change', on);
+    return () => query.removeEventListener('change', on);
+  }, []);
+  return wide;
+}
+
+/** Scrolls to a group of the panel and puts the focus on its heading. */
+function jumpToGroup(id: string): void {
+  const heading = document.getElementById(id);
+  if (heading === null) return;
+  heading.scrollIntoView?.({ block: 'start', behavior: 'auto' });
+  heading.focus({ preventScroll: true });
+}
 
 /** Asks before a layout with changes that are not applied is left (another page, closing the tab). */
 function LeaveGuard({ dirty }: { dirty: boolean }) {
@@ -89,6 +115,9 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
   const [edits, setEdits] = useState<Working | undefined>(undefined);
   const [sample, setSample] = useState<string>(options.samples.includes(SAMPLE_KEY) ? SAMPLE_KEY : (options.samples[0] ?? SAMPLE_KEY));
   const [savedNo, setSavedNo] = useState<number | undefined>(undefined);
+  const wide = useWide();
+  const [showFrames, setShowFrames] = useState(true);
+  const [live, setLive] = useState(false);
   const working = edits ?? baseline;
   const dirty = edits !== undefined && !sameWorking(edits, baseline);
   const readOnly = detail.builtIn || !canWrite;
@@ -97,7 +126,7 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
     setEdits(sameWorking(next, baseline) ? undefined : next);
   };
 
-  const preview = useLayoutPreview({ layout: working.layout, logoFileId: working.logoFileId, sample, language: locale === 'en' ? 'en' : 'de', enabled: true });
+  const preview = useLayoutPreview({ layout: working.layout, logoFileId: working.logoFileId, sample, language: locale === 'en' ? 'en' : 'de', enabled: true, immediate: live });
   const problems = preview.problems;
 
   const refresh = async (): Promise<void> => {
@@ -216,8 +245,41 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
               {preview.checking ? t('layouts.preview.updating') : problems.length > 0 && preview.bytes !== undefined ? t('layouts.preview.stale') : preview.bytes === undefined ? t('layouts.preview.none') : ''}
             </p>
             {preview.error !== undefined && <ErrorNotice error={preview.error} />}
+            {wide && (
+              <div className={styles['framesSwitch']}>
+                <CheckInput label={t('layouts.frames.show')} checked={showFrames} onChange={setShowFrames} />
+                {showFrames && <span className="hint">{t('layouts.frames.lead')}</span>}
+              </div>
+            )}
             <div className={styles['viewer']} data-testid="layout-preview">
-              {preview.bytes !== undefined && <DocumentViewer fileId="layout-preview" mimeType="application/pdf" fileName={t('layouts.preview.name')} bytes={preview.bytes} defaultFit="width" />}
+              {preview.bytes !== undefined && (
+                <DocumentViewer
+                  fileId="layout-preview"
+                  mimeType="application/pdf"
+                  fileName={t('layouts.preview.name')}
+                  bytes={preview.bytes}
+                  defaultFit="width"
+                  {...(wide && showFrames && preview.pageMm !== undefined && {
+                    overlay: ({ page, width, height }: { page: number; width: number; height: number }) => (
+                      <LayoutFrames
+                        page={page}
+                        width={width}
+                        height={height}
+                        frames={preview.frames}
+                        pageMm={preview.pageMm!}
+                        working={working}
+                        options={options}
+                        disabled={readOnly}
+                        onChange={(next, isLive) => {
+                          setLive(isLive);
+                          change(next);
+                        }}
+                        onJump={jumpToGroup}
+                      />
+                    ),
+                  })}
+                />
+              )}
             </div>
           </div>
         </div>

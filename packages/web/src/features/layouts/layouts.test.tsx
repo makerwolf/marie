@@ -255,6 +255,15 @@ describe('the layout editor', () => {
     await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.footer.columns).toEqual([[{ field: 'name' }, { field: 'address' }], [{ text: 'Danke' }, { field: 'email' }], [{ field: 'vatId' }, { field: 'phone' }]]), { timeout: 3000 });
   });
 
+  it('moves a whole footer column with the buttons (what dragging over the page does too)', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes());
+    renderApp('/settings/layouts/l-1');
+    const column = await screen.findByTestId('footer-column-1');
+    await user.click(within(column).getByRole('button', { name: 'Spalte 1 nach rechts' }));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.footer.columns).toEqual([[{ field: 'phone' }], [{ field: 'name' }, { field: 'address' }], [{ field: 'vatId' }]]), { timeout: 3000 });
+  });
+
   it('shows a version conflict and discards the changes with "Verwerfen"', async () => {
     const user = userEvent.setup();
     mockApi(routes({ [`${COMMANDS}layout.update`]: () => fail(409, 'domain_error', 'newer', { code: 'layout_version_conflict' }) }));
