@@ -5,6 +5,8 @@
  * an invoice follows its payments the way the database triggers make it follow the journal: through `entryState`.
  */
 import { InvoicingError } from './errors.js';
+import type { DocumentLayoutRepository } from './layouts.js';
+import { createInMemoryLayouts } from './memory-layouts.js';
 import type { DocumentDeliveryRecord, MailSettingsRecord, MailSettingsRepository } from './mail.js';
 import { formatNumber, parsePattern, yearOf, type SequenceReset } from './numbering.js';
 import { DEFAULT_INVOICE_POLICY } from './repository.js';
@@ -96,6 +98,7 @@ export interface InMemoryInvoicing {
   readonly items: ItemRepository;
   readonly documents: DocumentRepository;
   readonly mailSettings: MailSettingsRepository;
+  readonly layouts: DocumentLayoutRepository;
   /**
    * The in-memory twin of `document_payment_guard` for the step posted -> reversed (0044, 0071, 0074): what stops the reversal of the entry
    * because of an invoice payment or refund it holds, in the order of the trigger; undefined when nothing does. The server's in-memory
@@ -134,6 +137,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
   const noLeft = async (): Promise<LeftMarie | null> => null;
   const leftOf = options.leftMarie ?? noLeft;
 
+  const layouts = createInMemoryLayouts({ id, now, actor });
   const profiles: OrganizationProfileRepository = {
     current: async () => profileRows.at(-1),
     replace: async (fields) => {
@@ -150,7 +154,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       return created.id;
     },
     logoFile: async (fileId) => logoFiles.get(fileId),
-    isLogo: async (fileId) => profileRows.some((profile) => profile.logoFileId === fileId),
+    isLogo: async (fileId) => profileRows.some((profile) => profile.logoFileId === fileId) || (await layouts.isLogo(fileId)),
   };
 
   const contacts: ContactRepository = {
@@ -889,5 +893,5 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
     return undefined;
   }
 
-  return { profiles, contacts, items, documents, mailSettings, paymentReversalBlocker };
+  return { profiles, contacts, items, documents, mailSettings, layouts, paymentReversalBlocker };
 }

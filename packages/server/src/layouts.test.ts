@@ -1,0 +1,220 @@
+/**
+ * Layouts of outgoing documents in memory (ADR-0050, slice 1): the commands, the rules of the store, the layout frozen at issue and what
+ * a re-issue and a cancellation take over. The database rules (write-once versions, isolation) are in layouts.db.test.ts.
+ */
+import { MARIE_STANDARD_LAYOUT, type DocumentLayout } from '@marie/einvoice';
+import { encodeBase64 } from '@marie/files';
+import { sampleImagePng } from '@marie/files/testing';
+import type { InvoiceRenderer, RenderInput } from '@marie/invoicing';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { einvoiceRenderer } from './commands.js';
+import { PROFILE, austria, refused, run, setup, type Env } from './invoicing-setup.js';
+
+type Summary = { builtIn: boolean; key: string | null; id: string | null; name: string; versionNo: number | null; isStandard: boolean; logoFileId: string | null };
+
+describe('document layouts (in memory, real renderer)', () => {
+  let env: Env;
+  let seen: RenderInput[];
+  let contactId: string;
+  const spy: InvoiceRenderer = { render: async (input) => (seen.push(input), einvoiceRenderer.render(input)) };
+  const layouts = async () => (await run(env, 'layout.list', {}))['layouts'] as Summary[];
+  const withSize = (size: number): DocumentLayout => ({ ...MARIE_STANDARD_LAYOUT, type: { ...MARIE_STANDARD_LAYOUT.type, baseSizePt: size } });
+  const draft = () => run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }] });
+  const rendering = async (documentId: string) => (await env.stores.documents.get(documentId))?.rendering;
+  const make = async (name: string, copyFrom?: string) => (await run(env, 'layout.create', { name, ...(copyFrom !== undefined && { copyFrom }) })) as Summary;
+
+  beforeEach(async () => {
+    env = setup({ renderer: spy });
+    seen = [];
+    await run(env, 'chart.install_template', { locale: 'de-AT', accounts: austria.chart.template('AT:standard', '2026-03-15'), systemAccounts: austria.chart.systemAccounts('AT:standard') });
+    await run(env, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
+    await run(env, 'organization_profile.set', PROFILE);
+    contactId = ((await run(env, 'contact.create', { name: 'Beispiel Handels GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321' }))['contact'] as { id: string }).id;
+  });
+
+  describe('the commands', () => {
+    it('lists the built-in layout first and exactly one standard', async () => {
+      const before = await layouts();
+      expect(before).toEqual([{ builtIn: true, key: 'marie_standard', id: null, name: 'MARIE Standard', versionNo: null, isStandard: true, logoFileId: null }]);
+      const copy = await make('Mit Akzent');
+      expect(copy).toMatchObject({ builtIn: false, name: 'Mit Akzent', versionNo: 1, isStandard: false });
+      const after = await layouts();
+      expect(after.map((entry) => entry.name)).toEqual(['MARIE Standard', 'Mit Akzent']);
+      expect(after.filter((entry) => entry.isStandard)).toHaveLength(1);
+      expect((await run(env, 'layout.get', { id: 'marie_standard' }))['layout']).toEqual(MARIE_STANDARD_LAYOUT);
+    });
+
+    it('takes the logo of the profile into a copy of the built-in layout, and a layout takes a logo without the profile changing', async () => {
+      const profileLogo = (await run(env, 'organization_logo.store', { fileName: 'logo.png', contentBase64: encodeBase64(sampleImagePng()) }))['fileId'] as string;
+      await run(env, 'organization_profile.set', { ...PROFILE, logoFileId: profileLogo });
+      const copy = await make('Mit Logo');
+      expect(copy.logoFileId).toBe(profileLogo);
+      const other = (await run(env, 'organization_logo.store', { fileName: 'other.png', contentBase64: encodeBase64(Buffer.concat([sampleImagePng(), Buffer.from([0])])) }))['fileId'] as string;
+      const updated = await run(env, 'layout.update', { id: copy.id, layout: withSize(10), logoFileId: other, expectedVersion: 1 });
+      expect(updated).toMatchObject({ versionNo: 2, logoFileId: other });
+      expect((await run(env, 'organization_profile.get', {}))['current']).toMatchObject({ logoFileId: profileLogo });
+      // left out: the logo stays; null: it goes
+      expect(await run(env, 'layout.update', { id: copy.id, layout: withSize(9), expectedVersion: 2 })).toMatchObject({ versionNo: 3, logoFileId: other });
+      expect(await run(env, 'layout.update', { id: copy.id, layout: withSize(9), logoFileId: null, expectedVersion: 3 })).toMatchObject({ versionNo: 4, logoFileId: null });
+      expect(await refused(env, 'layout.update', { id: copy.id, layout: withSize(9), logoFileId: '00000000-0000-7000-8000-00000000dead', expectedVersion: 4 })).toMatchObject({ code: 'file_not_found' });
+      const versions = (await run(env, 'layout.get', { id: copy.id }))['versions'] as Array<{ versionNo: number }>;
+      expect(versions.map((version) => version.versionNo)).toEqual([4, 3, 2, 1]);
+    });
+
+    it('refuses a layout that leaves out a statement of the business, with the problems in the message', async () => {
+      const copy = await make('Knapp');
+      const logo = (await run(env, 'organization_logo.store', { fileName: 'logo.png', contentBase64: encodeBase64(sampleImagePng()) }))['fileId'] as string;
+      // with a logo the letterhead does not print the name; the footer names neither, the address field has no return address line, the contact block is off
+      const bare = {
+        ...MARIE_STANDARD_LAYOUT,
+        addressField: { ...MARIE_STANDARD_LAYOUT.addressField, returnAddressLine: false },
+        letterhead: { ...MARIE_STANDARD_LAYOUT.letterhead, contact: { visible: false, place: 'right' } },
+        footer: { ...MARIE_STANDARD_LAYOUT.footer, columns: [[{ field: 'phone' }]] },
+      };
+      const refusal = await refused(env, 'layout.update', { id: copy.id, layout: bare, logoFileId: logo, expectedVersion: 1 });
+      expect(refusal).toMatchObject({ code: 'layout_invalid' });
+      const details = String((refusal as { details?: string }).details);
+      expect(JSON.parse(details.slice(details.indexOf('[')))).toEqual([
+        { code: 'seller_statement_missing', path: 'footer.columns', subject: 'name' },
+        { code: 'seller_statement_missing', path: 'footer.columns', subject: 'address' },
+      ]);
+      expect(await refused(env, 'layout.update', { id: copy.id, layout: { schemaVersion: 2 }, expectedVersion: 1 })).toMatchObject({ code: 'layout_invalid' });
+      expect(await layouts()).toHaveLength(2);
+      expect((await run(env, 'layout.get', { id: copy.id }))['versionNo']).toBe(1);
+    });
+
+    it('refuses a stale expectedVersion, and cannot change the built-in layout', async () => {
+      const copy = await make('Eins');
+      await run(env, 'layout.update', { id: copy.id, layout: withSize(10), expectedVersion: 1 });
+      expect(await refused(env, 'layout.update', { id: copy.id, layout: withSize(11), expectedVersion: 1 })).toMatchObject({ code: 'layout_version_conflict' });
+      expect(await refused(env, 'layout.update', { id: 'marie_standard', layout: withSize(11), expectedVersion: 1 })).toMatchObject({ code: 'layout_built_in' });
+      expect(await refused(env, 'layout.rename', { id: 'marie_standard', name: 'Anders' })).toMatchObject({ code: 'layout_built_in' });
+      expect(await refused(env, 'layout.delete', { id: 'marie_standard' })).toMatchObject({ code: 'layout_built_in' });
+      expect(await refused(env, 'layout.update', { id: copy.id, layout: withSize(11) })).toMatchObject({ reason: 'invalid_input' });
+    });
+
+    it('brings an old version back as a new one, which leaves the old one as it was', async () => {
+      const copy = await make('Zeit');
+      await run(env, 'layout.update', { id: copy.id, layout: withSize(10), expectedVersion: 1 });
+      const restored = await run(env, 'layout.restore_version', { id: copy.id, versionNo: 1, expectedVersion: 2 });
+      expect(restored).toMatchObject({ versionNo: 3 });
+      expect((await run(env, 'layout.get', { id: copy.id }))['layout']).toEqual(MARIE_STANDARD_LAYOUT);
+      expect(await refused(env, 'layout.restore_version', { id: copy.id, versionNo: 9, expectedVersion: 3 })).toMatchObject({ code: 'layout_not_found' });
+      expect(await refused(env, 'layout.restore_version', { id: copy.id, versionNo: 1, expectedVersion: 2 })).toMatchObject({ code: 'layout_version_conflict' });
+    });
+
+    it('keeps one standard, names a layout once among the layouts that are not deleted, and refuses to delete the standard', async () => {
+      const first = await make('Eins');
+      const second = await make('Zwei');
+      expect(await refused(env, 'layout.create', { name: 'Eins' })).toMatchObject({ code: 'layout_name_taken' });
+      expect(await refused(env, 'layout.create', { name: 'marie standard' })).toMatchObject({ code: 'layout_name_taken' });
+      expect(await refused(env, 'layout.rename', { id: second.id, name: 'Eins' })).toMatchObject({ code: 'layout_name_taken' });
+      expect(await run(env, 'layout.rename', { id: second.id, name: 'Zwei neu' })).toMatchObject({ name: 'Zwei neu' });
+
+      await run(env, 'layout.set_standard', { id: first.id });
+      const switched = (await run(env, 'layout.set_standard', { id: second.id }))['layouts'] as Summary[];
+      expect(switched.filter((entry) => entry.isStandard).map((entry) => entry.id)).toEqual([second.id]);
+      expect(await refused(env, 'layout.delete', { id: second.id })).toMatchObject({ code: 'layout_is_standard' });
+
+      expect(await run(env, 'layout.delete', { id: first.id })).toMatchObject({ deleted: true });
+      expect((await layouts()).map((entry) => entry.id)).not.toContain(first.id);
+      // the name is free again; a deleted layout comes back only when its name is still free
+      const again = await make('Eins');
+      expect(await refused(env, 'layout.delete', { id: first.id, deleted: false })).toMatchObject({ code: 'layout_name_taken' });
+      await run(env, 'layout.delete', { id: again.id });
+      expect(await run(env, 'layout.delete', { id: first.id, deleted: false })).toMatchObject({ deleted: false });
+
+      const back = (await run(env, 'layout.set_standard', { id: 'marie_standard' }))['layouts'] as Summary[];
+      expect(back.filter((entry) => entry.isStandard).map((entry) => entry.key)).toEqual(['marie_standard']);
+    });
+  });
+
+  describe('the layout of a document', () => {
+    it('freezes the built-in layout with the profile logo at the first issue and draws the page with it', async () => {
+      const issued = await run(env, 'invoice.issue', { id: (await draft())['id'] });
+      expect(await rendering(issued['id'])).toMatchObject({ layout: { key: 'marie_standard', data: MARIE_STANDARD_LAYOUT, logoFileId: null } });
+      expect(seen.at(-1)?.layout).toEqual(MARIE_STANDARD_LAYOUT);
+    });
+
+    it('freezes the standard layout of the day (id and version) and keeps it when the layout changes later', async () => {
+      const own = await make('Eigen');
+      await run(env, 'layout.update', { id: own.id, layout: withSize(10), expectedVersion: 1 });
+      await run(env, 'layout.set_standard', { id: own.id });
+      const first = await run(env, 'invoice.issue', { id: (await draft())['id'] });
+      expect(await rendering(first['id'])).toMatchObject({ layout: { layoutId: own.id, versionNo: 2, data: withSize(10) } });
+
+      await run(env, 'layout.update', { id: own.id, layout: withSize(8), expectedVersion: 2 });
+      expect(await rendering(first['id'])).toMatchObject({ layout: { layoutId: own.id, versionNo: 2, data: withSize(10) } });
+      const second = await run(env, 'invoice.issue', { id: (await draft())['id'] });
+      expect(await rendering(second['id'])).toMatchObject({ layout: { layoutId: own.id, versionNo: 3, data: withSize(8) } });
+    });
+
+    it('previews a draft with the standard layout, and an estimate gets the layout frozen like an invoice', async () => {
+      const own = await make('Vorschau');
+      await run(env, 'layout.update', { id: own.id, layout: withSize(10), expectedVersion: 1 });
+      await run(env, 'layout.set_standard', { id: own.id });
+      const plain = await draft();
+      await run(env, 'invoice.preview', { id: plain['id'] });
+      expect(seen.at(-1)?.layout).toEqual(withSize(10));
+
+      const estimate = await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ description: 'Angebot', unitPrice: 500_00 }] });
+      await run(env, 'estimate.preview', { id: estimate['id'] });
+      expect(seen.at(-1)?.layout).toEqual(withSize(10));
+      const issuedEstimate = await run(env, 'estimate.issue', { id: estimate['id'] });
+      expect(await rendering(issuedEstimate['id'])).toMatchObject({ layout: { layoutId: own.id, versionNo: 2 } });
+      expect(seen.at(-1)?.layout).toEqual(withSize(10));
+    });
+
+    it('gives the cancellation document the layout of the invoice it cancels, not the standard of today', async () => {
+      const own = await make('Alt');
+      await run(env, 'layout.update', { id: own.id, layout: withSize(10), expectedVersion: 1 });
+      await run(env, 'layout.set_standard', { id: own.id });
+      const invoice = await run(env, 'invoice.issue', { id: (await draft())['id'] });
+      await run(env, 'layout.set_standard', { id: 'marie_standard' });
+      const cancelled = await run(env, 'invoice.cancel', { id: invoice['id'], issueDate: '2026-05-12' });
+      const cancellation = (cancelled['cancellation'] as { id: string }).id;
+      expect(await rendering(cancellation)).toMatchObject({ layout: { layoutId: own.id, versionNo: 2, data: withSize(10) } });
+      expect(seen.at(-1)?.layout).toEqual(withSize(10));
+    });
+
+    it('gives the cancellation of a document without a layout none', async () => {
+      const invoice = await run(env, 'invoice.issue', { id: (await draft())['id'] });
+      delete (await rendering(invoice['id']) as { layout?: unknown }).layout;
+      const cancelled = await run(env, 'invoice.cancel', { id: invoice['id'], issueDate: '2026-05-12' });
+      expect((await rendering((cancelled['cancellation'] as { id: string }).id))?.layout).toBeUndefined();
+      expect(seen.at(-1)?.layout).toBeUndefined();
+    });
+
+    it('draws a re-issue with the layout of its snapshot, whatever the standard is by then', async () => {
+      const own = await make('Erstausgabe');
+      await run(env, 'layout.set_standard', { id: own.id });
+      const invoice = await run(env, 'invoice.issue', { id: (await draft())['id'] });
+      await run(env, 'layout.update', { id: own.id, layout: withSize(8), expectedVersion: 1 });
+      await run(env, 'layout.set_standard', { id: 'marie_standard' });
+      await run(env, 'invoice.reopen', { id: invoice['id'], reason: 'Tippfehler' });
+      await run(env, 'invoice.draft.update', { id: invoice['id'], lines: [{ description: 'Fotoshooting (Studio)', unitPrice: 1100_00 }] });
+      await run(env, 'invoice.preview', { id: invoice['id'] });
+      expect(seen.at(-1)?.layout).toEqual(MARIE_STANDARD_LAYOUT);
+      await run(env, 'invoice.issue', { id: invoice['id'] });
+      expect(seen.at(-1)?.layout).toEqual(MARIE_STANDARD_LAYOUT);
+      expect(await rendering(invoice['id'])).toMatchObject({ layout: { layoutId: own.id, versionNo: 1 } });
+    });
+
+    it('re-issues a document of before layouts with NO layout, so that its page stays what it was and nothing_changed still works', async () => {
+      const invoice = await run(env, 'invoice.issue', { id: (await draft())['id'] });
+      // an invoice issued before layouts: its snapshot has none
+      delete (await rendering(invoice['id']) as { layout?: unknown }).layout;
+      const own = await make('Neu');
+      await run(env, 'layout.set_standard', { id: own.id });
+      await run(env, 'invoice.reopen', { id: invoice['id'], reason: 'Tippfehler' });
+      await run(env, 'invoice.preview', { id: invoice['id'] });
+      expect(seen.at(-1)?.layout).toBeUndefined();
+      // nothing changed: the page is the old page, byte for byte, so the check finds it
+      expect(await refused(env, 'invoice.issue', { id: invoice['id'] })).toMatchObject({ code: 'nothing_changed' });
+      await run(env, 'invoice.draft.update', { id: invoice['id'], lines: [{ description: 'Fotoshooting (Studio)', unitPrice: 1100_00 }] });
+      await run(env, 'invoice.issue', { id: invoice['id'] });
+      expect(seen.at(-1)?.layout).toBeUndefined();
+      expect((await rendering(invoice['id']))?.layout).toBeUndefined();
+    });
+  });
+});

@@ -59,7 +59,13 @@ export type InvoicingErrorCode =
   | 'deduction_amount_too_large'
   | 'advance_nothing_left'
   | 'advance_deducted'
-  | 'advance_credit_held';
+  | 'advance_credit_held'
+  | 'layout_not_found'
+  | 'layout_built_in'
+  | 'layout_is_standard'
+  | 'layout_invalid'
+  | 'layout_name_taken'
+  | 'layout_version_conflict';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
 export class InvoicingError extends DomainError<InvoicingErrorCode> {

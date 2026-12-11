@@ -784,6 +784,29 @@ export interface OrganizationProfileTable {
   private_ibans: Generated<string[]>;
 }
 
+export interface DocumentLayoutTable {
+  id: Generated<string>;
+  organization_id: string;
+  name: string;
+  is_standard: Generated<boolean>;
+  deleted_at: Date | null;
+  created_at: Generated<Date>;
+  created_by_actor_type: Generated<string>;
+  created_by_actor_id: Generated<string>;
+}
+
+export interface DocumentLayoutVersionTable {
+  id: Generated<string>;
+  organization_id: string;
+  layout_id: string;
+  version_no: number;
+  layout: unknown;
+  logo_file_id: string | null;
+  created_at: Generated<Date>;
+  created_by_actor_type: Generated<string>;
+  created_by_actor_id: Generated<string>;
+}
+
 export interface ContactTable {
   id: Generated<string>;
   organization_id: string;
@@ -1198,6 +1221,8 @@ export interface Database {
   audit_head: AuditHeadTable;
   audit_event: AuditEventTable;
   account: AccountTable;
+  document_layout: DocumentLayoutTable;
+  document_layout_version: DocumentLayoutVersionTable;
   contact: ContactTable;
   item: ItemTable;
   number_sequence: NumberSequenceTable;
