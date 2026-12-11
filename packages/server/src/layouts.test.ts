@@ -90,6 +90,10 @@ describe('document layouts (in memory, real renderer)', () => {
       const bytes = Buffer.from(result['contentBase64'] as string, 'base64');
       expect(bytes.subarray(0, 4).toString()).toBe('%PDF');
       expect(seen.at(-1)?.layout).toEqual(withSize(10));
+      expect(result['pageCount']).toBeGreaterThan(0);
+      expect(result['pageWidthMm']).toBeCloseTo(210, 0);
+      expect(result['pageHeightMm']).toBeCloseTo(297, 0);
+      expect((result['frames'] as { element: string }[]).map((f) => f.element)).toEqual(expect.arrayContaining(['logo', 'addressField', 'infoBlock', 'table', 'footer', 'footerColumn']));
       expect(seen.at(-1)?.printable).toMatchObject({ isDraft: true, locale: 'en', seller: { name: PROFILE.legalName } });
       expect(await layouts()).toEqual(before);
       // the logo: the profile's when left out, none for null, a refusal for a file that is not stored
@@ -104,7 +108,7 @@ describe('document layouts (in memory, real renderer)', () => {
       }
       const rendered = seen.length;
       const bad = await run(env, 'layout.preview', { layout: { ...withSize(9), page: { marginMm: 99 } } });
-      expect(bad).toEqual({ problems: [{ code: 'value_out_of_range', path: 'page.marginMm' }], contentBase64: null });
+      expect(bad).toEqual({ problems: [{ code: 'value_out_of_range', path: 'page.marginMm' }], contentBase64: null, frames: [], pageWidthMm: null, pageHeightMm: null, pageCount: 0 });
       expect(seen).toHaveLength(rendered);
       expect(await run(env, 'layout.preview', { layout: { schemaVersion: 2 } })).toMatchObject({ contentBase64: null, problems: [{ code: 'schema_version_unknown' }] });
       expect(await refused(env, 'layout.preview', { layout: withSize(9) }, { ...agent, scopes: new Set(['contacts:read']) })).toMatchObject({ reason: 'forbidden', details: 'missing scope invoices:read' });

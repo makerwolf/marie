@@ -38,6 +38,31 @@ export interface InvoiceRenderOptions {
    * before 2026-12-11 has no layout in its snapshot and is drawn this way for good.
    */
   readonly layout?: DocumentLayout | undefined;
+  /** Receives where each element was drawn (see `LayoutFrameReport`); the bytes are the same with and without it. */
+  readonly report?: LayoutFrameReport | undefined;
+}
+
+/** Where the renderer drew an element of the page (ADR-0050 slice 3): millimetres from the top-left corner of the page, page numbers from 1. */
+export interface LayoutFrame {
+  /** `logo`, `contact`, `returnAddress`, `addressField`, `infoBlock`, `table`, `paymentCode`, `footer`, `footerColumn`. */
+  readonly element: string;
+  /** The column of a `footerColumn`, from 0. */
+  readonly index?: number;
+  /** `logo`: `logo` when the image is drawn (its box, not the fitted image), `name` when the business name stands in its place (the box of the text line). */
+  readonly kind?: 'logo' | 'name';
+  readonly page: number;
+  readonly xMm: number;
+  readonly yMm: number;
+  readonly widthMm: number;
+  readonly heightMm: number;
+}
+
+/** Filled by the renderer when given in the options: it reads the positions the drawing used and changes no byte of the page. */
+export interface LayoutFrameReport {
+  frames: LayoutFrame[];
+  pageWidthMm: number;
+  pageHeightMm: number;
+  pageCount: number;
 }
 
 export interface PrintLogo {
@@ -125,6 +150,14 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   /** The registered name of a font; the heading font is the bold one when the layout names none. */
   const fontName = (font: FontKey): string => (font === 'heading' && m.fontFiles.heading === undefined ? 'bold' : font);
 
+  /** Records where an element was drawn (points in, millimetres out); reads positions only, never touches the document. */
+  let pageNumber = 1;
+  const frame = (element: string, x: number, top: number, width: number, height: number, extra: { index?: number; kind?: 'logo' | 'name'; page?: number } = {}): void => {
+    if (options.report === undefined) return;
+    const round = (value: number): number => Math.round((value / MM) * 100) / 100;
+    options.report.frames.push({ element, ...(extra.index !== undefined && { index: extra.index }), ...(extra.kind !== undefined && { kind: extra.kind }), page: extra.page ?? pageNumber, xMm: round(x), yMm: round(top), widthMm: round(width), heightMm: round(height) });
+  };
+
   const chunks: Buffer[] = [];
   const finished = new Promise<Uint8Array>((resolve, reject) => {
     doc.on('data', (chunk: Buffer) => chunks.push(chunk));
@@ -191,6 +224,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     const boxLeft = m.scanToPayPlace === 'right' ? RIGHT - box.width : LEFT;
     const top = FOOTER_TOP - 14 - box.height;
     doc.roundedRect(boxLeft, top, box.width, box.height, 6).lineWidth(0.8).strokeColor(INK).stroke();
+    frame('paymentCode', boxLeft, top, box.width, box.height);
     const originX = boxLeft + box.padding;
     const originY = top + box.padding;
     doc.fillColor('#000000');
@@ -242,9 +276,11 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     const box = m.letterhead.logo;
     const boxX = box.place === 'left' ? LEFT : box.place === 'center' ? (PAGE_WIDTH - box.width) / 2 : RIGHT - box.width;
     doc.image(logoImage, boxX, 36, { fit: [box.width, box.height], ...(box.place !== 'left' && { align: box.place }) });
+    frame('logo', boxX, 36, box.width, box.height, { kind: 'logo' });
   } else {
     const at = m.letterhead.nameBox(m.letterhead.logo.place);
-    text(seller.name, at.x, 36, { font: 'bold', size: 13, width: 250, ...(at.align !== 'left' && { align: at.align }) });
+    const nameHeight = text(seller.name, at.x, 36, { font: 'bold', size: 13, width: 250, ...(at.align !== 'left' && { align: at.align }) });
+    frame('logo', at.x, 36, 250, nameHeight, { kind: 'name' });
   }
   const contact = [
     ...seller.addressLines.slice(0, 3),
@@ -258,6 +294,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   if (m.letterhead.contact.visible) {
     const contactHeight = text(contact.join('\n'), m.letterhead.contact.x, 36, { size: 8, color: GRAY, width: m.letterhead.contact.width, align: m.letterhead.contact.align, lineGap: 1.5 });
     const overInfo = m.letterhead.contact.x < m.info.x + m.info.width && m.info.x < m.letterhead.contact.x + m.letterhead.contact.width;
+    frame('contact', m.letterhead.contact.x, 36, m.letterhead.contact.width, contactHeight);
     if (overInfo) contactBottom = 36 + contactHeight + 6 * s;
   }
 
@@ -266,8 +303,10 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     const returnAddress = [seller.name, ...seller.addressLines.slice(0, 2)].join(' · ');
     text(returnAddress, m.window.x, m.returnY, { size: 6.5, color: GRAY, width: m.window.width });
     doc.moveTo(m.window.x, m.returnY + 9 * s).lineTo(m.window.x + m.window.width, m.returnY + 9 * s).lineWidth(0.3).strokeColor(RULE).stroke();
+    frame('returnAddress', m.window.x, m.returnY, m.window.width, 9 * s);
   }
-  text([invoice.buyer.name, ...invoice.buyer.addressLines].join('\n'), m.window.x, m.recipientY, { size: 10, width: m.window.width, lineGap: 1.5 });
+  const recipientHeight = text([invoice.buyer.name, ...invoice.buyer.addressLines].join('\n'), m.window.x, m.recipientY, { size: 10, width: m.window.width, lineGap: 1.5 });
+  frame('addressField', m.window.x, m.recipientY, m.window.width, recipientHeight);
 
   // Information block (125 mm from the left edge; at the left margin when the window is on the right).
   const infoX = m.info.x;
@@ -294,11 +333,13 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   if (seller.vatId !== undefined) facts.push([label(labels, 'sellerVatId'), seller.vatId]);
   if (seller.taxNumber !== undefined) facts.push([label(labels, 'sellerTaxNumber'), seller.taxNumber]);
   let infoY = Math.max(m.recipientY, contactBottom);
+  const infoTop = infoY;
   for (const [key, value] of facts) {
     text(key, infoX, infoY, { size: 7.5, color: GRAY, width: m.info.width });
     infoY += 9 * s;
     infoY += text(value, infoX, infoY, { size: 9, width: m.info.width }) + 3 * s;
   }
+  frame('infoBlock', infoX, infoTop, m.info.width, Math.max(0, infoY - infoTop - 3 * s));
 
   // Title.
   let y = Math.max(m.titleMinY, infoY + 14 * s);
@@ -320,10 +361,12 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     rule(at + 12 * s, accent, 0.6);
     return at + 18 * s;
   };
+  let tableTop = y;
+  /** The table on this page ends at `bottom`: one frame per page it appears on. */
+  const closeTable = (bottom: number): void => frame('table', LEFT, tableTop, WIDTH, Math.max(0, bottom - tableTop));
   y = tableHeader(y);
 
   let running = 0;
-  let pageNumber = 1;
   const carried = (at: number, key: 'carriedForward' | 'carriedOver'): number => {
     const caption = key === 'carriedForward' ? label(labels, 'carriedForward') : `${label(labels, 'carriedOver')} ${pageNumber - 1}`;
     text(caption, table.description.x, at, { size: 8.5, color: GRAY, width: Math.max(40, table.amount.x - table.description.x - 6), align: 'right' });
@@ -356,7 +399,9 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     const h = rowHeight(line);
     if (y + h > BODY_BOTTOM - 15 * s) {
       y = carried(y, 'carriedForward');
+      closeTable(y);
       newPage();
+      tableTop = CONTINUATION_TOP + 14 * s;
     }
     for (const box of table.columns) {
       switch (box.column) {
@@ -391,6 +436,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     y += h;
     rule(y - 3 * s, '#e2e2e2', 0.3);
   }
+  closeTable(y);
 
   // The totals block and the deduction block are anchored on the right margin, whatever columns the table shows.
   const amountX = rx(454);
@@ -522,6 +568,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     doc.switchToPage(range.start + index);
     if (m.footer.onEveryPage || index === 0) {
       rule(FOOTER_TOP - 6, RULE, 0.4);
+      let footerBottom = FOOTER_TOP;
       footerBlocks.forEach((blocks, i) => {
         const x = LEFT + i * (footerColumnWidth + 6);
         let at = FOOTER_TOP;
@@ -529,14 +576,23 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
           const used = text(block.lines.join('\n'), x, at, { size: 7, color: block.light ? LIGHT : GRAY, width: footerColumnWidth, lineGap: 1.5 });
           at += used;
         }
+        frame('footerColumn', x, FOOTER_TOP, footerColumnWidth, at - FOOTER_TOP, { index: i, page: index + 1 });
+        footerBottom = Math.max(footerBottom, at);
       });
       if (!footerTextInColumn && invoice.footerText !== undefined && invoice.footerText !== '') {
-        text(invoice.footerText, LEFT, FOOTER_TOP_STD + FOOTER_ROW * s, { size: 7, color: LIGHT, width: WIDTH - 60 });
+        const used = text(invoice.footerText, LEFT, FOOTER_TOP_STD + FOOTER_ROW * s, { size: 7, color: LIGHT, width: WIDTH - 60 });
+        footerBottom = Math.max(footerBottom, FOOTER_TOP_STD + FOOTER_ROW * s + used);
       }
+      frame('footer', LEFT, FOOTER_TOP - 6, WIDTH, footerBottom - (FOOTER_TOP - 6), { page: index + 1 });
     }
     if (m.footer.pageNumbers) text(`${label(labels, 'page')} ${index + 1}/${range.count}`, RIGHT - 60, FOOTER_TOP_STD + FOOTER_ROW * s, { size: 7, color: GRAY, width: 60, align: 'right' });
   }
 
+  if (options.report !== undefined) {
+    options.report.pageWidthMm = Math.round((PAGE_WIDTH / MM) * 100) / 100;
+    options.report.pageHeightMm = Math.round((PAGE_HEIGHT / MM) * 100) / 100;
+    options.report.pageCount = range.count;
+  }
   doc.end();
   return finished;
 }
@@ -546,7 +602,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
  * there is one. The creation date is the issue date, so the same snapshot gives the same bytes.
  */
 export function renderIssuedInvoice(
-  input: { readonly printable: PrintableInvoice; readonly en16931?: Invoice | undefined; readonly createdAt: Date; readonly logo?: PrintLogo | undefined; readonly layout?: DocumentLayout | undefined },
+  input: { readonly printable: PrintableInvoice; readonly en16931?: Invoice | undefined; readonly createdAt: Date; readonly logo?: PrintLogo | undefined; readonly layout?: DocumentLayout | undefined; readonly report?: LayoutFrameReport | undefined },
   producer = 'MARIE',
 ): Promise<Uint8Array> {
   return renderInvoicePdf(input.printable, {
@@ -554,6 +610,7 @@ export function renderIssuedInvoice(
     producer,
     ...(input.logo !== undefined && { logo: input.logo }),
     ...(input.layout !== undefined && { layout: input.layout }),
+    ...(input.report !== undefined && { report: input.report }),
     ...(input.en16931 !== undefined && { embeddedXml: writeCii(input.en16931) }),
   });
 }

@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "e3017a22ff5c67c2";
+export const GENERATED_COMMANDS_VERSION = "152f3473886271ad";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -9572,7 +9572,7 @@ export interface CommandTypes {
       requiredSellerStatements: string[];
     };
   };
-  /** Draw a sample document with a layout that is not saved: give the layout data (as layout.get shows it), optionally a logo (`logoFileId`: a file stored with organization_logo.store; null: no logo; left out: the profile's logo) and a `sample` (short, several_pages, discount_advance, payment_code, long_recipient, estimate; default short) in `language` de or en (default de). The layout is checked as layout.update checks it. With problems there is no page: `problems` lists them (code, path) and `contentBase64` is null. Otherwise `contentBase64` is the PDF, drawn with the organization's own data and invented recipient and lines, marked as a draft. Nothing is stored. */
+  /** Draw a sample document with a layout that is not saved: give the layout data (as layout.get shows it), optionally a logo (`logoFileId`: a file stored with organization_logo.store; null: no logo; left out: the profile's logo) and a `sample` (short, several_pages, discount_advance, payment_code, long_recipient, estimate; default short) in `language` de or en (default de). The layout is checked as layout.update checks it. With problems there is no page: `problems` lists them (code, path), `contentBase64` is null, `frames` is empty, the page size is null and `pageCount` is 0. Otherwise `contentBase64` is the PDF, drawn with the organization's own data and invented recipient and lines, marked as a draft. `frames` says where the renderer drew each element (logo, contact, returnAddress, addressField, infoBlock, table, paymentCode, footer, footerColumn), in millimetres from the top-left corner of the page, with its page number from 1 (`table`, `footer` and `footerColumn` once per page); `logo` has `kind` logo or name. Nothing is stored. */
   "layout.preview": {
     input: {
       layout: {
@@ -9589,6 +9589,19 @@ export interface CommandTypes {
         subject?: string;
       }[];
       contentBase64: string | null;
+      frames: {
+        element: string;
+        index?: number;
+        kind?: "logo" | "name";
+        page: number;
+        xMm: number;
+        yMm: number;
+        widthMm: number;
+        heightMm: number;
+      }[];
+      pageWidthMm: number | null;
+      pageHeightMm: number | null;
+      pageCount: number;
     };
   };
   /** Rename a layout (1 to 80 characters, not used by another layout, not the name of the built-in one). */

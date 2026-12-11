@@ -19,6 +19,7 @@ import {
   checkLayout,
   layoutSampleInvoice,
   type DocumentLayout,
+  type LayoutFrameReport,
   type LayoutProblem,
   type RequiredSellerStatement,
 } from '@marie/einvoice';
@@ -39,6 +40,16 @@ const layoutRef = z.union([id, z.literal(MARIE_STANDARD_LAYOUT_KEY)]);
 const layoutName = z.string().trim().min(1).max(80);
 /** The layout data of the schema version it was written in; `checkLayout` decides whether it is valid. */
 const layoutData = z.record(z.string(), z.unknown());
+const layoutFrame = z.object({
+  element: z.string(),
+  index: z.number().int().optional(),
+  kind: z.enum(['logo', 'name']).optional(),
+  page: z.number().int(),
+  xMm: z.number(),
+  yMm: z.number(),
+  widthMm: z.number(),
+  heightMm: z.number(),
+});
 
 const summaryOutput = z.object({
   builtIn: z.boolean(),
@@ -350,8 +361,9 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
       description:
         'Draw a sample document with a layout that is not saved: give the layout data (as layout.get shows it), optionally a logo (`logoFileId`: a file stored with organization_logo.store; null: no logo; left out: the profile\'s logo) ' +
         'and a `sample` (short, several_pages, discount_advance, payment_code, long_recipient, estimate; default short) in `language` de or en (default de). ' +
-        'The layout is checked as layout.update checks it. With problems there is no page: `problems` lists them (code, path) and `contentBase64` is null. Otherwise `contentBase64` is the PDF, ' +
-        'drawn with the organization\'s own data and invented recipient and lines, marked as a draft. Nothing is stored.',
+        'The layout is checked as layout.update checks it. With problems there is no page: `problems` lists them (code, path), `contentBase64` is null, `frames` is empty, the page size is null and `pageCount` is 0. Otherwise `contentBase64` is the PDF, ' +
+        'drawn with the organization\'s own data and invented recipient and lines, marked as a draft. `frames` says where the renderer drew each element (logo, contact, returnAddress, addressField, infoBlock, table, paymentCode, footer, footerColumn), ' +
+        'in millimetres from the top-left corner of the page, with its page number from 1 (`table`, `footer` and `footerColumn` once per page); `logo` has `kind` logo or name. Nothing is stored.',
       input: z.object({
         layout: layoutData,
         logoFileId: id.nullable().optional(),
@@ -361,6 +373,10 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
       output: z.object({
         problems: z.array(z.object({ code: z.string(), path: z.string(), subject: z.string().optional() })),
         contentBase64: z.string().nullable(),
+        frames: z.array(layoutFrame),
+        pageWidthMm: z.number().nullable(),
+        pageHeightMm: z.number().nullable(),
+        pageCount: z.number().int(),
       }),
       scope: 'invoices:read',
       risk: 'read',
@@ -370,7 +386,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         const logoFileId = input.logoFileId === undefined ? (profile.logoFileId ?? null) : input.logoFileId;
         await requireLogo(context, logoFileId);
         const problems = await problemsOf(context, input.layout, logoFileId);
-        if (problems.length > 0) return { problems: problems.map((problem) => ({ ...problem })), contentBase64: null };
+        if (problems.length > 0) return { problems: problems.map((problem) => ({ ...problem })), contentBase64: null, frames: [], pageWidthMm: null, pageHeightMm: null, pageCount: 0 };
         const organization = await organizationOf(context);
         const module = countries.get(organization.country);
         const language = input.language === 'en' ? ('en' as const) : ('de-AT' as const);
@@ -393,8 +409,9 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
           today,
         });
         try {
-          const bytes = await options.renderer.render({ printable, en16931: undefined, createdAt: context.now, layout: input.layout as unknown as DocumentLayout, logo: await logoOf(context, logoFileId) });
-          return { problems: [], contentBase64: encodeBase64(bytes) };
+          const report: LayoutFrameReport = { frames: [], pageWidthMm: 0, pageHeightMm: 0, pageCount: 0 };
+          const bytes = await options.renderer.render({ printable, en16931: undefined, createdAt: context.now, layout: input.layout as unknown as DocumentLayout, logo: await logoOf(context, logoFileId), report });
+          return { problems: [], contentBase64: encodeBase64(bytes), frames: report.frames, pageWidthMm: report.pageWidthMm || null, pageHeightMm: report.pageHeightMm || null, pageCount: report.pageCount };
         } catch (error) {
           throw new InvoicingError('render_failed', `The preview could not be rendered (${error instanceof Error ? error.message : String(error)}).`);
         }

@@ -225,7 +225,7 @@ Record<string, unknown>
 
 ## layout.preview
 
-Draw a sample document with a layout that is not saved: give the layout data (as layout.get shows it), optionally a logo (`logoFileId`: a file stored with organization_logo.store; null: no logo; left out: the profile's logo) and a `sample` (short, several_pages, discount_advance, payment_code, long_recipient, estimate; default short) in `language` de or en (default de). The layout is checked as layout.update checks it. With problems there is no page: `problems` lists them (code, path) and `contentBase64` is null. Otherwise `contentBase64` is the PDF, drawn with the organization's own data and invented recipient and lines, marked as a draft. Nothing is stored.
+Draw a sample document with a layout that is not saved: give the layout data (as layout.get shows it), optionally a logo (`logoFileId`: a file stored with organization_logo.store; null: no logo; left out: the profile's logo) and a `sample` (short, several_pages, discount_advance, payment_code, long_recipient, estimate; default short) in `language` de or en (default de). The layout is checked as layout.update checks it. With problems there is no page: `problems` lists them (code, path), `contentBase64` is null, `frames` is empty, the page size is null and `pageCount` is 0. Otherwise `contentBase64` is the PDF, drawn with the organization's own data and invented recipient and lines, marked as a draft. `frames` says where the renderer drew each element (logo, contact, returnAddress, addressField, infoBlock, table, paymentCode, footer, footerColumn), in millimetres from the top-left corner of the page, with its page number from 1 (`table`, `footer` and `footerColumn` once per page); `logo` has `kind` logo or name. Nothing is stored.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -254,6 +254,19 @@ Eingabe:
     subject?: string;
   }[];
   contentBase64: string | null;
+  frames: {
+    element: string;
+    index?: number;
+    kind?: "logo" | "name";
+    page: number;
+    xMm: number;
+    yMm: number;
+    widthMm: number;
+    heightMm: number;
+  }[];
+  pageWidthMm: number | null;
+  pageHeightMm: number | null;
+  pageCount: number;
 }
 ```
 

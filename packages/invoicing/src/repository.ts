@@ -794,6 +794,8 @@ export interface RenderInput {
   readonly logo?: { readonly bytes: Uint8Array; readonly mimeType: string } | undefined;
   /** The layout to draw with (ADR-0050). Absent: the page as it was drawn before layouts. */
   readonly layout?: import('@marie/einvoice').DocumentLayout | undefined;
+  /** Receives where each element was drawn (layout.preview); the bytes do not change. */
+  readonly report?: import('@marie/einvoice').LayoutFrameReport | undefined;
 }
 
 /** Turns a snapshot into a PDF (with the XML embedded when given). The composition root supplies the real one. */
