@@ -367,6 +367,24 @@ function CompanyLink() {
   );
 }
 
+/** "Layouts": how invoices and estimates look (ADR-0050). */
+function LayoutsLink() {
+  const { t } = useI18n();
+  return (
+    <section className="card stack-sm" aria-labelledby="settings-layouts">
+      <h2 id="settings-layouts" className="h3">
+        {t('layouts.title')}
+      </h2>
+      <p className="muted">{t('layouts.settingsLead')}</p>
+      <p>
+        <Link to="/settings/layouts" className="btn" data-testid="layouts-link">
+          {t('layouts.open')}
+        </Link>
+      </p>
+    </section>
+  );
+}
+
 /** "E-Mail-Versand": the mail server settings, for the people who may read them (owners). */
 function MailLink() {
   const { t } = useI18n();
@@ -599,6 +617,7 @@ export function SettingsPage() {
       <PageHeader title={t('settings.title')} lead={t('settings.lead')} />
       <div className="stack-lg">
         <CompanyLink />
+        <LayoutsLink />
         <MailLink />
         <MembersLink />
         <HandoverLink />

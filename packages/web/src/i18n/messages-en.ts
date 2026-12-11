@@ -22,6 +22,7 @@ import { advanceEn } from './messages-advance-en';
 import { importEn } from './messages-import-en';
 import { startEn } from './messages-start-en';
 import { companyEn } from './messages-company-en';
+import { layoutsEn } from './messages-layouts-en';
 import { assetsEn } from './messages-assets-en';
 import { journalEn } from './messages-journal-en';
 
@@ -52,6 +53,7 @@ export const en: Record<keyof typeof de, string> = {
   ...importEn,
   ...startEn,
   ...companyEn,
+  ...layoutsEn,
   ...assetsEn,
   ...journalEn,
   ...mailEn,
