@@ -29,7 +29,7 @@ const LAYOUT: Layout = {
   footer: { columns: [[{ field: 'name' }], [{ field: 'phone' }], [{ field: 'vatId' }]], onEveryPage: true, pageNumbers: true },
   followingPages: { logo: false },
 };
-const WORKING: Working = { layout: LAYOUT, logoFileId: null };
+const WORKING: Working = { layout: LAYOUT, logoFileId: null, letterPaperFileId: null, letterPaperFollowingFileId: null };
 const OPTIONS = {
   fonts: [],
   ranges: {
@@ -255,7 +255,7 @@ describe('resizing the logo', () => {
   });
 });
 
-const withLayout = (change: (layout: Layout) => Layout): Working => ({ layout: change(LAYOUT), logoFileId: null });
+const withLayout = (change: (layout: Layout) => Layout): Working => ({ layout: change(LAYOUT), logoFileId: null, letterPaperFileId: null, letterPaperFollowingFileId: null });
 const freeLogo = (anchor: 'left' | 'right', xMm: number, yMm: number): Working => withLayout((layout) => ({ ...layout, letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, free: { anchor, xMm, yMm } } } }));
 const FREE_CONTACT: FreeFrame = { anchor: 'right', xMm: 20, yMm: 10, widthMm: 60, maxHeightMm: 25 };
 const lastOf = (onChange: ReturnType<typeof vi.fn>): [Working, boolean] => onChange.mock.calls.at(-1) as [Working, boolean];

@@ -7,7 +7,7 @@ import { CheckInput, Group, NumberInput, SelectInput, SignButton, type Choice } 
 import { FooterEditor } from './FooterEditor';
 import { PositionControl } from './FreeControls';
 import { freeBoxOf, startBox, withFree, withoutFree, type Box, type Target } from './freePosition';
-import { columnName, contrastOnWhite, deviationColumns, moved, problemAt, problemWords, withDeviation, type Layout, type LayoutOptions, type PageFrame, type Place, type Problem, type Side, type Working } from './model';
+import { columnName, contrastOnWhite, deviationColumns, moved, paperSettings, problemAt, problemWords, withDeviation, withPaperSettings, type FollowingPages, type Layout, type LayoutOptions, type PageFrame, type Place, type Problem, type Side, type Working } from './model';
 import styles from './Layouts.module.css';
 
 const HEX = /^#[0-9a-fA-F]{6}$/u;
@@ -23,6 +23,10 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
   // With a document kind chosen only its table columns change; every other group is shown, but fixed.
   const kindMode = kind !== '';
   const disabled = disabledAll || kindMode;
+  // A letter paper replaces logo, contact block and footer: those groups show it and stay fixed while one is set (ADR-0050 slice 6).
+  const paperSet = working.letterPaperFileId !== null;
+  const paper = paperSettings(layout);
+  const headDisabled = disabled || paperSet;
   const tableDisabled = disabledAll;
   const kindName = kindMode ? (i18n.has(`layouts.kind.${kind}`) ? t(`layouts.kind.${kind}` as MessageKey) : kind) : '';
   const own = kindMode ? deviationColumns(layout, kind) : undefined;
@@ -117,17 +121,69 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
         </div>
       </Group>
 
+      <Group id="layout-g-paper" title={t('layouts.group.paper')}>
+        <p className="muted">{t('layouts.paper.lead')}</p>
+        {notesAt('letterPaper').map((note, index) => (
+          <div key={index} className="field-error" data-testid="layout-paper-problem">
+            {note}
+          </div>
+        ))}
+        <ImageControl
+          fileId={working.letterPaperFileId}
+          disabled={disabled}
+          onFileId={(letterPaperFileId) => onChange({ ...working, letterPaperFileId })}
+          purpose="letter_paper"
+          testId="layout-paper"
+          labels={{ title: t('layouts.paper.first'), none: t('layouts.paper.none'), alt: t('layouts.paper.alt'), upload: t('layouts.paper.upload'), remove: t('layouts.paper.remove'), uploading: t('layouts.paper.uploading') }}
+        />
+        {paperSet && (
+          <>
+            <SelectInput
+              label={t('layouts.paper.following')}
+              value={paper.followingPages}
+              choices={(['same', 'own', 'none'] as const).map((value) => ({ value, label: t(`layouts.paper.following.${value}`) }))}
+              disabled={disabled}
+              error={err('letterPaper.followingPages')}
+              onChange={(value) => onChange({ ...working, layout: withPaperSettings(layout, { followingPages: value as FollowingPages }) })}
+            />
+            {paper.followingPages === 'own' && (
+              <ImageControl
+                fileId={working.letterPaperFollowingFileId}
+                disabled={disabled}
+                onFileId={(letterPaperFollowingFileId) => onChange({ ...working, letterPaperFollowingFileId })}
+                purpose="letter_paper"
+                testId="layout-paper-following"
+                labels={{ title: t('layouts.paper.followingImage'), none: t('layouts.paper.followingNone'), alt: t('layouts.paper.followingAlt'), upload: t('layouts.paper.followingUpload'), remove: t('layouts.paper.followingRemove'), uploading: t('layouts.paper.uploading') }}
+              />
+            )}
+            <CheckInput label={t('layouts.paper.statesSeller')} checked={paper.statesSeller} disabled={disabled} onChange={(statesSeller) => onChange({ ...working, layout: withPaperSettings(layout, { statesSeller }) })} />
+          </>
+        )}
+      </Group>
+
       <Group id="layout-g-letterhead" title={t('layouts.group.letterhead')}>
-        <LogoControl working={working} disabled={disabled} onChange={onChange} />
-        <PositionControl name={t('layouts.frames.name.logo')} free={logoFree} sized={false} disabled={disabled} ranges={ranges} pageWidthMm={pageWidthMm} notes={notesAt('letterhead.logo.free')} onSwitch={(toFree) => switchFree({ element: 'logo' }, toFree)} onChange={(box) => setFree({ element: 'logo' }, box)} />
-        <SelectInput label={t('layouts.letterhead.logoPlace')} value={layout.letterhead.logo.place} choices={placeChoices} disabled={disabled || logoFree !== undefined} error={err('letterhead.logo.place')} onChange={(place) => edit({ letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, place: place as Place } } })} />
+        {paperSet && (
+          <p className="hint" data-testid="layout-paper-replaces-head">
+            {t('layouts.paper.replaces')}
+          </p>
+        )}
+        <ImageControl
+          fileId={working.logoFileId}
+          disabled={headDisabled}
+          onFileId={(logoFileId) => onChange({ ...working, logoFileId })}
+          purpose="logo"
+          testId="layout-logo"
+          labels={{ title: t('layouts.letterhead.logo'), none: t('layouts.letterhead.logoNone'), alt: t('layouts.letterhead.logoAlt'), upload: t('layouts.letterhead.upload'), remove: t('layouts.letterhead.remove'), uploading: t('layouts.letterhead.uploading') }}
+        />
+        <PositionControl name={t('layouts.frames.name.logo')} free={logoFree} sized={false} disabled={headDisabled} ranges={ranges} pageWidthMm={pageWidthMm} notes={notesAt('letterhead.logo.free')} onSwitch={(toFree) => switchFree({ element: 'logo' }, toFree)} onChange={(box) => setFree({ element: 'logo' }, box)} />
+        <SelectInput label={t('layouts.letterhead.logoPlace')} value={layout.letterhead.logo.place} choices={placeChoices} disabled={headDisabled || logoFree !== undefined} error={err('letterhead.logo.place')} onChange={(place) => edit({ letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, place: place as Place } } })} />
         <div className={styles['pair']}>
-          <NumberInput label={t('layouts.letterhead.logoWidth')} value={layout.letterhead.logo.widthMm} min={ranges.logoWidthMm.min} max={ranges.logoWidthMm.max} disabled={disabled} error={err('letterhead.logo.widthMm')} onChange={(widthMm) => edit({ letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, widthMm } } })} />
-          <NumberInput label={t('layouts.letterhead.logoHeight')} value={layout.letterhead.logo.heightMm} min={ranges.logoHeightMm.min} max={ranges.logoHeightMm.max} disabled={disabled} error={err('letterhead.logo.heightMm')} onChange={(heightMm) => edit({ letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, heightMm } } })} />
+          <NumberInput label={t('layouts.letterhead.logoWidth')} value={layout.letterhead.logo.widthMm} min={ranges.logoWidthMm.min} max={ranges.logoWidthMm.max} disabled={headDisabled} error={err('letterhead.logo.widthMm')} onChange={(widthMm) => edit({ letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, widthMm } } })} />
+          <NumberInput label={t('layouts.letterhead.logoHeight')} value={layout.letterhead.logo.heightMm} min={ranges.logoHeightMm.min} max={ranges.logoHeightMm.max} disabled={headDisabled} error={err('letterhead.logo.heightMm')} onChange={(heightMm) => edit({ letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, heightMm } } })} />
         </div>
-        <CheckInput label={t('layouts.letterhead.contactVisible')} checked={layout.letterhead.contact.visible} disabled={disabled} onChange={(visible) => edit({ letterhead: { ...layout.letterhead, contact: { ...layout.letterhead.contact, visible } } })} />
-        <PositionControl name={t('layouts.frames.name.contact')} free={contactFree} sized disabled={disabled} locked={!layout.letterhead.contact.visible} ranges={ranges} pageWidthMm={pageWidthMm} notes={notesAt('letterhead.contact.free')} onSwitch={(toFree) => switchFree({ element: 'contact' }, toFree)} onChange={(box) => setFree({ element: 'contact' }, box)} />
-        <SelectInput label={t('layouts.letterhead.contactPlace')} value={layout.letterhead.contact.place} choices={placeChoices} disabled={disabled || !layout.letterhead.contact.visible || contactFree !== undefined} error={err('letterhead.contact.place')} onChange={(place) => edit({ letterhead: { ...layout.letterhead, contact: { ...layout.letterhead.contact, place: place as Place } } })} />
+        <CheckInput label={t('layouts.letterhead.contactVisible')} checked={layout.letterhead.contact.visible} disabled={headDisabled} onChange={(visible) => edit({ letterhead: { ...layout.letterhead, contact: { ...layout.letterhead.contact, visible } } })} />
+        <PositionControl name={t('layouts.frames.name.contact')} free={contactFree} sized disabled={headDisabled} locked={!layout.letterhead.contact.visible} ranges={ranges} pageWidthMm={pageWidthMm} notes={notesAt('letterhead.contact.free')} onSwitch={(toFree) => switchFree({ element: 'contact' }, toFree)} onChange={(box) => setFree({ element: 'contact' }, box)} />
+        <SelectInput label={t('layouts.letterhead.contactPlace')} value={layout.letterhead.contact.place} choices={placeChoices} disabled={headDisabled || !layout.letterhead.contact.visible || contactFree !== undefined} error={err('letterhead.contact.place')} onChange={(place) => edit({ letterhead: { ...layout.letterhead, contact: { ...layout.letterhead.contact, place: place as Place } } })} />
       </Group>
 
       <Group id="layout-g-address" title={t('layouts.group.address')}>
@@ -209,6 +265,11 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
       </Group>
 
       <Group id="layout-g-footer" title={t('layouts.group.footer')}>
+        {paperSet && (
+          <p className="hint" data-testid="layout-paper-replaces-footer">
+            {t('layouts.paper.replaces')}
+          </p>
+        )}
         {footerProblems.map((problem, index) => (
           <div key={index} className="field-error">
             {problemWords(problem, i18n)}
@@ -217,7 +278,7 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
         <FooterEditor
           footer={layout.footer}
           options={options}
-          disabled={disabled}
+          disabled={headDisabled}
           pageWidthMm={pageWidthMm}
           freeOf={(index) => freeBoxOf(layout, { element: 'footerColumn', index })}
           notesOf={(index) => notesAt(`footer.columnFrames.${index}`)}
@@ -228,37 +289,38 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
       </Group>
 
       <Group id="layout-g-following" title={t('layouts.group.following')}>
-        <CheckInput label={t('layouts.following.logo')} checked={layout.followingPages.logo} disabled={disabled} onChange={(logo) => edit({ followingPages: { logo } })} />
+        <CheckInput label={t('layouts.following.logo')} checked={layout.followingPages.logo} disabled={headDisabled} onChange={(logo) => edit({ followingPages: { logo } })} />
       </Group>
     </div>
   );
 }
 
-/** The logo of the layout: shown, uploaded (stored as a file first, as on "Meine Firma"), removed. A logo is part of the working copy until "Übernehmen". */
-function LogoControl({ working, disabled, onChange }: { working: Working; disabled: boolean; onChange: (next: Working) => void }) {
-  const { t } = useI18n();
+/**
+ * An image of the layout: its logo or its letter paper. Shown, uploaded (stored as a file first, as on "Meine Firma"), removed. An image is part of the
+ * working copy until "Übernehmen".
+ */
+function ImageControl({ fileId, disabled, onFileId, purpose, testId, labels }: { fileId: string | null; disabled: boolean; onFileId: (fileId: string | null) => void; purpose: 'logo' | 'letter_paper'; testId: string; labels: { title: string; none: string; alt: string; upload: string; remove: string; uploading: string } }) {
   const inputId = useId();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(undefined);
   // A file that was just uploaded is not named by any saved version yet, so the server would not show it: show the chosen file itself.
   const [local, setLocal] = useState<{ fileId: string; url: string } | undefined>(undefined);
   useEffect(() => () => (local === undefined ? undefined : URL.revokeObjectURL(local.url)), [local]);
-  const fileId = working.logoFileId;
   const source = fileId === null ? undefined : local?.fileId === fileId ? local.url : `/api/organization/logo/${encodeURIComponent(fileId)}`;
   return (
     <div className="stack-sm">
-      <span className={styles['label']}>{t('layouts.letterhead.logo')}</span>
+      <span className={styles['label']}>{labels.title}</span>
       {error !== undefined && <ErrorNotice error={error} />}
       {source === undefined ? (
-        <p data-testid="layout-logo-none" className="muted">
-          {t('layouts.letterhead.logoNone')}
+        <p data-testid={`${testId}-none`} className="muted">
+          {labels.none}
         </p>
       ) : (
-        <img src={source} alt={t('layouts.letterhead.logoAlt')} data-testid="layout-logo" className={styles['logo']} />
+        <img src={source} alt={labels.alt} data-testid={testId} className={purpose === 'letter_paper' ? styles['paperThumb'] : styles['logo']} />
       )}
       {!disabled && (
         <div className="cluster">
-          <label htmlFor={inputId}>{t('layouts.letterhead.upload')}</label>
+          <label htmlFor={inputId}>{labels.upload}</label>
           <input
             id={inputId}
             type="file"
@@ -270,11 +332,11 @@ function LogoControl({ working, disabled, onChange }: { working: Working; disabl
               if (file === undefined) return;
               setBusy(true);
               setError(undefined);
-              uploadLogo(file).then(
+              uploadLogo(file, purpose).then(
                 (id) => {
                   setBusy(false);
                   setLocal({ fileId: id, url: URL.createObjectURL(file) });
-                  onChange({ ...working, logoFileId: id });
+                  onFileId(id);
                 },
                 (failure: unknown) => {
                   setBusy(false);
@@ -284,13 +346,13 @@ function LogoControl({ working, disabled, onChange }: { working: Working; disabl
             }}
           />
           {fileId !== null && (
-            <button type="button" className="btn" disabled={busy} onClick={() => onChange({ ...working, logoFileId: null })}>
-              {t('layouts.letterhead.remove')}
+            <button type="button" className="btn" disabled={busy} onClick={() => onFileId(null)}>
+              {labels.remove}
             </button>
           )}
           {busy && (
             <span role="status" className="muted">
-              {t('layouts.letterhead.uploading')}
+              {labels.uploading}
             </span>
           )}
         </div>

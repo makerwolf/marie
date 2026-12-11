@@ -32,7 +32,20 @@ export interface Layout {
   readonly followingPages: { readonly logo: boolean };
   /** Per document kind (invoice, estimate, cancellation, advance, final): the table columns that differ from the base (ADR-0050 slice 5). */
   readonly deviations?: Readonly<Record<string, { readonly table?: { readonly columns: readonly string[] } }>>;
+  /** What a letter paper does besides covering the page (ADR-0050 slice 6); absent: the same image on the following pages, no statement of the seller. */
+  readonly letterPaper?: LetterPaper;
 }
+
+export type FollowingPages = 'same' | 'own' | 'none';
+export interface LetterPaper {
+  readonly followingPages: FollowingPages;
+  readonly statesSeller: boolean;
+}
+
+/** The settings of the letter paper with their defaults. */
+export const paperSettings = (layout: Layout): LetterPaper => ({ followingPages: layout.letterPaper?.followingPages ?? 'same', statesSeller: layout.letterPaper?.statesSeller ?? false });
+/** The layout with new letter paper settings (written out as a whole object). */
+export const withPaperSettings = (layout: Layout, change: Partial<LetterPaper>): Layout => ({ ...layout, letterPaper: { ...paperSettings(layout), ...change } });
 
 export type LayoutSummary = CommandOutput<'layout.list'>['layouts'][number];
 export type LayoutDetail = CommandOutput<'layout.get'>;
@@ -74,11 +87,21 @@ export function withColumns(footer: Layout['footer'], columns: Layout['footer'][
   return withColumnFrames({ ...footer, columns }, frames);
 }
 
-/** What the editor changes: the layout data and its logo (a stored file id, or none). */
+/** What the editor changes: the layout data and its files (stored file ids, or none): the logo and the letter paper of the first and of the following pages. */
 export interface Working {
   readonly layout: Layout;
   readonly logoFileId: string | null;
+  readonly letterPaperFileId: string | null;
+  readonly letterPaperFollowingFileId: string | null;
 }
+
+/** The files of a layout as the server sends them, for the working copy. */
+export const workingOf = (detail: Pick<LayoutDetail, 'layout' | 'logoFileId' | 'letterPaperFileId' | 'letterPaperFollowingFileId'>): Working => ({
+  layout: asLayout(detail.layout),
+  logoFileId: detail.logoFileId,
+  letterPaperFileId: detail.letterPaperFileId,
+  letterPaperFollowingFileId: detail.letterPaperFollowingFileId,
+});
 
 /** The server sends the data of schema version 1 as an open object; this is the one place that says what it is. */
 export const asLayout = (data: Record<string, unknown>): Layout => data as unknown as Layout;
@@ -89,7 +112,11 @@ export function layoutData(layout: Layout): Record<string, unknown> {
   return (kept.length === 0 ? rest : { ...rest, deviations: Object.fromEntries(kept) }) as unknown as Record<string, unknown>;
 }
 
-export const sameWorking = (left: Working, right: Working): boolean => left.logoFileId === right.logoFileId && JSON.stringify(left.layout) === JSON.stringify(right.layout);
+export const sameWorking = (left: Working, right: Working): boolean =>
+  left.logoFileId === right.logoFileId &&
+  left.letterPaperFileId === right.letterPaperFileId &&
+  left.letterPaperFollowingFileId === right.letterPaperFollowingFileId &&
+  JSON.stringify(left.layout) === JSON.stringify(right.layout);
 
 /** Moves the item at `index` by `delta` places (up or down); returns the list itself when it cannot move. */
 export function moved<T>(list: readonly T[], index: number, delta: -1 | 1): readonly T[] {
@@ -162,7 +189,12 @@ function problemText(problem: Problem, i18n: Translator): string {
       return t('layouts.problem.elements_overlap');
     case 'content_overflows':
       return t('layouts.problem.content_overflows');
+    case 'letter_paper_ratio':
+      return t(subject === 'following' ? 'layouts.problem.letter_paper_ratio_following' : 'layouts.problem.letter_paper_ratio');
+    case 'letter_paper_following_missing':
+      return t('layouts.problem.letter_paper_following_missing');
     case 'seller_statement_missing': {
+      if (problem.path === 'letterPaper.statesSeller') return t('layouts.problem.paper_seller_missing', { subject: footerFieldName(subject, i18n) });
       const key = `layouts.problem.seller_statement_missing.${subject}`;
       return i18n.has(key) ? t(key) : t('layouts.problem.seller_statement_missing.other', { subject });
     }

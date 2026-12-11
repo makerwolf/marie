@@ -107,14 +107,17 @@ export function uploadBankStatement(file: File, bankAccountId: string, options: 
   return postFile<StatementUploadResult>(`/api/files/bank-statements?bankAccountId=${encodeURIComponent(bankAccountId)}`, file, options);
 }
 
-/** Stores an image as the company logo (the server checks type, size and colour model). Resolves with the id of the stored file. */
-export async function uploadLogo(file: File): Promise<string> {
+/**
+ * Stores an image as the company logo, or with `purpose: 'letter_paper'` as the letter paper of a layout (a larger limit; the server checks type, size and
+ * colour model either way). Resolves with the id of the stored file.
+ */
+export async function uploadLogo(file: File, purpose: 'logo' | 'letter_paper' = 'logo'): Promise<string> {
   let response: Response;
   try {
     response = await fetch('/api/files/logo', {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { 'X-Marie-Request': '1', 'X-Marie-File-Name': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream', Accept: 'application/json' },
+      headers: { 'X-Marie-Request': '1', 'X-Marie-File-Name': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream', Accept: 'application/json', ...(purpose === 'letter_paper' && { 'X-Marie-File-Purpose': 'letter_paper' }) },
       body: file,
     });
   } catch (error) {

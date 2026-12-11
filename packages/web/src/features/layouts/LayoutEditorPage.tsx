@@ -12,7 +12,7 @@ import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
 import { CheckInput } from './controls';
 import { LayoutFrames } from './LayoutFrames';
 import { LayoutPanel } from './LayoutPanel';
-import { asLayout, deviationColumns, errorsOf, layoutData, problemWords, sameWorking, warningsOf, type LayoutDetail, type LayoutOptions, type Working } from './model';
+import { deviationColumns, errorsOf, layoutData, problemWords, sameWorking, warningsOf, workingOf, type LayoutDetail, type LayoutOptions, type Working } from './model';
 import { useLayoutPreview } from './useLayoutPreview';
 import styles from './Layouts.module.css';
 
@@ -111,7 +111,7 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
   const navigate = useNavigate();
   const canWrite = useCan('invoices:write');
   const layoutId = detail.id ?? detail.key ?? '';
-  const baseline: Working = { layout: asLayout(detail.layout), logoFileId: detail.logoFileId };
+  const baseline: Working = workingOf(detail);
   const [edits, setEdits] = useState<Working | undefined>(undefined);
   const [sample, setSample] = useState<string>(options.samples.includes(SAMPLE_KEY) ? SAMPLE_KEY : (options.samples[0] ?? SAMPLE_KEY));
   const [savedNo, setSavedNo] = useState<number | undefined>(undefined);
@@ -127,7 +127,7 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
     setEdits(sameWorking(next, baseline) ? undefined : next);
   };
 
-  const preview = useLayoutPreview({ layout: working.layout, logoFileId: working.logoFileId, sample, language: locale === 'en' ? 'en' : 'de', documentKind: kind, enabled: true, immediate: live });
+  const preview = useLayoutPreview({ layout: working.layout, logoFileId: working.logoFileId, letterPaperFileId: working.letterPaperFileId, letterPaperFollowingFileId: working.letterPaperFollowingFileId, sample, language: locale === 'en' ? 'en' : 'de', documentKind: kind, enabled: true, immediate: live });
   const problems = preview.problems;
   const errors = errorsOf(problems);
   const hints = warningsOf(problems);
@@ -137,7 +137,7 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
     await client.invalidateQueries({ queryKey: ['command', 'layout.list'] });
   };
   const save = useMutation({
-    mutationFn: () => callCommand('layout.update', { id: layoutId, layout: layoutData(working.layout), logoFileId: working.logoFileId, expectedVersion: detail.versionNo ?? 0 }),
+    mutationFn: () => callCommand('layout.update', { id: layoutId, layout: layoutData(working.layout), logoFileId: working.logoFileId, letterPaperFileId: working.letterPaperFileId, letterPaperFollowingFileId: working.letterPaperFollowingFileId, expectedVersion: detail.versionNo ?? 0 }),
     onSuccess: async (summary) => {
       await refresh();
       setEdits(undefined);
