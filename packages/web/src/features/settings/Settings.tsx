@@ -407,6 +407,26 @@ function MembersLink() {
   );
 }
 
+/** The handover package: the books of a period as files, for the people who may export them. */
+function HandoverLink() {
+  const { t } = useI18n();
+  const can = useCan('handover:export');
+  if (!can) return null;
+  return (
+    <section className="card stack-sm" aria-labelledby="settings-handover">
+      <h2 id="settings-handover" className="h3">
+        {t('handover.title')}
+      </h2>
+      <p className="muted">{t('handover.settingsLead')}</p>
+      <p>
+        <Link to="/handover" className="btn" data-testid="handover-link">
+          {t('handover.open')}
+        </Link>
+      </p>
+    </section>
+  );
+}
+
 /** "Bankabruf": the key of the organization's own YAXI account, for the people who may read it. */
 function BankFetchKeyLink() {
   const { t } = useI18n();
@@ -581,6 +601,7 @@ export function SettingsPage() {
         <CompanyLink />
         <MailLink />
         <MembersLink />
+        <HandoverLink />
         <BankFetchKeyLink />
         <BankAccountsLink />
         <VehiclesLink />

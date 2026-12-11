@@ -55,6 +55,7 @@ export function registerHandoverCommands(registry: CommandRegistry, countries: C
         documents: documentsOutput,
         files: nonNegative,
         notes: z.array(z.object({ code: z.string(), count: nonNegative })),
+        fileList: z.array(z.object({ path: z.string(), description: z.string() })),
       }),
       scope: 'handover:export',
       risk: 'read',
@@ -62,7 +63,7 @@ export function registerHandoverCommands(registry: CommandRegistry, countries: C
       handler: async ({ from, to }, context) => {
         checkRange(from, to);
         const plan = await buildPlan(context, { registry, countries, version: options.version }, { from, to });
-        return { from, to, counts: plan.counts, documents: plan.documents, files: plan.entries.length, notes: [...plan.notes] };
+        return { from, to, counts: plan.counts, documents: plan.documents, files: plan.entries.length, notes: [...plan.notes], fileList: [...plan.fileList] };
       },
     }),
   );

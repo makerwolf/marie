@@ -54,6 +54,10 @@ Eingabe:
     code: string;
     count: number;
   }[];
+  fileList: {
+    path: string;
+    description: string;
+  }[];
 }
 ```
 

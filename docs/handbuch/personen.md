@@ -129,8 +129,8 @@ Schaltfläche **Steuerberatung fragen** hierher.
 
 ## Was es noch nicht gibt
 
-- **Kein Übergabepaket** (Journal, Salden, Anlagenverzeichnis, Umsatzsteuer und Belegdateien als Dateien
-  für ein Jahr) und keine Buchungsdateien für die Programme der Kanzleien.
+- Keine Buchungsdateien für die Programme der Kanzleien. Das **Übergabepaket** (die Bücher eines
+  Zeitraums als Dateien) gibt es: [uebergabepaket.md](uebergabepaket.md).
 - **Nur ein Inhaber** pro Organisation: Eine zweite Inhaberin einzuladen oder die Inhaberschaft zu
   übertragen geht nicht.
 - Eine Benachrichtigung über die Einladung gibt es nicht; die eingeladene Person erfährt nur durch den Link

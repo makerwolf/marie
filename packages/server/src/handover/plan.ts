@@ -49,6 +49,8 @@ export interface HandoverPlan {
   readonly counts: HandoverCounts;
   readonly documents: { readonly count: number; readonly bytes: number };
   readonly notes: readonly HandoverNote[];
+  /** The files made by MARIE (not the document files) with one sentence each, as the README lists them. */
+  readonly fileList: readonly { readonly path: string; readonly description: string }[];
 }
 
 export interface PlanDeps {
@@ -276,6 +278,11 @@ export async function buildPlan(context: HandlerContext, deps: PlanDeps, range: 
   const documentEntries: PlanEntry[] = [...uses.values()].map((use) => ({ kind: 'stored', path: use.path, fileId: use.file.fileId, size: use.file.size, sha256: use.file.sha256 }));
   const documentBytes = documentEntries.reduce((sum, entry) => sum + (entry.kind === 'stored' ? entry.size : 0), 0);
 
+  const fileList = [
+    { path: names.contents, description: locale === 'de' ? 'Jede Datei des Pakets mit Größe und SHA-256.' : 'Every file of the package with its size and SHA-256.' },
+    ...generated.map(({ path, description }) => ({ path, description })),
+    ...pdfs.map((pdf) => ({ path: pdf.path, description: locale === 'de' ? 'Anlageverzeichnis des Jahres als PDF.' : 'Asset register of the year as a PDF.' })),
+  ];
   const readme = readmeText({
     locale,
     organization: organization.name,
@@ -285,11 +292,7 @@ export async function buildPlan(context: HandlerContext, deps: PlanDeps, range: 
     createdAt: context.now,
     createdBy,
     version: deps.version ?? null,
-    files: [
-      { path: names.contents, description: locale === 'de' ? 'Jede Datei des Pakets mit Größe und SHA-256.' : 'Every file of the package with its size and SHA-256.' },
-      ...generated.map(({ path, description }) => ({ path, description })),
-      ...pdfs.map((pdf) => ({ path: pdf.path, description: locale === 'de' ? 'Anlageverzeichnis des Jahres als PDF.' : 'Asset register of the year as a PDF.' })),
-    ],
+    files: fileList,
     counts,
     documents: { count: documentEntries.length },
     registerUnavailable,
@@ -335,5 +338,5 @@ export async function buildPlan(context: HandlerContext, deps: PlanDeps, range: 
   note('depreciation_not_posted', unposted);
   note('asset_register_unavailable', registerUnavailable.length);
 
-  return { range, locale, entries: all, counts, documents: { count: documentEntries.length, bytes: documentBytes }, notes };
+  return { range, locale, entries: all, counts, documents: { count: documentEntries.length, bytes: documentBytes }, notes, fileList };
 }
