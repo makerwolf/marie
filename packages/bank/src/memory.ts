@@ -238,6 +238,7 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
         if (filter.state !== undefined && states.get(t.id) !== filter.state) return false;
         if (filter.from !== undefined && t.bookingDate < filter.from) return false;
         if (filter.to !== undefined && t.bookingDate > filter.to) return false;
+        if (filter.ids !== undefined && !filter.ids.includes(t.id)) return false;
         if (text !== undefined && text !== '') {
           const hit =
             fold(t.counterpartyName ?? '').includes(text) ||

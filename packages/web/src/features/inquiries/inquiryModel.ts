@@ -23,7 +23,7 @@ export const INQUIRY_COUNTS_POLL_MS = 60_000;
 
 /** What a send, a read mark or a done changes: the lists, the views and the counter. */
 export function invalidateInquiries(client: QueryClient): Promise<unknown> {
-  return Promise.all(['inquiry.list', 'inquiry.get', 'inquiry.counts'].map((name) => client.invalidateQueries({ queryKey: ['command', name] })));
+  return Promise.all(['inquiry.list', 'inquiry.get', 'inquiry.counts', 'inquiry.for_subjects', 'inquiry.open_subjects', 'inquiry.open_in_period'].map((name) => client.invalidateQueries({ queryKey: ['command', name] })));
 }
 
 /** A member whose access is in force now. */

@@ -6,6 +6,7 @@ import { useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
+import { MarkOf, OpenInquiryFilter, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
 import styles from './Invoices.module.css';
 
 export const INVOICE_TABS = ['draft', 'issued', 'partly_paid', 'paid', 'settled', 'cancelled', 'overdue'] as const;
@@ -29,16 +30,22 @@ export function InvoiceList({ tab, search, kind }: { tab: InvoiceTab; search: st
     const timer = setTimeout(() => setSearched(query.trim()), 250);
     return () => clearTimeout(timer);
   }, [query]);
+  const [withInquiry, setWithInquiry] = useState(false);
+  // "With an open inquiry": the server names the ids (up to 500); the list command then loads exactly those.
+  const open = useOpenInquiryIds('invoice', withInquiry);
+  const ids = withInquiry ? open.data?.ids : undefined;
   const list = useInfiniteQuery({
-    queryKey: ['command', 'invoice.list', 'pages', tab, searched, kind ?? 'all'],
+    enabled: !withInquiry || ids !== undefined,
+    queryKey: ['command', 'invoice.list', 'pages', tab, searched, kind ?? 'all', ids ?? null],
     placeholderData: keepPreviousData,
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) => callCommand('invoice.list', { status: tab, type: 'invoice', limit: 100, ...(kind !== undefined && { kind }), ...(searched !== '' && { search: searched }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+    queryFn: ({ pageParam, signal }) => callCommand('invoice.list', { status: tab, type: 'invoice', limit: 100, ...(kind !== undefined && { kind }), ...(searched !== '' && { search: searched }), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 10_000,
   });
   const all: Row[] = list.data?.pages.flatMap((page) => page.documents) ?? [];
   const rows = all;
+  const marks = useInquiryMarks('invoice', rows.map((row) => row.id));
   // The sum of what is still open in the rows shown, per currency: the rows' own numbers, added for the eye.
   const openByCurrency = new Map<string, number>();
   for (const row of rows) if (row.status === 'issued' || row.status === 'partly_paid') openByCurrency.set(row.currency, (openByCurrency.get(row.currency) ?? 0) + row.openAmount);
@@ -121,8 +128,15 @@ export function InvoiceList({ tab, search, kind }: { tab: InvoiceTab; search: st
                 ))}
               </select>
             </div>
+            <OpenInquiryFilter checked={withInquiry} onChange={setWithInquiry} />
           </div>
+          {open.isError && <ErrorNotice error={open.error} />}
           {list.isError && <ErrorNotice error={list.error} />}
+          {withInquiry && open.data?.capped === true && (
+            <p className="hint" data-testid="open-inquiry-capped">
+              {t('inq.filter.capped')}
+            </p>
+          )}
           {list.data === undefined && !list.isError ? (
             <p role="status" className="muted">
               {t('common.loading')}
@@ -159,6 +173,7 @@ export function InvoiceList({ tab, search, kind }: { tab: InvoiceTab; search: st
                         <Link to="/invoices/$invoiceId" params={{ invoiceId: row.id }} data-invoice-link>
                           {row.number ?? t('invoices.draft')}
                         </Link>
+                        <MarkOf marks={marks} id={row.id} />
                         {(row.kind === 'advance' || row.kind === 'final') && (
                           <span className={styles['kindMarker']} data-testid="kind-marker" data-kind={row.kind}>
                             {t(`invoice.kind.${row.kind}`)}

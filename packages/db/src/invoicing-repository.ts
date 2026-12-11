@@ -239,6 +239,7 @@ export class PgDocumentRepository implements DocumentRepository {
     const contact = filter.contactId === undefined ? sql`` : sql`AND d.contact_id = ${filter.contactId}`;
     const from = filter.from === undefined ? sql`` : sql`AND d.issue_date >= ${filter.from}`;
     const to = filter.to === undefined ? sql`` : sql`AND d.issue_date <= ${filter.to}`;
+    const only = filter.ids === undefined ? sql`` : sql`AND d.id = ANY(${sql.val([...filter.ids])}::uuid[])`;
     const after = filter.afterId === undefined ? sql`` : sql`AND d.id < ${filter.afterId}::uuid`;
     // One condition per word: found in the number, the name of the contact or the description of any line (one query, no extra index).
     const search = (filter.search ?? '')
@@ -255,7 +256,7 @@ export class PgDocumentRepository implements DocumentRepository {
       await sql<DocumentRow>`
         SELECT d.*, (SELECT max(r.revision) FROM document_revision r WHERE r.organization_id = d.organization_id AND r.document_id = d.id)::int AS revision,
           coalesce((SELECT sum(p.amount) FROM document_payment p WHERE p.organization_id = d.organization_id AND p.document_id = d.id AND p.state = 'posted'), 0)::bigint AS paid_amount
-        FROM document d WHERE d.organization_id = ${this.#organizationId} ${status} ${statuses} ${overdue} ${type} ${kind} ${types} ${expired} ${contact} ${from} ${to} ${after} ${sql.join(search, sql` `)}
+        FROM document d WHERE d.organization_id = ${this.#organizationId} ${status} ${statuses} ${overdue} ${type} ${kind} ${types} ${expired} ${contact} ${from} ${to} ${only} ${after} ${sql.join(search, sql` `)}
         ORDER BY d.id DESC LIMIT ${filter.limit}`.execute(this.#db)
     ).rows;
     const records = await this.#withKindData(rows.map(toRecord));

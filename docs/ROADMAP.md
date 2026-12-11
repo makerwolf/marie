@@ -102,8 +102,8 @@ Open:
 - More than one person per organization and the tax advisor access
   ([ADR-0048](adr/0048-tax-advisor-access.md)): invitations and the two
   advisor levels, the list of what a member did and inquiries with a
-  counter and mail are built; open, in this order: marks for inquiries in
-  the lists and hints when booking; the handover
+  counter, mail, marks in the lists and hints are built; open, in this
+  order: the handover
   package; booking files for RZL, then BMD; web push
 - The guided switch between Kleinunternehmer and standard VAT; correcting a
   period of the tax profile

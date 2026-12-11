@@ -602,7 +602,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       name: 'invoice.list',
       description:
         'List invoices and cancellation documents (estimates have estimate.list), newest first, with totals and open amount per row. Filter by status (draft, issued, partly_paid, paid, cancelled, settled = an advance invoice that a final invoice settled, or overdue = unpaid and past the due date), ' +
-        'kind (regular, advance, final), contact and issue period. A row shows its kind; an advance invoice the final invoice that settled it (`settledBy`); a final invoice its deductions and the amount due. `search` (words, all must match, case-insensitive) finds a document by its number, the contact name or the text of any line. Page with afterId.',
+        'kind (regular, advance, final), contact and issue period. `ids` (at most 500) keeps only those documents. A row shows its kind; an advance invoice the final invoice that settled it (`settledBy`); a final invoice its deductions and the amount due. `search` (words, all must match, case-insensitive) finds a document by its number, the contact name or the text of any line. Page with afterId.',
       input: z.object({
         status: z.enum(['draft', 'issued', 'partly_paid', 'paid', 'cancelled', 'settled', 'overdue']).optional(),
         type: z.enum(['invoice', 'cancellation']).optional(),
@@ -611,6 +611,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         from: isoDate.optional(),
         to: isoDate.optional(),
         search: z.string().trim().min(1).max(200).optional(),
+        ids: z.array(id).max(500).optional(),
         limit: z.int().min(1).max(200).default(50),
         afterId: id.optional(),
       }),
@@ -629,6 +630,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           from: input.from,
           to: input.to,
           search: input.search,
+          ids: input.ids,
           limit: input.limit,
           afterId: input.afterId,
         });

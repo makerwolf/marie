@@ -10,6 +10,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { DateField } from '../../ui/DateField';
 import { Dialog } from '../../ui/Dialog';
 import { TextField } from '../../ui/Field';
+import { OpenInPeriodHint } from '../inquiries/OpenInquiryHint';
 import { commandPeriod, type FilingSummary, type PeriodRef, type State } from './vatModel';
 
 type Dialogs = 'export' | 'submit' | 'correct' | 'discard' | 'record' | 'withdraw' | undefined;
@@ -335,6 +336,7 @@ export function VatActions({
           <span>{t('vat.correction.hint')}</span>
         </Alert>
       )}
+      {canPrepare && <OpenInPeriodHint from={range.from} to={range.to} />}
       <div className="cluster" role="group" aria-label={t('vat.actions')}>
         {canPrepare && (
           <button type="button" className="btn btn-primary" disabled={prepare.isPending || errorCount > 0} onClick={() => prepare.mutate()} data-testid="prepare">

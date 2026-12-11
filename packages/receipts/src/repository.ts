@@ -494,6 +494,8 @@ export interface NewImportedReceiptLine {
 export interface ReceiptFilter {
   readonly status?: ReceiptStatus | undefined;
   readonly direction?: ReceiptDirection | undefined;
+  /** Only these receipts (at most 500; the filter "with an open inquiry"). */
+  readonly ids?: readonly string[] | undefined;
   readonly limit: number;
   /** Keyset cursor: only receipts after this one in the chosen order. */
   readonly afterId?: string | undefined;

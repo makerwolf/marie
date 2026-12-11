@@ -457,6 +457,7 @@ export class PgLedgerRepository implements LedgerRepository {
     if (filter.to !== undefined) query = query.where('entry_date', '<=', filter.to);
     if (filter.sourceType !== undefined) query = query.where('source_type', '=', filter.sourceType);
     if (filter.sourceId !== undefined) query = query.where('source_id', '=', filter.sourceId);
+    if (filter.ids !== undefined) query = filter.ids.length === 0 ? query.where(sql<boolean>`false`) : query.where('id', 'in', [...filter.ids]);
     if (filter.afterId !== undefined) {
       query = byDate
         ? query.where(sql<boolean>`(entry_date, id) < (select entry_date, id from journal_entry where id = ${filter.afterId})`)

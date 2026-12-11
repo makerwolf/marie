@@ -292,7 +292,7 @@ describe('the page "Rückfragen"', () => {
         {},
         {
           'POST /api/commands/inquiry.counts': () => ok({ unreadInquiries: 1, waiting: 1 }),
-          'POST /api/commands/inquiry.list': (call) => ok({ inquiries: call.body.state === 'done' ? [finished] : [asked, answered, finished], nextBefore: null, nextBeforeId: null }),
+          'POST /api/commands/inquiry.list': (call) => ok({ inquiries: call.body.state === 'done' ? [finished] : call.body.waitingFor === 'me' ? [asked] : [asked, answered, finished], nextBefore: null, nextBeforeId: null }),
         },
       ),
     );
@@ -310,6 +310,8 @@ describe('the page "Rückfragen"', () => {
     // the nav item carries the counter
     expect(within(screen.getByTestId('inquiries-badge')).getByText('1 Rückfrage mit neuen Beiträgen')).toBeInTheDocument();
 
+    // the server does the filtering of the first tab
+    expect(api.callsTo('POST /api/commands/inquiry.list')[0]?.body).toMatchObject({ waitingFor: 'me' });
     await user.click(screen.getByRole('tab', { name: 'Offen' }));
     expect(await screen.findByText('Allgemeine Frage')).toBeInTheDocument();
     expect(screen.getByText('Allgemeine Rückfrage', { selector: 'p' })).toBeInTheDocument();

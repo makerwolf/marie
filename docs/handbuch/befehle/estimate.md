@@ -1682,7 +1682,7 @@ Eingabe:
 
 ## estimate.list
 
-List estimates, newest first, with totals per row. Filter by status (draft, issued, accepted, declined, or expired = issued and past validUntil), contact and estimate date range. `search` (words, all must match, case-insensitive) finds an estimate by its number, the contact name or the text of any line. `issued` includes the expired ones (they carry expired: true). Page with afterId.
+List estimates, newest first, with totals per row. Filter by status (draft, issued, accepted, declined, or expired = issued and past validUntil), contact and estimate date range. `search` (words, all must match, case-insensitive) finds an estimate by its number, the contact name or the text of any line. `ids` (at most 500) keeps only those estimates. `issued` includes the expired ones (they carry expired: true). Page with afterId.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -1697,6 +1697,7 @@ Eingabe:
   from?: string;
   to?: string;
   search?: string;
+  ids?: string[];
   limit?: number;
   afterId?: string;
 }

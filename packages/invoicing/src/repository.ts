@@ -589,6 +589,8 @@ export interface DocumentFilter {
   readonly to?: IsoDate | undefined;
   /** Words separated by blanks; every word must be found, case-insensitively, in the number, the contact name or the description of any line. */
   readonly search?: string | undefined;
+  /** Only these documents (at most 500; the filter "with an open inquiry"). */
+  readonly ids?: readonly string[] | undefined;
   readonly limit: number;
   /** Keyset cursor: only documents older than this one (newest first). */
   readonly afterId?: string | undefined;

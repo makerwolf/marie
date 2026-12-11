@@ -6,6 +6,7 @@ import { useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
+import { MarkOf, OpenInquiryFilter, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
 import styles from '../invoices/Invoices.module.css';
 
 export const ESTIMATE_TABS = ['draft', 'issued', 'accepted', 'declined', 'expired'] as const;
@@ -27,16 +28,22 @@ export function EstimateList({ tab, search }: { tab: EstimateTab; search: string
     const timer = setTimeout(() => setSearched(query.trim()), 250);
     return () => clearTimeout(timer);
   }, [query]);
+  const [withInquiry, setWithInquiry] = useState(false);
+  // "With an open inquiry": the server names the ids (up to 500); the list command then loads exactly those.
+  const open = useOpenInquiryIds('estimate', withInquiry);
+  const ids = withInquiry ? open.data?.ids : undefined;
   const list = useInfiniteQuery({
-    queryKey: ['command', 'estimate.list', 'pages', tab, searched],
+    enabled: !withInquiry || ids !== undefined,
+    queryKey: ['command', 'estimate.list', 'pages', tab, searched, ids ?? null],
     placeholderData: keepPreviousData,
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) => callCommand('estimate.list', { status: tab, limit: 100, ...(searched !== '' && { search: searched }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+    queryFn: ({ pageParam, signal }) => callCommand('estimate.list', { status: tab, limit: 100, ...(searched !== '' && { search: searched }), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 10_000,
   });
   const all: Row[] = list.data?.pages.flatMap((page) => page.documents) ?? [];
   const rows = all;
+  const marks = useInquiryMarks('estimate', rows.map((row) => row.id));
 
   const onTabKey = (event: KeyboardEvent<HTMLDivElement>): void => {
     const current = ESTIMATE_TABS.indexOf((event.target as HTMLElement).id.replace('estimates-tab-', '') as EstimateTab);
@@ -95,7 +102,14 @@ export function EstimateList({ tab, search }: { tab: EstimateTab; search: string
             <label htmlFor="estimate-search">{t('estimates.search')}</label>
             <input id="estimate-search" className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('estimates.search.placeholder')} autoComplete="off" />
           </div>
+          <OpenInquiryFilter checked={withInquiry} onChange={setWithInquiry} />
+          {open.isError && <ErrorNotice error={open.error} />}
           {list.isError && <ErrorNotice error={list.error} />}
+          {withInquiry && open.data?.capped === true && (
+            <p className="hint" data-testid="open-inquiry-capped">
+              {t('inq.filter.capped')}
+            </p>
+          )}
           {list.data === undefined && !list.isError ? (
             <p role="status" className="muted">
               {t('common.loading')}
@@ -129,6 +143,7 @@ export function EstimateList({ tab, search }: { tab: EstimateTab; search: string
                         <Link to="/estimates/$estimateId" params={{ estimateId: row.id }} data-estimate-link>
                           {row.number ?? t('estimates.draft')}
                         </Link>
+                        <MarkOf marks={marks} id={row.id} />
                         {row.expired && (
                           <span className="status status-r-rejected" data-testid="expired-marker">
                             {' '}

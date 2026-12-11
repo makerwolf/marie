@@ -83,6 +83,15 @@ export const inquiriesDe = {
   'inq.notify.notSetUp': 'Der E-Mail-Versand ist nicht eingerichtet. Die andere Seite sieht die neuen Beiträge trotzdem im Programm.',
   'inq.notify.failed': 'Die E-Mail konnte nicht gesendet werden. Versuchen Sie es später noch einmal.',
 
+  'inq.mark': '{count, plural, one {# offene Rückfrage} other {# offene Rückfragen}}',
+  'inq.filter.open': 'Mit offener Rückfrage',
+  'inq.filter.none': 'Keine Anlage dieses Jahres hat eine offene Rückfrage.',
+  'inq.filter.capped': 'Gezeigt werden die ersten 500 Sachen mit einer offenen Rückfrage.',
+  'inq.hint.receipt': '{count, plural, one {Zu diesem Beleg ist eine Rückfrage offen.} other {Zu diesem Beleg sind # Rückfragen offen.}}',
+  'inq.hint.receipt.link': 'Rückfrage ansehen',
+  'inq.hint.vat': '{count, plural, one {In diesem Zeitraum ist eine Rückfrage zu einem Beleg, einer Rechnung, einer Buchung oder einer Bankbewegung offen.} other {In diesem Zeitraum sind # Rückfragen zu Belegen, Rechnungen, Buchungen oder Bankbewegungen offen.}} Sie halten nichts auf.',
+  'inq.hint.vat.link': 'Zu den Rückfragen',
+
   'error.domain.no_advisor': 'Ihr Unternehmen hat noch keine Steuerberatung. Laden Sie zuerst eine Person der Steuerberatung ein.',
   'error.domain.subject_not_found': 'Die Sache, zu der Sie fragen, gibt es nicht mehr.',
   'error.domain.inquiry_not_found': 'Diese Rückfrage gibt es nicht.',

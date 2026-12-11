@@ -286,6 +286,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       .slice(start)
       .filter((stored) => filter.status === undefined || stored.record.status === filter.status)
       .filter((stored) => filter.direction === undefined || stored.record.direction === filter.direction)
+      .filter((stored) => filter.ids === undefined || filter.ids.includes(stored.record.id))
       .slice(0, filter.limit)
       .map((stored) => ({ ...stored.record }));
   }

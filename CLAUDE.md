@@ -787,10 +787,15 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   a phone.
 
 - Inquiries (ADR-0048 sections 5 and 6, built 2026-12-11, migration
-  0077, `inquiry.*`, limits in the ADR's "As built"): no mark or filter in
-  the receipt, invoice, journal and bank lists and no hint when booking a
-  receipt or preparing a VAT return (next part); "Wartet auf Sie" on the
-  page is filtered in the browser over what is loaded; no panel on drafts
+  0077, `inquiry.*`, limits in the ADR's "As built"; marks, filter and
+  hints added the same day): the VAT hint (`inquiry.open_in_period`)
+  places a receipt by its document date, not by its payment, so under
+  cash accounting it misses a receipt dated earlier and paid in the
+  period, and it counts no asset, estimate or general inquiry; the filter
+  "Mit offener Rückfrage" is not in the URL and stops at 500 things; the
+  asset list filters in the browser; only the receipt list has a
+  component test of mark and filter, the `ids` input of the estimate list
+  has no test; no panel on drafts
   of invoices and estimates or on a VAT period without a stored return; a
   discarded agent draft of a new inquiry leaves an empty hidden inquiry; a
   failed notification mail is in the server log only; subject labels are

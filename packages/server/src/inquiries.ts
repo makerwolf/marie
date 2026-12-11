@@ -17,6 +17,8 @@ import {
   INQUIRY_STORE,
   INQUIRY_SUBJECT_KINDS,
   INQUIRY_TEXT_MAX,
+  OPEN_IN_PERIOD_LIST,
+  OPEN_SUBJECTS_CAP,
   MEMBER_STORE,
   NOTIFY_NOW_MINUTES,
   isAdvisorRole,
@@ -327,14 +329,16 @@ export function registerInquiryCommands(registry: CommandRegistry, options: Inqu
       name: 'inquiry.list',
       description:
         'The inquiries of the organization, newest activity first. state: open (waits for an answer of the other side), answered (the other side wrote last) or done. subject filters by kind and optionally id; ' +
-        'mine keeps those you asked. Each has its subject with a short label (the number of an invoice or estimate, supplier and number of a receipt, the description of an entry, the name of a bank transaction\'s counterparty, the designation of an asset, form and period of a VAT return; read now), ' +
+        'mine keeps those you asked; waitingFor me keeps those that wait for your side (not done, and the newest sent post is the other side\'s). Each has its subject with a short label (the number of an invoice or estimate, supplier and number of a receipt, the description of an entry, the name of a bank transaction\'s counterparty, the designation of an asset, form and period of a VAT return; read now), ' +
         'who asked, the first lines of the first post, the number of sent posts, the time and side of the newest one, and unread (posts of others you have not seen). Page with before = nextBefore and beforeId = nextBeforeId (the id breaks ties between rows with the same time).',
-      input: z.object({ state: state.optional(), subject: z.object({ kind, id: id.optional() }).optional(), mine: z.boolean().optional(), limit: z.int().min(1).max(200).default(50), before: z.iso.datetime({ offset: true }).optional(), beforeId: id.optional() }),
+      input: z.object({ state: state.optional(), subject: z.object({ kind, id: id.optional() }).optional(), mine: z.boolean().optional(), waitingFor: z.literal('me').optional(), limit: z.int().min(1).max(200).default(50), before: z.iso.datetime({ offset: true }).optional(), beforeId: id.optional() }),
       output: z.object({ inquiries: z.array(summaryOutput), nextBefore: z.string().nullable(), nextBeforeId: id.nullable() }),
       scope: 'inquiries:read',
       risk: 'read',
       handler: async (input, context) => {
-        const rows = await context.tx.get(INQUIRY_STORE).list(personOf(context), input);
+        const { waitingFor, ...rest } = input;
+        const filter = waitingFor === undefined ? rest : { ...rest, waitingFor: sideOfRole((await membershipOf(context)).role) };
+        const rows = await context.tx.get(INQUIRY_STORE).list(personOf(context), filter);
         return { inquiries: rows.map(summaryOf), nextBefore: rows.length === input.limit ? (rows.at(-1)?.activityAt ?? null) : null, nextBeforeId: rows.length === input.limit ? (rows.at(-1)?.id ?? null) : null };
       },
     }),
@@ -403,6 +407,40 @@ export function registerInquiryCommands(registry: CommandRegistry, options: Inqu
       handler: async (input, context) => {
         const found = await context.tx.get(INQUIRY_STORE).forSubjects(personOf(context), input.kind, input.ids);
         return { subjects: input.ids.filter((candidate, index) => found.has(candidate) && input.ids.indexOf(candidate) === index).map((candidate) => ({ id: candidate, open: found.get(candidate) ?? 1 })) };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'inquiry.open_subjects',
+      description: `The things of one kind (ids) that have an inquiry that is not done, for the filter "with an open inquiry" in a list. At most ${OPEN_SUBJECTS_CAP} ids; capped is true when there are more.`,
+      input: z.object({ kind }),
+      output: z.object({ ids: z.array(id), capped: z.boolean() }),
+      scope: 'inquiries:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const found = await context.tx.get(INQUIRY_STORE).openSubjects(personOf(context), input.kind, OPEN_SUBJECTS_CAP);
+        return { ids: [...found.ids], capped: found.capped };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'inquiry.open_in_period',
+      description:
+        'The inquiries that are not done about things that fall into a period (from to to, both days included), for the hint before preparing a VAT return: the count and the newest 20. ' +
+        'The date of a thing: a receipt its document date (issue date), an invoice its issue date (not an estimate), a journal entry its entry date, a bank transaction its booking date. ' +
+        'Inquiries about nothing, about estimates, assets or VAT returns, and about a receipt without a document date do not count. Nothing is blocked by them.',
+      input: z.object({ from: z.iso.date(), to: z.iso.date() }),
+      output: z.object({ count: z.int().min(0), inquiries: z.array(summaryOutput) }),
+      scope: 'inquiries:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        if (input.to < input.from) throw new DomainError('invalid_period', 'The period ends before it starts.');
+        const found = await context.tx.get(INQUIRY_STORE).openInPeriod(personOf(context), input.from, input.to, OPEN_IN_PERIOD_LIST);
+        return { count: found.count, inquiries: found.inquiries.map(summaryOf) };
       },
     }),
   );

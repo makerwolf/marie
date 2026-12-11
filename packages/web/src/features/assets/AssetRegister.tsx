@@ -9,6 +9,7 @@ import { useI18n } from '../../i18n';
 import { todayIso } from '../../i18n/format';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
+import { MarkOf, OpenInquiryFilter, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
 import { useAssetClassName } from './assetModel';
 import { PostDepreciationDialog, assetsToPost } from './PostDepreciationDialog';
 import { TakeOverCandidates } from './TakeOverCandidates';
@@ -100,16 +101,22 @@ export function AssetRegister({ year }: { year: number }) {
   const list = useCommandQuery('asset.list', { year, includeDrafts: true }, { staleTime: 0 });
   const go = (next: number): void => void navigate({ to: '/assets', search: { year: next } });
   const years = yearChoices(year, new Date().getFullYear());
-  const assets = list.data?.assets ?? [];
+  // The register of a year comes whole, so "with an open inquiry" drops the other rows here; the server names the ids (up to 500).
+  const [withInquiry, setWithInquiry] = useState(false);
+  const openInquiries = useOpenInquiryIds('asset', withInquiry);
+  const withOpen = new Set(openInquiries.data?.ids ?? []);
+  const registered = list.data?.assets ?? [];
+  const assets = withInquiry ? registered.filter((asset) => withOpen.has(asset.id)) : registered;
+  const marks = useInquiryMarks('asset', registered.map((asset) => asset.id));
   const caption = t('assets.table.caption', { year: String(year) });
   const canPost = useCan('ledger:post');
   const [posting, setPosting] = useState(false);
   const [takingOver, setTakingOver] = useState(false);
   const proposals = useCommandQuery('asset.take_over_candidates', {}, { staleTime: 0 });
   const carryOverDate = proposals.data?.carryOverDate ?? null;
-  const open = assetsToPost(assets);
+  const open = assetsToPost(registered);
   const reached = todayIso() >= `${year}-12-01`;
-  const anyPosted = assets.some((asset) => asset.posted !== null);
+  const anyPosted = registered.some((asset) => asset.posted !== null);
 
   return (
     <>
@@ -135,7 +142,8 @@ export function AssetRegister({ year }: { year: number }) {
             ›
           </button>
         </div>
-        {list.data !== undefined && assets.some((asset) => asset.state === 'active') && <ExportButtons year={year} />}
+        {list.data !== undefined && registered.some((asset) => asset.state === 'active') && <ExportButtons year={year} />}
+        <OpenInquiryFilter checked={withInquiry} onChange={setWithInquiry} capped={openInquiries.data?.capped === true} />
         {proposals.data !== undefined && canPost && carryOverDate !== null && (
           <button type="button" className="btn" onClick={() => setTakingOver(true)} data-testid="take-over-asset">
             {t('asset.takeOver.button')}
@@ -164,6 +172,7 @@ export function AssetRegister({ year }: { year: number }) {
       )}
       {takingOver && carryOverDate !== null && <TakeOverDialog carryOverDate={carryOverDate} onClose={() => setTakingOver(false)} />}
       {posting && <PostDepreciationDialog year={year} assets={open} onClose={() => setPosting(false)} />}
+      {openInquiries.isError && <ErrorNotice error={openInquiries.error} />}
       {list.isError && <ErrorNotice error={list.error} />}
       {proposals.data !== undefined && <TakeOverCandidates candidates={proposals.data.candidates} carryOverDate={carryOverDate} />}
       {list.isPending && (
@@ -178,7 +187,7 @@ export function AssetRegister({ year }: { year: number }) {
           </p>
           {assets.length === 0 ? (
             <p className="muted" data-testid="assets-empty">
-              {t('assets.empty', { year: String(year) })}
+              {registered.length > 0 ? t('inq.filter.none') : t('assets.empty', { year: String(year) })}
             </p>
           ) : (
             <div className="table-wrap" role="region" tabIndex={0} aria-label={caption}>
@@ -214,6 +223,7 @@ export function AssetRegister({ year }: { year: number }) {
                           <Link to="/assets/$assetId" params={{ assetId: asset.id }}>
                             {asset.designation}
                           </Link>
+                          <MarkOf marks={marks} id={asset.id} />
                           <StateMark state={asset.state} />
                           {asset.carriedOver !== null && (
                             <span className="status status-r-imported" data-testid="asset-taken-over">
@@ -252,6 +262,7 @@ export function AssetRegister({ year }: { year: number }) {
                     </tr>
                   ))}
                 </tbody>
+                {!withInquiry && (
                 <tfoot>
                   <tr className={styles['sum']} data-testid="asset-totals">
                     <th scope="row" colSpan={5}>
@@ -274,6 +285,7 @@ export function AssetRegister({ year }: { year: number }) {
                     <td />
                   </tr>
                 </tfoot>
+                )}
               </table>
             </div>
           )}

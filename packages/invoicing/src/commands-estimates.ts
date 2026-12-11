@@ -291,13 +291,14 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
       name: 'estimate.list',
       description:
         'List estimates, newest first, with totals per row. Filter by status (draft, issued, accepted, declined, or expired = issued and past validUntil), contact and estimate date range. `search` (words, all must match, case-insensitive) finds an estimate by its number, the contact name or the text of any line. ' +
-        '`issued` includes the expired ones (they carry expired: true). Page with afterId.',
+        '`ids` (at most 500) keeps only those estimates. `issued` includes the expired ones (they carry expired: true). Page with afterId.',
       input: z.object({
         status: z.enum(['draft', 'issued', 'accepted', 'declined', 'expired']).optional(),
         contactId: id.optional(),
         from: isoDate.optional(),
         to: isoDate.optional(),
         search: z.string().trim().min(1).max(200).optional(),
+        ids: z.array(id).max(500).optional(),
         limit: z.int().min(1).max(200).default(50),
         afterId: id.optional(),
       }),
@@ -314,6 +315,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
           from: input.from,
           to: input.to,
           search: input.search,
+          ids: input.ids,
           limit: input.limit,
           afterId: input.afterId,
         });

@@ -144,7 +144,9 @@ ersetzt hat, trägt einen eigenen Satz dazu ([wiederkehrende-belege.md](wiederke
 
 ## Beleg buchen
 
-**Buchen …** öffnet den Dialog **Beleg buchen**. Er hat drei Schritte, die nichts verbergen:
+**Buchen …** öffnet den Dialog **Beleg buchen**. Er hat drei Schritte, die nichts verbergen. Ist zum Beleg eine
+Rückfrage offen, sagt das ein Satz oben im Dialog mit einem Link; das Buchen bleibt möglich
+([rueckfragen.md](rueckfragen.md)).
 
 1. **Angaben zur Zahlung**:
    - **Bezahlt am**: der Tag, an dem das Geld floss. Er ist das Buchungsdatum und entscheidet bei Istbesteuerung

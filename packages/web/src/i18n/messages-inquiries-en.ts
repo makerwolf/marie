@@ -83,6 +83,15 @@ export const inquiriesEn = {
   'inq.notify.notSetUp': 'Email is not set up. The other side sees the new posts in the application all the same.',
   'inq.notify.failed': 'The email could not be sent. Please try again later.',
 
+  'inq.mark': '{count, plural, one {# open inquiry} other {# open inquiries}}',
+  'inq.filter.open': 'With an open inquiry',
+  'inq.filter.none': 'No asset of this year has an open inquiry.',
+  'inq.filter.capped': 'The first 500 things with an open inquiry are shown.',
+  'inq.hint.receipt': '{count, plural, one {There is an open inquiry about this receipt.} other {There are # open inquiries about this receipt.}}',
+  'inq.hint.receipt.link': 'View inquiry',
+  'inq.hint.vat': '{count, plural, one {One inquiry about a receipt, an invoice, an entry or a bank transaction of this period is open.} other {# inquiries about receipts, invoices, entries or bank transactions of this period are open.}} They hold nothing up.',
+  'inq.hint.vat.link': 'Go to the inquiries',
+
   'error.domain.no_advisor': 'Your business has no tax advisor yet. Invite a person from the tax advisor first.',
   'error.domain.subject_not_found': 'The thing you are asking about no longer exists.',
   'error.domain.inquiry_not_found': 'There is no such inquiry.',

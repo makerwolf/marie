@@ -342,6 +342,7 @@ export class PgBankStatementRepository implements BankStatementRepository {
             conditions.push(sql<boolean>`${filter.state === 'drafted' ? sql`` : sql`NOT `}bank_transaction_has_draft(bank_transaction.organization_id, bank_transaction.id)`);
           }
         }
+        if (filter.ids !== undefined) conditions.push(filter.ids.length === 0 ? sql<boolean>`false` : eb('id', 'in', [...filter.ids]));
         if (filter.from !== undefined) conditions.push(eb('booking_date', '>=', filter.from));
         if (filter.to !== undefined) conditions.push(eb('booking_date', '<=', filter.to));
         if (filter.text !== undefined && filter.text.trim() !== '') {

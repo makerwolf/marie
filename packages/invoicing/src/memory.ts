@@ -449,6 +449,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         if (filter.contactId !== undefined && record.contactId !== filter.contactId) continue;
         if (filter.from !== undefined && record.issueDate < filter.from) continue;
         if (filter.to !== undefined && record.issueDate > filter.to) continue;
+        if (filter.ids !== undefined && !filter.ids.includes(record.id)) continue;
         if (filter.afterId !== undefined && record.id >= filter.afterId) continue;
         if (words.length > 0) {
           const contactName = record.contactSnapshot?.name ?? (record.contactId === null ? undefined : contactRows.get(record.contactId)?.name) ?? '';

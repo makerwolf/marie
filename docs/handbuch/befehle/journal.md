@@ -173,7 +173,7 @@ Eingabe:
 
 ## journal.list
 
-List journal entries without lines, oldest first (order newest: newest first by creation; order date: newest entry date first, equal dates newest first). Page with afterId. Each entry carries what it is worth (debitTotals: the sum of its debit lines per currency) and the record it was made from (sourceId, a receipt id for sourceType receipt).
+List journal entries without lines, oldest first (order newest: newest first by creation; order date: newest entry date first, equal dates newest first). `ids` (at most 500) keeps only those entries. Page with afterId. Each entry carries what it is worth (debitTotals: the sum of its debit lines per currency) and the record it was made from (sourceId, a receipt id for sourceType receipt).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -186,6 +186,7 @@ Eingabe:
   status?: "draft" | "posted";
   from?: string;
   to?: string;
+  ids?: string[];
   limit?: number;
   afterId?: string;
   order?: "oldest" | "newest" | "date";

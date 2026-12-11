@@ -14,6 +14,8 @@ Zurück zur [Übersicht aller Befehle](README.md).
 | [`inquiry.list`](#inquirylist) | `inquiries:read` | `read` |
 | [`inquiry.mark_read`](#inquirymark_read) | `inquiries:write` | `draft` |
 | [`inquiry.notify_now`](#inquirynotify_now) | `inquiries:write` | `irreversible` |
+| [`inquiry.open_in_period`](#inquiryopen_in_period) | `inquiries:read` | `read` |
+| [`inquiry.open_subjects`](#inquiryopen_subjects) | `inquiries:read` | `read` |
 | [`inquiry.post`](#inquirypost) | `inquiries:write` | `draft` |
 | [`inquiry.send_draft`](#inquirysend_draft) | `inquiries:write` | `irreversible` |
 | [`inquiry.set_done`](#inquiryset_done) | `inquiries:write` | `draft` |
@@ -194,7 +196,7 @@ Eingabe:
 
 ## inquiry.list
 
-The inquiries of the organization, newest activity first. state: open (waits for an answer of the other side), answered (the other side wrote last) or done. subject filters by kind and optionally id; mine keeps those you asked. Each has its subject with a short label (the number of an invoice or estimate, supplier and number of a receipt, the description of an entry, the name of a bank transaction's counterparty, the designation of an asset, form and period of a VAT return; read now), who asked, the first lines of the first post, the number of sent posts, the time and side of the newest one, and unread (posts of others you have not seen). Page with before = nextBefore and beforeId = nextBeforeId (the id breaks ties between rows with the same time).
+The inquiries of the organization, newest activity first. state: open (waits for an answer of the other side), answered (the other side wrote last) or done. subject filters by kind and optionally id; mine keeps those you asked; waitingFor me keeps those that wait for your side (not done, and the newest sent post is the other side's). Each has its subject with a short label (the number of an invoice or estimate, supplier and number of a receipt, the description of an entry, the name of a bank transaction's counterparty, the designation of an asset, form and period of a VAT return; read now), who asked, the first lines of the first post, the number of sent posts, the time and side of the newest one, and unread (posts of others you have not seen). Page with before = nextBefore and beforeId = nextBeforeId (the id breaks ties between rows with the same time).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -210,6 +212,7 @@ Eingabe:
     id?: string;
   };
   mine?: boolean;
+  waitingFor?: "me";
   limit?: number;
   before?: string;
   beforeId?: string;
@@ -299,6 +302,83 @@ Record<string, unknown>
   reason: ("mail_not_set_up" | "nothing_new" | "send_failed") | null;
   recipients: number;
   posts: number;
+}
+```
+
+</details>
+
+## inquiry.open_in_period
+
+The inquiries that are not done about things that fall into a period (from to to, both days included), for the hint before preparing a VAT return: the count and the newest 20. The date of a thing: a receipt its document date (issue date), an invoice its issue date (not an estimate), a journal entry its entry date, a bank transaction its booking date. Inquiries about nothing, about estimates, assets or VAT returns, and about a receipt without a document date do not count. Nothing is blocked by them.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `inquiries:read` | `read` (liest nur) | – |
+
+Eingabe:
+
+```ts
+{
+  from: string;
+  to: string;
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  count: number;
+  inquiries: {
+    id: string;
+    state: "open" | "answered" | "done";
+    subject: {
+      kind: "receipt" | "invoice" | "estimate" | "journal_entry" | "bank_transaction" | "asset" | "vat_return";
+      id: string;
+      label: string | null;
+    } | null;
+    askedBy: {
+      id: string;
+      name: string;
+    };
+    askingSide: "organization" | "advisor";
+    createdAt: string;
+    doneAt: string | null;
+    firstLines: string;
+    postCount: number;
+    lastPostAt: string | null;
+    lastPostSide: ("organization" | "advisor") | null;
+    unread: number;
+    hasDraft: boolean;
+    activityAt: string;
+  }[];
+}
+```
+
+</details>
+
+## inquiry.open_subjects
+
+The things of one kind (ids) that have an inquiry that is not done, for the filter "with an open inquiry" in a list. At most 500 ids; capped is true when there are more.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `inquiries:read` | `read` (liest nur) | – |
+
+Eingabe:
+
+```ts
+{
+  kind: "receipt" | "invoice" | "estimate" | "journal_entry" | "bank_transaction" | "asset" | "vat_return";
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  ids: string[];
+  capped: boolean;
 }
 ```
 

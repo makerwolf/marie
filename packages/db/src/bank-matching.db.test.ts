@@ -185,6 +185,9 @@ describe.skipIf(!databaseTestsEnabled)('bank matching on PostgreSQL', () => {
       expect(await states('matched')).toEqual([(paid as { id: string }).id]);
       expect(await states('drafted')).toEqual([(later as { id: string }).id]);
       expect(await states('open')).not.toContain((later as { id: string }).id);
+      // `ids` keeps only the named transactions (the filter "with an open inquiry"); an empty list keeps none
+      expect(((await run(orgs.main, 'bank_transaction.list', { ids: [(later as { id: string }).id], limit: 200 }))['transactions'] as Array<{ id: string }>).map((x) => x.id)).toEqual([(later as { id: string }).id]);
+      expect((await run(orgs.main, 'bank_transaction.list', { ids: [], limit: 200 }))['transactions']).toEqual([]);
       const coverage = (await run(orgs.main, 'bank_transaction.list', { bankAccountId: banks.main.id }))['accounts'][0];
       // the open one is the first transaction of this file, freed again when its draft was discarded
       expect(coverage).toMatchObject({ draftedCredits: { count: 1, sum: 600_00 }, openCredits: { count: 1, sum: 1200_00 } });

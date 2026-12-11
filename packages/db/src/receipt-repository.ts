@@ -425,6 +425,7 @@ export class PgReceiptRepository implements ReceiptRepository {
     let query = this.#db.selectFrom('receipt').selectAll().orderBy('id', newest ? 'desc' : 'asc').limit(filter.limit);
     if (filter.status !== undefined) query = query.where('status', '=', filter.status);
     if (filter.direction !== undefined) query = query.where('direction', '=', filter.direction);
+    if (filter.ids !== undefined) query = filter.ids.length === 0 ? query.where(sql<boolean>`false`) : query.where('id', 'in', [...filter.ids]);
     if (filter.afterId !== undefined) query = query.where('id', newest ? '<' : '>', filter.afterId);
     const rows = await query.execute();
     const refs = await this.#seriesRefs(rows.flatMap((row) => (row.series_id === null ? [] : [row.series_id])));

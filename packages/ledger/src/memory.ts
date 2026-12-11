@@ -229,7 +229,8 @@ export class InMemoryLedgerRepository implements LedgerRepository {
           (filter.from === undefined || entry.entryDate >= filter.from) &&
           (filter.to === undefined || entry.entryDate <= filter.to) &&
           (filter.sourceType === undefined || entry.sourceType === filter.sourceType) &&
-          (filter.sourceId === undefined || entry.sourceId === filter.sourceId),
+          (filter.sourceId === undefined || entry.sourceId === filter.sourceId) &&
+          (filter.ids === undefined || filter.ids.includes(entry.id)),
       )
       .slice(0, filter.limit)
       .map((entry) => {

@@ -74,6 +74,9 @@ vom BMF veröffentlicht, steht ein Hinweis, dass die Kennzahlen der letzten ver�
 
 ## Meldung vorbereiten und einreichen
 
+Sind zu Sachen des Zeitraums Rückfragen nicht erledigt, steht vor den Schaltflächen ein Satz mit ihrer Zahl und
+einem Link zur Seite **Rückfragen**; er hält nichts auf ([rueckfragen.md](rueckfragen.md)).
+
 Die Schaltflächen stehen nur mit dem Recht `filings:write`; sonst sagt die Seite, dass Sie die Meldung nur ansehen
 dürfen.
 

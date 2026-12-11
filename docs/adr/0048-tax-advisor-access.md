@@ -234,9 +234,13 @@ the navigation; handbook page `docs/handbuch/rueckfragen.md`.
   look; no other name is.
 - The audit log holds ids and states, never a post's text.
 
-Limits: no marks or filters in the lists and no hints when booking or
-preparing a VAT return yet; text only; no web push; nothing was looked at
-by eye.
+- The lists of receipts, invoices, estimates, entries, bank transactions
+  and assets mark a thing with an inquiry that is not done and filter by
+  it; booking a receipt and the VAT period page say when inquiries are
+  open. Nothing is held up.
+
+Limits: the VAT hint goes by the document date of a receipt, not by its
+payment; text only; no web push; nothing was looked at by eye.
 
 ## Open
 

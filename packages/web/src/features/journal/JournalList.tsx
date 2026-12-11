@@ -5,6 +5,7 @@ import { callCommand } from '../../api/client';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
+import { MarkOf, OpenInquiryFilter, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
 import styles from './Journal.module.css';
 import { StatusBadge, type EntrySummary } from './shared';
 
@@ -17,7 +18,7 @@ function EntryAmount({ entry }: { entry: EntrySummary }) {
   return <>{entry.debitTotals.length === 0 ? '–' : entry.debitTotals.map((total) => money(total.amount, total.currency)).join(' + ')}</>;
 }
 
-function Row({ entry }: { entry: EntrySummary }) {
+function Row({ entry, marks }: { entry: EntrySummary; marks: ReadonlyMap<string, number> }) {
   const { t, date } = useI18n();
   return (
     <tr>
@@ -31,6 +32,7 @@ function Row({ entry }: { entry: EntrySummary }) {
         <Link to="/journal/$entryId" params={{ entryId: entry.id }}>
           {entry.description === '' ? t('journal.noDescription') : entry.description}
         </Link>
+        <MarkOf marks={marks} id={entry.id} />
         {entry.sourceType === 'receipt' && entry.sourceId !== null && (
           <>
             {' '}
@@ -79,15 +81,21 @@ export function JournalList({ initialStatus = 'all' }: { initialStatus?: StatusF
   const { t } = useI18n();
   const [status, setStatus] = useState<StatusFilter>(initialStatus);
   const filterId = useId();
+  const [withInquiry, setWithInquiry] = useState(false);
+  // "With an open inquiry": the server names the ids (up to 500); the list command then loads exactly those.
+  const open = useOpenInquiryIds('journal_entry', withInquiry);
+  const ids = withInquiry ? open.data?.ids : undefined;
   const query = useInfiniteQuery({
-    queryKey: ['command', 'journal.list', 'pages', status],
+    enabled: !withInquiry || ids !== undefined,
+    queryKey: ['command', 'journal.list', 'pages', status, ids ?? null],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
-      callCommand('journal.list', { limit: PAGE_SIZE, order: 'date', ...(status !== 'all' && { status }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+      callCommand('journal.list', { limit: PAGE_SIZE, order: 'date', ...(status !== 'all' && { status }), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 30_000,
   });
   const entries = query.data?.pages.flatMap((page) => page.entries) ?? [];
+  const marks = useInquiryMarks('journal_entry', entries.map((entry) => entry.id));
 
   return (
     <>
@@ -101,9 +109,11 @@ export function JournalList({ initialStatus = 'all' }: { initialStatus?: StatusF
             <option value="draft">{t('journal.status.draft')}</option>
           </select>
         </div>
+        <OpenInquiryFilter checked={withInquiry} onChange={setWithInquiry} capped={open.data?.capped === true} />
       </div>
+      {open.isError && <ErrorNotice error={open.error} />}
       {query.isError && <ErrorNotice error={query.error} />}
-      {query.isPending && (
+      {query.isPending && !(withInquiry && ids === undefined && open.isError) && (
         <p role="status" className="muted">
           {t('common.loading')}
         </p>
@@ -129,7 +139,7 @@ export function JournalList({ initialStatus = 'all' }: { initialStatus?: StatusF
               </thead>
               <tbody>
                 {entries.map((entry) => (
-                  <Row key={entry.id} entry={entry} />
+                  <Row key={entry.id} entry={entry} marks={marks} />
                 ))}
               </tbody>
             </table>

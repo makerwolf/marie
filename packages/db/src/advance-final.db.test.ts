@@ -496,6 +496,10 @@ describe.skipIf(!databaseTestsEnabled)('advance and final invoices on PostgreSQL
     expect(sold.find((document) => document['id'] === advance['id'])).toMatchObject({ settledBy: { id: issued['id'], number: issued['number'] } });
     const finals = (await run('invoice.list', { kind: 'final' }))['documents'] as Array<Record<string, any>>;
     expect(finals.find((document) => document['id'] === issued['id'])).toMatchObject({ deductedAmount: 300_00, amountDue: 2400_00 - 300_00 });
+    // `ids` keeps only the named documents (the filter "with an open inquiry"); an empty list keeps none
+    const byIds = (await run('invoice.list', { ids: [advance['id']], limit: 200 }))['documents'] as Array<Record<string, any>>;
+    expect(byIds.map((document) => document['id'])).toEqual([advance['id']]);
+    expect(((await run('invoice.list', { ids: [], limit: 200 }))['documents'] as unknown[]).length).toBe(0);
   });
 
   it('the database checks the deductions of an issued final invoice as a whole at the commit: the list, the rates, the lines, what was received', async () => {
