@@ -7,6 +7,7 @@ import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
+import { MarkOf, OpenInquiryFilter, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
 import { DirectionChoice } from './DirectionChoice';
 import { DIRECTION_FILTERS, INBOX_STATUSES, fileMarkOf, isDirectionFilter, missingOf, type DirectionFilter, type InboxStatus, type ReceiptDirection, type ReceiptListItem } from './receiptModel';
 import styles from './Receipts.module.css';
@@ -21,7 +22,7 @@ function hasFiles(event: DragEvent): boolean {
   return Array.from(event.dataTransfer?.types ?? []).includes('Files');
 }
 
-function Row({ receipt, tabIndex, onFocusRow }: { receipt: ReceiptListItem; tabIndex: 0 | -1; onFocusRow: () => void }) {
+function Row({ receipt, tabIndex, onFocusRow, marks }: { receipt: ReceiptListItem; tabIndex: 0 | -1; onFocusRow: () => void; marks: ReadonlyMap<string, number> }) {
   const { t, money, date } = useI18n();
   const mark = fileMarkOf(receipt.fileMimeType);
   const missing = missingOf(receipt);
@@ -36,6 +37,7 @@ function Row({ receipt, tabIndex, onFocusRow }: { receipt: ReceiptListItem; tabI
         </span>
         <span className={styles['rowMain']}>
           <strong>{title}</strong>
+          <MarkOf marks={marks} id={receipt.id} />
           <span className="muted">{receipt.documentNumber ?? '–'}</span>
           {receipt.direction === 'income' && (
             <span className={styles['incomeMark']} data-testid="income-mark">
@@ -70,19 +72,24 @@ function Row({ receipt, tabIndex, onFocusRow }: { receipt: ReceiptListItem; tabI
 }
 
 /** The receipts of one status, newest first, with the keyboard: arrows move, Home and End jump, Enter opens (it is a link). */
-function Items({ status, direction }: { status: InboxStatus; direction: DirectionFilter }) {
+function Items({ status, direction, withInquiry }: { status: InboxStatus; direction: DirectionFilter; withInquiry: boolean }) {
   const { t } = useI18n();
+  // "With an open inquiry": the server names the ids (up to 500); the list command then loads exactly those.
+  const open = useOpenInquiryIds('receipt', withInquiry);
+  const ids = withInquiry ? open.data?.ids : undefined;
   const query = useInfiniteQuery({
-    queryKey: ['command', 'receipt.list', 'pages', status, direction],
+    queryKey: ['command', 'receipt.list', 'pages', status, direction, ids ?? null],
+    enabled: !withInquiry || ids !== undefined,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
-      callCommand('receipt.list', { status, order: 'newest', limit: PAGE_SIZE, ...(direction !== 'all' && { direction }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+      callCommand('receipt.list', { status, order: 'newest', limit: PAGE_SIZE, ...(direction !== 'all' && { direction }), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 10_000,
   });
   const list = useRef<HTMLUListElement>(null);
   const [current, setCurrent] = useState(0);
   const receipts = query.data?.pages.flatMap((page) => page.receipts) ?? [];
+  const marks = useInquiryMarks('receipt', receipts.map((receipt) => receipt.id));
 
   const move = useCallback((event: KeyboardEvent<HTMLUListElement>) => {
     const rows = Array.from(list.current?.querySelectorAll<HTMLAnchorElement>('[data-receipt-row]') ?? []);
@@ -98,6 +105,7 @@ function Items({ status, direction }: { status: InboxStatus; direction: Directio
     }
   }, []);
 
+  if (open.isError) return <ErrorNotice error={open.error} />;
   if (query.isError) return <ErrorNotice error={query.error} />;
   if (query.isPending) {
     return (
@@ -126,9 +134,14 @@ function Items({ status, direction }: { status: InboxStatus; direction: Directio
     <div className="stack">
       <ul ref={list} className={styles['list']} aria-label={t(`receipts.tab.${status}`)} onKeyDown={move}>
         {receipts.map((receipt, index) => (
-          <Row key={receipt.id} receipt={receipt} tabIndex={index === Math.min(current, receipts.length - 1) ? 0 : -1} onFocusRow={() => setCurrent(index)} />
+          <Row key={receipt.id} receipt={receipt} tabIndex={index === Math.min(current, receipts.length - 1) ? 0 : -1} onFocusRow={() => setCurrent(index)} marks={marks} />
         ))}
       </ul>
+      {withInquiry && open.data?.capped === true && (
+        <p className="hint" data-testid="open-inquiry-capped">
+          {t('inq.filter.capped')}
+        </p>
+      )}
       <div className="cluster-between">
         <p className="muted" role="status">
           {t('receipts.shown', { count: receipts.length })}
@@ -152,6 +165,7 @@ export function ReceiptList({ status, direction = 'all' }: { status: InboxStatus
   const picker = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   // What the next files are uploaded as; the choice stays until the person changes it.
+  const [withInquiry, setWithInquiry] = useState(false);
   const [uploadDirection, setUploadDirection] = useState<ReceiptDirection>('expense');
   const queue = useUploadQueue(() => {
     void client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
@@ -281,9 +295,10 @@ export function ReceiptList({ status, direction = 'all' }: { status: InboxStatus
               </option>
             ))}
           </select>
+          <OpenInquiryFilter checked={withInquiry} onChange={setWithInquiry} />
         </div>
         <div id="receipts-panel" role="tabpanel" aria-labelledby={`receipts-tab-${status}`}>
-          <Items status={status} direction={direction} />
+          <Items status={status} direction={direction} withInquiry={withInquiry} />
         </div>
         <p>
           <Link to="/receipts/series" data-testid="series-link">

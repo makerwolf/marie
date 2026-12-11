@@ -279,11 +279,12 @@ export function registerReceiptImportAndFileCommands(
     defineCommand({
       name: 'receipt.list',
       description:
-        'List receipts, oldest first (order newest: newest first), optionally by status and by direction (expense or income). Page with afterId. Each receipt carries ' +
+        'List receipts, oldest first (order newest: newest first), optionally by status and by direction (expense or income), or only the given ids (at most 500). Page with afterId. Each receipt carries ' +
         'its direction and the type and name of its original file (fileMimeType, fileName; no bytes).',
       input: z.object({
         status: status.optional(),
         direction: direction.optional(),
+        ids: z.array(id).max(500).optional(),
         limit: z.int().min(1).max(200).default(50),
         afterId: id.optional(),
         order: z.enum(['oldest', 'newest']).default('oldest'),
@@ -296,7 +297,7 @@ export function registerReceiptImportAndFileCommands(
       risk: 'read',
       handler: async (input, context) => {
         const repo = repository(context);
-        const receipts = await repo.list({ limit: input.limit, status: input.status, direction: input.direction, afterId: input.afterId, order: input.order });
+        const receipts = await repo.list({ limit: input.limit, status: input.status, direction: input.direction, ids: input.ids, afterId: input.afterId, order: input.order });
         const listed = [];
         for (const receipt of receipts) {
           const file = await repo.getFile(receipt.id);

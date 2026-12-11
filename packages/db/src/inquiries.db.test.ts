@@ -152,6 +152,57 @@ describe.skipIf(!databaseTestsEnabled)('inquiries (migration 0077)', () => {
     });
   });
 
+  describe('marks, filter and period', () => {
+    const insert = async (table: string, columns: string, values: string, organizationId = a.organizationId): Promise<string> =>
+      (await t.admin.query<{ id: string }>(`INSERT INTO ${table} (organization_id, ${columns}) VALUES ($1, ${values}) RETURNING id`, [organizationId])).rows[0]?.id as string;
+
+    it('lists the things with an inquiry that is not done, capped, and nothing of another organization', async () => {
+      const mine = await insert('receipt', `created_by_actor_type, created_by_actor_id, issue_date`, `'user', 'u', '2026-05-10'`);
+      const finished = await insert('receipt', `created_by_actor_type, created_by_actor_id, issue_date`, `'user', 'u', '2026-05-11'`);
+      await ask('offen', { subject: { kind: 'receipt', id: mine }, minute: 60 });
+      const closed = await ask('erledigt', { subject: { kind: 'receipt', id: finished }, minute: 61 });
+      await inOrg(a.organizationId, (store) => store.setDone(closed.inquiry.id, a.ownerUserId, at(62)));
+      const found = await inOrg(a.organizationId, (store) => store.openSubjects(a.ownerUserId, 'receipt', 500));
+      expect(found.ids).toContain(mine);
+      expect(found.ids).not.toContain(finished);
+      expect(found.capped).toBe(false);
+      const capped = await inOrg(a.organizationId, (store) => store.openSubjects(a.ownerUserId, 'receipt', 1));
+      expect(capped.ids).toHaveLength(1);
+      expect(capped.capped).toBe(found.ids.length > 1);
+      expect(await inOrg(b.organizationId, (store) => store.openSubjects(b.ownerUserId, 'receipt', 500))).toEqual({ ids: [], capped: false });
+    });
+
+    it('counts the open inquiries in a period by the date of the thing and keeps to the organization', async () => {
+      const receipt = await insert('receipt', `created_by_actor_type, created_by_actor_id, issue_date`, `'user', 'u', '2026-07-15'`);
+      const undated = await insert('receipt', `created_by_actor_type, created_by_actor_id`, `'user', 'u'`);
+      const entry = await insert('journal_entry', `entry_date, description`, `'2026-07-31', 'Juli'`);
+      const outside = await insert('journal_entry', `entry_date, description`, `'2026-08-01', 'August'`);
+      await ask('Beleg', { subject: { kind: 'receipt', id: receipt }, minute: 70 });
+      await ask('Ohne Datum', { subject: { kind: 'receipt', id: undated }, minute: 71 });
+      await ask('Buchung', { subject: { kind: 'journal_entry', id: entry }, minute: 72 });
+      await ask('Außerhalb', { subject: { kind: 'journal_entry', id: outside }, minute: 73 });
+      await ask('Allgemein', { minute: 74 });
+      const done = await ask('Erledigt', { subject: { kind: 'receipt', id: receipt }, minute: 75 });
+      await inOrg(a.organizationId, (store) => store.setDone(done.inquiry.id, a.ownerUserId, at(76)));
+      const found = await inOrg(a.organizationId, (store) => store.openInPeriod(a.ownerUserId, '2026-07-01', '2026-07-31', 20));
+      expect(found.count).toBe(2);
+      expect(found.inquiries.map((row) => row.firstText)).toEqual(['Buchung', 'Beleg']);
+      expect((await inOrg(a.organizationId, (store) => store.openInPeriod(a.ownerUserId, '2026-07-01', '2026-07-31', 1))).inquiries).toHaveLength(1);
+      expect((await inOrg(a.organizationId, (store) => store.openInPeriod(a.ownerUserId, '2026-07-01', '2026-07-31', 1))).count).toBe(2);
+      expect(await inOrg(b.organizationId, (store) => store.openInPeriod(b.ownerUserId, '2026-07-01', '2026-07-31', 20))).toEqual({ count: 0, inquiries: [] });
+    });
+
+    it('filters the list by the side an inquiry waits for', async () => {
+      const own = await ask('Wir fragen', { minute: 80 });
+      const theirs = await ask('Sie fragen', { by: advisorId, side: 'advisor', minute: 81 });
+      const ids = async (side: 'organization' | 'advisor') => (await inOrg(a.organizationId, (store) => store.list(a.ownerUserId, { limit: 200, waitingFor: side }))).map((row) => row.id);
+      expect(await ids('organization')).toContain(theirs.inquiry.id);
+      expect(await ids('organization')).not.toContain(own.inquiry.id);
+      expect(await ids('advisor')).toContain(own.inquiry.id);
+      expect(await ids('advisor')).not.toContain(theirs.inquiry.id);
+    });
+  });
+
   describe('mail marks', () => {
     it('finds the organizations with sent posts and mail settings, and counts what no mail covered', async () => {
       expect(await listInquiryMailOrganizations(t.db)).toEqual([]);

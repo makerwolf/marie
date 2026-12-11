@@ -6,6 +6,7 @@ import { commandQuery } from '../../api/hooks';
 import { useRefreshBank } from './bankQueries';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
+import { MarkOf, OpenInquiryFilter, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
 import { useDebounced } from '../receipts/useDebounced';
 import { TX_FILTERS, counterpartyOf, type TxFilter } from './bankModel';
 import { SignedAmount, StateBadge } from './parts';
@@ -39,16 +40,22 @@ export function TransactionList({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [debounced]);
 
+  const [withInquiry, setWithInquiry] = useState(false);
+  // "With an open inquiry": the server names the ids (up to 500); the list command then loads exactly those.
+  const open = useOpenInquiryIds('bank_transaction', withInquiry);
+  const ids = withInquiry ? open.data?.ids : undefined;
   const query = useInfiniteQuery({
-    queryKey: ['command', 'bank_transaction.list', 'pages', bankAccountId, filter, search],
+    enabled: !withInquiry || ids !== undefined,
+    queryKey: ['command', 'bank_transaction.list', 'pages', bankAccountId, filter, search, ids ?? null],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
-      callCommand('bank_transaction.list', { bankAccountId, order: 'newest', limit: PAGE_SIZE, ...(filter !== 'all' && { state: filter }), ...(search !== '' && { text: search }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+      callCommand('bank_transaction.list', { bankAccountId, order: 'newest', limit: PAGE_SIZE, ...(filter !== 'all' && { state: filter }), ...(search !== '' && { text: search }), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 10_000,
   });
   const list = useRef<HTMLUListElement>(null);
   const transactions = query.data?.pages.flatMap((page) => page.transactions) ?? [];
+  const marks = useInquiryMarks('bank_transaction', transactions.map((transaction) => transaction.id));
 
   // Transactions with one of the owner's private IBANs (ADR-0040): proposed, never booked by themselves.
   const refresh = useRefreshBank();
@@ -95,7 +102,9 @@ export function TransactionList({
           <label htmlFor="bank-search">{t('bankTx.search')}</label>
           <input id="bank-search" className="input" type="search" autoComplete="off" value={text} onChange={(event) => setText(event.target.value)} placeholder={t('bankTx.search.placeholder')} />
         </div>
+        <OpenInquiryFilter checked={withInquiry} onChange={setWithInquiry} capped={open.data?.capped === true} />
       </div>
+      {open.isError && <ErrorNotice error={open.error} />}
       {query.isError && <ErrorNotice error={query.error} />}
       {bulk.error !== null && <ErrorNotice error={bulk.error} />}
       {bulkDone !== undefined && proposals.length === 0 && (
@@ -144,6 +153,7 @@ export function TransactionList({
                     <span className={styles['txDate']}>{date(transaction.bookingDate)}</span>
                     <span className={styles['txMain']}>
                       <strong>{name ?? t('bankTx.noCounterparty')}</strong>
+                      <MarkOf marks={marks} id={transaction.id} />
                       <span className="muted">{transaction.remittance ?? ''}</span>
                       {proposalOf.has(transaction.id) && (
                         <span data-testid="bank-private-proposal">{t(proposalOf.get(transaction.id) === 'withdrawal' ? 'bankTx.private.withdrawal' : 'bankTx.private.deposit')}</span>

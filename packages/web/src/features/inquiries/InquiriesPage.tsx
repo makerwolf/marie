@@ -9,7 +9,7 @@ import { PageHeader } from '../../ui/PageHeader';
 import { AskDialog } from './AskDialog';
 import { InquiryRow } from './InquiryRow';
 import styles from './Inquiries.module.css';
-import { invalidateInquiries, sideOfRole, waitsFor, type InquirySummary } from './inquiryModel';
+import { invalidateInquiries, type InquirySummary } from './inquiryModel';
 
 export type InquiryFilter = 'waiting' | 'open' | 'done' | 'all';
 export const INQUIRY_FILTERS: readonly InquiryFilter[] = ['waiting', 'open', 'done', 'all'];
@@ -26,24 +26,24 @@ function NotifyOutcome({ result }: { result: CommandOutput<'inquiry.notify_now'>
 
 /**
  * All inquiries of the organization, newest activity first, filtered by tabs: what waits for the person's side, what is not done, what is done, all.
- * The two first filters read the list as the server gives it and drop rows here: "waits" needs the side of the last post, which the list command has no filter for.
+ * "Waits for you" is the server's filter (`waitingFor: 'me'`); "not done" drops the done rows here.
  */
 export function InquiriesPage({ filter }: { filter: InquiryFilter }) {
   const { t } = useI18n();
   const navigate = useNavigate();
   const client = useQueryClient();
   const session = useSession();
-  const side = sideOfRole(session.organization.role);
   const canWrite = session.scopes.includes('inquiries:write');
   const [asking, setAsking] = useState(false);
   const [sent, setSent] = useState(false);
   const counts = useCommandQuery('inquiry.counts', {}, { staleTime: 10_000 });
   const query = useInfiniteQuery({
-    queryKey: ['command', 'inquiry.list', 'page', filter === 'done' ? 'done' : 'any'] as const,
+    queryKey: ['command', 'inquiry.list', 'page', filter === 'done' ? 'done' : filter === 'waiting' ? 'waiting' : 'any'] as const,
     queryFn: ({ pageParam }) =>
       callCommand('inquiry.list', {
         limit: PAGE,
         ...(filter === 'done' && { state: 'done' as const }),
+        ...(filter === 'waiting' && { waitingFor: 'me' as const }),
         ...(pageParam !== undefined && { before: pageParam.before, beforeId: pageParam.beforeId }),
       }),
     initialPageParam: undefined as { before: string; beforeId: string } | undefined,
@@ -56,7 +56,7 @@ export function InquiriesPage({ filter }: { filter: InquiryFilter }) {
   });
 
   const all: InquirySummary[] = query.data?.pages.flatMap((page) => page.inquiries) ?? [];
-  const rows = filter === 'waiting' ? all.filter((row) => waitsFor(row, side)) : filter === 'open' ? all.filter((row) => row.state !== 'done') : all;
+  const rows = filter === 'open' ? all.filter((row) => row.state !== 'done') : all;
   const waiting = counts.data?.waiting;
 
   const onTabKey = (event: KeyboardEvent<HTMLDivElement>): void => {

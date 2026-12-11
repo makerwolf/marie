@@ -299,6 +299,13 @@ describe.skipIf(!databaseTestsEnabled)('journal integrity in PostgreSQL', () => 
       expect(dated.every((entry) => entry.entryDate.startsWith('2027'))).toBe(true);
     });
 
+    it('lists only the given ids (the filter "with an open inquiry"), none for an empty list', async () => {
+      const all = await run((repo) => repo.listEntries({ limit: 200 }));
+      const two = [all[0]?.id as string, all[2]?.id as string];
+      expect((await run((repo) => repo.listEntries({ limit: 200, ids: two }))).map((entry) => entry.id)).toEqual(two);
+      expect(await run((repo) => repo.listEntries({ limit: 200, ids: [] }))).toEqual([]);
+    });
+
     it('pages newest first with the same cursor, and gives the debit totals of many entries in one query', async () => {
       const oldest = await run((repo) => repo.listEntries({ limit: 200 }));
       const newest = await run((repo) => repo.listEntries({ limit: 200, order: 'newest' }));

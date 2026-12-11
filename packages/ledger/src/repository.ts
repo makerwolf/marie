@@ -164,6 +164,8 @@ export interface EntryFilter {
   /** Only entries of this source type, and of this source record (`sourceId`). */
   readonly sourceType?: EntrySourceType;
   readonly sourceId?: string;
+  /** Only these entries (at most 500; the filter "with an open inquiry"). */
+  readonly ids?: readonly string[];
 }
 
 /** What posted entries moved on one account in one currency: the signed sum of the lines (debit positive). */

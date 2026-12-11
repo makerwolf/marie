@@ -1097,7 +1097,7 @@ Eingabe:
 
 ## receipt.list
 
-List receipts, oldest first (order newest: newest first), optionally by status and by direction (expense or income). Page with afterId. Each receipt carries its direction and the type and name of its original file (fileMimeType, fileName; no bytes).
+List receipts, oldest first (order newest: newest first), optionally by status and by direction (expense or income), or only the given ids (at most 500). Page with afterId. Each receipt carries its direction and the type and name of its original file (fileMimeType, fileName; no bytes).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -1109,6 +1109,7 @@ Eingabe:
 {
   status?: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
   direction?: "expense" | "income";
+  ids?: string[];
   limit?: number;
   afterId?: string;
   order?: "oldest" | "newest";

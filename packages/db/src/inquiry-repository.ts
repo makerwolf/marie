@@ -247,6 +247,7 @@ export class PgInquiryRepository implements InquiryStore {
             ? sql`AND i.done_at IS NULL AND s.last_side IS NOT NULL AND s.last_side <> i.asking_side`
             : sql`AND i.done_at IS NULL AND (s.last_side IS NULL OR s.last_side = i.asking_side)`,
       filter.mine === true ? sql`AND i.asked_by = ${viewerUserId}` : sql``,
+      filter.waitingFor === undefined ? sql`` : sql`AND i.done_at IS NULL AND s.last_side IS NOT NULL AND s.last_side <> ${filter.waitingFor}`,
       filter.subject === undefined ? sql`` : sql`AND i.subject_kind = ${filter.subject.kind}`,
       filter.subject?.id === undefined ? sql`` : sql`AND i.subject_id = ${filter.subject.id}`,
       filter.before === undefined
@@ -289,6 +290,34 @@ export class PgInquiryRepository implements InquiryStore {
         GROUP BY i.subject_id`.execute(this.#db)
     ).rows;
     return new Map(rows.map((row) => [row.subject_id, row.n]));
+  }
+
+  async openSubjects(viewerUserId: string, kind: InquirySubjectKind, cap: number): Promise<{ readonly ids: readonly string[]; readonly capped: boolean }> {
+    if (!UUID.test(viewerUserId)) return { ids: [], capped: false };
+    const rows = (
+      await sql<{ subject_id: string }>`
+        SELECT DISTINCT i.subject_id
+        FROM inquiry i
+        WHERE i.organization_id = ${this.#organizationId} AND i.subject_kind = ${kind} AND i.subject_id IS NOT NULL AND i.done_at IS NULL
+          AND EXISTS (SELECT FROM inquiry_post p WHERE p.inquiry_id = i.id AND (p.state = 'sent' OR p.author_id = ${viewerUserId}))
+        ORDER BY i.subject_id
+        LIMIT ${cap + 1}`.execute(this.#db)
+    ).rows;
+    return { ids: rows.slice(0, cap).map((row) => row.subject_id), capped: rows.length > cap };
+  }
+
+  async openInPeriod(viewerUserId: string, from: string, to: string, limit: number): Promise<{ readonly count: number; readonly inquiries: readonly InquirySummary[] }> {
+    if (!UUID.test(viewerUserId)) return { count: 0, inquiries: [] };
+    const org = this.#organizationId;
+    // The date per kind: receipt issue_date, invoice (not estimate) issue_date, entry entry_date, bank transaction booking_date.
+    const inPeriod = sql`
+      AND i.done_at IS NULL AND i.subject_id IS NOT NULL AND (
+        (i.subject_kind = 'receipt' AND EXISTS (SELECT FROM receipt r WHERE r.organization_id = ${org} AND r.id = i.subject_id AND r.issue_date BETWEEN ${from}::date AND ${to}::date))
+        OR (i.subject_kind = 'invoice' AND EXISTS (SELECT FROM document d WHERE d.organization_id = ${org} AND d.id = i.subject_id AND d.type <> 'estimate' AND d.issue_date BETWEEN ${from}::date AND ${to}::date))
+        OR (i.subject_kind = 'journal_entry' AND EXISTS (SELECT FROM journal_entry e WHERE e.organization_id = ${org} AND e.id = i.subject_id AND e.entry_date BETWEEN ${from}::date AND ${to}::date))
+        OR (i.subject_kind = 'bank_transaction' AND EXISTS (SELECT FROM bank_transaction b WHERE b.organization_id = ${org} AND b.id = i.subject_id AND b.booking_date BETWEEN ${from}::date AND ${to}::date)))`;
+    const all = await this.#summaries(viewerUserId, inPeriod, sql`ORDER BY COALESCE(s.last_at, d.last_draft_at, i.created_at) DESC, i.id DESC`);
+    return { count: all.length, inquiries: all.slice(0, limit) };
   }
 
   async pendingMail(now: Date, side?: InquirySide): Promise<readonly PendingMail[]> {

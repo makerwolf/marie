@@ -2162,7 +2162,7 @@ Eingabe:
 
 ## invoice.list
 
-List invoices and cancellation documents (estimates have estimate.list), newest first, with totals and open amount per row. Filter by status (draft, issued, partly_paid, paid, cancelled, settled = an advance invoice that a final invoice settled, or overdue = unpaid and past the due date), kind (regular, advance, final), contact and issue period. A row shows its kind; an advance invoice the final invoice that settled it (`settledBy`); a final invoice its deductions and the amount due. `search` (words, all must match, case-insensitive) finds a document by its number, the contact name or the text of any line. Page with afterId.
+List invoices and cancellation documents (estimates have estimate.list), newest first, with totals and open amount per row. Filter by status (draft, issued, partly_paid, paid, cancelled, settled = an advance invoice that a final invoice settled, or overdue = unpaid and past the due date), kind (regular, advance, final), contact and issue period. `ids` (at most 500) keeps only those documents. A row shows its kind; an advance invoice the final invoice that settled it (`settledBy`); a final invoice its deductions and the amount due. `search` (words, all must match, case-insensitive) finds a document by its number, the contact name or the text of any line. Page with afterId.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -2179,6 +2179,7 @@ Eingabe:
   from?: string;
   to?: string;
   search?: string;
+  ids?: string[];
   limit?: number;
   afterId?: string;
 }

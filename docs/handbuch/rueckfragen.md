@@ -71,6 +71,35 @@ verfasst, steht getrennt unter **Entwürfe Ihres Agenten** mit dem Satz, dass es
 und noch nichts hinausgegangen ist. **Senden** schickt den Text so, wie er ist; **Verwerfen** wirft ihn
 weg. Nur Sie sehen Ihre Entwürfe.
 
+## Marken in den Listen und der Filter
+
+Eine Sache mit mindestens einer Rückfrage, die nicht erledigt ist (offen oder beantwortet), trägt in der Liste
+ein kleines Sprechblasen-Zeichen neben ihrem Namen. Sein Name, auch für Vorlese-Programme und als Hinweistext,
+sagt die Zahl: **1 offene Rückfrage**, **2 offene Rückfragen**. Es gibt die Marke in den Listen der Belege,
+Rechnungen, Angebote, Buchungen, Bankbewegungen und im Anlagenverzeichnis. Sie erscheint nur mit dem Recht
+`inquiries:read`; die Listen selbst bleiben, wie sie sind, MARIE fragt die Marken für die gerade gezeigten Zeilen
+getrennt ab (`inquiry.for_subjects`).
+
+Neben den anderen Filtern jeder dieser Listen steht das Kästchen **Mit offener Rückfrage**. Es zeigt nur die
+Sachen mit einer nicht erledigten Rückfrage, auch wenn sie nicht unter den ersten geladenen Zeilen stehen: Der
+Server nennt die Kennungen (`inquiry.open_subjects`, höchstens 500 je Art; sind es mehr, sagt ein Satz, dass die
+ersten 500 gezeigt werden), und die Liste lädt genau diese. Der Filter wirkt zusammen mit dem Reiter und der
+Suche der Liste. Im Anlagenverzeichnis blendet er die übrigen Zeilen des Jahres aus und lässt die Summenzeile weg.
+
+## Hinweise beim Buchen und bei der Voranmeldung
+
+Beides hält nichts auf:
+
+- **Beleg buchen**: Hat der Beleg eine nicht erledigte Rückfrage, steht im Dialog oben ein Satz **Zu diesem
+  Beleg ist eine Rückfrage offen.** mit dem Link **Rückfrage ansehen**. Das Buchen bleibt möglich.
+- **Voranmeldung** (Seite eines Zeitraums, [umsatzsteuer.md](umsatzsteuer.md)): Vor **Vorbereiten** und
+  **Als eingereicht markieren …** steht ein Satz mit der Zahl der nicht erledigten Rückfragen zu Sachen des
+  Zeitraums und dem Link **Zu den Rückfragen**. Welches Datum zählt (`inquiry.open_in_period`): beim Beleg das
+  Belegdatum, bei der Rechnung das Rechnungsdatum (Angebote zählen nicht), bei der Buchung das Buchungsdatum
+  der Buchung, bei der Bankbewegung das Buchungsdatum der Bank; beide Grenzen des Zeitraums zählen mit.
+  Allgemeine Rückfragen und solche zu Angeboten, Anlagen oder Meldungen zählen nicht; ein Beleg ohne Belegdatum
+  auch nicht.
+
 ## Die Seite Rückfragen
 
 Oben stehen **Allgemeine Rückfrage** (eine Frage zu keiner Sache) und **Jetzt benachrichtigen**. Die Liste
@@ -78,7 +107,8 @@ zeigt das Neueste zuerst, mit Stand, Sache, den ersten Zeilen und der Marke für
 Reiter:
 
 - **Wartet auf Sie**: nicht erledigt, und der letzte Beitrag stammt von der anderen Seite. Die Zahl steht
-  im Reiter.
+  im Reiter. Den Filter wendet der Server an (`inquiry.list` mit `waitingFor: 'me'`), die Liste ist also
+  auch über die geladenen Zeilen hinaus vollständig.
 - **Offen**: alles, was nicht erledigt ist (offen und beantwortet).
 - **Erledigt**.
 - **Alle**.
@@ -102,18 +132,17 @@ steht in Worten unter dem Knopf:
 
 Befehle `inquiry.*` ([befehle/inquiry.md](befehle/inquiry.md)): fragen (`inquiry.ask`), einen Beitrag
 schreiben (`inquiry.post`), lesen (`inquiry.list`, `inquiry.get`, `inquiry.counts`,
-`inquiry.for_subjects`). Ein Agent schreibt Beiträge nur als **Entwurf** der Person, für die er arbeitet.
+`inquiry.for_subjects`, `inquiry.open_subjects`, `inquiry.open_in_period`). Ein Agent schreibt Beiträge nur als **Entwurf** der Person, für die er arbeitet.
 Senden, Verwerfen, als gelesen markieren, auf erledigt setzen und Benachrichtigen sind Menschen
 vorbehalten.
 
 ## Grenzen
 
 - **Keine Dateien** in einem Beitrag: nur Text.
-- **Keine Marke in den Listen**: In den Listen der Belege, Rechnungen, Buchungen und Bankbewegungen
-  zeigt nichts, dass es eine offene Rückfrage gibt (der Befehl `inquiry.for_subjects` ist dafür
-  da, die Anzeige fehlt noch).
-- **Kein Hinweis beim Buchen** eines Belegs oder beim Vorbereiten einer Voranmeldung, dass Rückfragen
-  offen sind.
+- Der Filter **Mit offener Rückfrage** gilt nur, solange Sie die Seite offen haben (er steht nicht in der
+  Adresse), und zeigt höchstens 500 Sachen.
+- Das Datum einer Buchung für den Hinweis bei der Voranmeldung ist das Buchungsdatum, nicht der Zeitpunkt der
+  Umsatzsteuer (bei Istbesteuerung kann der später liegen); der Hinweis ist ein Wegweiser, keine Prüfung.
 - **Keine Benachrichtigung auf dem Telefon** (kein Web-Push); nur der Zähler in der Anwendung und die
   E-Mail.
 - Eine neu eingeladene Person der Steuerberatung sieht Beiträge, die vor ihrem Zugang gesendet wurden,

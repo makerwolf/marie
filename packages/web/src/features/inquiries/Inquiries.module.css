@@ -124,3 +124,19 @@
 .draft {
   border-style: dashed;
 }
+
+/* The small mark in a list row: a bubble with a word for assistive technology. */
+.listMark {
+  display: inline-flex;
+  align-items: center;
+  margin-left: var(--space-2);
+  color: var(--accent);
+  vertical-align: middle;
+}
+
+.filterCheck {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: var(--tap);
+}

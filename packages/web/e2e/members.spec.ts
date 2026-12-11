@@ -200,6 +200,15 @@ test('the owner asks about the receipt; the advisor sees the counter, opens the 
   await ownerPage.reload();
   await expect(ownerPanel.getByTestId('inquiry-row')).toContainText('beantwortet');
   await expect(ownerPage.getByTestId('inquiries-badge')).toContainText('1');
+
+  // While the inquiry is not done, the receipt list marks the row and the filter finds it by id.
+  await ownerPage.goto('/receipts');
+  const receiptRow = ownerPage.getByRole('link', { name: /beleg-der-beratung\.png/u }).first();
+  await expect(receiptRow.getByTestId('inquiry-mark')).toContainText('1 offene Rückfrage');
+  await ownerPage.getByRole('checkbox', { name: 'Mit offener Rückfrage' }).check();
+  await expect(ownerPage.locator('[data-receipt-row]')).toHaveCount(1);
+  await expect(ownerPage.locator('[data-receipt-row]').first()).toContainText('beleg-der-beratung.png');
+  await receiptRow.click();
   await ownerPanel.getByRole('link', { name: /Gefragt von/u }).click();
   await expect(ownerPage.getByTestId('inquiry-posts')).toContainText('Ja, voll abzugsfähig.');
   await ownerPage.getByTestId('inquiry-done').click();
@@ -207,6 +216,11 @@ test('the owner asks about the receipt; the advisor sees the counter, opens the 
   await ownerPage.getByRole('link', { name: 'Alle Rückfragen' }).first().click();
   await ownerPage.getByRole('tab', { name: 'Erledigt' }).click();
   await expect(ownerPage.getByTestId('inquiry-row')).toContainText('erledigt');
+
+  // Done: the receipt list carries no mark any more.
+  await ownerPage.goto('/receipts');
+  await expect(ownerPage.getByRole('link', { name: /beleg-der-beratung\.png/u }).first()).toBeVisible();
+  await expect(ownerPage.getByTestId('inquiry-mark')).toHaveCount(0);
 });
 
 test('the owner ends the access and the advisor lands on the sign-in at the next page', async () => {

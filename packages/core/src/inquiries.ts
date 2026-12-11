@@ -84,12 +84,21 @@ export interface InquiryListFilter {
   readonly state?: InquiryState | undefined;
   readonly subject?: { readonly kind: InquirySubjectKind; readonly id?: string | undefined } | undefined;
   readonly mine?: boolean | undefined;
+  /** Keeps what waits for this side: not done, something sent, and the newest sent post is the other side's. */
+  readonly waitingFor?: InquirySide | undefined;
   readonly limit: number;
   /** An `activityAt` of an earlier page. */
   readonly before?: string | undefined;
   /** With `before`: the id of the last row of the page before, so rows with the same activity time are not skipped. */
   readonly beforeId?: string | undefined;
 }
+
+/** The most things `openSubjects` gives back. */
+export const OPEN_SUBJECTS_CAP = 500;
+/** The most inquiries `openInPeriod` lists (the count is complete). */
+export const OPEN_IN_PERIOD_LIST = 20;
+/** Kinds whose date `openInPeriod` knows; the others (estimate, asset, VAT return) and inquiries about nothing do not count. */
+export const PERIOD_SUBJECT_KINDS = ['receipt', 'invoice', 'journal_entry', 'bank_transaction'] as const;
 
 export interface PendingMail {
   readonly userId: string;
@@ -129,6 +138,13 @@ export interface InquiryStore {
   counts(viewerUserId: string, viewerSide: InquirySide): Promise<{ readonly unreadInquiries: number; readonly waiting: number }>;
   /** Per id the number of inquiries about it that are not done (and visible to the viewer); ids without one are absent. */
   forSubjects(viewerUserId: string, kind: InquirySubjectKind, ids: readonly string[]): Promise<ReadonlyMap<string, number>>;
+  /** The ids of the things of one kind with an inquiry that is not done (visible to the viewer), at most `cap`; `capped` when there are more. */
+  openSubjects(viewerUserId: string, kind: InquirySubjectKind, cap: number): Promise<{ readonly ids: readonly string[]; readonly capped: boolean }>;
+  /**
+   * Inquiries not done about a receipt (its document date `issue_date`), an invoice (`issue_date`; not an estimate), a journal entry (`entry_date`) or a bank
+   * transaction (`booking_date`) whose date lies in from..to (inclusive, ISO dates): the count and the newest `limit` of them by activity.
+   */
+  openInPeriod(viewerUserId: string, from: string, to: string, limit: number): Promise<{ readonly count: number; readonly inquiries: readonly InquirySummary[] }>;
   /** The members in force (of one side, when given) with new posts that no mail covered yet. */
   pendingMail(now: Date, side?: InquirySide): Promise<readonly PendingMail[]>;
   markMailed(userId: string, through: Date, now: Date): Promise<void>;
@@ -168,6 +184,7 @@ export class InMemoryInquiryStore implements InquiryStore {
   readonly #inquiries: StoredInquiry[] = [];
   readonly #posts: StoredPost[] = [];
   readonly #subjects = new Map<string, string | null>();
+  readonly #dates = new Map<string, string>();
   readonly #readMarks = new Map<string, number>();
   readonly #mailMarks = new Map<string, string>();
   readonly #notified = new Map<InquirySide, Date>();
@@ -183,8 +200,9 @@ export class InMemoryInquiryStore implements InquiryStore {
   }
 
   /** Makes a subject exist for `resolveSubjects`. */
-  addSubject(subject: InquirySubject, label: string | null = null): void {
+  addSubject(subject: InquirySubject, label: string | null = null, date?: string): void {
     this.#subjects.set(subjectKey(subject), label);
+    if (date !== undefined) this.#dates.set(subjectKey(subject), date);
   }
 
   #id(): string {
@@ -322,6 +340,7 @@ export class InMemoryInquiryStore implements InquiryStore {
       .filter((summary): summary is InquirySummary => summary !== undefined)
       .filter((summary) => filter.state === undefined || summary.state === filter.state)
       .filter((summary) => filter.mine !== true || summary.askedBy === viewerUserId)
+      .filter((summary) => filter.waitingFor === undefined || waitsFor(summary, filter.waitingFor))
       .filter((summary) => filter.subject === undefined || (summary.subject?.kind === filter.subject.kind && (filter.subject.id === undefined || summary.subject.id === filter.subject.id)))
       .filter((summary) => filter.before === undefined || summary.activityAt < filter.before || (summary.activityAt === filter.before && filter.beforeId !== undefined && summary.id < filter.beforeId))
       .sort((a, b) => b.activityAt.localeCompare(a.activityAt) || b.id.localeCompare(a.id))
@@ -349,6 +368,29 @@ export class InMemoryInquiryStore implements InquiryStore {
       counts.set(inquiry.subject.id, (counts.get(inquiry.subject.id) ?? 0) + 1);
     }
     return counts;
+  }
+
+  #openInquiries(viewerUserId: string): StoredInquiry[] {
+    return this.#inquiries.filter((inquiry) => inquiry.doneAt === null && inquiry.subject !== null && this.#summary(inquiry, viewerUserId) !== undefined);
+  }
+
+  async openSubjects(viewerUserId: string, kind: InquirySubjectKind, cap: number): Promise<{ readonly ids: readonly string[]; readonly capped: boolean }> {
+    const ids = [...new Set(this.#openInquiries(viewerUserId).filter((inquiry) => inquiry.subject?.kind === kind).map((inquiry) => (inquiry.subject as InquirySubject).id))].sort();
+    return { ids: ids.slice(0, cap), capped: ids.length > cap };
+  }
+
+  async openInPeriod(viewerUserId: string, from: string, to: string, limit: number): Promise<{ readonly count: number; readonly inquiries: readonly InquirySummary[] }> {
+    const hits = this.#openInquiries(viewerUserId)
+      .filter((inquiry) => {
+        const subject = inquiry.subject as InquirySubject;
+        if (!(PERIOD_SUBJECT_KINDS as readonly string[]).includes(subject.kind)) return false;
+        const date = this.#dates.get(subjectKey(subject));
+        return date !== undefined && date >= from && date <= to;
+      })
+      .map((inquiry) => this.#summary(inquiry, viewerUserId))
+      .filter((summary): summary is InquirySummary => summary !== undefined)
+      .sort((a, b) => b.activityAt.localeCompare(a.activityAt) || b.id.localeCompare(a.id));
+    return { count: hits.length, inquiries: hits.slice(0, limit) };
   }
 
   async pendingMail(now: Date, side?: InquirySide): Promise<readonly PendingMail[]> {

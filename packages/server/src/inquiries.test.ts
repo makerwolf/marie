@@ -190,6 +190,45 @@ describe('inquiries (in memory)', () => {
     await post(open['inquiryId'], 'x', bertaActor, 3);
   });
 
+  it('lists what waits for the caller\'s side, and the things with an open inquiry (done ones do not count)', async () => {
+    const other = '00000000-0000-7000-8000-00000000c002';
+    env.inquiries.addSubject({ kind: 'receipt', id: other });
+    const asked = await ask('Von uns', user, 0);
+    const fromAdvisor = await ask('Vom Berater', bertaActor, 1, null);
+    const done = await ask('Erledigt', user, 2, { kind: 'receipt', id: other });
+    await run(env, 'inquiry.set_done', { inquiryId: done['inquiryId'] }, user);
+    const ids = async (actor: Actor) => ((await run(env, 'inquiry.list', { waitingFor: 'me' }, actor))['inquiries'] as Array<Record<string, any>>).map((i) => i['id']);
+    // the advisor wrote the last word of one, the organization of the other
+    expect(await ids(user)).toEqual([fromAdvisor['inquiryId']]);
+    expect(await ids(bertaActor)).toEqual([asked['inquiryId']]);
+    await post(asked['inquiryId'], 'Antwort', bertaActor, 3);
+    expect(await ids(user)).toEqual([asked['inquiryId'], fromAdvisor['inquiryId']]);
+    expect(await ids(bertaActor)).toEqual([]);
+    expect(await run(env, 'inquiry.open_subjects', { kind: 'receipt' }, claraActor)).toEqual({ ids: [RECEIPT], capped: false });
+    expect(await run(env, 'inquiry.open_subjects', { kind: 'invoice' }, user)).toEqual({ ids: [], capped: false });
+  });
+
+  it('counts the open inquiries about things in a period by the date of the thing', async () => {
+    const dated = (n: number) => `00000000-0000-7000-8000-0000000d${String(n).padStart(4, '0')}`;
+    env.inquiries.addSubject({ kind: 'receipt', id: dated(1) }, 'In', '2026-03-31');
+    env.inquiries.addSubject({ kind: 'receipt', id: dated(2) }, 'Out', '2026-04-01');
+    env.inquiries.addSubject({ kind: 'invoice', id: dated(3) }, 'Inv', '2026-03-01');
+    env.inquiries.addSubject({ kind: 'asset', id: dated(4) }, 'Asset', '2026-03-10');
+    env.inquiries.addSubject({ kind: 'receipt', id: dated(5) }, 'Done', '2026-03-10');
+    const subjects = [dated(1), dated(2), dated(5)].map((id) => ({ kind: 'receipt', id }));
+    await ask('a', user, 0, subjects[0]);
+    await ask('b', user, 1, subjects[1]);
+    await ask('c', user, 2, { kind: 'invoice', id: dated(3) });
+    await ask('d', user, 3, { kind: 'asset', id: dated(4) });
+    await ask('general', user, 4, null);
+    const finished = await ask('e', user, 5, subjects[2]);
+    await run(env, 'inquiry.set_done', { inquiryId: finished['inquiryId'] }, user);
+    const found = await run(env, 'inquiry.open_in_period', { from: '2026-03-01', to: '2026-03-31' }, bertaActor);
+    expect(found['count']).toBe(2);
+    expect((found['inquiries'] as Array<Record<string, any>>).map((i) => i['firstLines'])).toEqual(['c', 'a']);
+    expect(await refused(env, 'inquiry.open_in_period', { from: '2026-04-01', to: '2026-03-01' })).toMatchObject({ code: 'invalid_period' });
+  });
+
   it('counts only posts sent since the membership began as unread, and mails only about those', async () => {
     const late: MemberRecord = { ...berta, id: '00000000-0000-7000-8000-0000000000b9', userId: 'u9', name: 'Spaeter Berater', email: 'spaet@example.test', role: 'advisor_books', createdAt: at(10) };
     const lateActor: Actor = { type: 'user', id: 'u9', scopes: SCOPES };

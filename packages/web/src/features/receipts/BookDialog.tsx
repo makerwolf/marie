@@ -13,6 +13,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { DateField } from '../../ui/DateField';
 import { Dialog } from '../../ui/Dialog';
 import { EntryLines } from '../journal/JournalDetail';
+import { OpenInquiryHint } from '../inquiries/OpenInquiryHint';
 import { VatRateLine, PaidSuggestion } from './BookFxRates';
 import { FxBlock } from './FxBlock';
 import { parseRateText } from './fxModel';
@@ -270,6 +271,7 @@ export function BookDialog({
         {step === 'form' && (
           <form id="book-form" className="stack" onSubmit={submitForm} noValidate>
             {book.error !== null && <ErrorNotice error={book.error} />}
+            <OpenInquiryHint subject={{ kind: 'receipt', id: receipt.id }} />
             <DateField label={w('book.paymentDate')} text={paymentText} onTextChange={setPaymentText} hint={w('book.paymentDate.hint')} required error={!payment.ok && payment.code === 'empty' ? t('form.required') : undefined} />
             <fieldset>
               <legend>{w('book.account')}</legend>
