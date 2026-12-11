@@ -316,7 +316,10 @@ Es gibt bis zu drei Abschnitte:
     Rechnungen mit doppelter Kennung, Rechnungen, die noch auf die Zuordnung oder die Währungswahl warten, und Rechnungen,
     aus denen sich kein Beleg lesen lässt. Gibt es dieselbe Rechnung später doch als Rechnung (die Zuordnung hat sich
     geändert), legt MARIE nicht beides an: Was schon da ist, bleibt; der Probelauf-Bericht zählt es.
-  Eine Wahl lässt sich mit **Zurücknehmen** zurücknehmen. Eine Wahl ist keine steuerliche Beurteilung.
+  Eine Wahl lässt sich beim Beleg mit **Zurücknehmen** zurücknehmen. Unter jedem der beiden Wege steht, wie viele
+  Belege des Grundes so entschieden sind (etwa „5 Belege werden ausgelassen.“); **Alle … zurücknehmen** daneben macht
+  sie alle wieder offen, auch nach einem versehentlichen **Alle … offenen auslassen**. Die anders entschiedenen Belege
+  bleiben, wie sie sind. Eine Wahl ist keine steuerliche Beurteilung.
 - **Das bleibt im alten System**: Belege, für die MARIE keinen anderen Weg hat: Entwürfe, stornierte und Storno-Rechnungen, Rechnungen mit Betrag null oder negativem Betrag, Belege mit
   doppelter Kennung im Export, Zahlungen ans Finanzamt, private Zahlungen und Einkommensteuer sowie Einnahmebelege, die
   die Zuordnung als Ausgabe führt. Mit **... bleiben im alten System:

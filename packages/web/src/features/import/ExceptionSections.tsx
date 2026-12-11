@@ -48,6 +48,8 @@ export function ChoiceBlock({ group, toggled, onToggle, actions }: { group: Exce
   // A short list is open at first; the person can close it, a long one can be opened.
   const open = (total <= FILTER_FROM) !== toggled;
   const ways = ['leave_out', 'as_receipt_for_review'] as const;
+  /** The documents decided each way, for the way back of the group button (and of single decisions made one by one). */
+  const decided = { leave_out: group.withAlternative.leftOut, as_receipt_for_review: group.withAlternative.forReview };
   return (
     <section className={styles['exBlock']} aria-labelledby={`${base}-title`} data-testid={`import-exception-group-${group.reason}`} data-open={open}>
       <div className={styles['blockHead']}>
@@ -79,6 +81,16 @@ export function ChoiceBlock({ group, toggled, onToggle, actions }: { group: Exce
                 <button type="button" className="btn" disabled={actions.busy} onClick={() => actions.decideGroup({ reason: group.reason, alternative: true, choice })} data-testid={`import-exceptions-all-${choice}`}>
                   {t(`import.exceptions.choice.all.${choice}`, { count: undecided })}
                 </button>
+              </div>
+            )}
+            {decided[choice] > 0 && (
+              <div className="cluster" data-testid={`import-exceptions-decided-${choice}`}>
+                <p role="status">{t(`import.exceptions.choice.decided.${choice}`, { count: decided[choice] })}</p>
+                {actions.canWrite && (
+                  <button type="button" className="btn btn-quiet btn-sm" disabled={actions.busy} onClick={() => actions.undecideGroup({ reason: group.reason, choice })} data-testid={`import-exceptions-undo-${choice}`}>
+                    {t(`import.exceptions.choice.undo.${choice}`, { count: decided[choice] })}
+                  </button>
+                )}
               </div>
             )}
           </div>
