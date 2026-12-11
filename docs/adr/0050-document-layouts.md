@@ -1,6 +1,6 @@
 # ADR-0050: Layouts of outgoing documents: areas with places, the version in the snapshot, the real PDF as the preview
 
-- Status: Accepted (2026-12-11); slices 1 to 3 built
+- Status: Accepted (2026-12-11); slices 1 to 4 built
 - Decided by: the owner (2026-12-11, 35 questions answered in one
   session), written by the main session
 - Date: 2026-12-11
@@ -450,4 +450,19 @@ Limits:
   `warnings_not_acknowledged` until `layout_content_overflows@layout` is in `acknowledgedWarnings`; the check runs after the page is drawn, inside the unit
   of work. `invoice.preview` and the mail send do not check it.
 - Limits: a free name (no logo) is drawn in the logo box and may wrap beyond its nominal height; a footer line that wraps is dropped as a whole; the
-  overlap check of placed against free elements uses the nominal heights; the web editor knows none of this yet.
+  overlap check of placed against free elements uses the nominal heights.
+
+## As built (slice 4, web, 2026-12-11)
+
+- Panel: per logo, contact block and footer column the choice "Platz" / "Freie Position" with anchor side, x, y (and width, largest height)
+  (`FreeControls.tsx`). Switching to free starts from the element's frame in the last preview; switching back removes the free position and the old
+  place applies again. `footer.columnFrames` follows the columns when they are added, removed or reordered.
+- Dragging: a free element moves inside its area (shown lightly while dragging), clamped, rounded to 0.5 mm, relative to its anchor; a corner handle
+  resizes the frame of a contact block or footer column; Alt while starting to drag a placed element frees it at the drop point; the arrow keys move a
+  focused free frame by 0.5 mm (Shift: 5 mm).
+- Warnings stand in their own notice and do not block "Übernehmen"; a frame whose text was cut is marked. The issue dialogs of invoices and estimates
+  explain `layout_content_overflows` and offer to acknowledge it.
+- Limits: the areas in the browser come from `layout.options`, not from the preview; the start values of a switch to free come from the last preview,
+  which is up to 0.4 s old; Alt is read when the drag starts only; the overflow is found when issuing is refused, `invoice.validate` does not report
+  it before; the cancellation dialog has no words of its own for it. The main session saw one free-position PDF (the validation case) and one e2e
+  screenshot; the owner has seen none. Free positions were not tried with a real logo file in the browser.

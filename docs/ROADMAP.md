@@ -177,8 +177,11 @@ Open:
   frozen in an issued document; (slice 2) the page "Layouts" with the
   editor: properties panel, the real PDF of a sample document as the
   preview, versions; (slice 3) frames over the page: logo, contact block,
-  payment code and footer columns are dragged to their places. Open: free
-  positions in letterhead and footer (slice 4) and the rest
+  payment code and footer columns are dragged to their places; (slice 4)
+  a free position in millimetres per element in letterhead and footer,
+  with the overlap checks and a warning at issue when content does not
+  fit. Open: deviations per document kind and the choice on the draft
+  (slice 5) and the rest
 
 Not in this phase: recurring invoices, dunning, Peppol, invoices to federal
 agencies.

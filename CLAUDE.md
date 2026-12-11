@@ -822,9 +822,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   file was read by a tax advisor; page not seen by eye, on a phone, in
   dark mode or in English.
 
-- Document layouts (ADR-0050, slices 1 to 3 built 2026-12-11, limits in
-  its three "As built"): the editor previews sample documents only, always
-  with tax; dragging to places only, no free position, not on a phone; the
+- Document layouts (ADR-0050, slices 1 to 4 built 2026-12-11, limits in
+  its "As built" sections): the editor previews sample documents only,
+  always with tax; no dragging on a phone; the overlap check of a free
+  against a placed element uses nominal heights; a footer line that wraps
+  in a free frame is dropped whole; `invoice.validate` does not report the
+  overflow warning before issuing; the
   zones do not show a clash of logo and contact block; in the full runs
   of slice 3 at a load average near 20, `bank/batch.test.tsx` ("uploads
   all, shows them oldest first") and the e2e "income receipt in US
@@ -845,7 +848,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   are drawn with the new Inter files (names such as "Łukasz" print now);
   look at one preview. Then "Einstellungen, Layouts": make a layout,
   change font, colour, logo place and footer, look at the six sample
-  documents, drag the logo and a footer column on the page, "Übernehmen",
+  documents, drag the logo and a footer column on the page, switch the
+  logo to "Freie Position" and move it, "Übernehmen",
   set it as the standard and look at a draft.
   Read the font list of ADR-0050 section 5 and strike or add.
 
