@@ -30,6 +30,8 @@ export interface Layout {
   readonly payment: { readonly scanToPayPlace: Side };
   readonly footer: { readonly columns: readonly (readonly FooterItem[])[]; readonly columnFrames?: readonly (FreeFrame | null)[]; readonly onEveryPage: boolean; readonly pageNumbers: boolean };
   readonly followingPages: { readonly logo: boolean };
+  /** Per document kind (invoice, estimate, cancellation, advance, final): the table columns that differ from the base (ADR-0050 slice 5). */
+  readonly deviations?: Readonly<Record<string, { readonly table?: { readonly columns: readonly string[] } }>>;
 }
 
 export type LayoutSummary = CommandOutput<'layout.list'>['layouts'][number];
@@ -41,6 +43,17 @@ export type Area = { readonly xMm: number; readonly yMm: number; readonly widthM
 
 export const errorsOf = (problems: readonly Problem[]): Problem[] => problems.filter((problem) => problem.severity !== 'warning');
 export const warningsOf = (problems: readonly Problem[]): Problem[] => problems.filter((problem) => problem.severity === 'warning');
+
+/** The columns a document kind deviates to, or undefined when the kind follows the base layout. */
+export const deviationColumns = (layout: Layout, kind: string): readonly string[] | undefined => layout.deviations?.[kind]?.table?.columns;
+
+/** The layout with the columns of one kind set (a list) or taken back (undefined); an empty `deviations` object is removed. */
+export function withDeviation(layout: Layout, kind: string, columns: readonly string[] | undefined): Layout {
+  const { deviations, ...rest } = layout;
+  const others = Object.fromEntries(Object.entries(deviations ?? {}).filter(([key]) => key !== kind));
+  const next = columns === undefined ? others : { ...others, [kind]: { table: { columns } } };
+  return Object.keys(next).length === 0 ? rest : { ...rest, deviations: next };
+}
 
 /** The frame of a footer column, or null for a column that has its place. */
 export const columnFrameOf = (footer: Layout['footer'], index: number): FreeFrame | null => footer.columnFrames?.[index] ?? null;
@@ -69,7 +82,12 @@ export interface Working {
 
 /** The server sends the data of schema version 1 as an open object; this is the one place that says what it is. */
 export const asLayout = (data: Record<string, unknown>): Layout => data as unknown as Layout;
-export const layoutData = (layout: Layout): Record<string, unknown> => layout as unknown as Record<string, unknown>;
+/** The data to send: an empty `deviations` object (and a kind without columns) is left out. */
+export function layoutData(layout: Layout): Record<string, unknown> {
+  const kept = Object.entries(layout.deviations ?? {}).filter(([, deviation]) => deviation.table !== undefined);
+  const { deviations: _drop, ...rest } = layout;
+  return (kept.length === 0 ? rest : { ...rest, deviations: Object.fromEntries(kept) }) as unknown as Record<string, unknown>;
+}
 
 export const sameWorking = (left: Working, right: Working): boolean => left.logoFileId === right.logoFileId && JSON.stringify(left.layout) === JSON.stringify(right.layout);
 
@@ -97,6 +115,11 @@ export function contrastOnWhite(color: string): number | undefined {
 /** The words for a path of a problem: the longest known prefix (`footer.columns.2.1` is "Fußzeile"). */
 export function pathWords(path: string, i18n: Translator): string {
   const parts = path.split('.');
+  // `deviations.<kind>.table.columns...`: the kind is named.
+  if (parts[0] === 'deviations' && parts[1] !== undefined) {
+    const kind = kindName(parts[1], i18n);
+    return i18n.t('layouts.path.deviation', { kind });
+  }
   for (let length = parts.length; length > 0; length -= 1) {
     const key = `layouts.path.${parts.slice(0, length).join('.')}`;
     if (i18n.has(key)) return i18n.t(key);
@@ -106,6 +129,14 @@ export function pathWords(path: string, i18n: Translator): string {
 
 /** A problem of the server's check in words. A required statement has a sentence of its own. */
 export function problemWords(problem: Problem, i18n: Translator): string {
+  const text = problemText(problem, i18n);
+  const parts = problem.path.split('.');
+  // A problem of a deviation names the document kind (paths of `value_out_of_range` and `unknown_value` already do through `pathWords`).
+  if (parts[0] !== 'deviations' || parts[1] === undefined || (problem.code !== 'column_missing' && problem.code !== 'column_twice')) return text;
+  return i18n.t('layouts.problem.inKind', { text, kind: kindName(parts[1], i18n) });
+}
+
+function problemText(problem: Problem, i18n: Translator): string {
   const { t } = i18n;
   const subject = problem.subject ?? '';
   switch (problem.code) {
@@ -138,6 +169,12 @@ export function problemWords(problem: Problem, i18n: Translator): string {
     default:
       return `${problem.code} (${problem.path})`;
   }
+}
+
+/** The name of a document kind (Rechnung, Angebot, …). */
+export function kindName(id: string, i18n: Translator): string {
+  const key = `layouts.kind.${id}`;
+  return i18n.has(key) ? i18n.t(key) : id;
 }
 
 export function columnName(id: string, i18n: Translator): string {

@@ -501,3 +501,22 @@ Limits:
   there; the document output looks the layout name up per row in lists (one small read for a document with a stored layout; a draft resolves the standard); a
   draft's `layoutRef` of a layout that was deleted still shows the id in `layoutRef` while `effectiveLayout` names the standard; no screen yet (the web part of
   slice 5); the preview of a kind is drawn from invented lines, so only the table columns show a difference.
+
+## As built (slice 5, web, 2026-12-11)
+
+- **Editor, kinds**: a select "Belegart" above the panel ("Alle Belege (Grundlayout)" and one entry per `documentKinds`; the names are the app's own: Rechnung, Angebot,
+  Stornobeleg, Anzahlungsrechnung, Schlussrechnung); a kind with columns of its own is marked "(eigene Spalten)". With a kind chosen the table group shows the checkbox
+  "Eigene Spalten für <Belegart>" (on: starts from the base columns; off: removes `deviations.<kind>`), then the same column controls; every other group is shown but disabled
+  with one sentence, and the frames over the preview are not draggable. The preview is requested with `documentKind`. `layoutData` drops an empty `deviations` object before
+  saving; problems under `deviations.<kind>…` name the kind ("(Spalten für Angebot)"). The kind choice is not in the URL and resets on a visit.
+- **Choice on the draft** (`LayoutChoice`, `features/layouts`): a select "Layout" in the invoice editor (after "Zahlen mit Code") and the estimate editor (after the payment
+  terms), shown only when `layout.list` has an own layout. First option "Standard (<name>)", for a reopened invoice "Wie ausgestellt (<effectiveLayout.name>)"; then "MARIE
+  Standard" and the own layouts. The value goes with the draft save as `layoutRef`, but only when it differs from the stored one: a draft whose layout was deleted shows the
+  standard with a hint, sends nothing until another is chosen (the server refuses an unknown id), and a later save with "Standard" sends `null`. Where the layout does not show
+  because the list cannot be read, the field is left out.
+- **Copy**: "Kopie" of an issued invoice (`IssuedInvoice`) passes the layout of its source (`effectiveLayout.ref`) as `layoutRef` when the organization has an own layout and the
+  layout still exists; the web has no estimate copy of its own (`estimate.duplicate` is the server's). The credit-customer draft (`CustomerCredit`) and the new-draft pages pass none.
+- Limits: the invoice copy pins even the standard layout of its source (it then no longer follows a later change of the standard); the kind select is not remembered; the list
+  of layouts is read on each editor (cached for a minute), so a layout made in another tab shows after a minute; the preview of a kind is still the invented sample; not seen on
+  a phone or in English by eye (e2e captures German and English, light and dark, desktop); no component test of the copy.
+

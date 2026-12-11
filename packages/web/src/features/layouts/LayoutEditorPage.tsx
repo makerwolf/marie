@@ -12,7 +12,7 @@ import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
 import { CheckInput } from './controls';
 import { LayoutFrames } from './LayoutFrames';
 import { LayoutPanel } from './LayoutPanel';
-import { asLayout, errorsOf, layoutData, problemWords, sameWorking, warningsOf, type LayoutDetail, type LayoutOptions, type Working } from './model';
+import { asLayout, deviationColumns, errorsOf, layoutData, problemWords, sameWorking, warningsOf, type LayoutDetail, type LayoutOptions, type Working } from './model';
 import { useLayoutPreview } from './useLayoutPreview';
 import styles from './Layouts.module.css';
 
@@ -118,6 +118,7 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
   const wide = useWide();
   const [showFrames, setShowFrames] = useState(true);
   const [live, setLive] = useState(false);
+  const [kind, setKind] = useState('');
   const working = edits ?? baseline;
   const dirty = edits !== undefined && !sameWorking(edits, baseline);
   const readOnly = detail.builtIn || !canWrite;
@@ -126,7 +127,7 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
     setEdits(sameWorking(next, baseline) ? undefined : next);
   };
 
-  const preview = useLayoutPreview({ layout: working.layout, logoFileId: working.logoFileId, sample, language: locale === 'en' ? 'en' : 'de', enabled: true, immediate: live });
+  const preview = useLayoutPreview({ layout: working.layout, logoFileId: working.logoFileId, sample, language: locale === 'en' ? 'en' : 'de', documentKind: kind, enabled: true, immediate: live });
   const problems = preview.problems;
   const errors = errorsOf(problems);
   const hints = warningsOf(problems);
@@ -224,7 +225,8 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
         {!conflict && restore.error !== null && <ErrorNotice error={restore.error} />}
         <div className={styles['editor']}>
           <div className={styles['panelPane']}>
-            <LayoutPanel working={working} options={options} problems={problems} frames={preview.frames} {...(preview.pageMm !== undefined && { pageWidthMm: preview.pageMm.width })} disabled={readOnly} onChange={change} />
+            <KindChoice kinds={options.documentKinds} layout={working.layout} value={kind} onChange={setKind} />
+            <LayoutPanel kind={kind} working={working} options={options} problems={problems} frames={preview.frames} {...(preview.pageMm !== undefined && { pageWidthMm: preview.pageMm.width })} disabled={readOnly} onChange={change} />
             <Versions detail={detail} dirty={dirty} canRestore={!detail.builtIn && canWrite && !restore.isPending} onRestore={(versionNo) => restore.mutate(versionNo)} />
             {!readOnly && (
               <div className={styles['bar']} role="region" aria-label={t('layouts.editor.bar')}>
@@ -281,7 +283,7 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
                         pageMm={preview.pageMm!}
                         working={working}
                         options={options}
-                        disabled={readOnly}
+                        disabled={readOnly || kind !== ''}
                         onChange={(next, isLive) => {
                           setLive(isLive);
                           change(next);
@@ -297,6 +299,28 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
         </div>
       </div>
     </>
+  );
+}
+
+/** The choice of the document kind: "all" is the base layout; a kind with its own columns is marked. */
+function KindChoice({ kinds, layout, value, onChange }: { kinds: readonly string[]; layout: Working['layout']; value: string; onChange: (kind: string) => void }) {
+  const { t, has } = useI18n();
+  const name = (kind: string): string => (has(`layouts.kind.${kind}`) ? t(`layouts.kind.${kind}` as MessageKey) : kind);
+  return (
+    <div className="field" style={{ marginBottom: 'var(--space-4)' }} data-testid="layout-kind-choice">
+      <label htmlFor="layout-kind">{t('layouts.kind.label')}</label>
+      <select id="layout-kind" className="select" value={value} onChange={(event) => onChange(event.target.value)} data-testid="layout-kind" aria-describedby="layout-kind-hint">
+        <option value="">{t('layouts.kind.all')}</option>
+        {kinds.map((kind) => (
+          <option key={kind} value={kind}>
+            {deviationColumns(layout, kind) === undefined ? name(kind) : t('layouts.kind.marked', { name: name(kind) })}
+          </option>
+        ))}
+      </select>
+      <div className="hint" id="layout-kind-hint">
+        {t('layouts.kind.hint')}
+      </div>
+    </div>
   );
 }
 

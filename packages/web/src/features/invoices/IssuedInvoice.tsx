@@ -25,6 +25,7 @@ import { DiscountTotalsRows } from './DocumentDiscount';
 import { InvoiceProtocol } from './InvoiceProtocol';
 import { InquiryPanel } from '../inquiries/InquiryPanel';
 import { type Doc } from './model';
+import { useLayoutChoices } from '../layouts/LayoutChoice';
 import { Deliveries } from '../mail/Deliveries';
 import { SendAction } from '../mail/SendDialog';
 import { ReopenAction, ReopenWhy, useDownloadHint, type Detail } from './reopen';
@@ -337,10 +338,15 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
   const [pdfShown, setPdfShown] = useIssuedPdfShown();
   const pdfRegionId = useId();
   const [downloadFailed, setDownloadFailed] = useState<unknown>(undefined);
+  const layouts = useLayoutChoices();
+  // The copy keeps the layout of its source while that layout still exists (ADR-0050 slice 5); without an own layout nothing is sent.
+  const sourceLayout = doc.layoutRef ?? doc.effectiveLayout?.ref ?? null;
+  const keepLayout = layouts.hasOwn && layouts.exists(sourceLayout) ? sourceLayout : null;
   const copy = useMutation({
     mutationFn: () =>
       callCommand('invoice.draft.create', {
         contactId: doc.contactId ?? '',
+        ...(keepLayout !== null && { layoutRef: keepLayout }),
         language: doc.language,
         priceMode: doc.priceMode,
         ...(doc.discount !== null && { discount: doc.discount }),

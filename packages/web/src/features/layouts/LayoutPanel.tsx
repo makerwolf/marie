@@ -7,7 +7,7 @@ import { CheckInput, Group, NumberInput, SelectInput, SignButton, type Choice } 
 import { FooterEditor } from './FooterEditor';
 import { PositionControl } from './FreeControls';
 import { freeBoxOf, startBox, withFree, withoutFree, type Box, type Target } from './freePosition';
-import { columnName, contrastOnWhite, moved, problemAt, problemWords, type Layout, type LayoutOptions, type PageFrame, type Place, type Problem, type Side, type Working } from './model';
+import { columnName, contrastOnWhite, deviationColumns, moved, problemAt, problemWords, withDeviation, type Layout, type LayoutOptions, type PageFrame, type Place, type Problem, type Side, type Working } from './model';
 import styles from './Layouts.module.css';
 
 const HEX = /^#[0-9a-fA-F]{6}$/u;
@@ -16,10 +16,16 @@ const HEX = /^#[0-9a-fA-F]{6}$/u;
  * The properties of a layout, grouped. It edits the working copy through `onChange`; it decides nothing: ranges, fonts and the rest come
  * from `layout.options`, and what is wrong is what the server's check says (`problems`).
  */
-export function LayoutPanel({ working, options, problems, frames = [], pageWidthMm = 210, disabled, onChange }: { working: Working; options: LayoutOptions; problems: readonly Problem[]; frames?: readonly PageFrame[]; pageWidthMm?: number; disabled: boolean; onChange: (next: Working) => void }) {
+export function LayoutPanel({ working, options, problems, frames = [], pageWidthMm = 210, kind = '', disabled: disabledAll, onChange }: { working: Working; kind?: string; options: LayoutOptions; problems: readonly Problem[]; frames?: readonly PageFrame[]; pageWidthMm?: number; disabled: boolean; onChange: (next: Working) => void }) {
   const i18n = useI18n();
   const { t } = i18n;
   const { layout } = working;
+  // With a document kind chosen only its table columns change; every other group is shown, but fixed.
+  const kindMode = kind !== '';
+  const disabled = disabledAll || kindMode;
+  const tableDisabled = disabledAll;
+  const kindName = kindMode ? (i18n.has(`layouts.kind.${kind}`) ? t(`layouts.kind.${kind}` as MessageKey) : kind) : '';
+  const own = kindMode ? deviationColumns(layout, kind) : undefined;
   const edit = (change: Partial<Layout>): void => onChange({ ...working, layout: { ...layout, ...change } });
   const err = (path: string): string | undefined => {
     const problem = problemAt(problems, path);
@@ -48,15 +54,21 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
   const hexValid = HEX.test(hex);
   const contrast = contrastOnWhite(layout.type.accentColor);
 
-  const columns = layout.table.columns;
+  const columns = kindMode ? (own ?? layout.table.columns) : layout.table.columns;
   const shown = new Set(columns);
   const hiddenOptional = options.optionalTableColumns.filter((column) => !shown.has(column));
-  const setColumns = (next: readonly string[]): void => edit({ table: { ...layout.table, columns: next } });
-  const tableProblems = problems.filter((problem) => problem.path.startsWith('table.columns'));
+  const setColumns = (next: readonly string[]): void => (kindMode ? onChange({ ...working, layout: withDeviation(layout, kind, next) }) : edit({ table: { ...layout.table, columns: next } }));
+  const tableProblems = problems.filter((problem) => problem.path.startsWith(kindMode ? `deviations.${kind}.table.columns` : 'table.columns'));
+  const listShown = !kindMode || own !== undefined;
   const footerProblems = problems.filter((problem) => problem.path.startsWith('footer.'));
 
   return (
     <div className="stack" aria-label={t('layouts.editor.panel')} role="group" data-testid="layout-panel">
+      {kindMode && (
+        <p className="hint" data-testid="layout-kind-note">
+          {t('layouts.kind.sameElsewhere')}
+        </p>
+      )}
       <Group id="layout-g-page" title={t('layouts.group.page')}>
         <NumberInput label={t('layouts.page.margin')} value={layout.page.marginMm} min={ranges.marginMm.min} max={ranges.marginMm.max} disabled={disabled} error={err('page.marginMm')} onChange={(marginMm) => edit({ page: { marginMm } })} />
       </Group>
@@ -136,12 +148,21 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
       </Group>
 
       <Group id="layout-g-table" title={t('layouts.group.table')}>
-        <p className="muted">{t('layouts.table.lead')}</p>
+        {kindMode ? (
+          <>
+            <p className="muted">{t('layouts.kind.tableLead', { kind: kindName })}</p>
+            <CheckInput label={t('layouts.kind.own', { kind: kindName })} checked={own !== undefined} disabled={tableDisabled} onChange={(on) => onChange({ ...working, layout: withDeviation(layout, kind, on ? [...layout.table.columns] : undefined) })} />
+            <p className="hint">{t('layouts.kind.ownHint')}</p>
+          </>
+        ) : (
+          <p className="muted">{t('layouts.table.lead')}</p>
+        )}
         {tableProblems.map((problem, index) => (
           <div key={index} className="field-error">
             {problemWords(problem, i18n)}
           </div>
         ))}
+        {listShown && (
         <ol className={styles['columns']} aria-label={t('layouts.table.columns')} data-testid="table-columns">
           {columns.map((column, index) => {
             const optional = options.optionalTableColumns.includes(column);
@@ -150,8 +171,8 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
               <li key={column} className={styles['columnRow']} data-column={column}>
                 <span className={styles['columnName']}>{name}</span>
                 {!optional && <span className="muted">{t('layouts.table.locked')}</span>}
-                {optional && !disabled && <CheckInput label={t('layouts.table.show', { name })} checked onChange={() => setColumns(columns.filter((entry) => entry !== column))} />}
-                {!disabled && (
+                {optional && !tableDisabled && <CheckInput label={t('layouts.table.show', { name })} checked onChange={() => setColumns(columns.filter((entry) => entry !== column))} />}
+                {!tableDisabled && (
                   <span className={styles['footerMoves']}>
                     <SignButton sign="↑" label={t('layouts.table.up', { name })} disabled={index === 0} onClick={() => setColumns(moved(columns, index, -1))} />
                     <SignButton sign="↓" label={t('layouts.table.down', { name })} disabled={index === columns.length - 1} onClick={() => setColumns(moved(columns, index, 1))} />
@@ -170,7 +191,7 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
                 <CheckInput
                   label={t('layouts.table.show', { name })}
                   checked={false}
-                  disabled={disabled}
+                  disabled={tableDisabled}
                   onChange={() => {
                     const at = columns.lastIndexOf('amount');
                     setColumns(at < 0 ? [...columns, column] : [...columns.slice(0, at), column, ...columns.slice(at)]);
@@ -180,6 +201,7 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
             );
           })}
         </ol>
+        )}
       </Group>
 
       <Group id="layout-g-payment" title={t('layouts.group.payment')}>

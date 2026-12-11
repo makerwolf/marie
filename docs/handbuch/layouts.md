@@ -40,7 +40,7 @@ Die Einstellungen sind in Gruppen geordnet:
 | **Schrift und Farbe** | **Grundschrift**, **Schrift der Überschriften** (oder **wie die Grundschrift**), **Schriftgröße (pt)**, **Akzentfarbe** als Farbwähler und als Farbwert `#rrggbb`. Unter der Schrift steht, für welche Schriftzeichen sie Zeichen hat (Latein, Griechisch, Kyrillisch). Unter der Farbe steht der Kontrast zu weißem Papier und der verlangte Mindestwert. |
 | **Briefkopf** | **Logo hochladen** (PNG oder JPEG), **Logo entfernen**, **Platz des Logos**, **Breite** und **Höhe des Logos (mm)**, Kontaktblock zeigen und sein **Platz**; für Logo und Kontaktblock die Wahl **Platz** oder **Freie Position** |
 | **Anschriftfeld** | **Form** (A oder B), **Fenster des Umschlags** (links oder rechts), **Absenderzeile**, **Falzmarken** |
-| **Positionstabelle** | Welche der Spalten **Position** und **Einheit** gezeigt werden, und die Reihenfolge der Spalten mit den Knöpfen **nach vorn** und **nach hinten**. Beschreibung, Menge, Einzelpreis, Steuersatz und Betrag stehen immer in der Tabelle. |
+| **Positionstabelle** | (Für eine Belegart siehe unten.) Welche der Spalten **Position** und **Einheit** gezeigt werden, und die Reihenfolge der Spalten mit den Knöpfen **nach vorn** und **nach hinten**. Beschreibung, Menge, Einzelpreis, Steuersatz und Betrag stehen immer in der Tabelle. |
 | **Zahlen mit Code** | **Platz des Zahlungscodes** (links oder rechts). Ob der Code gedruckt wird, entscheiden Sie bei **Meine Firma** und je Rechnung. |
 | **Fußzeile** | Eine bis vier Spalten. In jeder Spalte steht eine Reihe von Einträgen: eine Angabe aus Ihren Firmendaten (zum Beispiel **UID-Nummer**, **IBAN**) oder freier Text (bis 200 Zeichen). Jeder Eintrag lässt sich mit Knöpfen nach oben, nach unten, in die Spalte davor oder danach verschieben und entfernen. Dazu **Fußzeile auf jeder Seite** und **Seitenzahlen zeigen**. Je Spalte die Wahl **Platz** oder **Freie Position**. |
 | **Folgeseiten** | **Kleines Logo im Kopf der Folgeseiten** |
@@ -51,6 +51,34 @@ liefert der Server; die Seite rechnet sie nicht selbst nach.
 Das **Logo** gehört zum Layout und wird erst mit **Übernehmen** gespeichert. Ein Layout ohne Logo druckt den
 Namen des Unternehmens in den Briefkopf. Das Logo bei **Meine Firma** ist das Logo von **MARIE Standard** und
 das vorgewählte eines neuen Layouts.
+
+### Abweichungen je Belegart
+
+Über den Einstellungen wählen Sie die **Belegart**: **Alle Belege (Grundlayout)** oder eine der Belegarten **Rechnung**,
+**Angebot**, **Stornobeleg**, **Anzahlungsrechnung**, **Schlussrechnung**. Eine Belegart mit eigenen Spalten ist in der
+Liste mit „(eigene Spalten)“ markiert.
+
+- Ist eine Belegart gewählt, gilt die Gruppe **Positionstabelle** nur für sie. Mit **Eigene Spalten für <Belegart>**
+  schalten Sie die Abweichung ein; sie beginnt mit den Spalten des Grundlayouts, danach ändern Sie Spalten und Reihenfolge
+  wie dort. Ausschalten nimmt die Abweichung zurück: Die Belegart folgt wieder dem Grundlayout.
+- Alle anderen Gruppen bleiben sichtbar, sind aber gesperrt: Schrift, Farbe, Briefkopf, Anschriftfeld, Zahlungscode und
+  Fußzeile sind für alle Belege gleich und ändern sich unter **Alle Belege**.
+- Die Vorschau zeichnet das Beispiel als diese Belegart (mit deren Titel), damit die Spalten zu sehen sind.
+- Meldet der Server ein Problem in den Spalten einer Belegart, nennt der Hinweis die Belegart.
+- Eine Rechnung, die Anzahlungsrechnungen abzieht, ist eine **Rechnung**.
+
+### Layout wählen und mitgeben
+
+Haben Sie mindestens ein eigenes Layout, hat der Entwurf einer Rechnung und eines Angebots das Feld **Layout**
+(Näheres bei [Rechnungen](rechnungen.md) und [Angeboten](angebote.md)). Es wird mit dem Entwurf gespeichert; die
+Vorschau zeichnet sich danach neu. Das Layout geht mit:
+
+- vom ausgestellten Angebot in die Rechnung, die daraus entsteht, und in eine Kopie des Angebots;
+- von der Rechnung in den Stornobeleg (er nimmt das Layout des Originals);
+- in die Kopie einer Rechnung, solange das Layout besteht.
+
+Ein gelöschtes Layout, das ein Entwurf noch gewählt hat, ersetzt der Standard; das Feld zeigt den Standard mit einem Hinweis.
+Eine Schlussrechnung, die aus Anzahlungsrechnungen entsteht, nimmt kein Layout mit; wählen Sie es im Entwurf.
 
 ### Vorschau
 
@@ -168,11 +196,11 @@ Layouts wird mit `organization_logo.store` abgelegt und mit `layout.update` (`lo
 ## Grenzen
 
 - Frei positioniert werden nur Logo, Kontaktblock und Fußzeilenspalten; Absenderzeile, Anschriftfeld, Info-Block,
-  Tabelle und Zahlungscode nicht. Abweichungen je Belegart sind ein späterer Schritt
-  ([ADR-0050](../adr/0050-document-layouts.md)).
+  Tabelle und Zahlungscode nicht. Abweichungen je Belegart gibt es nur für die Spalten der Tabelle; sichtbare Angaben im Info-Block und die Reihenfolge im Hauptteil
+  sind nicht einstellbar ([ADR-0050](../adr/0050-document-layouts.md)).
 - Eine Hinweis-Meldung über abgeschnittenen Text kennt die Vorschau nur für ihre Beispieltexte.
 - Ein Rahmen kleiner als 24 Pixel auf dem Bildschirm ist nur für die Maus; die Tastatur hat dann die Felder.
-- Ein Entwurf kann kein Layout wählen; er folgt dem Standard.
+- Die Vorschau einer Belegart ist aus erfundenen Positionen gezeichnet; sie zeigt nur, wie die Spalten stehen.
 - Ein eben hochgeladenes Logo zeigt die Seite aus der gewählten Datei an; der Server liefert ein Logo erst aus,
   wenn eine gespeicherte Version es nennt.
 - Die Seite wurde noch nicht von Ihnen geprüft; die Schriftenliste und die Pflichtangaben stehen im ADR zur Prüfung.

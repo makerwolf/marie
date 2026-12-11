@@ -270,6 +270,45 @@ test('the layout becomes the standard from the list', async () => {
   await captureScreen(page, '82-layouts-list-standard');
 });
 
+test('a document kind gets its own columns, and an invoice draft chooses its layout and keeps it after a reload', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(layoutUrl);
+  const panel = page.getByTestId('layout-panel');
+  await expect(panel).toBeVisible();
+  await page.getByLabel('Belegart').selectOption('estimate');
+  await expect(page.getByTestId('layout-kind-note')).toBeVisible();
+  await expect(page.getByLabel('Grundschrift')).toBeDisabled();
+  await page.getByRole('checkbox', { name: 'Eigene Spalten für Angebot' }).check();
+  const withDeviation = page.waitForResponse(async (response) => response.url().endsWith('/api/commands/layout.preview') && response.ok() && (response.request().postDataJSON() as { documentKind?: string; layout: { deviations?: object } }).documentKind === 'estimate' && ((await response.json()) as { contentBase64: string | null }).contentBase64 !== null);
+  await page.getByRole('checkbox', { name: /^Spalte Einheit zeigen$/u }).click();
+  await withDeviation;
+  await expect(page.getByLabel('Belegart')).toContainText('Angebot (eigene Spalten)');
+  await expect(page.getByTestId('layout-preview-state')).toHaveText('', { timeout: 15_000 });
+  await page.waitForTimeout(2000);
+  await page.screenshot({ path: '/private/tmp/claude-501/s/900191160183/scratchpad/layout-kind-estimate.png' });
+  await captureScreen(page, '87-layout-kind-estimate', { settle: async () => { await expect(page.getByTestId('layout-kind')).toBeVisible(); } });
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeEnabled({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByTestId('layout-state')).toContainText('gespeichert');
+  await page.reload();
+  await page.getByLabel('Belegart').selectOption('estimate');
+  await expect(page.getByRole('checkbox', { name: 'Eigene Spalten für Angebot' })).toBeChecked();
+
+  // An invoice draft: the choice is saved with it and stands after a reload.
+  const customer = await owner.command<{ contact: { id: string } }>('contact.create', { kind: 'company', isBusiness: true, name: 'Kundin Layout GmbH', addressLine1: 'Ringstraße 5', postalCode: '4020', city: 'Linz', country: 'AT', vatId: 'ATU99999999', isCustomer: true });
+  const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: customer.contact.id, lines: [{ description: 'Beratung', unitPrice: 10_000 }] });
+  await page.goto(`/invoices/${draft.id}`);
+  const select = page.getByLabel('Layout', { exact: true });
+  await expect(select).toBeVisible();
+  await expect(select.locator('option').first()).toHaveText('Standard (Briefkopf Blau)');
+  await select.selectOption({ label: 'MARIE Standard' });
+  await expect(page.getByTestId('save-state')).toHaveAttribute('data-state', 'saved', { timeout: 15_000 });
+  await page.reload();
+  await expect(page.getByLabel('Layout', { exact: true })).toHaveValue('marie_standard');
+  await page.screenshot({ path: '/private/tmp/claude-501/s/900191160183/scratchpad/layout-choice-invoice.png' });
+  await captureScreen(page, '88-invoice-layout-choice', { settle: async () => { await expect(page.getByLabel('Layout', { exact: true })).toBeVisible(); } });
+});
+
 test('phone width: the panel with the preview below it, nothing scrolls sideways', async () => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto(layoutUrl);

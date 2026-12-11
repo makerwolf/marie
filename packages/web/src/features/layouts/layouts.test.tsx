@@ -55,6 +55,7 @@ const OPTIONS = {
   optionalTableColumns: ['position', 'unit'],
   footerFields: ['name', 'address', 'phone', 'email', 'web', 'vatId', 'taxNumber', 'companyRegister', 'accountHolder', 'iban', 'bic', 'footerText'],
   samples: ['short', 'several_pages', 'discount_advance', 'payment_code', 'long_recipient', 'estimate'],
+  documentKinds: ['invoice', 'estimate', 'cancellation', 'advance', 'final'],
   requiredSellerStatements: ['name', 'address'],
 };
 const BUILT_IN = { builtIn: true, key: 'marie_standard', id: null, name: 'MARIE Standard', versionNo: null, isStandard: false, logoFileId: null };
@@ -406,5 +407,68 @@ describe('free positions in the panel', () => {
     expect(within(problems).getByText('Das Element muss ganz im Briefkopf bzw. in der Fußzeile liegen.')).toBeInTheDocument();
     expect(within(problems).getByText('Das Element verdeckt eine Pflichtangabe.')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
+  });
+
+  it('gives a document kind its own columns, edits and removes them, and asks for the preview of the kind', async () => {
+    const user = userEvent.setup();
+    let stored: object = BASE_LAYOUT;
+    const api = mockApi(
+      routes({
+        [`${COMMANDS}layout.get`]: () => ok(detailOf(OWN, stored)),
+        [`${COMMANDS}layout.update`]: (call) => {
+          stored = call.body.layout;
+          return ok({ ...OWN, versionNo: 3 });
+        },
+      }),
+    );
+    renderApp('/settings/layouts/l-1');
+    await screen.findByTestId('layout-panel');
+    const choice = screen.getByLabelText('Belegart');
+    expect(within(choice).getAllByRole('option').map((option) => option.textContent)).toEqual(['Alle Belege (Grundlayout)', 'Rechnung', 'Angebot', 'Stornobeleg', 'Anzahlungsrechnung', 'Schlussrechnung']);
+    expect(api.callsTo(`${COMMANDS}layout.preview`)[0]?.body.documentKind).toBeUndefined();
+
+    await user.selectOptions(choice, 'estimate');
+    // The other groups stay, fixed, with one sentence.
+    expect(screen.getByTestId('layout-kind-note')).toHaveTextContent('für alle Belege gleich');
+    expect(screen.getByLabelText('Grundschrift')).toBeDisabled();
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.documentKind).toBe('estimate'));
+    expect(screen.queryByTestId('table-columns')).toBeNull();
+
+    await user.click(screen.getByRole('checkbox', { name: 'Eigene Spalten für Angebot' }));
+    const list = await screen.findByTestId('table-columns');
+    expect(within(list).getAllByRole('listitem').map((item) => item.getAttribute('data-column'))).toEqual(['position', 'description', 'quantity', 'unit', 'unitPrice', 'vatRate', 'amount']);
+    await user.click(screen.getByRole('checkbox', { name: 'Spalte Position zeigen' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Spalte Einheit zeigen' }));
+    expect(within(screen.getByLabelText('Belegart')).getByRole('option', { name: 'Angebot (eigene Spalten)' })).toBeInTheDocument();
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.deviations).toEqual({ estimate: { table: { columns: ['description', 'quantity', 'unitPrice', 'vatRate', 'amount'] } } }), { timeout: 3000 });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeEnabled(), { timeout: 3000 });
+    await user.click(screen.getByRole('button', { name: 'Übernehmen' }));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.update`)).toHaveLength(1));
+    const saved = api.callsTo(`${COMMANDS}layout.update`)[0]?.body.layout;
+    expect(saved.table.columns).toEqual(['position', 'description', 'quantity', 'unit', 'unitPrice', 'vatRate', 'amount']);
+    expect(saved.deviations.estimate.table.columns).toEqual(['description', 'quantity', 'unitPrice', 'vatRate', 'amount']);
+
+    // Switching off takes the deviation away, and no empty `deviations` is sent.
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Eigene Spalten für Angebot' })).toBeChecked());
+    await user.click(screen.getByRole('checkbox', { name: 'Eigene Spalten für Angebot' }));
+    await waitFor(() => expect('deviations' in (api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout ?? {})).toBe(false), { timeout: 3000 });
+    expect(screen.queryByTestId('table-columns')).toBeNull();
+    await user.selectOptions(screen.getByLabelText('Belegart'), '');
+    expect(screen.getByLabelText('Grundschrift')).toBeEnabled();
+  });
+
+  it('names the kind of a problem under a deviation', async () => {
+    const user = userEvent.setup();
+    mockApi(
+      routes({
+        [`${COMMANDS}layout.get`]: () => ok(detailOf(OWN, { ...BASE_LAYOUT, deviations: { estimate: { table: { columns: ['description'] } } } })),
+        [`${COMMANDS}layout.preview`]: () => ok({ problems: [{ severity: 'error', code: 'column_missing', path: 'deviations.estimate.table.columns', subject: 'amount' }], contentBase64: null, frames: [] }),
+      }),
+    );
+    renderApp('/settings/layouts/l-1');
+    const problems = await screen.findByTestId('layout-problems');
+    expect(within(problems).getByText('Die Spalte „Betrag“ der Tabelle fehlt; sie muss vorhanden sein. (Spalten für Angebot)')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Belegart'), 'estimate');
+    expect(screen.getByRole('checkbox', { name: 'Eigene Spalten für Angebot' })).toBeChecked();
   });
 });
