@@ -9,6 +9,7 @@ import { FILE_STORE, FileError, base64Length, decodeBase64, sanitizeFileName, sh
 import { LEDGER_STORE, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import { InvoicingError } from './errors.js';
+import { requireLayoutRef } from './layout-choice.js';
 import { formatNumber, parsePattern } from './numbering.js';
 import {
   CONTACT_STORE,
@@ -89,6 +90,7 @@ export const contactFields = (input: z.output<typeof contactFieldsInput>): Conta
 
 /** What `contact.create` does, for the commands that make contacts the same way (`contact.import`): the VAT ID is normalised if the module knows it, the hints say what looks wrong. */
 export async function createContactRecord(context: HandlerContext, countries: CountryRegistry, input: z.output<typeof contactFieldsInput>): Promise<{ contact: ContactRecord; hints: Hint[] }> {
+  await requireLayoutRef(context, input.defaultLayoutRef);
   const vatId = await normalizedVatId(context, countries, input.vatId, input.country);
   const contact = await context.tx.get(CONTACT_STORE).create(contactFields({ ...input, vatId }));
   const hints = await identifierHints(context, countries, [{ path: 'vatId', kind: 'vat_id', value: vatId, country: input.country }]);
@@ -287,7 +289,7 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
   registry.register(
     defineCommand({
       name: 'contact.create',
-      description: 'Create a contact (a customer, a supplier or both): a company or a person with address, VAT ID, default payment term and language, and whether the e-invoice consent is on record.',
+      description: 'Create a contact (a customer, a supplier or both): a company or a person with address, VAT ID, default payment term and language, the layout documents to it are drawn with (defaultLayoutRef: null follows the organization standard; layout_not_found for an unknown or deleted layout), and whether the e-invoice consent is on record.',
       input: contactFieldsInput,
       output: z.object({ contact: contactOutput, hints: z.array(hintOutput) }),
       scope: 'contacts:write',
@@ -312,6 +314,7 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
       handler: async ({ id: contactId, ...fields }, context) => {
         const repo = context.tx.get(CONTACT_STORE);
         if ((await repo.get(contactId)) === undefined) throw new InvoicingError('contact_not_found', `No contact ${contactId}.`);
+        await requireLayoutRef(context, fields.defaultLayoutRef);
         const vatId = await normalizedVatId(context, countries, fields.vatId, fields.country);
         const contact = await repo.update(contactId, contactFields({ ...fields, vatId }));
         const hints = await identifierHints(context, countries, [{ path: 'vatId', kind: 'vat_id', value: vatId, country: fields.country }]);

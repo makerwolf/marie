@@ -824,6 +824,7 @@ export interface ContactTable {
   is_supplier: Generated<boolean>;
   default_payment_days: number | null;
   default_language: 'de-AT' | 'en' | null;
+  default_layout_ref: string | null;
   e_invoice_consent: Generated<boolean>;
   e_invoice_consent_date: string | null;
   notes: string | null;

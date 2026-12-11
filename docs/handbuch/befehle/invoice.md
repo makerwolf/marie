@@ -184,6 +184,7 @@ Eingabe:
       ref: string | null;
       name: string;
       versionNo: number | null;
+      source: "draft" | "snapshot" | "contact" | "standard";
     };
     totals: {
       net: number;
@@ -373,6 +374,7 @@ Eingabe:
       ref: string | null;
       name: string;
       versionNo: number | null;
+      source: "draft" | "snapshot" | "contact" | "standard";
     };
     totals: {
       net: number;
@@ -626,6 +628,7 @@ Eingabe:
     ref: string | null;
     name: string;
     versionNo: number | null;
+    source: "draft" | "snapshot" | "contact" | "standard";
   };
   totals: {
     net: number;
@@ -905,6 +908,7 @@ Eingabe:
     ref: string | null;
     name: string;
     versionNo: number | null;
+    source: "draft" | "snapshot" | "contact" | "standard";
   };
   totals: {
     net: number;
@@ -1188,6 +1192,7 @@ Eingabe:
       ref: string | null;
       name: string;
       versionNo: number | null;
+      source: "draft" | "snapshot" | "contact" | "standard";
     };
     totals: {
       net: number;
@@ -1619,6 +1624,7 @@ Eingabe:
       ref: string | null;
       name: string;
       versionNo: number | null;
+      source: "draft" | "snapshot" | "contact" | "standard";
     };
     totals: {
       net: number;
@@ -1808,6 +1814,7 @@ Eingabe:
       ref: string | null;
       name: string;
       versionNo: number | null;
+      source: "draft" | "snapshot" | "contact" | "standard";
     };
     totals: {
       net: number;
@@ -2093,6 +2100,7 @@ Eingabe:
     ref: string | null;
     name: string;
     versionNo: number | null;
+    source: "draft" | "snapshot" | "contact" | "standard";
   };
   totals: {
     net: number;
@@ -2315,6 +2323,7 @@ Eingabe:
       ref: string | null;
       name: string;
       versionNo: number | null;
+      source: "draft" | "snapshot" | "contact" | "standard";
     };
     totals: {
       net: number;
@@ -2482,6 +2491,7 @@ Eingabe:
       ref: string | null;
       name: string;
       versionNo: number | null;
+      source: "draft" | "snapshot" | "contact" | "standard";
     };
     totals: {
       net: number;
@@ -2757,6 +2767,7 @@ Eingabe:
       ref: string | null;
       name: string;
       versionNo: number | null;
+      source: "draft" | "snapshot" | "contact" | "standard";
     };
     totals: {
       net: number;
@@ -3025,6 +3036,7 @@ Eingabe:
       ref: string | null;
       name: string;
       versionNo: number | null;
+      source: "draft" | "snapshot" | "contact" | "standard";
     };
     totals: {
       net: number;
@@ -3263,6 +3275,7 @@ Eingabe:
       ref: string | null;
       name: string;
       versionNo: number | null;
+      source: "draft" | "snapshot" | "contact" | "standard";
     };
     totals: {
       net: number;

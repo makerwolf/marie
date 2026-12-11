@@ -210,3 +210,7 @@ Layouts wird mit `organization_logo.store` abgelegt und mit `layout.update` (`lo
 - [einstellungen.md](einstellungen.md): Meine Firma, Logo, Zahlen mit Code
 - [rechnungen.md](rechnungen.md), [angebote.md](angebote.md)
 - [ADR-0050](../adr/0050-document-layouts.md)
+
+## Layout je Kontakt
+
+Auf der Seite eines Kontakts können Sie unter **Layout für Belege an diesen Kontakt** ein eigenes Layout für alle neuen Rechnungen und Angebote an diesen Kontakt festlegen; im Beleg steht dann als erste Wahl bei **Layout** „Vom Kontakt (…)“. Die Reihenfolge: das Layout, das Sie im Beleg wählen, geht vor dem Layout, mit dem ein erneut geöffneter Beleg ausgestellt wurde, dieses vor dem Layout des Kontakts, und dieses vor dem Standard-Layout ([Kontakte](kontakte.md)).

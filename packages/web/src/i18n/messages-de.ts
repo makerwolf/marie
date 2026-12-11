@@ -27,6 +27,7 @@ import { advanceDe } from './messages-advance-de';
 import { importDe } from './messages-import-de';
 import { startDe } from './messages-start-de';
 import { companyDe } from './messages-company-de';
+import { layoutContactDe } from './messages-layout-contact-de';
 import { layoutsDe } from './messages-layouts-de';
 import { assetsDe } from './messages-assets-de';
 import { journalDe } from './messages-journal-de';
@@ -55,6 +56,7 @@ export const de = {
   ...startDe,
   ...companyDe,
   ...layoutsDe,
+  ...layoutContactDe,
   ...assetsDe,
   ...journalDe,
   ...mailDe,

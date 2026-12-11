@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "ae99b9586769c632";
+export const GENERATED_COMMANDS_VERSION = "63ef594d34736678";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -2291,6 +2291,7 @@ export interface CommandTypes {
       isSupplier: boolean;
       defaultPaymentDays: number | null;
       defaultLanguage: ("de-AT" | "en") | null;
+      defaultLayoutRef: (string | "marie_standard") | null;
       eInvoiceConsent: boolean;
       eInvoiceConsentDate: string | null;
       notes: string | null;
@@ -2300,7 +2301,7 @@ export interface CommandTypes {
       updatedAt: string;
     };
   };
-  /** Create a contact (a customer, a supplier or both): a company or a person with address, VAT ID, default payment term and language, and whether the e-invoice consent is on record. */
+  /** Create a contact (a customer, a supplier or both): a company or a person with address, VAT ID, default payment term and language, the layout documents to it are drawn with (defaultLayoutRef: null follows the organization standard; layout_not_found for an unknown or deleted layout), and whether the e-invoice consent is on record. */
   "contact.create": {
     input: {
       kind?: "company" | "person";
@@ -2318,6 +2319,7 @@ export interface CommandTypes {
       isSupplier?: boolean;
       defaultPaymentDays?: number | null;
       defaultLanguage?: ("de-AT" | "en") | null;
+      defaultLayoutRef?: (string | "marie_standard") | null;
       eInvoiceConsent?: boolean;
       eInvoiceConsentDate?: string | null;
       notes?: string | null;
@@ -2339,6 +2341,7 @@ export interface CommandTypes {
         isSupplier: boolean;
         defaultPaymentDays: number | null;
         defaultLanguage: ("de-AT" | "en") | null;
+        defaultLayoutRef: (string | "marie_standard") | null;
         eInvoiceConsent: boolean;
         eInvoiceConsentDate: string | null;
         notes: string | null;
@@ -2378,6 +2381,7 @@ export interface CommandTypes {
         isSupplier: boolean;
         defaultPaymentDays: number | null;
         defaultLanguage: ("de-AT" | "en") | null;
+        defaultLayoutRef: (string | "marie_standard") | null;
         eInvoiceConsent: boolean;
         eInvoiceConsentDate: string | null;
         notes: string | null;
@@ -2407,6 +2411,7 @@ export interface CommandTypes {
       isSupplier?: boolean;
       defaultPaymentDays?: number | null;
       defaultLanguage?: ("de-AT" | "en") | null;
+      defaultLayoutRef?: (string | "marie_standard") | null;
       eInvoiceConsent?: boolean;
       eInvoiceConsentDate?: string | null;
       notes?: string | null;
@@ -2434,6 +2439,7 @@ export interface CommandTypes {
         isSupplier: boolean;
         defaultPaymentDays: number | null;
         defaultLanguage: ("de-AT" | "en") | null;
+        defaultLayoutRef: (string | "marie_standard") | null;
         eInvoiceConsent: boolean;
         eInvoiceConsentDate: string | null;
         notes: string | null;
@@ -2483,6 +2489,7 @@ export interface CommandTypes {
         isSupplier: boolean;
         defaultPaymentDays: number | null;
         defaultLanguage: ("de-AT" | "en") | null;
+        defaultLayoutRef: (string | "marie_standard") | null;
         eInvoiceConsent: boolean;
         eInvoiceConsentDate: string | null;
         notes: string | null;
@@ -2515,6 +2522,7 @@ export interface CommandTypes {
       isSupplier?: boolean;
       defaultPaymentDays?: number | null;
       defaultLanguage?: ("de-AT" | "en") | null;
+      defaultLayoutRef?: (string | "marie_standard") | null;
       eInvoiceConsent?: boolean;
       eInvoiceConsentDate?: string | null;
       notes?: string | null;
@@ -2537,6 +2545,7 @@ export interface CommandTypes {
         isSupplier: boolean;
         defaultPaymentDays: number | null;
         defaultLanguage: ("de-AT" | "en") | null;
+        defaultLayoutRef: (string | "marie_standard") | null;
         eInvoiceConsent: boolean;
         eInvoiceConsentDate: string | null;
         notes: string | null;
@@ -2686,6 +2695,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -2875,6 +2885,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -3095,6 +3106,7 @@ export interface CommandTypes {
         ref: string | null;
         name: string;
         versionNo: number | null;
+        source: "draft" | "snapshot" | "contact" | "standard";
       };
       totals: {
         net: number;
@@ -3324,6 +3336,7 @@ export interface CommandTypes {
         ref: string | null;
         name: string;
         versionNo: number | null;
+        source: "draft" | "snapshot" | "contact" | "standard";
       };
       totals: {
         net: number;
@@ -3519,6 +3532,7 @@ export interface CommandTypes {
         ref: string | null;
         name: string;
         versionNo: number | null;
+        source: "draft" | "snapshot" | "contact" | "standard";
       };
       totals: {
         net: number;
@@ -3733,6 +3747,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -4023,6 +4038,7 @@ export interface CommandTypes {
         ref: string | null;
         name: string;
         versionNo: number | null;
+        source: "draft" | "snapshot" | "contact" | "standard";
       };
       totals: {
         net: number;
@@ -4226,6 +4242,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -4338,6 +4355,7 @@ export interface CommandTypes {
         ref: string | null;
         name: string;
         versionNo: number | null;
+        source: "draft" | "snapshot" | "contact" | "standard";
       };
       totals: {
         net: number;
@@ -6035,6 +6053,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -6224,6 +6243,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -6460,6 +6480,7 @@ export interface CommandTypes {
         ref: string | null;
         name: string;
         versionNo: number | null;
+        source: "draft" | "snapshot" | "contact" | "standard";
       };
       totals: {
         net: number;
@@ -6705,6 +6726,7 @@ export interface CommandTypes {
         ref: string | null;
         name: string;
         versionNo: number | null;
+        source: "draft" | "snapshot" | "contact" | "standard";
       };
       totals: {
         net: number;
@@ -6937,6 +6959,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -7317,6 +7340,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -7506,6 +7530,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -7757,6 +7782,7 @@ export interface CommandTypes {
         ref: string | null;
         name: string;
         versionNo: number | null;
+        source: "draft" | "snapshot" | "contact" | "standard";
       };
       totals: {
         net: number;
@@ -7962,6 +7988,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -8095,6 +8122,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -8353,6 +8381,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -8604,6 +8633,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -8825,6 +8855,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;

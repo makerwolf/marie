@@ -450,6 +450,86 @@ describe('document layouts (in memory, real renderer)', () => {
     });
   });
 
+  describe('a default layout per contact (slice 6)', () => {
+    type Out = { id: string; layoutRef: string | null; effectiveLayout: { ref: string | null; name: string; versionNo: number | null; source: string } };
+    const invoiceDraft = (extra: object = {}) => run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }], ...extra }) as Promise<Out>;
+    const chosen = async (name: string, size: number): Promise<Summary> => {
+      const own = await make(name);
+      await run(env, 'layout.update', { id: own.id, layout: withSize(size), expectedVersion: 1 });
+      return own;
+    };
+    const contactOf = async (fields: object) => ((await run(env, 'contact.update', { id: contactId, name: 'Beispiel Handels GmbH', kind: 'company', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321', ...fields }))['contact'] as { defaultLayoutRef: string | null });
+
+    it('stores the default layout on the contact, returns it from contact.get, and refuses an unknown or deleted layout', async () => {
+      const own = await chosen('Für Kunden', 10);
+      expect(await contactOf({ defaultLayoutRef: own.id })).toMatchObject({ defaultLayoutRef: own.id });
+      expect(((await run(env, 'contact.get', { id: contactId }))['contact'] as { defaultLayoutRef: string | null }).defaultLayoutRef).toBe(own.id);
+      expect(await contactOf({ defaultLayoutRef: 'marie_standard' })).toMatchObject({ defaultLayoutRef: 'marie_standard' });
+      expect(await contactOf({})).toMatchObject({ defaultLayoutRef: null });
+      expect(await refused(env, 'contact.update', { id: contactId, name: 'X', kind: 'company', defaultLayoutRef: '0198c1f0-0000-7000-8000-000000000000' })).toMatchObject({ code: 'layout_not_found' });
+      expect(await refused(env, 'contact.create', { name: 'Neu', defaultLayoutRef: '0198c1f0-0000-7000-8000-000000000000' })).toMatchObject({ code: 'layout_not_found' });
+      await run(env, 'layout.delete', { id: own.id });
+      expect(await refused(env, 'contact.update', { id: contactId, name: 'X', kind: 'company', defaultLayoutRef: own.id })).toMatchObject({ code: 'layout_not_found' });
+      const created = (await run(env, 'contact.create', { name: 'Mit Layout', defaultLayoutRef: 'marie_standard' }))['contact'] as { defaultLayoutRef: string | null };
+      expect(created.defaultLayoutRef).toBe('marie_standard');
+    });
+
+    it('resolves draft, then snapshot, then contact, then standard, and says where the choice comes from', async () => {
+      const standard = await chosen('Standard', 8);
+      const forContact = await chosen('Für Kunden', 10);
+      const own = await chosen('Eigene Wahl', 9);
+      await run(env, 'layout.set_standard', { id: standard.id });
+      // no default on the contact: the standard
+      expect(await invoiceDraft()).toMatchObject({ effectiveLayout: { ref: standard.id, source: 'standard' } });
+      await contactOf({ defaultLayoutRef: forContact.id });
+      // the contact's default wins over the standard; the draft's own choice wins over the contact
+      const followed = await invoiceDraft();
+      expect(followed).toMatchObject({ layoutRef: null, effectiveLayout: { ref: forContact.id, name: 'Für Kunden', source: 'contact' } });
+      expect(await invoiceDraft({ layoutRef: own.id })).toMatchObject({ layoutRef: own.id, effectiveLayout: { ref: own.id, source: 'draft' } });
+      await run(env, 'invoice.preview', { id: followed.id });
+      expect(seen.at(-1)?.layout).toEqual(withSize(10));
+      // a later change of the default is followed by the draft until it is issued; the issue freezes what the preview showed
+      const issued = await run(env, 'invoice.issue', { id: followed.id });
+      expect(await rendering(followed.id)).toMatchObject({ layout: { layoutId: forContact.id, data: withSize(10) } });
+      expect(issued).toMatchObject({ layoutRef: null, effectiveLayout: { ref: forContact.id, source: 'snapshot' } });
+      await contactOf({ defaultLayoutRef: own.id });
+      expect((await run(env, 'invoice.get', { id: followed.id }))['document']).toMatchObject({ effectiveLayout: { ref: forContact.id, source: 'snapshot' } });
+      // the built-in layout as the contact's default
+      await contactOf({ defaultLayoutRef: 'marie_standard' });
+      const builtIn = await invoiceDraft();
+      expect(builtIn).toMatchObject({ effectiveLayout: { ref: 'marie_standard', name: 'MARIE Standard', source: 'contact' } });
+      await run(env, 'invoice.preview', { id: builtIn.id });
+      expect(seen.at(-1)?.layout).toEqual(MARIE_STANDARD_LAYOUT);
+    });
+
+    it('keeps the snapshot of a reopened invoice before the contact default', async () => {
+      const first = await chosen('Erstausgabe', 10);
+      const forContact = await chosen('Für Kunden', 9);
+      const created = await invoiceDraft({ layoutRef: first.id });
+      await run(env, 'invoice.issue', { id: created.id });
+      await contactOf({ defaultLayoutRef: forContact.id });
+      await run(env, 'invoice.reopen', { id: created.id, reason: 'Tippfehler' });
+      expect((await run(env, 'invoice.get', { id: created.id }))['document']).toMatchObject({ effectiveLayout: { ref: first.id, source: 'snapshot' } });
+      await run(env, 'invoice.preview', { id: created.id });
+      expect(seen.at(-1)?.layout).toEqual(withSize(10));
+    });
+
+    it('falls back to the standard when the contact\'s layout was deleted, and the estimate follows the contact too', async () => {
+      const standard = await chosen('Standard', 8);
+      const forContact = await chosen('Für Kunden', 10);
+      await run(env, 'layout.set_standard', { id: standard.id });
+      await contactOf({ defaultLayoutRef: forContact.id });
+      const estimate = (await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ description: 'Angebot', unitPrice: 500_00 }] })) as Out;
+      expect(estimate).toMatchObject({ effectiveLayout: { ref: forContact.id, source: 'contact' } });
+      await run(env, 'estimate.preview', { id: estimate.id });
+      expect(seen.at(-1)?.layout).toEqual(withSize(10));
+      await run(env, 'layout.delete', { id: forContact.id });
+      expect((await run(env, 'estimate.get', { id: estimate.id }))['document']).toMatchObject({ effectiveLayout: { ref: standard.id, source: 'standard' } });
+      await run(env, 'estimate.preview', { id: estimate.id });
+      expect(seen.at(-1)?.layout).toEqual(withSize(8));
+    });
+  });
+
   describe('deviations per document kind (slice 5)', () => {
     const slim = ['description', 'quantity', 'unitPrice', 'vatRate', 'amount'];
     const withDeviation = { ...MARIE_STANDARD_LAYOUT, deviations: { estimate: { table: { columns: slim } } } };

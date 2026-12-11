@@ -143,6 +143,8 @@ export interface ContactFields {
   readonly isSupplier: boolean;
   readonly defaultPaymentDays: number | null;
   readonly defaultLanguage: Language | null;
+  /** ADR-0050 section 6: null, `marie_standard` or a layout id; checked when set, not a foreign key. */
+  readonly defaultLayoutRef: string | null;
   /** The recipient agreed to receive electronic invoices (and since when). */
   readonly eInvoiceConsent: boolean;
   readonly eInvoiceConsentDate: IsoDate | null;

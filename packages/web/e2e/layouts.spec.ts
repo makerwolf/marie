@@ -328,3 +328,24 @@ test('phone width: the panel with the preview below it, nothing scrolls sideways
   await captureScreen(page, 'phone-84-layouts-list');
   await page.setViewportSize({ width: 1280, height: 900 });
 });
+
+test('a contact has its own default layout: set on the contact page, an invoice draft for it says "Vom Kontakt"', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await owner.command('layout.create', { name: 'Für Stammkundin' });
+  const customer = await owner.command<{ contact: { id: string } }>('contact.create', { kind: 'company', isBusiness: true, name: 'Stammkundin Layout GmbH', addressLine1: 'Ringstraße 7', postalCode: '4020', city: 'Linz', country: 'AT', vatId: 'ATU99999998', isCustomer: true });
+  await page.goto(`/contacts/${customer.contact.id}`);
+  const choice = page.getByLabel('Layout für Belege an diesen Kontakt');
+  await expect(choice).toBeVisible();
+  await choice.selectOption({ label: 'Für Stammkundin' });
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'gespeichert' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Layout für Belege an diesen Kontakt')).toHaveValue(/^[0-9a-f-]{36}$/u);
+  await captureScreen(page, '89-contact-default-layout', { settle: async () => { await expect(page.getByTestId('contact-form-layout')).toBeVisible(); } });
+  const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: customer.contact.id, lines: [{ description: 'Beratung', unitPrice: 10_000 }] });
+  await page.goto(`/invoices/${draft.id}`);
+  const select = page.getByLabel('Layout', { exact: true });
+  await expect(select).toBeVisible();
+  await expect(select.locator('option').first()).toHaveText('Vom Kontakt (Für Stammkundin)');
+  await expect(select).toHaveValue('');
+});

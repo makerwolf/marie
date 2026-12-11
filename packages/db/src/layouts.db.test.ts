@@ -238,6 +238,34 @@ describe.skipIf(!databaseTestsEnabled)('document layouts on PostgreSQL', () => {
       expect(await stored(second.id)).toBeNull();
     });
 
+    it('stores the default layout of a contact (migration 0081), follows it for a draft and refuses a bad value', async () => {
+      const org = orgs.b;
+      const own = await run(org, 'layout.create', { name: 'Für Kunden' });
+      await run(org, 'layout.update', { id: own['id'], layout: withSize(11), expectedVersion: 1 });
+      const made = (await run(org, 'contact.create', { name: 'Mit Layout GmbH', addressLine1: 'Musterstraße 1', postalCode: '1010', city: 'Wien', country: 'AT', defaultLayoutRef: own['id'] }))['contact'];
+      const stored = async () => (await rows(`SELECT default_layout_ref FROM contact WHERE id = $1`, [made.id]))[0]?.default_layout_ref ?? null;
+      expect(made.defaultLayoutRef).toBe(own['id']);
+      expect(await stored()).toBe(own['id']);
+      expect(((await run(org, 'contact.get', { id: made.id }))['contact']).defaultLayoutRef).toBe(own['id']);
+      const created = await run(org, 'invoice.draft.create', { contactId: made.id, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }] });
+      expect(created).toMatchObject({ layoutRef: null, effectiveLayout: { ref: own['id'], name: 'Für Kunden', source: 'contact' } });
+      seen = [];
+      const issued = await run(org, 'invoice.issue', { id: created['id'] });
+      expect(seen.at(-1)?.layout).toEqual(withSize(11));
+      expect(await renderingOf(issued['id'])).toMatchObject({ layout: { layoutId: own['id'], versionNo: 2 } });
+      await run(org, 'contact.update', { id: made.id, name: 'Mit Layout GmbH', defaultLayoutRef: 'marie_standard' });
+      expect(await stored()).toBe('marie_standard');
+      await run(org, 'contact.update', { id: made.id, name: 'Mit Layout GmbH' });
+      expect(await stored()).toBeNull();
+      expect(await refused(org, 'contact.update', { id: made.id, name: 'Mit Layout GmbH', defaultLayoutRef: '00000000-0000-7000-8000-00000000dead' })).toMatchObject({ code: 'layout_not_found' });
+      await expect(t.admin.query(`UPDATE contact SET default_layout_ref = 'whatever' WHERE id = $1`, [made.id])).rejects.toThrow();
+      // a layout deleted meanwhile: the draft falls back to the standard
+      await run(org, 'contact.update', { id: made.id, name: 'Mit Layout GmbH', defaultLayoutRef: own['id'] });
+      await run(org, 'layout.delete', { id: own['id'] });
+      const after = await run(org, 'invoice.draft.create', { contactId: made.id, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'A', unitPrice: 100 }] });
+      expect(after['effectiveLayout']['source']).toBe('standard');
+    });
+
     it('re-issues an invoice that has no layout in its snapshot without one, so nothing_changed still works', async () => {
       const org = orgs.b;
       const issued = await run(org, 'invoice.issue', { id: (await draft('b'))['id'] });

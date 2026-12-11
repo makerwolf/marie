@@ -164,6 +164,7 @@ interface ContactRow {
   is_supplier: boolean;
   default_payment_days: number | null;
   default_language: 'de-AT' | 'en' | null;
+  default_layout_ref: string | null;
   e_invoice_consent: boolean;
   e_invoice_consent_date: string | null;
   notes: string | null;
@@ -189,6 +190,7 @@ const toContact = (row: ContactRow): ContactRecord => ({
   isSupplier: row.is_supplier,
   defaultPaymentDays: row.default_payment_days,
   defaultLanguage: row.default_language,
+  defaultLayoutRef: row.default_layout_ref,
   eInvoiceConsent: row.e_invoice_consent,
   eInvoiceConsentDate: row.e_invoice_consent_date,
   notes: row.notes,
@@ -211,9 +213,9 @@ export class PgContactRepository implements ContactRepository {
       const row = (
         await sql<ContactRow>`
           INSERT INTO contact (organization_id, kind, is_business, name, address_line1, address_line2, postal_code, city, country, email, phone, vat_id, is_customer, is_supplier,
-            default_payment_days, default_language, e_invoice_consent, e_invoice_consent_date, notes)
+            default_payment_days, default_language, default_layout_ref, e_invoice_consent, e_invoice_consent_date, notes)
           VALUES (${this.#organizationId}, ${f.kind}, ${f.isBusiness}, ${f.name}, ${f.addressLine1}, ${f.addressLine2}, ${f.postalCode}, ${f.city}, ${f.country}, ${f.email}, ${f.phone}, ${f.vatId},
-            ${f.isCustomer}, ${f.isSupplier}, ${f.defaultPaymentDays}, ${f.defaultLanguage}, ${f.eInvoiceConsent}, ${f.eInvoiceConsentDate}, ${f.notes})
+            ${f.isCustomer}, ${f.isSupplier}, ${f.defaultPaymentDays}, ${f.defaultLanguage}, ${f.defaultLayoutRef}, ${f.eInvoiceConsent}, ${f.eInvoiceConsentDate}, ${f.notes})
           RETURNING *`.execute(this.#db)
       ).rows[0] as ContactRow;
       return toContact(row);
@@ -226,7 +228,7 @@ export class PgContactRepository implements ContactRepository {
         await sql<ContactRow>`
           UPDATE contact SET kind = ${f.kind}, is_business = ${f.isBusiness}, name = ${f.name}, address_line1 = ${f.addressLine1}, address_line2 = ${f.addressLine2}, postal_code = ${f.postalCode},
             city = ${f.city}, country = ${f.country}, email = ${f.email}, phone = ${f.phone}, vat_id = ${f.vatId}, is_customer = ${f.isCustomer}, is_supplier = ${f.isSupplier},
-            default_payment_days = ${f.defaultPaymentDays}, default_language = ${f.defaultLanguage}, e_invoice_consent = ${f.eInvoiceConsent},
+            default_payment_days = ${f.defaultPaymentDays}, default_language = ${f.defaultLanguage}, default_layout_ref = ${f.defaultLayoutRef}, e_invoice_consent = ${f.eInvoiceConsent},
             e_invoice_consent_date = ${f.eInvoiceConsentDate}, notes = ${f.notes}, updated_at = now()
           WHERE organization_id = ${this.#organizationId} AND id = ${id} RETURNING *`.execute(this.#db)
       ).rows[0];
