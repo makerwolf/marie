@@ -202,7 +202,11 @@ export function csvText(value: string): string {
   return /^[=+\-@\t\r]/u.test(value) ? `'${value}` : value;
 }
 
-export function registerCsv(data: RegisterData, input: { readonly locale: RegisterLocale; readonly className: (key: string) => string }): string {
+/** The header, the asset rows and the totals row of the register as text fields (the table behind the CSV; the handover package puts several years into one file). */
+export function registerTable(
+  data: RegisterData,
+  input: { readonly locale: RegisterLocale; readonly className: (key: string) => string },
+): { readonly header: string[]; readonly rows: string[][]; readonly totals: string[] } {
   const { locale } = input;
   const t = TEXTS[locale];
   const money = (minor: number): string => plainAmount(minor, locale);
@@ -211,9 +215,9 @@ export function registerCsv(data: RegisterData, input: { readonly locale: Regist
     t.takenOverOn, t.takenOverValue, t.start, t.depreciation, t.depreciationStatus,
     t.disposalDate, t.disposalKind, t.disposalBookValue, t.remaining,
   ];
-  const lines: string[][] = [header];
+  const rows: string[][] = [];
   for (const row of countedRows(data)) {
-    lines.push([
+    rows.push([
       csvText(row.designation),
       csvText(input.className(row.assetClass)),
       csvText(row.supplierName ?? ''),
@@ -240,9 +244,14 @@ export function registerCsv(data: RegisterData, input: { readonly locale: Regist
   sum[10] = money(totals.start);
   sum[11] = money(totals.depreciation);
   sum[16] = money(totals.remaining);
-  lines.push(sum);
+  return { header, rows, totals: sum };
+}
+
+export function registerCsv(data: RegisterData, input: { readonly locale: RegisterLocale; readonly className: (key: string) => string }): string {
+  const table = registerTable(data, input);
+  const lines: string[][] = [table.header, ...table.rows, table.totals];
   // BOM so that a spreadsheet reads the umlauts as UTF-8; CRLF as the usual line end of CSV.
-  return `﻿${lines.map((fields) => fields.map(csvField).join(';')).join('\r\n')}\r\n`;
+  return `\ufeff${lines.map((fields) => fields.map(csvField).join(';')).join('\r\n')}\r\n`;
 }
 
 export function registerPdfDocument(

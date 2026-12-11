@@ -68,6 +68,7 @@ Angebot → Rechnung → Beleg → Buchhaltung → Geld
 |---|---|
 | [Einstellungen](einstellungen.md) | Meine Firma, Steuerprofil, Nummernkreise, Fahrzeuge, Zugriffsprotokoll |
 | [Personen und Steuerberaterzugang](personen.md) | Personen einladen, Zugang der Steuerberatung, Einladungslink, Zugang beenden |
+| [Übergabepaket](uebergabepaket.md) | Die Bücher eines Zeitraums als Dateien herunterladen: Vorschau, Hinweise, Inhalt |
 | [Rückfragen an die Steuerberatung](rueckfragen.md) | Fragen und Antworten zu einem Beleg, einer Rechnung oder einer Buchung, Zähler, Benachrichtigung |
 | [Sicherung](sicherung.md) | Sicherungsschlüssel und Wiederherstellungsblatt |
 | [Agenten](agenten.md) | KI-Agenten über MCP verbinden, Rechte, Freigaben, Aktivität |

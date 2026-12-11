@@ -1,6 +1,6 @@
 # ADR-0048: Tax advisor access
 
-- Status: Accepted (2026-12-10); slices 1 and 2 built (2026-12-11)
+- Status: Accepted (2026-12-10); slices 1 to 3 built (2026-12-11)
 - Decided by: the owner in an interview with the main session (2026-12-10)
 - Date: 2026-12-10
 
@@ -241,6 +241,34 @@ the navigation; handbook page `docs/handbuch/rueckfragen.md`.
 
 Limits: the VAT hint goes by the document date of a receipt, not by its
 payment; text only; no web push; nothing was looked at by eye.
+
+## As built (slice 3: the handover package, 2026-12-11)
+
+`GET /api/handover-package?from=…&to=…` streams one ZIP; `handover.preview`
+gives the counts and notes before; the page "Übergabepaket" (`/handover`),
+handbook page `docs/handbuch/uebergabepaket.md`. No migration.
+
+- The scope `handover:export` is held by owner, member and both advisor
+  levels and never by an agent.
+- A thing belongs to a period when it has a posted entry dated in it or
+  its document date falls in it; drafts, rejected receipts and estimates
+  do not. Open items are computed as of the end of the period.
+- The lists are CSV in the conventions of the asset register export,
+  with German file names for a German organization: journal, chart,
+  balances, receipts, invoices, open items, VAT returns, assets, private
+  money, inquiries, the list of documents, a list of all files with their
+  hashes, and a README that states these rules. Documents are stored
+  under `dokumente/`.
+- The package is made on request and stored nowhere. It is one audit
+  event (period and counts) and one file access log entry of kind
+  `export` per document.
+- The preview's notes (receipts not booked, draft entries, VAT periods
+  without a submitted return, inquiries not done, depreciation not
+  posted) inform and do not prevent the download.
+
+Limits: section 7 said "CSV and PDF"; only the asset register is also a
+PDF. Foreign-currency invoices carry no base amounts. Never made with
+real books and never read by a tax advisor or a program.
 
 ## Open
 

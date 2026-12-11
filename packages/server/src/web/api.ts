@@ -17,6 +17,9 @@ import { RECEIPT_DIRECTIONS, RECEIPT_KINDS } from '@marie/receipts';
 import { once } from 'node:events';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { IMPORT_DRAFT_STORE } from '@marie/ledger';
+import { checkRange } from '../handover/commands.js';
+import { buildPlan } from '../handover/plan.js';
+import { ZipStreamWriter } from '../handover/zip.js';
 import type { ImportDraftService } from '../import-draft-service.js';
 import type { BackupKeyService } from './backup-key-service.js';
 import { AuthService, organizationView, type SignedInContext } from './auth-service.js';
@@ -568,6 +571,73 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
       if (!res.write(chunk)) await once(res, 'drain');
     }
     res.end();
+  });
+
+  // The handover package of a period (ADR-0048 section 7): one ZIP, streamed. The plan is made in one unit of work, the audit event is written before the
+  // first byte leaves, and every document file is read, hash-checked and logged (kind `export`) in a unit of work of its own while it streams.
+  route('GET', '/api/handover-package', async (req, res, info) => {
+    const signed = await authenticate(req);
+    if (!signed.scopes.has('handover:export')) throw new HttpError(403, 'forbidden', 'You are not allowed to do this.');
+    const from = info.url.searchParams.get('from');
+    const to = info.url.searchParams.get('to');
+    if (from === null || to === null) throw new HttpError(400, 'invalid_input', 'Name the period in the query: ?from=YYYY-MM-DD&to=YYYY-MM-DD');
+    try {
+      checkRange(from, to);
+    } catch (error) {
+      if (error instanceof DomainError) throw new HttpError(400, error.code, error.message);
+      throw error;
+    }
+    const context = commandContext(signed);
+    let plan;
+    try {
+      plan = await unitOfWork.run(context, (scope) => buildPlan({ ...context, tx: scope.tx }, { registry: options.registry, countries: options.countries, version: process.env['MARIE_VERSION'] }, { from, to }));
+    } catch (error) {
+      if (error instanceof DomainError) throw new HttpError(409, error.code, error.message);
+      return internalError(res, 'GET /api/handover-package', error);
+    }
+    let recorded;
+    try {
+      recorded = await executor.execute('handover.record_export', { from, to, counts: plan.counts, documents: plan.documents, files: plan.entries.length }, context);
+    } catch (error) {
+      return internalError(res, 'handover.record_export', error);
+    }
+    if (recorded.status !== 'executed') {
+      const mapped = toHttpResult(recorded);
+      return sendJson(res, mapped.status, mapped.body, mapped.headers);
+    }
+    res.writeHead(200, {
+      'Content-Type': 'application/zip',
+      'Content-Disposition': contentDisposition('attachment', `${plan.locale === 'de' ? 'uebergabepaket' : 'handover-package'}_${from}_${to}.zip`),
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-store',
+    });
+    const send = async (chunk: Uint8Array): Promise<void> => {
+      if (res.destroyed) throw new Error('The client went away.');
+      if (!res.write(chunk)) {
+        await Promise.race([once(res, 'drain'), once(res, 'close')]);
+        if (res.destroyed) throw new Error('The client went away.');
+      }
+    };
+    try {
+      const writer = new ZipStreamWriter(send, context.now);
+      for (const entry of plan.entries) {
+        if (entry.kind === 'bytes') {
+          await writer.addBytes(entry.path, entry.bytes, entry.compress);
+          continue;
+        }
+        const content = await unitOfWork.run(context, (scope) => readFileStream({ ...context, tx: scope.tx }, entry.fileId, { kind: 'export' }));
+        if (content.file.sha256 !== entry.sha256) throw new Error(`The file ${entry.path} changed while the package was made.`);
+        await writer.addStream(entry.path, content.openStream());
+      }
+      await writer.finish();
+      res.end();
+    } catch (error) {
+      // The headers are out: all that is left is to break the response, so that the client sees an incomplete download and not a short archive.
+      const failure = error instanceof Error ? error : new Error(String(error));
+      options.onCommandError?.({ command: 'GET /api/handover-package', ref: newErrorRef(), error: failure });
+      if (options.onCommandError === undefined) log(`[error] GET /api/handover-package: ${failure.name}: ${failure.message}`);
+      res.destroy(failure);
+    }
   });
 
   // The original file of a document of the export that falls out of the import (ADR-0024, section 4) or of a voucher of an open year with a

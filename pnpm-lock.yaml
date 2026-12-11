@@ -580,6 +580,9 @@ importers:
       '@marie/storage-disk':
         specifier: workspace:*
         version: link:../storage-disk
+      fflate:
+        specifier: 0.8.3
+        version: 0.8.3
       jose:
         specifier: 6.2.17
         version: 6.2.17

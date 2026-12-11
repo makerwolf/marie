@@ -49,6 +49,10 @@ const SCOPES: Readonly<Record<string, Wording>> = {
     'de-AT': { title: 'Einrichtungsliste bedienen', text: 'Die Herkunft (Neustart oder Umzug) angeben und die Einrichtungsliste ausblenden oder wieder einblenden.' },
     en: { title: 'Use the set-up list', text: 'Say where the books come from (new start or move) and hide or show the set-up list again.' },
   },
+  'handover:export': {
+    'de-AT': { title: 'Übergabepaket herunterladen', text: 'Das Übergabepaket eines Zeitraums ansehen (Vorschau) und als ZIP herunterladen: Journal, Salden, Belege, Rechnungen und alle Dokumentdateien. Jeder Download wird protokolliert. Nur für Personen, nie für einen Agenten.' },
+    en: { title: 'Download the handover package', text: 'See what the handover package of a period holds (preview) and download it as a ZIP: journal, balances, receipts, invoices and every document file. Every download is logged. For people only, never for an agent.' },
+  },
   'inquiries:read': {
     'de-AT': { title: 'Rückfragen lesen', text: 'Die Rückfragen zwischen der Organisation und ihrer Steuerberatung mit allen Beiträgen lesen, auch die eigenen Entwürfe.' },
     en: { title: 'Read inquiries', text: 'Read the inquiries between the organization and its tax advisors with all their posts, including your own drafts.' },

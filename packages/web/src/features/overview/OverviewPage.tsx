@@ -340,6 +340,19 @@ export function MemberActivityHint() {
   );
 }
 
+/** One line for a person who may export: the handover package of a period (ADR-0048 section 7). Advisors reach it here; there is no entry in the main navigation. */
+export function HandoverHint() {
+  const { t } = useI18n();
+  const role = useSession().organization.role;
+  const allowed = useCan('handover:export');
+  if (!allowed || (role !== 'advisor_reads' && role !== 'advisor_books')) return null;
+  return (
+    <p data-testid="overview-handover">
+      <Link to="/handover">{t('handover.overviewLink')}</Link>
+    </p>
+  );
+}
+
 /** The first page of the app: what waits, what belongs to the tax office, who owes money, how the year is going. One request. */
 export function OverviewPage() {
   const { t } = useI18n();
@@ -364,6 +377,7 @@ export function OverviewPage() {
         <div className={`stack-lg ${styles['sections']}`}>
           <KnowledgeNotice knowledge={data.knowledge} />
           <MemberActivityHint />
+          <HandoverHint />
           <TodoSection todo={data.todo} approvals={approvals.data?.pendingActions.length} year={data.year} />
           <SeriesHintsSection hints={data.seriesHints} />
           <VatSection vat={data.vat} currency={data.currency} />

@@ -805,6 +805,22 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   seen by eye, on a phone, in dark mode or in English; the side
   navigation scrolls in a low window since this work (not looked at).
 
+- Handover package (ADR-0048 section 7, built 2026-12-11, `GET
+  /api/handover-package`, `handover.preview`, page `/handover`, limits in
+  the ADR's "As built"): lists as CSV only (the asset register also as
+  PDF); an invoice in a foreign currency has no base amounts in its list,
+  a foreign receipt the paid base gross only; no asset register for a
+  year the country module does not reach (before 2025); the plan is not
+  read under one snapshot; a hash mismatch in the middle of the download
+  breaks it after the audit event was written; `handover.record_export`
+  can be called without a download; at most 10 calendar years; an archive
+  above 4 GB was never tried; the year choice offers the last five
+  calendar years; the cancellation rows have no unit test; whether the
+  package is what an audit asks for was not checked at the source; never
+  made with real books, never opened in a spreadsheet by a person, no
+  file was read by a tax advisor; page not seen by eye, on a phone, in
+  dark mode or in English.
+
 ## Waiting for the owner
 
 - Split vouchers in the import (ADR-0049, 2026-12-11): `pnpm web:build`,
@@ -817,7 +833,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `pnpm web:build`, then invite a person under "Einstellungen, Personen"
   on the local server and accept the link in another browser; then ask
   something with "Steuerberatung fragen" on a receipt and answer it as
-  the invited person (migrations 0075 to 0077). Ask the
+  the invited person (migrations 0075 to 0077); download an
+  "Übergabepaket" for last year under "Einstellungen" and open its lists
+  in a spreadsheet. Ask the
   tax advisor which program the office uses (assumed RZL) and whether it
   would read a test file.
 

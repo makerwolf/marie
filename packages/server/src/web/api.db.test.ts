@@ -917,11 +917,11 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       const client = await signedIn(accountant);
       const session = (await client.get('/api/auth/session')).json();
       expect(session.organization).toMatchObject({ role: 'advisor_reads', agentsAllowed: false });
-      expect(session.scopes).toEqual(['audit:read', 'bank:read', 'contacts:read', 'estimates:read', 'files:read', 'import:read', 'inquiries:read', 'inquiries:write', 'invoices:read', 'items:read', 'ledger:read', 'receipts:read']);
+      expect(session.scopes).toEqual(['audit:read', 'bank:read', 'contacts:read', 'estimates:read', 'files:read', 'handover:export', 'import:read', 'inquiries:read', 'inquiries:write', 'invoices:read', 'items:read', 'ledger:read', 'receipts:read']);
       expect((await client.post('/api/commands/account.list')).status).toBe(200);
       const catalog = (await client.get('/api/commands')).json();
-      // only taking part in inquiries changes anything for an advisor who reads
-      expect(catalog.commands.filter((command: { risk: string; name: string }) => command.risk !== 'read').map((command: { name: string }) => command.name).filter((name: string) => !name.startsWith('inquiry.'))).toEqual([]);
+      // only taking part in inquiries and the audit event of a handover download change anything for an advisor who reads
+      expect(catalog.commands.filter((command: { risk: string; name: string }) => command.risk !== 'read').map((command: { name: string }) => command.name).filter((name: string) => !name.startsWith('inquiry.'))).toEqual(['handover.record_export']);
       expect((await client.post('/api/commands/agent.list_grants')).status).toBe(403);
 
       const post = await client.post('/api/commands/journal.post', { id: '00000000-0000-7000-8000-00000000dead' });
