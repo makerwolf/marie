@@ -328,14 +328,14 @@ export function registerInquiryCommands(registry: CommandRegistry, options: Inqu
       description:
         'The inquiries of the organization, newest activity first. state: open (waits for an answer of the other side), answered (the other side wrote last) or done. subject filters by kind and optionally id; ' +
         'mine keeps those you asked. Each has its subject with a short label (the number of an invoice or estimate, supplier and number of a receipt, the description of an entry, the name of a bank transaction\'s counterparty, the designation of an asset, form and period of a VAT return; read now), ' +
-        'who asked, the first lines of the first post, the number of sent posts, the time and side of the newest one, and unread (posts of others you have not seen). Page with before = nextBefore.',
-      input: z.object({ state: state.optional(), subject: z.object({ kind, id: id.optional() }).optional(), mine: z.boolean().optional(), limit: z.int().min(1).max(200).default(50), before: z.iso.datetime({ offset: true }).optional() }),
-      output: z.object({ inquiries: z.array(summaryOutput), nextBefore: z.string().nullable() }),
+        'who asked, the first lines of the first post, the number of sent posts, the time and side of the newest one, and unread (posts of others you have not seen). Page with before = nextBefore and beforeId = nextBeforeId (the id breaks ties between rows with the same time).',
+      input: z.object({ state: state.optional(), subject: z.object({ kind, id: id.optional() }).optional(), mine: z.boolean().optional(), limit: z.int().min(1).max(200).default(50), before: z.iso.datetime({ offset: true }).optional(), beforeId: id.optional() }),
+      output: z.object({ inquiries: z.array(summaryOutput), nextBefore: z.string().nullable(), nextBeforeId: id.nullable() }),
       scope: 'inquiries:read',
       risk: 'read',
       handler: async (input, context) => {
         const rows = await context.tx.get(INQUIRY_STORE).list(personOf(context), input);
-        return { inquiries: rows.map(summaryOf), nextBefore: rows.length === input.limit ? (rows.at(-1)?.activityAt ?? null) : null };
+        return { inquiries: rows.map(summaryOf), nextBefore: rows.length === input.limit ? (rows.at(-1)?.activityAt ?? null) : null, nextBeforeId: rows.length === input.limit ? (rows.at(-1)?.id ?? null) : null };
       },
     }),
   );

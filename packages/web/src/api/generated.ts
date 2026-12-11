@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "584d8b54031b4e14";
+export const GENERATED_COMMANDS_VERSION = "639e308903e280fb";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -5648,7 +5648,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** The inquiries of the organization, newest activity first. state: open (waits for an answer of the other side), answered (the other side wrote last) or done. subject filters by kind and optionally id; mine keeps those you asked. Each has its subject with a short label (the number of an invoice or estimate, supplier and number of a receipt, the description of an entry, the name of a bank transaction's counterparty, the designation of an asset, form and period of a VAT return; read now), who asked, the first lines of the first post, the number of sent posts, the time and side of the newest one, and unread (posts of others you have not seen). Page with before = nextBefore. */
+  /** The inquiries of the organization, newest activity first. state: open (waits for an answer of the other side), answered (the other side wrote last) or done. subject filters by kind and optionally id; mine keeps those you asked. Each has its subject with a short label (the number of an invoice or estimate, supplier and number of a receipt, the description of an entry, the name of a bank transaction's counterparty, the designation of an asset, form and period of a VAT return; read now), who asked, the first lines of the first post, the number of sent posts, the time and side of the newest one, and unread (posts of others you have not seen). Page with before = nextBefore and beforeId = nextBeforeId (the id breaks ties between rows with the same time). */
   "inquiry.list": {
     input: {
       state?: "open" | "answered" | "done";
@@ -5659,6 +5659,7 @@ export interface CommandTypes {
       mine?: boolean;
       limit?: number;
       before?: string;
+      beforeId?: string;
     };
     output: {
       inquiries: {
@@ -5685,6 +5686,7 @@ export interface CommandTypes {
         activityAt: string;
       }[];
       nextBefore: string | null;
+      nextBeforeId: string | null;
     };
   };
   /** Mark the sent posts of an inquiry as read, up to the newest. Your own mark; it never goes down. Only steers what counts as unread. People only. */

@@ -131,6 +131,10 @@ export class PgInquiryRepository implements InquiryStore {
     return this.#recordOf(row, await this.#labels([row]));
   }
 
+  /**
+   * Unread and mail count only posts sent since the viewer's membership began (`membership.created_at`; a newly invited advisor gets no count of old
+   * posts). A reactivated membership keeps its row and so its first date: good enough, the person may have seen those posts before.
+   */
   /** The summaries a viewer sees, with the filter fragments given; one row per inquiry that has a sent post or a draft of the viewer. */
   async #summaries(viewer: string, where: ReturnType<typeof sql>, tail: ReturnType<typeof sql>): Promise<InquirySummary[]> {
     const org = this.#organizationId;
@@ -139,7 +143,8 @@ export class PgInquiryRepository implements InquiryStore {
         SELECT i.id, i.asked_by, u.display_name AS asked_by_name, i.asking_side, i.subject_kind, i.subject_id, i.created_at, i.done_at, i.done_by,
                s.post_count, s.first_text, s.last_at, s.last_side, d.draft_count, d.first_draft_text, d.last_draft_at,
                (SELECT count(*)::int FROM inquiry_post p
-                 WHERE p.inquiry_id = i.id AND p.state = 'sent' AND p.author_id <> ${viewer} AND p.number > COALESCE(rm.seen_number, 0)) AS unread
+                 WHERE p.inquiry_id = i.id AND p.state = 'sent' AND p.author_id <> ${viewer} AND p.number > COALESCE(rm.seen_number, 0)
+                   AND p.sent_at >= COALESCE((SELECT m.created_at FROM membership m WHERE m.organization_id = ${org} AND m.user_id = ${viewer}), '-infinity'::timestamptz)) AS unread
         FROM inquiry i
         JOIN app_user u ON u.id = i.asked_by
         LEFT JOIN LATERAL (
@@ -244,7 +249,11 @@ export class PgInquiryRepository implements InquiryStore {
       filter.mine === true ? sql`AND i.asked_by = ${viewerUserId}` : sql``,
       filter.subject === undefined ? sql`` : sql`AND i.subject_kind = ${filter.subject.kind}`,
       filter.subject?.id === undefined ? sql`` : sql`AND i.subject_id = ${filter.subject.id}`,
-      filter.before === undefined ? sql`` : sql`AND COALESCE(s.last_at, d.last_draft_at, i.created_at) < ${new Date(filter.before)}`,
+      filter.before === undefined
+        ? sql``
+        : filter.beforeId === undefined
+          ? sql`AND COALESCE(s.last_at, d.last_draft_at, i.created_at) < ${new Date(filter.before)}`
+          : sql`AND (COALESCE(s.last_at, d.last_draft_at, i.created_at), i.id) < (${new Date(filter.before)}::timestamptz, ${filter.beforeId}::uuid)`,
     ];
     return this.#summaries(viewerUserId, sql.join(parts, sql` `), sql`ORDER BY COALESCE(s.last_at, d.last_draft_at, i.created_at) DESC, i.id DESC LIMIT ${filter.limit}`);
   }
@@ -293,6 +302,7 @@ export class PgInquiryRepository implements InquiryStore {
         LEFT JOIN inquiry_read_mark rm ON rm.organization_id = m.organization_id AND rm.user_id = m.user_id AND rm.inquiry_id = p.inquiry_id
         LEFT JOIN inquiry_mail_mark mm ON mm.organization_id = m.organization_id AND mm.user_id = m.user_id
         WHERE m.organization_id = ${this.#organizationId} AND m.ended_at IS NULL AND (m.expires_at IS NULL OR m.expires_at > ${now})
+          AND p.sent_at >= m.created_at
           AND p.number > COALESCE(rm.seen_number, 0) AND (mm.mailed_through IS NULL OR p.sent_at > mm.mailed_through) ${sideFilter}
         GROUP BY m.user_id, u.email
         ORDER BY u.email`.execute(this.#db)

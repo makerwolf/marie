@@ -190,6 +190,28 @@ describe('inquiries (in memory)', () => {
     await post(open['inquiryId'], 'x', bertaActor, 3);
   });
 
+  it('counts only posts sent since the membership began as unread, and mails only about those', async () => {
+    const late: MemberRecord = { ...berta, id: '00000000-0000-7000-8000-0000000000b9', userId: 'u9', name: 'Spaeter Berater', email: 'spaet@example.test', role: 'advisor_books', createdAt: at(10) };
+    const lateActor: Actor = { type: 'user', id: 'u9', scopes: SCOPES };
+    env.members.members.push(late);
+    const old = await ask('Alte Frage', user, 0);
+    expect(await run(env, 'inquiry.counts', {}, lateActor)).toEqual({ unreadInquiries: 0, waiting: 1 });
+    expect(((await inquiry(old['inquiryId'], lateActor)).inquiry)['unread']).toBe(0);
+    await ask('Neue Frage', user, 11);
+    expect(await run(env, 'inquiry.counts', {}, lateActor)).toEqual({ unreadInquiries: 1, waiting: 2 });
+    expect(await run(env, 'inquiry.counts', {}, bertaActor)).toEqual({ unreadInquiries: 2, waiting: 2 });
+  });
+
+  it('pages through rows with the same activity time without skipping one', async () => {
+    for (const text of ['A', 'B', 'C']) await ask(text, user, 0, null);
+    const first = await run(env, 'inquiry.list', { limit: 2 }, user);
+    expect(first['nextBefore']).toBe(at(0));
+    const second = await run(env, 'inquiry.list', { limit: 2, before: first['nextBefore'], beforeId: first['nextBeforeId'] }, user);
+    const ids = [...(first['inquiries'] as Array<Record<string, any>>), ...(second['inquiries'] as Array<Record<string, any>>)].map((i) => i['id']);
+    expect(ids).toHaveLength(3);
+    expect(new Set(ids).size).toBe(3);
+  });
+
   it('keeps the text of a post out of the audit log', async () => {
     const asked = await ask('Geheimer Betrag 4711 Euro');
     await post(asked['inquiryId'], 'Noch geheimer 4712', bertaActor, 1);

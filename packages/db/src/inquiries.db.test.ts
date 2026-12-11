@@ -19,6 +19,8 @@ describe.skipIf(!databaseTestsEnabled)('inquiries (migration 0077)', () => {
     b = await createOrganization(t.db, { name: 'Beta KG', country: 'AT', baseCurrency: 'EUR', ownerEmail: 'owner-b@example.test', ownerName: 'Ben Owner' });
     advisorId = (await t.admin.query<{ id: string }>(`INSERT INTO app_user (email, display_name) VALUES ('advisor@example.test', 'Berta Beraterin') RETURNING id`)).rows[0]?.id as string;
     await t.admin.query(`INSERT INTO membership (organization_id, user_id, role) VALUES ($1, $2, 'advisor_reads')`, [a.organizationId, advisorId]);
+    // the tests post in March 2026; unread and mail count posts sent since the membership began
+    await t.admin.query(`UPDATE membership SET created_at = '2026-01-01T00:00:00Z'`);
   });
   afterAll(async () => {
     await t.drop();
@@ -172,6 +174,29 @@ describe.skipIf(!databaseTestsEnabled)('inquiries (migration 0077)', () => {
       await ask('Noch eine', { minute: 1005 });
       await t.admin.query(`UPDATE membership SET expires_at = $2 WHERE user_id = $1 AND organization_id = $3`, [advisorId, at(1006), a.organizationId]);
       expect(await inOrg(a.organizationId, (store) => store.pendingMail(at(1007), 'advisor'))).toEqual([]);
+    });
+  });
+
+  describe('since the membership began and paging', () => {
+    it('counts and mails only posts sent since the membership of the viewer began', async () => {
+      const lateId = (await t.admin.query<{ id: string }>(`INSERT INTO app_user (email, display_name) VALUES ('late@example.test', 'Spaeter Berater') RETURNING id`)).rows[0]?.id as string;
+      await t.admin.query(`INSERT INTO membership (organization_id, user_id, role, created_at) VALUES ($1, $2, 'advisor_books', $3)`, [a.organizationId, lateId, at(3000)]);
+      const old = await ask('Vor der Einladung', { minute: 2999 });
+      const fresh = await ask('Nach der Einladung', { minute: 3001 });
+      const summaries = await inOrg(a.organizationId, (store) => store.list(lateId, { limit: 200 }));
+      expect(summaries.find((row) => row.id === old.inquiry.id)?.unread).toBe(0);
+      expect(summaries.find((row) => row.id === fresh.inquiry.id)?.unread).toBe(1);
+      expect((await inOrg(a.organizationId, (store) => store.counts(lateId, 'advisor'))).unreadInquiries).toBe(1);
+      expect((await inOrg(a.organizationId, (store) => store.pendingMail(at(3002), 'advisor'))).find((row) => row.userId === lateId)?.newPosts).toBe(1);
+    });
+
+    it('pages rows with the same activity time by id, skipping none', async () => {
+      const made = [await ask('P1', { minute: 4000 }), await ask('P2', { minute: 4000 }), await ask('P3', { minute: 4000 })].map((row) => row.inquiry.id);
+      const first = await inOrg(a.organizationId, (store) => store.list(a.ownerUserId, { limit: 2, before: at(4001).toISOString() }));
+      const last = first.at(-1);
+      const second = await inOrg(a.organizationId, (store) => store.list(a.ownerUserId, { limit: 2, before: last?.activityAt, beforeId: last?.id }));
+      const got = [...first, ...second].map((row) => row.id).filter((id) => made.includes(id));
+      expect([...got].sort()).toEqual([...made].sort());
     });
   });
 });

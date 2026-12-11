@@ -87,6 +87,8 @@ export interface InquiryListFilter {
   readonly limit: number;
   /** An `activityAt` of an earlier page. */
   readonly before?: string | undefined;
+  /** With `before`: the id of the last row of the page before, so rows with the same activity time are not skipped. */
+  readonly beforeId?: string | undefined;
 }
 
 export interface PendingMail {
@@ -219,6 +221,11 @@ export class InMemoryInquiryStore implements InquiryStore {
     };
   }
 
+  /** Posts count as unread and for mail only when sent since the membership began (see the database repository). */
+  #since(userId: string): string {
+    return this.#members().find((member) => member.userId === userId)?.createdAt ?? '';
+  }
+
   #seen(userId: string, inquiryId: string): number {
     return this.#readMarks.get(`${userId}/${inquiryId}`) ?? 0;
   }
@@ -238,7 +245,7 @@ export class InMemoryInquiryStore implements InquiryStore {
       firstText: (sent[0] ?? drafts[0])?.text ?? '',
       lastPostAt: last?.sentAt ?? null,
       lastPostSide: last?.side ?? null,
-      unread: sent.filter((post) => post.authorId !== viewerUserId && (post.number ?? 0) > seen).length,
+      unread: sent.filter((post) => post.authorId !== viewerUserId && (post.number ?? 0) > seen && (post.sentAt ?? '') >= this.#since(viewerUserId)).length,
       hasDraft: drafts.length > 0,
       activityAt: last?.sentAt ?? drafts.at(-1)?.createdAt ?? inquiry.createdAt,
     };
@@ -316,7 +323,7 @@ export class InMemoryInquiryStore implements InquiryStore {
       .filter((summary) => filter.state === undefined || summary.state === filter.state)
       .filter((summary) => filter.mine !== true || summary.askedBy === viewerUserId)
       .filter((summary) => filter.subject === undefined || (summary.subject?.kind === filter.subject.kind && (filter.subject.id === undefined || summary.subject.id === filter.subject.id)))
-      .filter((summary) => filter.before === undefined || summary.activityAt < filter.before)
+      .filter((summary) => filter.before === undefined || summary.activityAt < filter.before || (summary.activityAt === filter.before && filter.beforeId !== undefined && summary.id < filter.beforeId))
       .sort((a, b) => b.activityAt.localeCompare(a.activityAt) || b.id.localeCompare(a.id))
       .slice(0, filter.limit);
   }
@@ -351,7 +358,7 @@ export class InMemoryInquiryStore implements InquiryStore {
       if (side !== undefined && sideOfRole(member.role) !== side) continue;
       const mailed = this.#mailMarks.get(member.userId);
       const fresh = this.#posts.filter(
-        (post) => post.state === 'sent' && post.authorId !== member.userId && (post.number ?? 0) > this.#seen(member.userId, post.inquiryId) && (mailed === undefined || (post.sentAt ?? '') > mailed),
+        (post) => post.state === 'sent' && post.authorId !== member.userId && (post.number ?? 0) > this.#seen(member.userId, post.inquiryId) && (post.sentAt ?? '') >= member.createdAt && (mailed === undefined || (post.sentAt ?? '') > mailed),
       );
       if (fresh.length === 0) continue;
       result.push({ userId: member.userId, email: member.email, newPosts: fresh.length, through: fresh.map((post) => post.sentAt ?? '').sort().at(-1) ?? '' });
