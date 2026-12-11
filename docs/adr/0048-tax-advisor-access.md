@@ -196,7 +196,13 @@ the invitation link; handbook page `docs/handbuch/personen.md`.
   and no address. Accepting an invitation is not a command and is not in
   it.
 
-Limits: the list of what an advisor did (section 4) is not built; one
+- The list of what a member did (section 4, migration 0076): the owner
+  sees per member when they were last active and how many audited
+  commands are new since the owner last opened that member's list;
+  commands of the person's agents are in it and marked.
+
+Limits: the list links to journal entries, receipts, invoices and
+contacts only and has words for bookkeeping commands only; one
 owner and no transfer; the agent switch is enforced by the server through
 scopes, the web shows no state of its own for it; the mail with the link
 was not sent through a real mail server; nothing was looked at by eye.

@@ -758,9 +758,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   owner.
 
 - Members, invitations and the tax advisor levels (ADR-0048 slice 1, built
-  2026-12-11, migration 0075, limits in its "As built"): no list of what
-  an advisor booked (next small step; nothing reads the audit log for
-  people yet); accepting an invitation is not in the audit log; one owner,
+  2026-12-11, migration 0075, limits in its "As built"): accepting an invitation is not in the audit log; one owner,
   no transfer; the invitation mail was never sent through a real mail
   server; pages not seen by eye, on a phone, in dark mode or in English;
   the return page of the bank connection does not reach its timeout in the
@@ -778,6 +776,16 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   alone), and the development PostgreSQL restarted once after "untracked
   child process exited with exit code 2" (cause not found).
 
+- What a member did since the owner last looked (ADR-0048 section 4,
+  built 2026-12-11, migration 0076, `member.list_activity`): no link to
+  the thing for bank, asset and VAT commands (journal entry, receipt,
+  invoice and contact only, as in the agent list); commands of invoices,
+  estimates, items, the import and settings show their command name, not
+  words; `member.mark_activity_seen` is itself in the audit log (left out
+  of the list and the count); an ended member shows no line; the count of
+  a new member starts at the first audited command; not seen by eye or on
+  a phone.
+
 ## Waiting for the owner
 
 - Split vouchers in the import (ADR-0049, 2026-12-11): `pnpm web:build`,
@@ -786,7 +794,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   office for VAT and income tax) under "comes over"; Q-77 goes to the tax
   advisor.
 
-- Tax advisor access (ADR-0048): `pnpm db:migrate` (migration 0075),
+- Tax advisor access (ADR-0048): `pnpm db:migrate` (migrations 0075, 0076),
   `pnpm web:build`, then invite a person under "Einstellungen, Personen"
   on the local server and accept the link in another browser. Ask the
   tax advisor which program the office uses (assumed RZL) and whether it
