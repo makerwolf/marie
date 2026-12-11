@@ -166,7 +166,7 @@ function ApprovalsBadge() {
 /** The number of inquiries with posts the person has not seen, asked again every minute while the window is in front. Only drawn for who may read inquiries. */
 function InquiriesBadge() {
   const { t } = useI18n();
-  const { data } = useQuery({ ...commandQuery('inquiry.counts', {}, 10_000), refetchInterval: INQUIRY_COUNTS_POLL_MS, refetchOnWindowFocus: true });
+  const { data } = useQuery({ ...commandQuery('inquiry.counts', {}, 10_000), refetchInterval: INQUIRY_COUNTS_POLL_MS });
   const count = data?.unreadInquiries ?? 0;
   if (count === 0) return null;
   return (
