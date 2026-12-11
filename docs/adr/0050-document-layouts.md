@@ -1,6 +1,6 @@
 # ADR-0050: Layouts of outgoing documents: areas with places, the version in the snapshot, the real PDF as the preview
 
-- Status: Accepted (2026-12-11); slices 1 to 5 and the first two parts of slice 6 built
+- Status: Accepted (2026-12-11); slices 1 to 5 and three parts of slice 6 built
 - Decided by: the owner (2026-12-11, 35 questions answered in one
   session), written by the main session
 - Date: 2026-12-11
@@ -554,4 +554,29 @@ has seen none of the screens; the main session saw one e2e screenshot of the est
   editors of invoice and estimate say "Vom Kontakt (…)".
 - Limits: the wording in the editor follows the saved draft; `contact.import` with a layout has no test.
 
-Open in slice 6: own fonts, free text fields and further images, a layout as a file, other paper sizes.
+
+## As built (slice 6, own fonts, 2026-12-11)
+
+- Table `layout_font` (migration 0082, RLS and grants as `document_layout`): a row is never changed, deleting sets `deleted_at`. The name is unique
+  among fonts that are not deleted. Commands `font.list`, `font.create`, `font.delete`; `font.delete` is refused (`font_in_use`) while the current
+  version of a layout names the font. Files (TTF or OTF, at most 5 MB each) go through `organization_logo.store` with `purpose: font`.
+- `font.create` reads each file with fontkit (now a runtime dependency of `@marie/einvoice`) and refuses, naming the style: not readable; a variable
+  font or a collection; `fsType` forbids embedding, allows bitmaps only or forbids subsetting; a character of the required set is missing (printable
+  ASCII, the German letters, Euro, paragraph and degree sign, the dashes and quotation marks MARIE prints, the no-break space).
+- **Licence.** MARIE reads the technical embedding flags of the file only. Whether the person may embed the font is their licence question:
+  `font.create` asks for `licenceConfirmed: true`, the person's own statement, stored with who and when. Nothing here was checked against a font
+  licence or by a lawyer.
+- A layout names an own font as `own:<uuid>`; an unknown or deleted one is `unknown_value`. A missing style falls back (bold italic, bold, italic,
+  regular); a missing bold is the warning `font_style_missing`.
+- At issue the frozen layout gets the file ids per style (`fonts`); the renderer is given the bytes. A document renders again with the same bytes
+  after its font was deleted (tested).
+- **Missing glyphs.** Until now a character the font lacks was drawn as the empty glyph, also with the shipped fonts (Greek in IBM Plex Sans
+  Condensed). On a page with a layout, a text run with such a character is now drawn and measured as a whole in Inter. A page without a layout is
+  unchanged (the golden hashes hold). A document issued with a layout between slice 1 and now that holds such a character would be drawn
+  differently when issued again; no installation has such a document.
+- Web: the section "Eigene Schriften" on the page "Layouts", and a group of that name in the font selects of the editor.
+- Limits: italic files are stored and not drawn (the renderer sets nothing in italic yet); a font cannot be changed, only replaced by a new one; the
+  fallback is per text run, not per character; four scripts are measured; not tried in the Docker image, with a bought font or with a font whose
+  flags forbid embedding (the refusals are tested with made-up table values); the page was not seen by the owner.
+
+Open in slice 6: free text fields and further images, a layout as a file, other paper sizes.

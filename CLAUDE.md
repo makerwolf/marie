@@ -822,8 +822,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   file was read by a tax advisor; page not seen by eye, on a phone, in
   dark mode or in English.
 
-- Document layouts (ADR-0050, slices 1 to 5 and letter paper and the
-  contact's layout of slice 6 built 2026-12-11; a letter paper as PDF is
+- Document layouts (ADR-0050, slices 1 to 5 and letter paper, the
+  contact's layout and own fonts of slice 6 built 2026-12-11; italic
+  files of an own font are stored and not drawn; a text with a character
+  the font lacks is set in Inter as a whole; a letter paper as PDF is
   not supported, no JPEG paper was validated as PDF/A; limits in
   its "As built" sections): the editor previews sample documents only,
   always with tax; no dragging on a phone; the overlap check of a free
@@ -851,14 +853,15 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 ## Waiting for the owner
 
 - Document layouts (ADR-0050 slices 1 to 6 begun): `pnpm db:migrate`
-  (migrations 0078 to 0081), `pnpm web:build`, restart the server. New invoices and estimates
+  (migrations 0078 to 0082), `pnpm web:build`, restart the server. New invoices and estimates
   are drawn with the new Inter files (names such as "Łukasz" print now);
   look at one preview. Then "Einstellungen, Layouts": make a layout,
   change font, colour, logo place and footer, look at the six sample
   documents, drag the logo and a footer column on the page, switch the
   logo to "Freie Position" and move it, give "Angebot" its own columns,
   "Übernehmen", choose the layout on an invoice draft and on a contact,
-  upload an own letter paper as PNG or JPEG (and say whether the
+  upload an own font under "Eigene Schriften" and use it, upload an own
+  letter paper as PNG or JPEG (and say whether the
   checkbox for the statements of the business is the right answer),
   set it as the standard and look at a draft.
   Read the font list of ADR-0050 section 5 and strike or add.
