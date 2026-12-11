@@ -183,9 +183,9 @@ Open:
   fit; (slice 5) own table columns per document kind, and the layout
   chosen on the draft of an invoice or estimate; (slice 6, begun) a
   letter paper (PNG or JPEG) as the background of a layout, a default
-  layout per contact, own fonts (TTF or OTF, checked at upload). Open in
-  slice 6: free text fields and images, layout as a file, other paper
-  sizes; a letter paper as PDF
+  layout per contact, own fonts (TTF or OTF, checked at upload), free
+  text fields and further images (signature, seal). Open in slice 6:
+  layout as a file, other paper sizes; a letter paper as PDF
 
 Not in this phase: recurring invoices, dunning, Peppol, invoices to federal
 agencies.

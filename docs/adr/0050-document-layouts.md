@@ -1,6 +1,6 @@
 # ADR-0050: Layouts of outgoing documents: areas with places, the version in the snapshot, the real PDF as the preview
 
-- Status: Accepted (2026-12-11); slices 1 to 5 and three parts of slice 6 built
+- Status: Accepted (2026-12-11); slices 1 to 5 and four parts of slice 6 built
 - Decided by: the owner (2026-12-11, 35 questions answered in one
   session), written by the main session
 - Date: 2026-12-11
@@ -579,4 +579,24 @@ has seen none of the screens; the main session saw one e2e screenshot of the est
   fallback is per text run, not per character; four scripts are measured; not tried in the Docker image, with a bought font or with a font whose
   flags forbid embedding (the refusals are tested with made-up table values); the page was not seen by the owner.
 
-Open in slice 6: free text fields and further images, a layout as a file, other paper sizes.
+
+## As built (slice 6, free text fields and further images, 2026-12-11)
+
+- `extras` in the layout data (optional, schema version 1): at most 12 elements, each with an id (`[A-Za-z0-9_-]{1,24}`, unique:
+  `extra_id_twice`), a kind (`text`: up to 500 characters, the same on every document, no placeholders, size smaller/normal/larger, bold, text
+  or accent colour, alignment; `image`: PNG or JPEG with the limits of a logo) and an area.
+- Areas: `letterhead` and `footer` are free frames with the rules of slice 4 (`outside_area`, `covers_required`, the warning
+  `elements_overlap`); `bodyEnd` flows after the payment block with a place (left, centre, right), width 10 to 190 mm, largest height 5 to
+  100 mm and a space above of 0 to 30 mm, is kept together and moves to the next page when it does not fit. The place for a signature or a seal
+  is `bodyEnd` (the main session's design; the ADR named the elements, not where they stand).
+- Image files: `extra_image_file_ids` on the layout version (migration 0083, jsonb, write-once, an insert trigger checks that each file is the
+  organization's), frozen into the document like the logo. `layout.update` replaces the whole map when given and drops entries that name no
+  image element. An image element without a file is the error `extra_image_missing`.
+- Cut text of an extra is the warning `content_overflows` in the preview only; issuing does not ask about it (the content is the layout's own).
+- Extras are also drawn on a letter paper. PDF/A holds with images that have alpha (Mustang, case `layout-extras-long`).
+- Editor: the group "Zusätzliche Elemente"; letterhead and footer extras are dragged like free elements, a `bodyEnd` frame only jumps to its card.
+- Limits: no order among extras, no italic; nothing in the screens or the handbook says what an image of a signature is worth in law, and
+  nothing here was checked for that; the main session saw the validation case as pages and one e2e screenshot, the owner none; the group was not
+  seen on a phone.
+
+Open in slice 6: a layout as a file to pass on, other paper sizes.
