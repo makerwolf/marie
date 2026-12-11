@@ -786,6 +786,20 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   a new member starts at the first audited command; not seen by eye or on
   a phone.
 
+- Inquiries (ADR-0048 sections 5 and 6, built 2026-12-11, migration
+  0077, `inquiry.*`, limits in the ADR's "As built"): no mark or filter in
+  the receipt, invoice, journal and bank lists and no hint when booking a
+  receipt or preparing a VAT return (next part); "Wartet auf Sie" on the
+  page is filtered in the browser over what is loaded; no panel on drafts
+  of invoices and estimates or on a VAT period without a stored return; a
+  discarded agent draft of a new inquiry leaves an empty hidden inquiry; a
+  failed notification mail is in the server log only; subject labels are
+  tested for receipts and entries only; the mail was never sent through a
+  real mail server and no agent ever wrote a draft through MCP; a
+  reactivated membership counts unread from its first start; pages not
+  seen by eye, on a phone, in dark mode or in English; the side
+  navigation scrolls in a low window since this work (not looked at).
+
 ## Waiting for the owner
 
 - Split vouchers in the import (ADR-0049, 2026-12-11): `pnpm web:build`,
@@ -796,7 +810,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 - Tax advisor access (ADR-0048): `pnpm db:migrate` (migrations 0075, 0076),
   `pnpm web:build`, then invite a person under "Einstellungen, Personen"
-  on the local server and accept the link in another browser. Ask the
+  on the local server and accept the link in another browser; then ask
+  something with "Steuerberatung fragen" on a receipt and answer it as
+  the invited person (migrations 0075 to 0077). Ask the
   tax advisor which program the office uses (assumed RZL) and whether it
   would read a test file.
 
