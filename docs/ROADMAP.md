@@ -181,9 +181,10 @@ Open:
   a free position in millimetres per element in letterhead and footer,
   with the overlap checks and a warning at issue when content does not
   fit; (slice 5) own table columns per document kind, and the layout
-  chosen on the draft of an invoice or estimate. Open: slice 6 (letter
-  paper as background, default layout per contact, own fonts, free text
-  fields and images, layout as a file, other paper sizes)
+  chosen on the draft of an invoice or estimate; (slice 6, begun) a
+  letter paper (PNG or JPEG) as the background of a layout, a default
+  layout per contact. Open in slice 6: own fonts, free text fields and
+  images, layout as a file, other paper sizes; a letter paper as PDF
 
 Not in this phase: recurring invoices, dunning, Peppol, invoices to federal
 agencies.

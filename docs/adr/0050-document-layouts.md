@@ -1,6 +1,6 @@
 # ADR-0050: Layouts of outgoing documents: areas with places, the version in the snapshot, the real PDF as the preview
 
-- Status: Accepted (2026-12-11); slices 1 to 5 built
+- Status: Accepted (2026-12-11); slices 1 to 5 and the first two parts of slice 6 built
 - Decided by: the owner (2026-12-11, 35 questions answered in one
   session), written by the main session
 - Date: 2026-12-11
@@ -525,3 +525,33 @@ Added by the main session after the review (2026-12-11): a copied invoice takes 
 today, so a copy of an ordinary invoice follows the standard like a new draft. Not built against section 6: the layout does not go along to a final
 invoice (no command drafts one from its advance invoices; the person chooses on the draft), and a deviation changes the table columns only. The owner
 has seen none of the screens; the main session saw one e2e screenshot of the estimate deviation.
+
+## As built (slice 6, letter paper, 2026-12-11)
+
+- A layout version names `letterPaperFileId` (first page) and `letterPaperFollowingFileId` (migration 0080). The data object
+  `letterPaper { followingPages: same | own | none, statesSeller }` is optional, schema version 1. The frozen layout of a document carries both ids.
+- The files are stored through `organization_logo.store` with `purpose: letter_paper`: PNG or JPEG, at most 5 MB and 25 million pixels
+  (`letter_paper_too_large`). **A PDF as letter paper is not supported** (the renderer cannot embed PDF pages); many print shops deliver one.
+- With a paper the renderer draws the image first on each page, scaled to the page width and top-aligned, and leaves out logo or name, contact
+  block, footer and the small logo of following pages. The body keeps the standard bottom. The frame report has none of those frames.
+- `checkLayout` skips the rules for logo, contact block and free positions. MARIE cannot read an image: `statesSeller` is the person's statement
+  that the paper carries the statements of the business (the main session's decision, not asked of the owner); without it only what is still
+  printed counts (the return address line for name and address). Warnings: `letter_paper_ratio` (more than 2 % from A4),
+  `letter_paper_following_missing`.
+- Editor group "Briefpapier"; the groups of letterhead and footer are fixed while a paper is set.
+- Limits: every issued PDF embeds the image again; the EXIF orientation of a JPEG is not read; no JPEG was rendered or validated as PDF/A (a
+  PNG with alpha was, with Mustang); the upload with its purpose header has no test through the HTTP route; the limit of a logo upload is now
+  checked in the command (`file_too_large`), the schema allows the 5 MB of a paper; never tried with a real letter paper.
+
+## As built (slice 6, default layout per contact, 2026-12-11)
+
+- Migration 0081: `contact.default_layout_ref` (text with the shape check of 0079, no foreign key); `contact.create`, `update` and `import`
+  refuse an unknown or deleted layout (`layout_not_found`). The sevdesk import leaves it empty.
+- Order (`resolveDocumentLayout`): the draft's own choice, the snapshot of a reopened document, the contact's layout while it exists, the
+  organization's standard. `effectiveLayout.source` names which (the order is the main session's decision).
+- The issue freezes what the preview showed. A change of the contact's layout changes its open drafts until they are issued, no issued document.
+- The contact form shows the select only when the organization has an own layout (also in the contact dialog of the invoice editor); the
+  editors of invoice and estimate say "Vom Kontakt (…)".
+- Limits: the wording in the editor follows the saved draft; `contact.import` with a layout has no test.
+
+Open in slice 6: own fonts, free text fields and further images, a layout as a file, other paper sizes.
