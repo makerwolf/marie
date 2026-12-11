@@ -14,6 +14,7 @@ import {
   type PrintableAdvanceFinal,
   type PrintableInvoice,
   type PrintableLine,
+  type PrintableSeller,
   type VatCategory,
 } from '@marie/einvoice';
 import { UNIT_CODES } from './repository.js';
@@ -237,6 +238,27 @@ export function lineAmountBeforeDiscount(line: DocumentLineRecord, priceMode: 'n
   return line.gross + share + roundShare(share * line.rateBp, 10_000);
 }
 
+/** The seller as the page prints it, from the organization profile (or its frozen snapshot). Also used by the sample documents of the layout preview. */
+export function printableSellerOf(organization: PrintInput['organization'], locale: string): PrintableSeller {
+  return {
+    name: organization.legalName,
+    addressLines: addressLines({ line1: organization.addressLine1, line2: organization.addressLine2, postalCode: organization.postalCode, city: organization.city, country: organization.country }, organization.country, locale),
+    ...(blankToUndefined(organization.vatId) !== undefined && { vatId: organization.vatId as string }),
+    ...(blankToUndefined(organization.taxNumber) !== undefined && { taxNumber: organization.taxNumber as string }),
+    ...(blankToUndefined(organization.email) !== undefined && { email: organization.email as string }),
+    ...(blankToUndefined(organization.phone) !== undefined && { phone: organization.phone as string }),
+    ...(blankToUndefined(organization.web) !== undefined && { web: organization.web as string }),
+    ...(blankToUndefined(organization.companyRegisterNumber) !== undefined && { companyRegister: organization.companyRegisterNumber as string }),
+    ...(blankToUndefined(organization.iban) !== undefined && {
+      bank: {
+        iban: organization.iban as string,
+        ...(blankToUndefined(organization.bankAccountHolder) !== undefined && { accountHolder: organization.bankAccountHolder as string }),
+        ...(blankToUndefined(organization.bic) !== undefined && { bic: organization.bic as string }),
+      },
+    }),
+  };
+}
+
 export function printableOf(input: PrintInput): PrintableInvoice {
   const { view, organization, contact, labels } = input;
   const locale = view.language;
@@ -273,23 +295,7 @@ export function printableOf(input: PrintInput): PrintableInvoice {
     ...(view.dueDate !== null && { dueDate: view.dueDate }),
     ...(view.type === 'estimate' && { kind: 'estimate' as const }),
     ...(view.type === 'estimate' && view.validUntil != null && { validUntil: view.validUntil }),
-    seller: {
-      name: organization.legalName,
-      addressLines: addressLines({ line1: organization.addressLine1, line2: organization.addressLine2, postalCode: organization.postalCode, city: organization.city, country: organization.country }, organization.country, locale),
-      ...(blankToUndefined(organization.vatId) !== undefined && { vatId: organization.vatId as string }),
-      ...(blankToUndefined(organization.taxNumber) !== undefined && { taxNumber: organization.taxNumber as string }),
-      ...(blankToUndefined(organization.email) !== undefined && { email: organization.email as string }),
-      ...(blankToUndefined(organization.phone) !== undefined && { phone: organization.phone as string }),
-      ...(blankToUndefined(organization.web) !== undefined && { web: organization.web as string }),
-      ...(blankToUndefined(organization.companyRegisterNumber) !== undefined && { companyRegister: organization.companyRegisterNumber as string }),
-      ...(blankToUndefined(organization.iban) !== undefined && {
-        bank: {
-          iban: organization.iban as string,
-          ...(blankToUndefined(organization.bankAccountHolder) !== undefined && { accountHolder: organization.bankAccountHolder as string }),
-          ...(blankToUndefined(organization.bic) !== undefined && { bic: organization.bic as string }),
-        },
-      }),
-    },
+    seller: printableSellerOf(organization, locale),
     buyer: {
       name: contact.name,
       addressLines: addressLines({ line1: contact.addressLine1, line2: contact.addressLine2, postalCode: contact.postalCode, city: contact.city, country: contact.country }, organization.country, locale),

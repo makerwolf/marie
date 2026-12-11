@@ -10,6 +10,8 @@ Zurück zur [Übersicht aller Befehle](README.md).
 | [`layout.delete`](#layoutdelete) | `invoices:write` | `draft` |
 | [`layout.get`](#layoutget) | `invoices:read` | `read` |
 | [`layout.list`](#layoutlist) | `invoices:read` | `read` |
+| [`layout.options`](#layoutoptions) | `invoices:read` | `read` |
+| [`layout.preview`](#layoutpreview) | `invoices:read` | `read` |
 | [`layout.rename`](#layoutrename) | `invoices:write` | `draft` |
 | [`layout.restore_version`](#layoutrestore_version) | `invoices:write` | `draft` |
 | [`layout.set_standard`](#layoutset_standard) | `invoices:write` | `draft` |
@@ -152,6 +154,106 @@ Record<string, unknown>
     isStandard: boolean;
     logoFileId: string | null;
   }[];
+}
+```
+
+</details>
+
+## layout.options
+
+What a layout editor offers: the fonts (id, label, kind, scripts, tabular figures), the ranges the check enforces (margin, base size, logo size, footer columns, items and text length, minimum contrast of the accent colour), the locked and the optional table columns, the footer fields, the sample documents of layout.preview and the statements of the business the organization's country asks for on the first page (`requiredSellerStatements`).
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `invoices:read` | `read` (liest nur) | – |
+
+Eingabe:
+
+```ts
+Record<string, unknown>
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  fonts: {
+    id: string;
+    label: string;
+    kind: "sans" | "serif" | "condensed" | "mono";
+    scripts: string[];
+    tabularFigures: boolean;
+  }[];
+  ranges: {
+    marginMm: {
+      min: number;
+      max: number;
+    };
+    baseSizePt: {
+      min: number;
+      max: number;
+    };
+    logoWidthMm: {
+      min: number;
+      max: number;
+    };
+    logoHeightMm: {
+      min: number;
+      max: number;
+    };
+    logoHeightFormAMaxMm: number;
+    footerColumns: {
+      min: number;
+      max: number;
+    };
+    footerItemsPerColumnMax: number;
+    footerTextLength: {
+      min: number;
+      max: number;
+    };
+    minAccentContrast: number;
+  };
+  lockedTableColumns: string[];
+  optionalTableColumns: string[];
+  footerFields: string[];
+  samples: string[];
+  requiredSellerStatements: string[];
+}
+```
+
+</details>
+
+## layout.preview
+
+Draw a sample document with a layout that is not saved: give the layout data (as layout.get shows it), optionally a logo (`logoFileId`: a file stored with organization_logo.store; null: no logo; left out: the profile's logo) and a `sample` (short, several_pages, discount_advance, payment_code, long_recipient, estimate; default short) in `language` de or en (default de). The layout is checked as layout.update checks it. With problems there is no page: `problems` lists them (code, path) and `contentBase64` is null. Otherwise `contentBase64` is the PDF, drawn with the organization's own data and invented recipient and lines, marked as a draft. Nothing is stored.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `invoices:read` | `read` (liest nur) | – |
+
+Eingabe:
+
+```ts
+{
+  layout: {
+    [key: string]: unknown;
+  };
+  logoFileId?: string | null;
+  sample?: "short" | "several_pages" | "discount_advance" | "payment_code" | "long_recipient" | "estimate";
+  language?: "de" | "en";
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  problems: {
+    code: string;
+    path: string;
+    subject?: string;
+  }[];
+  contentBase64: string | null;
 }
 ```
 

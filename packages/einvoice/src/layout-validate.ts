@@ -22,6 +22,20 @@ export interface LayoutCheckContext {
 /** The smallest contrast of the accent colour against white paper (WCAG 2 contrast ratio; 4.5 is its level AA for text). */
 export const MIN_ACCENT_CONTRAST = 4.5;
 
+/** The ranges `checkLayout` enforces, for the editor to offer (millimetres, points, counts, characters). */
+export const LAYOUT_RANGES = {
+  marginMm: { min: 10, max: 30 },
+  baseSizePt: { min: 8, max: 11 },
+  logoWidthMm: { min: 10, max: 170 },
+  logoHeightMm: { min: 5, max: 30 },
+  /** Form A leaves the letterhead 27 mm: a logo higher than this reaches into the window. */
+  logoHeightFormAMaxMm: 12,
+  footerColumns: { min: 1, max: 4 },
+  footerItemsPerColumn: { max: 8 },
+  footerTextLength: { min: 1, max: 200 },
+  minAccentContrast: MIN_ACCENT_CONTRAST,
+} as const;
+
 const HORIZONTAL = ['left', 'center', 'right'];
 const SIDES = ['left', 'right'];
 
@@ -65,12 +79,12 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   };
 
   const page = bag(input, 'page', 'page');
-  number(page, 'marginMm', 'page.marginMm', 10, 30);
+  number(page, 'marginMm', 'page.marginMm', LAYOUT_RANGES.marginMm.min, LAYOUT_RANGES.marginMm.max);
 
   const type = bag(input, 'type', 'type');
   oneOf(type, 'baseFont', 'type.baseFont', LAYOUT_FONT_IDS);
   if (type.headingFont !== undefined) oneOf(type, 'headingFont', 'type.headingFont', LAYOUT_FONT_IDS);
-  number(type, 'baseSizePt', 'type.baseSizePt', 8, 11);
+  number(type, 'baseSizePt', 'type.baseSizePt', LAYOUT_RANGES.baseSizePt.min, LAYOUT_RANGES.baseSizePt.max);
   const contrast = typeof type.accentColor === 'string' ? contrastOnWhite(type.accentColor) : undefined;
   if (contrast === undefined) add('unknown_value', 'type.accentColor');
   else if (contrast < MIN_ACCENT_CONTRAST) add('contrast_too_low', 'type.accentColor');
@@ -78,8 +92,8 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   const letterhead = bag(input, 'letterhead', 'letterhead');
   const logo = bag(letterhead, 'logo', 'letterhead.logo');
   oneOf(logo, 'place', 'letterhead.logo.place', HORIZONTAL);
-  number(logo, 'widthMm', 'letterhead.logo.widthMm', 10, 170);
-  number(logo, 'heightMm', 'letterhead.logo.heightMm', 5, 30);
+  number(logo, 'widthMm', 'letterhead.logo.widthMm', LAYOUT_RANGES.logoWidthMm.min, LAYOUT_RANGES.logoWidthMm.max);
+  number(logo, 'heightMm', 'letterhead.logo.heightMm', LAYOUT_RANGES.logoHeightMm.min, LAYOUT_RANGES.logoHeightMm.max);
   const contact = bag(letterhead, 'contact', 'letterhead.contact');
   flag(contact, 'visible', 'letterhead.contact.visible');
   oneOf(contact, 'place', 'letterhead.contact.place', HORIZONTAL);
@@ -93,7 +107,7 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   // Form A leaves the letterhead 27 mm: a logo higher than 12 mm reaches into the window, and so does a contact block that is not on the
   // side away from the window (the information block below it gives way, the window cannot).
   if (addressField.form === 'A') {
-    if (typeof logo.heightMm === 'number' && logo.heightMm > 12) add('value_out_of_range', 'letterhead.logo.heightMm');
+    if (typeof logo.heightMm === 'number' && logo.heightMm > LAYOUT_RANGES.logoHeightFormAMaxMm) add('value_out_of_range', 'letterhead.logo.heightMm');
     if (contact.visible === true && SIDES.includes(addressField.window as string) && contact.place !== (addressField.window === 'left' ? 'right' : 'left')) {
       add('places_collide', 'letterhead.contact.place');
     }
@@ -121,17 +135,17 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   flag(footer, 'pageNumbers', 'footer.pageNumbers');
   const footerFields = new Set<string>();
   const footerColumns = Array.isArray(footer.columns) ? (footer.columns as unknown[]) : undefined;
-  if (footerColumns === undefined || footerColumns.length < 1 || footerColumns.length > 4) add('value_out_of_range', 'footer.columns');
+  if (footerColumns === undefined || footerColumns.length < LAYOUT_RANGES.footerColumns.min || footerColumns.length > LAYOUT_RANGES.footerColumns.max) add('value_out_of_range', 'footer.columns');
   else {
     footerColumns.forEach((column, index) => {
       const path = `footer.columns.${index}`;
-      if (!Array.isArray(column) || column.length > 8) return add('value_out_of_range', path);
+      if (!Array.isArray(column) || column.length > LAYOUT_RANGES.footerItemsPerColumn.max) return add('value_out_of_range', path);
       (column as unknown[]).forEach((item, itemIndex) => {
         const itemPath = `${path}.${itemIndex}`;
         if (!isBag(item)) return add('unknown_value', itemPath);
         if (typeof item.field === 'string' && (FOOTER_FIELDS as readonly string[]).includes(item.field) && item.text === undefined) footerFields.add(item.field);
         else if (typeof item.text === 'string' && item.field === undefined) {
-          if (item.text.length < 1 || item.text.length > 200) add('value_out_of_range', itemPath);
+          if (item.text.length < LAYOUT_RANGES.footerTextLength.min || item.text.length > LAYOUT_RANGES.footerTextLength.max) add('value_out_of_range', itemPath);
         } else add('unknown_value', itemPath);
       });
     });

@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 251 Befehle in 43 Gruppen.
+Stand: 253 Befehle in 43 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -51,7 +51,7 @@ Stand: 251 Befehle in 43 Gruppen.
 | [`invoice_policy.*`](invoice_policy.md) | 2 | [Einstellungen](../einstellungen.md) |
 | [`item.*`](item.md) | 8 | [Artikel](../artikel.md) |
 | [`journal.*`](journal.md) | 7 | [Journal und Kontenplan](../journal.md) |
-| [`layout.*`](layout.md) | 8 | – |
+| [`layout.*`](layout.md) | 10 | – |
 | [`mail_settings.*`](mail_settings.md) | 3 | [Versand per E-Mail](../versand-per-e-mail.md) |
 | [`member.*`](member.md) | 7 | – |
 | [`number_sequence.*`](number_sequence.md) | 3 | [Einstellungen](../einstellungen.md) |
@@ -98,7 +98,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `inquiries:read` | 6 | ja | ja | ja | ja |
 | `inquiries:write` | 7 | ja | ja | ja | ja |
 | `invoices:issue` | 6 | ja | ja | – | – |
-| `invoices:read` | 16 | ja | ja | ja | ja |
+| `invoices:read` | 18 | ja | ja | ja | ja |
 | `invoices:write` | 12 | ja | ja | – | – |
 | `items:read` | 2 | ja | ja | ja | ja |
 | `items:write` | 5 | ja | ja | – | – |
@@ -293,6 +293,8 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`layout.delete`](layout.md#layoutdelete) | `invoices:write` | `draft` |
 | [`layout.get`](layout.md#layoutget) | `invoices:read` | `read` |
 | [`layout.list`](layout.md#layoutlist) | `invoices:read` | `read` |
+| [`layout.options`](layout.md#layoutoptions) | `invoices:read` | `read` |
+| [`layout.preview`](layout.md#layoutpreview) | `invoices:read` | `read` |
 | [`layout.rename`](layout.md#layoutrename) | `invoices:write` | `draft` |
 | [`layout.restore_version`](layout.md#layoutrestore_version) | `invoices:write` | `draft` |
 | [`layout.set_standard`](layout.md#layoutset_standard) | `invoices:write` | `draft` |

@@ -8,7 +8,7 @@ import { sampleImagePng } from '@marie/files/testing';
 import type { InvoiceRenderer, RenderInput } from '@marie/invoicing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { einvoiceRenderer } from './commands.js';
-import { PROFILE, austria, refused, run, setup, type Env } from './invoicing-setup.js';
+import { PROFILE, agent, austria, refused, run, setup, type Env } from './invoicing-setup.js';
 
 type Summary = { builtIn: boolean; key: string | null; id: string | null; name: string; versionNo: number | null; isStandard: boolean; logoFileId: string | null };
 
@@ -81,6 +81,47 @@ describe('document layouts (in memory, real renderer)', () => {
       expect(await refused(env, 'layout.update', { id: copy.id, layout: { schemaVersion: 2 }, expectedVersion: 1 })).toMatchObject({ code: 'layout_invalid' });
       expect(await layouts()).toHaveLength(2);
       expect((await run(env, 'layout.get', { id: copy.id }))['versionNo']).toBe(1);
+    });
+
+    it('previews a sample with an unsaved layout, stores nothing, and gives no page for a layout with problems', async () => {
+      const before = await layouts();
+      const result = await run(env, 'layout.preview', { layout: withSize(10), sample: 'discount_advance', language: 'en' });
+      expect(result['problems']).toEqual([]);
+      const bytes = Buffer.from(result['contentBase64'] as string, 'base64');
+      expect(bytes.subarray(0, 4).toString()).toBe('%PDF');
+      expect(seen.at(-1)?.layout).toEqual(withSize(10));
+      expect(seen.at(-1)?.printable).toMatchObject({ isDraft: true, locale: 'en', seller: { name: PROFILE.legalName } });
+      expect(await layouts()).toEqual(before);
+      // the logo: the profile's when left out, none for null, a refusal for a file that is not stored
+      const logo = (await run(env, 'organization_logo.store', { fileName: 'logo.png', contentBase64: encodeBase64(sampleImagePng()) }))['fileId'] as string;
+      await run(env, 'layout.preview', { layout: withSize(9), logoFileId: logo });
+      expect(seen.at(-1)?.logo).toBeDefined();
+      await run(env, 'layout.preview', { layout: withSize(9), logoFileId: null });
+      expect(seen.at(-1)?.logo).toBeUndefined();
+      expect(await refused(env, 'layout.preview', { layout: withSize(9), logoFileId: '00000000-0000-7000-8000-00000000dead' })).toMatchObject({ code: 'file_not_found' });
+      for (const sample of ['short', 'several_pages', 'payment_code', 'long_recipient', 'estimate']) {
+        expect(((await run(env, 'layout.preview', { layout: withSize(9), sample }))['contentBase64'] as string).length).toBeGreaterThan(100);
+      }
+      const rendered = seen.length;
+      const bad = await run(env, 'layout.preview', { layout: { ...withSize(9), page: { marginMm: 99 } } });
+      expect(bad).toEqual({ problems: [{ code: 'value_out_of_range', path: 'page.marginMm' }], contentBase64: null });
+      expect(seen).toHaveLength(rendered);
+      expect(await run(env, 'layout.preview', { layout: { schemaVersion: 2 } })).toMatchObject({ contentBase64: null, problems: [{ code: 'schema_version_unknown' }] });
+      expect(await refused(env, 'layout.preview', { layout: withSize(9) }, { ...agent, scopes: new Set(['contacts:read']) })).toMatchObject({ reason: 'forbidden', details: 'missing scope invoices:read' });
+    });
+
+    it('offers the editor its options', async () => {
+      const options = await run(env, 'layout.options', {});
+      expect((options['fonts'] as Array<{ id: string }>).map((font) => font.id)).toContain('inter');
+      expect(options).toMatchObject({
+        ranges: { marginMm: { min: 10, max: 30 }, baseSizePt: { min: 8, max: 11 }, footerColumns: { min: 1, max: 4 }, footerItemsPerColumnMax: 8, minAccentContrast: 4.5 },
+        lockedTableColumns: ['description', 'quantity', 'unitPrice', 'vatRate', 'amount'],
+        optionalTableColumns: ['position', 'unit'],
+        samples: ['short', 'several_pages', 'discount_advance', 'payment_code', 'long_recipient', 'estimate'],
+      });
+      expect(options['footerFields']).toContain('iban');
+      expect(Array.isArray(options['requiredSellerStatements'])).toBe(true);
+      expect(await refused(env, 'layout.options', {}, { ...agent, scopes: new Set(['contacts:read']) })).toMatchObject({ reason: 'forbidden', details: 'missing scope invoices:read' });
     });
 
     it('refuses a stale expectedVersion, and cannot change the built-in layout', async () => {

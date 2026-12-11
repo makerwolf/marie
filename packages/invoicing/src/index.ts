@@ -39,7 +39,7 @@ export * from './totals.js';
 /** Registers every invoicing command: profile, contacts, number sequences, estimates, invoices, payments. */
 export function registerInvoicingCommands(registry: CommandRegistry, countries: CountryRegistry, options: InvoiceCommandOptions & InvoiceImportOptions & { readonly mail?: MailCommandOptions }): void {
   registerMasterDataCommands(registry, countries);
-  registerLayoutCommands(registry, countries);
+  registerLayoutCommands(registry, countries, options);
   registerItemCommands(registry);
   registerContactImportCommands(registry, countries);
   registerItemImportCommands(registry);

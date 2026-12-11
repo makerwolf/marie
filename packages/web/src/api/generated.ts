@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "cd874bd228d4783b";
+export const GENERATED_COMMANDS_VERSION = "e3017a22ff5c67c2";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -9525,6 +9525,72 @@ export interface CommandTypes {
       }[];
     };
   };
+  /** What a layout editor offers: the fonts (id, label, kind, scripts, tabular figures), the ranges the check enforces (margin, base size, logo size, footer columns, items and text length, minimum contrast of the accent colour), the locked and the optional table columns, the footer fields, the sample documents of layout.preview and the statements of the business the organization's country asks for on the first page (`requiredSellerStatements`). */
+  "layout.options": {
+    input: Record<string, unknown>;
+    output: {
+      fonts: {
+        id: string;
+        label: string;
+        kind: "sans" | "serif" | "condensed" | "mono";
+        scripts: string[];
+        tabularFigures: boolean;
+      }[];
+      ranges: {
+        marginMm: {
+          min: number;
+          max: number;
+        };
+        baseSizePt: {
+          min: number;
+          max: number;
+        };
+        logoWidthMm: {
+          min: number;
+          max: number;
+        };
+        logoHeightMm: {
+          min: number;
+          max: number;
+        };
+        logoHeightFormAMaxMm: number;
+        footerColumns: {
+          min: number;
+          max: number;
+        };
+        footerItemsPerColumnMax: number;
+        footerTextLength: {
+          min: number;
+          max: number;
+        };
+        minAccentContrast: number;
+      };
+      lockedTableColumns: string[];
+      optionalTableColumns: string[];
+      footerFields: string[];
+      samples: string[];
+      requiredSellerStatements: string[];
+    };
+  };
+  /** Draw a sample document with a layout that is not saved: give the layout data (as layout.get shows it), optionally a logo (`logoFileId`: a file stored with organization_logo.store; null: no logo; left out: the profile's logo) and a `sample` (short, several_pages, discount_advance, payment_code, long_recipient, estimate; default short) in `language` de or en (default de). The layout is checked as layout.update checks it. With problems there is no page: `problems` lists them (code, path) and `contentBase64` is null. Otherwise `contentBase64` is the PDF, drawn with the organization's own data and invented recipient and lines, marked as a draft. Nothing is stored. */
+  "layout.preview": {
+    input: {
+      layout: {
+        [key: string]: unknown;
+      };
+      logoFileId?: string | null;
+      sample?: "short" | "several_pages" | "discount_advance" | "payment_code" | "long_recipient" | "estimate";
+      language?: "de" | "en";
+    };
+    output: {
+      problems: {
+        code: string;
+        path: string;
+        subject?: string;
+      }[];
+      contentBase64: string | null;
+    };
+  };
   /** Rename a layout (1 to 80 characters, not used by another layout, not the name of the built-in one). */
   "layout.rename": {
     input: {
@@ -13838,6 +13904,8 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "layout.delete": { scope: "invoices:write", risk: "draft", inverse: "layout.delete" },
   "layout.get": { scope: "invoices:read", risk: "read", inverse: null },
   "layout.list": { scope: "invoices:read", risk: "read", inverse: null },
+  "layout.options": { scope: "invoices:read", risk: "read", inverse: null },
+  "layout.preview": { scope: "invoices:read", risk: "read", inverse: null },
   "layout.rename": { scope: "invoices:write", risk: "draft", inverse: "layout.rename" },
   "layout.restore_version": { scope: "invoices:write", risk: "draft", inverse: "layout.restore_version" },
   "layout.set_standard": { scope: "invoices:write", risk: "draft", inverse: "layout.set_standard" },
