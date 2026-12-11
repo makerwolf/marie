@@ -1,6 +1,6 @@
 # ADR-0050: Layouts of outgoing documents: areas with places, the version in the snapshot, the real PDF as the preview
 
-- Status: Accepted (2026-12-11); slices 1 to 4 built
+- Status: Accepted (2026-12-11); slices 1 to 5 built
 - Decided by: the owner (2026-12-11, 35 questions answered in one
   session), written by the main session
 - Date: 2026-12-11
@@ -516,7 +516,12 @@ Limits:
   because the list cannot be read, the field is left out.
 - **Copy**: "Kopie" of an issued invoice (`IssuedInvoice`) passes the layout of its source (`effectiveLayout.ref`) as `layoutRef` when the organization has an own layout and the
   layout still exists; the web has no estimate copy of its own (`estimate.duplicate` is the server's). The credit-customer draft (`CustomerCredit`) and the new-draft pages pass none.
-- Limits: the invoice copy pins even the standard layout of its source (it then no longer follows a later change of the standard); the kind select is not remembered; the list
+- Limits: the kind select is not remembered; the list
   of layouts is read on each editor (cached for a minute), so a layout made in another tab shows after a minute; the preview of a kind is still the invented sample; not seen on
   a phone or in English by eye (e2e captures German and English, light and dark, desktop); no component test of the copy.
 
+
+Added by the main session after the review (2026-12-11): a copied invoice takes the layout of its source only when that is not the standard of
+today, so a copy of an ordinary invoice follows the standard like a new draft. Not built against section 6: the layout does not go along to a final
+invoice (no command drafts one from its advance invoices; the person chooses on the draft), and a deviation changes the table columns only. The owner
+has seen none of the screens; the main session saw one e2e screenshot of the estimate deviation.

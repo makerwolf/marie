@@ -822,17 +822,22 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   file was read by a tax advisor; page not seen by eye, on a phone, in
   dark mode or in English.
 
-- Document layouts (ADR-0050, slices 1 to 4 built 2026-12-11, limits in
+- Document layouts (ADR-0050, slices 1 to 5 built 2026-12-11, limits in
   its "As built" sections): the editor previews sample documents only,
   always with tax; no dragging on a phone; the overlap check of a free
   against a placed element uses nominal heights; a footer line that wraps
   in a free frame is dropped whole; `invoice.validate` does not report the
-  overflow warning before issuing; the
+  overflow warning before issuing; a deviation per document kind changes
+  the table columns only; the layout does not go along to a final
+  invoice; `layoutRef` of a draft keeps the id of a deleted layout; the
   zones do not show a clash of logo and contact block; in the full runs
   of slice 3 at a load average near 20, `bank/batch.test.tsx` ("uploads
   all, shows them oldest first") and the e2e "income receipt in US
   dollars with 20 % tax" (the Euro tax field stayed empty) failed once
-  each and passed alone (the e2e twice); the version list names no person; no test
+  each and passed alone (the e2e twice); in the full e2e run of slice 5 the
+  fetch test of `import.spec.ts` failed again with one export fewer in
+  the list (seven later tests of the file did not run) and the file
+  passed alone; the version list names no person; no test
   uploads a logo; a draft cannot choose a layout; fonts from `@expo-google-fonts/*` (not tried in the
   Docker image); window right at 120 mm is an assumption; a document
   issued before keeps the old page and its Latin-only glyphs when
@@ -843,13 +848,14 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 ## Waiting for the owner
 
-- Document layouts (ADR-0050 slices 1 and 2): `pnpm db:migrate` (migration
-  0078), `pnpm web:build`, restart the server. New invoices and estimates
+- Document layouts (ADR-0050 slices 1 to 5): `pnpm db:migrate` (migrations
+  0078 and 0079), `pnpm web:build`, restart the server. New invoices and estimates
   are drawn with the new Inter files (names such as "Łukasz" print now);
   look at one preview. Then "Einstellungen, Layouts": make a layout,
   change font, colour, logo place and footer, look at the six sample
   documents, drag the logo and a footer column on the page, switch the
-  logo to "Freie Position" and move it, "Übernehmen",
+  logo to "Freie Position" and move it, give "Angebot" its own columns,
+  "Übernehmen", choose the layout on an invoice draft,
   set it as the standard and look at a draft.
   Read the font list of ADR-0050 section 5 and strike or add.
 
