@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "b3ffe0fe494d0a1e";
+export const GENERATED_COMMANDS_VERSION = "584d8b54031b4e14";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -5557,6 +5557,188 @@ export interface CommandTypes {
         sourceKind: "voucher" | "invoice";
         sourceId: string;
       }[];
+    };
+  };
+  /** Ask a question (an inquiry) between the members of the organization and its tax advisors: about one thing of the books (subject: receipt, invoice, estimate, journal_entry, bank_transaction, asset, vat_return) or about none. The question goes to the other side: from the organization to all its advisor members (refused with no_advisor when it has none), from an advisor to the members. A person's question is sent at once; an agent's is a draft of the person it acts for (state draft) that only that person sends (inquiry.send_draft) or discards. An inquiry holds nothing up. Text: 1 to 5000 characters. A sent post is never changed or removed; it is undone by nothing but a further post. */
+  "inquiry.ask": {
+    input: {
+      subject?: {
+        kind: "receipt" | "invoice" | "estimate" | "journal_entry" | "bank_transaction" | "asset" | "vat_return";
+        id: string;
+      };
+      text: string;
+    };
+    output: {
+      inquiryId: string;
+      postId: string;
+      state: "draft" | "sent";
+      number: number | null;
+    };
+  };
+  /** The two numbers of the counter: unreadInquiries (inquiries with sent posts of others you have not seen) and waiting (inquiries not done whose last sent post is from the other side than yours, so that they wait for your side). */
+  "inquiry.counts": {
+    input: Record<string, unknown>;
+    output: {
+      unreadInquiries: number;
+      waiting: number;
+    };
+  };
+  /** Throw a draft away. Only the person the draft belongs to does this, never an agent; a sent post cannot be discarded. People only. */
+  "inquiry.discard_draft": {
+    input: {
+      postId: string;
+    };
+    output: {
+      postId: string;
+      discarded: true;
+    };
+  };
+  /** For up to 200 things of one kind: how many inquiries about each are not done (for marks in lists). Things without one are left out. */
+  "inquiry.for_subjects": {
+    input: {
+      kind: "receipt" | "invoice" | "estimate" | "journal_entry" | "bank_transaction" | "asset" | "vat_return";
+      ids: string[];
+    };
+    output: {
+      subjects: {
+        id: string;
+        open: number;
+      }[];
+    };
+  };
+  /** One inquiry with all its sent posts and your own drafts (author name, side, time, text). Reading does not mark it as read (inquiry.mark_read does). */
+  "inquiry.get": {
+    input: {
+      id: string;
+    };
+    output: {
+      inquiry: {
+        id: string;
+        state: "open" | "answered" | "done";
+        subject: {
+          kind: "receipt" | "invoice" | "estimate" | "journal_entry" | "bank_transaction" | "asset" | "vat_return";
+          id: string;
+          label: string | null;
+        } | null;
+        askedBy: {
+          id: string;
+          name: string;
+        };
+        askingSide: "organization" | "advisor";
+        createdAt: string;
+        doneAt: string | null;
+        firstLines: string;
+        postCount: number;
+        lastPostAt: string | null;
+        lastPostSide: ("organization" | "advisor") | null;
+        unread: number;
+        hasDraft: boolean;
+        activityAt: string;
+      };
+      posts: {
+        id: string;
+        number: number | null;
+        authorName: string;
+        side: "organization" | "advisor";
+        text: string;
+        state: "draft" | "sent";
+        createdAt: string;
+        sentAt: string | null;
+        own: boolean;
+      }[];
+    };
+  };
+  /** The inquiries of the organization, newest activity first. state: open (waits for an answer of the other side), answered (the other side wrote last) or done. subject filters by kind and optionally id; mine keeps those you asked. Each has its subject with a short label (the number of an invoice or estimate, supplier and number of a receipt, the description of an entry, the name of a bank transaction's counterparty, the designation of an asset, form and period of a VAT return; read now), who asked, the first lines of the first post, the number of sent posts, the time and side of the newest one, and unread (posts of others you have not seen). Page with before = nextBefore. */
+  "inquiry.list": {
+    input: {
+      state?: "open" | "answered" | "done";
+      subject?: {
+        kind: "receipt" | "invoice" | "estimate" | "journal_entry" | "bank_transaction" | "asset" | "vat_return";
+        id?: string;
+      };
+      mine?: boolean;
+      limit?: number;
+      before?: string;
+    };
+    output: {
+      inquiries: {
+        id: string;
+        state: "open" | "answered" | "done";
+        subject: {
+          kind: "receipt" | "invoice" | "estimate" | "journal_entry" | "bank_transaction" | "asset" | "vat_return";
+          id: string;
+          label: string | null;
+        } | null;
+        askedBy: {
+          id: string;
+          name: string;
+        };
+        askingSide: "organization" | "advisor";
+        createdAt: string;
+        doneAt: string | null;
+        firstLines: string;
+        postCount: number;
+        lastPostAt: string | null;
+        lastPostSide: ("organization" | "advisor") | null;
+        unread: number;
+        hasDraft: boolean;
+        activityAt: string;
+      }[];
+      nextBefore: string | null;
+    };
+  };
+  /** Mark the sent posts of an inquiry as read, up to the newest. Your own mark; it never goes down. Only steers what counts as unread. People only. */
+  "inquiry.mark_read": {
+    input: {
+      inquiryId: string;
+    };
+    output: {
+      inquiryId: string;
+      seenNumber: number;
+    };
+  };
+  /** Mail the other side at once: every member of the other side who has unread sent posts that no earlier mail covered gets one mail with the number of new posts and a link (no text, no names, no amounts). Works once every 10 minutes per organization and side (notify_too_soon otherwise). Without mail settings nothing is sent and mailed is false with reason mail_not_set_up. People only. */
+  "inquiry.notify_now": {
+    input: Record<string, unknown>;
+    output: {
+      mailed: boolean;
+      reason: ("mail_not_set_up" | "nothing_new" | "send_failed") | null;
+      recipients: number;
+      posts: number;
+    };
+  };
+  /** Write a further post in an inquiry (an answer, a correction). A person's post is sent at once, and on a done inquiry it clears done. An agent's post is a draft of the person it acts for that only that person sends (inquiry.send_draft). Text: 1 to 5000 characters. A sent post is never changed or removed. */
+  "inquiry.post": {
+    input: {
+      inquiryId: string;
+      text: string;
+    };
+    output: {
+      inquiryId: string;
+      postId: string;
+      state: "draft" | "sent";
+      number: number | null;
+    };
+  };
+  /** Send a draft as it is. Only the person the draft belongs to does this, never an agent. The post gets its number and cannot be changed or removed afterwards. People only. */
+  "inquiry.send_draft": {
+    input: {
+      postId: string;
+    };
+    output: {
+      inquiryId: string;
+      postId: string;
+      number: number;
+    };
+  };
+  /** Say an inquiry is done. Only the person who asked, or an owner, does this, never an agent. A new sent post on a done inquiry clears done again. People only. */
+  "inquiry.set_done": {
+    input: {
+      inquiryId: string;
+    };
+    output: {
+      inquiryId: string;
+      state: "done";
     };
   };
   /** Read only: the advance invoices a final invoice for this contact could name (ADR-0023): issued, partly paid or paid invoices of kind advance, same contact and currency, not cancelled, not named by another final invoice (an advance invoice issued in another system counts when it has the contact). With what was received on each: the posted payments less posted refunds, in total and per tax rate, and whether a payment is still a draft entry (then the final invoice cannot be issued yet). `finalId` names the final invoice being edited, so that the advance invoices it names already are listed too. For a REGULAR invoice that deducts advance invoices in parts (ADR-0047, section 6) give its id as `finalId` (or `for: "regular"`): only advance invoices with something left are listed (and those the draft names already), with what is left in total (`leftGross`) and per tax code and rate (`leftByRate`): received less what other issued invoices deducted. */
@@ -13339,6 +13521,17 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "import_draft.set_source": { scope: "import:write", risk: "draft", inverse: "import_draft.set_source" },
   "import_draft.start_run": { scope: "import:write", risk: "irreversible", inverse: null },
   "import_draft.undecide": { scope: "import:write", risk: "draft", inverse: "import_draft.decide" },
+  "inquiry.ask": { scope: "inquiries:write", risk: "draft", inverse: "inquiry.discard_draft" },
+  "inquiry.counts": { scope: "inquiries:read", risk: "read", inverse: null },
+  "inquiry.discard_draft": { scope: "inquiries:write", risk: "draft", inverse: "inquiry.post" },
+  "inquiry.for_subjects": { scope: "inquiries:read", risk: "read", inverse: null },
+  "inquiry.get": { scope: "inquiries:read", risk: "read", inverse: null },
+  "inquiry.list": { scope: "inquiries:read", risk: "read", inverse: null },
+  "inquiry.mark_read": { scope: "inquiries:write", risk: "draft", inverse: "inquiry.mark_read" },
+  "inquiry.notify_now": { scope: "inquiries:write", risk: "irreversible", inverse: null },
+  "inquiry.post": { scope: "inquiries:write", risk: "draft", inverse: "inquiry.discard_draft" },
+  "inquiry.send_draft": { scope: "inquiries:write", risk: "irreversible", inverse: null },
+  "inquiry.set_done": { scope: "inquiries:write", risk: "draft", inverse: "inquiry.post" },
   "invoice.advance_candidates": { scope: "invoices:read", risk: "read", inverse: null },
   "invoice.cancel": { scope: "invoices:issue", risk: "irreversible", inverse: null },
   "invoice.draft.create": { scope: "invoices:write", risk: "draft", inverse: "invoice.draft.discard" },

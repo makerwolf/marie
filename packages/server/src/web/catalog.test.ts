@@ -20,12 +20,14 @@ describe('roles to scopes', () => {
     const readOnly = scopes.get('advisor_reads') as Set<string>;
     expect(readOnly.size).toBeGreaterThan(0);
     for (const command of registry.list()) {
-      if (readOnly.has(command.scope) && command.scope !== 'agents:write') expect(command.risk, command.name).toBe('read');
+      if (readOnly.has(command.scope) && command.scope !== 'agents:write' && command.scope !== 'inquiries:write') expect(command.risk, command.name).toBe('read');
     }
     // and the commands that change anything are all out of reach
-    // (the one exception: disconnecting one's own agents is allowed to everybody)
-    for (const command of registry.list().filter((c) => c.risk !== 'read' && c.scope !== 'agents:write')) expect(readOnly.has(command.scope), command.name).toBe(false);
-    expect([...readOnly].sort()).toEqual(['agents:read', 'agents:write', 'audit:read', 'bank:read', 'contacts:read', 'estimates:read', 'files:read', 'import:read', 'invoices:read', 'items:read', 'ledger:read', 'receipts:read']);
+    // (the exceptions: disconnecting one's own agents and taking part in inquiries are allowed to everybody; neither changes the books)
+    for (const command of registry.list().filter((c) => c.risk !== 'read' && c.scope !== 'agents:write' && c.scope !== 'inquiries:write')) expect(readOnly.has(command.scope), command.name).toBe(false);
+    expect([...readOnly].sort()).toEqual(['agents:read', 'agents:write', 'audit:read', 'bank:read', 'contacts:read', 'estimates:read', 'files:read', 'import:read', 'inquiries:read', 'inquiries:write', 'invoices:read', 'items:read', 'ledger:read', 'receipts:read']);
+    expect((scopes.get('member') as Set<string>).has('inquiries:write')).toBe(true);
+    expect((scopes.get('owner') as Set<string>).has('inquiries:read')).toBe(true);
   });
 
   it('gives the advisor who books exactly the reading scopes plus the fixed bookkeeping list', () => {
@@ -106,7 +108,17 @@ describe('command catalog', () => {
     const owner = buildCatalog(registry, roles.get('owner') as Set<string>);
     const accountant = buildCatalog(registry, roles.get('advisor_reads') as Set<string>);
     expect(accountant.commands.length).toBeLessThan(owner.commands.length);
-    expect(accountant.commands.filter((command) => command.risk !== 'read').map((command) => command.name)).toEqual(['agent.revoke_grant']);
+    // besides disconnecting one's own agents, only what takes part in inquiries (the daily mail is for the system and not in the catalog)
+    expect(accountant.commands.filter((command) => command.risk !== 'read').map((command) => command.name)).toEqual([
+      'agent.revoke_grant',
+      'inquiry.ask',
+      'inquiry.discard_draft',
+      'inquiry.mark_read',
+      'inquiry.notify_now',
+      'inquiry.post',
+      'inquiry.send_draft',
+      'inquiry.set_done',
+    ]);
     expect(accountant.version).not.toBe(owner.version);
   });
 });

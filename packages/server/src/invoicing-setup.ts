@@ -6,7 +6,9 @@ import {
   CommandRegistry,
   CountryRegistry,
   InMemoryAuditLog,
+  InMemoryInquiryStore,
   InMemoryMemberStore,
+  INQUIRY_STORE,
   MEMBER_STORE,
   type MemberRecord,
   InMemoryPendingActionStore,
@@ -55,6 +57,7 @@ import {
 } from '@marie/ledger';
 import { InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
 import { einvoiceRenderer, structuredReader } from './commands.js';
+import { registerInquiryCommands } from './inquiries.js';
 import { registerMemberCommands } from './members.js';
 import type { ExtractionJob } from './extraction-job.js';
 import { registerJournalReversePreviewCommands } from './journal-reverse-preview.js';
@@ -64,7 +67,7 @@ import { registerSetupCommands } from './setup.js';
 export { austria };
 
 export const ORG = '00000000-0000-7000-8000-000000000001';
-export const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'contacts:read', 'contacts:write', 'items:read', 'items:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'estimates:read', 'estimates:write', 'estimates:issue', 'bank:read', 'bank:write', 'files:read', 'documents:send', 'mail_settings:read', 'mail_settings:write', 'bank_fetch_key:read', 'bank_fetch_key:write', 'bank_connections:write', 'setup:write', 'members:read', 'members:write']);
+export const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'contacts:read', 'contacts:write', 'items:read', 'items:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'estimates:read', 'estimates:write', 'estimates:issue', 'bank:read', 'bank:write', 'files:read', 'documents:send', 'mail_settings:read', 'mail_settings:write', 'bank_fetch_key:read', 'bank_fetch_key:write', 'bank_connections:write', 'setup:write', 'members:read', 'members:write', 'inquiries:read', 'inquiries:write']);
 /** The owner of the in-memory organization: the person `user` stands for. */
 export const OWNER_MEMBER: MemberRecord = {
   id: '00000000-0000-7000-8000-0000000000a1',
@@ -132,6 +135,7 @@ export function setup(options: { failRender?: boolean; failMail?: string; fxSour
   const statements = new InMemoryBankStatementRepository(bankLinks);
   const imports = new InMemoryImportRepository();
   const members = new InMemoryMemberStore({ members: [OWNER_MEMBER], auditEvents: () => audit.events(ORG) });
+  const inquiries = new InMemoryInquiryStore({ members: () => members.members });
   const fetchKeys = new InMemoryBankFetchKeyRepository();
   const connections = new InMemoryBankConnectionRepository();
   const storeEntries = [
@@ -157,6 +161,7 @@ export function setup(options: { failRender?: boolean; failMail?: string; fxSour
     [DOCUMENT_STORE, stores.documents],
     [MAIL_SETTINGS_STORE, stores.mailSettings],
     [MEMBER_STORE, members],
+    [INQUIRY_STORE, inquiries],
     [FILE_STORE, files],
     [FILE_ACCESS_LOG, accessLog],
     [
@@ -213,6 +218,7 @@ export function setup(options: { failRender?: boolean; failMail?: string; fxSour
     },
   };
   registerMemberCommands(registry, { baseUrl: () => 'https://marie.test', mail: { sender } });
+  registerInquiryCommands(registry, { baseUrl: () => 'https://marie.test', mail: { sender } });
   registerInvoicingCommands(registry, countries, {
     renderer: options.failRender === true ? { render: async () => Promise.reject(new Error('the renderer broke')) } : einvoiceRenderer,
     mail: {
@@ -222,7 +228,7 @@ export function setup(options: { failRender?: boolean; failMail?: string; fxSour
   });
   const executor = new CommandExecutor({ registry, unitOfWork });
   options.extraction?.attach({ executor, files });
-  return { members, ledger, filings, banks, fetchKeys, connections, imports, statements, receipts, files, accessLog, audit, mailbox, registry, stores, executor };
+  return { members, inquiries, ledger, filings, banks, fetchKeys, connections, imports, statements, receipts, files, accessLog, audit, mailbox, registry, stores, executor };
 }
 export type Env = ReturnType<typeof setup>;
 

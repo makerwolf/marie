@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 228 Befehle in 40 Gruppen.
+Stand: 239 Befehle in 41 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -45,6 +45,7 @@ Stand: 228 Befehle in 40 Gruppen.
 | [`identifier.*`](identifier.md) | 1 | [Kontakte](../kontakte.md) |
 | [`import.*`](import.md) | 9 | [Umstieg von sevdesk](../import-sevdesk.md) |
 | [`import_draft.*`](import_draft.md) | 27 | [Umstieg von sevdesk](../import-sevdesk.md) |
+| [`inquiry.*`](inquiry.md) | 11 | – |
 | [`invoice.*`](invoice.md) | 21 | [Rechnungen](../rechnungen.md) |
 | [`invoice_policy.*`](invoice_policy.md) | 2 | [Einstellungen](../einstellungen.md) |
 | [`item.*`](item.md) | 8 | [Artikel](../artikel.md) |
@@ -91,6 +92,8 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `filings:write` | 7 | ja | ja | – | ja |
 | `import:read` | 13 | ja | ja | ja | ja |
 | `import:write` | 30 | ja | ja | – | – |
+| `inquiries:read` | 4 | ja | ja | ja | ja |
+| `inquiries:write` | 7 | ja | ja | ja | ja |
 | `invoices:issue` | 6 | ja | ja | – | – |
 | `invoices:read` | 14 | ja | ja | ja | ja |
 | `invoices:write` | 6 | ja | ja | – | – |
@@ -230,6 +233,17 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`import.list_refs`](import.md#importlist_refs) | `ledger:read` | `read` |
 | [`import.list_runs`](import.md#importlist_runs) | `ledger:read` | `read` |
 | [`import.start_run`](import.md#importstart_run) | `import:write` | `irreversible` |
+| [`inquiry.ask`](inquiry.md#inquiryask) | `inquiries:write` | `draft` |
+| [`inquiry.counts`](inquiry.md#inquirycounts) | `inquiries:read` | `read` |
+| [`inquiry.discard_draft`](inquiry.md#inquirydiscard_draft) | `inquiries:write` | `draft` |
+| [`inquiry.for_subjects`](inquiry.md#inquiryfor_subjects) | `inquiries:read` | `read` |
+| [`inquiry.get`](inquiry.md#inquiryget) | `inquiries:read` | `read` |
+| [`inquiry.list`](inquiry.md#inquirylist) | `inquiries:read` | `read` |
+| [`inquiry.mark_read`](inquiry.md#inquirymark_read) | `inquiries:write` | `draft` |
+| [`inquiry.notify_now`](inquiry.md#inquirynotify_now) | `inquiries:write` | `irreversible` |
+| [`inquiry.post`](inquiry.md#inquirypost) | `inquiries:write` | `draft` |
+| [`inquiry.send_draft`](inquiry.md#inquirysend_draft) | `inquiries:write` | `irreversible` |
+| [`inquiry.set_done`](inquiry.md#inquiryset_done) | `inquiries:write` | `draft` |
 | [`invoice_policy.get`](invoice_policy.md#invoice_policyget) | `invoices:read` | `read` |
 | [`invoice_policy.set`](invoice_policy.md#invoice_policyset) | `invoices:issue` | `irreversible` |
 | [`invoice.advance_candidates`](invoice.md#invoiceadvance_candidates) | `invoices:read` | `read` |

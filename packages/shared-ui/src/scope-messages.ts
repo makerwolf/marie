@@ -49,6 +49,14 @@ const SCOPES: Readonly<Record<string, Wording>> = {
     'de-AT': { title: 'Einrichtungsliste bedienen', text: 'Die Herkunft (Neustart oder Umzug) angeben und die Einrichtungsliste ausblenden oder wieder einblenden.' },
     en: { title: 'Use the set-up list', text: 'Say where the books come from (new start or move) and hide or show the set-up list again.' },
   },
+  'inquiries:read': {
+    'de-AT': { title: 'Rückfragen lesen', text: 'Die Rückfragen zwischen der Organisation und ihrer Steuerberatung mit allen Beiträgen lesen, auch die eigenen Entwürfe.' },
+    en: { title: 'Read inquiries', text: 'Read the inquiries between the organization and its tax advisors with all their posts, including your own drafts.' },
+  },
+  'inquiries:write': {
+    'de-AT': { title: 'Rückfragen stellen und beantworten', text: 'Rückfragen stellen und Beiträge schreiben. Ein Agent schreibt nur Entwürfe, die Sie selbst absenden.' },
+    en: { title: 'Ask and answer inquiries', text: 'Ask inquiries and write posts. An agent writes drafts only, which you send yourself.' },
+  },
   'members:read': {
     'de-AT': { title: 'Mitglieder und Einladungen ansehen', text: 'Wer in der Organisation mitarbeitet, mit Rolle und Enddatum, und welche Einladungen offen sind.' },
     en: { title: 'View members and invitations', text: 'See who works in the organization, with role and end date, and which invitations are open.' },

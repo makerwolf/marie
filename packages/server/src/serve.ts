@@ -11,10 +11,11 @@
  * token (once, never again; a restart before the first user exists prints a new one).
  */
 import { fileURLToPath } from 'node:url';
-import { createDatabase, createPool, listBankFetchSchedule } from '@marie/db';
+import { createDatabase, createPool, listBankFetchSchedule, listInquiryMailOrganizations } from '@marie/db';
 import { DiskFileStore } from '@marie/storage-disk';
 import { startBankFetch } from './bank-connection.js';
 import { BankFetchSchedule } from './bank-fetch-schedule.js';
+import { InquiryMailSchedule } from './inquiry-mail-schedule.js';
 import { EcbFxRateSource } from './ecb-rates.js';
 import { startExtraction } from './extraction-job.js';
 import { stopPdfIsolation } from './pdf-isolation.js';
@@ -89,6 +90,10 @@ const bankFetchSchedule =
     : new BankFetchSchedule({ executor: app.executor, list: () => listBankFetchSchedule(db), log: (line) => console.log(line) });
 bankFetchSchedule?.start();
 
+// The daily mail about inquiries (ADR-0048 section 6): organizations without mail settings are not in the list.
+const inquiryMailSchedule = new InquiryMailSchedule({ executor: app.executor, list: () => listInquiryMailOrganizations(db), log: (line) => console.log(line) });
+inquiryMailSchedule.start();
+
 console.log(`MARIE is listening on ${app.origin}${settings.publicOrigin === undefined ? '' : ` (public origin ${settings.publicOrigin})`}`);
 console.log(`Agents: MCP endpoint ${app.resourceUrl}, authorization server ${app.issuer} (client id ${settings.agentClientId ?? 'marie-local-agent'}${settings.agentDynamicRegistration ? ', dynamic client registration ON' : ''})`);
 console.log(settings.importDirectory === undefined ? 'Import folder: none configured (set MARIE_IMPORT_DIR to import from another system in the web app)' : `Import folder: ${settings.importDirectory}`);
@@ -116,7 +121,7 @@ let stopping = false;
 function shutdown(): void {
   if (stopping) return;
   stopping = true;
-  void (bankFetchSchedule?.stop() ?? Promise.resolve())
+  void Promise.all([bankFetchSchedule?.stop(), inquiryMailSchedule.stop()])
     .then(() => app.stop())
     .then(() => stopPdfIsolation())
     .then(() => pool.end())
