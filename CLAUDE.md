@@ -823,8 +823,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   dark mode or in English.
 
 - Document layouts (ADR-0050, slices 1 to 5 and letter paper, the
-  contact's layout, own fonts and extra texts and images of slice 6 built
-  2026-12-11; italic
+  contact's layout, own fonts, extra texts and images and the layout file
+  of slice 6 built 2026-12-11; a layout file carries no own font, only
+  its name; italic
   files of an own font are stored and not drawn; a text with a character
   the font lacks is set in Inter as a whole; a letter paper as PDF is
   not supported, no JPEG paper was validated as PDF/A; limits in
@@ -865,7 +866,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   logo to "Freie Position" and move it, give "Angebot" its own columns,
   "Übernehmen", choose the layout on an invoice draft and on a contact,
   upload an own font under "Eigene Schriften" and use it, add a text and
-  a signature image under "Zusätzliche Elemente", upload an own
+  a signature image under "Zusätzliche Elemente", save a layout as a file
+  and make a new one from it, upload an own
   letter paper as PNG or JPEG (and say whether the
   checkbox for the statements of the business is the right answer),
   set it as the standard and look at a draft.

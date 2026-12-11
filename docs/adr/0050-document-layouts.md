@@ -1,6 +1,6 @@
 # ADR-0050: Layouts of outgoing documents: areas with places, the version in the snapshot, the real PDF as the preview
 
-- Status: Accepted (2026-12-11); slices 1 to 5 and four parts of slice 6 built
+- Status: Accepted (2026-12-11); slices 1 to 5 and five parts of slice 6 built
 - Decided by: the owner (2026-12-11, 35 questions answered in one
   session), written by the main session
 - Date: 2026-12-11
@@ -599,4 +599,23 @@ has seen none of the screens; the main session saw one e2e screenshot of the est
   nothing here was checked for that; the main session saw the validation case as pages and one e2e screenshot, the owner none; the group was not
   seen on a phone.
 
-Open in slice 6: a layout as a file to pass on, other paper sizes.
+
+## As built (slice 6, a layout as a file, 2026-12-11)
+
+- Format `marie-layout`, version 1 (`packages/invoicing/src/layout-file.ts`): one JSON file `<name>.marie-layout.json` with the layout data and
+  its images (logo, the two letter paper images, the extra images) as base64 with a SHA-256 each. No organization data: no ids, no profile, no
+  names of people (a test looks for the organization id and the layout id in the file).
+- **Own fonts are not in the file** (passing a font file on is a matter of its licence, which MARIE does not know; the main session's decision).
+  The file names a font as `font:<name>`. At import a font of the organization with exactly that name is used; otherwise the base font becomes
+  Inter, a heading font is removed, and the result names the font (`replacedFonts`). The match is by name only, not by the file's content.
+- `layout.export` (read) and `layout.import` (an ordinary write); the web app uses `GET /api/layouts/<ref>/export` and
+  `POST /api/layouts/import` (the file as the body, at most 25 MB).
+- The file is untrusted input: format and version first (`layout_file_unsupported`), a strict shape (`layout_file_invalid`), every image
+  through the check of an upload (type by content, size, pixels) and its SHA-256, the layout through `checkLayout` with the importing
+  organization's required statements, fonts and images. Everything is checked before anything is stored: a refused file leaves nothing behind.
+  With errors in the layout nothing is made and the problems are returned; warnings pass.
+- The import always makes a new layout with version 1, never the standard, never over an existing one; a taken name gets " (2)", " (3)".
+- Limits: only the current version is exported; nothing says whose the images in a file are; the import route has no test against PostgreSQL;
+  never tried between two real installations; the dialog and notices were not seen by eye.
+
+Open in slice 6: other paper sizes.
