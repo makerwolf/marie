@@ -176,7 +176,9 @@ Open:
   renderer drawing from a layout, the commands `layout.*`, the layout
   frozen in an issued document; (slice 2) the page "Layouts" with the
   editor: properties panel, the real PDF of a sample document as the
-  preview, versions. Open: dragging over the page (slice 3) and the rest
+  preview, versions; (slice 3) frames over the page: logo, contact block,
+  payment code and footer columns are dragged to their places. Open: free
+  positions in letterhead and footer (slice 4) and the rest
 
 Not in this phase: recurring invoices, dunning, Peppol, invoices to federal
 agencies.

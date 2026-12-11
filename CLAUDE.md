@@ -822,9 +822,14 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   file was read by a tax advisor; page not seen by eye, on a phone, in
   dark mode or in English.
 
-- Document layouts (ADR-0050, slices 1 and 2 built 2026-12-11, limits in
-  its two "As built"): the editor previews sample documents only, always
-  with tax; no dragging; the version list names no person; no test
+- Document layouts (ADR-0050, slices 1 to 3 built 2026-12-11, limits in
+  its three "As built"): the editor previews sample documents only, always
+  with tax; dragging to places only, no free position, not on a phone; the
+  zones do not show a clash of logo and contact block; in the full runs
+  of slice 3 at a load average near 20, `bank/batch.test.tsx` ("uploads
+  all, shows them oldest first") and the e2e "income receipt in US
+  dollars with 20 % tax" (the Euro tax field stayed empty) failed once
+  each and passed alone (the e2e twice); the version list names no person; no test
   uploads a logo; a draft cannot choose a layout; fonts from `@expo-google-fonts/*` (not tried in the
   Docker image); window right at 120 mm is an assumption; a document
   issued before keeps the old page and its Latin-only glyphs when
@@ -840,7 +845,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   are drawn with the new Inter files (names such as "Łukasz" print now);
   look at one preview. Then "Einstellungen, Layouts": make a layout,
   change font, colour, logo place and footer, look at the six sample
-  documents, "Übernehmen", set it as the standard and look at a draft.
+  documents, drag the logo and a footer column on the page, "Übernehmen",
+  set it as the standard and look at a draft.
   Read the font list of ADR-0050 section 5 and strike or add.
 
 - Split vouchers in the import (ADR-0049, 2026-12-11): `pnpm web:build`,

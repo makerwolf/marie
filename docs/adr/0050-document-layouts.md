@@ -1,6 +1,6 @@
 # ADR-0050: Layouts of outgoing documents: areas with places, the version in the snapshot, the real PDF as the preview
 
-- Status: Accepted (2026-12-11); slices 1 and 2 built
+- Status: Accepted (2026-12-11); slices 1 to 3 built
 - Decided by: the owner (2026-12-11, 35 questions answered in one
   session), written by the main session
 - Date: 2026-12-11
@@ -402,9 +402,17 @@ Limits:
 - Measured for slice 3 (2026-12-11, renderer alone, 6 samples × 6 fonts,
   12 runs each at a load average of 8): median 6 to 54 ms per render, 18
   to 30 kB; Inter is the slowest font. The way through the command, the
-  transfer and pdf.js in the browser was not measured yet.
+  transfer and pdf.js in the browser is in "As built (slice 3)".
 
-## As built (slice 3, web, 2026-12-11)
+## As built (slice 3, 2026-12-11)
+
+- The renderer reports where it drew each element (`LayoutFrameReport`: frames in millimetres per page, page size, page count),
+  collected where the drawing happens; the bytes are the same with and without it. `layout.preview` returns `frames`,
+  `pageWidthMm`, `pageHeightMm`, `pageCount`. Approximations: the logo frame is the layout's box, not the fitted image; the name
+  in place of a logo has a fixed width; the address field frame is the drawn recipient text, not the window; the table frame
+  leaves out the totals.
+- The measuring script was thrown away, as planned. The owner has not dragged anything yet; the main session saw one e2e
+  screenshot with frames.
 
 - Frames over the preview page (`LayoutFrames.tsx`, pure geometry in `frameGeometry.ts`): `DocumentViewer` got an optional `overlay`
   render prop (page number and shown pixel size; PDF only, not while rotated), other users are unchanged. Frames come from
