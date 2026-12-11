@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "152f3473886271ad";
+export const GENERATED_COMMANDS_VERSION = "11977363ed110ba0";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -3903,7 +3903,7 @@ export interface CommandTypes {
       created: boolean;
     };
   };
-  /** Issue an estimate draft: check it (errors block; warnings must be listed in acknowledgedWarnings by their id; the invoice rules do not apply, but the validity must not end before the estimate date), take the next gapless number of the estimate series (default AN-{YYYY}-{seq:4}), freeze the snapshots (organization profile, contact, tax profile, legal notes, lines, totals), render the PDF (no EN 16931 data) and store it write-once with its hash. If anything fails, nothing is issued and no number is used. An issued estimate does not change except its status (estimate.mark). Read the stored PDF with invoice.get_file. */
+  /** Issue an estimate draft: check it (errors block; warnings must be listed in acknowledgedWarnings by their id; the invoice rules do not apply, but the validity must not end before the estimate date), a text that does not fit a free frame of the layout needs layout_content_overflows@layout acknowledged too, take the next gapless number of the estimate series (default AN-{YYYY}-{seq:4}), freeze the snapshots (organization profile, contact, tax profile, legal notes, lines, totals), render the PDF (no EN 16931 data) and store it write-once with its hash. If anything fails, nothing is issued and no number is used. An issued estimate does not change except its status (estimate.mark). Read the stored PDF with invoice.get_file. */
   "estimate.issue": {
     input: {
       id: string;
@@ -7575,7 +7575,7 @@ export interface CommandTypes {
       retentionExpired: boolean;
     };
   };
-  /** Issue a draft: check it against the country module's invoice rules (errors block; warnings must be listed in acknowledgedWarnings by their id), take the next gapless number, freeze the snapshots (organization profile, contact, tax profile, legal notes, lines, totals), render the PDF with the EN 16931 data inside (a plain PDF where the tax code has no verified category; the result says so), and store it write-once with its hash. If anything fails, nothing is issued and no number is used. On an invoice that was reopened (invoice.reopen) it issues the next revision under the SAME number: same checks, new snapshots, new PDF; the earlier revision stays stored, marked superseded, and if it had left MARIE the new one says on the document that it replaces the version of the earlier date. Otherwise an issued invoice does not change: cancel it to correct it. A FINAL invoice freezes the deductions: per named advance invoice and tax rate what was received (posted payments less posted refunds), spread over its lines of that rate, and links to each advance invoice, which becomes settled. Refused with deduction_rate_not_in_lines or deduction_exceeds_lines (the rate or the amount does not fit the lines), advance_has_draft_payment (a payment of an advance invoice is still a draft entry), final_needs_advance_invoice, advance_invoice_invalid, advance_taken. An advance invoice on which nothing was received gives a warning to acknowledge (AT:invoice.advance_not_paid@advance:<number>). */
+  /** Issue a draft: check it against the country module's invoice rules (errors block; warnings must be listed in acknowledgedWarnings by their id), take the next gapless number, freeze the snapshots (organization profile, contact, tax profile, legal notes, lines, totals), render the PDF with the EN 16931 data inside (a plain PDF where the tax code has no verified category; the result says so), and store it write-once with its hash. If anything fails, nothing is issued and no number is used. On an invoice that was reopened (invoice.reopen) it issues the next revision under the SAME number: same checks, new snapshots, new PDF; the earlier revision stays stored, marked superseded, and if it had left MARIE the new one says on the document that it replaces the version of the earlier date. Otherwise an issued invoice does not change: cancel it to correct it. A FINAL invoice freezes the deductions: per named advance invoice and tax rate what was received (posted payments less posted refunds), spread over its lines of that rate, and links to each advance invoice, which becomes settled. Refused with deduction_rate_not_in_lines or deduction_exceeds_lines (the rate or the amount does not fit the lines), advance_has_draft_payment (a payment of an advance invoice is still a draft entry), final_needs_advance_invoice, advance_invoice_invalid, advance_taken. An advance invoice on which nothing was received gives a warning to acknowledge (AT:invoice.advance_not_paid@advance:<number>). When the text of the document does not fit a free frame of its layout (lines would be cut off) the issue is refused with warnings_not_acknowledged until layout_content_overflows@layout is acknowledged. */
   "invoice.issue": {
     input: {
       id: string;
@@ -9525,7 +9525,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** What a layout editor offers: the fonts (id, label, kind, scripts, tabular figures), the ranges the check enforces (margin, base size, logo size, footer columns, items and text length, minimum contrast of the accent colour), the locked and the optional table columns, the footer fields, the sample documents of layout.preview and the statements of the business the organization's country asks for on the first page (`requiredSellerStatements`). */
+  /** What a layout editor offers: the fonts (id, label, kind, scripts, tabular figures), the ranges the check enforces (margin, base size, logo size, footer columns, items and text length, minimum contrast of the accent colour, the free positions and the smallest frame), the areas free elements may use per form of the address field, the locked and the optional table columns, the footer fields, the sample documents of layout.preview and the statements of the business the organization's country asks for on the first page (`requiredSellerStatements`). */
   "layout.options": {
     input: Record<string, unknown>;
     output: {
@@ -9564,6 +9564,52 @@ export interface CommandTypes {
           max: number;
         };
         minAccentContrast: number;
+        freeXMm: {
+          min: number;
+          max: number;
+        };
+        freeYMm: {
+          min: number;
+          max: number;
+        };
+        frameWidthMm: {
+          min: number;
+          max: number;
+        };
+        frameMaxHeightMm: {
+          min: number;
+          max: number;
+        };
+      };
+      areas: {
+        A: {
+          letterhead: {
+            xMm: number;
+            yMm: number;
+            widthMm: number;
+            heightMm: number;
+          };
+          footer: {
+            xMm: number;
+            yMm: number;
+            widthMm: number;
+            heightMm: number;
+          };
+        };
+        B: {
+          letterhead: {
+            xMm: number;
+            yMm: number;
+            widthMm: number;
+            heightMm: number;
+          };
+          footer: {
+            xMm: number;
+            yMm: number;
+            widthMm: number;
+            heightMm: number;
+          };
+        };
       };
       lockedTableColumns: string[];
       optionalTableColumns: string[];
@@ -9572,7 +9618,7 @@ export interface CommandTypes {
       requiredSellerStatements: string[];
     };
   };
-  /** Draw a sample document with a layout that is not saved: give the layout data (as layout.get shows it), optionally a logo (`logoFileId`: a file stored with organization_logo.store; null: no logo; left out: the profile's logo) and a `sample` (short, several_pages, discount_advance, payment_code, long_recipient, estimate; default short) in `language` de or en (default de). The layout is checked as layout.update checks it. With problems there is no page: `problems` lists them (code, path), `contentBase64` is null, `frames` is empty, the page size is null and `pageCount` is 0. Otherwise `contentBase64` is the PDF, drawn with the organization's own data and invented recipient and lines, marked as a draft. `frames` says where the renderer drew each element (logo, contact, returnAddress, addressField, infoBlock, table, paymentCode, footer, footerColumn), in millimetres from the top-left corner of the page, with its page number from 1 (`table`, `footer` and `footerColumn` once per page); `logo` has `kind` logo or name. Nothing is stored. */
+  /** Draw a sample document with a layout that is not saved: give the layout data (as layout.get shows it), optionally a logo (`logoFileId`: a file stored with organization_logo.store; null: no logo; left out: the profile's logo) and a `sample` (short, several_pages, discount_advance, payment_code, long_recipient, estimate; default short) in `language` de or en (default de). The layout is checked as layout.update checks it. `problems` lists all of them with their `severity`: with an error there is no page (`contentBase64` is null, `frames` is empty, the page size is null and `pageCount` is 0); warnings (`elements_overlap`, `content_overflows`: lines of a free frame that did not fit) come with the page. Without errors `contentBase64` is the PDF, drawn with the organization's own data and invented recipient and lines, marked as a draft. `frames` says where the renderer drew each element (logo, contact, returnAddress, addressField, infoBlock, table, paymentCode, footer, footerColumn), in millimetres from the top-left corner of the page, with its page number from 1 (`table`, `footer` and `footerColumn` once per page); `logo` has `kind` logo or name. A free `contact` or `footerColumn` reports its frame, with `overflow: true` when lines were cut. `areas` is the room of free elements (letterhead, footer) for the layout's address field form, null when that is not valid. Nothing is stored. */
   "layout.preview": {
     input: {
       layout: {
@@ -9584,10 +9630,25 @@ export interface CommandTypes {
     };
     output: {
       problems: {
+        severity: "error" | "warning";
         code: string;
         path: string;
         subject?: string;
       }[];
+      areas: {
+        letterhead: {
+          xMm: number;
+          yMm: number;
+          widthMm: number;
+          heightMm: number;
+        };
+        footer: {
+          xMm: number;
+          yMm: number;
+          widthMm: number;
+          heightMm: number;
+        };
+      } | null;
       contentBase64: string | null;
       frames: {
         element: string;
@@ -9598,6 +9659,7 @@ export interface CommandTypes {
         yMm: number;
         widthMm: number;
         heightMm: number;
+        overflow?: boolean;
       }[];
       pageWidthMm: number | null;
       pageHeightMm: number | null;

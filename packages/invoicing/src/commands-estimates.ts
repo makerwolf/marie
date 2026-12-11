@@ -14,6 +14,7 @@
  * Scopes: `estimates:read` (get, list, preview), `estimates:write` (drafts, mark, duplicate), `estimates:issue` (issue:
  * risk `irreversible`, like an invoice), `invoices:write` (convert: it makes an invoice draft).
  */
+import type { LayoutFrameReport } from '@marie/einvoice';
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { FILE_STORE, encodeBase64, sanitizeFileName, sha256Hex } from '@marie/files';
 import { z } from 'zod';
@@ -37,7 +38,7 @@ import {
   type IssueOutput,
 } from './engine.js';
 import { InvoicingError } from './errors.js';
-import { layoutRenderInput, standardLayoutOf } from './layout-resolve.js';
+import { layoutRenderInput, requireOverflowAcknowledged, standardLayoutOf } from './layout-resolve.js';
 import { formatNumber, parsePattern, yearOf } from './numbering.js';
 import { discountOf } from './totals.js';
 import { DOCUMENT_STORE, type DocumentDetail, type LegalNoteSnapshot } from './repository.js';
@@ -369,6 +370,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
       name: 'estimate.issue',
       description:
         'Issue an estimate draft: check it (errors block; warnings must be listed in acknowledgedWarnings by their id; the invoice rules do not apply, but the validity must not end before the estimate date), ' +
+        'a text that does not fit a free frame of the layout needs layout_content_overflows@layout acknowledged too, ' +
         'take the next gapless number of the estimate series (default AN-{YYYY}-{seq:4}), freeze the snapshots (organization profile, contact, tax profile, legal notes, lines, totals), render the PDF ' +
         '(no EN 16931 data) and store it write-once with its hash. If anything fails, nothing is issued and no number is used. An issued estimate does not change except its status (estimate.mark). ' +
         'Read the stored PDF with invoice.get_file.',
@@ -403,6 +405,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
         const frozenLayout = await standardLayoutOf(context, organization.logoFileId);
         const renderLayout = await layoutRenderInput(context, frozenLayout, organization.logoFileId);
         let bytes: Uint8Array;
+        const report: LayoutFrameReport = { frames: [], pageWidthMm: 0, pageHeightMm: 0, pageCount: 0 };
         try {
           bytes = await renderer.render({
             printable: printableOf({ view, organization, contact: contactSnapshot, notes: evaluated.requiredNotes, labels: module.invoiceTexts.labels(draft.language), isDraft: false }),
@@ -410,10 +413,12 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
             // A fixed date (the estimate date), so the same snapshot gives the same bytes.
             createdAt: new Date(`${draft.issueDate}T12:00:00Z`),
             ...renderLayout,
+            report,
           });
         } catch (error) {
           throw new InvoicingError('render_failed', `The document could not be rendered (${error instanceof Error ? error.message : String(error)}). Nothing was issued and no number was used.`);
         }
+        requireOverflowAcknowledged(report, input.acknowledgedWarnings);
         const blob = await context.tx.get(FILE_STORE).put(context.organizationId, bytes);
         const issued = await documents.freeze(draft.id, {
           allocation,

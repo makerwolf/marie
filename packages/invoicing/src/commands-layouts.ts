@@ -17,6 +17,9 @@ import {
   MARIE_STANDARD_LAYOUT_KEY,
   OPTIONAL_TABLE_COLUMNS,
   checkLayout,
+  frameOverflows,
+  layoutAreas,
+  layoutErrors,
   layoutSampleInvoice,
   type DocumentLayout,
   type LayoutFrameReport,
@@ -49,7 +52,12 @@ const layoutFrame = z.object({
   yMm: z.number(),
   widthMm: z.number(),
   heightMm: z.number(),
+  /** A free frame whose content did not fit: lines were not drawn. */
+  overflow: z.boolean().optional(),
 });
+const rectOutput = z.object({ xMm: z.number(), yMm: z.number(), widthMm: z.number(), heightMm: z.number() });
+const areasOutput = z.object({ letterhead: rectOutput, footer: rectOutput });
+const problemOutput = z.object({ severity: z.enum(['error', 'warning']), code: z.string(), path: z.string(), subject: z.string().optional() });
 
 const summaryOutput = z.object({
   builtIn: z.boolean(),
@@ -140,7 +148,8 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
 
   /** Refuses a layout that is no valid layout or drops a statement the country asks for on the first page. The problems are in the message, as JSON. */
   async function requireValid(context: HandlerContext, layout: unknown, logoFileId: string | null): Promise<DocumentLayout> {
-    const problems = await problemsOf(context, layout, logoFileId);
+    // Warnings do not refuse a layout; they are shown by layout.preview.
+    const problems = layoutErrors(await problemsOf(context, layout, logoFileId));
     if (problems.length > 0) {
       throw new InvoicingError('layout_invalid', `The layout is refused (${problems.length} problem${problems.length === 1 ? '' : 's'}): ${JSON.stringify(problems)}`);
     }
@@ -305,7 +314,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
     defineCommand({
       name: 'layout.options',
       description:
-        'What a layout editor offers: the fonts (id, label, kind, scripts, tabular figures), the ranges the check enforces (margin, base size, logo size, footer columns, items and text length, minimum contrast of the accent colour), ' +
+        'What a layout editor offers: the fonts (id, label, kind, scripts, tabular figures), the ranges the check enforces (margin, base size, logo size, footer columns, items and text length, minimum contrast of the accent colour, the free positions and the smallest frame), the areas free elements may use per form of the address field, ' +
         'the locked and the optional table columns, the footer fields, the sample documents of layout.preview and the statements of the business the organization\'s country asks for on the first page (`requiredSellerStatements`).',
       input: z.object({}),
       output: z.object({
@@ -321,7 +330,14 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
           footerItemsPerColumnMax: z.int(),
           footerTextLength: rangeOutput,
           minAccentContrast: z.number(),
+          /** Free positions: distance of the anchor-side edge, distance of the top, width and largest height of a frame (millimetres). */
+          freeXMm: rangeOutput,
+          freeYMm: rangeOutput,
+          frameWidthMm: rangeOutput,
+          frameMaxHeightMm: rangeOutput,
         }),
+        /** The room of free elements per address field form, in millimetres from the top-left corner of the page. */
+        areas: z.object({ A: areasOutput, B: areasOutput }),
         lockedTableColumns: z.array(z.string()),
         optionalTableColumns: z.array(z.string()),
         footerFields: z.array(z.string()),
@@ -345,7 +361,12 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
           footerItemsPerColumnMax: LAYOUT_RANGES.footerItemsPerColumn.max,
           footerTextLength: { ...LAYOUT_RANGES.footerTextLength },
           minAccentContrast: LAYOUT_RANGES.minAccentContrast,
+          freeXMm: { ...LAYOUT_RANGES.freeXMm },
+          freeYMm: { ...LAYOUT_RANGES.freeYMm },
+          frameWidthMm: { ...LAYOUT_RANGES.frameWidthMm },
+          frameMaxHeightMm: { ...LAYOUT_RANGES.frameMaxHeightMm },
         },
+        areas: { A: layoutAreas('A'), B: layoutAreas('B') },
         lockedTableColumns: [...LOCKED_TABLE_COLUMNS],
         optionalTableColumns: [...OPTIONAL_TABLE_COLUMNS],
         footerFields: [...FOOTER_FIELDS],
@@ -361,9 +382,11 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
       description:
         'Draw a sample document with a layout that is not saved: give the layout data (as layout.get shows it), optionally a logo (`logoFileId`: a file stored with organization_logo.store; null: no logo; left out: the profile\'s logo) ' +
         'and a `sample` (short, several_pages, discount_advance, payment_code, long_recipient, estimate; default short) in `language` de or en (default de). ' +
-        'The layout is checked as layout.update checks it. With problems there is no page: `problems` lists them (code, path), `contentBase64` is null, `frames` is empty, the page size is null and `pageCount` is 0. Otherwise `contentBase64` is the PDF, ' +
+        'The layout is checked as layout.update checks it. `problems` lists all of them with their `severity`: with an error there is no page (`contentBase64` is null, `frames` is empty, the page size is null and `pageCount` is 0); ' +
+        'warnings (`elements_overlap`, `content_overflows`: lines of a free frame that did not fit) come with the page. Without errors `contentBase64` is the PDF, ' +
         'drawn with the organization\'s own data and invented recipient and lines, marked as a draft. `frames` says where the renderer drew each element (logo, contact, returnAddress, addressField, infoBlock, table, paymentCode, footer, footerColumn), ' +
-        'in millimetres from the top-left corner of the page, with its page number from 1 (`table`, `footer` and `footerColumn` once per page); `logo` has `kind` logo or name. Nothing is stored.',
+        'in millimetres from the top-left corner of the page, with its page number from 1 (`table`, `footer` and `footerColumn` once per page); `logo` has `kind` logo or name. A free `contact` or `footerColumn` reports its frame, with `overflow: true` when lines were cut. ' +
+        '`areas` is the room of free elements (letterhead, footer) for the layout\'s address field form, null when that is not valid. Nothing is stored.',
       input: z.object({
         layout: layoutData,
         logoFileId: id.nullable().optional(),
@@ -371,7 +394,8 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         language: z.enum(['de', 'en']).default('de'),
       }),
       output: z.object({
-        problems: z.array(z.object({ code: z.string(), path: z.string(), subject: z.string().optional() })),
+        problems: z.array(problemOutput),
+        areas: areasOutput.nullable(),
         contentBase64: z.string().nullable(),
         frames: z.array(layoutFrame),
         pageWidthMm: z.number().nullable(),
@@ -386,7 +410,9 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         const logoFileId = input.logoFileId === undefined ? (profile.logoFileId ?? null) : input.logoFileId;
         await requireLogo(context, logoFileId);
         const problems = await problemsOf(context, input.layout, logoFileId);
-        if (problems.length > 0) return { problems: problems.map((problem) => ({ ...problem })), contentBase64: null, frames: [], pageWidthMm: null, pageHeightMm: null, pageCount: 0 };
+        const form = (input.layout['addressField'] as { form?: unknown } | undefined)?.form;
+        const areas = form === 'A' || form === 'B' ? layoutAreas(form) : null;
+        if (layoutErrors(problems).length > 0) return { problems: problems.map((problem) => ({ ...problem })), areas, contentBase64: null, frames: [], pageWidthMm: null, pageHeightMm: null, pageCount: 0 };
         const organization = await organizationOf(context);
         const module = countries.get(organization.country);
         const language = input.language === 'en' ? ('en' as const) : ('de-AT' as const);
@@ -411,7 +437,8 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         try {
           const report: LayoutFrameReport = { frames: [], pageWidthMm: 0, pageHeightMm: 0, pageCount: 0 };
           const bytes = await options.renderer.render({ printable, en16931: undefined, createdAt: context.now, layout: input.layout as unknown as DocumentLayout, logo: await logoOf(context, logoFileId), report });
-          return { problems: [], contentBase64: encodeBase64(bytes), frames: report.frames, pageWidthMm: report.pageWidthMm || null, pageHeightMm: report.pageHeightMm || null, pageCount: report.pageCount };
+          const overflows = frameOverflows(report).map((overflow) => ({ severity: 'warning' as const, code: 'content_overflows', path: overflow.path, subject: overflow.subject }));
+          return { problems: [...problems, ...overflows], areas, contentBase64: encodeBase64(bytes), frames: report.frames, pageWidthMm: report.pageWidthMm || null, pageHeightMm: report.pageHeightMm || null, pageCount: report.pageCount };
         } catch (error) {
           throw new InvoicingError('render_failed', `The preview could not be rendered (${error instanceof Error ? error.message : String(error)}).`);
         }

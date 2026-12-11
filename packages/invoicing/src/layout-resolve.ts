@@ -6,8 +6,9 @@
  *  - A reopened invoice keeps the layout of its snapshot; one issued before layouts has none and is drawn the way it always was.
  */
 import type { HandlerContext } from '@marie/core';
-import { MARIE_STANDARD_LAYOUT, MARIE_STANDARD_LAYOUT_KEY } from '@marie/einvoice';
+import { MARIE_STANDARD_LAYOUT, MARIE_STANDARD_LAYOUT_KEY, frameOverflows, type LayoutFrameReport } from '@marie/einvoice';
 import { logoOf } from './engine.js';
+import { InvoicingError } from './errors.js';
 import { DOCUMENT_LAYOUT_STORE, type FrozenLayout } from './layouts.js';
 import type { RenderInput } from './repository.js';
 
@@ -30,4 +31,20 @@ export function frozenLayoutWithProfileLogo(frozen: FrozenLayout, profileLogoFil
 export async function layoutRenderInput(context: HandlerContext, frozen: FrozenLayout | null | undefined, profileLogoFileId: string | null | undefined): Promise<Pick<RenderInput, 'layout' | 'logo'>> {
   if (frozen === null || frozen === undefined) return { logo: await logoOf(context, profileLogoFileId) };
   return { layout: frozen.data, logo: await logoOf(context, frozen.logoFileId) };
+}
+
+/** The id to pass in `acknowledgedWarnings` when the text of a document does not fit a free frame of its layout (ADR-0050 slice 4). */
+export const LAYOUT_OVERFLOW_WARNING = 'layout_content_overflows@layout';
+
+/**
+ * Refuses the issue while lines of a free frame were cut and the person has not acknowledged it. Runs after the page is drawn and
+ * inside the issue's unit of work, so nothing is issued and no number is used.
+ */
+export function requireOverflowAcknowledged(report: LayoutFrameReport, acknowledged: readonly string[]): void {
+  const overflows = frameOverflows(report);
+  if (overflows.length === 0 || acknowledged.includes(LAYOUT_OVERFLOW_WARNING)) return;
+  throw new InvoicingError(
+    'warnings_not_acknowledged',
+    `Warnings need to be acknowledged (acknowledgedWarnings): ${LAYOUT_OVERFLOW_WARNING} (the text does not fit the frame of ${overflows.map((overflow) => overflow.subject).join(', ')} in the layout: lines are cut off)`,
+  );
 }

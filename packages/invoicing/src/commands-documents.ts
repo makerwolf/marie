@@ -43,7 +43,7 @@ import {
 } from './engine.js';
 import { InvoicingError } from './errors.js';
 import type { FrozenLayout } from './layouts.js';
-import { frozenLayoutWithProfileLogo, layoutRenderInput, standardLayoutOf } from './layout-resolve.js';
+import { frozenLayoutWithProfileLogo, layoutRenderInput, requireOverflowAcknowledged, standardLayoutOf } from './layout-resolve.js';
 import { DEFAULT_SEQUENCES } from './commands-master.js';
 import { formatNumber, parsePattern, yearOf } from './numbering.js';
 import {
@@ -65,7 +65,7 @@ import {
 import { deliveriesOf } from './commands-mail.js';
 import { deliveryOutput, documentOutput, draftHeaderInput, id, isoDate, issueOutput, lineInput, noteOutput, sourceOutput, totalsOutput } from './schemas.js';
 import { discountOf } from './totals.js';
-import { printsScanToPay } from '@marie/einvoice';
+import { printsScanToPay, type LayoutFrameReport } from '@marie/einvoice';
 import { advanceFinalOf, en16931Of, printableOf, viewOf, type DocumentView } from './snapshot.js';
 
 const issuePreviewOutput = z.object({
@@ -301,7 +301,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
   async function issueDraft(
     context: HandlerContext,
     draft: DocumentDetail,
-    args: { scope: IssuableType; organization: OrganizationSnapshot; contact: ContactSnapshot; notes: readonly LegalNoteSnapshot[]; cancels: DocumentView['cancels']; acknowledged: readonly string[]; checked: Checked; final?: FinalFreeze | undefined; layout?: FrozenLayout | null | undefined },
+    args: { scope: IssuableType; organization: OrganizationSnapshot; contact: ContactSnapshot; notes: readonly LegalNoteSnapshot[]; cancels: DocumentView['cancels']; acknowledged: readonly string[]; checked: Checked; final?: FinalFreeze | undefined; layout?: FrozenLayout | null | undefined; inheritedAcknowledged?: readonly string[] },
     draftViewFor: (draft: DocumentDetail, cancels: DocumentView['cancels']) => Promise<DocumentView> = async (document, cancels) => viewOf(document, cancels),
   ): Promise<DocumentDetail> {
     const documents = context.tx.get(DOCUMENT_STORE);
@@ -343,13 +343,16 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     // ADR-0039: whether the page carries the payment code is frozen with the document (the switch, an IBAN, euro, an amount to pay).
     const scanToPay = printsScanToPay(printable);
     let bytes: Uint8Array;
+    const report: LayoutFrameReport = { frames: [], pageWidthMm: 0, pageHeightMm: 0, pageCount: 0 };
     try {
       // The creation date of the PDF is a fixed date: the issue date, or the day of the re-issue, so the same snapshot gives the same bytes.
-      bytes = await renderer.render({ printable, en16931: xml.invoice, createdAt: new Date(`${reissue ? todayOf(context) : draft.issueDate}T12:00:00Z`), ...renderLayout });
+      bytes = await renderer.render({ printable, en16931: xml.invoice, createdAt: new Date(`${reissue ? todayOf(context) : draft.issueDate}T12:00:00Z`), ...renderLayout, report });
     } catch (error) {
       if (error instanceof InvoicingError) throw error;
       throw new InvoicingError('render_failed', `The document could not be rendered (${error instanceof Error ? error.message : String(error)}). Nothing was issued and no number was used.`);
     }
+    // ADR-0050 slice 4: lines cut off a free frame are a warning the person acknowledges (a cancellation takes what its original acknowledged).
+    requireOverflowAcknowledged(report, [...args.acknowledged, ...(args.inheritedAcknowledged ?? [])]);
     if (reissue && sha256Hex(bytes) === draft.contentHash) {
       throw new InvoicingError('nothing_changed', 'Nothing changed since the issue: the new revision would be identical. Restore the invoice with invoice.reopen.cancel, or change something first.');
     }
@@ -772,7 +775,8 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         'and if it had left MARIE the new one says on the document that it replaces the version of the earlier date. Otherwise an issued invoice does not change: cancel it to correct it. ' +
         'A FINAL invoice freezes the deductions: per named advance invoice and tax rate what was received (posted payments less posted refunds), spread over its lines of that rate, and links to each advance invoice, which becomes settled. ' +
         'Refused with deduction_rate_not_in_lines or deduction_exceeds_lines (the rate or the amount does not fit the lines), advance_has_draft_payment (a payment of an advance invoice is still a draft entry), ' +
-        'final_needs_advance_invoice, advance_invoice_invalid, advance_taken. An advance invoice on which nothing was received gives a warning to acknowledge (AT:invoice.advance_not_paid@advance:<number>).',
+        'final_needs_advance_invoice, advance_invoice_invalid, advance_taken. An advance invoice on which nothing was received gives a warning to acknowledge (AT:invoice.advance_not_paid@advance:<number>). '+
+        'When the text of the document does not fit a free frame of its layout (lines would be cut off) the issue is refused with warnings_not_acknowledged until layout_content_overflows@layout is acknowledged.',
       input: z.object({ id, acknowledgedWarnings: z.array(z.string().max(300)).max(100).default([]) }),
       output: documentOutput,
       scope: 'invoices:issue',
@@ -866,6 +870,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           acknowledged: [...input.acknowledgedWarnings],
           checked: plan.checked,
           layout: plan.original.rendering?.layout ?? null,
+          inheritedAcknowledged: plan.original.acknowledgedWarnings ?? [],
         });
         await documents.linkCancellation(issued.id, plan.original.id);
         return { cancellation: await toDocumentOutput(context, issued), original: await toDocumentOutput(context, await requireDocument(context, plan.original.id)) };

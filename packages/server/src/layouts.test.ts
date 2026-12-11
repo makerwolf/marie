@@ -2,7 +2,7 @@
  * Layouts of outgoing documents in memory (ADR-0050, slice 1): the commands, the rules of the store, the layout frozen at issue and what
  * a re-issue and a cancellation take over. The database rules (write-once versions, isolation) are in layouts.db.test.ts.
  */
-import { MARIE_STANDARD_LAYOUT, type DocumentLayout } from '@marie/einvoice';
+import { MARIE_STANDARD_LAYOUT, layoutAreas, type DocumentLayout } from '@marie/einvoice';
 import { encodeBase64 } from '@marie/files';
 import { sampleImagePng } from '@marie/files/testing';
 import type { InvoiceRenderer, RenderInput } from '@marie/invoicing';
@@ -75,8 +75,8 @@ describe('document layouts (in memory, real renderer)', () => {
       expect(refusal).toMatchObject({ code: 'layout_invalid' });
       const details = String((refusal as { details?: string }).details);
       expect(JSON.parse(details.slice(details.indexOf('[')))).toEqual([
-        { code: 'seller_statement_missing', path: 'footer.columns', subject: 'name' },
-        { code: 'seller_statement_missing', path: 'footer.columns', subject: 'address' },
+        { severity: 'error', code: 'seller_statement_missing', path: 'footer.columns', subject: 'name' },
+        { severity: 'error', code: 'seller_statement_missing', path: 'footer.columns', subject: 'address' },
       ]);
       expect(await refused(env, 'layout.update', { id: copy.id, layout: { schemaVersion: 2 }, expectedVersion: 1 })).toMatchObject({ code: 'layout_invalid' });
       expect(await layouts()).toHaveLength(2);
@@ -108,7 +108,7 @@ describe('document layouts (in memory, real renderer)', () => {
       }
       const rendered = seen.length;
       const bad = await run(env, 'layout.preview', { layout: { ...withSize(9), page: { marginMm: 99 } } });
-      expect(bad).toEqual({ problems: [{ code: 'value_out_of_range', path: 'page.marginMm' }], contentBase64: null, frames: [], pageWidthMm: null, pageHeightMm: null, pageCount: 0 });
+      expect(bad).toEqual({ problems: [{ severity: 'error', code: 'value_out_of_range', path: 'page.marginMm' }], areas: layoutAreas('B'), contentBase64: null, frames: [], pageWidthMm: null, pageHeightMm: null, pageCount: 0 });
       expect(seen).toHaveLength(rendered);
       expect(await run(env, 'layout.preview', { layout: { schemaVersion: 2 } })).toMatchObject({ contentBase64: null, problems: [{ code: 'schema_version_unknown' }] });
       expect(await refused(env, 'layout.preview', { layout: withSize(9) }, { ...agent, scopes: new Set(['contacts:read']) })).toMatchObject({ reason: 'forbidden', details: 'missing scope invoices:read' });
@@ -122,10 +122,67 @@ describe('document layouts (in memory, real renderer)', () => {
         lockedTableColumns: ['description', 'quantity', 'unitPrice', 'vatRate', 'amount'],
         optionalTableColumns: ['position', 'unit'],
         samples: ['short', 'several_pages', 'discount_advance', 'payment_code', 'long_recipient', 'estimate'],
+        areas: { A: layoutAreas('A'), B: layoutAreas('B') },
       });
+      expect((options['ranges'] as Record<string, unknown>)['frameWidthMm']).toEqual({ min: 20, max: 210 });
+      expect((options['ranges'] as Record<string, unknown>)['frameMaxHeightMm']).toEqual({ min: 5, max: 297 });
       expect(options['footerFields']).toContain('iban');
       expect(Array.isArray(options['requiredSellerStatements'])).toBe(true);
       expect(await refused(env, 'layout.options', {}, { ...agent, scopes: new Set(['contacts:read']) })).toMatchObject({ reason: 'forbidden', details: 'missing scope invoices:read' });
+    });
+
+    describe('free positions', () => {
+      const letterhead = (contact: object, logo: object = MARIE_STANDARD_LAYOUT.letterhead.logo): DocumentLayout => ({ ...MARIE_STANDARD_LAYOUT, letterhead: { logo, contact } } as DocumentLayout);
+      const contactFrame = (maxHeightMm: number): DocumentLayout => letterhead({ visible: true, place: 'right', free: { anchor: 'right', xMm: 20, yMm: 10, widthMm: 40, maxHeightMm } });
+      // an error: the logo leaves the page; a warning: the contact block frame lies over the logo
+      const outside = letterhead({ visible: false, place: 'right' }, { place: 'left', widthMm: 60, heightMm: 20, free: { anchor: 'left', xMm: 170, yMm: 10 } });
+      const overlapping = letterhead({ visible: true, place: 'right', free: { anchor: 'left', xMm: 20, yMm: 10, widthMm: 50, maxHeightMm: 20 } });
+
+      it('refuses an update on an error and accepts one that has only a warning', async () => {
+        const copy = await make('Frei');
+        const refusal = await refused(env, 'layout.update', { id: copy.id, layout: outside, expectedVersion: 1 });
+        expect(refusal).toMatchObject({ code: 'layout_invalid' });
+        expect(String((refusal as { details?: string }).details)).toContain('outside_area');
+        expect((await run(env, 'layout.get', { id: copy.id }))['versionNo']).toBe(1);
+        expect(await run(env, 'layout.update', { id: copy.id, layout: overlapping, expectedVersion: 1 })).toMatchObject({ versionNo: 2 });
+        const restored = await run(env, 'layout.restore_version', { id: copy.id, versionNo: 2, expectedVersion: 2 });
+        expect(restored).toMatchObject({ versionNo: 3 });
+      });
+
+      it('previews with warnings and a page, and with an error and no page', async () => {
+        const warned = await run(env, 'layout.preview', { layout: overlapping });
+        expect(warned['problems']).toEqual([{ severity: 'warning', code: 'elements_overlap', path: 'letterhead.contact.free', subject: 'logo+contact' }]);
+        expect(Buffer.from(warned['contentBase64'] as string, 'base64').subarray(0, 4).toString()).toBe('%PDF');
+        expect(warned['areas']).toEqual(layoutAreas('B'));
+        const refused = await run(env, 'layout.preview', { layout: outside });
+        expect(refused).toMatchObject({ problems: [{ severity: 'error', code: 'outside_area', path: 'letterhead.logo.free' }], contentBase64: null, frames: [], pageCount: 0 });
+      });
+
+      it('warns when the content of a frame does not fit, and says which frame overflows', async () => {
+        const fits = await run(env, 'layout.preview', { layout: contactFrame(30) });
+        expect(fits['problems']).toEqual([]);
+        const cut = await run(env, 'layout.preview', { layout: contactFrame(5) });
+        expect(cut['problems']).toEqual([{ severity: 'warning', code: 'content_overflows', path: 'letterhead.contact.free', subject: 'contact' }]);
+        expect((cut['frames'] as Array<{ element: string; overflow?: boolean }>).find((frame) => frame.element === 'contact')).toMatchObject({ overflow: true });
+        expect(cut['contentBase64']).not.toBeNull();
+      });
+
+      it('refuses to issue an invoice or an estimate whose text does not fit a frame until the warning is acknowledged', async () => {
+        const own = await make('Knapp');
+        await run(env, 'layout.update', { id: own.id, layout: contactFrame(5), expectedVersion: 1 });
+        await run(env, 'layout.set_standard', { id: own.id });
+        const invoiceDraft = await draft();
+        expect(await refused(env, 'invoice.issue', { id: invoiceDraft['id'] })).toMatchObject({ code: 'warnings_not_acknowledged', details: expect.stringContaining('layout_content_overflows@layout') });
+        expect((await env.stores.documents.get(invoiceDraft['id'] as string))?.status).toBe('draft');
+        const issued = await run(env, 'invoice.issue', { id: invoiceDraft['id'], acknowledgedWarnings: ['layout_content_overflows@layout'] });
+        expect(issued['acknowledgedWarnings']).toEqual(['layout_content_overflows@layout']);
+        // the cancellation document draws the same layout and takes what its original acknowledged
+        expect(await run(env, 'invoice.cancel', { id: issued['id'] })).toBeDefined();
+
+        const estimate = await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ description: 'Angebot', unitPrice: 500_00 }] });
+        expect(await refused(env, 'estimate.issue', { id: estimate['id'] })).toMatchObject({ code: 'warnings_not_acknowledged' });
+        expect(await run(env, 'estimate.issue', { id: estimate['id'], acknowledgedWarnings: ['layout_content_overflows@layout'] })).toMatchObject({ status: expect.any(String) });
+      });
     });
 
     it('refuses a stale expectedVersion, and cannot change the built-in layout', async () => {

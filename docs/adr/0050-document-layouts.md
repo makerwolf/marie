@@ -427,3 +427,27 @@ Limits:
 - Limits: a frame smaller than 24 px is a pointer-only mark (WCAG target size), not a button; dragging the logo onto the place of the
   contact block gives the server's `places_collide` problem (zones do not show the clash); the frames of an old page stay until
   the new answer arrives; no free positions; the footer frames of later pages show but only reorder the columns.
+
+## As built (slice 4, server side, 2026-12-11)
+
+- Free position, schema version 1 (optional fields, a layout without them means what it meant): `letterhead.logo.free` (anchor, xMm, yMm;
+  size stays `widthMm`/`heightMm`), `letterhead.contact.free` and `footer.columnFrames[i]` (anchor, xMm, yMm, widthMm, maxHeightMm). x is the
+  distance of the anchor-side edge from that page edge, y the distance of the top from the top of the page. `place` stays in the data and is
+  ignored while `free` is set.
+- Areas (`layoutAreas` in `invoice-metrics.ts`): letterhead = full page width, from the top down to the return address line (27 mm for form A,
+  45 mm for form B); footer = full width, the 45 mm above the page bottom (from 252 mm; four columns of eight lines at base size 11 need about 29 mm
+  unwrapped). Reported by the renderer (`areas`), by `layout.preview` and, per form, by `layout.options`.
+- Check (`checkLayout`, `LayoutProblem.severity`): errors `outside_area`, `covers_required`; warnings `elements_overlap`, and `content_overflows`
+  (from `layout.preview` only, after the render). `layout.update` and `restore_version` refuse on errors only. A frame must be 20 mm wide and 5 mm
+  high at least. The form A rules and `places_collide` judge placed elements only. Placed elements have their computed place; a placed contact block
+  counts as 24 mm high and a placed footer column by its number of items (nominal, no content is measured). The carrier of a required statement is the
+  element that is the only one to print it (the contact block for the address when neither the return address line nor the footer prints it, the
+  business name in place of a logo, the footer column with the register number).
+- Renderer: a free logo box is anchored at its side; a free contact block and free footer columns wrap inside their frame, align to the anchor side and
+  draw whole lines while they fit `maxHeightMm`. The frame report gives the frame itself (`overflow: true` when lines were cut). Free footer columns do
+  not make the footer grow. A layout without free elements renders the same bytes as before (test with hashes of 68fe821).
+- Overflow at issue: `invoice.issue`, `estimate.issue`, a re-issue and a cancellation (it takes what its original acknowledged) refuse with
+  `warnings_not_acknowledged` until `layout_content_overflows@layout` is in `acknowledgedWarnings`; the check runs after the page is drawn, inside the unit
+  of work. `invoice.preview` and the mail send do not check it.
+- Limits: a free name (no logo) is drawn in the logo box and may wrap beyond its nominal height; a footer line that wraps is dropped as a whole; the
+  overlap check of placed against free elements uses the nominal heights; the web editor knows none of this yet.

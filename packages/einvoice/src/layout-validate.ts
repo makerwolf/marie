@@ -11,6 +11,8 @@ import {
   type LayoutProblem,
   type RequiredSellerStatement,
 } from './layout.js';
+import { PAGE_HEIGHT_MM, PAGE_WIDTH_MM, layoutAreas } from './invoice-metrics.js';
+import { isInside, layoutElements, overlaps } from './layout-geometry.js';
 
 export interface LayoutCheckContext {
   /** The statements of the business the country asks for on the first page. */
@@ -33,6 +35,11 @@ export const LAYOUT_RANGES = {
   footerColumns: { min: 1, max: 4 },
   footerItemsPerColumn: { max: 8 },
   footerTextLength: { min: 1, max: 200 },
+  /** Free positions (slice 4): the distance of the anchor-side edge, the distance of the top, the width and the largest height of a frame. */
+  freeXMm: { min: 0, max: PAGE_WIDTH_MM },
+  freeYMm: { min: 0, max: PAGE_HEIGHT_MM },
+  frameWidthMm: { min: 20, max: PAGE_WIDTH_MM },
+  frameMaxHeightMm: { min: 5, max: PAGE_HEIGHT_MM },
   minAccentContrast: MIN_ACCENT_CONTRAST,
 } as const;
 
@@ -55,10 +62,10 @@ export function contrastOnWhite(color: string): number | undefined {
 
 export function checkLayout(input: unknown, context: LayoutCheckContext): LayoutProblem[] {
   const problems: LayoutProblem[] = [];
-  const add = (code: LayoutProblem['code'], path: string, subject?: string): void => {
-    problems.push(subject === undefined ? { code, path } : { code, path, subject });
+  const add = (code: LayoutProblem['code'], path: string, subject?: string, severity: LayoutProblem['severity'] = 'error'): void => {
+    problems.push(subject === undefined ? { severity, code, path } : { severity, code, path, subject });
   };
-  if (!isBag(input) || input.schemaVersion !== 1) return [{ code: 'schema_version_unknown', path: 'schemaVersion' }];
+  if (!isBag(input) || input.schemaVersion !== 1) return [{ severity: 'error', code: 'schema_version_unknown', path: 'schemaVersion' }];
 
   const bag = (parent: Bag, key: string, path: string): Bag => {
     const value = parent[key];
@@ -76,6 +83,18 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   };
   const flag = (parent: Bag, key: string, path: string): void => {
     if (typeof parent[key] !== 'boolean') add('unknown_value', path);
+  };
+
+  /** An optional free position (`frame`: with a width and a largest height). */
+  const freeObject = (value: unknown, path: string, frame: boolean): void => {
+    if (!isBag(value)) return add('unknown_value', path);
+    oneOf(value, 'anchor', `${path}.anchor`, SIDES);
+    number(value, 'xMm', `${path}.xMm`, LAYOUT_RANGES.freeXMm.min, LAYOUT_RANGES.freeXMm.max);
+    number(value, 'yMm', `${path}.yMm`, LAYOUT_RANGES.freeYMm.min, LAYOUT_RANGES.freeYMm.max);
+    if (frame) {
+      number(value, 'widthMm', `${path}.widthMm`, LAYOUT_RANGES.frameWidthMm.min, LAYOUT_RANGES.frameWidthMm.max);
+      number(value, 'maxHeightMm', `${path}.maxHeightMm`, LAYOUT_RANGES.frameMaxHeightMm.min, LAYOUT_RANGES.frameMaxHeightMm.max);
+    }
   };
 
   const page = bag(input, 'page', 'page');
@@ -97,7 +116,12 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   const contact = bag(letterhead, 'contact', 'letterhead.contact');
   flag(contact, 'visible', 'letterhead.contact.visible');
   oneOf(contact, 'place', 'letterhead.contact.place', HORIZONTAL);
-  if (contact.visible === true && contact.place === logo.place) add('places_collide', 'letterhead.contact.place');
+  if (logo.free !== undefined) freeObject(logo.free, 'letterhead.logo.free', false);
+  if (contact.free !== undefined) freeObject(contact.free, 'letterhead.contact.free', true);
+  // A free element is judged by its frame (below), not by its place.
+  const logoPlaced = logo.free === undefined;
+  const contactPlaced = contact.free === undefined;
+  if (logoPlaced && contactPlaced && contact.visible === true && contact.place === logo.place) add('places_collide', 'letterhead.contact.place');
 
   const addressField = bag(input, 'addressField', 'addressField');
   oneOf(addressField, 'form', 'addressField.form', ['A', 'B']);
@@ -107,8 +131,8 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   // Form A leaves the letterhead 27 mm: a logo higher than 12 mm reaches into the window, and so does a contact block that is not on the
   // side away from the window (the information block below it gives way, the window cannot).
   if (addressField.form === 'A') {
-    if (typeof logo.heightMm === 'number' && logo.heightMm > LAYOUT_RANGES.logoHeightFormAMaxMm) add('value_out_of_range', 'letterhead.logo.heightMm');
-    if (contact.visible === true && SIDES.includes(addressField.window as string) && contact.place !== (addressField.window === 'left' ? 'right' : 'left')) {
+    if (logoPlaced && typeof logo.heightMm === 'number' && logo.heightMm > LAYOUT_RANGES.logoHeightFormAMaxMm) add('value_out_of_range', 'letterhead.logo.heightMm');
+    if (contactPlaced && contact.visible === true && SIDES.includes(addressField.window as string) && contact.place !== (addressField.window === 'left' ? 'right' : 'left')) {
       add('places_collide', 'letterhead.contact.place');
     }
   }
@@ -134,6 +158,11 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   flag(footer, 'onEveryPage', 'footer.onEveryPage');
   flag(footer, 'pageNumbers', 'footer.pageNumbers');
   const footerFields = new Set<string>();
+  if (footer.columnFrames !== undefined) {
+    const frames = footer.columnFrames;
+    if (!Array.isArray(frames) || (Array.isArray(footer.columns) && frames.length > footer.columns.length)) add('value_out_of_range', 'footer.columnFrames');
+    else (frames as unknown[]).forEach((frame, index) => frame === null || freeObject(frame, `footer.columnFrames.${index}`, true));
+  }
   const footerColumns = Array.isArray(footer.columns) ? (footer.columns as unknown[]) : undefined;
   if (footerColumns === undefined || footerColumns.length < LAYOUT_RANGES.footerColumns.min || footerColumns.length > LAYOUT_RANGES.footerColumns.max) add('value_out_of_range', 'footer.columns');
   else {
@@ -154,6 +183,7 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   const followingPages = bag(input, 'followingPages', 'followingPages');
   flag(followingPages, 'logo', 'followingPages.logo');
 
+  const sound = problems.length === 0;
   // The statements of the business on the first page. The information block always prints the VAT id and the tax number
   // when the business has them, so only what the layout can leave out is checked: the name and the address.
   const namePrinted = footerFields.has('name') || addressField.returnAddressLine === true || !context.hasLogo;
@@ -162,10 +192,31 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
     const printed = statement === 'name' ? namePrinted : statement === 'address' ? addressPrinted : statement === 'companyRegister' ? footerFields.has('companyRegister') : true;
     if (!printed) add('seller_statement_missing', 'footer.columns', statement);
   }
+
+  // Free elements (slice 4): judged by their frames, once the data is sound enough to compute them.
+  if (sound && (logo.free !== undefined || contact.free !== undefined || footer.columnFrames !== undefined)) {
+    const layout = input as unknown as DocumentLayout;
+    const areas = layoutAreas(layout.addressField.form);
+    const elements = layoutElements(layout, { requiredSellerStatements: context.requiredSellerStatements, hasLogo: context.hasLogo });
+    for (const element of elements) {
+      if (element.free && !isInside(element.rect, areas[element.area])) add('outside_area', element.path, element.id);
+    }
+    elements.forEach((a, i) => {
+      for (const b of elements.slice(i + 1)) {
+        if (a.area !== b.area || !(a.free || b.free) || !overlaps(a.rect, b.rect)) continue;
+        // The element that is covered, or covers, may print what the country requires; then the layout is refused.
+        const required = a.carries.length > 0 || b.carries.length > 0;
+        add(required ? 'covers_required' : 'elements_overlap', a.free ? a.path : b.path, `${a.id}+${b.id}`, required ? 'error' : 'warning');
+      }
+    });
+  }
   return problems;
 }
 
+/** The problems that refuse a layout. */
+export const layoutErrors = (problems: readonly LayoutProblem[]): LayoutProblem[] => problems.filter((problem) => problem.severity === 'error');
+
 /** Narrows checked data to a layout. */
 export function isLayout(input: unknown, context: LayoutCheckContext): input is DocumentLayout {
-  return checkLayout(input, context).length === 0;
+  return layoutErrors(checkLayout(input, context)).length === 0;
 }
