@@ -180,8 +180,9 @@ Open:
   payment code and footer columns are dragged to their places; (slice 4)
   a free position in millimetres per element in letterhead and footer,
   with the overlap checks and a warning at issue when content does not
-  fit. Open: deviations per document kind and the choice on the draft
-  (slice 5) and the rest
+  fit; (slice 5, server side) table-column deviations per document kind
+  and the choice of layout on the draft of an invoice and an estimate.
+  Open: their screens (slice 5, web) and the rest
 
 Not in this phase: recurring invoices, dunning, Peppol, invoices to federal
 agencies.

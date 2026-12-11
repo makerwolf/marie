@@ -294,6 +294,7 @@ export function printableOf(input: PrintInput): PrintableInvoice {
     serviceTo: view.serviceTo,
     ...(view.dueDate !== null && { dueDate: view.dueDate }),
     ...(view.type === 'estimate' && { kind: 'estimate' as const }),
+    ...(view.type === 'cancellation' && { documentKind: 'cancellation' as const }),
     ...(view.type === 'estimate' && view.validUntil != null && { validUntil: view.validUntil }),
     seller: printableSellerOf(organization, locale),
     buyer: {

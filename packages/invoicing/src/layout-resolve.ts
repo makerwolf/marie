@@ -1,23 +1,19 @@
 /**
- * Which layout a document is drawn with, and what it freezes (ADR-0050, sections 6 and 7).
+ * Which layout a document is drawn with, and what it freezes (ADR-0050, sections 6 and 7). The choice itself (`layoutRef` of a draft, falling back to the
+ * standard when a layout was deleted) is `resolveDocumentLayout` in `layout-choice.ts`; this file turns what it resolved into renderer input.
  *
- *  - A first issue and the preview of a draft use the organization's standard layout: the marked one, or the built-in "MARIE Standard".
+ *  - A first issue and the preview of a draft use the layout the draft chose, else the organization's standard layout: the marked one, or the built-in "MARIE Standard".
  *  - A cancellation document takes the frozen layout of the document it cancels, and none when that has none.
  *  - A reopened invoice keeps the layout of its snapshot; one issued before layouts has none and is drawn the way it always was.
  */
 import type { HandlerContext } from '@marie/core';
-import { MARIE_STANDARD_LAYOUT, MARIE_STANDARD_LAYOUT_KEY, frameOverflows, type LayoutFrameReport } from '@marie/einvoice';
+import { frameOverflows, type LayoutFrameReport } from '@marie/einvoice';
 import { logoOf } from './engine.js';
 import { InvoicingError } from './errors.js';
-import { DOCUMENT_LAYOUT_STORE, type FrozenLayout } from './layouts.js';
+import type { FrozenLayout } from './layouts.js';
 import type { RenderInput } from './repository.js';
 
-/** The standard layout as it is now. For the built-in one the logo is the profile's (`profileLogoFileId`), as it was before layouts. */
-export async function standardLayoutOf(context: HandlerContext, profileLogoFileId: string | null | undefined): Promise<FrozenLayout> {
-  const standard = await context.tx.get(DOCUMENT_LAYOUT_STORE).standard();
-  if (standard === undefined) return { key: MARIE_STANDARD_LAYOUT_KEY, data: MARIE_STANDARD_LAYOUT, logoFileId: profileLogoFileId ?? null };
-  return { layoutId: standard.id, versionNo: standard.current.versionNo, data: standard.current.layout, logoFileId: standard.current.logoFileId };
-}
+export { layoutRefFromSnapshot, requireLayoutRef, resolveDocumentLayout, standardLayoutOf } from './layout-choice.js';
 
 /**
  * A frozen layout for drawing again with a profile that may have changed since: the built-in layout takes the logo of the profile in force (as the

@@ -3,6 +3,7 @@
  * draft). The renderer reads nothing else: no database, no country knowledge. All words arrive resolved in `labels`
  * and `notes`; all addresses arrive as lines.
  */
+import type { DocumentKind } from './layout.js';
 import type { IsoDate } from './model.js';
 
 /** The fixed words of the page, by key (see `InvoiceLabelKey` in the country interface). A missing key prints as the key itself. */
@@ -97,6 +98,8 @@ export interface PrintableInvoice {
   readonly dueDate?: IsoDate | undefined;
   /** `estimate`: the page says estimate number and date, the validity, no date of supply, no due date and no payment reference. Absent: an invoice. */
   readonly kind?: 'estimate' | undefined;
+  /** `cancellation`: a cancellation document (Storno); tells the renderer which deviation of a layout applies (ADR-0050 slice 5). Absent on every other document. */
+  readonly documentKind?: 'cancellation' | undefined;
   /** An estimate's last day of validity. */
   readonly validUntil?: IsoDate | undefined;
   /** The date of supply is not printed (an advance invoice with no agreed time of supply). */
@@ -126,4 +129,13 @@ export interface PrintableInvoice {
    * document with a number, a bank account, the currency EUR and an amount to pay above 0 (the final amount due of a final invoice).
    */
   readonly scanToPay?: boolean | undefined;
+}
+
+/** The kind of document a printable is, for the deviations of a layout (ADR-0050 slice 5). An ordinary invoice that deducts advance invoices is an invoice. */
+export function documentKindOf(printable: PrintableInvoice): DocumentKind {
+  if (printable.kind === 'estimate') return 'estimate';
+  if (printable.documentKind === 'cancellation') return 'cancellation';
+  if (printable.advanceFinal?.kind === 'advance') return 'advance';
+  if (printable.advanceFinal?.kind === 'final') return 'final';
+  return 'invoice';
 }

@@ -112,6 +112,12 @@ Eingabe:
     }) | null;
     scanToPay: boolean | null;
     scanToPayPrinted: boolean;
+    layoutRef: string | null;
+    effectiveLayout: {
+      ref: string | null;
+      name: string;
+      versionNo: number | null;
+    };
     totals: {
       net: number;
       tax: number;
@@ -295,6 +301,12 @@ Eingabe:
     }) | null;
     scanToPay: boolean | null;
     scanToPayPrinted: boolean;
+    layoutRef: string | null;
+    effectiveLayout: {
+      ref: string | null;
+      name: string;
+      versionNo: number | null;
+    };
     totals: {
       net: number;
       tax: number;
@@ -437,6 +449,7 @@ Eingabe:
   } | {
     amount: number;
   }) | null;
+  layoutRef?: (string | "marie_standard") | null;
   lines?: {
     description: string;
     quantity?: string;
@@ -525,6 +538,12 @@ Eingabe:
   }) | null;
   scanToPay: boolean | null;
   scanToPayPrinted: boolean;
+  layoutRef: string | null;
+  effectiveLayout: {
+    ref: string | null;
+    name: string;
+    versionNo: number | null;
+  };
   totals: {
     net: number;
     tax: number;
@@ -692,6 +711,7 @@ Eingabe:
   } | {
     amount: number;
   }) | null;
+  layoutRef?: (string | "marie_standard") | null;
   id: string;
   lines?: {
     description: string;
@@ -781,6 +801,12 @@ Eingabe:
   }) | null;
   scanToPay: boolean | null;
   scanToPayPrinted: boolean;
+  layoutRef: string | null;
+  effectiveLayout: {
+    ref: string | null;
+    name: string;
+    versionNo: number | null;
+  };
   totals: {
     net: number;
     tax: number;
@@ -987,6 +1013,12 @@ Eingabe:
   }) | null;
   scanToPay: boolean | null;
   scanToPayPrinted: boolean;
+  layoutRef: string | null;
+  effectiveLayout: {
+    ref: string | null;
+    name: string;
+    versionNo: number | null;
+  };
   totals: {
     net: number;
     tax: number;
@@ -1229,6 +1261,12 @@ Eingabe:
     }) | null;
     scanToPay: boolean | null;
     scanToPayPrinted: boolean;
+    layoutRef: string | null;
+    effectiveLayout: {
+      ref: string | null;
+      name: string;
+      versionNo: number | null;
+    };
     totals: {
       net: number;
       tax: number;
@@ -1564,6 +1602,12 @@ Eingabe:
   }) | null;
   scanToPay: boolean | null;
   scanToPayPrinted: boolean;
+  layoutRef: string | null;
+  effectiveLayout: {
+    ref: string | null;
+    name: string;
+    versionNo: number | null;
+  };
   totals: {
     net: number;
     tax: number;
@@ -1778,6 +1822,12 @@ Eingabe:
     }) | null;
     scanToPay: boolean | null;
     scanToPayPrinted: boolean;
+    layoutRef: string | null;
+    effectiveLayout: {
+      ref: string | null;
+      name: string;
+      versionNo: number | null;
+    };
     totals: {
       net: number;
       tax: number;
@@ -1901,6 +1951,12 @@ Eingabe:
   }) | null;
   scanToPay: boolean | null;
   scanToPayPrinted: boolean;
+  layoutRef: string | null;
+  effectiveLayout: {
+    ref: string | null;
+    name: string;
+    versionNo: number | null;
+  };
   totals: {
     net: number;
     tax: number;

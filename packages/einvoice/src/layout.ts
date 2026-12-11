@@ -4,7 +4,8 @@
  * with. Lengths are millimetres, type sizes are points.
  *
  * Schema version 1 holds what slice 1 draws: places, type, colour, table columns, footer and switches, and since slice 4 the optional
- * free positions of the letterhead and the footer (absent: the place decides, as before). Deviations per document kind (slice 5) are a later version.
+ * free positions of the letterhead and the footer (absent: the place decides, as before). Since slice 5 a layout may carry optional
+ * deviations per document kind (`deviations`: the table columns of one kind); absent: every kind takes the base.
  */
 
 /** The fonts MARIE ships. Every one has Latin and Latin Extended in regular, bold, italic and bold italic. */
@@ -97,10 +98,34 @@ export interface DocumentLayoutV1 {
     /** A small logo in the head of the pages after the first. */
     readonly logo: boolean;
   };
+  /**
+   * Deviations per document kind (ADR-0050 section 6, slice 5): the table columns of that kind (the same rules as the base). Type, colour, letterhead and
+   * footer are always the base. A kind without an entry takes the base.
+   */
+  readonly deviations?: { readonly [kind in DocumentKind]?: DocumentKindDeviation | undefined } | undefined;
+}
+
+export interface DocumentKindDeviation {
+  readonly table?: { readonly columns: readonly TableColumn[] } | undefined;
 }
 
 /** Every schema version there is. A stored layout keeps the version it was written in. */
 export type DocumentLayout = DocumentLayoutV1;
+
+/** The kinds of outgoing document the renderer tells apart (named from the printable, see `documentKindOf`). */
+export const DOCUMENT_KINDS = ['invoice', 'estimate', 'cancellation', 'advance', 'final'] as const;
+export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
+
+/**
+ * The effective layout for a kind of document: the base with the deviation of that kind laid over it. Pure, and applied by the renderer from the
+ * printable's kind, so a frozen layout keeps its deviations and the same snapshot gives the same bytes. The result carries no `deviations`.
+ */
+export function layoutForKind(layout: DocumentLayout, kind: DocumentKind): DocumentLayout {
+  const { deviations, ...base } = layout;
+  const deviation = deviations?.[kind];
+  if (deviation?.table === undefined) return deviations === undefined ? layout : base;
+  return { ...base, table: { ...base.table, columns: deviation.table.columns } };
+}
 
 /** The key of the built-in layout: the look MARIE had before layouts. */
 export const MARIE_STANDARD_LAYOUT_KEY = 'marie_standard';

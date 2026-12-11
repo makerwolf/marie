@@ -135,10 +135,10 @@ export class PgDocumentRepository implements DocumentRepository {
       const row = (
         await sql<{ id: string }>`
           INSERT INTO document (organization_id, type, kind, expected_supply, advance_invoice_ids, advance_deductions, contact_id, issue_date, service_date_from, service_date_to, due_date, valid_until, currency, language, price_mode, header_text, footer_text,
-            payment_terms, net_total, tax_total, gross_total, totals, discount_bp, discount_amount, discount_net, scan_to_pay)
+            payment_terms, net_total, tax_total, gross_total, totals, discount_bp, discount_amount, discount_net, scan_to_pay, layout_ref)
           VALUES (${this.#organizationId}, ${input.type}, ${input.kind}, ${input.expectedSupply}, ${uuidArray(input.advanceInvoiceIds)}, ${json(input.advanceDeductions ?? [])}, ${input.contactId}, ${input.issueDate}, ${input.serviceFrom}, ${input.serviceTo}, ${input.dueDate}, ${input.validUntil}, ${input.currency}, ${input.language},
             ${input.priceMode}, ${input.headerText}, ${input.footerText}, ${input.paymentTerms}, ${input.totals.net}, ${input.totals.tax}, ${input.totals.gross}, ${json(input.totals)},
-            ${bpOf(input.discount)}, ${amountOf(input.discount)}, ${input.totals.discountNet ?? 0}, ${input.scanToPay ?? null})
+            ${bpOf(input.discount)}, ${amountOf(input.discount)}, ${input.totals.discountNet ?? 0}, ${input.scanToPay ?? null}, ${input.layoutRef ?? null})
           RETURNING id`.execute(this.#db)
       ).rows[0] as { id: string };
       await this.#insertLines(row.id, input.lines);
@@ -154,6 +154,7 @@ export class PgDocumentRepository implements DocumentRepository {
           footer_text = ${patch.footerText}, payment_terms = ${patch.paymentTerms}, net_total = ${patch.totals.net}, tax_total = ${patch.totals.tax},
           gross_total = ${patch.totals.gross}, totals = ${json(patch.totals)}, discount_net = ${patch.totals.discountNet ?? 0}${
             patch.scanToPay === undefined ? sql`` : sql`, scan_to_pay = ${patch.scanToPay}`}${
+            patch.layoutRef === undefined ? sql`` : sql`, layout_ref = ${patch.layoutRef}`}${
             patch.discount === undefined ? sql`` : sql`, discount_bp = ${bpOf(patch.discount)}, discount_amount = ${amountOf(patch.discount)}`}
         WHERE organization_id = ${this.#organizationId} AND id = ${id} RETURNING id`.execute(this.#db);
       if (updated.rows.length === 0) throw new InvoicingError('not_found', `No document ${id}.`);
@@ -326,7 +327,7 @@ export class PgDocumentRepository implements DocumentRepository {
           ? sql``
           : sql`number = ${input.allocation.number}, number_sequence_id = ${input.allocation.sequenceId}, sequence_value = ${input.allocation.value}, sequence_year = ${input.allocation.year},`;
       const updated = await sql`
-        UPDATE document SET status = 'issued', ${numbering}
+        UPDATE document SET status = 'issued', layout_ref = NULL, ${numbering}
           ${input.final?.advanceDeductions === undefined ? sql`` : sql`advance_deductions = ${json(input.final.advanceDeductions)},`}
           organization_snapshot = ${json(input.organization)}, contact_snapshot = ${json(input.contact)}, tax_profile_snapshot = ${json(input.taxProfile)},
           legal_notes = ${json(input.legalNotes)}, rendering = ${json(input.rendering)}, acknowledged_warnings = ${json(input.acknowledgedWarnings)},
@@ -555,7 +556,7 @@ export class PgDocumentRepository implements DocumentRepository {
         UPDATE document d SET contact_id = r.contact_id, issue_date = r.issue_date, service_date_from = r.service_date_from, service_date_to = r.service_date_to, due_date = r.due_date,
           currency = r.currency, language = r.language, price_mode = r.price_mode, header_text = r.header_text, footer_text = r.footer_text, payment_terms = r.payment_terms,
           net_total = r.net_total, tax_total = r.tax_total, gross_total = r.gross_total, totals = r.totals,
-          discount_bp = r.discount_bp, discount_amount = r.discount_amount, discount_net = r.discount_net,
+          discount_bp = r.discount_bp, discount_amount = r.discount_amount, discount_net = r.discount_net, layout_ref = NULL,
           advance_invoice_ids = coalesce((SELECT array_agg(l.to_document_id ORDER BY l.to_document_id) FROM document_link l WHERE l.organization_id = d.organization_id AND l.from_document_id = d.id AND l.relation = 'final_for'), '{}'),
           advance_deductions = CASE WHEN d.kind = 'regular' THEN coalesce((SELECT jsonb_agg(jsonb_build_object('advanceInvoiceId', x.advance, 'amount', x.amount) ORDER BY x.advance)
                                                                       FROM (SELECT q.advance_document_id::text AS advance, sum(q.net + q.tax)::bigint AS amount FROM document_deduction q

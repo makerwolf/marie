@@ -179,6 +179,12 @@ Eingabe:
     }) | null;
     scanToPay: boolean | null;
     scanToPayPrinted: boolean;
+    layoutRef: string | null;
+    effectiveLayout: {
+      ref: string | null;
+      name: string;
+      versionNo: number | null;
+    };
     totals: {
       net: number;
       tax: number;
@@ -362,6 +368,12 @@ Eingabe:
     }) | null;
     scanToPay: boolean | null;
     scanToPayPrinted: boolean;
+    layoutRef: string | null;
+    effectiveLayout: {
+      ref: string | null;
+      name: string;
+      versionNo: number | null;
+    };
     totals: {
       net: number;
       tax: number;
@@ -508,6 +520,7 @@ Eingabe:
     amount: number;
   }) | null;
   scanToPay?: boolean | null;
+  layoutRef?: (string | "marie_standard") | null;
   /** regular (default), advance (an advance invoice: bills a payment before the supply) or final (bills the whole supply and takes off what was received on the advance invoices it names). Chosen in the draft; frozen once the invoice has a number. */
   kind?: "regular" | "advance" | "final";
   /** Advance invoices only: true says that no time of supply is agreed. Otherwise the service period (serviceFrom, serviceTo) is the expected period. An advance invoice needs one or the other to be issued. */
@@ -608,6 +621,12 @@ Eingabe:
   }) | null;
   scanToPay: boolean | null;
   scanToPayPrinted: boolean;
+  layoutRef: string | null;
+  effectiveLayout: {
+    ref: string | null;
+    name: string;
+    versionNo: number | null;
+  };
   totals: {
     net: number;
     tax: number;
@@ -779,6 +798,7 @@ Eingabe:
     amount: number;
   }) | null;
   scanToPay?: boolean | null;
+  layoutRef?: (string | "marie_standard") | null;
   /** regular (default), advance (an advance invoice: bills a payment before the supply) or final (bills the whole supply and takes off what was received on the advance invoices it names). Chosen in the draft; frozen once the invoice has a number. */
   kind?: "regular" | "advance" | "final";
   /** Advance invoices only: true says that no time of supply is agreed. Otherwise the service period (serviceFrom, serviceTo) is the expected period. An advance invoice needs one or the other to be issued. */
@@ -880,6 +900,12 @@ Eingabe:
   }) | null;
   scanToPay: boolean | null;
   scanToPayPrinted: boolean;
+  layoutRef: string | null;
+  effectiveLayout: {
+    ref: string | null;
+    name: string;
+    versionNo: number | null;
+  };
   totals: {
     net: number;
     tax: number;
@@ -1157,6 +1183,12 @@ Eingabe:
     }) | null;
     scanToPay: boolean | null;
     scanToPayPrinted: boolean;
+    layoutRef: string | null;
+    effectiveLayout: {
+      ref: string | null;
+      name: string;
+      versionNo: number | null;
+    };
     totals: {
       net: number;
       tax: number;
@@ -1582,6 +1614,12 @@ Eingabe:
     }) | null;
     scanToPay: boolean | null;
     scanToPayPrinted: boolean;
+    layoutRef: string | null;
+    effectiveLayout: {
+      ref: string | null;
+      name: string;
+      versionNo: number | null;
+    };
     totals: {
       net: number;
       tax: number;
@@ -1765,6 +1803,12 @@ Eingabe:
     }) | null;
     scanToPay: boolean | null;
     scanToPayPrinted: boolean;
+    layoutRef: string | null;
+    effectiveLayout: {
+      ref: string | null;
+      name: string;
+      versionNo: number | null;
+    };
     totals: {
       net: number;
       tax: number;
@@ -2044,6 +2088,12 @@ Eingabe:
   }) | null;
   scanToPay: boolean | null;
   scanToPayPrinted: boolean;
+  layoutRef: string | null;
+  effectiveLayout: {
+    ref: string | null;
+    name: string;
+    versionNo: number | null;
+  };
   totals: {
     net: number;
     tax: number;
@@ -2260,6 +2310,12 @@ Eingabe:
     }) | null;
     scanToPay: boolean | null;
     scanToPayPrinted: boolean;
+    layoutRef: string | null;
+    effectiveLayout: {
+      ref: string | null;
+      name: string;
+      versionNo: number | null;
+    };
     totals: {
       net: number;
       tax: number;
@@ -2421,6 +2477,12 @@ Eingabe:
     }) | null;
     scanToPay: boolean | null;
     scanToPayPrinted: boolean;
+    layoutRef: string | null;
+    effectiveLayout: {
+      ref: string | null;
+      name: string;
+      versionNo: number | null;
+    };
     totals: {
       net: number;
       tax: number;
@@ -2690,6 +2752,12 @@ Eingabe:
     }) | null;
     scanToPay: boolean | null;
     scanToPayPrinted: boolean;
+    layoutRef: string | null;
+    effectiveLayout: {
+      ref: string | null;
+      name: string;
+      versionNo: number | null;
+    };
     totals: {
       net: number;
       tax: number;
@@ -2952,6 +3020,12 @@ Eingabe:
     }) | null;
     scanToPay: boolean | null;
     scanToPayPrinted: boolean;
+    layoutRef: string | null;
+    effectiveLayout: {
+      ref: string | null;
+      name: string;
+      versionNo: number | null;
+    };
     totals: {
       net: number;
       tax: number;
@@ -3184,6 +3258,12 @@ Eingabe:
     }) | null;
     scanToPay: boolean | null;
     scanToPayPrinted: boolean;
+    layoutRef: string | null;
+    effectiveLayout: {
+      ref: string | null;
+      name: string;
+      versionNo: number | null;
+    };
     totals: {
       net: number;
       tax: number;

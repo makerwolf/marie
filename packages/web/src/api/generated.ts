@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "11977363ed110ba0";
+export const GENERATED_COMMANDS_VERSION = "ae99b9586769c632";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -2681,6 +2681,12 @@ export interface CommandTypes {
         }) | null;
         scanToPay: boolean | null;
         scanToPayPrinted: boolean;
+        layoutRef: string | null;
+        effectiveLayout: {
+          ref: string | null;
+          name: string;
+          versionNo: number | null;
+        };
         totals: {
           net: number;
           tax: number;
@@ -2864,6 +2870,12 @@ export interface CommandTypes {
         }) | null;
         scanToPay: boolean | null;
         scanToPayPrinted: boolean;
+        layoutRef: string | null;
+        effectiveLayout: {
+          ref: string | null;
+          name: string;
+          versionNo: number | null;
+        };
         totals: {
           net: number;
           tax: number;
@@ -2994,6 +3006,7 @@ export interface CommandTypes {
       } | {
         amount: number;
       }) | null;
+      layoutRef?: (string | "marie_standard") | null;
       lines?: {
         description: string;
         quantity?: string;
@@ -3077,6 +3090,12 @@ export interface CommandTypes {
       }) | null;
       scanToPay: boolean | null;
       scanToPayPrinted: boolean;
+      layoutRef: string | null;
+      effectiveLayout: {
+        ref: string | null;
+        name: string;
+        versionNo: number | null;
+      };
       totals: {
         net: number;
         tax: number;
@@ -3215,6 +3234,7 @@ export interface CommandTypes {
       } | {
         amount: number;
       }) | null;
+      layoutRef?: (string | "marie_standard") | null;
       id: string;
       lines?: {
         description: string;
@@ -3299,6 +3319,12 @@ export interface CommandTypes {
       }) | null;
       scanToPay: boolean | null;
       scanToPayPrinted: boolean;
+      layoutRef: string | null;
+      effectiveLayout: {
+        ref: string | null;
+        name: string;
+        versionNo: number | null;
+      };
       totals: {
         net: number;
         tax: number;
@@ -3488,6 +3514,12 @@ export interface CommandTypes {
       }) | null;
       scanToPay: boolean | null;
       scanToPayPrinted: boolean;
+      layoutRef: string | null;
+      effectiveLayout: {
+        ref: string | null;
+        name: string;
+        versionNo: number | null;
+      };
       totals: {
         net: number;
         tax: number;
@@ -3696,6 +3728,12 @@ export interface CommandTypes {
         }) | null;
         scanToPay: boolean | null;
         scanToPayPrinted: boolean;
+        layoutRef: string | null;
+        effectiveLayout: {
+          ref: string | null;
+          name: string;
+          versionNo: number | null;
+        };
         totals: {
           net: number;
           tax: number;
@@ -3980,6 +4018,12 @@ export interface CommandTypes {
       }) | null;
       scanToPay: boolean | null;
       scanToPayPrinted: boolean;
+      layoutRef: string | null;
+      effectiveLayout: {
+        ref: string | null;
+        name: string;
+        versionNo: number | null;
+      };
       totals: {
         net: number;
         tax: number;
@@ -4177,6 +4221,12 @@ export interface CommandTypes {
         }) | null;
         scanToPay: boolean | null;
         scanToPayPrinted: boolean;
+        layoutRef: string | null;
+        effectiveLayout: {
+          ref: string | null;
+          name: string;
+          versionNo: number | null;
+        };
         totals: {
           net: number;
           tax: number;
@@ -4283,6 +4333,12 @@ export interface CommandTypes {
       }) | null;
       scanToPay: boolean | null;
       scanToPayPrinted: boolean;
+      layoutRef: string | null;
+      effectiveLayout: {
+        ref: string | null;
+        name: string;
+        versionNo: number | null;
+      };
       totals: {
         net: number;
         tax: number;
@@ -5974,6 +6030,12 @@ export interface CommandTypes {
         }) | null;
         scanToPay: boolean | null;
         scanToPayPrinted: boolean;
+        layoutRef: string | null;
+        effectiveLayout: {
+          ref: string | null;
+          name: string;
+          versionNo: number | null;
+        };
         totals: {
           net: number;
           tax: number;
@@ -6157,6 +6219,12 @@ export interface CommandTypes {
         }) | null;
         scanToPay: boolean | null;
         scanToPayPrinted: boolean;
+        layoutRef: string | null;
+        effectiveLayout: {
+          ref: string | null;
+          name: string;
+          versionNo: number | null;
+        };
         totals: {
           net: number;
           tax: number;
@@ -6291,6 +6359,7 @@ export interface CommandTypes {
         amount: number;
       }) | null;
       scanToPay?: boolean | null;
+      layoutRef?: (string | "marie_standard") | null;
       /** regular (default), advance (an advance invoice: bills a payment before the supply) or final (bills the whole supply and takes off what was received on the advance invoices it names). Chosen in the draft; frozen once the invoice has a number. */
       kind?: "regular" | "advance" | "final";
       /** Advance invoices only: true says that no time of supply is agreed. Otherwise the service period (serviceFrom, serviceTo) is the expected period. An advance invoice needs one or the other to be issued. */
@@ -6386,6 +6455,12 @@ export interface CommandTypes {
       }) | null;
       scanToPay: boolean | null;
       scanToPayPrinted: boolean;
+      layoutRef: string | null;
+      effectiveLayout: {
+        ref: string | null;
+        name: string;
+        versionNo: number | null;
+      };
       totals: {
         net: number;
         tax: number;
@@ -6528,6 +6603,7 @@ export interface CommandTypes {
         amount: number;
       }) | null;
       scanToPay?: boolean | null;
+      layoutRef?: (string | "marie_standard") | null;
       /** regular (default), advance (an advance invoice: bills a payment before the supply) or final (bills the whole supply and takes off what was received on the advance invoices it names). Chosen in the draft; frozen once the invoice has a number. */
       kind?: "regular" | "advance" | "final";
       /** Advance invoices only: true says that no time of supply is agreed. Otherwise the service period (serviceFrom, serviceTo) is the expected period. An advance invoice needs one or the other to be issued. */
@@ -6624,6 +6700,12 @@ export interface CommandTypes {
       }) | null;
       scanToPay: boolean | null;
       scanToPayPrinted: boolean;
+      layoutRef: string | null;
+      effectiveLayout: {
+        ref: string | null;
+        name: string;
+        versionNo: number | null;
+      };
       totals: {
         net: number;
         tax: number;
@@ -6850,6 +6932,12 @@ export interface CommandTypes {
         }) | null;
         scanToPay: boolean | null;
         scanToPayPrinted: boolean;
+        layoutRef: string | null;
+        effectiveLayout: {
+          ref: string | null;
+          name: string;
+          versionNo: number | null;
+        };
         totals: {
           net: number;
           tax: number;
@@ -7224,6 +7312,12 @@ export interface CommandTypes {
         }) | null;
         scanToPay: boolean | null;
         scanToPayPrinted: boolean;
+        layoutRef: string | null;
+        effectiveLayout: {
+          ref: string | null;
+          name: string;
+          versionNo: number | null;
+        };
         totals: {
           net: number;
           tax: number;
@@ -7407,6 +7501,12 @@ export interface CommandTypes {
         }) | null;
         scanToPay: boolean | null;
         scanToPayPrinted: boolean;
+        layoutRef: string | null;
+        effectiveLayout: {
+          ref: string | null;
+          name: string;
+          versionNo: number | null;
+        };
         totals: {
           net: number;
           tax: number;
@@ -7652,6 +7752,12 @@ export interface CommandTypes {
       }) | null;
       scanToPay: boolean | null;
       scanToPayPrinted: boolean;
+      layoutRef: string | null;
+      effectiveLayout: {
+        ref: string | null;
+        name: string;
+        versionNo: number | null;
+      };
       totals: {
         net: number;
         tax: number;
@@ -7851,6 +7957,12 @@ export interface CommandTypes {
         }) | null;
         scanToPay: boolean | null;
         scanToPayPrinted: boolean;
+        layoutRef: string | null;
+        effectiveLayout: {
+          ref: string | null;
+          name: string;
+          versionNo: number | null;
+        };
         totals: {
           net: number;
           tax: number;
@@ -7978,6 +8090,12 @@ export interface CommandTypes {
         }) | null;
         scanToPay: boolean | null;
         scanToPayPrinted: boolean;
+        layoutRef: string | null;
+        effectiveLayout: {
+          ref: string | null;
+          name: string;
+          versionNo: number | null;
+        };
         totals: {
           net: number;
           tax: number;
@@ -8230,6 +8348,12 @@ export interface CommandTypes {
         }) | null;
         scanToPay: boolean | null;
         scanToPayPrinted: boolean;
+        layoutRef: string | null;
+        effectiveLayout: {
+          ref: string | null;
+          name: string;
+          versionNo: number | null;
+        };
         totals: {
           net: number;
           tax: number;
@@ -8475,6 +8599,12 @@ export interface CommandTypes {
         }) | null;
         scanToPay: boolean | null;
         scanToPayPrinted: boolean;
+        layoutRef: string | null;
+        effectiveLayout: {
+          ref: string | null;
+          name: string;
+          versionNo: number | null;
+        };
         totals: {
           net: number;
           tax: number;
@@ -8690,6 +8820,12 @@ export interface CommandTypes {
         }) | null;
         scanToPay: boolean | null;
         scanToPayPrinted: boolean;
+        layoutRef: string | null;
+        effectiveLayout: {
+          ref: string | null;
+          name: string;
+          versionNo: number | null;
+        };
         totals: {
           net: number;
           tax: number;
@@ -9525,7 +9661,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** What a layout editor offers: the fonts (id, label, kind, scripts, tabular figures), the ranges the check enforces (margin, base size, logo size, footer columns, items and text length, minimum contrast of the accent colour, the free positions and the smallest frame), the areas free elements may use per form of the address field, the locked and the optional table columns, the footer fields, the sample documents of layout.preview and the statements of the business the organization's country asks for on the first page (`requiredSellerStatements`). */
+  /** What a layout editor offers: the fonts (id, label, kind, scripts, tabular figures), the ranges the check enforces (margin, base size, logo size, footer columns, items and text length, minimum contrast of the accent colour, the free positions and the smallest frame), the areas free elements may use per form of the address field, the locked and the optional table columns, the footer fields, the sample documents of layout.preview, the kinds of document (`documentKinds`: a layout may change the table columns per kind in `deviations`) and the statements of the business the organization's country asks for on the first page (`requiredSellerStatements`). */
   "layout.options": {
     input: Record<string, unknown>;
     output: {
@@ -9615,10 +9751,11 @@ export interface CommandTypes {
       optionalTableColumns: string[];
       footerFields: string[];
       samples: string[];
+      documentKinds: string[];
       requiredSellerStatements: string[];
     };
   };
-  /** Draw a sample document with a layout that is not saved: give the layout data (as layout.get shows it), optionally a logo (`logoFileId`: a file stored with organization_logo.store; null: no logo; left out: the profile's logo) and a `sample` (short, several_pages, discount_advance, payment_code, long_recipient, estimate; default short) in `language` de or en (default de). The layout is checked as layout.update checks it. `problems` lists all of them with their `severity`: with an error there is no page (`contentBase64` is null, `frames` is empty, the page size is null and `pageCount` is 0); warnings (`elements_overlap`, `content_overflows`: lines of a free frame that did not fit) come with the page. Without errors `contentBase64` is the PDF, drawn with the organization's own data and invented recipient and lines, marked as a draft. `frames` says where the renderer drew each element (logo, contact, returnAddress, addressField, infoBlock, table, paymentCode, footer, footerColumn), in millimetres from the top-left corner of the page, with its page number from 1 (`table`, `footer` and `footerColumn` once per page); `logo` has `kind` logo or name. A free `contact` or `footerColumn` reports its frame, with `overflow: true` when lines were cut. `areas` is the room of free elements (letterhead, footer) for the layout's address field form, null when that is not valid. Nothing is stored. */
+  /** Draw a sample document with a layout that is not saved: give the layout data (as layout.get shows it), optionally a logo (`logoFileId`: a file stored with organization_logo.store; null: no logo; left out: the profile's logo) and a `sample` (short, several_pages, discount_advance, payment_code, long_recipient, estimate; default short) in `language` de or en (default de). `documentKind` (invoice, estimate, cancellation, advance, final) draws the sample as that kind of document with its title, so that the layout's deviation for it shows. The layout is checked as layout.update checks it. `problems` lists all of them with their `severity`: with an error there is no page (`contentBase64` is null, `frames` is empty, the page size is null and `pageCount` is 0); warnings (`elements_overlap`, `content_overflows`: lines of a free frame that did not fit) come with the page. Without errors `contentBase64` is the PDF, drawn with the organization's own data and invented recipient and lines, marked as a draft. `frames` says where the renderer drew each element (logo, contact, returnAddress, addressField, infoBlock, table, paymentCode, footer, footerColumn), in millimetres from the top-left corner of the page, with its page number from 1 (`table`, `footer` and `footerColumn` once per page); `logo` has `kind` logo or name. A free `contact` or `footerColumn` reports its frame, with `overflow: true` when lines were cut. `areas` is the room of free elements (letterhead, footer) for the layout's address field form, null when that is not valid. Nothing is stored. */
   "layout.preview": {
     input: {
       layout: {
@@ -9627,6 +9764,7 @@ export interface CommandTypes {
       logoFileId?: string | null;
       sample?: "short" | "several_pages" | "discount_advance" | "payment_code" | "long_recipient" | "estimate";
       language?: "de" | "en";
+      documentKind?: "invoice" | "estimate" | "cancellation" | "advance" | "final";
     };
     output: {
       problems: {

@@ -14,10 +14,10 @@
 import PDFDocument from 'pdfkit';
 import { writeCii } from './cii.js';
 import { CONTINUATION_TOP, FOOTER_TOP_STD, MM, PAGE_HEIGHT, PAGE_WIDTH, pageMetrics, type RectMm } from './invoice-metrics.js';
-import type { DocumentLayout, FooterItem } from './layout.js';
+import { layoutForKind, type DocumentLayout, type FooterItem } from './layout.js';
 import type { Invoice } from './model.js';
 import { XML_FILE_NAME, facturXMetadata } from './pdf.js';
-import type { PrintLabels, PrintableAdvanceFinal, PrintableInvoice, PrintableLine } from './printable.js';
+import { documentKindOf, type PrintLabels, type PrintableAdvanceFinal, type PrintableInvoice, type PrintableLine } from './printable.js';
 import { ScanToPayError, scanToPayMatrix, scanToPayPayload } from './scan-to-pay.js';
 
 const GRAY = '#555555';
@@ -135,7 +135,9 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   const money = (minor: number): string => formatMoney(minor, currency, locale);
   const heading = invoice.number === undefined ? invoice.title : `${invoice.title} ${invoice.number}`;
 
-  const m = pageMetrics(options.layout);
+  // ADR-0050 slice 5: the deviation of this kind of document is laid over the base here, so a frozen layout keeps all its deviations.
+  const layout = options.layout === undefined ? undefined : layoutForKind(options.layout, documentKindOf(invoice));
+  const m = pageMetrics(layout);
   const { s, left: LEFT, right: RIGHT, width: WIDTH, accent } = m;
   /** A fixed x of the standard page that is anchored on the right margin. */
   const rx = m.anchored;
@@ -230,7 +232,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   const footerColumnWidth = (WIDTH - 6 * (columnCount - 1)) / columnCount;
   const FOOTER_ROW = 34;
   let footerMissing = 0;
-  if (options.layout !== undefined) {
+  if (layout !== undefined) {
     // Today's room is five lines of the footer type; a column that needs more moves the footer up by the difference.
     const probe = makeDocument();
     const measure = (value: string): number => {

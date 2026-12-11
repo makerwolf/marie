@@ -43,7 +43,7 @@ import {
 } from './engine.js';
 import { InvoicingError } from './errors.js';
 import type { FrozenLayout } from './layouts.js';
-import { frozenLayoutWithProfileLogo, layoutRenderInput, requireOverflowAcknowledged, standardLayoutOf } from './layout-resolve.js';
+import { frozenLayoutWithProfileLogo, layoutRenderInput, requireLayoutRef, requireOverflowAcknowledged, resolveDocumentLayout } from './layout-resolve.js';
 import { DEFAULT_SEQUENCES } from './commands-master.js';
 import { formatNumber, parsePattern, yearOf } from './numbering.js';
 import {
@@ -329,14 +329,9 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     const input = { view, organization: args.organization, contact: args.contact, notes: args.notes, labels: module.invoiceTexts.labels(draft.language), isDraft: false };
     const xml = en16931Of(input, environment.codes);
     const advanceFinal = advanceFinalOf(view);
-    // ADR-0050: the layout is frozen with the first issue. A re-issue keeps the layout of its snapshot (none: none, so the page stays as it was), a cancellation
-    // document the one of its original (`args.layout`, null for none); every other first issue takes the organization's standard layout.
-    const frozenLayout =
-      args.layout !== undefined
-        ? args.layout
-        : reissue
-          ? (draft.rendering?.layout ?? null)
-          : await standardLayoutOf(context, args.organization.logoFileId);
+    // ADR-0050: the layout is frozen with the issue. The draft's choice decides, else a re-issue keeps the layout of its snapshot (none: none, so the page stays as it was),
+    // else the organization's standard layout; a cancellation document takes the one of its original (`args.layout`, null for none).
+    const frozenLayout = args.layout !== undefined ? args.layout : (await resolveDocumentLayout(context, draft, args.organization.logoFileId)).frozen;
     const layoutFrozen = frozenLayout === null ? null : frozenLayoutWithProfileLogo(frozenLayout, args.organization.logoFileId);
     const renderLayout = await layoutRenderInput(context, layoutFrozen, args.organization.logoFileId);
     const printable = printableOf(input);
@@ -408,6 +403,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       inverse: 'invoice.draft.discard',
       handler: async (input, context) => {
         const contact = await requireContact(context, input.contactId);
+        await requireLayoutRef(context, input.layoutRef);
         const profile = await profileOf(context);
         const issueDate = input.issueDate ?? todayOf(context);
         const kind = input.kind ?? 'regular';
@@ -450,6 +446,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           paymentTerms: input.paymentTerms ?? null,
           discount,
           scanToPay: input.scanToPay ?? null,
+          layoutRef: input.layoutRef ?? null,
           totals: totalsOf(totals),
           lines,
         });
@@ -475,6 +472,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       handler: async (input, context) => {
         const draft = await requireDocument(context, input.id, { forUpdate: true });
         requireDraft(draft);
+        await requireLayoutRef(context, input.layoutRef);
         const contactId = input.contactId ?? contactIdOf(draft);
         const contact = await requireContact(context, contactId);
         const profile = await profileOf(context);
@@ -522,7 +520,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           footerText: input.footerText !== undefined ? input.footerText : draft.footerText,
           paymentTerms: input.paymentTerms !== undefined ? input.paymentTerms : draft.paymentTerms,
         };
-        const updated = await context.tx.get(DOCUMENT_STORE).updateDraft(draft.id, { ...header, validUntil: null, currency: draft.currency, discount, ...(input.scanToPay !== undefined && { scanToPay: input.scanToPay }), totals: totalsOf(totals), lines, kind, expectedSupply, advanceInvoiceIds, advanceDeductions });
+        const updated = await context.tx.get(DOCUMENT_STORE).updateDraft(draft.id, { ...header, validUntil: null, currency: draft.currency, discount, ...(input.scanToPay !== undefined && { scanToPay: input.scanToPay }), ...(input.layoutRef !== undefined && { layoutRef: input.layoutRef }), totals: totalsOf(totals), lines, kind, expectedSupply, advanceInvoiceIds, advanceDeductions });
         return toDocumentOutput(context, updated);
       },
     }),
@@ -730,8 +728,8 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         const printable = printableOf({ view: { ...(await draftView(context, document)), number: await numberToBeOf(context, document) }, organization: profile, contact: { ...contact, contactId: contact.id }, notes, labels: module.invoiceTexts.labels(document.language), isDraft: true });
         let bytes: Uint8Array;
         try {
-          // A draft is drawn with the standard layout; a reopened invoice with the layout of its snapshot (none: the page as it was).
-          const previewLayout = document.status === 'reopened' ? (document.rendering?.layout ?? null) : await standardLayoutOf(context, profile.logoFileId);
+          // The layout the draft chose, else the standard layout; a reopened invoice without a choice keeps the layout of its snapshot (none: the page as it was).
+          const previewLayout = (await resolveDocumentLayout(context, document, profile.logoFileId)).frozen;
           bytes = await renderer.render({ printable, en16931: undefined, createdAt: context.now, ...(await layoutRenderInput(context, previewLayout === null ? null : frozenLayoutWithProfileLogo(previewLayout, profile.logoFileId), profile.logoFileId)) });
         } catch (error) {
           throw new InvoicingError('render_failed', `The preview could not be rendered (${error instanceof Error ? error.message : String(error)}).`);
@@ -795,7 +793,9 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         const contactSnapshot = { contactId: contact.id, kind: contact.kind, isBusiness: contact.isBusiness, name: contact.name, addressLine1: contact.addressLine1, addressLine2: contact.addressLine2, postalCode: contact.postalCode, city: contact.city, country: contact.country, vatId: contact.vatId, eInvoiceConsent: contact.eInvoiceConsent };
         if (draft.status === 'reopened' && (await context.tx.get(DOCUMENT_STORE).sameAsCurrentRevision(draft.id))) {
           // Header and lines are those of the revision; the profile, the contact and the notes decide whether anything else changed.
+          // A layout chosen for the new revision is a change as far as this shortcut goes; the rendered page decides (below, the same hash check).
           const same =
+            draft.layoutRef === null &&
             canonicalJson({ ...draft.organizationSnapshot, profileId: null }) === canonicalJson({ ...profileFields(profile), profileId: null }) &&
             canonicalJson(draft.contactSnapshot) === canonicalJson(contactSnapshot) &&
             canonicalJson(draft.legalNotes) === canonicalJson(evaluated.requiredNotes);

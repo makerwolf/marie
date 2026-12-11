@@ -200,6 +200,44 @@ describe.skipIf(!databaseTestsEnabled)('document layouts on PostgreSQL', () => {
       expect(await renderingOf(cancelled['cancellation'].id)).toMatchObject({ layout: { layoutId: own['id'], versionNo: 2 } });
     });
 
+    it('stores the draft\'s choice of layout (migration 0079), resolves it for preview and issue, and clears it at the issue', async () => {
+      const org = orgs.b;
+      const own = await run(org, 'layout.create', { name: 'Gewählt' });
+      await run(org, 'layout.update', { id: own['id'], layout: withSize(10), expectedVersion: 1 });
+      const stored = async (id: string) => (await rows(`SELECT layout_ref FROM document WHERE id = $1`, [id]))[0]?.layout_ref ?? null;
+      const created = await run(org, 'invoice.draft.create', { contactId: contacts.b, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }], layoutRef: own['id'] });
+      expect(await stored(created['id'])).toBe(own['id']);
+      expect(created).toMatchObject({ layoutRef: own['id'], effectiveLayout: { ref: own['id'], name: 'Gewählt', versionNo: 2 } });
+      // a change of another field leaves it, null and the key are stored as given
+      await run(org, 'invoice.draft.update', { id: created['id'], headerText: 'Hallo' });
+      expect(await stored(created['id'])).toBe(own['id']);
+      await run(org, 'invoice.draft.update', { id: created['id'], layoutRef: 'marie_standard' });
+      expect(await stored(created['id'])).toBe('marie_standard');
+      await run(org, 'invoice.draft.update', { id: created['id'], layoutRef: own['id'] });
+      expect(await refused(org, 'invoice.draft.update', { id: created['id'], layoutRef: '00000000-0000-7000-8000-00000000dead' })).toMatchObject({ code: 'layout_not_found' });
+      seen = [];
+      await run(org, 'invoice.preview', { id: created['id'] });
+      expect(seen.at(-1)?.layout).toEqual(withSize(10));
+      const issued = await run(org, 'invoice.issue', { id: created['id'] });
+      expect(await renderingOf(issued['id'])).toMatchObject({ layout: { layoutId: own['id'], versionNo: 2 } });
+      expect(await stored(created['id'])).toBeNull();
+      expect(issued).toMatchObject({ layoutRef: null, effectiveLayout: { ref: own['id'], versionNo: 2 } });
+      // the database refuses a text that is neither the key nor an id
+      await expect(t.admin.query(`UPDATE document SET layout_ref = 'whatever' WHERE id = $1`, [(await run(org, 'estimate.draft.create', { contactId: contacts.b, issueDate: '2026-05-10', lines: [{ description: 'A', unitPrice: 100 }] }))['id']])).rejects.toThrow();
+      // an estimate: the choice goes to its invoice draft by the snapshot; a layout deleted meanwhile is not carried
+      const estimate = await run(org, 'estimate.draft.create', { contactId: contacts.b, issueDate: '2026-05-10', lines: [{ description: 'Angebot', unitPrice: 500_00 }], layoutRef: own['id'] });
+      await run(org, 'estimate.issue', { id: estimate['id'] });
+      expect(await renderingOf(estimate['id'])).toMatchObject({ layout: { layoutId: own['id'], versionNo: 2 } });
+      const converted = (await run(org, 'estimate.convert', { id: estimate['id'] }))['invoice'];
+      expect(await stored(converted.id)).toBe(own['id']);
+      await run(org, 'layout.delete', { id: own['id'] });
+      expect(await stored(converted.id)).toBe(own['id']);
+      expect(converted.id).not.toBe(estimate['id']);
+      expect((await run(org, 'invoice.get', { id: converted.id }))['document']).toMatchObject({ layoutRef: own['id'], effectiveLayout: { ref: 'marie_standard' } });
+      const second = (await run(org, 'estimate.convert', { id: estimate['id'] }))['invoice'];
+      expect(await stored(second.id)).toBeNull();
+    });
+
     it('re-issues an invoice that has no layout in its snapshot without one, so nothing_changed still works', async () => {
       const org = orgs.b;
       const issued = await run(org, 'invoice.issue', { id: (await draft('b'))['id'] });

@@ -355,6 +355,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       const record: DocumentRecord = {
         ...header,
         scanToPay: header.scanToPay ?? null,
+        layoutRef: header.layoutRef ?? null,
         ...discountFields(discount ?? null, totals),
         id: id(),
         status: 'draft',
@@ -390,10 +391,10 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
 
     async updateDraft(documentId, patch) {
       const stored = draftOf(documentId);
-      const { lines, totals, discount, scanToPay, ...header } = patch;
+      const { lines, totals, discount, scanToPay, layoutRef, ...header } = patch;
       if (!contactRows.has(header.contactId)) throw new InvoicingError('contact_not_found', `No contact ${header.contactId}.`);
       const { advanceDeductions: _ignored, ...headerFields } = header;
-      stored.record = { ...stored.record, ...headerFields, ...(scanToPay !== undefined && { scanToPay }), ...(discount !== undefined && discountFields(discount, totals)), discountNet: totals.discountNet ?? 0, totals, netTotal: totals.net, taxTotal: totals.tax, grossTotal: totals.gross };
+      stored.record = { ...stored.record, ...headerFields, ...(scanToPay !== undefined && { scanToPay }), ...(layoutRef !== undefined && { layoutRef }), ...(discount !== undefined && discountFields(discount, totals)), discountNet: totals.discountNet ?? 0, totals, netTotal: totals.net, taxTotal: totals.tax, grossTotal: totals.gross };
       stored.record = { ...stored.record, advanceDeductions: [...(header.advanceDeductions ?? stored.record.advanceDeductions)] };
       if (lines !== undefined) stored.lines = [...lines];
       return detail(stored);
@@ -546,6 +547,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       stored.record = {
         ...stored.record,
         status: 'issued',
+        layoutRef: null,
         number: input.allocation === null ? stored.record.number : input.allocation.number,
         organizationSnapshot: { ...input.organization },
         contactSnapshot: input.contact,
@@ -634,6 +636,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         footerText: input.footerText,
         paymentTerms: null,
         scanToPay: null,
+        layoutRef: null,
         ...discountFields(input.discount ?? null, input.totals),
         netTotal: input.totals.net,
         taxTotal: input.totals.tax,

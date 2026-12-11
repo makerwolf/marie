@@ -466,3 +466,38 @@ Limits:
   which is up to 0.4 s old; Alt is read when the drag starts only; the overflow is found when issuing is refused, `invoice.validate` does not report
   it before; the cancellation dialog has no words of its own for it. The main session saw one free-position PDF (the validation case) and one e2e
   screenshot; the owner has seen none. Free positions were not tried with a real logo file in the browser.
+
+## As built (slice 5, server side, 2026-12-11)
+
+- **Deviations per document kind** (schema version 1, optional): `deviations?: { [kind]?: { table?: { columns } } }`. The kinds are those of the printable
+  (`DOCUMENT_KINDS` in `@marie/einvoice`): `invoice`, `estimate`, `cancellation`, `advance`, `final`. An ordinary invoice that deducts advance invoices
+  (`advanceFinal.kind` `regular`) is an `invoice`. The cancellation document had no mark in the printable; it gets `documentKind: 'cancellation'` (new
+  documents only; the field is not drawn). Type, colour, letterhead and footer are always the base.
+- **Not built: "visible elements of the info block" and "order in the body"** (section 6). The base layout has no such settings, so there is nothing to deviate
+  from; they come with the settings, if ever. Only the table columns deviate.
+- `layoutForKind(layout, kind)` (pure, `layout.ts`) lays the deviation over the base and drops `deviations`; the renderer calls it from `documentKindOf(printable)`.
+  A frozen layout keeps all its deviations, so the same snapshot gives the same bytes. A layout without `deviations`, or with none for the kind, renders the same
+  bytes as before (test; the golden hashes are untouched).
+- **Check**: each deviation is judged by the column rules of the base, with paths such as `deviations.estimate.table.columns` and
+  `deviations.estimate.table.columns.2`; an unknown kind (`deviations.receipt`), or a deviation that is no object, is `unknown_value`.
+- `layout.options` returns `documentKinds`. `layout.preview` takes an optional `documentKind`; the sample builder draws any sample as that kind with its title
+  and block (cancellation: reference line; advance: an advance block without deductions; final: one invented deduction). Without it the `estimate` sample is an
+  estimate and every other sample an invoice, as before. A `payment_code` sample drawn as another kind than an invoice was not looked at.
+- **The choice on the draft**: `layoutRef` on the draft of an invoice and of an estimate: `null` (default), `marie_standard` or the id of a layout. Migration
+  0079 adds `document.layout_ref text` (nullable, a shape check, no foreign key: a layout is only marked deleted, and a draft whose layout was deleted falls back
+  to the standard when it is drawn; the commands check the id when it is chosen). `invoice.draft.create/update` and `estimate.draft.create/update` accept it and
+  refuse an unknown or deleted layout with `layout_not_found`. `invoice.get`, `estimate.get` and every other document output return `layoutRef` and
+  `effectiveLayout: { ref, name, versionNo }` (a draft or reopened document: what preview and issue use now; an issued one: its frozen layout; `ref: null` and the
+  name "MARIE Standard" for a document issued before layouts, which is drawn as it always was).
+- **Resolution** (`resolveDocumentLayout` in `layout-choice.ts`, used by the preview and the issue of both document types): explicit `layoutRef` gives that
+  layout's newest version (the key: the built-in layout with the profile's logo; deleted or unknown: the standard); `null` gives, for a reopened document, the
+  layout of its snapshot (none: none), else the organization's standard. A cancellation document still takes the layout of its original.
+  The issue freezes what was resolved and clears `layout_ref` (it is spent; the row of an issued document may not change otherwise), and so does
+  `invoice.reopen.cancel` (restore). A reopened document whose `layoutRef` is set is no longer "nothing changed" by its header and lines alone; the rendered page decides.
+- **The layout goes along**: `estimate.convert` and `estimate.duplicate` take the snapshot's layout of the issued estimate (its id if that layout still exists and is
+  not deleted, the key for the built-in one, else `null`); a duplicate of an estimate draft keeps the draft's choice.
+- Limits: there is no invoice duplicate command (the web app copies through `invoice.draft.create`, so it must pass `layoutRef` itself), and no command that
+  drafts a final invoice from advance invoices (`invoice.draft.create` with `advanceInvoiceIds` takes `layoutRef` like any draft), so nothing carries the layout
+  there; the document output looks the layout name up per row in lists (one small read for a document with a stored layout; a draft resolves the standard); a
+  draft's `layoutRef` of a layout that was deleted still shows the id in `layoutRef` while `effectiveLayout` names the standard; no screen yet (the web part of
+  slice 5); the preview of a kind is drawn from invented lines, so only the table columns show a difference.

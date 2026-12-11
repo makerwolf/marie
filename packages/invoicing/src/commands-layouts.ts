@@ -11,6 +11,7 @@ import {
   LAYOUT_FONTS,
   LAYOUT_FONT_IDS,
   LAYOUT_RANGES,
+  DOCUMENT_KINDS,
   LAYOUT_SAMPLE_IDS,
   LOCKED_TABLE_COLUMNS,
   MARIE_STANDARD_LAYOUT,
@@ -315,7 +316,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
       name: 'layout.options',
       description:
         'What a layout editor offers: the fonts (id, label, kind, scripts, tabular figures), the ranges the check enforces (margin, base size, logo size, footer columns, items and text length, minimum contrast of the accent colour, the free positions and the smallest frame), the areas free elements may use per form of the address field, ' +
-        'the locked and the optional table columns, the footer fields, the sample documents of layout.preview and the statements of the business the organization\'s country asks for on the first page (`requiredSellerStatements`).',
+        'the locked and the optional table columns, the footer fields, the sample documents of layout.preview, the kinds of document (`documentKinds`: a layout may change the table columns per kind in `deviations`) and the statements of the business the organization\'s country asks for on the first page (`requiredSellerStatements`).',
       input: z.object({}),
       output: z.object({
         fonts: z.array(z.object({ id: z.string(), label: z.string(), kind: z.enum(['sans', 'serif', 'condensed', 'mono']), scripts: z.array(z.string()), tabularFigures: z.boolean() })),
@@ -342,6 +343,8 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         optionalTableColumns: z.array(z.string()),
         footerFields: z.array(z.string()),
         samples: z.array(z.string()),
+        /** The kinds of document a layout may deviate for (`deviations.<kind>.table.columns`) and that `layout.preview` can draw a sample as (`documentKind`). */
+        documentKinds: z.array(z.string()),
         requiredSellerStatements: z.array(z.string()),
       }),
       scope: 'invoices:read',
@@ -371,6 +374,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         optionalTableColumns: [...OPTIONAL_TABLE_COLUMNS],
         footerFields: [...FOOTER_FIELDS],
         samples: [...LAYOUT_SAMPLE_IDS],
+        documentKinds: [...DOCUMENT_KINDS],
         requiredSellerStatements: [...(await requiredStatementsOf(context))],
       }),
     }),
@@ -382,6 +386,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
       description:
         'Draw a sample document with a layout that is not saved: give the layout data (as layout.get shows it), optionally a logo (`logoFileId`: a file stored with organization_logo.store; null: no logo; left out: the profile\'s logo) ' +
         'and a `sample` (short, several_pages, discount_advance, payment_code, long_recipient, estimate; default short) in `language` de or en (default de). ' +
+        '`documentKind` (invoice, estimate, cancellation, advance, final) draws the sample as that kind of document with its title, so that the layout\'s deviation for it shows. ' +
         'The layout is checked as layout.update checks it. `problems` lists all of them with their `severity`: with an error there is no page (`contentBase64` is null, `frames` is empty, the page size is null and `pageCount` is 0); ' +
         'warnings (`elements_overlap`, `content_overflows`: lines of a free frame that did not fit) come with the page. Without errors `contentBase64` is the PDF, ' +
         'drawn with the organization\'s own data and invented recipient and lines, marked as a draft. `frames` says where the renderer drew each element (logo, contact, returnAddress, addressField, infoBlock, table, paymentCode, footer, footerColumn), ' +
@@ -392,6 +397,8 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         logoFileId: id.nullable().optional(),
         sample: z.enum(LAYOUT_SAMPLE_IDS).default('short'),
         language: z.enum(['de', 'en']).default('de'),
+        /** Draw the sample as this kind of document (title, labels and block of the kind), so that a deviation for it shows. Default: the `estimate` sample is an estimate, every other sample an invoice. */
+        documentKind: z.enum(DOCUMENT_KINDS).optional(),
       }),
       output: z.object({
         problems: z.array(problemOutput),
@@ -433,6 +440,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
           labels: module.invoiceTexts.labels(language),
           rateBp,
           today,
+          ...(input.documentKind !== undefined && { documentKind: input.documentKind }),
         });
         try {
           const report: LayoutFrameReport = { frames: [], pageWidthMm: 0, pageHeightMm: 0, pageCount: 0 };

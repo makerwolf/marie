@@ -5,6 +5,7 @@
 import {
   FOOTER_FIELDS,
   LAYOUT_FONT_IDS,
+  DOCUMENT_KINDS,
   LOCKED_TABLE_COLUMNS,
   OPTIONAL_TABLE_COLUMNS,
   type DocumentLayout,
@@ -137,18 +138,33 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
     }
   }
 
-  const table = bag(input, 'table', 'table');
-  const columns = Array.isArray(table.columns) ? (table.columns as unknown[]) : undefined;
-  if (columns === undefined) add('unknown_value', 'table.columns');
-  else {
+  /** The rules of a column list: every locked column once, optional ones at most once, nothing unknown. */
+  const checkColumns = (value: unknown, path: string): void => {
+    const columns = Array.isArray(value) ? (value as unknown[]) : undefined;
+    if (columns === undefined) return add('unknown_value', path);
     const known: readonly string[] = [...LOCKED_TABLE_COLUMNS, ...OPTIONAL_TABLE_COLUMNS];
     const seen = new Set<string>();
     columns.forEach((column, index) => {
-      if (typeof column !== 'string' || !known.includes(column)) add('unknown_value', `table.columns.${index}`);
-      else if (seen.has(column)) add('column_twice', `table.columns.${index}`, column);
+      if (typeof column !== 'string' || !known.includes(column)) add('unknown_value', `${path}.${index}`);
+      else if (seen.has(column)) add('column_twice', `${path}.${index}`, column);
       else seen.add(column);
     });
-    for (const column of LOCKED_TABLE_COLUMNS) if (!seen.has(column)) add('column_missing', 'table.columns', column);
+    for (const column of LOCKED_TABLE_COLUMNS) if (!seen.has(column)) add('column_missing', path, column);
+  };
+  const table = bag(input, 'table', 'table');
+  checkColumns(table.columns, 'table.columns');
+  if (input.deviations !== undefined) {
+    if (!isBag(input.deviations)) add('unknown_value', 'deviations');
+    else {
+      for (const [kind, deviation] of Object.entries(input.deviations)) {
+        if (!(DOCUMENT_KINDS as readonly string[]).includes(kind)) add('unknown_value', `deviations.${kind}`);
+        else if (!isBag(deviation)) add('unknown_value', `deviations.${kind}`);
+        else if (deviation.table !== undefined) {
+          if (!isBag(deviation.table)) add('unknown_value', `deviations.${kind}.table`);
+          else checkColumns(deviation.table.columns, `deviations.${kind}.table.columns`);
+        }
+      }
+    }
   }
 
   const payment = bag(input, 'payment', 'payment');
