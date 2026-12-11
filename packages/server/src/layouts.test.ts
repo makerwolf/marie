@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { einvoiceRenderer } from './commands.js';
 import { PROFILE, agent, austria, refused, run, setup, type Env } from './invoicing-setup.js';
 
-type Summary = { builtIn: boolean; key: string | null; id: string | null; name: string; versionNo: number | null; isStandard: boolean; logoFileId: string | null };
+type Summary = { builtIn: boolean; key: string | null; id: string | null; name: string; versionNo: number | null; isStandard: boolean; logoFileId: string | null; letterPaperFileId: string | null; letterPaperFollowingFileId: string | null };
 
 describe('document layouts (in memory, real renderer)', () => {
   let env: Env;
@@ -35,7 +35,7 @@ describe('document layouts (in memory, real renderer)', () => {
   describe('the commands', () => {
     it('lists the built-in layout first and exactly one standard', async () => {
       const before = await layouts();
-      expect(before).toEqual([{ builtIn: true, key: 'marie_standard', id: null, name: 'MARIE Standard', versionNo: null, isStandard: true, logoFileId: null }]);
+      expect(before).toEqual([{ builtIn: true, key: 'marie_standard', id: null, name: 'MARIE Standard', versionNo: null, isStandard: true, logoFileId: null, letterPaperFileId: null, letterPaperFollowingFileId: null }]);
       const copy = await make('Mit Akzent');
       expect(copy).toMatchObject({ builtIn: false, name: 'Mit Akzent', versionNo: 1, isStandard: false });
       const after = await layouts();
@@ -108,7 +108,7 @@ describe('document layouts (in memory, real renderer)', () => {
       }
       const rendered = seen.length;
       const bad = await run(env, 'layout.preview', { layout: { ...withSize(9), page: { marginMm: 99 } } });
-      expect(bad).toEqual({ problems: [{ severity: 'error', code: 'value_out_of_range', path: 'page.marginMm' }], areas: layoutAreas('B'), contentBase64: null, frames: [], pageWidthMm: null, pageHeightMm: null, pageCount: 0 });
+      expect(bad).toEqual({ problems: [{ severity: 'error', code: 'value_out_of_range', path: 'page.marginMm' }], areas: layoutAreas('B'), contentBase64: null, frames: [], pageWidthMm: null, pageHeightMm: null, pageCount: 0, letterPaper: false });
       expect(seen).toHaveLength(rendered);
       expect(await run(env, 'layout.preview', { layout: { schemaVersion: 2 } })).toMatchObject({ contentBase64: null, problems: [{ code: 'schema_version_unknown' }] });
       expect(await refused(env, 'layout.preview', { layout: withSize(9) }, { ...agent, scopes: new Set(['contacts:read']) })).toMatchObject({ reason: 'forbidden', details: 'missing scope invoices:read' });
@@ -570,6 +570,83 @@ describe('document layouts (in memory, real renderer)', () => {
       expect(await as('advance')).toMatchObject({ advance: 'advance' });
       expect(await as('final')).toMatchObject({ advance: 'final' });
       expect(await refused(env, 'layout.preview', { layout: withDeviation, documentKind: 'receipt' })).toMatchObject({ reason: 'invalid_input' });
+    });
+  });
+
+  describe('letter paper (slice 6)', () => {
+    const storePaper = async (image: Uint8Array = sampleImagePng(210, 297, 0xee)): Promise<string> =>
+      (await run(env, 'organization_logo.store', { fileName: 'paper.png', contentBase64: encodeBase64(image), purpose: 'letter_paper' }))['fileId'] as string;
+    const paperLayout = (followingPages: 'same' | 'own' | 'none' = 'same', statesSeller = true): DocumentLayout => ({ ...MARIE_STANDARD_LAYOUT, letterPaper: { followingPages, statesSeller } });
+    const frames = (result: Record<string, unknown>): string[] => (result['frames'] as Array<{ element: string }>).map((frame) => frame.element);
+
+    it('stores the image with a larger limit than a logo and only as PNG or JPEG, and judges its pixels', async () => {
+      const big = Buffer.concat([sampleImagePng(210, 297), Buffer.alloc(2 * 1024 * 1024)]);
+      expect(await refused(env, 'organization_logo.store', { fileName: 'big.png', contentBase64: encodeBase64(big) })).toMatchObject({ code: 'file_too_large' });
+      expect(await storePaper(big)).toMatch(/^[0-9a-f-]{36}$/);
+      expect(await refused(env, 'organization_logo.store', { fileName: 'a4.pdf', purpose: 'letter_paper', contentBase64: encodeBase64(new TextEncoder().encode('%PDF-1.7\n')) })).toMatchObject({ code: 'unsupported_file_type' });
+      expect(await refused(env, 'organization_logo.store', { fileName: 'huge.png', purpose: 'letter_paper', contentBase64: encodeBase64(sampleImagePng(6000, 5000)) })).toMatchObject({ code: 'letter_paper_too_large' });
+    });
+
+    it('carries the files through update, get, copy and restore, and keeps them when update leaves them out', async () => {
+      const first = await storePaper();
+      const following = await storePaper(sampleImagePng(210, 297, 0xcc));
+      const own = await make('Briefpapier');
+      const updated = await run(env, 'layout.update', { id: own.id, layout: paperLayout('own'), letterPaperFileId: first, letterPaperFollowingFileId: following, expectedVersion: 1 });
+      expect(updated).toMatchObject({ versionNo: 2, letterPaperFileId: first, letterPaperFollowingFileId: following });
+      expect(await run(env, 'layout.get', { id: own.id })).toMatchObject({ letterPaperFileId: first, letterPaperFollowingFileId: following, layout: paperLayout('own') });
+      expect(await run(env, 'layout.update', { id: own.id, layout: paperLayout('own'), expectedVersion: 2 })).toMatchObject({ versionNo: 3, letterPaperFileId: first, letterPaperFollowingFileId: following });
+      expect(await run(env, 'layout.update', { id: own.id, layout: paperLayout('same'), letterPaperFollowingFileId: null, expectedVersion: 3 })).toMatchObject({ versionNo: 4, letterPaperFileId: first, letterPaperFollowingFileId: null });
+      const copy = await make('Kopie', own.id as string);
+      expect(copy).toMatchObject({ letterPaperFileId: first, letterPaperFollowingFileId: null });
+      expect(await run(env, 'layout.restore_version', { id: own.id, versionNo: 2, expectedVersion: 4 })).toMatchObject({ versionNo: 5, letterPaperFileId: first, letterPaperFollowingFileId: following });
+      // the built-in layout has none, and a file that is not stored is refused
+      expect(await run(env, 'layout.get', { id: 'marie_standard' })).toMatchObject({ letterPaperFileId: null, letterPaperFollowingFileId: null });
+      expect(await refused(env, 'layout.update', { id: own.id, layout: paperLayout(), letterPaperFileId: '00000000-0000-7000-8000-00000000dead', expectedVersion: 5 })).toMatchObject({ code: 'file_not_found' });
+    });
+
+    it('refuses a paper without the statement of the person, and warns of a ratio that is not A4', async () => {
+      const paper = await storePaper();
+      const own = await make('Pflicht');
+      const bare = { ...paperLayout('same', false), addressField: { ...MARIE_STANDARD_LAYOUT.addressField, returnAddressLine: false } };
+      const refusal = await refused(env, 'layout.update', { id: own.id, layout: bare, letterPaperFileId: paper, expectedVersion: 1 });
+      expect(refusal).toMatchObject({ code: 'layout_invalid' });
+      expect(String((refusal as { details?: string }).details)).toContain('seller_statement_missing');
+      expect(await run(env, 'layout.update', { id: own.id, layout: { ...bare, letterPaper: { followingPages: 'same', statesSeller: true } }, letterPaperFileId: paper, expectedVersion: 1 })).toMatchObject({ versionNo: 2 });
+      const square = await storePaper(sampleImagePng(100, 100));
+      const preview = await run(env, 'layout.preview', { layout: paperLayout(), letterPaperFileId: square });
+      expect(preview['problems']).toEqual([{ severity: 'warning', code: 'letter_paper_ratio', path: 'letterPaper', subject: 'first' }]);
+      expect(preview['contentBase64']).not.toBeNull();
+    });
+
+    it('previews with the paper: no logo, contact or footer frames, the paper given to the renderer, and none when left out', async () => {
+      const paper = await storePaper();
+      const result = await run(env, 'layout.preview', { layout: paperLayout(), letterPaperFileId: paper, sample: 'several_pages' });
+      expect(result['problems']).toEqual([]);
+      expect(result['letterPaper']).toBe(true);
+      expect(frames(result)).not.toEqual(expect.arrayContaining(['logo']));
+      for (const gone of ['logo', 'contact', 'footer', 'footerColumn']) expect(frames(result)).not.toContain(gone);
+      expect(seen.at(-1)?.letterPaper).toBeDefined();
+      const without = await run(env, 'layout.preview', { layout: paperLayout() });
+      expect(without['letterPaper']).toBe(false);
+      expect(frames(without)).toContain('footerColumn');
+      expect(seen.at(-1)?.letterPaper).toBeUndefined();
+    });
+
+    it('freezes the files at the issue and draws the issued document with them, also after the layout changed', async () => {
+      const paper = await storePaper();
+      const following = await storePaper(sampleImagePng(210, 297, 0xcc));
+      const own = await make('Papier');
+      await run(env, 'layout.update', { id: own.id, layout: paperLayout('own'), letterPaperFileId: paper, letterPaperFollowingFileId: following, expectedVersion: 1 });
+      await run(env, 'layout.set_standard', { id: own.id });
+      const issued = await run(env, 'invoice.issue', { id: (await draft())['id'] });
+      expect(await rendering(issued['id'])).toMatchObject({ layout: { layoutId: own.id, versionNo: 2, letterPaperFileId: paper, letterPaperFollowingFileId: following } });
+      expect(seen.at(-1)?.letterPaper).toBeDefined();
+      expect(seen.at(-1)?.letterPaperFollowing).toBeDefined();
+      await run(env, 'layout.update', { id: own.id, layout: withSize(8), letterPaperFileId: null, letterPaperFollowingFileId: null, expectedVersion: 2 });
+      expect(await rendering(issued['id'])).toMatchObject({ layout: { versionNo: 2, letterPaperFileId: paper } });
+      // a cancellation document takes the frozen layout of its original, paper included
+      await run(env, 'invoice.cancel', { id: issued['id'], issueDate: '2026-05-12' });
+      expect(seen.at(-1)?.letterPaper).toBeDefined();
     });
   });
 });

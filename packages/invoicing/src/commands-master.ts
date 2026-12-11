@@ -6,6 +6,7 @@
  */
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { FILE_STORE, FileError, base64Length, decodeBase64, sanitizeFileName, sha256Hex, sniffMimeType } from '@marie/files';
+import { imageSize } from '@marie/einvoice';
 import { LEDGER_STORE, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import { InvoicingError } from './errors.js';
@@ -28,6 +29,13 @@ export type Hint = z.output<typeof hintOutput>;
 
 /** The largest logo file: it is stored once but read for every page that is rendered. */
 export const MAX_LOGO_BYTES = 1024 * 1024;
+/**
+ * The largest letter paper file (ADR-0050 slice 6). A full page at 150 to 300 dpi is 1240 x 1754 to 2480 x 3508 pixels: as a JPEG 0.3 to 3 MB, as a PNG of
+ * a mostly white letterhead 0.1 to 2 MB. 5 MB leaves room for a photographic paper; the file is read, and embedded once per document, for every page rendered.
+ */
+export const MAX_LETTER_PAPER_BYTES = 5 * 1024 * 1024;
+/** The most pixels a letter paper may have (25 million: A4 at 600 dpi is 35, at 300 dpi 8.7), as decoding takes memory in proportion. */
+export const MAX_LETTER_PAPER_PIXELS = 25_000_000;
 export const LOGO_TYPES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg']);
 
 /** Number of colour components of a JPEG from its start-of-frame marker; undefined when there is none. */
@@ -52,11 +60,21 @@ function jpegComponents(bytes: Uint8Array): number | undefined {
 }
 
 /** The type of a logo, decided from its bytes: PNG or JPEG only, and no JPEG in CMYK (browsers and PDF viewers disagree on its colours). */
-export function checkLogoBytes(bytes: Uint8Array): 'image/png' | 'image/jpeg' {
+export function checkLogoBytes(bytes: Uint8Array, purpose: 'logo' | 'letter_paper' = 'logo'): 'image/png' | 'image/jpeg' {
+  const paper = purpose === 'letter_paper';
+  const what = paper ? 'letter paper' : 'logo';
+  const limit = paper ? MAX_LETTER_PAPER_BYTES : MAX_LOGO_BYTES;
   if (bytes.length === 0) throw new FileError('empty_file', 'The file is empty.');
-  if (bytes.length > MAX_LOGO_BYTES) throw new FileError('file_too_large', `The logo is ${bytes.length} bytes; the limit is ${MAX_LOGO_BYTES} bytes (1 MB).`);
+  if (bytes.length > limit) throw new FileError('file_too_large', `The ${what} is ${bytes.length} bytes; the limit is ${limit} bytes (${limit / 1024 / 1024} MB).`);
   const mime = sniffMimeType(bytes);
-  if (mime !== 'image/png' && mime !== 'image/jpeg') throw new FileError('unsupported_file_type', 'A logo must be a PNG or JPEG image; the content of this file is neither.');
+  if (mime !== 'image/png' && mime !== 'image/jpeg') throw new FileError('unsupported_file_type', `A ${what} must be a PNG or JPEG image; the content of this file is neither (a PDF letter paper is not supported).`);
+  if (paper) {
+    const size = imageSize(bytes);
+    if (size === undefined) throw new InvoicingError('unsupported_logo', 'This image cannot be read (damaged). Save it again as a PNG or an RGB JPEG.');
+    if (size.width * size.height > MAX_LETTER_PAPER_PIXELS) {
+      throw new InvoicingError('letter_paper_too_large', `The image has ${size.width} x ${size.height} pixels; a letter paper may have at most ${MAX_LETTER_PAPER_PIXELS / 1_000_000} million (A4 at 300 dpi is 2480 x 3508).`);
+    }
+  }
   if (mime === 'image/jpeg') {
     const components = jpegComponents(bytes);
     if (components !== 1 && components !== 3) {
@@ -193,8 +211,14 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
       name: 'organization_logo.store',
       description:
         'Store an image to be used as the company logo: PNG or JPEG (decided from the content), at most 1 MB, no CMYK JPEG. Returns the file id; ' +
-        'it becomes the logo of the company with organization_profile.set (logoFileId) or the logo of a layout with layout.update (logoFileId); storing it changes no profile and no layout. Printed top left on documents issued afterwards; issued documents keep the logo of their day.',
-      input: z.object({ fileName: z.string().min(1).max(1000), contentBase64: z.string().min(1).max(base64Length(MAX_LOGO_BYTES)) }),
+        'it becomes the logo of the company with organization_profile.set (logoFileId) or the logo of a layout with layout.update (logoFileId); storing it changes no profile and no layout. Printed top left on documents issued afterwards; issued documents keep the logo of their day. ' +
+        'With `purpose: "letter_paper"` the image is stored as a letter paper (Briefpapier) for a layout (layout.update `letterPaperFileId` / `letterPaperFollowingFileId`): PNG or JPEG only (no PDF), at most 5 MB and 25 million pixels; ' +
+        'it is drawn over the whole page, scaled to the page width, so give it the proportions of A4 (210 x 297 mm).',
+      input: z.object({
+        fileName: z.string().min(1).max(1000),
+        contentBase64: z.string().min(1).max(base64Length(MAX_LETTER_PAPER_BYTES)),
+        purpose: z.enum(['logo', 'letter_paper']).default('logo'),
+      }),
       output: z.object({ fileId: id }),
       scope: 'invoices:write',
       risk: 'draft',
@@ -205,8 +229,8 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
         return { fileName: input.fileName, size: bytes.length, sha256: sha256Hex(bytes) };
       },
       handler: async (input, context) => {
-        const bytes = decodeBase64(input.contentBase64, MAX_LOGO_BYTES);
-        const mimeType = checkLogoBytes(bytes);
+        const bytes = decodeBase64(input.contentBase64, input.purpose === 'letter_paper' ? MAX_LETTER_PAPER_BYTES : MAX_LOGO_BYTES);
+        const mimeType = checkLogoBytes(bytes, input.purpose);
         const organization = await organizationOf(context);
         const blob = await context.tx.get(FILE_STORE).put(context.organizationId, bytes);
         const fileId = await context.tx.get(ORGANIZATION_PROFILE_STORE).registerLogoFile({

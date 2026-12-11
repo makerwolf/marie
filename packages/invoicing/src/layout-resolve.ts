@@ -24,9 +24,11 @@ export function frozenLayoutWithProfileLogo(frozen: FrozenLayout, profileLogoFil
 }
 
 /** What the renderer is given besides the page: the layout and the logo of that layout. Without a layout, the logo is the profile's, as before. */
-export async function layoutRenderInput(context: HandlerContext, frozen: FrozenLayout | null | undefined, profileLogoFileId: string | null | undefined): Promise<Pick<RenderInput, 'layout' | 'logo'>> {
+export async function layoutRenderInput(context: HandlerContext, frozen: FrozenLayout | null | undefined, profileLogoFileId: string | null | undefined): Promise<Pick<RenderInput, 'layout' | 'logo' | 'letterPaper' | 'letterPaperFollowing'>> {
   if (frozen === null || frozen === undefined) return { logo: await logoOf(context, profileLogoFileId) };
-  return { layout: frozen.data, logo: await logoOf(context, frozen.logoFileId) };
+  const letterPaper = await logoOf(context, frozen.letterPaperFileId);
+  const letterPaperFollowing = await logoOf(context, frozen.letterPaperFollowingFileId);
+  return { layout: frozen.data, logo: await logoOf(context, frozen.logoFileId), ...(letterPaper !== undefined && { letterPaper }), ...(letterPaperFollowing !== undefined && { letterPaperFollowing }) };
 }
 
 /** The id to pass in `acknowledgedWarnings` when the text of a document does not fit a free frame of its layout (ADR-0050 slice 4). */

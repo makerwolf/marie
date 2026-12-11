@@ -58,11 +58,11 @@ const OPTIONS = {
   documentKinds: ['invoice', 'estimate', 'cancellation', 'advance', 'final'],
   requiredSellerStatements: ['name', 'address'],
 };
-const BUILT_IN = { builtIn: true, key: 'marie_standard', id: null, name: 'MARIE Standard', versionNo: null, isStandard: false, logoFileId: null };
-const OWN = { builtIn: false, key: null, id: 'l-1', name: 'Briefpapier', versionNo: 2, isStandard: true, logoFileId: null };
-const OTHER = { builtIn: false, key: null, id: 'l-2', name: 'Schlicht', versionNo: 1, isStandard: false, logoFileId: null };
+const BUILT_IN = { builtIn: true, key: 'marie_standard', id: null, name: 'MARIE Standard', versionNo: null, isStandard: false, logoFileId: null, letterPaperFileId: null, letterPaperFollowingFileId: null };
+const OWN = { builtIn: false, key: null, id: 'l-1', name: 'Briefpapier', versionNo: 2, isStandard: true, logoFileId: null, letterPaperFileId: null, letterPaperFollowingFileId: null };
+const OTHER = { builtIn: false, key: null, id: 'l-2', name: 'Schlicht', versionNo: 1, isStandard: false, logoFileId: null, letterPaperFileId: null, letterPaperFollowingFileId: null };
 
-const detailOf = (summary: typeof OWN | typeof BUILT_IN, layout: object = BASE_LAYOUT) => ({
+const detailOf = (summary: { versionNo: number | null } & Record<string, unknown>, layout: object = BASE_LAYOUT) => ({
   ...summary,
   layout,
   versions: summary.versionNo === null ? [] : [{ versionNo: summary.versionNo, createdAt: '2026-12-11T09:00:00.000Z', createdBy: { type: 'user', id: 'u-1' }, ...{} }, ...(summary.versionNo > 1 ? [{ versionNo: 1, createdAt: '2026-12-10T09:00:00.000Z', createdBy: { type: 'user', id: 'u-1' } }] : [])],
@@ -472,3 +472,87 @@ describe('free positions in the panel', () => {
     expect(screen.getByRole('checkbox', { name: 'Eigene Spalten für Angebot' })).toBeChecked();
   });
 });
+
+describe('the letter paper group (slice 6)', () => {
+  const WITH_PAPER = { ...OWN, letterPaperFileId: 'paper-1' };
+  const paperRoutes = (extra: Record<string, Handler> = {}) => routes({ [`${COMMANDS}layout.get`]: () => ok(detailOf(WITH_PAPER, { ...BASE_LAYOUT, letterPaper: { followingPages: 'same', statesSeller: false } })), ...extra });
+
+  it('shows no letter paper at first, with the hint that PNG or JPEG are accepted', async () => {
+    mockApi(routes());
+    renderApp('/settings/layouts/l-1');
+    const group = (await screen.findByRole('heading', { level: 3, name: 'Briefpapier' })).closest('section') as HTMLElement;
+    expect(within(group).getByTestId('layout-paper-none')).toBeInTheDocument();
+    expect(within(group).getByText(/PNG oder JPEG \(kein PDF\)/u)).toBeInTheDocument();
+    expect(within(group).queryByLabelText(/Pflichtangaben meines Unternehmens/u)).toBeNull();
+    // logo, contact block and footer are editable
+    expect(screen.queryByTestId('layout-paper-replaces-head')).toBeNull();
+    expect(screen.getByLabelText('Kontaktblock (Anschrift, Telefon, E-Mail, Web) im Briefkopf zeigen')).toBeEnabled();
+  });
+
+  it('uploads the image with the purpose letter paper, sends it with the preview and "Übernehmen", and then offers the following pages and the statement', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    const api = mockApi(routes({ 'POST /api/files/logo': () => ok({ fileId: 'paper-9' }), [`${COMMANDS}layout.update`]: () => ok({ ...OWN, versionNo: 3, letterPaperFileId: 'paper-9' }) }));
+    renderApp('/settings/layouts/l-1');
+    const group = (await screen.findByRole('heading', { level: 3, name: 'Briefpapier' })).closest('section') as HTMLElement;
+    await user.upload(within(group).getByLabelText('Briefpapier hochladen (PNG oder JPEG)'), new File([new Uint8Array([1, 2, 3])], 'papier.png', { type: 'image/png' }));
+    expect(await within(group).findByTestId('layout-paper')).toBeInTheDocument();
+    expect(api.callsTo('POST /api/files/logo')[0]?.headers.get('X-Marie-File-Purpose')).toBe('letter_paper');
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body).toMatchObject({ letterPaperFileId: 'paper-9', letterPaperFollowingFileId: null }), { timeout: 3000 });
+    await user.click(within(group).getByLabelText(/Pflichtangaben meines Unternehmens/u));
+    await user.selectOptions(within(group).getByLabelText('Folgeseiten'), 'own');
+    expect(within(group).getByTestId('layout-paper-following-none')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeEnabled(), { timeout: 3000 });
+    await user.click(screen.getByRole('button', { name: 'Übernehmen' }));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.update`)).toHaveLength(1));
+    const body = api.callsTo(`${COMMANDS}layout.update`)[0]?.body;
+    expect(body).toMatchObject({ letterPaperFileId: 'paper-9', letterPaperFollowingFileId: null });
+    expect(body.layout.letterPaper).toEqual({ followingPages: 'own', statesSeller: true });
+  });
+
+  it('fixes logo, contact block and footer while a paper is set, and says so in both groups', async () => {
+    mockApi(paperRoutes());
+    renderApp('/settings/layouts/l-1');
+    await screen.findByTestId('layout-panel');
+    expect(screen.getByTestId('layout-paper')).toHaveAttribute('src', '/api/organization/logo/paper-1');
+    expect(screen.getByTestId('layout-paper-replaces-head')).toHaveTextContent('Logo, Kontaktblock und Fußzeile werden nicht gedruckt');
+    expect(screen.getByTestId('layout-paper-replaces-footer')).toBeInTheDocument();
+    expect(screen.getByLabelText('Kontaktblock (Anschrift, Telefon, E-Mail, Web) im Briefkopf zeigen')).toBeDisabled();
+    expect(screen.getByLabelText('Platz des Logos')).toBeDisabled();
+    expect(screen.getByLabelText('Breite des Logos (mm)')).toBeDisabled();
+    expect(screen.queryByLabelText('Logo hochladen (PNG oder JPEG)')).toBeNull();
+    expect(screen.getByLabelText('Kleines Logo im Kopf der Folgeseiten')).toBeDisabled();
+    // the page itself stays editable
+    expect(screen.getByLabelText('Seitenrand links und rechts (mm)')).toBeEnabled();
+  });
+
+  it('removes the paper again, and the other groups are free', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(paperRoutes());
+    renderApp('/settings/layouts/l-1');
+    await screen.findByTestId('layout-panel');
+    await user.click(screen.getByRole('button', { name: 'Briefpapier entfernen' }));
+    expect(screen.getByTestId('layout-paper-none')).toBeInTheDocument();
+    expect(screen.getByLabelText('Kontaktblock (Anschrift, Telefon, E-Mail, Web) im Briefkopf zeigen')).toBeEnabled();
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body).toMatchObject({ letterPaperFileId: null }), { timeout: 3000 });
+  });
+
+  it('says the new problems in words', async () => {
+    mockApi(
+      paperRoutes({
+        [`${COMMANDS}layout.preview`]: () =>
+          ok({
+            ...PDF(3),
+            problems: [
+              { severity: 'warning', code: 'letter_paper_ratio', path: 'letterPaper', subject: 'first' },
+              { severity: 'error', code: 'seller_statement_missing', path: 'letterPaper.statesSeller', subject: 'name' },
+            ],
+          }),
+      }),
+    );
+    renderApp('/settings/layouts/l-1');
+    expect(await screen.findByTestId('layout-hints')).toHaveTextContent('nicht das Seitenverhältnis von A4');
+    expect(screen.getByTestId('layout-problems')).toHaveTextContent('Mit Briefpapier druckt MARIE');
+    expect(screen.getByTestId('layout-problems')).toHaveTextContent('Bestätigen Sie unter „Briefpapier“');
+  });
+});
+

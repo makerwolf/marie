@@ -156,4 +156,54 @@ describe('contrastOnWhite', () => {
     expect(contrastOnWhite('#ffffff')).toBeCloseTo(1, 5);
     expect(contrastOnWhite('red')).toBeUndefined();
   });
+
+  describe('a letter paper (slice 6)', () => {
+    const paper = { hasFollowing: false, ratio: 297 / 210 };
+    const withPaper = (extra: object = {}, statesSeller = false): DocumentLayoutV1 =>
+      ({ ...MARIE_STANDARD_LAYOUT, addressField: { ...MARIE_STANDARD_LAYOUT.addressField, returnAddressLine: false }, letterPaper: { followingPages: 'same', statesSeller }, ...extra }) as DocumentLayoutV1;
+
+    it('takes the statement of the person for the seller statements the footer and the letterhead would have carried', () => {
+      const ctx: LayoutCheckContext = { requiredSellerStatements: ['name', 'address', 'vatId', 'companyRegister'], hasLogo: true, letterPaper: paper };
+      expect(codes(withPaper({}, true), ctx)).toEqual([]);
+      // without the statement and without a return address line nothing carries the name, the address and the register number
+      expect(codes(withPaper({}, false), ctx)).toEqual([
+        'seller_statement_missing:letterPaper.statesSeller:name',
+        'seller_statement_missing:letterPaper.statesSeller:address',
+        'seller_statement_missing:letterPaper.statesSeller:companyRegister',
+      ]);
+      // the return address line still prints name and address
+      const line = { ...withPaper({}, false), addressField: { ...MARIE_STANDARD_LAYOUT.addressField, returnAddressLine: true } };
+      expect(codes(line, ctx)).toEqual(['seller_statement_missing:letterPaper.statesSeller:companyRegister']);
+      // without a paper the footer carries them as before
+      expect(codes({ ...MARIE_STANDARD_LAYOUT, footer: { ...MARIE_STANDARD_LAYOUT.footer, columns: [[{ field: 'name' }, { field: 'address' }]] } }, { requiredSellerStatements: ['name', 'address', 'companyRegister'], hasLogo: true })).toEqual(['seller_statement_missing:footer.columns:companyRegister']);
+    });
+
+    it('skips the rules of logo, contact and footer while a paper is set', () => {
+      const collide = { ...withPaper({}, true), letterhead: { logo: { place: 'right', widthMm: 60, heightMm: 20 }, contact: { visible: true, place: 'right' } } };
+      const ctx: LayoutCheckContext = { requiredSellerStatements: ['name'], hasLogo: true, letterPaper: paper };
+      expect(codes(collide, ctx)).toEqual([]);
+      expect(codes(collide, { ...ctx, letterPaper: undefined })).toEqual(['places_collide:letterhead.contact.place']);
+      const outside = { ...withPaper({}, true), letterhead: { logo: { place: 'left', widthMm: 60, heightMm: 20, free: { anchor: 'left', xMm: 170, yMm: 10 } }, contact: { visible: false, place: 'right' } } };
+      expect(codes(outside, ctx)).toEqual([]);
+      expect(codes(outside, { ...ctx, letterPaper: undefined })).toEqual(['outside_area:letterhead.logo.free:logo']);
+    });
+
+    it('warns when the ratio of an image is not A4 (more than 2 % off) and when the own following image is missing', () => {
+      const ctx = (letterPaper: LayoutCheckContext['letterPaper']): LayoutCheckContext => ({ requiredSellerStatements: ['name'], hasLogo: false, letterPaper });
+      expect(codes(withPaper({}, true), ctx({ hasFollowing: false, ratio: 1 }))).toEqual(['letter_paper_ratio:letterPaper:first']);
+      expect(checkLayout(withPaper({}, true), ctx({ hasFollowing: false, ratio: 1 }))[0]?.severity).toBe('warning');
+      expect(codes(withPaper({}, true), ctx({ hasFollowing: false, ratio: 1.43 }))).toEqual([]);
+      expect(codes(withPaper({}, true), ctx({ hasFollowing: false }))).toEqual([]);
+      const own = { ...withPaper({}, true), letterPaper: { followingPages: 'own', statesSeller: true } };
+      expect(codes(own, ctx({ hasFollowing: false, ratio: 1.414 }))).toEqual(['letter_paper_following_missing:letterPaper.followingPages']);
+      expect(codes(own, ctx({ hasFollowing: true, ratio: 1.414, followingRatio: 0.7 }))).toEqual(['letter_paper_ratio:letterPaper:following']);
+      // the following image does not matter in mode `same`
+      expect(codes(withPaper({}, true), ctx({ hasFollowing: true, ratio: 1.414, followingRatio: 0.7 }))).toEqual([]);
+    });
+
+    it('refuses settings that are no settings', () => {
+      expect(codes({ ...MARIE_STANDARD_LAYOUT, letterPaper: { followingPages: 'both', statesSeller: 'yes' } })).toEqual(['unknown_value:letterPaper.followingPages', 'unknown_value:letterPaper.statesSeller']);
+      expect(codes({ ...MARIE_STANDARD_LAYOUT, letterPaper: 3 })).toEqual(['unknown_value:letterPaper']);
+    });
+  });
 });

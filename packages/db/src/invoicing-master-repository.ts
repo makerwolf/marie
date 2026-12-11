@@ -134,11 +134,11 @@ export class PgOrganizationProfileRepository implements OrganizationProfileRepos
   }
 
   async isLogo(fileId: string): Promise<boolean> {
-    // A logo is also one that a layout version names (ADR-0050): the endpoint that shows logos serves both.
+    // A logo is also one that a layout version names, as its logo or its letter paper (ADR-0050): the endpoint that shows logos serves both.
     const row = (
       await sql`
         SELECT 1 FROM organization_profile WHERE organization_id = ${this.#organizationId} AND logo_file_id = ${fileId}
-        UNION ALL SELECT 1 FROM document_layout_version WHERE organization_id = ${this.#organizationId} AND logo_file_id = ${fileId}
+        UNION ALL SELECT 1 FROM document_layout_version WHERE organization_id = ${this.#organizationId} AND (logo_file_id = ${fileId} OR letter_paper_file_id = ${fileId} OR letter_paper_following_file_id = ${fileId})
         LIMIT 1`.execute(this.#db)
     ).rows[0];
     return row !== undefined;

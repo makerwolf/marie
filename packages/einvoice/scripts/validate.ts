@@ -8,6 +8,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { crc32, deflateSync } from 'node:zlib';
 import { domesticStandard, labelsDeAt, samples } from '../samples/invoices.js';
 import type { Invoice } from '../src/index.js';
 import { renderHybridInvoice, renderInvoicePdf, writeCii } from '../src/index.js';
@@ -75,7 +76,46 @@ const freeLayoutCase: DocumentLayout = {
   },
   footer: { ...MARIE_STANDARD_LAYOUT.footer, columnFrames: [null, { anchor: 'right', xMm: 20, yMm: 262, widthMm: 60, maxHeightMm: 25 }, null] },
 };
+/** A PNG of the proportions of A4 with a colour gradient; `alpha` adds a transparency channel (letter paper made with a transparent background). */
+function paperPng(width: number, height: number, alpha: boolean): Uint8Array {
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+    const checksum = Buffer.alloc(4);
+    checksum.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, checksum]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = alpha ? 6 : 2;
+  const channels = alpha ? 4 : 3;
+  const rows = Array.from({ length: height }, (_, y) => {
+    const row = Buffer.alloc(1 + width * channels);
+    for (let x = 0; x < width; x += 1) {
+      // a pale band along the top and the bottom, as a printed letterhead and footer
+      const band = y < height * 0.12 || y > height * 0.9;
+      row[1 + x * channels] = band ? 0xd8 : 0xff;
+      row[2 + x * channels] = band ? 0xe8 : 0xff;
+      row[3 + x * channels] = band ? 0xf4 : 0xff;
+      if (alpha) row[4 + x * channels] = band ? 0xff : 0x80;
+    }
+    return row;
+  });
+  const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  return new Uint8Array(Buffer.concat([signature, chunk('IHDR', header), chunk('IDAT', deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))]));
+}
+const paperLayout = (followingPages: 'same' | 'own' | 'none'): DocumentLayout => ({ ...MARIE_STANDARD_LAYOUT, letterPaper: { followingPages, statesSeller: true } });
+const paperExtras: Record<string, { letterPaper: { bytes: Uint8Array; mimeType: string }; letterPaperFollowing?: { bytes: Uint8Array; mimeType: string } }> = {
+  'layout-letter-paper': { letterPaper: { bytes: paperPng(210, 297, false), mimeType: 'image/png' } },
+  'layout-letter-paper-alpha-own-following': { letterPaper: { bytes: paperPng(210, 297, true), mimeType: 'image/png' }, letterPaperFollowing: { bytes: paperPng(420, 594, false), mimeType: 'image/png' } },
+};
+
 const layoutCases: Array<[string, Invoice, PrintableInvoice, DocumentLayout]> = [
+  ['layout-letter-paper', domesticStandard, toPrintable(domesticStandard), paperLayout('same')],
+  ['layout-letter-paper-alpha-own-following', longInvoice(64), toPrintable(longInvoice(64)), paperLayout('own')],
   ['layout-lora-form-a-window-right', domesticStandard, toPrintable(domesticStandard), fontLayout],
   ['layout-lora-long', longInvoice(64), toPrintable(longInvoice(64)), fontLayout],
   ['layout-footer-four-columns', domesticStandard, { ...toPrintable(domesticStandard), buyer: { ...toPrintable(domesticStandard).buyer, name: 'Łukasz Kovač' } }, footerLayoutCase],
@@ -100,7 +140,7 @@ for (const [name, invoice, kind, layout] of everything) {
     pdfPath,
     kind === 'spike'
       ? await renderHybridInvoice(invoice, { labels: labelsDeAt, createdAt, producer: 'MARIE (spike)' })
-      : await renderInvoicePdf(typeof kind === 'string' ? toPrintable(invoice) : kind, { createdAt, producer: 'MARIE', embeddedXml: writeCii(invoice), ...(layout !== undefined && { layout }) }),
+      : await renderInvoicePdf(typeof kind === 'string' ? toPrintable(invoice) : kind, { createdAt, producer: 'MARIE', embeddedXml: writeCii(invoice), ...(layout !== undefined && { layout }), ...paperExtras[name] }),
   );
 
   let report: string;

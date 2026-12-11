@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "63ef594d34736678";
+export const GENERATED_COMMANDS_VERSION = "883324a75651b0d6";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -9618,7 +9618,7 @@ export interface CommandTypes {
       notes: "untaxed_in_filed_period"[];
     };
   };
-  /** Make a new layout as a copy of another one: `copyFrom` is an id or `marie_standard` (the default). It becomes version 1 and is not the standard until layout.set_standard. A copy of the built-in layout takes the logo of the organization profile; a copy of an own layout takes that layout's logo. */
+  /** Make a new layout as a copy of another one: `copyFrom` is an id or `marie_standard` (the default). It becomes version 1 and is not the standard until layout.set_standard. A copy of the built-in layout takes the logo of the organization profile; a copy of an own layout takes that layout's logo and letter paper. */
   "layout.create": {
     input: {
       name: string;
@@ -9632,6 +9632,8 @@ export interface CommandTypes {
       versionNo: number | null;
       isStandard: boolean;
       logoFileId: string | null;
+      letterPaperFileId: string | null;
+      letterPaperFollowingFileId: string | null;
     };
   };
   /** Delete a layout (it is kept and can be brought back with `deleted: false`; its name must then be free). The standard layout and the built-in one cannot be deleted (`layout_is_standard`, `layout_built_in`): choose another standard first. Issued documents keep their layout. */
@@ -9648,6 +9650,8 @@ export interface CommandTypes {
       versionNo: number | null;
       isStandard: boolean;
       logoFileId: string | null;
+      letterPaperFileId: string | null;
+      letterPaperFollowingFileId: string | null;
       deleted: boolean;
     };
   };
@@ -9664,6 +9668,8 @@ export interface CommandTypes {
       versionNo: number | null;
       isStandard: boolean;
       logoFileId: string | null;
+      letterPaperFileId: string | null;
+      letterPaperFollowingFileId: string | null;
       layout: {
         [key: string]: unknown;
       };
@@ -9689,6 +9695,8 @@ export interface CommandTypes {
         versionNo: number | null;
         isStandard: boolean;
         logoFileId: string | null;
+        letterPaperFileId: string | null;
+        letterPaperFollowingFileId: string | null;
       }[];
     };
   };
@@ -9793,6 +9801,8 @@ export interface CommandTypes {
         [key: string]: unknown;
       };
       logoFileId?: string | null;
+      letterPaperFileId?: string | null;
+      letterPaperFollowingFileId?: string | null;
       sample?: "short" | "several_pages" | "discount_advance" | "payment_code" | "long_recipient" | "estimate";
       language?: "de" | "en";
       documentKind?: "invoice" | "estimate" | "cancellation" | "advance" | "final";
@@ -9833,6 +9843,7 @@ export interface CommandTypes {
       pageWidthMm: number | null;
       pageHeightMm: number | null;
       pageCount: number;
+      letterPaper: boolean;
     };
   };
   /** Rename a layout (1 to 80 characters, not used by another layout, not the name of the built-in one). */
@@ -9849,6 +9860,8 @@ export interface CommandTypes {
       versionNo: number | null;
       isStandard: boolean;
       logoFileId: string | null;
+      letterPaperFileId: string | null;
+      letterPaperFollowingFileId: string | null;
     };
   };
   /** Bring an older version of a layout back as a new version (`versionNo` is the one to copy, `expectedVersion` the newest you read). The layout is checked again against what the country asks for now. */
@@ -9866,6 +9879,8 @@ export interface CommandTypes {
       versionNo: number | null;
       isStandard: boolean;
       logoFileId: string | null;
+      letterPaperFileId: string | null;
+      letterPaperFollowingFileId: string | null;
     };
   };
   /** Make a layout the standard: documents issued from now on use it, and so do the previews of drafts. `id` is an id or `marie_standard`. Issued documents keep their layout. */
@@ -9882,10 +9897,12 @@ export interface CommandTypes {
         versionNo: number | null;
         isStandard: boolean;
         logoFileId: string | null;
+        letterPaperFileId: string | null;
+        letterPaperFollowingFileId: string | null;
       }[];
     };
   };
-  /** Save a new version of a layout: give the whole layout (as layout.get shows it), the version you read (`expectedVersion`, required) and, to change the logo, `logoFileId` (a file stored with organization_logo.store; null takes the logo away; left out keeps it). The layout is checked: a problem refuses it with `layout_invalid` and lists the problems (code, path) in the message, for example a statement of the business the country asks for on the first page that the footer leaves out. A newer version refuses with `layout_version_conflict`. The built-in layout cannot be changed (`layout_built_in`). Documents already issued keep the layout they were issued with. */
+  /** Save a new version of a layout: give the whole layout (as layout.get shows it), the version you read (`expectedVersion`, required) and, to change the logo, `logoFileId` (a file stored with organization_logo.store; null takes the logo away; left out keeps it). `letterPaperFileId` and `letterPaperFollowingFileId` do the same for the letter paper (Briefpapier: a full-page PNG or JPEG stored with organization_logo.store, purpose letter_paper; the pages after the first use it, an image of their own or none as the layout's `letterPaper.followingPages` says). While a letter paper is set the logo, the contact block and the footer are not printed and `letterPaper.statesSeller` is the person's statement that the paper carries the seller's statements. The layout is checked: a problem refuses it with `layout_invalid` and lists the problems (code, path) in the message, for example a statement of the business the country asks for on the first page that the footer leaves out. A newer version refuses with `layout_version_conflict`. The built-in layout cannot be changed (`layout_built_in`). Documents already issued keep the layout they were issued with. */
   "layout.update": {
     input: {
       id: string | "marie_standard";
@@ -9893,6 +9910,8 @@ export interface CommandTypes {
         [key: string]: unknown;
       };
       logoFileId?: string | null;
+      letterPaperFileId?: string | null;
+      letterPaperFollowingFileId?: string | null;
       expectedVersion: number;
     };
     output: {
@@ -9903,6 +9922,8 @@ export interface CommandTypes {
       versionNo: number | null;
       isStandard: boolean;
       logoFileId: string | null;
+      letterPaperFileId: string | null;
+      letterPaperFollowingFileId: string | null;
     };
   };
   /** The outgoing mail server settings of the organization (host, port, security, user name, sender, reply-to, copy to self). The password is never returned: passwordSet says whether one is stored. People only. */
@@ -10323,11 +10344,12 @@ export interface CommandTypes {
       reversedEntryId: string | null;
     };
   };
-  /** Store an image to be used as the company logo: PNG or JPEG (decided from the content), at most 1 MB, no CMYK JPEG. Returns the file id; it becomes the logo of the company with organization_profile.set (logoFileId) or the logo of a layout with layout.update (logoFileId); storing it changes no profile and no layout. Printed top left on documents issued afterwards; issued documents keep the logo of their day. */
+  /** Store an image to be used as the company logo: PNG or JPEG (decided from the content), at most 1 MB, no CMYK JPEG. Returns the file id; it becomes the logo of the company with organization_profile.set (logoFileId) or the logo of a layout with layout.update (logoFileId); storing it changes no profile and no layout. Printed top left on documents issued afterwards; issued documents keep the logo of their day. With `purpose: "letter_paper"` the image is stored as a letter paper (Briefpapier) for a layout (layout.update `letterPaperFileId` / `letterPaperFollowingFileId`): PNG or JPEG only (no PDF), at most 5 MB and 25 million pixels; it is drawn over the whole page, scaled to the page width, so give it the proportions of A4 (210 x 297 mm). */
   "organization_logo.store": {
     input: {
       fileName: string;
       contentBase64: string;
+      purpose?: "logo" | "letter_paper";
     };
     output: {
       fileId: string;

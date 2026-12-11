@@ -14,8 +14,19 @@ export interface LayoutVersionRecord {
   readonly layout: DocumentLayout;
   /** A stored PNG or JPEG; null: the layout has no logo (the letterhead then prints the name of the business). */
   readonly logoFileId: string | null;
+  /** A stored PNG or JPEG drawn over the whole first page as the layout's letter paper (ADR-0050 slice 6); it replaces logo, contact block and footer. */
+  readonly letterPaperFileId: string | null;
+  /** The own image of the pages after the first, used when the layout's `letterPaper.followingPages` is `own`. */
+  readonly letterPaperFollowingFileId: string | null;
   readonly createdAt: string;
   readonly createdBy: ActorRef;
+}
+
+/** The files a layout version names; a missing letter paper id is none (versions written before slice 6, frozen layouts of earlier issues). */
+export interface LayoutFiles {
+  readonly logoFileId: string | null;
+  readonly letterPaperFileId?: string | null | undefined;
+  readonly letterPaperFollowingFileId?: string | null | undefined;
 }
 
 /** A layout of the organization with its newest version. */
@@ -40,15 +51,15 @@ export interface DocumentLayoutRepository {
   /** The marked standard layout, or undefined when the built-in one is the standard. */
   standard(): Promise<LayoutRecord | undefined>;
   /** Makes a layout with its version 1. `layout_name_taken` when a layout that is not deleted has the name. */
-  create(input: { readonly name: string; readonly layout: DocumentLayout; readonly logoFileId: string | null }): Promise<LayoutRecord>;
+  create(input: { readonly name: string; readonly layout: DocumentLayout } & LayoutFiles): Promise<LayoutRecord>;
   /** Adds a version when the newest is `expectedVersion`; `layout_version_conflict` otherwise. */
-  addVersion(id: string, input: { readonly layout: DocumentLayout; readonly logoFileId: string | null }, expectedVersion: number): Promise<LayoutRecord>;
+  addVersion(id: string, input: { readonly layout: DocumentLayout } & LayoutFiles, expectedVersion: number): Promise<LayoutRecord>;
   rename(id: string, name: string): Promise<LayoutRecord>;
   /** Marks a layout as the standard and unmarks the earlier one; null: no mark, the built-in layout is the standard. */
   setStandard(id: string | null): Promise<void>;
   /** Marks a layout deleted (`deleted: true`) or brings it back. The standard layout cannot be marked deleted. */
   setDeleted(id: string, deleted: boolean): Promise<LayoutRecord>;
-  /** True if some version of some layout names the file as its logo (the logo can then be shown). */
+  /** True if some version of some layout names the file as its logo or letter paper (the image can then be shown). */
   isLogo(fileId: string): Promise<boolean>;
 }
 
@@ -61,4 +72,17 @@ export const DOCUMENT_LAYOUT_STORE = storeKey<DocumentLayoutRepository>('documen
 export type FrozenLayout = ({ readonly key: 'marie_standard' } | { readonly layoutId: string; readonly versionNo: number }) & {
   readonly data: DocumentLayout;
   readonly logoFileId: string | null;
+  /** The letter paper of that day (ADR-0050 slice 6); absent on layouts frozen before: none. */
+  readonly letterPaperFileId?: string | null | undefined;
+  readonly letterPaperFollowingFileId?: string | null | undefined;
 };
+
+/** What a stored version freezes into a document: its layout data and the files it names. */
+export const frozenOf = (id: string, version: LayoutVersionRecord): FrozenLayout => ({
+  layoutId: id,
+  versionNo: version.versionNo,
+  data: version.layout,
+  logoFileId: version.logoFileId,
+  ...(version.letterPaperFileId !== null && { letterPaperFileId: version.letterPaperFileId }),
+  ...(version.letterPaperFollowingFileId !== null && { letterPaperFollowingFileId: version.letterPaperFollowingFileId }),
+});

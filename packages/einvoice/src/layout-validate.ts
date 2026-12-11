@@ -12,6 +12,7 @@ import {
   type LayoutProblem,
   type RequiredSellerStatement,
 } from './layout.js';
+import { A4_RATIO, LETTER_PAPER_RATIO_TOLERANCE } from './image-size.js';
 import { PAGE_HEIGHT_MM, PAGE_WIDTH_MM, layoutAreas } from './invoice-metrics.js';
 import { isInside, layoutElements, overlaps } from './layout-geometry.js';
 
@@ -20,6 +21,16 @@ export interface LayoutCheckContext {
   readonly requiredSellerStatements: readonly RequiredSellerStatement[];
   /** Whether the layout has a logo: without one the letterhead prints the name of the business. */
   readonly hasLogo: boolean;
+  /**
+   * The letter paper of the layout version (ADR-0050 slice 6); absent: none. While a first-page image is set, logo, contact block and footer are not
+   * printed, so their rules are skipped and only `statesSeller` or the return address line can carry the seller's statements. The ratios are
+   * height over width of the stored images, when the caller knows them.
+   */
+  readonly letterPaper?: {
+    readonly hasFollowing: boolean;
+    readonly ratio?: number | undefined;
+    readonly followingRatio?: number | undefined;
+  } | undefined;
 }
 
 /** The smallest contrast of the accent colour against white paper (WCAG 2 contrast ratio; 4.5 is its level AA for text). */
@@ -122,7 +133,9 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   // A free element is judged by its frame (below), not by its place.
   const logoPlaced = logo.free === undefined;
   const contactPlaced = contact.free === undefined;
-  if (logoPlaced && contactPlaced && contact.visible === true && contact.place === logo.place) add('places_collide', 'letterhead.contact.place');
+  const paper = context.letterPaper !== undefined;
+  // A letter paper replaces logo and footer: their places and frames are not drawn, so nothing of them can collide.
+  if (!paper && logoPlaced && contactPlaced && contact.visible === true && contact.place === logo.place) add('places_collide', 'letterhead.contact.place');
 
   const addressField = bag(input, 'addressField', 'addressField');
   oneOf(addressField, 'form', 'addressField.form', ['A', 'B']);
@@ -131,7 +144,7 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   flag(addressField, 'foldMarks', 'addressField.foldMarks');
   // Form A leaves the letterhead 27 mm: a logo higher than 12 mm reaches into the window, and so does a contact block that is not on the
   // side away from the window (the information block below it gives way, the window cannot).
-  if (addressField.form === 'A') {
+  if (addressField.form === 'A' && !paper) {
     if (logoPlaced && typeof logo.heightMm === 'number' && logo.heightMm > LAYOUT_RANGES.logoHeightFormAMaxMm) add('value_out_of_range', 'letterhead.logo.heightMm');
     if (contactPlaced && contact.visible === true && SIDES.includes(addressField.window as string) && contact.place !== (addressField.window === 'left' ? 'right' : 'left')) {
       add('places_collide', 'letterhead.contact.place');
@@ -199,18 +212,46 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   const followingPages = bag(input, 'followingPages', 'followingPages');
   flag(followingPages, 'logo', 'followingPages.logo');
 
+  // The letter paper's own settings (ADR-0050 slice 6).
+  let statesSeller = false;
+  if (input.letterPaper !== undefined) {
+    if (!isBag(input.letterPaper)) add('unknown_value', 'letterPaper');
+    else {
+      oneOf(input.letterPaper, 'followingPages', 'letterPaper.followingPages', ['same', 'own', 'none']);
+      flag(input.letterPaper, 'statesSeller', 'letterPaper.statesSeller');
+      statesSeller = input.letterPaper.statesSeller === true;
+    }
+  }
+  if (context.letterPaper !== undefined) {
+    const off = (ratio: number | undefined): boolean => ratio !== undefined && Math.abs(ratio / A4_RATIO - 1) > LETTER_PAPER_RATIO_TOLERANCE;
+    if (off(context.letterPaper.ratio)) add('letter_paper_ratio', 'letterPaper', 'first', 'warning');
+    const following = isBag(input.letterPaper) ? input.letterPaper.followingPages : undefined;
+    if (following === 'own') {
+      if (!context.letterPaper.hasFollowing) add('letter_paper_following_missing', 'letterPaper.followingPages', undefined, 'warning');
+      else if (off(context.letterPaper.followingRatio)) add('letter_paper_ratio', 'letterPaper', 'following', 'warning');
+    }
+  }
+
   const sound = problems.length === 0;
   // The statements of the business on the first page. The information block always prints the VAT id and the tax number
   // when the business has them, so only what the layout can leave out is checked: the name and the address.
-  const namePrinted = footerFields.has('name') || addressField.returnAddressLine === true || !context.hasLogo;
-  const addressPrinted = footerFields.has('address') || addressField.returnAddressLine === true || contact.visible === true;
+  // With a letter paper only the return address line is still printed (footer, contact block and business name are not); the person's
+  // statement that the paper carries the rest (`statesSeller`) stands in for them.
+  const namePrinted = paper ? false : footerFields.has('name') || addressField.returnAddressLine === true || !context.hasLogo;
+  const addressPrinted = paper ? false : footerFields.has('address') || addressField.returnAddressLine === true || contact.visible === true;
   for (const statement of context.requiredSellerStatements) {
-    const printed = statement === 'name' ? namePrinted : statement === 'address' ? addressPrinted : statement === 'companyRegister' ? footerFields.has('companyRegister') : true;
-    if (!printed) add('seller_statement_missing', 'footer.columns', statement);
+    const returnLine = addressField.returnAddressLine === true;
+    const printed =
+      paper && statesSeller
+        ? true
+        : paper
+          ? statement === 'name' || statement === 'address' ? returnLine : statement === 'companyRegister' ? false : true
+          : statement === 'name' ? namePrinted : statement === 'address' ? addressPrinted : statement === 'companyRegister' ? footerFields.has('companyRegister') : true;
+    if (!printed) add('seller_statement_missing', paper ? 'letterPaper.statesSeller' : 'footer.columns', statement);
   }
 
   // Free elements (slice 4): judged by their frames, once the data is sound enough to compute them.
-  if (sound && (logo.free !== undefined || contact.free !== undefined || footer.columnFrames !== undefined)) {
+  if (sound && !paper && (logo.free !== undefined || contact.free !== undefined || footer.columnFrames !== undefined)) {
     const layout = input as unknown as DocumentLayout;
     const areas = layoutAreas(layout.addressField.form);
     const elements = layoutElements(layout, { requiredSellerStatements: context.requiredSellerStatements, hasLogo: context.hasLogo });

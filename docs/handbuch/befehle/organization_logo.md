@@ -10,7 +10,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Einstellungen](../einstellu
 
 ## organization_logo.store
 
-Store an image to be used as the company logo: PNG or JPEG (decided from the content), at most 1 MB, no CMYK JPEG. Returns the file id; it becomes the logo of the company with organization_profile.set (logoFileId) or the logo of a layout with layout.update (logoFileId); storing it changes no profile and no layout. Printed top left on documents issued afterwards; issued documents keep the logo of their day.
+Store an image to be used as the company logo: PNG or JPEG (decided from the content), at most 1 MB, no CMYK JPEG. Returns the file id; it becomes the logo of the company with organization_profile.set (logoFileId) or the logo of a layout with layout.update (logoFileId); storing it changes no profile and no layout. Printed top left on documents issued afterwards; issued documents keep the logo of their day. With `purpose: "letter_paper"` the image is stored as a letter paper (Briefpapier) for a layout (layout.update `letterPaperFileId` / `letterPaperFollowingFileId`): PNG or JPEG only (no PDF), at most 5 MB and 25 million pixels; it is drawn over the whole page, scaled to the page width, so give it the proportions of A4 (210 x 297 mm).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -22,6 +22,7 @@ Eingabe:
 {
   fileName: string;
   contentBase64: string;
+  purpose?: "logo" | "letter_paper";
 }
 ```
 

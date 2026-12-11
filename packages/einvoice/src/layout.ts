@@ -5,7 +5,8 @@
  *
  * Schema version 1 holds what slice 1 draws: places, type, colour, table columns, footer and switches, and since slice 4 the optional
  * free positions of the letterhead and the footer (absent: the place decides, as before). Since slice 5 a layout may carry optional
- * deviations per document kind (`deviations`: the table columns of one kind); absent: every kind takes the base.
+ * deviations per document kind (`deviations`: the table columns of one kind); absent: every kind takes the base. Since slice 6 a layout may carry optional
+ * `letterPaper` settings (the image files belong to the layout version).
  */
 
 /** The fonts MARIE ships. Every one has Latin and Latin Extended in regular, bold, italic and bold italic. */
@@ -103,6 +104,20 @@ export interface DocumentLayoutV1 {
    * footer are always the base. A kind without an entry takes the base.
    */
   readonly deviations?: { readonly [kind in DocumentKind]?: DocumentKindDeviation | undefined } | undefined;
+  /** What a letter paper (the image files of the layout version) does besides covering the page; absent: followingPages `same`, no statement of the seller. */
+  readonly letterPaper?: LetterPaperSettings | undefined;
+}
+
+/**
+ * A letter paper (ADR-0050 slice 6): the person's own stationery as a full-page background image. The image files are not part of the layout data
+ * (as the logo is not): a layout version names them (`letterPaperFileId`, `letterPaperFollowingFileId`) and a frozen layout carries the ids. While a
+ * first-page image is set the logo, the contact block and the footer are not printed, and this object tells what the paper does besides.
+ */
+export interface LetterPaperSettings {
+  /** The pages after the first: the same image, an image of their own (the second file), or the white page. Absent: `same`. */
+  readonly followingPages: 'same' | 'own' | 'none';
+  /** The person says that the paper carries the statements of the business (name, address and what the country asks for): they cannot be read from the image. Absent: false. */
+  readonly statesSeller: boolean;
 }
 
 export interface DocumentKindDeviation {
@@ -176,7 +191,9 @@ export interface LayoutProblem {
     | 'outside_area'
     | 'covers_required'
     | 'elements_overlap'
-    | 'content_overflows';
+    | 'content_overflows'
+    | 'letter_paper_ratio'
+    | 'letter_paper_following_missing';
   readonly path: string;
   /** For `seller_statement_missing`: the statement; for `column_missing` and `column_twice`: the column. */
   readonly subject?: string | undefined;

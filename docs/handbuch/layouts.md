@@ -38,6 +38,7 @@ Die Einstellungen sind in Gruppen geordnet:
 |---|---|
 | **Seite** | **Seitenrand links und rechts (mm)** |
 | **Schrift und Farbe** | **Grundschrift**, **Schrift der Überschriften** (oder **wie die Grundschrift**), **Schriftgröße (pt)**, **Akzentfarbe** als Farbwähler und als Farbwert `#rrggbb`. Unter der Schrift steht, für welche Schriftzeichen sie Zeichen hat (Latein, Griechisch, Kyrillisch). Unter der Farbe steht der Kontrast zu weißem Papier und der verlangte Mindestwert. |
+| **Briefpapier** | Ihr eigenes Briefpapier als Bild unter dem Inhalt (siehe unten): **Briefpapier hochladen (PNG oder JPEG)**, **Briefpapier entfernen**, **Folgeseiten** (**Dasselbe Briefpapier**, **Ein eigenes Briefpapier für die Folgeseiten**, **Weißes Papier, ohne Hintergrund**) und das Kästchen **Mein Briefpapier enthält die Pflichtangaben meines Unternehmens** |
 | **Briefkopf** | **Logo hochladen** (PNG oder JPEG), **Logo entfernen**, **Platz des Logos**, **Breite** und **Höhe des Logos (mm)**, Kontaktblock zeigen und sein **Platz**; für Logo und Kontaktblock die Wahl **Platz** oder **Freie Position** |
 | **Anschriftfeld** | **Form** (A oder B), **Fenster des Umschlags** (links oder rechts), **Absenderzeile**, **Falzmarken** |
 | **Positionstabelle** | (Für eine Belegart siehe unten.) Welche der Spalten **Position** und **Einheit** gezeigt werden, und die Reihenfolge der Spalten mit den Knöpfen **nach vorn** und **nach hinten**. Beschreibung, Menge, Einzelpreis, Steuersatz und Betrag stehen immer in der Tabelle. |
@@ -50,7 +51,31 @@ liefert der Server; die Seite rechnet sie nicht selbst nach.
 
 Das **Logo** gehört zum Layout und wird erst mit **Übernehmen** gespeichert. Ein Layout ohne Logo druckt den
 Namen des Unternehmens in den Briefkopf. Das Logo bei **Meine Firma** ist das Logo von **MARIE Standard** und
-das vorgewählte eines neuen Layouts.
+das vorgewählte eines neuen Layouts. Ist ein Briefpapier gesetzt, druckt MARIE das Logo nicht.
+
+### Briefpapier
+
+Haben Sie gedrucktes Briefpapier (Briefkopf und Fußzeile schon aufgedruckt), legen Sie es als **Bild über die ganze
+Seite** unter den Inhalt. Das Briefpapier gehört zum Layout und wird wie das Logo erst mit **Übernehmen** gespeichert.
+
+- **Dateien**: PNG oder JPEG, höchstens 5 MB und 25 Millionen Bildpunkte; ein JPEG in CMYK wird abgelehnt. **Ein PDF
+  als Briefpapier nimmt MARIE nicht an**; speichern Sie die Seite als PNG oder JPEG (A4 mit 150 bis 300 dpi sind
+  1240 × 1754 bis 2480 × 3508 Bildpunkte).
+- **Größe**: Das Bild wird auf die Seitenbreite gezogen und oben ausgerichtet. Hat es nicht das Seitenverhältnis von A4
+  (210 × 297 mm; mehr als 2 % Abweichung), steht ein gelber Hinweis; unten kann dann etwas abgeschnitten werden oder
+  weiß bleiben.
+- **Logo, Kontaktblock und Fußzeile** druckt MARIE nicht, solange ein Briefpapier gesetzt ist: das Papier trägt sie. Die
+  Gruppen **Briefkopf** und **Fußzeile** nennen das und sind gesperrt; die Vorschau zeigt keine Rahmen dafür. Seitenzahlen,
+  Falzmarken, Absenderzeile, Anschriftfeld, Info-Block, Tabelle und Summen bleiben, wie das Layout sie einstellt. Der
+  Inhalt hält Abstand von Briefkopf- und Fußbereich, damit er nicht über den Aufdruck Ihres Papiers läuft.
+- **Folgeseiten**: dasselbe Bild, ein eigenes Bild für die Folgeseiten (mit eigenem Hochladen) oder weißes Papier. Wählen
+  Sie **Ein eigenes Briefpapier** und laden keines hoch, bleiben die Folgeseiten weiß (gelber Hinweis).
+- **Pflichtangaben**: Was auf Ihrem Papier gedruckt ist, kann MARIE nicht lesen. Mit dem Kästchen **Mein Briefpapier
+  enthält die Pflichtangaben meines Unternehmens (Name, Anschrift und was sonst verlangt ist)** bestätigen Sie, dass das
+  Papier sie trägt; ohne das Kästchen prüft MARIE nur, was noch gedruckt wird (die Absenderzeile über dem Anschriftfeld).
+  Fehlt dann eine Pflichtangabe, etwa die Firmenbuchnummer, lässt sich das Layout nicht übernehmen. Die UID-Nummer und die
+  Steuernummer druckt MARIE im Info-Block, die Bestätigung gilt für den Rest.
+- Ein ausgestellter Beleg behält sein Briefpapier, auch wenn das Layout später geändert wird; sein PDF enthält das Bild.
 
 ### Abweichungen je Belegart
 
@@ -191,7 +216,10 @@ anderen bestätigten Hinweise im Beleg.
 `layout.list`, `layout.get`, `layout.options`, `layout.preview`, `layout.create`, `layout.update`,
 `layout.rename`, `layout.set_standard`, `layout.restore_version`, `layout.delete`. Ein Agent schreibt ohne
 Freigabe, weil jede Version zurückgeholt werden kann und kein ausgestellter Beleg berührt wird. Das Logo eines
-Layouts wird mit `organization_logo.store` abgelegt und mit `layout.update` (`logoFileId`) gesetzt.
+Layouts wird mit `organization_logo.store` abgelegt und mit `layout.update` (`logoFileId`) gesetzt; ein Briefpapier mit
+`organization_logo.store` und `purpose: "letter_paper"` und mit `layout.update` (`letterPaperFileId`,
+`letterPaperFollowingFileId`; die Einstellungen `letterPaper.followingPages` und `letterPaper.statesSeller` stehen in den
+Layoutdaten). `layout.preview` nimmt die beiden Dateien ebenfalls und meldet `letterPaper: true`.
 
 ## Grenzen
 
@@ -201,6 +229,9 @@ Layouts wird mit `organization_logo.store` abgelegt und mit `layout.update` (`lo
 - Eine Hinweis-Meldung über abgeschnittenen Text kennt die Vorschau nur für ihre Beispieltexte.
 - Ein Rahmen kleiner als 24 Pixel auf dem Bildschirm ist nur für die Maus; die Tastatur hat dann die Felder.
 - Die Vorschau einer Belegart ist aus erfundenen Positionen gezeichnet; sie zeigt nur, wie die Spalten stehen.
+- Ein Briefpapier als PDF wird nicht angenommen; ein Bild mit mehr als 25 Millionen Bildpunkten oder mehr als 5 MB auch
+  nicht. Die Prüfung der Pflichtangaben hängt an Ihrer Bestätigung; ob das Papier sie wirklich trägt, sieht MARIE nicht.
+  Jeder ausgestellte Beleg enthält das Bild noch einmal in seinem PDF (die Datei wird größer).
 - Ein eben hochgeladenes Logo zeigt die Seite aus der gewählten Datei an; der Server liefert ein Logo erst aus,
   wenn eine gespeicherte Version es nennt.
 - Die Seite wurde noch nicht von Ihnen geprüft; die Schriftenliste und die Pflichtangaben stehen im ADR zur Prüfung.

@@ -3,6 +3,7 @@
  * preview (the PDF the server draws), a refused accent colour, applying a version and making the layout the standard; on a desktop and
  * on a phone. Its own server and database.
  */
+import { crc32, deflateSync } from 'node:zlib';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
 import { captureScreen, expect, expectNoForeignRequests, openApp, test } from './fixtures.ts';
@@ -36,6 +37,26 @@ test.afterAll(async () => {
 
 /** The next answer of the preview command that carries a page. */
 const nextPreview = (): Promise<unknown> => page.waitForResponse(async (response) => response.url().endsWith('/api/commands/layout.preview') && response.ok() && ((await response.json()) as { contentBase64: string | null }).contentBase64 !== null);
+
+
+/** A small PNG in the proportions of A4 with a pale band along the top and the bottom, made here (no image file in the repository). */
+function letterPaperPng(width = 210, height = 297): Buffer {
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+    const checksum = Buffer.alloc(4);
+    checksum.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, checksum]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 2;
+  const rows = Array.from({ length: height }, (_, y) => Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: width * 3 }, (_, i) => (y < height * 0.1 || y > height * 0.92 ? [0xd0, 0xe0, 0xf4][i % 3]! : 0xff)))]));
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))]);
+}
 
 test('the list shows MARIE Standard as the standard; a new layout is a copy and opens in the editor with a real preview', async () => {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -255,6 +276,59 @@ test('free position: the logo switched to it from where it stands, set by the fi
   await expect(panel.getByLabel('Logo: Abstand von oben (mm)')).toHaveCount(0);
   await page.getByRole('button', { name: 'Verwerfen' }).click();
   await expect(y).toHaveValue(String(newY));
+});
+
+test('letter paper: an image of the page as background replaces logo, contact block and footer; the statement of the person clears the check; applied and still there after a reload', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(layoutUrl);
+  const panel = page.getByTestId('layout-panel');
+  const preview = page.getByTestId('layout-preview');
+  const group = panel.locator('section', { has: page.getByRole('heading', { level: 3, name: 'Briefpapier' }) });
+  await expect(group.getByTestId('layout-paper-none')).toBeVisible();
+  await expect(group).toContainText('kein PDF');
+  await expect(preview.getByTestId('frame-logo')).toBeVisible();
+
+  // The image of the first page: logo, contact block and footer are no longer drawn; the Austrian register number has no carrier yet.
+  await group.getByLabel('Briefpapier hochladen (PNG oder JPEG)').setInputFiles({ name: 'briefpapier.png', mimeType: 'image/png', buffer: letterPaperPng() });
+  await expect(group.getByTestId('layout-paper')).toBeVisible();
+  await expect(page.getByTestId('layout-problems')).toContainText('Mit Briefpapier druckt MARIE', { timeout: 15_000 });
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
+  await expect(panel.getByTestId('layout-paper-replaces-head')).toBeVisible();
+  await expect(panel.getByLabel('Kontaktblock (Anschrift, Telefon, E-Mail, Web) im Briefkopf zeigen')).toBeDisabled();
+
+  const stated = nextPreview();
+  await group.getByLabel(/Pflichtangaben meines Unternehmens/u).check();
+  await stated;
+  await expect(page.getByTestId('layout-problems')).toHaveCount(0);
+  await expect(page.getByTestId('layout-preview-state')).toHaveText('', { timeout: 15_000 });
+  await expect(preview.locator('canvas')).toBeVisible();
+  await expect(preview.getByTestId('frame-logo')).toHaveCount(0);
+  await expect(preview.getByTestId('frame-contact')).toHaveCount(0);
+  await expect(preview.getByTestId('frame-footerColumn')).toHaveCount(0);
+  await expect(preview.getByTestId('frame-addressField')).toBeVisible();
+  await captureScreen(page, '89-layout-letter-paper', { settle: async () => { await expect(page.getByTestId('layout-state')).toBeVisible(); } });
+
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeEnabled({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByTestId('layout-state')).toContainText('Als Version 4 gespeichert.');
+  await page.reload();
+  const again = page.getByTestId('layout-panel').locator('section', { has: page.getByRole('heading', { level: 3, name: 'Briefpapier' }) });
+  await expect(again.getByTestId('layout-paper')).toBeVisible();
+  await expect(again.getByLabel(/Pflichtangaben meines Unternehmens/u)).toBeChecked();
+  await expect(page.getByTestId('layout-preview').locator('canvas')).toBeVisible();
+  await expect(page.getByTestId('layout-preview').getByTestId('frame-logo')).toHaveCount(0);
+
+  // The own image of the following pages is offered, and taking the paper away brings logo, contact block and footer back.
+  await again.getByLabel('Folgeseiten').selectOption('own');
+  await expect(again.getByTestId('layout-paper-following-none')).toBeVisible();
+  await page.getByRole('button', { name: 'Verwerfen' }).click();
+  const removed = nextPreview();
+  await again.getByRole('button', { name: 'Briefpapier entfernen' }).click();
+  await removed;
+  await expect(page.getByTestId('layout-preview').getByTestId('frame-logo')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeEnabled({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByTestId('layout-state')).toContainText('Als Version 5 gespeichert.');
 });
 
 test('the layout becomes the standard from the list', async () => {

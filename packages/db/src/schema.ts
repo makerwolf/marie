@@ -802,6 +802,8 @@ export interface DocumentLayoutVersionTable {
   version_no: number;
   layout: unknown;
   logo_file_id: string | null;
+  letter_paper_file_id: string | null;
+  letter_paper_following_file_id: string | null;
   created_at: Generated<Date>;
   created_by_actor_type: Generated<string>;
   created_by_actor_id: Generated<string>;

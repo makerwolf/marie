@@ -92,6 +92,16 @@
   background: #ffffff;
 }
 
+.paperThumb {
+  max-width: 8rem;
+  max-height: 11.5rem;
+  object-fit: contain;
+  align-self: flex-start;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #ffffff;
+}
+
 .sign {
   min-width: 2.25rem;
   padding: 0 var(--space-2);

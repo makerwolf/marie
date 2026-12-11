@@ -16,6 +16,7 @@ export type InvoicingErrorCode =
   | 'scan_to_pay_needs_iban'
   | 'private_iban_invalid'
   | 'unsupported_logo'
+  | 'letter_paper_too_large'
   | 'invalid_line'
   | 'tax_code_not_allowed'
   | 'profile_missing'

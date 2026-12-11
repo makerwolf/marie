@@ -19,7 +19,7 @@ Zurück zur [Übersicht aller Befehle](README.md).
 
 ## layout.create
 
-Make a new layout as a copy of another one: `copyFrom` is an id or `marie_standard` (the default). It becomes version 1 and is not the standard until layout.set_standard. A copy of the built-in layout takes the logo of the organization profile; a copy of an own layout takes that layout's logo.
+Make a new layout as a copy of another one: `copyFrom` is an id or `marie_standard` (the default). It becomes version 1 and is not the standard until layout.set_standard. A copy of the built-in layout takes the logo of the organization profile; a copy of an own layout takes that layout's logo and letter paper.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -45,6 +45,8 @@ Eingabe:
   versionNo: number | null;
   isStandard: boolean;
   logoFileId: string | null;
+  letterPaperFileId: string | null;
+  letterPaperFollowingFileId: string | null;
 }
 ```
 
@@ -78,6 +80,8 @@ Eingabe:
   versionNo: number | null;
   isStandard: boolean;
   logoFileId: string | null;
+  letterPaperFileId: string | null;
+  letterPaperFollowingFileId: string | null;
   deleted: boolean;
 }
 ```
@@ -111,6 +115,8 @@ Eingabe:
   versionNo: number | null;
   isStandard: boolean;
   logoFileId: string | null;
+  letterPaperFileId: string | null;
+  letterPaperFollowingFileId: string | null;
   layout: {
     [key: string]: unknown;
   };
@@ -153,6 +159,8 @@ Record<string, unknown>
     versionNo: number | null;
     isStandard: boolean;
     logoFileId: string | null;
+    letterPaperFileId: string | null;
+    letterPaperFollowingFileId: string | null;
   }[];
 }
 ```
@@ -286,6 +294,8 @@ Eingabe:
     [key: string]: unknown;
   };
   logoFileId?: string | null;
+  letterPaperFileId?: string | null;
+  letterPaperFollowingFileId?: string | null;
   sample?: "short" | "several_pages" | "discount_advance" | "payment_code" | "long_recipient" | "estimate";
   language?: "de" | "en";
   documentKind?: "invoice" | "estimate" | "cancellation" | "advance" | "final";
@@ -331,6 +341,7 @@ Eingabe:
   pageWidthMm: number | null;
   pageHeightMm: number | null;
   pageCount: number;
+  letterPaper: boolean;
 }
 ```
 
@@ -364,6 +375,8 @@ Eingabe:
   versionNo: number | null;
   isStandard: boolean;
   logoFileId: string | null;
+  letterPaperFileId: string | null;
+  letterPaperFollowingFileId: string | null;
 }
 ```
 
@@ -398,6 +411,8 @@ Eingabe:
   versionNo: number | null;
   isStandard: boolean;
   logoFileId: string | null;
+  letterPaperFileId: string | null;
+  letterPaperFollowingFileId: string | null;
 }
 ```
 
@@ -431,6 +446,8 @@ Eingabe:
     versionNo: number | null;
     isStandard: boolean;
     logoFileId: string | null;
+    letterPaperFileId: string | null;
+    letterPaperFollowingFileId: string | null;
   }[];
 }
 ```
@@ -439,7 +456,7 @@ Eingabe:
 
 ## layout.update
 
-Save a new version of a layout: give the whole layout (as layout.get shows it), the version you read (`expectedVersion`, required) and, to change the logo, `logoFileId` (a file stored with organization_logo.store; null takes the logo away; left out keeps it). The layout is checked: a problem refuses it with `layout_invalid` and lists the problems (code, path) in the message, for example a statement of the business the country asks for on the first page that the footer leaves out. A newer version refuses with `layout_version_conflict`. The built-in layout cannot be changed (`layout_built_in`). Documents already issued keep the layout they were issued with.
+Save a new version of a layout: give the whole layout (as layout.get shows it), the version you read (`expectedVersion`, required) and, to change the logo, `logoFileId` (a file stored with organization_logo.store; null takes the logo away; left out keeps it). `letterPaperFileId` and `letterPaperFollowingFileId` do the same for the letter paper (Briefpapier: a full-page PNG or JPEG stored with organization_logo.store, purpose letter_paper; the pages after the first use it, an image of their own or none as the layout's `letterPaper.followingPages` says). While a letter paper is set the logo, the contact block and the footer are not printed and `letterPaper.statesSeller` is the person's statement that the paper carries the seller's statements. The layout is checked: a problem refuses it with `layout_invalid` and lists the problems (code, path) in the message, for example a statement of the business the country asks for on the first page that the footer leaves out. A newer version refuses with `layout_version_conflict`. The built-in layout cannot be changed (`layout_built_in`). Documents already issued keep the layout they were issued with.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -454,6 +471,8 @@ Eingabe:
     [key: string]: unknown;
   };
   logoFileId?: string | null;
+  letterPaperFileId?: string | null;
+  letterPaperFollowingFileId?: string | null;
   expectedVersion: number;
 }
 ```
@@ -469,6 +488,8 @@ Eingabe:
   versionNo: number | null;
   isStandard: boolean;
   logoFileId: string | null;
+  letterPaperFileId: string | null;
+  letterPaperFollowingFileId: string | null;
 }
 ```
 
