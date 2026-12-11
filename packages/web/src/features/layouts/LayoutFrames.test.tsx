@@ -1,0 +1,389 @@
+import { fireEvent, screen } from '@testing-library/react';
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { renderIn } from '../../test/render';
+import { LayoutFrames, type FramesProps } from './LayoutFrames';
+import type { FreeFrame, Layout, PageFrame, Working } from './model';
+
+// jsdom has no PointerEvent; a mouse event with the same fields is enough for the coordinates and the modifier.
+beforeAll(() => {
+  if (typeof globalThis.PointerEvent === 'undefined') {
+    class PointerEventPolyfill extends MouseEvent {
+      readonly pointerId: number;
+      constructor(type: string, init: PointerEventInit = {}) {
+        super(type, init);
+        this.pointerId = init.pointerId ?? 1;
+      }
+    }
+    globalThis.PointerEvent = PointerEventPolyfill as unknown as typeof PointerEvent;
+  }
+});
+
+const LAYOUT: Layout = {
+  schemaVersion: 1,
+  page: { marginMm: 20 },
+  type: { baseFont: 'inter', baseSizePt: 9, accentColor: '#111111' },
+  letterhead: { logo: { place: 'left', widthMm: 60, heightMm: 20 }, contact: { visible: true, place: 'right' } },
+  addressField: { form: 'B', window: 'left', returnAddressLine: true, foldMarks: true },
+  table: { columns: ['position', 'description', 'quantity', 'unit', 'unitPrice', 'vatRate', 'amount'] },
+  payment: { scanToPayPlace: 'right' },
+  footer: { columns: [[{ field: 'name' }], [{ field: 'phone' }], [{ field: 'vatId' }]], onEveryPage: true, pageNumbers: true },
+  followingPages: { logo: false },
+};
+const WORKING: Working = { layout: LAYOUT, logoFileId: null };
+const OPTIONS = {
+  fonts: [],
+  ranges: {
+    marginMm: { min: 10, max: 30 },
+    baseSizePt: { min: 8, max: 11 },
+    logoWidthMm: { min: 10, max: 100 },
+    logoHeightMm: { min: 5, max: 30 },
+    logoHeightFormAMaxMm: 12,
+    footerColumns: { min: 1, max: 4 },
+    footerItemsPerColumnMax: 8,
+    footerTextLength: { min: 1, max: 200 },
+    minAccentContrast: 4.5,
+    freeXMm: { min: 0, max: 210 },
+    freeYMm: { min: 0, max: 297 },
+    frameWidthMm: { min: 20, max: 190 },
+    frameMaxHeightMm: { min: 5, max: 60 },
+  },
+  areas: {
+    A: { letterhead: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 27 }, footer: { xMm: 0, yMm: 252, widthMm: 210, heightMm: 45 } },
+    B: { letterhead: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 45 }, footer: { xMm: 0, yMm: 252, widthMm: 210, heightMm: 45 } },
+  },
+  lockedTableColumns: [],
+  optionalTableColumns: [],
+  footerFields: [],
+  samples: [],
+  requiredSellerStatements: [],
+} as unknown as FramesProps['options'];
+// An A4 page shown at 2 px per mm.
+const FRAMES: PageFrame[] = [
+  { element: 'logo', kind: 'logo', page: 1, xMm: 20, yMm: 10, widthMm: 60, heightMm: 20 },
+  { element: 'contact', page: 1, xMm: 130, yMm: 10, widthMm: 60, heightMm: 25 },
+  { element: 'returnAddress', page: 1, xMm: 20, yMm: 45, widthMm: 80, heightMm: 4 },
+  { element: 'addressField', page: 1, xMm: 20, yMm: 50, widthMm: 80, heightMm: 30 },
+  { element: 'paymentCode', page: 1, xMm: 130, yMm: 200, widthMm: 40, heightMm: 40 },
+  { element: 'footerColumn', index: 0, page: 1, xMm: 20, yMm: 270, widthMm: 50, heightMm: 15 },
+  { element: 'footerColumn', index: 1, page: 1, xMm: 80, yMm: 270, widthMm: 50, heightMm: 15 },
+  { element: 'footerColumn', index: 2, page: 1, xMm: 140, yMm: 270, widthMm: 50, heightMm: 15 },
+  { element: 'footerColumn', index: 0, page: 2, xMm: 20, yMm: 270, widthMm: 50, heightMm: 15 },
+];
+
+function setup(extra: Partial<FramesProps> = {}) {
+  const onChange = vi.fn();
+  const onJump = vi.fn();
+  renderIn(
+    <div style={{ position: 'relative' }}>
+      <LayoutFrames page={1} width={420} height={594} frames={FRAMES} pageMm={{ width: 210, height: 297 }} working={WORKING} options={OPTIONS} disabled={false} onChange={onChange} onJump={onJump} {...extra} />
+    </div>,
+  );
+  return { onChange, onJump };
+}
+
+const drag = (element: HTMLElement, from: { x: number; y: number }, to: { x: number; y: number }, extra: { shiftKey?: boolean; altKey?: boolean } = {}): void => {
+  fireEvent.pointerDown(element, { clientX: from.x, clientY: from.y, button: 0, pointerId: 1, altKey: extra.altKey === true });
+  fireEvent.pointerMove(window, { clientX: (from.x + to.x) / 2, clientY: (from.y + to.y) / 2, ...extra });
+  fireEvent.pointerMove(window, { clientX: to.x, clientY: to.y, ...extra });
+};
+const release = (): void => {
+  fireEvent.pointerUp(window);
+};
+
+describe('frames over the page', () => {
+  it('shows the frames of the shown page, each as a button that names the element', () => {
+    setup();
+    expect(screen.getByRole('button', { name: 'Logo: zu den Einstellungen springen' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Fußzeile, Spalte 2: zu den Einstellungen springen' })).toBeInTheDocument();
+    // The second page has its own footer column frame only on that page.
+    expect(screen.getAllByTestId('frame-footerColumn-0')).toHaveLength(1);
+  });
+
+  it('places a frame from the millimetres and the shown size of the page', () => {
+    setup();
+    const wrapper = screen.getByTestId('frame-logo').parentElement as HTMLElement;
+    expect([wrapper.style.left, wrapper.style.top, wrapper.style.width, wrapper.style.height]).toEqual(['40px', '20px', '120px', '40px']);
+  });
+
+  it('follows a resize of the page: the same millimetres at a new size', () => {
+    setup({ width: 210, height: 297 });
+    const wrapper = screen.getByTestId('frame-logo').parentElement as HTMLElement;
+    expect([wrapper.style.left, wrapper.style.width]).toEqual(['20px', '60px']);
+  });
+
+  it('makes a frame that is too small for a keyboard target a mark for the pointer only (the panel has the fields)', () => {
+    setup();
+    const small = screen.getByTestId('frame-returnAddress');
+    expect(small.tagName).toBe('DIV');
+    expect(small).toHaveAttribute('aria-hidden', 'true');
+    expect(screen.getByTestId('frame-logo').tagName).toBe('BUTTON');
+  });
+
+  it('jumps to the group of the element on a click', () => {
+    const { onJump } = setup();
+    fireEvent.click(screen.getByTestId('frame-logo'));
+    fireEvent.click(screen.getByTestId('frame-paymentCode'));
+    fireEvent.click(screen.getByTestId('frame-footerColumn-1'));
+    expect(onJump.mock.calls.map((call) => call[0])).toEqual(['layout-g-letterhead', 'layout-g-payment', 'layout-g-footer']);
+  });
+});
+
+describe('dragging', () => {
+  it('moves the logo to the nearest place on release: one change, and not a click', () => {
+    const { onChange, onJump } = setup();
+    const logo = screen.getByTestId('frame-logo');
+    drag(logo, { x: 100, y: 40 }, { x: 320, y: 60 });
+    // While dragging: the allowed places are shown, the nearest is highlighted, an outline follows.
+    expect(screen.getAllByTestId('layout-zone')).toHaveLength(3);
+    expect(screen.getAllByTestId('layout-zone').map((zone) => zone.getAttribute('data-active'))).toEqual([null, null, 'true']);
+    expect(screen.getByTestId('layout-ghost')).toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+    release();
+    fireEvent.click(logo);
+    expect(onChange).toHaveBeenCalledTimes(1);
+    const [next, live] = onChange.mock.calls[0] as [Working, boolean];
+    expect(next.layout.letterhead.logo.place).toBe('right');
+    expect(live).toBe(false);
+    expect(screen.queryByTestId('layout-ghost')).toBeNull();
+    expect(onJump).not.toHaveBeenCalled();
+  });
+
+  it('keeps the place when the drop is nearest to it', () => {
+    const { onChange } = setup();
+    drag(screen.getByTestId('frame-logo'), { x: 100, y: 40 }, { x: 110, y: 40 });
+    release();
+    // Not even a click's worth of move: nothing changes.
+    expect(onChange).not.toHaveBeenCalled();
+    drag(screen.getByTestId('frame-logo'), { x: 100, y: 40 }, { x: 140, y: 40 });
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('moves the contact block and the payment code to the other side only', () => {
+    const { onChange } = setup();
+    drag(screen.getByTestId('frame-contact'), { x: 300, y: 40 }, { x: 60, y: 40 });
+    expect(screen.getAllByTestId('layout-zone')).toHaveLength(2);
+    release();
+    drag(screen.getByTestId('frame-paymentCode'), { x: 300, y: 420 }, { x: 40, y: 420 });
+    release();
+    const [contact] = onChange.mock.calls[0] as [Working];
+    const [payment] = onChange.mock.calls[1] as [Working];
+    expect(contact.layout.letterhead.contact.place).toBe('left');
+    expect(payment.layout.payment.scanToPayPlace).toBe('left');
+  });
+
+  it('reorders the footer columns', () => {
+    const { onChange } = setup();
+    // The first column (centre 45 mm) dragged to 105 mm: behind the second one.
+    drag(screen.getByTestId('frame-footerColumn-0'), { x: 90, y: 550 }, { x: 250, y: 550 });
+    expect(screen.getAllByTestId('layout-zone').map((zone) => zone.getAttribute('data-active'))).toEqual([null, 'true', null]);
+    release();
+    const [next] = onChange.mock.calls[0] as [Working];
+    expect(next.layout.footer.columns).toEqual([[{ field: 'phone' }], [{ field: 'name' }], [{ field: 'vatId' }]]);
+  });
+
+  it('cancels with Escape: no change, and the pointer up that follows does nothing', () => {
+    const { onChange } = setup();
+    drag(screen.getByTestId('frame-logo'), { x: 100, y: 40 }, { x: 320, y: 60 });
+    expect(screen.getByTestId('layout-ghost')).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(screen.queryByTestId('layout-ghost')).toBeNull();
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('locks the address field and the return address: a lock mark, the sentence, no dragging', () => {
+    const { onChange, onJump } = setup();
+    expect(screen.getAllByTestId('frame-lock')).toHaveLength(2);
+    expect(screen.getByTestId('frame-addressField')).toHaveAttribute('title', expect.stringContaining('Die Lage folgt dem Fenster des Kuverts'));
+    drag(screen.getByTestId('frame-addressField'), { x: 100, y: 160 }, { x: 300, y: 160 });
+    expect(screen.queryByTestId('layout-ghost')).toBeNull();
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('frame-addressField'));
+    expect(onJump).toHaveBeenCalledWith('layout-g-address');
+  });
+
+  it('does not drag a layout that cannot be changed, but still jumps', () => {
+    const { onChange, onJump } = setup({ disabled: true });
+    expect(screen.queryByTestId('frame-logo-resize')).toBeNull();
+    drag(screen.getByTestId('frame-logo'), { x: 100, y: 40 }, { x: 320, y: 60 });
+    expect(screen.queryByTestId('layout-ghost')).toBeNull();
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('frame-logo'));
+    expect(onJump).toHaveBeenCalledOnce();
+  });
+});
+
+describe('resizing the logo', () => {
+  it('keeps the aspect ratio and clamps to the ranges; the change is made on release', () => {
+    const { onChange } = setup();
+    // 20 mm wider at 2 px per mm: 40 px.
+    drag(screen.getByTestId('frame-logo-resize'), { x: 160, y: 60 }, { x: 200, y: 60 });
+    expect(screen.getByTestId('layout-ghost')).toHaveTextContent('80 × 26.7 mm');
+    release();
+    const last = onChange.mock.calls.at(-1) as [Working, boolean];
+    expect(last[1]).toBe(false);
+    expect(last[0].layout.letterhead.logo).toMatchObject({ widthMm: 80, heightMm: 26.7 });
+    // The place is not touched by a resize.
+    expect(last[0].layout.letterhead.logo.place).toBe('left');
+  });
+
+  it('with Shift each side changes alone', () => {
+    const { onChange } = setup();
+    drag(screen.getByTestId('frame-logo-resize'), { x: 160, y: 60 }, { x: 200, y: 50 }, { shiftKey: true });
+    release();
+    const last = onChange.mock.calls.at(-1) as [Working, boolean];
+    expect(last[0].layout.letterhead.logo).toMatchObject({ widthMm: 80, heightMm: 15 });
+  });
+
+  it('follows the pointer while it goes (throttled) and takes the working copy back on Escape', () => {
+    vi.useFakeTimers();
+    try {
+      const { onChange } = setup();
+      drag(screen.getByTestId('frame-logo-resize'), { x: 160, y: 60 }, { x: 200, y: 60 });
+      vi.advanceTimersByTime(200);
+      expect(onChange.mock.calls.some((call) => call[1] === true)).toBe(true);
+      fireEvent.keyDown(window, { key: 'Escape' });
+      const last = onChange.mock.calls.at(-1) as [Working, boolean];
+      expect(last[0]).toBe(WORKING);
+      expect(last[1]).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+const withLayout = (change: (layout: Layout) => Layout): Working => ({ layout: change(LAYOUT), logoFileId: null });
+const freeLogo = (anchor: 'left' | 'right', xMm: number, yMm: number): Working => withLayout((layout) => ({ ...layout, letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, free: { anchor, xMm, yMm } } } }));
+const FREE_CONTACT: FreeFrame = { anchor: 'right', xMm: 20, yMm: 10, widthMm: 60, maxHeightMm: 25 };
+const lastOf = (onChange: ReturnType<typeof vi.fn>): [Working, boolean] => onChange.mock.calls.at(-1) as [Working, boolean];
+
+describe('free positions', () => {
+  it('drags a free logo anywhere in the letterhead: x and y relative to its anchor, in half millimetres', () => {
+    const { onChange } = setup({ working: freeLogo('left', 20, 10) });
+    // 2 px per mm: 41 px right is 20.5 mm, 11 px down is 5.5 mm.
+    drag(screen.getByTestId('frame-logo'), { x: 100, y: 40 }, { x: 141, y: 51 });
+    expect(screen.getByTestId('layout-ghost')).toBeInTheDocument();
+    // The area is shown while dragging, no places.
+    expect(screen.getAllByTestId('layout-zone')).toHaveLength(1);
+    release();
+    const [next, live] = lastOf(onChange);
+    expect(live).toBe(false);
+    expect(next.layout.letterhead.logo.free).toEqual({ anchor: 'left', xMm: 40.5, yMm: 15.5 });
+    expect(next.layout.letterhead.logo.place).toBe('left');
+  });
+
+  it('measures from the right edge for a right anchor', () => {
+    const { onChange } = setup({ working: freeLogo('right', 20, 10) });
+    drag(screen.getByTestId('frame-logo'), { x: 100, y: 40 }, { x: 120, y: 40 });
+    release();
+    expect(lastOf(onChange)[0].layout.letterhead.logo.free).toEqual({ anchor: 'right', xMm: 10, yMm: 10 });
+  });
+
+  it('clamps the outline and the result to the area', () => {
+    const { onChange } = setup({ working: freeLogo('left', 20, 10) });
+    drag(screen.getByTestId('frame-logo'), { x: 100, y: 40 }, { x: 5000, y: 5000 });
+    release();
+    // The letterhead of form B is 45 mm high and the logo 20 mm: y at most 25; 60 mm wide on 210 mm: x at most 150.
+    expect(lastOf(onChange)[0].layout.letterhead.logo.free).toEqual({ anchor: 'left', xMm: 150, yMm: 25 });
+  });
+
+  it('changes nothing for a free element that was not moved', () => {
+    const { onChange } = setup({ working: freeLogo('left', 20, 10) });
+    drag(screen.getByTestId('frame-logo'), { x: 100, y: 40 }, { x: 100, y: 40 });
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('leaves a placed logo at its places without Alt, and frees it where it is dropped with Alt', () => {
+    const { onChange } = setup();
+    drag(screen.getByTestId('frame-logo'), { x: 100, y: 40 }, { x: 140, y: 50 });
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+    drag(screen.getByTestId('frame-logo'), { x: 100, y: 40 }, { x: 140, y: 50 }, { altKey: true });
+    expect(screen.getAllByTestId('layout-zone')).toHaveLength(1);
+    release();
+    // Moved by 20 mm and 5 mm from the drawn frame (x 20, y 10).
+    expect(lastOf(onChange)[0].layout.letterhead.logo.free).toEqual({ anchor: 'left', xMm: 40, yMm: 15 });
+  });
+
+  it('frees a placed contact block with the width and height it was drawn with, anchored at the side it is nearer to', () => {
+    const { onChange } = setup();
+    drag(screen.getByTestId('frame-contact'), { x: 300, y: 40 }, { x: 280, y: 40 }, { altKey: true });
+    release();
+    expect(lastOf(onChange)[0].layout.letterhead.contact.free).toEqual({ anchor: 'right', xMm: 30, yMm: 10, widthMm: 60, maxHeightMm: 25 });
+  });
+
+  it('moves a free footer column and keeps one frame per column', () => {
+    const { onChange } = setup();
+    drag(screen.getByTestId('frame-footerColumn-1'), { x: 200, y: 550 }, { x: 200, y: 530 }, { altKey: true });
+    release();
+    const footer = lastOf(onChange)[0].layout.footer;
+    // The column's centre lies on the middle of the page: that counts as the right half.
+    expect(footer.columnFrames).toEqual([null, { anchor: 'right', xMm: 80, yMm: 260, widthMm: 50, maxHeightMm: 15 }, null]);
+    expect(footer.columns).toHaveLength(3);
+  });
+
+  it('moves a free element with the arrow keys by 0.5 mm, with Shift by 5 mm, and Tab is not caught', () => {
+    const { onChange, onJump } = setup({ working: freeLogo('left', 20, 10) });
+    const logo = screen.getByTestId('frame-logo');
+    fireEvent.keyDown(logo, { key: 'ArrowRight' });
+    expect(lastOf(onChange)[0].layout.letterhead.logo.free).toEqual({ anchor: 'left', xMm: 20.5, yMm: 10 });
+    fireEvent.keyDown(logo, { key: 'ArrowDown', shiftKey: true });
+    expect(lastOf(onChange)[0].layout.letterhead.logo.free).toEqual({ anchor: 'left', xMm: 20, yMm: 15 });
+    const before = onChange.mock.calls.length;
+    expect(fireEvent.keyDown(logo, { key: 'Tab' })).toBe(true);
+    expect(onChange.mock.calls.length).toBe(before);
+    // A click (Enter on a button) still jumps to the settings.
+    fireEvent.click(logo);
+    expect(onJump).toHaveBeenCalledWith('layout-g-letterhead');
+  });
+
+  it('keeps a small frame of a free element a keyboard target of at least 24 px, a placed one a mark for the pointer only', () => {
+    const thin = FRAMES.map((frame) => (frame.element === 'logo' ? { ...frame, kind: 'name' as const, heightMm: 4 } : frame));
+    setup({ working: freeLogo('left', 20, 10), frames: thin });
+    const logo = screen.getByTestId('frame-logo');
+    expect(logo.tagName).toBe('BUTTON');
+    expect(logo).toHaveStyle({ minHeight: '24px', minWidth: '24px' });
+    fireEvent.keyDown(logo, { key: 'ArrowLeft' });
+  });
+
+  it('does not move a placed element with the arrow keys', () => {
+    const { onChange } = setup();
+    fireEvent.keyDown(screen.getByTestId('frame-logo'), { key: 'ArrowRight' });
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('resizes a free contact block at the corner away from its anchor: width and largest height', () => {
+    const { onChange } = setup({ working: withLayout((layout) => ({ ...layout, letterhead: { ...layout.letterhead, contact: { ...layout.letterhead.contact, free: FREE_CONTACT } } })) });
+    // A right anchor: the handle is on the left and a move to the left widens.
+    drag(screen.getByTestId('frame-free-resize'), { x: 260, y: 70 }, { x: 240, y: 74 });
+    expect(screen.getByTestId('layout-ghost')).toHaveTextContent('70 × 27 mm');
+    release();
+    expect(lastOf(onChange)[0].layout.letterhead.contact.free).toEqual({ anchor: 'right', xMm: 20, yMm: 10, widthMm: 70, maxHeightMm: 27 });
+  });
+
+  it('offers no resize handle for an element with its place, and none when it cannot be changed', () => {
+    setup();
+    expect(screen.queryByTestId('frame-free-resize')).toBeNull();
+  });
+
+  it('marks a frame whose text was cut off', () => {
+    setup({ frames: FRAMES.map((frame) => (frame.element === 'contact' ? { ...frame, overflow: true } : frame)) });
+    expect(screen.getByTestId('frame-overflow')).toHaveTextContent('Text abgeschnitten');
+    expect(screen.getByRole('button', { name: /Kontaktblock.*Text abgeschnitten/u })).toBeInTheDocument();
+  });
+
+  it('carries the frames of the footer columns along when a column is reordered', () => {
+    const frame: FreeFrame = { anchor: 'left', xMm: 80, yMm: 260, widthMm: 50, maxHeightMm: 15 };
+    const working = withLayout((layout) => ({ ...layout, footer: { ...layout.footer, columnFrames: [null, frame, null] } }));
+    const { onChange } = setup({ working });
+    drag(screen.getByTestId('frame-footerColumn-0'), { x: 90, y: 550 }, { x: 390, y: 550 });
+    release();
+    const footer = lastOf(onChange)[0].layout.footer;
+    expect(footer.columns[2]).toEqual([{ field: 'name' }]);
+    expect(footer.columnFrames).toEqual([frame, null, null]);
+  });
+});

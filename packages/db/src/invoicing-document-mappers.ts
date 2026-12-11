@@ -143,6 +143,7 @@ export interface DocumentRow {
   discount_amount: number | null;
   discount_net: number;
   scan_to_pay: boolean | null;
+  layout_ref: string | null;
   organization_snapshot: DocumentRecord['organizationSnapshot'];
   contact_snapshot: DocumentRecord['contactSnapshot'];
   tax_profile_snapshot: DocumentRecord['taxProfileSnapshot'];
@@ -250,6 +251,7 @@ export function toRecord(row: DocumentRow): DocumentRecord {
     discountAmount: row.discount_amount,
     discountNet: row.discount_net,
     scanToPay: row.scan_to_pay,
+    layoutRef: row.layout_ref,
     organizationSnapshot: row.organization_snapshot,
     contactSnapshot: row.contact_snapshot,
     taxProfileSnapshot: row.tax_profile_snapshot,

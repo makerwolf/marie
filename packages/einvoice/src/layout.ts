@@ -3,8 +3,9 @@
  * version; the renderer draws from it, the commands store it, and a document's snapshot freezes the one it was issued
  * with. Lengths are millimetres, type sizes are points.
  *
- * Schema version 1 holds what slice 1 draws: places, type, colour, table columns, footer and switches. Free positions
- * (slice 4) and deviations per document kind (slice 5) are later versions.
+ * Schema version 1 holds what slice 1 draws: places, type, colour, table columns, footer and switches, and since slice 4 the optional
+ * free positions of the letterhead and the footer (absent: the place decides, as before). Since slice 5 a layout may carry optional
+ * deviations per document kind (`deviations`: the table columns of one kind); absent: every kind takes the base.
  */
 
 /** The fonts MARIE ships. Every one has Latin and Latin Extended in regular, bold, italic and bold italic. */
@@ -13,6 +14,22 @@ export type LayoutFontId = (typeof LAYOUT_FONT_IDS)[number];
 
 export type HorizontalPlace = 'left' | 'center' | 'right';
 export type SidePlace = 'left' | 'right';
+
+/**
+ * A free position (ADR-0050 slice 4): the element leaves its place. Millimetres from the top-left corner of the page; `xMm` is the
+ * distance of the anchor-side edge from that page edge, `yMm` the distance of the top from the top of the page.
+ */
+export interface FreePoint {
+  readonly anchor: SidePlace;
+  readonly xMm: number;
+  readonly yMm: number;
+}
+
+/** A free frame: a point and a size. Text wraps inside `widthMm`, aligns to the anchor side and is cut at `maxHeightMm` (lines that do not fit are not drawn). */
+export interface FreeFrame extends FreePoint {
+  readonly widthMm: number;
+  readonly maxHeightMm: number;
+}
 
 /** The columns of the line table. The locked ones are in every layout; the optional ones can be left out. */
 export const LOCKED_TABLE_COLUMNS = ['description', 'quantity', 'unitPrice', 'vatRate', 'amount'] as const;
@@ -42,9 +59,15 @@ export interface DocumentLayoutV1 {
   };
   readonly letterhead: {
     /** The logo, or the name of the business when the layout has no logo. */
-    readonly logo: { readonly place: HorizontalPlace; readonly widthMm: number; readonly heightMm: number };
+    readonly logo: {
+      readonly place: HorizontalPlace;
+      readonly widthMm: number;
+      readonly heightMm: number;
+      /** Free position of the box; `place` stays in the data (where the logo returns to without it) and is ignored while this is set. */
+      readonly free?: FreePoint | undefined;
+    };
     /** The block with address, phone, e-mail and web. `place` must differ from the logo's place. */
-    readonly contact: { readonly visible: boolean; readonly place: HorizontalPlace };
+    readonly contact: { readonly visible: boolean; readonly place: HorizontalPlace; /** Free frame; `place` is ignored while this is set. */ readonly free?: FreeFrame | undefined };
   };
   readonly addressField: {
     /** DIN 5008: form A (window from 27 mm) or form B (from 45 mm). */
@@ -68,15 +91,41 @@ export interface DocumentLayoutV1 {
     /** False: the footer stands on the first page only. */
     readonly onEveryPage: boolean;
     readonly pageNumbers: boolean;
+    /** Per footer column: a free frame, or null (or no entry) for a column that keeps its computed place. At most as many entries as columns. */
+    readonly columnFrames?: readonly (FreeFrame | null)[] | undefined;
   };
   readonly followingPages: {
     /** A small logo in the head of the pages after the first. */
     readonly logo: boolean;
   };
+  /**
+   * Deviations per document kind (ADR-0050 section 6, slice 5): the table columns of that kind (the same rules as the base). Type, colour, letterhead and
+   * footer are always the base. A kind without an entry takes the base.
+   */
+  readonly deviations?: { readonly [kind in DocumentKind]?: DocumentKindDeviation | undefined } | undefined;
+}
+
+export interface DocumentKindDeviation {
+  readonly table?: { readonly columns: readonly TableColumn[] } | undefined;
 }
 
 /** Every schema version there is. A stored layout keeps the version it was written in. */
 export type DocumentLayout = DocumentLayoutV1;
+
+/** The kinds of outgoing document the renderer tells apart (named from the printable, see `documentKindOf`). */
+export const DOCUMENT_KINDS = ['invoice', 'estimate', 'cancellation', 'advance', 'final'] as const;
+export type DocumentKind = (typeof DOCUMENT_KINDS)[number];
+
+/**
+ * The effective layout for a kind of document: the base with the deviation of that kind laid over it. Pure, and applied by the renderer from the
+ * printable's kind, so a frozen layout keeps its deviations and the same snapshot gives the same bytes. The result carries no `deviations`.
+ */
+export function layoutForKind(layout: DocumentLayout, kind: DocumentKind): DocumentLayout {
+  const { deviations, ...base } = layout;
+  const deviation = deviations?.[kind];
+  if (deviation?.table === undefined) return deviations === undefined ? layout : base;
+  return { ...base, table: { ...base.table, columns: deviation.table.columns } };
+}
 
 /** The key of the built-in layout: the look MARIE had before layouts. */
 export const MARIE_STANDARD_LAYOUT_KEY = 'marie_standard';
@@ -113,6 +162,8 @@ export type RequiredSellerStatement = 'name' | 'address' | 'vatId' | 'taxNumber'
 
 /** Why a layout is refused. `path` points into the layout, e.g. `footer.columns.2`. */
 export interface LayoutProblem {
+  /** An error refuses the layout; a warning is shown and does not. */
+  readonly severity: 'error' | 'warning';
   readonly code:
     | 'schema_version_unknown'
     | 'value_out_of_range'
@@ -121,7 +172,11 @@ export interface LayoutProblem {
     | 'column_twice'
     | 'places_collide'
     | 'contrast_too_low'
-    | 'seller_statement_missing';
+    | 'seller_statement_missing'
+    | 'outside_area'
+    | 'covers_required'
+    | 'elements_overlap'
+    | 'content_overflows';
   readonly path: string;
   /** For `seller_statement_missing`: the statement; for `column_missing` and `column_twice`: the column. */
   readonly subject?: string | undefined;

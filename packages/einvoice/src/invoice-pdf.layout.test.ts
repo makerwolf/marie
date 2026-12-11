@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { finalPrintable, finalTwoAdvances } from '../samples/advance-final.js';
 import { domesticStandard } from '../samples/invoices.js';
 import { longInvoice, toPrintable } from '../samples/printable.js';
-import { LAYOUT_FONT_IDS, MARIE_STANDARD_LAYOUT, renderInvoicePdf, type DocumentLayoutV1, type PrintableInvoice } from './index.js';
+import { LAYOUT_FONT_IDS, MARIE_STANDARD_LAYOUT, layoutSampleInvoice, renderInvoicePdf, type DocumentLayoutV1, type LayoutFrameReport, type PrintableInvoice } from './index.js';
 
 const createdAt = new Date('2026-11-25T12:00:00Z');
 const options = { createdAt, producer: 'MARIE layout test' };
@@ -297,6 +297,73 @@ describe('the payment code place and the accent colour', () => {
     } finally {
       colors.mockRestore();
       fills.mockRestore();
+    }
+  });
+});
+
+describe('layout frames (ADR-0050 slice 3)', () => {
+  const sampleOf = (sample: 'short' | 'several_pages'): PrintableInvoice =>
+    layoutSampleInvoice({
+      sample,
+      language: 'de-AT',
+      seller: toPrintable(domesticStandard).seller,
+      footerText: undefined,
+      labels: toPrintable(domesticStandard).labels,
+      rateBp: 2000,
+      today: '2026-12-11',
+    });
+  const collect = async (printable: PrintableInvoice, layout: DocumentLayoutV1 | undefined, extra: object = {}): Promise<{ report: LayoutFrameReport; bytes: Uint8Array }> => {
+    const report: LayoutFrameReport = { frames: [], pageWidthMm: 0, pageHeightMm: 0, pageCount: 0 };
+    const bytes = await render(printable, layout, { report, ...extra });
+    return { report, bytes };
+  };
+
+  it('reports plausible frames for the standard layout, all inside the page', async () => {
+    const { report } = await collect(sampleOf('short'), MARIE_STANDARD_LAYOUT);
+    expect(report.pageCount).toBe(1);
+    expect(report.pageWidthMm).toBeCloseTo(210, 0);
+    expect(report.pageHeightMm).toBeCloseTo(297, 0);
+    for (const f of report.frames) {
+      expect(f.page).toBe(1);
+      expect(f.xMm).toBeGreaterThanOrEqual(0);
+      expect(f.yMm).toBeGreaterThanOrEqual(0);
+      expect(f.xMm + f.widthMm).toBeLessThanOrEqual(report.pageWidthMm + 0.01);
+      expect(f.yMm + f.heightMm).toBeLessThanOrEqual(report.pageHeightMm + 0.01);
+    }
+    const one = (element: string) => report.frames.find((f) => f.element === element)!;
+    expect(one('logo')).toMatchObject({ kind: 'name' });
+    expect(one('logo').xMm).toBeCloseTo(20, 0);
+    expect(one('table').yMm).toBeGreaterThan(one('addressField').yMm + one('addressField').heightMm);
+    expect(one('footer').yMm).toBeGreaterThan(250);
+    expect(report.frames.filter((f) => f.element === 'footerColumn').map((f) => f.index)).toEqual([0, 1, 2]);
+    expect(report.frames.some((f) => f.element === 'paymentCode')).toBe(false);
+  });
+
+  it('moves the logo frame with the place, and reports the logo image box', async () => {
+    const logo = { bytes: tinyPng(40, 20), mimeType: 'image/png' };
+    const left = (await collect(sampleOf('short'), MARIE_STANDARD_LAYOUT, { logo })).report.frames.find((f) => f.element === 'logo')!;
+    expect(left).toMatchObject({ kind: 'logo' });
+    expect(left.xMm).toBeCloseTo(20, 0);
+    const placed = withLayout((l) => ({ letterhead: { ...l.letterhead, logo: { ...l.letterhead.logo, place: 'right' } } }));
+    const right = (await collect(sampleOf('short'), placed, { logo })).report.frames.find((f) => f.element === 'logo')!;
+    expect(right.xMm).toBeGreaterThan(105);
+    expect(right.xMm + right.widthMm).toBeCloseTo(190, 0);
+  });
+
+  it('reports table and footer frames on every page of a long document', async () => {
+    const { report } = await collect(sampleOf('several_pages'), MARIE_STANDARD_LAYOUT);
+    expect(report.pageCount).toBeGreaterThanOrEqual(3);
+    for (const element of ['table', 'footer']) {
+      const pages = report.frames.filter((f) => f.element === element).map((f) => f.page);
+      expect(pages.slice(0, 3)).toEqual([1, 2, 3]);
+    }
+  });
+
+  it('draws the same bytes with and without collecting', async () => {
+    for (const sample of ['short', 'several_pages'] as const) {
+      const withReport = (await collect(sampleOf(sample), MARIE_STANDARD_LAYOUT)).bytes;
+      const without = await render(sampleOf(sample), MARIE_STANDARD_LAYOUT);
+      expect(Buffer.from(withReport).equals(Buffer.from(without))).toBe(true);
     }
   });
 });

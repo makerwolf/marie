@@ -1,0 +1,201 @@
+/** The layout data as the editor holds it, and the small pure helpers of the editor. The server decides what is valid; nothing here repeats its checks. */
+import type { CommandOutput } from '../../api/client';
+import type { Translator } from '../../i18n';
+
+export type Place = 'left' | 'center' | 'right';
+export type Side = 'left' | 'right';
+export type FooterItem = { readonly field: string } | { readonly text: string };
+/** A free position (anchor side, distances in mm) and a free frame (the same, with width and largest height); see ADR-0050 slice 4. */
+export interface FreePoint {
+  readonly anchor: Side;
+  readonly xMm: number;
+  readonly yMm: number;
+}
+export interface FreeFrame extends FreePoint {
+  readonly widthMm: number;
+  readonly maxHeightMm: number;
+}
+
+/** `DocumentLayoutV1` of the server (packages/einvoice), written out here because the web app does not import that package. */
+export interface Layout {
+  readonly schemaVersion: 1;
+  readonly page: { readonly marginMm: number };
+  readonly type: { readonly baseFont: string; readonly headingFont?: string | undefined; readonly baseSizePt: number; readonly accentColor: string };
+  readonly letterhead: {
+    readonly logo: { readonly place: Place; readonly widthMm: number; readonly heightMm: number; readonly free?: FreePoint };
+    readonly contact: { readonly visible: boolean; readonly place: Place; readonly free?: FreeFrame };
+  };
+  readonly addressField: { readonly form: 'A' | 'B'; readonly window: Side; readonly returnAddressLine: boolean; readonly foldMarks: boolean };
+  readonly table: { readonly columns: readonly string[] };
+  readonly payment: { readonly scanToPayPlace: Side };
+  readonly footer: { readonly columns: readonly (readonly FooterItem[])[]; readonly columnFrames?: readonly (FreeFrame | null)[]; readonly onEveryPage: boolean; readonly pageNumbers: boolean };
+  readonly followingPages: { readonly logo: boolean };
+  /** Per document kind (invoice, estimate, cancellation, advance, final): the table columns that differ from the base (ADR-0050 slice 5). */
+  readonly deviations?: Readonly<Record<string, { readonly table?: { readonly columns: readonly string[] } }>>;
+}
+
+export type LayoutSummary = CommandOutput<'layout.list'>['layouts'][number];
+export type LayoutDetail = CommandOutput<'layout.get'>;
+export type LayoutOptions = CommandOutput<'layout.options'>;
+export type Problem = CommandOutput<'layout.preview'>['problems'][number];
+export type PageFrame = CommandOutput<'layout.preview'>['frames'][number];
+export type Area = { readonly xMm: number; readonly yMm: number; readonly widthMm: number; readonly heightMm: number };
+
+export const errorsOf = (problems: readonly Problem[]): Problem[] => problems.filter((problem) => problem.severity !== 'warning');
+export const warningsOf = (problems: readonly Problem[]): Problem[] => problems.filter((problem) => problem.severity === 'warning');
+
+/** The columns a document kind deviates to, or undefined when the kind follows the base layout. */
+export const deviationColumns = (layout: Layout, kind: string): readonly string[] | undefined => layout.deviations?.[kind]?.table?.columns;
+
+/** The layout with the columns of one kind set (a list) or taken back (undefined); an empty `deviations` object is removed. */
+export function withDeviation(layout: Layout, kind: string, columns: readonly string[] | undefined): Layout {
+  const { deviations, ...rest } = layout;
+  const others = Object.fromEntries(Object.entries(deviations ?? {}).filter(([key]) => key !== kind));
+  const next = columns === undefined ? others : { ...others, [kind]: { table: { columns } } };
+  return Object.keys(next).length === 0 ? rest : { ...rest, deviations: next };
+}
+
+/** The frame of a footer column, or null for a column that has its place. */
+export const columnFrameOf = (footer: Layout['footer'], index: number): FreeFrame | null => footer.columnFrames?.[index] ?? null;
+
+/**
+ * The footer with new column frames, one per column (padded with null). Without any free column the key is left out, so a layout
+ * that never had free columns stays as it was.
+ */
+export function withColumnFrames(footer: Layout['footer'], frames: readonly (FreeFrame | null)[]): Layout['footer'] {
+  const { columnFrames: _drop, ...rest } = footer;
+  const padded = footer.columns.map((_, index) => frames[index] ?? null);
+  return padded.every((frame) => frame === null) ? rest : { ...rest, columnFrames: padded };
+}
+
+/** The footer with new columns and the frames carried along: `frameOrder` says, per new column, which old column it was (undefined: a new, empty one). */
+export function withColumns(footer: Layout['footer'], columns: Layout['footer']['columns'], frameOrder: readonly (number | undefined)[]): Layout['footer'] {
+  const frames = frameOrder.map((from) => (from === undefined ? null : columnFrameOf(footer, from)));
+  return withColumnFrames({ ...footer, columns }, frames);
+}
+
+/** What the editor changes: the layout data and its logo (a stored file id, or none). */
+export interface Working {
+  readonly layout: Layout;
+  readonly logoFileId: string | null;
+}
+
+/** The server sends the data of schema version 1 as an open object; this is the one place that says what it is. */
+export const asLayout = (data: Record<string, unknown>): Layout => data as unknown as Layout;
+/** The data to send: an empty `deviations` object (and a kind without columns) is left out. */
+export function layoutData(layout: Layout): Record<string, unknown> {
+  const kept = Object.entries(layout.deviations ?? {}).filter(([, deviation]) => deviation.table !== undefined);
+  const { deviations: _drop, ...rest } = layout;
+  return (kept.length === 0 ? rest : { ...rest, deviations: Object.fromEntries(kept) }) as unknown as Record<string, unknown>;
+}
+
+export const sameWorking = (left: Working, right: Working): boolean => left.logoFileId === right.logoFileId && JSON.stringify(left.layout) === JSON.stringify(right.layout);
+
+/** Moves the item at `index` by `delta` places (up or down); returns the list itself when it cannot move. */
+export function moved<T>(list: readonly T[], index: number, delta: -1 | 1): readonly T[] {
+  const target = index + delta;
+  if (index < 0 || index >= list.length || target < 0 || target >= list.length) return list;
+  const next = [...list];
+  const [item] = next.splice(index, 1);
+  next.splice(target, 0, item as T);
+  return next;
+}
+
+/** The WCAG contrast ratio of `#rrggbb` against white (for showing it; the server refuses a colour that is too pale). */
+export function contrastOnWhite(color: string): number | undefined {
+  if (!/^#[0-9a-fA-F]{6}$/u.test(color)) return undefined;
+  const channel = (offset: number): number => {
+    const value = Number.parseInt(color.slice(offset, offset + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+  return 1.05 / (luminance + 0.05);
+}
+
+/** The words for a path of a problem: the longest known prefix (`footer.columns.2.1` is "Fußzeile"). */
+export function pathWords(path: string, i18n: Translator): string {
+  const parts = path.split('.');
+  // `deviations.<kind>.table.columns...`: the kind is named.
+  if (parts[0] === 'deviations' && parts[1] !== undefined) {
+    const kind = kindName(parts[1], i18n);
+    return i18n.t('layouts.path.deviation', { kind });
+  }
+  for (let length = parts.length; length > 0; length -= 1) {
+    const key = `layouts.path.${parts.slice(0, length).join('.')}`;
+    if (i18n.has(key)) return i18n.t(key);
+  }
+  return i18n.t('layouts.path.other');
+}
+
+/** A problem of the server's check in words. A required statement has a sentence of its own. */
+export function problemWords(problem: Problem, i18n: Translator): string {
+  const text = problemText(problem, i18n);
+  const parts = problem.path.split('.');
+  // A problem of a deviation names the document kind (paths of `value_out_of_range` and `unknown_value` already do through `pathWords`).
+  if (parts[0] !== 'deviations' || parts[1] === undefined || (problem.code !== 'column_missing' && problem.code !== 'column_twice')) return text;
+  return i18n.t('layouts.problem.inKind', { text, kind: kindName(parts[1], i18n) });
+}
+
+function problemText(problem: Problem, i18n: Translator): string {
+  const { t } = i18n;
+  const subject = problem.subject ?? '';
+  switch (problem.code) {
+    case 'schema_version_unknown':
+      return t('layouts.problem.schema_version_unknown');
+    case 'value_out_of_range':
+      return t('layouts.problem.value_out_of_range', { where: pathWords(problem.path, i18n) });
+    case 'unknown_value':
+      return t('layouts.problem.unknown_value', { where: pathWords(problem.path, i18n) });
+    case 'column_missing':
+      return t('layouts.problem.column_missing', { subject: columnName(subject, i18n) });
+    case 'column_twice':
+      return t('layouts.problem.column_twice', { subject: columnName(subject, i18n) });
+    case 'places_collide':
+      return t('layouts.problem.places_collide');
+    case 'contrast_too_low':
+      return t('layouts.problem.contrast_too_low');
+    case 'outside_area':
+      return t('layouts.problem.outside_area');
+    case 'covers_required':
+      return t('layouts.problem.covers_required');
+    case 'elements_overlap':
+      return t('layouts.problem.elements_overlap');
+    case 'content_overflows':
+      return t('layouts.problem.content_overflows');
+    case 'seller_statement_missing': {
+      const key = `layouts.problem.seller_statement_missing.${subject}`;
+      return i18n.has(key) ? t(key) : t('layouts.problem.seller_statement_missing.other', { subject });
+    }
+    default:
+      return `${problem.code} (${problem.path})`;
+  }
+}
+
+/** The name of a document kind (Rechnung, Angebot, …). */
+export function kindName(id: string, i18n: Translator): string {
+  const key = `layouts.kind.${id}`;
+  return i18n.has(key) ? i18n.t(key) : id;
+}
+
+export function columnName(id: string, i18n: Translator): string {
+  const key = `layouts.table.column.${id}`;
+  return i18n.has(key) ? i18n.t(key) : id;
+}
+
+export function footerFieldName(id: string, i18n: Translator): string {
+  const key = `layouts.footer.field.${id}`;
+  return i18n.has(key) ? i18n.t(key) : id;
+}
+
+/** The problem that belongs to exactly this field, if any (a problem deeper below it, such as an item of the footer, counts for the group). */
+export function problemAt(problems: readonly Problem[], path: string): Problem | undefined {
+  return problems.find((problem) => problem.path === path);
+}
+
+/** The bytes of a PDF that the server sends as base64. */
+export function bytesOfBase64(base64: string): ArrayBuffer {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
+  return bytes.buffer;
+}

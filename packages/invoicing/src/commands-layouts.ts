@@ -6,21 +6,59 @@
  * The logo of a layout is a file stored with `organization_logo.store`, which changes no profile.
  */
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
-import { MARIE_STANDARD_LAYOUT, MARIE_STANDARD_LAYOUT_KEY, checkLayout, type DocumentLayout } from '@marie/einvoice';
+import {
+  FOOTER_FIELDS,
+  LAYOUT_FONTS,
+  LAYOUT_FONT_IDS,
+  LAYOUT_RANGES,
+  DOCUMENT_KINDS,
+  LAYOUT_SAMPLE_IDS,
+  LOCKED_TABLE_COLUMNS,
+  MARIE_STANDARD_LAYOUT,
+  MARIE_STANDARD_LAYOUT_KEY,
+  OPTIONAL_TABLE_COLUMNS,
+  checkLayout,
+  frameOverflows,
+  layoutAreas,
+  layoutErrors,
+  layoutSampleInvoice,
+  type DocumentLayout,
+  type LayoutFrameReport,
+  type LayoutProblem,
+  type RequiredSellerStatement,
+} from '@marie/einvoice';
+import { encodeBase64 } from '@marie/files';
 import { organizationOf } from '@marie/ledger';
 import { z } from 'zod';
-import { profileOf } from './engine.js';
+import { logoOf, profileOf, taxEnvironment } from './engine.js';
 import { InvoicingError } from './errors.js';
 import { DOCUMENT_LAYOUT_STORE, type LayoutRecord, type LayoutVersionRecord } from './layouts.js';
 import { LOGO_TYPES } from './commands-master.js';
 import { ORGANIZATION_PROFILE_STORE } from './repository.js';
+import { printableSellerOf } from './snapshot.js';
 import { actorOutput, id } from './schemas.js';
+import type { InvoiceCommandOptions } from './commands-documents.js';
 
 /** An id of an organization's layout, or the key of the built-in one. */
 const layoutRef = z.union([id, z.literal(MARIE_STANDARD_LAYOUT_KEY)]);
 const layoutName = z.string().trim().min(1).max(80);
 /** The layout data of the schema version it was written in; `checkLayout` decides whether it is valid. */
 const layoutData = z.record(z.string(), z.unknown());
+const layoutFrame = z.object({
+  element: z.string(),
+  index: z.number().int().optional(),
+  kind: z.enum(['logo', 'name']).optional(),
+  page: z.number().int(),
+  xMm: z.number(),
+  yMm: z.number(),
+  widthMm: z.number(),
+  heightMm: z.number(),
+  /** A free frame whose content did not fit: lines were not drawn. */
+  overflow: z.boolean().optional(),
+});
+const rectOutput = z.object({ xMm: z.number(), yMm: z.number(), widthMm: z.number(), heightMm: z.number() });
+const areasOutput = z.object({ letterhead: rectOutput, footer: rectOutput });
+const problemOutput = z.object({ severity: z.enum(['error', 'warning']), code: z.string(), path: z.string(), subject: z.string().optional() });
 
 const summaryOutput = z.object({
   builtIn: z.boolean(),
@@ -36,6 +74,8 @@ const summaryOutput = z.object({
   /** The built-in layout shows the logo of the organization profile. */
   logoFileId: id.nullable(),
 });
+
+const rangeOutput = z.object({ min: z.number(), max: z.number() });
 
 const versionOutput = z.object({ versionNo: z.int(), createdAt: z.string(), createdBy: actorOutput });
 
@@ -83,7 +123,7 @@ function requireNameFree(name: string): void {
   if (name.toLowerCase() === BUILT_IN_NAME.toLowerCase()) throw new InvoicingError('layout_name_taken', `"${BUILT_IN_NAME}" is the name of the built-in layout.`);
 }
 
-export function registerLayoutCommands(registry: CommandRegistry, countries: CountryRegistry): void {
+export function registerLayoutCommands(registry: CommandRegistry, countries: CountryRegistry, options: InvoiceCommandOptions): void {
   /** A logo of a layout is a stored file of the organization, PNG or JPEG (the same checks as the profile's logo, which `organization_logo.store` made). */
   async function requireLogo(context: HandlerContext, fileId: string | null): Promise<void> {
     if (fileId === null) return;
@@ -92,16 +132,25 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
     if (!LOGO_TYPES.has(logo.mimeType)) throw new InvoicingError('unsupported_logo', 'The logo must be a PNG or JPEG image.');
   }
 
-  /** Refuses a layout that is no valid layout or drops a statement the country asks for on the first page. The problems are in the message, as JSON. */
-  async function requireValid(context: HandlerContext, layout: unknown, logoFileId: string | null): Promise<DocumentLayout> {
+  /** The statements of the business the country asks for on the first page, for this organization's profile. */
+  async function requiredStatementsOf(context: HandlerContext): Promise<readonly RequiredSellerStatement[]> {
     const organization = await organizationOf(context);
     const profile = await profileOf(context);
-    const required = countries.get(organization.country).invoiceRules.requiredSellerStatements({
+    return countries.get(organization.country).invoiceRules.requiredSellerStatements({
       vatId: profile?.vatId ?? null,
       taxNumber: profile?.taxNumber ?? null,
       companyRegisterNumber: profile?.companyRegisterNumber ?? null,
     });
-    const problems = checkLayout(layout, { requiredSellerStatements: required, hasLogo: logoFileId !== null });
+  }
+
+  async function problemsOf(context: HandlerContext, layout: unknown, logoFileId: string | null): Promise<LayoutProblem[]> {
+    return checkLayout(layout, { requiredSellerStatements: await requiredStatementsOf(context), hasLogo: logoFileId !== null });
+  }
+
+  /** Refuses a layout that is no valid layout or drops a statement the country asks for on the first page. The problems are in the message, as JSON. */
+  async function requireValid(context: HandlerContext, layout: unknown, logoFileId: string | null): Promise<DocumentLayout> {
+    // Warnings do not refuse a layout; they are shown by layout.preview.
+    const problems = layoutErrors(await problemsOf(context, layout, logoFileId));
     if (problems.length > 0) {
       throw new InvoicingError('layout_invalid', `The layout is refused (${problems.length} problem${problems.length === 1 ? '' : 's'}): ${JSON.stringify(problems)}`);
     }
@@ -258,6 +307,149 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         if (record === undefined) throw new InvoicingError('layout_not_found', `No layout ${input.id}.`);
         const changed = await store.setDeleted(record.id, input.deleted);
         return { ...summaryOf(changed), deleted: changed.deletedAt !== null };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'layout.options',
+      description:
+        'What a layout editor offers: the fonts (id, label, kind, scripts, tabular figures), the ranges the check enforces (margin, base size, logo size, footer columns, items and text length, minimum contrast of the accent colour, the free positions and the smallest frame), the areas free elements may use per form of the address field, ' +
+        'the locked and the optional table columns, the footer fields, the sample documents of layout.preview, the kinds of document (`documentKinds`: a layout may change the table columns per kind in `deviations`) and the statements of the business the organization\'s country asks for on the first page (`requiredSellerStatements`).',
+      input: z.object({}),
+      output: z.object({
+        fonts: z.array(z.object({ id: z.string(), label: z.string(), kind: z.enum(['sans', 'serif', 'condensed', 'mono']), scripts: z.array(z.string()), tabularFigures: z.boolean() })),
+        ranges: z.object({
+          marginMm: rangeOutput,
+          baseSizePt: rangeOutput,
+          logoWidthMm: rangeOutput,
+          logoHeightMm: rangeOutput,
+          /** Form A (window from 27 mm): a logo higher than this reaches into the window. */
+          logoHeightFormAMaxMm: z.number(),
+          footerColumns: rangeOutput,
+          footerItemsPerColumnMax: z.int(),
+          footerTextLength: rangeOutput,
+          minAccentContrast: z.number(),
+          /** Free positions: distance of the anchor-side edge, distance of the top, width and largest height of a frame (millimetres). */
+          freeXMm: rangeOutput,
+          freeYMm: rangeOutput,
+          frameWidthMm: rangeOutput,
+          frameMaxHeightMm: rangeOutput,
+        }),
+        /** The room of free elements per address field form, in millimetres from the top-left corner of the page. */
+        areas: z.object({ A: areasOutput, B: areasOutput }),
+        lockedTableColumns: z.array(z.string()),
+        optionalTableColumns: z.array(z.string()),
+        footerFields: z.array(z.string()),
+        samples: z.array(z.string()),
+        /** The kinds of document a layout may deviate for (`deviations.<kind>.table.columns`) and that `layout.preview` can draw a sample as (`documentKind`). */
+        documentKinds: z.array(z.string()),
+        requiredSellerStatements: z.array(z.string()),
+      }),
+      scope: 'invoices:read',
+      risk: 'read',
+      handler: async (_input, context) => ({
+        fonts: LAYOUT_FONT_IDS.map((fontId) => {
+          const font = LAYOUT_FONTS[fontId];
+          return { id: font.id, label: font.label, kind: font.kind, scripts: [...font.scripts], tabularFigures: font.tabularFigures };
+        }),
+        ranges: {
+          marginMm: { ...LAYOUT_RANGES.marginMm },
+          baseSizePt: { ...LAYOUT_RANGES.baseSizePt },
+          logoWidthMm: { ...LAYOUT_RANGES.logoWidthMm },
+          logoHeightMm: { ...LAYOUT_RANGES.logoHeightMm },
+          logoHeightFormAMaxMm: LAYOUT_RANGES.logoHeightFormAMaxMm,
+          footerColumns: { ...LAYOUT_RANGES.footerColumns },
+          footerItemsPerColumnMax: LAYOUT_RANGES.footerItemsPerColumn.max,
+          footerTextLength: { ...LAYOUT_RANGES.footerTextLength },
+          minAccentContrast: LAYOUT_RANGES.minAccentContrast,
+          freeXMm: { ...LAYOUT_RANGES.freeXMm },
+          freeYMm: { ...LAYOUT_RANGES.freeYMm },
+          frameWidthMm: { ...LAYOUT_RANGES.frameWidthMm },
+          frameMaxHeightMm: { ...LAYOUT_RANGES.frameMaxHeightMm },
+        },
+        areas: { A: layoutAreas('A'), B: layoutAreas('B') },
+        lockedTableColumns: [...LOCKED_TABLE_COLUMNS],
+        optionalTableColumns: [...OPTIONAL_TABLE_COLUMNS],
+        footerFields: [...FOOTER_FIELDS],
+        samples: [...LAYOUT_SAMPLE_IDS],
+        documentKinds: [...DOCUMENT_KINDS],
+        requiredSellerStatements: [...(await requiredStatementsOf(context))],
+      }),
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'layout.preview',
+      description:
+        'Draw a sample document with a layout that is not saved: give the layout data (as layout.get shows it), optionally a logo (`logoFileId`: a file stored with organization_logo.store; null: no logo; left out: the profile\'s logo) ' +
+        'and a `sample` (short, several_pages, discount_advance, payment_code, long_recipient, estimate; default short) in `language` de or en (default de). ' +
+        '`documentKind` (invoice, estimate, cancellation, advance, final) draws the sample as that kind of document with its title, so that the layout\'s deviation for it shows. ' +
+        'The layout is checked as layout.update checks it. `problems` lists all of them with their `severity`: with an error there is no page (`contentBase64` is null, `frames` is empty, the page size is null and `pageCount` is 0); ' +
+        'warnings (`elements_overlap`, `content_overflows`: lines of a free frame that did not fit) come with the page. Without errors `contentBase64` is the PDF, ' +
+        'drawn with the organization\'s own data and invented recipient and lines, marked as a draft. `frames` says where the renderer drew each element (logo, contact, returnAddress, addressField, infoBlock, table, paymentCode, footer, footerColumn), ' +
+        'in millimetres from the top-left corner of the page, with its page number from 1 (`table`, `footer` and `footerColumn` once per page); `logo` has `kind` logo or name. A free `contact` or `footerColumn` reports its frame, with `overflow: true` when lines were cut. ' +
+        '`areas` is the room of free elements (letterhead, footer) for the layout\'s address field form, null when that is not valid. Nothing is stored.',
+      input: z.object({
+        layout: layoutData,
+        logoFileId: id.nullable().optional(),
+        sample: z.enum(LAYOUT_SAMPLE_IDS).default('short'),
+        language: z.enum(['de', 'en']).default('de'),
+        /** Draw the sample as this kind of document (title, labels and block of the kind), so that a deviation for it shows. Default: the `estimate` sample is an estimate, every other sample an invoice. */
+        documentKind: z.enum(DOCUMENT_KINDS).optional(),
+      }),
+      output: z.object({
+        problems: z.array(problemOutput),
+        areas: areasOutput.nullable(),
+        contentBase64: z.string().nullable(),
+        frames: z.array(layoutFrame),
+        pageWidthMm: z.number().nullable(),
+        pageHeightMm: z.number().nullable(),
+        pageCount: z.number().int(),
+      }),
+      scope: 'invoices:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const profile = await profileOf(context);
+        if (profile === undefined) throw new InvoicingError('profile_missing', 'Enter the organization profile first (organization_profile.set).');
+        const logoFileId = input.logoFileId === undefined ? (profile.logoFileId ?? null) : input.logoFileId;
+        await requireLogo(context, logoFileId);
+        const problems = await problemsOf(context, input.layout, logoFileId);
+        const form = (input.layout['addressField'] as { form?: unknown } | undefined)?.form;
+        const areas = form === 'A' || form === 'B' ? layoutAreas(form) : null;
+        if (layoutErrors(problems).length > 0) return { problems: problems.map((problem) => ({ ...problem })), areas, contentBase64: null, frames: [], pageWidthMm: null, pageHeightMm: null, pageCount: 0 };
+        const organization = await organizationOf(context);
+        const module = countries.get(organization.country);
+        const language = input.language === 'en' ? ('en' as const) : ('de-AT' as const);
+        const today = context.now.toISOString().slice(0, 10);
+        // The standard rate of the country: the highest rate of a taxable output code; 20 % where no tax profile is set yet.
+        let rateBp = 2000;
+        try {
+          const rates = (await taxEnvironment(context, countries, today)).codes.filter((code) => code.direction !== 'input' && code.category === 'taxable').map((code) => code.rate);
+          if (rates.length > 0) rateBp = Math.max(...rates);
+        } catch {
+          // keep the fallback
+        }
+        const printable = layoutSampleInvoice({
+          sample: input.sample,
+          language,
+          seller: printableSellerOf(profile, language),
+          footerText: profile.invoiceFooterText ?? undefined,
+          labels: module.invoiceTexts.labels(language),
+          rateBp,
+          today,
+          ...(input.documentKind !== undefined && { documentKind: input.documentKind }),
+        });
+        try {
+          const report: LayoutFrameReport = { frames: [], pageWidthMm: 0, pageHeightMm: 0, pageCount: 0 };
+          const bytes = await options.renderer.render({ printable, en16931: undefined, createdAt: context.now, layout: input.layout as unknown as DocumentLayout, logo: await logoOf(context, logoFileId), report });
+          const overflows = frameOverflows(report).map((overflow) => ({ severity: 'warning' as const, code: 'content_overflows', path: overflow.path, subject: overflow.subject }));
+          return { problems: [...problems, ...overflows], areas, contentBase64: encodeBase64(bytes), frames: report.frames, pageWidthMm: report.pageWidthMm || null, pageHeightMm: report.pageHeightMm || null, pageCount: report.pageCount };
+        } catch (error) {
+          throw new InvoicingError('render_failed', `The preview could not be rendered (${error instanceof Error ? error.message : String(error)}).`);
+        }
       },
     }),
   );

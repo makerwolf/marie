@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { fetchBytes, fetchFileBytes } from '../../../api/files';
 import { useI18n } from '../../../i18n';
 import { downloadBlob } from '../../../lib/hooks';
@@ -50,6 +50,7 @@ export function DocumentViewer({
   bytes: given,
   version = 0,
   defaultFit = 'height',
+  overlay,
 }: {
   fileId: string;
   mimeType: string;
@@ -62,6 +63,11 @@ export function DocumentViewer({
   version?: number;
   /** How a new document is fitted first: the receipt review fits the height, the invoice preview the width. */
   defaultFit?: 'height' | 'width';
+  /**
+   * Something drawn over the shown page of a PDF (the layout editor's frames): it gets the page number and the size the page has on the
+   * screen in pixels, and sits in a box of exactly that size on top of the page. It is not drawn while the page is rotated.
+   */
+  overlay?: (page: { page: number; width: number; height: number }) => ReactNode;
 }) {
   const { t } = useI18n();
   const kind = kindOf(mimeType);
@@ -348,7 +354,13 @@ export function DocumentViewer({
             <ErrorNotice error={renderError} />
           </div>
         )}
-        {kind === 'pdf' && <canvas ref={canvas} className={styles['page']} role="img" aria-label={t('viewer.pageLabel', { page, count: pageCount, name: fileName })} />}
+        {kind === 'pdf' && overlay === undefined && <canvas ref={canvas} className={styles['page']} role="img" aria-label={t('viewer.pageLabel', { page, count: pageCount, name: fileName })} />}
+        {kind === 'pdf' && overlay !== undefined && (
+          <div className={styles['frame']} style={natural === undefined ? undefined : { width: Math.floor(shown.width), height: Math.floor(shown.height) }}>
+            <canvas ref={canvas} className={styles['canvas']} role="img" aria-label={t('viewer.pageLabel', { page, count: pageCount, name: fileName })} />
+            {natural !== undefined && rotation === 0 && <div className={styles['overlay']}>{overlay({ page, width: Math.floor(shown.width), height: Math.floor(shown.height) })}</div>}
+          </div>
+        )}
         {kind === 'image' && imageUrl !== undefined && (
           <div className={styles['frame']} style={natural === undefined ? undefined : { width: shown.width, height: shown.height }}>
             <img

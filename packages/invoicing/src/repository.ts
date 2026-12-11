@@ -358,6 +358,8 @@ export interface DocumentRecord {
   readonly discountNet: number;
   /** The draft's own choice of the payment code (ADR-0039): null follows the organization's setting. */
   readonly scanToPay: boolean | null;
+  /** The draft's choice of layout (ADR-0050 slice 5): null follows the standard (a reopened document: the layout of its snapshot), `marie_standard` or the id of a layout. */
+  readonly layoutRef: string | null;
   /** The tax code the user or the resolver chose for new lines is not stored; each line carries its own. */
   readonly netTotal: number;
   readonly taxTotal: number;
@@ -569,6 +571,8 @@ export interface NewDraft {
   readonly advanceDeductions?: readonly AdvanceDeductionInput[] | undefined;
   /** The draft's choice of the payment code (ADR-0039); `null`: follow the organization's setting. Absent in a patch: unchanged. */
   readonly scanToPay?: boolean | null | undefined;
+  /** The draft's choice of layout (ADR-0050 slice 5): `null` follows the standard. Absent in a patch: unchanged; absent in a new draft: `null`. */
+  readonly layoutRef?: string | null | undefined;
 }
 
 export type DraftPatch = Omit<NewDraft, 'type' | 'lines'> & { readonly lines?: readonly NewDocumentLine[] | undefined };
@@ -794,6 +798,8 @@ export interface RenderInput {
   readonly logo?: { readonly bytes: Uint8Array; readonly mimeType: string } | undefined;
   /** The layout to draw with (ADR-0050). Absent: the page as it was drawn before layouts. */
   readonly layout?: import('@marie/einvoice').DocumentLayout | undefined;
+  /** Receives where each element was drawn (layout.preview); the bytes do not change. */
+  readonly report?: import('@marie/einvoice').LayoutFrameReport | undefined;
 }
 
 /** Turns a snapshot into a PDF (with the XML embedded when given). The composition root supplies the real one. */

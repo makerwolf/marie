@@ -35,6 +35,7 @@ import {
   type OrganizationProfileFields,
   type RenderInput,
 } from './repository.js';
+import { effectiveLayoutOf } from './layout-choice.js';
 import { buyerParty, factsOf, sellerParty, type DocumentView } from './snapshot.js';
 import { computeDocumentAmounts, discountOf, type DocumentDiscountInput, type LineInput, type PriceMode } from './totals.js';
 import { documentOutput, lineInput, parseQuantity, quantityString, totalsOutput, type issueOutput } from './schemas.js';
@@ -466,6 +467,8 @@ export async function toDocumentOutput(context: HandlerContext, document: Docume
     discount: discountOf(document),
     scanToPay: document.scanToPay,
     scanToPayPrinted: document.rendering?.scanToPay === true,
+    layoutRef: document.layoutRef,
+    effectiveLayout: await effectiveLayoutOf(context, document),
     totals: document.totals,
     paidAmount: paid,
     openAmount: open,

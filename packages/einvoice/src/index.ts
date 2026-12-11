@@ -11,3 +11,6 @@ export { readPdfAttachments, type PdfAttachment } from './read-pdf.js';
 export * from './layout.js';
 export * from './layout-validate.js';
 export { LAYOUT_FONTS, type LayoutFont } from './fonts.js';
+export * from './layout-samples.js';
+export { layoutAreas, FOOTER_AREA_HEIGHT_MM, type RectMm } from './invoice-metrics.js';
+export { CONTACT_NOMINAL_HEIGHT_MM } from './layout-geometry.js';

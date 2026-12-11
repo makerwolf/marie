@@ -66,6 +66,15 @@
   box-shadow: var(--shadow);
 }
 
+.canvas {
+  display: block;
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+}
+
 .image {
   position: absolute;
   left: 50%;

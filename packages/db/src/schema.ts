@@ -909,6 +909,7 @@ export interface DocumentTable {
   discount_amount: number | null;
   discount_net: Generated<number>;
   scan_to_pay: boolean | null;
+  layout_ref: string | null;
 }
 
 export interface DocumentLineTable {

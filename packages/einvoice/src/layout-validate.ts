@@ -5,12 +5,15 @@
 import {
   FOOTER_FIELDS,
   LAYOUT_FONT_IDS,
+  DOCUMENT_KINDS,
   LOCKED_TABLE_COLUMNS,
   OPTIONAL_TABLE_COLUMNS,
   type DocumentLayout,
   type LayoutProblem,
   type RequiredSellerStatement,
 } from './layout.js';
+import { PAGE_HEIGHT_MM, PAGE_WIDTH_MM, layoutAreas } from './invoice-metrics.js';
+import { isInside, layoutElements, overlaps } from './layout-geometry.js';
 
 export interface LayoutCheckContext {
   /** The statements of the business the country asks for on the first page. */
@@ -21,6 +24,25 @@ export interface LayoutCheckContext {
 
 /** The smallest contrast of the accent colour against white paper (WCAG 2 contrast ratio; 4.5 is its level AA for text). */
 export const MIN_ACCENT_CONTRAST = 4.5;
+
+/** The ranges `checkLayout` enforces, for the editor to offer (millimetres, points, counts, characters). */
+export const LAYOUT_RANGES = {
+  marginMm: { min: 10, max: 30 },
+  baseSizePt: { min: 8, max: 11 },
+  logoWidthMm: { min: 10, max: 170 },
+  logoHeightMm: { min: 5, max: 30 },
+  /** Form A leaves the letterhead 27 mm: a logo higher than this reaches into the window. */
+  logoHeightFormAMaxMm: 12,
+  footerColumns: { min: 1, max: 4 },
+  footerItemsPerColumn: { max: 8 },
+  footerTextLength: { min: 1, max: 200 },
+  /** Free positions (slice 4): the distance of the anchor-side edge, the distance of the top, the width and the largest height of a frame. */
+  freeXMm: { min: 0, max: PAGE_WIDTH_MM },
+  freeYMm: { min: 0, max: PAGE_HEIGHT_MM },
+  frameWidthMm: { min: 20, max: PAGE_WIDTH_MM },
+  frameMaxHeightMm: { min: 5, max: PAGE_HEIGHT_MM },
+  minAccentContrast: MIN_ACCENT_CONTRAST,
+} as const;
 
 const HORIZONTAL = ['left', 'center', 'right'];
 const SIDES = ['left', 'right'];
@@ -41,10 +63,10 @@ export function contrastOnWhite(color: string): number | undefined {
 
 export function checkLayout(input: unknown, context: LayoutCheckContext): LayoutProblem[] {
   const problems: LayoutProblem[] = [];
-  const add = (code: LayoutProblem['code'], path: string, subject?: string): void => {
-    problems.push(subject === undefined ? { code, path } : { code, path, subject });
+  const add = (code: LayoutProblem['code'], path: string, subject?: string, severity: LayoutProblem['severity'] = 'error'): void => {
+    problems.push(subject === undefined ? { severity, code, path } : { severity, code, path, subject });
   };
-  if (!isBag(input) || input.schemaVersion !== 1) return [{ code: 'schema_version_unknown', path: 'schemaVersion' }];
+  if (!isBag(input) || input.schemaVersion !== 1) return [{ severity: 'error', code: 'schema_version_unknown', path: 'schemaVersion' }];
 
   const bag = (parent: Bag, key: string, path: string): Bag => {
     const value = parent[key];
@@ -64,13 +86,25 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
     if (typeof parent[key] !== 'boolean') add('unknown_value', path);
   };
 
+  /** An optional free position (`frame`: with a width and a largest height). */
+  const freeObject = (value: unknown, path: string, frame: boolean): void => {
+    if (!isBag(value)) return add('unknown_value', path);
+    oneOf(value, 'anchor', `${path}.anchor`, SIDES);
+    number(value, 'xMm', `${path}.xMm`, LAYOUT_RANGES.freeXMm.min, LAYOUT_RANGES.freeXMm.max);
+    number(value, 'yMm', `${path}.yMm`, LAYOUT_RANGES.freeYMm.min, LAYOUT_RANGES.freeYMm.max);
+    if (frame) {
+      number(value, 'widthMm', `${path}.widthMm`, LAYOUT_RANGES.frameWidthMm.min, LAYOUT_RANGES.frameWidthMm.max);
+      number(value, 'maxHeightMm', `${path}.maxHeightMm`, LAYOUT_RANGES.frameMaxHeightMm.min, LAYOUT_RANGES.frameMaxHeightMm.max);
+    }
+  };
+
   const page = bag(input, 'page', 'page');
-  number(page, 'marginMm', 'page.marginMm', 10, 30);
+  number(page, 'marginMm', 'page.marginMm', LAYOUT_RANGES.marginMm.min, LAYOUT_RANGES.marginMm.max);
 
   const type = bag(input, 'type', 'type');
   oneOf(type, 'baseFont', 'type.baseFont', LAYOUT_FONT_IDS);
   if (type.headingFont !== undefined) oneOf(type, 'headingFont', 'type.headingFont', LAYOUT_FONT_IDS);
-  number(type, 'baseSizePt', 'type.baseSizePt', 8, 11);
+  number(type, 'baseSizePt', 'type.baseSizePt', LAYOUT_RANGES.baseSizePt.min, LAYOUT_RANGES.baseSizePt.max);
   const contrast = typeof type.accentColor === 'string' ? contrastOnWhite(type.accentColor) : undefined;
   if (contrast === undefined) add('unknown_value', 'type.accentColor');
   else if (contrast < MIN_ACCENT_CONTRAST) add('contrast_too_low', 'type.accentColor');
@@ -78,12 +112,17 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   const letterhead = bag(input, 'letterhead', 'letterhead');
   const logo = bag(letterhead, 'logo', 'letterhead.logo');
   oneOf(logo, 'place', 'letterhead.logo.place', HORIZONTAL);
-  number(logo, 'widthMm', 'letterhead.logo.widthMm', 10, 170);
-  number(logo, 'heightMm', 'letterhead.logo.heightMm', 5, 30);
+  number(logo, 'widthMm', 'letterhead.logo.widthMm', LAYOUT_RANGES.logoWidthMm.min, LAYOUT_RANGES.logoWidthMm.max);
+  number(logo, 'heightMm', 'letterhead.logo.heightMm', LAYOUT_RANGES.logoHeightMm.min, LAYOUT_RANGES.logoHeightMm.max);
   const contact = bag(letterhead, 'contact', 'letterhead.contact');
   flag(contact, 'visible', 'letterhead.contact.visible');
   oneOf(contact, 'place', 'letterhead.contact.place', HORIZONTAL);
-  if (contact.visible === true && contact.place === logo.place) add('places_collide', 'letterhead.contact.place');
+  if (logo.free !== undefined) freeObject(logo.free, 'letterhead.logo.free', false);
+  if (contact.free !== undefined) freeObject(contact.free, 'letterhead.contact.free', true);
+  // A free element is judged by its frame (below), not by its place.
+  const logoPlaced = logo.free === undefined;
+  const contactPlaced = contact.free === undefined;
+  if (logoPlaced && contactPlaced && contact.visible === true && contact.place === logo.place) add('places_collide', 'letterhead.contact.place');
 
   const addressField = bag(input, 'addressField', 'addressField');
   oneOf(addressField, 'form', 'addressField.form', ['A', 'B']);
@@ -93,24 +132,39 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   // Form A leaves the letterhead 27 mm: a logo higher than 12 mm reaches into the window, and so does a contact block that is not on the
   // side away from the window (the information block below it gives way, the window cannot).
   if (addressField.form === 'A') {
-    if (typeof logo.heightMm === 'number' && logo.heightMm > 12) add('value_out_of_range', 'letterhead.logo.heightMm');
-    if (contact.visible === true && SIDES.includes(addressField.window as string) && contact.place !== (addressField.window === 'left' ? 'right' : 'left')) {
+    if (logoPlaced && typeof logo.heightMm === 'number' && logo.heightMm > LAYOUT_RANGES.logoHeightFormAMaxMm) add('value_out_of_range', 'letterhead.logo.heightMm');
+    if (contactPlaced && contact.visible === true && SIDES.includes(addressField.window as string) && contact.place !== (addressField.window === 'left' ? 'right' : 'left')) {
       add('places_collide', 'letterhead.contact.place');
     }
   }
 
-  const table = bag(input, 'table', 'table');
-  const columns = Array.isArray(table.columns) ? (table.columns as unknown[]) : undefined;
-  if (columns === undefined) add('unknown_value', 'table.columns');
-  else {
+  /** The rules of a column list: every locked column once, optional ones at most once, nothing unknown. */
+  const checkColumns = (value: unknown, path: string): void => {
+    const columns = Array.isArray(value) ? (value as unknown[]) : undefined;
+    if (columns === undefined) return add('unknown_value', path);
     const known: readonly string[] = [...LOCKED_TABLE_COLUMNS, ...OPTIONAL_TABLE_COLUMNS];
     const seen = new Set<string>();
     columns.forEach((column, index) => {
-      if (typeof column !== 'string' || !known.includes(column)) add('unknown_value', `table.columns.${index}`);
-      else if (seen.has(column)) add('column_twice', `table.columns.${index}`, column);
+      if (typeof column !== 'string' || !known.includes(column)) add('unknown_value', `${path}.${index}`);
+      else if (seen.has(column)) add('column_twice', `${path}.${index}`, column);
       else seen.add(column);
     });
-    for (const column of LOCKED_TABLE_COLUMNS) if (!seen.has(column)) add('column_missing', 'table.columns', column);
+    for (const column of LOCKED_TABLE_COLUMNS) if (!seen.has(column)) add('column_missing', path, column);
+  };
+  const table = bag(input, 'table', 'table');
+  checkColumns(table.columns, 'table.columns');
+  if (input.deviations !== undefined) {
+    if (!isBag(input.deviations)) add('unknown_value', 'deviations');
+    else {
+      for (const [kind, deviation] of Object.entries(input.deviations)) {
+        if (!(DOCUMENT_KINDS as readonly string[]).includes(kind)) add('unknown_value', `deviations.${kind}`);
+        else if (!isBag(deviation)) add('unknown_value', `deviations.${kind}`);
+        else if (deviation.table !== undefined) {
+          if (!isBag(deviation.table)) add('unknown_value', `deviations.${kind}.table`);
+          else checkColumns(deviation.table.columns, `deviations.${kind}.table.columns`);
+        }
+      }
+    }
   }
 
   const payment = bag(input, 'payment', 'payment');
@@ -120,18 +174,23 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   flag(footer, 'onEveryPage', 'footer.onEveryPage');
   flag(footer, 'pageNumbers', 'footer.pageNumbers');
   const footerFields = new Set<string>();
+  if (footer.columnFrames !== undefined) {
+    const frames = footer.columnFrames;
+    if (!Array.isArray(frames) || (Array.isArray(footer.columns) && frames.length > footer.columns.length)) add('value_out_of_range', 'footer.columnFrames');
+    else (frames as unknown[]).forEach((frame, index) => frame === null || freeObject(frame, `footer.columnFrames.${index}`, true));
+  }
   const footerColumns = Array.isArray(footer.columns) ? (footer.columns as unknown[]) : undefined;
-  if (footerColumns === undefined || footerColumns.length < 1 || footerColumns.length > 4) add('value_out_of_range', 'footer.columns');
+  if (footerColumns === undefined || footerColumns.length < LAYOUT_RANGES.footerColumns.min || footerColumns.length > LAYOUT_RANGES.footerColumns.max) add('value_out_of_range', 'footer.columns');
   else {
     footerColumns.forEach((column, index) => {
       const path = `footer.columns.${index}`;
-      if (!Array.isArray(column) || column.length > 8) return add('value_out_of_range', path);
+      if (!Array.isArray(column) || column.length > LAYOUT_RANGES.footerItemsPerColumn.max) return add('value_out_of_range', path);
       (column as unknown[]).forEach((item, itemIndex) => {
         const itemPath = `${path}.${itemIndex}`;
         if (!isBag(item)) return add('unknown_value', itemPath);
         if (typeof item.field === 'string' && (FOOTER_FIELDS as readonly string[]).includes(item.field) && item.text === undefined) footerFields.add(item.field);
         else if (typeof item.text === 'string' && item.field === undefined) {
-          if (item.text.length < 1 || item.text.length > 200) add('value_out_of_range', itemPath);
+          if (item.text.length < LAYOUT_RANGES.footerTextLength.min || item.text.length > LAYOUT_RANGES.footerTextLength.max) add('value_out_of_range', itemPath);
         } else add('unknown_value', itemPath);
       });
     });
@@ -140,6 +199,7 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   const followingPages = bag(input, 'followingPages', 'followingPages');
   flag(followingPages, 'logo', 'followingPages.logo');
 
+  const sound = problems.length === 0;
   // The statements of the business on the first page. The information block always prints the VAT id and the tax number
   // when the business has them, so only what the layout can leave out is checked: the name and the address.
   const namePrinted = footerFields.has('name') || addressField.returnAddressLine === true || !context.hasLogo;
@@ -148,10 +208,31 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
     const printed = statement === 'name' ? namePrinted : statement === 'address' ? addressPrinted : statement === 'companyRegister' ? footerFields.has('companyRegister') : true;
     if (!printed) add('seller_statement_missing', 'footer.columns', statement);
   }
+
+  // Free elements (slice 4): judged by their frames, once the data is sound enough to compute them.
+  if (sound && (logo.free !== undefined || contact.free !== undefined || footer.columnFrames !== undefined)) {
+    const layout = input as unknown as DocumentLayout;
+    const areas = layoutAreas(layout.addressField.form);
+    const elements = layoutElements(layout, { requiredSellerStatements: context.requiredSellerStatements, hasLogo: context.hasLogo });
+    for (const element of elements) {
+      if (element.free && !isInside(element.rect, areas[element.area])) add('outside_area', element.path, element.id);
+    }
+    elements.forEach((a, i) => {
+      for (const b of elements.slice(i + 1)) {
+        if (a.area !== b.area || !(a.free || b.free) || !overlaps(a.rect, b.rect)) continue;
+        // The element that is covered, or covers, may print what the country requires; then the layout is refused.
+        const required = a.carries.length > 0 || b.carries.length > 0;
+        add(required ? 'covers_required' : 'elements_overlap', a.free ? a.path : b.path, `${a.id}+${b.id}`, required ? 'error' : 'warning');
+      }
+    });
+  }
   return problems;
 }
 
+/** The problems that refuse a layout. */
+export const layoutErrors = (problems: readonly LayoutProblem[]): LayoutProblem[] => problems.filter((problem) => problem.severity === 'error');
+
 /** Narrows checked data to a layout. */
 export function isLayout(input: unknown, context: LayoutCheckContext): input is DocumentLayout {
-  return checkLayout(input, context).length === 0;
+  return layoutErrors(checkLayout(input, context)).length === 0;
 }

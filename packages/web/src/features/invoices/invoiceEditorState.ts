@@ -36,6 +36,8 @@ export interface Header {
   discountText: string;
   /** The payment code "Zahlen mit Code" (ADR-0039): the draft's own choice; null follows the organization's setting. */
   scanToPay: boolean | null;
+  /** The layout of the draft (ADR-0050 slice 5): null the standard, `marie_standard` or a layout id. */
+  layoutRef: string | null;
 }
 
 /** An advance invoice whose time of supply is not stated (yet) or not agreed has no service dates to show: its stored dates mean nothing. */
@@ -60,6 +62,7 @@ export function headerOf(doc: Doc, locale: Locale): Header {
     footerText: doc.footerText ?? '',
     paymentTerms: doc.paymentTerms ?? '',
     scanToPay: doc.scanToPay,
+    layoutRef: doc.layoutRef ?? null,
   };
 }
 

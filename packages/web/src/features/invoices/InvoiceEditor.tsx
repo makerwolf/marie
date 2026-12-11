@@ -17,6 +17,7 @@ import { localized } from '../contacts/model';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
 import { AdvanceSection, PartDeductionSection } from './AdvanceSection';
 import { InvoiceHeaderSection } from './InvoiceHeaderSection';
+import { LayoutChoice } from '../layouts/LayoutChoice';
 import { ScanToPayChoice } from './ScanToPayChoice';
 import { useItemChoices } from '../items/model';
 import { InvoiceLinesSection } from './InvoiceLinesSection';
@@ -117,8 +118,8 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const latest = useRef({ header, rows, defaultCode, suggestionKnown, expectedSupply: doc.expectedSupply });
-  latest.current = { header, rows, defaultCode, suggestionKnown, expectedSupply: doc.expectedSupply };
+  const latest = useRef({ header, rows, defaultCode, suggestionKnown, expectedSupply: doc.expectedSupply, layoutRef: doc.layoutRef ?? null });
+  latest.current = { header, rows, defaultCode, suggestionKnown, expectedSupply: doc.expectedSupply, layoutRef: doc.layoutRef ?? null };
   const saving = useRef(false);
   const again = useRef(false);
 
@@ -127,7 +128,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
       again.current = true;
       return;
     }
-    const { header: h, rows: current, defaultCode: code, suggestionKnown: known, expectedSupply } = latest.current;
+    const { header: h, rows: current, defaultCode: code, suggestionKnown: known, expectedSupply, layoutRef: storedLayout } = latest.current;
     const issue = parseDateText(h.issueDate);
     const from = parseDateText(h.serviceFrom);
     const to = h.serviceTo.trim() === '' ? from : parseDateText(h.serviceTo);
@@ -185,6 +186,8 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
         footerText: orNull(h.footerText),
         paymentTerms: orNull(h.paymentTerms),
         scanToPay: h.scanToPay,
+        // Only a change is sent: a layout that was deleted since stays as it is until the person chooses another.
+        ...(h.layoutRef !== storedLayout && { layoutRef: h.layoutRef }),
         discount,
         lines: sendable.map((entry) => entry.read.input as NonNullable<typeof entry.read.input>),
       });
@@ -523,6 +526,8 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
           onChange={(scanToPay) => setH({ scanToPay })}
         />
       )}
+
+      <LayoutChoice value={header.layoutRef} effectiveName={doc.effectiveLayout?.name ?? ''} reopened={initial.reopened} disabled={!canWrite} onChange={(layoutRef) => setH({ layoutRef })} />
 
       <div id="invoice-validation">
         <ValidationPanel

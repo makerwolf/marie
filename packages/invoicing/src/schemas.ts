@@ -315,6 +315,10 @@ export const documentOutput = z.object({
   scanToPay: z.boolean().nullable(),
   /** Issued documents: the page carries the payment code (frozen at the issue); false before the issue and on documents issued without it. */
   scanToPayPrinted: z.boolean(),
+  /** The draft's choice of layout (ADR-0050): `marie_standard` or a layout id; null follows the standard (a reopened document: its snapshot's layout). Always null once issued. */
+  layoutRef: z.string().nullable(),
+  /** The layout the page is or will be drawn with: a draft or a reopened document as `layout.preview`/`issue` would resolve it now, an issued document as it was frozen. `ref` is null and `name` "MARIE Standard" for a document issued before layouts (drawn as it always was); `versionNo` is null for the built-in layout. */
+  effectiveLayout: z.object({ ref: z.string().nullable(), name: z.string(), versionNo: z.int().nullable() }),
   totals: totalsOutput,
   /** Sum of the posted payments. */
   paidAmount: minorUnits,
@@ -349,6 +353,9 @@ export const deliveryOutput = z.object({
   actor: actorOutput,
 });
 
+/** An id of an organization's layout, or the key of the built-in one. */
+export const documentLayoutRefInput = z.union([id, z.literal('marie_standard')]);
+
 export const draftHeaderInput = z.object({
   contactId: id,
   /** Default: today. */
@@ -370,4 +377,6 @@ export const draftHeaderInput = z.object({
   discount: documentDiscountInput.nullable().optional(),
   /** The payment code "Zahlen mit Code" on this invoice (ADR-0039): `true` or `false` for this draft, `null` follows the organization's setting (the default). Euro invoices only; printed on the issued PDF, and only if the organization has an IBAN when it is issued. */
   scanToPay: z.boolean().nullable().optional(),
+  /** The layout of the page (ADR-0050): the id of a layout (layout.list) or `marie_standard`; `null` follows the organization's standard layout (a reopened invoice: the layout of its snapshot). An unknown or deleted layout is refused with `layout_not_found`. */
+  layoutRef: documentLayoutRefInput.nullable().optional(),
 });

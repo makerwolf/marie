@@ -41,7 +41,8 @@ sondern aus dem Datum **Gültig bis** und dem heutigen Tag errechnet; ein Angebo
    Umsatzsteuer)** eingeben, und fügen Positionen mit **Position hinzufügen** hinzu. Die Positionen arbeiten
    wie bei der Rechnung: Beschreibung, Menge, Einheit, Einzelpreis, Rabatt, Steuer, Erlöskategorie. Einzelheiten
    stehen in [Rechnungen](rechnungen.md).
-5. Unten stehen **Schlusstext** und **Zahlungsbedingungen**. Alles wird automatisch gespeichert; die Leiste
+5. Unten stehen **Schlusstext** und **Zahlungsbedingungen** und, wenn Sie eigene Layouts haben, die Wahl **Layout**
+   (**Standard (Name)**, **MARIE Standard** oder eines Ihrer Layouts; siehe [Layouts](layouts.md)). Alles wird automatisch gespeichert; die Leiste
    unten zeigt den Speicherstand („Gespeichert“, „Speichert …“). Mit **Vorschau einblenden** sehen Sie das PDF
    als Entwurf, mit **Entwurf verwerfen** löschen Sie den Entwurf (er hat keine Nummer, es entsteht keine
    Lücke).

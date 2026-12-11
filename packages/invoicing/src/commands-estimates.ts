@@ -14,6 +14,7 @@
  * Scopes: `estimates:read` (get, list, preview), `estimates:write` (drafts, mark, duplicate), `estimates:issue` (issue:
  * risk `irreversible`, like an invoice), `invoices:write` (convert: it makes an invoice draft).
  */
+import type { LayoutFrameReport } from '@marie/einvoice';
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { FILE_STORE, encodeBase64, sanitizeFileName, sha256Hex } from '@marie/files';
 import { z } from 'zod';
@@ -37,12 +38,12 @@ import {
   type IssueOutput,
 } from './engine.js';
 import { InvoicingError } from './errors.js';
-import { layoutRenderInput, standardLayoutOf } from './layout-resolve.js';
+import { layoutRefFromSnapshot, layoutRenderInput, requireLayoutRef, requireOverflowAcknowledged, resolveDocumentLayout } from './layout-resolve.js';
 import { formatNumber, parsePattern, yearOf } from './numbering.js';
 import { discountOf } from './totals.js';
 import { DOCUMENT_STORE, type DocumentDetail, type LegalNoteSnapshot } from './repository.js';
 import { deliveriesOf } from './commands-mail.js';
-import { deliveryOutput, documentDiscountInput, documentOutput, id, isoDate, issueOutput, language, lineInput, noteOutput, totalsOutput } from './schemas.js';
+import { deliveryOutput, documentDiscountInput, documentLayoutRefInput, documentOutput, id, isoDate, issueOutput, language, lineInput, noteOutput, totalsOutput } from './schemas.js';
 import { printableOf, viewOf } from './snapshot.js';
 
 /** How long an estimate holds when the person does not say. */
@@ -64,6 +65,8 @@ const estimateHeaderInput = z.object({
   paymentTerms: z.string().trim().max(500).nullable().optional(),
   /** A discount on the whole estimate (ADR-0037): `{ percentBp }` or `{ amount }`; `null` takes it away. */
   discount: documentDiscountInput.nullable().optional(),
+  /** The layout of the page (ADR-0050): the id of a layout (layout.list) or `marie_standard`; `null` follows the organization's standard layout. An unknown or deleted layout is refused with `layout_not_found`. */
+  layoutRef: documentLayoutRefInput.nullable().optional(),
 });
 
 const listedDocument = documentOutput.omit({ lines: true, payments: true, links: true, organizationSnapshot: true, contactSnapshot: true, legalNotes: true, acknowledgedWarnings: true });
@@ -147,6 +150,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
       inverse: 'estimate.draft.discard',
       handler: async (input, context) => {
         const contact = await requireContact(context, input.contactId);
+        await requireLayoutRef(context, input.layoutRef);
         const profile = await profileOf(context);
         const issueDate = input.issueDate ?? todayOf(context);
         const validUntil = input.validUntil !== undefined ? input.validUntil : addDays(issueDate, DEFAULT_ESTIMATE_VALIDITY_DAYS);
@@ -170,6 +174,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
           footerText: input.footerText ?? null,
           paymentTerms: input.paymentTerms ?? null,
           discount,
+          layoutRef: input.layoutRef ?? null,
           totals: totalsOf(totals),
           lines,
           kind: 'regular',
@@ -198,6 +203,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
       handler: async (input, context) => {
         const draft = await requireDocument(context, input.id, { forUpdate: true });
         requireEstimateDraft(draft);
+        await requireLayoutRef(context, input.layoutRef);
         const contactId = input.contactId ?? contactIdOf(draft);
         const contact = await requireContact(context, contactId);
         const profile = await profileOf(context);
@@ -225,6 +231,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
           footerText: input.footerText !== undefined ? input.footerText : draft.footerText,
           paymentTerms: input.paymentTerms !== undefined ? input.paymentTerms : draft.paymentTerms,
           discount,
+          ...(input.layoutRef !== undefined && { layoutRef: input.layoutRef }),
           totals: totalsOf(totals),
           lines,
           kind: 'regular',
@@ -353,7 +360,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
         const printable = printableOf({ view: { ...view, number: await numberToBeOf(context, document) }, organization: profile, contact: { ...contact, contactId: contact.id }, notes, labels: module.invoiceTexts.labels(document.language), isDraft: true });
         let bytes: Uint8Array;
         try {
-          bytes = await renderer.render({ printable, en16931: undefined, createdAt: context.now, ...(await layoutRenderInput(context, await standardLayoutOf(context, profile.logoFileId), profile.logoFileId)) });
+          bytes = await renderer.render({ printable, en16931: undefined, createdAt: context.now, ...(await layoutRenderInput(context, (await resolveDocumentLayout(context, document, profile.logoFileId)).frozen, profile.logoFileId)) });
         } catch (error) {
           throw new InvoicingError('render_failed', `The preview could not be rendered (${error instanceof Error ? error.message : String(error)}).`);
         }
@@ -369,6 +376,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
       name: 'estimate.issue',
       description:
         'Issue an estimate draft: check it (errors block; warnings must be listed in acknowledgedWarnings by their id; the invoice rules do not apply, but the validity must not end before the estimate date), ' +
+        'a text that does not fit a free frame of the layout needs layout_content_overflows@layout acknowledged too, ' +
         'take the next gapless number of the estimate series (default AN-{YYYY}-{seq:4}), freeze the snapshots (organization profile, contact, tax profile, legal notes, lines, totals), render the PDF ' +
         '(no EN 16931 data) and store it write-once with its hash. If anything fails, nothing is issued and no number is used. An issued estimate does not change except its status (estimate.mark). ' +
         'Read the stored PDF with invoice.get_file.',
@@ -399,10 +407,11 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
         }
         const allocation = await documents.allocateNumber('estimate', draft.issueDate);
         const view = { ...viewOf(draft, null), number: allocation.number };
-        // ADR-0050: the standard layout of the day is frozen with the estimate.
-        const frozenLayout = await standardLayoutOf(context, organization.logoFileId);
+        // ADR-0050: the layout the draft chose (else the standard layout of the day) is frozen with the estimate, as it is for an invoice.
+        const frozenLayout = (await resolveDocumentLayout(context, draft, organization.logoFileId)).frozen ?? undefined;
         const renderLayout = await layoutRenderInput(context, frozenLayout, organization.logoFileId);
         let bytes: Uint8Array;
+        const report: LayoutFrameReport = { frames: [], pageWidthMm: 0, pageHeightMm: 0, pageCount: 0 };
         try {
           bytes = await renderer.render({
             printable: printableOf({ view, organization, contact: contactSnapshot, notes: evaluated.requiredNotes, labels: module.invoiceTexts.labels(draft.language), isDraft: false }),
@@ -410,10 +419,12 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
             // A fixed date (the estimate date), so the same snapshot gives the same bytes.
             createdAt: new Date(`${draft.issueDate}T12:00:00Z`),
             ...renderLayout,
+            report,
           });
         } catch (error) {
           throw new InvoicingError('render_failed', `The document could not be rendered (${error instanceof Error ? error.message : String(error)}). Nothing was issued and no number was used.`);
         }
+        requireOverflowAcknowledged(report, input.acknowledgedWarnings);
         const blob = await context.tx.get(FILE_STORE).put(context.organizationId, bytes);
         const issued = await documents.freeze(draft.id, {
           allocation,
@@ -506,6 +517,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
           footerText: estimate.footerText,
           paymentTerms: estimate.paymentTerms,
           discount: discountOf(estimate),
+          layoutRef: await layoutRefFromSnapshot(context, estimate.rendering),
           totals: totalsOf(totals),
           lines,
           kind: 'regular',
@@ -552,6 +564,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
           footerText: source.footerText,
           paymentTerms: source.paymentTerms,
           discount: discountOf(source),
+          layoutRef: source.status === 'draft' && source.layoutRef !== null ? source.layoutRef : await layoutRefFromSnapshot(context, source.rendering),
           totals: totalsOf(totals),
           lines,
           kind: 'regular',

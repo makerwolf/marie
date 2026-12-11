@@ -70,6 +70,7 @@ Beträge. Weitere Bedienung:
 | **Preise eingeben als** | **Netto (ohne Umsatzsteuer)** oder **Brutto (mit Umsatzsteuer)**; bei Brutto rechnet der Server auf Nettopreise um, die Summe kann deshalb um einige Cent von Menge mal Preis abweichen |
 | **Einleitungstext**, **Schlusstext**, **Zahlungsbedingungen** | frei, die ersten stehen über, der Schlusstext unter den Positionen |
 | **Zahlen mit Code** | siehe unten |
+| **Layout** | wie der Beleg gezeichnet wird; erscheint nur, wenn Sie mindestens ein eigenes Layout haben, siehe [Layouts](layouts.md). **Standard (Name)** nimmt das Standard-Layout, dazu **MARIE Standard** und Ihre Layouts. Bei einer zur Korrektur geöffneten Rechnung heißt die erste Wahl **Wie ausgestellt (Name)**: das Layout vom Tag der Ausstellung. Wurde das gewählte Layout inzwischen gelöscht, steht der Standard da, mit einem Hinweis. Eine Kopie einer ausgestellten Rechnung übernimmt deren Layout, solange es besteht. |
 | Art des Dokuments | **Rechnung**, **Anzahlungsrechnung** oder **Schlussrechnung**, siehe [Anzahlungs- und Schlussrechnungen](anzahlungs-und-schlussrechnungen.md) |
 
 Rechnungen in Fremdwährung gibt es noch nicht; der Server meldet das beim Speichern.

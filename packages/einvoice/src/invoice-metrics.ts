@@ -6,7 +6,7 @@
  * (a shift by 0 stays exact, a scale by 1 stays exact).
  */
 import { LAYOUT_FONTS } from './fonts.js';
-import { MARIE_STANDARD_LAYOUT, type DocumentLayout, type HorizontalPlace, type TableColumn } from './layout.js';
+import { MARIE_STANDARD_LAYOUT, type DocumentLayout, type FreeFrame, type FreePoint, type HorizontalPlace, type TableColumn } from './layout.js';
 import { FONT_BOLD, FONT_REGULAR } from './pdf.js';
 
 export const MM = 72 / 25.4;
@@ -20,6 +20,52 @@ export const CONTINUATION_TOP = 60;
 
 /** The right margin of the standard layout: the x values of everything anchored on the right are given for it and shifted by the difference. */
 const RIGHT_STD = PAGE_WIDTH - 20 * MM;
+
+/** A4 in millimetres, for the checks that work in the units of the layout. */
+export const PAGE_WIDTH_MM = 210;
+export const PAGE_HEIGHT_MM = 297;
+
+/** A rectangle in millimetres from the top-left corner of the page. */
+export interface RectMm {
+  readonly xMm: number;
+  readonly yMm: number;
+  readonly widthMm: number;
+  readonly heightMm: number;
+}
+
+/**
+ * The room free elements may use (ADR-0050 slice 4), in one place.
+ *
+ *  - Letterhead: the full page width, from the top of the page down to where the return address line begins (27 mm for form A, 45 mm for form B).
+ *  - Footer: the band at the bottom of the page, 45 mm high (from 252 mm). Four columns of eight lines at base size 11 need about 8 x 10.4 pt = 29 mm
+ *    when no line wraps; the rest is room for wrapped lines. The standard footer starts at 271.6 mm; the band reaches higher so that a column may grow upwards.
+ */
+export const FOOTER_AREA_HEIGHT_MM = 45;
+export function layoutAreas(form: 'A' | 'B'): { readonly letterhead: RectMm; readonly footer: RectMm } {
+  return {
+    letterhead: { xMm: 0, yMm: 0, widthMm: PAGE_WIDTH_MM, heightMm: form === 'A' ? 27 : 45 },
+    footer: { xMm: 0, yMm: PAGE_HEIGHT_MM - FOOTER_AREA_HEIGHT_MM, widthMm: PAGE_WIDTH_MM, heightMm: FOOTER_AREA_HEIGHT_MM },
+  };
+}
+
+/** The left edge in millimetres of a box of `widthMm` that is anchored at `xMm` on its side. */
+export const leftEdgeMm = (point: Pick<FreePoint, 'anchor' | 'xMm'>, widthMm: number): number => (point.anchor === 'left' ? point.xMm : PAGE_WIDTH_MM - point.xMm - widthMm);
+
+/** A free frame in points: the left edge, the top, the size and the alignment of its text. */
+export interface FreeFrameBox {
+  readonly x: number;
+  readonly y: number;
+  readonly width: number;
+  readonly maxHeight: number;
+  readonly align: 'left' | 'right';
+}
+export const freeFrameBox = (frame: FreeFrame): FreeFrameBox => ({
+  x: frame.anchor === 'left' ? frame.xMm * MM : PAGE_WIDTH - frame.xMm * MM - frame.widthMm * MM,
+  y: frame.yMm * MM,
+  width: frame.widthMm * MM,
+  maxHeight: frame.maxHeightMm * MM,
+  align: frame.anchor,
+});
 
 export interface FontFiles {
   readonly regular: string;
@@ -61,8 +107,14 @@ export interface PageMetrics {
   readonly titleMinY: number;
   readonly info: { readonly x: number; readonly width: number };
   readonly letterhead: {
-    readonly logo: { readonly place: HorizontalPlace; readonly width: number; readonly height: number };
-    readonly contact: { readonly visible: boolean; readonly x: number; readonly width: number; readonly align: 'left' | 'center' | 'right' };
+    readonly logo: {
+      readonly place: HorizontalPlace;
+      readonly width: number;
+      readonly height: number;
+      /** Free position: the left edge and the top of the box in points, and the side its text and image align to. */
+      readonly free?: { readonly x: number; readonly y: number; readonly align: 'left' | 'right' } | undefined;
+    };
+    readonly contact: { readonly visible: boolean; readonly x: number; readonly width: number; readonly align: 'left' | 'center' | 'right'; readonly free?: FreeFrameBox | undefined };
     readonly nameBox: (place: HorizontalPlace) => { readonly x: number; readonly align: 'left' | 'center' | 'right' };
   };
   readonly followingLogo: boolean;
@@ -71,6 +123,10 @@ export interface PageMetrics {
   readonly table: TableGeometry;
   readonly scanToPayPlace: 'left' | 'right';
   readonly footer: DocumentLayout['footer'];
+  /** Per footer column: its free frame or null. */
+  readonly footerFrames: readonly (FreeFrameBox | null)[];
+  /** The areas of free elements, in millimetres. */
+  readonly areas: { readonly letterhead: RectMm; readonly footer: RectMm };
   readonly bodyBottomStd: number;
 }
 
@@ -174,8 +230,19 @@ export function pageMetrics(layout: DocumentLayout | undefined): PageMetrics {
     titleMinY,
     info,
     letterhead: {
-      logo: { place: source.letterhead.logo.place, width: source.letterhead.logo.widthMm * MM, height: source.letterhead.logo.heightMm * MM },
-      contact: { visible: source.letterhead.contact.visible, ...contact },
+      logo: {
+        place: source.letterhead.logo.place,
+        width: source.letterhead.logo.widthMm * MM,
+        height: source.letterhead.logo.heightMm * MM,
+        ...(source.letterhead.logo.free !== undefined && {
+          free: {
+            x: source.letterhead.logo.free.anchor === 'left' ? source.letterhead.logo.free.xMm * MM : PAGE_WIDTH - source.letterhead.logo.free.xMm * MM - source.letterhead.logo.widthMm * MM,
+            y: source.letterhead.logo.free.yMm * MM,
+            align: source.letterhead.logo.free.anchor,
+          },
+        }),
+      },
+      contact: { visible: source.letterhead.contact.visible, ...contact, ...(source.letterhead.contact.free !== undefined && { free: freeFrameBox(source.letterhead.contact.free) }) },
       nameBox,
     },
     followingLogo: source.followingPages.logo,
@@ -183,6 +250,11 @@ export function pageMetrics(layout: DocumentLayout | undefined): PageMetrics {
     table: tableGeometry(source.table.columns, left, right, shiftRight),
     scanToPayPlace: source.payment.scanToPayPlace,
     footer: source.footer,
+    footerFrames: source.footer.columns.map((_, index) => {
+      const frame = source.footer.columnFrames?.[index];
+      return frame === undefined || frame === null ? null : freeFrameBox(frame);
+    }),
+    areas: layoutAreas(source.addressField.form),
     bodyBottomStd: BODY_BOTTOM_STD,
   };
 }

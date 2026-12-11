@@ -174,7 +174,16 @@ Open:
   ([ADR-0050](adr/0050-document-layouts.md)). Built 2026-12-11 (slice 1):
   the layout as data with its check, six fonts with Latin Extended, the
   renderer drawing from a layout, the commands `layout.*`, the layout
-  frozen in an issued document. Open: the editor (slice 2) and the rest
+  frozen in an issued document; (slice 2) the page "Layouts" with the
+  editor: properties panel, the real PDF of a sample document as the
+  preview, versions; (slice 3) frames over the page: logo, contact block,
+  payment code and footer columns are dragged to their places; (slice 4)
+  a free position in millimetres per element in letterhead and footer,
+  with the overlap checks and a warning at issue when content does not
+  fit; (slice 5) own table columns per document kind, and the layout
+  chosen on the draft of an invoice or estimate. Open: slice 6 (letter
+  paper as background, default layout per contact, own fonts, free text
+  fields and images, layout as a file, other paper sizes)
 
 Not in this phase: recurring invoices, dunning, Peppol, invoices to federal
 agencies.

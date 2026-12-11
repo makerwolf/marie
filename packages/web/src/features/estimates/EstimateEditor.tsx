@@ -22,6 +22,7 @@ import { ValidationPanel } from '../invoices/ValidationPanel';
 import { DiscountTotalsRows, DocumentDiscountField } from '../invoices/DocumentDiscount';
 import { blankRow, discountFieldOf, readDocumentDiscount, readRow, rowFromLine, type DiscountMode, type Doc, type DocLine, type IssueTarget, type Row, type Validation } from '../invoices/model';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
+import { LayoutChoice } from '../layouts/LayoutChoice';
 import { EstimateIssueDialog } from './EstimateIssueDialog';
 import { FromEstimate } from './FromEstimate';
 import styles from '../invoices/Invoices.module.css';
@@ -42,6 +43,8 @@ interface Header {
   /** The discount on the whole document (ADR-0037): the unit and the text; an empty text is none. */
   discountMode: DiscountMode;
   discountText: string;
+  /** The layout of the draft (ADR-0050 slice 5): null the standard, `marie_standard` or a layout id. */
+  layoutRef: string | null;
 }
 
 function headerOf(doc: Doc, locale: Locale): Header {
@@ -56,6 +59,7 @@ function headerOf(doc: Doc, locale: Locale): Header {
     headerText: doc.headerText ?? '',
     footerText: doc.footerText ?? '',
     paymentTerms: doc.paymentTerms ?? '',
+    layoutRef: doc.layoutRef ?? null,
   };
 }
 
@@ -160,8 +164,8 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const latest = useRef({ header, rows, defaultCode, suggestionKnown });
-  latest.current = { header, rows, defaultCode, suggestionKnown };
+  const latest = useRef({ header, rows, defaultCode, suggestionKnown, layoutRef: doc.layoutRef ?? null });
+  latest.current = { header, rows, defaultCode, suggestionKnown, layoutRef: doc.layoutRef ?? null };
   const saving = useRef(false);
   const again = useRef(false);
 
@@ -170,7 +174,7 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
       again.current = true;
       return;
     }
-    const { header: h, rows: current, defaultCode: code, suggestionKnown: known } = latest.current;
+    const { header: h, rows: current, defaultCode: code, suggestionKnown: known, layoutRef: storedLayout } = latest.current;
     const issue = parseDateText(h.issueDate);
     const until = parseDateText(h.validUntil);
     if (!issue.ok || h.contactId === '' || !known) {
@@ -203,6 +207,8 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
         headerText: orNull(h.headerText),
         footerText: orNull(h.footerText),
         paymentTerms: orNull(h.paymentTerms),
+        // Only a change is sent: a layout that was deleted since stays as it is until the person chooses another.
+        ...(h.layoutRef !== storedLayout && { layoutRef: h.layoutRef }),
         discount,
         lines: sendable.map((entry) => entry.read.input as NonNullable<typeof entry.read.input>),
       });
@@ -617,6 +623,7 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
 
       <Field label={t('invoice.footerText')}>{(aria) => <textarea className={`input ${styles['grow']}`} rows={1} {...aria} value={header.footerText} disabled={!canWrite} onChange={(event) => setH({ footerText: event.target.value })} maxLength={2000} />}</Field>
       <Field label={t('invoice.paymentTerms')}>{(aria) => <textarea className={`input ${styles['grow']}`} rows={1} {...aria} value={header.paymentTerms} disabled={!canWrite} onChange={(event) => setH({ paymentTerms: event.target.value })} maxLength={500} />}</Field>
+      <LayoutChoice value={header.layoutRef} effectiveName={doc.effectiveLayout?.name ?? ''} reopened={false} disabled={!canWrite} onChange={(layoutRef) => setH({ layoutRef })} />
 
       <div id="estimate-validation">
         <ValidationPanel

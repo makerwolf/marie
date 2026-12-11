@@ -1,0 +1,474 @@
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { fail, mockApi, ok, sessionView, signedInRoutes, type Call, type Handler } from '../../test/mockApi';
+import { renderApp } from '../../test/render';
+
+// The viewer draws PDFs with pdf.js, which jsdom cannot do: the test only needs to know what it was given.
+vi.mock('../receipts/viewer/DocumentViewer', () => ({
+  DocumentViewer: ({ bytes }: { bytes?: ArrayBuffer }) => <div data-testid="viewer-stub">{`bytes:${bytes?.byteLength ?? -1}`}</div>,
+}));
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+  globalThis.sessionStorage.clear();
+  globalThis.localStorage.clear();
+});
+
+const COMMANDS = 'POST /api/commands/';
+const BASE_LAYOUT = {
+  schemaVersion: 1,
+  page: { marginMm: 20 },
+  type: { baseFont: 'inter', baseSizePt: 9, accentColor: '#111111' },
+  letterhead: { logo: { place: 'left', widthMm: 60, heightMm: 20 }, contact: { visible: true, place: 'right' } },
+  addressField: { form: 'B', window: 'left', returnAddressLine: true, foldMarks: true },
+  table: { columns: ['position', 'description', 'quantity', 'unit', 'unitPrice', 'vatRate', 'amount'] },
+  payment: { scanToPayPlace: 'right' },
+  footer: { columns: [[{ field: 'name' }, { field: 'address' }], [{ field: 'phone' }], [{ field: 'vatId' }]], onEveryPage: true, pageNumbers: true },
+  followingPages: { logo: false },
+};
+const OPTIONS = {
+  fonts: [
+    { id: 'inter', label: 'Inter', kind: 'sans', scripts: ['latin', 'latin-ext', 'greek', 'cyrillic'], tabularFigures: true },
+    { id: 'lora', label: 'Lora', kind: 'serif', scripts: ['latin', 'latin-ext', 'cyrillic'], tabularFigures: true },
+  ],
+  ranges: {
+    marginMm: { min: 10, max: 30 },
+    baseSizePt: { min: 8, max: 11 },
+    logoWidthMm: { min: 10, max: 170 },
+    logoHeightMm: { min: 5, max: 30 },
+    logoHeightFormAMaxMm: 12,
+    footerColumns: { min: 1, max: 4 },
+    footerItemsPerColumnMax: 8,
+    footerTextLength: { min: 1, max: 200 },
+    minAccentContrast: 4.5,
+    freeXMm: { min: 0, max: 210 },
+    freeYMm: { min: 0, max: 297 },
+    frameWidthMm: { min: 20, max: 190 },
+    frameMaxHeightMm: { min: 5, max: 60 },
+  },
+  areas: {
+    A: { letterhead: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 27 }, footer: { xMm: 0, yMm: 252, widthMm: 210, heightMm: 45 } },
+    B: { letterhead: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 45 }, footer: { xMm: 0, yMm: 252, widthMm: 210, heightMm: 45 } },
+  },
+  lockedTableColumns: ['description', 'quantity', 'unitPrice', 'vatRate', 'amount'],
+  optionalTableColumns: ['position', 'unit'],
+  footerFields: ['name', 'address', 'phone', 'email', 'web', 'vatId', 'taxNumber', 'companyRegister', 'accountHolder', 'iban', 'bic', 'footerText'],
+  samples: ['short', 'several_pages', 'discount_advance', 'payment_code', 'long_recipient', 'estimate'],
+  documentKinds: ['invoice', 'estimate', 'cancellation', 'advance', 'final'],
+  requiredSellerStatements: ['name', 'address'],
+};
+const BUILT_IN = { builtIn: true, key: 'marie_standard', id: null, name: 'MARIE Standard', versionNo: null, isStandard: false, logoFileId: null };
+const OWN = { builtIn: false, key: null, id: 'l-1', name: 'Briefpapier', versionNo: 2, isStandard: true, logoFileId: null };
+const OTHER = { builtIn: false, key: null, id: 'l-2', name: 'Schlicht', versionNo: 1, isStandard: false, logoFileId: null };
+
+const detailOf = (summary: typeof OWN | typeof BUILT_IN, layout: object = BASE_LAYOUT) => ({
+  ...summary,
+  layout,
+  versions: summary.versionNo === null ? [] : [{ versionNo: summary.versionNo, createdAt: '2026-12-11T09:00:00.000Z', createdBy: { type: 'user', id: 'u-1' }, ...{} }, ...(summary.versionNo > 1 ? [{ versionNo: 1, createdAt: '2026-12-10T09:00:00.000Z', createdBy: { type: 'user', id: 'u-1' } }] : [])],
+});
+// base64 of three bytes
+const PDF = (n: number) => ({ problems: [], contentBase64: btoa('x'.repeat(n)) });
+
+function routes(overrides: Record<string, Handler> = {}, scopes?: string[]) {
+  return signedInRoutes({
+    'GET /api/auth/session': () => ok(sessionView(scopes === undefined ? {} : { scopes })),
+    [`${COMMANDS}layout.list`]: () => ok({ layouts: [BUILT_IN, OWN, OTHER] }),
+    [`${COMMANDS}layout.options`]: () => ok(OPTIONS),
+    [`${COMMANDS}layout.get`]: (call: Call) => ok(call.body.id === 'marie_standard' ? detailOf(BUILT_IN) : detailOf(OWN)),
+    [`${COMMANDS}layout.preview`]: () => ok(PDF(3)),
+    ...overrides,
+  });
+}
+
+const WITH_FRAMES = {
+  ...PDF(3),
+  pageWidthMm: 210,
+  pageHeightMm: 297,
+  pageCount: 1,
+  frames: [
+    { element: 'logo', kind: 'logo', page: 1, xMm: 130.04, yMm: 12, widthMm: 60, heightMm: 20 },
+    { element: 'contact', page: 1, xMm: 20, yMm: 10, widthMm: 70, heightMm: 24 },
+    { element: 'footerColumn', index: 1, page: 1, xMm: 80, yMm: 270, widthMm: 50, heightMm: 15 },
+  ],
+};
+
+describe('the layouts list', () => {
+  it('lists the built-in and the own layouts and marks the standard', async () => {
+    mockApi(routes());
+    renderApp('/settings/layouts');
+    const table = await screen.findByTestId('layouts-table');
+    const rows = within(table).getAllByRole('row');
+    expect(rows).toHaveLength(4);
+    expect(within(table).getByText('MARIE Standard')).toBeInTheDocument();
+    expect(within(rows[2] as HTMLElement).getByText('Standard')).toBeInTheDocument();
+    // The standard cannot be deleted or made the standard again; the built-in one cannot be renamed or deleted.
+    expect(within(rows[2] as HTMLElement).queryByRole('button', { name: /Löschen/u })).toBeNull();
+    expect(within(rows[1] as HTMLElement).queryByRole('button', { name: /Umbenennen/u })).toBeNull();
+    expect(within(rows[1] as HTMLElement).getByRole('button', { name: 'Zum Standard machen: MARIE Standard' })).toBeInTheDocument();
+  });
+
+  it('makes a new layout as a copy, renames, sets the standard and deletes after a confirmation', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(
+      routes({
+        [`${COMMANDS}layout.create`]: () => ok({ ...OTHER, id: 'l-3', name: 'Neu' }),
+        [`${COMMANDS}layout.rename`]: (call) => ok({ ...OTHER, name: call.body.name }),
+        [`${COMMANDS}layout.set_standard`]: () => ok({ layouts: [BUILT_IN, { ...OWN, isStandard: false }, { ...OTHER, isStandard: true }] }),
+        [`${COMMANDS}layout.delete`]: () => ok({ ...OTHER, deleted: true }),
+      }),
+    );
+    renderApp('/settings/layouts');
+    const table = await screen.findByTestId('layouts-table');
+
+    await user.click(within(table).getByRole('button', { name: 'Umbenennen: Schlicht' }));
+    const rename = screen.getByRole('dialog');
+    await user.clear(within(rename).getByLabelText('Name'));
+    await user.type(within(rename).getByLabelText('Name'), 'Klar');
+    await user.click(within(rename).getByRole('button', { name: 'Speichern' }));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.rename`)).toHaveLength(1));
+    expect(api.callsTo(`${COMMANDS}layout.rename`)[0]?.body).toEqual({ id: 'l-2', name: 'Klar' });
+
+    await user.click(within(table).getByRole('button', { name: 'Zum Standard machen: Schlicht' }));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.set_standard`)).toHaveLength(1));
+    expect(api.callsTo(`${COMMANDS}layout.set_standard`)[0]?.body).toEqual({ id: 'l-2' });
+
+    await user.click(within(table).getByRole('button', { name: 'Löschen: Schlicht' }));
+    const confirm = screen.getByRole('dialog');
+    expect(within(confirm).getByText('Layout „Schlicht“ löschen?')).toBeInTheDocument();
+    expect(api.callsTo(`${COMMANDS}layout.delete`)).toHaveLength(0);
+    await user.click(within(confirm).getByRole('button', { name: 'Layout löschen' }));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.delete`)).toHaveLength(1));
+    expect(api.callsTo(`${COMMANDS}layout.delete`)[0]?.body).toEqual({ id: 'l-2' });
+
+    await user.click(screen.getByRole('button', { name: 'Neues Layout' }));
+    const created = screen.getByRole('dialog');
+    await user.type(within(created).getByLabelText('Name'), 'Neu');
+    await user.selectOptions(within(created).getByLabelText('Kopie von'), 'MARIE Standard');
+    await user.click(within(created).getByRole('button', { name: 'Layout anlegen' }));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.create`)).toHaveLength(1));
+    expect(api.callsTo(`${COMMANDS}layout.create`)[0]?.body).toEqual({ name: 'Neu', copyFrom: 'marie_standard' });
+    // The editor of the new layout opens.
+    expect(await screen.findByRole('heading', { level: 1, name: /Layout/u })).toBeInTheDocument();
+  });
+
+  it('is read-only without the right to change invoices', async () => {
+    mockApi(routes({}, ['invoices:read']));
+    renderApp('/settings/layouts');
+    const table = await screen.findByTestId('layouts-table');
+    expect(screen.queryByRole('button', { name: 'Neues Layout' })).toBeNull();
+    expect(within(table).queryByRole('button')).toBeNull();
+    expect(within(table).getAllByRole('link', { name: /Ansehen/u })).toHaveLength(3);
+  });
+
+  it('shows a refusal of the server in words', async () => {
+    const user = userEvent.setup();
+    mockApi(routes({ [`${COMMANDS}layout.rename`]: () => fail(409, 'domain_error', 'taken', { code: 'layout_name_taken' }) }));
+    renderApp('/settings/layouts');
+    const table = await screen.findByTestId('layouts-table');
+    await user.click(within(table).getByRole('button', { name: 'Umbenennen: Schlicht' }));
+    await user.type(within(screen.getByRole('dialog')).getByLabelText('Name'), 'x');
+    await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Speichern' }));
+    expect(await screen.findByText('Ein anderes Layout heißt schon so. Wählen Sie einen anderen Namen.')).toBeInTheDocument();
+  });
+});
+
+describe('the layout editor', () => {
+  it('asks the server for a preview of the changed layout, and saves it with the version it read', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes({ [`${COMMANDS}layout.update`]: () => ok({ ...OWN, versionNo: 3 }) }));
+    renderApp('/settings/layouts/l-1');
+    await screen.findByTestId('layout-panel');
+    await waitFor(() => expect(screen.getByTestId('viewer-stub')).toHaveTextContent('bytes:3'));
+    const apply = screen.getByRole('button', { name: 'Übernehmen' });
+    expect(apply).toBeDisabled();
+    expect(api.callsTo(`${COMMANDS}layout.preview`)[0]?.body).toMatchObject({ sample: 'short', language: 'de', logoFileId: null });
+
+    await user.selectOptions(screen.getByLabelText('Grundschrift'), 'lora');
+    const accent = screen.getByLabelText('Akzentfarbe als Farbwert (#rrggbb)');
+    await user.clear(accent);
+    await user.type(accent, '#336699');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeEnabled(), { timeout: 3000 });
+    const last = api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body;
+    expect(last.layout.type).toMatchObject({ baseFont: 'lora', accentColor: '#336699' });
+    expect(last.layout.page).toEqual({ marginMm: 20 });
+
+    await user.click(screen.getByRole('button', { name: 'Übernehmen' }));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.update`)).toHaveLength(1));
+    const body = api.callsTo(`${COMMANDS}layout.update`)[0]?.body;
+    expect(body).toMatchObject({ id: 'l-1', expectedVersion: 2, logoFileId: null });
+    expect(body.layout.type).toMatchObject({ baseFont: 'lora', accentColor: '#336699' });
+  });
+
+  it('shows problems in words, keeps the last page and refuses "Übernehmen"', async () => {
+    const user = userEvent.setup();
+    let calls = 0;
+    const api = mockApi(
+      routes({
+        [`${COMMANDS}layout.preview`]: () => {
+          calls += 1;
+          return calls === 1 ? ok(PDF(5)) : ok({ problems: [{ code: 'seller_statement_missing', path: 'footer.columns', subject: 'name' }, { code: 'contrast_too_low', path: 'type.accentColor' }], contentBase64: null });
+        },
+      }),
+    );
+    renderApp('/settings/layouts/l-1');
+    await waitFor(() => expect(screen.getByTestId('viewer-stub')).toHaveTextContent('bytes:5'));
+    await user.selectOptions(screen.getByLabelText('Grundschrift'), 'lora');
+    const problems = await screen.findByTestId('layout-problems', {}, { timeout: 3000 });
+    expect(within(problems).getByText(/Der Name des Unternehmens muss auf dem Beleg stehen \(Pflichtangabe\): in der Fußzeile, in der Absenderzeile oder im Briefkopf\./u)).toBeInTheDocument();
+    // The last good page stays; nothing can be applied.
+    expect(screen.getByTestId('viewer-stub')).toHaveTextContent('bytes:5');
+    expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
+    // The contrast problem sits at its field too.
+    expect(screen.getByLabelText('Akzentfarbe als Farbwert (#rrggbb)')).toHaveAttribute('aria-invalid', 'true');
+    expect(api.callsTo(`${COMMANDS}layout.update`)).toHaveLength(0);
+  });
+
+  it('lets a slow old answer lose against a newer one', async () => {
+    const user = userEvent.setup();
+    let release: (() => void) | undefined;
+    let calls = 0;
+    mockApi(
+      routes({
+        [`${COMMANDS}layout.preview`]: async () => {
+          calls += 1;
+          if (calls === 2) {
+            await new Promise<void>((resolve) => {
+              release = resolve;
+            });
+            return ok(PDF(7));
+          }
+          return ok(PDF(calls === 1 ? 3 : 9));
+        },
+      }),
+    );
+    renderApp('/settings/layouts/l-1');
+    await waitFor(() => expect(screen.getByTestId('viewer-stub')).toHaveTextContent('bytes:3'));
+    await user.selectOptions(screen.getByLabelText('Grundschrift'), 'lora');
+    await waitFor(() => expect(calls).toBe(2), { timeout: 3000 });
+    await user.selectOptions(screen.getByLabelText('Grundschrift'), 'inter');
+    await waitFor(() => expect(screen.getByTestId('viewer-stub')).toHaveTextContent('bytes:9'), { timeout: 3000 });
+    release?.();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByTestId('viewer-stub')).toHaveTextContent('bytes:9');
+  });
+
+  it('moves a table column with the buttons and takes an optional one out', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes());
+    renderApp('/settings/layouts/l-1');
+    const list = await screen.findByTestId('table-columns');
+    await user.click(within(list).getByRole('button', { name: 'Spalte Menge nach vorn' }));
+    await user.click(within(list).getByRole('checkbox', { name: 'Spalte Einheit zeigen' }));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.table.columns).toEqual(['position', 'quantity', 'description', 'unitPrice', 'vatRate', 'amount']), { timeout: 3000 });
+  });
+
+  it('edits the footer: add a field and free text, move and remove', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes());
+    renderApp('/settings/layouts/l-1');
+    const column = await screen.findByTestId('footer-column-2');
+    await user.selectOptions(within(column).getByLabelText('Angabe hinzufügen (Spalte 2)'), 'E-Mail-Adresse');
+    await user.click(within(column).getByRole('button', { name: 'Freien Text hinzufügen (Spalte 2)' }));
+    await user.type(within(column).getByLabelText('Freier Text in Spalte 2, Eintrag 3'), 'Danke');
+    await user.click(within(column).getByRole('button', { name: 'Eintrag 3 der Spalte 2 nach oben' }));
+    await user.click(within(column).getByRole('button', { name: 'Eintrag 1 der Spalte 2 in die Spalte danach' }));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.footer.columns).toEqual([[{ field: 'name' }, { field: 'address' }], [{ text: 'Danke' }, { field: 'email' }], [{ field: 'vatId' }, { field: 'phone' }]]), { timeout: 3000 });
+  });
+
+  it('moves a whole footer column with the buttons (what dragging over the page does too)', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes());
+    renderApp('/settings/layouts/l-1');
+    const column = await screen.findByTestId('footer-column-1');
+    await user.click(within(column).getByRole('button', { name: 'Spalte 1 nach rechts' }));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.footer.columns).toEqual([[{ field: 'phone' }], [{ field: 'name' }, { field: 'address' }], [{ field: 'vatId' }]]), { timeout: 3000 });
+  });
+
+  it('shows a version conflict and discards the changes with "Verwerfen"', async () => {
+    const user = userEvent.setup();
+    mockApi(routes({ [`${COMMANDS}layout.update`]: () => fail(409, 'domain_error', 'newer', { code: 'layout_version_conflict' }) }));
+    renderApp('/settings/layouts/l-1');
+    await screen.findByTestId('layout-panel');
+    await user.selectOptions(screen.getByLabelText('Grundschrift'), 'lora');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeEnabled(), { timeout: 3000 });
+    await user.click(screen.getByRole('button', { name: 'Verwerfen' }));
+    expect(screen.getByLabelText('Grundschrift')).toHaveValue('inter');
+    await user.selectOptions(screen.getByLabelText('Grundschrift'), 'lora');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeEnabled(), { timeout: 3000 });
+    await user.click(screen.getByRole('button', { name: 'Übernehmen' }));
+    expect(await screen.findByText(/inzwischen eine neuere Version/u)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Neu laden' })).toBeInTheDocument();
+  });
+
+  it('lists the versions and brings an older one back as a new version', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes({ [`${COMMANDS}layout.restore_version`]: () => ok({ ...OWN, versionNo: 3 }) }));
+    renderApp('/settings/layouts/l-1');
+    const versions = await screen.findByTestId('layout-versions');
+    expect(within(versions).getAllByRole('listitem')).toHaveLength(2);
+    expect(within(versions).queryByRole('button', { name: 'Version 2 wiederherstellen' })).toBeNull();
+    await user.click(within(versions).getByRole('button', { name: 'Version 1 wiederherstellen' }));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.restore_version`)).toHaveLength(1));
+    expect(api.callsTo(`${COMMANDS}layout.restore_version`)[0]?.body).toEqual({ id: 'l-1', versionNo: 1, expectedVersion: 2 });
+  });
+
+  it('opens the built-in layout read-only and offers a copy', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes({ [`${COMMANDS}layout.create`]: () => ok({ ...OTHER, id: 'l-9', name: 'MARIE Standard (Kopie)' }) }));
+    renderApp('/settings/layouts/marie_standard');
+    await screen.findByTestId('layout-panel');
+    expect(screen.getByLabelText('Grundschrift')).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Übernehmen' })).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Kopie anlegen' }));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.create`)).toHaveLength(1));
+    expect(api.callsTo(`${COMMANDS}layout.create`)[0]?.body).toEqual({ name: 'MARIE Standard (Kopie)', copyFrom: 'marie_standard' });
+  });
+
+  it('is read-only for a person who may not change layouts', async () => {
+    mockApi(routes({}, ['invoices:read']));
+    renderApp('/settings/layouts/l-1');
+    await screen.findByTestId('layout-panel');
+    expect(screen.getByLabelText('Grundschrift')).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Übernehmen' })).toBeNull();
+  });
+});
+
+describe('free positions in the panel', () => {
+  it('switches the logo to a free position from where it is drawn, edits the numbers, and switches back', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes({ [`${COMMANDS}layout.preview`]: () => ok(WITH_FRAMES) }));
+    renderApp('/settings/layouts/l-1');
+    await screen.findByTestId('layout-panel');
+    await waitFor(() => expect(screen.getByTestId('viewer-stub')).toBeInTheDocument());
+    expect(screen.queryByLabelText('Logo: Abstand von oben (mm)')).toBeNull();
+    await user.click(within(screen.getByTestId('position-Logo')).getByRole('radio', { name: 'Freie Position' }));
+    // Filled from the drawn frame: it is nearer to the right edge, so the anchor is right and x is measured from there.
+    expect(screen.getByLabelText('Logo: Bezugsseite')).toHaveValue('right');
+    expect(screen.getByLabelText('Logo: Abstand vom Seitenrand (mm)')).toHaveValue(20);
+    expect(screen.getByLabelText('Logo: Abstand von oben (mm)')).toHaveValue(12);
+    // The place is put aside while the position is free.
+    expect(screen.getByLabelText('Platz des Logos')).toBeDisabled();
+    await user.clear(screen.getByLabelText('Logo: Abstand von oben (mm)'));
+    await user.type(screen.getByLabelText('Logo: Abstand von oben (mm)'), '15.5');
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.letterhead.logo).toEqual({ place: 'left', widthMm: 60, heightMm: 20, free: { anchor: 'right', xMm: 20, yMm: 15.5 } }), { timeout: 3000 });
+
+    await user.click(within(screen.getByTestId('position-Logo')).getByRole('radio', { name: 'Platz' }));
+    expect(screen.getByLabelText('Platz des Logos')).toBeEnabled();
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.letterhead.logo).toEqual({ place: 'left', widthMm: 60, heightMm: 20 }), { timeout: 3000 });
+  });
+
+  it('gives a footer column its frame at its own index, and frees the contact block with width and height', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes({ [`${COMMANDS}layout.preview`]: () => ok(WITH_FRAMES) }));
+    renderApp('/settings/layouts/l-1');
+    await waitFor(() => expect(screen.getByTestId('viewer-stub')).toBeInTheDocument());
+    await user.click(within(screen.getByTestId('position-Fußzeile, Spalte 2')).getByRole('radio', { name: 'Freie Position' }));
+    await user.click(within(screen.getByTestId('position-Kontaktblock')).getByRole('radio', { name: 'Freie Position' }));
+    expect(screen.getByLabelText('Kontaktblock: Breite (mm)')).toHaveValue(70);
+    await waitFor(
+      () => {
+        const layout = api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout;
+        expect(layout.footer.columnFrames).toEqual([null, { anchor: 'right', xMm: 80, yMm: 270, widthMm: 50, maxHeightMm: 15 }, null]);
+        expect(layout.letterhead.contact.free).toEqual({ anchor: 'left', xMm: 20, yMm: 10, widthMm: 70, maxHeightMm: 24 });
+      },
+      { timeout: 3000 },
+    );
+    // A column moved with its button takes its frame along.
+    await user.click(within(screen.getByTestId('footer-column-2')).getByRole('button', { name: 'Spalte 2 nach rechts' }));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.footer.columnFrames?.[2]).toMatchObject({ xMm: 80 }), { timeout: 3000 });
+    expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.footer.columnFrames?.[1]).toBeNull();
+  });
+
+  it('shows warnings as notes and keeps "Übernehmen" for them, but errors keep it disabled', async () => {
+    const user = userEvent.setup();
+    let mode: 'warning' | 'error' = 'warning';
+    mockApi(
+      routes({
+        [`${COMMANDS}layout.preview`]: () =>
+          mode === 'warning'
+            ? ok({ ...WITH_FRAMES, problems: [{ severity: 'warning', code: 'elements_overlap', path: 'letterhead' }, { severity: 'warning', code: 'content_overflows', path: 'letterhead.contact.free' }] })
+            : ok({ problems: [{ severity: 'error', code: 'outside_area', path: 'letterhead.logo.free' }, { severity: 'error', code: 'covers_required', path: 'letterhead.contact.free' }], contentBase64: null, frames: [] }),
+      }),
+    );
+    renderApp('/settings/layouts/l-1');
+    await screen.findByTestId('layout-panel');
+    await user.selectOptions(screen.getByLabelText('Grundschrift'), 'lora');
+    const hints = await screen.findByTestId('layout-hints', {}, { timeout: 3000 });
+    expect(within(hints).getByText('Zwei Elemente überlappen einander.')).toBeInTheDocument();
+    expect(within(hints).getByText(/Der Inhalt passt nicht ganz in den Rahmen; was nicht passt, wird nicht gedruckt\. Beim Ausstellen eines Belegs fragt MARIE dann nach\./u)).toBeInTheDocument();
+    expect(screen.queryByTestId('layout-problems')).toBeNull();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeEnabled(), { timeout: 3000 });
+
+    mode = 'error';
+    await user.selectOptions(screen.getByLabelText('Grundschrift'), 'inter');
+    await user.selectOptions(screen.getByLabelText('Grundschrift'), 'lora');
+    const problems = await screen.findByTestId('layout-problems', {}, { timeout: 3000 });
+    expect(within(problems).getByText('Das Element muss ganz im Briefkopf bzw. in der Fußzeile liegen.')).toBeInTheDocument();
+    expect(within(problems).getByText('Das Element verdeckt eine Pflichtangabe.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
+  });
+
+  it('gives a document kind its own columns, edits and removes them, and asks for the preview of the kind', async () => {
+    const user = userEvent.setup();
+    let stored: object = BASE_LAYOUT;
+    const api = mockApi(
+      routes({
+        [`${COMMANDS}layout.get`]: () => ok(detailOf(OWN, stored)),
+        [`${COMMANDS}layout.update`]: (call) => {
+          stored = call.body.layout;
+          return ok({ ...OWN, versionNo: 3 });
+        },
+      }),
+    );
+    renderApp('/settings/layouts/l-1');
+    await screen.findByTestId('layout-panel');
+    const choice = screen.getByLabelText('Belegart');
+    expect(within(choice).getAllByRole('option').map((option) => option.textContent)).toEqual(['Alle Belege (Grundlayout)', 'Rechnung', 'Angebot', 'Stornobeleg', 'Anzahlungsrechnung', 'Schlussrechnung']);
+    expect(api.callsTo(`${COMMANDS}layout.preview`)[0]?.body.documentKind).toBeUndefined();
+
+    await user.selectOptions(choice, 'estimate');
+    // The other groups stay, fixed, with one sentence.
+    expect(screen.getByTestId('layout-kind-note')).toHaveTextContent('für alle Belege gleich');
+    expect(screen.getByLabelText('Grundschrift')).toBeDisabled();
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.documentKind).toBe('estimate'));
+    expect(screen.queryByTestId('table-columns')).toBeNull();
+
+    await user.click(screen.getByRole('checkbox', { name: 'Eigene Spalten für Angebot' }));
+    const list = await screen.findByTestId('table-columns');
+    expect(within(list).getAllByRole('listitem').map((item) => item.getAttribute('data-column'))).toEqual(['position', 'description', 'quantity', 'unit', 'unitPrice', 'vatRate', 'amount']);
+    await user.click(screen.getByRole('checkbox', { name: 'Spalte Position zeigen' }));
+    await user.click(screen.getByRole('checkbox', { name: 'Spalte Einheit zeigen' }));
+    expect(within(screen.getByLabelText('Belegart')).getByRole('option', { name: 'Angebot (eigene Spalten)' })).toBeInTheDocument();
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.deviations).toEqual({ estimate: { table: { columns: ['description', 'quantity', 'unitPrice', 'vatRate', 'amount'] } } }), { timeout: 3000 });
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeEnabled(), { timeout: 3000 });
+    await user.click(screen.getByRole('button', { name: 'Übernehmen' }));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.update`)).toHaveLength(1));
+    const saved = api.callsTo(`${COMMANDS}layout.update`)[0]?.body.layout;
+    expect(saved.table.columns).toEqual(['position', 'description', 'quantity', 'unit', 'unitPrice', 'vatRate', 'amount']);
+    expect(saved.deviations.estimate.table.columns).toEqual(['description', 'quantity', 'unitPrice', 'vatRate', 'amount']);
+
+    // Switching off takes the deviation away, and no empty `deviations` is sent.
+    await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Eigene Spalten für Angebot' })).toBeChecked());
+    await user.click(screen.getByRole('checkbox', { name: 'Eigene Spalten für Angebot' }));
+    await waitFor(() => expect('deviations' in (api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout ?? {})).toBe(false), { timeout: 3000 });
+    expect(screen.queryByTestId('table-columns')).toBeNull();
+    await user.selectOptions(screen.getByLabelText('Belegart'), '');
+    expect(screen.getByLabelText('Grundschrift')).toBeEnabled();
+  });
+
+  it('names the kind of a problem under a deviation', async () => {
+    const user = userEvent.setup();
+    mockApi(
+      routes({
+        [`${COMMANDS}layout.get`]: () => ok(detailOf(OWN, { ...BASE_LAYOUT, deviations: { estimate: { table: { columns: ['description'] } } } })),
+        [`${COMMANDS}layout.preview`]: () => ok({ problems: [{ severity: 'error', code: 'column_missing', path: 'deviations.estimate.table.columns', subject: 'amount' }], contentBase64: null, frames: [] }),
+      }),
+    );
+    renderApp('/settings/layouts/l-1');
+    const problems = await screen.findByTestId('layout-problems');
+    expect(within(problems).getByText('Die Spalte „Betrag“ der Tabelle fehlt; sie muss vorhanden sein. (Spalten für Angebot)')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText('Belegart'), 'estimate');
+    expect(screen.getByRole('checkbox', { name: 'Eigene Spalten für Angebot' })).toBeChecked();
+  });
+});

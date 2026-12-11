@@ -224,6 +224,13 @@ describe('the contact picker', () => {
   });
 });
 
+const LAYOUT_LIST = (own: boolean) => ({
+  layouts: [
+    { builtIn: true, key: 'marie_standard', id: null, name: 'MARIE Standard', versionNo: null, isStandard: !own, logoFileId: null },
+    ...(own ? [{ builtIn: false, key: null, id: 'l-1', name: 'Briefpapier', versionNo: 2, isStandard: true, logoFileId: null }, { builtIn: false, key: null, id: 'l-2', name: 'Schlicht', versionNo: 1, isStandard: false, logoFileId: null }] : []),
+  ],
+});
+
 describe('the draft editor', () => {
   const DRAFT = (overrides: Record<string, unknown> = {}) => ({
     id: 'inv-1', type: 'invoice', kind: 'regular', expectedSupply: null, advanceInvoiceIds: [], advanceDeductions: [], creditLeft: null, deductedBy: [], settledBy: null, deductions: [], deductedAmount: 0, amountDue: 0, status: 'draft', overdue: false, number: null, contactId: 'c-1', contactName: 'Muster GmbH', issueDate: '2026-11-26', serviceFrom: '2026-11-26', serviceTo: '2026-11-26', dueDate: '2026-12-26', currency: 'EUR',
@@ -347,6 +354,36 @@ describe('the draft editor', () => {
     await waitFor(() => expect(issued).toEqual([{ id: 'inv-1', acknowledgedWarnings: ['w@x'] }]));
   });
 
+  it('asks to acknowledge a text that does not fit a frame of the layout, and sends the warning with the next try', async () => {
+    const issued: { acknowledgedWarnings: string[] }[] = [];
+    const user = userEvent.setup();
+    mockApi(
+      routes({
+        'POST /api/commands/invoice.get': () => ok({ document: DRAFT({ lines: [LINE()], totals: { discountNet: 0, net: 16_200, tax: 3240, gross: 19_440, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 16_200, tax: 3240 }] } }), issues: [], numberToBe: '2026-0001' }),
+        'POST /api/commands/invoice.validate': () => ok(VALIDATION({ issues: [], canIssue: true })),
+        'POST /api/commands/contact.get': () => ok({ contact: { id: 'c-1', kind: 'company', isBusiness: true, name: 'Muster GmbH', addressLine1: 'Hauptstraße 1', addressLine2: null, postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU12345678' }, inUse: false }),
+        'POST /api/commands/invoice.issue': (call) => {
+          issued.push(call.body as { acknowledgedWarnings: string[] });
+          if (!(call.body as { acknowledgedWarnings: string[] }).acknowledgedWarnings.includes('layout_content_overflows@layout')) {
+            return fail(422, 'domain_error', 'Warnings need to be acknowledged (acknowledgedWarnings): layout_content_overflows@layout (the text does not fit the frame of contact in the layout: lines are cut off)', { code: 'warnings_not_acknowledged' });
+          }
+          return ok(DRAFT({ status: 'issued', number: '2026-0001' }));
+        },
+      }),
+    );
+    renderApp('/invoices/inv-1');
+    await waitFor(() => expect(screen.getByTestId('open-issue')).toBeEnabled());
+    await user.click(screen.getByTestId('open-issue'));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Ausstellen als 2026-0001' }));
+    expect(await within(dialog).findByTestId('layout-overflow-notice')).toHaveTextContent('was nicht passt, wird nicht gedruckt');
+    // The server's own English sentence is not shown next to the explanation.
+    expect(within(dialog).queryByText(/Warnings need to be acknowledged/u)).toBeNull();
+    await user.click(within(dialog).getByRole('button', { name: 'Zur Kenntnis nehmen und ausstellen' }));
+    await waitFor(() => expect(issued).toHaveLength(2));
+    expect(issued[1]).toEqual({ id: 'inv-1', acknowledgedWarnings: ['layout_content_overflows@layout'] });
+  });
+
   it('stops autosave retrying on server failure until manual retry or a new edit', async () => {
     let attempts = 0;
     let shouldFail = true;
@@ -384,6 +421,74 @@ describe('the draft editor', () => {
     await waitFor(() => expect(attempts).toBe(4), { timeout: 4000 });
     await waitFor(() => expect(screen.getByTestId('save-state')).toHaveAttribute('data-state', 'saved'));
   }, 15_000);
+
+  describe('the layout choice', () => {
+    const LAYOUT = (own: boolean) => ({ 'POST /api/commands/layout.list': () => ok(LAYOUT_LIST(own)) });
+    const withStored = (own: boolean, stored: () => string | null, saved: any[]) =>
+      routes({
+        ...LAYOUT(own),
+        'POST /api/commands/invoice.get': () => ok({ document: DRAFT({ layoutRef: stored(), effectiveLayout: { ref: null, name: 'Briefpapier', versionNo: 2 } }), issues: [], numberToBe: '2026-0001' }),
+        'POST /api/commands/invoice.draft.update': (call) => {
+          saved.push(call.body);
+          return ok(DRAFT({ layoutRef: call.body.layoutRef ?? null, effectiveLayout: { ref: null, name: 'Briefpapier', versionNo: 2 } }));
+        },
+      });
+
+    it('is not shown while the organization has no own layout', async () => {
+      mockApi(withStored(false, () => null, []));
+      renderApp('/invoices/inv-1');
+      await screen.findByRole('button', { name: 'Position hinzufügen' });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(screen.queryByTestId('layout-choice')).toBeNull();
+    });
+
+    it('offers the standard, MARIE Standard and the own layouts, and sends the choice with the draft', async () => {
+      const saved: any[] = [];
+      mockApi(withStored(true, () => null, saved));
+      const user = userEvent.setup();
+      renderApp('/invoices/inv-1');
+      const select = await screen.findByLabelText('Layout');
+      expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual(['Standard (Briefpapier)', 'MARIE Standard', 'Briefpapier', 'Schlicht']);
+      expect(select).toHaveValue('');
+      await user.selectOptions(select, 'l-2');
+      await waitFor(() => expect(saved.at(-1)).toMatchObject({ layoutRef: 'l-2' }), { timeout: 4000 });
+      await user.selectOptions(screen.getByLabelText('Layout'), 'marie_standard');
+      await waitFor(() => expect(saved.at(-1)).toMatchObject({ layoutRef: 'marie_standard' }), { timeout: 4000 });
+      await user.selectOptions(screen.getByLabelText('Layout'), '');
+      await waitFor(() => expect(saved.at(-1)).toMatchObject({ layoutRef: null }), { timeout: 4000 });
+    }, 15_000);
+
+    it('shows the stored choice; a layout that was deleted shows the standard with a hint and is not sent again', async () => {
+      const saved: any[] = [];
+      mockApi(withStored(true, () => 'l-2', saved));
+      const first = renderApp('/invoices/inv-1');
+      expect(await screen.findByLabelText('Layout')).toHaveValue('l-2');
+      expect(screen.queryByTestId('layout-choice-gone')).toBeNull();
+      first.unmount();
+      mockApi(withStored(true, () => 'l-gone', saved));
+      renderApp('/invoices/inv-1');
+      expect(await screen.findByLabelText('Layout')).toHaveValue('');
+      expect(screen.getByTestId('layout-choice-gone')).toHaveTextContent('Das gewählte Layout wurde gelöscht');
+      const user = userEvent.setup();
+      await user.type(await screen.findByLabelText('Einleitungstext'), 'x');
+      await waitFor(() => expect(saved.length).toBeGreaterThan(0), { timeout: 4000 });
+      expect('layoutRef' in (saved.at(-1) ?? {})).toBe(false);
+    }, 15_000);
+
+    it('names the layout a reopened invoice was issued with', async () => {
+      const saved: any[] = [];
+      mockApi(
+        routes({
+          'POST /api/commands/layout.list': () => ok(LAYOUT_LIST(true)),
+          'POST /api/commands/invoice.get': () => ok({ document: DRAFT({ reopened: true, status: 'issued', number: '2026-0001', revision: 1, layoutRef: null, effectiveLayout: { ref: 'l-2', name: 'Schlicht', versionNo: 1 } }), issues: [], numberToBe: null }),
+        }),
+      );
+      renderApp('/invoices/inv-1');
+      const select = await screen.findByLabelText('Layout');
+      expect(within(select).getAllByRole('option')[0]).toHaveTextContent('Wie ausgestellt (Schlicht)');
+      expect(saved).toEqual([]);
+    });
+  });
 });
 
 describe('the invoice list search', () => {

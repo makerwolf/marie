@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { MARIE_STANDARD_LAYOUT } from './layout.js';
-import { checkLayout, contrastOnWhite } from './layout-validate.js';
+import { checkLayout, contrastOnWhite, layoutErrors, type LayoutCheckContext } from './layout-validate.js';
+import type { DocumentLayoutV1, FreeFrame } from './layout.js';
 
-const context = { requiredSellerStatements: ['name', 'address', 'vatId'] as const, hasLogo: true };
+const context: LayoutCheckContext = { requiredSellerStatements: ['name', 'address', 'vatId'], hasLogo: true };
 const codes = (layout: unknown, c = context): string[] => checkLayout(layout, c).map((problem) => `${problem.code}:${problem.path}${problem.subject === undefined ? '' : `:${problem.subject}`}`);
 
 describe('checkLayout', () => {
@@ -56,6 +57,96 @@ describe('checkLayout', () => {
   it('refuses footer items that are neither a field nor a text', () => {
     const layout = { ...MARIE_STANDARD_LAYOUT, footer: { ...MARIE_STANDARD_LAYOUT.footer, columns: [[{ field: 'name' }, { field: 'salary' }, { text: '' }]] } };
     expect(codes(layout)).toEqual(['unknown_value:footer.columns.0.1', 'value_out_of_range:footer.columns.0.2']);
+  });
+});
+
+describe('free positions', () => {
+  const sever = (layout: unknown, c = context): string[] => checkLayout(layout, c).map((problem) => `${problem.severity}:${problem.code}:${problem.path}${problem.subject === undefined ? '' : `:${problem.subject}`}`);
+  const base: DocumentLayoutV1 = MARIE_STANDARD_LAYOUT;
+  const withLetterhead = (letterhead: DocumentLayoutV1['letterhead'], more: Partial<DocumentLayoutV1> = {}): DocumentLayoutV1 => ({ ...base, letterhead, ...more });
+  const frame = (change: Partial<FreeFrame> = {}): FreeFrame => ({ anchor: 'left', xMm: 20, yMm: 260, widthMm: 50, maxHeightMm: 20, ...change });
+  // The contact block is the only place of the address: no return address line, no address in the footer.
+  const onlyContact: Partial<DocumentLayoutV1> = {
+    addressField: { ...base.addressField, returnAddressLine: false },
+    footer: { ...base.footer, columns: [[{ field: 'name' }], [{ field: 'phone' }]] },
+  };
+
+  it('every problem has a severity, and the old ones are errors', () => {
+    const problems = checkLayout({ ...base, page: { marginMm: 5 } }, context);
+    expect(problems.map((problem) => problem.severity)).toEqual(['error']);
+    expect(layoutErrors(problems)).toHaveLength(1);
+  });
+
+  it('accepts a free logo and contact inside the letterhead without a problem', () => {
+    const layout = withLetterhead({ logo: { ...base.letterhead.logo, free: { anchor: 'right', xMm: 15, yMm: 8 } }, contact: { visible: true, place: 'right', free: { anchor: 'left', xMm: 20, yMm: 8, widthMm: 60, maxHeightMm: 30 } } });
+    expect(sever(layout)).toEqual([]);
+  });
+
+  it('refuses a free element that is not completely inside its area', () => {
+    const beyondPage = withLetterhead({ logo: { place: 'left', widthMm: 60, heightMm: 20, free: { anchor: 'left', xMm: 160, yMm: 8 } }, contact: { visible: false, place: 'right' } });
+    expect(sever(beyondPage)).toEqual(['error:outside_area:letterhead.logo.free:logo']);
+    // Form B: the return address line begins at 45 mm; a logo that reaches down to 48 mm covers the address field.
+    const intoWindow = withLetterhead({ logo: { place: 'left', widthMm: 60, heightMm: 20, free: { anchor: 'left', xMm: 20, yMm: 28 } }, contact: { visible: false, place: 'right' } });
+    expect(sever(intoWindow)).toEqual(['error:outside_area:letterhead.logo.free:logo']);
+    // Form A ends the letterhead at 27 mm.
+    const formA = withLetterhead({ logo: { place: 'left', widthMm: 60, heightMm: 12, free: { anchor: 'left', xMm: 20, yMm: 20 } }, contact: { visible: false, place: 'right' } }, { addressField: { ...base.addressField, form: 'A' } });
+    expect(sever(formA)).toEqual(['error:outside_area:letterhead.logo.free:logo']);
+    expect(sever({ ...formA, letterhead: { ...formA.letterhead, logo: { ...formA.letterhead.logo, free: { anchor: 'left', xMm: 20, yMm: 15 } } } })).toEqual([]);
+    // A footer frame that leaves the band.
+    expect(sever({ ...base, footer: { ...base.footer, columnFrames: [frame({ yMm: 200 })] } })).toEqual(['error:outside_area:footer.columnFrames.0:footerColumn.0']);
+    expect(sever({ ...base, footer: { ...base.footer, columnFrames: [frame({ yMm: 280, maxHeightMm: 20 })] } })).toEqual(['error:outside_area:footer.columnFrames.0:footerColumn.0']);
+  });
+
+  it('refuses a free element that covers what prints a required statement', () => {
+    const over = withLetterhead(
+      { logo: { place: 'left', widthMm: 40, heightMm: 15, free: { anchor: 'right', xMm: 20, yMm: 10 } }, contact: { visible: true, place: 'right' } },
+      onlyContact,
+    );
+    expect(sever(over)).toEqual(['error:covers_required:letterhead.logo.free:logo+contact']);
+    // The same overlap is a warning when the address stands elsewhere too (the return address line).
+    expect(sever({ ...over, addressField: { ...over.addressField, returnAddressLine: true } })).toEqual(['warning:elements_overlap:letterhead.logo.free:logo+contact']);
+    // A free contact block over a business name that stands in place of the logo.
+    const nameBox = withLetterhead({ logo: { place: 'left', widthMm: 60, heightMm: 20 }, contact: { visible: true, place: 'right', free: { anchor: 'left', xMm: 20, yMm: 8, widthMm: 60, maxHeightMm: 20 } } }, {
+      addressField: { ...base.addressField, returnAddressLine: false },
+      footer: { ...base.footer, columns: [[{ field: 'address' }]] },
+    });
+    expect(sever(nameBox, { ...context, hasLogo: false })).toEqual(['error:covers_required:letterhead.contact.free:logo+contact']);
+  });
+
+  it('refuses two footer frames that overlap when one holds a required statement, and warns otherwise', () => {
+    const columns = [[{ field: 'companyRegister' as const }], [{ field: 'phone' as const }], [{ field: 'email' as const }]];
+    const overlapping = { ...base, footer: { ...base.footer, columns, columnFrames: [frame(), frame({ xMm: 40 }), null] } };
+    const required: LayoutCheckContext = { ...context, requiredSellerStatements: ['name', 'address', 'vatId', 'companyRegister'] };
+    // name and address stand in the return address line; only the register number is footer-only
+    expect(sever(overlapping, required)).toEqual(['error:covers_required:footer.columnFrames.0:footerColumn.0+footerColumn.1']);
+    expect(sever(overlapping)).toEqual(['warning:elements_overlap:footer.columnFrames.0:footerColumn.0+footerColumn.1']);
+    // A free frame over a placed column.
+    const overPlaced = { ...base, footer: { ...base.footer, columns, columnFrames: [null, null, frame({ xMm: 20, yMm: 270, maxHeightMm: 10 })] } };
+    expect(sever(overPlaced, required)).toEqual(['error:covers_required:footer.columnFrames.2:footerColumn.0+footerColumn.2']);
+  });
+
+  it('judges a free element by its frame, not by its place', () => {
+    const sameSide = withLetterhead({ logo: { place: 'right', widthMm: 60, heightMm: 20, free: { anchor: 'left', xMm: 20, yMm: 8 } }, contact: { visible: true, place: 'right' } });
+    expect(sever(sameSide)).toEqual([]);
+    const formA = { ...sameSide, addressField: { ...sameSide.addressField, form: 'A' as const } };
+    // 20 mm high on form A: the box reaches down to 28 mm, the area ends at 27 mm; the old height rule of a placed logo does not apply.
+    expect(sever(formA)).toEqual(['error:outside_area:letterhead.logo.free:logo']);
+    const contactOnWindowSide = withLetterhead({ logo: { place: 'right', widthMm: 50, heightMm: 12 }, contact: { visible: true, place: 'left', free: { anchor: 'left', xMm: 20, yMm: 5, widthMm: 60, maxHeightMm: 20 } } }, { addressField: { ...base.addressField, form: 'A' } });
+    expect(sever(contactOnWindowSide)).toEqual([]);
+  });
+
+  it('keeps the numbers of a frame in range', () => {
+    const layout = withLetterhead(
+      { logo: { ...base.letterhead.logo, free: { anchor: 'middle' as never, xMm: -1, yMm: 8 } }, contact: { visible: true, place: 'right', free: { anchor: 'left', xMm: 20, yMm: 8, widthMm: 19, maxHeightMm: 4 } } },
+      { footer: { ...base.footer, columnFrames: [null, null, null, frame()] } },
+    );
+    expect(codes(layout)).toEqual([
+      'unknown_value:letterhead.logo.free.anchor',
+      'value_out_of_range:letterhead.logo.free.xMm',
+      'value_out_of_range:letterhead.contact.free.widthMm',
+      'value_out_of_range:letterhead.contact.free.maxHeightMm',
+      'value_out_of_range:footer.columnFrames',
+    ]);
   });
 });
 

@@ -1,0 +1,212 @@
+# Layouts
+
+Ein **Layout** bestimmt, wie Ihre Rechnungen, Angebote und Stornobelege aussehen: Schrift, Farbe, Briefkopf,
+Anschriftfeld, Positionstabelle und Fußzeile. Was auf dem Beleg steht, ändert ein Layout nicht. Ausgestellte
+Belege behalten das Layout, mit dem sie ausgestellt wurden; ein neues Layout betrifft nur Belege, die Sie danach
+ausstellen. Die Vorschau eines Entwurfs folgt dem Standard-Layout.
+
+Ändern dürfen Sie Layouts mit dem Recht, Rechnungen zu bearbeiten (wie bei **Meine Firma**); wer nur lesen darf,
+sieht die Seiten gesperrt. Die Befehle stehen unter [befehle/layout.md](befehle/layout.md).
+
+## Wo Sie es finden
+
+- **Einstellungen**, Karte **Layouts**, Schaltfläche **Layouts öffnen**.
+- Adresse: `/settings/layouts`; ein Layout im Editor: `/settings/layouts/<Nummer des Layouts>`.
+
+## Die Liste der Layouts
+
+Die Liste zeigt das mitgelieferte Layout **MARIE Standard** und Ihre eigenen. Je Zeile stehen der Name, die
+Version und der Status (**Standard**, **Mitgeliefert**). Genau ein Layout ist der Standard.
+
+| Knopf | Was er tut |
+|---|---|
+| **Neues Layout** (oben) | Fragt einen **Namen** (bis 80 Zeichen) und **Kopie von** (ein vorhandenes Layout). Das neue Layout beginnt als Kopie, wird nicht zum Standard und öffnet im Editor. |
+| **Bearbeiten** / **Ansehen** | Öffnet den Editor. Das mitgelieferte Layout und wer nur lesen darf, sehen **Ansehen**. |
+| **Umbenennen** | Ändert den Namen. Ein Name, den schon ein anderes Layout hat, wird abgelehnt. Das mitgelieferte Layout lässt sich nicht umbenennen. |
+| **Zum Standard machen** | Macht das Layout zum Standard; **MARIE Standard** kann wieder Standard werden. |
+| **Löschen** | Fragt vorher nach. Das Standard-Layout und **MARIE Standard** lassen sich nicht löschen; machen Sie zuerst ein anderes Layout zum Standard. |
+
+## Der Editor
+
+Auf einem breiten Bildschirm stehen die Einstellungen links und die Vorschau rechts, auf dem Telefon die
+Einstellungen mit der Vorschau darunter. Jede Einstellung ist ein beschriftetes Feld und mit der Tastatur
+erreichbar; das Ziehen auf der Seite ist eine zweite Möglichkeit für dieselben Einstellungen.
+
+Die Einstellungen sind in Gruppen geordnet:
+
+| Gruppe | Einstellungen |
+|---|---|
+| **Seite** | **Seitenrand links und rechts (mm)** |
+| **Schrift und Farbe** | **Grundschrift**, **Schrift der Überschriften** (oder **wie die Grundschrift**), **Schriftgröße (pt)**, **Akzentfarbe** als Farbwähler und als Farbwert `#rrggbb`. Unter der Schrift steht, für welche Schriftzeichen sie Zeichen hat (Latein, Griechisch, Kyrillisch). Unter der Farbe steht der Kontrast zu weißem Papier und der verlangte Mindestwert. |
+| **Briefkopf** | **Logo hochladen** (PNG oder JPEG), **Logo entfernen**, **Platz des Logos**, **Breite** und **Höhe des Logos (mm)**, Kontaktblock zeigen und sein **Platz**; für Logo und Kontaktblock die Wahl **Platz** oder **Freie Position** |
+| **Anschriftfeld** | **Form** (A oder B), **Fenster des Umschlags** (links oder rechts), **Absenderzeile**, **Falzmarken** |
+| **Positionstabelle** | (Für eine Belegart siehe unten.) Welche der Spalten **Position** und **Einheit** gezeigt werden, und die Reihenfolge der Spalten mit den Knöpfen **nach vorn** und **nach hinten**. Beschreibung, Menge, Einzelpreis, Steuersatz und Betrag stehen immer in der Tabelle. |
+| **Zahlen mit Code** | **Platz des Zahlungscodes** (links oder rechts). Ob der Code gedruckt wird, entscheiden Sie bei **Meine Firma** und je Rechnung. |
+| **Fußzeile** | Eine bis vier Spalten. In jeder Spalte steht eine Reihe von Einträgen: eine Angabe aus Ihren Firmendaten (zum Beispiel **UID-Nummer**, **IBAN**) oder freier Text (bis 200 Zeichen). Jeder Eintrag lässt sich mit Knöpfen nach oben, nach unten, in die Spalte davor oder danach verschieben und entfernen. Dazu **Fußzeile auf jeder Seite** und **Seitenzahlen zeigen**. Je Spalte die Wahl **Platz** oder **Freie Position**. |
+| **Folgeseiten** | **Kleines Logo im Kopf der Folgeseiten** |
+
+Alle Grenzen (Seitenrand, Schriftgröße, Logogröße, Zahl der Fußzeilenspalten) und die Liste der Schriften
+liefert der Server; die Seite rechnet sie nicht selbst nach.
+
+Das **Logo** gehört zum Layout und wird erst mit **Übernehmen** gespeichert. Ein Layout ohne Logo druckt den
+Namen des Unternehmens in den Briefkopf. Das Logo bei **Meine Firma** ist das Logo von **MARIE Standard** und
+das vorgewählte eines neuen Layouts.
+
+### Abweichungen je Belegart
+
+Über den Einstellungen wählen Sie die **Belegart**: **Alle Belege (Grundlayout)** oder eine der Belegarten **Rechnung**,
+**Angebot**, **Stornobeleg**, **Anzahlungsrechnung**, **Schlussrechnung**. Eine Belegart mit eigenen Spalten ist in der
+Liste mit „(eigene Spalten)“ markiert.
+
+- Ist eine Belegart gewählt, gilt die Gruppe **Positionstabelle** nur für sie. Mit **Eigene Spalten für <Belegart>**
+  schalten Sie die Abweichung ein; sie beginnt mit den Spalten des Grundlayouts, danach ändern Sie Spalten und Reihenfolge
+  wie dort. Ausschalten nimmt die Abweichung zurück: Die Belegart folgt wieder dem Grundlayout.
+- Alle anderen Gruppen bleiben sichtbar, sind aber gesperrt: Schrift, Farbe, Briefkopf, Anschriftfeld, Zahlungscode und
+  Fußzeile sind für alle Belege gleich und ändern sich unter **Alle Belege**.
+- Die Vorschau zeichnet das Beispiel als diese Belegart (mit deren Titel), damit die Spalten zu sehen sind.
+- Meldet der Server ein Problem in den Spalten einer Belegart, nennt der Hinweis die Belegart.
+- Eine Rechnung, die Anzahlungsrechnungen abzieht, ist eine **Rechnung**.
+
+### Layout wählen und mitgeben
+
+Haben Sie mindestens ein eigenes Layout, hat der Entwurf einer Rechnung und eines Angebots das Feld **Layout**
+(Näheres bei [Rechnungen](rechnungen.md) und [Angeboten](angebote.md)). Es wird mit dem Entwurf gespeichert; die
+Vorschau zeichnet sich danach neu. Das Layout geht mit:
+
+- vom ausgestellten Angebot in die Rechnung, die daraus entsteht, und in eine Kopie des Angebots;
+- von der Rechnung in den Stornobeleg (er nimmt das Layout des Originals);
+- in die Kopie einer Rechnung, solange das Layout besteht.
+
+Ein gelöschtes Layout, das ein Entwurf noch gewählt hat, ersetzt der Standard; das Feld zeigt den Standard mit einem Hinweis.
+Eine Schlussrechnung, die aus Anzahlungsrechnungen entsteht, nimmt kein Layout mit; wählen Sie es im Entwurf.
+
+### Vorschau
+
+Die Vorschau ist das echte PDF, so wie der Server es zeichnet, mit Ihren Firmendaten und erfundenen Empfängern
+und Positionen, als Entwurf gekennzeichnet. Sie wird kurz (etwa 0,4 Sekunden) nach der letzten Änderung neu
+gezeichnet; bis dahin und solange das Layout Probleme hat, bleibt die letzte gültige Seite stehen. Über der
+Vorschau wählen Sie das **Beispiel**: **Kurze Rechnung**, **Mehrere Seiten**, **Mit Rabatt und Anzahlung**,
+**Mit Zahlen mit Code**, **Langer Empfängername**, **Angebot**. Die Sprache der Vorschau folgt der Sprache der
+Oberfläche.
+
+### Rahmen und Ziehen
+
+Auf einem breiten Bildschirm liegen über der Vorschau **Rahmen** um die Elemente der Seite (Schalter **Rahmen
+zeigen** über der Vorschau; ausgeschaltet sehen Sie die nackte Seite). Fahren Sie mit der Maus über einen Rahmen,
+erscheint sein Name; ein Klick springt zur passenden Gruppe der Einstellungen.
+
+Gezogen werden können:
+
+- **Logo** (bei einem Layout ohne Logo der Firmenname): waagerecht an den Platz links, Mitte oder rechts. Beim
+  Ziehen zeigen gestrichelte Zonen die erlaubten Plätze, der nächste ist hervorgehoben. Der Griff an der unteren
+  rechten Ecke ändert Breite und Höhe in Millimetern, innerhalb der Grenzen des Layouts (bei Form A mit der
+  größten Logohöhe dieser Form); das Seitenverhältnis bleibt, mit gehaltener Umschalttaste ändern Sie beides
+  getrennt. Die Vorschau zieht dabei mit.
+- **Kontaktblock** und **Zahlungscode**: auf die andere Seite (links oder rechts).
+- **Fußzeilenspalten**: waagerecht, um die Reihenfolge der Spalten zu ändern. Hat eine Spalte eine freie Position,
+  wandert ihr Rahmen mit ihr, wenn Sie die Reihenfolge ändern.
+- **Elemente mit freier Position** (siehe unten): überallhin im erlaubten Bereich.
+
+**Anschriftfeld** und **Absenderzeile** tragen ein Schloss und sind nicht ziehbar: Ihre Lage folgt dem Fenster des
+Kuverts; Form und Seite stellen Sie in der Gruppe „Anschriftfeld“ ein.
+
+Beim Ziehen folgt ein Umriss dem Zeiger; erst beim Loslassen ändert sich das Layout, als eine Änderung (**Verwerfen**
+nimmt sie zurück). **Escape** bricht das Ziehen ab. Auf dem Telefon gibt es weder Rahmen noch Ziehen.
+
+Alles, was sich ziehen lässt, geht auch in den Feldern der Einstellungen, mit der Tastatur: Platz des Logos, Breite
+und Höhe, Platz des Kontaktblocks, Platz des Zahlungscodes und bei der Fußzeile die Pfeiltasten-Schaltflächen
+„Spalte nach links / rechts“. Belegen Sie den Platz des Logos mit dem Platz des Kontaktblocks, meldet das Layout
+einen Konflikt; ändern Sie dann einen der beiden.
+
+### Freie Position
+
+Logo, Kontaktblock und jede Fußzeilenspalte haben die Wahl **Platz** oder **Freie Position**. Mit **Freie Position**
+stehen sie nicht mehr an einem Platz (links, Mitte, rechts), sondern an einer Stelle, die Sie in Millimetern
+angeben. Freie Positionen gibt es nur im Briefkopf und in der Fußzeile; im Hauptteil der Seite bestimmen
+Reihenfolge und Plätze, weil die Summen bei 3 und bei 40 Positionen nicht an derselben Stelle stehen können.
+
+- **Umschalten**: MARIE übernimmt die Stelle, an der das Element in der Vorschau gerade steht, damit nichts
+  springt. Die **Bezugsseite** ist die Seite (links oder rechts), der es näher liegt. Zurück zu **Platz** gilt der
+  alte Platz wieder; das Feld **Platz** ist gesperrt, solange die Position frei ist.
+- **Felder**: **Bezugsseite**, **Abstand vom Seitenrand (mm)**, gemessen von der Bezugsseite bis zur nächsten Kante des
+  Elements, und **Abstand von oben (mm)**. Bei einer rechten Bezugsseite bleibt ein kleiner werdendes Logo am
+  rechten Rand stehen. Kontaktblock und Fußzeilenspalten haben dazu einen Rahmen: **Breite** und **größte Höhe**.
+  Der Text bricht innerhalb des Rahmens um; ganze Zeilen, die nicht mehr hineinpassen, werden nicht gedruckt.
+- **Ziehen**: Ein Element mit freier Position ziehen Sie überallhin im erlaubten Bereich (Briefkopf oder Fußzeile,
+  beim Ziehen leicht eingefärbt); der Umriss bleibt im Bereich. Beim Loslassen werden die Abstände auf 0,5 mm
+  gerundet. Rahmen von Kontaktblock und Fußzeilenspalten haben an der Ecke gegenüber der Bezugsseite einen Griff für
+  Breite und größte Höhe.
+- **Alt-Taste**: Ziehen Sie ein Element mit festem Platz bei gehaltener Alt-Taste, wird es dort, wo Sie es
+  loslassen, zu einem Element mit freier Position. Ohne Alt-Taste rastet es wie bisher an den Plätzen ein.
+- **Pfeiltasten**: Ist der Rahmen eines Elements mit freier Position markiert (Tab), verschieben die Pfeiltasten es
+  um 0,5 mm, mit Umschalttaste um 5 mm. Die Eingabetaste springt wie ein Klick zur Gruppe der Einstellungen; Tab
+  verlässt den Rahmen wie immer.
+
+### Probleme und Hinweise
+
+Lehnt der Server das Layout ab, steht über den Einstellungen ein Hinweis **Dieses Layout lässt sich so nicht
+übernehmen** mit den Punkten in Worten, und das Feld, das gemeint ist, ist markiert. Solange er offen ist, sperrt
+er **Übernehmen**. Zum Beispiel:
+
+- Die Akzentfarbe hat zu wenig Kontrast zu weißem Papier.
+- Logo und Kontaktblock liegen am selben Platz, oder der Kontaktblock reicht ins Anschriftfenster (Form A).
+- Eine Spalte der Tabelle fehlt oder steht doppelt.
+- Ein Wert liegt außerhalb des erlaubten Bereichs.
+- Eine Pflichtangabe fehlt: Der Name oder die Anschrift des Unternehmens (je nach Land auch die
+  Firmenbuchnummer) muss auf dem Beleg stehen, in der Fußzeile, in der Absenderzeile oder im Briefkopf.
+- Ein frei platziertes Element liegt nicht ganz im Briefkopf bzw. in der Fußzeile, oder es verdeckt eine
+  Pflichtangabe. Der Briefkopf reicht von oben bis zur Absenderzeile (bei Form A 27 mm, bei Form B 45 mm), die Fußzeile
+  umfasst die 45 mm über dem Seitenende.
+
+Daneben gibt es **Hinweise** (**Hinweise zu diesem Layout**, gelb). Sie hindern **Übernehmen** nicht; sehen Sie in
+der Vorschau nach, ob es so gewollt ist:
+
+- **Zwei Elemente überlappen einander.**
+- **Der Inhalt passt nicht ganz in den Rahmen**: Was nicht hineinpasst, wird nicht gedruckt. Der betroffene Rahmen
+  trägt über der Vorschau die Marke **Text abgeschnitten**. Die Vorschau prüft die erfundenen Beispieltexte; welche
+  Texte Ihr Beleg hat, zeigt sich erst beim Ausstellen.
+
+**Beim Ausstellen** (Rechnung, Angebot, Neuausstellung; ein Stornobeleg übernimmt, was das Original bestätigt hat)
+zeichnet MARIE den Beleg und prüft dabei, ob ein Text in einem frei platzierten Rahmen abgeschnitten würde. Ist das
+so, fragt der Ausstellen-Dialog nach: **Der Text passt nicht in einen Rahmen des Layouts**. Sie können das Layout
+ändern oder mit **Zur Kenntnis nehmen und ausstellen** trotzdem ausstellen; die Bestätigung steht danach wie die
+anderen bestätigten Hinweise im Beleg.
+
+### Übernehmen, Verwerfen, Versionen
+
+- **Übernehmen** speichert den Stand als neue **Version**. Der Knopf ist gesperrt, solange nichts geändert ist
+  oder die letzte Prüfung Probleme meldet (Hinweise sperren ihn nicht). Hat das Layout inzwischen eine neuere Version (etwa weil ein Agent oder
+  eine andere Person es geändert hat), meldet die Seite das; **Neu laden** holt den aktuellen Stand und verwirft
+  Ihre Änderungen.
+- **Verwerfen** setzt die Einstellungen auf die gespeicherte Version zurück.
+- Wer die Seite mit nicht übernommenen Änderungen verlässt, wird vorher gefragt.
+- Unter **Versionen** stehen alle Versionen mit Datum und der Angabe, ob eine Person oder ein Agent sie gemacht
+  hat. **Wiederherstellen** bringt eine ältere Version als neue Version zurück; dabei prüft der Server sie noch
+  einmal gegen das, was das Land heute verlangt, und kann sie ablehnen.
+- Das mitgelieferte **MARIE Standard** öffnet nur zum Ansehen. **Kopie anlegen** macht daraus ein eigenes Layout
+  mit dem Namen "MARIE Standard (Kopie)" und öffnet es.
+
+## Für Agenten
+
+`layout.list`, `layout.get`, `layout.options`, `layout.preview`, `layout.create`, `layout.update`,
+`layout.rename`, `layout.set_standard`, `layout.restore_version`, `layout.delete`. Ein Agent schreibt ohne
+Freigabe, weil jede Version zurückgeholt werden kann und kein ausgestellter Beleg berührt wird. Das Logo eines
+Layouts wird mit `organization_logo.store` abgelegt und mit `layout.update` (`logoFileId`) gesetzt.
+
+## Grenzen
+
+- Frei positioniert werden nur Logo, Kontaktblock und Fußzeilenspalten; Absenderzeile, Anschriftfeld, Info-Block,
+  Tabelle und Zahlungscode nicht. Abweichungen je Belegart gibt es nur für die Spalten der Tabelle; sichtbare Angaben im Info-Block und die Reihenfolge im Hauptteil
+  sind nicht einstellbar ([ADR-0050](../adr/0050-document-layouts.md)).
+- Eine Hinweis-Meldung über abgeschnittenen Text kennt die Vorschau nur für ihre Beispieltexte.
+- Ein Rahmen kleiner als 24 Pixel auf dem Bildschirm ist nur für die Maus; die Tastatur hat dann die Felder.
+- Die Vorschau einer Belegart ist aus erfundenen Positionen gezeichnet; sie zeigt nur, wie die Spalten stehen.
+- Ein eben hochgeladenes Logo zeigt die Seite aus der gewählten Datei an; der Server liefert ein Logo erst aus,
+  wenn eine gespeicherte Version es nennt.
+- Die Seite wurde noch nicht von Ihnen geprüft; die Schriftenliste und die Pflichtangaben stehen im ADR zur Prüfung.
+
+## Siehe auch
+
+- [einstellungen.md](einstellungen.md): Meine Firma, Logo, Zahlen mit Code
+- [rechnungen.md](rechnungen.md), [angebote.md](angebote.md)
+- [ADR-0050](../adr/0050-document-layouts.md)

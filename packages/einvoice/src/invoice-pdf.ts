@@ -13,11 +13,11 @@
  */
 import PDFDocument from 'pdfkit';
 import { writeCii } from './cii.js';
-import { CONTINUATION_TOP, FOOTER_TOP_STD, MM, PAGE_HEIGHT, PAGE_WIDTH, pageMetrics } from './invoice-metrics.js';
-import type { DocumentLayout, FooterItem } from './layout.js';
+import { CONTINUATION_TOP, FOOTER_TOP_STD, MM, PAGE_HEIGHT, PAGE_WIDTH, pageMetrics, type RectMm } from './invoice-metrics.js';
+import { layoutForKind, type DocumentLayout, type FooterItem } from './layout.js';
 import type { Invoice } from './model.js';
 import { XML_FILE_NAME, facturXMetadata } from './pdf.js';
-import type { PrintLabels, PrintableAdvanceFinal, PrintableInvoice, PrintableLine } from './printable.js';
+import { documentKindOf, type PrintLabels, type PrintableAdvanceFinal, type PrintableInvoice, type PrintableLine } from './printable.js';
 import { ScanToPayError, scanToPayMatrix, scanToPayPayload } from './scan-to-pay.js';
 
 const GRAY = '#555555';
@@ -38,6 +38,49 @@ export interface InvoiceRenderOptions {
    * before 2026-12-11 has no layout in its snapshot and is drawn this way for good.
    */
   readonly layout?: DocumentLayout | undefined;
+  /** Receives where each element was drawn (see `LayoutFrameReport`); the bytes are the same with and without it. */
+  readonly report?: LayoutFrameReport | undefined;
+}
+
+/** Where the renderer drew an element of the page (ADR-0050 slice 3): millimetres from the top-left corner of the page, page numbers from 1. */
+export interface LayoutFrame {
+  /** `logo`, `contact`, `returnAddress`, `addressField`, `infoBlock`, `table`, `paymentCode`, `footer`, `footerColumn`. */
+  readonly element: string;
+  /** The column of a `footerColumn`, from 0. */
+  readonly index?: number;
+  /** `logo`: `logo` when the image is drawn (its box, not the fitted image), `name` when the business name stands in its place (the box of the text line). */
+  readonly kind?: 'logo' | 'name';
+  readonly page: number;
+  readonly xMm: number;
+  readonly yMm: number;
+  readonly widthMm: number;
+  readonly heightMm: number;
+  /**
+   * `contact` and `footerColumn` of a free frame: the frame itself (its width and largest height), and `true` when lines did not fit and were not drawn.
+   * An element in its place reports what was drawn.
+   */
+  readonly overflow?: boolean;
+}
+
+/** The free frames whose content did not fit (`overflow`), once each: the path into the layout and the element (`contact`, `footerColumn.<index>`). */
+export function frameOverflows(report: LayoutFrameReport): Array<{ readonly path: string; readonly subject: string }> {
+  const found = new Map<string, { path: string; subject: string }>();
+  for (const frame of report.frames) {
+    if (frame.overflow !== true) continue;
+    if (frame.element === 'contact') found.set('contact', { path: 'letterhead.contact.free', subject: 'contact' });
+    else if (frame.element === 'footerColumn' && frame.index !== undefined) found.set(`footerColumn.${frame.index}`, { path: `footer.columnFrames.${frame.index}`, subject: `footerColumn.${frame.index}` });
+  }
+  return [...found.values()];
+}
+
+/** Filled by the renderer when given in the options: it reads the positions the drawing used and changes no byte of the page. */
+export interface LayoutFrameReport {
+  frames: LayoutFrame[];
+  pageWidthMm: number;
+  pageHeightMm: number;
+  pageCount: number;
+  /** The areas free elements may use for this layout (letterhead, footer), in millimetres; set by the renderer. */
+  areas?: { readonly letterhead: RectMm; readonly footer: RectMm };
 }
 
 export interface PrintLogo {
@@ -92,7 +135,9 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   const money = (minor: number): string => formatMoney(minor, currency, locale);
   const heading = invoice.number === undefined ? invoice.title : `${invoice.title} ${invoice.number}`;
 
-  const m = pageMetrics(options.layout);
+  // ADR-0050 slice 5: the deviation of this kind of document is laid over the base here, so a frozen layout keeps all its deviations.
+  const layout = options.layout === undefined ? undefined : layoutForKind(options.layout, documentKindOf(invoice));
+  const m = pageMetrics(layout);
   const { s, left: LEFT, right: RIGHT, width: WIDTH, accent } = m;
   /** A fixed x of the standard page that is anchored on the right margin. */
   const rx = m.anchored;
@@ -124,6 +169,14 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   const doc = makeDocument();
   /** The registered name of a font; the heading font is the bold one when the layout names none. */
   const fontName = (font: FontKey): string => (font === 'heading' && m.fontFiles.heading === undefined ? 'bold' : font);
+
+  /** Records where an element was drawn (points in, millimetres out); reads positions only, never touches the document. */
+  let pageNumber = 1;
+  const frame = (element: string, x: number, top: number, width: number, height: number, extra: { index?: number; kind?: 'logo' | 'name'; page?: number; overflow?: boolean } = {}): void => {
+    if (options.report === undefined) return;
+    const round = (value: number): number => Math.round((value / MM) * 100) / 100;
+    options.report.frames.push({ element, ...(extra.index !== undefined && { index: extra.index }), ...(extra.kind !== undefined && { kind: extra.kind }), page: extra.page ?? pageNumber, xMm: round(x), yMm: round(top), widthMm: round(width), heightMm: round(height), ...(extra.overflow === true && { overflow: true }) });
+  };
 
   const chunks: Buffer[] = [];
   const finished = new Promise<Uint8Array>((resolve, reject) => {
@@ -161,6 +214,13 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     doc.font(font).fontSize(size * s);
     return doc.heightOfString(value, { width, lineGap: 1 * s });
   };
+  /** The first lines (whole lines of text, each possibly wrapped) that fit in `maxHeight` when drawn as `text` draws them at `size` with `lineGap`. */
+  const fitLines = (lines: readonly string[], width: number, maxHeight: number, size: number, lineGap: number): { lines: readonly string[]; overflow: boolean } => {
+    doc.font('regular').fontSize(size * s);
+    let count = lines.length;
+    while (count > 0 && doc.heightOfString(lines.slice(0, count).join('\n'), { width, lineGap: lineGap * s }) > maxHeight) count -= 1;
+    return { lines: lines.slice(0, count), overflow: count < lines.length };
+  };
   const rule = (y: number, color = RULE, width = 0.5): void => {
     doc.moveTo(LEFT, y).lineTo(RIGHT, y).lineWidth(width).strokeColor(color).stroke();
   };
@@ -172,7 +232,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   const footerColumnWidth = (WIDTH - 6 * (columnCount - 1)) / columnCount;
   const FOOTER_ROW = 34;
   let footerMissing = 0;
-  if (options.layout !== undefined) {
+  if (layout !== undefined) {
     // Today's room is five lines of the footer type; a column that needs more moves the footer up by the difference.
     const probe = makeDocument();
     const measure = (value: string): number => {
@@ -180,7 +240,8 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
       return probe.heightOfString(value, { width: footerColumnWidth, lineGap: 1.5 * s });
     };
     const room = measure('x\nx\nx\nx\nx');
-    const tallest = Math.max(0, ...footerBlocks.map((column) => column.reduce((sum, block) => sum + measure(block.lines.join('\n')), 0)));
+    // A column in a free frame does not make the footer grow.
+    const tallest = Math.max(0, ...footerBlocks.filter((_, index) => m.footerFrames[index] === null).map((column) => column.reduce((sum, block) => sum + measure(block.lines.join('\n')), 0)));
     footerMissing = Math.max(0, tallest - room);
   }
   const FOOTER_TOP = FOOTER_TOP_STD - footerMissing;
@@ -191,6 +252,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     const boxLeft = m.scanToPayPlace === 'right' ? RIGHT - box.width : LEFT;
     const top = FOOTER_TOP - 14 - box.height;
     doc.roundedRect(boxLeft, top, box.width, box.height, 6).lineWidth(0.8).strokeColor(INK).stroke();
+    frame('paymentCode', boxLeft, top, box.width, box.height);
     const originX = boxLeft + box.padding;
     const originY = top + box.padding;
     doc.fillColor('#000000');
@@ -240,11 +302,23 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     // The logo takes the place of the large name: the box reaches down to 93 pt and the window starts at 127 pt, too little room for a
     // name of any length below it. The name is still printed on the page: in the sender's line above the recipient and in the footer.
     const box = m.letterhead.logo;
+    if (box.free !== undefined) {
+      // A free logo: the box is anchored at its side, so a smaller box keeps the edge it was anchored at.
+      doc.image(logoImage, box.free.x, box.free.y, { fit: [box.width, box.height], ...(box.free.align === 'right' && { align: 'right' as const }) });
+      frame('logo', box.free.x, box.free.y, box.width, box.height, { kind: 'logo' });
+    } else {
     const boxX = box.place === 'left' ? LEFT : box.place === 'center' ? (PAGE_WIDTH - box.width) / 2 : RIGHT - box.width;
     doc.image(logoImage, boxX, 36, { fit: [box.width, box.height], ...(box.place !== 'left' && { align: box.place }) });
+    frame('logo', boxX, 36, box.width, box.height, { kind: 'logo' });
+    }
+  } else if (m.letterhead.logo.free !== undefined) {
+    const free = m.letterhead.logo.free;
+    const nameHeight = text(seller.name, free.x, free.y, { font: 'bold', size: 13, width: m.letterhead.logo.width, align: free.align });
+    frame('logo', free.x, free.y, m.letterhead.logo.width, nameHeight, { kind: 'name' });
   } else {
     const at = m.letterhead.nameBox(m.letterhead.logo.place);
-    text(seller.name, at.x, 36, { font: 'bold', size: 13, width: 250, ...(at.align !== 'left' && { align: at.align }) });
+    const nameHeight = text(seller.name, at.x, 36, { font: 'bold', size: 13, width: 250, ...(at.align !== 'left' && { align: at.align }) });
+    frame('logo', at.x, 36, 250, nameHeight, { kind: 'name' });
   }
   const contact = [
     ...seller.addressLines.slice(0, 3),
@@ -255,9 +329,17 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   // Where the contact block ends, when it stands above the information block: the information block then starts below it (form A leaves
   // the letterhead 27 mm, less than six contact lines need). On the standard page the block ends far above, so nothing moves.
   let contactBottom = 0;
-  if (m.letterhead.contact.visible) {
+  if (m.letterhead.contact.visible && m.letterhead.contact.free !== undefined) {
+    // A free frame: whole lines are drawn while they fit its largest height; the others are not drawn.
+    const box = m.letterhead.contact.free;
+    const fitted = fitLines(contact, box.width, box.maxHeight, 8, 1.5);
+    const contactHeight = fitted.lines.length === 0 ? 0 : text(fitted.lines.join('\n'), box.x, box.y, { size: 8, color: GRAY, width: box.width, align: box.align, lineGap: 1.5 });
+    frame('contact', box.x, box.y, box.width, box.maxHeight, { overflow: fitted.overflow });
+    if (box.x < m.info.x + m.info.width && m.info.x < box.x + box.width) contactBottom = box.y + contactHeight + 6 * s;
+  } else if (m.letterhead.contact.visible) {
     const contactHeight = text(contact.join('\n'), m.letterhead.contact.x, 36, { size: 8, color: GRAY, width: m.letterhead.contact.width, align: m.letterhead.contact.align, lineGap: 1.5 });
     const overInfo = m.letterhead.contact.x < m.info.x + m.info.width && m.info.x < m.letterhead.contact.x + m.letterhead.contact.width;
+    frame('contact', m.letterhead.contact.x, 36, m.letterhead.contact.width, contactHeight);
     if (overInfo) contactBottom = 36 + contactHeight + 6 * s;
   }
 
@@ -266,8 +348,10 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     const returnAddress = [seller.name, ...seller.addressLines.slice(0, 2)].join(' · ');
     text(returnAddress, m.window.x, m.returnY, { size: 6.5, color: GRAY, width: m.window.width });
     doc.moveTo(m.window.x, m.returnY + 9 * s).lineTo(m.window.x + m.window.width, m.returnY + 9 * s).lineWidth(0.3).strokeColor(RULE).stroke();
+    frame('returnAddress', m.window.x, m.returnY, m.window.width, 9 * s);
   }
-  text([invoice.buyer.name, ...invoice.buyer.addressLines].join('\n'), m.window.x, m.recipientY, { size: 10, width: m.window.width, lineGap: 1.5 });
+  const recipientHeight = text([invoice.buyer.name, ...invoice.buyer.addressLines].join('\n'), m.window.x, m.recipientY, { size: 10, width: m.window.width, lineGap: 1.5 });
+  frame('addressField', m.window.x, m.recipientY, m.window.width, recipientHeight);
 
   // Information block (125 mm from the left edge; at the left margin when the window is on the right).
   const infoX = m.info.x;
@@ -294,11 +378,13 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   if (seller.vatId !== undefined) facts.push([label(labels, 'sellerVatId'), seller.vatId]);
   if (seller.taxNumber !== undefined) facts.push([label(labels, 'sellerTaxNumber'), seller.taxNumber]);
   let infoY = Math.max(m.recipientY, contactBottom);
+  const infoTop = infoY;
   for (const [key, value] of facts) {
     text(key, infoX, infoY, { size: 7.5, color: GRAY, width: m.info.width });
     infoY += 9 * s;
     infoY += text(value, infoX, infoY, { size: 9, width: m.info.width }) + 3 * s;
   }
+  frame('infoBlock', infoX, infoTop, m.info.width, Math.max(0, infoY - infoTop - 3 * s));
 
   // Title.
   let y = Math.max(m.titleMinY, infoY + 14 * s);
@@ -320,10 +406,12 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     rule(at + 12 * s, accent, 0.6);
     return at + 18 * s;
   };
+  let tableTop = y;
+  /** The table on this page ends at `bottom`: one frame per page it appears on. */
+  const closeTable = (bottom: number): void => frame('table', LEFT, tableTop, WIDTH, Math.max(0, bottom - tableTop));
   y = tableHeader(y);
 
   let running = 0;
-  let pageNumber = 1;
   const carried = (at: number, key: 'carriedForward' | 'carriedOver'): number => {
     const caption = key === 'carriedForward' ? label(labels, 'carriedForward') : `${label(labels, 'carriedOver')} ${pageNumber - 1}`;
     text(caption, table.description.x, at, { size: 8.5, color: GRAY, width: Math.max(40, table.amount.x - table.description.x - 6), align: 'right' });
@@ -356,7 +444,9 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     const h = rowHeight(line);
     if (y + h > BODY_BOTTOM - 15 * s) {
       y = carried(y, 'carriedForward');
+      closeTable(y);
       newPage();
+      tableTop = CONTINUATION_TOP + 14 * s;
     }
     for (const box of table.columns) {
       switch (box.column) {
@@ -391,6 +481,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     y += h;
     rule(y - 3 * s, '#e2e2e2', 0.3);
   }
+  closeTable(y);
 
   // The totals block and the deduction block are anchored on the right margin, whatever columns the table shows.
   const amountX = rx(454);
@@ -522,21 +613,46 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     doc.switchToPage(range.start + index);
     if (m.footer.onEveryPage || index === 0) {
       rule(FOOTER_TOP - 6, RULE, 0.4);
+      let footerBottom = FOOTER_TOP;
       footerBlocks.forEach((blocks, i) => {
+        const free = m.footerFrames[i] ?? null;
+        if (free !== null) {
+          // A free frame: the lines that fit its largest height are drawn, aligned to its anchor side; the footer neither grows nor moves for it.
+          let at = free.y;
+          let overflow = false;
+          for (const block of blocks) {
+            if (overflow) break;
+            const fitted = fitLines(block.lines, free.width, free.y + free.maxHeight - at, 7, 1.5);
+            if (fitted.lines.length > 0) at += text(fitted.lines.join('\n'), free.x, at, { size: 7, color: block.light ? LIGHT : GRAY, width: free.width, align: free.align, lineGap: 1.5 });
+            overflow = fitted.overflow;
+          }
+          frame('footerColumn', free.x, free.y, free.width, free.maxHeight, { index: i, page: index + 1, overflow });
+          return;
+        }
         const x = LEFT + i * (footerColumnWidth + 6);
         let at = FOOTER_TOP;
         for (const block of blocks) {
           const used = text(block.lines.join('\n'), x, at, { size: 7, color: block.light ? LIGHT : GRAY, width: footerColumnWidth, lineGap: 1.5 });
           at += used;
         }
+        frame('footerColumn', x, FOOTER_TOP, footerColumnWidth, at - FOOTER_TOP, { index: i, page: index + 1 });
+        footerBottom = Math.max(footerBottom, at);
       });
       if (!footerTextInColumn && invoice.footerText !== undefined && invoice.footerText !== '') {
-        text(invoice.footerText, LEFT, FOOTER_TOP_STD + FOOTER_ROW * s, { size: 7, color: LIGHT, width: WIDTH - 60 });
+        const used = text(invoice.footerText, LEFT, FOOTER_TOP_STD + FOOTER_ROW * s, { size: 7, color: LIGHT, width: WIDTH - 60 });
+        footerBottom = Math.max(footerBottom, FOOTER_TOP_STD + FOOTER_ROW * s + used);
       }
+      frame('footer', LEFT, FOOTER_TOP - 6, WIDTH, footerBottom - (FOOTER_TOP - 6), { page: index + 1 });
     }
     if (m.footer.pageNumbers) text(`${label(labels, 'page')} ${index + 1}/${range.count}`, RIGHT - 60, FOOTER_TOP_STD + FOOTER_ROW * s, { size: 7, color: GRAY, width: 60, align: 'right' });
   }
 
+  if (options.report !== undefined) {
+    options.report.pageWidthMm = Math.round((PAGE_WIDTH / MM) * 100) / 100;
+    options.report.pageHeightMm = Math.round((PAGE_HEIGHT / MM) * 100) / 100;
+    options.report.pageCount = range.count;
+    options.report.areas = m.areas;
+  }
   doc.end();
   return finished;
 }
@@ -546,7 +662,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
  * there is one. The creation date is the issue date, so the same snapshot gives the same bytes.
  */
 export function renderIssuedInvoice(
-  input: { readonly printable: PrintableInvoice; readonly en16931?: Invoice | undefined; readonly createdAt: Date; readonly logo?: PrintLogo | undefined; readonly layout?: DocumentLayout | undefined },
+  input: { readonly printable: PrintableInvoice; readonly en16931?: Invoice | undefined; readonly createdAt: Date; readonly logo?: PrintLogo | undefined; readonly layout?: DocumentLayout | undefined; readonly report?: LayoutFrameReport | undefined },
   producer = 'MARIE',
 ): Promise<Uint8Array> {
   return renderInvoicePdf(input.printable, {
@@ -554,6 +670,7 @@ export function renderIssuedInvoice(
     producer,
     ...(input.logo !== undefined && { logo: input.logo }),
     ...(input.layout !== undefined && { layout: input.layout }),
+    ...(input.report !== undefined && { report: input.report }),
     ...(input.en16931 !== undefined && { embeddedXml: writeCii(input.en16931) }),
   });
 }

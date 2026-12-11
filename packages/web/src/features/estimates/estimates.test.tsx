@@ -47,6 +47,13 @@ const routes = (overrides: Record<string, Handler> = {}) =>
     ...overrides,
   });
 
+const LAYOUT_LIST = (own: boolean) => ({
+  layouts: [
+    { builtIn: true, key: 'marie_standard', id: null, name: 'MARIE Standard', versionNo: null, isStandard: !own, logoFileId: null },
+    ...(own ? [{ builtIn: false, key: null, id: 'l-1', name: 'Briefpapier', versionNo: 2, isStandard: true, logoFileId: null }, { builtIn: false, key: null, id: 'l-2', name: 'Schlicht', versionNo: 1, isStandard: false, logoFileId: null }] : []),
+  ],
+});
+
 describe('the estimate list', () => {
   it('has a tab per state, asks the server for the state, and marks expired estimates among the open ones', async () => {
     const asked: unknown[] = [];
@@ -185,6 +192,88 @@ describe('the draft editor', () => {
     expect(within(dialog).getByTestId('issue-acknowledged')).toHaveTextContent('Spät datiert.');
     await user.click(within(dialog).getByRole('button', { name: 'Fertigstellen als AN-2026-0001' }));
     await waitFor(() => expect(issued).toEqual([{ id: 'est-1', acknowledgedWarnings: ['w@x'] }]));
+  });
+
+  it('asks to acknowledge a text that does not fit a frame of the layout, and sends the warning with the next try', async () => {
+    const issued: { acknowledgedWarnings: string[] }[] = [];
+    const user = userEvent.setup();
+    mockApi(
+      editorRoutes({
+        'POST /api/commands/estimate.get': () => ok({ document: DOC({ lines: [LINE], totals: TOTALS }), issues: [], numberToBe: 'AN-2026-0001' }),
+        'POST /api/commands/contact.get': () => ok({ contact: { id: 'c-1', kind: 'company', isBusiness: true, name: 'Muster GmbH', addressLine1: 'Hauptstraße 1', addressLine2: null, postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU12345678' }, inUse: false }),
+        'POST /api/commands/estimate.issue': (call) => {
+          const body = call.body as { acknowledgedWarnings: string[] };
+          issued.push(body);
+          if (!body.acknowledgedWarnings.includes('layout_content_overflows@layout')) {
+            return fail(422, 'domain_error', 'Warnings need to be acknowledged (acknowledgedWarnings): layout_content_overflows@layout (the text does not fit the frame of footerColumn 1 in the layout: lines are cut off)', { code: 'warnings_not_acknowledged' });
+          }
+          return ok(ISSUED());
+        },
+      }),
+    );
+    renderApp('/estimates/est-1');
+    await waitFor(() => expect(screen.getByTestId('open-issue')).toBeEnabled());
+    await user.click(screen.getByTestId('open-issue'));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Fertigstellen als AN-2026-0001' }));
+    expect(await within(dialog).findByTestId('layout-overflow-notice')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Zur Kenntnis nehmen und ausstellen' }));
+    await waitFor(() => expect(issued).toHaveLength(2));
+    expect(issued[1]).toEqual({ id: 'est-1', acknowledgedWarnings: ['layout_content_overflows@layout'] });
+  });
+
+  describe('the layout choice', () => {
+    const LAYOUT = (own: boolean) => ({ 'POST /api/commands/layout.list': () => ok(LAYOUT_LIST(own)) });
+    const withStored = (own: boolean, stored: () => string | null, saved: any[]) =>
+      routes({
+        ...LAYOUT(own),
+        'POST /api/commands/estimate.get': () => ok({ document: DOC({ layoutRef: stored(), effectiveLayout: { ref: null, name: 'Briefpapier', versionNo: 2 } }), issues: [], numberToBe: 'AN-2026-0001' }),
+        'POST /api/commands/estimate.draft.update': (call) => {
+          saved.push(call.body);
+          return ok(DOC({ layoutRef: call.body.layoutRef ?? null, effectiveLayout: { ref: null, name: 'Briefpapier', versionNo: 2 } }));
+        },
+      });
+
+    it('is not shown while the organization has no own layout', async () => {
+      mockApi(withStored(false, () => null, []));
+      renderApp('/estimates/est-1');
+      await screen.findByRole('button', { name: 'Position hinzufügen' });
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(screen.queryByTestId('layout-choice')).toBeNull();
+    });
+
+    it('offers the standard, MARIE Standard and the own layouts, and sends the choice with the draft', async () => {
+      const saved: any[] = [];
+      mockApi(withStored(true, () => null, saved));
+      const user = userEvent.setup();
+      renderApp('/estimates/est-1');
+      const select = await screen.findByLabelText('Layout');
+      expect(within(select).getAllByRole('option').map((option) => option.textContent)).toEqual(['Standard (Briefpapier)', 'MARIE Standard', 'Briefpapier', 'Schlicht']);
+      expect(select).toHaveValue('');
+      await user.selectOptions(select, 'l-2');
+      await waitFor(() => expect(saved.at(-1)).toMatchObject({ layoutRef: 'l-2' }), { timeout: 4000 });
+      await user.selectOptions(screen.getByLabelText('Layout'), 'marie_standard');
+      await waitFor(() => expect(saved.at(-1)).toMatchObject({ layoutRef: 'marie_standard' }), { timeout: 4000 });
+      await user.selectOptions(screen.getByLabelText('Layout'), '');
+      await waitFor(() => expect(saved.at(-1)).toMatchObject({ layoutRef: null }), { timeout: 4000 });
+    }, 15_000);
+
+    it('shows the stored choice; a layout that was deleted shows the standard with a hint and is not sent again', async () => {
+      const saved: any[] = [];
+      mockApi(withStored(true, () => 'l-2', saved));
+      const first = renderApp('/estimates/est-1');
+      expect(await screen.findByLabelText('Layout')).toHaveValue('l-2');
+      expect(screen.queryByTestId('layout-choice-gone')).toBeNull();
+      first.unmount();
+      mockApi(withStored(true, () => 'l-gone', saved));
+      renderApp('/estimates/est-1');
+      expect(await screen.findByLabelText('Layout')).toHaveValue('');
+      expect(screen.getByTestId('layout-choice-gone')).toHaveTextContent('Das gewählte Layout wurde gelöscht');
+      const user = userEvent.setup();
+      await user.type(await screen.findByLabelText('Einleitungstext'), 'x');
+      await waitFor(() => expect(saved.length).toBeGreaterThan(0), { timeout: 4000 });
+      expect('layoutRef' in (saved.at(-1) ?? {})).toBe(false);
+    }, 15_000);
   });
 });
 

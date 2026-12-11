@@ -67,6 +67,7 @@ Angebot → Rechnung → Beleg → Buchhaltung → Geld
 | Seite | Inhalt |
 |---|---|
 | [Einstellungen](einstellungen.md) | Meine Firma, Steuerprofil, Nummernkreise, Fahrzeuge, Zugriffsprotokoll |
+| [Layouts](layouts.md) | Wie Rechnungen und Angebote aussehen: Editor, Vorschau, Versionen, Standard |
 | [Personen und Steuerberaterzugang](personen.md) | Personen einladen, Zugang der Steuerberatung, Einladungslink, Zugang beenden |
 | [Übergabepaket](uebergabepaket.md) | Die Bücher eines Zeitraums als Dateien herunterladen: Vorschau, Hinweise, Inhalt |
 | [Rückfragen an die Steuerberatung](rueckfragen.md) | Fragen und Antworten zu einem Beleg, einer Rechnung oder einer Buchung, Zähler, Benachrichtigung |

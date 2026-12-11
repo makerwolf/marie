@@ -1,0 +1,330 @@
+/**
+ * Layouts (ADR-0050, slice 2) in a real browser against the real server: the list, a new layout as a copy, the editor with its real
+ * preview (the PDF the server draws), a refused accent colour, applying a version and making the layout the standard; on a desktop and
+ * on a phone. Its own server and database.
+ */
+import type { Browser, BrowserContext, Page } from '@playwright/test';
+import { bootstrapOwner, type Owner } from './bootstrap.ts';
+import { captureScreen, expect, expectNoForeignRequests, openApp, test } from './fixtures.ts';
+import { startHarness, type Harness } from './harness.ts';
+
+test.describe.configure({ mode: 'serial', timeout: 120_000 });
+
+let harness: Harness;
+let owner: Owner;
+let context: BrowserContext;
+let page: Page;
+let requests: string[] = [];
+let layoutUrl = '';
+
+test.beforeAll(async ({ browser }: { browser: Browser }) => {
+  harness = await startHarness();
+  owner = await bootstrapOwner(harness);
+  ({ context, page, requests } = await openApp(browser, harness));
+  await context.addCookies([{ name: owner.cookie.name, value: owner.cookie.value, url: harness.origin }]);
+  await owner.command('organization_profile.set', {
+    legalName: 'Muster Beratung GmbH', addressLine1: 'Hauptstraße 12', addressLine2: null, postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU12345678', taxNumber: '12 345/6789', email: 'office@muster.example', phone: null, web: null,
+    bankAccountHolder: 'Muster Beratung GmbH', iban: 'AT611904300234573201', bic: 'BKAUATWW', companyRegisterNumber: 'FN 123456 a', invoiceFooterText: null, defaultPaymentDays: 14, defaultIncomeAccountId: null,
+  });
+});
+
+test.afterAll(async () => {
+  expectNoForeignRequests(requests, harness.origin);
+  await context.close();
+  await harness.stop();
+});
+
+/** The next answer of the preview command that carries a page. */
+const nextPreview = (): Promise<unknown> => page.waitForResponse(async (response) => response.url().endsWith('/api/commands/layout.preview') && response.ok() && ((await response.json()) as { contentBase64: string | null }).contentBase64 !== null);
+
+test('the list shows MARIE Standard as the standard; a new layout is a copy and opens in the editor with a real preview', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/settings');
+  await page.getByTestId('layouts-link').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Layouts' })).toBeVisible();
+  const table = page.getByTestId('layouts-table');
+  await expect(table.getByRole('row')).toHaveCount(2);
+  await expect(table.locator('[data-layout="marie_standard"] .status-posted')).toHaveText('Standard');
+  await captureScreen(page, '80-layouts-list');
+
+  await page.getByTestId('layout-new').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name').fill('Briefkopf Blau');
+  const first = nextPreview();
+  await dialog.getByRole('button', { name: 'Layout anlegen' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Layout Briefkopf Blau' })).toBeVisible();
+  layoutUrl = page.url();
+  await first;
+  await expect(page.getByTestId('layout-preview').locator('canvas')).toBeVisible();
+});
+
+test('a change draws the preview again; a pale accent colour is refused and the last page stays; "Übernehmen" makes version 2', async () => {
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
+  const panel = page.getByTestId('layout-panel');
+
+  const drawn = nextPreview();
+  await panel.getByLabel('Grundschrift').selectOption('lora');
+  await drawn;
+
+  // Too pale: no page, the problem in words, nothing to apply; the old page stays on the screen.
+  await panel.getByLabel('Akzentfarbe als Farbwert (#rrggbb)').fill('#eeeeee');
+  await expect(page.getByTestId('layout-problems')).toContainText('zu wenig Kontrast');
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
+  await expect(page.getByTestId('layout-preview').locator('canvas')).toBeVisible();
+
+  const ok = nextPreview();
+  await panel.getByLabel('Akzentfarbe als Farbwert (#rrggbb)').fill('#1a4d8f');
+  await ok;
+  await expect(page.getByTestId('layout-problems')).toHaveCount(0);
+  await expect(page.getByTestId('layout-state')).toContainText('Nicht übernommene Änderungen');
+
+  // No footer address, no return address line and no contact block: the address of the business would be nowhere on the page.
+  await page.getByTestId('footer-column-1').getByRole('button', { name: 'Eintrag 2 der Spalte 1 entfernen' }).click();
+  await panel.getByLabel('Absenderzeile über der Anschrift zeigen').uncheck();
+  await panel.getByLabel('Kontaktblock (Anschrift, Telefon, E-Mail, Web) im Briefkopf zeigen').uncheck();
+  await expect(page.getByTestId('layout-problems')).toContainText('Die Anschrift des Unternehmens muss auf dem Beleg stehen (Pflichtangabe)', { timeout: 15_000 });
+  await panel.getByLabel('Absenderzeile über der Anschrift zeigen').check();
+  await panel.getByLabel('Kontaktblock (Anschrift, Telefon, E-Mail, Web) im Briefkopf zeigen').check();
+  await expect(page.getByTestId('layout-problems')).toHaveCount(0, { timeout: 15_000 });
+
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeEnabled({ timeout: 15_000 });
+  await captureScreen(page, '81-layout-editor', { settle: async () => { await expect(page.getByTestId('layout-state')).toBeVisible(); } });
+  await page.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByTestId('layout-state')).toContainText('Als Version 2 gespeichert.');
+  await expect(page.getByTestId('layout-versions').getByRole('listitem')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
+  await page.reload();
+  await expect(page.getByLabel('Grundschrift')).toHaveValue('lora');
+  await expect(page.getByLabel('Akzentfarbe als Farbwert (#rrggbb)')).toHaveValue('#1a4d8f');
+});
+
+test('the keyboard moves a table column and the sample document can be chosen', async () => {
+  const columns = page.getByTestId('table-columns');
+  const names = async (): Promise<string[]> => (await columns.locator('li').evaluateAll((items) => items.map((item) => item.getAttribute('data-column') ?? '')));
+  expect((await names()).slice(0, 3)).toEqual(['position', 'description', 'quantity']);
+  const button = columns.getByRole('button', { name: 'Spalte Menge nach vorn' });
+  await button.focus();
+  await page.keyboard.press('Enter');
+  expect((await names()).slice(0, 3)).toEqual(['position', 'quantity', 'description']);
+  const drawn = nextPreview();
+  await page.getByTestId('layout-sample').selectOption('several_pages');
+  await drawn;
+  await page.getByRole('button', { name: 'Verwerfen' }).click();
+  expect((await names()).slice(0, 3)).toEqual(['position', 'description', 'quantity']);
+});
+
+test('frames over the page: a click jumps to the settings, Escape cancels a drag, dragging the logo to the right sets its place and draws the page again', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const preview = page.getByTestId('layout-preview');
+  const panel = page.getByTestId('layout-panel');
+  await expect(preview.getByTestId('layout-frames')).toBeVisible();
+  const logo = preview.getByTestId('frame-logo');
+  await expect(logo).toBeVisible();
+  await expect(preview.getByTestId('frame-addressField')).toBeVisible();
+  await expect(preview.getByTestId('frame-lock').first()).toBeVisible();
+
+  // A click goes to the group of the panel and focuses its heading.
+  await preview.getByTestId('frame-contact').click();
+  await expect(panel.getByRole('heading', { name: 'Briefkopf' })).toBeFocused();
+
+  // Logo and contact block may not share a place (the server says so): the contact block goes to the middle first, by the field.
+  const place = panel.getByLabel('Platz des Logos');
+  await expect(place).toHaveValue('left');
+  const moved = nextPreview();
+  await panel.getByLabel('Platz des Kontaktblocks').selectOption('center');
+  await moved;
+  await expect(preview.getByTestId('layout-frames')).toBeVisible();
+  const canvas = (await preview.locator('canvas').boundingBox())!;
+  const box = (await logo.boundingBox())!;
+  const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const to = { x: canvas.x + canvas.width * (1 - 50 / 210), y: from.y };
+
+  // Escape: the outline is there while dragging, nothing changes after it.
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+  await expect(preview.getByTestId('layout-ghost')).toBeVisible();
+  await expect(preview.getByTestId('layout-zone')).toHaveCount(3);
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  await expect(preview.getByTestId('layout-ghost')).toHaveCount(0);
+  await expect(place).toHaveValue('left');
+
+  // The drag itself.
+  const requested = page.waitForRequest((request) => request.url().endsWith('/api/commands/layout.preview') && (request.postData() ?? '').includes('"logo":{"place":"right"'));
+  const drawn = nextPreview();
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(to.x, to.y, { steps: 8 });
+  await expect(preview.locator('[data-testid=layout-zone][data-active=true]')).toHaveCount(1);
+  await page.mouse.up();
+  await requested;
+  await drawn;
+  await expect(place).toHaveValue('right');
+  await expect(page.getByTestId('layout-state')).toContainText('Nicht übernommene Änderungen');
+  await captureScreen(page, '85-layout-frames');
+
+  // "Rahmen zeigen" off: the bare page.
+  await page.getByLabel('Rahmen zeigen').uncheck();
+  await expect(preview.getByTestId('layout-frames')).toHaveCount(0);
+  await page.getByLabel('Rahmen zeigen').check();
+  await expect(preview.getByTestId('layout-frames')).toBeVisible();
+
+  // One change: "Verwerfen" takes it back.
+  await page.getByRole('button', { name: 'Verwerfen' }).click();
+  await expect(place).toHaveValue('left');
+});
+
+test('free position: the logo switched to it from where it stands, set by the fields, dragged, applied and still there after a reload', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const preview = page.getByTestId('layout-preview');
+  const panel = page.getByTestId('layout-panel');
+  const position = panel.getByTestId('position-Logo');
+  const x = panel.getByLabel('Logo: Abstand vom Seitenrand (mm)');
+  const y = panel.getByLabel('Logo: Abstand von oben (mm)');
+  await expect(preview.getByTestId('frame-logo')).toBeVisible();
+  // The page of the discarded drag has been drawn again: the logo stands at the left (the frames are those of the last preview).
+  await expect(page.getByTestId('layout-preview-state')).toHaveText('');
+  await expect.poll(async () => {
+    const [logoBox, pageBox] = [await preview.getByTestId('frame-logo').boundingBox(), await preview.locator('canvas').boundingBox()];
+    return logoBox !== null && pageBox !== null && logoBox.x + logoBox.width / 2 < pageBox.x + pageBox.width / 2;
+  }).toBe(true);
+
+  // Switching fills the fields from the drawn frame (left side, the margin), and puts the place aside.
+  const switched = nextPreview();
+  await position.getByRole('radio', { name: 'Freie Position' }).check();
+  await switched;
+  await expect(panel.getByLabel('Logo: Bezugsseite')).toHaveValue('left');
+  await expect(panel.getByLabel('Platz des Logos')).toBeDisabled();
+  const startX = Number(await x.inputValue());
+  expect(startX).toBeGreaterThan(5);
+  await expect(preview.getByTestId('frame-logo')).toHaveAttribute('title', /Pfeiltasten/u);
+
+  // The fields set the position and the preview follows.
+  const typed = nextPreview();
+  await x.fill('25');
+  await y.fill('12');
+  await typed;
+  await expect.poll(async () => (await preview.getByTestId('frame-logo').boundingBox())?.x ?? 0).toBeGreaterThan(0);
+  const canvas = (await preview.locator('canvas').boundingBox())!;
+  const mm = canvas.width / 210;
+  await expect.poll(async () => Math.round((((await preview.getByTestId('frame-logo').boundingBox())?.x ?? 0) - canvas.x) / mm)).toBe(25);
+
+  // Dragging: the outline follows inside the letterhead, one change on release, rounded to half a millimetre.
+  const box = (await preview.getByTestId('frame-logo').boundingBox())!;
+  const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 20 * mm, from.y + 6 * mm, { steps: 8 });
+  await expect(preview.getByTestId('layout-ghost')).toBeVisible();
+  await expect(preview.getByTestId('layout-zone')).toHaveCount(1);
+  const dragged = nextPreview();
+  await page.mouse.up();
+  await dragged;
+  await expect(preview.getByTestId('layout-ghost')).toHaveCount(0);
+  const newX = Number(await x.inputValue());
+  const newY = Number(await y.inputValue());
+  expect(newX).toBeGreaterThan(42);
+  expect(newX).toBeLessThan(48);
+  expect(newY).toBeGreaterThan(16);
+  expect(newY).toBeLessThan(20);
+  expect((newX * 2) % 1).toBe(0);
+  expect((newY * 2) % 1).toBe(0);
+
+  // An arrow key on the focused frame moves it by half a millimetre; Tab is not caught.
+  await preview.getByTestId('frame-logo').focus();
+  await expect(preview.getByTestId('frame-logo')).toBeFocused();
+  await page.keyboard.press('ArrowRight');
+  await expect(x).toHaveValue(String(newX + 0.5));
+  await expect(page.getByTestId('layout-preview-state')).toHaveText('', { timeout: 15_000 });
+  await page.screenshot({ path: '/private/tmp/claude-501/s/900191160183/scratchpad/layout-free-desktop.png' });
+  await captureScreen(page, '86-layout-free-position', { settle: async () => { await expect(page.getByTestId('layout-state')).toBeVisible(); } });
+
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeEnabled({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByTestId('layout-state')).toContainText('Als Version 3 gespeichert.');
+  await page.reload();
+  await expect(panel.getByLabel('Logo: Bezugsseite')).toHaveValue('left');
+  await expect(x).toHaveValue(String(newX + 0.5));
+  await expect(y).toHaveValue(String(newY));
+  await expect(panel.getByLabel('Platz des Logos')).toBeDisabled();
+
+  // Back to the place: the free position goes, the old place applies again.
+  await panel.getByTestId('position-Logo').getByRole('radio', { name: 'Platz' }).check();
+  await expect(panel.getByLabel('Platz des Logos')).toBeEnabled();
+  await expect(panel.getByLabel('Logo: Abstand von oben (mm)')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Verwerfen' }).click();
+  await expect(y).toHaveValue(String(newY));
+});
+
+test('the layout becomes the standard from the list', async () => {
+  await page.getByRole('link', { name: 'Zu den Layouts' }).click();
+  const table = page.getByTestId('layouts-table');
+  await expect(table.getByRole('row')).toHaveCount(3);
+  await table.getByRole('button', { name: 'Zum Standard machen: Briefkopf Blau' }).click();
+  const row = table.locator('tbody tr').filter({ hasText: 'Briefkopf Blau' });
+  await expect(row.locator('.status-posted')).toHaveText('Standard');
+  await expect(table.locator('[data-layout="marie_standard"] .status-posted')).toHaveCount(0);
+  // The standard cannot be deleted.
+  await expect(row.getByRole('button', { name: /Löschen/u })).toHaveCount(0);
+  await captureScreen(page, '82-layouts-list-standard');
+});
+
+test('a document kind gets its own columns, and an invoice draft chooses its layout and keeps it after a reload', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(layoutUrl);
+  const panel = page.getByTestId('layout-panel');
+  await expect(panel).toBeVisible();
+  await page.getByLabel('Belegart').selectOption('estimate');
+  await expect(page.getByTestId('layout-kind-note')).toBeVisible();
+  await expect(page.getByLabel('Grundschrift')).toBeDisabled();
+  await page.getByRole('checkbox', { name: 'Eigene Spalten für Angebot' }).check();
+  const withDeviation = page.waitForResponse(async (response) => response.url().endsWith('/api/commands/layout.preview') && response.ok() && (response.request().postDataJSON() as { documentKind?: string; layout: { deviations?: object } }).documentKind === 'estimate' && ((await response.json()) as { contentBase64: string | null }).contentBase64 !== null);
+  await page.getByRole('checkbox', { name: /^Spalte Einheit zeigen$/u }).click();
+  await withDeviation;
+  await expect(page.getByLabel('Belegart')).toContainText('Angebot (eigene Spalten)');
+  await expect(page.getByTestId('layout-preview-state')).toHaveText('', { timeout: 15_000 });
+  await page.waitForTimeout(2000);
+  await page.screenshot({ path: '/private/tmp/claude-501/s/900191160183/scratchpad/layout-kind-estimate.png' });
+  await captureScreen(page, '87-layout-kind-estimate', { settle: async () => { await expect(page.getByTestId('layout-kind')).toBeVisible(); } });
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeEnabled({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByTestId('layout-state')).toContainText('gespeichert');
+  await page.reload();
+  await page.getByLabel('Belegart').selectOption('estimate');
+  await expect(page.getByRole('checkbox', { name: 'Eigene Spalten für Angebot' })).toBeChecked();
+
+  // An invoice draft: the choice is saved with it and stands after a reload.
+  const customer = await owner.command<{ contact: { id: string } }>('contact.create', { kind: 'company', isBusiness: true, name: 'Kundin Layout GmbH', addressLine1: 'Ringstraße 5', postalCode: '4020', city: 'Linz', country: 'AT', vatId: 'ATU99999999', isCustomer: true });
+  const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: customer.contact.id, lines: [{ description: 'Beratung', unitPrice: 10_000 }] });
+  await page.goto(`/invoices/${draft.id}`);
+  const select = page.getByLabel('Layout', { exact: true });
+  await expect(select).toBeVisible();
+  await expect(select.locator('option').first()).toHaveText('Standard (Briefkopf Blau)');
+  await select.selectOption({ label: 'MARIE Standard' });
+  await expect(page.getByTestId('save-state')).toHaveAttribute('data-state', 'saved', { timeout: 15_000 });
+  await page.reload();
+  await expect(page.getByLabel('Layout', { exact: true })).toHaveValue('marie_standard');
+  await page.screenshot({ path: '/private/tmp/claude-501/s/900191160183/scratchpad/layout-choice-invoice.png' });
+  await captureScreen(page, '88-invoice-layout-choice', { settle: async () => { await expect(page.getByLabel('Layout', { exact: true })).toBeVisible(); } });
+});
+
+test('phone width: the panel with the preview below it, nothing scrolls sideways', async () => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(layoutUrl);
+  await expect(page.getByTestId('layout-panel')).toBeVisible();
+  await expect(page.getByTestId('layout-preview').locator('canvas')).toBeVisible();
+  // No dragging on a phone: no layer and no switch.
+  await expect(page.getByTestId('layout-frames')).toHaveCount(0);
+  await expect(page.getByLabel('Rahmen zeigen')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const panel = await page.getByTestId('layout-panel').boundingBox();
+  const preview = await page.getByTestId('layout-preview').boundingBox();
+  expect((preview?.y ?? 0) > (panel?.y ?? 0)).toBe(true);
+  await captureScreen(page, 'phone-83-layout-editor');
+  await page.goto('/settings/layouts');
+  await expect(page.getByTestId('layouts-table')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await captureScreen(page, 'phone-84-layouts-list');
+  await page.setViewportSize({ width: 1280, height: 900 });
+});

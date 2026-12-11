@@ -66,10 +66,20 @@ const footerLayoutCase: DocumentLayout = {
   },
   followingPages: { logo: false },
 };
+// Free positions (ADR-0050 slice 4): the business name in a free box on the right, the contact block in a free frame on the left, the middle footer column in a free frame.
+const freeLayoutCase: DocumentLayout = {
+  ...MARIE_STANDARD_LAYOUT,
+  letterhead: {
+    logo: { place: 'left', widthMm: 70, heightMm: 15, free: { anchor: 'right', xMm: 20, yMm: 12 } },
+    contact: { visible: true, place: 'right', free: { anchor: 'left', xMm: 20, yMm: 12, widthMm: 60, maxHeightMm: 25 } },
+  },
+  footer: { ...MARIE_STANDARD_LAYOUT.footer, columnFrames: [null, { anchor: 'right', xMm: 20, yMm: 262, widthMm: 60, maxHeightMm: 25 }, null] },
+};
 const layoutCases: Array<[string, Invoice, PrintableInvoice, DocumentLayout]> = [
   ['layout-lora-form-a-window-right', domesticStandard, toPrintable(domesticStandard), fontLayout],
   ['layout-lora-long', longInvoice(64), toPrintable(longInvoice(64)), fontLayout],
   ['layout-footer-four-columns', domesticStandard, { ...toPrintable(domesticStandard), buyer: { ...toPrintable(domesticStandard).buyer, name: 'Łukasz Kovač' } }, footerLayoutCase],
+  ['layout-free-positions', domesticStandard, toPrintable(domesticStandard), freeLayoutCase],
   ['layout-footer-final-invoice', finalTwoAdvances.invoice, finalPrintable(finalTwoAdvances), footerLayoutCase],
 ];
 

@@ -1,6 +1,6 @@
 # ADR-0050: Layouts of outgoing documents: areas with places, the version in the snapshot, the real PDF as the preview
 
-- Status: Accepted (2026-12-11); slice 1 built
+- Status: Accepted (2026-12-11); slices 1 to 5 built
 - Decided by: the owner (2026-12-11, 35 questions answered in one
   session), written by the main session
 - Date: 2026-12-11
@@ -362,3 +362,166 @@ How it differs from the decision, and its limits:
 - PDF/A: four layout renders pass Mustang 2.26 next to the 19 older
   samples (`pnpm --filter @marie/einvoice validate`). Two were looked at
   by the main session as pages; the owner has seen none.
+
+## As built (slice 2, 2026-12-11)
+
+The editor: page "Layouts" (`/settings/layouts`, list with new, rename,
+standard, delete) and the editor (`/settings/layouts/<id>`) with the
+properties panel, the preview and the versions
+(`packages/web/src/features/layouts/`, handbook `docs/handbuch/layouts.md`).
+The server gained `layout.preview` (draws a sample document with a layout
+that is not saved; with problems it returns them and no page) and
+`layout.options` (fonts, ranges, columns, footer fields, samples, the
+required statements). The samples are
+`packages/einvoice/src/layout-samples.ts`.
+
+Limits:
+
+- **Samples only.** The preview does not take a draft or an issued
+  document of the organization (section 9 names both).
+- The samples always carry tax at the country's highest taxable output
+  rate (20 % without a tax profile), also for a small business that
+  charges none. The sample with the payment code has no draft watermark:
+  the renderer draws the code on documents that are no drafts only.
+- No dragging and no free position (slices 3 and 4); no deviations per
+  document kind and no choice on the draft (slice 5). The list page
+  already makes, renames and deletes several layouts.
+- `layout_invalid` still has its problems as JSON in the message (a
+  command error has no place for details); the editor reads the problems
+  from `layout.preview` and offers "Übernehmen" only after a check without
+  problems, about half a second after a change.
+- The version list names "Person", "Agent" or "MARIE", not who it was.
+- A logo that was uploaded and not saved yet is shown in the panel from
+  the chosen file; the PDF preview shows the stored one.
+- The contrast figure in the panel is computed in the browser; the server
+  decides.
+- The panel is one long column; on a wide screen the preview stays in
+  view beside it, on a phone it is below the panel. Seen in two e2e
+  screenshots (German, light) by the main session; the owner has seen
+  none. No test uploads a logo.
+- Measured for slice 3 (2026-12-11, renderer alone, 6 samples × 6 fonts,
+  12 runs each at a load average of 8): median 6 to 54 ms per render, 18
+  to 30 kB; Inter is the slowest font. The way through the command, the
+  transfer and pdf.js in the browser is in "As built (slice 3)".
+
+## As built (slice 3, 2026-12-11)
+
+- The renderer reports where it drew each element (`LayoutFrameReport`: frames in millimetres per page, page size, page count),
+  collected where the drawing happens; the bytes are the same with and without it. `layout.preview` returns `frames`,
+  `pageWidthMm`, `pageHeightMm`, `pageCount`. Approximations: the logo frame is the layout's box, not the fitted image; the name
+  in place of a logo has a fixed width; the address field frame is the drawn recipient text, not the window; the table frame
+  leaves out the totals.
+- The measuring script was thrown away, as planned. The owner has not dragged anything yet; the main session saw one e2e
+  screenshot with frames.
+
+- Frames over the preview page (`LayoutFrames.tsx`, pure geometry in `frameGeometry.ts`): `DocumentViewer` got an optional `overlay`
+  render prop (page number and shown pixel size; PDF only, not while rotated), other users are unchanged. Frames come from
+  `layout.preview` and follow zoom and resize (mm to pixels). Wide screens only (the width of the side-by-side editor); switch
+  "Rahmen zeigen".
+- Draggable: logo (to left/center/right, corner handle for width and height, ratio kept unless Shift), contact block and payment code
+  (left/right), footer columns (reorder). Address field and return address are locked. One change on release; Escape cancels. A
+  logo resize also drives the preview live (no debounce, one change every 150 ms, an older request is aborted): measured in a real
+  browser the request takes median 85 ms (short sample) and 97 ms (several pages), request to painted page median 116 and 132 ms,
+  max 143 ms, at a load average of about 4.
+- The panel got buttons "move footer column left/right", so everything dragging does stays possible with the keyboard.
+- Limits: a frame smaller than 24 px is a pointer-only mark (WCAG target size), not a button; dragging the logo onto the place of the
+  contact block gives the server's `places_collide` problem (zones do not show the clash); the frames of an old page stay until
+  the new answer arrives; no free positions; the footer frames of later pages show but only reorder the columns.
+
+## As built (slice 4, server side, 2026-12-11)
+
+- Free position, schema version 1 (optional fields, a layout without them means what it meant): `letterhead.logo.free` (anchor, xMm, yMm;
+  size stays `widthMm`/`heightMm`), `letterhead.contact.free` and `footer.columnFrames[i]` (anchor, xMm, yMm, widthMm, maxHeightMm). x is the
+  distance of the anchor-side edge from that page edge, y the distance of the top from the top of the page. `place` stays in the data and is
+  ignored while `free` is set.
+- Areas (`layoutAreas` in `invoice-metrics.ts`): letterhead = full page width, from the top down to the return address line (27 mm for form A,
+  45 mm for form B); footer = full width, the 45 mm above the page bottom (from 252 mm; four columns of eight lines at base size 11 need about 29 mm
+  unwrapped). Reported by the renderer (`areas`), by `layout.preview` and, per form, by `layout.options`.
+- Check (`checkLayout`, `LayoutProblem.severity`): errors `outside_area`, `covers_required`; warnings `elements_overlap`, and `content_overflows`
+  (from `layout.preview` only, after the render). `layout.update` and `restore_version` refuse on errors only. A frame must be 20 mm wide and 5 mm
+  high at least. The form A rules and `places_collide` judge placed elements only. Placed elements have their computed place; a placed contact block
+  counts as 24 mm high and a placed footer column by its number of items (nominal, no content is measured). The carrier of a required statement is the
+  element that is the only one to print it (the contact block for the address when neither the return address line nor the footer prints it, the
+  business name in place of a logo, the footer column with the register number).
+- Renderer: a free logo box is anchored at its side; a free contact block and free footer columns wrap inside their frame, align to the anchor side and
+  draw whole lines while they fit `maxHeightMm`. The frame report gives the frame itself (`overflow: true` when lines were cut). Free footer columns do
+  not make the footer grow. A layout without free elements renders the same bytes as before (test with hashes of 68fe821).
+- Overflow at issue: `invoice.issue`, `estimate.issue`, a re-issue and a cancellation (it takes what its original acknowledged) refuse with
+  `warnings_not_acknowledged` until `layout_content_overflows@layout` is in `acknowledgedWarnings`; the check runs after the page is drawn, inside the unit
+  of work. `invoice.preview` and the mail send do not check it.
+- Limits: a free name (no logo) is drawn in the logo box and may wrap beyond its nominal height; a footer line that wraps is dropped as a whole; the
+  overlap check of placed against free elements uses the nominal heights.
+
+## As built (slice 4, web, 2026-12-11)
+
+- Panel: per logo, contact block and footer column the choice "Platz" / "Freie Position" with anchor side, x, y (and width, largest height)
+  (`FreeControls.tsx`). Switching to free starts from the element's frame in the last preview; switching back removes the free position and the old
+  place applies again. `footer.columnFrames` follows the columns when they are added, removed or reordered.
+- Dragging: a free element moves inside its area (shown lightly while dragging), clamped, rounded to 0.5 mm, relative to its anchor; a corner handle
+  resizes the frame of a contact block or footer column; Alt while starting to drag a placed element frees it at the drop point; the arrow keys move a
+  focused free frame by 0.5 mm (Shift: 5 mm).
+- Warnings stand in their own notice and do not block "Übernehmen"; a frame whose text was cut is marked. The issue dialogs of invoices and estimates
+  explain `layout_content_overflows` and offer to acknowledge it.
+- Limits: the areas in the browser come from `layout.options`, not from the preview; the start values of a switch to free come from the last preview,
+  which is up to 0.4 s old; Alt is read when the drag starts only; the overflow is found when issuing is refused, `invoice.validate` does not report
+  it before; the cancellation dialog has no words of its own for it. The main session saw one free-position PDF (the validation case) and one e2e
+  screenshot; the owner has seen none. Free positions were not tried with a real logo file in the browser.
+
+## As built (slice 5, server side, 2026-12-11)
+
+- **Deviations per document kind** (schema version 1, optional): `deviations?: { [kind]?: { table?: { columns } } }`. The kinds are those of the printable
+  (`DOCUMENT_KINDS` in `@marie/einvoice`): `invoice`, `estimate`, `cancellation`, `advance`, `final`. An ordinary invoice that deducts advance invoices
+  (`advanceFinal.kind` `regular`) is an `invoice`. The cancellation document had no mark in the printable; it gets `documentKind: 'cancellation'` (new
+  documents only; the field is not drawn). Type, colour, letterhead and footer are always the base.
+- **Not built: "visible elements of the info block" and "order in the body"** (section 6). The base layout has no such settings, so there is nothing to deviate
+  from; they come with the settings, if ever. Only the table columns deviate.
+- `layoutForKind(layout, kind)` (pure, `layout.ts`) lays the deviation over the base and drops `deviations`; the renderer calls it from `documentKindOf(printable)`.
+  A frozen layout keeps all its deviations, so the same snapshot gives the same bytes. A layout without `deviations`, or with none for the kind, renders the same
+  bytes as before (test; the golden hashes are untouched).
+- **Check**: each deviation is judged by the column rules of the base, with paths such as `deviations.estimate.table.columns` and
+  `deviations.estimate.table.columns.2`; an unknown kind (`deviations.receipt`), or a deviation that is no object, is `unknown_value`.
+- `layout.options` returns `documentKinds`. `layout.preview` takes an optional `documentKind`; the sample builder draws any sample as that kind with its title
+  and block (cancellation: reference line; advance: an advance block without deductions; final: one invented deduction). Without it the `estimate` sample is an
+  estimate and every other sample an invoice, as before. A `payment_code` sample drawn as another kind than an invoice was not looked at.
+- **The choice on the draft**: `layoutRef` on the draft of an invoice and of an estimate: `null` (default), `marie_standard` or the id of a layout. Migration
+  0079 adds `document.layout_ref text` (nullable, a shape check, no foreign key: a layout is only marked deleted, and a draft whose layout was deleted falls back
+  to the standard when it is drawn; the commands check the id when it is chosen). `invoice.draft.create/update` and `estimate.draft.create/update` accept it and
+  refuse an unknown or deleted layout with `layout_not_found`. `invoice.get`, `estimate.get` and every other document output return `layoutRef` and
+  `effectiveLayout: { ref, name, versionNo }` (a draft or reopened document: what preview and issue use now; an issued one: its frozen layout; `ref: null` and the
+  name "MARIE Standard" for a document issued before layouts, which is drawn as it always was).
+- **Resolution** (`resolveDocumentLayout` in `layout-choice.ts`, used by the preview and the issue of both document types): explicit `layoutRef` gives that
+  layout's newest version (the key: the built-in layout with the profile's logo; deleted or unknown: the standard); `null` gives, for a reopened document, the
+  layout of its snapshot (none: none), else the organization's standard. A cancellation document still takes the layout of its original.
+  The issue freezes what was resolved and clears `layout_ref` (it is spent; the row of an issued document may not change otherwise), and so does
+  `invoice.reopen.cancel` (restore). A reopened document whose `layoutRef` is set is no longer "nothing changed" by its header and lines alone; the rendered page decides.
+- **The layout goes along**: `estimate.convert` and `estimate.duplicate` take the snapshot's layout of the issued estimate (its id if that layout still exists and is
+  not deleted, the key for the built-in one, else `null`); a duplicate of an estimate draft keeps the draft's choice.
+- Limits: there is no invoice duplicate command (the web app copies through `invoice.draft.create`, so it must pass `layoutRef` itself), and no command that
+  drafts a final invoice from advance invoices (`invoice.draft.create` with `advanceInvoiceIds` takes `layoutRef` like any draft), so nothing carries the layout
+  there; the document output looks the layout name up per row in lists (one small read for a document with a stored layout; a draft resolves the standard); a
+  draft's `layoutRef` of a layout that was deleted still shows the id in `layoutRef` while `effectiveLayout` names the standard; no screen yet (the web part of
+  slice 5); the preview of a kind is drawn from invented lines, so only the table columns show a difference.
+
+## As built (slice 5, web, 2026-12-11)
+
+- **Editor, kinds**: a select "Belegart" above the panel ("Alle Belege (Grundlayout)" and one entry per `documentKinds`; the names are the app's own: Rechnung, Angebot,
+  Stornobeleg, Anzahlungsrechnung, Schlussrechnung); a kind with columns of its own is marked "(eigene Spalten)". With a kind chosen the table group shows the checkbox
+  "Eigene Spalten für <Belegart>" (on: starts from the base columns; off: removes `deviations.<kind>`), then the same column controls; every other group is shown but disabled
+  with one sentence, and the frames over the preview are not draggable. The preview is requested with `documentKind`. `layoutData` drops an empty `deviations` object before
+  saving; problems under `deviations.<kind>…` name the kind ("(Spalten für Angebot)"). The kind choice is not in the URL and resets on a visit.
+- **Choice on the draft** (`LayoutChoice`, `features/layouts`): a select "Layout" in the invoice editor (after "Zahlen mit Code") and the estimate editor (after the payment
+  terms), shown only when `layout.list` has an own layout. First option "Standard (<name>)", for a reopened invoice "Wie ausgestellt (<effectiveLayout.name>)"; then "MARIE
+  Standard" and the own layouts. The value goes with the draft save as `layoutRef`, but only when it differs from the stored one: a draft whose layout was deleted shows the
+  standard with a hint, sends nothing until another is chosen (the server refuses an unknown id), and a later save with "Standard" sends `null`. Where the layout does not show
+  because the list cannot be read, the field is left out.
+- **Copy**: "Kopie" of an issued invoice (`IssuedInvoice`) passes the layout of its source (`effectiveLayout.ref`) as `layoutRef` when the organization has an own layout and the
+  layout still exists; the web has no estimate copy of its own (`estimate.duplicate` is the server's). The credit-customer draft (`CustomerCredit`) and the new-draft pages pass none.
+- Limits: the kind select is not remembered; the list
+  of layouts is read on each editor (cached for a minute), so a layout made in another tab shows after a minute; the preview of a kind is still the invented sample; not seen on
+  a phone or in English by eye (e2e captures German and English, light and dark, desktop); no component test of the copy.
+
+
+Added by the main session after the review (2026-12-11): a copied invoice takes the layout of its source only when that is not the standard of
+today, so a copy of an ordinary invoice follows the standard like a new draft. Not built against section 6: the layout does not go along to a final
+invoice (no command drafts one from its advance invoices; the person chooses on the draft), and a deviation changes the table columns only. The owner
+has seen none of the screens; the main session saw one e2e screenshot of the estimate deviation.
