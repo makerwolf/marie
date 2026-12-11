@@ -1,6 +1,5 @@
 import { describeRisk, describeScope, type RiskKey } from '@marie/shared-ui/browser';
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
 import { useId, useState } from 'react';
 import { callCommand, type CommandOutput } from '../../api/client';
 import { COMMAND_META } from '../../api/generated';
@@ -12,6 +11,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
+import { ActivitySubjectLink } from './ActivitySubject';
 import styles from './Agents.module.css';
 
 export type Grant = CommandOutput<'agent.list_grants'>['grants'][number];
@@ -142,27 +142,7 @@ function ActivityList({ grant }: { grant: Grant }) {
                   </td>
                   <td>{entry.confirmedByUserId === null ? t('agents.activity.direct') : t('agents.activity.approved')}</td>
                   <td>
-                    {entry.subject?.kind === 'journal_entry' && (
-                      <Link to="/journal/$entryId" params={{ entryId: entry.subject.id }}>
-                        {t('agents.activity.entry')}
-                      </Link>
-                    )}
-                    {entry.subject?.kind === 'invoice' && (
-                      <Link to="/invoices/$invoiceId" params={{ invoiceId: entry.subject.id }}>
-                        {t('agents.activity.invoice')}
-                      </Link>
-                    )}
-                    {entry.subject?.kind === 'contact' && (
-                      <Link to="/contacts/$contactId" params={{ contactId: entry.subject.id }}>
-                        {t('agents.activity.contact')}
-                      </Link>
-                    )}
-                    {entry.subject?.kind === 'receipt' && (
-                      <Link to="/receipts/$receiptId" params={{ receiptId: entry.subject.id }}>
-                        {t('agents.activity.receipt')}
-                      </Link>
-                    )}
-                    {entry.subject === null && <span className="muted">{t('agents.activity.noTarget')}</span>}
+                    <ActivitySubjectLink subject={entry.subject} />
                   </td>
                 </tr>
               ))}

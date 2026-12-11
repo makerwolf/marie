@@ -245,13 +245,37 @@ function EndForm({ member, onClose, onDone }: { member: Member; onClose: () => v
   );
 }
 
-function MemberCell({ member, you }: { member: Member; you: boolean }) {
+/** What the owner sees of another member's work: when the person was last active, and the way to the list (new entries first). */
+function ActivityLine({ member }: { member: Member }) {
+  const { t, dateTime } = useI18n();
+  return (
+    <>
+      <br />
+      <span className="muted" data-testid="member-last-active">
+        {member.lastActiveAt === null ? t('members.activity.never') : t('members.activity.last', { time: dateTime(member.lastActiveAt) })}
+      </span>
+      <br />
+      {member.unseenCount > 0 ? (
+        <Link to="/settings/members/$memberId/activity" params={{ memberId: member.id }} data-testid="member-activity-new">
+          {member.unseenCapped ? t('members.activity.newMany', { count: member.unseenCount }) : t('members.activity.newCount', { count: member.unseenCount })}
+        </Link>
+      ) : (
+        <Link to="/settings/members/$memberId/activity" params={{ memberId: member.id }} data-testid="member-activity-link">
+          {t('members.activity.what', { name: member.name })}
+        </Link>
+      )}
+    </>
+  );
+}
+
+function MemberCell({ member, you, activity }: { member: Member; you: boolean; activity: boolean }) {
   const { t } = useI18n();
   return (
     <>
       <strong>{member.name}</strong> {you && <span className="muted">{t('members.you')}</span>}
       <br />
       <span className="muted">{member.email}</span>
+      {activity && !you && <ActivityLine member={member} />}
     </>
   );
 }
@@ -349,7 +373,7 @@ export function MembersPage() {
                         return (
                           <tr key={member.id} data-member-id={member.id}>
                             <td>
-                              <MemberCell member={member} you={you} />
+                              <MemberCell member={member} you={you} activity={canRead} />
                             </td>
                             <td>{t(`members.level.${member.role}`)}</td>
                             <td>{member.expiresAt === null ? t('members.until.none') : date(localIsoDate(member.expiresAt))}</td>

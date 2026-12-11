@@ -9,6 +9,8 @@ Zurück zur [Übersicht aller Befehle](README.md).
 | [`member.end`](#memberend) | `members:write` | `irreversible` |
 | [`member.invite`](#memberinvite) | `members:write` | `draft` |
 | [`member.list`](#memberlist) | `members:read` | `read` |
+| [`member.list_activity`](#memberlist_activity) | `members:read` | `read` |
+| [`member.mark_activity_seen`](#membermark_activity_seen) | `members:write` | `draft` |
 | [`member.revoke_invitation`](#memberrevoke_invitation) | `members:write` | `draft` |
 | [`member.update`](#memberupdate) | `members:write` | `draft` |
 
@@ -83,7 +85,7 @@ Eingabe:
 
 ## member.list
 
-The members of the organization (also those whose membership ended or has an end date) and the open invitations. A member has a role (owner, member, advisor_reads, advisor_books), whether the person may connect agents, and when the membership ends by itself. People only, owner only.
+The members of the organization (also those whose membership ended or has an end date) and the open invitations. A member has a role (owner, member, advisor_reads, advisor_books), whether the person may connect agents, and when the membership ends by itself. Each member also has lastActiveAt (the newest audited command of the person or their agents) and unseenCount (audited commands since your last look, see member.list_activity; at most 99, unseenCapped says there are more). People only, owner only.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -109,6 +111,9 @@ Record<string, unknown>
     expiresAt: string | null;
     endedAt: string | null;
     createdAt: string;
+    lastActiveAt: string | null;
+    unseenCount: number;
+    unseenCapped: boolean;
   }[];
   invitations: {
     id: string;
@@ -120,6 +125,76 @@ Record<string, unknown>
     membershipExpiresAt: string | null;
     createdAt: string;
   }[];
+}
+```
+
+</details>
+
+## member.list_activity
+
+What a member did: the audited commands of the person and of the agents they connected, newest first (a read is not audited and is not listed). Each entry names the command, the channel, whether an agent did it (viaAgent, with its clientName), the record it worked on when there is one (subject), and whether it is new since your last mark (unseen). Page with beforeSeq (nextBeforeSeq is null at the end). seenSeq is your mark for this member (member.mark_activity_seen raises it). People only, owner only.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `members:read` | `read` (liest nur) | – |
+
+Eingabe:
+
+```ts
+{
+  memberId: string;
+  limit?: number;
+  beforeSeq?: number;
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  entries: {
+    seq: number;
+    occurredAt: string;
+    command: string;
+    channel: string;
+    viaAgent: boolean;
+    clientName: string | null;
+    subject: {
+      kind: "journal_entry" | "receipt" | "invoice" | "contact";
+      id: string;
+    } | null;
+    unseen: boolean;
+  }[];
+  nextBeforeSeq: number | null;
+  seenSeq: number;
+}
+```
+
+</details>
+
+## member.mark_activity_seen
+
+Mark what a member did as seen up to a sequence number (seq of the newest entry of member.list_activity you looked at). Your own mark; it never goes down. Only steers the counts of member.list. People only, owner only.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `members:write` | `draft` (Entwurf) | [`member.mark_activity_seen`](#membermark_activity_seen) |
+
+Eingabe:
+
+```ts
+{
+  memberId: string;
+  seq: number;
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  memberId: string;
+  seenSeq: number;
 }
 ```
 

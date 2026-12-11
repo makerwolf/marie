@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "9c3381b0725df013";
+export const GENERATED_COMMANDS_VERSION = "b3ffe0fe494d0a1e";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -9241,7 +9241,7 @@ export interface CommandTypes {
       mailError: string | null;
     };
   };
-  /** The members of the organization (also those whose membership ended or has an end date) and the open invitations. A member has a role (owner, member, advisor_reads, advisor_books), whether the person may connect agents, and when the membership ends by itself. People only, owner only. */
+  /** The members of the organization (also those whose membership ended or has an end date) and the open invitations. A member has a role (owner, member, advisor_reads, advisor_books), whether the person may connect agents, and when the membership ends by itself. Each member also has lastActiveAt (the newest audited command of the person or their agents) and unseenCount (audited commands since your last look, see member.list_activity; at most 99, unseenCapped says there are more). People only, owner only. */
   "member.list": {
     input: Record<string, unknown>;
     output: {
@@ -9255,6 +9255,9 @@ export interface CommandTypes {
         expiresAt: string | null;
         endedAt: string | null;
         createdAt: string;
+        lastActiveAt: string | null;
+        unseenCount: number;
+        unseenCapped: boolean;
       }[];
       invitations: {
         id: string;
@@ -9266,6 +9269,42 @@ export interface CommandTypes {
         membershipExpiresAt: string | null;
         createdAt: string;
       }[];
+    };
+  };
+  /** What a member did: the audited commands of the person and of the agents they connected, newest first (a read is not audited and is not listed). Each entry names the command, the channel, whether an agent did it (viaAgent, with its clientName), the record it worked on when there is one (subject), and whether it is new since your last mark (unseen). Page with beforeSeq (nextBeforeSeq is null at the end). seenSeq is your mark for this member (member.mark_activity_seen raises it). People only, owner only. */
+  "member.list_activity": {
+    input: {
+      memberId: string;
+      limit?: number;
+      beforeSeq?: number;
+    };
+    output: {
+      entries: {
+        seq: number;
+        occurredAt: string;
+        command: string;
+        channel: string;
+        viaAgent: boolean;
+        clientName: string | null;
+        subject: {
+          kind: "journal_entry" | "receipt" | "invoice" | "contact";
+          id: string;
+        } | null;
+        unseen: boolean;
+      }[];
+      nextBeforeSeq: number | null;
+      seenSeq: number;
+    };
+  };
+  /** Mark what a member did as seen up to a sequence number (seq of the newest entry of member.list_activity you looked at). Your own mark; it never goes down. Only steers the counts of member.list. People only, owner only. */
+  "member.mark_activity_seen": {
+    input: {
+      memberId: string;
+      seq: number;
+    };
+    output: {
+      memberId: string;
+      seenSeq: number;
     };
   };
   /** Revoke an open invitation: its link stops working at once. People only, owner only. */
@@ -13344,6 +13383,8 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "member.end": { scope: "members:write", risk: "irreversible", inverse: null },
   "member.invite": { scope: "members:write", risk: "draft", inverse: "member.revoke_invitation" },
   "member.list": { scope: "members:read", risk: "read", inverse: null },
+  "member.list_activity": { scope: "members:read", risk: "read", inverse: null },
+  "member.mark_activity_seen": { scope: "members:write", risk: "draft", inverse: "member.mark_activity_seen" },
   "member.revoke_invitation": { scope: "members:write", risk: "draft", inverse: "member.invite" },
   "member.update": { scope: "members:write", risk: "draft", inverse: "member.update" },
   "number_sequence.list": { scope: "invoices:read", risk: "read", inverse: null },

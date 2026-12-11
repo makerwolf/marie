@@ -97,14 +97,36 @@ hochladen** nur für die Stufe, die bucht; bei **Rechnungen** gibt es keine **Ne
 **Personen** und das Zugriffsprotokoll gibt es nicht. **Freigaben** und **Agenten** erscheinen nur,
 wenn die Person einen eigenen Agenten verbinden darf.
 
+## Was eine Person getan hat
+
+Die Steuerberatung bucht ohne Ihre Freigabe. Dafür sehen Sie, was sie getan hat, seit Sie zuletzt
+nachgesehen haben.
+
+- **Seite Personen**: Unter jeder anderen Person steht **Zuletzt aktiv am …** (oder **Noch nichts
+  getan.**). Gibt es Neues, steht darunter ein Link wie **3 neue Einträge seit Ihrem letzten Besuch**
+  (ab 99: **Mehr als 99 neue Einträge …**). Sonst steht dort ruhig **Was hat … gemacht?**.
+- **Übersicht**: Hat jemand Neues hinterlassen, steht oben eine Zeile, zum Beispiel **Ihre
+  Steuerberatung hat seit Ihrem letzten Besuch 3 Dinge bearbeitet**. Der Link führt zur Liste dieser
+  Person, bei mehreren Personen zur Seite **Personen**. Die Zeile sehen nur die Inhaber.
+- **Die Liste** (`/settings/members/<Kennung>/activity`): das Neueste zuerst, mit Zeitpunkt, in Worten,
+  was getan wurde (zum Beispiel **Beleg hochgeladen**, **Beleg gebucht**, **Buchung storniert**), ob die
+  Person selbst oder einer ihrer Agenten es getan hat, und mit einem Link zum Beleg, zur Buchung, zur
+  Rechnung oder zum Kontakt, wenn es einen gibt. Neue Einträge tragen die Marke **neu**. **Mehr laden**
+  holt ältere nach. Befehle ohne eigenen Satz zeigen ihren Namen.
+- **Gesehen**: Sobald die Liste geladen ist, gilt alles bis zum neuesten Eintrag als gesehen. Die
+  Marken **neu** bleiben, solange Sie auf der Seite sind. Die Marke gilt für Sie allein.
+
+Die Liste zeigt, was verändert wurde. Lesen steht nicht darin; das Öffnen von Dateien steht im
+Zugriffsprotokoll. Dass Sie die Liste geöffnet haben, steht im Protokoll unter Ihrem Namen (Befehl
+`member.mark_activity_seen`), nicht in der Liste der Person. Die Befehle sind in
+[befehle/member.md](befehle/member.md) beschrieben.
+
 ## Was es noch nicht gibt
 
 - **Keine Rückfragen** zwischen Ihnen und der Steuerberatung zu einem Beleg, einer Rechnung oder einer
   Buchung.
 - **Kein Übergabepaket** (Journal, Salden, Anlagenverzeichnis, Umsatzsteuer und Belegdateien als Dateien
   für ein Jahr) und keine Buchungsdateien für die Programme der Kanzleien.
-- **Keine Liste dessen, was die Steuerberatung gebucht hat**, seit Sie zuletzt hier waren. Im Protokoll
-  steht es mit ihrem Namen, eine eigene Ansicht fehlt noch.
 - **Nur ein Inhaber** pro Organisation: Eine zweite Inhaberin einzuladen oder die Inhaberschaft zu
   übertragen geht nicht.
 - Eine Benachrichtigung gibt es nicht; die eingeladene Person erfährt nur durch den Link von Ihnen.

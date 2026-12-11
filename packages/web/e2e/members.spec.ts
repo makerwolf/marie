@@ -2,11 +2,14 @@
  * A tax advisor who books, from the invitation to the end of the access, in real browsers against the real server (ADR-0048,
  * slice 1): the owner invites on the page "Personen"; the advisor opens the link in a fresh browser (no session), chooses a
  * password, sets up the authenticator and signs in; the advisor sees "Belege" with its upload button but no way to issue an
- * invoice or to open "Personen"; the owner ends the access and the advisor's next page lands on the sign-in.
+ * invoice or to open "Personen"; the advisor uploads a receipt and the owner finds it in the list of what the advisor did (new entries are
+ * counted on "Personen" and on the overview, and the count is gone after the owner opened the list); the owner ends the access and the
+ * advisor's next page lands on the sign-in.
  */
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
 import { expect, expectAccessible, expectNoForeignRequests, openApp, test } from './fixtures.ts';
+import { makePng } from './files.ts';
 import { startHarness, type Harness } from './harness.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 120_000 });
@@ -116,6 +119,42 @@ test('the advisor signs in, sees Belege with its upload button, but no way to is
   await expect(advisorPage.getByTestId('members-link')).toHaveCount(0);
   await expect(advisorPage.getByText('Sie haben Zugang als Steuerberatung, die bucht')).toBeVisible();
   await expectAccessible(advisorPage, 'settings of an advisor who books');
+});
+
+test('the advisor uploads a receipt; the owner sees the new entries on the overview and on Personen, reads them in the list, and the count is gone afterwards', async () => {
+  await advisorPage.goto('/receipts');
+  await advisorPage.getByTestId('file-input').setInputFiles([{ name: 'beleg-der-beratung.png', mimeType: 'image/png', buffer: makePng(320, 240, 7) }]);
+  await expect(advisorPage.getByTestId('uploads').getByText('Neu im Eingang')).toHaveCount(1);
+
+  // The overview of the owner says it in one line.
+  await ownerPage.goto('/');
+  const hint = ownerPage.getByTestId('overview-member-activity');
+  await expect(hint).toContainText(/Ihre Steuerberatung hat seit Ihrem letzten Besuch \d+ (Sache|Dinge) bearbeitet/u);
+
+  // "Personen" counts the new entries of the advisor and links to the list.
+  await ownerPage.goto('/settings/members');
+  const row = ownerPage.getByTestId('members-active').locator('tr', { hasText: ADVISOR.name });
+  await expect(row.getByTestId('member-last-active')).toContainText('Zuletzt aktiv am');
+  await expect(row.getByTestId('member-activity-new')).toContainText(/\d+ neu(e|er) Eintr(ag|äge) seit Ihrem letzten Besuch/u);
+  await row.getByTestId('member-activity-new').click();
+
+  await expect(ownerPage).toHaveURL(/\/settings\/members\/[0-9a-f-]{36}\/activity$/u);
+  await expect(ownerPage.getByRole('heading', { level: 1, name: `Was ${ADVISOR.name} gemacht hat` })).toBeVisible();
+  const entries = ownerPage.getByTestId('member-activity');
+  const captured = entries.locator('tr', { hasText: 'Beleg hochgeladen' });
+  await expect(captured).toHaveCount(1);
+  await expect(captured.getByText('neu')).toBeVisible();
+  await expect(captured.getByRole('link', { name: 'Beleg ansehen' })).toBeVisible();
+  await expect(captured).toContainText('Selbst');
+  await expectAccessible(ownerPage, 'what a member did');
+
+  // Back on "Personen" the count is gone and the quiet link is there; the overview has no line any more.
+  await ownerPage.getByRole('link', { name: 'Zurück zu den Personen' }).click();
+  await expect(row.getByTestId('member-activity-link')).toHaveText(`Was hat ${ADVISOR.name} gemacht?`);
+  await expect(row.getByTestId('member-activity-new')).toHaveCount(0);
+  await ownerPage.goto('/');
+  await expect(ownerPage.getByRole('heading', { name: 'Was zu tun ist' })).toBeVisible();
+  await expect(ownerPage.getByTestId('overview-member-activity')).toHaveCount(0);
 });
 
 test('the owner ends the access and the advisor lands on the sign-in at the next page', async () => {

@@ -6,7 +6,7 @@
  * The audit log carries ids, roles and switches, never an e-mail address, a name or the token (the link is in no output the log keeps).
  */
 import { randomUUID } from 'node:crypto';
-import { DomainError, INVITABLE_ROLES, MEMBER_STORE, defineCommand, revokeGrantsOfUser, type CommandRegistry, type HandlerContext, type MemberRecord } from '@marie/core';
+import { DomainError, INVITABLE_ROLES, MEMBER_STORE, UNSEEN_COUNT_CAP, defineCommand, revokeGrantsOfUser, type CommandRegistry, type HandlerContext, type MemberRecord } from '@marie/core';
 import { MAIL_SETTINGS_STORE, type MailSender } from '@marie/invoicing';
 import { z } from 'zod';
 import { hashToken, newToken } from './web/tokens.js';
@@ -36,6 +36,24 @@ const memberOutput = z.object({
   expiresAt: z.string().nullable(),
   endedAt: z.string().nullable(),
   createdAt: z.string(),
+});
+
+/** A member as the list shows them: with when the person was last active and how many audited commands the caller has not looked at yet. */
+const listedMemberOutput = memberOutput.extend({
+  lastActiveAt: z.string().nullable(),
+  unseenCount: z.int().min(0).max(UNSEEN_COUNT_CAP),
+  unseenCapped: z.boolean(),
+});
+
+const activityEntryOutput = z.object({
+  seq: z.int(),
+  occurredAt: z.string(),
+  command: z.string(),
+  channel: z.string(),
+  viaAgent: z.boolean(),
+  clientName: z.string().nullable(),
+  subject: z.object({ kind: z.enum(['journal_entry', 'receipt', 'invoice', 'contact']), id: z.string() }).nullable(),
+  unseen: z.boolean(),
 });
 
 const invitationOutput = z.object({
@@ -85,18 +103,71 @@ export function registerMemberCommands(registry: CommandRegistry, options: Membe
       name: 'member.list',
       description:
         'The members of the organization (also those whose membership ended or has an end date) and the open invitations. A member has a role (owner, member, advisor_reads, advisor_books), ' +
-        'whether the person may connect agents, and when the membership ends by itself. People only, owner only.',
+        'whether the person may connect agents, and when the membership ends by itself. Each member also has lastActiveAt (the newest audited command of the person or their agents) and ' +
+        'unseenCount (audited commands since your last look, see member.list_activity; at most 99, unseenCapped says there are more). People only, owner only.',
       input: z.object({}),
-      output: z.object({ members: z.array(memberOutput), invitations: z.array(invitationOutput) }),
+      output: z.object({ members: z.array(listedMemberOutput), invitations: z.array(invitationOutput) }),
       scope: 'members:read',
       risk: 'read',
       handler: async (_input, context) => {
         const store = context.tx.get(MEMBER_STORE);
         const invitations = await store.openInvitations(context.now);
+        const summaries = new Map((await store.activitySummary(context.actor.id)).map((summary) => [summary.membershipId, summary]));
         return {
-          members: [...(await store.list())],
+          members: (await store.list()).map((member) => {
+            const summary = summaries.get(member.id);
+            // What the caller did themselves is never new to them.
+            const unseen = member.userId === context.actor.id ? 0 : (summary?.unseen ?? 0);
+            return { ...member, lastActiveAt: summary?.lastActiveAt ?? null, unseenCount: Math.min(unseen, UNSEEN_COUNT_CAP), unseenCapped: unseen > UNSEEN_COUNT_CAP };
+          }),
           invitations: invitations.map(({ displayName, ...rest }) => ({ ...rest, name: displayName })),
         };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'member.list_activity',
+      description:
+        'What a member did: the audited commands of the person and of the agents they connected, newest first (a read is not audited and is not listed). Each entry names the command, ' +
+        'the channel, whether an agent did it (viaAgent, with its clientName), the record it worked on when there is one (subject), and whether it is new since your last mark (unseen). ' +
+        'Page with beforeSeq (nextBeforeSeq is null at the end). seenSeq is your mark for this member (member.mark_activity_seen raises it). People only, owner only.',
+      input: z.object({ memberId: id, limit: z.int().min(1).max(200).default(50), beforeSeq: z.int().min(1).optional() }),
+      output: z.object({ entries: z.array(activityEntryOutput), nextBeforeSeq: z.int().nullable(), seenSeq: z.int().min(0) }),
+      scope: 'members:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const store = context.tx.get(MEMBER_STORE);
+        const member = await store.get(input.memberId);
+        if (member === undefined) throw new DomainError('member_not_found', 'There is no member with this id.');
+        const seenSeq = await store.seenSeq(context.actor.id, member.id);
+        const entries = await store.activity(member.userId, { limit: input.limit, beforeSeq: input.beforeSeq });
+        return {
+          entries: entries.map((entry) => ({ ...entry, unseen: entry.seq > seenSeq })),
+          nextBeforeSeq: entries.length === input.limit ? (entries.at(-1)?.seq ?? null) : null,
+          seenSeq,
+        };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'member.mark_activity_seen',
+      description:
+        'Mark what a member did as seen up to a sequence number (seq of the newest entry of member.list_activity you looked at). Your own mark; it never goes down. ' +
+        'Only steers the counts of member.list. People only, owner only.',
+      input: z.object({ memberId: id, seq: z.int().min(1) }),
+      output: z.object({ memberId: id, seenSeq: z.int().min(0) }),
+      scope: 'members:write',
+      risk: 'draft',
+      // Only a mark: it is undone by nothing and needs no undoing; the command names itself like `setup.set_list_dismissed`.
+      inverse: 'member.mark_activity_seen',
+      handler: async (input, context) => {
+        const store = context.tx.get(MEMBER_STORE);
+        if ((await store.get(input.memberId)) === undefined) throw new DomainError('member_not_found', 'There is no member with this id.');
+        return { memberId: input.memberId, seenSeq: await store.markSeen(context.actor.id, input.memberId, input.seq, context.now) };
       },
     }),
   );

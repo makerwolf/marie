@@ -8,9 +8,9 @@ import { endOfDayInstant, localIsoDate, memberState } from './membersModel';
 afterEach(() => vi.unstubAllGlobals());
 
 const OWNER_SCOPES = ['ledger:read', 'ledger:write', 'members:read', 'members:write', 'mail_settings:read', 'agents:read', 'agents:write', 'setup:write'];
-const SELF = { id: 'm-0', userId: 'u-1', name: 'Maria Muster', email: 'maria@example.test', role: 'owner', agentsAllowed: true, expiresAt: null, endedAt: null, createdAt: '2026-01-01T08:00:00.000Z' };
-const ADVISOR = { id: 'm-1', userId: 'u-2', name: 'Berta Beraterin', email: 'berta@kanzlei.test', role: 'advisor_reads', agentsAllowed: false, expiresAt: '2099-06-30T21:59:59.000Z', endedAt: null, createdAt: '2026-11-01T08:00:00.000Z' };
-const GONE = { id: 'm-2', userId: 'u-3', name: 'Carl Früher', email: 'carl@example.test', role: 'member', agentsAllowed: true, expiresAt: null, endedAt: '2026-10-01T08:00:00.000Z', createdAt: '2026-02-01T08:00:00.000Z' };
+const SELF = { id: 'm-0', userId: 'u-1', name: 'Maria Muster', email: 'maria@example.test', role: 'owner', agentsAllowed: true, expiresAt: null, endedAt: null, createdAt: '2026-01-01T08:00:00.000Z', lastActiveAt: null, unseenCount: 0, unseenCapped: false };
+const ADVISOR = { id: 'm-1', userId: 'u-2', name: 'Berta Beraterin', email: 'berta@kanzlei.test', role: 'advisor_reads', agentsAllowed: false, expiresAt: '2099-06-30T21:59:59.000Z', endedAt: null, createdAt: '2026-11-01T08:00:00.000Z', lastActiveAt: null, unseenCount: 0, unseenCapped: false };
+const GONE = { id: 'm-2', userId: 'u-3', name: 'Carl Früher', email: 'carl@example.test', role: 'member', agentsAllowed: true, expiresAt: null, endedAt: '2026-10-01T08:00:00.000Z', createdAt: '2026-02-01T08:00:00.000Z', lastActiveAt: null, unseenCount: 0, unseenCapped: false };
 const INVITATION = { id: 'i-1', email: 'dora@kanzlei.test', name: 'Dora Neu', role: 'advisor_books', agentsAllowed: false, expiresAt: '2099-01-08T08:00:00.000Z', membershipExpiresAt: null, createdAt: '2099-01-01T08:00:00.000Z' };
 
 function routes(state: { members: unknown[]; invitations: unknown[] }, overrides: Record<string, Handler> = {}) {
@@ -37,6 +37,25 @@ describe('the page Personen', () => {
     expect(within(own).getByText('(Sie)')).toBeInTheDocument();
     expect(within(screen.getByTestId('members-ended')).getByText(/Carl Früher/)).toBeInTheDocument();
     expect(within(screen.getByTestId('members-invitations')).getByText('Dora Neu')).toBeInTheDocument();
+  });
+
+  it('shows per other person when they were last active, and a link that counts the new entries since the last visit', async () => {
+    const quiet = { ...ADVISOR, id: 'm-5', userId: 'u-5', name: 'Quentin Ruhig', email: 'q@kanzlei.test', lastActiveAt: null };
+    const busy = { ...ADVISOR, id: 'm-6', userId: 'u-6', name: 'Bruno Bucher', email: 'b@kanzlei.test', role: 'advisor_books', lastActiveAt: '2026-12-10T09:30:00.000Z', unseenCount: 3 };
+    const seen = { ...ADVISOR, lastActiveAt: '2026-12-01T09:30:00.000Z' };
+    const many = { ...ADVISOR, id: 'm-7', userId: 'u-7', name: 'Mara Viel', email: 'm@kanzlei.test', lastActiveAt: '2026-12-10T09:30:00.000Z', unseenCount: 99, unseenCapped: true };
+    mockApi(routes({ members: [SELF, quiet, busy, seen, many], invitations: [] }));
+    renderApp('/settings/members');
+    const active = await screen.findByTestId('members-active');
+    const row = (name: string) => within(active).getByText(name).closest('tr') as HTMLElement;
+    // oneself: no line
+    expect(within(row('Maria Muster')).queryByTestId('member-last-active')).not.toBeInTheDocument();
+    expect(within(row('Quentin Ruhig')).getByTestId('member-last-active')).toHaveTextContent('Noch nichts getan.');
+    expect(within(row('Bruno Bucher')).getByTestId('member-last-active')).toHaveTextContent(/Zuletzt aktiv am .*10\.12\.2026/u);
+    const news = within(row('Bruno Bucher')).getByRole('link', { name: '3 neue Einträge seit Ihrem letzten Besuch' });
+    expect(news).toHaveAttribute('href', '/settings/members/m-6/activity');
+    expect(within(row('Mara Viel')).getByRole('link', { name: 'Mehr als 99 neue Einträge seit Ihrem letzten Besuch' })).toBeInTheDocument();
+    expect(within(row('Berta Beraterin')).getByRole('link', { name: 'Was hat Berta Beraterin gemacht?' })).toHaveAttribute('href', '/settings/members/m-1/activity');
   });
 
   it('withdraws an open invitation', async () => {
@@ -224,5 +243,87 @@ describe('dates of an access', () => {
     expect(memberState({ endedAt: null, expiresAt: '2026-12-10T00:00:00Z' }, now)).toBe('expired');
     expect(memberState({ endedAt: null, expiresAt: '2026-12-12T00:00:00Z' }, now)).toBe('active');
     expect(memberState({ endedAt: null, expiresAt: null }, now)).toBe('active');
+  });
+});
+
+describe('what a member did', () => {
+  const entry = (seq: number, command: string, extra: Record<string, unknown> = {}) => ({
+    seq,
+    occurredAt: `2026-12-10T0${seq}:00:00.000Z`,
+    command,
+    channel: 'ui',
+    viaAgent: false,
+    clientName: null,
+    subject: null,
+    unseen: false,
+    ...extra,
+  });
+  const BUSY = { ...ADVISOR, role: 'advisor_books', lastActiveAt: '2026-12-10T09:30:00.000Z', unseenCount: 2 };
+
+  it('lists newest first in words with links, marks the new ones, marks the newest as seen once, and keeps the marks while the page is open', async () => {
+    const api = mockApi(
+      routes(
+        { members: [SELF, BUSY], invitations: [] },
+        {
+          'POST /api/commands/member.list_activity': () =>
+            ok({
+              entries: [
+                entry(5, 'receipt.book', { subject: { kind: 'journal_entry', id: 'e-1' }, viaAgent: true, clientName: 'Claude Code', unseen: true }),
+                entry(4, 'receipt.capture', { subject: { kind: 'receipt', id: 'r-1' }, unseen: true }),
+                entry(3, 'something.unknown'),
+              ],
+              nextBeforeSeq: null,
+              seenSeq: 3,
+            }),
+          'POST /api/commands/member.mark_activity_seen': () => ok({ memberId: 'm-1', seenSeq: 5 }),
+        },
+      ),
+    );
+    renderApp('/settings/members/m-1/activity');
+    const table = await screen.findByTestId('member-activity');
+    expect(await screen.findByRole('heading', { name: 'Was Berta Beraterin gemacht hat' })).toBeInTheDocument();
+    const rows = within(table).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(3);
+    expect(within(rows[0]!).getByText('Beleg gebucht')).toBeInTheDocument();
+    expect(within(rows[0]!).getByText('Über deren Agenten „Claude Code“')).toBeInTheDocument();
+    expect(within(rows[0]!).getByRole('link', { name: 'Buchung ansehen' })).toHaveAttribute('href', '/journal/e-1');
+    expect(within(rows[1]!).getByText('Beleg hochgeladen')).toBeInTheDocument();
+    expect(within(rows[1]!).getByRole('link', { name: 'Beleg ansehen' })).toHaveAttribute('href', '/receipts/r-1');
+    expect(within(rows[2]!).getByText('something.unknown')).toBeInTheDocument();
+    expect(within(rows[0]!).getByText('neu')).toBeInTheDocument();
+    expect(within(rows[1]!).getByText('neu')).toBeInTheDocument();
+    expect(within(rows[2]!).queryByText('neu')).not.toBeInTheDocument();
+    await waitFor(() => expect(api.callsTo('POST /api/commands/member.mark_activity_seen')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/member.mark_activity_seen')[0]?.body).toEqual({ memberId: 'm-1', seq: 5 });
+    // the list of members is asked again, the marks stay
+    expect(within(table).getAllByText('neu')).toHaveLength(2);
+  });
+
+  it('loads more with the cursor and marks nothing when nothing is new', async () => {
+    const api = mockApi(
+      routes(
+        { members: [SELF, ADVISOR], invitations: [] },
+        {
+          'POST /api/commands/member.list_activity': (call) =>
+            (call.body as { beforeSeq?: number }).beforeSeq === undefined
+              ? ok({ entries: [entry(9, 'journal.post')], nextBeforeSeq: 9, seenSeq: 9 })
+              : ok({ entries: [entry(2, 'receipt.update')], nextBeforeSeq: null, seenSeq: 9 }),
+        },
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp('/settings/members/m-1/activity');
+    await screen.findByText('Buchung festgeschrieben');
+    await user.click(screen.getByRole('button', { name: 'Mehr laden' }));
+    expect(await screen.findByText('Beleg bearbeitet')).toBeInTheDocument();
+    expect(screen.queryByText('neu')).not.toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/member.mark_activity_seen')).toHaveLength(0);
+    expect(api.callsTo('POST /api/commands/member.list_activity')[1]?.body).toMatchObject({ memberId: 'm-1', beforeSeq: 9 });
+  });
+
+  it('says so when there is nothing yet', async () => {
+    mockApi(routes({ members: [SELF, ADVISOR], invitations: [] }, { 'POST /api/commands/member.list_activity': () => ok({ entries: [], nextBeforeSeq: null, seenSeq: 0 }) }));
+    renderApp('/settings/members/m-1/activity');
+    expect(await screen.findByText(/Diese Person hat bisher nichts verändert/u)).toBeInTheDocument();
   });
 });
