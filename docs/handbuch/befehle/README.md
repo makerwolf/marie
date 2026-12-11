@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 226 Befehle in 40 Gruppen.
+Stand: 228 Befehle in 40 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -50,7 +50,7 @@ Stand: 226 Befehle in 40 Gruppen.
 | [`item.*`](item.md) | 8 | [Artikel](../artikel.md) |
 | [`journal.*`](journal.md) | 7 | [Journal und Kontenplan](../journal.md) |
 | [`mail_settings.*`](mail_settings.md) | 3 | [Versand per E-Mail](../versand-per-e-mail.md) |
-| [`member.*`](member.md) | 5 | – |
+| [`member.*`](member.md) | 7 | – |
 | [`number_sequence.*`](number_sequence.md) | 3 | [Einstellungen](../einstellungen.md) |
 | [`opening.*`](opening.md) | 3 | [Eröffnung und Übernahme](../eroeffnung.md) |
 | [`organization_logo.*`](organization_logo.md) | 1 | [Einstellungen](../einstellungen.md) |
@@ -101,8 +101,8 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `ledger:write` | 16 | ja | ja | – | ja |
 | `mail_settings:read` | 1 | ja | – | – | – |
 | `mail_settings:write` | 2 | ja | – | – | – |
-| `members:read` | 1 | ja | – | – | – |
-| `members:write` | 4 | ja | – | – | – |
+| `members:read` | 2 | ja | – | – | – |
+| `members:write` | 5 | ja | – | – | – |
 | `receipts:read` | 6 | ja | ja | ja | ja |
 | `receipts:write` | 14 | ja | ja | – | ja |
 | `setup:write` | 2 | ja | ja | – | – |
@@ -274,6 +274,8 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`member.end`](member.md#memberend) | `members:write` | `irreversible` |
 | [`member.invite`](member.md#memberinvite) | `members:write` | `draft` |
 | [`member.list`](member.md#memberlist) | `members:read` | `read` |
+| [`member.list_activity`](member.md#memberlist_activity) | `members:read` | `read` |
+| [`member.mark_activity_seen`](member.md#membermark_activity_seen) | `members:write` | `draft` |
 | [`member.revoke_invitation`](member.md#memberrevoke_invitation) | `members:write` | `draft` |
 | [`member.update`](member.md#memberupdate) | `members:write` | `draft` |
 | [`number_sequence.list`](number_sequence.md#number_sequencelist) | `invoices:read` | `read` |

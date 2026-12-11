@@ -40,6 +40,14 @@ export interface MembershipTable {
   created_at: Created;
 }
 
+export interface MemberActivitySeenTable {
+  organization_id: string;
+  viewer_user_id: string;
+  membership_id: string;
+  seen_seq: number;
+  updated_at: Date;
+}
+
 export interface InvitationTable {
   id: Generated<string>;
   organization_id: string;
@@ -1131,6 +1139,7 @@ export interface Database {
   app_user: AppUserTable;
   membership: MembershipTable;
   invitation: InvitationTable;
+  member_activity_seen: MemberActivitySeenTable;
   invitation_enrolment: InvitationEnrolmentTable;
   tax_profile_period: TaxProfilePeriodTable;
   agent_grant: AgentGrantTable;

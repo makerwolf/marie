@@ -372,3 +372,57 @@ describe('the set-up list', () => {
     expect(screen.queryByRole('button', { name: 'Ausblenden' })).not.toBeInTheDocument();
   });
 });
+
+describe('the line about what members did', () => {
+  const member = (id: string, name: string, role: string, unseenCount: number, extra: Record<string, unknown> = {}) => ({
+    id,
+    userId: `u-${id}`,
+    name,
+    email: `${id}@example.test`,
+    role,
+    agentsAllowed: false,
+    expiresAt: null,
+    endedAt: null,
+    createdAt: '2026-01-01T00:00:00.000Z',
+    lastActiveAt: null,
+    unseenCount,
+    unseenCapped: false,
+    ...extra,
+  });
+  const withMembers = (members: unknown[], scopes = ['ledger:read', 'members:read']) =>
+    routes(OVERVIEW, {
+      'GET /api/auth/session': () => ok(sessionView({ scopes })),
+      'POST /api/commands/member.list': () => ok({ members, invitations: [] }),
+    });
+
+  it('says it for the tax advisor and links to the list of that person', async () => {
+    mockApi(withMembers([member('m-0', 'Owner', 'owner', 0), member('m-1', 'Berta', 'advisor_books', 3)]));
+    renderApp('/');
+    const hint = await screen.findByTestId('overview-member-activity');
+    expect(within(hint).getByRole('link', { name: 'Ihre Steuerberatung hat seit Ihrem letzten Besuch 3 Dinge bearbeitet' })).toHaveAttribute('href', '/settings/members/m-1/activity');
+  });
+
+  it('names a plain member, and goes to Personen when several have news', async () => {
+    mockApi(withMembers([member('m-2', 'Carl', 'member', 1)]));
+    const first = renderApp('/');
+    expect(await screen.findByRole('link', { name: 'Carl hat seit Ihrem letzten Besuch 1 Eintrag hinterlassen' })).toBeInTheDocument();
+    first.unmount();
+    mockApi(withMembers([member('m-2', 'Carl', 'member', 1), member('m-1', 'Berta', 'advisor_books', 3)]));
+    renderApp('/');
+    expect(await screen.findByRole('link', { name: 'Bei 2 Personen gibt es neue Einträge seit Ihrem letzten Besuch' })).toHaveAttribute('href', '/settings/members');
+  });
+
+  it('shows nothing when nothing is new, and asks nothing without the right to read members', async () => {
+    const quiet = mockApi(withMembers([member('m-1', 'Berta', 'advisor_books', 0)]));
+    const first = renderApp('/');
+    await screen.findByText('Was zu tun ist');
+    expect(screen.queryByTestId('overview-member-activity')).not.toBeInTheDocument();
+    first.unmount();
+    expect(quiet.callsTo('POST /api/commands/member.list')).toHaveLength(1);
+    const api = mockApi(withMembers([member('m-1', 'Berta', 'advisor_books', 5)], ['ledger:read']));
+    renderApp('/');
+    await screen.findByText('Was zu tun ist');
+    expect(screen.queryByTestId('overview-member-activity')).not.toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/member.list')).toHaveLength(0);
+  });
+});

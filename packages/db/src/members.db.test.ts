@@ -2,6 +2,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { InvitationConflictError, PgAuthStore } from './auth-store.js';
 import { createOrganization } from './bootstrap.js';
+import { PgAuditLog } from './audit-log.js';
 import { PgMemberRepository } from './member-repository.js';
 import { bindTransaction } from './unit-of-work.js';
 import { createTestDatabase, databaseTestsEnabled, seedOrganization, type TestDatabase } from './testing.js';
@@ -223,6 +224,80 @@ describe.skipIf(!databaseTestsEnabled)('members and invitations (migration 0075)
       const { token } = await invite('known@example.test', 'advisor_reads');
       expect((await store.findInvitation(sha(token), at(1)))?.hasLogin).toBe(true);
       expect(await store.enrolInvitee(sha(token), at(2), '0197a0a0-0000-7000-8000-000000000002', '$argon2id$x', Buffer.from('x'))).toBe(false);
+    });
+  });
+
+  describe('what a member did (migration 0076)', () => {
+    /** Appends one audited command to an organization's log, as the command layer does. */
+    const audit = (organizationId: string, actor: { type: 'user' | 'agent'; id: string; onBehalfOfUserId?: string; grantId?: string }, command: string, seconds: number, output: unknown = {}) =>
+      t.db.transaction().execute(async (trx) => {
+        await bindTransaction(trx, organizationId, { type: 'user', id: org.ownerUserId, scopes: new Set() });
+        await new PgAuditLog(trx).append({
+          organizationId,
+          occurredAt: at(seconds).toISOString(),
+          actorType: actor.type,
+          actorId: actor.id,
+          ...(actor.onBehalfOfUserId !== undefined && { onBehalfOfUserId: actor.onBehalfOfUserId }),
+          ...(actor.grantId !== undefined && { grantId: actor.grantId }),
+          channel: actor.type === 'agent' ? 'mcp' : 'ui',
+          command,
+          input: {},
+          output,
+        });
+      });
+
+    it('lists the commands of the person and of their agents only, flags the agent ones, and keeps a mark per viewer that never goes down', async () => {
+      const person = await signInUser('activity@example.test');
+      await t.admin.query(`INSERT INTO membership (organization_id, user_id, role) VALUES ($1, $2, 'advisor_books')`, [org.organizationId, person.userId]);
+      const members = await inOrg(org.organizationId, (repository) => repository.list());
+      const advisor = members.find((m) => m.userId === person.userId)!;
+      const grantId = (
+        await t.admin.query<{ id: string }>(
+          `INSERT INTO agent_grant (organization_id, client_id, client_name, granted_by_user_id, scopes) VALUES ($1, 'c1', 'Claude Code', $2, '{}') RETURNING id`,
+          [org.organizationId, person.userId],
+        )
+      ).rows[0]!.id;
+      const entryId = '0197a0a0-0000-7000-8000-0000000000e1';
+      await audit(org.organizationId, { type: 'user', id: org.ownerUserId }, 'contact.create', 1);
+      await audit(org.organizationId, { type: 'user', id: person.userId }, 'journal.post', 2, { id: entryId });
+      await audit(org.organizationId, { type: 'agent', id: 'agent-1', onBehalfOfUserId: person.userId, grantId }, 'receipt.update', 3, { id: entryId });
+      const head = (await t.admin.query<{ last_seq: string }>(`SELECT last_seq FROM audit_head WHERE organization_id = $1`, [org.organizationId])).rows[0]!.last_seq;
+      const newest = Number(head);
+
+      const entries = await inOrg(org.organizationId, (repository) => repository.activity(person.userId, { limit: 50 }));
+      expect(entries.map((e) => [e.command, e.viaAgent, e.clientName])).toEqual([
+        ['receipt.update', true, 'Claude Code'],
+        ['journal.post', false, null],
+      ]);
+      expect(entries[1]?.subject).toEqual({ kind: 'journal_entry', id: entryId });
+      expect(await inOrg(org.organizationId, (repository) => repository.activity(person.userId, { limit: 1, beforeSeq: newest }))).toHaveLength(1);
+
+      // counts and the newest command
+      const summary = async (viewer: string) => (await inOrg(org.organizationId, (repository) => repository.activitySummary(viewer))).find((s) => s.membershipId === advisor.id);
+      expect(await summary(org.ownerUserId)).toEqual({ membershipId: advisor.id, lastActiveAt: at(3).toISOString(), unseen: 2 });
+      const middle = newest - 1;
+      expect(await inOrg(org.organizationId, (repository) => repository.markSeen(org.ownerUserId, advisor.id, middle, at(10)))).toBe(middle);
+      expect(await inOrg(org.organizationId, (repository) => repository.markSeen(org.ownerUserId, advisor.id, 1, at(11)))).toBe(middle);
+      expect(await inOrg(org.organizationId, (repository) => repository.seenSeq(org.ownerUserId, advisor.id))).toBe(middle);
+      expect((await summary(org.ownerUserId))?.unseen).toBe(1);
+      // another viewer has a mark of their own
+      expect(await inOrg(org.organizationId, (repository) => repository.seenSeq(person.userId, advisor.id))).toBe(0);
+      expect((await summary(person.userId))?.unseen).toBe(2);
+      // the marking command itself is no activity
+      await audit(org.organizationId, { type: 'user', id: person.userId }, 'member.mark_activity_seen', 4);
+      expect((await summary(org.ownerUserId))?.unseen).toBe(1);
+    });
+
+    it('shows another organization nothing of it, and caps the count', async () => {
+      const person = await signInUser('elsewhere@example.test');
+      await t.admin.query(`INSERT INTO membership (organization_id, user_id, role) VALUES ($1, $2, 'advisor_books')`, [org.organizationId, person.userId]);
+      // the person's own organization holds commands of the same person; they are not in this one's list
+      await audit(person.organizationId, { type: 'user', id: person.userId }, 'journal.post', 1);
+      expect(await inOrg(org.organizationId, (repository) => repository.activity(person.userId, { limit: 50 }))).toEqual([]);
+      expect(await inOrg(person.organizationId, (repository) => repository.activity(person.userId, { limit: 50 }))).toHaveLength(1);
+      for (let i = 0; i < 101; i += 1) await audit(org.organizationId, { type: 'user', id: person.userId }, 'journal.post', 20 + i);
+      const advisor = (await inOrg(org.organizationId, (repository) => repository.list())).find((m) => m.userId === person.userId)!;
+      expect((await inOrg(org.organizationId, (repository) => repository.activitySummary(org.ownerUserId))).find((s) => s.membershipId === advisor.id)?.unseen).toBe(100);
     });
   });
 });

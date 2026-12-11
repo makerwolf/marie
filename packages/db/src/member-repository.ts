@@ -1,4 +1,4 @@
-import type { InvitableRole, InvitationRecord, MemberRecord, MemberRole, MemberStore, NewInvitation } from '@marie/core';
+import { ACTIVITY_EXCLUDED_COMMANDS, UNSEEN_COUNT_CAP, activitySubject, type InvitableRole, type InvitationRecord, type MemberActivityEntry, type MemberActivitySummary, type MemberRecord, type MemberRole, type MemberStore, type NewInvitation } from '@marie/core';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import type { Database } from './schema.js';
 
@@ -69,6 +69,71 @@ export class PgMemberRepository implements MemberStore {
         WHERE m.organization_id = ${this.#organizationId} ${where}
         ORDER BY u.display_name, m.id`.execute(this.#db)
     ).rows;
+  }
+
+  async activity(userId: string, options: { readonly limit: number; readonly beforeSeq?: number | undefined }): Promise<readonly MemberActivityEntry[]> {
+    if (!UUID.test(userId)) return [];
+    const before = options.beforeSeq === undefined ? sql`` : sql`AND e.seq < ${options.beforeSeq}`;
+    const rows = (
+      await sql<{ seq: string; entry: Record<string, unknown>; client_name: string | null }>`
+        SELECT e.seq, e.entry, g.client_name
+        FROM audit_event e LEFT JOIN agent_grant g ON g.id::text = e.entry ->> 'grantId'
+        WHERE e.organization_id = ${this.#organizationId}
+          AND (e.actor_id = ${userId} OR e.entry ->> 'onBehalfOfUserId' = ${userId})
+          AND e.command <> ALL (${[...ACTIVITY_EXCLUDED_COMMANDS]}::text[]) ${before}
+        ORDER BY e.seq DESC LIMIT ${options.limit}`.execute(this.#db)
+    ).rows;
+    return rows.map((row) => ({
+      seq: Number(row.seq),
+      occurredAt: String(row.entry['occurredAt']),
+      command: String(row.entry['command']),
+      channel: String(row.entry['channel']),
+      viaAgent: row.entry['actorType'] === 'agent',
+      clientName: row.entry['actorType'] === 'agent' ? row.client_name : null,
+      subject: activitySubject(String(row.entry['command']), row.entry['output']),
+    }));
+  }
+
+  async activitySummary(viewerUserId: string): Promise<readonly MemberActivitySummary[]> {
+    const excluded = [...ACTIVITY_EXCLUDED_COMMANDS];
+    const rows = (
+      await sql<{ id: string; last_active_at: string | null; unseen: string }>`
+        SELECT m.id,
+               (SELECT max(e.entry ->> 'occurredAt') FROM audit_event e
+                 WHERE e.organization_id = m.organization_id AND (e.actor_id = m.user_id::text OR e.entry ->> 'onBehalfOfUserId' = m.user_id::text)
+                   AND e.command <> ALL (${excluded}::text[])) AS last_active_at,
+               (SELECT count(*) FROM (
+                  SELECT 1 FROM audit_event e
+                   WHERE e.organization_id = m.organization_id AND (e.actor_id = m.user_id::text OR e.entry ->> 'onBehalfOfUserId' = m.user_id::text)
+                     AND e.command <> ALL (${excluded}::text[])
+                     AND e.seq > coalesce((SELECT s.seen_seq FROM member_activity_seen s
+                                            WHERE s.organization_id = m.organization_id AND s.viewer_user_id = ${viewerUserId} AND s.membership_id = m.id), 0)
+                   LIMIT ${UNSEEN_COUNT_CAP + 1}) capped) AS unseen
+        FROM membership m WHERE m.organization_id = ${this.#organizationId}`.execute(this.#db)
+    ).rows;
+    return rows.map((row) => ({ membershipId: row.id, lastActiveAt: row.last_active_at === null ? null : new Date(row.last_active_at).toISOString(), unseen: Number(row.unseen) }));
+  }
+
+  async seenSeq(viewerUserId: string, membershipId: string): Promise<number> {
+    if (!UUID.test(viewerUserId) || !UUID.test(membershipId)) return 0;
+    const row = (
+      await sql<{ seen_seq: string }>`
+        SELECT seen_seq FROM member_activity_seen
+        WHERE organization_id = ${this.#organizationId} AND viewer_user_id = ${viewerUserId} AND membership_id = ${membershipId}`.execute(this.#db)
+    ).rows[0];
+    return row === undefined ? 0 : Number(row.seen_seq);
+  }
+
+  async markSeen(viewerUserId: string, membershipId: string, seq: number, now: Date): Promise<number> {
+    const row = (
+      await sql<{ seen_seq: string }>`
+        INSERT INTO member_activity_seen (organization_id, viewer_user_id, membership_id, seen_seq, updated_at)
+        VALUES (${this.#organizationId}, ${viewerUserId}, ${membershipId}, ${seq}, ${now})
+        ON CONFLICT (organization_id, viewer_user_id, membership_id)
+        DO UPDATE SET seen_seq = GREATEST(member_activity_seen.seen_seq, EXCLUDED.seen_seq), updated_at = EXCLUDED.updated_at
+        RETURNING seen_seq`.execute(this.#db)
+    ).rows[0];
+    return Number(row?.seen_seq ?? seq);
   }
 
   async list(): Promise<readonly MemberRecord[]> {

@@ -4,7 +4,7 @@
  */
 import type { Actor, MemberRecord } from '@marie/core';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { OWNER_MEMBER, ORG, refused, run, setup, user, type Env } from './invoicing-setup.js';
+import { OWNER_MEMBER, ORG, agent, refused, run, setup, user, type Env } from './invoicing-setup.js';
 import { invitationMail } from './members.js';
 
 const MAIL = { host: 'smtp.example.com', port: 587, security: 'starttls', username: 'office@example.test', password: 'geheim', fromName: 'Alpha', fromAddress: 'office@example.test', bccSelf: false };
@@ -33,7 +33,7 @@ describe('members and invitations (in memory)', () => {
     expect(invited['link']).toBe(`https://marie.test/invitation/${(invited['link'] as string).split('/').pop()}`);
     expect(invited).toMatchObject({ mailed: false, mailError: null });
     const listed = await run(env, 'member.list', {});
-    expect(listed['members']).toEqual([OWNER_MEMBER]);
+    expect(listed['members']).toEqual([{ ...OWNER_MEMBER, lastActiveAt: '2026-05-20T10:00:00.000Z', unseenCount: 0, unseenCapped: false }]);
     expect(listed['invitations']).toEqual([
       expect.objectContaining({ id: invited['invitationId'], email: 'neu@example.test', name: 'Nina Neu', role: 'advisor_reads', agentsAllowed: false, membershipExpiresAt: null }),
     ]);
@@ -159,6 +159,62 @@ describe('members and invitations (in memory)', () => {
       const mail = invitationMail({ organizationName: 'Acme Ltd', inviterName: 'Ann', link: 'https://marie.test/invitation/abc', expiresAt: new Date('2026-06-01T10:00:00Z'), locale: 'en-GB' });
       expect(mail.subject).toBe('Invitation to Acme Ltd in MARIE');
       expect(mail.text).toBe('Ann invites you to join Acme Ltd in MARIE.\n\nUse this link to accept the invitation:\nhttps://marie.test/invitation/abc\n\nThe link is valid until 2026-06-01 and works once.\n');
+    });
+  });
+
+  describe('what a member did', () => {
+    const berta = person({});
+    const bertaUser: Actor = { type: 'user', id: 'u2', scopes: user.scopes };
+    const bertaAgent: Actor = { type: 'agent', id: 'a2', onBehalfOfUserId: 'u2', grantId: 'g2', scopes: agent.scopes };
+    const contact = (name: string) => ({ name, addressLine1: 'Weg 1', postalCode: '1010', city: 'Wien', country: 'AT' });
+    beforeEach(() => {
+      env.members.members.push(berta);
+    });
+
+    it('lists the commands of the person and of their agents, and none of the owner or of reads', async () => {
+      await run(env, 'contact.create', contact('Eins'), bertaUser, '2026-05-21T08:00:00Z');
+      await run(env, 'contact.create', contact('Zwei'), bertaAgent, '2026-05-21T09:00:00Z');
+      await run(env, 'contact.create', contact('Owner'), user, '2026-05-21T10:00:00Z');
+      await run(env, 'contact.list', {}, bertaUser);
+      const listed = await run(env, 'member.list_activity', { memberId: berta.id });
+      expect(listed['entries']).toEqual([
+        expect.objectContaining({ command: 'contact.create', viaAgent: true, unseen: true, subject: { kind: 'contact', id: expect.any(String) } }),
+        expect.objectContaining({ command: 'contact.create', viaAgent: false, unseen: true, occurredAt: '2026-05-21T08:00:00.000Z' }),
+      ]);
+      expect(listed['nextBeforeSeq']).toBeNull();
+      expect(listed['seenSeq']).toBe(0);
+      const page = await run(env, 'member.list_activity', { memberId: berta.id, limit: 1 });
+      expect(page['entries']).toHaveLength(1);
+      const next = await run(env, 'member.list_activity', { memberId: berta.id, limit: 1, beforeSeq: page['nextBeforeSeq'] });
+      expect(next['entries']).toEqual([expect.objectContaining({ viaAgent: false })]);
+      expect(await refused(env, 'member.list_activity', { memberId: '00000000-0000-7000-8000-0000000000ff' })).toMatchObject({ code: 'member_not_found' });
+    });
+
+    it('counts what is above the mark, never lowers the mark, and leaves its own command out of the list', async () => {
+      for (const name of ['Eins', 'Zwei', 'Drei']) await run(env, 'contact.create', contact(name), bertaUser, '2026-05-21T08:00:00Z');
+      const listMembers = async () => ((await run(env, 'member.list', {}))['members'] as Array<{ id: string; unseenCount: number; lastActiveAt: string | null }>).find((m) => m.id === berta.id);
+      expect(await listMembers()).toMatchObject({ unseenCount: 3, lastActiveAt: '2026-05-21T08:00:00.000Z' });
+      const entries = (await run(env, 'member.list_activity', { memberId: berta.id }))['entries'] as Array<{ seq: number }>;
+      const [newest, middle] = [entries[0]!.seq, entries[1]!.seq];
+      expect(await run(env, 'member.mark_activity_seen', { memberId: berta.id, seq: middle })).toEqual({ memberId: berta.id, seenSeq: middle });
+      expect(await listMembers()).toMatchObject({ unseenCount: 1 });
+      expect(await run(env, 'member.mark_activity_seen', { memberId: berta.id, seq: 1 })).toMatchObject({ seenSeq: middle });
+      expect((await run(env, 'member.list_activity', { memberId: berta.id }))['entries']).toEqual([
+        expect.objectContaining({ seq: newest, unseen: true }),
+        expect.objectContaining({ seq: middle, unseen: false }),
+        expect.objectContaining({ unseen: false }),
+      ]);
+      expect(await refused(env, 'member.mark_activity_seen', { memberId: '00000000-0000-7000-8000-0000000000ff', seq: 1 })).toMatchObject({ code: 'member_not_found' });
+    });
+
+    it('caps the count at 99', async () => {
+      for (let i = 0; i < 101; i += 1) await run(env, 'contact.create', contact(`K${i}`), bertaUser);
+      expect(((await run(env, 'member.list', {}))['members'] as Array<{ id: string }>).find((m) => m.id === berta.id)).toMatchObject({ unseenCount: 99, unseenCapped: true });
+    });
+
+    it('is for people with the member scopes only', async () => {
+      expect(await refused(env, 'member.list_activity', { memberId: berta.id }, agent)).toMatchObject({ reason: 'forbidden' });
+      expect(await refused(env, 'member.mark_activity_seen', { memberId: berta.id, seq: 1 }, agent)).toMatchObject({ reason: 'forbidden' });
     });
   });
 

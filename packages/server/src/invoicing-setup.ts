@@ -131,7 +131,7 @@ export function setup(options: { failRender?: boolean; failMail?: string; fxSour
   };
   const statements = new InMemoryBankStatementRepository(bankLinks);
   const imports = new InMemoryImportRepository();
-  const members = new InMemoryMemberStore({ members: [OWNER_MEMBER] });
+  const members = new InMemoryMemberStore({ members: [OWNER_MEMBER], auditEvents: () => audit.events(ORG) });
   const fetchKeys = new InMemoryBankFetchKeyRepository();
   const connections = new InMemoryBankConnectionRepository();
   const storeEntries = [

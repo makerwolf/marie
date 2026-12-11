@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router';
 import type { ReactNode } from 'react';
 import { pendingListQuery } from '../../api/pending';
 import type { CommandOutput } from '../../api/client';
-import { useCommandQuery, useSession } from '../../api/hooks';
+import { useCan, useCommandQuery, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
@@ -307,6 +307,39 @@ function KnowledgeNotice({ knowledge }: { knowledge: Overview['knowledge'] }) {
   );
 }
 
+/**
+ * One line for the owner when a member (above all the tax advisor) has done something since the owner last looked (ADR-0048 section 4). Only for a
+ * person who may read members: nobody else sends the request. It links to the list of that member, or to "Personen" when several have news.
+ */
+export function MemberActivityHint() {
+  const { t } = useI18n();
+  const allowed = useCan('members:read');
+  const list = useCommandQuery('member.list', {}, { enabled: allowed, staleTime: 0 });
+  const withNews = (list.data?.members ?? []).filter((member) => member.unseenCount > 0);
+  const [only] = withNews;
+  if (!allowed || only === undefined) return null;
+  const capped = withNews.some((member) => member.unseenCapped);
+  const total = withNews.reduce((sum, member) => sum + member.unseenCount, 0);
+  const advisors = withNews.every((member) => member.role === 'advisor_books' || member.role === 'advisor_reads');
+  const text =
+    withNews.length > 1
+      ? t('overview.members.several', { count: withNews.length })
+      : advisors
+        ? t(capped ? 'overview.members.advisorMany' : 'overview.members.advisor', { count: total })
+        : t(capped ? 'overview.members.personMany' : 'overview.members.person', { name: only.name, count: total });
+  return (
+    <p data-testid="overview-member-activity">
+      {withNews.length > 1 ? (
+        <Link to="/settings/members">{text}</Link>
+      ) : (
+        <Link to="/settings/members/$memberId/activity" params={{ memberId: only.id }}>
+          {text}
+        </Link>
+      )}
+    </p>
+  );
+}
+
 /** The first page of the app: what waits, what belongs to the tax office, who owes money, how the year is going. One request. */
 export function OverviewPage() {
   const { t } = useI18n();
@@ -330,6 +363,7 @@ export function OverviewPage() {
       {data !== undefined && (
         <div className={`stack-lg ${styles['sections']}`}>
           <KnowledgeNotice knowledge={data.knowledge} />
+          <MemberActivityHint />
           <TodoSection todo={data.todo} approvals={approvals.data?.pendingActions.length} year={data.year} />
           <SeriesHintsSection hints={data.seriesHints} />
           <VatSection vat={data.vat} currency={data.currency} />
