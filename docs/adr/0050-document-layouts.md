@@ -1,6 +1,6 @@
 # ADR-0050: Layouts of outgoing documents: areas with places, the version in the snapshot, the real PDF as the preview
 
-- Status: Accepted (2026-12-11); slice 1 built
+- Status: Accepted (2026-12-11); slices 1 and 2 built
 - Decided by: the owner (2026-12-11, 35 questions answered in one
   session), written by the main session
 - Date: 2026-12-11
@@ -362,3 +362,44 @@ How it differs from the decision, and its limits:
 - PDF/A: four layout renders pass Mustang 2.26 next to the 19 older
   samples (`pnpm --filter @marie/einvoice validate`). Two were looked at
   by the main session as pages; the owner has seen none.
+
+## As built (slice 2, 2026-12-11)
+
+The editor: page "Layouts" (`/settings/layouts`, list with new, rename,
+standard, delete) and the editor (`/settings/layouts/<id>`) with the
+properties panel, the preview and the versions
+(`packages/web/src/features/layouts/`, handbook `docs/handbuch/layouts.md`).
+The server gained `layout.preview` (draws a sample document with a layout
+that is not saved; with problems it returns them and no page) and
+`layout.options` (fonts, ranges, columns, footer fields, samples, the
+required statements). The samples are
+`packages/einvoice/src/layout-samples.ts`.
+
+Limits:
+
+- **Samples only.** The preview does not take a draft or an issued
+  document of the organization (section 9 names both).
+- The samples always carry tax at the country's highest taxable output
+  rate (20 % without a tax profile), also for a small business that
+  charges none. The sample with the payment code has no draft watermark:
+  the renderer draws the code on documents that are no drafts only.
+- No dragging and no free position (slices 3 and 4); no deviations per
+  document kind and no choice on the draft (slice 5). The list page
+  already makes, renames and deletes several layouts.
+- `layout_invalid` still has its problems as JSON in the message (a
+  command error has no place for details); the editor reads the problems
+  from `layout.preview` and offers "Übernehmen" only after a check without
+  problems, about half a second after a change.
+- The version list names "Person", "Agent" or "MARIE", not who it was.
+- A logo that was uploaded and not saved yet is shown in the panel from
+  the chosen file; the PDF preview shows the stored one.
+- The contrast figure in the panel is computed in the browser; the server
+  decides.
+- The panel is one long column; on a wide screen the preview stays in
+  view beside it, on a phone it is below the panel. Seen in two e2e
+  screenshots (German, light) by the main session; the owner has seen
+  none. No test uploads a logo.
+- Measured for slice 3 (2026-12-11, renderer alone, 6 samples × 6 fonts,
+  12 runs each at a load average of 8): median 6 to 54 ms per render, 18
+  to 30 kB; Inter is the slowest font. The way through the command, the
+  transfer and pdf.js in the browser was not measured yet.
