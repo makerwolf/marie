@@ -6,7 +6,7 @@
  * docs/spikes/0001-hybrid-invoice.md. Not part of `pnpm check`.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { crc32, deflateSync } from 'node:zlib';
 import { domesticStandard, labelsDeAt, samples } from '../samples/invoices.js';
@@ -14,7 +14,7 @@ import type { Invoice } from '../src/index.js';
 import { renderHybridInvoice, renderInvoicePdf, writeCii } from '../src/index.js';
 import { longInvoice, toPrintable } from '../samples/printable.js';
 import { advanceDated, advanceNoTime, advancePrintable, finalCovered, finalLong, finalPrintable, finalTwoAdvances } from '../samples/advance-final.js';
-import { MARIE_STANDARD_LAYOUT, type DocumentLayout, type PrintableInvoice } from '../src/index.js';
+import { LAYOUT_FONTS, MARIE_STANDARD_LAYOUT, type DocumentLayout, type OwnFontFiles, type PrintableInvoice } from '../src/index.js';
 import { discountAmountGrossMode, discountCancellation, discountPercentTwoRates, discountPrintable } from '../samples/discount.js';
 
 const root = join(import.meta.dirname, '..', '..', '..', '..');
@@ -113,7 +113,17 @@ const paperExtras: Record<string, { letterPaper: { bytes: Uint8Array; mimeType: 
   'layout-letter-paper-alpha-own-following': { letterPaper: { bytes: paperPng(210, 297, true), mimeType: 'image/png' }, letterPaperFollowing: { bytes: paperPng(420, 594, false), mimeType: 'image/png' } },
 };
 
+// An own font (ADR-0050 slice 6): the Lora files read as bytes stand for an uploaded font (regular and bold; no italic), used as base font and as heading font.
+// The buyer's name is Greek, which Lora lacks: that run is drawn in Inter, so the document embeds a second family and must still be PDF/A.
+const ownFontRef = 'own:00000000-0000-7000-8000-000000000001';
+const ownFonts: OwnFontFiles = { [ownFontRef]: { regular: new Uint8Array(readFileSync(LAYOUT_FONTS.lora.files.regular)), bold: new Uint8Array(readFileSync(LAYOUT_FONTS.lora.files.bold)) } };
+const ownFontLayout: DocumentLayout = { ...MARIE_STANDARD_LAYOUT, type: { ...MARIE_STANDARD_LAYOUT.type, baseFont: ownFontRef as 'inter', headingFont: ownFontRef as 'inter' } };
+const greekBuyer = { ...toPrintable(domesticStandard), buyer: { ...toPrintable(domesticStandard).buyer, name: 'Ελληνικά Ωμέγα Beratung' } };
+const ownFontExtras: Record<string, { ownFonts: OwnFontFiles }> = { 'layout-own-font': { ownFonts }, 'layout-own-font-glyph-fallback-long': { ownFonts } };
+
 const layoutCases: Array<[string, Invoice, PrintableInvoice, DocumentLayout]> = [
+  ['layout-own-font', domesticStandard, toPrintable(domesticStandard), ownFontLayout],
+  ['layout-own-font-glyph-fallback-long', longInvoice(64), { ...toPrintable(longInvoice(64)), buyer: { ...toPrintable(longInvoice(64)).buyer, name: greekBuyer.buyer.name } }, ownFontLayout],
   ['layout-letter-paper', domesticStandard, toPrintable(domesticStandard), paperLayout('same')],
   ['layout-letter-paper-alpha-own-following', longInvoice(64), toPrintable(longInvoice(64)), paperLayout('own')],
   ['layout-lora-form-a-window-right', domesticStandard, toPrintable(domesticStandard), fontLayout],
@@ -140,7 +150,7 @@ for (const [name, invoice, kind, layout] of everything) {
     pdfPath,
     kind === 'spike'
       ? await renderHybridInvoice(invoice, { labels: labelsDeAt, createdAt, producer: 'MARIE (spike)' })
-      : await renderInvoicePdf(typeof kind === 'string' ? toPrintable(invoice) : kind, { createdAt, producer: 'MARIE', embeddedXml: writeCii(invoice), ...(layout !== undefined && { layout }), ...paperExtras[name] }),
+      : await renderInvoicePdf(typeof kind === 'string' ? toPrintable(invoice) : kind, { createdAt, producer: 'MARIE', embeddedXml: writeCii(invoice), ...(layout !== undefined && { layout }), ...paperExtras[name], ...ownFontExtras[name] }),
   );
 
   let report: string;

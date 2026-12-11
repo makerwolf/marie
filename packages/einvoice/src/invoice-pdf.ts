@@ -11,9 +11,11 @@
  * The output is a pure function of the input: the creation date is a parameter and nothing reads the clock, so the same
  * snapshot always gives the same bytes (and the same content hash).
  */
+import { readFileSync } from 'node:fs';
 import PDFDocument from 'pdfkit';
 import { writeCii } from './cii.js';
-import { CONTINUATION_TOP, FOOTER_TOP_STD, MM, PAGE_HEIGHT, PAGE_WIDTH, pageMetrics, type RectMm } from './invoice-metrics.js';
+import { glyphChecker } from './font-check.js';
+import { CONTINUATION_TOP, FOOTER_TOP_STD, MM, PAGE_HEIGHT, PAGE_WIDTH, pageMetrics, type FontSource, type OwnFontFiles, type RectMm } from './invoice-metrics.js';
 import { layoutForKind, type DocumentLayout, type FooterItem } from './layout.js';
 import type { Invoice } from './model.js';
 import { XML_FILE_NAME, facturXMetadata } from './pdf.js';
@@ -45,6 +47,8 @@ export interface InvoiceRenderOptions {
    * before 2026-12-11 has no layout in its snapshot and is drawn this way for good.
    */
   readonly layout?: DocumentLayout | undefined;
+  /** The files of the own fonts the layout names (`type.baseFont`, `type.headingFont` as `own:<id>`), as bytes (ADR-0050 slice 6). An own font that is missing here is drawn in Inter. */
+  readonly ownFonts?: OwnFontFiles | undefined;
   /** Receives where each element was drawn (see `LayoutFrameReport`); the bytes are the same with and without it. */
   readonly report?: LayoutFrameReport | undefined;
 }
@@ -137,6 +141,9 @@ export function formatDateText(iso: string, locale: string): string {
 const label = (labels: PrintLabels, key: string): string => labels[key] ?? key;
 
 type FontKey = 'regular' | 'bold' | 'heading';
+
+/** pdfkit takes a path or a Buffer. */
+const registrable = (source: FontSource): string | Buffer => (typeof source === 'string' ? source : Buffer.from(source));
 type Align = 'left' | 'right' | 'center';
 
 export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRenderOptions): Promise<Uint8Array> {
@@ -146,7 +153,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
 
   // ADR-0050 slice 5: the deviation of this kind of document is laid over the base here, so a frozen layout keeps all its deviations.
   const layout = options.layout === undefined ? undefined : layoutForKind(options.layout, documentKindOf(invoice));
-  const m = pageMetrics(layout);
+  const m = pageMetrics(layout, options.ownFonts);
   const { s, left: LEFT, right: RIGHT, width: WIDTH, accent } = m;
   /** A fixed x of the standard page that is anchored on the right margin. */
   const rx = m.anchored;
@@ -170,14 +177,36 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
         ModDate: options.createdAt,
       },
     });
-    created.registerFont('regular', m.fontFiles.regular);
-    created.registerFont('bold', m.fontFiles.bold);
-    if (m.fontFiles.heading !== undefined) created.registerFont('heading', m.fontFiles.heading);
+    created.registerFont('regular', registrable(m.fontFiles.regular));
+    created.registerFont('bold', registrable(m.fontFiles.bold));
+    if (m.fontFiles.heading !== undefined) created.registerFont('heading', registrable(m.fontFiles.heading));
+    // Registering embeds nothing: the fallback is part of the file only when a run is drawn in it.
+    if (m.fontFiles.fallback !== undefined) {
+      created.registerFont('fallback', m.fontFiles.fallback.regular);
+      created.registerFont('fallbackBold', m.fontFiles.fallback.bold);
+    }
     return created;
   };
   const doc = makeDocument();
   /** The registered name of a font; the heading font is the bold one when the layout names none. */
   const fontName = (font: FontKey): string => (font === 'heading' && m.fontFiles.heading === undefined ? 'bold' : font);
+  // A text run that holds a character the chosen font lacks is drawn as a whole in Inter and measured with it (ADR-0050 slice 6), so the page keeps its layout.
+  // Only a page with a layout has a fallback; the page of a snapshot without one is drawn as it always was.
+  const coverage = new Map<string, (text: string) => boolean>();
+  const faceFor = (font: FontKey, value: string): string => {
+    const name = fontName(font);
+    const fallback = m.fontFiles.fallback;
+    if (fallback === undefined) return name;
+    const source = name === 'regular' ? m.fontFiles.regular : name === 'bold' ? m.fontFiles.bold : (m.fontFiles.heading as FontSource);
+    // Inter itself has no better one to fall back to.
+    if (source === fallback.regular || source === fallback.bold) return name;
+    let covers = coverage.get(name);
+    if (covers === undefined) {
+      covers = glyphChecker(() => (typeof source === 'string' ? readFileSync(source) : source));
+      coverage.set(name, covers);
+    }
+    return covers(value) ? name : name === 'regular' ? 'fallback' : 'fallbackBold';
+  };
 
   /** Records where an element was drawn (points in, millimetres out); reads positions only, never touches the document. */
   let pageNumber = 1;
@@ -226,20 +255,24 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   type TextOptions = { font?: FontKey; size?: number; color?: string; width?: number; align?: Align; lineGap?: number; unscaled?: boolean };
   const text = (value: string, x: number, y: number, o: TextOptions = {}): number => {
     const k = o.unscaled === true ? 1 : s;
-    doc.font(fontName(o.font ?? 'regular')).fontSize((o.size ?? 9) * k).fillColor(o.color ?? INK);
+    doc.font(faceFor(o.font ?? 'regular', value)).fontSize((o.size ?? 9) * k).fillColor(o.color ?? INK);
     const opts = { width: o.width ?? WIDTH, align: o.align ?? 'left', lineGap: (o.lineGap ?? 1) * k } as const;
     doc.text(value, x, y, opts);
     return doc.heightOfString(value, opts);
   };
   const height = (value: string, width: number, size = 9, font: 'regular' | 'bold' = 'regular'): number => {
-    doc.font(font).fontSize(size * s);
+    doc.font(faceFor(font, value)).fontSize(size * s);
     return doc.heightOfString(value, { width, lineGap: 1 * s });
   };
   /** The first lines (whole lines of text, each possibly wrapped) that fit in `maxHeight` when drawn as `text` draws them at `size` with `lineGap`. */
   const fitLines = (lines: readonly string[], width: number, maxHeight: number, size: number, lineGap: number): { lines: readonly string[]; overflow: boolean } => {
-    doc.font('regular').fontSize(size * s);
     let count = lines.length;
-    while (count > 0 && doc.heightOfString(lines.slice(0, count).join('\n'), { width, lineGap: lineGap * s }) > maxHeight) count -= 1;
+    const fits = (): boolean => {
+      const run = lines.slice(0, count).join('\n');
+      doc.font(faceFor('regular', run)).fontSize(size * s);
+      return doc.heightOfString(run, { width, lineGap: lineGap * s }) <= maxHeight;
+    };
+    while (count > 0 && !fits()) count -= 1;
     return { lines: lines.slice(0, count), overflow: count < lines.length };
   };
   const rule = (y: number, color = RULE, width = 0.5): void => {
@@ -258,7 +291,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     // Today's room is five lines of the footer type; a column that needs more moves the footer up by the difference.
     const probe = makeDocument();
     const measure = (value: string): number => {
-      probe.font('regular').fontSize(7 * s);
+      probe.font(faceFor('regular', value)).fontSize(7 * s);
       return probe.heightOfString(value, { width: footerColumnWidth, lineGap: 1.5 * s });
     };
     const room = measure('x\nx\nx\nx\nx');
@@ -699,6 +732,7 @@ export function renderIssuedInvoice(
     readonly letterPaper?: PrintLogo | undefined;
     readonly letterPaperFollowing?: PrintLogo | undefined;
     readonly layout?: DocumentLayout | undefined;
+    readonly ownFonts?: OwnFontFiles | undefined;
     readonly report?: LayoutFrameReport | undefined;
   },
   producer = 'MARIE',
@@ -710,6 +744,7 @@ export function renderIssuedInvoice(
     ...(input.letterPaper !== undefined && { letterPaper: input.letterPaper }),
     ...(input.letterPaperFollowing !== undefined && { letterPaperFollowing: input.letterPaperFollowing }),
     ...(input.layout !== undefined && { layout: input.layout }),
+    ...(input.ownFonts !== undefined && { ownFonts: input.ownFonts }),
     ...(input.report !== undefined && { report: input.report }),
     ...(input.en16931 !== undefined && { embeddedXml: writeCii(input.en16931) }),
   });

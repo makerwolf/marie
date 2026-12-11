@@ -8,10 +8,12 @@ import {
   DOCUMENT_KINDS,
   LOCKED_TABLE_COLUMNS,
   OPTIONAL_TABLE_COLUMNS,
+  isOwnFontRef,
   type DocumentLayout,
   type LayoutProblem,
   type RequiredSellerStatement,
 } from './layout.js';
+import type { FontStyle } from './fonts.js';
 import { A4_RATIO, LETTER_PAPER_RATIO_TOLERANCE } from './image-size.js';
 import { PAGE_HEIGHT_MM, PAGE_WIDTH_MM, layoutAreas } from './invoice-metrics.js';
 import { isInside, layoutElements, overlaps } from './layout-geometry.js';
@@ -21,6 +23,11 @@ export interface LayoutCheckContext {
   readonly requiredSellerStatements: readonly RequiredSellerStatement[];
   /** Whether the layout has a logo: without one the letterhead prints the name of the business. */
   readonly hasLogo: boolean;
+  /**
+   * The own fonts of the organization that are not deleted (ADR-0050 slice 6), by `own:<id>`, with the styles they have files for. A layout may name
+   * `own:<id>` for a font in this list only (else `unknown_value`); a font without a bold file gives the warning `font_style_missing` (headings and totals are bold).
+   */
+  readonly ownFonts?: Readonly<Record<string, { readonly styles: readonly FontStyle[] }>> | undefined;
   /**
    * The letter paper of the layout version (ADR-0050 slice 6); absent: none. While a first-page image is set, logo, contact block and footer are not
    * printed, so their rules are skipped and only `statesSeller` or the return address line can carry the seller's statements. The ratios are
@@ -113,8 +120,17 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   number(page, 'marginMm', 'page.marginMm', LAYOUT_RANGES.marginMm.min, LAYOUT_RANGES.marginMm.max);
 
   const type = bag(input, 'type', 'type');
-  oneOf(type, 'baseFont', 'type.baseFont', LAYOUT_FONT_IDS);
-  if (type.headingFont !== undefined) oneOf(type, 'headingFont', 'type.headingFont', LAYOUT_FONT_IDS);
+  const fontRef = (key: 'baseFont' | 'headingFont'): void => {
+    const path = `type.${key}`;
+    const value = type[key];
+    if (isOwnFontRef(value)) {
+      const own = context.ownFonts?.[value];
+      if (own === undefined) add('unknown_value', path);
+      else if (!own.styles.includes('bold')) add('font_style_missing', path, 'bold', 'warning');
+    } else oneOf(type, key, path, LAYOUT_FONT_IDS);
+  };
+  fontRef('baseFont');
+  if (type.headingFont !== undefined) fontRef('headingFont');
   number(type, 'baseSizePt', 'type.baseSizePt', LAYOUT_RANGES.baseSizePt.min, LAYOUT_RANGES.baseSizePt.max);
   const contrast = typeof type.accentColor === 'string' ? contrastOnWhite(type.accentColor) : undefined;
   if (contrast === undefined) add('unknown_value', 'type.accentColor');

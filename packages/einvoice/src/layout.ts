@@ -13,6 +13,13 @@
 export const LAYOUT_FONT_IDS = ['inter', 'source-sans-3', 'source-serif-4', 'lora', 'ibm-plex-sans-condensed', 'ibm-plex-mono'] as const;
 export type LayoutFontId = (typeof LAYOUT_FONT_IDS)[number];
 
+/** An own font of the organization (ADR-0050 slice 6): `own:` and the id of its record. */
+export const OWN_FONT_PREFIX = 'own:';
+export type OwnFontRef = `own:${string}`;
+/** A font a layout names: one MARIE ships or an own one. */
+export type LayoutFontRef = LayoutFontId | OwnFontRef;
+export const isOwnFontRef = (value: unknown): value is OwnFontRef => typeof value === 'string' && value.startsWith(OWN_FONT_PREFIX) && value.length > OWN_FONT_PREFIX.length;
+
 export type HorizontalPlace = 'left' | 'center' | 'right';
 export type SidePlace = 'left' | 'right';
 
@@ -50,9 +57,9 @@ export interface DocumentLayoutV1 {
     readonly marginMm: number;
   };
   readonly type: {
-    readonly baseFont: LayoutFontId;
+    readonly baseFont: LayoutFontRef;
     /** The font of the title and of headings; absent: the base font. */
-    readonly headingFont?: LayoutFontId | undefined;
+    readonly headingFont?: LayoutFontRef | undefined;
     /** The size of running text, 8 to 11; every other size follows from it in proportion. */
     readonly baseSizePt: number;
     /** `#rrggbb`: rules under headings, the title, the field of the amount due. Must be readable on white paper. */
@@ -193,7 +200,8 @@ export interface LayoutProblem {
     | 'elements_overlap'
     | 'content_overflows'
     | 'letter_paper_ratio'
-    | 'letter_paper_following_missing';
+    | 'letter_paper_following_missing'
+    | 'font_style_missing';
   readonly path: string;
   /** For `seller_statement_missing`: the statement; for `column_missing` and `column_twice`: the column. */
   readonly subject?: string | undefined;

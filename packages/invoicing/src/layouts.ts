@@ -75,7 +75,20 @@ export type FrozenLayout = ({ readonly key: 'marie_standard' } | { readonly layo
   /** The letter paper of that day (ADR-0050 slice 6); absent on layouts frozen before: none. */
   readonly letterPaperFileId?: string | null | undefined;
   readonly letterPaperFollowingFileId?: string | null | undefined;
+  /**
+   * The files of the own fonts the layout names (ADR-0050 slice 6), by `own:<id>`, as they were at the issue: the layout version does not copy font files, the
+   * document does name them, so it is drawn again with the same files after the font record was deleted. Absent: no own font.
+   */
+  readonly fonts?: Readonly<Record<string, FrozenFontFiles>> | undefined;
 };
+
+/** The stored files of one own font by style (file ids); the missing styles are left out. */
+export interface FrozenFontFiles {
+  readonly regular: string;
+  readonly bold?: string | undefined;
+  readonly italic?: string | undefined;
+  readonly boldItalic?: string | undefined;
+}
 
 /** What a stored version freezes into a document: its layout data and the files it names. */
 export const frozenOf = (id: string, version: LayoutVersionRecord): FrozenLayout => ({
@@ -86,3 +99,33 @@ export const frozenOf = (id: string, version: LayoutVersionRecord): FrozenLayout
   ...(version.letterPaperFileId !== null && { letterPaperFileId: version.letterPaperFileId }),
   ...(version.letterPaperFollowingFileId !== null && { letterPaperFollowingFileId: version.letterPaperFollowingFileId }),
 });
+
+/** An own font of the organization (ADR-0050 slice 6): files of one family by style, and what was measured when they were uploaded. Never changed; another file is another font. */
+export interface FontRecord {
+  readonly id: string;
+  readonly name: string;
+  readonly files: FrozenFontFiles;
+  /** `latin`, `latin-ext`, `greek`, `cyrillic`: what every file of the font covers. */
+  readonly scripts: readonly string[];
+  readonly tabularFigures: boolean;
+  /** The OS/2 `fsType` value of the regular file at upload. */
+  readonly fsType: number;
+  /** Who said that they may embed the font in the documents they send, and when. */
+  readonly licenceConfirmedBy: ActorRef;
+  readonly licenceConfirmedAt: string;
+  /** Set when the record was deleted (it is kept, the files too). */
+  readonly deletedAt: string | null;
+  readonly createdAt: string;
+}
+
+export interface FontRepository {
+  /** The fonts that are not deleted, by name (and the deleted ones with `includeDeleted`). */
+  list(options?: { readonly includeDeleted?: boolean }): Promise<readonly FontRecord[]>;
+  get(id: string, options?: { readonly includeDeleted?: boolean }): Promise<FontRecord | undefined>;
+  /** Writes the record. `font_name_taken` when a font that is not deleted has the name. The licence confirmation is written with it (actor and time of the transaction). */
+  create(input: Pick<FontRecord, 'name' | 'files' | 'scripts' | 'tabularFigures' | 'fsType'>): Promise<FontRecord>;
+  /** Marks the font deleted (once; a second call changes nothing). */
+  setDeleted(id: string): Promise<FontRecord>;
+}
+
+export const FONT_STORE = storeKey<FontRepository>('layout-font');

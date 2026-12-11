@@ -31,7 +31,9 @@ import {
 import { encodeBase64 } from '@marie/files';
 import { organizationOf } from '@marie/ledger';
 import { z } from 'zod';
+import { ownFontOptions, ownFontsForCheck, ownFontRefsOf } from './commands-fonts.js';
 import { logoOf, profileOf, taxEnvironment } from './engine.js';
+import { ownFontInputs } from './layout-fonts.js';
 import { InvoicingError } from './errors.js';
 import { DOCUMENT_LAYOUT_STORE, type LayoutFiles, type LayoutRecord, type LayoutVersionRecord } from './layouts.js';
 import { LOGO_TYPES } from './commands-master.js';
@@ -179,7 +181,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
             ratio: await ratioOf(context, files.letterPaperFileId),
             followingRatio: await ratioOf(context, files.letterPaperFollowingFileId),
           };
-    return checkLayout(layout, { requiredSellerStatements: await requiredStatementsOf(context), hasLogo: files.logoFileId !== null, ...(paper !== undefined && { letterPaper: paper }) });
+    return checkLayout(layout, { requiredSellerStatements: await requiredStatementsOf(context), hasLogo: files.logoFileId !== null, ownFonts: await ownFontsForCheck(context), ...(paper !== undefined && { letterPaper: paper }) });
   }
 
   /** Refuses a layout that is no valid layout or drops a statement the country asks for on the first page. The problems are in the message, as JSON. */
@@ -348,6 +350,14 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         const store = context.tx.get(DOCUMENT_LAYOUT_STORE);
         const record = await store.get(input.id, { includeDeleted: true });
         if (record === undefined) throw new InvoicingError('layout_not_found', `No layout ${input.id}.`);
+        if (!input.deleted && record.deletedAt !== null) {
+          // A layout comes back only with fonts that still exist: a font that was deleted since cannot be drawn with.
+          const known = await ownFontsForCheck(context);
+          const gone = ownFontRefsOf(record.current.layout).filter((ref) => known[ref] === undefined);
+          if (gone.length > 0) {
+            throw new InvoicingError('layout_invalid', `The layout is refused (${gone.length} problem${gone.length === 1 ? '' : 's'}): ${JSON.stringify(gone.map((ref) => ({ severity: 'error', code: 'unknown_value', path: (record.current.layout as DocumentLayout).type.headingFont === ref ? 'type.headingFont' : 'type.baseFont', subject: ref })))}`);
+          }
+        }
         const changed = await store.setDeleted(record.id, input.deleted);
         return { ...summaryOf(changed), deleted: changed.deletedAt !== null };
       },
@@ -358,11 +368,12 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
     defineCommand({
       name: 'layout.options',
       description:
-        'What a layout editor offers: the fonts (id, label, kind, scripts, tabular figures), the ranges the check enforces (margin, base size, logo size, footer columns, items and text length, minimum contrast of the accent colour, the free positions and the smallest frame), the areas free elements may use per form of the address field, ' +
+        'What a layout editor offers: the fonts (id, label, kind, scripts, tabular figures, styles; the own fonts of the organization come after the shipped ones as `own:<uuid>`, see font.list), the ranges the check enforces (margin, base size, logo size, footer columns, items and text length, minimum contrast of the accent colour, the free positions and the smallest frame), the areas free elements may use per form of the address field, ' +
         'the locked and the optional table columns, the footer fields, the sample documents of layout.preview, the kinds of document (`documentKinds`: a layout may change the table columns per kind in `deviations`) and the statements of the business the organization\'s country asks for on the first page (`requiredSellerStatements`).',
       input: z.object({}),
       output: z.object({
-        fonts: z.array(z.object({ id: z.string(), label: z.string(), kind: z.enum(['sans', 'serif', 'condensed', 'mono']), scripts: z.array(z.string()), tabularFigures: z.boolean() })),
+        /** The fonts MARIE ships, then the organization's own fonts (`kind: own`, id `own:<uuid>`, with the `styles` that have a file; a missing style is drawn with the regular file). */
+        fonts: z.array(z.object({ id: z.string(), label: z.string(), kind: z.enum(['sans', 'serif', 'condensed', 'mono', 'own']), scripts: z.array(z.string()), tabularFigures: z.boolean(), styles: z.array(z.string()) })),
         ranges: z.object({
           marginMm: rangeOutput,
           baseSizePt: rangeOutput,
@@ -393,10 +404,13 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
       scope: 'invoices:read',
       risk: 'read',
       handler: async (_input, context) => ({
-        fonts: LAYOUT_FONT_IDS.map((fontId) => {
-          const font = LAYOUT_FONTS[fontId];
-          return { id: font.id, label: font.label, kind: font.kind, scripts: [...font.scripts], tabularFigures: font.tabularFigures };
-        }),
+        fonts: [
+          ...LAYOUT_FONT_IDS.map((fontId) => {
+            const font = LAYOUT_FONTS[fontId];
+            return { id: font.id, label: font.label, kind: font.kind, scripts: [...font.scripts], tabularFigures: font.tabularFigures, styles: ['regular', 'bold', 'italic', 'boldItalic'] };
+          }),
+          ...(await ownFontOptions(context)),
+        ],
         ranges: {
           marginMm: { ...LAYOUT_RANGES.marginMm },
           baseSizePt: { ...LAYOUT_RANGES.baseSizePt },
@@ -493,7 +507,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         });
         try {
           const report: LayoutFrameReport = { frames: [], pageWidthMm: 0, pageHeightMm: 0, pageCount: 0 };
-          const bytes = await options.renderer.render({ printable, en16931: undefined, createdAt: context.now, layout: input.layout as unknown as DocumentLayout, logo: await logoOf(context, logoFileId), ...(await paperInput(context, files)), report });
+          const bytes = await options.renderer.render({ printable, en16931: undefined, createdAt: context.now, layout: input.layout as unknown as DocumentLayout, logo: await logoOf(context, logoFileId), ...(await paperInput(context, files)), ...(await ownFontInputs(context, input.layout)), report });
           const overflows = frameOverflows(report).map((overflow) => ({ severity: 'warning' as const, code: 'content_overflows', path: overflow.path, subject: overflow.subject }));
           return { problems: [...problems, ...overflows], areas, contentBase64: encodeBase64(bytes), frames: report.frames, pageWidthMm: report.pageWidthMm || null, pageHeightMm: report.pageHeightMm || null, pageCount: report.pageCount, letterPaper: report.letterPaper === true };
         } catch (error) {

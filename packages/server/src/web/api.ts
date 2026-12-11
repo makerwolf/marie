@@ -11,6 +11,7 @@ import { FileError, base64Length, decodeBase64, readFileStream, sniffMimeType } 
 import { PgUnitOfWork, type MembershipRole, type createDatabase } from '@marie/db';
 
 type Db = ReturnType<typeof createDatabase>;
+import { MAX_FONT_FILE_BYTES } from '@marie/einvoice';
 import { MAX_LETTER_PAPER_BYTES, MAX_LOGO_BYTES, readLogo } from '@marie/invoicing';
 import { newErrorRef, type CommandErrorReport } from '@marie/mcp-server';
 import { RECEIPT_DIRECTIONS, RECEIPT_KINDS } from '@marie/receipts';
@@ -710,10 +711,10 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
       throw new HttpError(400, 'invalid_input', 'X-Marie-File-Name must be percent-encoded UTF-8.');
     }
     if (fileName.length === 0 || fileName.length > 1000) throw new HttpError(400, 'invalid_input', 'X-Marie-File-Name must have 1 to 1000 characters.');
-    // `X-Marie-File-Purpose: letter_paper` stores a layout's letter paper (a larger limit); without it the file is a logo.
+    // `X-Marie-File-Purpose: letter_paper` stores a layout's letter paper and `font` a font file (a larger limit each); without it the file is a logo.
     const purpose = String(req.headers['x-marie-file-purpose'] ?? 'logo');
-    if (purpose !== 'logo' && purpose !== 'letter_paper') throw new HttpError(400, 'invalid_input', 'X-Marie-File-Purpose must be logo or letter_paper.');
-    const bytes = await readBody(req, purpose === 'letter_paper' ? MAX_LETTER_PAPER_BYTES : MAX_LOGO_BYTES);
+    if (purpose !== 'logo' && purpose !== 'letter_paper' && purpose !== 'font') throw new HttpError(400, 'invalid_input', 'X-Marie-File-Purpose must be logo, letter_paper or font.');
+    const bytes = await readBody(req, purpose === 'letter_paper' ? MAX_LETTER_PAPER_BYTES : purpose === 'font' ? MAX_FONT_FILE_BYTES : MAX_LOGO_BYTES);
     if (bytes.length === 0) throw new HttpError(400, 'empty_file', 'The file is empty.');
     let result;
     try {

@@ -6,7 +6,7 @@
  */
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { FILE_STORE, FileError, base64Length, decodeBase64, sanitizeFileName, sha256Hex, sniffMimeType } from '@marie/files';
-import { imageSize } from '@marie/einvoice';
+import { MAX_FONT_FILE_BYTES, imageSize } from '@marie/einvoice';
 import { LEDGER_STORE, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import { InvoicingError } from './errors.js';
@@ -82,6 +82,19 @@ export function checkLogoBytes(bytes: Uint8Array, purpose: 'logo' | 'letter_pape
     }
   }
   return mime;
+}
+
+/**
+ * The type of a font file, from its first bytes: TrueType or OpenType with outlines (`font/ttf`, `font/otf`). Only the container is told here; whether the font can be
+ * used (static, embeddable, has the characters) is read by `font.create`, which names the style that fails.
+ */
+export function checkFontBytes(bytes: Uint8Array): 'font/ttf' | 'font/otf' {
+  if (bytes.length === 0) throw new FileError('empty_file', 'The file is empty.');
+  if (bytes.length > MAX_FONT_FILE_BYTES) throw new FileError('file_too_large', `The font file is ${bytes.length} bytes; the limit is ${MAX_FONT_FILE_BYTES} bytes (${MAX_FONT_FILE_BYTES / 1024 / 1024} MB).`);
+  const tag = String.fromCharCode(bytes[0] ?? 0, bytes[1] ?? 0, bytes[2] ?? 0, bytes[3] ?? 0);
+  if (tag === 'OTTO') return 'font/otf';
+  if (tag === 'true' || tag === 'ttcf' || (bytes[0] === 0 && bytes[1] === 1 && bytes[2] === 0 && bytes[3] === 0)) return 'font/ttf';
+  throw new FileError('unsupported_file_type', 'A font must be a TrueType or OpenType file (.ttf or .otf); the content of this file is neither.');
 }
 
 /** Syntax hints for the identifiers of a contact or of the organization. Never a refusal. */
@@ -213,11 +226,12 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
         'Store an image to be used as the company logo: PNG or JPEG (decided from the content), at most 1 MB, no CMYK JPEG. Returns the file id; ' +
         'it becomes the logo of the company with organization_profile.set (logoFileId) or the logo of a layout with layout.update (logoFileId); storing it changes no profile and no layout. Printed top left on documents issued afterwards; issued documents keep the logo of their day. ' +
         'With `purpose: "letter_paper"` the image is stored as a letter paper (Briefpapier) for a layout (layout.update `letterPaperFileId` / `letterPaperFollowingFileId`): PNG or JPEG only (no PDF), at most 5 MB and 25 million pixels; ' +
-        'it is drawn over the whole page, scaled to the page width, so give it the proportions of A4 (210 x 297 mm).',
+        'it is drawn over the whole page, scaled to the page width, so give it the proportions of A4 (210 x 297 mm). ' +
+        'With `purpose: "font"` the file is stored as a font file for font.create: TTF or OTF, at most 5 MB (only the type is checked here; font.create reads the font).',
       input: z.object({
         fileName: z.string().min(1).max(1000),
         contentBase64: z.string().min(1).max(base64Length(MAX_LETTER_PAPER_BYTES)),
-        purpose: z.enum(['logo', 'letter_paper']).default('logo'),
+        purpose: z.enum(['logo', 'letter_paper', 'font']).default('logo'),
       }),
       output: z.object({ fileId: id }),
       scope: 'invoices:write',
@@ -229,8 +243,8 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
         return { fileName: input.fileName, size: bytes.length, sha256: sha256Hex(bytes) };
       },
       handler: async (input, context) => {
-        const bytes = decodeBase64(input.contentBase64, input.purpose === 'letter_paper' ? MAX_LETTER_PAPER_BYTES : MAX_LOGO_BYTES);
-        const mimeType = checkLogoBytes(bytes, input.purpose);
+        const bytes = decodeBase64(input.contentBase64, input.purpose === 'letter_paper' ? MAX_LETTER_PAPER_BYTES : input.purpose === 'font' ? MAX_FONT_FILE_BYTES : MAX_LOGO_BYTES);
+        const mimeType = input.purpose === 'font' ? checkFontBytes(bytes) : checkLogoBytes(bytes, input.purpose);
         const organization = await organizationOf(context);
         const blob = await context.tx.get(FILE_STORE).put(context.organizationId, bytes);
         const fileId = await context.tx.get(ORGANIZATION_PROFILE_STORE).registerLogoFile({

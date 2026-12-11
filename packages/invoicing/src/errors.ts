@@ -66,7 +66,19 @@ export type InvoicingErrorCode =
   | 'layout_is_standard'
   | 'layout_invalid'
   | 'layout_name_taken'
-  | 'layout_version_conflict';
+  | 'layout_version_conflict'
+  | 'font_not_found'
+  | 'font_name_taken'
+  | 'font_in_use'
+  | 'font_licence_not_confirmed'
+  | 'font_file_too_large'
+  | 'font_unreadable'
+  | 'font_variable'
+  | 'font_collection'
+  | 'font_embedding_restricted'
+  | 'font_bitmap_only'
+  | 'font_no_subsetting'
+  | 'font_characters_missing';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
 export class InvoicingError extends DomainError<InvoicingErrorCode> {

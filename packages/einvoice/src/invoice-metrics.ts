@@ -5,8 +5,8 @@
  * Where a value is a sum or a difference, the standard case is written so that the floating-point result is the old one
  * (a shift by 0 stays exact, a scale by 1 stays exact).
  */
-import { LAYOUT_FONTS } from './fonts.js';
-import { MARIE_STANDARD_LAYOUT, type DocumentLayout, type FreeFrame, type FreePoint, type HorizontalPlace, type TableColumn } from './layout.js';
+import { LAYOUT_FONTS, ownFontFace, type FontStyleFiles } from './fonts.js';
+import { MARIE_STANDARD_LAYOUT, isOwnFontRef, type DocumentLayout, type LayoutFontId, type FreeFrame, type FreePoint, type HorizontalPlace, type TableColumn } from './layout.js';
 import { FONT_BOLD, FONT_REGULAR } from './pdf.js';
 
 export const MM = 72 / 25.4;
@@ -67,12 +67,20 @@ export const freeFrameBox = (frame: FreeFrame): FreeFrameBox => ({
   align: frame.anchor,
 });
 
+/** A font file: the path of a shipped one, or the bytes of an own one. */
+export type FontSource = string | Uint8Array;
+
 export interface FontFiles {
-  readonly regular: string;
-  readonly bold: string;
+  readonly regular: FontSource;
+  readonly bold: FontSource;
   /** The font of the title and of headings; absent: the bold of the base font. */
-  readonly heading?: string | undefined;
+  readonly heading?: FontSource | undefined;
+  /** The shipped font with the widest coverage (Inter): a text run that holds a character the chosen font lacks is drawn and measured in it. Absent without a layout. */
+  readonly fallback?: { readonly regular: string; readonly bold: string } | undefined;
 }
+
+/** The files of the own fonts a layout names, by `own:<id>` (ADR-0050 slice 6): the bytes, as the renderer reads no storage. */
+export type OwnFontFiles = Readonly<Record<string, FontStyleFiles<Uint8Array>>>;
 
 export interface ColumnBox {
   readonly column: TableColumn;
@@ -177,17 +185,34 @@ function tableGeometry(columns: readonly TableColumn[], left: number, right: num
   return { columns: ordered, description, amount: boxes.get('amount') as ColumnBox };
 }
 
-export function pageMetrics(layout: DocumentLayout | undefined): PageMetrics {
+/**
+ * The files of a font a layout names. A shipped font is its paths; an own font is its bytes from `ownFonts`, with a missing style falling back to the regular file;
+ * an own font that is not in `ownFonts` (a caller that only needs the geometry) is drawn in Inter.
+ */
+function filesOf(ref: string, ownFonts: OwnFontFiles | undefined): { readonly regular: FontSource; readonly bold: FontSource } {
+  if (isOwnFontRef(ref)) {
+    const own = ownFonts?.[ref];
+    return own === undefined ? LAYOUT_FONTS.inter.files : { regular: ownFontFace(own, 'regular'), bold: ownFontFace(own, 'bold') };
+  }
+  return LAYOUT_FONTS[ref as LayoutFontId].files;
+}
+
+export function pageMetrics(layout: DocumentLayout | undefined, ownFonts?: OwnFontFiles): PageMetrics {
   const source = layout ?? MARIE_STANDARD_LAYOUT;
   const s = source.type.baseSizePt / 9;
   const left = source.page.marginMm * MM;
   const right = PAGE_WIDTH - source.page.marginMm * MM;
   const shiftRight = right - RIGHT_STD;
-  const base = layout === undefined ? undefined : LAYOUT_FONTS[source.type.baseFont].files;
+  const base = layout === undefined ? undefined : filesOf(source.type.baseFont, ownFonts);
   const fontFiles: FontFiles =
     base === undefined
       ? { regular: FONT_REGULAR, bold: FONT_BOLD }
-      : { regular: base.regular, bold: base.bold, ...(source.type.headingFont !== undefined && { heading: LAYOUT_FONTS[source.type.headingFont].files.bold }) };
+      : {
+          regular: base.regular,
+          bold: base.bold,
+          ...(source.type.headingFont !== undefined && { heading: filesOf(source.type.headingFont, ownFonts).bold }),
+          fallback: { regular: LAYOUT_FONTS.inter.files.regular, bold: LAYOUT_FONTS.inter.files.bold },
+        };
 
   // Address field (DIN 5008). Form A stands 18 mm higher than form B. It does not follow the page margin: the envelope window does not move.
   const formA = source.addressField.form === 'A';

@@ -10,9 +10,11 @@ import type { HandlerContext } from '@marie/core';
 import { frameOverflows, type LayoutFrameReport } from '@marie/einvoice';
 import { logoOf } from './engine.js';
 import { InvoicingError } from './errors.js';
+import { ownFontInputs } from './layout-fonts.js';
 import type { FrozenLayout } from './layouts.js';
 import type { RenderInput } from './repository.js';
 
+export { fontFilesOf, frozenWithFonts, ownFontInputs } from './layout-fonts.js';
 export { layoutRefFromSnapshot, requireLayoutRef, resolveDocumentLayout, standardLayoutOf } from './layout-choice.js';
 
 /**
@@ -24,11 +26,17 @@ export function frozenLayoutWithProfileLogo(frozen: FrozenLayout, profileLogoFil
 }
 
 /** What the renderer is given besides the page: the layout and the logo of that layout. Without a layout, the logo is the profile's, as before. */
-export async function layoutRenderInput(context: HandlerContext, frozen: FrozenLayout | null | undefined, profileLogoFileId: string | null | undefined): Promise<Pick<RenderInput, 'layout' | 'logo' | 'letterPaper' | 'letterPaperFollowing'>> {
+export async function layoutRenderInput(context: HandlerContext, frozen: FrozenLayout | null | undefined, profileLogoFileId: string | null | undefined): Promise<Pick<RenderInput, 'layout' | 'logo' | 'letterPaper' | 'letterPaperFollowing' | 'ownFonts'>> {
   if (frozen === null || frozen === undefined) return { logo: await logoOf(context, profileLogoFileId) };
   const letterPaper = await logoOf(context, frozen.letterPaperFileId);
   const letterPaperFollowing = await logoOf(context, frozen.letterPaperFollowingFileId);
-  return { layout: frozen.data, logo: await logoOf(context, frozen.logoFileId), ...(letterPaper !== undefined && { letterPaper }), ...(letterPaperFollowing !== undefined && { letterPaperFollowing }) };
+  return {
+    layout: frozen.data,
+    logo: await logoOf(context, frozen.logoFileId),
+    ...(letterPaper !== undefined && { letterPaper }),
+    ...(letterPaperFollowing !== undefined && { letterPaperFollowing }),
+    ...(await ownFontInputs(context, frozen.data, frozen.fonts)),
+  };
 }
 
 /** The id to pass in `acknowledgedWarnings` when the text of a document does not fit a free frame of its layout (ADR-0050 slice 4). */

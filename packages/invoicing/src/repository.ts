@@ -804,6 +804,8 @@ export interface RenderInput {
   readonly letterPaperFollowing?: { readonly bytes: Uint8Array; readonly mimeType: string } | undefined;
   /** The layout to draw with (ADR-0050). Absent: the page as it was drawn before layouts. */
   readonly layout?: import('@marie/einvoice').DocumentLayout | undefined;
+  /** The files of the own fonts the layout names (`own:<id>`), as bytes (ADR-0050 slice 6); the renderer reads no storage. */
+  readonly ownFonts?: import('@marie/einvoice').OwnFontFiles | undefined;
   /** Receives where each element was drawn (layout.preview); the bytes do not change. */
   readonly report?: import('@marie/einvoice').LayoutFrameReport | undefined;
 }
