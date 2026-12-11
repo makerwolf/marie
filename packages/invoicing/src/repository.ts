@@ -796,6 +796,10 @@ export interface RenderInput {
   readonly createdAt: Date;
   /** The company logo (a PNG or JPEG), when the profile in force has one. */
   readonly logo?: { readonly bytes: Uint8Array; readonly mimeType: string } | undefined;
+  /** The letter paper of the layout (ADR-0050 slice 6): a full-page background image of the first page; it replaces logo, contact block and footer. */
+  readonly letterPaper?: { readonly bytes: Uint8Array; readonly mimeType: string } | undefined;
+  /** The own image of the pages after the first (layout `letterPaper.followingPages` `own`). */
+  readonly letterPaperFollowing?: { readonly bytes: Uint8Array; readonly mimeType: string } | undefined;
   /** The layout to draw with (ADR-0050). Absent: the page as it was drawn before layouts. */
   readonly layout?: import('@marie/einvoice').DocumentLayout | undefined;
   /** Receives where each element was drawn (layout.preview); the bytes do not change. */

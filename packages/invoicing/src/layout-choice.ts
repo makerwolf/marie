@@ -10,7 +10,7 @@
 import type { HandlerContext } from '@marie/core';
 import { MARIE_STANDARD_LAYOUT, MARIE_STANDARD_LAYOUT_KEY } from '@marie/einvoice';
 import { InvoicingError } from './errors.js';
-import { DOCUMENT_LAYOUT_STORE, type FrozenLayout } from './layouts.js';
+import { DOCUMENT_LAYOUT_STORE, frozenOf, type FrozenLayout } from './layouts.js';
 import type { DocumentRecord } from './repository.js';
 
 export const BUILT_IN_LAYOUT_NAME = 'MARIE Standard';
@@ -19,7 +19,7 @@ export const BUILT_IN_LAYOUT_NAME = 'MARIE Standard';
 export async function standardLayoutOf(context: HandlerContext, profileLogoFileId: string | null | undefined): Promise<FrozenLayout> {
   const standard = await context.tx.get(DOCUMENT_LAYOUT_STORE).standard();
   if (standard === undefined) return { key: MARIE_STANDARD_LAYOUT_KEY, data: MARIE_STANDARD_LAYOUT, logoFileId: profileLogoFileId ?? null };
-  return { layoutId: standard.id, versionNo: standard.current.versionNo, data: standard.current.layout, logoFileId: standard.current.logoFileId };
+  return frozenOf(standard.id, standard.current);
 }
 
 /** Refuses a choice that is no layout of the organization (unknown or deleted): `layout_not_found`. `null` and the built-in key are always fine. */
@@ -51,7 +51,7 @@ export async function resolveDocumentLayout(
   if (ref !== null && ref !== undefined) {
     if (ref === MARIE_STANDARD_LAYOUT_KEY) return { frozen: { key: MARIE_STANDARD_LAYOUT_KEY, data: MARIE_STANDARD_LAYOUT, logoFileId: profileLogoFileId ?? null } };
     const record = await context.tx.get(DOCUMENT_LAYOUT_STORE).get(ref);
-    if (record !== undefined) return { frozen: { layoutId: record.id, versionNo: record.current.versionNo, data: record.current.layout, logoFileId: record.current.logoFileId } };
+    if (record !== undefined) return { frozen: frozenOf(record.id, record.current) };
     return { frozen: await standardLayoutOf(context, profileLogoFileId) };
   }
   if (document.status === 'reopened') return { frozen: document.rendering?.layout ?? null };

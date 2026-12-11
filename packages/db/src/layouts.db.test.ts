@@ -176,6 +176,30 @@ describe.skipIf(!databaseTestsEnabled)('document layouts on PostgreSQL', () => {
       const asApp = await inOrganization(t.app, org.id, (c) => c.query(`SELECT 1 FROM document_layout_version WHERE logo_file_id = $1`, [logo]), { type: 'user', id: org.user });
       expect(asApp.rowCount).toBe(1);
     });
+
+    it('stores the letter paper of a version in its own columns (write-once, per organization), carries it to a copy and shows the files as logos', async () => {
+      const org = orgs.a;
+      const store = async (o: Org, shade: number) =>
+        (await run(o, 'organization_logo.store', { fileName: 'paper.png', purpose: 'letter_paper', contentBase64: encodeBase64(sampleImagePng(210, 297, shade)) }))['fileId'] as string;
+      const first = await store(org, 0xee);
+      const following = await store(org, 0xcc);
+      const copy = await run(org, 'layout.create', { name: 'Mit Briefpapier' });
+      const paper: DocumentLayout = { ...MARIE_STANDARD_LAYOUT, letterPaper: { followingPages: 'own', statesSeller: true } };
+      expect(await run(org, 'layout.update', { id: copy['id'], layout: paper, letterPaperFileId: first, letterPaperFollowingFileId: following, expectedVersion: 1 })).toMatchObject({ letterPaperFileId: first, letterPaperFollowingFileId: following });
+      expect(await rows(`SELECT letter_paper_file_id, letter_paper_following_file_id FROM document_layout_version WHERE layout_id = $1 ORDER BY version_no`, [copy['id']])).toEqual([
+        { letter_paper_file_id: null, letter_paper_following_file_id: null },
+        { letter_paper_file_id: first, letter_paper_following_file_id: following },
+      ]);
+      expect(await run(org, 'layout.get', { id: copy['id'] })).toMatchObject({ letterPaperFileId: first, letterPaperFollowingFileId: following, layout: paper });
+      expect(await run(org, 'layout.create', { name: 'Kopie mit Briefpapier', copyFrom: copy['id'] })).toMatchObject({ letterPaperFileId: first, letterPaperFollowingFileId: following });
+      await expect(t.admin.query(`UPDATE document_layout_version SET letter_paper_file_id = NULL WHERE layout_id = $1`, [copy['id']])).rejects.toThrow(/layout_frozen/);
+      // the files are served like logos, and only to the organization that stored them
+      const asApp = await inOrganization(t.app, org.id, (c) => c.query(`SELECT 1 FROM document_layout_version WHERE letter_paper_file_id = $1 OR letter_paper_following_file_id = $1`, [following]), { type: 'user', id: org.user });
+      // the layout and its copy name it
+      expect(asApp.rowCount).toBe(2);
+      const own = await run(orgs.b, 'layout.create', { name: 'Fremdes Papier' });
+      expect(await refused(orgs.b, 'layout.update', { id: own['id'], layout: paper, letterPaperFileId: first, expectedVersion: 1 })).toMatchObject({ code: 'file_not_found' });
+    });
   });
 
   describe('the layout of a document', () => {

@@ -19,6 +19,7 @@ import {
   OPTIONAL_TABLE_COLUMNS,
   checkLayout,
   frameOverflows,
+  imageSize,
   layoutAreas,
   layoutErrors,
   layoutSampleInvoice,
@@ -32,7 +33,7 @@ import { organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import { logoOf, profileOf, taxEnvironment } from './engine.js';
 import { InvoicingError } from './errors.js';
-import { DOCUMENT_LAYOUT_STORE, type LayoutRecord, type LayoutVersionRecord } from './layouts.js';
+import { DOCUMENT_LAYOUT_STORE, type LayoutFiles, type LayoutRecord, type LayoutVersionRecord } from './layouts.js';
 import { LOGO_TYPES } from './commands-master.js';
 import { ORGANIZATION_PROFILE_STORE } from './repository.js';
 import { printableSellerOf } from './snapshot.js';
@@ -73,6 +74,10 @@ const summaryOutput = z.object({
   isStandard: z.boolean(),
   /** The built-in layout shows the logo of the organization profile. */
   logoFileId: id.nullable(),
+  /** The letter paper (Briefpapier) of the first page, a file stored with organization_logo.store (purpose letter_paper); null: none. While it is set logo, contact block and footer are not printed. */
+  letterPaperFileId: id.nullable(),
+  /** The own image of the pages after the first (used when the layout's `letterPaper.followingPages` is `own`); null: none. */
+  letterPaperFollowingFileId: id.nullable(),
 });
 
 const rangeOutput = z.object({ min: z.number(), max: z.number() });
@@ -91,6 +96,8 @@ const summaryOf = (record: LayoutRecord): Summary => ({
   versionNo: record.current.versionNo,
   isStandard: record.isStandard,
   logoFileId: record.current.logoFileId,
+  letterPaperFileId: record.current.letterPaperFileId,
+  letterPaperFollowingFileId: record.current.letterPaperFollowingFileId,
 });
 
 const versionView = (version: LayoutVersionRecord): z.output<typeof versionOutput> => ({ versionNo: version.versionNo, createdAt: version.createdAt, createdBy: version.createdBy });
@@ -101,7 +108,7 @@ async function resolveRef(context: HandlerContext, ref: string): Promise<{ reado
   if (ref === MARIE_STANDARD_LAYOUT_KEY) {
     const profile = await profileOf(context);
     return {
-      summary: { builtIn: true, key: MARIE_STANDARD_LAYOUT_KEY, id: null, name: BUILT_IN_NAME, versionNo: null, isStandard: standard === undefined, logoFileId: profile?.logoFileId ?? null },
+      summary: { builtIn: true, key: MARIE_STANDARD_LAYOUT_KEY, id: null, name: BUILT_IN_NAME, versionNo: null, isStandard: standard === undefined, logoFileId: profile?.logoFileId ?? null, letterPaperFileId: null, letterPaperFollowingFileId: null },
       layout: MARIE_STANDARD_LAYOUT,
       record: undefined,
     };
@@ -124,12 +131,24 @@ function requireNameFree(name: string): void {
 }
 
 export function registerLayoutCommands(registry: CommandRegistry, countries: CountryRegistry, options: InvoiceCommandOptions): void {
-  /** A logo of a layout is a stored file of the organization, PNG or JPEG (the same checks as the profile's logo, which `organization_logo.store` made). */
-  async function requireLogo(context: HandlerContext, fileId: string | null): Promise<void> {
-    if (fileId === null) return;
+  /** A logo or letter paper of a layout is a stored file of the organization, PNG or JPEG (the same checks as the profile's logo, which `organization_logo.store` made). */
+  async function requireImage(context: HandlerContext, fileId: string | null | undefined, field = 'logoFileId'): Promise<void> {
+    if (fileId === null || fileId === undefined) return;
     const logo = await context.tx.get(ORGANIZATION_PROFILE_STORE).logoFile(fileId);
-    if (logo === undefined) throw new InvoicingError('file_not_found', 'logoFileId is not a stored file of this organization. Store the image with organization_logo.store first.');
-    if (!LOGO_TYPES.has(logo.mimeType)) throw new InvoicingError('unsupported_logo', 'The logo must be a PNG or JPEG image.');
+    if (logo === undefined) throw new InvoicingError('file_not_found', `${field} is not a stored file of this organization. Store the image with organization_logo.store first.`);
+    if (!LOGO_TYPES.has(logo.mimeType)) throw new InvoicingError('unsupported_logo', `The image (${field}) must be a PNG or JPEG image.`);
+  }
+  const requireFiles = async (context: HandlerContext, files: LayoutFiles): Promise<void> => {
+    await requireImage(context, files.logoFileId);
+    await requireImage(context, files.letterPaperFileId, 'letterPaperFileId');
+    await requireImage(context, files.letterPaperFollowingFileId, 'letterPaperFollowingFileId');
+  };
+
+  /** Height over width of a stored image, undefined when there is none or its size cannot be read. */
+  async function ratioOf(context: HandlerContext, fileId: string | null | undefined): Promise<number | undefined> {
+    const image = await logoOf(context, fileId);
+    const size = image === undefined ? undefined : imageSize(image.bytes);
+    return size === undefined ? undefined : size.height / size.width;
   }
 
   /** The statements of the business the country asks for on the first page, for this organization's profile. */
@@ -143,14 +162,30 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
     });
   }
 
-  async function problemsOf(context: HandlerContext, layout: unknown, logoFileId: string | null): Promise<LayoutProblem[]> {
-    return checkLayout(layout, { requiredSellerStatements: await requiredStatementsOf(context), hasLogo: logoFileId !== null });
+  /** The letter paper images of a layout for the renderer (none when no first-page image is set). */
+  async function paperInput(context: HandlerContext, files: LayoutFiles): Promise<Pick<import('./repository.js').RenderInput, 'letterPaper' | 'letterPaperFollowing'>> {
+    const letterPaper = await logoOf(context, files.letterPaperFileId);
+    if (letterPaper === undefined) return {};
+    const letterPaperFollowing = await logoOf(context, files.letterPaperFollowingFileId);
+    return { letterPaper, ...(letterPaperFollowing !== undefined && { letterPaperFollowing }) };
+  }
+
+  async function problemsOf(context: HandlerContext, layout: unknown, files: LayoutFiles): Promise<LayoutProblem[]> {
+    const paper =
+      files.letterPaperFileId === null || files.letterPaperFileId === undefined
+        ? undefined
+        : {
+            hasFollowing: files.letterPaperFollowingFileId !== null && files.letterPaperFollowingFileId !== undefined,
+            ratio: await ratioOf(context, files.letterPaperFileId),
+            followingRatio: await ratioOf(context, files.letterPaperFollowingFileId),
+          };
+    return checkLayout(layout, { requiredSellerStatements: await requiredStatementsOf(context), hasLogo: files.logoFileId !== null, ...(paper !== undefined && { letterPaper: paper }) });
   }
 
   /** Refuses a layout that is no valid layout or drops a statement the country asks for on the first page. The problems are in the message, as JSON. */
-  async function requireValid(context: HandlerContext, layout: unknown, logoFileId: string | null): Promise<DocumentLayout> {
+  async function requireValid(context: HandlerContext, layout: unknown, files: LayoutFiles): Promise<DocumentLayout> {
     // Warnings do not refuse a layout; they are shown by layout.preview.
-    const problems = layoutErrors(await problemsOf(context, layout, logoFileId));
+    const problems = layoutErrors(await problemsOf(context, layout, files));
     if (problems.length > 0) {
       throw new InvoicingError('layout_invalid', `The layout is refused (${problems.length} problem${problems.length === 1 ? '' : 's'}): ${JSON.stringify(problems)}`);
     }
@@ -196,7 +231,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
       name: 'layout.create',
       description:
         'Make a new layout as a copy of another one: `copyFrom` is an id or `marie_standard` (the default). It becomes version 1 and is not the standard until layout.set_standard. ' +
-        'A copy of the built-in layout takes the logo of the organization profile; a copy of an own layout takes that layout\'s logo.',
+        'A copy of the built-in layout takes the logo of the organization profile; a copy of an own layout takes that layout\'s logo and letter paper.',
       input: z.object({ name: layoutName, copyFrom: layoutRef.default(MARIE_STANDARD_LAYOUT_KEY) }),
       output: summaryOutput,
       scope: 'invoices:write',
@@ -205,8 +240,9 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
       handler: async (input, context) => {
         requireNameFree(input.name);
         const source = await resolveRef(context, input.copyFrom);
-        const layout = await requireValid(context, source.layout, source.summary.logoFileId);
-        return summaryOf(await context.tx.get(DOCUMENT_LAYOUT_STORE).create({ name: input.name, layout, logoFileId: source.summary.logoFileId }));
+        const files = { logoFileId: source.summary.logoFileId, letterPaperFileId: source.summary.letterPaperFileId, letterPaperFollowingFileId: source.summary.letterPaperFollowingFileId };
+        const layout = await requireValid(context, source.layout, files);
+        return summaryOf(await context.tx.get(DOCUMENT_LAYOUT_STORE).create({ name: input.name, layout, ...files }));
       },
     }),
   );
@@ -216,20 +252,26 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
       name: 'layout.update',
       description:
         'Save a new version of a layout: give the whole layout (as layout.get shows it), the version you read (`expectedVersion`, required) and, to change the logo, `logoFileId` ' +
-        '(a file stored with organization_logo.store; null takes the logo away; left out keeps it). The layout is checked: a problem refuses it with `layout_invalid` and lists the problems ' +
+        '(a file stored with organization_logo.store; null takes the logo away; left out keeps it). `letterPaperFileId` and `letterPaperFollowingFileId` do the same for the letter paper (Briefpapier: a full-page PNG or JPEG ' +
+        'stored with organization_logo.store, purpose letter_paper; the pages after the first use it, an image of their own or none as the layout\'s `letterPaper.followingPages` says). While a letter paper is set the logo, the contact block and the footer are not printed ' +
+        'and `letterPaper.statesSeller` is the person\'s statement that the paper carries the seller\'s statements. The layout is checked: a problem refuses it with `layout_invalid` and lists the problems ' +
         '(code, path) in the message, for example a statement of the business the country asks for on the first page that the footer leaves out. A newer version refuses with `layout_version_conflict`. ' +
         'The built-in layout cannot be changed (`layout_built_in`). Documents already issued keep the layout they were issued with.',
-      input: z.object({ id: layoutRef, layout: layoutData, logoFileId: id.nullable().optional(), expectedVersion: z.int().min(1) }),
+      input: z.object({ id: layoutRef, layout: layoutData, logoFileId: id.nullable().optional(), letterPaperFileId: id.nullable().optional(), letterPaperFollowingFileId: id.nullable().optional(), expectedVersion: z.int().min(1) }),
       output: summaryOutput,
       scope: 'invoices:write',
       risk: 'draft',
       inverse: 'layout.restore_version',
       handler: async (input, context) => {
         const record = await requireOwn(context, input.id);
-        const logoFileId = input.logoFileId === undefined ? record.current.logoFileId : input.logoFileId;
-        await requireLogo(context, logoFileId);
-        const layout = await requireValid(context, input.layout, logoFileId);
-        return summaryOf(await context.tx.get(DOCUMENT_LAYOUT_STORE).addVersion(record.id, { layout, logoFileId }, input.expectedVersion));
+        const files = {
+          logoFileId: input.logoFileId === undefined ? record.current.logoFileId : input.logoFileId,
+          letterPaperFileId: input.letterPaperFileId === undefined ? record.current.letterPaperFileId : input.letterPaperFileId,
+          letterPaperFollowingFileId: input.letterPaperFollowingFileId === undefined ? record.current.letterPaperFollowingFileId : input.letterPaperFollowingFileId,
+        };
+        await requireFiles(context, files);
+        const layout = await requireValid(context, input.layout, files);
+        return summaryOf(await context.tx.get(DOCUMENT_LAYOUT_STORE).addVersion(record.id, { layout, ...files }, input.expectedVersion));
       },
     }),
   );
@@ -283,8 +325,9 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         const store = context.tx.get(DOCUMENT_LAYOUT_STORE);
         const old = (await store.versions(record.id)).find((version) => version.versionNo === input.versionNo);
         if (old === undefined) throw new InvoicingError('layout_not_found', `Layout ${record.id} has no version ${input.versionNo}.`);
-        const layout = await requireValid(context, old.layout, old.logoFileId);
-        return summaryOf(await store.addVersion(record.id, { layout, logoFileId: old.logoFileId }, input.expectedVersion));
+        const files = { logoFileId: old.logoFileId, letterPaperFileId: old.letterPaperFileId, letterPaperFollowingFileId: old.letterPaperFollowingFileId };
+        const layout = await requireValid(context, old.layout, files);
+        return summaryOf(await store.addVersion(record.id, { layout, ...files }, input.expectedVersion));
       },
     }),
   );
@@ -395,6 +438,9 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
       input: z.object({
         layout: layoutData,
         logoFileId: id.nullable().optional(),
+        /** The letter paper to draw the layout with (not saved); left out or null: none. */
+        letterPaperFileId: id.nullable().optional(),
+        letterPaperFollowingFileId: id.nullable().optional(),
         sample: z.enum(LAYOUT_SAMPLE_IDS).default('short'),
         language: z.enum(['de', 'en']).default('de'),
         /** Draw the sample as this kind of document (title, labels and block of the kind), so that a deviation for it shows. Default: the `estimate` sample is an estimate, every other sample an invoice. */
@@ -408,6 +454,8 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         pageWidthMm: z.number().nullable(),
         pageHeightMm: z.number().nullable(),
         pageCount: z.number().int(),
+        /** True when the page was drawn with a letter paper: the frames of logo, contact and footer are then absent. */
+        letterPaper: z.boolean(),
       }),
       scope: 'invoices:read',
       risk: 'read',
@@ -415,11 +463,12 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         const profile = await profileOf(context);
         if (profile === undefined) throw new InvoicingError('profile_missing', 'Enter the organization profile first (organization_profile.set).');
         const logoFileId = input.logoFileId === undefined ? (profile.logoFileId ?? null) : input.logoFileId;
-        await requireLogo(context, logoFileId);
-        const problems = await problemsOf(context, input.layout, logoFileId);
+        const files = { logoFileId, letterPaperFileId: input.letterPaperFileId ?? null, letterPaperFollowingFileId: input.letterPaperFollowingFileId ?? null };
+        await requireFiles(context, files);
+        const problems = await problemsOf(context, input.layout, files);
         const form = (input.layout['addressField'] as { form?: unknown } | undefined)?.form;
         const areas = form === 'A' || form === 'B' ? layoutAreas(form) : null;
-        if (layoutErrors(problems).length > 0) return { problems: problems.map((problem) => ({ ...problem })), areas, contentBase64: null, frames: [], pageWidthMm: null, pageHeightMm: null, pageCount: 0 };
+        if (layoutErrors(problems).length > 0) return { problems: problems.map((problem) => ({ ...problem })), areas, contentBase64: null, frames: [], pageWidthMm: null, pageHeightMm: null, pageCount: 0, letterPaper: false };
         const organization = await organizationOf(context);
         const module = countries.get(organization.country);
         const language = input.language === 'en' ? ('en' as const) : ('de-AT' as const);
@@ -444,9 +493,9 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         });
         try {
           const report: LayoutFrameReport = { frames: [], pageWidthMm: 0, pageHeightMm: 0, pageCount: 0 };
-          const bytes = await options.renderer.render({ printable, en16931: undefined, createdAt: context.now, layout: input.layout as unknown as DocumentLayout, logo: await logoOf(context, logoFileId), report });
+          const bytes = await options.renderer.render({ printable, en16931: undefined, createdAt: context.now, layout: input.layout as unknown as DocumentLayout, logo: await logoOf(context, logoFileId), ...(await paperInput(context, files)), report });
           const overflows = frameOverflows(report).map((overflow) => ({ severity: 'warning' as const, code: 'content_overflows', path: overflow.path, subject: overflow.subject }));
-          return { problems: [...problems, ...overflows], areas, contentBase64: encodeBase64(bytes), frames: report.frames, pageWidthMm: report.pageWidthMm || null, pageHeightMm: report.pageHeightMm || null, pageCount: report.pageCount };
+          return { problems: [...problems, ...overflows], areas, contentBase64: encodeBase64(bytes), frames: report.frames, pageWidthMm: report.pageWidthMm || null, pageHeightMm: report.pageHeightMm || null, pageCount: report.pageCount, letterPaper: report.letterPaper === true };
         } catch (error) {
           throw new InvoicingError('render_failed', `The preview could not be rendered (${error instanceof Error ? error.message : String(error)}).`);
         }

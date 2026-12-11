@@ -1,6 +1,6 @@
 /** The in-memory twin of the layout store (migration 0078), for fast tests and the memory server. It holds the same rules as the database. */
 import { InvoicingError } from './errors.js';
-import type { DocumentLayoutRepository, LayoutRecord, LayoutVersionRecord } from './layouts.js';
+import type { DocumentLayoutRepository, LayoutFiles, LayoutRecord, LayoutVersionRecord } from './layouts.js';
 import type { ActorRef } from './repository.js';
 
 interface StoredLayout {
@@ -32,10 +32,12 @@ export function createInMemoryLayouts(options: { readonly id: () => string; read
       throw new InvoicingError('layout_name_taken', `Another layout is called "${name}".`);
     }
   };
-  const version = (versionNo: number, input: { layout: LayoutVersionRecord['layout']; logoFileId: string | null }): LayoutVersionRecord => ({
+  const version = (versionNo: number, input: { layout: LayoutVersionRecord['layout'] } & LayoutFiles): LayoutVersionRecord => ({
     versionNo,
     layout: structuredClone(input.layout),
     logoFileId: input.logoFileId,
+    letterPaperFileId: input.letterPaperFileId ?? null,
+    letterPaperFollowingFileId: input.letterPaperFollowingFileId ?? null,
     createdAt: options.now().toISOString(),
     createdBy: options.actor,
   });
@@ -91,6 +93,6 @@ export function createInMemoryLayouts(options: { readonly id: () => string; read
       }
       return recordOf(stored);
     },
-    isLogo: async (fileId) => [...rows.values()].some((stored) => stored.versions.some((entry) => entry.logoFileId === fileId)),
+    isLogo: async (fileId) => [...rows.values()].some((stored) => stored.versions.some((entry) => entry.logoFileId === fileId || entry.letterPaperFileId === fileId || entry.letterPaperFollowingFileId === fileId)),
   };
 }

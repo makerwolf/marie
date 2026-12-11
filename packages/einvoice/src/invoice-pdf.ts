@@ -34,6 +34,13 @@ export interface InvoiceRenderOptions {
   /** The company logo (PNG or JPEG bytes), printed at the place the layout gives (top left without a layout), fitted into its box. Absent: the business name stands there. */
   readonly logo?: PrintLogo | undefined;
   /**
+   * A letter paper (ADR-0050 slice 6; PNG or JPEG bytes): drawn first on the page, scaled to the page width and aligned at the top. While it is set
+   * (and a layout is) the logo or business name of the letterhead, the contact block and the footer are not drawn; page numbers stay.
+   */
+  readonly letterPaper?: PrintLogo | undefined;
+  /** The own image of the pages after the first, when the layout's `letterPaper.followingPages` is `own`. Without one such pages stay white. */
+  readonly letterPaperFollowing?: PrintLogo | undefined;
+  /**
    * The layout to draw with (ADR-0050). Absent: the look and the two font files MARIE had before layouts, byte for byte; a document issued
    * before 2026-12-11 has no layout in its snapshot and is drawn this way for good.
    */
@@ -79,6 +86,8 @@ export interface LayoutFrameReport {
   pageWidthMm: number;
   pageHeightMm: number;
   pageCount: number;
+  /** True when a letter paper was drawn: the frames of logo, contact and footer are then absent. */
+  letterPaper?: boolean;
   /** The areas free elements may use for this layout (letterhead, footer), in millimetres; set by the renderer. */
   areas?: { readonly letterhead: RectMm; readonly footer: RectMm };
 }
@@ -200,7 +209,19 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   }
   // Opened once, so that the small logo of every following page is one image object (`image` embeds a Buffer again on every call).
   // `openImage` is public in pdfkit but missing from its type definitions.
-  const logoImage = options.logo === undefined ? undefined : (doc as unknown as { openImage(source: Buffer): PDFKit.Mixins.ImageSrc }).openImage(Buffer.from(options.logo.bytes));
+  const openImage = (source: PrintLogo | undefined): PDFKit.Mixins.ImageSrc | undefined =>
+    source === undefined ? undefined : (doc as unknown as { openImage(source: Buffer): PDFKit.Mixins.ImageSrc }).openImage(Buffer.from(source.bytes));
+  const logoImage = openImage(options.logo);
+  // A letter paper needs a layout (the mode of the following pages is part of it); each image is opened once and drawn as the same object on every page.
+  const paperFirst = layout === undefined ? undefined : openImage(options.letterPaper);
+  const paperMode = layout?.letterPaper?.followingPages ?? 'same';
+  const paperFollowing = paperFirst === undefined ? undefined : paperMode === 'same' ? paperFirst : paperMode === 'own' ? openImage(options.letterPaperFollowing) : undefined;
+  const paper = paperFirst !== undefined;
+  /** The letter paper of a page, drawn before anything else on it: the full width of the page, from the top. */
+  const paperBackground = (first: boolean): void => {
+    const image = first ? paperFirst : paperFollowing;
+    if (image !== undefined) doc.image(image, 0, 0, { width: PAGE_WIDTH });
+  };
 
   type TextOptions = { font?: FontKey; size?: number; color?: string; width?: number; align?: Align; lineGap?: number; unscaled?: boolean };
   const text = (value: string, x: number, y: number, o: TextOptions = {}): number => {
@@ -232,7 +253,8 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   const footerColumnWidth = (WIDTH - 6 * (columnCount - 1)) / columnCount;
   const FOOTER_ROW = 34;
   let footerMissing = 0;
-  if (layout !== undefined) {
+  // With a letter paper the footer is not printed and the body keeps clear of the place it has always had.
+  if (layout !== undefined && !paper) {
     // Today's room is five lines of the footer type; a column that needs more moves the footer up by the difference.
     const probe = makeDocument();
     const measure = (value: string): number => {
@@ -293,12 +315,15 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     }
   };
 
+  paperBackground(true);
   watermark();
   foldMarks();
 
   // Letterhead: the sender's name and contact data.
   const seller = invoice.seller;
-  if (options.logo !== undefined && logoImage !== undefined) {
+  if (paper) {
+    // The letter paper carries logo and contact data.
+  } else if (options.logo !== undefined && logoImage !== undefined) {
     // The logo takes the place of the large name: the box reaches down to 93 pt and the window starts at 127 pt, too little room for a
     // name of any length below it. The name is still printed on the page: in the sender's line above the recipient and in the footer.
     const box = m.letterhead.logo;
@@ -329,7 +354,9 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   // Where the contact block ends, when it stands above the information block: the information block then starts below it (form A leaves
   // the letterhead 27 mm, less than six contact lines need). On the standard page the block ends far above, so nothing moves.
   let contactBottom = 0;
-  if (m.letterhead.contact.visible && m.letterhead.contact.free !== undefined) {
+  if (paper) {
+    // not drawn
+  } else if (m.letterhead.contact.visible && m.letterhead.contact.free !== undefined) {
     // A free frame: whole lines are drawn while they fit its largest height; the others are not drawn.
     const box = m.letterhead.contact.free;
     const fitted = fitLines(contact, box.width, box.maxHeight, 8, 1.5);
@@ -421,9 +448,10 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   const plainPage = (): void => {
     doc.addPage();
     pageNumber += 1;
+    paperBackground(false);
     watermark();
     foldMarks();
-    if (m.followingLogo && logoImage !== undefined) {
+    if (m.followingLogo && logoImage !== undefined && !paper) {
       doc.image(logoImage, RIGHT - 30 * MM, 30, { fit: [30 * MM, 10 * MM], align: 'right' });
       text(heading, LEFT, 36, { font: 'heading', size: 10, width: WIDTH - 30 * MM - 6 });
     } else {
@@ -611,7 +639,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   const range = doc.bufferedPageRange();
   for (let index = 0; index < range.count; index += 1) {
     doc.switchToPage(range.start + index);
-    if (m.footer.onEveryPage || index === 0) {
+    if (!paper && (m.footer.onEveryPage || index === 0)) {
       rule(FOOTER_TOP - 6, RULE, 0.4);
       let footerBottom = FOOTER_TOP;
       footerBlocks.forEach((blocks, i) => {
@@ -652,6 +680,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     options.report.pageHeightMm = Math.round((PAGE_HEIGHT / MM) * 100) / 100;
     options.report.pageCount = range.count;
     options.report.areas = m.areas;
+    if (paper) options.report.letterPaper = true;
   }
   doc.end();
   return finished;
@@ -662,13 +691,24 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
  * there is one. The creation date is the issue date, so the same snapshot gives the same bytes.
  */
 export function renderIssuedInvoice(
-  input: { readonly printable: PrintableInvoice; readonly en16931?: Invoice | undefined; readonly createdAt: Date; readonly logo?: PrintLogo | undefined; readonly layout?: DocumentLayout | undefined; readonly report?: LayoutFrameReport | undefined },
+  input: {
+    readonly printable: PrintableInvoice;
+    readonly en16931?: Invoice | undefined;
+    readonly createdAt: Date;
+    readonly logo?: PrintLogo | undefined;
+    readonly letterPaper?: PrintLogo | undefined;
+    readonly letterPaperFollowing?: PrintLogo | undefined;
+    readonly layout?: DocumentLayout | undefined;
+    readonly report?: LayoutFrameReport | undefined;
+  },
   producer = 'MARIE',
 ): Promise<Uint8Array> {
   return renderInvoicePdf(input.printable, {
     createdAt: input.createdAt,
     producer,
     ...(input.logo !== undefined && { logo: input.logo }),
+    ...(input.letterPaper !== undefined && { letterPaper: input.letterPaper }),
+    ...(input.letterPaperFollowing !== undefined && { letterPaperFollowing: input.letterPaperFollowing }),
     ...(input.layout !== undefined && { layout: input.layout }),
     ...(input.report !== undefined && { report: input.report }),
     ...(input.en16931 !== undefined && { embeddedXml: writeCii(input.en16931) }),
