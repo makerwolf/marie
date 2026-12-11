@@ -26,7 +26,6 @@ import {
   describeIssues,
   hasErrors,
   inputOfLine,
-  logoOf,
   materializeLines,
   totalsOutputOf,
   profileOf,
@@ -38,6 +37,7 @@ import {
   type IssueOutput,
 } from './engine.js';
 import { InvoicingError } from './errors.js';
+import { layoutRenderInput, standardLayoutOf } from './layout-resolve.js';
 import { formatNumber, parsePattern, yearOf } from './numbering.js';
 import { discountOf } from './totals.js';
 import { DOCUMENT_STORE, type DocumentDetail, type LegalNoteSnapshot } from './repository.js';
@@ -353,7 +353,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
         const printable = printableOf({ view: { ...view, number: await numberToBeOf(context, document) }, organization: profile, contact: { ...contact, contactId: contact.id }, notes, labels: module.invoiceTexts.labels(document.language), isDraft: true });
         let bytes: Uint8Array;
         try {
-          bytes = await renderer.render({ printable, en16931: undefined, createdAt: context.now, logo: await logoOf(context, profile.logoFileId) });
+          bytes = await renderer.render({ printable, en16931: undefined, createdAt: context.now, ...(await layoutRenderInput(context, await standardLayoutOf(context, profile.logoFileId), profile.logoFileId)) });
         } catch (error) {
           throw new InvoicingError('render_failed', `The preview could not be rendered (${error instanceof Error ? error.message : String(error)}).`);
         }
@@ -399,7 +399,9 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
         }
         const allocation = await documents.allocateNumber('estimate', draft.issueDate);
         const view = { ...viewOf(draft, null), number: allocation.number };
-        const logo = await logoOf(context, organization.logoFileId);
+        // ADR-0050: the standard layout of the day is frozen with the estimate.
+        const frozenLayout = await standardLayoutOf(context, organization.logoFileId);
+        const renderLayout = await layoutRenderInput(context, frozenLayout, organization.logoFileId);
         let bytes: Uint8Array;
         try {
           bytes = await renderer.render({
@@ -407,7 +409,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
             en16931: undefined,
             // A fixed date (the estimate date), so the same snapshot gives the same bytes.
             createdAt: new Date(`${draft.issueDate}T12:00:00Z`),
-            logo,
+            ...renderLayout,
           });
         } catch (error) {
           throw new InvoicingError('render_failed', `The document could not be rendered (${error instanceof Error ? error.message : String(error)}). Nothing was issued and no number was used.`);
@@ -419,7 +421,7 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
           contact: contactSnapshot,
           taxProfile: { scheme: environment.scheme.key, vatBasis: environment.taxPeriod.vatBasis },
           legalNotes: evaluated.requiredNotes,
-          rendering: { embeddedXml: false, xmlSkippedReason: NO_XML_REASON },
+          rendering: { embeddedXml: false, xmlSkippedReason: NO_XML_REASON, layout: frozenLayout },
           acknowledgedWarnings: [...input.acknowledgedWarnings],
           pdf: {
             sha256: blob.sha256,

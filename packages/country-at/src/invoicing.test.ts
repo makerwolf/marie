@@ -22,6 +22,12 @@ describe('country module AT: invoicing', () => {
     ...extra,
   });
 
+  it('asks for name and address always, the VAT id and the register number only where the business has them', () => {
+    expect(austria.invoiceRules.requiredSellerStatements({ vatId: null, taxNumber: '12 345/6789', companyRegisterNumber: null })).toEqual(['name', 'address']);
+    expect(austria.invoiceRules.requiredSellerStatements({ vatId: 'ATU12345678', taxNumber: null, companyRegisterNumber: null })).toEqual(['name', 'address', 'vatId']);
+    expect(austria.invoiceRules.requiredSellerStatements({ vatId: ' ', taxNumber: null, companyRegisterNumber: 'FN 123456 a' })).toEqual(['name', 'address', 'companyRegister']);
+  });
+
   it('has the words of the printed invoice in German and English, for every key', () => {
     for (const locale of ['de-AT', 'en']) {
       const table = austria.invoiceTexts.labels(locale);

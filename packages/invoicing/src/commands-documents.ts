@@ -28,7 +28,6 @@ import {
   describeIssues,
   hasErrors,
   inputOfLine,
-  logoOf,
   materializeLines,
   profileOf,
   requireContact,
@@ -43,6 +42,8 @@ import {
   type IssueOutput,
 } from './engine.js';
 import { InvoicingError } from './errors.js';
+import type { FrozenLayout } from './layouts.js';
+import { frozenLayoutWithProfileLogo, layoutRenderInput, standardLayoutOf } from './layout-resolve.js';
 import { DEFAULT_SEQUENCES } from './commands-master.js';
 import { formatNumber, parsePattern, yearOf } from './numbering.js';
 import {
@@ -300,7 +301,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
   async function issueDraft(
     context: HandlerContext,
     draft: DocumentDetail,
-    args: { scope: IssuableType; organization: OrganizationSnapshot; contact: ContactSnapshot; notes: readonly LegalNoteSnapshot[]; cancels: DocumentView['cancels']; acknowledged: readonly string[]; checked: Checked; final?: FinalFreeze | undefined },
+    args: { scope: IssuableType; organization: OrganizationSnapshot; contact: ContactSnapshot; notes: readonly LegalNoteSnapshot[]; cancels: DocumentView['cancels']; acknowledged: readonly string[]; checked: Checked; final?: FinalFreeze | undefined; layout?: FrozenLayout | null | undefined },
     draftViewFor: (draft: DocumentDetail, cancels: DocumentView['cancels']) => Promise<DocumentView> = async (document, cancels) => viewOf(document, cancels),
   ): Promise<DocumentDetail> {
     const documents = context.tx.get(DOCUMENT_STORE);
@@ -328,14 +329,23 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
     const input = { view, organization: args.organization, contact: args.contact, notes: args.notes, labels: module.invoiceTexts.labels(draft.language), isDraft: false };
     const xml = en16931Of(input, environment.codes);
     const advanceFinal = advanceFinalOf(view);
-    const logo = await logoOf(context, args.organization.logoFileId);
+    // ADR-0050: the layout is frozen with the first issue. A re-issue keeps the layout of its snapshot (none: none, so the page stays as it was), a cancellation
+    // document the one of its original (`args.layout`, null for none); every other first issue takes the organization's standard layout.
+    const frozenLayout =
+      args.layout !== undefined
+        ? args.layout
+        : reissue
+          ? (draft.rendering?.layout ?? null)
+          : await standardLayoutOf(context, args.organization.logoFileId);
+    const layoutFrozen = frozenLayout === null ? null : frozenLayoutWithProfileLogo(frozenLayout, args.organization.logoFileId);
+    const renderLayout = await layoutRenderInput(context, layoutFrozen, args.organization.logoFileId);
     const printable = printableOf(input);
     // ADR-0039: whether the page carries the payment code is frozen with the document (the switch, an IBAN, euro, an amount to pay).
     const scanToPay = printsScanToPay(printable);
     let bytes: Uint8Array;
     try {
       // The creation date of the PDF is a fixed date: the issue date, or the day of the re-issue, so the same snapshot gives the same bytes.
-      bytes = await renderer.render({ printable, en16931: xml.invoice, createdAt: new Date(`${reissue ? todayOf(context) : draft.issueDate}T12:00:00Z`), logo });
+      bytes = await renderer.render({ printable, en16931: xml.invoice, createdAt: new Date(`${reissue ? todayOf(context) : draft.issueDate}T12:00:00Z`), ...renderLayout });
     } catch (error) {
       if (error instanceof InvoicingError) throw error;
       throw new InvoicingError('render_failed', `The document could not be rendered (${error instanceof Error ? error.message : String(error)}). Nothing was issued and no number was used.`);
@@ -351,7 +361,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
       contact: args.contact,
       taxProfile: { scheme: environment.scheme.key, vatBasis: environment.taxPeriod.vatBasis },
       legalNotes: args.notes,
-      rendering: { embeddedXml: xml.invoice !== undefined, xmlSkippedReason: xml.skippedReason ?? null, ...(advanceFinal !== undefined && { advanceFinal }), ...(scanToPay && { scanToPay }) },
+      rendering: { embeddedXml: xml.invoice !== undefined, xmlSkippedReason: xml.skippedReason ?? null, ...(advanceFinal !== undefined && { advanceFinal }), ...(scanToPay && { scanToPay }), ...(layoutFrozen !== null && { layout: layoutFrozen }) },
       acknowledgedWarnings: [...args.acknowledged],
       pdf: {
         sha256: blob.sha256,
@@ -717,7 +727,9 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
         const printable = printableOf({ view: { ...(await draftView(context, document)), number: await numberToBeOf(context, document) }, organization: profile, contact: { ...contact, contactId: contact.id }, notes, labels: module.invoiceTexts.labels(document.language), isDraft: true });
         let bytes: Uint8Array;
         try {
-          bytes = await renderer.render({ printable, en16931: undefined, createdAt: context.now, logo: await logoOf(context, profile.logoFileId) });
+          // A draft is drawn with the standard layout; a reopened invoice with the layout of its snapshot (none: the page as it was).
+          const previewLayout = document.status === 'reopened' ? (document.rendering?.layout ?? null) : await standardLayoutOf(context, profile.logoFileId);
+          bytes = await renderer.render({ printable, en16931: undefined, createdAt: context.now, ...(await layoutRenderInput(context, previewLayout === null ? null : frozenLayoutWithProfileLogo(previewLayout, profile.logoFileId), profile.logoFileId)) });
         } catch (error) {
           throw new InvoicingError('render_failed', `The preview could not be rendered (${error instanceof Error ? error.message : String(error)}).`);
         }
@@ -853,6 +865,7 @@ export function registerDocumentCommands(registry: CommandRegistry, countries: C
           cancels: { number: plan.original.number as string, issueDate: plan.original.issueDate },
           acknowledged: [...input.acknowledgedWarnings],
           checked: plan.checked,
+          layout: plan.original.rendering?.layout ?? null,
         });
         await documents.linkCancellation(issued.id, plan.original.id);
         return { cancellation: await toDocumentOutput(context, issued), original: await toDocumentOutput(context, await requireDocument(context, plan.original.id)) };
