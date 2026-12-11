@@ -252,8 +252,13 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     ...(seller.email === undefined ? [] : [seller.email]),
     ...(seller.web === undefined ? [] : [seller.web]),
   ];
+  // Where the contact block ends, when it stands above the information block: the information block then starts below it (form A leaves
+  // the letterhead 27 mm, less than six contact lines need). On the standard page the block ends far above, so nothing moves.
+  let contactBottom = 0;
   if (m.letterhead.contact.visible) {
-    text(contact.join('\n'), m.letterhead.contact.x, 36, { size: 8, color: GRAY, width: m.letterhead.contact.width, align: m.letterhead.contact.align, lineGap: 1.5 });
+    const contactHeight = text(contact.join('\n'), m.letterhead.contact.x, 36, { size: 8, color: GRAY, width: m.letterhead.contact.width, align: m.letterhead.contact.align, lineGap: 1.5 });
+    const overInfo = m.letterhead.contact.x < m.info.x + m.info.width && m.info.x < m.letterhead.contact.x + m.letterhead.contact.width;
+    if (overInfo) contactBottom = 36 + contactHeight + 6 * s;
   }
 
   // The window: one-line return address (7 pt), then the recipient.
@@ -288,7 +293,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   if (invoice.buyer.vatId !== undefined) facts.push([label(labels, 'customerVatId'), invoice.buyer.vatId]);
   if (seller.vatId !== undefined) facts.push([label(labels, 'sellerVatId'), seller.vatId]);
   if (seller.taxNumber !== undefined) facts.push([label(labels, 'sellerTaxNumber'), seller.taxNumber]);
-  let infoY = m.recipientY;
+  let infoY = Math.max(m.recipientY, contactBottom);
   for (const [key, value] of facts) {
     text(key, infoX, infoY, { size: 7.5, color: GRAY, width: m.info.width });
     infoY += 9 * s;

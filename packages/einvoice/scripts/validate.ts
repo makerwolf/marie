@@ -51,6 +51,8 @@ const fontLayout: DocumentLayout = {
   ...MARIE_STANDARD_LAYOUT,
   page: { marginMm: 25 },
   type: { baseFont: 'lora', headingFont: 'source-sans-3', baseSizePt: 10, accentColor: '#0b3d91' },
+  // Form A with the window on the right: the contact block stands on the left, away from the window, and the logo box is 12 mm high.
+  letterhead: { logo: { place: 'right', widthMm: 50, heightMm: 12 }, contact: { visible: true, place: 'left' } },
   addressField: { form: 'A', window: 'right', returnAddressLine: true, foldMarks: true },
   table: { columns: ['description', 'quantity', 'unitPrice', 'vatRate', 'amount'] },
 };

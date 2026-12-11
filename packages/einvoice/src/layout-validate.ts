@@ -90,6 +90,14 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   oneOf(addressField, 'window', 'addressField.window', SIDES);
   flag(addressField, 'returnAddressLine', 'addressField.returnAddressLine');
   flag(addressField, 'foldMarks', 'addressField.foldMarks');
+  // Form A leaves the letterhead 27 mm: a logo higher than 12 mm reaches into the window, and so does a contact block that is not on the
+  // side away from the window (the information block below it gives way, the window cannot).
+  if (addressField.form === 'A') {
+    if (typeof logo.heightMm === 'number' && logo.heightMm > 12) add('value_out_of_range', 'letterhead.logo.heightMm');
+    if (contact.visible === true && SIDES.includes(addressField.window as string) && contact.place !== (addressField.window === 'left' ? 'right' : 'left')) {
+      add('places_collide', 'letterhead.contact.place');
+    }
+  }
 
   const table = bag(input, 'table', 'table');
   const columns = Array.isArray(table.columns) ? (table.columns as unknown[]) : undefined;
