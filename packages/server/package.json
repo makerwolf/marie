@@ -31,6 +31,7 @@
     "@marie/mcp-server": "workspace:*",
     "@marie/receipts": "workspace:*",
     "@marie/storage-disk": "workspace:*",
+    "fflate": "0.8.3",
     "jose": "6.2.17",
     "nodemailer": "8.0.7",
     "zod": "^4.6.7"

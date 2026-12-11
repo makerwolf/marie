@@ -1,3 +1,4 @@
+import { HUMAN_ONLY_SCOPES } from '@marie/core';
 import { describe, expect, it } from 'vitest';
 import { createCommandRegistry } from '../commands.js';
 import { OWNER_ONLY_SCOPES, buildCatalog, roleScopes } from './catalog.js';
@@ -20,14 +21,29 @@ describe('roles to scopes', () => {
     const readOnly = scopes.get('advisor_reads') as Set<string>;
     expect(readOnly.size).toBeGreaterThan(0);
     for (const command of registry.list()) {
-      if (readOnly.has(command.scope) && command.scope !== 'agents:write' && command.scope !== 'inquiries:write') expect(command.risk, command.name).toBe('read');
+      if (readOnly.has(command.scope) && command.scope !== 'agents:write' && command.scope !== 'inquiries:write' && command.scope !== 'handover:export') expect(command.risk, command.name).toBe('read');
     }
     // and the commands that change anything are all out of reach
-    // (the exceptions: disconnecting one's own agents and taking part in inquiries are allowed to everybody; neither changes the books)
-    for (const command of registry.list().filter((c) => c.risk !== 'read' && c.scope !== 'agents:write' && c.scope !== 'inquiries:write')) expect(readOnly.has(command.scope), command.name).toBe(false);
-    expect([...readOnly].sort()).toEqual(['agents:read', 'agents:write', 'audit:read', 'bank:read', 'contacts:read', 'estimates:read', 'files:read', 'import:read', 'inquiries:read', 'inquiries:write', 'invoices:read', 'items:read', 'ledger:read', 'receipts:read']);
+    // (the exceptions: disconnecting one's own agents, taking part in inquiries and the handover package are allowed to everybody; none changes the books, the last one only writes the audit event of a download)
+    for (const command of registry.list().filter((c) => c.risk !== 'read' && c.scope !== 'agents:write' && c.scope !== 'inquiries:write' && c.scope !== 'handover:export')) expect(readOnly.has(command.scope), command.name).toBe(false);
+    expect([...readOnly].sort()).toEqual(['agents:read', 'agents:write', 'audit:read', 'bank:read', 'contacts:read', 'estimates:read', 'files:read', 'handover:export', 'import:read', 'inquiries:read', 'inquiries:write', 'invoices:read', 'items:read', 'ledger:read', 'receipts:read']);
     expect((scopes.get('member') as Set<string>).has('inquiries:write')).toBe(true);
     expect((scopes.get('owner') as Set<string>).has('inquiries:read')).toBe(true);
+  });
+
+  it('gives the handover package to the owner, the member and both advisors, as a fixed addition, and to no agent', () => {
+    for (const role of ['owner', 'member', 'advisor_reads', 'advisor_books'] as const) expect((scopes.get(role) as Set<string>).has('handover:export'), role).toBe(true);
+    for (const name of ['handover.preview', 'handover.record_export']) {
+      expect(registry.get(name)?.scope, name).toBe('handover:export');
+      expect(registry.get(name)?.actors, name).toEqual(['user']);
+    }
+    expect(registry.get('handover.preview')?.risk).toBe('read');
+    // the download is audited, so the command that writes the event is not a read
+    expect(registry.get('handover.record_export')?.risk).toBe('irreversible');
+    expect(HUMAN_ONLY_SCOPES.has('handover:export')).toBe(true);
+    expect(buildCatalog(registry, new Set(['handover:export'])).commands.map((command) => command.name)).toEqual(['handover.preview', 'handover.record_export']);
+    // an agent's list of tools never shows them
+    expect(registry.listFor(new Set(['handover:export']), { actorType: 'agent' })).toEqual([]);
   });
 
   it('gives the advisor who books exactly the reading scopes plus the fixed bookkeeping list', () => {
@@ -111,6 +127,7 @@ describe('command catalog', () => {
     // besides disconnecting one's own agents, only what takes part in inquiries (the daily mail is for the system and not in the catalog)
     expect(accountant.commands.filter((command) => command.risk !== 'read').map((command) => command.name)).toEqual([
       'agent.revoke_grant',
+      'handover.record_export',
       'inquiry.ask',
       'inquiry.discard_draft',
       'inquiry.mark_read',

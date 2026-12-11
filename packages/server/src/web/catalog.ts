@@ -26,6 +26,12 @@ export const ADVISOR_BOOKS_EXTRA_SCOPES: readonly string[] = ['ledger:write', 'l
  */
 export const ADVISOR_INQUIRY_SCOPES: readonly string[] = ['inquiries:read', 'inquiries:write'];
 
+/**
+ * What both advisor roles hold for the handover package (ADR-0048 section 7): the preview and the download. A fixed addition: the scope has a command that
+ * only writes the audit event of the download, so it is not derived as a reading scope. Owner and member hold it as every scope; no agent ever does.
+ */
+export const ADVISOR_HANDOVER_SCOPES: readonly string[] = ['handover:export'];
+
 /** Scopes every role holds, because they only concern the user's own agents: disconnecting one must never need write access. */
 export const SELF_SERVICE_SCOPES: ReadonlySet<string> = new Set(['agents:write']);
 
@@ -41,7 +47,7 @@ export interface RoleScopes {
  *  - `member`: every scope except the owner-only ones;
  *  - `advisor_reads`: the scopes all of whose commands have risk `read`, except the owner-only ones, and the self-service scope `agents:write`. A scope that has at least one
  *    command that changes something is left out as a whole (and listed in `mixed` when it also has a read command).
- *    Both advisor roles also hold `ADVISOR_INQUIRY_SCOPES` (as far as the registry has them).
+ *    Both advisor roles also hold `ADVISOR_INQUIRY_SCOPES` and `ADVISOR_HANDOVER_SCOPES` (as far as the registry has them).
  *  - `advisor_books`: everything `advisor_reads` holds, plus `ADVISOR_BOOKS_EXTRA_SCOPES` (as far as the registry has them).
  */
 export function roleScopes(registry: CommandRegistry): RoleScopes {
@@ -51,12 +57,12 @@ export function roleScopes(registry: CommandRegistry): RoleScopes {
   const readOnly = new Set<string>();
   const mixed: string[] = [];
   for (const [scope, commands] of byScope) {
-    if (SELF_SERVICE_SCOPES.has(scope)) continue;
+    if (SELF_SERVICE_SCOPES.has(scope) || ADVISOR_HANDOVER_SCOPES.includes(scope)) continue;
     const reads = commands.filter((command) => command.risk === 'read').length;
     if (reads === commands.length && !OWNER_ONLY_SCOPES.has(scope)) readOnly.add(scope);
     else if (reads > 0 && reads < commands.length) mixed.push(scope);
   }
-  const advisorReads = new Set([...readOnly, ...[...SELF_SERVICE_SCOPES, ...ADVISOR_INQUIRY_SCOPES].filter((scope) => all.has(scope))]);
+  const advisorReads = new Set([...readOnly, ...[...SELF_SERVICE_SCOPES, ...ADVISOR_INQUIRY_SCOPES, ...ADVISOR_HANDOVER_SCOPES].filter((scope) => all.has(scope))]);
   return {
     scopes: new Map<MembershipRole, ReadonlySet<string>>([
       ['owner', all],

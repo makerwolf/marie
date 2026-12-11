@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "be1fb25c60ebd1a2";
+export const GENERATED_COMMANDS_VERSION = "2b83d10a54f67a59";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -4518,6 +4518,67 @@ export interface CommandTypes {
         source: "ecb" | "manual";
         rate: string;
       };
+    };
+  };
+  /** What the handover package of a period would hold (ADR-0048 section 7): the number of rows per table, the number and total size of the document files, the number of files in the archive, and notes with a code and a count (receipts of the period still in review or ready but not booked, draft entries dated in the period, VAT periods without a submitted return, inquiries not done about things of the period, assets whose depreciation of a year is not posted). The notes inform; nothing blocks the download. The download itself is GET /api/handover-package?from=YYYY-MM-DD&to=YYYY-MM-DD (a ZIP; for people only). Refused with invalid_range and range_too_long, and with handover_file_missing when a stored file is gone. */
+  "handover.preview": {
+    input: {
+      from: string;
+      to: string;
+    };
+    output: {
+      from: string;
+      to: string;
+      counts: {
+        entries: number;
+        entryLines: number;
+        accounts: number;
+        receipts: number;
+        invoices: number;
+        openItems: number;
+        vatReturns: number;
+        assets: number;
+        privateRows: number;
+        inquiryPosts: number;
+        statements: number;
+      };
+      documents: {
+        count: number;
+        bytes: number;
+      };
+      files: number;
+      notes: {
+        code: string;
+        count: number;
+      }[];
+    };
+  };
+  /** Writes the audit event of one download of the handover package: who, the period, the counts per part. No names, no amounts. The route GET /api/handover-package runs it before it sends the first byte; every document file in the archive also gets its own entry in the file access log (kind export). It has no effect besides the audit event, and it cannot be taken back. */
+  "handover.record_export": {
+    input: {
+      from: string;
+      to: string;
+      counts: {
+        entries: number;
+        entryLines: number;
+        accounts: number;
+        receipts: number;
+        invoices: number;
+        openItems: number;
+        vatReturns: number;
+        assets: number;
+        privateRows: number;
+        inquiryPosts: number;
+        statements: number;
+      };
+      documents: {
+        count: number;
+        bytes: number;
+      };
+      files: number;
+    };
+    output: {
+      recorded: true;
     };
   };
   /** Read only: does a VAT ID or a tax number have the format the country module knows? A format check only: `formatVerified` says whether the module could check the format against an official source (not yet), and nothing here says that an identifier is valid or assigned. */
@@ -13535,6 +13596,8 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "fx_rate.find": { scope: "ledger:read", risk: "read", inverse: null },
   "fx_rate.list": { scope: "ledger:read", risk: "read", inverse: null },
   "fx_rate.set": { scope: "ledger:write", risk: "draft", inverse: "fx_rate.set" },
+  "handover.preview": { scope: "handover:export", risk: "read", inverse: null },
+  "handover.record_export": { scope: "handover:export", risk: "irreversible", inverse: null },
   "identifier.check": { scope: "contacts:read", risk: "read", inverse: null },
   "import.account": { scope: "import:write", risk: "irreversible", inverse: null },
   "import.bank_account": { scope: "import:write", risk: "irreversible", inverse: null },
