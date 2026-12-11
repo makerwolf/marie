@@ -171,8 +171,10 @@ Open:
 - Layouts of outgoing documents with an editor: fonts, places of the
   elements, table columns, footer, several layouts per organization; an
   issued document keeps the look of its issue day
-  ([ADR-0050](adr/0050-document-layouts.md); decided 2026-12-11, not
-  built). Slice 1 also gives the fonts Latin Extended and italic
+  ([ADR-0050](adr/0050-document-layouts.md)). Built 2026-12-11 (slice 1):
+  the layout as data with its check, six fonts with Latin Extended, the
+  renderer drawing from a layout, the commands `layout.*`, the layout
+  frozen in an issued document. Open: the editor (slice 2) and the rest
 
 Not in this phase: recurring invoices, dunning, Peppol, invoices to federal
 agencies.

@@ -17,6 +17,8 @@ import type {
   IssueSeverity,
   LocalizedText,
   NumberingConstraints,
+  RequiredSellerStatement,
+  SellerStatementFacts,
   SourceRef,
   SupplyContext,
   SupplyKind,
@@ -581,8 +583,21 @@ export function advanceFinalSupport(context: InvoiceContext): AdvanceFinalSuppor
   };
 }
 
+/**
+ * The statements of the business that must stand on the first page of an outgoing document (ADR-0050, section 3):
+ *   - name and address of the business: § 11 Abs 1 Z 3 lit a UStG 1994;
+ *   - the VAT id, when the business has one: § 11 Abs 1 Z 3 lit i UStG 1994 (the tax number is not asked for here);
+ *   - the register number, when the profile holds one: § 14 Abs 1 UGB (Firmenbuchnummer, with Firma, Rechtsform, Sitz and Gericht).
+ * Read at RIS, version of 2026-12-11; not reviewed by a tax advisor. § 63 GewO (Standort of a trade) was not read for this.
+ */
+function requiredSellerStatements(seller: SellerStatementFacts): readonly RequiredSellerStatement[] {
+  const present = (value: string | null): boolean => value !== null && value.trim() !== '';
+  return ['name', 'address', ...(present(seller.vatId) ? (['vatId'] as const) : []), ...(present(seller.companyRegisterNumber) ? (['companyRegister'] as const) : [])];
+}
+
 export const invoiceRules = {
   advanceFinalSupport,
+  requiredSellerStatements,
   defaultIncomeAccount: (_schemeKey: string, kind: SupplyKind): string | undefined => (kind === 'service' ? 'AT:ea.revenue_services' : undefined),
   validate: validateInvoice,
   requiredNotes: notesFor,

@@ -26,7 +26,7 @@ import {
 } from '@marie/core';
 import { OutsideKnowledgeError, type CountryModule, type SourceRef, type TaxCode } from '@marie/country-api';
 import { FILE_ACCESS_LOG, FILE_LOCATOR, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore, decodeBase64 } from '@marie/files';
-import { CONTACT_STORE, DOCUMENT_STORE, ITEM_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE, createInMemoryInvoicing, registerInvoicingCommands, spreadDiscountAndTax, type PaymentState } from '@marie/invoicing';
+import { CONTACT_STORE, DOCUMENT_LAYOUT_STORE, DOCUMENT_STORE, ITEM_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE, createInMemoryInvoicing, registerInvoicingCommands, spreadDiscountAndTax, type PaymentState } from '@marie/invoicing';
 import {
   BANK_ACCOUNT_STORE,
   FILING_STORE,
@@ -103,6 +103,7 @@ const toy: CountryModule = {
     simplified: () => false,
     advanceFinalSupport: () => ({ supported: false as const, reason: { en: 'not supported' } }),
     numbering: () => ({ maxLength: 60, allowedCharacters: /^[A-Za-z0-9\-/. ]+$/, consecutiveWithinSeries: true, multipleSeriesAllowed: true, source }),
+    requiredSellerStatements: () => ['name', 'address'],
     defaultIncomeAccount: () => 'XX:sales',
   },
   identifiers: toyIdentifiers,
@@ -244,6 +245,7 @@ async function setup(options: Setup = {}) {
           [DOCUMENT_STORE, invoicing.documents],
           [ORGANIZATION_PROFILE_STORE, invoicing.profiles],
           [MAIL_SETTINGS_STORE, invoicing.mailSettings],
+          [DOCUMENT_LAYOUT_STORE, invoicing.layouts],
           [BANK_ACCOUNT_STORE, banks],
           [BANK_STATEMENT_STORE, statements],
           [FILE_STORE, files],

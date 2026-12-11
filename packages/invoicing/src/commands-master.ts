@@ -27,7 +27,7 @@ export type Hint = z.output<typeof hintOutput>;
 
 /** The largest logo file: it is stored once but read for every page that is rendered. */
 export const MAX_LOGO_BYTES = 1024 * 1024;
-const LOGO_TYPES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg']);
+export const LOGO_TYPES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg']);
 
 /** Number of colour components of a JPEG from its start-of-frame marker; undefined when there is none. */
 function jpegComponents(bytes: Uint8Array): number | undefined {
@@ -191,7 +191,7 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
       name: 'organization_logo.store',
       description:
         'Store an image to be used as the company logo: PNG or JPEG (decided from the content), at most 1 MB, no CMYK JPEG. Returns the file id; ' +
-        'it becomes the logo with organization_profile.set (logoFileId). Printed top left on documents issued afterwards; issued documents keep the logo of their day.',
+        'it becomes the logo of the company with organization_profile.set (logoFileId) or the logo of a layout with layout.update (logoFileId); storing it changes no profile and no layout. Printed top left on documents issued afterwards; issued documents keep the logo of their day.',
       input: z.object({ fileName: z.string().min(1).max(1000), contentBase64: z.string().min(1).max(base64Length(MAX_LOGO_BYTES)) }),
       output: z.object({ fileId: id }),
       scope: 'invoices:write',

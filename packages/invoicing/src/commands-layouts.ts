@@ -1,0 +1,264 @@
+/**
+ * Layouts of outgoing documents (ADR-0050, slice 1): the organization's own layouts and the built-in "MARIE Standard".
+ *
+ * Whoever may change the organization profile may change a layout: scopes `invoices:read` / `invoices:write`. For an agent it is an ordinary write
+ * (risk `draft`, no approval): every version can be brought back and no issued document is touched, because an issued document froze its own copy.
+ * The logo of a layout is a file stored with `organization_logo.store`, which changes no profile.
+ */
+import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
+import { MARIE_STANDARD_LAYOUT, MARIE_STANDARD_LAYOUT_KEY, checkLayout, type DocumentLayout } from '@marie/einvoice';
+import { organizationOf } from '@marie/ledger';
+import { z } from 'zod';
+import { profileOf } from './engine.js';
+import { InvoicingError } from './errors.js';
+import { DOCUMENT_LAYOUT_STORE, type LayoutRecord, type LayoutVersionRecord } from './layouts.js';
+import { LOGO_TYPES } from './commands-master.js';
+import { ORGANIZATION_PROFILE_STORE } from './repository.js';
+import { actorOutput, id } from './schemas.js';
+
+/** An id of an organization's layout, or the key of the built-in one. */
+const layoutRef = z.union([id, z.literal(MARIE_STANDARD_LAYOUT_KEY)]);
+const layoutName = z.string().trim().min(1).max(80);
+/** The layout data of the schema version it was written in; `checkLayout` decides whether it is valid. */
+const layoutData = z.record(z.string(), z.unknown());
+
+const summaryOutput = z.object({
+  builtIn: z.boolean(),
+  /** The key of the built-in layout; null on an organization's own layout. */
+  key: z.string().nullable(),
+  /** The id of an organization's own layout; null on the built-in one. */
+  id: id.nullable(),
+  name: z.string(),
+  /** The number of the newest version; null on the built-in layout, which is code and has no versions. */
+  versionNo: z.int().nullable(),
+  /** Exactly one layout of the list is the standard. */
+  isStandard: z.boolean(),
+  /** The built-in layout shows the logo of the organization profile. */
+  logoFileId: id.nullable(),
+});
+
+const versionOutput = z.object({ versionNo: z.int(), createdAt: z.string(), createdBy: actorOutput });
+
+const BUILT_IN_NAME = 'MARIE Standard';
+
+type Summary = z.output<typeof summaryOutput>;
+
+const summaryOf = (record: LayoutRecord): Summary => ({
+  builtIn: false,
+  key: null,
+  id: record.id,
+  name: record.name,
+  versionNo: record.current.versionNo,
+  isStandard: record.isStandard,
+  logoFileId: record.current.logoFileId,
+});
+
+const versionView = (version: LayoutVersionRecord): z.output<typeof versionOutput> => ({ versionNo: version.versionNo, createdAt: version.createdAt, createdBy: version.createdBy });
+
+/** The layout data and the logo a reference stands for: the built-in layout is code, an own layout its newest version. */
+async function resolveRef(context: HandlerContext, ref: string): Promise<{ readonly summary: Summary; readonly layout: DocumentLayout; readonly record: LayoutRecord | undefined }> {
+  const standard = await context.tx.get(DOCUMENT_LAYOUT_STORE).standard();
+  if (ref === MARIE_STANDARD_LAYOUT_KEY) {
+    const profile = await profileOf(context);
+    return {
+      summary: { builtIn: true, key: MARIE_STANDARD_LAYOUT_KEY, id: null, name: BUILT_IN_NAME, versionNo: null, isStandard: standard === undefined, logoFileId: profile?.logoFileId ?? null },
+      layout: MARIE_STANDARD_LAYOUT,
+      record: undefined,
+    };
+  }
+  const record = await context.tx.get(DOCUMENT_LAYOUT_STORE).get(ref);
+  if (record === undefined) throw new InvoicingError('layout_not_found', `No layout ${ref}.`);
+  return { summary: summaryOf(record), layout: record.current.layout, record };
+}
+
+async function requireOwn(context: HandlerContext, ref: string): Promise<LayoutRecord> {
+  if (ref === MARIE_STANDARD_LAYOUT_KEY) throw new InvoicingError('layout_built_in', 'The built-in layout "MARIE Standard" cannot be changed, renamed or deleted: make a copy with layout.create.');
+  const record = await context.tx.get(DOCUMENT_LAYOUT_STORE).get(ref);
+  if (record === undefined) throw new InvoicingError('layout_not_found', `No layout ${ref}.`);
+  return record;
+}
+
+/** A name that the built-in layout has is not given again: two layouts of that name in one list could not be told apart. */
+function requireNameFree(name: string): void {
+  if (name.toLowerCase() === BUILT_IN_NAME.toLowerCase()) throw new InvoicingError('layout_name_taken', `"${BUILT_IN_NAME}" is the name of the built-in layout.`);
+}
+
+export function registerLayoutCommands(registry: CommandRegistry, countries: CountryRegistry): void {
+  /** A logo of a layout is a stored file of the organization, PNG or JPEG (the same checks as the profile's logo, which `organization_logo.store` made). */
+  async function requireLogo(context: HandlerContext, fileId: string | null): Promise<void> {
+    if (fileId === null) return;
+    const logo = await context.tx.get(ORGANIZATION_PROFILE_STORE).logoFile(fileId);
+    if (logo === undefined) throw new InvoicingError('file_not_found', 'logoFileId is not a stored file of this organization. Store the image with organization_logo.store first.');
+    if (!LOGO_TYPES.has(logo.mimeType)) throw new InvoicingError('unsupported_logo', 'The logo must be a PNG or JPEG image.');
+  }
+
+  /** Refuses a layout that is no valid layout or drops a statement the country asks for on the first page. The problems are in the message, as JSON. */
+  async function requireValid(context: HandlerContext, layout: unknown, logoFileId: string | null): Promise<DocumentLayout> {
+    const organization = await organizationOf(context);
+    const profile = await profileOf(context);
+    const required = countries.get(organization.country).invoiceRules.requiredSellerStatements({
+      vatId: profile?.vatId ?? null,
+      taxNumber: profile?.taxNumber ?? null,
+      companyRegisterNumber: profile?.companyRegisterNumber ?? null,
+    });
+    const problems = checkLayout(layout, { requiredSellerStatements: required, hasLogo: logoFileId !== null });
+    if (problems.length > 0) {
+      throw new InvoicingError('layout_invalid', `The layout is refused (${problems.length} problem${problems.length === 1 ? '' : 's'}): ${JSON.stringify(problems)}`);
+    }
+    return layout as DocumentLayout;
+  }
+
+  registry.register(
+    defineCommand({
+      name: 'layout.list',
+      description:
+        'The layouts of outgoing documents (invoices, estimates, cancellation documents): the built-in "MARIE Standard" first (`builtIn: true`, key `marie_standard`), then the organization\'s own. ' +
+        'Exactly one is the standard: new documents are issued with it. Deleted layouts are left out.',
+      input: z.object({}),
+      output: z.object({ layouts: z.array(summaryOutput) }),
+      scope: 'invoices:read',
+      risk: 'read',
+      handler: async (_input, context) => {
+        const own = await context.tx.get(DOCUMENT_LAYOUT_STORE).list();
+        const built = (await resolveRef(context, MARIE_STANDARD_LAYOUT_KEY)).summary;
+        return { layouts: [built, ...own.map(summaryOf)] };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'layout.get',
+      description: 'One layout with its data (`layout`, a schema version 1 object), its logo and the list of its versions, newest first. `id` is the id of an own layout or `marie_standard`.',
+      input: z.object({ id: layoutRef }),
+      output: summaryOutput.extend({ layout: layoutData, versions: z.array(versionOutput) }),
+      scope: 'invoices:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const { summary, layout, record } = await resolveRef(context, input.id);
+        const versions = record === undefined ? [] : (await context.tx.get(DOCUMENT_LAYOUT_STORE).versions(record.id)).map(versionView);
+        return { ...summary, layout: layout as unknown as Record<string, unknown>, versions };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'layout.create',
+      description:
+        'Make a new layout as a copy of another one: `copyFrom` is an id or `marie_standard` (the default). It becomes version 1 and is not the standard until layout.set_standard. ' +
+        'A copy of the built-in layout takes the logo of the organization profile; a copy of an own layout takes that layout\'s logo.',
+      input: z.object({ name: layoutName, copyFrom: layoutRef.default(MARIE_STANDARD_LAYOUT_KEY) }),
+      output: summaryOutput,
+      scope: 'invoices:write',
+      risk: 'draft',
+      inverse: 'layout.delete',
+      handler: async (input, context) => {
+        requireNameFree(input.name);
+        const source = await resolveRef(context, input.copyFrom);
+        const layout = await requireValid(context, source.layout, source.summary.logoFileId);
+        return summaryOf(await context.tx.get(DOCUMENT_LAYOUT_STORE).create({ name: input.name, layout, logoFileId: source.summary.logoFileId }));
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'layout.update',
+      description:
+        'Save a new version of a layout: give the whole layout (as layout.get shows it), the version you read (`expectedVersion`, required) and, to change the logo, `logoFileId` ' +
+        '(a file stored with organization_logo.store; null takes the logo away; left out keeps it). The layout is checked: a problem refuses it with `layout_invalid` and lists the problems ' +
+        '(code, path) in the message, for example a statement of the business the country asks for on the first page that the footer leaves out. A newer version refuses with `layout_version_conflict`. ' +
+        'The built-in layout cannot be changed (`layout_built_in`). Documents already issued keep the layout they were issued with.',
+      input: z.object({ id: layoutRef, layout: layoutData, logoFileId: id.nullable().optional(), expectedVersion: z.int().min(1) }),
+      output: summaryOutput,
+      scope: 'invoices:write',
+      risk: 'draft',
+      inverse: 'layout.restore_version',
+      handler: async (input, context) => {
+        const record = await requireOwn(context, input.id);
+        const logoFileId = input.logoFileId === undefined ? record.current.logoFileId : input.logoFileId;
+        await requireLogo(context, logoFileId);
+        const layout = await requireValid(context, input.layout, logoFileId);
+        return summaryOf(await context.tx.get(DOCUMENT_LAYOUT_STORE).addVersion(record.id, { layout, logoFileId }, input.expectedVersion));
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'layout.rename',
+      description: 'Rename a layout (1 to 80 characters, not used by another layout, not the name of the built-in one).',
+      input: z.object({ id: layoutRef, name: layoutName }),
+      output: summaryOutput,
+      scope: 'invoices:write',
+      risk: 'draft',
+      inverse: 'layout.rename',
+      handler: async (input, context) => {
+        const record = await requireOwn(context, input.id);
+        requireNameFree(input.name);
+        return summaryOf(await context.tx.get(DOCUMENT_LAYOUT_STORE).rename(record.id, input.name));
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'layout.set_standard',
+      description: 'Make a layout the standard: documents issued from now on use it, and so do the previews of drafts. `id` is an id or `marie_standard`. Issued documents keep their layout.',
+      input: z.object({ id: layoutRef }),
+      output: z.object({ layouts: z.array(summaryOutput) }),
+      scope: 'invoices:write',
+      risk: 'draft',
+      inverse: 'layout.set_standard',
+      handler: async (input, context) => {
+        const store = context.tx.get(DOCUMENT_LAYOUT_STORE);
+        await store.setStandard(input.id === MARIE_STANDARD_LAYOUT_KEY ? null : (await requireOwn(context, input.id)).id);
+        return { layouts: [(await resolveRef(context, MARIE_STANDARD_LAYOUT_KEY)).summary, ...(await store.list()).map(summaryOf)] };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'layout.restore_version',
+      description:
+        'Bring an older version of a layout back as a new version (`versionNo` is the one to copy, `expectedVersion` the newest you read). The layout is checked again against what the country asks for now.',
+      input: z.object({ id: layoutRef, versionNo: z.int().min(1), expectedVersion: z.int().min(1) }),
+      output: summaryOutput,
+      scope: 'invoices:write',
+      risk: 'draft',
+      inverse: 'layout.restore_version',
+      handler: async (input, context) => {
+        const record = await requireOwn(context, input.id);
+        const store = context.tx.get(DOCUMENT_LAYOUT_STORE);
+        const old = (await store.versions(record.id)).find((version) => version.versionNo === input.versionNo);
+        if (old === undefined) throw new InvoicingError('layout_not_found', `Layout ${record.id} has no version ${input.versionNo}.`);
+        const layout = await requireValid(context, old.layout, old.logoFileId);
+        return summaryOf(await store.addVersion(record.id, { layout, logoFileId: old.logoFileId }, input.expectedVersion));
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'layout.delete',
+      description:
+        'Delete a layout (it is kept and can be brought back with `deleted: false`; its name must then be free). The standard layout and the built-in one cannot be deleted (`layout_is_standard`, `layout_built_in`): ' +
+        'choose another standard first. Issued documents keep their layout.',
+      input: z.object({ id: layoutRef, deleted: z.boolean().default(true) }),
+      output: summaryOutput.extend({ deleted: z.boolean() }),
+      scope: 'invoices:write',
+      risk: 'draft',
+      inverse: 'layout.delete',
+      handler: async (input, context) => {
+        if (input.id === MARIE_STANDARD_LAYOUT_KEY) throw new InvoicingError('layout_built_in', 'The built-in layout "MARIE Standard" cannot be changed, renamed or deleted: make a copy with layout.create.');
+        const store = context.tx.get(DOCUMENT_LAYOUT_STORE);
+        const record = await store.get(input.id, { includeDeleted: true });
+        if (record === undefined) throw new InvoicingError('layout_not_found', `No layout ${input.id}.`);
+        const changed = await store.setDeleted(record.id, input.deleted);
+        return { ...summaryOf(changed), deleted: changed.deletedAt !== null };
+      },
+    }),
+  );
+}

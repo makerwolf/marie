@@ -1,6 +1,6 @@
 # ADR-0050: Layouts of outgoing documents: areas with places, the version in the snapshot, the real PDF as the preview
 
-- Status: Accepted (2026-12-11); not built
+- Status: Accepted (2026-12-11); slice 1 built
 - Decided by: the owner (2026-12-11, 35 questions answered in one
   session), written by the main session
 - Date: 2026-12-11
@@ -294,3 +294,71 @@ After slice 2 the feature is usable, also by agents.
 - **HTML and CSS as the layout language**, rendered to PDF by a browser.
   A browser in the server, no control over PDF/A-3b and the embedded XML,
   and no deterministic bytes.
+
+## As built (slice 1, 2026-12-11)
+
+Schema and check: `packages/einvoice/src/layout.ts` (schema version 1, the
+built-in layout as data) and `layout-validate.ts` (`checkLayout`). Fonts:
+`fonts.ts`. Renderer: `invoice-metrics.ts` computes every measure of the
+page from a layout, `invoice-pdf.ts` draws from it. Store and commands:
+migration 0078, `packages/invoicing/src/commands-layouts.ts`
+(`layout.list`, `get`, `create`, `update`, `rename`, `set_standard`,
+`restore_version`, `delete`), `layout-resolve.ts` (what a document
+freezes). The country names the statements of the business through
+`invoiceRules.requiredSellerStatements`.
+
+How it differs from the decision, and its limits:
+
+- **No screen.** Layouts are reached through commands and agents only.
+  There is no command that renders a layout that is not saved; a layout
+  is seen in the preview of a draft once it is the standard.
+- **Old documents.** A render without a layout is today's page with the
+  two old font files; 26 hashes recorded from the renderer before the
+  change hold this (`invoice-pdf.golden.test.ts`, never to be updated).
+  A document issued before has no layout in its snapshot and keeps this
+  page when it is reopened and issued again, including the Latin-only
+  glyphs.
+- **New documents** freeze `rendering.layout` (key or layout id and
+  version, the data, the logo). With the built-in layout the logo stays
+  the one of the organization profile in force. A cancellation document
+  takes the layout of its original. A draft follows the standard layout;
+  it cannot choose one (slice 5).
+- **Fonts** come unchanged from the npm packages `@expo-google-fonts/*`
+  (the static files of Google Fonts, a third party's packaging; licence
+  "MIT AND OFL-1.1"), about 29 MB in `node_modules`; nothing is in the
+  repository. Measured by a test: all six have Latin Extended and a true
+  italic; Greek only Inter, Source Sans 3 and Source Serif 4; Cyrillic
+  not IBM Plex Sans Condensed; Source Sans 3 has no tabular figures in
+  its italic. The italic faces are not used by the page yet. Not checked:
+  the Docker image with these packages, and the point about Reserved Font
+  Names from section 5.
+- **Schema version 1** knows places, not free positions (slice 4), and no
+  deviations per document kind (slice 5). Optional table columns are the
+  position number and the unit only: a line carries no item number, and a
+  discount prints under the description. Unknown keys in layout data are
+  stored as given and ignored.
+- **Form A**: the letterhead is 27 mm, so the check refuses a logo higher
+  than 12 mm and a contact block that is not on the side away from the
+  window; the information block starts below a contact block above it.
+- **Window right** stands at 120 mm from the left, 75 mm wide: an
+  assumption, not checked against a standard or an envelope.
+- **Footer**: a column taller than five lines moves the footer up and
+  shortens the body, only when a layout is given.
+- The heading font is used for the title, the heading of following pages
+  and the deductions heading. The draft watermark and the mark of the
+  payment code do not scale with the base size.
+- An amount column placed left of the description is drawn, but the
+  "carried forward" row is only kept from breaking, not laid out for it.
+- `layout_invalid` carries its problems as JSON inside the message (the
+  command layer has no structured details); the web app has no words for
+  the new error codes.
+- `layout.restore_version` checks the old version against today's
+  profile and can refuse it. `layout.delete` takes `deleted: false` to
+  bring a layout back. The name "MARIE Standard" cannot be given.
+- Scopes are those of the organization profile (`invoices:read`,
+  `invoices:write`), risk `draft`.
+- Austria asks for name, address, the VAT id when there is one and the
+  register number when the profile holds one. § 63 GewO was not built in.
+- PDF/A: four layout renders pass Mustang 2.26 next to the 19 older
+  samples (`pnpm --filter @marie/einvoice validate`). Two were looked at
+  by the main session as pages; the owner has seen none.

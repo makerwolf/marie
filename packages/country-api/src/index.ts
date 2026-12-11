@@ -659,6 +659,19 @@ export interface AssetRules {
 
 export type RecordType = 'journal' | 'receipt' | 'issued_invoice' | 'bank_statement';
 
+/**
+ * A statement of the business that must stand on the first page of an outgoing document (ADR-0050, section 3). Defined here, not
+ * imported: this package depends on nothing. It has the same members as `RequiredSellerStatement` of @marie/einvoice.
+ */
+export type RequiredSellerStatement = 'name' | 'address' | 'vatId' | 'taxNumber' | 'companyRegister';
+
+/** What of the business's data decides which statements are required: whether it holds an identifier or a register number. */
+export interface SellerStatementFacts {
+  readonly vatId: string | null;
+  readonly taxNumber: string | null;
+  readonly companyRegisterNumber: string | null;
+}
+
 export interface CountryModule {
   readonly meta: CountryMeta;
 
@@ -699,6 +712,8 @@ export interface CountryModule {
     /** Whether advance and final invoices are supported for the seller's way of taxation (`context.vatBasis`); when not, the reason in each language (ADR-0023). */
     advanceFinalSupport(context: InvoiceContext): AdvanceFinalSupport;
     numbering(): NumberingConstraints;
+    /** The statements of the business that must stand on the first page of an outgoing document, given what the business's data holds (ADR-0050). */
+    requiredSellerStatements(seller: SellerStatementFacts): readonly RequiredSellerStatement[];
     /** Template key of the income account a new invoice line of this kind is booked on unless the user chooses another, if the chart has one. */
     defaultIncomeAccount(schemeKey: string, kind: SupplyKind): string | undefined;
   };

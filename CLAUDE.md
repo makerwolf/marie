@@ -822,7 +822,24 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   file was read by a tax advisor; page not seen by eye, on a phone, in
   dark mode or in English.
 
+- Document layouts (ADR-0050, slice 1 built 2026-12-11, limits in its "As
+  built"): no screen and no render of an unsaved layout; a draft cannot
+  choose a layout; fonts from `@expo-google-fonts/*` (not tried in the
+  Docker image); window right at 120 mm is an assumption; a document
+  issued before keeps the old page and its Latin-only glyphs when
+  reopened; `layout_invalid` has its problems as JSON in the message; no
+  page was seen by the owner. The hashes in
+  `packages/einvoice/src/invoice-pdf.golden.test.ts` are never updated:
+  a red golden test means old documents would change.
+
 ## Waiting for the owner
+
+- Document layouts (ADR-0050 slice 1): `pnpm db:migrate` (migration 0078),
+  `pnpm web:build`, restart the server. New invoices and estimates are
+  drawn with the new Inter files (names such as "Łukasz" print now); look
+  at one preview. Read the font list of ADR-0050 section 5 and strike or
+  add. To try an own layout before the editor exists: an agent with
+  `layout.create`, `layout.update`, `layout.set_standard`.
 
 - Split vouchers in the import (ADR-0049, 2026-12-11): `pnpm web:build`,
   `deploy/marie update` for the installation on port 3950, then look at

@@ -8,12 +8,12 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { labelsDeAt, samples } from '../samples/invoices.js';
+import { domesticStandard, labelsDeAt, samples } from '../samples/invoices.js';
 import type { Invoice } from '../src/index.js';
 import { renderHybridInvoice, renderInvoicePdf, writeCii } from '../src/index.js';
 import { longInvoice, toPrintable } from '../samples/printable.js';
 import { advanceDated, advanceNoTime, advancePrintable, finalCovered, finalLong, finalPrintable, finalTwoAdvances } from '../samples/advance-final.js';
-import type { PrintableInvoice } from '../src/index.js';
+import { MARIE_STANDARD_LAYOUT, type DocumentLayout, type PrintableInvoice } from '../src/index.js';
 import { discountAmountGrossMode, discountCancellation, discountPercentTwoRates, discountPrintable } from '../samples/discount.js';
 
 const root = join(import.meta.dirname, '..', '..', '..', '..');
@@ -45,6 +45,34 @@ const discountCases: Array<[string, Invoice, PrintableInvoice]> = [
   ['discount-cancellation', discountCancellation, discountPrintable(discountCancellation, { percentBp: 1000 })],
 ];
 
+// Layouts (ADR-0050): another font family for the text and for the headings, form A with the window on the right and a margin of 25 mm,
+// a table without position and unit, four footer columns with free text, a larger base size and an accent colour; and the page of a final invoice.
+const fontLayout: DocumentLayout = {
+  ...MARIE_STANDARD_LAYOUT,
+  page: { marginMm: 25 },
+  type: { baseFont: 'lora', headingFont: 'source-sans-3', baseSizePt: 10, accentColor: '#0b3d91' },
+  // Form A with the window on the right: the contact block stands on the left, away from the window, and the logo box is 12 mm high.
+  letterhead: { logo: { place: 'right', widthMm: 50, heightMm: 12 }, contact: { visible: true, place: 'left' } },
+  addressField: { form: 'A', window: 'right', returnAddressLine: true, foldMarks: true },
+  table: { columns: ['description', 'quantity', 'unitPrice', 'vatRate', 'amount'] },
+};
+const footerLayoutCase: DocumentLayout = {
+  ...MARIE_STANDARD_LAYOUT,
+  type: { baseFont: 'ibm-plex-sans-condensed', baseSizePt: 8, accentColor: '#7a1f1f' },
+  footer: {
+    columns: [[{ field: 'name' }, { field: 'address' }], [{ field: 'phone' }, { field: 'email' }], [{ text: 'Łukasz Kovač, Yılmaz Őri' }, { field: 'iban' }, { field: 'bic' }], [{ field: 'vatId' }, { field: 'taxNumber' }, { field: 'footerText' }]],
+    onEveryPage: false,
+    pageNumbers: true,
+  },
+  followingPages: { logo: false },
+};
+const layoutCases: Array<[string, Invoice, PrintableInvoice, DocumentLayout]> = [
+  ['layout-lora-form-a-window-right', domesticStandard, toPrintable(domesticStandard), fontLayout],
+  ['layout-lora-long', longInvoice(64), toPrintable(longInvoice(64)), fontLayout],
+  ['layout-footer-four-columns', domesticStandard, { ...toPrintable(domesticStandard), buyer: { ...toPrintable(domesticStandard).buyer, name: 'Łukasz Kovač' } }, footerLayoutCase],
+  ['layout-footer-final-invoice', finalTwoAdvances.invoice, finalPrintable(finalTwoAdvances), footerLayoutCase],
+];
+
 const cases: Array<[string, Invoice, 'spike' | 'layout' | PrintableInvoice]> = [
   ...Object.entries(samples).map(([name, invoice]): [string, Invoice, 'spike' | 'layout'] => [name, invoice, 'spike']),
   ...Object.entries(samples).map(([name, invoice]): [string, Invoice, 'spike' | 'layout'] => [`layout-${name}`, invoice, 'layout']),
@@ -52,7 +80,8 @@ const cases: Array<[string, Invoice, 'spike' | 'layout' | PrintableInvoice]> = [
 ];
 
 let failed = false;
-for (const [name, invoice, kind] of [...cases, ...advanceFinalCases, ...discountCases]) {
+const everything: Array<[string, Invoice, 'spike' | 'layout' | PrintableInvoice, DocumentLayout?]> = [...cases, ...advanceFinalCases, ...discountCases, ...layoutCases];
+for (const [name, invoice, kind, layout] of everything) {
   const pdfPath = join(out, `${name}.pdf`);
   const xmlPath = join(out, `${name}.xml`);
   writeFileSync(xmlPath, writeCii(invoice));
@@ -61,7 +90,7 @@ for (const [name, invoice, kind] of [...cases, ...advanceFinalCases, ...discount
     pdfPath,
     kind === 'spike'
       ? await renderHybridInvoice(invoice, { labels: labelsDeAt, createdAt, producer: 'MARIE (spike)' })
-      : await renderInvoicePdf(typeof kind === 'string' ? toPrintable(invoice) : kind, { createdAt, producer: 'MARIE', embeddedXml: writeCii(invoice) }),
+      : await renderInvoicePdf(typeof kind === 'string' ? toPrintable(invoice) : kind, { createdAt, producer: 'MARIE', embeddedXml: writeCii(invoice), ...(layout !== undefined && { layout }) }),
   );
 
   let report: string;

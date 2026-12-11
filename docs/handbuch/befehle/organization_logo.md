@@ -10,7 +10,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Einstellungen](../einstellu
 
 ## organization_logo.store
 
-Store an image to be used as the company logo: PNG or JPEG (decided from the content), at most 1 MB, no CMYK JPEG. Returns the file id; it becomes the logo with organization_profile.set (logoFileId). Printed top left on documents issued afterwards; issued documents keep the logo of their day.
+Store an image to be used as the company logo: PNG or JPEG (decided from the content), at most 1 MB, no CMYK JPEG. Returns the file id; it becomes the logo of the company with organization_profile.set (logoFileId) or the logo of a layout with layout.update (logoFileId); storing it changes no profile and no layout. Printed top left on documents issued afterwards; issued documents keep the logo of their day.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|

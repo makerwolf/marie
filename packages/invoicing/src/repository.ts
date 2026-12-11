@@ -310,6 +310,8 @@ export interface RenderingSummary {
   readonly xmlSkippedReason: string | null;
   /** The page carries the payment code "Zahlen mit Code", as frozen at the issue (ADR-0039). Absent on documents issued before: no code. */
   readonly scanToPay?: boolean | undefined;
+  /** The layout the page was drawn with and the logo of that day (ADR-0050), frozen at the first issue. Absent on documents issued before layouts: they are drawn the way they always were. */
+  readonly layout?: import('./layouts.js').FrozenLayout | undefined;
   /** Advance and final invoices: what the page was fed beyond an ordinary invoice, as frozen at the issue (ADR-0023). Absent on every other document. */
   readonly advanceFinal?: import('@marie/einvoice').PrintableAdvanceFinal | undefined;
 }
@@ -790,6 +792,8 @@ export interface RenderInput {
   readonly createdAt: Date;
   /** The company logo (a PNG or JPEG), when the profile in force has one. */
   readonly logo?: { readonly bytes: Uint8Array; readonly mimeType: string } | undefined;
+  /** The layout to draw with (ADR-0050). Absent: the page as it was drawn before layouts. */
+  readonly layout?: import('@marie/einvoice').DocumentLayout | undefined;
 }
 
 /** Turns a snapshot into a PDF (with the XML embedded when given). The composition root supplies the real one. */

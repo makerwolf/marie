@@ -45,6 +45,14 @@ describe('checkLayout', () => {
     expect(codes(noContact)).toEqual(['seller_statement_missing:footer.columns:name', 'seller_statement_missing:footer.columns:address']);
   });
 
+  it('keeps the letterhead of form A out of the window', () => {
+    const formA = { ...MARIE_STANDARD_LAYOUT, addressField: { ...MARIE_STANDARD_LAYOUT.addressField, form: 'A' } };
+    expect(codes(formA)).toEqual(['value_out_of_range:letterhead.logo.heightMm']);
+    const low = { ...formA, letterhead: { logo: { place: 'right', widthMm: 50, heightMm: 12 }, contact: { visible: true, place: 'left' } } };
+    expect(codes(low)).toEqual(['places_collide:letterhead.contact.place']);
+    expect(codes({ ...low, letterhead: { logo: { place: 'left', widthMm: 50, heightMm: 12 }, contact: { visible: true, place: 'right' } } })).toEqual([]);
+  });
+
   it('refuses footer items that are neither a field nor a text', () => {
     const layout = { ...MARIE_STANDARD_LAYOUT, footer: { ...MARIE_STANDARD_LAYOUT.footer, columns: [[{ field: 'name' }, { field: 'salary' }, { text: '' }]] } };
     expect(codes(layout)).toEqual(['unknown_value:footer.columns.0.1', 'value_out_of_range:footer.columns.0.2']);
