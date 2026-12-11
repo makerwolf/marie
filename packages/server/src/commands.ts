@@ -10,6 +10,7 @@ import type { ImportDraftService } from './import-draft-service.js';
 import type { ImportFetchJob } from './import-fetch-job.js';
 import type { ImportRunJob } from './import-run-job.js';
 import { registerJournalReversePreviewCommands } from './journal-reverse-preview.js';
+import { registerInquiryCommands } from './inquiries.js';
 import { registerMemberCommands } from './members.js';
 import { registerOverviewCommands } from './overview.js';
 import { registerSetupCommands } from './setup.js';
@@ -86,6 +87,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerJournalReversePreviewCommands(registry);
   registerSetupCommands(registry);
   registerAgentCommands(registry);
+  registerInquiryCommands(registry, { ...(options.publicBaseUrl !== undefined && { baseUrl: options.publicBaseUrl }), ...(options.mail !== undefined && { mail: options.mail }) });
   registerMemberCommands(registry, { ...(options.publicBaseUrl !== undefined && { baseUrl: options.publicBaseUrl }), ...(options.mail !== undefined && { mail: options.mail }) });
   const problems = registry.problems();
   if (problems.length > 0) throw new Error(`The command registry is inconsistent:\n${problems.join('\n')}`);

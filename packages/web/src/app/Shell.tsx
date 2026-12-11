@@ -2,9 +2,10 @@ import { Link, Outlet, useNavigate } from '@tanstack/react-router';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { useCallback, useMemo, useState } from 'react';
 import { authApi, type Role } from '../api/auth';
-import { useSession, useSessionUpdater } from '../api/hooks';
+import { commandQuery, useSession, useSessionUpdater } from '../api/hooks';
 import { pendingListQuery } from '../api/pending';
 import { useI18n } from '../i18n';
+import { INQUIRY_COUNTS_POLL_MS } from '../features/inquiries/inquiryModel';
 import { Icon } from '../ui/Icon';
 import { Mark } from '../ui/Mark';
 import { Popover } from '../ui/Popover';
@@ -162,6 +163,20 @@ function ApprovalsBadge() {
   );
 }
 
+/** The number of inquiries with posts the person has not seen, asked again every minute while the window is in front. Only drawn for who may read inquiries. */
+function InquiriesBadge() {
+  const { t } = useI18n();
+  const { data } = useQuery({ ...commandQuery('inquiry.counts', {}, 10_000), refetchInterval: INQUIRY_COUNTS_POLL_MS });
+  const count = data?.unreadInquiries ?? 0;
+  if (count === 0) return null;
+  return (
+    <span className={styles['count']} role="status" data-testid="inquiries-badge">
+      <span aria-hidden="true">{count > 99 ? '99+' : count}</span>
+      <span className="visually-hidden">{t('inq.badge', { count })}</span>
+    </span>
+  );
+}
+
 function ShellFrame() {
   const { t } = useI18n();
   const session = useSession();
@@ -218,6 +233,7 @@ function ShellFrame() {
                   <Icon name={item.icon} />
                   <span>{t(item.label)}</span>
                   {item.id === 'approvals' && <ApprovalsBadge />}
+                  {item.id === 'inquiries' && <InquiriesBadge />}
                 </Link>
               </li>
             ))}

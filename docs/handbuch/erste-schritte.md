@@ -133,12 +133,13 @@ Benutzermenü.
 
 | Gruppe | Bereiche (Kürzel mit `g`) |
 |---|---|
-| Täglich | **Übersicht** (`g u`), **Belege** (`g r`), **Bank** (`g b`), **Rechnungen** (`g i`), **Angebote** (`g o`), **Freigaben** (`g a`) |
+| Täglich | **Übersicht** (`g u`), **Belege** (`g r`), **Bank** (`g b`), **Rechnungen** (`g i`), **Angebote** (`g o`), **Freigaben** (`g a`), **Rückfragen** (`g f`) |
 | Aufzeichnungen | **Journal** (`g j`), **Anlagen** (`g n`), **Privat** (`g p`), **Umsatzsteuer** (`g v`), **Kontakte** (`g k`), **Artikel** (`g t`) |
 | System | **Agenten** (`g c`), **Einstellungen** (`g s`) |
 
 Neben **Freigaben** steht die Zahl der offenen Freigaben, wenn es welche gibt; MARIE fragt sie alle
-30 Sekunden neu ab.
+30 Sekunden neu ab. Neben **Rückfragen** steht die Zahl der Rückfragen mit neuen Beiträgen (jede Minute
+neu abgefragt); siehe [rueckfragen.md](rueckfragen.md).
 
 Die Seiten der einzelnen Bereiche: [belege.md](belege.md), [bank.md](bank.md),
 [rechnungen.md](rechnungen.md), [angebote.md](angebote.md), [journal.md](journal.md),
@@ -191,6 +192,7 @@ Buchstaben wirken nicht, solange Sie in einem Feld tippen oder ein Dialog offen 
 | `g` dann `i` | Gehe zu Rechnungen |
 | `g` dann `o` | Gehe zu Angebote |
 | `g` dann `a` | Gehe zu Freigaben |
+| `g` dann `f` | Gehe zu Rückfragen |
 | `g` dann `j` | Gehe zu Journal |
 | `g` dann `n` | Gehe zu Anlagen |
 | `g` dann `p` | Gehe zu Privat |

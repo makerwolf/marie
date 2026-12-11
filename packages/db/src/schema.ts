@@ -48,6 +48,53 @@ export interface MemberActivitySeenTable {
   updated_at: Date;
 }
 
+export interface InquiryTable {
+  id: Generated<string>;
+  organization_id: string;
+  asked_by: string;
+  asking_side: 'organization' | 'advisor';
+  subject_kind: 'receipt' | 'invoice' | 'estimate' | 'journal_entry' | 'bank_transaction' | 'asset' | 'vat_return' | null;
+  subject_id: string | null;
+  created_at: Date;
+  done_at: Date | null;
+  done_by: string | null;
+}
+
+export interface InquiryPostTable {
+  id: Generated<string>;
+  organization_id: string;
+  inquiry_id: string;
+  author_id: string;
+  side: 'organization' | 'advisor';
+  body: string;
+  state: 'draft' | 'sent';
+  number: number | null;
+  created_at: Date;
+  sent_at: Date | null;
+  grant_id: string | null;
+}
+
+export interface InquiryReadMarkTable {
+  organization_id: string;
+  user_id: string;
+  inquiry_id: string;
+  seen_number: number;
+  updated_at: Date;
+}
+
+export interface InquiryMailMarkTable {
+  organization_id: string;
+  user_id: string;
+  mailed_through: Date;
+  updated_at: Date;
+}
+
+export interface InquiryNotifyTable {
+  organization_id: string;
+  side: 'organization' | 'advisor';
+  notified_at: Date;
+}
+
 export interface InvitationTable {
   id: Generated<string>;
   organization_id: string;
@@ -1140,6 +1187,11 @@ export interface Database {
   membership: MembershipTable;
   invitation: InvitationTable;
   member_activity_seen: MemberActivitySeenTable;
+  inquiry: InquiryTable;
+  inquiry_post: InquiryPostTable;
+  inquiry_read_mark: InquiryReadMarkTable;
+  inquiry_mail_mark: InquiryMailMarkTable;
+  inquiry_notify: InquiryNotifyTable;
   invitation_enrolment: InvitationEnrolmentTable;
   tax_profile_period: TaxProfilePeriodTable;
   agent_grant: AgentGrantTable;

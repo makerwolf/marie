@@ -10,8 +10,8 @@ import type { IconName } from '../ui/Icon';
 export type NavGroup = 'work' | 'records' | 'system';
 
 export interface NavItem {
-  readonly id: 'overview' | 'receipts' | 'bank' | 'invoices' | 'estimates' | 'approvals' | 'journal' | 'private' | 'assets' | 'vat' | 'contacts' | 'items' | 'agents' | 'settings';
-  readonly to: '/' | '/receipts' | '/bank' | '/invoices' | '/estimates' | '/approvals' | '/journal' | '/private' | '/assets' | '/vat' | '/contacts' | '/items' | '/agents' | '/settings';
+  readonly id: 'overview' | 'receipts' | 'bank' | 'invoices' | 'estimates' | 'approvals' | 'inquiries' | 'journal' | 'private' | 'assets' | 'vat' | 'contacts' | 'items' | 'agents' | 'settings';
+  readonly to: '/' | '/receipts' | '/bank' | '/invoices' | '/estimates' | '/approvals' | '/inquiries' | '/journal' | '/private' | '/assets' | '/vat' | '/contacts' | '/items' | '/agents' | '/settings';
   readonly label: MessageKey;
   readonly icon: IconName;
   readonly group: NavGroup;
@@ -30,6 +30,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'invoices', to: '/invoices', label: 'nav.invoices', icon: 'invoice', group: 'work', chord: 'i' },
   { id: 'estimates', to: '/estimates', label: 'nav.estimates', icon: 'estimate', group: 'work', chord: 'o' },
   { id: 'approvals', to: '/approvals', label: 'nav.approvals', icon: 'approvals', group: 'work', chord: 'a', scope: 'agents:read' },
+  { id: 'inquiries', to: '/inquiries', label: 'nav.inquiries', icon: 'inquiry', group: 'work', chord: 'f', scope: 'inquiries:read' },
   { id: 'journal', to: '/journal', label: 'nav.journal', icon: 'journal', group: 'records', chord: 'j' },
   { id: 'assets', to: '/assets', label: 'nav.assets', icon: 'assets', group: 'records', chord: 'n', scope: 'ledger:read' },
   { id: 'private', to: '/private', label: 'nav.private', icon: 'private', group: 'records', chord: 'p', scope: 'ledger:read' },

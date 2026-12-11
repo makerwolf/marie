@@ -6,6 +6,7 @@ import { commandQuery, useCan, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
+import { InquiryPanel } from '../inquiries/InquiryPanel';
 import { PageHeader } from '../../ui/PageHeader';
 import { AssignSeries } from './AssignSeries';
 import { AttachDocument } from './AttachDocument';
@@ -299,6 +300,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
           )}
           <ExtractionNote extraction={data.extraction} state={data.extractionState} receiptId={data.id} status={data.status} mimeType={file?.mimeType} canWrite={canWrite} />
           <ReviewFields key={`${data.id}:${data.direction}:${data.series?.id ?? "none"}:${formRun ?? runKey}`} receipt={data} locked={!canWrite} onDirtyChange={setDirty} onApi={setApi} onBook={openBook} />
+          <InquiryPanel subject={{ kind: 'receipt', id: data.id }} />
         </div>
       </section>
 

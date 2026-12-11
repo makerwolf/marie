@@ -121,15 +121,20 @@ Zugriffsprotokoll. Dass Sie die Liste geöffnet haben, steht im Protokoll unter 
 `member.mark_activity_seen`), nicht in der Liste der Person. Die Befehle sind in
 [befehle/member.md](befehle/member.md) beschrieben.
 
+## Rückfragen
+
+Fragen an die Steuerberatung und ihre Antworten stehen auf der Seite **Rückfragen**, siehe
+[rueckfragen.md](rueckfragen.md). Solange keine Person der Steuerberatung eingeladen ist, führt die
+Schaltfläche **Steuerberatung fragen** hierher.
+
 ## Was es noch nicht gibt
 
-- **Keine Rückfragen** zwischen Ihnen und der Steuerberatung zu einem Beleg, einer Rechnung oder einer
-  Buchung.
 - **Kein Übergabepaket** (Journal, Salden, Anlagenverzeichnis, Umsatzsteuer und Belegdateien als Dateien
   für ein Jahr) und keine Buchungsdateien für die Programme der Kanzleien.
 - **Nur ein Inhaber** pro Organisation: Eine zweite Inhaberin einzuladen oder die Inhaberschaft zu
   übertragen geht nicht.
-- Eine Benachrichtigung gibt es nicht; die eingeladene Person erfährt nur durch den Link von Ihnen.
+- Eine Benachrichtigung über die Einladung gibt es nicht; die eingeladene Person erfährt nur durch den Link
+  von Ihnen. (Für Rückfragen gibt es eine, siehe [rueckfragen.md](rueckfragen.md).)
 
 Siehe auch: [einstellungen.md](einstellungen.md), [agenten.md](agenten.md),
 [erste-schritte.md](erste-schritte.md).

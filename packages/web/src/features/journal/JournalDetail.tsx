@@ -5,6 +5,7 @@ import { usePaletteItems } from '../../app/palette';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
+import { InquiryPanel } from '../inquiries/InquiryPanel';
 import styles from './Journal.module.css';
 import { EntryLock } from './lock';
 import { ReverseDialog } from './ReverseDialog';
@@ -285,6 +286,7 @@ export function JournalDetail({ entryId }: { entryId: string }) {
       </dl>
       <EntryLock entry={data} />
       <EntryLines entry={data} />
+      <InquiryPanel subject={{ kind: 'journal_entry', id: entryId }} />
       <TechnicalDetails entry={data} />
       {reversing && (
         <ReverseDialog

@@ -1,6 +1,6 @@
 # ADR-0048: Tax advisor access
 
-- Status: Accepted (2026-12-10); slice 1 built (2026-12-11)
+- Status: Accepted (2026-12-10); slices 1 and 2 built (2026-12-11)
 - Decided by: the owner in an interview with the main session (2026-12-10)
 - Date: 2026-12-10
 
@@ -206,6 +206,37 @@ contacts only and has words for bookkeeping commands only; one
 owner and no transfer; the agent switch is enforced by the server through
 scopes, the web shows no state of its own for it; the mail with the link
 was not sent through a real mail server; nothing was looked at by eye.
+
+## As built (slice 2: inquiries, 2026-12-11)
+
+Migration 0077, commands `inquiry.*`, the section "Rückfragen" on a
+receipt, an issued invoice or estimate, an entry, a bank transaction, an
+asset and a stored VAT return, the page "Rückfragen" with a counter in
+the navigation; handbook page `docs/handbuch/rueckfragen.md`.
+
+- The organization side is owner and member, the advisor side both
+  advisor levels; both levels hold `inquiries:read` and `inquiries:write`,
+  so an advisor who reads can ask and answer.
+- The state is derived: done; otherwise answered when the newest sent
+  post is from the other side than the asking one; otherwise open. A new
+  post opens a done inquiry again. The asker or an owner sets it done.
+- A database trigger keeps a sent post from being changed or removed and
+  an inquiry from being deleted.
+- A post by an agent is a draft of the person the agent acts for; only
+  that person sees, sends or discards it.
+- Without an advisor member in force the organization side cannot ask.
+- A person counts as unread, and is mailed about, only what was sent
+  since their membership began.
+- The mail (once a day and on "Jetzt benachrichtigen", at most every ten
+  minutes per side) names the organization, the number of new posts and
+  the link. Section 6 said "never names": the organization's own name is
+  in it, because an advisor with several clients must know where to
+  look; no other name is.
+- The audit log holds ids and states, never a post's text.
+
+Limits: no marks or filters in the lists and no hints when booking or
+preparing a VAT return yet; text only; no web push; nothing was looked at
+by eye.
 
 ## Open
 

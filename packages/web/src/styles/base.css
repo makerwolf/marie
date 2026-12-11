@@ -494,6 +494,23 @@ legend {
   transform: rotate(45deg);
 }
 
+/* Inquiry states: hollow = open (waits for an answer), half = answered, filled = done. */
+.status-q-open {
+  color: var(--accent);
+}
+.status-q-answered {
+  color: var(--ok);
+}
+.status-q-answered::before {
+  background: linear-gradient(90deg, currentcolor 50%, transparent 50%);
+}
+.status-q-done {
+  color: var(--text-muted);
+}
+.status-q-done::before {
+  background: currentcolor;
+}
+
 /* Tables and numbers */
 .table-wrap {
   overflow-x: auto;

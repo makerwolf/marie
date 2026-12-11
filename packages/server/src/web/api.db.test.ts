@@ -917,10 +917,11 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       const client = await signedIn(accountant);
       const session = (await client.get('/api/auth/session')).json();
       expect(session.organization).toMatchObject({ role: 'advisor_reads', agentsAllowed: false });
-      expect(session.scopes).toEqual(['audit:read', 'bank:read', 'contacts:read', 'estimates:read', 'files:read', 'import:read', 'invoices:read', 'items:read', 'ledger:read', 'receipts:read']);
+      expect(session.scopes).toEqual(['audit:read', 'bank:read', 'contacts:read', 'estimates:read', 'files:read', 'import:read', 'inquiries:read', 'inquiries:write', 'invoices:read', 'items:read', 'ledger:read', 'receipts:read']);
       expect((await client.post('/api/commands/account.list')).status).toBe(200);
       const catalog = (await client.get('/api/commands')).json();
-      expect(catalog.commands.filter((command: { risk: string; name: string }) => command.risk !== 'read').map((command: { name: string }) => command.name)).toEqual([]);
+      // only taking part in inquiries changes anything for an advisor who reads
+      expect(catalog.commands.filter((command: { risk: string; name: string }) => command.risk !== 'read').map((command: { name: string }) => command.name).filter((name: string) => !name.startsWith('inquiry.'))).toEqual([]);
       expect((await client.post('/api/commands/agent.list_grants')).status).toBe(403);
 
       const post = await client.post('/api/commands/journal.post', { id: '00000000-0000-7000-8000-00000000dead' });
@@ -932,6 +933,36 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       expect((await client.post('/api/commands/file_access.list')).status).toBe(403);
       // reads that cover documents are allowed
       expect((await client.post('/api/commands/receipt.list')).status).toBe(200);
+    });
+
+    it('lets an advisor who reads ask a question and the owner answer it, and the advisor set it done, over the API', async () => {
+      const advisor = await signedIn(await addAccount({ email: 'inquiry-advisor@example.test', organizationId: orgA, role: 'advisor_reads', agentsAllowed: false, name: 'Berta Beraterin' }));
+      // The test clock stands in April 2026, the memberships were made now: unread counts posts sent since the membership began.
+      await t.admin.query(`UPDATE membership SET created_at = '2026-01-01T00:00:00Z' WHERE organization_id = $1`, [orgA]);
+      const ownerClient = await signedIn(owner);
+      const asked = await advisor.post('/api/commands/inquiry.ask', { text: 'Fehlt zur Reise im Mai ein Beleg?' });
+      expect(asked.status).toBe(200);
+      const inquiryId = asked.json().inquiryId as string;
+      expect(asked.json()).toMatchObject({ state: 'sent', number: 1 });
+      // the owner has it unread, answers, and the advisor sees the answer; the book commands stay shut
+      expect((await ownerClient.post('/api/commands/inquiry.counts', {})).json()).toEqual({ unreadInquiries: 1, waiting: 1 });
+      const listed = (await ownerClient.post('/api/commands/inquiry.list', { state: 'open' })).json().inquiries as Array<Record<string, any>>;
+      expect(listed).toEqual([expect.objectContaining({ id: inquiryId, askingSide: 'advisor', askedBy: expect.objectContaining({ name: 'inquiry-advisor@example.test' }), unread: 1, subject: null })]);
+      expect((await ownerClient.post('/api/commands/inquiry.mark_read', { inquiryId })).json()).toEqual({ inquiryId, seenNumber: 1 });
+      expect((await ownerClient.post('/api/commands/inquiry.post', { inquiryId, text: 'Ja, ich lade ihn hoch.' })).json()).toMatchObject({ state: 'sent', number: 2 });
+      const read = (await advisor.post('/api/commands/inquiry.get', { id: inquiryId })).json();
+      expect(read.inquiry).toMatchObject({ state: 'answered', postCount: 2, unread: 1 });
+      expect(read.posts.map((post: Record<string, any>) => [post.authorName, post.side, post.text])).toEqual([
+        ['inquiry-advisor@example.test', 'advisor', 'Fehlt zur Reise im Mai ein Beleg?'],
+        ['Olga Owner', 'organization', 'Ja, ich lade ihn hoch.'],
+      ]);
+      expect((await advisor.post('/api/commands/inquiry.set_done', { inquiryId })).json()).toEqual({ inquiryId, state: 'done' });
+      expect((await advisor.post('/api/commands/inquiry.get', { id: inquiryId })).json().inquiry.state).toBe('done');
+      expect((await advisor.post('/api/commands/journal.post', { id: '00000000-0000-7000-8000-00000000dead' })).status).toBe(403);
+      // the log knows the commands, not the text
+      const audit = await t.admin.query(`SELECT entry::text AS entry FROM audit_event WHERE organization_id = $1 AND command LIKE 'inquiry.%'`, [orgA]);
+      expect(audit.rows.length).toBeGreaterThanOrEqual(4);
+      expect(audit.rows.every((row: { entry: string }) => !row.entry.includes('Beleg') && !row.entry.includes('hoch'))).toBe(true);
     });
 
     it('lets an advisor with agents switched on use approvals like a member, and keeps the owner-only commands out of reach of every advisor', async () => {

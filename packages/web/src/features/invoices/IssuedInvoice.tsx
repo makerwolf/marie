@@ -23,6 +23,7 @@ import { periodRefOf, useSubmittedFilings } from '../journal/lock';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
 import { DiscountTotalsRows } from './DocumentDiscount';
 import { InvoiceProtocol } from './InvoiceProtocol';
+import { InquiryPanel } from '../inquiries/InquiryPanel';
 import { type Doc } from './model';
 import { Deliveries } from '../mail/Deliveries';
 import { SendAction } from '../mail/SendDialog';
@@ -752,6 +753,7 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
         </div>
       </div>
       <div className="stack-lg" style={{ marginTop: 'var(--space-5)' }}>
+        <InquiryPanel subject={{ kind: 'invoice', id: doc.id }} />
         {!imported && <RevisionHistory detail={detail} />}
         <InvoiceProtocol invoiceId={doc.id} />
       </div>

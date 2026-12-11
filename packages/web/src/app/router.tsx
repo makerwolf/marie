@@ -19,6 +19,7 @@ import { ItemsPage, NewItemPage } from '../features/items/ItemsPage';
 import { EstimateList, isEstimateTab, type EstimateTab } from '../features/estimates/EstimateList';
 import { InvoiceList, isInvoiceKind, isInvoiceTab, type InvoiceKindFilter, type InvoiceTab } from '../features/invoices/InvoiceList';
 import { ApprovalsPage, type ApprovalsTab } from '../features/approvals/ApprovalsPage';
+import type { InquiryFilter } from '../features/inquiries/InquiriesPage';
 import { InvitationPage } from '../features/auth/InvitationPage';
 import { SetupPage } from '../features/auth/Setup';
 import { SignInPage } from '../features/auth/SignIn';
@@ -432,6 +433,25 @@ const approvalsRoute = createRoute({
     return <ApprovalsPage tab={current} />;
   },
 });
+const InquiriesPage = lazyRouteComponent(() => import('../features/inquiries/InquiriesPage'), 'InquiriesPage');
+const InquiryView = lazyRouteComponent(() => import('../features/inquiries/InquiryView'), 'InquiryView');
+const inquiriesRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'inquiries',
+  validateSearch: (search: Record<string, unknown>): { filter?: Exclude<InquiryFilter, 'waiting'> } => (search['filter'] === 'open' || search['filter'] === 'done' || search['filter'] === 'all' ? { filter: search['filter'] } : {}),
+  component: function InquiriesRoute() {
+    const { filter } = inquiriesRoute.useSearch();
+    return <InquiriesPage filter={filter ?? 'waiting'} />;
+  },
+});
+const inquiryRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'inquiries/$inquiryId',
+  component: function InquiryRoute() {
+    const { inquiryId } = inquiryRoute.useParams();
+    return <InquiryView inquiryId={inquiryId} />;
+  },
+});
 const agentsRoute = createRoute({ getParentRoute: () => appRoute, path: 'agents', component: AgentsPage });
 const vatRoute = createRoute({
   getParentRoute: () => appRoute,
@@ -516,7 +536,7 @@ const routeTree = rootRoute.addChildren([
   setupRoute,
   invitationRoute,
   startRoute,
-  appRoute.addChildren([indexRoute, receiptsRoute, receiptSeriesListRoute, receiptSeriesNewRoute, receiptSeriesRoute, receiptRoute, bankRoute, bankConnectionReturnRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, itemsRoute, newItemRoute, itemRoute, companyRoute, mailSettingsRoute, bankFetchKeyRoute, bankAccountsRoute, vehiclesRoute, openingBalancesRoute, importRoute, importAgentRoute, approvalsRoute, agentsRoute, journalRoute, journalEntryRoute, privateRoute, assetsRoute, assetRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute, membersRoute, memberActivityRoute, backupRoute]),
+  appRoute.addChildren([indexRoute, receiptsRoute, receiptSeriesListRoute, receiptSeriesNewRoute, receiptSeriesRoute, receiptRoute, bankRoute, bankConnectionReturnRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, itemsRoute, newItemRoute, itemRoute, companyRoute, mailSettingsRoute, bankFetchKeyRoute, bankAccountsRoute, vehiclesRoute, openingBalancesRoute, importRoute, importAgentRoute, approvalsRoute, inquiriesRoute, inquiryRoute, agentsRoute, journalRoute, journalEntryRoute, privateRoute, assetsRoute, assetRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute, membersRoute, memberActivityRoute, backupRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

@@ -9,6 +9,7 @@ import { downloadBlob } from '../../lib/hooks';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
+import { InquiryPanel } from '../inquiries/InquiryPanel';
 import { addressLines } from '../contacts/model';
 import { DiscountTotalsRows } from '../invoices/DocumentDiscount';
 import type { Doc } from '../invoices/model';
@@ -247,6 +248,8 @@ export function IssuedEstimate({ doc, deliveries }: { doc: Doc; deliveries?: Com
           </section>
 
           <Deliveries deliveries={deliveries} showRevision={false} />
+
+          <InquiryPanel subject={{ kind: 'estimate', id: doc.id }} />
         </div>
 
         <div className={styles['issuedPdf']} data-pdf={pdfShown ? 'shown' : 'hidden'}>

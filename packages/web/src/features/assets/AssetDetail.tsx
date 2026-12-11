@@ -8,6 +8,7 @@ import { DepreciationCell, StateMark, Supplier } from './AssetRegister';
 import { DisposeDialog, EntryLink } from './DisposeDialog';
 import { RemoveTakenOverDialog } from './RemoveTakenOverDialog';
 import { UndoDisposalDialog } from './UndoDisposalDialog';
+import { InquiryPanel } from '../inquiries/InquiryPanel';
 import { useAssetClassName, yearsText } from './assetModel';
 import styles from './Assets.module.css';
 
@@ -222,6 +223,7 @@ export function AssetDetail({ assetId }: { assetId: string }) {
               </table>
             </div>
           </section>
+          <InquiryPanel subject={{ kind: 'asset', id: asset.id }} />
         </div>
       )}
     </>

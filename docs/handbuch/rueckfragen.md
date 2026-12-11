@@ -1,0 +1,125 @@
+# Rückfragen an die Steuerberatung
+
+Eine **Rückfrage** ist eine Frage zwischen Ihrem Unternehmen und Ihrer Steuerberatung, gestellt von
+der einen oder der anderen Seite: zu einem Beleg, einer Rechnung, einem Angebot, einer Buchung, einer
+Bankbewegung, einer Anlage oder einer Umsatzsteuervoranmeldung, oder allgemein zu keiner Sache. Jeder
+Text darin heißt **Beitrag**. Eine Rückfrage hält nichts auf: Belege lassen sich buchen und
+Voranmeldungen vorbereiten, auch wenn eine Rückfrage dazu offen ist. Die Entscheidung steht in
+[ADR-0048](../adr/0048-tax-advisor-access.md), Abschnitte 5 und 6.
+
+Die Seite und alle Knöpfe gibt es für jede Person mit Zugang: Inhaber, Mitglieder und beide Stufen der
+Steuerberatung (Rechte `inquiries:read` und `inquiries:write`, siehe [befehle/inquiry.md](befehle/inquiry.md)).
+
+## Wo Sie es finden
+
+- Navigation: **Rückfragen** in der Gruppe "Täglich", Tastenkürzel `g` dann `f`. Neben dem Eintrag steht
+  die Zahl der Rückfragen mit neuen Beiträgen, wenn es welche gibt; MARIE fragt sie jede Minute neu ab.
+- Adresse der Seite: `/inquiries`, einer Rückfrage: `/inquiries/<Kennung>`.
+- Auf der Seite der Sache selbst: der Abschnitt **Rückfragen** (siehe unten).
+
+## Eine Rückfrage zu einer Sache stellen
+
+Auf der Seite dieser Sachen steht ein ruhiger Abschnitt **Rückfragen**:
+
+| Sache | Wo der Abschnitt steht |
+|---|---|
+| Beleg | Seite des Belegs, unter den Feldern |
+| Rechnung | Seite der ausgestellten Rechnung, vor dem Verlauf der Fassungen |
+| Angebot | Seite des ausgestellten Angebots, unter den Versandstationen |
+| Buchung | Seite der Buchung, unter den Buchungszeilen |
+| Bankbewegung | Bereich der Bankbewegung auf der Seite **Bank**, unter den Zuordnungen |
+| Anlage | Seite der Anlage, unter dem Abschreibungsplan |
+| Umsatzsteuervoranmeldung | Seite des Zeitraums, unter den Zahlen; nur wenn für den Zeitraum eine Voranmeldung vorbereitet oder eingereicht ist |
+
+Der Abschnitt listet die Rückfragen zu dieser Sache: Stand in Worten (**offen**, **beantwortet**,
+**erledigt**), wer gefragt hat und wann, die ersten Zeilen. **1 neuer Beitrag** und ein Balken am Rand
+zeigen, was Sie noch nicht gelesen haben. Ein Klick auf **Gefragt von …** öffnet die Rückfrage.
+
+Der Knopf trägt die Worte der eigenen Seite:
+
+- Unternehmen (Inhaber, Mitglied): **Steuerberatung fragen**.
+- Steuerberatung: **Rückfrage stellen**.
+
+Er öffnet ein Fenster mit einem Textfeld (bis 5000 Zeichen) und **Senden**. Ein gesendeter Beitrag wird
+nie geändert oder gelöscht; eine Berichtigung ist ein weiterer Beitrag. Ihre Frage geht an alle Personen
+der Steuerberatung, nicht an eine bestimmte.
+
+**Ohne Steuerberatung**: Hat Ihr Unternehmen noch keine Person der Steuerberatung eingeladen, steht
+statt des Knopfes ein Satz, und wer Personen sehen darf (`members:read`), findet dort den Link **Zu
+„Personen“**, um eine einzuladen (siehe [personen.md](personen.md)). Wer die Personen nicht sehen darf, sieht
+den Knopf und beim Senden denselben Satz.
+
+## Die Rückfrage lesen und beantworten
+
+Die Seite einer Rückfrage zeigt:
+
+- **Worum es geht**: die Sache als Link (zum Beispiel **Beleg Lieferant 2026-17** oder **Buchung …**),
+  oder **Allgemeine Rückfrage**.
+- **Stand**: offen (wartet auf die andere Seite), beantwortet (die andere Seite hat zuletzt
+  geschrieben) oder erledigt.
+- **Beiträge** in der Reihenfolge, mit Name, Seite (**Unternehmen** oder **Steuerberatung**), Datum und
+  Uhrzeit. Zeilenumbrüche im Text bleiben erhalten. Eigene Beiträge sind getönt und mit **(Sie)** markiert.
+- Ein Feld **Neuer Beitrag** mit **Beitrag senden**.
+- **Erledigt**: nur für die Person, die gefragt hat, und für Inhaber. Eine erledigte Rückfrage sagt
+  das mit einem Satz; ein neuer Beitrag öffnet sie wieder.
+
+Das Öffnen der Seite markiert die Rückfrage als gelesen; der Satz **2 neue Beiträge seit Ihrem
+letzten Besuch** bleibt stehen, solange die Seite offen ist. Die Marke gilt für Sie allein.
+
+**Entwürfe Ihres Agenten**: Ein Agent, der für Sie arbeitet, schreibt nie selbst hinaus. Was er
+verfasst, steht getrennt unter **Entwürfe Ihres Agenten** mit dem Satz, dass es der Agent geschrieben hat
+und noch nichts hinausgegangen ist. **Senden** schickt den Text so, wie er ist; **Verwerfen** wirft ihn
+weg. Nur Sie sehen Ihre Entwürfe.
+
+## Die Seite Rückfragen
+
+Oben stehen **Allgemeine Rückfrage** (eine Frage zu keiner Sache) und **Jetzt benachrichtigen**. Die Liste
+zeigt das Neueste zuerst, mit Stand, Sache, den ersten Zeilen und der Marke für Ungelesenes. Die
+Reiter:
+
+- **Wartet auf Sie**: nicht erledigt, und der letzte Beitrag stammt von der anderen Seite. Die Zahl steht
+  im Reiter.
+- **Offen**: alles, was nicht erledigt ist (offen und beantwortet).
+- **Erledigt**.
+- **Alle**.
+
+**Mehr laden** holt ältere nach.
+
+### Jetzt benachrichtigen
+
+Die andere Seite bekommt eine E-Mail mit der Zahl der neuen Beiträge und einem Link, ohne den Text
+(ohne Beträge und Namen). Ohne Knopfdruck geht höchstens einmal am Tag eine E-Mail hinaus. Das Ergebnis
+steht in Worten unter dem Knopf:
+
+- **E-Mail an 2 Personen gesendet.**
+- **Es gibt nichts Neues, das nicht schon gemeldet wäre.**
+- **Der E-Mail-Versand ist nicht eingerichtet.** (Die andere Seite sieht die Beiträge trotzdem in der
+  Anwendung; den Versand richten Sie unter [versand-per-e-mail.md](versand-per-e-mail.md) ein.)
+- **Die E-Mail konnte nicht gesendet werden.**
+- **Sie haben gerade erst benachrichtigt.** Der Knopf wirkt höchstens alle 10 Minuten je Seite.
+
+## Für Agenten
+
+Befehle `inquiry.*` ([befehle/inquiry.md](befehle/inquiry.md)): fragen (`inquiry.ask`), einen Beitrag
+schreiben (`inquiry.post`), lesen (`inquiry.list`, `inquiry.get`, `inquiry.counts`,
+`inquiry.for_subjects`). Ein Agent schreibt Beiträge nur als **Entwurf** der Person, für die er arbeitet.
+Senden, Verwerfen, als gelesen markieren, auf erledigt setzen und Benachrichtigen sind Menschen
+vorbehalten.
+
+## Grenzen
+
+- **Keine Dateien** in einem Beitrag: nur Text.
+- **Keine Marke in den Listen**: In den Listen der Belege, Rechnungen, Buchungen und Bankbewegungen
+  zeigt nichts, dass es eine offene Rückfrage gibt (der Befehl `inquiry.for_subjects` ist dafür
+  da, die Anzeige fehlt noch).
+- **Kein Hinweis beim Buchen** eines Belegs oder beim Vorbereiten einer Voranmeldung, dass Rückfragen
+  offen sind.
+- **Keine Benachrichtigung auf dem Telefon** (kein Web-Push); nur der Zähler in der Anwendung und die
+  E-Mail.
+- Eine neu eingeladene Person der Steuerberatung sieht Beiträge, die vor ihrem Zugang gesendet wurden,
+  nicht als ungelesen und bekommt dafür keine E-Mail.
+- Eine Umsatzsteuervoranmeldung hat erst eine Rückfrage-Fläche, wenn sie vorbereitet ist.
+- Nichts davon wurde von einer Steuerberatung im Einsatz erprobt.
+
+Siehe auch: [personen.md](personen.md), [belege.md](belege.md), [umsatzsteuer.md](umsatzsteuer.md),
+[versand-per-e-mail.md](versand-per-e-mail.md).
