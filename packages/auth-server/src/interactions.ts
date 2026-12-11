@@ -380,7 +380,7 @@ ${csrfField(d.uid)}
     send(res, status ?? (error === undefined ? 200 : 401), v, 'second.title', body);
   }
 
-  function renderConsent(res: ServerResponse, v: View, d: Details, clientName: string | undefined, who: SessionUser | undefined, error?: string): void {
+  function renderConsent(res: ServerResponse, v: View, d: Details, clientName: string | undefined, who: SessionUser | undefined, error?: string, tick?: 'all' | 'none'): void {
     const { t, locale } = v;
     const details = d.prompt.details as { missingResourceScopes?: Record<string, string[]> };
     const missing = new Set(details.missingResourceScopes?.[context.resource] ?? []);
@@ -392,7 +392,7 @@ ${csrfField(d.uid)}
       .map((info, index) => {
         // Pre-tick only scopes that merely read. Anything that changes data
         // is the user's explicit choice.
-        const readOnly = info.commands.every((command) => command.risk === 'read');
+        const readOnly = tick === 'all' ? true : tick === 'none' ? false : info.commands.every((command) => command.risk === 'read');
         const allowed = allowedByRole(info.scope);
         const words = describeScope(info.scope, locale);
         const risk = describeRisk(majorityRisk(info), locale);
@@ -427,6 +427,7 @@ ${error === undefined ? '' : problem(error)}
 <form method="post" action="${escapeHtml(formAction(d.uid, 'consent'))}">
 ${csrfField(d.uid)}
 <fieldset><legend>${escapeHtml(t('consent.legend'))}</legend>
+${rows === '' ? '' : `<div class="scope-tools"><button type="submit" name="decision" value="select_all">${escapeHtml(t('consent.selectAll'))}</button><button type="submit" name="decision" value="select_none">${escapeHtml(t('consent.selectNone'))}</button></div>`}
 ${rows || `<p>${escapeHtml(t('consent.none'))}</p>`}
 </fieldset>
 <div class="actions">
@@ -598,6 +599,11 @@ ${rows === '' ? '' : `<button type="submit" name="decision" value="approve" clas
         }
         if (form.get('decision') === 'approve' && who?.agentsAllowed === false) {
           renderConsent(res, v, d, clientName, who);
+          return true;
+        }
+        if (form.get('decision') === 'select_all' || form.get('decision') === 'select_none') {
+          if (who?.agentsAllowed === false) renderConsent(res, v, d, clientName, who);
+          else renderConsent(res, v, d, clientName, who, undefined, form.get('decision') === 'select_all' ? 'all' : 'none');
           return true;
         }
         if (form.get('decision') !== 'approve') {

@@ -4,7 +4,7 @@ import { CommandRegistry, defineCommand } from '@marie/core';
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair, type JWK } from 'jose';
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { constantTimeEqual, escapeHtml } from './interactions.js';
+import { constantTimeEqual, escapeHtml, type SessionLogin } from './interactions.js';
 import { createInMemoryAdapter } from './memory-adapter.js';
 import { scopeCatalog } from './scopes.js';
 import { createAuthorizationServer, isRequestHostAllowed } from './server.js';
@@ -192,8 +192,11 @@ describe('host validation and HTTPS cookie/HSTS hardening', () => {
     expect(isRequestHostAllowed({ headers: { host: 'marie.example', 'x-forwarded-host': 'evil.example' } }, 'marie.example', false)).toBe(true);
   });
 
-  async function startHttpAuth(issuer: string, extra: { trustProxy?: boolean; cookieKeys?: string[]; csrfKeys?: Buffer[]; adapter?: ReturnType<typeof createInMemoryAdapter>['factory'] } = {}) {
+  async function startHttpAuth(issuer: string, extra: { trustProxy?: boolean; cookieKeys?: string[]; csrfKeys?: Buffer[]; adapter?: ReturnType<typeof createInMemoryAdapter>['factory']; login?: SessionLogin } = {}) {
     const registry = new CommandRegistry();
+    for (const [name, scope, risk] of [['demo.write', 'demo:write', 'draft'], ['demo.admin', 'demo:admin', 'irreversible']] as const) {
+      registry.register(defineCommand({ name, description: name, input: z.object({}), output: z.object({}), scope, risk, handler: () => ({}) }));
+    }
     registry.register(
       defineCommand({
         name: 'demo.read',
@@ -210,7 +213,7 @@ describe('host validation and HTTPS cookie/HSTS hardening', () => {
       resource: `${new URL(issuer).origin}/mcp`,
       registry,
       staticClients: [{ clientId: 'c1', clientName: 'Test Client', redirectUris: ['http://127.0.0.1:43111/cb'] }],
-      user: { id: 'u1', displayName: 'User', password: 'secret-password' },
+      ...(extra.login === undefined ? { user: { id: 'u1', displayName: 'User', password: 'secret-password' } } : {}),
       organizationIdFor: () => 'org-1',
       ...extra,
     });
@@ -355,6 +358,99 @@ describe('host validation and HTTPS cookie/HSTS hardening', () => {
     expect(resumeRes.status).toBe(303);
     const sessionCookie = resumeRes.setCookies.find((c) => c.startsWith('_session='));
     expect(sessionCookie).toMatch(/;\s*secure\b/iu);
+  });
+
+  it('select all / select none re-render the consent page without finishing it, and never tick a scope the role may not grant', async () => {
+    const login: SessionLogin = {
+      current: async () => ({
+        userId: 'u1',
+        displayName: 'User',
+        organizationId: 'org-1',
+        organizationName: 'Org',
+        role: 'member',
+        offerableScopes: new Set(['demo:read', 'demo:write']),
+      }),
+      password: async () => ({ ok: false, status: 401, message: 'no' }),
+      secondFactor: async () => ({ ok: false, status: 401, message: 'no' }),
+      recordGrant: async () => undefined,
+    };
+    const csrfKeys = [randomBytes(32)];
+    const { baseUrl } = await startHttpAuth('http://localhost:3940/oauth', { login, csrfKeys });
+    const jar = new Map<string, string>();
+    const take = (cookies: string[]) => cookies.forEach((c) => jar.set(c.split('=')[0] as string, c.split(';')[0] as string));
+    const cookie = () => [...jar.values()].join('; ');
+    const get = async (location: string) => {
+      const target = new URL(location, 'http://localhost:3940');
+      const r = await sendHttp(`${baseUrl}${target.pathname}${target.search}`, { headers: { host: 'localhost:3940', cookie: cookie() } });
+      take(r.setCookies);
+      return r;
+    };
+    const authParams = new URLSearchParams({
+      response_type: 'code',
+      client_id: 'c1',
+      redirect_uri: 'http://127.0.0.1:43111/cb',
+      scope: 'demo:read demo:write demo:admin',
+      resource: 'http://localhost:3940/mcp',
+      state: 'st1',
+      code_challenge: pkce().challenge,
+      code_challenge_method: 'S256',
+    });
+    let r = await get(`/oauth/auth?${authParams.toString()}`);
+    for (let i = 0; i < 6 && r.status === 303; i += 1) {
+      const next = r.headers['location'] as string;
+      if (next.startsWith('http://127.0.0.1:43111')) break;
+      r = await get(next);
+    }
+    expect(r.status).toBe(200);
+    expect(r.text).toContain('value="select_all"');
+    const interactionPath = new URL(
+      /action="([^"]+)"/.exec(r.text)?.[1]?.replaceAll('&#x2F;', '/').replaceAll('&amp;', '&') ?? '',
+      baseUrl,
+    ).pathname;
+
+    const post = async (page: string, decision: string) => {
+      const csrf = /name="csrf" value="([^"]+)"/.exec(page)?.[1] as string;
+      const body = new URLSearchParams({ csrf, decision, scope: 'demo:read' }).toString();
+      const res = await sendHttp(`${baseUrl}${interactionPath}`, {
+        method: 'POST',
+        headers: {
+          host: 'localhost:3940',
+          origin: 'http://localhost:3940',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/x-www-form-urlencoded',
+          'content-length': String(Buffer.byteLength(body)),
+          cookie: cookie(),
+        },
+        body,
+      });
+      take(res.setCookies);
+      return res;
+    };
+    const inputOf = (html: string, scope: string) => new RegExp(`<input[^>]*value="${scope}"[^>]*>`, 'u').exec(html)?.[0] ?? '';
+
+    // Default: only the read-only scope is ticked.
+    expect(inputOf(r.text, 'demo:read')).toContain('checked');
+    expect(inputOf(r.text, 'demo:write')).not.toContain('checked');
+
+    const all = await post(r.text, 'select_all');
+    expect(all.status).toBe(200);
+    expect(inputOf(all.text, 'demo:read')).toContain('checked');
+    expect(inputOf(all.text, 'demo:write')).toContain('checked');
+    expect(inputOf(all.text, 'demo:admin')).not.toContain('checked');
+    expect(inputOf(all.text, 'demo:admin')).toContain('disabled');
+
+    const none = await post(all.text, 'select_none');
+    expect(none.status).toBe(200);
+    for (const scope of ['demo:read', 'demo:write', 'demo:admin']) expect(inputOf(none.text, scope)).not.toContain('checked');
+    expect(inputOf(none.text, 'demo:admin')).toContain('disabled');
+
+    // The interaction is still open: a missing CSRF token is still refused.
+    const noCsrf = await sendHttp(`${baseUrl}${interactionPath}`, {
+      method: 'POST',
+      headers: { host: 'localhost:3940', origin: 'http://localhost:3940', 'sec-fetch-site': 'same-origin', 'content-type': 'application/x-www-form-urlencoded', cookie: cookie() },
+      body: 'decision=select_all',
+    });
+    expect(noCsrf.status).toBeGreaterThanOrEqual(400);
   });
 
   it('keeps cookies without Secure and omits HSTS on http://localhost dev issuers, and supports CSRF key rotation', async () => {
