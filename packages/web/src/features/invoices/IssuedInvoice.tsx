@@ -339,9 +339,10 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
   const pdfRegionId = useId();
   const [downloadFailed, setDownloadFailed] = useState<unknown>(undefined);
   const layouts = useLayoutChoices();
-  // The copy keeps the layout of its source while that layout still exists (ADR-0050 slice 5); without an own layout nothing is sent.
+  // The copy keeps the layout of its source while that layout still exists (ADR-0050 slice 5); without an own layout nothing is sent. A source drawn
+  // with what is the standard today is not pinned: its copy follows the standard, as a new draft does.
   const sourceLayout = doc.layoutRef ?? doc.effectiveLayout?.ref ?? null;
-  const keepLayout = layouts.hasOwn && layouts.exists(sourceLayout) ? sourceLayout : null;
+  const keepLayout = layouts.hasOwn && layouts.exists(sourceLayout) && sourceLayout !== layouts.standardRef ? sourceLayout : null;
   const copy = useMutation({
     mutationFn: () =>
       callCommand('invoice.draft.create', {

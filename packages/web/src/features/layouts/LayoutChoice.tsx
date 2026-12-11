@@ -12,7 +12,8 @@ export function useLayoutChoices() {
   const hasOwn = layouts.some((layout) => !layout.builtIn);
   const standard = layouts.find((layout) => layout.isStandard) ?? layouts.find((layout) => layout.builtIn);
   const exists = (ref: string | null): boolean => ref !== null && layouts.some((layout) => (layout.builtIn ? layout.key === ref : layout.id === ref));
-  return { loaded: list.data !== undefined, layouts, hasOwn, standardName: standard?.name, exists };
+  const standardRef = standard === undefined ? null : standard.builtIn ? standard.key : standard.id;
+  return { loaded: list.data !== undefined, layouts, hasOwn, standardName: standard?.name, standardRef, exists };
 }
 
 interface Props {
