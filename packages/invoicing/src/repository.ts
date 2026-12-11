@@ -802,6 +802,8 @@ export interface RenderInput {
   readonly letterPaper?: { readonly bytes: Uint8Array; readonly mimeType: string } | undefined;
   /** The own image of the pages after the first (layout `letterPaper.followingPages` `own`). */
   readonly letterPaperFollowing?: { readonly bytes: Uint8Array; readonly mimeType: string } | undefined;
+  /** The image files of the layout's image extras (ADR-0050 slice 6), by the extra's id. */
+  readonly extraImages?: Readonly<Record<string, { readonly bytes: Uint8Array; readonly mimeType: string }>> | undefined;
   /** The layout to draw with (ADR-0050). Absent: the page as it was drawn before layouts. */
   readonly layout?: import('@marie/einvoice').DocumentLayout | undefined;
   /** The files of the own fonts the layout names (`own:<id>`), as bytes (ADR-0050 slice 6); the renderer reads no storage. */

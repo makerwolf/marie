@@ -15,8 +15,8 @@ import { readFileSync } from 'node:fs';
 import PDFDocument from 'pdfkit';
 import { writeCii } from './cii.js';
 import { glyphChecker } from './font-check.js';
-import { CONTINUATION_TOP, FOOTER_TOP_STD, MM, PAGE_HEIGHT, PAGE_WIDTH, pageMetrics, type FontSource, type OwnFontFiles, type RectMm } from './invoice-metrics.js';
-import { layoutForKind, type DocumentLayout, type FooterItem } from './layout.js';
+import { CONTINUATION_TOP, FOOTER_TOP_STD, MM, PAGE_HEIGHT, PAGE_WIDTH, freeFrameBox, pageMetrics, type FontSource, type OwnFontFiles, type RectMm } from './invoice-metrics.js';
+import { EXTRA_TEXT_SIZE_PT, layoutForKind, type DocumentLayout, type Extra, type FooterItem } from './layout.js';
 import type { Invoice } from './model.js';
 import { XML_FILE_NAME, facturXMetadata } from './pdf.js';
 import { documentKindOf, type PrintLabels, type PrintableAdvanceFinal, type PrintableInvoice, type PrintableLine } from './printable.js';
@@ -49,18 +49,22 @@ export interface InvoiceRenderOptions {
   readonly layout?: DocumentLayout | undefined;
   /** The files of the own fonts the layout names (`type.baseFont`, `type.headingFont` as `own:<id>`), as bytes (ADR-0050 slice 6). An own font that is missing here is drawn in Inter. */
   readonly ownFonts?: OwnFontFiles | undefined;
+  /** The image files of the layout's image extras (ADR-0050 slice 6), by the extra's id (PNG or JPEG bytes). An image extra without one here is not drawn. */
+  readonly extraImages?: Readonly<Record<string, PrintLogo>> | undefined;
   /** Receives where each element was drawn (see `LayoutFrameReport`); the bytes are the same with and without it. */
   readonly report?: LayoutFrameReport | undefined;
 }
 
 /** Where the renderer drew an element of the page (ADR-0050 slice 3): millimetres from the top-left corner of the page, page numbers from 1. */
 export interface LayoutFrame {
-  /** `logo`, `contact`, `returnAddress`, `addressField`, `infoBlock`, `table`, `paymentCode`, `footer`, `footerColumn`. */
+  /** `logo`, `contact`, `returnAddress`, `addressField`, `infoBlock`, `table`, `paymentCode`, `footer`, `footerColumn`, `extra`. */
   readonly element: string;
+  /** The id of an `extra` (a free text field or a further image of the layout). */
+  readonly id?: string;
   /** The column of a `footerColumn`, from 0. */
   readonly index?: number;
   /** `logo`: `logo` when the image is drawn (its box, not the fitted image), `name` when the business name stands in its place (the box of the text line). */
-  readonly kind?: 'logo' | 'name';
+  readonly kind?: 'logo' | 'name' | 'text' | 'image';
   readonly page: number;
   readonly xMm: number;
   readonly yMm: number;
@@ -68,7 +72,7 @@ export interface LayoutFrame {
   readonly heightMm: number;
   /**
    * `contact` and `footerColumn` of a free frame: the frame itself (its width and largest height), and `true` when lines did not fit and were not drawn.
-   * An element in its place reports what was drawn.
+   * An element in its place reports what was drawn. An `extra` in the letterhead or the footer reports its frame, one at the end of the body what it took (its width and height used).
    */
   readonly overflow?: boolean;
 }
@@ -80,6 +84,20 @@ export function frameOverflows(report: LayoutFrameReport): Array<{ readonly path
     if (frame.overflow !== true) continue;
     if (frame.element === 'contact') found.set('contact', { path: 'letterhead.contact.free', subject: 'contact' });
     else if (frame.element === 'footerColumn' && frame.index !== undefined) found.set(`footerColumn.${frame.index}`, { path: `footer.columnFrames.${frame.index}`, subject: `footerColumn.${frame.index}` });
+  }
+  return [...found.values()];
+}
+
+/**
+ * The extras whose text was cut (`overflow`), once each, by the id and the index in the layout's `extras`. They are kept apart from `frameOverflows`: the content of an
+ * extra is the layout's own and was seen in the editor, so the issue of a document never asks the person to acknowledge it; the preview shows it as a warning.
+ */
+export function extraOverflows(report: LayoutFrameReport, layout: DocumentLayout | undefined): Array<{ readonly path: string; readonly subject: string }> {
+  const found = new Map<string, { path: string; subject: string }>();
+  for (const frame of report.frames) {
+    if (frame.element !== 'extra' || frame.overflow !== true || frame.id === undefined) continue;
+    const index = (layout?.extras ?? []).findIndex((extra) => extra.id === frame.id);
+    found.set(frame.id, { path: `extras.${Math.max(0, index)}`, subject: `extra.${frame.id}` });
   }
   return [...found.values()];
 }
@@ -210,10 +228,10 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
 
   /** Records where an element was drawn (points in, millimetres out); reads positions only, never touches the document. */
   let pageNumber = 1;
-  const frame = (element: string, x: number, top: number, width: number, height: number, extra: { index?: number; kind?: 'logo' | 'name'; page?: number; overflow?: boolean } = {}): void => {
+  const frame = (element: string, x: number, top: number, width: number, height: number, extra: { index?: number; id?: string; kind?: 'logo' | 'name' | 'text' | 'image'; page?: number; overflow?: boolean } = {}): void => {
     if (options.report === undefined) return;
     const round = (value: number): number => Math.round((value / MM) * 100) / 100;
-    options.report.frames.push({ element, ...(extra.index !== undefined && { index: extra.index }), ...(extra.kind !== undefined && { kind: extra.kind }), page: extra.page ?? pageNumber, xMm: round(x), yMm: round(top), widthMm: round(width), heightMm: round(height), ...(extra.overflow === true && { overflow: true }) });
+    options.report.frames.push({ element, ...(extra.id !== undefined && { id: extra.id }), ...(extra.index !== undefined && { index: extra.index }), ...(extra.kind !== undefined && { kind: extra.kind }), page: extra.page ?? pageNumber, xMm: round(x), yMm: round(top), widthMm: round(width), heightMm: round(height), ...(extra.overflow === true && { overflow: true }) });
   };
 
   const chunks: Buffer[] = [];
@@ -265,11 +283,11 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     return doc.heightOfString(value, { width, lineGap: 1 * s });
   };
   /** The first lines (whole lines of text, each possibly wrapped) that fit in `maxHeight` when drawn as `text` draws them at `size` with `lineGap`. */
-  const fitLines = (lines: readonly string[], width: number, maxHeight: number, size: number, lineGap: number): { lines: readonly string[]; overflow: boolean } => {
+  const fitLines = (lines: readonly string[], width: number, maxHeight: number, size: number, lineGap: number, font: 'regular' | 'bold' = 'regular'): { lines: readonly string[]; overflow: boolean } => {
     let count = lines.length;
     const fits = (): boolean => {
       const run = lines.slice(0, count).join('\n');
-      doc.font(faceFor('regular', run)).fontSize(size * s);
+      doc.font(faceFor(font, run)).fontSize(size * s);
       return doc.heightOfString(run, { width, lineGap: lineGap * s }) <= maxHeight;
     };
     while (count > 0 && !fits()) count -= 1;
@@ -346,6 +364,42 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     for (const mark of m.foldMarks) {
       doc.moveTo(0, mark.y).lineTo(mark.length, mark.y).lineWidth(0.4).strokeColor(LIGHT).stroke();
     }
+  };
+
+  // Free text fields and further images (ADR-0050 slice 6). The image of an extra is opened once and drawn as the same object wherever it stands.
+  const extras: readonly Extra[] = layout?.extras ?? [];
+  const extraImages = new Map<string, PDFKit.Mixins.ImageSrc>();
+  for (const extra of extras) {
+    const file = extra.kind === 'image' ? options.extraImages?.[extra.id] : undefined;
+    const opened = openImage(file);
+    if (opened !== undefined) extraImages.set(extra.id, opened);
+  }
+  /** What an extra needs in a box of `width` and `maxHeight` (points): its height, whether text was cut, and how to draw it with its left edge at `x` (`side`: the side of the box the image is aligned to). */
+  const extraBox = (extra: Extra, width: number, maxHeight: number): { height: number; overflow: boolean; draw: (x: number, y: number, side: 'left' | 'center' | 'right') => void } | undefined => {
+    if (extra.kind === 'text') {
+      const size = EXTRA_TEXT_SIZE_PT[extra.size];
+      const font = extra.bold ? 'bold' : 'regular';
+      const fitted = fitLines(extra.text.split('\n'), width, maxHeight, size, 1, font);
+      const shown = fitted.lines.join('\n');
+      return {
+        height: fitted.lines.length === 0 ? 0 : height(shown, width, size, font),
+        overflow: fitted.overflow,
+        draw: (x, y) => {
+          if (fitted.lines.length > 0) text(shown, x, y, { font, size, color: extra.color === 'accent' ? accent : INK, width, align: extra.align });
+        },
+      };
+    }
+    const image = extraImages.get(extra.id) as (PDFKit.Mixins.ImageSrc & { width: number; height: number }) | undefined;
+    if (image === undefined) return undefined;
+    const scale = Math.min(width / image.width, maxHeight / image.height);
+    const drawnWidth = image.width * scale;
+    return {
+      height: image.height * scale,
+      overflow: false,
+      draw: (x, y, side) => {
+        doc.image(image, x + (side === 'left' ? 0 : side === 'center' ? (width - drawnWidth) / 2 : width - drawnWidth), y, { width: drawnWidth });
+      },
+    };
   };
 
   paperBackground(true);
@@ -659,6 +713,24 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   for (const note of invoice.notes) y += text(note, LEFT, y, { size: 9 }) + 4 * s;
   y += 4 * s;
   for (const row of paymentBlock) y += text(row, LEFT, y, { size: 8.5, color: GRAY }) + 2 * s;
+  // Extras at the end of the body: after the last block, kept together, on the next page when they do not fit.
+  for (const extra of extras) {
+    if (extra.area !== 'bodyEnd') continue;
+    const width = extra.widthMm * MM;
+    const box = extraBox(extra, width, extra.maxHeightMm * MM);
+    if (box === undefined || (extra.kind === 'text' && box.height === 0)) continue;
+    let above = extra.spaceAboveMm * MM;
+    if (y + above + box.height > BODY_BOTTOM) {
+      plainPage();
+      y = CONTINUATION_TOP + 14 * s;
+      above = 0;
+    }
+    y += above;
+    const x = extra.place === 'left' ? LEFT : extra.place === 'center' ? LEFT + (WIDTH - width) / 2 : RIGHT - width;
+    box.draw(x, y, extra.place);
+    frame('extra', x, y, width, box.height, { id: extra.id, kind: extra.kind, overflow: box.overflow });
+    y += box.height;
+  }
 
   // ScanToPay (ADR-0039): lower corner of the last page, above the footer; a page of its own when the content reaches into it.
   const scan = scanToPayMatrixOf(invoice);
@@ -705,6 +777,15 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
       }
       frame('footer', LEFT, FOOTER_TOP - 6, WIDTH, footerBottom - (FOOTER_TOP - 6), { page: index + 1 });
     }
+    // Free extras of the letterhead (first page) and of the footer (the pages that have the footer), drawn after the rest of the page; also on a letter paper.
+    for (const extra of extras) {
+      if (extra.area === 'bodyEnd' || (extra.area === 'letterhead' ? index !== 0 : !(m.footer.onEveryPage || index === 0))) continue;
+      const free = freeFrameBox(extra);
+      const box = extraBox(extra, free.width, free.maxHeight);
+      if (box === undefined) continue;
+      box.draw(free.x, free.y, free.align);
+      frame('extra', free.x, free.y, free.width, free.maxHeight, { id: extra.id, kind: extra.kind, page: index + 1, overflow: box.overflow });
+    }
     if (m.footer.pageNumbers) text(`${label(labels, 'page')} ${index + 1}/${range.count}`, RIGHT - 60, FOOTER_TOP_STD + FOOTER_ROW * s, { size: 7, color: GRAY, width: 60, align: 'right' });
   }
 
@@ -733,6 +814,7 @@ export function renderIssuedInvoice(
     readonly letterPaperFollowing?: PrintLogo | undefined;
     readonly layout?: DocumentLayout | undefined;
     readonly ownFonts?: OwnFontFiles | undefined;
+    readonly extraImages?: Readonly<Record<string, PrintLogo>> | undefined;
     readonly report?: LayoutFrameReport | undefined;
   },
   producer = 'MARIE',
@@ -745,6 +827,7 @@ export function renderIssuedInvoice(
     ...(input.letterPaperFollowing !== undefined && { letterPaperFollowing: input.letterPaperFollowing }),
     ...(input.layout !== undefined && { layout: input.layout }),
     ...(input.ownFonts !== undefined && { ownFonts: input.ownFonts }),
+    ...(input.extraImages !== undefined && { extraImages: input.extraImages }),
     ...(input.report !== undefined && { report: input.report }),
     ...(input.en16931 !== undefined && { embeddedXml: writeCii(input.en16931) }),
   });

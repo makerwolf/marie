@@ -1,10 +1,10 @@
-import { useEffect, useId, useState } from 'react';
-import { uploadLogo } from '../../api/files';
+import { useEffect, useState } from 'react';
 import { useI18n, type MessageKey } from '../../i18n';
-import { ErrorNotice } from '../../ui/Alert';
 import { Field } from '../../ui/Field';
 import { CheckInput, Group, NumberInput, SelectInput, SignButton, type Choice } from './controls';
+import { ExtrasSection } from './ExtrasSection';
 import { FooterEditor } from './FooterEditor';
+import { ImageControl } from './ImageControl';
 import { PositionControl } from './FreeControls';
 import { freeBoxOf, startBox, withFree, withoutFree, type Box, type Target } from './freePosition';
 import { columnName, contrastOnWhite, deviationColumns, moved, paperSettings, problemAt, problemWords, withDeviation, withPaperSettings, type FollowingPages, type Layout, type LayoutOptions, type PageFrame, type Place, type Problem, type Side, type Working } from './model';
@@ -294,75 +294,11 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
         />
       </Group>
 
+      <ExtrasSection working={working} options={options} problems={problems} disabled={disabled} pageWidthMm={pageWidthMm} onChange={onChange} />
+
       <Group id="layout-g-following" title={t('layouts.group.following')}>
         <CheckInput label={t('layouts.following.logo')} checked={layout.followingPages.logo} disabled={headDisabled} onChange={(logo) => edit({ followingPages: { logo } })} />
       </Group>
-    </div>
-  );
-}
-
-/**
- * An image of the layout: its logo or its letter paper. Shown, uploaded (stored as a file first, as on "Meine Firma"), removed. An image is part of the
- * working copy until "Übernehmen".
- */
-function ImageControl({ fileId, disabled, onFileId, purpose, testId, labels }: { fileId: string | null; disabled: boolean; onFileId: (fileId: string | null) => void; purpose: 'logo' | 'letter_paper'; testId: string; labels: { title: string; none: string; alt: string; upload: string; remove: string; uploading: string } }) {
-  const inputId = useId();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<unknown>(undefined);
-  // A file that was just uploaded is not named by any saved version yet, so the server would not show it: show the chosen file itself.
-  const [local, setLocal] = useState<{ fileId: string; url: string } | undefined>(undefined);
-  useEffect(() => () => (local === undefined ? undefined : URL.revokeObjectURL(local.url)), [local]);
-  const source = fileId === null ? undefined : local?.fileId === fileId ? local.url : `/api/organization/logo/${encodeURIComponent(fileId)}`;
-  return (
-    <div className="stack-sm">
-      <span className={styles['label']}>{labels.title}</span>
-      {error !== undefined && <ErrorNotice error={error} />}
-      {source === undefined ? (
-        <p data-testid={`${testId}-none`} className="muted">
-          {labels.none}
-        </p>
-      ) : (
-        <img src={source} alt={labels.alt} data-testid={testId} className={purpose === 'letter_paper' ? styles['paperThumb'] : styles['logo']} />
-      )}
-      {!disabled && (
-        <div className="cluster">
-          <label htmlFor={inputId}>{labels.upload}</label>
-          <input
-            id={inputId}
-            type="file"
-            accept="image/png,image/jpeg"
-            disabled={busy}
-            onChange={(event) => {
-              const file = event.target.files?.[0];
-              event.target.value = '';
-              if (file === undefined) return;
-              setBusy(true);
-              setError(undefined);
-              uploadLogo(file, purpose).then(
-                (id) => {
-                  setBusy(false);
-                  setLocal({ fileId: id, url: URL.createObjectURL(file) });
-                  onFileId(id);
-                },
-                (failure: unknown) => {
-                  setBusy(false);
-                  setError(failure);
-                },
-              );
-            }}
-          />
-          {fileId !== null && (
-            <button type="button" className="btn" disabled={busy} onClick={() => onFileId(null)}>
-              {labels.remove}
-            </button>
-          )}
-          {busy && (
-            <span role="status" className="muted">
-              {labels.uploading}
-            </span>
-          )}
-        </div>
-      )}
     </div>
   );
 }

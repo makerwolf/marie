@@ -83,6 +83,11 @@ export function layoutElements(layout: DocumentLayout, context: GeometryContext)
       elements.push({ id: `footerColumn.${index}`, path: `footer.columns.${index}`, area: 'footer', free: false, rect: { xMm: (m.left + index * (slotWidth + 6)) / MM, yMm: FOOTER_TOP_STD / MM, widthMm: slotWidth / MM, heightMm: heightPt / MM }, carries });
     }
   });
+  // Free text fields and images in the letterhead or the footer (ADR-0050 slice 6): always a free frame; they carry no statement the country asks for.
+  (layout.extras ?? []).forEach((extra, index) => {
+    if (extra.area === 'bodyEnd') return;
+    elements.push({ id: `extra.${extra.id}`, path: `extras.${index}`, area: extra.area, free: true, rect: { xMm: leftEdgeMm(extra, extra.widthMm), yMm: extra.yMm, widthMm: extra.widthMm, heightMm: extra.maxHeightMm }, carries: [] });
+  });
   return elements;
 }
 

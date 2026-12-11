@@ -206,4 +206,85 @@ describe('contrastOnWhite', () => {
       expect(codes({ ...MARIE_STANDARD_LAYOUT, letterPaper: 3 })).toEqual(['unknown_value:letterPaper']);
     });
   });
+
+  describe('extras (further elements)', () => {
+    const text = { id: 'a', area: 'letterhead', anchor: 'left', xMm: 82, yMm: 14, widthMm: 40, maxHeightMm: 10, kind: 'text', text: 'Hallo', size: 'normal', bold: false, color: 'text', align: 'left' };
+    const image = { id: 'b', area: 'footer', anchor: 'left', xMm: 20, yMm: 252, widthMm: 30, maxHeightMm: 18, kind: 'image' };
+    const end = { id: 'c', area: 'bodyEnd', place: 'right', widthMm: 60, maxHeightMm: 30, spaceAboveMm: 6, kind: 'image' };
+    const withExtras = (...extras: unknown[]) => ({ ...MARIE_STANDARD_LAYOUT, extras });
+    const ctx: LayoutCheckContext = { ...context, extraImageIds: ['b', 'c'] };
+
+    it('accepts text and image extras in every area', () => {
+      expect(codes(withExtras(text, image, end), ctx)).toEqual([]);
+      expect(codes({ ...MARIE_STANDARD_LAYOUT, extras: [] }, ctx)).toEqual([]);
+    });
+
+    it('refuses an image extra without a file', () => {
+      expect(codes(withExtras(image, end), { ...context, extraImageIds: ['c'] })).toEqual(['extra_image_missing:extras.0:b']);
+      expect(codes(withExtras(end), context)).toEqual(['extra_image_missing:extras.0:c']);
+    });
+
+    it('refuses an id used twice and a bad id', () => {
+      expect(codes(withExtras(text, { ...image, id: 'a' }), { ...ctx, extraImageIds: ['a'] })).toEqual(['extra_id_twice:extras.1.id:a']);
+      expect(codes(withExtras({ ...text, id: 'with space' }), ctx)).toEqual(['unknown_value:extras.0.id']);
+      expect(codes(withExtras({ ...text, id: undefined }), ctx)).toEqual(['unknown_value:extras.0.id']);
+    });
+
+    it('refuses more than twelve extras and data that is no list', () => {
+      const many = Array.from({ length: 13 }, (_, i) => ({ ...text, id: `t${i}`, yMm: 2 }));
+      expect(codes(withExtras(...many), ctx)).toEqual(['value_out_of_range:extras']);
+      expect(codes({ ...MARIE_STANDARD_LAYOUT, extras: 'many' }, ctx)).toEqual(['value_out_of_range:extras']);
+      expect(codes(withExtras(3), ctx)).toEqual(['unknown_value:extras.0']);
+    });
+
+    it('refuses values out of range and unknown values', () => {
+      expect(codes(withExtras({ ...text, text: '' }), ctx)).toEqual(['value_out_of_range:extras.0.text']);
+      expect(codes(withExtras({ ...text, text: 'x'.repeat(501) }), ctx)).toEqual(['value_out_of_range:extras.0.text']);
+      expect(codes(withExtras({ ...text, size: 'huge', bold: 'yes', color: 'red', align: 'justify' }), ctx)).toEqual(['unknown_value:extras.0.size', 'unknown_value:extras.0.bold', 'unknown_value:extras.0.color', 'unknown_value:extras.0.align']);
+      expect(codes(withExtras({ ...text, area: 'sidebar' }), ctx)).toEqual(['unknown_value:extras.0.area']);
+      expect(codes(withExtras({ ...text, kind: 'video' }), ctx)).toEqual(['unknown_value:extras.0.kind']);
+      expect(codes(withExtras({ ...text, widthMm: 5 }), ctx)).toEqual(['value_out_of_range:extras.0.widthMm']);
+      expect(codes(withExtras({ ...end, widthMm: 5, maxHeightMm: 500, spaceAboveMm: 40, place: 'middle' }), ctx)).toEqual([
+        'unknown_value:extras.0.place',
+        'value_out_of_range:extras.0.widthMm',
+        'value_out_of_range:extras.0.maxHeightMm',
+        'value_out_of_range:extras.0.spaceAboveMm',
+      ]);
+    });
+
+    it('keeps an element at the end of the body inside the text width', () => {
+      // the text width is 210 mm less the margins: 170 mm at the standard margin of 20 mm
+      expect(codes(withExtras({ ...end, widthMm: 170 }), ctx)).toEqual([]);
+      expect(codes(withExtras({ ...end, widthMm: 175 }), ctx)).toEqual(['value_out_of_range:extras.0.widthMm']);
+      expect(codes({ ...withExtras({ ...end, widthMm: 170 }), page: { marginMm: 30 } }, ctx)).toEqual(['value_out_of_range:extras.0.widthMm']);
+    });
+
+    it('judges a letterhead or footer extra as a free element', () => {
+      expect(codes(withExtras({ ...text, yMm: 50 }), ctx)).toEqual(['outside_area:extras.0:extra.a']);
+      expect(codes(withExtras({ ...image, yMm: 200 }), ctx)).toEqual(['outside_area:extras.0:extra.b']);
+      // over the logo box (a placed element): a warning
+      expect(codes(withExtras({ ...text, anchor: 'left', xMm: 20, yMm: 14 }), ctx)).toEqual(['elements_overlap:extras.0:logo+extra.a']);
+      expect(checkLayout(withExtras({ ...text, anchor: 'left', xMm: 20, yMm: 14 }), ctx)[0]?.severity).toBe('warning');
+      // two extras over each other
+      expect(codes(withExtras(text, { ...text, id: 'a2' }), ctx)).toEqual(['elements_overlap:extras.0:extra.a+extra.a2']);
+    });
+
+    it('refuses an extra over the only carrier of a required statement', () => {
+      const noName = {
+        ...MARIE_STANDARD_LAYOUT,
+        addressField: { ...MARIE_STANDARD_LAYOUT.addressField, returnAddressLine: false },
+        footer: { ...MARIE_STANDARD_LAYOUT.footer, columns: [[{ field: 'iban' }]] },
+        extras: [{ ...text, anchor: 'left', xMm: 20, yMm: 14 }],
+      };
+      const result = checkLayout(noName, { requiredSellerStatements: ['name'], hasLogo: false, extraImageIds: [] });
+      expect(result.map((problem) => `${problem.severity}:${problem.code}`)).toEqual(['error:covers_required']);
+    });
+
+    it('judges extras on a letter paper by their frames only', () => {
+      const paper: LayoutCheckContext = { requiredSellerStatements: ['name'], hasLogo: true, extraImageIds: [], letterPaper: { hasFollowing: false } };
+      const layout = { ...MARIE_STANDARD_LAYOUT, letterPaper: { followingPages: 'same', statesSeller: true }, extras: [{ ...text, anchor: 'left', xMm: 20, yMm: 14 }] };
+      expect(codes(layout, paper)).toEqual([]);
+      expect(codes({ ...layout, extras: [{ ...text, yMm: 50 }] }, paper)).toEqual(['outside_area:extras.0:extra.a']);
+    });
+  });
 });

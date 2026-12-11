@@ -18,6 +18,8 @@ export interface LayoutVersionRecord {
   readonly letterPaperFileId: string | null;
   /** The own image of the pages after the first, used when the layout's `letterPaper.followingPages` is `own`. */
   readonly letterPaperFollowingFileId: string | null;
+  /** The image files of the layout's image extras (ADR-0050 slice 6), by the extra's id; `{}`: none. */
+  readonly extraImageFileIds: Readonly<Record<string, string>>;
   readonly createdAt: string;
   readonly createdBy: ActorRef;
 }
@@ -27,6 +29,8 @@ export interface LayoutFiles {
   readonly logoFileId: string | null;
   readonly letterPaperFileId?: string | null | undefined;
   readonly letterPaperFollowingFileId?: string | null | undefined;
+  /** The image files of the layout's image extras by the extra's id; absent: none. */
+  readonly extraImageFileIds?: Readonly<Record<string, string>> | undefined;
 }
 
 /** A layout of the organization with its newest version. */
@@ -75,6 +79,8 @@ export type FrozenLayout = ({ readonly key: 'marie_standard' } | { readonly layo
   /** The letter paper of that day (ADR-0050 slice 6); absent on layouts frozen before: none. */
   readonly letterPaperFileId?: string | null | undefined;
   readonly letterPaperFollowingFileId?: string | null | undefined;
+  /** The image files of the layout's image extras of that day (ADR-0050 slice 6), by the extra's id; absent: none. */
+  readonly extraImageFileIds?: Readonly<Record<string, string>> | undefined;
   /**
    * The files of the own fonts the layout names (ADR-0050 slice 6), by `own:<id>`, as they were at the issue: the layout version does not copy font files, the
    * document does name them, so it is drawn again with the same files after the font record was deleted. Absent: no own font.
@@ -98,6 +104,7 @@ export const frozenOf = (id: string, version: LayoutVersionRecord): FrozenLayout
   logoFileId: version.logoFileId,
   ...(version.letterPaperFileId !== null && { letterPaperFileId: version.letterPaperFileId }),
   ...(version.letterPaperFollowingFileId !== null && { letterPaperFollowingFileId: version.letterPaperFollowingFileId }),
+  ...(Object.keys(version.extraImageFileIds).length > 0 && { extraImageFileIds: version.extraImageFileIds }),
 });
 
 /** An own font of the organization (ADR-0050 slice 6): files of one family by style, and what was measured when they were uploaded. Never changed; another file is another font. */

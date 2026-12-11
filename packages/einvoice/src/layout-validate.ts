@@ -6,6 +6,9 @@ import {
   FOOTER_FIELDS,
   LAYOUT_FONT_IDS,
   DOCUMENT_KINDS,
+  EXTRA_AREAS,
+  EXTRA_TEXT_SIZES,
+  MAX_EXTRAS,
   LOCKED_TABLE_COLUMNS,
   OPTIONAL_TABLE_COLUMNS,
   isOwnFontRef,
@@ -33,6 +36,8 @@ export interface LayoutCheckContext {
    * printed, so their rules are skipped and only `statesSeller` or the return address line can carry the seller's statements. The ratios are
    * height over width of the stored images, when the caller knows them.
    */
+  /** The ids of the image extras that have a file on the layout version (ADR-0050 slice 6); an image extra not in this list is `extra_image_missing`. Absent: none. */
+  readonly extraImageIds?: readonly string[] | undefined;
   readonly letterPaper?: {
     readonly hasFollowing: boolean;
     readonly ratio?: number | undefined;
@@ -59,6 +64,13 @@ export const LAYOUT_RANGES = {
   freeYMm: { min: 0, max: PAGE_HEIGHT_MM },
   frameWidthMm: { min: 20, max: PAGE_WIDTH_MM },
   frameMaxHeightMm: { min: 5, max: PAGE_HEIGHT_MM },
+  /** Further elements (slice 6): the most, the characters of a text, the width and largest height of an element at the end of the body, the space above it. */
+  extrasMax: MAX_EXTRAS,
+  extraTextLength: { min: 1, max: 500 },
+  extraBodyWidthMm: { min: 10, max: 190 },
+  extraBodyMaxHeightMm: { min: 5, max: 100 },
+  extraSpaceAboveMm: { min: 0, max: 30 },
+  extraIdLength: { min: 1, max: 24 },
   minAccentContrast: MIN_ACCENT_CONTRAST,
 } as const;
 
@@ -228,6 +240,42 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   const followingPages = bag(input, 'followingPages', 'followingPages');
   flag(followingPages, 'logo', 'followingPages.logo');
 
+  // Further elements (ADR-0050 slice 6).
+  if (input.extras !== undefined) {
+    const extras = input.extras;
+    if (!Array.isArray(extras) || extras.length > LAYOUT_RANGES.extrasMax) add('value_out_of_range', 'extras');
+    else {
+      const ids = new Set<string>();
+      const withFile = new Set(context.extraImageIds ?? []);
+      (extras as unknown[]).forEach((extra, index) => {
+        const path = `extras.${index}`;
+        if (!isBag(extra)) return add('unknown_value', path);
+        const extraId = extra.id;
+        if (typeof extraId !== 'string' || !/^[A-Za-z0-9_-]+$/.test(extraId) || extraId.length > LAYOUT_RANGES.extraIdLength.max) add('unknown_value', `${path}.id`);
+        else if (ids.has(extraId)) add('extra_id_twice', `${path}.id`, extraId);
+        else ids.add(extraId);
+        oneOf(extra, 'kind', `${path}.kind`, ['text', 'image']);
+        oneOf(extra, 'area', `${path}.area`, EXTRA_AREAS);
+        if (extra.area === 'letterhead' || extra.area === 'footer') freeObject(extra, path, true);
+        else if (extra.area === 'bodyEnd') {
+          oneOf(extra, 'place', `${path}.place`, HORIZONTAL);
+          const margin = typeof page.marginMm === 'number' && Number.isFinite(page.marginMm) ? page.marginMm : LAYOUT_RANGES.marginMm.min;
+          number(extra, 'widthMm', `${path}.widthMm`, LAYOUT_RANGES.extraBodyWidthMm.min, Math.min(LAYOUT_RANGES.extraBodyWidthMm.max, PAGE_WIDTH_MM - 2 * margin));
+          number(extra, 'maxHeightMm', `${path}.maxHeightMm`, LAYOUT_RANGES.extraBodyMaxHeightMm.min, LAYOUT_RANGES.extraBodyMaxHeightMm.max);
+          number(extra, 'spaceAboveMm', `${path}.spaceAboveMm`, LAYOUT_RANGES.extraSpaceAboveMm.min, LAYOUT_RANGES.extraSpaceAboveMm.max);
+        }
+        if (extra.kind === 'text') {
+          const value = extra.text;
+          if (typeof value !== 'string' || value.length < LAYOUT_RANGES.extraTextLength.min || value.length > LAYOUT_RANGES.extraTextLength.max) add('value_out_of_range', `${path}.text`);
+          oneOf(extra, 'size', `${path}.size`, EXTRA_TEXT_SIZES);
+          flag(extra, 'bold', `${path}.bold`);
+          oneOf(extra, 'color', `${path}.color`, ['text', 'accent']);
+          oneOf(extra, 'align', `${path}.align`, HORIZONTAL);
+        } else if (extra.kind === 'image' && typeof extraId === 'string' && !withFile.has(extraId)) add('extra_image_missing', path, extraId);
+      });
+    }
+  }
+
   // The letter paper's own settings (ADR-0050 slice 6).
   let statesSeller = false;
   if (input.letterPaper !== undefined) {
@@ -267,10 +315,12 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   }
 
   // Free elements (slice 4): judged by their frames, once the data is sound enough to compute them.
-  if (sound && !paper && (logo.free !== undefined || contact.free !== undefined || footer.columnFrames !== undefined)) {
+  // Extras in the letterhead or the footer are free frames, also on a letter paper (a text over the paper is a use case); with a paper only they are judged.
+  const freeExtras = Array.isArray(input.extras) && (input.extras as Bag[]).some((extra) => extra.area === 'letterhead' || extra.area === 'footer');
+  if (sound && ((!paper && (logo.free !== undefined || contact.free !== undefined || footer.columnFrames !== undefined)) || freeExtras)) {
     const layout = input as unknown as DocumentLayout;
     const areas = layoutAreas(layout.addressField.form);
-    const elements = layoutElements(layout, { requiredSellerStatements: context.requiredSellerStatements, hasLogo: context.hasLogo });
+    const elements = layoutElements(layout, { requiredSellerStatements: context.requiredSellerStatements, hasLogo: context.hasLogo }).filter((element) => !paper || element.id.startsWith('extra.'));
     for (const element of elements) {
       if (element.free && !isInside(element.rect, areas[element.area])) add('outside_area', element.path, element.id);
     }

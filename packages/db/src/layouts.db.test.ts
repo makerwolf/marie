@@ -200,6 +200,34 @@ describe.skipIf(!databaseTestsEnabled)('document layouts on PostgreSQL', () => {
       const own = await run(orgs.b, 'layout.create', { name: 'Fremdes Papier' });
       expect(await refused(orgs.b, 'layout.update', { id: own['id'], layout: paper, letterPaperFileId: first, expectedVersion: 1 })).toMatchObject({ code: 'file_not_found' });
     });
+
+    it('stores the image files of the extras of a version (migration 0083): write-once, checked against the organization, carried to a copy, served and drawn', async () => {
+      const org = orgs.a;
+      const file = (await run(org, 'organization_logo.store', { fileName: 'seal.png', contentBase64: encodeBase64(sampleImagePng(80, 40, 0x44)) }))['fileId'] as string;
+      const own = await run(org, 'layout.create', { name: 'Mit Siegel' });
+      const extras = [{ id: 'seal', area: 'bodyEnd', place: 'right', widthMm: 50, maxHeightMm: 30, spaceAboveMm: 8, kind: 'image' }];
+      const layout = { ...MARIE_STANDARD_LAYOUT, extras } as DocumentLayout;
+      expect(await run(org, 'layout.update', { id: own['id'], layout, extraImageFileIds: { seal: file }, expectedVersion: 1 })).toMatchObject({ versionNo: 2, extraImageFileIds: { seal: file } });
+      expect(await rows(`SELECT extra_image_file_ids FROM document_layout_version WHERE layout_id = $1 ORDER BY version_no`, [own['id']])).toEqual([{ extra_image_file_ids: {} }, { extra_image_file_ids: { seal: file } }]);
+      expect(await run(org, 'layout.get', { id: own['id'] })).toMatchObject({ extraImageFileIds: { seal: file } });
+      expect(await run(org, 'layout.create', { name: 'Kopie mit Siegel', copyFrom: own['id'] })).toMatchObject({ extraImageFileIds: { seal: file } });
+      await expect(t.admin.query(`UPDATE document_layout_version SET extra_image_file_ids = '{}' WHERE layout_id = $1`, [own['id']])).rejects.toThrow(/layout_frozen/);
+      // a JSON object has no foreign key: the insert trigger refuses a file that is not the organization's own, and a value that is no file
+      const foreign = (await run(orgs.b, 'organization_logo.store', { fileName: 'seal.png', contentBase64: encodeBase64(sampleImagePng(80, 40, 0x55)) }))['fileId'] as string;
+      const insert = (value: object) =>
+        t.admin.query(`INSERT INTO document_layout_version (organization_id, layout_id, version_no, layout, extra_image_file_ids) VALUES ($1, $2, 99, '{}', $3::jsonb)`, [org.id, own['id'], JSON.stringify(value)]);
+      await expect(insert({ seal: foreign })).rejects.toThrow(/layout_file_unknown/);
+      await expect(insert({ seal: 'not-a-file' })).rejects.toThrow(/layout_file_unknown/);
+      await expect(t.admin.query(`INSERT INTO document_layout_version (organization_id, layout_id, version_no, layout, extra_image_file_ids) VALUES ($1, $2, 99, '{}', '[]')`, [org.id, own['id']])).rejects.toThrow();
+      expect(await refused(orgs.b, 'layout.update', { id: (await run(orgs.b, 'layout.create', { name: 'Fremdes Siegel' }))['id'], layout, extraImageFileIds: { seal: file }, expectedVersion: 1 })).toMatchObject({ code: 'file_not_found' });
+      // the file is served like a logo (the repository's isLogo), so an issued document is drawn with it and freezes the map
+      await run(org, 'layout.set_standard', { id: own['id'] });
+      seen = [];
+      const issued = await run(org, 'invoice.issue', { id: (await draft('a'))['id'] });
+      expect((await renderingOf(issued['id']))['layout']).toMatchObject({ layoutId: own['id'], versionNo: 2, extraImageFileIds: { seal: file } });
+      expect(seen.at(-1)?.extraImages).toMatchObject({ seal: { mimeType: 'image/png' } });
+      await run(org, 'layout.set_standard', { id: 'marie_standard' });
+    });
   });
 
   describe('the layout of a document', () => {

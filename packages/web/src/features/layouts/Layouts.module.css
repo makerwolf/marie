@@ -247,3 +247,21 @@
   font-size: var(--text-sm);
   color: var(--text-muted);
 }
+
+/* A card of the group "Zusätzliche Elemente" (ADR-0050 slice 6). */
+.extraCard {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 0.75rem);
+  padding: var(--space-3, 0.75rem);
+  border: 1px solid var(--line, #d0d0d0);
+  border-radius: var(--radius, 6px);
+}
+
+.extraHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}

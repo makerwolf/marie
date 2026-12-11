@@ -113,6 +113,20 @@ const paperExtras: Record<string, { letterPaper: { bytes: Uint8Array; mimeType: 
   'layout-letter-paper-alpha-own-following': { letterPaper: { bytes: paperPng(210, 297, true), mimeType: 'image/png' }, letterPaperFollowing: { bytes: paperPng(420, 594, false), mimeType: 'image/png' } },
 };
 
+// Free text fields and further images (ADR-0050 slice 6): a text and an image with alpha in the letterhead, a bold accent text on every footer, an image with alpha
+// and a text at the end of the body of a long document (several pages); the images are PNG (RGBA) made here.
+const extrasLayout: DocumentLayout = {
+  ...MARIE_STANDARD_LAYOUT,
+  extras: [
+    { id: 'slogan', area: 'letterhead', anchor: 'left', xMm: 82, yMm: 3, widthMm: 40, maxHeightMm: 8, kind: 'text', text: 'Beratung mit Handschlag', size: 'smaller', bold: false, color: 'text', align: 'left' },
+    { id: 'seal', area: 'letterhead', anchor: 'right', xMm: 20, yMm: 2, widthMm: 25, maxHeightMm: 9, kind: 'image' },
+    { id: 'member', area: 'footer', anchor: 'left', xMm: 20, yMm: 253, widthMm: 80, maxHeightMm: 8, kind: 'text', text: 'Mitglied der Wirtschaftskammer', size: 'normal', bold: true, color: 'accent', align: 'left' },
+    { id: 'signature', area: 'bodyEnd', place: 'right', widthMm: 50, maxHeightMm: 25, spaceAboveMm: 10, kind: 'image' },
+    { id: 'thanks', area: 'bodyEnd', place: 'center', widthMm: 100, maxHeightMm: 20, spaceAboveMm: 6, kind: 'text', text: 'Vielen Dank für Ihr Vertrauen!\nŁukasz Kovač', size: 'larger', bold: false, color: 'accent', align: 'center' },
+  ],
+};
+const extraImages = { seal: { bytes: paperPng(60, 20, true), mimeType: 'image/png' }, signature: { bytes: paperPng(100, 50, true), mimeType: 'image/png' } };
+
 // An own font (ADR-0050 slice 6): the Lora files read as bytes stand for an uploaded font (regular and bold; no italic), used as base font and as heading font.
 // The buyer's name is Greek, which Lora lacks: that run is drawn in Inter, so the document embeds a second family and must still be PDF/A.
 const ownFontRef = 'own:00000000-0000-7000-8000-000000000001';
@@ -124,6 +138,7 @@ const ownFontExtras: Record<string, { ownFonts: OwnFontFiles }> = { 'layout-own-
 const layoutCases: Array<[string, Invoice, PrintableInvoice, DocumentLayout]> = [
   ['layout-own-font', domesticStandard, toPrintable(domesticStandard), ownFontLayout],
   ['layout-own-font-glyph-fallback-long', longInvoice(64), { ...toPrintable(longInvoice(64)), buyer: { ...toPrintable(longInvoice(64)).buyer, name: greekBuyer.buyer.name } }, ownFontLayout],
+  ['layout-extras-long', longInvoice(64), toPrintable(longInvoice(64)), extrasLayout],
   ['layout-letter-paper', domesticStandard, toPrintable(domesticStandard), paperLayout('same')],
   ['layout-letter-paper-alpha-own-following', longInvoice(64), toPrintable(longInvoice(64)), paperLayout('own')],
   ['layout-lora-form-a-window-right', domesticStandard, toPrintable(domesticStandard), fontLayout],
@@ -150,7 +165,7 @@ for (const [name, invoice, kind, layout] of everything) {
     pdfPath,
     kind === 'spike'
       ? await renderHybridInvoice(invoice, { labels: labelsDeAt, createdAt, producer: 'MARIE (spike)' })
-      : await renderInvoicePdf(typeof kind === 'string' ? toPrintable(invoice) : kind, { createdAt, producer: 'MARIE', embeddedXml: writeCii(invoice), ...(layout !== undefined && { layout }), ...paperExtras[name], ...ownFontExtras[name] }),
+      : await renderInvoicePdf(typeof kind === 'string' ? toPrintable(invoice) : kind, { createdAt, producer: 'MARIE', embeddedXml: writeCii(invoice), ...(layout !== undefined && { layout }), ...paperExtras[name], ...ownFontExtras[name], ...(name === 'layout-extras-long' && { extraImages }) }),
   );
 
   let report: string;

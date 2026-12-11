@@ -94,6 +94,35 @@ Die Liste zeigt je Schrift die Schnitte, die Schriftzeichen (Latein, Latein erwe
 
 Kommt in einem Text ein Zeichen vor, das die gewählte Schrift nicht hat (etwa ein griechischer Buchstabe), zeichnet MARIE diesen ganzen Text in Inter, damit keine leere Stelle entsteht. Das gilt auch für die mitgelieferten Schriften.
 
+### Zusätzliche Elemente
+
+Unter **Zusätzliche Elemente** legen Sie bis zu 12 weitere Elemente an: einen **Text** (zum Beispiel einen Leitspruch
+oder eine Mitgliedschaft) oder ein **Bild** (zum Beispiel ein Siegel oder eine Unterschrift als Bild). Jedes Element
+ist eine Karte mit seinen Feldern; **Entfernen** nimmt es mit einem Klick heraus. Der Inhalt gehört zum Layout und
+ist auf jedem Beleg derselbe; Platzhalter gibt es nicht.
+
+- **Ort**: **Briefkopf** (nur erste Seite), **Fußzeile** (auf allen Seiten, die die Fußzeile haben) oder **Am Ende des
+  Belegs**. Im Briefkopf und in der Fußzeile ist das Element ein freier Rahmen wie unter [Freie Position](#freie-position)
+  (Bezugsseite, Abstände, Breite, größte Höhe); es liegt ganz im Briefkopf bzw. in der Fußzeile. Am Ende des Belegs
+  steht es nach dem letzten Teil (nach Schlusstext und Zahlungsangaben) mit **Platz** links, Mitte oder rechts, Breite,
+  größter Höhe und **Abstand nach oben** (0 bis 30 mm); es bleibt beisammen und kommt auf die nächste Seite, wenn es
+  nicht mehr auf die Seite passt.
+- **Text**: 1 bis 500 Zeichen, Zeilenumbrüche erlaubt; Schriftgröße kleiner, normal oder größer, fett, Farbe (Textfarbe
+  oder Akzentfarbe) und Ausrichtung. Er wird in der Grundschrift des Layouts gesetzt und im Rahmen umbrochen; Zeilen,
+  die nicht in die größte Höhe passen, werden nicht gedruckt. Die Vorschau zeigt das als gelben Hinweis und der Rahmen
+  trägt die Marke **Text abgeschnitten**. Beim Ausstellen fragt MARIE dazu **nicht** nach: der Inhalt ist der Ihres
+  Layouts und in der Vorschau zu sehen.
+- **Bild**: PNG oder JPEG mit den Grenzen eines Logos (höchstens 1 MB); es wird in den Rahmen eingepasst, sein
+  Seitenverhältnis bleibt. Die Bilddatei gehört zu dieser Version des Layouts. Ein Bild ohne Datei lässt sich nicht
+  übernehmen; entfernen Sie ein Element, geht auch seine Datei aus der nächsten Version.
+- **Auf der Seite**: Die Rahmen der Elemente im Briefkopf und in der Fußzeile ziehen Sie wie freie Elemente (Ecke:
+  Größe, Pfeiltasten: 0,5 mm). Der Rahmen eines Elements am Ende des Belegs lässt sich nicht ziehen; ein Klick springt
+  bei jedem zur Karte.
+- Mit einem Briefpapier werden die Elemente weiter gedruckt (ein Text über dem Papier ist ein Anwendungsfall); ein
+  Element im Briefkopf oder in der Fußzeile darf dann auch über der Stelle des Aufdrucks stehen, MARIE sieht ihn nicht.
+- Ein Element im Briefkopf oder in der Fußzeile, das eine Pflichtangabe verdeckt, lässt sich nicht übernehmen; eines,
+  das ein anderes Element überlappt, gibt einen Hinweis.
+
 ### Abweichungen je Belegart
 
 Über den Einstellungen wählen Sie die **Belegart**: **Alle Belege (Grundlayout)** oder eine der Belegarten **Rechnung**,
@@ -238,7 +267,10 @@ Layouts wird mit `organization_logo.store` abgelegt und mit `layout.update` (`lo
 `letterPaperFollowingFileId`; die Einstellungen `letterPaper.followingPages` und `letterPaper.statesSeller` stehen in den
 Layoutdaten). `layout.preview` nimmt die beiden Dateien ebenfalls und meldet `letterPaper: true`. Eigene Schriften:
 `organization_logo.store` mit `purpose: "font"`, dann `font.create` (mit `licenceConfirmed`), `font.list`, `font.delete`; im Layout steht
-die Schrift als `own:<id>` (`layout.options` listet sie).
+die Schrift als `own:<id>` (`layout.options` listet sie). Zusätzliche Elemente stehen in den Layoutdaten unter `extras`; die Datei eines Bildes
+wird mit `organization_logo.store` abgelegt und in `extraImageFileIds` (Kennung des Elements zur Datei) an `layout.update` und `layout.preview` gegeben
+(ganze Liste ersetzt die der Version, weggelassen behält sie; Einträge ohne Bildelement werden verworfen); `layout.get` gibt sie zurück, Kopie und Wiederherstellen
+übernehmen sie, `layout.options` nennt die Höchstzahl und die Bereiche.
 
 ## Grenzen
 
@@ -246,6 +278,7 @@ die Schrift als `own:<id>` (`layout.options` listet sie).
   Tabelle und Zahlungscode nicht. Abweichungen je Belegart gibt es nur für die Spalten der Tabelle; sichtbare Angaben im Info-Block und die Reihenfolge im Hauptteil
   sind nicht einstellbar ([ADR-0050](../adr/0050-document-layouts.md)).
 - Eine Hinweis-Meldung über abgeschnittenen Text kennt die Vorschau nur für ihre Beispieltexte.
+- Zusätzliche Elemente: höchstens 12; ein Text ist auf jedem Beleg gleich; ein Element am Ende des Belegs kann nur über Ort, Platz und Abstand gesetzt werden, nicht gezogen; kursiv gibt es nicht; die Vorschau prüft den Text nur gegen die Rahmengröße.
 - Ein Rahmen kleiner als 24 Pixel auf dem Bildschirm ist nur für die Maus; die Tastatur hat dann die Felder.
 - Die Vorschau einer Belegart ist aus erfundenen Positionen gezeichnet; sie zeigt nur, wie die Spalten stehen.
 - Ein Briefpapier als PDF wird nicht angenommen; ein Bild mit mehr als 25 Millionen Bildpunkten oder mehr als 5 MB auch

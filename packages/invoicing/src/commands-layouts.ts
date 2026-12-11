@@ -18,6 +18,7 @@ import {
   MARIE_STANDARD_LAYOUT_KEY,
   OPTIONAL_TABLE_COLUMNS,
   checkLayout,
+  extraOverflows,
   frameOverflows,
   imageSize,
   layoutAreas,
@@ -34,6 +35,7 @@ import { z } from 'zod';
 import { ownFontOptions, ownFontsForCheck, ownFontRefsOf } from './commands-fonts.js';
 import { logoOf, profileOf, taxEnvironment } from './engine.js';
 import { ownFontInputs } from './layout-fonts.js';
+import { extraImagesOf } from './layout-resolve.js';
 import { InvoicingError } from './errors.js';
 import { DOCUMENT_LAYOUT_STORE, type LayoutFiles, type LayoutRecord, type LayoutVersionRecord } from './layouts.js';
 import { LOGO_TYPES } from './commands-master.js';
@@ -50,7 +52,10 @@ const layoutData = z.record(z.string(), z.unknown());
 const layoutFrame = z.object({
   element: z.string(),
   index: z.number().int().optional(),
-  kind: z.enum(['logo', 'name']).optional(),
+  /** `logo` or `name` for the logo element; `text` or `image` for an `extra`. */
+  kind: z.enum(['logo', 'name', 'text', 'image']).optional(),
+  /** The id of an `extra`. */
+  id: z.string().optional(),
   page: z.number().int(),
   xMm: z.number(),
   yMm: z.number(),
@@ -80,6 +85,8 @@ const summaryOutput = z.object({
   letterPaperFileId: id.nullable(),
   /** The own image of the pages after the first (used when the layout's `letterPaper.followingPages` is `own`); null: none. */
   letterPaperFollowingFileId: id.nullable(),
+  /** The image files of the layout's image extras (a seal, a signature as a picture), by the extra's id in the layout data; stored with organization_logo.store. `{}`: none. */
+  extraImageFileIds: z.record(z.string(), id),
 });
 
 const rangeOutput = z.object({ min: z.number(), max: z.number() });
@@ -100,6 +107,7 @@ const summaryOf = (record: LayoutRecord): Summary => ({
   logoFileId: record.current.logoFileId,
   letterPaperFileId: record.current.letterPaperFileId,
   letterPaperFollowingFileId: record.current.letterPaperFollowingFileId,
+  extraImageFileIds: { ...record.current.extraImageFileIds },
 });
 
 const versionView = (version: LayoutVersionRecord): z.output<typeof versionOutput> => ({ versionNo: version.versionNo, createdAt: version.createdAt, createdBy: version.createdBy });
@@ -110,7 +118,7 @@ async function resolveRef(context: HandlerContext, ref: string): Promise<{ reado
   if (ref === MARIE_STANDARD_LAYOUT_KEY) {
     const profile = await profileOf(context);
     return {
-      summary: { builtIn: true, key: MARIE_STANDARD_LAYOUT_KEY, id: null, name: BUILT_IN_NAME, versionNo: null, isStandard: standard === undefined, logoFileId: profile?.logoFileId ?? null, letterPaperFileId: null, letterPaperFollowingFileId: null },
+      summary: { builtIn: true, key: MARIE_STANDARD_LAYOUT_KEY, id: null, name: BUILT_IN_NAME, versionNo: null, isStandard: standard === undefined, logoFileId: profile?.logoFileId ?? null, letterPaperFileId: null, letterPaperFollowingFileId: null, extraImageFileIds: {} },
       layout: MARIE_STANDARD_LAYOUT,
       record: undefined,
     };
@@ -144,6 +152,13 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
     await requireImage(context, files.logoFileId);
     await requireImage(context, files.letterPaperFileId, 'letterPaperFileId');
     await requireImage(context, files.letterPaperFollowingFileId, 'letterPaperFollowingFileId');
+    for (const [extraId, fileId] of Object.entries(files.extraImageFileIds ?? {})) await requireImage(context, fileId, `extraImageFileIds.${extraId}`);
+  };
+  /** The map of the image extras without the entries of an id that is no image extra of the layout (an extra that was removed leaves no file behind on the version). */
+  const alignedImages = (layout: unknown, map: Readonly<Record<string, string>>): Record<string, string> => {
+    const extras = (layout as { extras?: unknown } | undefined)?.extras;
+    const imageIds = new Set(Array.isArray(extras) ? extras.filter((extra): extra is { id: string } => typeof extra === 'object' && extra !== null && (extra as { kind?: unknown }).kind === 'image' && typeof (extra as { id?: unknown }).id === 'string').map((extra) => extra.id) : []);
+    return Object.fromEntries(Object.entries(map).filter(([extraId]) => imageIds.has(extraId)));
   };
 
   /** Height over width of a stored image, undefined when there is none or its size cannot be read. */
@@ -172,6 +187,12 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
     return { letterPaper, ...(letterPaperFollowing !== undefined && { letterPaperFollowing }) };
   }
 
+  /** The image files of the extras for the renderer (none when the layout has no image extra). */
+  async function extraImagesInput(context: HandlerContext, files: LayoutFiles): Promise<Pick<import('./repository.js').RenderInput, 'extraImages'>> {
+    const extraImages = await extraImagesOf(context, files.extraImageFileIds);
+    return extraImages === undefined ? {} : { extraImages };
+  }
+
   async function problemsOf(context: HandlerContext, layout: unknown, files: LayoutFiles): Promise<LayoutProblem[]> {
     const paper =
       files.letterPaperFileId === null || files.letterPaperFileId === undefined
@@ -181,7 +202,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
             ratio: await ratioOf(context, files.letterPaperFileId),
             followingRatio: await ratioOf(context, files.letterPaperFollowingFileId),
           };
-    return checkLayout(layout, { requiredSellerStatements: await requiredStatementsOf(context), hasLogo: files.logoFileId !== null, ownFonts: await ownFontsForCheck(context), ...(paper !== undefined && { letterPaper: paper }) });
+    return checkLayout(layout, { requiredSellerStatements: await requiredStatementsOf(context), hasLogo: files.logoFileId !== null, extraImageIds: Object.keys(files.extraImageFileIds ?? {}), ownFonts: await ownFontsForCheck(context), ...(paper !== undefined && { letterPaper: paper }) });
   }
 
   /** Refuses a layout that is no valid layout or drops a statement the country asks for on the first page. The problems are in the message, as JSON. */
@@ -233,7 +254,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
       name: 'layout.create',
       description:
         'Make a new layout as a copy of another one: `copyFrom` is an id or `marie_standard` (the default). It becomes version 1 and is not the standard until layout.set_standard. ' +
-        'A copy of the built-in layout takes the logo of the organization profile; a copy of an own layout takes that layout\'s logo and letter paper.',
+        'A copy of the built-in layout takes the logo of the organization profile; a copy of an own layout takes that layout\'s logo, letter paper and extra images.',
       input: z.object({ name: layoutName, copyFrom: layoutRef.default(MARIE_STANDARD_LAYOUT_KEY) }),
       output: summaryOutput,
       scope: 'invoices:write',
@@ -242,7 +263,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
       handler: async (input, context) => {
         requireNameFree(input.name);
         const source = await resolveRef(context, input.copyFrom);
-        const files = { logoFileId: source.summary.logoFileId, letterPaperFileId: source.summary.letterPaperFileId, letterPaperFollowingFileId: source.summary.letterPaperFollowingFileId };
+        const files = { logoFileId: source.summary.logoFileId, letterPaperFileId: source.summary.letterPaperFileId, letterPaperFollowingFileId: source.summary.letterPaperFollowingFileId, extraImageFileIds: source.summary.extraImageFileIds };
         const layout = await requireValid(context, source.layout, files);
         return summaryOf(await context.tx.get(DOCUMENT_LAYOUT_STORE).create({ name: input.name, layout, ...files }));
       },
@@ -258,8 +279,10 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         'stored with organization_logo.store, purpose letter_paper; the pages after the first use it, an image of their own or none as the layout\'s `letterPaper.followingPages` says). While a letter paper is set the logo, the contact block and the footer are not printed ' +
         'and `letterPaper.statesSeller` is the person\'s statement that the paper carries the seller\'s statements. The layout is checked: a problem refuses it with `layout_invalid` and lists the problems ' +
         '(code, path) in the message, for example a statement of the business the country asks for on the first page that the footer leaves out. A newer version refuses with `layout_version_conflict`. ' +
+        'Further elements: `layout.extras` (at most 12) are free text fields and images in the letterhead, the footer or at the end of the body (see layout.options for the ranges); the image file of an image extra is `extraImageFileIds[<extra id>]` ' +
+        '(the whole map replaces the one of the version; left out keeps it; entries of an id that is no image extra of the layout are dropped; an image extra without a file is refused with `extra_image_missing`). ' +
         'The built-in layout cannot be changed (`layout_built_in`). Documents already issued keep the layout they were issued with.',
-      input: z.object({ id: layoutRef, layout: layoutData, logoFileId: id.nullable().optional(), letterPaperFileId: id.nullable().optional(), letterPaperFollowingFileId: id.nullable().optional(), expectedVersion: z.int().min(1) }),
+      input: z.object({ id: layoutRef, layout: layoutData, logoFileId: id.nullable().optional(), letterPaperFileId: id.nullable().optional(), letterPaperFollowingFileId: id.nullable().optional(), extraImageFileIds: z.record(z.string(), id).optional(), expectedVersion: z.int().min(1) }),
       output: summaryOutput,
       scope: 'invoices:write',
       risk: 'draft',
@@ -270,6 +293,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
           logoFileId: input.logoFileId === undefined ? record.current.logoFileId : input.logoFileId,
           letterPaperFileId: input.letterPaperFileId === undefined ? record.current.letterPaperFileId : input.letterPaperFileId,
           letterPaperFollowingFileId: input.letterPaperFollowingFileId === undefined ? record.current.letterPaperFollowingFileId : input.letterPaperFollowingFileId,
+          extraImageFileIds: alignedImages(input.layout, input.extraImageFileIds === undefined ? record.current.extraImageFileIds : input.extraImageFileIds),
         };
         await requireFiles(context, files);
         const layout = await requireValid(context, input.layout, files);
@@ -327,7 +351,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         const store = context.tx.get(DOCUMENT_LAYOUT_STORE);
         const old = (await store.versions(record.id)).find((version) => version.versionNo === input.versionNo);
         if (old === undefined) throw new InvoicingError('layout_not_found', `Layout ${record.id} has no version ${input.versionNo}.`);
-        const files = { logoFileId: old.logoFileId, letterPaperFileId: old.letterPaperFileId, letterPaperFollowingFileId: old.letterPaperFollowingFileId };
+        const files = { logoFileId: old.logoFileId, letterPaperFileId: old.letterPaperFileId, letterPaperFollowingFileId: old.letterPaperFollowingFileId, extraImageFileIds: old.extraImageFileIds };
         const layout = await requireValid(context, old.layout, files);
         return summaryOf(await store.addVersion(record.id, { layout, ...files }, input.expectedVersion));
       },
@@ -368,7 +392,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
     defineCommand({
       name: 'layout.options',
       description:
-        'What a layout editor offers: the fonts (id, label, kind, scripts, tabular figures, styles; the own fonts of the organization come after the shipped ones as `own:<uuid>`, see font.list), the ranges the check enforces (margin, base size, logo size, footer columns, items and text length, minimum contrast of the accent colour, the free positions and the smallest frame), the areas free elements may use per form of the address field, ' +
+        'What a layout editor offers: the fonts (id, label, kind, scripts, tabular figures, styles; the own fonts of the organization come after the shipped ones as `own:<uuid>`, see font.list), the ranges the check enforces (margin, base size, logo size, footer columns, items and text length, minimum contrast of the accent colour, the free positions and the smallest frame, the further elements: count, text length, size at the end of the body), the areas free elements may use per form of the address field, ' +
         'the locked and the optional table columns, the footer fields, the sample documents of layout.preview, the kinds of document (`documentKinds`: a layout may change the table columns per kind in `deviations`) and the statements of the business the organization\'s country asks for on the first page (`requiredSellerStatements`).',
       input: z.object({}),
       output: z.object({
@@ -390,6 +414,12 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
           freeYMm: rangeOutput,
           frameWidthMm: rangeOutput,
           frameMaxHeightMm: rangeOutput,
+          /** Further elements (free text fields and images): the most, the characters of a text, the width and largest height of an element at the end of the body, the space above it (millimetres). */
+          extrasMax: z.int(),
+          extraTextLength: rangeOutput,
+          extraBodyWidthMm: rangeOutput,
+          extraBodyMaxHeightMm: rangeOutput,
+          extraSpaceAboveMm: rangeOutput,
         }),
         /** The room of free elements per address field form, in millimetres from the top-left corner of the page. */
         areas: z.object({ A: areasOutput, B: areasOutput }),
@@ -425,6 +455,11 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
           freeYMm: { ...LAYOUT_RANGES.freeYMm },
           frameWidthMm: { ...LAYOUT_RANGES.frameWidthMm },
           frameMaxHeightMm: { ...LAYOUT_RANGES.frameMaxHeightMm },
+          extrasMax: LAYOUT_RANGES.extrasMax,
+          extraTextLength: { ...LAYOUT_RANGES.extraTextLength },
+          extraBodyWidthMm: { ...LAYOUT_RANGES.extraBodyWidthMm },
+          extraBodyMaxHeightMm: { ...LAYOUT_RANGES.extraBodyMaxHeightMm },
+          extraSpaceAboveMm: { ...LAYOUT_RANGES.extraSpaceAboveMm },
         },
         areas: { A: layoutAreas('A'), B: layoutAreas('B') },
         lockedTableColumns: [...LOCKED_TABLE_COLUMNS],
@@ -445,9 +480,9 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         'and a `sample` (short, several_pages, discount_advance, payment_code, long_recipient, estimate; default short) in `language` de or en (default de). ' +
         '`documentKind` (invoice, estimate, cancellation, advance, final) draws the sample as that kind of document with its title, so that the layout\'s deviation for it shows. ' +
         'The layout is checked as layout.update checks it. `problems` lists all of them with their `severity`: with an error there is no page (`contentBase64` is null, `frames` is empty, the page size is null and `pageCount` is 0); ' +
-        'warnings (`elements_overlap`, `content_overflows`: lines of a free frame that did not fit) come with the page. Without errors `contentBase64` is the PDF, ' +
+        'warnings (`elements_overlap`, `content_overflows`: lines of a free frame or of a text extra that did not fit) come with the page. Without errors `contentBase64` is the PDF, ' +
         'drawn with the organization\'s own data and invented recipient and lines, marked as a draft. `frames` says where the renderer drew each element (logo, contact, returnAddress, addressField, infoBlock, table, paymentCode, footer, footerColumn), ' +
-        'in millimetres from the top-left corner of the page, with its page number from 1 (`table`, `footer` and `footerColumn` once per page); `logo` has `kind` logo or name. A free `contact` or `footerColumn` reports its frame, with `overflow: true` when lines were cut. ' +
+        'in millimetres from the top-left corner of the page, with its page number from 1 (`table`, `footer` and `footerColumn` once per page); `logo` has `kind` logo or name. A free `contact` or `footerColumn` reports its frame, with `overflow: true` when lines were cut. A further element is the frame `extra` with its `id` and `kind` (`text` or `image`); one at the end of the body reports what it took. ' +
         '`areas` is the room of free elements (letterhead, footer) for the layout\'s address field form, null when that is not valid. Nothing is stored.',
       input: z.object({
         layout: layoutData,
@@ -455,6 +490,8 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         /** The letter paper to draw the layout with (not saved); left out or null: none. */
         letterPaperFileId: id.nullable().optional(),
         letterPaperFollowingFileId: id.nullable().optional(),
+        /** The image files of the layout's image extras, by the extra's id (not saved); left out: none, and an image extra is then `extra_image_missing`. */
+        extraImageFileIds: z.record(z.string(), id).optional(),
         sample: z.enum(LAYOUT_SAMPLE_IDS).default('short'),
         language: z.enum(['de', 'en']).default('de'),
         /** Draw the sample as this kind of document (title, labels and block of the kind), so that a deviation for it shows. Default: the `estimate` sample is an estimate, every other sample an invoice. */
@@ -477,7 +514,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         const profile = await profileOf(context);
         if (profile === undefined) throw new InvoicingError('profile_missing', 'Enter the organization profile first (organization_profile.set).');
         const logoFileId = input.logoFileId === undefined ? (profile.logoFileId ?? null) : input.logoFileId;
-        const files = { logoFileId, letterPaperFileId: input.letterPaperFileId ?? null, letterPaperFollowingFileId: input.letterPaperFollowingFileId ?? null };
+        const files = { logoFileId, letterPaperFileId: input.letterPaperFileId ?? null, letterPaperFollowingFileId: input.letterPaperFollowingFileId ?? null, extraImageFileIds: input.extraImageFileIds ?? {} };
         await requireFiles(context, files);
         const problems = await problemsOf(context, input.layout, files);
         const form = (input.layout['addressField'] as { form?: unknown } | undefined)?.form;
@@ -507,8 +544,8 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         });
         try {
           const report: LayoutFrameReport = { frames: [], pageWidthMm: 0, pageHeightMm: 0, pageCount: 0 };
-          const bytes = await options.renderer.render({ printable, en16931: undefined, createdAt: context.now, layout: input.layout as unknown as DocumentLayout, logo: await logoOf(context, logoFileId), ...(await paperInput(context, files)), ...(await ownFontInputs(context, input.layout)), report });
-          const overflows = frameOverflows(report).map((overflow) => ({ severity: 'warning' as const, code: 'content_overflows', path: overflow.path, subject: overflow.subject }));
+          const bytes = await options.renderer.render({ printable, en16931: undefined, createdAt: context.now, layout: input.layout as unknown as DocumentLayout, logo: await logoOf(context, logoFileId), ...(await paperInput(context, files)), ...(await extraImagesInput(context, files)), ...(await ownFontInputs(context, input.layout)), report });
+          const overflows = [...frameOverflows(report), ...extraOverflows(report, input.layout as unknown as DocumentLayout)].map((overflow) => ({ severity: 'warning' as const, code: 'content_overflows', path: overflow.path, subject: overflow.subject }));
           return { problems: [...problems, ...overflows], areas, contentBase64: encodeBase64(bytes), frames: report.frames, pageWidthMm: report.pageWidthMm || null, pageHeightMm: report.pageHeightMm || null, pageCount: report.pageCount, letterPaper: report.letterPaper === true };
         } catch (error) {
           throw new InvoicingError('render_failed', `The preview could not be rendered (${error instanceof Error ? error.message : String(error)}).`);

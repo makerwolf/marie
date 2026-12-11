@@ -138,7 +138,7 @@ export class PgOrganizationProfileRepository implements OrganizationProfileRepos
     const row = (
       await sql`
         SELECT 1 FROM organization_profile WHERE organization_id = ${this.#organizationId} AND logo_file_id = ${fileId}
-        UNION ALL SELECT 1 FROM document_layout_version WHERE organization_id = ${this.#organizationId} AND (logo_file_id = ${fileId} OR letter_paper_file_id = ${fileId} OR letter_paper_following_file_id = ${fileId})
+        UNION ALL SELECT 1 FROM document_layout_version WHERE organization_id = ${this.#organizationId} AND (logo_file_id = ${fileId} OR letter_paper_file_id = ${fileId} OR letter_paper_following_file_id = ${fileId} OR EXISTS (SELECT 1 FROM jsonb_each_text(extra_image_file_ids) AS entry WHERE entry.value = ${fileId}::text))
         LIMIT 1`.execute(this.#db)
     ).rows[0];
     return row !== undefined;

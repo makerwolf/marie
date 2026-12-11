@@ -127,7 +127,7 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
     setEdits(sameWorking(next, baseline) ? undefined : next);
   };
 
-  const preview = useLayoutPreview({ layout: working.layout, logoFileId: working.logoFileId, letterPaperFileId: working.letterPaperFileId, letterPaperFollowingFileId: working.letterPaperFollowingFileId, sample, language: locale === 'en' ? 'en' : 'de', documentKind: kind, enabled: true, immediate: live });
+  const preview = useLayoutPreview({ layout: working.layout, logoFileId: working.logoFileId, letterPaperFileId: working.letterPaperFileId, letterPaperFollowingFileId: working.letterPaperFollowingFileId, extraImageFileIds: working.extraImageFileIds, sample, language: locale === 'en' ? 'en' : 'de', documentKind: kind, enabled: true, immediate: live });
   const problems = preview.problems;
   const errors = errorsOf(problems);
   const hints = warningsOf(problems);
@@ -137,7 +137,7 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
     await client.invalidateQueries({ queryKey: ['command', 'layout.list'] });
   };
   const save = useMutation({
-    mutationFn: () => callCommand('layout.update', { id: layoutId, layout: layoutData(working.layout), logoFileId: working.logoFileId, letterPaperFileId: working.letterPaperFileId, letterPaperFollowingFileId: working.letterPaperFollowingFileId, expectedVersion: detail.versionNo ?? 0 }),
+    mutationFn: () => callCommand('layout.update', { id: layoutId, layout: layoutData(working.layout), logoFileId: working.logoFileId, letterPaperFileId: working.letterPaperFileId, letterPaperFollowingFileId: working.letterPaperFollowingFileId, extraImageFileIds: working.extraImageFileIds, expectedVersion: detail.versionNo ?? 0 }),
     onSuccess: async (summary) => {
       await refresh();
       setEdits(undefined);

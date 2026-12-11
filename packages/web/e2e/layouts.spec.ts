@@ -333,6 +333,60 @@ test('letter paper: an image of the page as background replaces logo, contact bl
   await expect(page.getByTestId('layout-state')).toContainText('Als Version 5 gespeichert.');
 });
 
+test('further elements: a text in the letterhead and an image at the end of the body are drawn in the real preview, applied, still there after a reload, and removed again', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(layoutUrl);
+  const panel = page.getByTestId('layout-panel');
+  const preview = page.getByTestId('layout-preview');
+  const group = panel.locator('section', { has: page.getByRole('heading', { level: 3, name: 'Zusätzliche Elemente' }) });
+  await expect(group.getByText('Noch keine zusätzlichen Elemente.')).toBeVisible();
+  await expect(preview.getByTestId('frame-logo')).toBeVisible();
+
+  // A text: starts at the end of the body, goes to the letterhead as a free frame above the business name.
+  await group.getByTestId('extras-add-text').click();
+  await group.getByLabel('Text 1: Text').fill('Mitglied der Wirtschaftskammer');
+  await group.getByLabel('Text 1: Ort').selectOption('letterhead');
+  await group.getByLabel('Text 1: Abstand von oben (mm)').fill('2');
+  await group.getByLabel('Text 1: größte Höhe (mm)').fill('8');
+  await expect(preview.getByTestId('frame-extra-e1')).toBeVisible({ timeout: 15_000 });
+
+  // An image at the end of the body: nothing to draw without a file (the server says so in words), then the file.
+  await group.getByTestId('extras-add-image').click();
+  await expect(page.getByTestId('layout-problems')).toContainText('Bilddatei', { timeout: 15_000 });
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
+  const drawn = nextPreview();
+  await group.getByLabel('Bild hochladen (PNG oder JPEG)').setInputFiles({ name: 'siegel.png', mimeType: 'image/png', buffer: letterPaperPng(80, 40) });
+  await expect(group.getByTestId('extra-image-e2')).toBeVisible();
+  await drawn;
+  await expect(page.getByTestId('layout-problems')).toHaveCount(0);
+  await expect(page.getByTestId('layout-preview-state')).toHaveText('', { timeout: 15_000 });
+  await expect(preview.getByTestId('frame-extra-e2')).toBeVisible();
+  // A click on the frame of an element jumps to its card.
+  await preview.getByTestId('frame-extra-e2').click();
+  await expect(group.getByRole('heading', { name: 'Bild 1' })).toBeFocused();
+  await captureScreen(page, '90-layout-extras', { settle: async () => { await expect(page.getByTestId('layout-state')).toBeVisible(); await expect(page.getByTestId('extra-card-e2')).toBeVisible(); } });
+
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeEnabled({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByTestId('layout-state')).toContainText('Als Version 6 gespeichert.');
+  await page.reload();
+  const again = page.getByTestId('layout-panel').locator('section', { has: page.getByRole('heading', { level: 3, name: 'Zusätzliche Elemente' }) });
+  await expect(again.getByLabel('Text 1: Text')).toHaveValue('Mitglied der Wirtschaftskammer');
+  await expect(again.getByLabel('Text 1: Ort')).toHaveValue('letterhead');
+  await expect(again.getByTestId('extra-image-e2')).toBeVisible();
+  await expect(page.getByTestId('layout-preview').locator('canvas')).toBeVisible();
+  await expect(page.getByTestId('layout-preview').getByTestId('frame-extra-e1')).toBeVisible();
+  await expect(page.getByTestId('layout-preview').getByTestId('frame-extra-e2')).toBeVisible();
+
+  // Both removed again: the layout is as before and the next version holds no file.
+  await again.getByTestId('extra-remove-e1').click();
+  await again.getByTestId('extra-remove-e2').click();
+  await expect(again.getByText('Noch keine zusätzlichen Elemente.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeEnabled({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByTestId('layout-state')).toContainText('Als Version 7 gespeichert.');
+});
+
 test('the layout becomes the standard from the list', async () => {
   await page.getByRole('link', { name: 'Zu den Layouts' }).click();
   const table = page.getByTestId('layouts-table');

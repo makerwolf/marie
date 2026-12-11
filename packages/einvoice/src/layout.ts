@@ -6,7 +6,8 @@
  * Schema version 1 holds what slice 1 draws: places, type, colour, table columns, footer and switches, and since slice 4 the optional
  * free positions of the letterhead and the footer (absent: the place decides, as before). Since slice 5 a layout may carry optional
  * deviations per document kind (`deviations`: the table columns of one kind); absent: every kind takes the base. Since slice 6 a layout may carry optional
- * `letterPaper` settings (the image files belong to the layout version).
+ * `letterPaper` settings (the image files belong to the layout version). Since slice 6 (free text fields and further images) it may carry optional `extras`
+ * (at most 12): a text or an image in the letterhead, the footer or at the end of the body; the image files of the extras belong to the layout version too.
  */
 
 /** The fonts MARIE ships. Every one has Latin and Latin Extended in regular, bold, italic and bold italic. */
@@ -113,7 +114,52 @@ export interface DocumentLayoutV1 {
   readonly deviations?: { readonly [kind in DocumentKind]?: DocumentKindDeviation | undefined } | undefined;
   /** What a letter paper (the image files of the layout version) does besides covering the page; absent: followingPages `same`, no statement of the seller. */
   readonly letterPaper?: LetterPaperSettings | undefined;
+  /** Further elements: free text fields and images (ADR-0050 slice 6). Absent: none. */
+  readonly extras?: readonly Extra[] | undefined;
 }
+
+/** The most extras a layout may carry. */
+export const MAX_EXTRAS = 12;
+export const EXTRA_AREAS = ['letterhead', 'footer', 'bodyEnd'] as const;
+export type ExtraArea = (typeof EXTRA_AREAS)[number];
+export const EXTRA_TEXT_SIZES = ['smaller', 'normal', 'larger'] as const;
+export type ExtraTextSize = (typeof EXTRA_TEXT_SIZES)[number];
+/** The type size of a text extra in points at the base size 9 (it scales with the base size as running text does). */
+export const EXTRA_TEXT_SIZE_PT: Readonly<Record<ExtraTextSize, number>> = { smaller: 7.5, normal: 9, larger: 12 };
+
+/**
+ * A free text field or a further image (ADR-0050 slice 6). `id` is a short stable string the editor makes, unique in the layout; the image file of an image
+ * extra is not part of the data: the layout version names it (a map from `id` to a stored file), as it names the logo.
+ *  - `letterhead` and `footer`: a free frame like the free position of slice 4 (`anchor`, `xMm`, `yMm`, `widthMm`, `maxHeightMm`) inside that area.
+ *  - `bodyEnd`: flows after the last block of the body, kept together, on the next page when it does not fit.
+ */
+export type Extra = { readonly id: string } & ExtraContent & ExtraPlacement;
+
+export type ExtraContent =
+  | {
+      readonly kind: 'text';
+      /** 1 to 500 characters, line breaks allowed; no placeholders: it is the same on every document. Set in the base font, wrapped in the frame, whole lines cut at `maxHeightMm`. */
+      readonly text: string;
+      readonly size: ExtraTextSize;
+      readonly bold: boolean;
+      readonly color: 'text' | 'accent';
+      readonly align: HorizontalPlace;
+    }
+  | {
+      /** A PNG or JPEG of the layout version, drawn fitted inside the frame (its ratio kept). */
+      readonly kind: 'image';
+    };
+
+export type ExtraPlacement =
+  | ({ readonly area: 'letterhead' | 'footer' } & FreeFrame)
+  | {
+      readonly area: 'bodyEnd';
+      readonly place: HorizontalPlace;
+      readonly widthMm: number;
+      readonly maxHeightMm: number;
+      /** Space above the element when it follows the body, 0 to 30. */
+      readonly spaceAboveMm: number;
+    };
 
 /**
  * A letter paper (ADR-0050 slice 6): the person's own stationery as a full-page background image. The image files are not part of the layout data
@@ -201,7 +247,9 @@ export interface LayoutProblem {
     | 'content_overflows'
     | 'letter_paper_ratio'
     | 'letter_paper_following_missing'
-    | 'font_style_missing';
+    | 'font_style_missing'
+    | 'extra_image_missing'
+    | 'extra_id_twice';
   readonly path: string;
   /** For `seller_statement_missing`: the statement; for `column_missing` and `column_twice`: the column. */
   readonly subject?: string | undefined;

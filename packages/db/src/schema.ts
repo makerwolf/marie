@@ -804,6 +804,7 @@ export interface DocumentLayoutVersionTable {
   logo_file_id: string | null;
   letter_paper_file_id: string | null;
   letter_paper_following_file_id: string | null;
+  extra_image_file_ids: Generated<Record<string, string>>;
   created_at: Generated<Date>;
   created_by_actor_type: Generated<string>;
   created_by_actor_id: Generated<string>;

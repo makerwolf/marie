@@ -38,6 +38,7 @@ export function createInMemoryLayouts(options: { readonly id: () => string; read
     logoFileId: input.logoFileId,
     letterPaperFileId: input.letterPaperFileId ?? null,
     letterPaperFollowingFileId: input.letterPaperFollowingFileId ?? null,
+    extraImageFileIds: { ...(input.extraImageFileIds ?? {}) },
     createdAt: options.now().toISOString(),
     createdBy: options.actor,
   });
@@ -93,6 +94,6 @@ export function createInMemoryLayouts(options: { readonly id: () => string; read
       }
       return recordOf(stored);
     },
-    isLogo: async (fileId) => [...rows.values()].some((stored) => stored.versions.some((entry) => entry.logoFileId === fileId || entry.letterPaperFileId === fileId || entry.letterPaperFollowingFileId === fileId)),
+    isLogo: async (fileId) => [...rows.values()].some((stored) => stored.versions.some((entry) => entry.logoFileId === fileId || entry.letterPaperFileId === fileId || entry.letterPaperFollowingFileId === fileId || Object.values(entry.extraImageFileIds).includes(fileId))),
   };
 }

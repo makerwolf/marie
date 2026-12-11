@@ -224,7 +224,7 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
       name: 'organization_logo.store',
       description:
         'Store an image to be used as the company logo: PNG or JPEG (decided from the content), at most 1 MB, no CMYK JPEG. Returns the file id; ' +
-        'it becomes the logo of the company with organization_profile.set (logoFileId) or the logo of a layout with layout.update (logoFileId); storing it changes no profile and no layout. Printed top left on documents issued afterwards; issued documents keep the logo of their day. ' +
+        'it becomes the logo of the company with organization_profile.set (logoFileId), the logo of a layout with layout.update (logoFileId) or the image of an image extra of a layout (layout.update `extraImageFileIds`, a seal or a signature as a picture; the limits of a logo); storing it changes no profile and no layout. Printed top left on documents issued afterwards; issued documents keep the logo of their day. ' +
         'With `purpose: "letter_paper"` the image is stored as a letter paper (Briefpapier) for a layout (layout.update `letterPaperFileId` / `letterPaperFollowingFileId`): PNG or JPEG only (no PDF), at most 5 MB and 25 million pixels; ' +
         'it is drawn over the whole page, scaled to the page width, so give it the proportions of A4 (210 x 297 mm). ' +
         'With `purpose: "font"` the file is stored as a font file for font.create: TTF or OTF, at most 5 MB (only the type is checked here; font.create reads the font).',

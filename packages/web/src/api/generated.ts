@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "499f99088832c262";
+export const GENERATED_COMMANDS_VERSION = "921232d2e58505b4";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -9714,7 +9714,7 @@ export interface CommandTypes {
       notes: "untaxed_in_filed_period"[];
     };
   };
-  /** Make a new layout as a copy of another one: `copyFrom` is an id or `marie_standard` (the default). It becomes version 1 and is not the standard until layout.set_standard. A copy of the built-in layout takes the logo of the organization profile; a copy of an own layout takes that layout's logo and letter paper. */
+  /** Make a new layout as a copy of another one: `copyFrom` is an id or `marie_standard` (the default). It becomes version 1 and is not the standard until layout.set_standard. A copy of the built-in layout takes the logo of the organization profile; a copy of an own layout takes that layout's logo, letter paper and extra images. */
   "layout.create": {
     input: {
       name: string;
@@ -9730,6 +9730,9 @@ export interface CommandTypes {
       logoFileId: string | null;
       letterPaperFileId: string | null;
       letterPaperFollowingFileId: string | null;
+      extraImageFileIds: {
+        [key: string]: string;
+      };
     };
   };
   /** Delete a layout (it is kept and can be brought back with `deleted: false`; its name must then be free). The standard layout and the built-in one cannot be deleted (`layout_is_standard`, `layout_built_in`): choose another standard first. Issued documents keep their layout. */
@@ -9748,6 +9751,9 @@ export interface CommandTypes {
       logoFileId: string | null;
       letterPaperFileId: string | null;
       letterPaperFollowingFileId: string | null;
+      extraImageFileIds: {
+        [key: string]: string;
+      };
       deleted: boolean;
     };
   };
@@ -9766,6 +9772,9 @@ export interface CommandTypes {
       logoFileId: string | null;
       letterPaperFileId: string | null;
       letterPaperFollowingFileId: string | null;
+      extraImageFileIds: {
+        [key: string]: string;
+      };
       layout: {
         [key: string]: unknown;
       };
@@ -9793,10 +9802,13 @@ export interface CommandTypes {
         logoFileId: string | null;
         letterPaperFileId: string | null;
         letterPaperFollowingFileId: string | null;
+        extraImageFileIds: {
+          [key: string]: string;
+        };
       }[];
     };
   };
-  /** What a layout editor offers: the fonts (id, label, kind, scripts, tabular figures, styles; the own fonts of the organization come after the shipped ones as `own:<uuid>`, see font.list), the ranges the check enforces (margin, base size, logo size, footer columns, items and text length, minimum contrast of the accent colour, the free positions and the smallest frame), the areas free elements may use per form of the address field, the locked and the optional table columns, the footer fields, the sample documents of layout.preview, the kinds of document (`documentKinds`: a layout may change the table columns per kind in `deviations`) and the statements of the business the organization's country asks for on the first page (`requiredSellerStatements`). */
+  /** What a layout editor offers: the fonts (id, label, kind, scripts, tabular figures, styles; the own fonts of the organization come after the shipped ones as `own:<uuid>`, see font.list), the ranges the check enforces (margin, base size, logo size, footer columns, items and text length, minimum contrast of the accent colour, the free positions and the smallest frame, the further elements: count, text length, size at the end of the body), the areas free elements may use per form of the address field, the locked and the optional table columns, the footer fields, the sample documents of layout.preview, the kinds of document (`documentKinds`: a layout may change the table columns per kind in `deviations`) and the statements of the business the organization's country asks for on the first page (`requiredSellerStatements`). */
   "layout.options": {
     input: Record<string, unknown>;
     output: {
@@ -9852,6 +9864,23 @@ export interface CommandTypes {
           min: number;
           max: number;
         };
+        extrasMax: number;
+        extraTextLength: {
+          min: number;
+          max: number;
+        };
+        extraBodyWidthMm: {
+          min: number;
+          max: number;
+        };
+        extraBodyMaxHeightMm: {
+          min: number;
+          max: number;
+        };
+        extraSpaceAboveMm: {
+          min: number;
+          max: number;
+        };
       };
       areas: {
         A: {
@@ -9891,7 +9920,7 @@ export interface CommandTypes {
       requiredSellerStatements: string[];
     };
   };
-  /** Draw a sample document with a layout that is not saved: give the layout data (as layout.get shows it), optionally a logo (`logoFileId`: a file stored with organization_logo.store; null: no logo; left out: the profile's logo) and a `sample` (short, several_pages, discount_advance, payment_code, long_recipient, estimate; default short) in `language` de or en (default de). `documentKind` (invoice, estimate, cancellation, advance, final) draws the sample as that kind of document with its title, so that the layout's deviation for it shows. The layout is checked as layout.update checks it. `problems` lists all of them with their `severity`: with an error there is no page (`contentBase64` is null, `frames` is empty, the page size is null and `pageCount` is 0); warnings (`elements_overlap`, `content_overflows`: lines of a free frame that did not fit) come with the page. Without errors `contentBase64` is the PDF, drawn with the organization's own data and invented recipient and lines, marked as a draft. `frames` says where the renderer drew each element (logo, contact, returnAddress, addressField, infoBlock, table, paymentCode, footer, footerColumn), in millimetres from the top-left corner of the page, with its page number from 1 (`table`, `footer` and `footerColumn` once per page); `logo` has `kind` logo or name. A free `contact` or `footerColumn` reports its frame, with `overflow: true` when lines were cut. `areas` is the room of free elements (letterhead, footer) for the layout's address field form, null when that is not valid. Nothing is stored. */
+  /** Draw a sample document with a layout that is not saved: give the layout data (as layout.get shows it), optionally a logo (`logoFileId`: a file stored with organization_logo.store; null: no logo; left out: the profile's logo) and a `sample` (short, several_pages, discount_advance, payment_code, long_recipient, estimate; default short) in `language` de or en (default de). `documentKind` (invoice, estimate, cancellation, advance, final) draws the sample as that kind of document with its title, so that the layout's deviation for it shows. The layout is checked as layout.update checks it. `problems` lists all of them with their `severity`: with an error there is no page (`contentBase64` is null, `frames` is empty, the page size is null and `pageCount` is 0); warnings (`elements_overlap`, `content_overflows`: lines of a free frame or of a text extra that did not fit) come with the page. Without errors `contentBase64` is the PDF, drawn with the organization's own data and invented recipient and lines, marked as a draft. `frames` says where the renderer drew each element (logo, contact, returnAddress, addressField, infoBlock, table, paymentCode, footer, footerColumn), in millimetres from the top-left corner of the page, with its page number from 1 (`table`, `footer` and `footerColumn` once per page); `logo` has `kind` logo or name. A free `contact` or `footerColumn` reports its frame, with `overflow: true` when lines were cut. A further element is the frame `extra` with its `id` and `kind` (`text` or `image`); one at the end of the body reports what it took. `areas` is the room of free elements (letterhead, footer) for the layout's address field form, null when that is not valid. Nothing is stored. */
   "layout.preview": {
     input: {
       layout: {
@@ -9900,6 +9929,9 @@ export interface CommandTypes {
       logoFileId?: string | null;
       letterPaperFileId?: string | null;
       letterPaperFollowingFileId?: string | null;
+      extraImageFileIds?: {
+        [key: string]: string;
+      };
       sample?: "short" | "several_pages" | "discount_advance" | "payment_code" | "long_recipient" | "estimate";
       language?: "de" | "en";
       documentKind?: "invoice" | "estimate" | "cancellation" | "advance" | "final";
@@ -9929,7 +9961,8 @@ export interface CommandTypes {
       frames: {
         element: string;
         index?: number;
-        kind?: "logo" | "name";
+        kind?: "logo" | "name" | "text" | "image";
+        id?: string;
         page: number;
         xMm: number;
         yMm: number;
@@ -9959,6 +9992,9 @@ export interface CommandTypes {
       logoFileId: string | null;
       letterPaperFileId: string | null;
       letterPaperFollowingFileId: string | null;
+      extraImageFileIds: {
+        [key: string]: string;
+      };
     };
   };
   /** Bring an older version of a layout back as a new version (`versionNo` is the one to copy, `expectedVersion` the newest you read). The layout is checked again against what the country asks for now. */
@@ -9978,6 +10014,9 @@ export interface CommandTypes {
       logoFileId: string | null;
       letterPaperFileId: string | null;
       letterPaperFollowingFileId: string | null;
+      extraImageFileIds: {
+        [key: string]: string;
+      };
     };
   };
   /** Make a layout the standard: documents issued from now on use it, and so do the previews of drafts. `id` is an id or `marie_standard`. Issued documents keep their layout. */
@@ -9996,10 +10035,13 @@ export interface CommandTypes {
         logoFileId: string | null;
         letterPaperFileId: string | null;
         letterPaperFollowingFileId: string | null;
+        extraImageFileIds: {
+          [key: string]: string;
+        };
       }[];
     };
   };
-  /** Save a new version of a layout: give the whole layout (as layout.get shows it), the version you read (`expectedVersion`, required) and, to change the logo, `logoFileId` (a file stored with organization_logo.store; null takes the logo away; left out keeps it). `letterPaperFileId` and `letterPaperFollowingFileId` do the same for the letter paper (Briefpapier: a full-page PNG or JPEG stored with organization_logo.store, purpose letter_paper; the pages after the first use it, an image of their own or none as the layout's `letterPaper.followingPages` says). While a letter paper is set the logo, the contact block and the footer are not printed and `letterPaper.statesSeller` is the person's statement that the paper carries the seller's statements. The layout is checked: a problem refuses it with `layout_invalid` and lists the problems (code, path) in the message, for example a statement of the business the country asks for on the first page that the footer leaves out. A newer version refuses with `layout_version_conflict`. The built-in layout cannot be changed (`layout_built_in`). Documents already issued keep the layout they were issued with. */
+  /** Save a new version of a layout: give the whole layout (as layout.get shows it), the version you read (`expectedVersion`, required) and, to change the logo, `logoFileId` (a file stored with organization_logo.store; null takes the logo away; left out keeps it). `letterPaperFileId` and `letterPaperFollowingFileId` do the same for the letter paper (Briefpapier: a full-page PNG or JPEG stored with organization_logo.store, purpose letter_paper; the pages after the first use it, an image of their own or none as the layout's `letterPaper.followingPages` says). While a letter paper is set the logo, the contact block and the footer are not printed and `letterPaper.statesSeller` is the person's statement that the paper carries the seller's statements. The layout is checked: a problem refuses it with `layout_invalid` and lists the problems (code, path) in the message, for example a statement of the business the country asks for on the first page that the footer leaves out. A newer version refuses with `layout_version_conflict`. Further elements: `layout.extras` (at most 12) are free text fields and images in the letterhead, the footer or at the end of the body (see layout.options for the ranges); the image file of an image extra is `extraImageFileIds[<extra id>]` (the whole map replaces the one of the version; left out keeps it; entries of an id that is no image extra of the layout are dropped; an image extra without a file is refused with `extra_image_missing`). The built-in layout cannot be changed (`layout_built_in`). Documents already issued keep the layout they were issued with. */
   "layout.update": {
     input: {
       id: string | "marie_standard";
@@ -10009,6 +10051,9 @@ export interface CommandTypes {
       logoFileId?: string | null;
       letterPaperFileId?: string | null;
       letterPaperFollowingFileId?: string | null;
+      extraImageFileIds?: {
+        [key: string]: string;
+      };
       expectedVersion: number;
     };
     output: {
@@ -10021,6 +10066,9 @@ export interface CommandTypes {
       logoFileId: string | null;
       letterPaperFileId: string | null;
       letterPaperFollowingFileId: string | null;
+      extraImageFileIds: {
+        [key: string]: string;
+      };
     };
   };
   /** The outgoing mail server settings of the organization (host, port, security, user name, sender, reply-to, copy to self). The password is never returned: passwordSet says whether one is stored. People only. */
@@ -10441,7 +10489,7 @@ export interface CommandTypes {
       reversedEntryId: string | null;
     };
   };
-  /** Store an image to be used as the company logo: PNG or JPEG (decided from the content), at most 1 MB, no CMYK JPEG. Returns the file id; it becomes the logo of the company with organization_profile.set (logoFileId) or the logo of a layout with layout.update (logoFileId); storing it changes no profile and no layout. Printed top left on documents issued afterwards; issued documents keep the logo of their day. With `purpose: "letter_paper"` the image is stored as a letter paper (Briefpapier) for a layout (layout.update `letterPaperFileId` / `letterPaperFollowingFileId`): PNG or JPEG only (no PDF), at most 5 MB and 25 million pixels; it is drawn over the whole page, scaled to the page width, so give it the proportions of A4 (210 x 297 mm). With `purpose: "font"` the file is stored as a font file for font.create: TTF or OTF, at most 5 MB (only the type is checked here; font.create reads the font). */
+  /** Store an image to be used as the company logo: PNG or JPEG (decided from the content), at most 1 MB, no CMYK JPEG. Returns the file id; it becomes the logo of the company with organization_profile.set (logoFileId), the logo of a layout with layout.update (logoFileId) or the image of an image extra of a layout (layout.update `extraImageFileIds`, a seal or a signature as a picture; the limits of a logo); storing it changes no profile and no layout. Printed top left on documents issued afterwards; issued documents keep the logo of their day. With `purpose: "letter_paper"` the image is stored as a letter paper (Briefpapier) for a layout (layout.update `letterPaperFileId` / `letterPaperFollowingFileId`): PNG or JPEG only (no PDF), at most 5 MB and 25 million pixels; it is drawn over the whole page, scaled to the page width, so give it the proportions of A4 (210 x 297 mm). With `purpose: "font"` the file is stored as a font file for font.create: TTF or OTF, at most 5 MB (only the type is checked here; font.create reads the font). */
   "organization_logo.store": {
     input: {
       fileName: string;

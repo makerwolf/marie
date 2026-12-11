@@ -10,7 +10,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { einvoiceRenderer } from './commands.js';
 import { PROFILE, agent, austria, refused, run, setup, type Env } from './invoicing-setup.js';
 
-type Summary = { builtIn: boolean; key: string | null; id: string | null; name: string; versionNo: number | null; isStandard: boolean; logoFileId: string | null; letterPaperFileId: string | null; letterPaperFollowingFileId: string | null };
+type Summary = { builtIn: boolean; key: string | null; id: string | null; name: string; versionNo: number | null; isStandard: boolean; logoFileId: string | null; letterPaperFileId: string | null; letterPaperFollowingFileId: string | null; extraImageFileIds: Record<string, string> };
 
 describe('document layouts (in memory, real renderer)', () => {
   let env: Env;
@@ -35,7 +35,7 @@ describe('document layouts (in memory, real renderer)', () => {
   describe('the commands', () => {
     it('lists the built-in layout first and exactly one standard', async () => {
       const before = await layouts();
-      expect(before).toEqual([{ builtIn: true, key: 'marie_standard', id: null, name: 'MARIE Standard', versionNo: null, isStandard: true, logoFileId: null, letterPaperFileId: null, letterPaperFollowingFileId: null }]);
+      expect(before).toEqual([{ builtIn: true, key: 'marie_standard', id: null, name: 'MARIE Standard', versionNo: null, isStandard: true, logoFileId: null, letterPaperFileId: null, letterPaperFollowingFileId: null, extraImageFileIds: {} }]);
       const copy = await make('Mit Akzent');
       expect(copy).toMatchObject({ builtIn: false, name: 'Mit Akzent', versionNo: 1, isStandard: false });
       const after = await layouts();
@@ -647,6 +647,72 @@ describe('document layouts (in memory, real renderer)', () => {
       // a cancellation document takes the frozen layout of its original, paper included
       await run(env, 'invoice.cancel', { id: issued['id'], issueDate: '2026-05-12' });
       expect(seen.at(-1)?.letterPaper).toBeDefined();
+    });
+  });
+
+  describe('free text fields and further images (slice 6)', () => {
+    const storeImage = async (image: Uint8Array = sampleImagePng(80, 40, 0x33)): Promise<string> => (await run(env, 'organization_logo.store', { fileName: 'seal.png', contentBase64: encodeBase64(image) }))['fileId'] as string;
+    const textExtra = (over: object = {}) => ({ id: 'slogan', area: 'letterhead', anchor: 'left', xMm: 82, yMm: 3, widthMm: 40, maxHeightMm: 8, kind: 'text', text: 'Beratung mit Handschlag', size: 'normal', bold: false, color: 'text', align: 'left', ...over });
+    const imageExtra = { id: 'seal', area: 'bodyEnd', place: 'right', widthMm: 50, maxHeightMm: 30, spaceAboveMm: 8, kind: 'image' };
+    const layoutWith = (...extras: object[]): DocumentLayout => ({ ...MARIE_STANDARD_LAYOUT, extras } as DocumentLayout);
+
+    it('refuses an image extra without a file, and a file that is not stored', async () => {
+      const own = await make('Siegel');
+      const refusal = await refused(env, 'layout.update', { id: own.id, layout: layoutWith(imageExtra), expectedVersion: 1 });
+      expect(refusal).toMatchObject({ code: 'layout_invalid' });
+      expect(String((refusal as { details?: string }).details)).toContain('extra_image_missing');
+      expect(await refused(env, 'layout.update', { id: own.id, layout: layoutWith(imageExtra), extraImageFileIds: { seal: '00000000-0000-7000-8000-00000000dead' }, expectedVersion: 1 })).toMatchObject({ code: 'file_not_found' });
+      const preview = await run(env, 'layout.preview', { layout: layoutWith(imageExtra) });
+      expect(preview).toMatchObject({ problems: [{ severity: 'error', code: 'extra_image_missing', path: 'extras.0', subject: 'seal' }], contentBase64: null });
+    });
+
+    it('carries the image map through update, get, copy and restore, and keeps it when update leaves it out', async () => {
+      const file = await storeImage();
+      const own = await make('Mit Siegel');
+      const updated = await run(env, 'layout.update', { id: own.id, layout: layoutWith(textExtra(), imageExtra), extraImageFileIds: { seal: file }, expectedVersion: 1 });
+      expect(updated).toMatchObject({ versionNo: 2, extraImageFileIds: { seal: file } });
+      expect(await run(env, 'layout.get', { id: own.id })).toMatchObject({ extraImageFileIds: { seal: file }, layout: { extras: [{ id: 'slogan' }, { id: 'seal' }] } });
+      // left out keeps it
+      expect(await run(env, 'layout.update', { id: own.id, layout: layoutWith(textExtra({ text: 'Neu' }), imageExtra), expectedVersion: 2 })).toMatchObject({ versionNo: 3, extraImageFileIds: { seal: file } });
+      // an entry of an id that is no image extra is dropped, and the layout without the image extra keeps no file
+      expect(await run(env, 'layout.update', { id: own.id, layout: layoutWith(textExtra()), extraImageFileIds: { seal: file, ghost: file }, expectedVersion: 3 })).toMatchObject({ versionNo: 4, extraImageFileIds: {} });
+      const copy = await make('Kopie', own.id as string);
+      expect(copy.extraImageFileIds).toEqual({});
+      expect(await run(env, 'layout.restore_version', { id: own.id, versionNo: 2, expectedVersion: 4 })).toMatchObject({ versionNo: 5, extraImageFileIds: { seal: file } });
+      expect((await make('Zweite Kopie', own.id as string)).extraImageFileIds).toEqual({ seal: file });
+      expect(await run(env, 'layout.get', { id: 'marie_standard' })).toMatchObject({ extraImageFileIds: {} });
+    });
+
+    it('offers the ranges and previews with the image and with a warning for cut text', async () => {
+      const options = await run(env, 'layout.options', {});
+      expect((options['ranges'] as Record<string, unknown>)['extrasMax']).toBe(12);
+      expect((options['ranges'] as Record<string, unknown>)['extraTextLength']).toEqual({ min: 1, max: 500 });
+      const file = await storeImage();
+      const preview = await run(env, 'layout.preview', { layout: layoutWith(textExtra({ text: 'a\nb\nc\nd\ne\nf', size: 'larger', maxHeightMm: 6 }), imageExtra), extraImageFileIds: { seal: file } });
+      expect(preview['problems']).toEqual([{ severity: 'warning', code: 'content_overflows', path: 'extras.0', subject: 'extra.slogan' }]);
+      const frames = preview['frames'] as Array<{ element: string; id?: string; kind?: string; overflow?: boolean }>;
+      expect(frames.find((frame) => frame.element === 'extra' && frame.id === 'seal')).toMatchObject({ kind: 'image' });
+      expect(frames.find((frame) => frame.element === 'extra' && frame.id === 'slogan')).toMatchObject({ kind: 'text', overflow: true });
+      expect(seen.at(-1)?.extraImages).toMatchObject({ seal: { mimeType: 'image/png' } });
+    });
+
+    it('freezes the image map at the issue, draws the issued document with it, and does not refuse an extra whose text is cut', async () => {
+      const file = await storeImage();
+      const own = await make('Mit Text');
+      await run(env, 'layout.update', { id: own.id, layout: layoutWith(textExtra({ text: 'a\nb\nc\nd\ne\nf', size: 'larger', maxHeightMm: 6 }), imageExtra), extraImageFileIds: { seal: file }, expectedVersion: 1 });
+      await run(env, 'layout.set_standard', { id: own.id });
+      const issued = await run(env, 'invoice.issue', { id: (await draft())['id'] });
+      expect(issued['acknowledgedWarnings'] ?? []).toEqual([]);
+      expect(await rendering(issued['id'])).toMatchObject({ layout: { layoutId: own.id, versionNo: 2, extraImageFileIds: { seal: file } } });
+      expect(seen.at(-1)?.extraImages).toMatchObject({ seal: { mimeType: 'image/png' } });
+      // the layout changes later: the issued document keeps its image map
+      await run(env, 'layout.update', { id: own.id, layout: layoutWith(), extraImageFileIds: {}, expectedVersion: 2 });
+      expect(await rendering(issued['id'])).toMatchObject({ layout: { versionNo: 2, extraImageFileIds: { seal: file } } });
+      await run(env, 'invoice.cancel', { id: issued['id'], issueDate: '2026-05-12' });
+      expect(seen.at(-1)?.extraImages).toMatchObject({ seal: { mimeType: 'image/png' } });
+      // an estimate is issued with the cut text too
+      const estimate = await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ description: 'Angebot', unitPrice: 500_00 }] });
+      expect(await run(env, 'estimate.issue', { id: estimate['id'] })).toMatchObject({ status: expect.any(String) });
     });
   });
 });

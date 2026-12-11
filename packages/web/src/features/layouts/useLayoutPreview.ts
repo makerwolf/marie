@@ -24,11 +24,11 @@ export interface LayoutPreview {
  * The real PDF of a layout that is not saved (`layout.preview`), drawn again `PREVIEW_DELAY_MS` after the input stopped changing.
  * An answer counts only if no newer request was started since: a slow old answer never replaces a newer one.
  */
-export function useLayoutPreview(input: { layout: Layout; logoFileId: string | null; letterPaperFileId?: string | null; letterPaperFollowingFileId?: string | null; sample: string; language: 'de' | 'en'; documentKind?: string; enabled: boolean; immediate?: boolean }): LayoutPreview {
+export function useLayoutPreview(input: { layout: Layout; logoFileId: string | null; letterPaperFileId?: string | null; letterPaperFollowingFileId?: string | null; extraImageFileIds?: Readonly<Record<string, string>>; sample: string; language: 'de' | 'en'; documentKind?: string; enabled: boolean; immediate?: boolean }): LayoutPreview {
   const [state, setState] = useState<LayoutPreview>({ bytes: undefined, problems: [], checking: true, error: undefined, frames: [], pageMm: undefined });
   const latest = useRef(0);
   const first = useRef(true);
-  const key = JSON.stringify([input.layout, input.logoFileId, input.letterPaperFileId ?? null, input.letterPaperFollowingFileId ?? null, input.sample, input.language, input.documentKind ?? '']);
+  const key = JSON.stringify([input.layout, input.logoFileId, input.letterPaperFileId ?? null, input.letterPaperFollowingFileId ?? null, input.extraImageFileIds ?? {}, input.sample, input.language, input.documentKind ?? '']);
   const current = useRef(input);
   current.current = input;
   useEffect(() => {
@@ -42,7 +42,7 @@ export function useLayoutPreview(input: { layout: Layout; logoFileId: string | n
         const wanted = current.current;
         callCommand(
           'layout.preview',
-          { layout: layoutData(wanted.layout), logoFileId: wanted.logoFileId, letterPaperFileId: wanted.letterPaperFileId ?? null, letterPaperFollowingFileId: wanted.letterPaperFollowingFileId ?? null, sample: wanted.sample as 'short', language: wanted.language, ...(wanted.documentKind !== undefined && wanted.documentKind !== '' && { documentKind: wanted.documentKind as 'invoice' }) },
+          { layout: layoutData(wanted.layout), logoFileId: wanted.logoFileId, letterPaperFileId: wanted.letterPaperFileId ?? null, letterPaperFollowingFileId: wanted.letterPaperFollowingFileId ?? null, extraImageFileIds: { ...(wanted.extraImageFileIds ?? {}) }, sample: wanted.sample as 'short', language: wanted.language, ...(wanted.documentKind !== undefined && wanted.documentKind !== '' && { documentKind: wanted.documentKind as 'invoice' }) },
           { signal: controller.signal },
         ).then(
           (answer) => {

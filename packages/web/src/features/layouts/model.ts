@@ -34,6 +34,62 @@ export interface Layout {
   readonly deviations?: Readonly<Record<string, { readonly table?: { readonly columns: readonly string[] } }>>;
   /** What a letter paper does besides covering the page (ADR-0050 slice 6); absent: the same image on the following pages, no statement of the seller. */
   readonly letterPaper?: LetterPaper;
+  /** Free text fields and further images (ADR-0050 slice 6); absent: none. */
+  readonly extras?: readonly Extra[];
+}
+
+export type ExtraArea = 'letterhead' | 'footer' | 'bodyEnd';
+export type ExtraSize = 'smaller' | 'normal' | 'larger';
+/** A free text field or a further image; the fields of its area are the ones of a free frame (letterhead, footer) or of the end of the body. */
+export type Extra = {
+  readonly id: string;
+  readonly area: ExtraArea;
+  readonly kind: 'text' | 'image';
+  /** Letterhead and footer: a free frame. */
+  readonly anchor?: Side;
+  readonly xMm?: number;
+  readonly yMm?: number;
+  /** Letterhead, footer and the end of the body. */
+  readonly widthMm: number;
+  readonly maxHeightMm: number;
+  /** The end of the body. */
+  readonly place?: Place;
+  readonly spaceAboveMm?: number;
+  /** Text. */
+  readonly text?: string;
+  readonly size?: ExtraSize;
+  readonly bold?: boolean;
+  readonly color?: 'text' | 'accent';
+  readonly align?: Place;
+};
+
+/** The id of the heading of an extra's card in the panel: a click on its frame in the preview jumps here. */
+export const extraHeadingId = (id: string): string => `layout-extra-${id}`;
+
+/** The extras of a layout (none when it has none). */
+export const extrasOf = (layout: Layout): readonly Extra[] => layout.extras ?? [];
+
+/** The layout with these extras; the key is left out for an empty list, so a layout that never had extras stays as it was. */
+export function withExtras(layout: Layout, extras: readonly Extra[]): Layout {
+  const { extras: _drop, ...rest } = layout;
+  return extras.length === 0 ? rest : { ...rest, extras };
+}
+
+/** The id a new extra gets: short, and not used in the layout. */
+export function nextExtraId(layout: Layout): string {
+  const used = new Set(extrasOf(layout).map((extra) => extra.id));
+  for (let n = 1; ; n += 1) if (!used.has(`e${n}`)) return `e${n}`;
+}
+
+/** An extra of the layout as a free frame (letterhead, footer), or undefined for one at the end of the body. */
+export function extraFrameOf(extra: Extra): FreeFrame | undefined {
+  return extra.area === 'bodyEnd' || extra.anchor === undefined || extra.xMm === undefined || extra.yMm === undefined ? undefined : { anchor: extra.anchor, xMm: extra.xMm, yMm: extra.yMm, widthMm: extra.widthMm, maxHeightMm: extra.maxHeightMm };
+}
+
+/** The extra with its image file taken out of a map of the image files: the working copy keeps the map aligned with the extras. */
+export function alignedImages(extras: readonly Extra[], map: Readonly<Record<string, string>>): Record<string, string> {
+  const imageIds = new Set(extras.filter((extra) => extra.kind === 'image').map((extra) => extra.id));
+  return Object.fromEntries(Object.entries(map).filter(([id]) => imageIds.has(id)));
 }
 
 export type FollowingPages = 'same' | 'own' | 'none';
@@ -93,14 +149,17 @@ export interface Working {
   readonly logoFileId: string | null;
   readonly letterPaperFileId: string | null;
   readonly letterPaperFollowingFileId: string | null;
+  /** The image file of each image extra, by the extra's id. */
+  readonly extraImageFileIds: Readonly<Record<string, string>>;
 }
 
 /** The files of a layout as the server sends them, for the working copy. */
-export const workingOf = (detail: Pick<LayoutDetail, 'layout' | 'logoFileId' | 'letterPaperFileId' | 'letterPaperFollowingFileId'>): Working => ({
+export const workingOf = (detail: Pick<LayoutDetail, 'layout' | 'logoFileId' | 'letterPaperFileId' | 'letterPaperFollowingFileId' | 'extraImageFileIds'>): Working => ({
   layout: asLayout(detail.layout),
   logoFileId: detail.logoFileId,
   letterPaperFileId: detail.letterPaperFileId,
   letterPaperFollowingFileId: detail.letterPaperFollowingFileId,
+  extraImageFileIds: detail.extraImageFileIds,
 });
 
 /** The server sends the data of schema version 1 as an open object; this is the one place that says what it is. */
@@ -116,6 +175,7 @@ export const sameWorking = (left: Working, right: Working): boolean =>
   left.logoFileId === right.logoFileId &&
   left.letterPaperFileId === right.letterPaperFileId &&
   left.letterPaperFollowingFileId === right.letterPaperFollowingFileId &&
+  JSON.stringify(left.extraImageFileIds) === JSON.stringify(right.extraImageFileIds) &&
   JSON.stringify(left.layout) === JSON.stringify(right.layout);
 
 /** Moves the item at `index` by `delta` places (up or down); returns the list itself when it cannot move. */
@@ -146,6 +206,12 @@ export function pathWords(path: string, i18n: Translator): string {
   if (parts[0] === 'deviations' && parts[1] !== undefined) {
     const kind = kindName(parts[1], i18n);
     return i18n.t('layouts.path.deviation', { kind });
+  }
+  // `extras.<index>.<field>`: the number of the element and the field.
+  if (parts[0] === 'extras' && parts[1] !== undefined && /^\d+$/u.test(parts[1])) {
+    const n = Number(parts[1]) + 1;
+    const field = parts[2] === undefined ? undefined : `layouts.path.extraField.${parts[2]}`;
+    return field !== undefined && i18n.has(field) ? i18n.t('layouts.path.extraIn', { n, field: i18n.t(field) }) : i18n.t('layouts.path.extra', { n });
   }
   for (let length = parts.length; length > 0; length -= 1) {
     const key = `layouts.path.${parts.slice(0, length).join('.')}`;
@@ -188,11 +254,15 @@ function problemText(problem: Problem, i18n: Translator): string {
     case 'elements_overlap':
       return t('layouts.problem.elements_overlap');
     case 'content_overflows':
-      return t('layouts.problem.content_overflows');
+      return t(subject.startsWith('extra.') ? 'layouts.problem.content_overflows_extra' : 'layouts.problem.content_overflows');
     case 'letter_paper_ratio':
       return t(subject === 'following' ? 'layouts.problem.letter_paper_ratio_following' : 'layouts.problem.letter_paper_ratio');
     case 'letter_paper_following_missing':
       return t('layouts.problem.letter_paper_following_missing');
+    case 'extra_image_missing':
+      return t('layouts.problem.extra_image_missing');
+    case 'extra_id_twice':
+      return t('layouts.problem.extra_id_twice');
     case 'font_style_missing':
       return t('layouts.problem.font_style_missing', { where: pathWords(problem.path, i18n) });
     case 'seller_statement_missing': {

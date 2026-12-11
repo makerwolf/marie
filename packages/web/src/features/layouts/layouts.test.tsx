@@ -46,6 +46,11 @@ const OPTIONS = {
     freeYMm: { min: 0, max: 297 },
     frameWidthMm: { min: 20, max: 190 },
     frameMaxHeightMm: { min: 5, max: 60 },
+    extrasMax: 12,
+    extraTextLength: { min: 1, max: 500 },
+    extraBodyWidthMm: { min: 10, max: 190 },
+    extraBodyMaxHeightMm: { min: 5, max: 100 },
+    extraSpaceAboveMm: { min: 0, max: 30 },
   },
   areas: {
     A: { letterhead: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 27 }, footer: { xMm: 0, yMm: 252, widthMm: 210, heightMm: 45 } },
@@ -58,9 +63,9 @@ const OPTIONS = {
   documentKinds: ['invoice', 'estimate', 'cancellation', 'advance', 'final'],
   requiredSellerStatements: ['name', 'address'],
 };
-const BUILT_IN = { builtIn: true, key: 'marie_standard', id: null, name: 'MARIE Standard', versionNo: null, isStandard: false, logoFileId: null, letterPaperFileId: null, letterPaperFollowingFileId: null };
-const OWN = { builtIn: false, key: null, id: 'l-1', name: 'Briefpapier', versionNo: 2, isStandard: true, logoFileId: null, letterPaperFileId: null, letterPaperFollowingFileId: null };
-const OTHER = { builtIn: false, key: null, id: 'l-2', name: 'Schlicht', versionNo: 1, isStandard: false, logoFileId: null, letterPaperFileId: null, letterPaperFollowingFileId: null };
+const BUILT_IN = { builtIn: true, key: 'marie_standard', id: null, name: 'MARIE Standard', versionNo: null, isStandard: false, logoFileId: null, letterPaperFileId: null, letterPaperFollowingFileId: null, extraImageFileIds: {} };
+const OWN = { builtIn: false, key: null, id: 'l-1', name: 'Briefpapier', versionNo: 2, isStandard: true, logoFileId: null, letterPaperFileId: null, letterPaperFollowingFileId: null, extraImageFileIds: {} };
+const OTHER = { builtIn: false, key: null, id: 'l-2', name: 'Schlicht', versionNo: 1, isStandard: false, logoFileId: null, letterPaperFileId: null, letterPaperFollowingFileId: null, extraImageFileIds: {} };
 
 const detailOf = (summary: { versionNo: number | null } & Record<string, unknown>, layout: object = BASE_LAYOUT) => ({
   ...summary,
@@ -692,5 +697,111 @@ describe('own fonts (slice 6)', () => {
     expect(await screen.findByText(/Für Fett, Kursiv, Fett kursiv gibt es keine Datei/u)).toBeInTheDocument();
     await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.type.baseFont).toBe('own:f-1'), { timeout: 3000 });
     expect(await screen.findByTestId('layout-hints')).toHaveTextContent('Für die gewählte eigene Schrift fehlt die fette Datei');
+  });
+});
+
+describe('the group "Zusätzliche Elemente" (slice 6)', () => {
+  const groupOf = async (): Promise<HTMLElement> => (await screen.findByRole('heading', { level: 3, name: 'Zusätzliche Elemente' })).closest('section') as HTMLElement;
+  const TEXT_EXTRA = { id: 'e1', area: 'letterhead', kind: 'text', anchor: 'left', xMm: 90, yMm: 8, widthMm: 30, maxHeightMm: 12, text: 'Beratung mit Handschlag', size: 'normal', bold: false, color: 'text', align: 'left' };
+  const IMAGE_EXTRA = { id: 'e2', area: 'bodyEnd', kind: 'image', place: 'right', widthMm: 40, maxHeightMm: 25, spaceAboveMm: 6 };
+  const withExtras = (extras: object[], files: Record<string, string> = {}) => routes({ [`${COMMANDS}layout.get`]: () => ok({ ...detailOf(OWN, { ...BASE_LAYOUT, extras }), extraImageFileIds: files }) });
+
+  it('shows no element at first and adds a text and an image at the end of the body', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes());
+    renderApp('/settings/layouts/l-1');
+    const group = await groupOf();
+    expect(within(group).getByText('Noch keine zusätzlichen Elemente.')).toBeInTheDocument();
+    expect(within(group).getByTestId('extras-count')).toHaveTextContent('0 von 12 Elementen');
+    await user.click(within(group).getByRole('button', { name: 'Text hinzufügen' }));
+    await user.click(within(group).getByRole('button', { name: 'Bild hinzufügen' }));
+    expect(within(group).getByTestId('extras-count')).toHaveTextContent('2 von 12 Elementen');
+    const cards = within(group).getAllByTestId(/^extra-card-/u);
+    expect(cards.map((card) => card.getAttribute('data-kind'))).toEqual(['text', 'image']);
+    expect(within(cards[0] as HTMLElement).getByRole('heading', { name: 'Text 1' })).toBeInTheDocument();
+    expect(within(cards[1] as HTMLElement).getByRole('heading', { name: 'Bild 1' })).toBeInTheDocument();
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.extras).toHaveLength(2), { timeout: 3000 });
+    expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.extras[0]).toEqual({ id: 'e1', area: 'bodyEnd', place: 'left', widthMm: 100, maxHeightMm: 20, spaceAboveMm: 6, kind: 'text', text: 'Ihr Text', size: 'normal', bold: false, color: 'text', align: 'left' });
+  });
+
+  it('edits a text element, moves it to the letterhead and sends the layout with "Übernehmen"', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes({ [`${COMMANDS}layout.update`]: () => ok({ ...OWN, versionNo: 3 }) }));
+    renderApp('/settings/layouts/l-1');
+    const group = await groupOf();
+    await user.click(within(group).getByRole('button', { name: 'Text hinzufügen' }));
+    const text = within(group).getByLabelText('Text 1: Text');
+    await user.clear(text);
+    await user.type(text, 'Mitglied der Kammer');
+    await user.selectOptions(within(group).getByLabelText('Text 1: Schriftgröße'), 'larger');
+    await user.click(within(group).getByLabelText('Text 1: fett'));
+    await user.selectOptions(within(group).getByLabelText('Text 1: Ort'), 'letterhead');
+    // the fields of a free frame replace the fields of the end of the body
+    expect(within(group).getByLabelText('Text 1: Bezugsseite')).toBeInTheDocument();
+    expect(within(group).queryByLabelText('Text 1: Abstand nach oben (mm)')).toBeNull();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeEnabled(), { timeout: 3000 });
+    await user.click(screen.getByRole('button', { name: 'Übernehmen' }));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.update`)).toHaveLength(1));
+    const body = api.callsTo(`${COMMANDS}layout.update`)[0]?.body;
+    expect(body.extraImageFileIds).toEqual({});
+    expect(body.layout.extras).toEqual([{ id: 'e1', area: 'letterhead', anchor: 'left', xMm: 20, yMm: 2, widthMm: 100, maxHeightMm: 20, kind: 'text', text: 'Mitglied der Kammer', size: 'larger', bold: true, color: 'text', align: 'left' }]);
+  });
+
+  it('uploads the image of an element, sends the file map, and takes the file out when the element is removed', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    const api = mockApi({ ...withExtras([IMAGE_EXTRA]), 'POST /api/files/logo': () => ok({ fileId: 'img-7' }) });
+    renderApp('/settings/layouts/l-1');
+    const group = await groupOf();
+    await user.upload(within(group).getByLabelText('Bild hochladen (PNG oder JPEG)'), new File([new Uint8Array([1, 2, 3])], 'siegel.png', { type: 'image/png' }));
+    expect(await within(group).findByTestId('extra-image-e2')).toBeInTheDocument();
+    // the limits and the purpose of a logo: no purpose header
+    expect(api.callsTo('POST /api/files/logo')[0]?.headers.get('X-Marie-File-Purpose')).toBeNull();
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body).toMatchObject({ extraImageFileIds: { e2: 'img-7' } }), { timeout: 3000 });
+    await user.click(within(group).getByTestId('extra-remove-e2'));
+    expect(within(group).queryByTestId('extra-card-e2')).toBeNull();
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.extras).toBeUndefined(), { timeout: 3000 });
+    expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body).toMatchObject({ extraImageFileIds: {} });
+  });
+
+  it('shows the saved elements with their image, and keeps the map aligned when another element is removed', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(withExtras([TEXT_EXTRA, IMAGE_EXTRA], { e2: 'img-1' }));
+    renderApp('/settings/layouts/l-1');
+    const group = await groupOf();
+    expect(within(group).getByTestId('extra-image-e2')).toHaveAttribute('src', '/api/organization/logo/img-1');
+    expect(within(group).getByLabelText('Text 1: Text')).toHaveValue('Beratung mit Handschlag');
+    await user.click(within(group).getByTestId('extra-remove-e1'));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.extras).toHaveLength(1), { timeout: 3000 });
+    expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body).toMatchObject({ extraImageFileIds: { e2: 'img-1' } });
+  });
+
+  it('says the problems of an element in words, at its card', async () => {
+    mockApi(
+      {
+        ...withExtras([TEXT_EXTRA, IMAGE_EXTRA]),
+        [`${COMMANDS}layout.preview`]: () =>
+          ok({
+            ...PDF(3),
+            problems: [
+              { severity: 'error', code: 'extra_image_missing', path: 'extras.1', subject: 'e2' },
+              { severity: 'warning', code: 'content_overflows', path: 'extras.0', subject: 'extra.e1' },
+              { severity: 'error', code: 'value_out_of_range', path: 'extras.0.widthMm' },
+            ],
+          }),
+      },
+    );
+    renderApp('/settings/layouts/l-1');
+    const group = await groupOf();
+    await waitFor(() => expect(within(within(group).getByTestId('extra-card-e2')).getByTestId('extra-problem')).toHaveTextContent('Bilddatei'), { timeout: 3000 });
+    const first = within(group).getByTestId('extra-card-e1');
+    expect(first).toHaveTextContent('Beim Ausstellen eines Belegs fragt MARIE dazu nicht nach');
+    expect(first).toHaveTextContent('Zusätzliches Element 1: Breite');
+  });
+
+  it('offers no change to a person who may not change layouts', async () => {
+    mockApi(routes({}, ['invoices:read']));
+    renderApp('/settings/layouts/l-1');
+    const group = await groupOf();
+    expect(within(group).queryByRole('button', { name: 'Text hinzufügen' })).toBeNull();
   });
 });

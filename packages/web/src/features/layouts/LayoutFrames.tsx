@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../../i18n';
 import { FREE_STEP_BIG_MM, FREE_STEP_MM, clampResize, columnTargetIndex, frameToBox, freeLeftMm, moveFree, nearestPlace, placeLeftMm, pxToMm, reordered, mmToPx, resizeFree, type Box } from './frameGeometry';
 import { areaOf, freeBoxOf, startBox, targetOf, withFree } from './freePosition';
-import { withColumns, type Layout, type LayoutOptions, type PageFrame, type Place, type Side, type Working } from './model';
+import { extraHeadingId, extrasOf, withColumns, type Layout, type LayoutOptions, type PageFrame, type Place, type Side, type Working } from './model';
 import styles from './LayoutFrames.module.css';
 
 /** The ids of the panel's group headings (`Group` in controls.tsx) that an element belongs to. */
@@ -14,6 +14,7 @@ const GROUP_OF: Readonly<Record<string, string>> = {
   table: 'layout-g-table',
   paymentCode: 'layout-g-payment',
   footerColumn: 'layout-g-footer',
+  extra: 'layout-g-extras',
 };
 const LOCKED = new Set(['returnAddress', 'addressField']);
 const MOVABLE = new Set(['logo', 'contact', 'paymentCode', 'footerColumn']);
@@ -65,7 +66,7 @@ interface Outcome {
   readonly next: Working | undefined;
 }
 
-const keyOf = (frame: PageFrame): string => `${frame.element}-${frame.index ?? ''}-${frame.page}`;
+const keyOf = (frame: PageFrame): string => `${frame.element}-${frame.index ?? frame.id ?? ''}-${frame.page}`;
 
 /** What a drag in its present state means: the outline, the zones and the change it would make. Pure, so the release and the picture agree. */
 function outcomeOf(drag: Drag, props: Pick<FramesProps, 'page' | 'width' | 'height' | 'frames' | 'pageMm' | 'options'>, working: Working): Outcome {
@@ -287,6 +288,7 @@ export function LayoutFrames(props: FramesProps) {
   const nameOf = (frame: PageFrame): string => {
     if (frame.element === 'footerColumn') return t('layouts.frames.name.footerColumn', { n: (frame.index ?? 0) + 1 });
     if (frame.element === 'logo' && frame.kind === 'name') return t('layouts.frames.name.name');
+    if (frame.element === 'extra') return t('layouts.frames.name.extra', { n: extrasOf(working.layout).findIndex((extra) => extra.id === frame.id) + 1 });
     return t(`layouts.frames.name.${frame.element}` as 'layouts.frames.name.logo');
   };
 
@@ -298,10 +300,11 @@ export function LayoutFrames(props: FramesProps) {
       {shown.map((frame) => {
         const name = nameOf(frame);
         const locked = LOCKED.has(frame.element);
-        const movable = !disabled && MOVABLE.has(frame.element);
         const target = targetOf(frame);
         const freeBox = target === undefined ? undefined : freeBoxOf(working.layout, target);
         const isFreeNow = freeBox !== undefined;
+        // An element at the end of the body is not dragged: it flows with the document. Every other extra is a free frame.
+        const movable = !disabled && (MOVABLE.has(frame.element) || (frame.element === 'extra' && isFreeNow));
         // The corner away from the anchor: a right-anchored element grows to the left.
         const handleLeft = freeBox?.point.anchor === 'right';
         const resizable = !disabled && frame.element === 'logo' && frame.kind !== 'name';
@@ -310,14 +313,14 @@ export function LayoutFrames(props: FramesProps) {
         const common = {
           className: `${styles['hit']} ${movable ? styles['movable'] : ''}`,
           title: locked ? t('layouts.frames.locked') : movable ? (isFreeNow ? t('layouts.frames.draggableFree') : t(frame.element === 'footerColumn' ? 'layouts.frames.draggableColumn' : 'layouts.frames.draggable')) : undefined,
-          'data-testid': `frame-${frame.element}${frame.index === undefined ? '' : `-${frame.index}`}`,
+          'data-testid': `frame-${frame.element}${frame.index === undefined ? '' : `-${frame.index}`}${frame.id === undefined ? '' : `-${frame.id}`}`,
           onPointerDown: movable ? (event: React.PointerEvent) => begin(event, frame, 'move') : undefined,
           onClick: () => {
             if (swallowClick.current) {
               swallowClick.current = false;
               return;
             }
-            props.onJump(GROUP_OF[frame.element]!);
+            props.onJump(frame.element === 'extra' && frame.id !== undefined ? extraHeadingId(frame.id) : GROUP_OF[frame.element]!);
           },
         };
         const inner = (
@@ -342,7 +345,7 @@ export function LayoutFrames(props: FramesProps) {
         const geometry = frameToBox(frame, pageMm, { width, height });
         const small = geometry.w < MIN_TARGET_PX || geometry.h < MIN_TARGET_PX;
         return (
-          <div key={keyOf(frame)} className={`${styles['frame']} ${locked ? styles['locked'] : ''} ${dragged ? styles['dragged'] : ''} ${frame.overflow === true ? styles['overflow'] : ''}`} style={style(geometry)} data-element={frame.element} data-index={frame.index} data-free={isFreeNow ? 'true' : undefined} data-overflow={frame.overflow === true ? 'true' : undefined}>
+          <div key={keyOf(frame)} className={`${styles['frame']} ${locked ? styles['locked'] : ''} ${dragged ? styles['dragged'] : ''} ${frame.overflow === true ? styles['overflow'] : ''}`} style={style(geometry)} data-element={frame.element} data-index={frame.index} data-id={frame.id} data-free={isFreeNow ? 'true' : undefined} data-overflow={frame.overflow === true ? 'true' : undefined}>
             {small && !(isFreeNow && !disabled) ? (
               // Too small to be a target of its own (WCAG 2.2, 24 px): a mark for the pointer; the keyboard has the panel.
               <div {...common} aria-hidden="true">
