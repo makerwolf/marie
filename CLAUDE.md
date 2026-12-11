@@ -768,7 +768,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 - Vouchers with two kinds of lines in the import (ADR-0049, built
   2026-12-11, limits in its "As built"): in-memory tests only, no
-  PostgreSQL test; never run with the real export; a surcharge on a tax
+  PostgreSQL test; a dry run with the real export plans both vouchers
+  (2026-12-11), never applied; a surcharge on a tax
   account goes along in the part of its line; a "leave out" stored for
   `open_private_mixed_lines` has no effect any more; the sentences were
   not read by the owner; Q-77. Full `pnpm test:db` runs at a load of 15
@@ -824,10 +825,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 ## Waiting for the owner
 
 - Split vouchers in the import (ADR-0049, 2026-12-11): `pnpm web:build`,
-  restart the server, run the dry run of the import draft and look for the
-  two vouchers (a purchase with a private position, a transfer to the tax
-  office for VAT and income tax) under "comes over"; Q-77 goes to the tax
-  advisor.
+  `deploy/marie update` for the installation on port 3950, then look at
+  the dry-run report of the import draft (the two vouchers are planned in
+  a dry run by script); Q-77 goes to the tax advisor.
 
 - Tax advisor access (ADR-0048): `pnpm db:migrate` (migrations 0075, 0076),
   `pnpm web:build`, then invite a person under "Einstellungen, Personen"

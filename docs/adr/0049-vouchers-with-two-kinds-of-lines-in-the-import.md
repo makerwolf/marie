@@ -1,6 +1,6 @@
 # ADR-0049: The import takes two vouchers with lines of two kinds: a purchase with a private part, and a tax office payment for several taxes
 
-- Status: Accepted (2026-12-11), built 2026-12-11 (never run with the real export)
+- Status: Accepted (2026-12-11), built 2026-12-11 (planned in a dry run with the real export, never applied)
 - Date: 2026-12-11
 - Decided by: project owner (2026-12-11: both cases, what keeps falling
   out, surcharges are not assigned); the main session chose two entries
@@ -188,7 +188,9 @@ keeps `open_tax_office_mixed_lines`, unchanged.
   reason no longer matches and has no effect: the voucher is planned now,
   or shows under its new reason without a decision.
 - Limits: tested with in-memory stores only (no PostgreSQL test of a
-  share or of parts); never run with the real export; the new sentences
+  share or of parts); a dry run over the first user's export with the
+  mappings of the import draft (2026-12-11) plans both vouchers, nothing
+  was applied; the new sentences
   (German, English, handbook) were not read by the owner; the receipt of
   case 1 shows a total that differs from its file; nothing but the bank
   transaction joins the withdrawal to the receipt.
