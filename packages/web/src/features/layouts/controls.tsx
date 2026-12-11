@@ -38,6 +38,8 @@ export function NumberInput({ label, value, onChange, min, max, step = 1, disabl
 export interface Choice {
   readonly value: string;
   readonly label: string;
+  /** Choices with the same group stand together under its name (a group of options in the select). */
+  readonly group?: string;
 }
 
 export function SelectInput({ label, value, onChange, choices, disabled, error, hint }: { label: string; value: string; onChange: (value: string) => void; choices: readonly Choice[]; disabled?: boolean; error?: string | undefined; hint?: ReactNode }) {
@@ -45,10 +47,23 @@ export function SelectInput({ label, value, onChange, choices, disabled, error, 
     <Field label={label} error={error} hint={hint}>
       {(aria) => (
         <select className="select" {...aria} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
-          {choices.map((choice) => (
-            <option key={choice.value} value={choice.value}>
-              {choice.label}
-            </option>
+          {choices
+            .filter((choice) => choice.group === undefined)
+            .map((choice) => (
+              <option key={choice.value} value={choice.value}>
+                {choice.label}
+              </option>
+            ))}
+          {[...new Set(choices.map((choice) => choice.group).filter((group): group is string => group !== undefined))].map((group) => (
+            <optgroup key={group} label={group}>
+              {choices
+                .filter((choice) => choice.group === group)
+                .map((choice) => (
+                  <option key={choice.value} value={choice.value}>
+                    {choice.label}
+                  </option>
+                ))}
+            </optgroup>
           ))}
         </select>
       )}

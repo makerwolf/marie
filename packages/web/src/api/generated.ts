@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "883324a75651b0d6";
+export const GENERATED_COMMANDS_VERSION = "499f99088832c262";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -4543,6 +4543,102 @@ export interface CommandTypes {
         year: number;
         status: "open" | "closed";
         imported: boolean;
+      }[];
+    };
+  };
+  /** Make an own font from stored files: the regular style (required) and optionally bold, italic and bold italic, each a file stored with organization_logo.store (purpose "font": TTF or OTF, at most 5 MB). `licenceConfirmed: true` is the person's statement that they may embed the font in the documents they send; without it the font is refused (`font_licence_not_confirmed`). MARIE reads the technical embedding flags of the files only and does not judge a licence. Each file is read and refused when it is not a readable TrueType or OpenType font (`font_unreadable`), is a variable font (`font_variable`) or a collection (`font_collection`), when its flags forbid embedding (`font_embedding_restricted`), allow bitmap embedding only (`font_bitmap_only`) or forbid subsetting (`font_no_subsetting`), or when it lacks a character every document needs (`font_characters_missing`: printable ASCII, ÄÖÜäöüß€§°–„“”’… and the no-break space). The message ends with a JSON object naming the style and the missing characters. A record is never changed: another file is another font. A style without a file is drawn with the regular file of the same font (bold italic: bold, then italic, then regular). Names are unique among the fonts that are not deleted (`font_name_taken`). */
+  "font.create": {
+    input: {
+      name: string;
+      regularFileId: string;
+      boldFileId?: string | null;
+      italicFileId?: string | null;
+      boldItalicFileId?: string | null;
+      licenceConfirmed: boolean;
+    };
+    output: {
+      id: string;
+      name: string;
+      files: {
+        regular: string;
+        bold: string | null;
+        italic: string | null;
+        boldItalic: string | null;
+      };
+      styles: ("regular" | "bold" | "italic" | "boldItalic")[];
+      scripts: string[];
+      tabularFigures: boolean;
+      fsType: number;
+      licenceConfirmedBy: {
+        type: string;
+        id: string;
+      };
+      licenceConfirmedAt: string;
+      createdAt: string;
+      usedBy: {
+        id: string;
+        name: string;
+      }[];
+    };
+  };
+  /** Delete an own font: it is marked deleted and its files are kept, so documents issued with it are drawn again with the same files. Refused (`font_in_use`) while the current version of a layout that is not deleted names it: change that layout (layout.update) first. Older versions of a layout may still name a deleted font; bringing such a version back is then refused. */
+  "font.delete": {
+    input: {
+      id: string;
+    };
+    output: {
+      id: string;
+      name: string;
+      files: {
+        regular: string;
+        bold: string | null;
+        italic: string | null;
+        boldItalic: string | null;
+      };
+      styles: ("regular" | "bold" | "italic" | "boldItalic")[];
+      scripts: string[];
+      tabularFigures: boolean;
+      fsType: number;
+      licenceConfirmedBy: {
+        type: string;
+        id: string;
+      };
+      licenceConfirmedAt: string;
+      createdAt: string;
+      usedBy: {
+        id: string;
+        name: string;
+      }[];
+      deleted: true;
+    };
+  };
+  /** The own fonts of the organization (fonts a person uploaded; the fonts MARIE ships are in layout.options): name, the stored file of each style, the styles that exist, the scripts all files cover (latin, latin-ext, greek, cyrillic), tabular figures, the embedding flags read at upload (`fsType`), who confirmed the licence statement and when, and the layouts that use the font. A layout names an own font as `own:<id>` in `type.baseFont` and `type.headingFont`. Deleted fonts are left out. */
+  "font.list": {
+    input: Record<string, unknown>;
+    output: {
+      fonts: {
+        id: string;
+        name: string;
+        files: {
+          regular: string;
+          bold: string | null;
+          italic: string | null;
+          boldItalic: string | null;
+        };
+        styles: ("regular" | "bold" | "italic" | "boldItalic")[];
+        scripts: string[];
+        tabularFigures: boolean;
+        fsType: number;
+        licenceConfirmedBy: {
+          type: string;
+          id: string;
+        };
+        licenceConfirmedAt: string;
+        createdAt: string;
+        usedBy: {
+          id: string;
+          name: string;
+        }[];
       }[];
     };
   };
@@ -9700,16 +9796,17 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** What a layout editor offers: the fonts (id, label, kind, scripts, tabular figures), the ranges the check enforces (margin, base size, logo size, footer columns, items and text length, minimum contrast of the accent colour, the free positions and the smallest frame), the areas free elements may use per form of the address field, the locked and the optional table columns, the footer fields, the sample documents of layout.preview, the kinds of document (`documentKinds`: a layout may change the table columns per kind in `deviations`) and the statements of the business the organization's country asks for on the first page (`requiredSellerStatements`). */
+  /** What a layout editor offers: the fonts (id, label, kind, scripts, tabular figures, styles; the own fonts of the organization come after the shipped ones as `own:<uuid>`, see font.list), the ranges the check enforces (margin, base size, logo size, footer columns, items and text length, minimum contrast of the accent colour, the free positions and the smallest frame), the areas free elements may use per form of the address field, the locked and the optional table columns, the footer fields, the sample documents of layout.preview, the kinds of document (`documentKinds`: a layout may change the table columns per kind in `deviations`) and the statements of the business the organization's country asks for on the first page (`requiredSellerStatements`). */
   "layout.options": {
     input: Record<string, unknown>;
     output: {
       fonts: {
         id: string;
         label: string;
-        kind: "sans" | "serif" | "condensed" | "mono";
+        kind: "sans" | "serif" | "condensed" | "mono" | "own";
         scripts: string[];
         tabularFigures: boolean;
+        styles: string[];
       }[];
       ranges: {
         marginMm: {
@@ -10344,12 +10441,12 @@ export interface CommandTypes {
       reversedEntryId: string | null;
     };
   };
-  /** Store an image to be used as the company logo: PNG or JPEG (decided from the content), at most 1 MB, no CMYK JPEG. Returns the file id; it becomes the logo of the company with organization_profile.set (logoFileId) or the logo of a layout with layout.update (logoFileId); storing it changes no profile and no layout. Printed top left on documents issued afterwards; issued documents keep the logo of their day. With `purpose: "letter_paper"` the image is stored as a letter paper (Briefpapier) for a layout (layout.update `letterPaperFileId` / `letterPaperFollowingFileId`): PNG or JPEG only (no PDF), at most 5 MB and 25 million pixels; it is drawn over the whole page, scaled to the page width, so give it the proportions of A4 (210 x 297 mm). */
+  /** Store an image to be used as the company logo: PNG or JPEG (decided from the content), at most 1 MB, no CMYK JPEG. Returns the file id; it becomes the logo of the company with organization_profile.set (logoFileId) or the logo of a layout with layout.update (logoFileId); storing it changes no profile and no layout. Printed top left on documents issued afterwards; issued documents keep the logo of their day. With `purpose: "letter_paper"` the image is stored as a letter paper (Briefpapier) for a layout (layout.update `letterPaperFileId` / `letterPaperFollowingFileId`): PNG or JPEG only (no PDF), at most 5 MB and 25 million pixels; it is drawn over the whole page, scaled to the page width, so give it the proportions of A4 (210 x 297 mm). With `purpose: "font"` the file is stored as a font file for font.create: TTF or OTF, at most 5 MB (only the type is checked here; font.create reads the font). */
   "organization_logo.store": {
     input: {
       fileName: string;
       contentBase64: string;
-      purpose?: "logo" | "letter_paper";
+      purpose?: "logo" | "letter_paper" | "font";
     };
     output: {
       fileId: string;
@@ -14073,6 +14170,9 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "file_access.list": { scope: "file_access:read", risk: "read", inverse: null },
   "fiscal_year.close": { scope: "ledger:post", risk: "irreversible", inverse: null },
   "fiscal_year.list": { scope: "ledger:read", risk: "read", inverse: null },
+  "font.create": { scope: "invoices:write", risk: "draft", inverse: "font.delete" },
+  "font.delete": { scope: "invoices:write", risk: "draft", inverse: "font.create" },
+  "font.list": { scope: "invoices:read", risk: "read", inverse: null },
   "fx_rate.find": { scope: "ledger:read", risk: "read", inverse: null },
   "fx_rate.list": { scope: "ledger:read", risk: "read", inverse: null },
   "fx_rate.set": { scope: "ledger:write", risk: "draft", inverse: "fx_rate.set" },

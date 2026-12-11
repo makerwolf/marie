@@ -169,7 +169,7 @@ Record<string, unknown>
 
 ## layout.options
 
-What a layout editor offers: the fonts (id, label, kind, scripts, tabular figures), the ranges the check enforces (margin, base size, logo size, footer columns, items and text length, minimum contrast of the accent colour, the free positions and the smallest frame), the areas free elements may use per form of the address field, the locked and the optional table columns, the footer fields, the sample documents of layout.preview, the kinds of document (`documentKinds`: a layout may change the table columns per kind in `deviations`) and the statements of the business the organization's country asks for on the first page (`requiredSellerStatements`).
+What a layout editor offers: the fonts (id, label, kind, scripts, tabular figures, styles; the own fonts of the organization come after the shipped ones as `own:&lt;uuid&gt;`, see font.list), the ranges the check enforces (margin, base size, logo size, footer columns, items and text length, minimum contrast of the accent colour, the free positions and the smallest frame), the areas free elements may use per form of the address field, the locked and the optional table columns, the footer fields, the sample documents of layout.preview, the kinds of document (`documentKinds`: a layout may change the table columns per kind in `deviations`) and the statements of the business the organization's country asks for on the first page (`requiredSellerStatements`).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -188,9 +188,10 @@ Record<string, unknown>
   fonts: {
     id: string;
     label: string;
-    kind: "sans" | "serif" | "condensed" | "mono";
+    kind: "sans" | "serif" | "condensed" | "mono" | "own";
     scripts: string[];
     tabularFigures: boolean;
+    styles: string[];
   }[];
   ranges: {
     marginMm: {

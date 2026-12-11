@@ -29,8 +29,8 @@ const BASE_LAYOUT = {
 };
 const OPTIONS = {
   fonts: [
-    { id: 'inter', label: 'Inter', kind: 'sans', scripts: ['latin', 'latin-ext', 'greek', 'cyrillic'], tabularFigures: true },
-    { id: 'lora', label: 'Lora', kind: 'serif', scripts: ['latin', 'latin-ext', 'cyrillic'], tabularFigures: true },
+    { id: 'inter', label: 'Inter', kind: 'sans', scripts: ['latin', 'latin-ext', 'greek', 'cyrillic'], tabularFigures: true, styles: ['regular', 'bold', 'italic', 'boldItalic'] },
+    { id: 'lora', label: 'Lora', kind: 'serif', scripts: ['latin', 'latin-ext', 'cyrillic'], tabularFigures: true, styles: ['regular', 'bold', 'italic', 'boldItalic'] },
   ],
   ranges: {
     marginMm: { min: 10, max: 30 },
@@ -75,6 +75,7 @@ function routes(overrides: Record<string, Handler> = {}, scopes?: string[]) {
     'GET /api/auth/session': () => ok(sessionView(scopes === undefined ? {} : { scopes })),
     [`${COMMANDS}layout.list`]: () => ok({ layouts: [BUILT_IN, OWN, OTHER] }),
     [`${COMMANDS}layout.options`]: () => ok(OPTIONS),
+    [`${COMMANDS}font.list`]: () => ok({ fonts: [] }),
     [`${COMMANDS}layout.get`]: (call: Call) => ok(call.body.id === 'marie_standard' ? detailOf(BUILT_IN) : detailOf(OWN)),
     [`${COMMANDS}layout.preview`]: () => ok(PDF(3)),
     ...overrides,
@@ -556,3 +557,140 @@ describe('the letter paper group (slice 6)', () => {
   });
 });
 
+
+describe('own fonts (slice 6)', () => {
+  const FONT = {
+    id: 'f-1',
+    name: 'Hausschrift',
+    files: { regular: 'ff-1', bold: 'ff-2', italic: null, boldItalic: null },
+    styles: ['regular', 'bold'],
+    scripts: ['latin', 'latin-ext', 'cyrillic'],
+    tabularFigures: true,
+    fsType: 0,
+    licenceConfirmedBy: { type: 'user', id: 'u-1' },
+    licenceConfirmedAt: '2026-12-11T09:00:00.000Z',
+    createdAt: '2026-12-11T09:00:00.000Z',
+    usedBy: [] as Array<{ id: string; name: string }>,
+  };
+  const ttf = (name: string) => new File([new Uint8Array([0, 1, 0, 0, 1, 2, 3])], name, { type: 'font/ttf' });
+
+  it('lists the own fonts with their styles, characters and use', async () => {
+    mockApi(routes({ [`${COMMANDS}font.list`]: () => ok({ fonts: [FONT, { ...FONT, id: 'f-2', name: 'Alt', styles: ['regular'], tabularFigures: false, usedBy: [{ id: 'l-1', name: 'Briefpapier' }] }] }) }));
+    renderApp('/settings/layouts');
+    const table = await screen.findByTestId('fonts-table');
+    const rows = within(table).getAllByRole('row');
+    expect(rows).toHaveLength(3);
+    expect(within(rows[1] as HTMLElement).getByText('Hausschrift')).toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByText('Normal, Fett')).toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByText('Latein, Latein erweitert, Kyrillisch')).toBeInTheDocument();
+    expect(within(rows[1] as HTMLElement).getByText('gleich breit')).toBeInTheDocument();
+    expect(within(rows[2] as HTMLElement).getByText('nicht gleich breit')).toBeInTheDocument();
+    expect(within(rows[2] as HTMLElement).getByText('Briefpapier')).toBeInTheDocument();
+  });
+
+  it('deletes a font after a confirmation, and does not offer it while a layout uses it', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes({ [`${COMMANDS}font.list`]: () => ok({ fonts: [FONT, { ...FONT, id: 'f-2', name: 'Alt', usedBy: [{ id: 'l-1', name: 'Briefpapier' }] }] }), [`${COMMANDS}font.delete`]: () => ok({ ...FONT, deleted: true }) }));
+    renderApp('/settings/layouts');
+    const table = await screen.findByTestId('fonts-table');
+    await user.click(within(table).getByRole('button', { name: 'Schrift löschen: Alt' }));
+    const inUse = screen.getByRole('dialog');
+    expect(within(inUse).getByText(/noch in „Briefpapier“ verwendet/u)).toBeInTheDocument();
+    expect(within(inUse).getByRole('button', { name: 'Schrift löschen' })).toBeDisabled();
+    await user.click(within(inUse).getByRole('button', { name: 'Abbrechen' }));
+
+    await user.click(within(table).getByRole('button', { name: 'Schrift löschen: Hausschrift' }));
+    const confirm = screen.getByRole('dialog');
+    expect(within(confirm).getByText('Schrift „Hausschrift“ löschen?')).toBeInTheDocument();
+    expect(api.callsTo(`${COMMANDS}font.delete`)).toHaveLength(0);
+    await user.click(within(confirm).getByRole('button', { name: 'Schrift löschen' }));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}font.delete`)).toHaveLength(1));
+    expect(api.callsTo(`${COMMANDS}font.delete`)[0]?.body).toEqual({ id: 'f-1' });
+  });
+
+  it('shows the list only without the right to change invoices', async () => {
+    mockApi(routes({ [`${COMMANDS}font.list`]: () => ok({ fonts: [FONT] }) }, ['invoices:read']));
+    renderApp('/settings/layouts');
+    const table = await screen.findByTestId('fonts-table');
+    expect(within(table).queryByRole('button')).toBeNull();
+    expect(screen.queryByTestId('font-new-form')).toBeNull();
+  });
+
+  it('uploads the files with the purpose font and makes the font only with the statement about the licence', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    let uploads = 0;
+    const api = mockApi(
+      routes({
+        'POST /api/files/logo': () => ok({ fileId: `file-${(uploads += 1)}` }),
+        [`${COMMANDS}font.create`]: (call) => ok({ ...FONT, name: call.body.name }),
+      }),
+    );
+    renderApp('/settings/layouts');
+    const form = await screen.findByTestId('font-new-form');
+    expect(within(form).getByText('Ich darf diese Schrift in Dokumente einbetten, die ich versende (Lizenz der Schrift).')).toBeInTheDocument();
+    expect(within(form).getByText('MARIE liest nur die technischen Einbettungsangaben der Datei; ob Ihre Lizenz das Einbetten erlaubt, prüfen Sie selbst.')).toBeInTheDocument();
+    const submit = within(form).getByRole('button', { name: 'Schrift hinzufügen' });
+    await user.type(within(form).getByLabelText('Name der Schrift'), 'Neue Schrift');
+    await user.upload(within(form).getByLabelText('Normal'), ttf('Regular.ttf'));
+    await user.upload(within(form).getByLabelText('Fett'), ttf('Bold.ttf'));
+    expect(submit).toBeDisabled();
+    await user.click(within(form).getByRole('checkbox'));
+    expect(submit).toBeEnabled();
+    await user.click(submit);
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}font.create`)).toHaveLength(1));
+    expect(api.callsTo('POST /api/files/logo').map((call) => call.headers.get('X-Marie-File-Purpose'))).toEqual(['font', 'font']);
+    expect(api.callsTo(`${COMMANDS}font.create`)[0]?.body).toEqual({ name: 'Neue Schrift', regularFileId: 'file-1', boldFileId: 'file-2', licenceConfirmed: true });
+    expect(await screen.findByTestId('font-new-done')).toHaveTextContent('Neue Schrift');
+    expect(within(form).getByLabelText('Name der Schrift')).toHaveValue('');
+  });
+
+  it('names the file of the style the server refuses, in words', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    mockApi(
+      routes({
+        'POST /api/files/logo': () => ok({ fileId: 'file-x' }),
+        [`${COMMANDS}font.create`]: () => fail(422, 'domain_error', 'The bold file lacks characters every document needs (missing: U+20AC). {"style":"bold","missing":"€\u00a0"}', { code: 'font_characters_missing' }),
+      }),
+    );
+    renderApp('/settings/layouts');
+    const form = await screen.findByTestId('font-new-form');
+    await user.type(within(form).getByLabelText('Name der Schrift'), 'Zeichenarm');
+    await user.upload(within(form).getByLabelText('Normal'), ttf('Regular.ttf'));
+    await user.upload(within(form).getByLabelText('Fett'), ttf('Fett-Datei.ttf'));
+    await user.click(within(form).getByRole('checkbox'));
+    await user.click(within(form).getByRole('button', { name: 'Schrift hinzufügen' }));
+    expect(await within(form).findByText('In der Datei „Fett-Datei.ttf“ (Fett) fehlen Zeichen, die jedes Dokument braucht: € geschütztes Leerzeichen.')).toBeInTheDocument();
+  });
+
+  it('says which file is no font when the upload is refused', async () => {
+    const user = userEvent.setup({ applyAccept: false });
+    mockApi(routes({ 'POST /api/files/logo': () => fail(415, 'unsupported_media_type', 'neither', { code: 'unsupported_file_type' }) }));
+    renderApp('/settings/layouts');
+    const form = await screen.findByTestId('font-new-form');
+    await user.type(within(form).getByLabelText('Name der Schrift'), 'Kaputt');
+    await user.upload(within(form).getByLabelText('Normal'), ttf('bild.png'));
+    await user.click(within(form).getByRole('checkbox'));
+    await user.click(within(form).getByRole('button', { name: 'Schrift hinzufügen' }));
+    expect(await within(form).findByText('Die Datei „bild.png“ (Normal) ist keine lesbare TrueType- oder OpenType-Schrift (.ttf, .otf).')).toBeInTheDocument();
+  });
+
+  it('offers own fonts in a group of their own in the editor and says what a missing style does', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(
+      routes({
+        [`${COMMANDS}layout.options`]: () => ok({ ...OPTIONS, fonts: [...OPTIONS.fonts, { id: 'own:f-1', label: 'Hausschrift', kind: 'own', scripts: ['latin', 'latin-ext'], tabularFigures: true, styles: ['regular'] }] }),
+        [`${COMMANDS}layout.preview`]: () => ok({ ...PDF(3), problems: [{ severity: 'warning', code: 'font_style_missing', path: 'type.baseFont', subject: 'bold' }] }),
+      }),
+    );
+    renderApp('/settings/layouts/l-1');
+    await screen.findByTestId('layout-panel');
+    const select = screen.getByLabelText('Grundschrift');
+    const group = within(select).getByRole('group', { name: 'Eigene Schriften' });
+    expect(within(group).getByRole('option', { name: 'Hausschrift' })).toBeInTheDocument();
+    expect(within(select).getByRole('option', { name: 'Inter (serifenlos)' })).toBeInTheDocument();
+    await user.selectOptions(select, 'own:f-1');
+    expect(await screen.findByText(/Für Fett, Kursiv, Fett kursiv gibt es keine Datei/u)).toBeInTheDocument();
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.type.baseFont).toBe('own:f-1'), { timeout: 3000 });
+    expect(await screen.findByTestId('layout-hints')).toHaveTextContent('Für die gewählte eigene Schrift fehlt die fette Datei');
+  });
+});

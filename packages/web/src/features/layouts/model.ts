@@ -193,6 +193,8 @@ function problemText(problem: Problem, i18n: Translator): string {
       return t(subject === 'following' ? 'layouts.problem.letter_paper_ratio_following' : 'layouts.problem.letter_paper_ratio');
     case 'letter_paper_following_missing':
       return t('layouts.problem.letter_paper_following_missing');
+    case 'font_style_missing':
+      return t('layouts.problem.font_style_missing', { where: pathWords(problem.path, i18n) });
     case 'seller_statement_missing': {
       if (problem.path === 'letterPaper.statesSeller') return t('layouts.problem.paper_seller_missing', { subject: footerFieldName(subject, i18n) });
       const key = `layouts.problem.seller_statement_missing.${subject}`;

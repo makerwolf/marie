@@ -109,15 +109,15 @@ export function uploadBankStatement(file: File, bankAccountId: string, options: 
 
 /**
  * Stores an image as the company logo, or with `purpose: 'letter_paper'` as the letter paper of a layout (a larger limit; the server checks type, size and
- * colour model either way). Resolves with the id of the stored file.
+ * colour model either way), or with `purpose: 'font'` a TTF or OTF file for `font.create` (ADR-0050 slice 6). Resolves with the id of the stored file.
  */
-export async function uploadLogo(file: File, purpose: 'logo' | 'letter_paper' = 'logo'): Promise<string> {
+export async function uploadLogo(file: File, purpose: 'logo' | 'letter_paper' | 'font' = 'logo'): Promise<string> {
   let response: Response;
   try {
     response = await fetch('/api/files/logo', {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { 'X-Marie-Request': '1', 'X-Marie-File-Name': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream', Accept: 'application/json', ...(purpose === 'letter_paper' && { 'X-Marie-File-Purpose': 'letter_paper' }) },
+      headers: { 'X-Marie-Request': '1', 'X-Marie-File-Name': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream', Accept: 'application/json', ...(purpose !== 'logo' && { 'X-Marie-File-Purpose': purpose }) },
       body: file,
     });
   } catch (error) {

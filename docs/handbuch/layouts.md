@@ -77,6 +77,23 @@ Seite** unter den Inhalt. Das Briefpapier gehört zum Layout und wird wie das Lo
   Steuernummer druckt MARIE im Info-Block, die Bestätigung gilt für den Rest.
 - Ein ausgestellter Beleg behält sein Briefpapier, auch wenn das Layout später geändert wird; sein PDF enthält das Bild.
 
+### Eigene Schriften
+
+Unter der Liste der Layouts steht der Abschnitt **Eigene Schriften**. Dort laden Sie Schriftdateien (TTF oder OTF, je Datei höchstens 5 MB) hoch, die Sie dann im Editor bei **Grundschrift** und **Schrift der Überschriften** unter der Gruppe „Eigene Schriften“ wählen. Eine Schrift besteht aus bis zu vier Dateien: **Normal** (nötig), **Fett**, **Kursiv** und **Fett kursiv**. Fehlt ein Schnitt, nimmt MARIE den normalen derselben Schrift; fehlt „Fett“, sind Überschriften und Summen also nicht fett, und der Editor sagt das bei der Wahl der Schrift. Gedruckt werden heute nur „Normal“ und „Fett“; die beiden kursiven Dateien werden für später mitgespeichert.
+
+So legen Sie eine Schrift an: Namen eintragen (bis zu 80 Zeichen, jeder nur einmal), die Dateien wählen, das Kästchen **Ich darf diese Schrift in Dokumente einbetten, die ich versende (Lizenz der Schrift)** ankreuzen und **Schrift hinzufügen** wählen. Ohne das Kästchen legt MARIE die Schrift nicht an. MARIE liest nur die technischen Einbettungsangaben der Datei; ob Ihre Lizenz das Einbetten erlaubt, prüfen Sie selbst.
+
+MARIE prüft jede Datei und nennt bei einem Fehler die Datei und den Schnitt:
+
+- die Datei ist keine lesbare TrueType- oder OpenType-Schrift;
+- die Datei ist eine variable Schrift oder eine Schriftsammlung (TTC): MARIE braucht je Schnitt eine feste Datei;
+- die Einbettungsangaben der Datei verbieten das Einbetten, erlauben nur ein Bitmap oder verbieten, nur die benutzten Zeichen einzubetten;
+- der Datei fehlen Zeichen, die jeder Beleg braucht (die Buchstaben und Ziffern von A bis Z, Satzzeichen, Ä Ö Ü ä ö ü ß, €, §, °, Gedankenstrich, deutsche Anführungszeichen, Auslassungspunkte und das geschützte Leerzeichen).
+
+Die Liste zeigt je Schrift die Schnitte, die Schriftzeichen (Latein, Latein erweitert, Griechisch, Kyrillisch), ob die Ziffern gleich breit sind (für Zahlenspalten schöner) und in welchen Layouts sie gewählt ist. Eine Schrift löschen Sie mit **Löschen** nach einer Rückfrage; solange ein Layout sie noch wählt, geht es nicht: wählen Sie dort zuerst eine andere Schrift und übernehmen Sie das Layout. Ausgestellte Belege behalten ihre Schrift auch nach dem Löschen und sehen unverändert aus: MARIE legt die verwendeten Dateien beim Ausstellen fest. Wer Layouts nur ansehen darf, sieht die Liste, aber nicht das Formular.
+
+Kommt in einem Text ein Zeichen vor, das die gewählte Schrift nicht hat (etwa ein griechischer Buchstabe), zeichnet MARIE diesen ganzen Text in Inter, damit keine leere Stelle entsteht. Das gilt auch für die mitgelieferten Schriften.
+
 ### Abweichungen je Belegart
 
 Über den Einstellungen wählen Sie die **Belegart**: **Alle Belege (Grundlayout)** oder eine der Belegarten **Rechnung**,
@@ -219,7 +236,9 @@ Freigabe, weil jede Version zurückgeholt werden kann und kein ausgestellter Bel
 Layouts wird mit `organization_logo.store` abgelegt und mit `layout.update` (`logoFileId`) gesetzt; ein Briefpapier mit
 `organization_logo.store` und `purpose: "letter_paper"` und mit `layout.update` (`letterPaperFileId`,
 `letterPaperFollowingFileId`; die Einstellungen `letterPaper.followingPages` und `letterPaper.statesSeller` stehen in den
-Layoutdaten). `layout.preview` nimmt die beiden Dateien ebenfalls und meldet `letterPaper: true`.
+Layoutdaten). `layout.preview` nimmt die beiden Dateien ebenfalls und meldet `letterPaper: true`. Eigene Schriften:
+`organization_logo.store` mit `purpose: "font"`, dann `font.create` (mit `licenceConfirmed`), `font.list`, `font.delete`; im Layout steht
+die Schrift als `own:<id>` (`layout.options` listet sie).
 
 ## Grenzen
 
@@ -232,6 +251,7 @@ Layoutdaten). `layout.preview` nimmt die beiden Dateien ebenfalls und meldet `le
 - Ein Briefpapier als PDF wird nicht angenommen; ein Bild mit mehr als 25 Millionen Bildpunkten oder mehr als 5 MB auch
   nicht. Die Prüfung der Pflichtangaben hängt an Ihrer Bestätigung; ob das Papier sie wirklich trägt, sieht MARIE nicht.
   Jeder ausgestellte Beleg enthält das Bild noch einmal in seinem PDF (die Datei wird größer).
+- Eigene Schriften: variable Schriften und Sammlungen werden nicht angenommen; kursiv wird noch nirgends gedruckt; eine Schrift lässt sich nach dem Anlegen nicht ändern (legen Sie sie neu an); MARIE prüft die Zeichen Latein, Latein erweitert, Griechisch und Kyrillisch, mehr nicht.
 - Ein eben hochgeladenes Logo zeigt die Seite aus der gewählten Datei an; der Server liefert ein Logo erst aus,
   wenn eine gespeicherte Version es nennt.
 - Die Seite wurde noch nicht von Ihnen geprüft; die Schriftenliste und die Pflichtangaben stehen im ADR zur Prüfung.

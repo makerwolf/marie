@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 253 Befehle in 43 Gruppen.
+Stand: 256 Befehle in 44 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -41,6 +41,7 @@ Stand: 253 Befehle in 43 Gruppen.
 | [`estimate.*`](estimate.md) | 13 | [Angebote](../angebote.md) |
 | [`file_access.*`](file_access.md) | 1 | [Einstellungen](../einstellungen.md) |
 | [`fiscal_year.*`](fiscal_year.md) | 2 | [Journal und Kontenplan](../journal.md) |
+| [`font.*`](font.md) | 3 | – |
 | [`fx_rate.*`](fx_rate.md) | 3 | [Fremdwährung](../fremdwaehrung.md) |
 | [`handover.*`](handover.md) | 2 | – |
 | [`identifier.*`](identifier.md) | 1 | [Kontakte](../kontakte.md) |
@@ -98,8 +99,8 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `inquiries:read` | 6 | ja | ja | ja | ja |
 | `inquiries:write` | 7 | ja | ja | ja | ja |
 | `invoices:issue` | 6 | ja | ja | – | – |
-| `invoices:read` | 18 | ja | ja | ja | ja |
-| `invoices:write` | 12 | ja | ja | – | – |
+| `invoices:read` | 19 | ja | ja | ja | ja |
+| `invoices:write` | 14 | ja | ja | – | – |
 | `items:read` | 2 | ja | ja | ja | ja |
 | `items:write` | 5 | ja | ja | – | – |
 | `ledger:post` | 10 | ja | ja | – | ja |
@@ -196,6 +197,9 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`file_access.list`](file_access.md#file_accesslist) | `file_access:read` | `read` |
 | [`fiscal_year.close`](fiscal_year.md#fiscal_yearclose) | `ledger:post` | `irreversible` |
 | [`fiscal_year.list`](fiscal_year.md#fiscal_yearlist) | `ledger:read` | `read` |
+| [`font.create`](font.md#fontcreate) | `invoices:write` | `draft` |
+| [`font.delete`](font.md#fontdelete) | `invoices:write` | `draft` |
+| [`font.list`](font.md#fontlist) | `invoices:read` | `read` |
 | [`fx_rate.find`](fx_rate.md#fx_ratefind) | `ledger:read` | `read` |
 | [`fx_rate.list`](fx_rate.md#fx_ratelist) | `ledger:read` | `read` |
 | [`fx_rate.set`](fx_rate.md#fx_rateset) | `ledger:write` | `draft` |

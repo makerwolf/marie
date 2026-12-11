@@ -45,11 +45,17 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
   const sideChoices = (['left', 'right'] as const).map((value) => ({ value, label: t(`layouts.place.${value}`) }));
   const { ranges } = options;
   const font = options.fonts.find((candidate) => candidate.id === layout.type.baseFont);
-  const fontChoices = options.fonts.map((candidate) => ({ value: candidate.id, label: `${candidate.label} (${t(`layouts.font.kind.${candidate.kind}`)})` }));
+  // Own fonts stand together in a group of their own, after the shipped ones (ADR-0050 slice 6).
+  const fontChoices: Choice[] = options.fonts.map((candidate) =>
+    candidate.kind === 'own' ? { value: candidate.id, label: candidate.label, group: t('layouts.fonts.group') } : { value: candidate.id, label: `${candidate.label} (${t(`layouts.font.kind.${candidate.kind}`)})` },
+  );
   const fontHint = (id: string | undefined): string | undefined => {
     const chosen = options.fonts.find((candidate) => candidate.id === id);
     if (chosen === undefined) return undefined;
-    return t('layouts.type.scripts', { scripts: chosen.scripts.map((script) => (i18n.has(`layouts.script.${script}`) ? t(`layouts.script.${script}` as MessageKey) : script)).join(', ') }) + (chosen.tabularFigures ? `. ${t('layouts.type.tabular')}.` : '.');
+    const base = t('layouts.type.scripts', { scripts: chosen.scripts.map((script) => (i18n.has(`layouts.script.${script}`) ? t(`layouts.script.${script}` as MessageKey) : script)).join(', ') }) + (chosen.tabularFigures ? `. ${t('layouts.type.tabular')}.` : '.');
+    // A style without a file is drawn with the regular file of the font; the editor says so (headings and totals are bold).
+    const missing = (['bold', 'italic', 'boldItalic'] as const).filter((style) => chosen.kind === 'own' && !chosen.styles.includes(style));
+    return missing.length === 0 ? base : `${base} ${t('layouts.fonts.missingStyles', { styles: missing.map((style) => t(`layouts.fonts.style.${style}`)).join(', ') })}`;
   };
   const headingFont = layout.type.headingFont ?? '';
 

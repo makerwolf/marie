@@ -3,7 +3,9 @@
  * preview (the PDF the server draws), a refused accent colour, applying a version and making the layout the standard; on a desktop and
  * on a phone. Its own server and database.
  */
+import { readFileSync } from 'node:fs';
 import { crc32, deflateSync } from 'node:zlib';
+import { fileURLToPath } from 'node:url';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
 import { captureScreen, expect, expectNoForeignRequests, openApp, test } from './fixtures.ts';
@@ -381,6 +383,52 @@ test('a document kind gets its own columns, and an invoice draft chooses its lay
   await expect(page.getByLabel('Layout', { exact: true })).toHaveValue('marie_standard');
   await page.screenshot({ path: '/private/tmp/claude-501/s/900191160183/scratchpad/layout-choice-invoice.png' });
   await captureScreen(page, '88-invoice-layout-choice', { settle: async () => { await expect(page.getByLabel('Layout', { exact: true })).toBeVisible(); } });
+});
+
+/** A shipped static font of the einvoice package (no font file in the repository). */
+const shippedFont = (style: string): Buffer => readFileSync(fileURLToPath(new URL(`../../einvoice/node_modules/@expo-google-fonts/ibm-plex-sans-condensed/${style}/IBMPlexSansCondensed_${style}.ttf`, import.meta.url)));
+
+test('own fonts: a file that is no font is refused with its name; two font files are added, chosen in the layout, drawn in the preview and applied', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/settings/layouts');
+  const section = page.getByTestId('fonts-section');
+  await expect(section).toBeVisible();
+  const form = page.getByTestId('font-new-form');
+  await form.getByLabel('Name der Schrift').fill('Hausschrift');
+  await form.getByLabel('Normal').setInputFiles({ name: 'kein-font.ttf', mimeType: 'font/ttf', buffer: Buffer.from('this is not a font file at all') });
+  await form.getByRole('checkbox').check();
+  await form.getByRole('button', { name: 'Schrift hinzufügen' }).click();
+  await expect(form.getByRole('alert').filter({ hasText: 'kein-font.ttf' })).toBeVisible();
+
+  await form.getByLabel('Normal').setInputFiles({ name: 'Plex-Regular.ttf', mimeType: 'font/ttf', buffer: shippedFont('400Regular') });
+  await form.getByLabel('Fett', { exact: true }).setInputFiles({ name: 'Plex-Bold.ttf', mimeType: 'font/ttf', buffer: shippedFont('700Bold') });
+  await form.getByRole('button', { name: 'Schrift hinzufügen' }).click();
+  await expect(page.getByTestId('font-new-done')).toContainText('Hausschrift');
+  const row = page.getByTestId('fonts-table').locator('tbody tr').filter({ hasText: 'Hausschrift' });
+  await expect(row).toContainText('Normal, Fett');
+  await captureScreen(page, '90-layout-own-fonts', { settle: async () => { await expect(page.getByTestId('fonts-table')).toBeVisible(); } });
+
+  await page.goto(layoutUrl);
+  const panel = page.getByTestId('layout-panel');
+  await expect(panel).toBeVisible();
+  const drawn = nextPreview();
+  await panel.getByLabel('Grundschrift').selectOption({ label: 'Hausschrift' });
+  await drawn;
+  await expect(page.getByTestId('layout-problems')).toHaveCount(0);
+  await expect(panel).toContainText('gibt es keine Datei');
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeEnabled({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByTestId('layout-state')).toContainText('gespeichert');
+  await page.reload();
+  await expect(page.getByLabel('Grundschrift').locator('option:checked')).toHaveText('Hausschrift');
+
+  // The font is in use: it cannot be deleted.
+  await page.goto('/settings/layouts');
+  await page.getByRole('button', { name: 'Schrift löschen: Hausschrift' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('noch in');
+  await expect(dialog.getByRole('button', { name: 'Schrift löschen' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
 });
 
 test('phone width: the panel with the preview below it, nothing scrolls sideways', async () => {

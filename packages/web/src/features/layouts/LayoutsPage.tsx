@@ -8,6 +8,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { Field, TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
+import { FontsSection } from './FontsSection';
 import type { LayoutSummary } from './model';
 import styles from './Layouts.module.css';
 
@@ -108,6 +109,7 @@ export function LayoutsPage() {
             </table>
           </div>
         )}
+        <FontsSection />
       </div>
       {creating && <NewLayoutDialog layouts={layouts} onClose={() => setCreating(false)} onDone={changed} />}
       {renaming !== undefined && <RenameDialog layout={renaming} onClose={() => setRenaming(undefined)} onDone={changed} />}
