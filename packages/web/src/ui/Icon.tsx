@@ -4,6 +4,7 @@ const PATHS = {
   overview: 'M4 5h7v7H4z M13 5h7v4h-7z M13 11h7v8h-7z M4 14h7v5H4z',
   receipt: 'M6 3h12v18l-3-2-3 2-3-2-3 2V3z M9 8h6 M9 12h6',
   approvals: 'M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6l7-3z M9 12l2 2 4-4',
+  inquiry: 'M4 5h16v11H10l-4 4v-4H4V5z M8 9h8 M8 12h5',
   journal: 'M5 4h14v16H5z M5 9h14 M5 14h14 M10 4v16',
   private: 'M4 8h16v11H4z M4 8l3-4h10l3 4 M15 13.5h5',
   assets: 'M4 8l8-4 8 4-8 4-8-4z M4 12l8 4 8-4 M4 16l8 4 8-4',

@@ -8,6 +8,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { AssumedFormNotice } from './AssumedFormNotice';
 import { TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
+import { InquiryPanel } from '../inquiries/InquiryPanel';
 import { useAccounts } from '../journal/shared';
 import { useTaxCodeNames } from '../journal/taxNames';
 import { VatActions } from './VatActions';
@@ -465,6 +466,7 @@ function ExternalPeriod({ period, filing, range, notice, onNotice }: { period: P
           <p className="muted">{t('vat.external.correctionHint')}</p>
         </section>
         <VatActions period={period} range={range} state="external" active={filing} errorCount={0} drift={false} canFile={canFile} notice={notice} onNotice={onNotice} />
+        <InquiryPanel subject={{ kind: 'vat_return', id: filing.id }} />
       </div>
     </>
   );
@@ -591,6 +593,7 @@ export function VatPeriod({ period }: { period: PeriodRef }) {
           </section>
 
           <Estimate summary={figures?.summary ?? []} />
+          {active !== undefined && <InquiryPanel subject={{ kind: 'vat_return', id: active.id }} />}
         </div>
       )}
     </>
