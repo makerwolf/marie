@@ -103,6 +103,7 @@ const toy: CountryModule = {
     simplified: () => false,
     advanceFinalSupport: () => ({ supported: false as const, reason: { en: 'not supported' } }),
     numbering: () => ({ maxLength: 60, allowedCharacters: /^[A-Za-z0-9\-/. ]+$/, consecutiveWithinSeries: true, multipleSeriesAllowed: true, source }),
+    requiredSellerStatements: () => ['name', 'address'],
     defaultIncomeAccount: () => 'XX:sales',
   },
   identifiers: toyIdentifiers,

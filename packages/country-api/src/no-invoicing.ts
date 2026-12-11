@@ -15,6 +15,8 @@ export const NO_INVOICING: Pick<CountryModule, 'invoiceRules' | 'identifiers' | 
     simplified: () => unsupported('invoice rules'),
     advanceFinalSupport: () => ({ supported: false, reason: { en: 'This country module does not support advance and final invoices.' } }),
     numbering: () => unsupported('invoice rules'),
+    // Nothing is known, so nothing is demanded: a layout is then checked against no statement.
+    requiredSellerStatements: () => [],
     defaultIncomeAccount: () => undefined,
   },
   identifiers: { validate: () => unsupported('identifier checks') },
