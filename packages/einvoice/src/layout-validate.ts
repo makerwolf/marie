@@ -1,0 +1,149 @@
+/**
+ * Checks a layout before it is stored (ADR-0050, section 3). The input is untrusted data: it may come from an agent or
+ * from a file. An empty list means the layout can be drawn and leaves no required statement out.
+ */
+import {
+  FOOTER_FIELDS,
+  LAYOUT_FONT_IDS,
+  LOCKED_TABLE_COLUMNS,
+  OPTIONAL_TABLE_COLUMNS,
+  type DocumentLayout,
+  type LayoutProblem,
+  type RequiredSellerStatement,
+} from './layout.js';
+
+export interface LayoutCheckContext {
+  /** The statements of the business the country asks for on the first page. */
+  readonly requiredSellerStatements: readonly RequiredSellerStatement[];
+  /** Whether the layout has a logo: without one the letterhead prints the name of the business. */
+  readonly hasLogo: boolean;
+}
+
+/** The smallest contrast of the accent colour against white paper (WCAG 2 contrast ratio; 4.5 is its level AA for text). */
+export const MIN_ACCENT_CONTRAST = 4.5;
+
+const HORIZONTAL = ['left', 'center', 'right'];
+const SIDES = ['left', 'right'];
+
+type Bag = Record<string, unknown>;
+const isBag = (value: unknown): value is Bag => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** The WCAG contrast ratio of `#rrggbb` against white, or undefined when the text is no such colour. */
+export function contrastOnWhite(color: string): number | undefined {
+  if (!/^#[0-9a-fA-F]{6}$/.test(color)) return undefined;
+  const channel = (offset: number): number => {
+    const value = parseInt(color.slice(offset, offset + 2), 16) / 255;
+    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
+  };
+  const luminance = 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+  return 1.05 / (luminance + 0.05);
+}
+
+export function checkLayout(input: unknown, context: LayoutCheckContext): LayoutProblem[] {
+  const problems: LayoutProblem[] = [];
+  const add = (code: LayoutProblem['code'], path: string, subject?: string): void => {
+    problems.push(subject === undefined ? { code, path } : { code, path, subject });
+  };
+  if (!isBag(input) || input.schemaVersion !== 1) return [{ code: 'schema_version_unknown', path: 'schemaVersion' }];
+
+  const bag = (parent: Bag, key: string, path: string): Bag => {
+    const value = parent[key];
+    if (isBag(value)) return value;
+    add('unknown_value', path);
+    return {};
+  };
+  const number = (parent: Bag, key: string, path: string, min: number, max: number): void => {
+    const value = parent[key];
+    if (typeof value !== 'number' || !Number.isFinite(value) || value < min || value > max) add('value_out_of_range', path);
+  };
+  const oneOf = (parent: Bag, key: string, path: string, allowed: readonly string[]): void => {
+    const value = parent[key];
+    if (typeof value !== 'string' || !allowed.includes(value)) add('unknown_value', path);
+  };
+  const flag = (parent: Bag, key: string, path: string): void => {
+    if (typeof parent[key] !== 'boolean') add('unknown_value', path);
+  };
+
+  const page = bag(input, 'page', 'page');
+  number(page, 'marginMm', 'page.marginMm', 10, 30);
+
+  const type = bag(input, 'type', 'type');
+  oneOf(type, 'baseFont', 'type.baseFont', LAYOUT_FONT_IDS);
+  if (type.headingFont !== undefined) oneOf(type, 'headingFont', 'type.headingFont', LAYOUT_FONT_IDS);
+  number(type, 'baseSizePt', 'type.baseSizePt', 8, 11);
+  const contrast = typeof type.accentColor === 'string' ? contrastOnWhite(type.accentColor) : undefined;
+  if (contrast === undefined) add('unknown_value', 'type.accentColor');
+  else if (contrast < MIN_ACCENT_CONTRAST) add('contrast_too_low', 'type.accentColor');
+
+  const letterhead = bag(input, 'letterhead', 'letterhead');
+  const logo = bag(letterhead, 'logo', 'letterhead.logo');
+  oneOf(logo, 'place', 'letterhead.logo.place', HORIZONTAL);
+  number(logo, 'widthMm', 'letterhead.logo.widthMm', 10, 170);
+  number(logo, 'heightMm', 'letterhead.logo.heightMm', 5, 30);
+  const contact = bag(letterhead, 'contact', 'letterhead.contact');
+  flag(contact, 'visible', 'letterhead.contact.visible');
+  oneOf(contact, 'place', 'letterhead.contact.place', HORIZONTAL);
+  if (contact.visible === true && contact.place === logo.place) add('places_collide', 'letterhead.contact.place');
+
+  const addressField = bag(input, 'addressField', 'addressField');
+  oneOf(addressField, 'form', 'addressField.form', ['A', 'B']);
+  oneOf(addressField, 'window', 'addressField.window', SIDES);
+  flag(addressField, 'returnAddressLine', 'addressField.returnAddressLine');
+  flag(addressField, 'foldMarks', 'addressField.foldMarks');
+
+  const table = bag(input, 'table', 'table');
+  const columns = Array.isArray(table.columns) ? (table.columns as unknown[]) : undefined;
+  if (columns === undefined) add('unknown_value', 'table.columns');
+  else {
+    const known: readonly string[] = [...LOCKED_TABLE_COLUMNS, ...OPTIONAL_TABLE_COLUMNS];
+    const seen = new Set<string>();
+    columns.forEach((column, index) => {
+      if (typeof column !== 'string' || !known.includes(column)) add('unknown_value', `table.columns.${index}`);
+      else if (seen.has(column)) add('column_twice', `table.columns.${index}`, column);
+      else seen.add(column);
+    });
+    for (const column of LOCKED_TABLE_COLUMNS) if (!seen.has(column)) add('column_missing', 'table.columns', column);
+  }
+
+  const payment = bag(input, 'payment', 'payment');
+  oneOf(payment, 'scanToPayPlace', 'payment.scanToPayPlace', SIDES);
+
+  const footer = bag(input, 'footer', 'footer');
+  flag(footer, 'onEveryPage', 'footer.onEveryPage');
+  flag(footer, 'pageNumbers', 'footer.pageNumbers');
+  const footerFields = new Set<string>();
+  const footerColumns = Array.isArray(footer.columns) ? (footer.columns as unknown[]) : undefined;
+  if (footerColumns === undefined || footerColumns.length < 1 || footerColumns.length > 4) add('value_out_of_range', 'footer.columns');
+  else {
+    footerColumns.forEach((column, index) => {
+      const path = `footer.columns.${index}`;
+      if (!Array.isArray(column) || column.length > 8) return add('value_out_of_range', path);
+      (column as unknown[]).forEach((item, itemIndex) => {
+        const itemPath = `${path}.${itemIndex}`;
+        if (!isBag(item)) return add('unknown_value', itemPath);
+        if (typeof item.field === 'string' && (FOOTER_FIELDS as readonly string[]).includes(item.field) && item.text === undefined) footerFields.add(item.field);
+        else if (typeof item.text === 'string' && item.field === undefined) {
+          if (item.text.length < 1 || item.text.length > 200) add('value_out_of_range', itemPath);
+        } else add('unknown_value', itemPath);
+      });
+    });
+  }
+
+  const followingPages = bag(input, 'followingPages', 'followingPages');
+  flag(followingPages, 'logo', 'followingPages.logo');
+
+  // The statements of the business on the first page. The information block always prints the VAT id and the tax number
+  // when the business has them, so only what the layout can leave out is checked: the name and the address.
+  const namePrinted = footerFields.has('name') || addressField.returnAddressLine === true || !context.hasLogo;
+  const addressPrinted = footerFields.has('address') || addressField.returnAddressLine === true || contact.visible === true;
+  for (const statement of context.requiredSellerStatements) {
+    const printed = statement === 'name' ? namePrinted : statement === 'address' ? addressPrinted : statement === 'companyRegister' ? footerFields.has('companyRegister') : true;
+    if (!printed) add('seller_statement_missing', 'footer.columns', statement);
+  }
+  return problems;
+}
+
+/** Narrows checked data to a layout. */
+export function isLayout(input: unknown, context: LayoutCheckContext): input is DocumentLayout {
+  return checkLayout(input, context).length === 0;
+}

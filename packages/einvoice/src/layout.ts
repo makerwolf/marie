@@ -1,0 +1,128 @@
+/**
+ * The layout of an outgoing document (ADR-0050): how the page looks, apart from what it says. Plain data with a schema
+ * version; the renderer draws from it, the commands store it, and a document's snapshot freezes the one it was issued
+ * with. Lengths are millimetres, type sizes are points.
+ *
+ * Schema version 1 holds what slice 1 draws: places, type, colour, table columns, footer and switches. Free positions
+ * (slice 4) and deviations per document kind (slice 5) are later versions.
+ */
+
+/** The fonts MARIE ships. Every one has Latin and Latin Extended in regular, bold, italic and bold italic. */
+export const LAYOUT_FONT_IDS = ['inter', 'source-sans-3', 'source-serif-4', 'lora', 'ibm-plex-sans-condensed', 'ibm-plex-mono'] as const;
+export type LayoutFontId = (typeof LAYOUT_FONT_IDS)[number];
+
+export type HorizontalPlace = 'left' | 'center' | 'right';
+export type SidePlace = 'left' | 'right';
+
+/** The columns of the line table. The locked ones are in every layout; the optional ones can be left out. */
+export const LOCKED_TABLE_COLUMNS = ['description', 'quantity', 'unitPrice', 'vatRate', 'amount'] as const;
+export const OPTIONAL_TABLE_COLUMNS = ['position', 'unit'] as const;
+export type TableColumn = (typeof LOCKED_TABLE_COLUMNS)[number] | (typeof OPTIONAL_TABLE_COLUMNS)[number];
+
+/** A statement of the business a footer column can show. `footerText` is the organization's own footer text. */
+export const FOOTER_FIELDS = ['name', 'address', 'phone', 'email', 'web', 'vatId', 'taxNumber', 'companyRegister', 'accountHolder', 'iban', 'bic', 'footerText'] as const;
+export type FooterField = (typeof FOOTER_FIELDS)[number];
+
+export type FooterItem = { readonly field: FooterField } | { readonly text: string };
+
+export interface DocumentLayoutV1 {
+  readonly schemaVersion: 1;
+  readonly page: {
+    /** Left and right margin of the page, 10 to 30. */
+    readonly marginMm: number;
+  };
+  readonly type: {
+    readonly baseFont: LayoutFontId;
+    /** The font of the title and of headings; absent: the base font. */
+    readonly headingFont?: LayoutFontId | undefined;
+    /** The size of running text, 8 to 11; every other size follows from it in proportion. */
+    readonly baseSizePt: number;
+    /** `#rrggbb`: rules under headings, the title, the field of the amount due. Must be readable on white paper. */
+    readonly accentColor: string;
+  };
+  readonly letterhead: {
+    /** The logo, or the name of the business when the layout has no logo. */
+    readonly logo: { readonly place: HorizontalPlace; readonly widthMm: number; readonly heightMm: number };
+    /** The block with address, phone, e-mail and web. `place` must differ from the logo's place. */
+    readonly contact: { readonly visible: boolean; readonly place: HorizontalPlace };
+  };
+  readonly addressField: {
+    /** DIN 5008: form A (window from 27 mm) or form B (from 45 mm). */
+    readonly form: 'A' | 'B';
+    /** The side of the envelope window. The information block stands on the other side. */
+    readonly window: SidePlace;
+    readonly returnAddressLine: boolean;
+    readonly foldMarks: boolean;
+  };
+  readonly table: {
+    /** The columns in their order: every locked column once, optional ones at most once. */
+    readonly columns: readonly TableColumn[];
+  };
+  readonly payment: {
+    /** The side of the payment code (ADR-0039). Whether it prints is the organization's setting. */
+    readonly scanToPayPlace: SidePlace;
+  };
+  readonly footer: {
+    /** One to four columns, each a list of fields and free texts (a text has at most 200 characters, a column at most 8 items). */
+    readonly columns: readonly (readonly FooterItem[])[];
+    /** False: the footer stands on the first page only. */
+    readonly onEveryPage: boolean;
+    readonly pageNumbers: boolean;
+  };
+  readonly followingPages: {
+    /** A small logo in the head of the pages after the first. */
+    readonly logo: boolean;
+  };
+}
+
+/** Every schema version there is. A stored layout keeps the version it was written in. */
+export type DocumentLayout = DocumentLayoutV1;
+
+/** The key of the built-in layout: the look MARIE had before layouts. */
+export const MARIE_STANDARD_LAYOUT_KEY = 'marie_standard';
+
+/**
+ * The built-in layout "MARIE Standard": the measures the renderer had as constants until 2026-12-11. A document whose
+ * snapshot has no layout is drawn with these measures and the two font files of that time, byte for byte as before.
+ */
+export const MARIE_STANDARD_LAYOUT: DocumentLayoutV1 = {
+  schemaVersion: 1,
+  page: { marginMm: 20 },
+  type: { baseFont: 'inter', baseSizePt: 9, accentColor: '#111111' },
+  letterhead: {
+    logo: { place: 'left', widthMm: 60, heightMm: 20 },
+    contact: { visible: true, place: 'right' },
+  },
+  addressField: { form: 'B', window: 'left', returnAddressLine: true, foldMarks: true },
+  table: { columns: ['position', 'description', 'quantity', 'unit', 'unitPrice', 'vatRate', 'amount'] },
+  payment: { scanToPayPlace: 'right' },
+  footer: {
+    columns: [
+      [{ field: 'name' }, { field: 'address' }],
+      [{ field: 'phone' }, { field: 'email' }, { field: 'web' }],
+      [{ field: 'vatId' }, { field: 'taxNumber' }, { field: 'companyRegister' }, { field: 'iban' }, { field: 'bic' }],
+    ],
+    onEveryPage: true,
+    pageNumbers: true,
+  },
+  followingPages: { logo: false },
+};
+
+/** A statement of the business that must stand on the first page; the country module names them (ADR-0050, section 3). */
+export type RequiredSellerStatement = 'name' | 'address' | 'vatId' | 'taxNumber' | 'companyRegister';
+
+/** Why a layout is refused. `path` points into the layout, e.g. `footer.columns.2`. */
+export interface LayoutProblem {
+  readonly code:
+    | 'schema_version_unknown'
+    | 'value_out_of_range'
+    | 'unknown_value'
+    | 'column_missing'
+    | 'column_twice'
+    | 'places_collide'
+    | 'contrast_too_low'
+    | 'seller_statement_missing';
+  readonly path: string;
+  /** For `seller_statement_missing`: the statement; for `column_missing` and `column_twice`: the column. */
+  readonly subject?: string | undefined;
+}

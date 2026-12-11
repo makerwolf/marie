@@ -8,3 +8,5 @@ export * from './table-pdf.js';
 export * from './table-pdf.js';
 export * from './read.js';
 export { readPdfAttachments, type PdfAttachment } from './read-pdf.js';
+export * from './layout.js';
+export * from './layout-validate.js';

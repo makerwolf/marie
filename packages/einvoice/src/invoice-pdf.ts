@@ -13,6 +13,7 @@
  */
 import PDFDocument from 'pdfkit';
 import { writeCii } from './cii.js';
+import type { DocumentLayout } from './layout.js';
 import type { Invoice } from './model.js';
 import { FONT_BOLD, FONT_REGULAR, XML_FILE_NAME, facturXMetadata } from './pdf.js';
 import type { PrintLabels, PrintableAdvanceFinal, PrintableInvoice, PrintableLine } from './printable.js';
@@ -41,6 +42,11 @@ export interface InvoiceRenderOptions {
   readonly embeddedXml?: string | undefined;
   /** The company logo (PNG or JPEG bytes), printed top left of the first page. Absent: the page is the one without a logo. */
   readonly logo?: PrintLogo | undefined;
+  /**
+   * The layout to draw with (ADR-0050). Absent: the look and the two font files MARIE had before layouts, byte for byte; a document issued
+   * before 2026-12-11 has no layout in its snapshot and is drawn this way for good.
+   */
+  readonly layout?: DocumentLayout | undefined;
 }
 
 export interface PrintLogo {
@@ -471,13 +477,14 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
  * there is one. The creation date is the issue date, so the same snapshot gives the same bytes.
  */
 export function renderIssuedInvoice(
-  input: { readonly printable: PrintableInvoice; readonly en16931?: Invoice | undefined; readonly createdAt: Date; readonly logo?: PrintLogo | undefined },
+  input: { readonly printable: PrintableInvoice; readonly en16931?: Invoice | undefined; readonly createdAt: Date; readonly logo?: PrintLogo | undefined; readonly layout?: DocumentLayout | undefined },
   producer = 'MARIE',
 ): Promise<Uint8Array> {
   return renderInvoicePdf(input.printable, {
     createdAt: input.createdAt,
     producer,
     ...(input.logo !== undefined && { logo: input.logo }),
+    ...(input.layout !== undefined && { layout: input.layout }),
     ...(input.en16931 !== undefined && { embeddedXml: writeCii(input.en16931) }),
   });
 }
