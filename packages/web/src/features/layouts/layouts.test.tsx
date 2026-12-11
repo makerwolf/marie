@@ -82,9 +82,9 @@ describe('the layouts list', () => {
     expect(within(table).getByText('MARIE Standard')).toBeInTheDocument();
     expect(within(rows[2] as HTMLElement).getByText('Standard')).toBeInTheDocument();
     // The standard cannot be deleted or made the standard again; the built-in one cannot be renamed or deleted.
-    expect(within(rows[2] as HTMLElement).queryByRole('button', { name: /löschen/u })).toBeNull();
-    expect(within(rows[1] as HTMLElement).queryByRole('button', { name: /umbenennen/u })).toBeNull();
-    expect(within(rows[1] as HTMLElement).getByRole('button', { name: 'Layout MARIE Standard zum Standard machen' })).toBeInTheDocument();
+    expect(within(rows[2] as HTMLElement).queryByRole('button', { name: /Löschen/u })).toBeNull();
+    expect(within(rows[1] as HTMLElement).queryByRole('button', { name: /Umbenennen/u })).toBeNull();
+    expect(within(rows[1] as HTMLElement).getByRole('button', { name: 'Zum Standard machen: MARIE Standard' })).toBeInTheDocument();
   });
 
   it('makes a new layout as a copy, renames, sets the standard and deletes after a confirmation', async () => {
@@ -100,7 +100,7 @@ describe('the layouts list', () => {
     renderApp('/settings/layouts');
     const table = await screen.findByTestId('layouts-table');
 
-    await user.click(within(table).getByRole('button', { name: 'Layout Schlicht umbenennen' }));
+    await user.click(within(table).getByRole('button', { name: 'Umbenennen: Schlicht' }));
     const rename = screen.getByRole('dialog');
     await user.clear(within(rename).getByLabelText('Name'));
     await user.type(within(rename).getByLabelText('Name'), 'Klar');
@@ -108,11 +108,11 @@ describe('the layouts list', () => {
     await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.rename`)).toHaveLength(1));
     expect(api.callsTo(`${COMMANDS}layout.rename`)[0]?.body).toEqual({ id: 'l-2', name: 'Klar' });
 
-    await user.click(within(table).getByRole('button', { name: 'Layout Schlicht zum Standard machen' }));
+    await user.click(within(table).getByRole('button', { name: 'Zum Standard machen: Schlicht' }));
     await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.set_standard`)).toHaveLength(1));
     expect(api.callsTo(`${COMMANDS}layout.set_standard`)[0]?.body).toEqual({ id: 'l-2' });
 
-    await user.click(within(table).getByRole('button', { name: 'Layout Schlicht löschen' }));
+    await user.click(within(table).getByRole('button', { name: 'Löschen: Schlicht' }));
     const confirm = screen.getByRole('dialog');
     expect(within(confirm).getByText('Layout „Schlicht“ löschen?')).toBeInTheDocument();
     expect(api.callsTo(`${COMMANDS}layout.delete`)).toHaveLength(0);
@@ -137,7 +137,7 @@ describe('the layouts list', () => {
     const table = await screen.findByTestId('layouts-table');
     expect(screen.queryByRole('button', { name: 'Neues Layout' })).toBeNull();
     expect(within(table).queryByRole('button')).toBeNull();
-    expect(within(table).getAllByRole('link', { name: /ansehen/u })).toHaveLength(3);
+    expect(within(table).getAllByRole('link', { name: /Ansehen/u })).toHaveLength(3);
   });
 
   it('shows a refusal of the server in words', async () => {
@@ -145,7 +145,7 @@ describe('the layouts list', () => {
     mockApi(routes({ [`${COMMANDS}layout.rename`]: () => fail(409, 'domain_error', 'taken', { code: 'layout_name_taken' }) }));
     renderApp('/settings/layouts');
     const table = await screen.findByTestId('layouts-table');
-    await user.click(within(table).getByRole('button', { name: 'Layout Schlicht umbenennen' }));
+    await user.click(within(table).getByRole('button', { name: 'Umbenennen: Schlicht' }));
     await user.type(within(screen.getByRole('dialog')).getByLabelText('Name'), 'x');
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Speichern' }));
     expect(await screen.findByText('Ein anderes Layout heißt schon so. Wählen Sie einen anderen Namen.')).toBeInTheDocument();

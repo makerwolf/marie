@@ -18,6 +18,7 @@ nur, wenn Ihre Rolle den Bereich sehen darf.
 | Karte | Seite | Beschrieben in |
 |---|---|---|
 | **Meine Firma** | `/settings/company` | unten |
+| **Layouts** | `/settings/layouts` | [layouts.md](layouts.md) |
 | **E-Mail-Versand** | `/settings/mail` (nur Inhaber) | [versand-per-e-mail.md](versand-per-e-mail.md) |
 | **Bankabruf** | `/settings/bank-fetch` (nur Inhaber) | [bankabruf.md](bankabruf.md) |
 | **Bankkonten** | `/settings/bank-accounts` | unten, [bank.md](bank.md) |

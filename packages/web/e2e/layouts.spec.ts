@@ -1,0 +1,144 @@
+/**
+ * Layouts (ADR-0050, slice 2) in a real browser against the real server: the list, a new layout as a copy, the editor with its real
+ * preview (the PDF the server draws), a refused accent colour, applying a version and making the layout the standard; on a desktop and
+ * on a phone. Its own server and database.
+ */
+import type { Browser, BrowserContext, Page } from '@playwright/test';
+import { bootstrapOwner, type Owner } from './bootstrap.ts';
+import { captureScreen, expect, expectNoForeignRequests, openApp, test } from './fixtures.ts';
+import { startHarness, type Harness } from './harness.ts';
+
+test.describe.configure({ mode: 'serial', timeout: 120_000 });
+
+let harness: Harness;
+let owner: Owner;
+let context: BrowserContext;
+let page: Page;
+let requests: string[] = [];
+let layoutUrl = '';
+
+test.beforeAll(async ({ browser }: { browser: Browser }) => {
+  harness = await startHarness();
+  owner = await bootstrapOwner(harness);
+  ({ context, page, requests } = await openApp(browser, harness));
+  await context.addCookies([{ name: owner.cookie.name, value: owner.cookie.value, url: harness.origin }]);
+  await owner.command('organization_profile.set', {
+    legalName: 'Muster Beratung GmbH', addressLine1: 'Hauptstraße 12', addressLine2: null, postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU12345678', taxNumber: '12 345/6789', email: 'office@muster.example', phone: null, web: null,
+    bankAccountHolder: 'Muster Beratung GmbH', iban: 'AT611904300234573201', bic: 'BKAUATWW', companyRegisterNumber: 'FN 123456 a', invoiceFooterText: null, defaultPaymentDays: 14, defaultIncomeAccountId: null,
+  });
+});
+
+test.afterAll(async () => {
+  expectNoForeignRequests(requests, harness.origin);
+  await context.close();
+  await harness.stop();
+});
+
+/** The next answer of the preview command that carries a page. */
+const nextPreview = (): Promise<unknown> => page.waitForResponse(async (response) => response.url().endsWith('/api/commands/layout.preview') && response.ok() && ((await response.json()) as { contentBase64: string | null }).contentBase64 !== null);
+
+test('the list shows MARIE Standard as the standard; a new layout is a copy and opens in the editor with a real preview', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/settings');
+  await page.getByTestId('layouts-link').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Layouts' })).toBeVisible();
+  const table = page.getByTestId('layouts-table');
+  await expect(table.getByRole('row')).toHaveCount(2);
+  await expect(table.locator('[data-layout="marie_standard"] .status-posted')).toHaveText('Standard');
+  await captureScreen(page, '80-layouts-list');
+
+  await page.getByTestId('layout-new').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Name').fill('Briefkopf Blau');
+  const first = nextPreview();
+  await dialog.getByRole('button', { name: 'Layout anlegen' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Layout Briefkopf Blau' })).toBeVisible();
+  layoutUrl = page.url();
+  await first;
+  await expect(page.getByTestId('layout-preview').locator('canvas')).toBeVisible();
+});
+
+test('a change draws the preview again; a pale accent colour is refused and the last page stays; "Übernehmen" makes version 2', async () => {
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
+  const panel = page.getByTestId('layout-panel');
+
+  const drawn = nextPreview();
+  await panel.getByLabel('Grundschrift').selectOption('lora');
+  await drawn;
+
+  // Too pale: no page, the problem in words, nothing to apply; the old page stays on the screen.
+  await panel.getByLabel('Akzentfarbe als Farbwert (#rrggbb)').fill('#eeeeee');
+  await expect(page.getByTestId('layout-problems')).toContainText('zu wenig Kontrast');
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
+  await expect(page.getByTestId('layout-preview').locator('canvas')).toBeVisible();
+
+  const ok = nextPreview();
+  await panel.getByLabel('Akzentfarbe als Farbwert (#rrggbb)').fill('#1a4d8f');
+  await ok;
+  await expect(page.getByTestId('layout-problems')).toHaveCount(0);
+  await expect(page.getByTestId('layout-state')).toContainText('Nicht übernommene Änderungen');
+
+  // No footer address, no return address line and no contact block: the address of the business would be nowhere on the page.
+  await page.getByTestId('footer-column-1').getByRole('button', { name: 'Eintrag 2 der Spalte 1 entfernen' }).click();
+  await panel.getByLabel('Absenderzeile über der Anschrift zeigen').uncheck();
+  await panel.getByLabel('Kontaktblock (Anschrift, Telefon, E-Mail, Web) im Briefkopf zeigen').uncheck();
+  await expect(page.getByTestId('layout-problems')).toContainText('Die Anschrift des Unternehmens muss auf dem Beleg stehen (Pflichtangabe)', { timeout: 15_000 });
+  await panel.getByLabel('Absenderzeile über der Anschrift zeigen').check();
+  await panel.getByLabel('Kontaktblock (Anschrift, Telefon, E-Mail, Web) im Briefkopf zeigen').check();
+  await expect(page.getByTestId('layout-problems')).toHaveCount(0, { timeout: 15_000 });
+
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeEnabled({ timeout: 15_000 });
+  await captureScreen(page, '81-layout-editor', { settle: async () => { await expect(page.getByTestId('layout-state')).toBeVisible(); } });
+  await page.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByTestId('layout-state')).toContainText('Als Version 2 gespeichert.');
+  await expect(page.getByTestId('layout-versions').getByRole('listitem')).toHaveCount(2);
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
+  await page.reload();
+  await expect(page.getByLabel('Grundschrift')).toHaveValue('lora');
+  await expect(page.getByLabel('Akzentfarbe als Farbwert (#rrggbb)')).toHaveValue('#1a4d8f');
+});
+
+test('the keyboard moves a table column and the sample document can be chosen', async () => {
+  const columns = page.getByTestId('table-columns');
+  const names = async (): Promise<string[]> => (await columns.locator('li').evaluateAll((items) => items.map((item) => item.getAttribute('data-column') ?? '')));
+  expect((await names()).slice(0, 3)).toEqual(['position', 'description', 'quantity']);
+  const button = columns.getByRole('button', { name: 'Spalte Menge nach vorn' });
+  await button.focus();
+  await page.keyboard.press('Enter');
+  expect((await names()).slice(0, 3)).toEqual(['position', 'quantity', 'description']);
+  const drawn = nextPreview();
+  await page.getByTestId('layout-sample').selectOption('several_pages');
+  await drawn;
+  await page.getByRole('button', { name: 'Verwerfen' }).click();
+  expect((await names()).slice(0, 3)).toEqual(['position', 'description', 'quantity']);
+});
+
+test('the layout becomes the standard from the list', async () => {
+  await page.getByRole('link', { name: 'Zu den Layouts' }).click();
+  const table = page.getByTestId('layouts-table');
+  await expect(table.getByRole('row')).toHaveCount(3);
+  await table.getByRole('button', { name: 'Zum Standard machen: Briefkopf Blau' }).click();
+  const row = table.locator('tbody tr').filter({ hasText: 'Briefkopf Blau' });
+  await expect(row.locator('.status-posted')).toHaveText('Standard');
+  await expect(table.locator('[data-layout="marie_standard"] .status-posted')).toHaveCount(0);
+  // The standard cannot be deleted.
+  await expect(row.getByRole('button', { name: /Löschen/u })).toHaveCount(0);
+  await captureScreen(page, '82-layouts-list-standard');
+});
+
+test('phone width: the panel with the preview below it, nothing scrolls sideways', async () => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(layoutUrl);
+  await expect(page.getByTestId('layout-panel')).toBeVisible();
+  await expect(page.getByTestId('layout-preview').locator('canvas')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  const panel = await page.getByTestId('layout-panel').boundingBox();
+  const preview = await page.getByTestId('layout-preview').boundingBox();
+  expect((preview?.y ?? 0) > (panel?.y ?? 0)).toBe(true);
+  await captureScreen(page, 'phone-83-layout-editor');
+  await page.goto('/settings/layouts');
+  await expect(page.getByTestId('layouts-table')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await captureScreen(page, 'phone-84-layouts-list');
+  await page.setViewportSize({ width: 1280, height: 900 });
+});
