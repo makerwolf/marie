@@ -103,3 +103,13 @@ A vehicle the business uses, with its kind (passenger car, zero-emission,
 light truck, motorcycle) and the period of use; its kind decides whether input
 tax on its costs may be deducted.
 _Avoid_: car, company car
+
+## Outgoing documents
+
+**Layout** (Layout):
+How an outgoing document looks, apart from what it says: where its parts
+stand on the page, its fonts, sizes and colours. An organization can have
+several layouts, one of them the standard. An issued document keeps the look
+of the day it was issued.
+_Avoid_: template, Vorlage (taken by receipt series, items and the chart of
+accounts), design, theme
