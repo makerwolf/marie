@@ -157,6 +157,58 @@ test('the advisor uploads a receipt; the owner sees the new entries on the overv
   await expect(ownerPage.getByTestId('overview-member-activity')).toHaveCount(0);
 });
 
+test('the owner asks about the receipt; the advisor sees the counter, opens the inquiry and answers; the owner sees "beantwortet" and sets it done', async () => {
+  await ownerPage.goto('/receipts');
+  await ownerPage.getByRole('link', { name: /beleg-der-beratung\.png/u }).first().click();
+  const ownerPanel = ownerPage.getByTestId('inquiry-panel');
+  await expect(ownerPanel.getByText('Zu dieser Sache gibt es noch keine Rückfrage.')).toBeVisible();
+  await ownerPanel.getByRole('button', { name: 'Steuerberatung fragen' }).click();
+  const dialog = ownerPage.getByRole('dialog');
+  await dialog.getByLabel('Ihre Frage').fill('Ist dieser Beleg voll abzugsfähig?\nBitte kurz prüfen.');
+  await expectAccessible(ownerPage, 'ask the tax advisor');
+  await dialog.getByRole('button', { name: 'Senden' }).click();
+  await expect(ownerPage.getByText('Ihre Rückfrage ist gesendet.')).toBeVisible();
+  await expect(ownerPanel.getByTestId('inquiry-row')).toContainText('offen');
+  await expect(ownerPanel.getByTestId('inquiry-row')).toContainText('Ist dieser Beleg voll abzugsfähig?');
+
+  // The advisor sees the counter in the navigation and the inquiry under "Wartet auf Sie".
+  await advisorPage.goto('/');
+  const navLink = advisorPage.getByRole('navigation', { name: 'Hauptnavigation' }).getByRole('link', { name: /Rückfragen/u });
+  await expect(navLink.getByTestId('inquiries-badge')).toContainText('1');
+  await navLink.click();
+  await expect(advisorPage.getByRole('heading', { name: 'Rückfragen', level: 1 })).toBeVisible();
+  await expect(advisorPage.getByRole('tab', { name: 'Wartet auf Sie (1)' })).toHaveAttribute('aria-selected', 'true');
+  const row = advisorPage.getByTestId('inquiry-row');
+  await expect(row).toContainText('1 neuer Beitrag');
+  await expect(row.getByRole('link', { name: 'Beleg', exact: true })).toBeVisible();
+  await expectAccessible(advisorPage, 'inquiries page');
+  await row.getByRole('link', { name: /Gefragt von/u }).click();
+
+  await expect(advisorPage.getByTestId('inquiry-new')).toContainText('1 neuer Beitrag seit Ihrem letzten Besuch');
+  await expect(advisorPage.getByTestId('inquiry-posts')).toContainText('Ist dieser Beleg voll abzugsfähig?');
+  await expect(advisorPage.getByTestId('inquiry-done')).toHaveCount(0);
+  await advisorPage.getByLabel('Neuer Beitrag').fill('Ja, voll abzugsfähig.');
+  await advisorPage.getByRole('button', { name: 'Beitrag senden' }).click();
+  await expect(advisorPage.getByText('Ihr Beitrag ist gesendet.')).toBeVisible();
+  await expect(advisorPage.getByTestId('inquiry-post')).toHaveCount(2);
+  await expectAccessible(advisorPage, 'inquiry view');
+  // Opening the view marked it read: the counter is gone.
+  await advisorPage.goto('/');
+  await expect(advisorPage.getByTestId('inquiries-badge')).toHaveCount(0);
+
+  // The owner sees "beantwortet" at the receipt and in the view, and sets it done.
+  await ownerPage.reload();
+  await expect(ownerPanel.getByTestId('inquiry-row')).toContainText('beantwortet');
+  await expect(ownerPage.getByTestId('inquiries-badge')).toContainText('1');
+  await ownerPanel.getByRole('link', { name: /Gefragt von/u }).click();
+  await expect(ownerPage.getByTestId('inquiry-posts')).toContainText('Ja, voll abzugsfähig.');
+  await ownerPage.getByTestId('inquiry-done').click();
+  await expect(ownerPage.getByTestId('inquiry-done-note')).toContainText('Ein neuer Beitrag öffnet sie wieder.');
+  await ownerPage.getByRole('link', { name: 'Alle Rückfragen' }).first().click();
+  await ownerPage.getByRole('tab', { name: 'Erledigt' }).click();
+  await expect(ownerPage.getByTestId('inquiry-row')).toContainText('erledigt');
+});
+
 test('the owner ends the access and the advisor lands on the sign-in at the next page', async () => {
   await ownerPage.goto('/settings/members');
   await expect(ownerPage.getByTestId('members-active')).toContainText(ADVISOR.name);

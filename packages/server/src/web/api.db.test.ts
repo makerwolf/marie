@@ -937,6 +937,8 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
 
     it('lets an advisor who reads ask a question and the owner answer it, and the advisor set it done, over the API', async () => {
       const advisor = await signedIn(await addAccount({ email: 'inquiry-advisor@example.test', organizationId: orgA, role: 'advisor_reads', agentsAllowed: false, name: 'Berta Beraterin' }));
+      // The test clock stands in April 2026, the memberships were made now: unread counts posts sent since the membership began.
+      await t.admin.query(`UPDATE membership SET created_at = '2026-01-01T00:00:00Z' WHERE organization_id = $1`, [orgA]);
       const ownerClient = await signedIn(owner);
       const asked = await advisor.post('/api/commands/inquiry.ask', { text: 'Fehlt zur Reise im Mai ein Beleg?' });
       expect(asked.status).toBe(200);
