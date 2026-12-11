@@ -88,8 +88,9 @@ Die Claude-Desktop-App startet lokale MCP-Server als Programme. Zu MARIE kommt s
 Die Seite **Zugriff erlauben?** zeigt Ihre Organisation und Ihre Rolle darin ("Die Berechtigung bleibt an diese
 Organisation gebunden") und die angeforderten Berechtigungen als Kreuzfelder. Nicht angekreuzte Berechtigungen
 werden nicht erteilt; mindestens eine muss angekreuzt sein. Zu jeder gehört **Befehle anzeigen (n)** mit der
-Liste der Befehle dahinter, ihrer Stufe, und dem Hinweis, wie viele davon auf Ihre Freigabe warten. Dann **Erlauben**
-oder **Ablehnen**.
+Liste der Befehle dahinter, ihrer Stufe, und dem Hinweis, wie viele davon auf Ihre Freigabe warten. Mit **Alle auswählen** und
+**Alle abwählen** über der Liste kreuzen Sie alle Berechtigungen an, die Ihre Rolle erteilen darf, oder keine. Dann
+**Erlauben** oder **Ablehnen**.
 
 - Die Berechtigungen heißen im Programm in Worten (zum Beispiel "Belege erfassen und bearbeiten", "Rechnungen
   ausstellen und stornieren"), technisch `bereich:stufe` wie `receipts:write`. Die Wörter stehen auf der Seite
