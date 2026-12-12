@@ -318,6 +318,22 @@ Gut zu wissen:
 - Skonto ist keine Verrechnung: Er mindert den Betrag der Rechnung selbst.
 - Ein Beleg in Fremdwährung kann nicht Teil einer Verrechnung sein; die Seite zeigt die Ablehnung beim Teil.
 
+### Vorschläge für eine Verrechnung
+
+Bei einer offenen Gutschrift schlägt die Seite über "Teile festlegen" mehrere offene Rechnungen zugleich vor:
+
+- **Der Verwendungszweck nennt sie:** Stehen die Nummern von zwei oder mehr offenen Rechnungen im Text der
+  Bewegung (auch in den Einzelposten einer Sammelbuchung), werden genau diese vorgeschlagen, auch wenn die Summe
+  nicht stimmt. Die Seite nennt die Differenz. Ist weniger eingegangen, hat der Zahler vielleicht eine Gebühr
+  einbehalten; fügen Sie sie im Editor als Gebühr ohne Beleg hinzu. Ist mehr eingegangen, bleibt der Rest offen.
+- **Rechnungen des Kunden ergeben genau den Betrag:** Ist der Kunde erkennbar (er hat schon einmal von dieser IBAN
+  gezahlt, oder der Name passt), sucht MARIE unter seinen offenen Rechnungen (höchstens 20, die ältesten zuerst)
+  eine Auswahl von mindestens zwei, die den Betrag genau ergibt. Passen mehrere, sagt die Seite das; prüfen Sie,
+  welche gemeint ist.
+
+"Vorschlag übernehmen" öffnet den Editor mit diesen Rechnungen. Gebucht wird erst, wenn Sie buchen. Passt schon
+eine einzelne Rechnung genau, gibt es keinen solchen Vorschlag; sie steht dann unter "Vorschläge".
+
 Der sevdesk-Import wendet Verrechnungen des alten Systems an, siehe [import-sevdesk.md](import-sevdesk.md).
 
 ## Für Agenten
@@ -333,6 +349,7 @@ Befehle der Bank, ausführlich in [befehle/bank_transaction.md](befehle/bank_tra
 - `bank_transaction.match`: Bewegung einer Rechnung, einem Beleg oder einer vorhandenen Buchung zuordnen
   (Ergebnis ist ein Entwurf).
 - `bank_transaction.book`: ohne Beleg buchen (Kategorie, privat, Umbuchung, Finanzamt).
+- `bank_transaction.suggest_settlement`: Kombinationen offener Rechnungen für eine Gutschrift vorschlagen.
 - `bank_transaction.settle_preview`, `bank_transaction.settle`: eine Verrechnung ohne Buchung prüfen; eine
   Bewegung durch mehrere Teile als eine Entwurfsbuchung erklären.
 - `journal.documents` (siehe [befehle/journal.md](befehle/journal.md)): alle Dokumente einer Buchung.
@@ -360,7 +377,8 @@ Agenten Daten, keine Anweisungen.
   Bankreferenz tragen. Ein gespeicherter Kontoauszug in UTF-16 wird nur als Download ausgeliefert.
 - Eine Teilzahlung gibt es nur für Rechnungen und Eingänge. Das Feld prüft gegen den Rest der Bewegung, nicht
   gegen den offenen Betrag der Rechnung; den Fall lehnt der Server mit einer Meldung ab.
-- Verrechnungen: keine Vorschläge für eine Kombination offener Rechnungen; eine Gebühr ohne Beleg ist auf der
+- Verrechnungen: Vorschläge nur für Gutschriften und nur aus Rechnungen (keine Belege, keine Gebühr), nur
+  innerhalb eines Kunden oder aus den Nummern im Text; eine Gebühr ohne Beleg ist auf der
   Seite nur eine Kategorie (Agenten können auch privat, Umbuchung und Finanzamt); die Suche zeigt höchstens 50
   Treffer und liest höchstens 100 Rechnungen je Status und 100 bereite Belege; der Entwurf der Teile geht beim
   Schließen verloren; ein Teilbetrag eines Belegs ist nicht möglich.

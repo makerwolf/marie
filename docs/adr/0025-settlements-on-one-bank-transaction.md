@@ -226,7 +226,7 @@ settlements whose documents were all planned were applied, none was refused.
   invoices less a fee receipt.
 
 Decided in this slice: proposals of a combination of open invoices for a
-transaction are a later slice. The screen comes first, and a pay-out of a
+transaction are a later slice (built the same day, below). The screen comes first, and a pay-out of a
 payment service names the service, not the customers, so a proposal by
 customer would not reach the largest case.
 
@@ -238,6 +238,35 @@ most 100 invoices per status and 100 ready receipts; the editor keeps
 nothing after closing or a reload; `canSettle` does not look at the
 write scopes of the caller; no preview test of `settlement_dates_differ`
 and `period_filed`; the pages were not looked at by eye.
+
+## As built (2026-12-12): proposals of a combination
+
+`bank_transaction.suggest_settlement` (read, `bank:read` and
+`invoices:read`; rules in `packages/bank/src/settle-proposals.ts`, fixed,
+no model) proposes open invoices (issued or partly paid, in the currency
+of the transaction) for a credit:
+
+- `numbers`: two or more invoices whose numbers the remittance of the
+  transaction or of a batch detail names (the number search of
+  `bank_transaction.suggest`), whatever their sum, with the difference.
+- `customer`: per contact that `suggest` would recognise (IBAN of an
+  earlier payment, name equal or contained), its open invoices (at most
+  20, oldest due first), subsets of two or more that sum to exactly the
+  open amount; one depth-first search capped at 100 000 nodes
+  (`searchCut`); fewer invoices first, then older; `ambiguous` when more
+  than one fits; never invoices of two customers together.
+- At most three proposals, `numbers` first. None at all when a single
+  invoice equals the open amount (the single suggestion covers it). A
+  debit gets none.
+
+The settlement section shows the proposals above "Teile festlegen";
+"Vorschlag übernehmen" opens the editor with the invoices at what is open.
+Nothing is booked before the person books.
+
+Limits: invoices only (no receipts, no fee: a difference is named, the
+fee is added by hand); no proposal for a pay-out whose remittance names no
+numbers; the number search finds a number inside a longer one (as the
+single suggestion does); the texts were not read by the owner.
 
 ## Alternatives considered
 
