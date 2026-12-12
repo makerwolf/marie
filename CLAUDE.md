@@ -884,9 +884,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   full e2e run with `MARIE_E2E_SCREENSHOTS=1` (four runs on 2026-12-12)
   and passes without screenshots and alone: not looked into.
 
-- Private share of a receipt line (ADR-0051 slice 3, server core built
-  2026-12-12, limits in its "As built"): no screen; the owner has not
-  decided where a default comes from (category or line); refused for
+- Private share of a receipt line (ADR-0051 slice 3, built 2026-12-12,
+  limits in its two "As built" sections): the owner has not decided
+  where a default comes from (category or line), so the share is typed
+  per line; the refusal for a tax code shows only after the attempt to
+  book; the tables of the page "Privat" scroll sideways on a phone; the
+  sentences were not read by the owner; refused for
   reverse charge and intra-Community acquisitions; a foreign-currency
   receipt only with a code without tax; not in series templates, the
   import or bank bookings without a receipt; Q-80.
@@ -922,7 +925,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   "Grenzen im Blick" on the overview and read the sentences. Q-79 goes
   to the tax advisor.
 
-- Private share (ADR-0051 slice 3): decide whether the share is a default
+- Private share (ADR-0051 slice 3): `pnpm db:migrate` (migration 0082),
+  `pnpm web:build`, restart the server; on the review of a telephone
+  receipt switch on "Privatanteil", book it and look at the booking
+  preview, the page "Privat" and the E 1a line. Decide whether the share is a default
   of the category that a receipt line may change, or stands on the line
   only; and whether the full-assignment alternative of § 12 Abs 2 Z 1
   UStG is needed.

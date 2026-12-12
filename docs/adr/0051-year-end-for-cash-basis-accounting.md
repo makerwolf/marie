@@ -1,6 +1,7 @@
 # ADR-0051: The year-end of cash-basis accounting: the E 1a as a report, closing a year, private shares, monitors, the recapitulative statement
 
-- Status: Accepted (2026-12-12); slices 1 to 5 built (2026-12-12)
+- Status: Accepted (2026-12-12); slices 1 to 5 built (2026-12-12); in slice 3 the share
+  stands on the receipt line, a default per category waits for the owner
 - Date: 2026-12-12
 - Decided by: project owner (the scope and the order, 2026-12-12); drafted
   by the main session. The decisions of section 3 that are the owner's are

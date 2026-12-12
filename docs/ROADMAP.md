@@ -53,9 +53,9 @@ What stands between this state and the MVP, in this order:
    slices). Built on 2026-12-12: the E 1a figures as a report (slice 1)
    the screen for closing a year with its checklist (slice 2) and the
    monitors for thresholds on the overview (slice 4); the private share
-   of a receipt line on the server (slice 3, no screen yet) and the
-   recapitulative statement as a list (slice 5). Not built: the screens
-   for private shares.
+   of a receipt line (slice 3) and the recapitulative statement as a
+   list (slice 5). Open: a default share per category (the owner's
+   decision), the private use of an asset (Q-56).
 4. **What makes daily use comfortable.** OCR for scans, intake by mail and
    phone camera, supplier rules, reminders.
 
@@ -298,9 +298,17 @@ Built:
   year typed, and a lock in the database. A closed year has no way back
   (Q-71)
 
+- The private share of an expense (ADR-0051 slice 3, built 2026-12-12):
+  a share on a receipt line splits the line at booking into the business
+  part with its input tax and the private part on the private account;
+  the page "Privat" lists it; a category for the work room at home
+  (E 1a line 9275)
+
 Open:
-- Private share and partly deductible expenses
-- Private withdrawal of an asset (waits for Q-56)
+- A default private share per category (the owner's decision); a share
+  for reverse-charge purchases, in receipt series and in bank bookings
+  without a receipt
+- Private use and private withdrawal of an asset (waits for Q-56)
 - The review of chart, tax codes and tax points by the tax advisor
 
 Not in this phase: flat-rate schemes, goods-received book,
