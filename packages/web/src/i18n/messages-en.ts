@@ -17,6 +17,7 @@ import { inquiriesEn } from './messages-inquiries-en';
 import { openingEn } from './messages-opening-en';
 import { vehiclesEn } from './messages-vehicles-en';
 import { privateEn } from './messages-private-en';
+import { yearEndEn } from './messages-yearEnd-en';
 import { overviewEn } from './messages-overview-en';
 import { advanceEn } from './messages-advance-en';
 import { importEn } from './messages-import-en';
@@ -44,6 +45,7 @@ export const en: Record<keyof typeof de, string> = {
   ...openingEn,
   ...vehiclesEn,
   ...privateEn,
+  ...yearEndEn,
   ...overviewEn,
   ...agentsEn,
   ...invoicesEn,

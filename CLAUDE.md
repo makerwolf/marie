@@ -862,7 +862,27 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `packages/einvoice/src/invoice-pdf.golden.test.ts` are never updated:
   a red golden test means old documents would change.
 
+- E 1a report (ADR-0051 slice 1, built 2026-12-12, limits in its "As
+  built"): the planned depreciation is a notice, not a line; tax owed as
+  the recipient without deduction shows as VAT received (Q-78 c); a
+  previous year without a form has no amounts per line; only 9200 has a
+  correction line; no `reportsAs` proposals for imported accounts; never
+  compared with a filed E 1a; page not seen by the owner, on a phone or
+  in English, the PDF by a test only; the German labels are the headings
+  of the E 2 notes, not the form's own wording; on a phone long words
+  of a label break in the middle. In two full e2e runs with screenshots
+  on 2026-12-12 `advance-part.spec.ts` ("an ordinary invoice deducts
+  300,00 …") failed its accessibility check once each and passed alone
+  and in the full runs without screenshots.
+
 ## Waiting for the owner
+
+- E 1a report (ADR-0051 slice 1): `pnpm db:migrate` (migration 0080),
+  `pnpm web:build`, restart the server; open "Jahresabschluss", expand a
+  Kennzahl down to a booking, give an own account a category under "In
+  keiner Kennzahl", download PDF and CSV. After a real import: compare
+  an imported year with the E 1a that was filed. Q-78 goes to the tax
+  advisor.
 
 - Settlements on the bank page (ADR-0025, 2026-12-12): `pnpm web:build`,
   restart the server, then on an open credit "Mit mehreren Teilen

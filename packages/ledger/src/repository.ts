@@ -28,6 +28,11 @@ export interface Account {
   readonly parentId: string | null;
   /** True for an account that came in with an import: it keeps its original name and is archived after the import. */
   readonly imported: boolean;
+  /**
+   * The template key of a category of the country that the annual report counts this account under (ADR-0051), set by a person for an
+   * account that has no template key of its own. Null: not assigned.
+   */
+  readonly reportsAs: string | null;
 }
 
 /** What `createAccount` takes; everything but key, name and kind has a default. */
@@ -43,6 +48,7 @@ export interface NewAccount {
   readonly parentId?: string | undefined;
   /** Only an import sets this. */
   readonly imported?: boolean | undefined;
+  readonly reportsAs?: string | undefined;
 }
 
 export interface TaxSnapshot {
@@ -192,6 +198,22 @@ export interface AccountLine {
   readonly documentId: string | null;
 }
 
+/**
+ * A line on the system account `vat_payable` or `vat_input` of a posted entry. The VAT lines carry no tax fields themselves (the category lines
+ * of the entry do, `posting.ts`): `entryHasTax` tells whether any line of the entry has them, that is whether the entry is a sale or a purchase
+ * (true) rather than a payment to or a credit from the tax office (false).
+ */
+export interface VatLine extends AccountLine {
+  readonly entryHasTax: boolean;
+}
+
+/** The position after which a page of lines continues: the order is entry date, sequence number, position. */
+export interface LinePosition {
+  readonly entryDate: string;
+  readonly sequenceNo: number;
+  readonly position: number;
+}
+
 /** What an entry is worth: the sum of its debit lines per currency. */
 export interface DebitTotal {
   readonly currency: string;
@@ -279,6 +301,11 @@ export type LedgerErrorCode =
   | 'candidate_taken_over'
   | 'candidate_dismissed'
   | 'account_cannot_be_archived'
+  | 'account_is_system'
+  | 'account_has_template_category'
+  | 'unknown_report_category'
+  | 'report_category_kind_mismatch'
+  | 'no_annual_report'
   | 'tax_office_charges_missing'
   | 'outside_knowledge';
 
@@ -298,6 +325,8 @@ export interface LedgerRepository {
   setAccountActive(id: string, active: boolean): Promise<Account>;
   /** Sets the default tax code of an account (null clears it). Used by a template install that adds a default to an account that has none. */
   setDefaultTaxCode(id: string, taxCode: string | null): Promise<Account>;
+  /** Sets the category the annual report counts the account under (null clears it). The command checks the key; this only stores it. */
+  setReportCategory(id: string, reportsAs: string | null): Promise<Account>;
 
   /** Stores a draft; every referenced account must exist and be active. */
   createDraft(input: NewDraft): Promise<JournalEntry>;
@@ -313,6 +342,20 @@ export interface LedgerRepository {
   accountMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]>;
   /** The lines on the given accounts of posted entries whose entry date lies in `[from, to]`, by entry date, sequence number and position. */
   accountLines(accountIds: readonly string[], range: { readonly from: string; readonly to: string }): Promise<readonly AccountLine[]>;
+  /**
+   * One page of `accountLines` (same order), `limit` lines after `after` (only those in `currency` when given), and the number of lines of the whole range. Postgres answers it with a keyset
+   * query, not an offset.
+   */
+  accountLinesPage(
+    accountIds: readonly string[],
+    range: { readonly from: string; readonly to: string },
+    page: { readonly limit: number; readonly after?: LinePosition | undefined; readonly currency?: string | undefined },
+  ): Promise<{ readonly lines: readonly AccountLine[]; readonly total: number }>;
+  /**
+   * Every line of posted entries (without the entries of source type `opening`) on the system accounts `vat_payable` and `vat_input` whose entry date
+   * lies in `[from, to]`, by entry date, sequence number and position. The annual report nets them per entry (ADR-0051).
+   */
+  vatLines(range: { readonly from: string; readonly to: string }): Promise<readonly VatLine[]>;
   /**
    * Like `accountMovements`, but only for the system accounts `vat_payable` and `vat_input`, and without the entries of source
    * type `opening` (the VAT carried over from the old system). Used by the profit calculation under the gross treatment.

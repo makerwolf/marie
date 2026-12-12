@@ -12,11 +12,13 @@ import {
   type JournalEntry,
   type JournalEntrySummary,
   type JournalLine,
+  type LinePosition,
   type LinePurpose,
   type LedgerRepository,
   type NewAccount,
   type NewDraft,
   type TaxLineRecord,
+  type VatLine,
 } from '@marie/ledger';
 import { sql, type Kysely, type Selectable } from 'kysely';
 import { parseSafeInteger } from './connection.js';
@@ -41,6 +43,41 @@ function toAccount(row: AccountRow): Account {
     visibleInSimpleMode: row.visible_in_simple_mode,
     parentId: row.parent_id,
     imported: row.origin === 'import',
+    reportsAs: row.reports_as,
+  };
+}
+
+interface AccountLineRow {
+  readonly entry_id: string;
+  readonly entry_date: string;
+  readonly description: string;
+  readonly source_type: string;
+  readonly source_id: string | null;
+  readonly sequence_no: number | null;
+  readonly position: number;
+  readonly account_id: string;
+  readonly amount: number;
+  readonly currency: string;
+  readonly purpose: string | null;
+  readonly receipt_id: string | null;
+  readonly document_id: string | null;
+}
+
+function toAccountLine(row: AccountLineRow): AccountLine {
+  return {
+    entryId: row.entry_id,
+    entryDate: row.entry_date,
+    description: row.description,
+    sourceType: row.source_type as EntrySourceType,
+    sourceId: row.source_id,
+    sequenceNo: row.sequence_no ?? 0,
+    position: row.position,
+    accountId: row.account_id,
+    amount: row.amount,
+    currency: row.currency.trim(),
+    purpose: row.purpose as LinePurpose | null,
+    receiptId: row.receipt_id,
+    documentId: row.document_id,
   };
 }
 
@@ -124,6 +161,7 @@ export class PgLedgerRepository implements LedgerRepository {
           ...(input.visibleInSimpleMode !== undefined && { visible_in_simple_mode: input.visibleInSimpleMode }),
           parent_id: input.parentId ?? null,
           ...(input.imported === true && { origin: 'import' as const }),
+          reports_as: input.reportsAs ?? null,
         })
         .returningAll()
         .executeTakeFirstOrThrow();
@@ -183,6 +221,12 @@ export class PgLedgerRepository implements LedgerRepository {
 
   async setDefaultTaxCode(id: string, taxCode: string | null): Promise<Account> {
     const row = await this.#db.updateTable('account').set({ default_tax_code: taxCode }).where('id', '=', id).returningAll().executeTakeFirst();
+    if (row === undefined) throw new LedgerError('unknown_account', `No account ${id}.`);
+    return toAccount(row);
+  }
+
+  async setReportCategory(id: string, reportsAs: string | null): Promise<Account> {
+    const row = await this.#db.updateTable('account').set({ reports_as: reportsAs }).where('id', '=', id).returningAll().executeTakeFirst();
     if (row === undefined) throw new LedgerError('unknown_account', `No account ${id}.`);
     return toAccount(row);
   }
@@ -336,6 +380,74 @@ export class PgLedgerRepository implements LedgerRepository {
       receiptId: row.receipt_id,
       documentId: row.document_id,
     }));
+  }
+
+  async accountLinesPage(
+    accountIds: readonly string[],
+    range: { readonly from: string; readonly to: string },
+    page: { readonly limit: number; readonly after?: LinePosition | undefined; readonly currency?: string | undefined },
+  ): Promise<{ readonly lines: readonly AccountLine[]; readonly total: number }> {
+    if (accountIds.length === 0) return { lines: [], total: 0 };
+    const ids = [...accountIds];
+    const { currency } = page;
+    let counting = this.#db
+      .selectFrom('journal_line as l')
+      .innerJoin('journal_entry as e', 'e.id', 'l.entry_id')
+      .select(sql<string>`count(*)`.as('n'))
+      .where('e.status', '=', 'posted')
+      .where('l.account_id', 'in', ids)
+      .where('e.entry_date', '>=', range.from)
+      .where('e.entry_date', '<=', range.to);
+    if (currency !== undefined) counting = counting.where('l.currency', '=', currency);
+    const counted = await counting.executeTakeFirstOrThrow();
+    let query = this.#lineSelect()
+      .where('l.account_id', 'in', ids)
+      .where('e.entry_date', '>=', range.from)
+      .where('e.entry_date', '<=', range.to);
+    if (currency !== undefined) query = query.where('l.currency', '=', currency);
+    if (page.after !== undefined) {
+      const { entryDate, sequenceNo, position } = page.after;
+      query = query.where(sql<boolean>`(e.entry_date, e.sequence_no, l.position) > (${entryDate}::date, ${sequenceNo}, ${position})`);
+    }
+    const rows = await query.orderBy('e.entry_date').orderBy('e.sequence_no').orderBy('l.position').limit(page.limit).execute();
+    return { lines: rows.map(toAccountLine), total: Number(counted.n) };
+  }
+
+  async vatLines(range: { readonly from: string; readonly to: string }): Promise<readonly VatLine[]> {
+    const rows = await this.#lineSelect()
+      .innerJoin('account as a', 'a.id', 'l.account_id')
+      .select(sql<boolean>`exists (select 1 from journal_line t where t.entry_id = e.id and t.tax_code is not null)`.as('entry_has_tax'))
+      .where('e.source_type', '<>', 'opening')
+      .where('a.system_role', 'in', ['vat_payable', 'vat_input'])
+      .where('e.entry_date', '>=', range.from)
+      .where('e.entry_date', '<=', range.to)
+      .orderBy('e.entry_date')
+      .orderBy('e.sequence_no')
+      .orderBy('l.position')
+      .execute();
+    return rows.map((row) => ({ ...toAccountLine(row), entryHasTax: row.entry_has_tax }));
+  }
+
+  #lineSelect() {
+    return this.#db
+      .selectFrom('journal_line as l')
+      .innerJoin('journal_entry as e', 'e.id', 'l.entry_id')
+      .select([
+        'e.id as entry_id',
+        'e.entry_date',
+        'e.description',
+        'e.source_type',
+        'e.source_id',
+        'e.sequence_no',
+        'l.position',
+        'l.account_id',
+        'l.amount',
+        'l.currency',
+        'l.purpose',
+        'l.receipt_id',
+        'l.document_id',
+      ])
+      .where('e.status', '=', 'posted');
   }
 
   async vatMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]> {

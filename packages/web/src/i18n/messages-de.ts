@@ -30,6 +30,7 @@ import { companyDe } from './messages-company-de';
 import { layoutsDe } from './messages-layouts-de';
 import { assetsDe } from './messages-assets-de';
 import { journalDe } from './messages-journal-de';
+import { yearEndDe } from './messages-yearEnd-de';
 import { settleDe } from './messages-settle-de';
 
 export const de = {
@@ -45,6 +46,7 @@ export const de = {
   ...openingDe,
   ...vehiclesDe,
   ...privateDe,
+  ...yearEndDe,
   ...overviewDe,
   ...agentsDe,
   ...invoicesDe,

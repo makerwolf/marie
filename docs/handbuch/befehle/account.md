@@ -9,6 +9,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Journal und Kontenplan](../
 | [`account.create`](#accountcreate) | `ledger:write` | `draft` |
 | [`account.list`](#accountlist) | `ledger:read` | `read` |
 | [`account.set_active`](#accountset_active) | `ledger:write` | `draft` |
+| [`account.set_report_category`](#accountset_report_category) | `ledger:post` | `draft` |
 
 ## account.create
 
@@ -44,6 +45,8 @@ Eingabe:
   visibleInSimpleMode: boolean;
   parentId: string | null;
   imported: boolean;
+  /** The template key of a category of the country that the annual report counts this account under (account.set_report_category); null: not assigned. */
+  reportsAs: string | null;
 }
 ```
 
@@ -82,6 +85,8 @@ Eingabe:
     visibleInSimpleMode: boolean;
     parentId: string | null;
     imported: boolean;
+    /** The template key of a category of the country that the annual report counts this account under (account.set_report_category); null: not assigned. */
+    reportsAs: string | null;
   }[];
 }
 ```
@@ -121,6 +126,36 @@ Eingabe:
   visibleInSimpleMode: boolean;
   parentId: string | null;
   imported: boolean;
+  /** The template key of a category of the country that the annual report counts this account under (account.set_report_category); null: not assigned. */
+  reportsAs: string | null;
+}
+```
+
+</details>
+
+## account.set_report_category
+
+Choose the category an income or expense account counts under in the annual report (annual_report.get), for an account that has no category of its own: one a person made, or an imported account of a closed year. `reportsAs` is the template key of a category of the country (see the chart template of the country); null takes the choice back. Refused with account_is_system (a system account), account_has_template_category (the account has a template key of its own), unknown_report_category (no such category, or one that feeds no form line) and report_category_kind_mismatch (an income category for an expense account or the other way round). Allowed on archived and imported accounts.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `ledger:post` | `draft` (Entwurf) | [`account.set_report_category`](#accountset_report_category) |
+
+Eingabe:
+
+```ts
+{
+  accountId: string;
+  reportsAs: string | null;
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  accountId: string;
+  reportsAs: string | null;
 }
 ```
 

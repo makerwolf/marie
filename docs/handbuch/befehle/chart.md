@@ -87,6 +87,8 @@ Eingabe:
     visibleInSimpleMode: boolean;
     parentId: string | null;
     imported: boolean;
+    /** The template key of a category of the country that the annual report counts this account under (account.set_report_category); null: not assigned. */
+    reportsAs: string | null;
   }[];
   existing: number;
   updated: {
@@ -102,6 +104,8 @@ Eingabe:
     visibleInSimpleMode: boolean;
     parentId: string | null;
     imported: boolean;
+    /** The template key of a category of the country that the annual report counts this account under (account.set_report_category); null: not assigned. */
+    reportsAs: string | null;
   }[];
 }
 ```

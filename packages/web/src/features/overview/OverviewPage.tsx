@@ -241,8 +241,9 @@ function InvoicesSection({ invoices, currency }: { invoices: NonNullable<Overvie
   );
 }
 
-function YearSection({ profit, currency }: { profit: Overview['profit']; currency: string }) {
+function YearSection({ profit, currency, year }: { profit: Overview['profit']; currency: string; year: number }) {
   const { t, money, date } = useI18n();
+  const canReadLedger = useCan('ledger:read');
   return (
     <section aria-labelledby="overview-year" className="stack-sm">
       <h2 id="overview-year">{t('overview.year.title')}</h2>
@@ -288,8 +289,13 @@ function YearSection({ profit, currency }: { profit: Overview['profit']; currenc
       </div>
       <p className="muted">{t('overview.year.hint')}</p>
       {profit.plannedDepreciation > 0 && <p className="muted">{t('overview.year.plannedHint')}</p>}
-      <p>
+      <p className="cluster">
         <Link to="/journal">{t('overview.year.link')}</Link>
+        {canReadLedger && (
+          <Link to="/year-end" search={{ year }}>
+            {t('overview.year.e1a', { year: String(year) })}
+          </Link>
+        )}
       </p>
     </section>
   );
@@ -382,7 +388,7 @@ export function OverviewPage() {
           <SeriesHintsSection hints={data.seriesHints} />
           <VatSection vat={data.vat} currency={data.currency} />
           {data.invoices !== null && <InvoicesSection invoices={data.invoices} currency={data.currency} />}
-          <YearSection profit={data.profit} currency={data.currency} />
+          <YearSection profit={data.profit} currency={data.currency} year={data.year} />
         </div>
       )}
     </>

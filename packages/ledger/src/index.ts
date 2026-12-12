@@ -1,3 +1,6 @@
+export * from './annual-report.js';
+export * from './annual-report-export.js';
+export * from './annual-report-model.js';
 export * from './asset-register-export.js';
 export * from './assets.js';
 export * from './balance.js';

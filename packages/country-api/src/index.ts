@@ -672,6 +672,69 @@ export interface SellerStatementFacts {
   readonly companyRegisterNumber: string | null;
 }
 
+/** Where a line of an annual profit form lies: the profit calculation has income, expense, correction and allowance blocks. */
+export type AnnualProfitSection = 'income' | 'expense' | 'correction' | 'allowance';
+
+/** One line of an annual profit form (Austria: E 1a), in form order. */
+export interface AnnualProfitLine {
+  /** The number or key of the line on the form, e.g. `9230`. */
+  readonly lineKey: string;
+  readonly section: AnnualProfitSection;
+  /** The wording by locale; the module's first locale is required. */
+  readonly labels: LocalizedText;
+  /** Whether the books can fill the line: a template category feeds it, or it is derived from the books (corrections, VAT presentation). A line that is not kept is shown as such and left to the person. */
+  readonly kept: boolean;
+  /** Citation of the form guide behind the line. */
+  readonly source: SourceRef;
+}
+
+/**
+ * The annual profit form of a year for a cash-basis taxpayer: the lines in form order and the few rules the report needs that are
+ * not in the chart template (which line takes what a category does not name, which line corrects which, how the VAT is presented, the
+ * basic allowance). Which line a category feeds stays `chart.template(...)[].reportLines`.
+ */
+export interface AnnualProfitForm {
+  readonly formKey: string;
+  readonly version: string;
+  /** `assumed`: no form of this year was published and the lines of `assumedFrom` are carried over. */
+  readonly status: 'published' | 'assumed';
+  readonly assumedFrom?: string;
+  readonly source: SourceRef;
+  /** The name of the online portal the figures are typed into (Austria: FinanzOnline); absent: not named. */
+  readonly filingPortal?: string;
+  readonly lines: readonly AnnualProfitLine[];
+  /** The "usual choice" for what has no line of its own, per kind (Austria: 9090 and 9230); nothing is assigned to it silently. */
+  readonly residualLines: { readonly income: string; readonly expense: string };
+  /** Template keys of the categories that feed the residual lines: the usual choice for an account that has no line (Austria: AT:ea.revenue_other, AT:ea.other_expenses). */
+  readonly residualCategories: { readonly income: string; readonly expense: string };
+  /** Lines that are mandatory fields of the form: a person sees them even when both years are 0 (Austria: 9040 and 9050, E 2 notes 18 and 19). */
+  readonly mandatoryLines: readonly string[];
+  /**
+   * The correction line for the part of a line that the law does not allow (Austria: 9280 for 9200). The report shows the line in
+   * full and raises the profit by the non-deductible share of its accounts (`deductibleBasisPoints`) in the correction line.
+   */
+  readonly nonDeductibleCorrections: readonly { readonly lineKey: string; readonly correctionLineKey: string; readonly source: SourceRef }[];
+  /**
+   * The net presentation of the VAT under the gross method (Austria: E 2 note 24): lines for the VAT received, the VAT paid on
+   * purchases, a payment to the tax office and a credit from it. Absent: the form has no such presentation.
+   */
+  readonly vatNetPresentation?: {
+    readonly received: string;
+    readonly paid: string;
+    readonly taxOfficePayment: string;
+    readonly taxOfficeCredit: string;
+    readonly source: SourceRef;
+  };
+  /** The basic allowance proposed below the profit: a share of it, at most a cap per person and year. */
+  readonly allowance?: {
+    readonly lineKey: string;
+    readonly rateBp: BasisPoints;
+    /** Minor units. */
+    readonly capAmount: MinorUnits;
+    readonly source: SourceRef;
+  };
+}
+
 export interface CountryModule {
   readonly meta: CountryMeta;
 
@@ -758,6 +821,12 @@ export interface CountryModule {
      * does not throw outside the knowledge range.
      */
     dueDate(formKey: string, period: ReturnPeriod): { readonly date: IsoDate; readonly source: SourceRef } | undefined;
+  };
+
+  /** The annual profit form of a year (the E 1a in Austria); absent in a module without one (ADR-0051). */
+  readonly annualReport?: {
+    /** The form of a calendar year, or `undefined` for a year the module does not know. Does not throw. */
+    form(year: number): AnnualProfitForm | undefined;
   };
 
   readonly thresholds: {
