@@ -192,6 +192,6 @@ test('the closed year is shown on the page and the report, in all languages and 
 
   // The overview no longer asks for it.
   await page.goto('/');
-  await expect(page.getByRole('heading', { level: 2, name: 'Was auf Sie wartet' })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 2, name: 'Was zu tun ist' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Jahr 2026 abschließen' })).toHaveCount(0);
 });
