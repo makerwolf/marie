@@ -86,6 +86,13 @@ export function movementPart(transactionAmount: number): MovementPart {
   return { key: newKey(), kind: 'movement', direction: transactionAmount > 0 ? 'out' : 'in', accountId: null, taxCodeKey: null, amountText: '', description: '' };
 }
 
+export type SettleProposal = CommandOutput<'bank_transaction.suggest_settlement'>['proposals'][number];
+
+/** The parts a proposal starts the editor with: every invoice with what is open on it (the person changes nothing before booking). */
+export function proposalParts(proposal: SettleProposal, currency: string, locale: string): InvoicePart[] {
+  return proposal.invoices.map((invoice) => invoicePart({ id: invoice.id, number: invoice.number, contactName: invoice.contactName ?? '', openAmount: invoice.openAmount, currency }, locale));
+}
+
 const idOf = (part: DraftPart): string | undefined => (part.kind === 'invoice' ? part.invoiceId : part.kind === 'receipt' ? part.receiptId : undefined);
 
 /** The ids of the documents that are parts already: the search leaves them out. */

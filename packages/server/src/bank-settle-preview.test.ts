@@ -236,4 +236,42 @@ describe('settlement preview and documents (in memory, Austrian module)', () => 
       expect(((await view(f.id))['links'][0]['documents'])).toEqual([]);
     });
   });
+
+  describe('bank_transaction.suggest_settlement', () => {
+    const propose = (id: string, actor: Actor = user) => run(env, 'bank_transaction.suggest_settlement', { id }, actor);
+
+    it('proposes the invoices named in the remittance, with the difference', async () => {
+      const a = await issued(500_00);
+      const b = await issued(500_00);
+      await issued(100_00);
+      const t = await one({ amount: 1198_00, bookingDate: '2026-05-20', remittance: `Zahlung ${a['number']} und ${b['number']}` });
+      const out = await propose(t.id);
+      expect(out['searchCut']).toBe(false);
+      expect(out['proposals']).toHaveLength(1);
+      expect(out['proposals'][0]).toMatchObject({ rule: 'numbers', sum: 1200_00, difference: -2_00, ambiguous: false });
+      expect((out['proposals'][0].invoices as Array<Record<string, unknown>>).map((invoice) => invoice['id']).sort()).toEqual([a['id'], b['id']].sort());
+      expect(out['proposals'][0].invoices[0]).toMatchObject({ number: a['number'], contactName: 'Beispiel Handels GmbH', openAmount: 600_00 });
+    });
+
+    it('proposes the customer\'s invoices that add up exactly, none for a debit, none for a single invoice', async () => {
+      await run(env, 'bank_transaction.suggest_settlement', { id: (await one({ amount: 10_00, bookingDate: '2026-05-20' })).id });
+      const a = await issued(100_00);
+      const b = await issued(200_00);
+      const t = await one({ amount: 360_00, bookingDate: '2026-05-20', counterpartyName: 'Beispiel Handels GmbH' });
+      const out = await propose(t.id);
+      expect(out['proposals']).toHaveLength(1);
+      expect(out['proposals'][0]).toMatchObject({ rule: 'customer', sum: 360_00, difference: 0 });
+      expect((out['proposals'][0].invoices as Array<Record<string, unknown>>).map((invoice) => invoice['id']).sort()).toEqual([a['id'], b['id']].sort());
+
+      const debit = await one({ amount: -360_00, bookingDate: '2026-05-20', counterpartyName: 'Beispiel Handels GmbH' });
+      expect(await propose(debit.id)).toEqual({ proposals: [], searchCut: false });
+      const single = await one({ amount: 120_00, bookingDate: '2026-05-20', counterpartyName: 'Beispiel Handels GmbH' });
+      expect((await propose(single.id))['proposals']).toEqual([]);
+    });
+
+    it('needs invoices:read', async () => {
+      const t = await one({ amount: 360_00, bookingDate: '2026-05-20' });
+      expect(await refused(env, 'bank_transaction.suggest_settlement', { id: t.id }, bankReadOnly)).toMatchObject({ reason: 'domain_error' });
+    });
+  });
 });

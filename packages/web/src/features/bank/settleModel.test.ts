@@ -1,11 +1,33 @@
 import { describe, expect, it } from 'vitest';
-import { addParts, changePart, derivedByKey, deriveInputOf, documentIdsOf, focusAfterRemove, invoicePart, movementPart, previewByKey, readAmountText, receiptPart, removePart, requestKey, requestOf, summaryOf, type Derived, type SettlePreview } from './settleModel';
+import { addParts, changePart, derivedByKey, deriveInputOf, documentIdsOf, focusAfterRemove, invoicePart, movementPart, previewByKey, proposalParts, readAmountText, receiptPart, removePart, requestKey, requestOf, summaryOf, type Derived, type SettlePreview } from './settleModel';
 
 const invoiceRow = (id: string, open = 30_000) => ({ id, number: `RE-${id}`, contactName: `Kunde ${id}`, openAmount: open, currency: 'EUR' });
 const receiptRow = (id: string) => ({ id, documentNumber: `ER-${id}`, supplierName: 'Papier', grossTotal: 1_200, currency: 'EUR', direction: 'expense' as const });
 const derivedLine = (gross: number, overrides: Record<string, unknown> = {}) => ({ blank: false, complete: true, errors: {}, rateBp: 2000, net: Math.round(gross / 1.2), tax: gross - Math.round(gross / 1.2), gross, snappedFromBp: null, derived: [], codeRateBp: 2000, ...overrides });
 const derivedOf = (...lines: ReturnType<typeof derivedLine>[]): Derived => ({ lines, sums: null, totals: null, overrideDiff: { net: 0, tax: 0, gross: 0 }, overrideErrors: {}, warnings: [], ok: true }) as unknown as Derived;
 const previewOf = (overrides: Partial<SettlePreview> = {}): SettlePreview => ({ parts: [], explained: 0, transactionOpen: 0, left: 0, problems: [], canSettle: false, lines: null, warnings: null, ...overrides });
+
+describe('proposal', () => {
+  it('becomes one invoice part per invoice, each with what is open', () => {
+    const proposal = {
+      rule: 'numbers' as const,
+      invoices: [
+        { id: 'a', number: 'RE-1', contactName: 'Anna', openAmount: 100_50, dueDate: '2026-05-01' },
+        { id: 'b', number: null, contactName: null, openAmount: 20_00, dueDate: null },
+      ],
+      sum: 120_50,
+      difference: -2_00,
+      ambiguous: false,
+      reasons: [],
+    };
+    const parts = proposalParts(proposal, 'EUR', 'de-AT');
+    expect(parts).toMatchObject([
+      { kind: 'invoice', invoiceId: 'a', number: 'RE-1', name: 'Anna', openAmount: 100_50, currency: 'EUR', amountText: '100,50' },
+      { kind: 'invoice', invoiceId: 'b', number: null, name: '', amountText: '20,00' },
+    ]);
+    expect(new Set(parts.map((part) => part.key)).size).toBe(2);
+  });
+});
 
 describe('parts', () => {
   it('an invoice starts with what is open, written the way people type it', () => {
