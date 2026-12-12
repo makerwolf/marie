@@ -266,6 +266,7 @@ export async function beginOpenInvoices(plan: ImportPlan, ports: OpenPartPorts, 
             ...(itemOf(line.partSourceId) !== null && { itemId: itemOf(line.partSourceId) }),
           })),
           totals: { net: invoice.netTotal, tax: invoice.taxTotal, gross: invoice.grossTotal },
+          ...(invoice.discount !== null && { discount: { amount: invoice.discount } }),
           relatesTo: invoice.relatesTo,
           ...(invoice.sourceType === 'advance' && { importedAs: 'advance_invoice' }),
           // the tax codes of the payment date, not of the supply (which lies before what the country module knows)

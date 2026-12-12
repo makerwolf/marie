@@ -20,6 +20,7 @@ import { calendarDate, cleanText, compareIds, flag, idOf, parseBasisPoints, pars
 import { addressBlockOf, buildInvoiceLines, clipText, multilineText, withPlannedNumbers, type InvoiceNumberFormat, type OpenInvoiceLine, type OpenInvoiceUnit } from './open-invoices.js';
 import type { InvoiceMapping } from './invoice-mapping.js';
 import type { Problems, ReasonCode } from './reasons.js';
+import { reconcileSums } from './sums-rounding.js';
 
 type Row = Record<string, unknown>;
 
@@ -73,6 +74,8 @@ export interface EstimateCandidate {
   readonly grossTotal: number;
   /** The discount on the whole order (`sumDiscounts`), net, when it is not zero and the positions less it give the sums of the order (ADR-0037, point 8); `null`: none. */
   readonly discount: number | null;
+  /** The sums of the order differ from its positions by a rounding cent: the lines carry the cent as the header has it (`reconcileSums`). */
+  readonly roundingCent: boolean;
   /** Name of the PDF under `files/` (`order-<id>.pdf`), when the export has a usable one. */
   readonly fileName: string | null;
   /** The finding about its PDF, flagged if the estimate is planned. */
@@ -256,25 +259,42 @@ function parsePositions(rows: readonly Row[], problems: Problems): { readonly pa
 }
 
 /**
- * The sums of an order whose positions carry `discount` as a discount on the whole order: net less the discount, tax per rate on the net of the rate after its part of the
- * discount (the part is the discount in proportion to the nets of the rates, largest remainder, ties to the earlier rate), as MARIE works out its own discount
- * (`spreadDiscountAndTax` of `@marie/invoicing`, ADR-0037; tested against it). `null` when the discount is more than the positions are worth.
+ * The positions of an order that carries `discount` as a discount on the whole order, each after its part of the discount: the discount is spread over the
+ * tax rates in proportion to their nets (largest remainder, ties to the earlier rate) and within a rate over its positions in proportion to their nets; the tax of a rate
+ * is worked out on its net after the discount and spread over its positions in proportion to their nets after the discount. This is how MARIE works out its own discount
+ * (`spreadDiscountAndTax` of `@marie/invoicing`, ADR-0037; tested against it, per position). `null` when the discount is more than the positions are worth or a net is negative.
  */
-export function discountedSums(positions: readonly { readonly net: number; readonly rateBp: number }[], discount: number): Amounts | null {
-  const groups = new Map<number, number>();
-  for (const position of positions) groups.set(position.rateBp, (groups.get(position.rateBp) ?? 0) + position.net);
-  const rates = [...groups.keys()];
-  const nets = rates.map((rate) => groups.get(rate) as number);
-  if (!Number.isSafeInteger(discount) || discount < 1 || nets.some((net) => net < 0) || discount > nets.reduce((sum, net) => sum + net, 0)) return null;
-  const parts = apportion(discount, nets);
-  let net = 0;
-  let tax = 0;
-  rates.forEach((rate, index) => {
-    const after = (nets[index] as number) - (parts[index] as number);
-    net += after;
-    tax += Number(divideRounded(BigInt(after) * BigInt(rate), 10_000n));
+export function discountedPositions(positions: readonly { readonly net: number; readonly rateBp: number }[], discount: number): Amounts[] | null {
+  const groups = new Map<number, { net: number; members: number[] }>();
+  positions.forEach((position, index) => {
+    const group = groups.get(position.rateBp) ?? { net: 0, members: [] };
+    group.net += position.net;
+    group.members.push(index);
+    groups.set(position.rateBp, group);
   });
-  return { net, tax, gross: net + tax };
+  const rates = [...groups.keys()];
+  const nets = rates.map((rate) => (groups.get(rate) as { net: number }).net);
+  if (!Number.isSafeInteger(discount) || discount < 1 || positions.some((position) => position.net < 0) || discount > nets.reduce((sum, net) => sum + net, 0)) return null;
+  const parts = apportion(discount, nets);
+  const result = new Array<Amounts>(positions.length);
+  rates.forEach((rate, index) => {
+    const group = groups.get(rate) as { net: number; members: number[] };
+    const shares = apportion(parts[index] as number, group.members.map((member) => (positions[member] as { net: number }).net));
+    const after = group.members.map((member, at) => (positions[member] as { net: number }).net - (shares[at] as number));
+    const groupTax = Number(divideRounded(BigInt(nets[index] as number - (parts[index] as number)) * BigInt(rate), 10_000n));
+    const taxes = apportion(Math.abs(groupTax), after);
+    group.members.forEach((member, at) => {
+      const tax = Math.sign(groupTax) * (taxes[at] as number);
+      result[member] = { net: after[at] as number, tax, gross: (after[at] as number) + tax };
+    });
+  });
+  return result;
+}
+
+/** The sums of an order whose positions carry `discount` as a discount on the whole order (the sum of `discountedPositions`); `null` when that is not possible. */
+export function discountedSums(positions: readonly { readonly net: number; readonly rateBp: number }[], discount: number): Amounts | null {
+  const each = discountedPositions(positions, discount);
+  return each === null ? null : sumAmounts(each);
 }
 
 /** The candidates of the export, and what is only counted. Pure; the files are looked at by the caller. */
@@ -320,28 +340,38 @@ export function scanEstimates(input: EstimateScanInput): EstimateScan {
 
     const positionRows = byOrder.get(id) ?? [];
     const parsed = conflicted.has(id) ? null : parsePositions(positionRows, problems);
+    const header = [parseMinorUnits(row['sumNet']), parseMinorUnits(row['sumTax']), parseMinorUnits(row['sumGross'])];
+    let positions: readonly Parsed[] = [];
+    let roundingCent = false;
+    let discount: number | null = null;
     if (parsed !== null) {
       optionalLeftOut = parsed.optional;
-      if (parsed.parsed.length > 0) {
-        const built = buildInvoiceLines(parsed.parsed, input.unitOf);
+      positions = parsed.parsed;
+      if (positions.length > 0) {
+        totals = sumAmounts(positions.map((position) => position.amounts));
+        // A discount on the whole order (ADR-0037, point 8): it comes in as an amount discount when the positions less it give the sums of the order; else the sums do not match, as before.
+        // The old system stores the discount with a negative sign (seen in the owner's export: `sumNet` = positions + `sumDiscounts`); a positive value would be a
+        // surcharge, which MARIE does not have: the sums then do not match.
+        const sumDiscounts = parseMinorUnits(row['sumDiscounts']);
+        const discounted = sumDiscounts !== null && sumDiscounts < 0 ? discountedSums(positions.map((position) => ({ net: position.amounts.net, rateBp: position.rateBp })), -sumDiscounts) : null;
+        if (discounted !== null && header.every((value) => value !== null) && header[0] === discounted.net && header[1] === discounted.tax && header[2] === discounted.gross) {
+          discount = -(sumDiscounts as number);
+          totals = discounted;
+        } else if (sumDiscounts === null || sumDiscounts === 0) {
+          // no discount: the header may differ from the positions by a rounding cent; the header wins and the cent goes onto the positions
+          const [headNet, headTax, headGross] = header;
+          const reconciled = headNet === null || headTax === null || headGross === null || headNet === undefined || headTax === undefined || headGross === undefined ? null : reconcileSums(positions, { net: headNet, tax: headTax, gross: headGross });
+          if (reconciled !== null && reconciled.adjusted) {
+            roundingCent = true;
+            positions = positions.map((position, index) => ({ ...position, amounts: reconciled.amounts[index] as Amounts }));
+            totals = sumAmounts(reconciled.amounts);
+          }
+        }
+        const built = buildInvoiceLines(positions, input.unitOf);
         lines = built.lines;
         detailsDiffer = built.differ;
         unitAssumed = built.unitAssumed;
         truncated = built.truncated;
-        totals = sumAmounts(parsed.parsed.map((position) => position.amounts));
-      }
-    }
-    const header = [parseMinorUnits(row['sumNet']), parseMinorUnits(row['sumTax']), parseMinorUnits(row['sumGross'])];
-    // A discount on the whole order (ADR-0037, point 8): it comes in as an amount discount when the positions less it give the sums of the order; else the sums do not match, as before.
-    // The old system stores the discount with a negative sign (seen in the owner's export: `sumNet` = positions + `sumDiscounts`); a positive value would be a
-    // surcharge, which MARIE does not have: the sums then do not match.
-    const sumDiscounts = parseMinorUnits(row['sumDiscounts']);
-    let discount: number | null = null;
-    if (sumDiscounts !== null && sumDiscounts !== 0 && parsed !== null && lines.length > 0) {
-      const discounted = sumDiscounts < 0 ? discountedSums(parsed.parsed.map((position) => ({ net: position.amounts.net, rateBp: position.rateBp })), -sumDiscounts) : null;
-      if (discounted !== null && header.every((value) => value !== null) && header[0] === discounted.net && header[1] === discounted.tax && header[2] === discounted.gross) {
-        discount = -sumDiscounts;
-        totals = discounted;
       }
     }
     const negativeLine = lines.some((line) => line.net < 0);
@@ -377,6 +407,7 @@ export function scanEstimates(input: EstimateScanInput): EstimateScan {
       taxTotal: totals.tax,
       grossTotal: totals.gross,
       discount,
+      roundingCent,
       truncated: truncated || tooLong(headerText, 2000) || tooLong(footerText, 2000) || tooLong(addressBlock, 1000) || tooLong(number, 100),
       detailsDiffer,
       unitAssumed,
@@ -463,6 +494,7 @@ export function planEstimates(
       fileName: candidate.fileName,
     });
     if (candidate.discount !== null) problems.add('estimate_document_discount', 'estimate');
+    if (candidate.roundingCent) problems.add('estimate_sums_rounding_cent', 'estimate');
     if (candidate.contactSourceId === null) problems.add('estimate_contact_missing', 'estimate');
     if (candidate.fileProblem !== null) problems.add(candidate.fileProblem, 'file');
     if (candidate.truncated) problems.add('field_truncated', 'estimate');

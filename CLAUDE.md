@@ -507,9 +507,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   so), the PDF before it; a gross amount can differ by up to two cents
   from "gross before minus the amount"; the old system's discount is read
   as negative `sumDiscounts` (one estimate seen), a positive one is a
-  surcharge and stays out; invoices of open years with a discount are not
-  imported with it; the PDF was not looked at by eye, the editor not on a
+  surcharge and stays out; the PDF was not looked at by eye, the editor not on a
   real phone; received e-invoices with document allowances are not read.
+  Invoices with a discount and totals with a rounding cent come into the
+  import since 2026-12-12 (ADR-0037 "As built (2026-12-12)"): never run
+  with the real export; an advance invoice with a discount fails at the
+  command; whether sevdesk's own VAT figures used header or positions is
+  unknown; the sentences were not read by the owner.
 
 - Proposals in the import mappings (ADR-0038 slice 1, built 2026-12-06,
   limits in its "As built"): no e2e shows a proposal (harness exports use

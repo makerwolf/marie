@@ -2154,3 +2154,45 @@ describe('an invoice that the customer paid more than it was worth (ADR-0047 sli
     expect(await snapshot(env)).toEqual(before);
   });
 });
+
+describe('a discount on the whole invoice and a rounding cent in the totals (ADR-0037, 2026-12-12)', () => {
+  const discounted = (b: Parameters<NonNullable<Parameters<typeof exportOf>[0]>>[0]): void => {
+    b.invoice({
+      id: 8101,
+      date: '2026-05-20',
+      status: '200',
+      number: 'RE-2026-0101',
+      positions: [{ rate: 20, net: 45000 }, { rate: 20, net: 25000 }],
+      extra: { sumNet: '600.00', sumTax: '120.00', sumGross: '720.00', sumDiscounts: '-100.00' },
+    });
+  };
+
+  it('plans the invoice with its lines before the discount and its totals after it', () => {
+    const plan = planOf(exportOf(discounted));
+    const planned = plan.openInvoices.find((invoice) => invoice.sourceId === '8101');
+    expect(planned).toMatchObject({ discount: 10000, netTotal: 60000, taxTotal: 12000, grossTotal: 72000 });
+    expect(planned?.lines.map((line) => line.net)).toEqual([45000, 25000]);
+  });
+
+  it('makes the issued invoice with the discount: lines before it, totals after it', async () => {
+    const env = await setup();
+    const exported = exportOf(discounted);
+    const applied = await applyPlan(planOf(exported), portsOf(env, exported));
+    expect(applied.status).toBe('completed');
+    const made = byNumber(await invoicesOf(env), 'RE-2026-0101');
+    expect(made).toMatchObject({ discount: { amount: 10000 }, totals: expect.objectContaining({ discountNet: 10000, net: 60000, tax: 12000, gross: 72000 }) });
+  });
+
+  it('plans an estimate whose header has a rounding cent more than its positions, with the header sums', () => {
+    // a gross of 999 at 20 %: the position says net 833 and tax 166, the header 832 and 167
+    const exported = exportOf((b) => b.estimate({ id: 9030, date: '2026-03-15', status: '200', number: 'AN-2026-0030', positions: [{ rate: 20, net: 833 }], sums: { net: 832, tax: 167, gross: 999 } }));
+    const row = (exported.resources as Record<string, Array<Record<string, any>>>)['orderPositions']?.find((position) => position['sumNet'] === '8.33');
+    expect(row).toBeDefined();
+    Object.assign(row as object, { sumTax: '1.66', sumGross: '9.99' });
+    const plan = planOf(exported);
+    const planned = plan.estimates.find((estimate) => estimate.number === 'AN-2026-0030');
+    expect(planned).toMatchObject({ netTotal: 832, taxTotal: 167, grossTotal: 999, discount: null });
+    expect(planned?.lines.map((line) => [line.net, line.tax])).toEqual([[832, 167]]);
+    expect(plan.problems.find((problem) => problem.reason === 'estimate_sums_rounding_cent')?.count).toBe(1);
+  });
+});
