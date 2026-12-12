@@ -33,7 +33,7 @@ import { z } from 'zod';
 import { logoOf, profileOf, taxEnvironment } from './engine.js';
 import { InvoicingError } from './errors.js';
 import { DOCUMENT_LAYOUT_STORE, type LayoutRecord, type LayoutVersionRecord } from './layouts.js';
-import { LOGO_TYPES } from './commands-master.js';
+import { requireLogoFile } from './commands-master.js';
 import { ORGANIZATION_PROFILE_STORE } from './repository.js';
 import { printableSellerOf } from './snapshot.js';
 import { actorOutput, id } from './schemas.js';
@@ -124,13 +124,7 @@ function requireNameFree(name: string): void {
 }
 
 export function registerLayoutCommands(registry: CommandRegistry, countries: CountryRegistry, options: InvoiceCommandOptions): void {
-  /** A logo of a layout is a stored file of the organization, PNG or JPEG (the same checks as the profile's logo, which `organization_logo.store` made). */
-  async function requireLogo(context: HandlerContext, fileId: string | null): Promise<void> {
-    if (fileId === null) return;
-    const logo = await context.tx.get(ORGANIZATION_PROFILE_STORE).logoFile(fileId);
-    if (logo === undefined) throw new InvoicingError('file_not_found', 'logoFileId is not a stored file of this organization. Store the image with organization_logo.store first.');
-    if (!LOGO_TYPES.has(logo.mimeType)) throw new InvoicingError('unsupported_logo', 'The logo must be a PNG or JPEG image.');
-  }
+  const requireLogo = requireLogoFile;
 
   /** The statements of the business the country asks for on the first page, for this organization's profile. */
   async function requiredStatementsOf(context: HandlerContext): Promise<readonly RequiredSellerStatement[]> {

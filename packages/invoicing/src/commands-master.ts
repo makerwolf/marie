@@ -9,6 +9,7 @@ import { FILE_STORE, FileError, base64Length, decodeBase64, sanitizeFileName, sh
 import { LEDGER_STORE, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import { InvoicingError } from './errors.js';
+import { LOGO_TYPES, MAX_LOGO_BYTES, checkLogoPixels, jpegFrame } from './logo-image.js';
 import { formatNumber, parsePattern } from './numbering.js';
 import {
   CONTACT_STORE,
@@ -25,29 +26,18 @@ export { readLogo } from './engine.js';
 
 export type Hint = z.output<typeof hintOutput>;
 
-/** The largest logo file: it is stored once but read for every page that is rendered. */
-export const MAX_LOGO_BYTES = 1024 * 1024;
-export const LOGO_TYPES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg']);
+export { MAX_LOGO_BYTES, LOGO_TYPES, checkLogoPixels, imagePixelSize } from './logo-image.js';
 
-/** Number of colour components of a JPEG from its start-of-frame marker; undefined when there is none. */
-function jpegComponents(bytes: Uint8Array): number | undefined {
-  let at = 2;
-  while (at + 9 < bytes.length) {
-    if (bytes[at] !== 0xff) return undefined;
-    const marker = bytes[at + 1] as number;
-    if (marker === 0xff) {
-      at += 1;
-      continue;
-    }
-    // Start of frame (baseline, extended, progressive, ...), not the Huffman table, the JPEG extension or the arithmetic conditioning.
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return bytes[at + 9];
-    if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
-      at += 2;
-      continue;
-    }
-    at += 2 + (((bytes[at + 2] as number) << 8) | (bytes[at + 3] as number));
-  }
-  return undefined;
+/**
+ * A file that may become a logo: one that `organization_logo.store` marked as a logo of this organization (a receipt's image is not one,
+ * although it may be the same bytes), a PNG or JPEG, within the size limit. The profile and the layouts share this check.
+ */
+export async function requireLogoFile(context: HandlerContext, fileId: string | null): Promise<void> {
+  if (fileId === null) return;
+  const logo = await context.tx.get(ORGANIZATION_PROFILE_STORE).logoFile(fileId);
+  if (logo === undefined) throw new InvoicingError('file_not_found', 'logoFileId is not a stored logo of this organization. Store the image with organization_logo.store first.');
+  if (!LOGO_TYPES.has(logo.mimeType)) throw new InvoicingError('unsupported_logo', 'The logo must be a PNG or JPEG image.');
+  if (logo.size > MAX_LOGO_BYTES) throw new InvoicingError('unsupported_logo', `The logo is ${logo.size} bytes; the limit is ${MAX_LOGO_BYTES} bytes (1 MB).`);
 }
 
 /** The type of a logo, decided from its bytes: PNG or JPEG only, and no JPEG in CMYK (browsers and PDF viewers disagree on its colours). */
@@ -57,11 +47,12 @@ export function checkLogoBytes(bytes: Uint8Array): 'image/png' | 'image/jpeg' {
   const mime = sniffMimeType(bytes);
   if (mime !== 'image/png' && mime !== 'image/jpeg') throw new FileError('unsupported_file_type', 'A logo must be a PNG or JPEG image; the content of this file is neither.');
   if (mime === 'image/jpeg') {
-    const components = jpegComponents(bytes);
+    const components = jpegFrame(bytes)?.components;
     if (components !== 1 && components !== 3) {
       throw new InvoicingError('unsupported_logo', 'This JPEG cannot be used as a logo (CMYK or damaged). Save it as an RGB or grayscale JPEG or as a PNG.');
     }
   }
+  checkLogoPixels(bytes, mime);
   return mime;
 }
 
@@ -247,11 +238,7 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
           const account = accounts.find((candidate) => candidate.id === input.defaultIncomeAccountId);
           if (account === undefined || account.kind !== 'income') throw new InvoicingError('account_not_found', 'defaultIncomeAccountId must be an income account.');
         }
-        if (input.logoFileId !== null) {
-          const logo = await context.tx.get(ORGANIZATION_PROFILE_STORE).logoFile(input.logoFileId);
-          if (logo === undefined) throw new InvoicingError('file_not_found', 'logoFileId is not a stored file of this organization. Store the image with organization_logo.store first.');
-          if (!LOGO_TYPES.has(logo.mimeType)) throw new InvoicingError('unsupported_logo', 'The logo must be a PNG or JPEG image.');
-        }
+        await requireLogoFile(context, input.logoFileId);
         const profile = await context.tx.get(ORGANIZATION_PROFILE_STORE).replace({ ...input, vatId, privateIbans });
         const hints = await identifierHints(context, countries, [
           { path: 'vatId', kind: 'vat_id', value: vatId, country: input.country },

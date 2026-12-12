@@ -3,6 +3,7 @@
  * typed into stored lines with amounts, checking a document (the country rules plus MARIE's own technical checks),
  * and turning a stored document into command output.
  */
+import { checkLogoPixels } from './logo-image.js';
 import type { CountryRegistry, HandlerContext } from '@marie/core';
 import {
   OutsideKnowledgeError,
@@ -513,7 +514,10 @@ async function logoBytes(context: HandlerContext, fileId: string): Promise<{ rea
 export async function logoOf(context: HandlerContext, logoFileId: string | null | undefined): Promise<RenderInput['logo']> {
   if (logoFileId === null || logoFileId === undefined) return undefined;
   const logo = await logoBytes(context, logoFileId);
-  return logo === undefined ? undefined : { bytes: logo.bytes, mimeType: logo.mimeType };
+  if (logo === undefined) return undefined;
+  // A logo stored before the size check existed must not inflate to a huge image in the server process either.
+  checkLogoPixels(logo.bytes, logo.mimeType);
+  return { bytes: logo.bytes, mimeType: logo.mimeType };
 }
 
 /** For the endpoint that shows a logo: only a file that some version of the profile names as logo; undefined for anything else. Writes no file access log row. */

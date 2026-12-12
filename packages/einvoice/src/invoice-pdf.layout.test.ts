@@ -252,6 +252,20 @@ describe('the footer', () => {
     expect(find(standard.items, 'Tel.', 'footer').y).toBeCloseTo(find(legacy.items, 'Tel.', 'footer').y, 0);
   });
 
+  it('holds a footer of many long items back so that the page count stays bounded and reports the cut column as overflowing', async () => {
+    const heavy = Array.from({ length: 8 }, () => ({ text: `${'Sehr langer Text der Fußzeile. '.repeat(7).slice(0, 200)}\nZweite Zeile\nDritte Zeile` }));
+    const layout = footerLayout([heavy, [{ field: 'phone' }], [{ field: 'iban' }], [{ field: 'bic' }]]);
+    const report: LayoutFrameReport = { frames: [], pageWidthMm: 0, pageHeightMm: 0, pageCount: 0 };
+    const bytes = await renderInvoicePdf(invoice, { ...options, layout, report });
+    const { pages, items } = await readItems(bytes);
+    // the sample invoice has a handful of lines: without the clamp every line broke the page
+    expect(pages).toBeLessThanOrEqual(4);
+    expect(report.frames.some((frame) => frame.element === 'footerColumn' && frame.index === 0 && frame.overflow === true)).toBe(true);
+    // nothing of the footer is drawn above 120 pt below the continuation top, and nothing runs off the bottom of the page
+    expect(Math.min(...items.filter((item) => item.str.includes('Sehr langer')).map((item) => item.y))).toBeGreaterThan(60 + 120);
+    expect(Math.max(...items.map((item) => item.y))).toBeLessThan(842);
+  });
+
   it('prints the footer on the first page only and leaves out the page numbers when asked', async () => {
     const printable = toPrintable(longInvoice(64));
     const layout = footerLayout(MARIE_STANDARD_LAYOUT.footer.columns, { onEveryPage: false, pageNumbers: false });

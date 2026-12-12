@@ -232,6 +232,8 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   const footerColumnWidth = (WIDTH - 6 * (columnCount - 1)) / columnCount;
   const FOOTER_ROW = 34;
   let footerMissing = 0;
+  /** Set when the footer was held back (see below): the height a column of the footer may use; undefined while nothing is held back. */
+  let footerColumnLimit: number | undefined;
   if (layout !== undefined) {
     // Today's room is five lines of the footer type; a column that needs more moves the footer up by the difference.
     const probe = makeDocument();
@@ -243,6 +245,13 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     // A column in a free frame does not make the footer grow.
     const tallest = Math.max(0, ...footerBlocks.filter((_, index) => m.footerFrames[index] === null).map((column) => column.reduce((sum, block) => sum + measure(block.lines.join('\n')), 0)));
     footerMissing = Math.max(0, tallest - room);
+    // The footer may not take the page from the body: at least 120 pt stay between the top of a continuation page and the bottom of the body,
+    // however much text the columns hold. What does not fit the room that is left is cut off at its edge and reported as overflowing.
+    const mostMissing = Math.max(0, m.bodyBottomStd - CONTINUATION_TOP - 120);
+    if (footerMissing > mostMissing) {
+      footerMissing = mostMissing;
+      footerColumnLimit = room + footerMissing;
+    }
   }
   const FOOTER_TOP = FOOTER_TOP_STD - footerMissing;
   const BODY_BOTTOM = m.bodyBottomStd - footerMissing;
@@ -631,11 +640,18 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
         }
         const x = LEFT + i * (footerColumnWidth + 6);
         let at = FOOTER_TOP;
+        let clipped = false;
         for (const block of blocks) {
-          const used = text(block.lines.join('\n'), x, at, { size: 7, color: block.light ? LIGHT : GRAY, width: footerColumnWidth, lineGap: 1.5 });
-          at += used;
+          if (clipped) break;
+          let lines: readonly string[] = block.lines;
+          if (footerColumnLimit !== undefined) {
+            const fitted = fitLines(lines, footerColumnWidth, FOOTER_TOP + footerColumnLimit - at, 7, 1.5);
+            lines = fitted.lines;
+            clipped = fitted.overflow;
+          }
+          if (lines.length > 0) at += text(lines.join('\n'), x, at, { size: 7, color: block.light ? LIGHT : GRAY, width: footerColumnWidth, lineGap: 1.5 });
         }
-        frame('footerColumn', x, FOOTER_TOP, footerColumnWidth, at - FOOTER_TOP, { index: i, page: index + 1 });
+        frame('footerColumn', x, FOOTER_TOP, footerColumnWidth, at - FOOTER_TOP, { index: i, page: index + 1, overflow: clipped });
         footerBottom = Math.max(footerBottom, at);
       });
       if (!footerTextInColumn && invoice.footerText !== undefined && invoice.footerText !== '') {

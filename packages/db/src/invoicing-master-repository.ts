@@ -121,6 +121,8 @@ export class PgOrganizationProfileRepository implements OrganizationProfileRepos
         VALUES (${this.#organizationId}, ${file.sha256}, ${file.size}, ${file.mimeType}, ${file.originalName}, ${file.storageKey}, 'upload', ${file.retainUntil}::date)
         ON CONFLICT (organization_id, sha256) DO NOTHING`.execute(this.#db);
       const row = (await sql<{ id: string }>`SELECT id FROM file WHERE organization_id = ${this.#organizationId} AND sha256 = ${file.sha256}`.execute(this.#db)).rows[0] as { id: string };
+      // The mark says "this file was stored as a logo": the same bytes may also be a receipt, which is not one.
+      await sql`INSERT INTO organization_logo_file (organization_id, file_id) VALUES (${this.#organizationId}, ${row.id}) ON CONFLICT DO NOTHING`.execute(this.#db);
       return row.id;
     });
   }
@@ -128,7 +130,9 @@ export class PgOrganizationProfileRepository implements OrganizationProfileRepos
   async logoFile(fileId: string): Promise<LogoFile | undefined> {
     const row = (
       await sql<{ id: string; sha256: string; size_bytes: string; mime_type: string; storage_key: string }>`
-        SELECT id, sha256, size_bytes, mime_type, storage_key FROM file WHERE organization_id = ${this.#organizationId} AND id = ${fileId}`.execute(this.#db)
+        SELECT f.id, f.sha256, f.size_bytes, f.mime_type, f.storage_key FROM file f
+        JOIN organization_logo_file l ON l.organization_id = f.organization_id AND l.file_id = f.id
+        WHERE f.organization_id = ${this.#organizationId} AND f.id = ${fileId}`.execute(this.#db)
     ).rows[0];
     return row === undefined ? undefined : { id: row.id, sha256: row.sha256.trim(), size: Number(row.size_bytes), mimeType: row.mime_type, storageKey: row.storage_key };
   }
@@ -137,9 +141,9 @@ export class PgOrganizationProfileRepository implements OrganizationProfileRepos
     // A logo is also one that a layout version names (ADR-0050): the endpoint that shows logos serves both.
     const row = (
       await sql`
-        SELECT 1 FROM organization_profile WHERE organization_id = ${this.#organizationId} AND logo_file_id = ${fileId}
-        UNION ALL SELECT 1 FROM document_layout_version WHERE organization_id = ${this.#organizationId} AND logo_file_id = ${fileId}
-        LIMIT 1`.execute(this.#db)
+        SELECT 1 WHERE EXISTS (SELECT 1 FROM organization_logo_file WHERE organization_id = ${this.#organizationId} AND file_id = ${fileId})
+          AND (EXISTS (SELECT 1 FROM organization_profile WHERE organization_id = ${this.#organizationId} AND logo_file_id = ${fileId})
+            OR EXISTS (SELECT 1 FROM document_layout_version WHERE organization_id = ${this.#organizationId} AND logo_file_id = ${fileId}))`.execute(this.#db)
     ).rows[0];
     return row !== undefined;
   }
