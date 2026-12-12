@@ -6,7 +6,7 @@ import { createOrganization } from './bootstrap.js';
 import { PgAuditLog } from './audit-log.js';
 import { PgMemberRepository } from './member-repository.js';
 import { bindTransaction } from './unit-of-work.js';
-import { createTestDatabase, databaseTestsEnabled, seedOrganization, type TestDatabase } from './testing.js';
+import { createTestDatabase, databaseTestsEnabled, inOrganization, seedOrganization, type TestDatabase } from './testing.js';
 
 const T0 = new Date('2026-03-01T10:00:00Z');
 const at = (seconds: number): Date => new Date(T0.getTime() + seconds * 1000);
@@ -348,6 +348,74 @@ describe.skipIf(!databaseTestsEnabled)('members and invitations (migration 0075)
       for (let i = 0; i < 101; i += 1) await audit(org.organizationId, { type: 'user', id: person.userId }, 'journal.post', 20 + i);
       const advisor = (await inOrg(org.organizationId, (repository) => repository.list())).find((m) => m.userId === person.userId)!;
       expect((await inOrg(org.organizationId, (repository) => repository.activitySummary(org.ownerUserId))).find((s) => s.membershipId === advisor.id)?.unseen).toBe(100);
+    });
+  });
+  describe('hardening of the review (migration 0088)', () => {
+    const asApp = <T>(work: (client: import('pg').PoolClient) => Promise<T>, organizationId = org.organizationId): Promise<T> =>
+      inOrganization(t.app, organizationId, work, { type: 'user', id: org.ownerUserId });
+
+    it('keeps the owner: no delete, no demotion, no move, nobody else becomes owner; the application role cannot delete a membership', async () => {
+      const person = await signInUser('hardening@example.test');
+      await t.admin.query(`INSERT INTO membership (organization_id, user_id, role) VALUES ($1, $2, 'member')`, [org.organizationId, person.userId]);
+      await expect(t.admin.query(`DELETE FROM membership WHERE organization_id = $1 AND user_id = $2`, [org.organizationId, org.ownerUserId])).rejects.toThrow(/membership_owner/u);
+      await expect(t.admin.query(`UPDATE membership SET role = 'member' WHERE organization_id = $1 AND user_id = $2`, [org.organizationId, org.ownerUserId])).rejects.toThrow(/membership_owner/u);
+      await expect(t.admin.query(`UPDATE membership SET user_id = $3 WHERE organization_id = $1 AND user_id = $2`, [org.organizationId, org.ownerUserId, person.userId])).rejects.toThrow(/membership_owner|duplicate key/u);
+      await expect(t.admin.query(`UPDATE membership SET role = 'owner' WHERE organization_id = $1 AND user_id = $2`, [org.organizationId, person.userId])).rejects.toThrow(/membership_owner/u);
+      await expect(asApp((client) => client.query(`UPDATE membership SET role = 'owner' WHERE user_id = $1`, [person.userId]))).rejects.toThrow(/membership_owner/u);
+      await expect(asApp((client) => client.query(`DELETE FROM membership WHERE user_id = $1`, [person.userId]))).rejects.toThrow(/permission denied/u);
+      // what the product does still works
+      await asApp((client) => client.query(`UPDATE membership SET role = 'advisor_books', agents_allowed = false WHERE user_id = $1`, [person.userId]));
+      await asApp((client) => client.query(`UPDATE membership SET created_at = created_at WHERE role = 'owner'`));
+    });
+
+    it('lets an invitation be accepted or revoked once, and change nothing else', async () => {
+      const { record } = await invite('frozen@example.test', 'advisor_reads');
+      await expect(asApp((client) => client.query(`UPDATE invitation SET role = 'member' WHERE id = $1`, [record.id]))).rejects.toThrow(/invitation_frozen/u);
+      await expect(asApp((client) => client.query(`UPDATE invitation SET expires_at = expires_at + interval '1 day' WHERE id = $1`, [record.id]))).rejects.toThrow(/invitation_frozen/u);
+      await asApp((client) => client.query(`UPDATE invitation SET revoked_at = $2 WHERE id = $1`, [record.id, at(5)]));
+      await expect(asApp((client) => client.query(`UPDATE invitation SET revoked_at = NULL WHERE id = $1`, [record.id]))).rejects.toThrow(/invitation_frozen/u);
+      await expect(asApp((client) => client.query(`UPDATE invitation SET revoked_at = $2 WHERE id = $1`, [record.id, at(6)]))).rejects.toThrow(/invitation_frozen/u);
+    });
+
+    it('refuses the activity mark of a membership of another organization', async () => {
+      const stranger = await signInUser('mark-stranger@example.test');
+      const own = (await t.admin.query(`SELECT id FROM membership WHERE organization_id = $1 AND user_id = $2`, [stranger.organizationId, stranger.userId])).rows[0].id as string;
+      await expect(
+        t.admin.query(`INSERT INTO member_activity_seen (organization_id, viewer_user_id, membership_id, seen_seq, updated_at) VALUES ($1, $2, $3, 0, now())`, [org.organizationId, org.ownerUserId, own]),
+      ).rejects.toThrow(/member_activity_seen_membership_fk/u);
+    });
+
+    it('names pg_temp last in every SECURITY DEFINER function of the schema that sets a search_path', async () => {
+      const bad = await t.admin.query(
+        `SELECT p.oid::regprocedure::text AS fn FROM pg_proc p, unnest(p.proconfig) c
+         WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef AND c LIKE 'search_path=%' AND c NOT LIKE '%pg_temp'`,
+      );
+      expect(bad.rows).toEqual([]);
+      const unset = await t.admin.query(`SELECT p.oid::regprocedure::text AS fn FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef AND p.proconfig IS NULL`);
+      expect(unset.rows).toEqual([]);
+    });
+
+    it('resolves an agent grant only while its person is a member who may have agents', async () => {
+      const person = await signInUser('grant@example.test');
+      await t.admin.query(`INSERT INTO membership (organization_id, user_id, role) VALUES ($1, $2, 'member')`, [org.organizationId, person.userId]);
+      const grant = (
+        await t.admin.query(
+          `INSERT INTO agent_grant (organization_id, client_id, client_name, granted_by_user_id, scopes, oidc_grant_id) VALUES ($1, 'c', 'Client', $2, '{ledger:read}', 'oidc-hardening') RETURNING id`,
+          [org.organizationId, person.userId],
+        )
+      ).rows[0].id as string;
+      const resolve = async (now: Date) => (await t.app.query(`SELECT id FROM agent_grant_resolve('oidc-hardening', $1, 60)`, [now])).rows;
+      const used = async () => (await t.admin.query(`SELECT last_used_at FROM agent_grant WHERE id = $1`, [grant])).rows[0].last_used_at as Date | null;
+      expect(await resolve(at(1))).toEqual([{ id: grant }]);
+      await t.admin.query(`UPDATE membership SET agents_allowed = false WHERE organization_id = $1 AND user_id = $2`, [org.organizationId, person.userId]);
+      await t.admin.query(`UPDATE agent_grant SET last_used_at = NULL WHERE id = $1`, [grant]);
+      expect(await resolve(at(2))).toEqual([]);
+      expect(await used()).toBeNull();
+      await t.admin.query(`UPDATE membership SET agents_allowed = true, expires_at = $3 WHERE organization_id = $1 AND user_id = $2`, [org.organizationId, person.userId, at(10)]);
+      expect(await resolve(at(5))).toEqual([{ id: grant }]);
+      expect(await resolve(at(11))).toEqual([]);
+      await t.admin.query(`UPDATE membership SET expires_at = NULL, ended_at = $3 WHERE organization_id = $1 AND user_id = $2`, [org.organizationId, person.userId, at(12)]);
+      expect(await resolve(at(13))).toEqual([]);
     });
   });
 });
