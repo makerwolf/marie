@@ -869,7 +869,11 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   correction line; no `reportsAs` proposals for imported accounts; never
   compared with a filed E 1a; page not seen by the owner, on a phone or
   in English, the PDF by a test only; the German labels are the headings
-  of the E 2 notes, not the form's own wording.
+  of the E 2 notes, not the form's own wording; on a phone long words
+  of a label break in the middle. In two full e2e runs with screenshots
+  on 2026-12-12 `advance-part.spec.ts` ("an ordinary invoice deducts
+  300,00 …") failed its accessibility check once each and passed alone
+  and in the full runs without screenshots.
 
 ## Waiting for the owner
 
