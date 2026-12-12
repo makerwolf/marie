@@ -304,7 +304,14 @@ Built:
   fills the line and that the line may change; a category for the work
   room at home (E 1a line 9275)
 
+- Settings page "Kategorien" (ADR-0052, built 2026-12-12): the expense
+  categories in one list, the default private share of each to set,
+  change and remove, and for an own or imported category the category it
+  counts under in the annual report, to choose, change and take back
+
 Open:
+- Creating, renaming and archiving a category in the web app; income
+  categories on the page "Kategorien"
 - A private share for reverse-charge purchases, in receipt series and in bank bookings
   without a receipt
 - Private use and private withdrawal of an asset (waits for Q-56)

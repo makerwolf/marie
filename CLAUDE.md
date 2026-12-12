@@ -888,7 +888,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Private share of a receipt line (ADR-0051 slice 3, built 2026-12-12,
   limits in its two "As built" sections): the default of a category
   (migration 0083, `account.set_private_share_default`) is set on the
-  receipt review only and listed nowhere; it fills a line through
+  receipt review and the page "Kategorien"; it fills a line through
   `receipt.update` when the share is left out, and lines are matched by
   position, so reordered lines sent without the field can carry a share
   to another line; a stored line does not say that its share came from
@@ -918,7 +918,19 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   or a correction; the sentences were not read by the owner; never
   compared with a filed statement.
 
+- Settings page "Kategorien" (ADR-0052, built 2026-12-12, web only,
+  limits in its "As built"): expense categories only; no creating,
+  renaming or archiving; no line number of the form; the member activity
+  words name no category; unsaved input of a row is lost on leaving the
+  page; not seen by eye or on a real phone; the sentences were not read
+  by the owner.
+
 ## Waiting for the owner
+
+- Categories (ADR-0052): `pnpm web:build`, restart the server; open
+  "Einstellungen, Kategorien", set, change and remove a default private
+  share, then choose that category on a receipt in review; for an own
+  category choose and take back "Zählt im Jahresabschluss als".
 
 - Recapitulative statement (ADR-0051 slice 5): `pnpm web:build`, restart
   the server; under "Umsatzsteuer, Zusammenfassende Meldung" open a
