@@ -288,6 +288,16 @@ describe('the dialog "Bank verbinden"', () => {
     expect(api.callsTo('POST /api/commands/bank_connection.start')).toHaveLength(0);
   });
 
+  it('does not follow an address that is not https (a script or a plain-HTTP host)', async () => {
+    const go = vi.spyOn(hardNavigation, 'go').mockImplementation(() => undefined);
+    const { user, dialog } = await openDialog({ 'POST /api/commands/bank_connection.start': () => ok(step({ status: 'redirect', redirectUrl: 'javascript:alert(1)' })) });
+    await user.type(within(dialog).getByLabelText(/^Bank suchen/u), 'Muster{Enter}');
+    await user.click(await within(dialog).findByRole('radio', { name: /Muster Bank/u }));
+    await user.click(within(dialog).getByTestId('connect-confirm'));
+    await waitFor(() => expect(within(dialog).getByRole('alert')).toBeInTheDocument());
+    expect(go).not.toHaveBeenCalled();
+  });
+
   it('goes to the address of the bank in the same tab', async () => {
     const go = vi.spyOn(hardNavigation, 'go').mockImplementation(() => undefined);
     const { api, user, dialog } = await openDialog({ 'POST /api/commands/bank_connection.start': () => ok(step({ status: 'redirect', redirectUrl: 'https://bank.example/consent?s=1' })) });

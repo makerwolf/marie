@@ -5,8 +5,8 @@
  * reported by resource name only.
  */
 import { createHash } from 'node:crypto';
-import { readFile, readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { lstat, readFile, readdir, realpath } from 'node:fs/promises';
+import { join, sep } from 'node:path';
 import { FileError, checkUpload } from '@marie/files';
 
 /** Resource name to the file the export script writes it to. */
@@ -55,6 +55,21 @@ export interface ExportData {
   readonly orderFiles: ReadonlyMap<string, string>;
 }
 
+/**
+ * Reads a file of the export, but only a regular file that really lies inside the export directory. An unsealed export (no
+ * `manifest.json`: a dry run, the draft preview) has nobody who checked its paths, and a symlink inside it could point at any file
+ * the server can read. A failure has the same shape as a failed read (`ENOENT` stays `ENOENT`).
+ */
+async function readInside(exportDir: string, ...parts: string[]): Promise<Buffer> {
+  const path = join(exportDir, ...parts);
+  const info = await lstat(path);
+  if (info.isSymbolicLink()) throw Object.assign(new Error('export_file_is_symlink'), { code: 'EMARIE_OUTSIDE' });
+  const root = await realpath(exportDir);
+  const real = await realpath(path);
+  if (!real.startsWith(root.endsWith(sep) ? root : root + sep)) throw Object.assign(new Error('export_file_outside_directory'), { code: 'EMARIE_OUTSIDE' });
+  return readFile(real);
+}
+
 function isMissing(error: unknown): boolean {
   return (error as { code?: unknown } | null)?.code === 'ENOENT';
 }
@@ -67,7 +82,7 @@ export async function loadExport(exportDir: string): Promise<ExportData> {
     rows[name] = [];
     let text: string;
     try {
-      text = await readFile(join(exportDir, RESOURCE_FILES[name]), 'utf8');
+      text = (await readInside(exportDir, RESOURCE_FILES[name])).toString('utf8');
     } catch (error) {
       if (isMissing(error)) missing.push(name);
       else unreadable.push(name);
@@ -126,7 +141,7 @@ export async function inspectFiles(exportDir: string, files: ReadonlyMap<string,
     const key = `${keyPrefix}${id}`;
     let bytes: Uint8Array;
     try {
-      bytes = await readFile(join(exportDir, 'files', name));
+      bytes = await readInside(exportDir, 'files', name);
     } catch {
       checks.set(key, { ok: false, reason: 'file_unreadable' });
       continue;
@@ -137,10 +152,10 @@ export async function inspectFiles(exportDir: string, files: ReadonlyMap<string,
 }
 
 export async function readVoucherFile(exportDir: string, fileName: string): Promise<Uint8Array> {
-  return readFile(join(exportDir, 'files', fileName));
+  return readInside(exportDir, 'files', fileName);
 }
 
 /** The transaction file of the export, as it is: the bank statement import (format sevdesk) reads it itself. */
 export async function readTransactionFile(exportDir: string): Promise<Uint8Array> {
-  return readFile(join(exportDir, RESOURCE_FILES.checkAccountTransactions));
+  return readInside(exportDir, RESOURCE_FILES.checkAccountTransactions);
 }

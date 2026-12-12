@@ -31,7 +31,7 @@ export function vatPeriodsOf(entry: Pick<Entry, 'entryDate' | 'lines'>, profiles
   for (const line of entry.lines) {
     if (line.tax === undefined) continue;
     const day = line.tax.pointDate ?? entry.entryDate;
-    const profile = profiles.find((candidate) => candidate.validFrom <= day && (candidate.validTo === null || day <= candidate.validTo));
+    const profile = profiles.find((candidate) => candidate.validFrom <= day && (candidate.validTo === null || day < candidate.validTo));
     const year = Number(day.slice(0, 4));
     const month = Number(day.slice(5, 7));
     const ref: PeriodRef & { from: string } =

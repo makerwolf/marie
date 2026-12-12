@@ -418,7 +418,7 @@ const receiptRoute = createRoute({
   // The review page carries the document viewer (and with it pdf.js): it is its own file, fetched when a receipt is opened.
   component: function ReceiptRoute() {
     const { receiptId } = receiptRoute.useParams();
-    return <ReviewPage receiptId={receiptId} />;
+    return <ReviewPage key={receiptId} receiptId={receiptId} />;
   },
 });
 const receiptSeriesListRoute = createRoute({ getParentRoute: () => appRoute, path: 'receipts/series', component: SeriesList });
@@ -439,7 +439,7 @@ const receiptSeriesRoute = createRoute({
   component: function ReceiptSeriesRoute() {
     const { seriesId } = receiptSeriesRoute.useParams();
     const { end } = receiptSeriesRoute.useSearch();
-    return <SeriesPage seriesId={seriesId} openEnd={end === true} />;
+    return <SeriesPage key={seriesId} seriesId={seriesId} openEnd={end === true} />;
   },
 });
 const approvalsRoute = createRoute({
@@ -468,7 +468,7 @@ const inquiryRoute = createRoute({
   path: 'inquiries/$inquiryId',
   component: function InquiryRoute() {
     const { inquiryId } = inquiryRoute.useParams();
-    return <InquiryView inquiryId={inquiryId} />;
+    return <InquiryView key={inquiryId} inquiryId={inquiryId} />;
   },
 });
 const agentsRoute = createRoute({ getParentRoute: () => appRoute, path: 'agents', component: AgentsPage });
@@ -491,7 +491,7 @@ const vatPeriodRoute = createRoute({
     const { kind, year, number } = vatPeriodRoute.useParams();
     const ok = (kind === 'month' || kind === 'quarter') && Number.isInteger(Number(year)) && Number.isInteger(Number(number)) && Number(number) >= 1 && Number(number) <= (kind === 'month' ? 12 : 4);
     if (!ok) return <NotFound />;
-    return <VatPeriod period={{ kind: kind as 'month' | 'quarter', year: Number(year), number: Number(number) }} />;
+    return <VatPeriod key={`${kind}-${year}-${number}`} period={{ kind: kind as 'month' | 'quarter', year: Number(year), number: Number(number) }} />;
   },
 });
 const zmRoute = createRoute({
@@ -512,7 +512,7 @@ const zmPeriodRoute = createRoute({
     const { kind, year, number } = zmPeriodRoute.useParams();
     const ok = (kind === 'month' || kind === 'quarter') && Number.isInteger(Number(year)) && Number.isInteger(Number(number)) && Number(number) >= 1 && Number(number) <= (kind === 'month' ? 12 : 4);
     if (!ok) return <NotFound />;
-    return <ZmPeriod period={{ kind: kind as 'month' | 'quarter', year: Number(year), number: Number(number) }} />;
+    return <ZmPeriod key={`${kind}-${year}-${number}`} period={{ kind: kind as 'month' | 'quarter', year: Number(year), number: Number(number) }} />;
   },
 });
 const journalRoute = createRoute({
@@ -584,7 +584,7 @@ const memberActivityRoute = createRoute({
   path: 'settings/members/$memberId/activity',
   component: function MemberActivityRoute() {
     const { memberId } = memberActivityRoute.useParams();
-    return <MemberActivityPage memberId={memberId} />;
+    return <MemberActivityPage key={memberId} memberId={memberId} />;
   },
 });
 const handoverRoute = createRoute({ getParentRoute: () => appRoute, path: 'handover', component: HandoverPage });
