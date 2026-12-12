@@ -51,9 +51,10 @@ What stands between this state and the MVP, in this order:
 3. **The year-end**
    ([ADR-0051](adr/0051-year-end-for-cash-basis-accounting.md), five
    slices). Built on 2026-12-12: the E 1a figures as a report (slice 1)
-   and the screen for closing a year with its checklist (slice 2). Not
-   built: private shares, the monitors for thresholds and the
-   recapitulative statement.
+   the screen for closing a year with its checklist (slice 2) and the
+   monitors for thresholds on the overview (slice 4); the private share
+   of a receipt line on the server (slice 3, no screen yet). Not built:
+   the screens for private shares and the recapitulative statement.
 4. **What makes daily use comfortable.** OCR for scans, intake by mail and
    phone camera, supplier rules, reminders.
 
@@ -332,11 +333,13 @@ Built:
   lands in no line, with a category an own or imported account can count
   as; the basic allowance as a proposal; PDF and CSV. For typing into
   FinanzOnline, nothing is transmitted. E 1a 2026 and 2027 are `assumed`
+- Monitors on the overview (ADR-0051 slice 4, built 2026-12-12): the
+  Kleinunternehmer limit, the VAT return period, the cash register and
+  bookkeeping limits, each with its figure, the distance to the limit,
+  what follows and what the figure does not know
 
 Open:
 - Private withdrawals from the cash box
-- Monitors: Kleinunternehmer threshold, UVA frequency, cash-register and
-  bookkeeping thresholds
 - The recapitulative statement (ZM) as a list for manual entry
 - A reminder before a due date; the tax number on the organization
 - The test transmission in FinanzOnline

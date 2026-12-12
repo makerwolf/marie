@@ -1,6 +1,6 @@
 # ADR-0051: The year-end of cash-basis accounting: the E 1a as a report, closing a year, private shares, monitors, the recapitulative statement
 
-- Status: Accepted (2026-12-12); slices 1 and 2 built (2026-12-12)
+- Status: Accepted (2026-12-12); slices 1, 2 and 4 built, slice 3 on the server only (2026-12-12)
 - Date: 2026-12-12
 - Decided by: project owner (the scope and the order, 2026-12-12); drafted
   by the main session. The decisions of section 3 that are the owner's are
@@ -479,3 +479,82 @@ Limits:
 - Not done: the pages were seen in e2e screenshots only (German, light,
   desktop and phone); the sentences were not read by the owner; no year
   with real data was closed.
+
+## As built (slice 3, server core: the private share of a receipt line, 2026-12-12)
+
+Built before the owner's decision on where a default comes from; it holds
+for every answer. No screen yet.
+
+- A line of an expense receipt carries `privateShareBp` (0 to 10000) and
+  an optional `privateShareNote` (migration 0082; `receipt.update`,
+  `receipt.get`). Refused on an income receipt, together with the asset
+  choice, and for tax owed as the recipient (reverse charge,
+  intra-Community acquisition: `private_share_not_supported_for_tax_code`,
+  because the tax is owed on the whole supply while the tax fields of the
+  line carry the business part only).
+- Every path that books a receipt splits such a line: the business net
+  and tax (rounded half up) on the category with tax fields for that part
+  only, the rest of the gross as one line on the account `private` with
+  the purpose `private_share` and no tax fields. The parts add up to the
+  gross of the line. A line that is all private needs no category.
+- `private.list` has the kind `private_share`. The E 1a line shows the
+  business part; the VAT return deducts its input tax only (tests on
+  PostgreSQL, with `journal.reverse`).
+- New category `AT:ea.home_office` (E 1a line 9275, E 2 note 41, § 20 Abs
+  1 Z 2 lit d EStG); MARIE does not check the conditions.
+- Limits: no default on a category; series templates, the import and
+  bank bookings without a receipt carry no share; a receipt in a foreign
+  currency takes a share only with a code without tax; the page "Privat"
+  has no words of its own for the new kind beyond its name.
+
+## As built (slice 4: monitors, 2026-12-12)
+
+- **Country interface.** `thresholds.monitors(scheme)` declares monitors
+  (key, labels, sources); `thresholds.evaluate(key, input)` gets the
+  measures and returns state (`ok`, `near` from 80 %, `tolerance`,
+  `exceeded`, `info`), amount, limit, distance, a message key, facts,
+  unknowns, a consequence with its date, and sources. Austria:
+  `packages/country-at/src/monitors.ts`, limits the same for 2025 to
+  2027, with `MONITOR_VOCABULARY` (every key the web app must word).
+- **Measures** (`packages/server/src/monitors.ts`), for the year of the
+  day asked and the two before: issued invoices by the day of the supply
+  per line tax code and income category (a cancelled invoice and its
+  cancellation count nothing; an advance invoice counts when issued, an
+  invoice that deducts counts its lines less the deduction); income
+  receipts (ready, booked, imported) by supply or document date; income
+  booked without a document and the entries of years imported as closed
+  by entry date (`payment` basis); money received on the cash account per
+  month.
+- **Austria's four monitors**: `AT:small_business_turnover` (gross, rows
+  whose tax code counts for the limit; for the standard scheme an `info`
+  whether the scheme would have been allowed), `AT:vat_return_period`
+  (previous year net against 100 000; the fact that no return is needed
+  up to 55 000), `AT:cash_register` (both limits, the duty from the
+  fourth month after the return period of the crossing),
+  `AT:bookkeeping` (two-year and single-year rule).
+- **Commands**: `monitor.list({ on? })` (`ledger:read`); `overview.get`
+  carries `monitors`.
+- **Overview**: the section "Grenzen im Blick" after the VAT section: per
+  monitor the state in words, the figure and the distance, a meter, one
+  sentence, "Was das bedeutet" with its date, "Was diese Zahl nicht
+  weiß", the sources. A test fails when a key of the vocabulary has no
+  German or English sentence. Handbook: [uebersicht.md](../handbuch/uebersicht.md).
+
+Limits:
+
+- An advance invoice that is not paid in full is counted twice in part
+  (a final invoice deducts what was received). Documents in a foreign
+  currency are left out (unknown `foreign_currency_documents`).
+- The cash measure includes VAT and knows no card payments; whether the
+  two limits of § 131b BAO are net is not said in the law (Q-79 c).
+- Asset sales count for the small-business limit (Q-79 b). The limit is
+  the person's; MARIE counts one organization.
+- A cash register duty that began in an earlier year is a fact, not a
+  state. The bookkeeping figure is the highest of three years.
+- The monitors read invoices and receipts whatever `invoices:read` or
+  `receipts:read` the caller has (they show sums only).
+- No screen changes the tax profile; the section says so. Source
+  citations are English. In memory only 2026 and 2027 can be tested for
+  invoices.
+- Not done: the sentences were not read by the owner or a tax advisor;
+  seen in e2e screenshots only; no real data.

@@ -884,7 +884,33 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   full e2e run with `MARIE_E2E_SCREENSHOTS=1` (four runs on 2026-12-12)
   and passes without screenshots and alone: not looked into.
 
+- Private share of a receipt line (ADR-0051 slice 3, server core built
+  2026-12-12, limits in its "As built"): no screen; the owner has not
+  decided where a default comes from (category or line); refused for
+  reverse charge and intra-Community acquisitions; a foreign-currency
+  receipt only with a code without tax; not in series templates, the
+  import or bank bookings without a receipt; Q-80.
+
+- Monitors (ADR-0051 slice 4, built 2026-12-12, limits in its "As
+  built"): an advance invoice not paid in full is counted twice in part;
+  foreign-currency documents are left out; cash includes VAT and knows no
+  card payments; asset sales count (Q-79); one organization, not the
+  person; the sources stand open under every monitor and are English;
+  the sentences were not read by the owner; seen in e2e screenshots
+  only. When a limit changes by law: `packages/country-at/src/monitors.ts`
+  (the bookkeeping limit of 1 000 000 is announced).
+
 ## Waiting for the owner
+
+- Monitors (ADR-0051 slice 4): `pnpm web:build`, restart the server (no
+  migration of its own; 0082 belongs to the private share), look at
+  "Grenzen im Blick" on the overview and read the sentences. Q-79 goes
+  to the tax advisor.
+
+- Private share (ADR-0051 slice 3): decide whether the share is a default
+  of the category that a receipt line may change, or stands on the line
+  only; and whether the full-assignment alternative of § 12 Abs 2 Z 1
+  UStG is needed.
 
 - Closing a year (ADR-0051 slice 2): `pnpm db:migrate` (migration
   0081), `pnpm web:build`, restart the server; open "Jahresabschluss,
