@@ -33,6 +33,13 @@ export interface Account {
    * account that has no template key of its own. Null: not assigned.
    */
   readonly reportsAs: string | null;
+  /**
+   * The private share a receipt line gets when this expense category is chosen (ADR-0051, slice 3), in basis points (1 to 10000); null: none.
+   * A default only: a receipt line stores its own share.
+   */
+  readonly defaultPrivateShareBp: number | null;
+  /** How that share was found; only with a share. */
+  readonly defaultPrivateShareNote: string | null;
 }
 
 /** What `createAccount` takes; everything but key, name and kind has a default. */
@@ -332,6 +339,8 @@ export type LedgerErrorCode =
   | 'account_has_template_category'
   | 'unknown_report_category'
   | 'report_category_kind_mismatch'
+  | 'private_share_default_not_expense'
+  | 'private_share_note_without_share'
   | 'no_annual_report'
   | 'tax_office_charges_missing'
   | 'outside_knowledge';
@@ -354,6 +363,8 @@ export interface LedgerRepository {
   setDefaultTaxCode(id: string, taxCode: string | null): Promise<Account>;
   /** Sets the category the annual report counts the account under (null clears it). The command checks the key; this only stores it. */
   setReportCategory(id: string, reportsAs: string | null): Promise<Account>;
+  /** Sets or (null) removes the default private share of an account; the command checks that the account is an expense category. */
+  setDefaultPrivateShare(id: string, share: { readonly bp: number; readonly note: string | null } | null): Promise<Account>;
 
   /** Stores a draft; every referenced account must exist and be active. */
   createDraft(input: NewDraft): Promise<JournalEntry>;

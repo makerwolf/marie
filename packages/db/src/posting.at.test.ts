@@ -27,7 +27,7 @@ function chart(schemeKey: string, without: readonly string[] = []): Account[] {
       visibleInSimpleMode: spec.visibleInSimpleMode,
       parentId: null,
       imported: false,
-      reportsAs: null,
+      reportsAs: null, defaultPrivateShareBp: null, defaultPrivateShareNote: null,
     }));
 }
 

@@ -39,6 +39,8 @@ const accountOutput = z.object({
   visibleInSimpleMode: z.boolean(),
   parentId: id.nullable(),
   imported: z.boolean(),
+  defaultPrivateShareBp: z.int().min(1).max(10_000).nullable().describe('The private share a receipt line gets when this expense category is chosen, in basis points (account.set_private_share_default); null: none.'),
+  defaultPrivateShareNote: z.string().nullable().describe('How that default share was found; null: no note.'),
   reportsAs: z.string().nullable().describe('The template key of a category of the country that the annual report counts this account under (account.set_report_category); null: not assigned.'),
 });
 
@@ -175,6 +177,35 @@ export function registerLedgerCommands(registry: CommandRegistry, countries?: Co
       scope: 'ledger:read',
       risk: 'read',
       handler: async ({ activeOnly }, context) => ({ accounts: [...(await repository(context).listAccounts({ activeOnly }))] }),
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'account.set_private_share_default',
+      description:
+        'Set or remove the default private share of an expense category (ADR-0051). When a receipt line gets this category and gives no share of its own, receipt.update gives the line this share and note; ' +
+        'a line that gives a share (also 0 or null) keeps it. `shareBp` is 1 to 10000 basis points (10000 = all private); null or 0 removes the default (and the note). `note` says how the share was found (at most 200 characters), only with a share. ' +
+        'The default is not applied to a receipt line that exists: every line stores its own share, a later change here changes no receipt. ' +
+        'Refused with account_is_system (a system account, the private account too), private_share_default_not_expense (an income, asset, liability or equity account) and private_share_note_without_share (a note without a share). Allowed on template, archived and imported accounts.',
+      input: z.object({ accountId: id, shareBp: z.int().min(0).max(10_000).nullable(), note: z.string().min(1).max(200).nullable().optional() }),
+      output: z.object({ accountId: id, defaultPrivateShareBp: z.int().nullable(), defaultPrivateShareNote: z.string().nullable() }),
+      scope: 'ledger:post',
+      risk: 'draft',
+      inverse: 'account.set_private_share_default',
+      handler: async ({ accountId, shareBp, note }, context) => {
+        const ledger = repository(context);
+        const account = (await ledger.listAccounts({ activeOnly: false })).find((candidate) => candidate.id === accountId);
+        if (account === undefined) throw new LedgerError('unknown_account', `No account ${accountId}.`);
+        if (account.systemRole !== null) throw new LedgerError('account_is_system', `The account "${account.name}" is a system account; it is no category of a receipt line.`);
+        if (account.kind !== 'expense') {
+          throw new LedgerError('private_share_default_not_expense', `The account "${account.name}" is ${account.kind === 'income' ? 'an income' : `a ${account.kind}`} account; only an expense category has a default private share.`);
+        }
+        const share = shareBp === null || shareBp === 0 ? null : shareBp;
+        if (share === null && note !== undefined && note !== null) throw new LedgerError('private_share_note_without_share', 'A note on the private share needs a share above 0.');
+        const updated = await ledger.setDefaultPrivateShare(accountId, share === null ? null : { bp: share, note: note ?? null });
+        return { accountId: updated.id, defaultPrivateShareBp: updated.defaultPrivateShareBp, defaultPrivateShareNote: updated.defaultPrivateShareNote };
+      },
     }),
   );
 

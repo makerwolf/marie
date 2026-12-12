@@ -137,6 +137,8 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       parentId: input.parentId ?? null,
       imported: input.imported ?? false,
       reportsAs: input.reportsAs ?? null,
+      defaultPrivateShareBp: null,
+      defaultPrivateShareNote: null,
     };
     this.#accounts.push(account);
     return account;
@@ -171,6 +173,15 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     const found = this.#accounts[index];
     if (found === undefined) throw new LedgerError('unknown_account', `No account ${id}.`);
     const updated = { ...found, reportsAs };
+    this.#accounts[index] = updated;
+    return updated;
+  }
+
+  async setDefaultPrivateShare(id: string, share: { readonly bp: number; readonly note: string | null } | null): Promise<Account> {
+    const index = this.#accounts.findIndex((account) => account.id === id);
+    const found = this.#accounts[index];
+    if (found === undefined) throw new LedgerError('unknown_account', `No account ${id}.`);
+    const updated = { ...found, defaultPrivateShareBp: share?.bp ?? null, defaultPrivateShareNote: share?.note ?? null };
     this.#accounts[index] = updated;
     return updated;
   }

@@ -46,6 +46,8 @@ function toAccount(row: AccountRow): Account {
     parentId: row.parent_id,
     imported: row.origin === 'import',
     reportsAs: row.reports_as,
+    defaultPrivateShareBp: row.default_private_share_bp,
+    defaultPrivateShareNote: row.default_private_share_note,
   };
 }
 
@@ -240,6 +242,17 @@ export class PgLedgerRepository implements LedgerRepository {
 
   async setReportCategory(id: string, reportsAs: string | null): Promise<Account> {
     const row = await this.#db.updateTable('account').set({ reports_as: reportsAs }).where('id', '=', id).returningAll().executeTakeFirst();
+    if (row === undefined) throw new LedgerError('unknown_account', `No account ${id}.`);
+    return toAccount(row);
+  }
+
+  async setDefaultPrivateShare(id: string, share: { readonly bp: number; readonly note: string | null } | null): Promise<Account> {
+    const row = await this.#db
+      .updateTable('account')
+      .set({ default_private_share_bp: share?.bp ?? null, default_private_share_note: share?.note ?? null })
+      .where('id', '=', id)
+      .returningAll()
+      .executeTakeFirst();
     if (row === undefined) throw new LedgerError('unknown_account', `No account ${id}.`);
     return toAccount(row);
   }

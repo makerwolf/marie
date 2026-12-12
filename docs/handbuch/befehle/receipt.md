@@ -1691,7 +1691,7 @@ Eingabe:
       usefulLifeYears: number;
       supplierAddress?: string | null;
     } | null;
-    privateShareBp?: number;
+    privateShareBp?: number | null;
     privateShareNote?: string | null;
   }[];
 }

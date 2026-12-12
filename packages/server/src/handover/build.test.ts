@@ -22,7 +22,7 @@ import { readmeText } from './readme.js';
 import { ZipStreamWriter } from './zip.js';
 
 const account = (id: string, key: string, name: string, kind: Account['kind'] = 'expense', active = true): Account => ({
-  id, key, name, kind, active, templateKey: null, systemRole: null, defaultTaxCode: null, deductibleBp: 10000, visibleInSimpleMode: true, parentId: null, imported: false, reportsAs: null,
+  id, key, name, kind, active, templateKey: null, systemRole: null, defaultTaxCode: null, deductibleBp: 10000, visibleInSimpleMode: true, parentId: null, imported: false, reportsAs: null, defaultPrivateShareBp: null, defaultPrivateShareNote: null,
 });
 const accounts = [account('a1', '4000', 'Büromaterial'), account('a2', '2800', 'Bank', 'asset', true), account('a3', '9999', '=Formel')];
 
