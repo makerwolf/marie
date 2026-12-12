@@ -88,7 +88,8 @@ async function assertLowValueWithinLimit(context: HandlerContext, countries: Cou
     if (line.asset !== null) return;
     const account = accounts.find((candidate) => candidate.id === line.accountId);
     if (account?.templateKey !== rules.lowValueCategoryKey) return;
-    const cost = Math.abs(plan.result.lines[index]?.amount ?? 0);
+    const categoryLine = plan.result.categories[index]?.lineIndex;
+    const cost = Math.abs((categoryLine === undefined ? undefined : plan.result.lines[categoryLine]?.amount) ?? 0);
     const suggestion = rules.suggestCapitalise(cost, plan.result.categories[index]?.inputTaxDeductible ?? true);
     if (suggestion.suggestion === 'capitalise') {
       throw new LedgerError(
@@ -161,6 +162,7 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
     net: sign * line.net,
     tax: sign * line.tax,
     ...(line.asset !== null && { capitalise: true }),
+    ...(line.privateShareBp > 0 && { privateShareBp: line.privateShareBp }),
   }));
   const capitalised = receipt.lines.some((line) => line.asset !== null);
   if (capitalised) {
@@ -224,7 +226,10 @@ export async function attachReceiptBooking(context: HandlerContext, countries: C
   // The category lines come first and in the order of the receipt's lines.
   await repo.snapshotRates(
     receipt.id,
-    receipt.lines.map((_line, index) => plan.result.lines[index]?.tax?.rateBp ?? 0),
+    receipt.lines.map((line, index) => {
+      const at = plan.result.categories[index]?.lineIndex;
+      return (at === undefined ? undefined : plan.result.lines[at]?.tax?.rateBp) ?? 0;
+    }),
   );
   await repo.linkEntry(receipt.id, entryId, planned.fx);
   // A capitalised line becomes an asset that follows the entry (draft, active when posted, void when discarded or reversed).
@@ -237,7 +242,7 @@ export async function attachReceiptBooking(context: HandlerContext, countries: C
       supplierAddress: line.asset.supplierAddress ?? null,
       acquisitionDate: input.supplyDate ?? receipt.serviceDateTo ?? receipt.issueDate ?? input.paymentDate,
       inServiceDate: line.asset.inServiceDate,
-      cost: plan.result.lines[index]?.amount ?? 0,
+      cost: plan.result.lines[plan.result.categories[index]?.lineIndex ?? -1]?.amount ?? 0,
       usefulLifeYears: line.asset.usefulLifeYears,
       receiptId: receipt.id,
       receiptLine: line.position,

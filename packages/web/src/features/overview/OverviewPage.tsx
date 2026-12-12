@@ -8,6 +8,7 @@ import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { VatState, periodName, periodParams, refOf } from '../vat/vatModel';
+import { MonitorsSection } from './MonitorsSection';
 import { SetupList } from './SetupList';
 import styles from './Overview.module.css';
 
@@ -394,6 +395,7 @@ export function OverviewPage() {
           <TodoSection todo={data.todo} approvals={approvals.data?.pendingActions.length} year={data.year} />
           <SeriesHintsSection hints={data.seriesHints} />
           <VatSection vat={data.vat} currency={data.currency} />
+          <MonitorsSection monitors={data.monitors} />
           {data.invoices !== null && <InvoicesSection invoices={data.invoices} currency={data.currency} />}
           <YearSection profit={data.profit} currency={data.currency} year={data.year} />
         </div>

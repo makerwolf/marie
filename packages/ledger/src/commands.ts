@@ -59,7 +59,7 @@ const lineInput = z.object({
   contactId: id.optional(),
   receiptId: id.optional(),
   documentId: id.optional(),
-  purpose: z.enum(['income_tax', 'income_tax_charges']).optional().describe('Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges).'),
+  purpose: z.enum(['income_tax', 'income_tax_charges', 'private_share']).optional().describe('Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges), or the private part of a receipt line (private_share; made by receipt.book).'),
 });
 
 const sourceType = z.enum(['manual', 'allocation', 'receipt', 'document', 'fixed_asset', 'opening', 'import']);

@@ -31,6 +31,7 @@ import {
   type NumberSequence,
   type DocumentDeliveryRecord,
   type NewDocumentDelivery,
+  type DocumentTurnover,
   type OpenInvoiceTotals,
 } from '@marie/invoicing';
 import { sql } from 'kysely';
@@ -226,6 +227,38 @@ export class PgDocumentRepository implements DocumentRepository {
       overdueCount: parseSafeInteger(row.overdue_count),
       overdueAmount: parseSafeInteger(row.overdue_amount),
     }));
+  }
+
+  async turnoverByMonth(range: { readonly from: string; readonly to: string }, currency: string): Promise<DocumentTurnover> {
+    // The day of the supply: the last service day; an advance invoice counts when it is issued. A cancelled invoice and its cancellation document count for nothing
+    // (the cancellation document is not of the type invoice). What a deduction holds of a line (document_deduction.allocation) is not a new supply.
+    const day = sql`CASE WHEN d.kind = 'advance' THEN d.issue_date ELSE d.service_date_to END`;
+    const rows = (
+      await sql<{ year: number; month: number; account_id: string; tax_code: string; net: string; gross: string }>`
+        SELECT extract(year FROM ${day})::int AS year, extract(month FROM ${day})::int AS month, l.account_id, l.tax_code,
+          sum(l.net - coalesce(h.net, 0)) AS net, sum(l.gross - coalesce(h.gross, 0)) AS gross
+        FROM document d
+        JOIN document_line l ON l.organization_id = d.organization_id AND l.document_id = d.id
+        LEFT JOIN LATERAL (
+          SELECT sum((e ->> 'net')::bigint) AS net, sum((e ->> 'net')::bigint + (e ->> 'tax')::bigint) AS gross
+          FROM document_deduction x CROSS JOIN LATERAL jsonb_array_elements(x.allocation) e
+          WHERE x.organization_id = d.organization_id AND x.final_document_id = d.id AND (e ->> 'position')::int = l.position
+        ) h ON true
+        WHERE d.organization_id = ${this.#organizationId} AND d.type IN ('invoice', 'credit_note') AND d.status NOT IN ('draft', 'cancelled')
+          AND d.currency = ${currency} AND ${day} >= ${range.from} AND ${day} <= ${range.to}
+        GROUP BY 1, 2, l.account_id, l.tax_code
+        ORDER BY 1, 2, l.account_id, l.tax_code`.execute(this.#db)
+    ).rows;
+    const foreign = (
+      await sql<{ n: string }>`
+        SELECT count(*) AS n FROM document d
+        WHERE d.organization_id = ${this.#organizationId} AND d.type IN ('invoice', 'credit_note') AND d.status NOT IN ('draft', 'cancelled')
+          AND d.currency <> ${currency} AND ${day} >= ${range.from} AND ${day} <= ${range.to}`.execute(this.#db)
+    ).rows;
+    return {
+      rows: rows.map((row) => ({ year: row.year, month: row.month, accountId: row.account_id, taxCodeKey: row.tax_code, net: parseSafeInteger(row.net), gross: parseSafeInteger(row.gross) })),
+      foreignCurrencyDocuments: parseSafeInteger(foreign[0]?.n ?? '0'),
+    };
   }
 
   async list(filter: DocumentFilter): Promise<readonly DocumentSummary[]> {

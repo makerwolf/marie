@@ -10,13 +10,16 @@
  *  - `income_tax`: the line carries the purpose `income_tax` or `income_tax_charges` (kept in `purpose`); a refund is negative;
  *  - `paid_receipt`: the entry comes from a receipt or an invoice payment (source type `receipt` or `document`): a cost or a
  *    payment made from the owner's pocket; `receiptId` or `documentId` points to the document;
+ *  - `private_share`: the line carries the purpose `private_share`: the private part of a receipt line, booked with the receipt
+ *    (ADR-0051); `receiptId` points to the receipt. A receipt paid from the private account and with a private share gives both
+ *    a `paid_receipt` and a `private_share` row;
  *  - `withdrawal` / `deposit`: any other line, by the sign.
  */
 import { defineCommand, type CommandRegistry, type HandlerContext } from '@marie/core';
 import { z } from 'zod';
 import { LEDGER_STORE, type Account, type AccountLine } from './repository.js';
 
-export const PRIVATE_KINDS = ['withdrawal', 'deposit', 'income_tax', 'paid_receipt'] as const;
+export const PRIVATE_KINDS = ['withdrawal', 'deposit', 'income_tax', 'paid_receipt', 'private_share'] as const;
 export type PrivateKind = (typeof PRIVATE_KINDS)[number];
 
 export interface PrivateRow {
@@ -49,14 +52,18 @@ export function privateAccountIds(accounts: readonly Account[]): string[] {
 }
 
 export function privateRowOf(line: AccountLine): PrivateRow {
+  const share = line.purpose === 'private_share';
+  const taxPurpose = line.purpose === 'income_tax' || line.purpose === 'income_tax_charges' ? line.purpose : null;
   const kind: PrivateKind =
-    line.purpose !== null
-      ? 'income_tax'
-      : line.sourceType === 'receipt' || line.sourceType === 'document'
-        ? 'paid_receipt'
-        : line.amount > 0
-          ? 'withdrawal'
-          : 'deposit';
+    share
+      ? 'private_share'
+      : taxPurpose !== null
+        ? 'income_tax'
+        : line.sourceType === 'receipt' || line.sourceType === 'document'
+          ? 'paid_receipt'
+          : line.amount > 0
+            ? 'withdrawal'
+            : 'deposit';
   return {
     entryId: line.entryId,
     entryDate: line.entryDate,
@@ -64,9 +71,9 @@ export function privateRowOf(line: AccountLine): PrivateRow {
     amount: line.amount,
     currency: line.currency,
     kind,
-    purpose: line.purpose,
-    receiptId: kind === 'paid_receipt' ? (line.receiptId ?? (line.sourceType === 'receipt' ? line.sourceId : null)) : null,
-    documentId: kind === 'paid_receipt' ? (line.documentId ?? (line.sourceType === 'document' ? line.sourceId : null)) : null,
+    purpose: taxPurpose,
+    receiptId: kind === 'paid_receipt' || kind === 'private_share' ? (line.receiptId ?? (line.sourceType === 'receipt' ? line.sourceId : null)) : null,
+    documentId: kind === 'paid_receipt' || kind === 'private_share' ? (line.documentId ?? (line.sourceType === 'document' ? line.sourceId : null)) : null,
   };
 }
 
@@ -91,7 +98,7 @@ export function registerPrivateCommands(registry: CommandRegistry): void {
       description:
         'The private money of one year (by entry date): every posted line on the private account or an account below it, with its kind ' +
         '(withdrawal, deposit, income_tax with its purpose, or paid_receipt for a receipt or invoice payment paid privately, with a link ' +
-        'to the document), plus totals per month and per kind. Amounts are signed as in the ledger (positive: went to the owner, ' +
+        'to the document, or private_share for the private part of a receipt line, booked with the receipt, also with a link), plus totals per month and per kind. Amounts are signed as in the ledger (positive: went to the owner, ' +
         'negative: came from the owner; a refund of income tax is negative); the rows add up to the movement of the private account.',
       input: z.object({ year: z.int().min(1900).max(2999) }),
       output: z.object({

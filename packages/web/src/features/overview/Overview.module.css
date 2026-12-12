@@ -62,3 +62,155 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+/* The threshold monitors: one card per limit, stacked, no sideways scrolling. */
+.monitors {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.monitor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+}
+
+.monitor[data-state='exceeded'],
+.monitor[data-state='tolerance'] {
+  border-color: var(--danger);
+}
+
+.monitor p {
+  margin: 0;
+}
+
+.monitorHead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-1) var(--space-3);
+}
+
+.monitorHead h3 {
+  margin: 0;
+}
+
+/* The state: a word and a shape (circle ok, half near, diamond tolerance, square exceeded, ring info); colour only supports. */
+.monitorState {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4em;
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.monitorState::before {
+  content: '';
+  width: 0.7em;
+  height: 0.7em;
+  flex: none;
+  border: 2px solid currentcolor;
+  border-radius: 50%;
+}
+
+.monitorState[data-state='ok'] {
+  color: var(--ok);
+}
+
+.monitorState[data-state='ok']::before {
+  background: currentcolor;
+}
+
+.monitorState[data-state='near'] {
+  color: var(--warn);
+}
+
+.monitorState[data-state='near']::before {
+  background: linear-gradient(90deg, currentcolor 50%, transparent 50%);
+}
+
+.monitorState[data-state='tolerance'] {
+  color: var(--danger);
+}
+
+.monitorState[data-state='tolerance']::before {
+  border-radius: 0;
+  transform: rotate(45deg);
+}
+
+.monitorState[data-state='exceeded'] {
+  color: var(--danger);
+}
+
+.monitorState[data-state='exceeded']::before {
+  border-radius: 0;
+  background: currentcolor;
+}
+
+.monitorState[data-state='info'] {
+  color: var(--text-muted);
+}
+
+.figure {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-4);
+  font-weight: 600;
+}
+
+.figure :global(.muted) {
+  font-weight: 400;
+}
+
+.meter {
+  height: 0.6rem;
+  overflow: hidden;
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--surface);
+}
+
+.meterFill {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.meter[data-state='near'] .meterFill {
+  background: var(--warn);
+}
+
+.meter[data-state='tolerance'] .meterFill,
+.meter[data-state='exceeded'] .meterFill {
+  background: repeating-linear-gradient(45deg, var(--danger) 0 6px, transparent 6px 9px);
+}
+
+.subhead {
+  font-weight: 600;
+}
+
+.unknowns summary {
+  cursor: pointer;
+  min-height: var(--tap);
+  display: list-item;
+  list-style: revert;
+  padding-block: var(--space-2);
+  margin-left: var(--space-5);
+}
+
+.unknowns ul,
+.sources {
+  margin: var(--space-1) 0 0;
+  padding-left: var(--space-5);
+}

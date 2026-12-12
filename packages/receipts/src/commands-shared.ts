@@ -82,6 +82,10 @@ export const lineOutput = z.object({
   asset: assetChoice.nullable(),
   /** The old system marked the position as an asset (an import; ADR-0027 section 4). Only a hint for the person: it capitalises nothing. */
   importedAsset: z.boolean(),
+  /** The private part of the line in basis points (0 to 10000), applied when the receipt is booked (ADR-0051). */
+  privateShareBp: z.int().min(0).max(10000),
+  /** How the share was found, for example "geschätzt"; null without a note. */
+  privateShareNote: z.string().nullable(),
 });
 
 export const entryRefOutput = z.object({
@@ -286,6 +290,14 @@ export const lineInput = z.object({
    * be left out. Not for a credit note and not on an income receipt. Refused above the low-value limit when it is not set and the category is "low-value assets".
    */
   asset: assetChoice.nullable().default(null),
+  /**
+   * The private part of the line in basis points: 0 (default) all business, 10000 all private. When the receipt is booked the line is split: the
+   * business part goes to the category (and only its input tax is deducted), the private part to the private account (ADR-0051). Expense receipts only;
+   * not together with an asset; a line without a category needs 10000.
+   */
+  privateShareBp: z.int().min(0).max(10000).default(0),
+  /** How the share was found, for example "geschätzt" (at most 200 characters); only with a share above 0. */
+  privateShareNote: z.string().min(1).max(200).nullable().default(null),
 });
 
 const reasonCode = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, 'a reason is a code, not text');

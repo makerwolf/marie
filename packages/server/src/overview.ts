@@ -16,6 +16,7 @@ import { DOCUMENT_STORE } from '@marie/invoicing';
 import { BANK_ACCOUNT_STORE, LEDGER_STORE, type LedgerRepository, ORGANIZATION_STORE, TAX_PROFILE_STORE, carryOverDateOf, unpostedDepreciation, profitOfRange, periodStateOutput, vatPeriodState, vatReturnPeriodsAround } from '@marie/ledger';
 import { RECEIPT_STORE, seriesHintsOf } from '@marie/receipts';
 import { z } from 'zod';
+import { monitorListOutput, monitorsOf } from './monitors.js';
 
 const minor = z.int();
 const isoDate = z.iso.date();
@@ -92,6 +93,11 @@ const overviewOutput = z.object({
     yearToClose: z.int().nullable(),
   }),
   /**
+   * The threshold monitors of the country on `on` (`monitor.list`, ADR-0051 slice 4); null without a tax profile, for a country without monitors and outside the knowledge range
+   * of its module.
+   */
+  monitors: monitorListOutput.shape.monitors.nullable(),
+  /**
    * Counts of the hints about the receipts of recurring bills (`receipt_series.hints`, ADR-0044); null without `receipts:read`.
    * The lists themselves are the business of that command.
    */
@@ -138,7 +144,7 @@ export function registerOverviewCommands(registry: CommandRegistry, countries: C
         'posted entries only, from 1 January to the day, before the corrections of the tax return: the deductible share of an expense is not applied; plannedDepreciation is the depreciation of the assets planned for the year that the expenses do not hold yet (not posted, or posted with a date after the day), and resultAfterPlanned is the result less that), ' +
         'what the organization owes the tax office (from the posted VAT accounts from the carry-over date of an import on, ADR-0027, so the VAT carried over counts and the imported years do not; negative: a credit) with the running period of the periodic VAT return and the three before it that are not submitted ' +
         '(due date, estimated amount payable, state, overdue), the open and overdue invoices (null without the scope invoices:read), and counts of what waits: receipts to review and to book (null without receipts:read), ' +
-        'open and drafted bank transactions (null without bank:read), journal drafts, seriesHints (the counts of receipt_series.hints: overdue receipts of recurring bills, those waiting for their document, stalled series; null without receipts:read), and from 1 December the number of assets whose depreciation of the year is not posted (depreciationToPost), and from 1 January to 30 June yearToClose, the previous year while it has posted entries and is not closed (null otherwise). Amounts are minor units of the currency of the organization. Read-only.',
+        'open and drafted bank transactions (null without bank:read), journal drafts, monitors (the threshold monitors of monitor.list; null without a tax profile or a country with none), seriesHints (the counts of receipt_series.hints: overdue receipts of recurring bills, those waiting for their document, stalled series; null without receipts:read), and from 1 December the number of assets whose depreciation of the year is not posted (depreciationToPost), and from 1 January to 30 June yearToClose, the previous year while it has posted entries and is not closed (null otherwise). Amounts are minor units of the currency of the organization. Read-only.',
       input: z.object({ on: isoDate.optional() }),
       output: overviewOutput,
       scope: 'ledger:read',
@@ -242,6 +248,7 @@ export function registerOverviewCommands(registry: CommandRegistry, countries: C
             yearToClose: await yearToCloseOf(ledger, on),
           },
           seriesHints,
+          monitors: (await monitorsOf(context, countries, on))?.monitors ?? null,
         };
       },
     }),

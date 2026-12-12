@@ -10,7 +10,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Privat](../privat.md). Zur√
 
 ## private.list
 
-The private money of one year (by entry date): every posted line on the private account or an account below it, with its kind (withdrawal, deposit, income_tax with its purpose, or paid_receipt for a receipt or invoice payment paid privately, with a link to the document), plus totals per month and per kind. Amounts are signed as in the ledger (positive: went to the owner, negative: came from the owner; a refund of income tax is negative); the rows add up to the movement of the private account.
+The private money of one year (by entry date): every posted line on the private account or an account below it, with its kind (withdrawal, deposit, income_tax with its purpose, or paid_receipt for a receipt or invoice payment paid privately, with a link to the document, or private_share for the private part of a receipt line, booked with the receipt, also with a link), plus totals per month and per kind. Amounts are signed as in the ledger (positive: went to the owner, negative: came from the owner; a refund of income tax is negative); the rows add up to the movement of the private account.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -36,20 +36,20 @@ Eingabe:
     /** Signed minor units, debit positive: positive = went to the owner, negative = came from the owner. */
     amount: number;
     currency: string;
-    kind: "withdrawal" | "deposit" | "income_tax" | "paid_receipt";
+    kind: "withdrawal" | "deposit" | "income_tax" | "paid_receipt" | "private_share";
     /** For kind income_tax: the tax itself or its ancillary charges. */
     purpose: ("income_tax" | "income_tax_charges") | null;
     receiptId: string | null;
     documentId: string | null;
   }[];
   byKind: {
-    kind: "withdrawal" | "deposit" | "income_tax" | "paid_receipt";
+    kind: "withdrawal" | "deposit" | "income_tax" | "paid_receipt" | "private_share";
     currency: string;
     amount: number;
   }[];
   byMonth: {
     month: number;
-    kind: "withdrawal" | "deposit" | "income_tax" | "paid_receipt";
+    kind: "withdrawal" | "deposit" | "income_tax" | "paid_receipt" | "private_share";
     currency: string;
     amount: number;
   }[];

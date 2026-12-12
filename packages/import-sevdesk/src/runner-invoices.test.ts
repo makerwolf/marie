@@ -96,7 +96,7 @@ const toy: CountryModule = {
       throw new Error('not needed');
     },
   },
-  thresholds: { monitors: () => [], evaluate: () => ({ status: 'within', messageKey: 'k' }) },
+  thresholds: { monitors: () => [], evaluate: () => undefined },
   invoiceRules: {
     validate: () => [],
     requiredNotes: () => [],

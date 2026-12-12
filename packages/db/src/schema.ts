@@ -519,6 +519,9 @@ export interface ReceiptLineTable {
   asset_supplier_address: string | null;
   /** The old system marked the position as an asset (0038, set by receipt.import). */
   imported_asset: Generated<boolean>;
+  /** The private share of the line (0082): basis points, 0 to 10000; the note says how it was found. */
+  private_share_bp: Generated<number>;
+  private_share_note: string | null;
 }
 
 export interface FixedAssetTable {

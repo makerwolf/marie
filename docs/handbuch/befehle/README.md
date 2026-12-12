@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 260 Befehle in 44 Gruppen.
+Stand: 261 Befehle in 45 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -55,6 +55,7 @@ Stand: 260 Befehle in 44 Gruppen.
 | [`layout.*`](layout.md) | 10 | – |
 | [`mail_settings.*`](mail_settings.md) | 3 | [Versand per E-Mail](../versand-per-e-mail.md) |
 | [`member.*`](member.md) | 7 | – |
+| [`monitor.*`](monitor.md) | 1 | – |
 | [`number_sequence.*`](number_sequence.md) | 3 | [Einstellungen](../einstellungen.md) |
 | [`opening.*`](opening.md) | 3 | [Eröffnung und Übernahme](../eroeffnung.md) |
 | [`organization_logo.*`](organization_logo.md) | 1 | [Einstellungen](../einstellungen.md) |
@@ -104,7 +105,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `items:read` | 2 | ja | ja | ja | ja |
 | `items:write` | 5 | ja | ja | – | – |
 | `ledger:post` | 11 | ja | ja | – | ja |
-| `ledger:read` | 33 | ja | ja | ja | ja |
+| `ledger:read` | 34 | ja | ja | ja | ja |
 | `ledger:write` | 16 | ja | ja | – | ja |
 | `mail_settings:read` | 1 | ja | – | – | – |
 | `mail_settings:write` | 2 | ja | – | – | – |
@@ -317,6 +318,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`member.mark_activity_seen`](member.md#membermark_activity_seen) | `members:write` | `draft` |
 | [`member.revoke_invitation`](member.md#memberrevoke_invitation) | `members:write` | `draft` |
 | [`member.update`](member.md#memberupdate) | `members:write` | `draft` |
+| [`monitor.list`](monitor.md#monitorlist) | `ledger:read` | `read` |
 | [`number_sequence.list`](number_sequence.md#number_sequencelist) | `invoices:read` | `read` |
 | [`number_sequence.preview`](number_sequence.md#number_sequencepreview) | `invoices:read` | `read` |
 | [`number_sequence.set`](number_sequence.md#number_sequenceset) | `invoices:issue` | `irreversible` |

@@ -113,6 +113,8 @@ Eingabe:
         supplierAddress?: string | null;
       } | null;
       importedAsset: boolean;
+      privateShareBp: number;
+      privateShareNote: string | null;
     }[];
     entries: {
       id: string;
@@ -409,6 +411,8 @@ Eingabe:
         supplierAddress?: string | null;
       } | null;
       importedAsset: boolean;
+      privateShareBp: number;
+      privateShareNote: string | null;
     }[];
     entries: {
       id: string;

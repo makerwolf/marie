@@ -33,6 +33,8 @@ import {
   type ReceiptDirection,
   type ReceiptKind,
   type ReceiptLineRecord,
+  type IncomeReceiptTurnover,
+  type IncomeReceiptTurnoverRow,
 } from './repository.js';
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
@@ -210,7 +212,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     };
     if (input.proposal !== undefined) {
       Object.assign(stored.record, Object.fromEntries(Object.entries(input.proposal.patch).filter(([, value]) => value !== undefined)));
-      stored.lines = input.proposal.lines.map((line, index) => ({ position: index + 1, ...line, rateBpSnapshot: null, importedAsset: false }));
+      stored.lines = input.proposal.lines.map((line, index) => ({ position: index + 1, ...line, rateBpSnapshot: null, importedAsset: false, privateShareBp: 0, privateShareNote: null }));
       stored.record.status = 'needs_review';
     }
     this.#receipts.push(stored);
@@ -260,7 +262,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       },
       fileIds: fileId === undefined ? [] : [fileId],
       extraction: null,
-      lines: input.lines.map((line, index) => ({ position: index + 1, description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey ?? null, net: line.net, tax: line.tax, rateBpSnapshot: line.rateBp, asset: null, importedAsset: line.importedAsset === true })),
+      lines: input.lines.map((line, index) => ({ position: index + 1, description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey ?? null, net: line.net, tax: line.tax, rateBpSnapshot: line.rateBp, asset: null, importedAsset: line.importedAsset === true, privateShareBp: 0, privateShareNote: null })),
     };
     this.#receipts.push(stored);
     return { receipt: await this.#detail(stored), fileShared };
@@ -269,6 +271,29 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
   async get(id: string): Promise<ReceiptDetail | undefined> {
     const stored = await this.#find(id);
     return stored === undefined ? undefined : this.#detail(stored);
+  }
+
+  async incomeTurnoverByMonth(range: { readonly from: string; readonly to: string }, currency: string): Promise<IncomeReceiptTurnover> {
+    for (const stored of this.#receipts) await this.#sync(stored);
+    const sums = new Map<string, IncomeReceiptTurnoverRow>();
+    let foreignCurrencyDocuments = 0;
+    for (const { record, lines } of this.#receipts) {
+      if (record.direction !== 'income' || !['ready', 'booked', 'imported'].includes(record.status)) continue;
+      const day = record.serviceDateTo ?? record.issueDate;
+      if (day === null || day < range.from || day > range.to) continue;
+      if (record.currency !== null && record.currency !== currency) {
+        foreignCurrencyDocuments += 1;
+        continue;
+      }
+      const year = Number(day.slice(0, 4));
+      const month = Number(day.slice(5, 7));
+      for (const line of lines) {
+        const key = `${year}|${month}|${line.accountId ?? ''}|${line.taxCodeKey ?? ''}`;
+        const known = sums.get(key);
+        sums.set(key, { year, month, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: (known?.net ?? 0) + line.net, gross: (known?.gross ?? 0) + line.net + line.tax });
+      }
+    }
+    return { rows: [...sums.values()].sort((a, b) => a.year - b.year || a.month - b.month || ((a.accountId ?? '') < (b.accountId ?? '') ? -1 : 1) || ((a.taxCodeKey ?? '') < (b.taxCodeKey ?? '') ? -1 : 1)), foreignCurrencyDocuments };
   }
 
   async countByStatus(): Promise<Readonly<Partial<Record<ReceiptStatus, number>>>> {
@@ -306,7 +331,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     const stored = this.#require(await this.#find(id), id);
     this.#assertNotFrozen(stored);
     const before = stored.lines;
-    stored.lines = lines.map((line, index) => ({ position: index + 1, ...line, rateBpSnapshot: null, importedAsset: before[index]?.importedAsset === true }));
+    stored.lines = lines.map((line, index) => ({ position: index + 1, ...line, rateBpSnapshot: null, importedAsset: before[index]?.importedAsset === true, privateShareBp: line.privateShareBp ?? 0, privateShareNote: line.privateShareNote ?? null }));
   }
 
   async setStatus(
@@ -657,7 +682,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       seriesVersionId: input.versionId,
       fileIds: [],
       extraction: null,
-      lines: input.lines.map((line, index) => ({ position: index + 1, description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax, rateBpSnapshot: null, asset: null, importedAsset: false })),
+      lines: input.lines.map((line, index) => ({ position: index + 1, description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax, rateBpSnapshot: null, asset: null, importedAsset: false, privateShareBp: 0, privateShareNote: null })),
     };
     this.#receipts.push(stored);
     return this.#detail(stored);
