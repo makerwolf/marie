@@ -27,7 +27,7 @@ import type {
 } from '@marie/country-api';
 import { OutsideKnowledgeError } from '@marie/country-api';
 import { KNOWLEDGE_UNTIL } from './knowledge.js';
-import { USTG_URL, source } from './sources.js';
+import { BMR_URL, USTG_URL, source } from './sources.js';
 
 // The rules for issuing invoices start in 2026 (MARIE issues no invoice dated 2025, and § 11 Abs 12 UStG had a different scope before
 // 2025-12-24); they end with the shared end of the module's knowledge, which also covers 2027 (§ 11 UStG, Fassung 2027-01-01, read at RIS on 2026-12-05: unchanged).
@@ -44,6 +44,7 @@ export const AT_TAX_CODES = {
   smallBusiness: 'AT:vat.exempt.small_business',
   euB2bService: 'AT:vat.out_of_scope.eu_b2b_service',
   thirdCountryService: 'AT:vat.out_of_scope.third_country_service',
+  intraCommunitySupply: 'AT:vat.exempt.intra_community_supply',
 } as const;
 
 /** Exempt supplies without input tax deduction that may be invoiced (ADR-0046); the invoice says that an exemption applies. */
@@ -54,6 +55,7 @@ export const EXEMPT_INVOICE_CODES: readonly string[] = [
 ];
 
 export const NOTE_EXEMPTION = 'AT:invoice_note.exemption';
+export const NOTE_INTRA_COMMUNITY = 'AT:invoice_note.intra_community_supply';
 export const NOTE_SMALL_BUSINESS = 'AT:invoice_note.small_business';
 export const NOTE_RECIPIENT_LIABLE = 'AT:invoice_note.recipient_liable';
 export const NOTE_REPLACES_EARLIER = 'AT:invoice_note.replaces_earlier_version';
@@ -69,6 +71,8 @@ export const EU_MEMBER_STATES: readonly string[] = [
 // --- sources ---------------------------------------------------------------------------------------------------------
 
 const ustg = (citation: string, paragraph = '11'): SourceRef => source(citation, USTG_URL(paragraph));
+/** The Binnenmarktregelung (UStG Anhang), read at RIS on 2026-12-12 (Art. 6, 7 and 11). */
+const bmr = (citation: string): SourceRef => source(citation, BMR_URL);
 
 const SRC = {
   nameAddressSeller: ustg('§ 11 Abs 1 Z 3 lit a UStG ("den Namen und die Anschrift des liefernden oder leistenden Unternehmers")'),
@@ -92,6 +96,8 @@ const SRC = {
   placeOfService: ustg('§ 3a Abs 6 UStG ("wird vorbehaltlich der Abs. 8 bis 16 und Art. 3a an dem Ort ausgeführt, von dem aus der Empfänger sein Unternehmen betreibt")', '3a'),
   retention: ustg('§ 11 Abs 2 UStG ("eine Durchschrift oder Abschrift anzufertigen und sieben Jahre aufzubewahren"); § 132 Abs 1 BAO (Frist läuft "vom Schluß des Kalenderjahres")'),
   rates: ustg('§ 10 Abs 1 UStG ("Die Steuer beträgt für jeden steuerpflichtigen Umsatz 20% der Bemessungsgrundlage"); ermäßigte Sätze: Abs 1a, 2, 3', '10'),
+  intraCommunity: bmr('Art. 6 Abs 1 iVm Art. 7 Abs 1 BMR ("Steuerfrei sind die innergemeinschaftlichen Lieferungen"; Voraussetzungen Z 1 bis 5)'),
+  intraCommunityInvoice: bmr('Art. 11 Abs 1 Z 1 und Abs 2 BMR (Rechnung "unter Hinweis auf die Steuerfreiheit", "die Umsatzsteuer-Identifikationsnummer des Unternehmers und die des Leistungsempfängers"; Frist: 15. des Folgemonats); Art. 11 Abs 5 BMR (keine vereinfachte Rechnung)'),
   advanceInvoice: ustg('§ 11 Abs 1 Z 4 UStG; UStR 2000 Rz 1523, 1524, 1526 (secondary page, not read at the source: ADR-0023 section "What the sources say"); nothing reviewed by a tax advisor'),
   electronic: ustg('§ 11 Abs 2 UStG ("Als Rechnung gilt auch eine elektronische Rechnung, sofern der Empfänger dieser Art der Rechnungsausstellung zustimmt.")'),
 } as const;
@@ -113,6 +119,9 @@ const isSmallBusiness = (context: InvoiceContext): boolean => context.sellerSche
 // ("im übrigen Gemeinschaftsgebiet"), not third-country services whose place of supply is outside the EU under § 3a Abs 6 UStG.
 const hasEuReverseCharge = (document: InvoiceFacts): boolean =>
   document.lines.some((line) => line.taxCodeKey === AT_TAX_CODES.euB2bService);
+// Art. 11 Abs 1 Z 1, Abs 2 and Abs 5 BMR: an intra-Community supply of goods names both VAT IDs and the exemption, and is never a simplified invoice.
+const hasIntraCommunitySupply = (document: InvoiceFacts): boolean =>
+  document.lines.some((line) => line.taxCodeKey === AT_TAX_CODES.intraCommunitySupply);
 
 function addMonthsEnd(date: IsoDate, months: number): IsoDate {
   const [y, m, d] = date.split('-').map(Number) as [number, number, number];
@@ -135,7 +144,7 @@ const blank = (value: string | undefined): boolean => value === undefined || val
 /** § 11 Abs 6: 400 Euro (gross total, as the USP describes it) or a small business; not for supplies the recipient is liable for in another member state. */
 export function simplified(document: InvoiceFacts, context: InvoiceContext): boolean {
   assertKnown(context.on);
-  if (hasEuReverseCharge(document)) return false;
+  if (hasEuReverseCharge(document) || hasIntraCommunitySupply(document)) return false;
   return isSmallBusiness(context) || Math.abs(document.grossTotal) <= 400_00;
 }
 
@@ -163,6 +172,18 @@ function notesFor(document: InvoiceFacts, context: InvoiceContext): InvoiceNote[
       texts: text('Für diese Leistung gilt eine Steuerbefreiung nach § 6 Abs. 1 UStG.', 'A tax exemption under § 6 (1) of the Austrian VAT Act applies to this supply.'),
       wordingNeedsReview: true,
       source: SRC.netAndRate,
+    });
+  }
+  if (hasIntraCommunitySupply(document)) {
+    // Art. 11 Abs 1 Z 1 BMR asks for a reference to the exemption; the wording is MARIE's proposal (also the exemption reason BT-120 of the e-invoice).
+    notes.push({
+      key: NOTE_INTRA_COMMUNITY,
+      texts: text(
+        'Steuerfreie innergemeinschaftliche Lieferung gemäß Art. 6 Abs. 1 iVm Art. 7 Binnenmarktregelung (UStG Anhang).',
+        'Tax-exempt intra-Community supply of goods under Art. 6 (1) in conjunction with Art. 7 of the Austrian Internal Market Regulation (annex to the VAT Act).',
+      ),
+      wordingNeedsReview: true,
+      source: SRC.intraCommunityInvoice,
     });
   }
   if (document.replaces !== undefined) {
@@ -203,6 +224,7 @@ export function validateInvoice(document: InvoiceFacts, context: InvoiceContext)
   const reduced = simplified(document, context);
   const small = isSmallBusiness(context);
   const euCase = hasEuReverseCharge(document);
+  const intraCase = hasIntraCommunitySupply(document);
 
   // lit a, c, d, e, g are needed in the full and in the simplified invoice alike (Abs 6).
   if (blank(document.seller.name) || blank(document.seller.address.line1) || blank(document.seller.address.city) || blank(document.seller.address.postCode)) {
@@ -217,6 +239,9 @@ export function validateInvoice(document: InvoiceFacts, context: InvoiceContext)
     }
     if (small && line.tax !== 0) {
       add('error', `lines[${index}].tax`, 'tax_shown_by_small_business', text('Ein Kleinunternehmer darf keine Umsatzsteuer ausweisen; ausgewiesene Steuer würde aufgrund der Rechnung geschuldet.', 'A small business must not show VAT; tax shown on an invoice is owed because of it.'), SRC.taxShownNotOwed);
+    }
+    if (line.taxCodeKey === AT_TAX_CODES.intraCommunitySupply && line.tax !== 0) {
+      add('error', `lines[${index}].tax`, 'tax_shown_intra_community', text('Eine steuerfreie innergemeinschaftliche Lieferung darf keine Umsatzsteuer ausweisen.', 'An exempt intra-Community supply must not show VAT.'), SRC.intraCommunity);
     }
     if (line.category === 'outside_scope' && line.tax !== 0) {
       add('error', `lines[${index}].tax`, 'tax_shown_reverse_charge', text('Bei Steuerschuld des Leistungsempfängers darf keine Umsatzsteuer ausgewiesen werden.', 'No VAT may be shown when the recipient is liable.'), SRC.recipientLiable);
@@ -258,6 +283,14 @@ export function validateInvoice(document: InvoiceFacts, context: InvoiceContext)
     if (document.buyer.address.countryCode === 'AT') {
       add('error', 'buyer.address', 'buyer_country_domestic', text('Der Empfänger sitzt im Inland; der Code „EU-Leistung“ passt nicht.', 'The recipient is domestic; the EU-service code does not fit.'), SRC.placeOfService);
     }
+  } else if (intraCase) {
+    // Art. 11 Abs 2 BMR: both VAT IDs on the invoice; Art. 7 Abs 1 Z 4: the recipient gave a VAT ID of another member state.
+    if (blank(document.buyer.vatId)) {
+      add('error', 'buyer.vatId', 'buyer_vat_id_missing_intra_community', text('Bei einer innergemeinschaftlichen Lieferung ist die UID-Nummer des Leistungsempfängers anzugeben (Art. 11 Abs. 2 BMR).', 'The recipient\'s VAT ID must be stated on an intra-Community supply of goods (Art. 11 (2) BMR).'), SRC.intraCommunityInvoice);
+    }
+    if (document.buyer.address.countryCode === 'AT') {
+      add('error', 'buyer.address', 'buyer_country_domestic_supply', text('Der Empfänger sitzt im Inland; der Code „innergemeinschaftliche Lieferung“ passt nicht.', 'The recipient is domestic; the intra-Community supply code does not fit.'), SRC.intraCommunity);
+    }
   } else if (!reduced && Math.abs(document.grossTotal) > 10_000_00 && document.buyer.isBusiness === true && blank(document.buyer.vatId)) {
     // The law demands the UID "die dem Leistungsempfänger ... erteilt" — MARIE cannot know whether the recipient has one.
     add('warning', 'buyer.vatId', 'buyer_vat_id_over_10000', text('Bei einem Gesamtbetrag über 10 000 Euro an einen Unternehmer ist dessen UID-Nummer anzugeben, sofern er eine hat.', 'For a total above 10,000 euro to a business, its VAT ID must be stated if it has one.'), SRC.buyerVatId10000);
@@ -268,6 +301,9 @@ export function validateInvoice(document: InvoiceFacts, context: InvoiceContext)
   if (!small && taxable && blank(document.seller.vatId)) {
     add(document.buyer.isBusiness === true ? 'error' : 'warning', 'seller.vatId', 'seller_vat_id_missing', text('Die UID-Nummer des Unternehmers fehlt (Stammdaten der Organisation); sie ist anzugeben, wenn der Empfänger zum Vorsteuerabzug berechtigt ist.', 'The supplier\'s VAT ID is missing (organization profile); it is required where the recipient may deduct input tax.'), SRC.sellerVatId);
   }
+  if (intraCase && blank(document.seller.vatId)) {
+    add('error', 'seller.vatId', 'seller_vat_id_missing_intra_community', text('Bei einer innergemeinschaftlichen Lieferung ist die eigene UID-Nummer anzugeben (Art. 11 Abs. 2 BMR); sie fehlt in den Stammdaten der Organisation.', 'Your own VAT ID must be stated on an intra-Community supply of goods (Art. 11 (2) BMR); it is missing in the organization profile.'), SRC.intraCommunityInvoice);
+  }
   if (euCase && blank(document.seller.vatId)) {
     add('warning', 'seller.vatId', 'seller_vat_id_missing_eu', text('Für Leistungen an EU-Unternehmer ist die eigene UID-Nummer üblich und für die Zusammenfassende Meldung nötig; sie fehlt.', 'Your own VAT ID is missing; it is normally needed for supplies to EU businesses.'), SRC.recipientLiableEu);
   }
@@ -276,7 +312,9 @@ export function validateInvoice(document: InvoiceFacts, context: InvoiceContext)
   if (!advance && document.issueDate !== undefined && document.serviceTo !== undefined) {
     if (euCase && document.issueDate > fifteenthOfNextMonth(document.serviceTo)) {
       add('warning', 'issueDate', 'late_eu_invoice', text('Rechnungen über Leistungen im übrigen Gemeinschaftsgebiet sind spätestens am 15. des Folgemonats auszustellen.', 'Invoices for supplies in other member states are due by the 15th of the following month.'), SRC.deadlineEu);
-    } else if (!euCase && document.issueDate > addMonthsEnd(document.serviceTo, 6)) {
+    } else if (intraCase && document.issueDate > fifteenthOfNextMonth(document.serviceTo)) {
+      add('warning', 'issueDate', 'late_intra_community_invoice', text('Rechnungen über innergemeinschaftliche Lieferungen sind spätestens am 15. des Folgemonats auszustellen (Art. 11 Abs. 1 BMR).', 'Invoices for intra-Community supplies of goods are due by the 15th of the following month (Art. 11 (1) BMR).'), SRC.intraCommunityInvoice);
+    } else if (!euCase && !intraCase && document.issueDate > addMonthsEnd(document.serviceTo, 6)) {
       add('warning', 'issueDate', 'late_invoice', text('Die Rechnung wird später als sechs Monate nach der Leistung ausgestellt.', 'The invoice is issued more than six months after the supply.'), SRC.deadline);
     }
   }
@@ -392,6 +430,25 @@ export function resolveTax(context: SupplyContext): TaxResolution {
     if (context.kind === 'service' && context.buyerIsBusiness) {
       return noSuggestion('Für einen Unternehmer in einem anderen EU-Staat fehlt die UID-Nummer.', 'the business customer in another EU state has no VAT ID on record. Add it to the contact.');
     }
+    if (context.kind === 'goods' && context.buyerIsBusiness && context.buyerHasVatId) {
+      // Art. 6 Abs 1 and Art. 7 Abs 1 BMR (read at RIS on 2026-12-12). MARIE cannot check the transport to the other member state (Z 1), the proof, or the filing of the
+      // recapitulative statement (Z 5, which MARIE builds as a list for typing in): the reason says so. Not reviewed by a tax advisor.
+      return {
+        suggestions: [
+          suggestion(
+            AT_TAX_CODES.intraCommunitySupply,
+            text(
+              'Lieferung von Gegenständen an einen Unternehmer in einem anderen EU-Mitgliedstaat: steuerfrei als innergemeinschaftliche Lieferung, wenn die Ware in diesen Staat befördert oder versendet wird, der Empfänger seine UID-Nummer mitgeteilt hat und die Zusammenfassende Meldung abgegeben wird. Beides, Beförderung und Nachweis, prüft MARIE nicht. Rechnung ohne Umsatzsteuer, mit beiden UID-Nummern und Hinweis auf die Steuerfreiheit.',
+              'Supply of goods to a business in another EU member state: exempt as an intra-Community supply if the goods are transported to that state, the recipient gave its VAT ID and the recapitulative statement is filed. MARIE does not check the transport or the proof. Invoice without VAT, with both VAT IDs and a note on the exemption.',
+            ),
+            SRC.intraCommunity,
+            true,
+            [NOTE_INTRA_COMMUNITY],
+          ),
+        ],
+      };
+    }
+    if (context.kind === 'goods' && context.buyerIsBusiness) return noSuggestion('Für einen Unternehmer in einem anderen EU-Staat fehlt die UID-Nummer; ohne sie ist die Lieferung nicht als innergemeinschaftliche Lieferung steuerfrei.', 'the business customer in another EU state has no VAT ID on record, and without it the supply is not an exempt intra-Community supply. Add it to the contact.');
     if (context.kind === 'goods') return noSuggestion('Lieferungen von Gegenständen in andere EU-Staaten.', 'goods supplied to other EU states.');
     return noSuggestion('Leistung an einen Nichtunternehmer (Privatkunden) in einem anderen EU-Staat.', 'service to a private customer in another EU state.');
   }

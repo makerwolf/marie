@@ -33,11 +33,12 @@ import { U30_FORM_KEY, exportU30, finalizeU30, u30LineLabels, u30Parameters } fr
 import { dueDateOf } from './due-dates.js';
 import { parseTaxOfficeRemittance, recogniseTaxOffice } from './tax-office.js';
 import { E1A, FORM_YEAR, chartTemplate, systemAccounts } from './chart.js';
-import { NOTE_EXEMPTION, NOTE_RECIPIENT_LIABLE, NOTE_SMALL_BUSINESS, invoiceLabels, invoiceRules, resolveTax, validateIdentifier } from './invoicing.js';
+import { NOTE_EXEMPTION, NOTE_INTRA_COMMUNITY, NOTE_RECIPIENT_LIABLE, NOTE_SMALL_BUSINESS, invoiceLabels, invoiceRules, resolveTax, validateIdentifier } from './invoicing.js';
 import { assetRules } from './assets.js';
 import { annualProfitForm } from './annual-profit-form.js';
 import { SMALL_BUSINESS_MONITOR, createThresholds } from './monitors.js';
 import { invoiceFixtures } from './invoicing-fixtures.js';
+import { AT_RECAPITULATIVE_STATEMENT } from './recapitulative.js';
 
 export { E1A } from './chart.js';
 export { AT_TAX_CODES, EU_MEMBER_STATES, invoiceSources } from './invoicing.js';
@@ -343,6 +344,27 @@ const taxCodes: readonly TaxCode[] = [
     reportLinesSource: u30Item('4.1 and 4.12', '000, 020'),
   },
   {
+    // Intra-Community supply of goods (Art. 6 Abs 1 with Art. 7 Abs 1 BMR, UStG Anhang): exempt, with input tax deduction, to a business (or a legal person) in another member
+    // state that gave its VAT ID; reported in the recapitulative statement as goods (ADR-0051 slice 5). Art. 7 Abs 1 Z 5 makes the exemption depend on filing that statement.
+    // The invoice names both VAT IDs and the exemption (Art. 11 Abs 1 Z 1 and Abs 2 BMR) and is no simplified invoice (Art. 11 Abs 5). U 30: line 000 (taxable supplies) and 017
+    // (Art. 6 Abs 1 supplies without the vehicle lines). New vehicles, transfers of own goods (Art. 7 Abs 2), consignment stock and triangular transactions are not covered.
+    // [uncertain] A small business is not offered the code (its supplies are exempt under § 6 Abs 1 Z 27; whether Art. 6 BMR applies next to it, UStR Rz 995 counts them
+    // towards the limit, was not read). Read at RIS on 2026-12-12 (Art. 6, 7, 11 BMR); UStR not read; not reviewed by a tax advisor.
+    key: 'AT:vat.exempt.intra_community_supply',
+    en16931Category: 'K',
+    invoiceNoteKey: NOTE_INTRA_COMMUNITY,
+    labels: { 'de-AT': 'Steuerfrei – innergemeinschaftliche Lieferung', en: 'Exempt – intra-Community supply of goods' },
+    direction: 'output',
+    category: 'exempt',
+    rate: 0,
+    recapitulativeKind: 'goods',
+    countsForSmallBusinessLimit: true,
+    validFrom: KNOWLEDGE_FROM,
+    source: source26('Art. 6 Abs 1 iVm Art. 7 Abs 1 BMR (UStG Anhang); Art. 11 Abs 1 Z 1 und Abs 2 BMR', BMR_URL),
+    reportLines: [out('000', 'base'), out('017', 'base')],
+    reportLinesSource: u30Item('4.1 and 4.8', '000, 017'),
+  },
+  {
     // Input tax shown on an invoice that may not be deducted (passenger cars, expenses that
     // are mostly not deductible for income tax). The tax is part of the cost. The rate is the
     // standard rate; other rates on such invoices are an open point (notes, section "Open").
@@ -445,6 +467,8 @@ const taxCodes: readonly TaxCode[] = [
     invoiceNoteKey: NOTE_RECIPIENT_LIABLE,
     // Validated technically in docs/spikes/0001-hybrid-invoice.md (sample 2); the tax classification is to be confirmed (Q-13).
     en16931Category: 'AE',
+    // Reported in the recapitulative statement as a service (Art. 21 Abs 3 BMR; ADR-0051 slice 5).
+    recapitulativeKind: 'service',
     countsForSmallBusinessLimit: false,
     validFrom: KNOWLEDGE_FROM,
     source: source26('§ 3a Abs 6 UStG; § 11 Abs 1a UStG', `${USTG_URL('3a')} ; ${USTG_URL('11')}`),
@@ -1329,6 +1353,8 @@ export const austria: CountryModule = {
   annualReport: {
     form: (year) => annualProfitForm(year, (version) => formVersions.find((candidate) => candidate.formKey === E1A && candidate.version === version)),
   },
+
+  recapitulativeStatement: AT_RECAPITULATIVE_STATEMENT,
 
   thresholds,
 

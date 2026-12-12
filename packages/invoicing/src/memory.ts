@@ -29,6 +29,7 @@ import type {
   DocumentTotals,
   DocumentSummary,
   DocumentTurnoverRow,
+  RecapitulativeDocumentRow,
   NewDeduction,
   InvoicePolicy,
   LeftMarie,
@@ -461,6 +462,44 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         }
       }
       return { rows: [...sums.values()].sort((a, b) => a.year - b.year || a.month - b.month || (a.accountId < b.accountId ? -1 : 1) || (a.taxCodeKey < b.taxCodeKey ? -1 : 1)), foreignCurrencyDocuments };
+    },
+
+    async recapitulativeRows(input) {
+      const result: RecapitulativeDocumentRow[] = [];
+      const within = (day: string): boolean => day >= input.from && day <= input.to;
+      for (const stored of documentRows.values()) {
+        const { record } = stored;
+        if ((record.type !== 'invoice' && record.type !== 'credit_note') || record.status === 'draft') continue;
+        const link = links.find((candidate) => candidate.relation === 'cancels' && candidate.to === record.id);
+        const cancelling = link === undefined ? undefined : documentRows.get(link.from)?.record;
+        const cancelledBy = cancelling === undefined || cancelling.status === 'draft' ? null : { documentId: cancelling.id, number: cancelling.number, issueDate: cancelling.issueDate };
+        if (!within(record.issueDate) && !within(record.serviceTo) && !(cancelledBy !== null && within(cancelledBy.issueDate))) continue;
+        const contact = record.contactId === null ? undefined : contactRows.get(record.contactId);
+        const sums = new Map<string, number>();
+        for (const line of stored.lines) {
+          if (!input.taxCodes.includes(line.taxCodeKey)) continue;
+          const held = stored.deductions.flatMap((row) => row.allocation).filter((share) => share.position === line.position);
+          sums.set(line.taxCodeKey, (sums.get(line.taxCodeKey) ?? 0) + line.net - held.reduce((total, share) => total + share.net, 0));
+        }
+        for (const [taxCodeKey, net] of sums) {
+          result.push({
+            documentId: record.id,
+            number: record.number,
+            type: record.type,
+            kind: record.kind,
+            status: record.status,
+            issueDate: record.issueDate,
+            serviceTo: record.serviceTo,
+            currency: record.currency,
+            taxCodeKey,
+            net,
+            vatId: record.contactSnapshot?.vatId ?? contact?.vatId ?? null,
+            customerName: record.contactSnapshot?.name ?? contact?.name ?? null,
+            cancelledBy,
+          });
+        }
+      }
+      return result.sort((a, b) => (a.documentId < b.documentId ? -1 : a.documentId > b.documentId ? 1 : a.taxCodeKey < b.taxCodeKey ? -1 : 1));
     },
 
     async list(filter) {

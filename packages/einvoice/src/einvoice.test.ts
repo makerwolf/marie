@@ -2,7 +2,7 @@ import { XMLValidator } from 'fast-xml-parser';
 import { describe, expect, it } from 'vitest';
 import { advanceDated, advanceNoTime, finalCovered, finalTwoAdvances } from '../samples/advance-final.js';
 import { discountAmountGrossMode, discountCancellation, discountPercentTwoRates } from '../samples/discount.js';
-import { domesticStandard, euReverseCharge, labelsDeAt, smallBusiness } from '../samples/invoices.js';
+import { domesticStandard, euIntraCommunitySupply, euReverseCharge, labelsDeAt, smallBusiness } from '../samples/invoices.js';
 import {
   computeTotals,
   formatAmount,
@@ -42,6 +42,15 @@ describe('totals', () => {
     expect(totals.taxTotal).toBe(0);
     expect(totals.vatBreakdown[0]).toMatchObject({ category: 'AE', rate: 0, basis: 950_00 });
     expect(totals.vatBreakdown[0]?.exemptionReason).toContain('Reverse Charge');
+  });
+
+  it('charges no tax on an intra-community supply (category K) and carries the reason', () => {
+    const totals = computeTotals(euIntraCommunitySupply);
+    expect(totals.taxTotal).toBe(0);
+    expect(totals.grandTotal).toBe(1020_00);
+    expect(totals.vatBreakdown[0]).toMatchObject({ category: 'K', rate: 0, basis: 1020_00 });
+    expect(totals.vatBreakdown[0]?.exemptionReason).toContain('innergemeinschaftliche Lieferung');
+    expect(writeCii(euIntraCommunitySupply)).toContain('<ram:CategoryCode>K</ram:CategoryCode>');
   });
 
   it('refuses a tax-free category without a reason or with a rate', () => {

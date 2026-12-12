@@ -1,5 +1,5 @@
 import type { ConformanceFixture, InvoiceContext, InvoiceFacts, InvoiceLineFacts, InvoiceParty } from '@marie/country-api';
-import { AT_TAX_CODES, NOTE_EXEMPTION, NOTE_RECIPIENT_LIABLE, NOTE_SMALL_BUSINESS, invoiceSources } from './invoicing.js';
+import { AT_TAX_CODES, NOTE_EXEMPTION, NOTE_INTRA_COMMUNITY, NOTE_RECIPIENT_LIABLE, NOTE_SMALL_BUSINESS, invoiceSources } from './invoicing.js';
 import { taxOn } from './uva/u30.js';
 
 const seller: InvoiceParty = {
@@ -25,7 +25,7 @@ const euBuyer: InvoiceParty = {
 
 const line = (net: number, code: keyof typeof AT_TAX_CODES = 'standard'): InvoiceLineFacts => {
   const rate = code === 'standard' ? 2000 : 0;
-  const category = code === 'standard' ? 'taxable' : code === 'smallBusiness' ? 'small_business' : 'outside_scope';
+  const category = code === 'standard' ? 'taxable' : code === 'smallBusiness' ? 'small_business' : code === 'intraCommunitySupply' ? 'exempt' : 'outside_scope';
   return {
     description: 'Fotoshooting',
     quantityMilli: 1000,
@@ -144,6 +144,36 @@ export const invoiceFixtures: readonly ConformanceFixture[] = [
   },
   {
     kind: 'invoice_rules',
+    name: 'an intra-Community supply of goods: exemption note, both VAT IDs, never simplified even for a small amount (Art. 11 Abs 1, 2 and 5 BMR)',
+    document: invoice({ buyer: euBuyer, code: 'intraCommunitySupply', net: 50_00 }),
+    context: standard,
+    expectIssues: [],
+    expectNoteKeys: [NOTE_INTRA_COMMUNITY],
+    expectSimplified: false,
+    source: invoiceSources.intraCommunityInvoice,
+  },
+  {
+    kind: 'invoice_rules',
+    name: 'an intra-Community supply without the recipient\'s VAT ID cannot be issued (Art. 11 Abs 2 BMR)',
+    document: invoice({ buyer: { ...euBuyer, vatId: undefined }, code: 'intraCommunitySupply', net: 500_00 }),
+    context: standard,
+    expectIssues: ['error buyer.vatId'],
+    expectNoteKeys: [NOTE_INTRA_COMMUNITY],
+    expectSimplified: false,
+    source: invoiceSources.intraCommunityInvoice,
+  },
+  {
+    kind: 'invoice_rules',
+    name: 'an intra-Community supply without the supplier\'s own VAT ID cannot be issued (Art. 11 Abs 2 BMR)',
+    document: invoice({ seller: { ...seller, vatId: undefined }, buyer: euBuyer, code: 'intraCommunitySupply', net: 500_00 }),
+    context: standard,
+    expectIssues: ['error seller.vatId'],
+    expectNoteKeys: [NOTE_INTRA_COMMUNITY],
+    expectSimplified: false,
+    source: invoiceSources.intraCommunityInvoice,
+  },
+  {
+    kind: 'invoice_rules',
     name: 'missing seller address, lines and dates are errors',
     document: { ...invoice({ lines: [] }), seller: { ...seller, address: { ...seller.address, city: '' } }, serviceFrom: undefined, serviceTo: undefined, issueDate: undefined },
     context: standard,
@@ -230,8 +260,23 @@ export const invoiceFixtures: readonly ConformanceFixture[] = [
   },
   {
     kind: 'tax_resolution',
-    name: 'goods to another EU state: no verified rule',
+    name: 'goods to a business with a VAT ID in another EU state: intra-Community supply (Art. 6 and 7 BMR)',
     context: { sellerScheme: 'AT:standard', supplyDate: '2026-05-02', buyerCountry: 'DE', buyerIsBusiness: true, buyerHasVatId: true, kind: 'goods' },
+    expectDefault: AT_TAX_CODES.intraCommunitySupply,
+    expectNoteKeys: [NOTE_INTRA_COMMUNITY],
+    source: invoiceSources.intraCommunity,
+  },
+  {
+    kind: 'tax_resolution',
+    name: 'goods to a business without a VAT ID in another EU state: no suggestion',
+    context: { sellerScheme: 'AT:standard', supplyDate: '2026-05-02', buyerCountry: 'DE', buyerIsBusiness: true, buyerHasVatId: false, kind: 'goods' },
+    expectDefault: null,
+    source: invoiceSources.intraCommunity,
+  },
+  {
+    kind: 'tax_resolution',
+    name: 'goods to a private customer in another EU state: no verified rule',
+    context: { sellerScheme: 'AT:standard', supplyDate: '2026-05-02', buyerCountry: 'DE', buyerIsBusiness: false, buyerHasVatId: false, kind: 'goods' },
     expectDefault: null,
     source: invoiceSources.placeOfService,
   },

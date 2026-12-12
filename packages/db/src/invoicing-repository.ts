@@ -32,6 +32,7 @@ import {
   type DocumentDeliveryRecord,
   type NewDocumentDelivery,
   type DocumentTurnover,
+  type RecapitulativeDocumentRow,
   type OpenInvoiceTotals,
 } from '@marie/invoicing';
 import { sql } from 'kysely';
@@ -259,6 +260,53 @@ export class PgDocumentRepository implements DocumentRepository {
       rows: rows.map((row) => ({ year: row.year, month: row.month, accountId: row.account_id, taxCodeKey: row.tax_code, net: parseSafeInteger(row.net), gross: parseSafeInteger(row.gross) })),
       foreignCurrencyDocuments: parseSafeInteger(foreign[0]?.n ?? '0'),
     };
+  }
+
+  async recapitulativeRows(input: { readonly taxCodes: readonly string[]; readonly from: string; readonly to: string }): Promise<readonly RecapitulativeDocumentRow[]> {
+    if (input.taxCodes.length === 0) return [];
+    // One row per document and tax code. The cancellation document is the source of a 'cancels' link; a draft cancellation does not count. What a deduction holds of
+    // a line (document_deduction.allocation) is not a new supply, as in turnoverByMonth.
+    const rows = (
+      await sql<{
+        id: string; number: string | null; type: 'invoice' | 'credit_note'; kind: 'regular' | 'advance' | 'final'; status: string; issue_date: string; service_date_to: string; currency: string; tax_code: string;
+        net: string; vat_id: string | null; customer_name: string | null; cancel_id: string | null; cancel_number: string | null; cancel_issue_date: string | null;
+      }>`
+        SELECT d.id, d.number, d.type, d.kind, d.status, d.issue_date, d.service_date_to, d.currency, l.tax_code,
+          sum(l.net - coalesce(h.net, 0)) AS net,
+          coalesce(d.contact_snapshot ->> 'vatId', c.vat_id) AS vat_id, coalesce(d.contact_snapshot ->> 'name', c.name) AS customer_name,
+          x.id AS cancel_id, x.number AS cancel_number, x.issue_date AS cancel_issue_date
+        FROM document d
+        JOIN document_line l ON l.organization_id = d.organization_id AND l.document_id = d.id
+        LEFT JOIN LATERAL (
+          SELECT sum((e ->> 'net')::bigint) AS net
+          FROM document_deduction y CROSS JOIN LATERAL jsonb_array_elements(y.allocation) e
+          WHERE y.organization_id = d.organization_id AND y.final_document_id = d.id AND (e ->> 'position')::int = l.position
+        ) h ON true
+        LEFT JOIN contact c ON c.organization_id = d.organization_id AND c.id = d.contact_id
+        LEFT JOIN document_link k ON k.organization_id = d.organization_id AND k.to_document_id = d.id AND k.relation = 'cancels'
+        LEFT JOIN document x ON x.organization_id = k.organization_id AND x.id = k.from_document_id AND x.status <> 'draft'
+        WHERE d.organization_id = ${this.#organizationId} AND d.type IN ('invoice', 'credit_note') AND d.status <> 'draft'
+          AND l.tax_code = ANY(${sql.val([...input.taxCodes])}::text[])
+          AND ((d.issue_date >= ${input.from} AND d.issue_date <= ${input.to}) OR (d.service_date_to >= ${input.from} AND d.service_date_to <= ${input.to})
+            OR (x.issue_date >= ${input.from} AND x.issue_date <= ${input.to}))
+        GROUP BY d.id, c.id, x.id, l.tax_code
+        ORDER BY d.id, l.tax_code`.execute(this.#db)
+    ).rows;
+    return rows.map((row) => ({
+      documentId: row.id,
+      number: row.number,
+      type: row.type,
+      kind: row.kind,
+      status: row.status as RecapitulativeDocumentRow['status'],
+      issueDate: row.issue_date,
+      serviceTo: row.service_date_to,
+      currency: row.currency.trim(),
+      taxCodeKey: row.tax_code,
+      net: parseSafeInteger(row.net),
+      vatId: row.vat_id,
+      customerName: row.customer_name,
+      cancelledBy: row.cancel_id === null || row.cancel_issue_date === null ? null : { documentId: row.cancel_id, number: row.cancel_number, issueDate: row.cancel_issue_date },
+    }));
   }
 
   async list(filter: DocumentFilter): Promise<readonly DocumentSummary[]> {

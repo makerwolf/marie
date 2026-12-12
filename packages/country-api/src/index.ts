@@ -117,6 +117,12 @@ export interface TaxCode {
    */
   readonly forInvoices?: boolean;
   /**
+   * For an output code whose supplies belong in the recapitulative statement (ADR-0051, slice 5): which kind of line they make there.
+   * `goods`: intra-Community supply of goods; `service`: a service to a business in another member state whose recipient owes the tax;
+   * `triangular`: a triangular transaction. Absent: the supplies of the code are not reported.
+   */
+  readonly recapitulativeKind?: RecapitulativeKind;
+  /**
    * For an exempt output code: whether the turnover counts towards the small-business limit (§ 6 Abs 1 Z 27 UStG leaves some exempt
    * turnover out). Absent: not stated (counts). The monitor `AT:small_business_turnover` reads it; turnover from auxiliary transactions
    * (Hilfsgeschäfte), which Z 27 also leaves out, is not modelled (the monitor names it among the unknowns).
@@ -141,6 +147,43 @@ export interface TaxCode {
   /** Inclusive. Absent means open-ended within the module's knowledge range. */
   readonly validUntil?: IsoDate;
   readonly source: SourceRef;
+}
+
+/** What a supply is, for the recapitulative statement: it decides the period (goods by the invoice, services by the day of performance). */
+export type RecapitulativeKind = 'goods' | 'service' | 'triangular';
+
+/** A period of the recapitulative statement: a calendar month (`number` 1 to 12) or quarter (1 to 4). */
+export interface RecapitulativePeriod {
+  readonly kind: 'month' | 'quarter';
+  readonly year: number;
+  readonly number: number;
+}
+
+/**
+ * The rules of the recapitulative statement ("Zusammenfassende Meldung", ADR-0051 slice 5) as data and pure functions. A module
+ * without it has no statement. None of the functions reads storage; the dates they take are business dates.
+ */
+export interface RecapitulativeStatementRules {
+  /** Name of the form or report by locale ("Zusammenfassende Meldung (ZM)"). */
+  readonly formName: LocalizedText;
+  /** Where the person files it by locale ("FinanzOnline"). MARIE transmits nothing. */
+  readonly portal: LocalizedText;
+  /** Whether a period without any supply is filed (false: nothing is filed for an empty period). */
+  readonly emptyPeriodFiled: boolean;
+  /** Month or quarter for a tax profile (the scheme key and the filing frequency of the VAT return). */
+  periodKind(profile: { readonly schemeKey: string; readonly vatFilingFrequency: 'monthly' | 'quarterly' | 'none' }): 'month' | 'quarter';
+  /**
+   * The period a supply is reported in. Goods: the period of the invoice's issue date, at the latest the period in which the month after
+   * the supply month ends; services: the period in which the service was performed. Throws `OutsideKnowledgeError` outside the knowledge range.
+   */
+  periodOf(input: { readonly kind: RecapitulativeKind; readonly periodKind: 'month' | 'quarter'; readonly issueDate: IsoDate; readonly supplyDate: IsoDate }): RecapitulativePeriod;
+  /** First and last day of a period. */
+  periodDates(period: RecapitulativePeriod): { readonly from: IsoDate; readonly to: IsoDate };
+  /** The amount as typed into the statement: whole currency units, the minor units cut off (not rounded), towards zero. */
+  wholeUnits(minor: MinorUnits): number;
+  /** The last day to file a period. */
+  dueDate(period: RecapitulativePeriod): IsoDate;
+  readonly sources: readonly SourceRef[];
 }
 
 /** On what the tax of a supply falls due: payments (`cash`) or the invoice / supply (`accrual`). */
@@ -890,6 +933,9 @@ export interface CountryModule {
      */
     dueDate(formKey: string, period: ReturnPeriod): { readonly date: IsoDate; readonly source: SourceRef } | undefined;
   };
+
+  /** The recapitulative statement (Austria: ZM); absent in a module without one (ADR-0051 slice 5). */
+  readonly recapitulativeStatement?: RecapitulativeStatementRules;
 
   /** The annual profit form of a year (the E 1a in Austria); absent in a module without one (ADR-0051). */
   readonly annualReport?: {

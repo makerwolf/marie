@@ -375,12 +375,21 @@ export async function checkDocument(
     buyerHasVatId: contact.vatId !== null && contact.vatId.trim() !== '',
     kind: 'service',
   });
-  const known = new Set(resolution.suggestions.map((suggestion) => suggestion.taxCodeKey));
+  // An invoice does not say whether a line is goods or a service: a code the module verifies for either is a known one (an intra-Community supply of goods, ADR-0051 slice 5).
+  const goodsResolution = module.tax.resolve({
+    sellerScheme: environment.scheme.key,
+    supplyDate: view.serviceTo,
+    buyerCountry: contact.country ?? environment.organization.country,
+    buyerIsBusiness: contact.isBusiness,
+    buyerHasVatId: contact.vatId !== null && contact.vatId.trim() !== '',
+    kind: 'goods',
+  });
+  const known = new Set([...resolution.suggestions, ...goodsResolution.suggestions].map((suggestion) => suggestion.taxCodeKey));
   const codes = [...new Set(view.lines.map((line) => line.taxCodeKey))];
   for (const code of codes) {
     if (known.has(code)) continue;
     const path = `taxCode:${code}`;
-    if (resolution.suggestions.length === 0) {
+    if (known.size === 0) {
       issues.push(technical('warning', path, 'tax_code_without_verified_rule', `Für diesen Fall gibt es keine verifizierte Regel; der Steuercode ${code} wurde von Hand gewählt.`, `There is no verified rule for this case; tax code ${code} was chosen by hand.`));
     } else {
       issues.push(technical('warning', path, 'tax_code_differs_from_suggestion', `Der Steuercode ${code} entspricht nicht dem Vorschlag für diesen Kunden.`, `Tax code ${code} is not what is suggested for this customer.`));
