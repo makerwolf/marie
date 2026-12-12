@@ -169,6 +169,31 @@ describe('the view of one inquiry', () => {
     expect(api.callsTo('POST /api/commands/inquiry.mark_read')[0]?.body).toEqual({ inquiryId: 'q-1' });
   });
 
+  it('counts a post only once when the mark failed and the view is read again', async () => {
+    let unread = 2;
+    mockApi(
+      routes(
+        {},
+        {
+          'POST /api/commands/inquiry.get': () => ok(detail({ state: 'answered', lastPostSide: 'advisor', unread })),
+          'POST /api/commands/inquiry.mark_read': () => fail(500, 'internal', 'boom'),
+          'POST /api/commands/inquiry.post': () => {
+            unread = 3;
+            return ok({ inquiryId: 'q-1', postId: 'p-2', state: 'sent', number: 2 });
+          },
+        },
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp('/inquiries/q-1');
+    expect(await screen.findByTestId('inquiry-new')).toHaveTextContent('2 neue Beiträge');
+    const form = await screen.findByTestId('inquiry-reply');
+    await user.type(within(form).getByLabelText('Neuer Beitrag'), 'Nachtrag');
+    await user.click(within(form).getByRole('button', { name: 'Beitrag senden' }));
+    await screen.findByText('Ihr Beitrag ist gesendet.');
+    await waitFor(() => expect(screen.getByTestId('inquiry-new')).toHaveTextContent('3 neue Beiträge'));
+  });
+
   it('does not mark an inquiry read that has nothing new, and shows a general inquiry as such', async () => {
     const api = mockApi(routes({}, { 'POST /api/commands/inquiry.get': () => ok(detail({ subject: null })) }));
     renderApp('/inquiries/q-1');
