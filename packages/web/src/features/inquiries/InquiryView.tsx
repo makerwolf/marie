@@ -123,6 +123,8 @@ export function InquiryView({ inquiryId }: { inquiryId: string }) {
   // What was new when the view opened: the count of the first answer. The mark below raises the person's mark, the count in the answer then falls.
   const [newOnOpen, setNewOnOpen] = useState<number | undefined>(undefined);
   const marked = useRef<string | undefined>(undefined);
+  // The unread count already added to `newOnOpen`; only growth beyond it is new (a refetch with the same count, or a failed mark, must not count again).
+  const counted = useRef(0);
   const canWrite = session.scopes.includes('inquiries:write');
   const mark = useMutation({
     mutationFn: () => callCommand('inquiry.mark_read', { inquiryId }),
@@ -140,12 +142,15 @@ export function InquiryView({ inquiryId }: { inquiryId: string }) {
     if (unread === undefined || !canWrite) return;
     if (marked.current !== inquiryId) {
       marked.current = inquiryId;
+      counted.current = unread;
       setNewOnOpen(unread);
       if (unread > 0) mark.mutate();
-    } else if (unread > 0 && !mark.isPending) {
+    } else {
+      const fresh = unread - counted.current;
+      counted.current = unread;
       // A post of the other side arrived while the view is open and was read here.
-      setNewOnOpen((current) => (current ?? 0) + unread);
-      mark.mutate();
+      if (fresh > 0) setNewOnOpen((current) => (current ?? 0) + fresh);
+      if (unread > 0 && !mark.isPending) mark.mutate();
     }
     // The mutation object changes on every render; the view marks when the count of unread posts is known or grows.
     // eslint-disable-next-line react-hooks/exhaustive-deps

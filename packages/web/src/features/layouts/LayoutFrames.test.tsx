@@ -255,6 +255,24 @@ describe('resizing the logo', () => {
   });
 });
 
+describe('the live state of a resize', () => {
+  it('ends with a change of live=false also when the pointer moved less than a click', () => {
+    vi.useFakeTimers();
+    try {
+      const { onChange } = setup();
+      const handle = screen.getByTestId('frame-logo-resize');
+      fireEvent.pointerDown(handle, { clientX: 160, clientY: 60, button: 0, pointerId: 1 });
+      fireEvent.pointerMove(window, { clientX: 162, clientY: 60 });
+      vi.advanceTimersByTime(200);
+      expect(onChange.mock.calls.some((call) => call[1] === true)).toBe(true);
+      fireEvent.pointerUp(window);
+      expect(lastOf(onChange)[1]).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 const withLayout = (change: (layout: Layout) => Layout): Working => ({ layout: change(LAYOUT), logoFileId: null });
 const freeLogo = (anchor: 'left' | 'right', xMm: number, yMm: number): Working => withLayout((layout) => ({ ...layout, letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, free: { anchor, xMm, yMm } } } }));
 const FREE_CONTACT: FreeFrame = { anchor: 'right', xMm: 20, yMm: 10, widthMm: 60, maxHeightMm: 25 };
