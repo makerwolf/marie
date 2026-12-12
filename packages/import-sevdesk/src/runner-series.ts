@@ -77,8 +77,10 @@ export async function applyReceiptSeries(plan: ImportPlan, ports: ReceiptSeriesP
     const listed = (await ports.call('account.list', { activeOnly: false }))['accounts'] as Array<{ id: string; active: boolean; kind: string; templateKey: string | null }>;
     for (const account of listed) if (account.templateKey !== null && account.kind === 'expense' && account.active) accounts.set(account.templateKey, account.id);
   }
+  const linksOf = new Map<string, typeof plan.receiptSeriesLinks>();
+  for (const link of plan.receiptSeriesLinks) linksOf.set(link.seriesSourceId, [...(linksOf.get(link.seriesSourceId) ?? []), link]);
   for (const planned of plan.receiptSeries) {
-    const mine = plan.receiptSeriesLinks.filter((link) => link.seriesSourceId === planned.sourceId);
+    const mine = linksOf.get(planned.sourceId) ?? [];
     const receipts = mine.flatMap((link) => {
       const receiptId = context.receiptIds.get(link.voucherSourceId);
       return receiptId === undefined ? [] : [{ receiptId }];

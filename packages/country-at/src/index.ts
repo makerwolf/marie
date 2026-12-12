@@ -1296,6 +1296,7 @@ export const austria: CountryModule = {
 
   taxProfile: {
     schemes: () => schemes,
+    profitVatTreatmentRuleSource: 'EStR 2000 Rz 760 to 762; read at Linde and the 2009 Findok PDF, the current wording is not checked in Findok',
   },
 
   tax: {

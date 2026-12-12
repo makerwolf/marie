@@ -16,6 +16,33 @@ describe('checkLayout', () => {
     expect(codes({ ...MARIE_STANDARD_LAYOUT, schemaVersion: 2 })).toEqual(['schema_version_unknown:schemaVersion']);
   });
 
+  it('refuses keys the layout does not define, at every level', () => {
+    const layout = {
+      ...MARIE_STANDARD_LAYOUT,
+      extra: 1,
+      page: { marginMm: 20, junk: 'x' },
+      letterhead: { logo: { ...MARIE_STANDARD_LAYOUT.letterhead.logo, free: { anchor: 'left', xMm: 10, yMm: 10, widthMm: 5 } }, contact: MARIE_STANDARD_LAYOUT.letterhead.contact },
+      footer: { ...MARIE_STANDARD_LAYOUT.footer, columns: [[{ field: 'name', note: 'x' }, { field: 'address' }]] },
+      deviations: { invoice: { table: { columns: MARIE_STANDARD_LAYOUT.table.columns, more: 1 }, other: 1 } },
+    };
+    expect(codes(layout)).toEqual([
+      'unknown_value:extra',
+      'unknown_value:page.junk',
+      'unknown_value:letterhead.logo.free.widthMm',
+      'unknown_value:deviations.invoice.other',
+      'unknown_value:deviations.invoice.table.more',
+      'unknown_value:footer.columns.0.0.note',
+    ]);
+    // A layout already stored may still be copied or restored.
+    expect(codes(layout, { ...context, allowUnknownKeys: true })).toEqual([]);
+  });
+
+  it('refuses a layout above the size limit', () => {
+    const big = { ...MARIE_STANDARD_LAYOUT, table: { columns: [...MARIE_STANDARD_LAYOUT.table.columns, ...Array.from({ length: 10000 }, () => 'position')] } };
+    expect(codes(big)).toEqual(['value_out_of_range:']);
+    expect(JSON.stringify(MARIE_STANDARD_LAYOUT).length).toBeLessThan(2000);
+  });
+
   it('refuses a table without a locked column and a column named twice', () => {
     expect(codes({ ...MARIE_STANDARD_LAYOUT, table: { columns: ['description', 'quantity', 'quantity', 'unitPrice', 'amount'] } })).toEqual([
       'column_twice:table.columns.2:quantity',
