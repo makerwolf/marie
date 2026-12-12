@@ -166,6 +166,42 @@ describe('the discount on the whole document of an issued invoice (ADR-0037)', (
   });
 });
 
+describe('an issued invoice of an open year', () => {
+  function openInvoiceExport(type: string | undefined, discount: boolean): SyntheticExport {
+    const b = new ExportBuilder();
+    b.accountingType(101, 'Zzyzx Papier', '6000').checkAccount(201, 'Fixture Bank Alpha').contact({ id: 33 });
+    b.invoice({ id: 1, date: '2026-03-01', status: '200', ...(type !== undefined && { type }), positions: [{ rate: 20, net: 45000 }, { rate: 20, net: 25000 }] });
+    const exported = b.build();
+    const row = exported.resources.invoices[0] as Record<string, unknown>;
+    if (discount) {
+      overwrite(row, [60000, 12000, 72000]);
+      row['sumDiscounts'] = '-100.00';
+    }
+    return exported;
+  }
+
+  it('takes the lines from the positions after a rounding cent moved, so they add up to the totals', () => {
+    const b = new ExportBuilder();
+    b.accountingType(101, 'Zzyzx Papier', '6000').checkAccount(201, 'Fixture Bank Alpha').contact({ id: 33 });
+    b.invoice({ id: 1, date: '2026-03-01', status: '200', positions: [{ rate: 20, net: 833 }] });
+    const exported = b.build();
+    overwrite(exported.resources.invoices[0] as Record<string, unknown>, [832, 167, 999]);
+    overwrite(exported.resources.invoicePositions[0] as Record<string, unknown>, [833, 166, 999]);
+    const plan = planOf(exported, { cutover: '2026-11-30' });
+    const candidate = plan.openInvoiceCandidates[0];
+    expect(candidate).toMatchObject({ discount: null, netTotal: 832, taxTotal: 167, grossTotal: 999 });
+    expect(candidate?.lines.reduce((sum, line) => sum + line.net, 0)).toBe(832);
+    expect(candidate?.lines.reduce((sum, line) => sum + line.tax, 0)).toBe(167);
+  });
+
+  it('holds an advance invoice with a discount on the whole document, as the command refuses it', () => {
+    const plan = planOf(openInvoiceExport('AR', true), { cutover: '2026-11-30' });
+    expect(plan.openInvoiceCandidates[0]?.hold).toBe('open_invoice_advance_discount');
+    expect(planOf(openInvoiceExport('AR', false), { cutover: '2026-11-30' }).openInvoiceCandidates[0]?.hold).toBeNull();
+    expect(planOf(openInvoiceExport(undefined, true), { cutover: '2026-11-30' }).openInvoiceCandidates[0]?.hold).toBeNull();
+  });
+});
+
 describe('discountedPositions', () => {
   const cases: Array<[Array<{ net: number; rateBp: number }>, number]> = [
     [[{ net: 10000, rateBp: 2000 }], 1000],

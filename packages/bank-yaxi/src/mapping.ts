@@ -155,7 +155,10 @@ export function mapBookedBalance(payload: unknown, account: { iban: string; curr
   if (!isObject(payload) || !Array.isArray(payload['balances'])) throw new MappingError('bad_shape');
   const wanted = account.iban.replace(/\s+/g, '').toUpperCase();
   const perAccount = payload['balances'].filter(isObject);
-  const own = perAccount.find((candidate) => isObject(candidate['account']) && iban(candidate['account']['iban']) === wanted) ?? perAccount[0];
+  const ibanOf = (candidate: Record<string, unknown>): string | null => (isObject(candidate['account']) ? iban(candidate['account']['iban']) : null);
+  // No entry for this IBAN: a single entry that names no IBAN at all is the account asked for; anything else is another account or unclear, so the balance is unknown
+  const only = perAccount.length === 1 && perAccount[0] !== undefined && ibanOf(perAccount[0]) === null ? perAccount[0] : undefined;
+  const own = perAccount.find((candidate) => ibanOf(candidate) === wanted) ?? only;
   const list = own !== undefined && Array.isArray(own['balances']) ? own['balances'].filter(isObject) : [];
   const booked = list.find((balance) => isBooked(balance['balanceType']));
   if (booked === undefined) return { booked: null, currency: account.currency };
