@@ -10,12 +10,13 @@
  * A booking made by `match` or `book` is undone with `journal.draft.discard` (a draft) or `journal.reverse` (posted), which
  * frees the transaction again; `unmatch` removes only the link and leaves the entry.
  */
-import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
+import { DomainError, defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { CONTACT_STORE, DOCUMENT_STORE, ORGANIZATION_PROFILE_STORE, assertPaymentPeriodOpen, openAmountOf, planInvoicePayment, recordInvoicePayment, recordInvoiceRefund, storeInvoicePayment } from '@marie/invoicing';
 import { FILING_STORE, LEDGER_STORE, entryOutput, organizationOf, planBooking, type BankAccount, type BookingLine, type JournalEntry, type JournalLine } from '@marie/ledger';
 import { RECEIPT_STORE, attachReceiptBooking, planReceiptBooking, storeReceiptBooking } from '@marie/receipts';
 import { z } from 'zod';
 import { BankError } from './repository.js';
+import { SAVEPOINTS } from './savepoint.js';
 import { deriveState } from './state.js';
 import { TAX_PARTS_TEXT, registerTaxAccountCommands, taxPartLines, taxPartSchema, taxPartsOf } from './tax-account.js';
 import { seriesProposalFor, seriesProposalOutput } from './series-proposals-core.js';
@@ -409,6 +410,183 @@ const settlePart = z.union([
     .strict(),
 ]);
 
+const settleProblemOutput = z.object({ code: z.string(), message: z.string() });
+const settlePreviewOutput = z.object({
+  parts: z.array(
+    z.object({
+      index: z.int().min(0),
+      kind: z.enum(['invoice', 'receipt', 'movement']),
+      /** What the part moves on the bank account, signed like a bank transaction (money in positive); null when it could not be planned. */
+      bankAmount: minor.nullable(),
+      problem: settleProblemOutput.nullable(),
+      invoiceId: id.nullable(),
+      /** Invoice parts: what is open on the invoice now. */
+      openAmount: minor.nullable(),
+      number: z.string().nullable(),
+      contactName: z.string().nullable(),
+      receiptId: id.nullable(),
+      documentNumber: z.string().nullable(),
+      supplierName: z.string().nullable(),
+      grossTotal: minor.nullable(),
+      direction: z.enum(['expense', 'income']).nullable(),
+    }),
+  ),
+  /** What the planned parts move on the bank account together (signed). */
+  explained: minor,
+  /** What is open of the transaction (signed). */
+  transactionOpen: minor,
+  /** `transactionOpen` minus `explained`. */
+  left: minor,
+  problems: z.array(settleProblemOutput),
+  canSettle: z.boolean(),
+  /** The lines of the entry `settle` would make; null unless every part could be planned. */
+  lines: entryOutput.shape.lines.nullable(),
+  warnings: warningOutput.nullable(),
+});
+
+type SettlePart = z.output<typeof settlePart>;
+type SettleProblem = { readonly code: string; readonly message: string };
+
+/** One part of a settlement, planned alone as it would be paid alone; nothing of it is stored. */
+type PlannedPart =
+  | { readonly kind: 'invoice'; readonly planned: Awaited<ReturnType<typeof planInvoicePayment>>; readonly lines: JournalLine[]; readonly warnings: PlannedMovement['warnings'] }
+  | { readonly kind: 'receipt'; readonly planned: Awaited<ReturnType<typeof planReceiptBooking>>; readonly lines: JournalLine[]; readonly warnings: PlannedMovement['warnings'] }
+  | { readonly kind: 'movement'; readonly lines: JournalLine[]; readonly warnings: PlannedMovement['warnings'] };
+
+interface SettlementPartResult {
+  readonly index: number;
+  readonly kind: 'invoice' | 'receipt' | 'movement';
+  /** Null when the part could not be planned (collect mode only). */
+  readonly plan: PlannedPart | null;
+  /** What the part moves on the bank account, signed like a transaction; null when it could not be planned. */
+  readonly bankAmount: number | null;
+  readonly problem: SettleProblem | null;
+}
+
+interface SettlementPlan {
+  readonly parts: SettlementPartResult[];
+  /** True when every part could be planned. */
+  readonly complete: boolean;
+  /** The one day of the entry (the day of the first planned part); undefined when no part was planned. */
+  readonly entryDate: string | undefined;
+  /** The lines of the planned parts, in order. */
+  readonly lines: JournalLine[];
+  /** What the planned parts move on the bank account together. */
+  readonly moved: number;
+  /** The warnings of the planned parts, with the line index in `lines`. */
+  readonly warnings: Array<{ code: string; lineIndex: number; message: string }>;
+  /** Problems of the whole (collect mode only; strict mode throws the first). */
+  readonly problems: SettleProblem[];
+}
+
+/**
+ * The planning of `bank_transaction.settle`, one function for the command and its preview. Every part is planned on its own, as it is planned alone,
+ * on the payment date; nothing is stored. `strict` (the command): the first problem is thrown as it is, in the order of the checks (a document twice,
+ * each part in order, the one day, the direction and the amount, the open period). Not strict (the preview): problems of a part stay with the part, problems of
+ * the whole are collected, a part in a failed state is rolled back (savepoint) and planning goes on. The checks of the whole run only when every part is planned.
+ */
+async function planSettlement(
+  context: HandlerContext,
+  countries: CountryRegistry,
+  open: OpenTransaction,
+  parts: readonly SettlePart[],
+  paymentDate: string,
+  strict: boolean,
+): Promise<SettlementPlan> {
+  const { bankAccount } = open;
+  const problems: SettleProblem[] = [];
+  // Strict: rethrow. Preview: a refusal of the domain becomes a problem, anything else is a bug and goes on.
+  const collect = (error: unknown): SettleProblem => {
+    if (strict || !(error instanceof DomainError)) throw error;
+    return { code: error.code, message: error.message };
+  };
+
+  const seen = new Set<string>();
+  for (const part of parts) {
+    const key = 'invoiceId' in part ? part.invoiceId : 'receiptId' in part ? part.receiptId : undefined;
+    if (key === undefined) continue;
+    if (seen.has(key)) {
+      problems.push(collect(new BankError('duplicate_document', `The document ${key} is named twice; a document appears once in a settlement.`)));
+    }
+    seen.add(key);
+  }
+
+  let entryDate: string | undefined;
+  let datesDiffer = false;
+  const noteDate = (date: string): void => {
+    if (entryDate !== undefined && entryDate !== date) {
+      const problem = collect(new BankError('settlement_dates_differ', `The parts of a settlement are booked on one day; one part would be booked on ${date}, another on ${entryDate}.`));
+      if (!datesDiffer) problems.push(problem);
+      datesDiffer = true;
+      return;
+    }
+    entryDate ??= date;
+  };
+
+  const planOne = async (part: SettlePart): Promise<PlannedPart & { readonly entryDate: string }> => {
+    if ('invoiceId' in part) {
+      const document = await context.tx.get(DOCUMENT_STORE).get(part.invoiceId);
+      if (document === undefined) throw new BankError('unknown_invoice', `There is no invoice ${part.invoiceId}. List them with invoice.list.`);
+      const amount = part.amount ?? openAmountOf(document);
+      if (amount <= 0) throw new BankError('amount_mismatch', `Nothing is open on the invoice ${document.number ?? part.invoiceId}; give an amount or take it out of the settlement.`);
+      const planned = await planInvoicePayment(context, countries, { id: part.invoiceId, paymentDate, amount, account: 'bank', bankAccountId: bankAccount.id, ...(part.rateByPaymentDate === true && { rateByPaymentDate: true }) });
+      return { kind: 'invoice', planned, entryDate: planned.plan.result.entryDate, lines: planned.plan.result.lines.map((line) => ({ ...line, documentId: part.invoiceId })), warnings: [...planned.plan.warnings] };
+    }
+    if ('receiptId' in part) {
+      if (await isForeignReceipt(context, part.receiptId, bankAccount.currency)) {
+        throw new BankError('not_supported_yet', 'A receipt in a foreign currency cannot be part of a settlement yet; match it to the transaction on its own with bank_transaction.match.');
+      }
+      const planned = await planReceiptBooking(context, countries, { id: part.receiptId, paymentDate, paymentAccount: 'bank', bankAccountId: bankAccount.id, ...(part.rateByPaymentDate === true && { rateByPaymentDate: true }) });
+      return { kind: 'receipt', planned, entryDate: planned.plan.result.entryDate, lines: planned.plan.result.lines.map((line) => ({ ...line, receiptId: part.receiptId })), warnings: [...planned.plan.warnings] };
+    }
+    const movement = await planMovement(context, countries, open, part.booking, part.amount, paymentDate, undefined, true);
+    return { kind: 'movement', entryDate: movement.entryDate, lines: movement.lines, warnings: movement.warnings };
+  };
+
+  const savepoints = strict ? undefined : context.tx.tryGet?.(SAVEPOINTS);
+  const results: SettlementPartResult[] = [];
+  const plans: PlannedPart[] = [];
+  for (const [index, part] of parts.entries()) {
+    const kind = 'invoiceId' in part ? 'invoice' : 'receiptId' in part ? 'receipt' : 'movement';
+    let planned: (PlannedPart & { readonly entryDate: string }) | undefined;
+    try {
+      planned = await (savepoints === undefined ? planOne(part) : savepoints.attempt(() => planOne(part)));
+    } catch (error) {
+      results.push({ index, kind, plan: null, bankAmount: null, problem: collect(error) });
+      continue;
+    }
+    noteDate(planned.entryDate);
+    plans.push(planned);
+    results.push({ index, kind, plan: planned, bankAmount: sumOn(planned.lines, bankAccount.ledgerAccountId), problem: null });
+  }
+
+  const lines = plans.flatMap((plan) => plan.lines);
+  const moved = sumOn(lines, bankAccount.ledgerAccountId);
+  const warnings: SettlementPlan['warnings'] = [];
+  let offset = 0;
+  for (const plan of plans) {
+    warnings.push(...plan.warnings.map((warning) => ({ ...warning, lineIndex: warning.lineIndex + offset })));
+    offset += plan.lines.length;
+  }
+  const complete = plans.length === parts.length;
+  if (!strict && parts.length < 2) problems.push({ code: 'too_few_parts', message: 'A settlement needs at least two parts; with one part, match or book the transaction on its own.' });
+  if (complete) {
+    try {
+      assertFits(moved, open, 'This settlement');
+    } catch (error) {
+      problems.push(collect(error));
+    }
+    if (entryDate !== undefined && !datesDiffer) {
+      try {
+        await periodOpen(context, countries, entryDate, lines);
+      } catch (error) {
+        problems.push(collect(error));
+      }
+    }
+  }
+  return { parts: results, complete, entryDate, lines, moved, warnings, problems };
+}
+
 /** The VAT returns that could explain a tax-office payment: submitted, ended before the booking date, with what they say is payable. */
 async function submittedPayables(context: HandlerContext, bookingDate: string): Promise<FilingPayable[]> {
   const repository = context.tx.get(FILING_STORE);
@@ -741,52 +919,8 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         const paymentDate = input.paymentDate ?? transaction.bookingDate;
         assertActive(bankAccount);
 
-        const seen = new Set<string>();
-        for (const part of input.parts) {
-          const key = 'invoiceId' in part ? part.invoiceId : 'receiptId' in part ? part.receiptId : undefined;
-          if (key === undefined) continue;
-          if (seen.has(key)) throw new BankError('duplicate_document', `The document ${key} is named twice; a document appears once in a settlement.`);
-          seen.add(key);
-        }
-
-        // Plan every part on its own, as it is planned alone; nothing is stored before all parts and the sum are checked.
-        type Planned =
-          | { readonly kind: 'invoice'; readonly planned: Awaited<ReturnType<typeof planInvoicePayment>>; readonly lines: JournalLine[]; readonly warnings: PlannedMovement['warnings'] }
-          | { readonly kind: 'receipt'; readonly planned: Awaited<ReturnType<typeof planReceiptBooking>>; readonly lines: JournalLine[]; readonly warnings: PlannedMovement['warnings'] }
-          | { readonly kind: 'movement'; readonly lines: JournalLine[]; readonly warnings: PlannedMovement['warnings'] };
-        const plans: Planned[] = [];
-        let entryDate: string | undefined;
-        const noteDate = (date: string): void => {
-          if (entryDate !== undefined && entryDate !== date) throw new BankError('settlement_dates_differ', `The parts of a settlement are booked on one day; one part would be booked on ${date}, another on ${entryDate}.`);
-          entryDate = date;
-        };
-        for (const part of input.parts) {
-          if ('invoiceId' in part) {
-            const document = await context.tx.get(DOCUMENT_STORE).get(part.invoiceId);
-            if (document === undefined) throw new BankError('unknown_invoice', `There is no invoice ${part.invoiceId}. List them with invoice.list.`);
-            const amount = part.amount ?? openAmountOf(document);
-            if (amount <= 0) throw new BankError('amount_mismatch', `Nothing is open on the invoice ${document.number ?? part.invoiceId}; give an amount or take it out of the settlement.`);
-            const planned = await planInvoicePayment(context, countries, { id: part.invoiceId, paymentDate, amount, account: 'bank', bankAccountId: bankAccount.id, ...(part.rateByPaymentDate === true && { rateByPaymentDate: true }) });
-            noteDate(planned.plan.result.entryDate);
-            plans.push({ kind: 'invoice', planned, lines: planned.plan.result.lines.map((line) => ({ ...line, documentId: part.invoiceId })), warnings: [...planned.plan.warnings] });
-          } else if ('receiptId' in part) {
-            if (await isForeignReceipt(context, part.receiptId, bankAccount.currency)) {
-              throw new BankError('not_supported_yet', 'A receipt in a foreign currency cannot be part of a settlement yet; match it to the transaction on its own with bank_transaction.match.');
-            }
-            const planned = await planReceiptBooking(context, countries, { id: part.receiptId, paymentDate, paymentAccount: 'bank', bankAccountId: bankAccount.id, ...(part.rateByPaymentDate === true && { rateByPaymentDate: true }) });
-            noteDate(planned.plan.result.entryDate);
-            plans.push({ kind: 'receipt', planned, lines: planned.plan.result.lines.map((line) => ({ ...line, receiptId: part.receiptId })), warnings: [...planned.plan.warnings] });
-          } else {
-            const movement = await planMovement(context, countries, open, part.booking, part.amount, paymentDate, undefined, true);
-            noteDate(movement.entryDate);
-            plans.push({ kind: 'movement', lines: movement.lines, warnings: movement.warnings });
-          }
-        }
-
-        const lines = plans.flatMap((plan) => plan.lines);
-        const moved = sumOn(lines, bankAccount.ledgerAccountId);
-        assertFits(moved, open, 'This settlement');
-        await periodOpen(context, countries, entryDate as string, lines);
+        const { parts, lines, moved, warnings, entryDate } = await planSettlement(context, countries, open, input.parts, paymentDate, true);
+        const plans = parts.map((part) => part.plan as PlannedPart);
         const entry = await context.tx.get(LEDGER_STORE).createDraft({ entryDate: entryDate as string, description: describe(transaction), sourceType: 'manual', lines });
 
         // The documents of the parts now point at the one entry; the lines already carry their ids.
@@ -794,13 +928,72 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
           if (plan.kind === 'invoice') await storeInvoicePayment(context, plan.planned, entry.id);
           else if (plan.kind === 'receipt') await attachReceiptBooking(context, countries, plan.planned, entry.id);
         }
-        let offset = 0;
-        const warnings: Array<{ code: string; lineIndex: number; message: string }> = [];
-        for (const plan of plans) {
-          warnings.push(...plan.warnings.map((warning) => ({ ...warning, lineIndex: warning.lineIndex + offset })));
-          offset += plan.lines.length;
-        }
         return { transaction: await linkAndShow(context, transaction, entry.id, moved), entry: entryOutput.parse(entry), warnings };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'bank_transaction.settle_preview',
+      description:
+        'What bank_transaction.settle would do with the same input, and what stops it. Changes nothing, and does not refuse for a problem of a part or of the whole: it reports it. ' +
+        'Input as for settle, except that parts may be one or more (a person builds the list one part at a time); paymentDate defaults to the booking date of the transaction. ' +
+        'An unknown transaction, one that is ignored, before its start date or covered, still refuses, as settle does. Needs invoices:read for invoice parts, receipts:read for receipt parts and ledger:read for movements, beside bank:read. ' +
+        'parts: one per input part, in order: {index, kind: invoice | receipt | movement, bankAmount, problem}. bankAmount is what the part moves on the bank account, signed like a bank transaction (money in positive), ' +
+        'null when the part could not be planned; problem is null or {code, message} (the code settle would refuse with, such as unknown_invoice, amount_mismatch, wrong_status, not_ready, not_supported_yet). ' +
+        'Invoice parts also have invoiceId, number, contactName and openAmount (what is open on the invoice now); receipt parts receiptId, documentNumber, supplierName, grossTotal and direction (expense or income); the other fields of a part are null. ' +
+        'explained: what the planned parts move on the bank account together (signed); transactionOpen: what is open of the transaction (signed); left: transactionOpen minus explained. ' +
+        'problems: those of the whole, {code, message}: too_few_parts (fewer than two parts), duplicate_document, settlement_dates_differ (the parts would be booked on different days), wrong_direction and amount_exceeds_remaining (as settle: the sum must have the direction of the transaction and must not exceed what is open), ' +
+        'and the refusal of a submitted VAT period (period_filed); the last three are reported only when every part could be planned. ' +
+        'canSettle is true exactly when settle with this input (and at least two parts) would plan without refusal; the scopes of the caller (ledger:write, receipts:write) and the state of the bank account are not part of it. ' +
+        'lines (the lines of the entry settle would make, in the shape of entry lines) and warnings (as settle returns them) are filled only when every part could be planned, else null. ' + THIRD_PARTY,
+      input: z.object({ id, parts: z.array(settlePart).min(1).max(100), paymentDate: isoDate.optional().describe('The day the money moved; default the booking date of the transaction.') }),
+      output: settlePreviewOutput,
+      scope: 'bank:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        const needs = new Set<string>();
+        for (const part of input.parts) needs.add('invoiceId' in part ? 'invoices:read' : 'receiptId' in part ? 'receipts:read' : 'ledger:read');
+        requireScopes(context, [...needs], 'previewing a settlement against invoices, receipts and bookings');
+        const open = await openTransactionOf(context, input.id);
+        const paymentDate = input.paymentDate ?? open.transaction.bookingDate;
+        // Planning may create a system account or a template category on its way to success; none of it stays after a preview.
+        const discard = context.tx.tryGet?.(SAVEPOINTS)?.discard;
+        const planIt = (): Promise<SettlementPlan> => planSettlement(context, countries, open, input.parts, paymentDate, false);
+        const plan = await (discard === undefined ? planIt() : discard(planIt));
+        const problems = [...plan.problems];
+        if (open.bankAccount.active === false) problems.unshift({ code: 'bank_account_inactive', message: `The bank account "${open.bankAccount.name}" is deactivated. Activate it again with bank_account.update.` });
+
+        const parts = [];
+        for (const result of plan.parts) {
+          const input_ = input.parts[result.index] as SettlePart;
+          const base = { index: result.index, kind: result.kind, bankAmount: result.bankAmount, problem: result.problem, invoiceId: null, receiptId: null, openAmount: null, number: null, contactName: null, documentNumber: null, supplierName: null, grossTotal: null, direction: null };
+          if ('invoiceId' in input_) {
+            const document = await context.tx.get(DOCUMENT_STORE).get(input_.invoiceId);
+            const contactName =
+              document === undefined
+                ? null
+                : (document.contactSnapshot?.name ?? (document.contactId === null ? undefined : (await context.tx.get(CONTACT_STORE).get(document.contactId))?.name) ?? document.buyerAddress?.split('\n')[0] ?? null);
+            parts.push({ ...base, invoiceId: input_.invoiceId, openAmount: document === undefined ? null : openAmountOf(document), number: document?.number ?? null, contactName });
+          } else if ('receiptId' in input_) {
+            const receipt = await context.tx.get(RECEIPT_STORE).get(input_.receiptId);
+            parts.push({ ...base, receiptId: input_.receiptId, documentNumber: receipt?.documentNumber ?? null, supplierName: receipt?.supplierName ?? null, grossTotal: receipt?.grossTotal ?? null, direction: receipt?.direction ?? null });
+          } else {
+            parts.push(base);
+          }
+        }
+        const explained = plan.parts.reduce((sum, part) => sum + (part.bankAmount ?? 0), 0);
+        return {
+          parts,
+          explained,
+          transactionOpen: open.remaining,
+          left: open.remaining - explained,
+          problems,
+          canSettle: plan.complete && problems.length === 0,
+          lines: plan.complete ? plan.lines : null,
+          warnings: plan.complete ? plan.warnings : null,
+        };
       },
     }),
   );

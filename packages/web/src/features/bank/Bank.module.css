@@ -453,3 +453,120 @@
   font-weight: 700;
   white-space: nowrap;
 }
+
+/* --- the settlement editor (ADR-0025) ------------------------------------------------------------------------------------ */
+.settleParts,
+.settleHits {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.settlePart {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.settlePart[data-problem='true'] {
+  border-left-color: var(--danger, #b3261e);
+}
+
+.settlePartBody {
+  flex: 1 1 16rem;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  overflow-wrap: anywhere;
+}
+
+.settleFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--space-3);
+}
+
+.settleAmount {
+  max-width: 12rem;
+}
+
+.settleAll,
+.settleHitLabel {
+  display: flex;
+  gap: var(--space-3);
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+.settleHit {
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.settleHit input,
+.settleAll input {
+  margin-top: 0.25rem;
+  accent-color: var(--accent);
+}
+
+/* The summary stays in view while the parts scroll; what is focused scrolls clear of it. */
+.settleSummary {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  box-shadow: 0 -4px 12px rgb(0 0 0 / 8%);
+}
+
+.settleSummary[data-status='balanced'],
+.settleSummary[data-status='rest'] {
+  border-color: var(--ok);
+}
+
+.settleFigures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-5);
+  margin: 0;
+}
+
+.settleFigures dt {
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.settleFigures dd {
+  margin: 0;
+  font-weight: 650;
+}
+
+@media (max-height: 40rem) {
+  .settleSummary {
+    position: static;
+  }
+}
+
+[data-testid='settle-editor'] input,
+[data-testid='settle-editor'] select,
+[data-testid='settle-editor'] button {
+  scroll-margin-bottom: 14rem;
+}

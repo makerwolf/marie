@@ -8,6 +8,7 @@ import { Dialog } from '../../ui/Dialog';
 import { periodName, periodParams } from '../vat/vatModel';
 import { EntryLines } from './JournalDetail';
 import { periodRefOf } from './lock';
+import { documentNames, isSettlement, useEntryDocuments } from './SettlementParts';
 import { hiddenAreas, mirroredEntry, reasonRoom, reversalDescription, severalThings, vatPeriodsOf, type Blocker, type ReversePreview } from './reverseModel';
 import styles from './Journal.module.css';
 
@@ -132,6 +133,23 @@ function OwnRoute({ route }: { route: NonNullable<ReversePreview['ownRoute']> })
         </p>
       )}
     </section>
+  );
+}
+
+/** A settlement is reversed whole: all its parts together, and the bank transaction is open again. */
+function SettlementNotice({ entryId }: { entryId: string }) {
+  const i18n = useI18n();
+  const documents = useEntryDocuments(entryId);
+  if (!isSettlement(documents.data)) return null;
+  const names = documentNames(i18n, documents.data);
+  return (
+    <Alert kind="info" live={false}>
+      <span data-testid="reverse-settlement">
+        <strong>{i18n.t('settle.doc.title')}.</strong> {i18n.t('settle.reverse.note')}
+        {names.length > 0 && ` ${i18n.t('settle.reverse.parts', { parts: names.join(', ') })}`}
+        {(documents.data.bankTransactions ?? []).length > 0 && ` ${i18n.t('settle.reverse.bank')}`}
+      </span>
+    </Alert>
   );
 }
 
@@ -349,6 +367,7 @@ export function ReverseDialog({ entryId, onClose }: { entryId: string; onClose: 
                     {periods.length === 0 ? t('reverse.vat.none') : t('reverse.vat.periods', { periods: periods.map((period) => periodName(i18n, period, period.from)).join(', ') })}
                   </p>
                 </section>
+                <SettlementNotice entryId={entryId} />
                 <Effects preview={preview} />
                 {preview.notes.map((note) => (
                   <Alert key={note} kind="info" live={false}>

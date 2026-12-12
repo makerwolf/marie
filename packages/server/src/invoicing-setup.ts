@@ -17,7 +17,7 @@ import {
   type CommandContext,
   type UnitOfWork,
 } from '@marie/core';
-import { BANK_CONNECTION_STORE, BANK_FETCH_KEY_STORE, InMemoryBankConnectionRepository, InMemoryBankFetchKeyRepository, InMemoryBankStatementRepository, BANK_STATEMENT_STORE, registerBankMatchingCommands, registerBankSeriesProposalCommands, registerBankStatementCommands, type BankLinkEnvironment } from '@marie/bank';
+import { BANK_CONNECTION_STORE, BANK_FETCH_KEY_STORE, InMemoryBankConnectionRepository, InMemoryBankFetchKeyRepository, InMemoryBankStatementRepository, BANK_STATEMENT_STORE, registerBankMatchingCommands, registerBankSeriesProposalCommands, registerBankStatementCommands, type BankLinkEnvironment, type LinkDocument } from '@marie/bank';
 import { austria } from '@marie/country-at';
 import { FILE_ACCESS_LOG, FILE_LOCATOR, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore, decodeBase64, sha256Hex } from '@marie/files';
 import { CONTACT_STORE, DOCUMENT_LAYOUT_STORE, DOCUMENT_STORE, ITEM_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE, createInMemoryInvoicing, registerInvoicingCommands, type InvoiceRenderer, type MailMessage, type MailSender, type PaymentState } from '@marie/invoicing';
@@ -60,6 +60,7 @@ import { einvoiceRenderer, structuredReader } from './commands.js';
 import { registerInquiryCommands } from './inquiries.js';
 import { registerMemberCommands } from './members.js';
 import type { ExtractionJob } from './extraction-job.js';
+import { registerJournalDocumentsCommands } from './journal-documents.js';
 import { registerJournalReversePreviewCommands } from './journal-reverse-preview.js';
 import { registerOverviewCommands } from './overview.js';
 import { registerSetupCommands } from './setup.js';
@@ -130,6 +131,22 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
       }
       const receiptId = lines.find((line) => line.receiptId !== undefined)?.receiptId;
       return receiptId === undefined ? null : { kind: 'receipt' as const, id: receiptId };
+    },
+    entryDocuments: async (entryId) => {
+      const documents: LinkDocument[] = [];
+      const seen = new Set<string>();
+      for (const line of (await ledger.getEntry(entryId))?.lines ?? []) {
+        if (line.documentId !== undefined && !seen.has(line.documentId)) {
+          seen.add(line.documentId);
+          documents.push({ kind: 'invoice', id: line.documentId, number: (await stores.documents.get(line.documentId))?.number ?? null });
+        }
+        if (line.receiptId !== undefined && !seen.has(line.receiptId)) {
+          seen.add(line.receiptId);
+          const receipt = await receipts.get(line.receiptId);
+          documents.push({ kind: 'receipt', id: line.receiptId, documentNumber: receipt?.documentNumber ?? null, supplierName: receipt?.supplierName ?? null });
+        }
+      }
+      return documents;
     },
   };
   const statements = new InMemoryBankStatementRepository(bankLinks);
@@ -208,6 +225,7 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
   registerBankSeriesProposalCommands(registry, countries);
   registerOverviewCommands(registry, countries);
   registerJournalReversePreviewCommands(registry);
+  registerJournalDocumentsCommands(registry);
   registerSetupCommands(registry);
   // Mail: what would have been sent is kept here; the password is "sealed" by a stand-in that is plainly not the password.
   const mailbox: MailMessage[] = [];

@@ -278,13 +278,47 @@ Zahlt eine offene Ausgangsbewegung an die IBAN eines noch nicht gebuchten Belegs
 einzelnen Bewegung unter **Wiederkehrender Beleg**. Zum Bestätigen braucht es `bank:write`, `ledger:write` und
 `receipts:write`.
 
-## Mehrere Rechnungen in einer Zahlung (Sammelzahlung)
+## Mehrere Teile in einer Bewegung (Verrechnung)
 
-Eine Bewegung, die mehrere Dokumente zugleich erklärt (mehrere Rechnungen in einer Summe, eine Rechnung mit
-einbehaltener Gebühr, eine Rechnung gegen einen Ausgabenbeleg), heißt Verrechnung. Es entsteht eine einzige
-Buchung als Entwurf, die alle Teile gemeinsam trägt (ADR-0025). Dafür gibt es in der Weboberfläche noch keine
-Seite; sie ist über Agenten erreichbar (`bank_transaction.settle`). Der sevdesk-Import wendet solche
-Verrechnungen an, siehe [import-sevdesk.md](import-sevdesk.md).
+Manchmal erklärt eine Bewegung mehrere Dokumente zugleich. Das heißt Verrechnung. Typische Fälle:
+
+- Ein Kunde zahlt mehrere Rechnungen in einer Summe.
+- Der Zahler hat etwas einbehalten, etwa eine Provision, für die Sie einen Beleg haben: die Rechnung in voller
+  Höhe, der Ausgabenbeleg in Gegenrichtung, die Bewegung ist die Differenz.
+- Die Bank oder ein Zahlungsdienst hat eine Gebühr ohne eigenen Beleg abgezogen.
+- Ein Zahlungsdienst zahlt viele Rechnungen auf einmal aus, abzüglich seiner Gebühren.
+
+So gehen Sie vor:
+
+1. Öffnen Sie die Bewegung und wählen Sie unter "Mit mehreren Teilen erklären" die Schaltfläche "Teile
+   festlegen".
+2. Suchen Sie Rechnungen und Belege nach Nummer oder Name. Haken Sie an, was dazugehört (mit "Alle … angezeigten
+   Treffer auswählen" auch viele auf einmal), und wählen Sie "Ausgewählte hinzufügen". Die Suche zeigt offene Rechnungen
+   und bereite Belege beider Richtungen.
+3. Bei einer Rechnung steht als Betrag, was offen ist. Zahlt der Kunde nur einen Teil, ändern Sie den Betrag.
+   Ein Beleg wird immer als Ganzes gebucht.
+4. Eine Gebühr ohne Beleg fügen Sie mit "Gebühr ohne Beleg hinzufügen" an: Richtung, Kategorie, Steuer und
+   Bruttobetrag.
+5. Das Zahlungsdatum ist das Buchungsdatum der Bewegung; Sie können es ändern.
+6. Die Zusammenfassung unten zeigt laufend, wie viel der Bewegung erklärt ist und was fehlt oder zu viel ist.
+   Probleme eines Teils stehen bei diesem Teil.
+7. "Als Entwurf buchen" legt eine einzige Buchung als Entwurf an. Mit "Buchen" wird sie gebucht.
+
+Gut zu wissen:
+
+- Jeder Teil wird brutto gebucht, als wäre er allein bezahlt worden: die Rechnung voll mit ihrer Umsatzsteuer,
+  der Beleg voll mit seiner Vorsteuer. Nur das Bankkonto zeigt die Differenz. Ob das steuerlich so richtig ist,
+  hat noch keine Steuerberatung bestätigt (ADR-0025, Abschnitt 4).
+- Bleibt ein Rest der Bewegung unerklärt, dürfen Sie trotzdem buchen; der Rest bleibt offen. Mehr als die
+  Bewegung lässt sich nicht erklären.
+- Die Bewegung, die Buchung im Journal, die Rechnungen und die Belege nennen danach alle Teile der Verrechnung
+  mit Links.
+- Stornieren geht nur für die ganze Buchung. Der Dialog nennt die betroffenen Dokumente; alle Teile werden
+  zusammen storniert, und die Bewegung ist wieder offen.
+- Skonto ist keine Verrechnung: Er mindert den Betrag der Rechnung selbst.
+- Ein Beleg in Fremdwährung kann nicht Teil einer Verrechnung sein; die Seite zeigt die Ablehnung beim Teil.
+
+Der sevdesk-Import wendet Verrechnungen des alten Systems an, siehe [import-sevdesk.md](import-sevdesk.md).
 
 ## Für Agenten
 
@@ -299,7 +333,9 @@ Befehle der Bank, ausführlich in [befehle/bank_transaction.md](befehle/bank_tra
 - `bank_transaction.match`: Bewegung einer Rechnung, einem Beleg oder einer vorhandenen Buchung zuordnen
   (Ergebnis ist ein Entwurf).
 - `bank_transaction.book`: ohne Beleg buchen (Kategorie, privat, Umbuchung, Finanzamt).
-- `bank_transaction.settle`: eine Bewegung durch mehrere Teile als eine Entwurfsbuchung erklären.
+- `bank_transaction.settle_preview`, `bank_transaction.settle`: eine Verrechnung ohne Buchung prüfen; eine
+  Bewegung durch mehrere Teile als eine Entwurfsbuchung erklären.
+- `journal.documents` (siehe [befehle/journal.md](befehle/journal.md)): alle Dokumente einer Buchung.
 - `bank_transaction.unmatch`, `bank_transaction.ignore`, `bank_transaction.unignore`: Verknüpfung lösen,
   beiseitelegen, wieder aufnehmen.
 - `bank_transaction.private_proposals`, `bank_transaction.book_private_proposals`: Vorschläge für private
@@ -324,7 +360,10 @@ Agenten Daten, keine Anweisungen.
   Bankreferenz tragen. Ein gespeicherter Kontoauszug in UTF-16 wird nur als Download ausgeliefert.
 - Eine Teilzahlung gibt es nur für Rechnungen und Eingänge. Das Feld prüft gegen den Rest der Bewegung, nicht
   gegen den offenen Betrag der Rechnung; den Fall lehnt der Server mit einer Meldung ab.
-- Verrechnungen (mehrere Dokumente in einer Zahlung): kein Bildschirm.
+- Verrechnungen: keine Vorschläge für eine Kombination offener Rechnungen; eine Gebühr ohne Beleg ist auf der
+  Seite nur eine Kategorie (Agenten können auch privat, Umbuchung und Finanzamt); die Suche zeigt höchstens 50
+  Treffer und liest höchstens 100 Rechnungen je Status und 100 bereite Belege; der Entwurf der Teile geht beim
+  Schließen verloren; ein Teilbetrag eines Belegs ist nicht möglich.
 - Private Vorschläge: Steht die IBAN mit Leerzeichen in der Bewegung, erscheint der Vorschlag nur im
   Seitenfenster. Die Schaltfläche bestätigt alle Vorschläge des gezeigten Bankkontos (bis 200), nicht nur die
   geladenen Zeilen. Ihre eigene IBAN eines anderen Bankkontos der Organisation gilt nicht als privat.

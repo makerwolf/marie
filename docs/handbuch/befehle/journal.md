@@ -6,6 +6,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Journal und Kontenplan](../
 
 | Befehl | Scope | Risiko |
 |---|---|---|
+| [`journal.documents`](#journaldocuments) | `ledger:read` | `read` |
 | [`journal.draft.create`](#journaldraftcreate) | `ledger:write` | `draft` |
 | [`journal.draft.discard`](#journaldraftdiscard) | `ledger:write` | `draft` |
 | [`journal.get`](#journalget) | `ledger:read` | `read` |
@@ -13,6 +14,59 @@ Was diese Befehle in der Anwendung tun, steht unter [Journal und Kontenplan](../
 | [`journal.post`](#journalpost) | `ledger:post` | `book` |
 | [`journal.reverse`](#journalreverse) | `ledger:post` | `book` |
 | [`journal.reverse_preview`](#journalreverse_preview) | `ledger:read` | `read` |
+
+## journal.documents
+
+What one journal entry is made of, document by document: the invoices it pays or refunds, the receipts it books, the bank transactions linked to it and the movements without a document. Changes nothing. A document of the entry is an invoice or receipt that one of its lines carries; invoices lists those with a payment or refund on this entry ({id, number, contactName, kind: payment | refund, amount (positive minor units)}), receipts those that point at this entry ({id, documentNumber, supplierName, grossTotal, direction: expense | income}), bankTransactions the linked ones as journal.reverse_preview shows them ({id, bankAccountId, bookingDate, amount, currency, linkedAmount}). movements: the lines that carry no document and are not on the bank account of a linked transaction, added up per account ({accountId, amount}, signed, debit positive): the fee, its expense account and tax lines of a settlement (bank_transaction.settle, ADR-0025). settlement is true when the entry has more than one document, or one document and at least one movement; a plain payment, a booked receipt, a plain booking and a transfer are not. invoices, receipts and bankTransactions are null when the caller lacks invoices:read, receipts:read or bank:read; settlement and movements do not depend on those scopes.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `ledger:read` | `read` (liest nur) | – |
+
+Eingabe:
+
+```ts
+{
+  id: string;
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  entryId: string;
+  settlement: boolean;
+  invoices: {
+    id: string;
+    number: string | null;
+    contactName: string | null;
+    kind: "payment" | "refund";
+    amount: number;
+  }[] | null;
+  receipts: {
+    id: string;
+    documentNumber: string | null;
+    supplierName: string | null;
+    grossTotal: number | null;
+    direction: "expense" | "income";
+  }[] | null;
+  bankTransactions: {
+    id: string;
+    bankAccountId: string;
+    bookingDate: string;
+    amount: number;
+    currency: string;
+    linkedAmount: number;
+  }[] | null;
+  movements: {
+    accountId: string;
+    amount: number;
+  }[];
+}
+```
+
+</details>
 
 ## journal.draft.create
 
