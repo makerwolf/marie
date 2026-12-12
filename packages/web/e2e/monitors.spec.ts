@@ -61,10 +61,10 @@ test('a small business near the limit: the monitor shows its figure, the distanc
   await expect(card.getByRole('meter')).toHaveAttribute('aria-valuenow', '84');
   const unknowns = card.locator('details');
   await expect(unknowns).not.toHaveAttribute('open', '');
-  await unknowns.getByText('Was diese Zahl nicht weiß').click();
+  await unknowns.getByText('Was diese Zahl nicht weiß und woher die Grenze kommt').click();
   await expect(card.getByText(/Umsätze aus anderen Tätigkeiten/u)).toBeVisible();
   await expect(section.getByText(/keine Feststellung/u)).toBeVisible();
-  await unknowns.getByText('Was diese Zahl nicht weiß').click();
+  await unknowns.getByText('Was diese Zahl nicht weiß und woher die Grenze kommt').click();
   await captureScreen(page, '130-monitors-near');
 });
 
@@ -92,7 +92,7 @@ test('on a phone the cards stack without sideways scrolling, and the keyboard op
   await page.goto('/');
   const card = page.getByTestId('monitor-AT:small_business_turnover');
   await expect(card).toBeVisible();
-  const summary = card.getByText('Was diese Zahl nicht weiß');
+  const summary = card.getByText('Was diese Zahl nicht weiß und woher die Grenze kommt');
   await summary.focus();
   await page.keyboard.press('Enter');
   await expect(card.getByText(/Umsätze aus anderen Tätigkeiten/u)).toBeVisible();

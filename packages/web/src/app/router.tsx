@@ -39,6 +39,8 @@ import { isDirectionFilter, isInboxStatus, type DirectionFilter, type InboxStatu
 import { ReceiptList } from '../features/receipts/ReceiptList';
 import { VatOverview } from '../features/vat/VatOverview';
 import { VatPeriod } from '../features/vat/VatPeriod';
+import { ZmOverview } from '../features/vat/ZmOverview';
+import { ZmPeriod } from '../features/vat/ZmPeriod';
 import { OrganizationStartPage } from '../features/start/OrganizationStart';
 import { startLaterIsSet } from '../features/start/startLater';
 import { useI18n } from '../i18n';
@@ -490,6 +492,27 @@ const vatPeriodRoute = createRoute({
     return <VatPeriod period={{ kind: kind as 'month' | 'quarter', year: Number(year), number: Number(number) }} />;
   },
 });
+const zmRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'vat/zm',
+  validateSearch: (search: Record<string, unknown>): { year?: number } => ({
+    ...(Number.isInteger(Number(search['year'])) && Number(search['year']) >= 2000 && Number(search['year']) <= 2100 && { year: Number(search['year']) }),
+  }),
+  component: function ZmRoute() {
+    const { year } = zmRoute.useSearch();
+    return <ZmOverview year={year ?? new Date().getFullYear()} />;
+  },
+});
+const zmPeriodRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'vat/zm/$kind/$year/$number',
+  component: function ZmPeriodRoute() {
+    const { kind, year, number } = zmPeriodRoute.useParams();
+    const ok = (kind === 'month' || kind === 'quarter') && Number.isInteger(Number(year)) && Number.isInteger(Number(number)) && Number(number) >= 1 && Number(number) <= (kind === 'month' ? 12 : 4);
+    if (!ok) return <NotFound />;
+    return <ZmPeriod period={{ kind: kind as 'month' | 'quarter', year: Number(year), number: Number(number) }} />;
+  },
+});
 const journalRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'journal',
@@ -570,7 +593,7 @@ const routeTree = rootRoute.addChildren([
   setupRoute,
   invitationRoute,
   startRoute,
-  appRoute.addChildren([indexRoute, receiptsRoute, receiptSeriesListRoute, receiptSeriesNewRoute, receiptSeriesRoute, receiptRoute, bankRoute, bankConnectionReturnRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, itemsRoute, newItemRoute, itemRoute, companyRoute, layoutsRoute, layoutRoute, mailSettingsRoute, bankFetchKeyRoute, bankAccountsRoute, vehiclesRoute, openingBalancesRoute, importRoute, importAgentRoute, approvalsRoute, inquiriesRoute, inquiryRoute, agentsRoute, journalRoute, journalEntryRoute, privateRoute, yearEndRoute, yearEndCloseRoute, assetsRoute, assetRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute, membersRoute, memberActivityRoute, handoverRoute, backupRoute]),
+  appRoute.addChildren([indexRoute, receiptsRoute, receiptSeriesListRoute, receiptSeriesNewRoute, receiptSeriesRoute, receiptRoute, bankRoute, bankConnectionReturnRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, itemsRoute, newItemRoute, itemRoute, companyRoute, layoutsRoute, layoutRoute, mailSettingsRoute, bankFetchKeyRoute, bankAccountsRoute, vehiclesRoute, openingBalancesRoute, importRoute, importAgentRoute, approvalsRoute, inquiriesRoute, inquiryRoute, agentsRoute, journalRoute, journalEntryRoute, privateRoute, yearEndRoute, yearEndCloseRoute, assetsRoute, assetRoute, vatRoute, vatPeriodRoute, zmRoute, zmPeriodRoute, settingsRoute, accessLogRoute, membersRoute, memberActivityRoute, handoverRoute, backupRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

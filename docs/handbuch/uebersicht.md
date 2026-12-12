@@ -75,14 +75,13 @@ Liste. Gibt es keinen offenen Zeitraum, steht **Keine offenen Meldezeiträume.**
 Unter der Umsatzsteuer steht der Abschnitt **Grenzen im Blick**, sobald Ihr Steuerprofil eingetragen
 ist. Er zeigt Grenzen des Gesetzes, die man ohne Mitteilung von irgendjemandem erreichen kann. Jede
 Grenze hat eine eigene Karte mit dem Stand ("Stand 46.000,00 € von 55.000,00 €"), dem Abstand zur
-Grenze, einem Balken (er füllt sich höchstens bis zur Grenze), einem Satz, der die Lage erklärt, und
-den Quellen. Der Zustand steht in Worten und mit einer Form dabei: unauffällig, nahe an der Grenze
+Grenze, einem Balken (er füllt sich höchstens bis zur Grenze), einem Satz, der die Lage erklärt. Der Zustand steht in Worten und mit einer Form dabei: unauffällig, nahe an der Grenze
 (ab 80 % der Grenze), über der Grenze in der Toleranz, Grenze überschritten oder nur zur Information.
 Karten mit überschrittener Grenze stehen oben, dann die nahen, dann die übrigen.
 
 Gibt es etwas, das sich daraus ergibt, steht es unter **Was das bedeutet**, mit dem Tag, ab dem es
-gilt. Unter **Was diese Zahl nicht weiß** (zugeklappt) steht, was die Zahl nicht kennt, zum Beispiel
-Umsätze aus anderen Tätigkeiten oder Zahlungen mit Karte.
+gilt. Unter **Was diese Zahl nicht weiß und woher die Grenze kommt** (zugeklappt) steht, was die Zahl nicht
+kennt, zum Beispiel Umsätze aus anderen Tätigkeiten oder Zahlungen mit Karte, und die Quellen der Grenze.
 
 Die vier Grenzen für Österreich, wie sie heute im Länderbaustein stehen (die Zahlen kommen von dort
 und ändern sich mit dem Gesetz; MARIE selbst kennt keine Grenzwerte):

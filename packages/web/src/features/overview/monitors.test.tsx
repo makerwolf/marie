@@ -185,10 +185,18 @@ describe('the section "Grenzen im Blick"', () => {
 
   it('keeps the unknowns collapsed and lists them in plain sentences', () => {
     show([monitor({ unknowns: ['foreign_currency_documents', 'other_activities_of_the_person'] })]);
-    const summary = screen.getByText('Was diese Zahl nicht weiß');
+    const summary = screen.getByText('Was diese Zahl nicht weiß und woher die Grenze kommt');
     expect(summary.closest('details')).not.toHaveAttribute('open');
     expect(screen.getByText('Rechnungen und Belege in fremder Währung sind nicht eingerechnet.')).toBeInTheDocument();
     expect(screen.getByText(/Umsätze aus anderen Tätigkeiten/u)).toBeInTheDocument();
+  });
+
+  it('keeps the sources inside the collapsed disclosure, also when the figure has no unknowns', () => {
+    show([monitor({ unknowns: [] })]);
+    const details = screen.getByText('Was diese Zahl nicht weiß und woher die Grenze kommt').closest('details');
+    expect(details).not.toBeNull();
+    expect(details).not.toHaveAttribute('open');
+    expect(within(details as HTMLElement).getByRole('link', { name: '§ 6 Abs 1 Z 27 UStG' })).toBeInTheDocument();
   });
 
   it('falls back to the label and the figures for a key it has no words for, never a raw key', () => {

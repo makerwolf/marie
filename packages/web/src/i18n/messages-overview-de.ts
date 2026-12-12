@@ -75,7 +75,7 @@ export const overviewDe = {
   'overview.monitors.consequence': 'Was das bedeutet',
   'overview.monitors.consequence.fromDate': 'Ab {date}.',
   'overview.monitors.consequence.noDate': 'Ab wann, ist nicht bekannt.',
-  'overview.monitors.unknowns': 'Was diese Zahl nicht weiß',
+  'overview.monitors.unknowns': 'Was diese Zahl nicht weiß und woher die Grenze kommt',
   'overview.monitors.sources': 'Quelle',
   'overview.monitors.sourcesMany': 'Quellen',
   'overview.monitors.sourceChecked': 'gelesen am {date}, nicht von einer Steuerberatung geprüft',
