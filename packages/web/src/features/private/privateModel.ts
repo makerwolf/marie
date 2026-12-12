@@ -6,11 +6,12 @@ export type PrivateRow = PrivateList['rows'][number];
 export type PrivateKind = PrivateRow['kind'];
 type Purpose = 'income_tax' | 'income_tax_charges';
 
-export const COLUMNS = ['withdrawal', 'deposit', 'income_tax', 'paid_receipt'] as const satisfies readonly PrivateKind[];
+export const COLUMNS = ['withdrawal', 'deposit', 'income_tax', 'paid_receipt', 'private_share'] as const satisfies readonly PrivateKind[];
 
 /**
  * The amount as the page shows it. The ledger's sign is debit positive (went to the owner). Deposits and what the owner paid for the
- * business are shown as positive amounts (they came in); income tax keeps its sign, so a refund is negative.
+ * business are shown as positive amounts (they came in); income tax keeps its sign, so a refund is negative. The private share of an
+ * expense went to the owner (the business paid it for him): it keeps the ledger's sign like a withdrawal.
  */
 export function shown(kind: PrivateKind, amount: number): number {
   return kind === 'deposit' || kind === 'paid_receipt' ? -amount : amount;

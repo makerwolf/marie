@@ -37,7 +37,7 @@ function Cell({ row, column }: { row: DisplayRow; column: PrivateKind }) {
   return (
     <td className="num">
       {money(row.amount, row.currency)}
-      {column === 'paid_receipt' && row.receiptId !== null && (
+      {(column === 'paid_receipt' || column === 'private_share') && row.receiptId !== null && (
         <div>
           <Link to="/receipts/$receiptId" params={{ receiptId: row.receiptId }} className={styles['docLink']}>
             {t('private.document.receipt')}

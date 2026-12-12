@@ -1,6 +1,7 @@
 # ADR-0051: The year-end of cash-basis accounting: the E 1a as a report, closing a year, private shares, monitors, the recapitulative statement
 
-- Status: Accepted (2026-12-12); slices 1, 2, 4 and 5 built, slice 3 on the server only (2026-12-12)
+- Status: Accepted (2026-12-12); slices 1 to 5 built (2026-12-12); in slice 3 the share
+  stands on the receipt line, a default per category waits for the owner
 - Date: 2026-12-12
 - Decided by: project owner (the scope and the order, 2026-12-12); drafted
   by the main session. The decisions of section 3 that are the owner's are
@@ -506,6 +507,20 @@ for every answer. No screen yet.
   bank bookings without a receipt carry no share; a receipt in a foreign
   currency takes a share only with a code without tax; the page "Privat"
   has no words of its own for the new kind beyond its name.
+
+## As built (slice 3, screens: the private share of a receipt line, 2026-12-12)
+
+- Review of an expense receipt: per line the switch "Privatanteil" (percentage, note "Wie ermittelt?", the effect in figures
+  computed in the browser by the server's rounding, `privateShareModel.ts`); `LineForm.privateShare` is the one place a later default
+  of a category would fill. Switch and "Als Anlage aktivieren" lock each other with a sentence. A booked receipt shows share and note
+  as text.
+- Booking dialog: a sentence "Davon privat: …" above the entry lines; the private line is marked "Privatanteil" (also on the entry
+  page). The refusal for a tax code (`private_share_not_supported_for_tax_code`) comes with `receipt.book`, so the dialog shows it
+  and the review shows the sentence at the field of the line after the dialog is closed.
+- Page "Privat": the kind has its own column "Privatanteil einer Ausgabe" (ledger sign, link to the receipt), in totals and CSV.
+- Limits: the refusal for a tax code is shown after the attempt to book, not while choosing the code (the web app knows no reverse
+  charge flag and hard-codes no tax rule); no default per category; the page "Privat" has five amount columns, on a phone the tables
+  scroll sideways; not seen on a real phone; the sentences were not read by the owner. Handbook: belege.md, privat.md.
 
 ## As built (slice 4: monitors, 2026-12-12)
 

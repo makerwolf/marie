@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../api/errors';
-import { checksByField, fieldOfValidationError, formFromReceipt, referenceDate, toDeriveInput, toUpdateInput, type Derived } from './reviewForm';
+import { checksByField, fieldOfValidationError, formFromReceipt, privateShareFieldOf, referenceDate, toDeriveInput, toUpdateInput, type Derived } from './reviewForm';
 import type { ReceiptDetail } from './receiptModel';
 
 const format = { amount: (minor: number) => (minor / 100).toFixed(2).replace('.', ','), percentBp: (bp: number) => String(bp / 100) };
@@ -158,6 +158,49 @@ describe('errors by field', () => {
       { code: 'line_tax_code_not_output', severity: 'error', message: 'x', line: 2 },
     ]);
     expect(Object.keys(grouped).sort()).toEqual(['line.0.account', 'line.1.taxCode']);
+  });
+
+  describe('the private share of a line', () => {
+    const withShare = (privateShareBp: number, privateShareNote: string | null) => ({ ...RECEIPT, lines: [{ ...RECEIPT.lines[0], privateShareBp, privateShareNote }] }) as unknown as ReceiptDetail;
+    const answer = derived({ lines: [derived().lines[0] as Derived['lines'][number]], sums: { net: 1000, tax: 200, gross: 1200 }, totals: { net: 1000, tax: 200, gross: 1200 } });
+    const options = { currency: 'EUR', accountName: () => undefined };
+
+    it('is read from the stored line as a percentage and a note, and sent back in basis points', () => {
+      const form = formFromReceipt(withShare(1250, 'geschätzt'), format);
+      expect(form.lines[0]?.privateShare).toEqual({ percent: '12.5', note: 'geschätzt' });
+      const built = toUpdateInput('r-1', form, answer, options);
+      expect('input' in built && built.input.lines?.[0]).toMatchObject({ privateShareBp: 1250, privateShareNote: 'geschätzt' });
+    });
+
+    it('is off for a line with no share and sends 0 and no note', () => {
+      const form = formFromReceipt(RECEIPT, format);
+      expect(form.lines[0]?.privateShare).toBeNull();
+      const built = toUpdateInput('r-1', form, derived(), options);
+      expect('input' in built && built.input.lines?.map((line) => [line.privateShareBp, line.privateShareNote])).toEqual([[0, null], [0, null]]);
+    });
+
+    it('stops saving, at the field, with an empty, unreadable or out-of-range percentage', () => {
+      const base = formFromReceipt(RECEIPT, format);
+      const of = (percent: string) => toUpdateInput('r-1', { ...base, lines: [{ ...base.lines[0]!, privateShare: { percent, note: '' } }] }, answer, options);
+      expect((of('') as { problems: Record<string, string> }).problems).toEqual({ 'line.0.privateShare': 'privateShare.error.empty' });
+      expect((of('abc') as { problems: Record<string, string> }).problems).toEqual({ 'line.0.privateShare': 'privateShare.error.invalid' });
+      expect((of('0') as { problems: Record<string, string> }).problems).toEqual({ 'line.0.privateShare': 'privateShare.error.range' });
+      expect((of('100,5') as { problems: Record<string, string> }).problems).toEqual({ 'line.0.privateShare': 'privateShare.error.range' });
+      expect('input' in of('100')).toBe(true);
+    });
+
+    it('attaches the checks of the share to the field of their line', () => {
+      const grouped = checksByField([
+        { code: 'private_share_on_asset', severity: 'error', message: 'x', line: 2 },
+        { code: 'private_share_on_income', severity: 'error', message: 'x', line: 1 },
+      ]);
+      expect(Object.keys(grouped).sort()).toEqual(['line.0.privateShare', 'line.1.privateShare']);
+    });
+
+    it('finds the field of a refusal by the line named in the message', () => {
+      expect(privateShareFieldOf(new ApiError(409, { reason: 'domain_error', code: 'private_share_not_supported_for_tax_code', message: 'Line 2: a private share on tax code x is not supported' }))).toBe('line.1.privateShare');
+      expect(privateShareFieldOf(new ApiError(409, { reason: 'domain_error', code: 'period_closed', message: 'Line 2: closed' }))).toBeUndefined();
+    });
   });
 
   describe('the asset choice of a line', () => {

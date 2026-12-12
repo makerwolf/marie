@@ -161,3 +161,57 @@ describe('BookDialog for an income receipt (ADR-0045)', () => {
     expect(within(dialog).queryByText('Als Ausgabe wird gebucht', { exact: false })).not.toBeInTheDocument();
   });
 });
+
+describe('BookDialog for a receipt with a private share (ADR-0051)', () => {
+  const base = receipt('r-share', '2026-04-01', 'A1 Telekom');
+  const shared = { ...base, status: 'ready', lines: [{ position: 1, description: 'Telefon', accountId: 'a-exp', taxCodeKey: 'AT:vat.standard', net: 100_00, tax: 20_00, rateBpSnapshot: null, asset: null, importedAsset: false, privateShareBp: 2000, privateShareNote: 'geschätzt' }] };
+  const derived = { lines: [{ blank: false, complete: true, errors: {}, rateBp: 2000, net: 100_00, tax: 20_00, gross: 120_00, snappedFromBp: null, derived: [], codeRateBp: 2000 }], sums: { net: 100_00, tax: 20_00, gross: 120_00 }, totals: { net: 100_00, tax: 20_00, gross: 120_00 }, overrideDiff: { net: 0, tax: 0, gross: 0 }, overrideErrors: {}, warnings: [], ok: true };
+  const routes = (extra: Parameters<typeof signedInRoutes>[0] = {}) =>
+    signedInRoutes({
+      'POST /api/commands/receipt.get': () => ok(shared),
+      'POST /api/commands/receipt.list': () => ok({ receipts: [shared] }),
+      'POST /api/commands/receipt.derive_amounts': () => ok(derived),
+      'POST /api/commands/asset.classes': () => ({ status: 422, body: { error: { reason: 'domain_error', message: 'no assets' } } }),
+      ...extra,
+    });
+
+  it('shows the private part as its own marked row and says what it means, before anything is posted', async () => {
+    const entry = {
+      ...ENTRY,
+      id: 'e-draft',
+      status: 'draft',
+      lines: [
+        { accountId: 'a-exp', amount: 80_00, currency: 'EUR', tax: { code: 'AT:vat.standard', rateBp: 2000, baseAmount: 80_00, amount: 16_00 }, receiptId: 'r-share' },
+        { accountId: 'a-vat', amount: 16_00, currency: 'EUR' },
+        { accountId: 'a-priv', amount: 24_00, currency: 'EUR', purpose: 'private_share', receiptId: 'r-share' },
+        { accountId: 'a-bank', amount: -120_00, currency: 'EUR' },
+      ],
+    };
+    mockApi(routes({ 'POST /api/commands/receipt.book': () => ok({ entry, warnings: [] }) }));
+    const user = userEvent.setup();
+    renderApp('/receipts/r-share');
+    await user.click(await screen.findByTestId('book'));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Entwurf erstellen und ansehen' }));
+    expect(await within(dialog).findByTestId('book-private-share')).toHaveTextContent(/Privatkonto/u);
+    expect(within(dialog).getByText(/Davon privat: 24,00\s€/u)).toBeInTheDocument();
+    expect(within(dialog).getAllByTestId('private-share-row')).toHaveLength(1);
+    expect(within(dialog).getByTestId('private-share-row')).toHaveTextContent('Privatanteil');
+  });
+
+  it('shows the refusal of a tax code in words at the field of the line', async () => {
+    mockApi(
+      routes({
+        'POST /api/commands/receipt.book': () => fail(409, 'domain_error', 'Line 1: a private share on tax code AT:vat.rc is not supported', { code: 'private_share_not_supported_for_tax_code' }),
+      }),
+    );
+    const user = userEvent.setup();
+    renderApp('/receipts/r-share');
+    await user.click(await screen.findByTestId('book'));
+    const dialog = await screen.findByRole('dialog');
+    await user.click(within(dialog).getByRole('button', { name: 'Entwurf erstellen und ansehen' }));
+    expect(await within(dialog).findByText(/Mit diesem Steuercode ist kein Privatanteil möglich/u)).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
+    expect(await screen.findByTestId('private-share-refusal')).toHaveTextContent(/Mit diesem Steuercode ist kein Privatanteil möglich/u);
+  });
+});

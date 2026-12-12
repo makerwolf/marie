@@ -1,0 +1,33 @@
+/** The private share of a receipt line (ADR-0051, slice 3): English. */
+export const privateShareEn = {
+  'privateShare.toggle': 'Private share',
+  'privateShare.toggle.hint':
+    'Turn this on if you used part of the expense privately. The private part is not a business expense and carries no input tax deduction. It shows on the page "Private".',
+  'privateShare.blockedByAsset': 'Not possible while the line is capitalised as an asset: the private use of an asset cannot be booked yet. Turn off "Capitalise as an asset" first.',
+  'asset.blockedByPrivateShare': 'Not possible while the line has a private share: the private use of an asset cannot be booked yet. Turn off the private share first.',
+  'privateShare.group': 'Private share of line {number}',
+  'privateShare.percent': 'Private share in percent',
+  'privateShare.percent.hint': 'For example 20 or 12.5. At 100 the line needs no category.',
+  'privateShare.note': 'How was it determined?',
+  'privateShare.note.hint': 'For example "estimated" or "from the itemised phone bill". You set the amount; keep proof ready.',
+  'privateShare.effect.business': 'Business: net {net}, input tax {tax}',
+  'privateShare.effect.allPrivate': 'Business: nothing, no input tax either',
+  'privateShare.effect.private': 'Private: {amount} (gross, without input tax)',
+  'privateShare.effect.noCategory': 'The category may stay empty.',
+  'privateShare.effect.hint': 'This is a preview. When you book, MARIE splits the line like this and shows you the booking first.',
+  'privateShare.readonly': 'Private share: {percent} %',
+  'privateShare.readonly.note': 'determined: {note}',
+  'privateShare.error.empty': 'Please enter the private share in percent.',
+  'privateShare.error.invalid': 'Please enter a number, for example 20 or 12.5.',
+  'privateShare.error.range': 'The private share must be above 0 and at most 100 percent.',
+  'check.private_share_on_income': 'Line {line}: income has no private share.',
+  'check.private_share_on_asset': 'Line {line}: a line has either "Capitalise as an asset" or a private share, not both.',
+  'error.domain.private_share_on_income': 'Income has no private share.',
+  'error.domain.private_share_on_asset': 'A line has either "Capitalise as an asset" or a private share, not both: the private use of an asset cannot be booked yet.',
+  'error.domain.private_share_not_supported_for_asset': 'A line has either "Capitalise as an asset" or a private share, not both: the private use of an asset cannot be booked yet.',
+  'error.domain.private_share_not_supported_for_tax_code':
+    'A private share is not possible with this tax code (reverse charge, intra-Community acquisition): you owe the tax on the whole supply, but the input tax is due for the business part only. Choose another tax code or turn off the private share.',
+  'book.privateShare.title': 'Of this private: {amount}',
+  'book.privateShare.body': 'The business part is on the category, and input tax is deducted for it only. The private part is on the private account without input tax and shows on the page "Private".',
+  'journal.purpose.private_share': 'Private share',
+} as const;

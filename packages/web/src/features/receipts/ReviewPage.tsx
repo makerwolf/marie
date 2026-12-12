@@ -97,6 +97,8 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
   const api = useRef<ReviewApi | undefined>(undefined);
   const [pane, setPane] = useState<'document' | 'fields'>('fields');
   const [bookOpen, setBookOpen] = useState(false);
+  // What the booking refused about a field of the form (the private share of a line, ADR-0051), by the code of the refusal: shown in words at that field.
+  const [bookRefusals, setBookRefusals] = useState<Record<string, string>>({});
 
   const blocker = useBlocker({ shouldBlockFn: () => dirtyRef.current, enableBeforeUnload: () => dirtyRef.current, withResolver: true });
 
@@ -117,7 +119,11 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
   const setApi = useCallback((value: ReviewApi) => {
     api.current = value;
   }, []);
-  const openBook = useCallback(() => setBookOpen(true), []);
+  const openBook = useCallback(() => {
+    setBookRefusals({});
+    setBookOpen(true);
+  }, []);
+  const bookRefused = useCallback((field: string, code: string) => setBookRefusals({ [field]: code }), []);
   const goNext = useCallback(() => {
     setBookOpen(false);
     if (next.data !== undefined && next.data !== null) void navigate({ to: '/receipts/$receiptId', params: { receiptId: next.data } });
@@ -301,12 +307,12 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
             </Alert>
           )}
           <ExtractionNote extraction={data.extraction} state={data.extractionState} receiptId={data.id} status={data.status} mimeType={file?.mimeType} canWrite={canWrite} />
-          <ReviewFields key={`${data.id}:${data.direction}:${data.series?.id ?? "none"}:${formRun ?? runKey}`} receipt={data} locked={!canWrite} onDirtyChange={setDirty} onApi={setApi} onBook={openBook} />
+          <ReviewFields key={`${data.id}:${data.direction}:${data.series?.id ?? "none"}:${formRun ?? runKey}`} receipt={data} locked={!canWrite} onDirtyChange={setDirty} onApi={setApi} onBook={openBook} externalErrors={bookRefusals} />
           <InquiryPanel subject={{ kind: 'receipt', id: data.id }} />
         </div>
       </section>
 
-      <BookDialog key={data.id} open={bookOpen} onClose={() => setBookOpen(false)} receipt={data} existingDraft={draftEntry?.id} onNext={goNext} nextAvailable={next.data !== null && next.data !== undefined} />
+      <BookDialog key={data.id} onRefused={bookRefused} open={bookOpen} onClose={() => setBookOpen(false)} receipt={data} existingDraft={draftEntry?.id} onNext={goNext} nextAvailable={next.data !== null && next.data !== undefined} />
 
       <Dialog open={blocker.status === 'blocked'} onClose={() => blocker.reset?.()} labelledBy="leave-title">
         <div className="stack">

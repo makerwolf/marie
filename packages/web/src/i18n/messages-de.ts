@@ -31,6 +31,7 @@ import { layoutsDe } from './messages-layouts-de';
 import { assetsDe } from './messages-assets-de';
 import { journalDe } from './messages-journal-de';
 import { yearEndDe } from './messages-yearEnd-de';
+import { privateShareDe } from './messages-privateShare-de';
 import { zmDe } from './messages-zm-de';
 import { settleDe } from './messages-settle-de';
 
@@ -48,6 +49,7 @@ export const de = {
   ...vehiclesDe,
   ...privateDe,
   ...yearEndDe,
+  ...privateShareDe,
   ...zmDe,
   ...overviewDe,
   ...agentsDe,

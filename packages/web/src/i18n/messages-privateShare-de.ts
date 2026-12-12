@@ -1,0 +1,33 @@
+/** The private share of a receipt line (ADR-0051, slice 3): German (Austria), formal "Sie". */
+export const privateShareDe = {
+  'privateShare.toggle': 'Privatanteil',
+  'privateShare.toggle.hint':
+    'Schalten Sie das ein, wenn Sie einen Teil der Ausgabe privat genutzt haben. Der private Teil ist keine Betriebsausgabe und berechtigt nicht zum Vorsteuerabzug. Er erscheint auf der Seite „Privat“.',
+  'privateShare.blockedByAsset': 'Nicht möglich, solange die Zeile als Anlage aktiviert wird: Die private Nutzung einer Anlage lässt sich noch nicht buchen. Schalten Sie zuerst „Als Anlage aktivieren“ aus.',
+  'asset.blockedByPrivateShare': 'Nicht möglich, solange die Zeile einen Privatanteil hat: Die private Nutzung einer Anlage lässt sich noch nicht buchen. Schalten Sie zuerst den Privatanteil aus.',
+  'privateShare.group': 'Privatanteil der Zeile {number}',
+  'privateShare.percent': 'Privatanteil in Prozent',
+  'privateShare.percent.hint': 'Zum Beispiel 20 oder 12,5. Bei 100 braucht die Zeile keine Kategorie.',
+  'privateShare.note': 'Wie ermittelt?',
+  'privateShare.note.hint': 'Zum Beispiel „geschätzt“ oder „laut Einzelverbindungsnachweis“. Die Höhe legen Sie fest; halten Sie einen Nachweis bereit.',
+  'privateShare.effect.business': 'Betrieblich: netto {net}, Vorsteuer {tax}',
+  'privateShare.effect.allPrivate': 'Betrieblich: nichts, auch keine Vorsteuer',
+  'privateShare.effect.private': 'Privat: {amount} (brutto, ohne Vorsteuer)',
+  'privateShare.effect.noCategory': 'Die Kategorie darf leer bleiben.',
+  'privateShare.effect.hint': 'Das ist die Vorschau. Beim Buchen teilt MARIE die Zeile so auf und zeigt Ihnen die Buchung vorher.',
+  'privateShare.readonly': 'Privatanteil: {percent} %',
+  'privateShare.readonly.note': 'ermittelt: {note}',
+  'privateShare.error.empty': 'Bitte geben Sie den Privatanteil in Prozent an.',
+  'privateShare.error.invalid': 'Bitte geben Sie eine Zahl an, zum Beispiel 20 oder 12,5.',
+  'privateShare.error.range': 'Der Privatanteil muss größer als 0 und höchstens 100 Prozent sein.',
+  'check.private_share_on_income': 'Zeile {line}: Eine Einnahme hat keinen Privatanteil.',
+  'check.private_share_on_asset': 'Zeile {line}: Eine Zeile hat entweder „Als Anlage aktivieren“ oder einen Privatanteil, nicht beides.',
+  'error.domain.private_share_on_income': 'Eine Einnahme hat keinen Privatanteil.',
+  'error.domain.private_share_on_asset': 'Eine Zeile hat entweder „Als Anlage aktivieren“ oder einen Privatanteil, nicht beides: Die private Nutzung einer Anlage lässt sich noch nicht buchen.',
+  'error.domain.private_share_not_supported_for_asset': 'Eine Zeile hat entweder „Als Anlage aktivieren“ oder einen Privatanteil, nicht beides: Die private Nutzung einer Anlage lässt sich noch nicht buchen.',
+  'error.domain.private_share_not_supported_for_tax_code':
+    'Mit diesem Steuercode ist kein Privatanteil möglich (Reverse Charge, innergemeinschaftlicher Erwerb): Die Steuer schulden Sie für die ganze Lieferung, die Vorsteuer steht aber nur für den betrieblichen Teil zu. Wählen Sie einen anderen Steuercode oder schalten Sie den Privatanteil aus.',
+  'book.privateShare.title': 'Davon privat: {amount}',
+  'book.privateShare.body': 'Der betriebliche Teil steht auf der Kategorie, die Vorsteuer wird nur für ihn abgezogen. Der private Teil steht ohne Vorsteuer auf dem Privatkonto und erscheint auf der Seite „Privat“.',
+  'journal.purpose.private_share': 'Privatanteil',
+} as const;

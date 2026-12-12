@@ -37,6 +37,7 @@ Zahlung. Die Beträge stehen in der Grundwährung.
   bezahlte Vorsteuer (9233), Zahlung an das Finanzamt (9230) und Gutschrift vom Finanzamt (9090); sie stehen
   aufgeklappt unter ihrer Kennzahl.
 - **Nicht abzugsfähige Vorsteuer** bleibt in der Kennzahl der Ausgabe, zu der sie gehört.
+- **Privatanteil einer Belegzeile:** Die Zeile enthält nur den betrieblichen Teil; der private Teil steht auf der Seite **Privat** und in keiner Kennzahl ([belege.md](belege.md), [privat.md](privat.md)).
 - **Aufwand ohne Korrekturzeile** und **Konten ohne Kennzahl**: siehe unten.
 
 **Abschnitte:** **Einnahmen**, **Ausgaben**, **Ergebnis**, **Korrekturen**, **Ergebnis nach Korrekturen**. Jede

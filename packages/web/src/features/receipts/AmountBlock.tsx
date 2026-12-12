@@ -5,6 +5,7 @@ import { Icon } from '../../ui/Icon';
 import styles from './Amounts.module.css';
 import { emptyLine, type Derived, type LineForm, type OverrideForm } from './reviewForm';
 import { AssetFields, type AssetRules } from './AssetFields';
+import { PrivateShareFields } from './PrivateShareFields';
 import { chipRates, taxCodeLabel, type TaxCodeInfo } from './taxCodes';
 
 type DerivedLine = Derived['lines'][number];
@@ -39,6 +40,8 @@ export interface AmountBlockProps {
     /** The date put into service that a new asset starts with (the date of the receipt, as typed). */
     readonly defaultInServiceDate: string;
   } | undefined;
+  /** The private share per line (ADR-0051): offered on expense receipts only. */
+  readonly privateShare?: boolean | undefined;
   /** The marks of a model's proposal (ADR-0030) for the lines and the three totals; each is already a finished element or absent. */
   readonly marks?: { readonly lines?: ReactNode; readonly netTotal?: ReactNode; readonly taxTotal?: ReactNode; readonly grossTotal?: ReactNode } | undefined;
   /** No "printed totals differ" section (a booking without a document has no printed totals). */
@@ -142,6 +145,7 @@ export function AmountBlock(props: AmountBlockProps) {
             onRemove={() => props.onLines(lines.filter((_line, position) => position !== index))}
             currency={props.currency}
             assets={props.assets}
+            privateShare={props.privateShare === true}
           />
         ))}
       </ol>
@@ -268,6 +272,7 @@ function LineEditor({
   onRemove,
   currency,
   assets,
+  privateShare,
 }: {
   index: number;
   line: LineForm;
@@ -289,6 +294,7 @@ function LineEditor({
   onRemove: () => void;
   currency: string;
   assets: AmountBlockProps['assets'];
+  privateShare: boolean;
 }) {
   const i18n = useI18n();
   const { t } = i18n;
@@ -455,6 +461,8 @@ function LineEditor({
           onChange={onChange}
         />
       )}
+
+      {privateShare && <PrivateShareFields index={index} line={line} result={result} currency={currency} disabled={disabled} error={error} onChange={onChange} />}
 
       <p className={styles['result']} aria-live="polite" data-testid="line-result">
         {result !== undefined && result.complete && result.net !== null && result.tax !== null && result.gross !== null
