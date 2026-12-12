@@ -366,7 +366,8 @@ export class InMemoryLedgerRepository implements LedgerRepository {
         const taxCode = line.tax?.code ?? null;
         const key = `${year}|${month}|${line.accountId}|${taxCode ?? ''}`;
         const known = sums.get(key)?.row;
-        const tax = line.tax === undefined ? 0 : line.amount < 0 ? line.tax.amount : -line.tax.amount;
+        // The tax is signed as on the document: a reversal negates amount and tax together, so no branch on the sign of the amount.
+        const tax = line.tax === undefined ? 0 : line.tax.amount;
         sums.set(key, { row: { year, month, accountId: line.accountId, taxCode, net: (known?.net ?? 0) - line.amount, gross: (known?.gross ?? 0) - line.amount + tax } });
       }
     }

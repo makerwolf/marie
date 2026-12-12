@@ -173,4 +173,14 @@ describe.skipIf(!databaseTestsEnabled)('the measures of the threshold monitors o
     const found = (await measures()).direct;
     expect(found).toContainEqual({ year: 2026, month: 6, accountId: services, taxCode: 'imported', net: 700_00, gross: 840_00 });
   });
+
+  it('counts an income entry and its reversal as 0 net and 0 gross (the tax is signed as on the document)', async () => {
+    const services = await accountId('AT:ea.revenue_services');
+    const sale = await run('booking.record_income', { paymentDate: '2027-08-05', paymentAccount: 'cash', description: 'Verkauf', lines: [{ accountId: services, taxCodeKey: 'AT:vat.standard', net: 300_00, tax: 60_00 }] });
+    await run('journal.post', { id: sale['entry'].id });
+    const inAugust = async () => (await measures()).direct.filter((row) => row.year === 2027 && row.month === 8);
+    expect(await inAugust()).toEqual([expect.objectContaining({ net: 300_00, gross: 360_00 })]);
+    await run('journal.reverse', { id: sale['entry'].id });
+    expect(await inAugust()).toEqual([expect.objectContaining({ net: 0, gross: 0 })]);
+  });
 });
