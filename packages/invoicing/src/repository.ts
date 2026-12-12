@@ -715,6 +715,30 @@ export interface DocumentTurnover {
   readonly foreignCurrencyDocuments: number;
 }
 
+/**
+ * One tax code of one issued document, as the recapitulative statement needs it (ADR-0051 slice 5): the document's dates, the customer's VAT ID
+ * (the snapshot of the issue, else the contact's current one) and the cancellation document that cancelled it, if any.
+ */
+export interface RecapitulativeDocumentRow {
+  readonly documentId: string;
+  readonly number: string | null;
+  readonly type: 'invoice' | 'credit_note';
+  readonly kind: DocumentKind;
+  /** `cancelled` for an invoice that a cancellation document cancelled. */
+  readonly status: DocumentStatus;
+  readonly issueDate: IsoDate;
+  /** The last service day. */
+  readonly serviceTo: IsoDate;
+  readonly currency: string;
+  readonly taxCodeKey: string;
+  /** Net of the lines with this tax code, after the discount on the whole document, less the share that deductions of advance invoices hold (as `turnoverByMonth`). */
+  readonly net: number;
+  readonly vatId: string | null;
+  readonly customerName: string | null;
+  /** The issued cancellation document of an invoice; null for a document that is not cancelled. */
+  readonly cancelledBy: { readonly documentId: string; readonly number: string | null; readonly issueDate: IsoDate } | null;
+}
+
 export interface DocumentRepository {
   createDraft(input: NewDraft): Promise<DocumentDetail>;
   /** Replaces the header fields (and the lines, when given) of a draft. */
@@ -734,6 +758,12 @@ export interface DocumentRepository {
    * whole document). One aggregate query.
    */
   turnoverByMonth(range: { readonly from: IsoDate; readonly to: IsoDate }, currency: string): Promise<DocumentTurnover>;
+  /**
+   * The issued invoices and credit notes (not drafts; cancelled invoices included, with their cancellation document) that have a line with one of `taxCodes`
+   * and whose issue date or last service day lies in the range, or whose cancellation document was issued in it: one row per document and tax code, any currency.
+   * One aggregate query.
+   */
+  recapitulativeRows(input: { readonly taxCodes: readonly string[]; readonly from: IsoDate; readonly to: IsoDate }): Promise<readonly RecapitulativeDocumentRow[]>;
   list(filter: DocumentFilter): Promise<readonly DocumentSummary[]>;
 
   /** The sequence of a scope, created with the given defaults when the organization has none yet. */

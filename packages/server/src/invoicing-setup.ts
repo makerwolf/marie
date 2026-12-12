@@ -65,6 +65,7 @@ import type { ExtractionJob } from './extraction-job.js';
 import { registerJournalDocumentsCommands } from './journal-documents.js';
 import { registerJournalReversePreviewCommands } from './journal-reverse-preview.js';
 import { registerMonitorCommands } from './monitors.js';
+import { registerRecapitulativeStatementCommands } from './recapitulative-statement.js';
 import { registerOverviewCommands } from './overview.js';
 import { closeExtras } from './year-close-items.js';
 import { registerSetupCommands } from './setup.js';
@@ -229,6 +230,7 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
   registerBankSeriesProposalCommands(registry, countries);
   registerOverviewCommands(registry, countries);
   registerMonitorCommands(registry, countries);
+  registerRecapitulativeStatementCommands(registry, countries);
   registerImportCommands(registry, countries, { closeExtras });
   registerVatReturnCommands(registry, countries);
   registerJournalReversePreviewCommands(registry);

@@ -81,7 +81,7 @@ describe('country module AT: invoicing', () => {
   });
 
   describe('exempt supplies of § 6 Abs 1 UStG (ADR-0046)', () => {
-    const exempt = new Map(austria.tax.codes('2026-12-01').filter((code) => code.key.startsWith('AT:vat.exempt.') && code.key !== 'AT:vat.exempt.small_business').map((code) => [code.key, code]));
+    const exempt = new Map(austria.tax.codes('2026-12-01').filter((code) => code.key.startsWith('AT:vat.exempt.') && code.key !== 'AT:vat.exempt.small_business' && code.key !== 'AT:vat.exempt.intra_community_supply').map((code) => [code.key, code]));
     const invoiceable = ['AT:vat.exempt.real_estate_supply', 'AT:vat.exempt.no_deduction_counted', 'AT:vat.exempt.no_deduction_not_counted'];
 
     it('has six codes: the three without input tax deduction are for invoices (E, with the note), the three export-like ones are not', () => {
@@ -132,6 +132,59 @@ describe('country module AT: invoicing', () => {
           expect(keys.filter((key) => exempt.has(key))).toEqual([]);
         }
       }
+    });
+  });
+
+  describe('intra-Community supply of goods (ADR-0051 slice 5)', () => {
+    const code = austria.tax.codes('2026-12-01').find((candidate) => candidate.key === 'AT:vat.exempt.intra_community_supply');
+    const euSeller = { ...seller };
+    const euBuyer = { name: 'Client SARL', address: { line1: '1 Rue Exemple', postCode: '75001', city: 'Paris', countryCode: 'FR' }, vatId: 'FR12345678901', isBusiness: true };
+    const goodsLine = { description: 'Fotodrucke', quantityMilli: 1000, taxCodeKey: 'AT:vat.exempt.intra_community_supply', rateBp: 0, category: 'exempt' as const, net: 100_00, tax: 0 };
+    const goods = (extra: Record<string, unknown> = {}) => facts({ buyer: euBuyer, lines: [goodsLine], netTotal: 100_00, taxTotal: 0, grossTotal: 100_00, ...extra });
+
+    it('needs the recipient\'s country and a date or period of supply, which the e-invoice carries (BR-IC-11, BR-IC-12)', () => {
+      const keys = (document: ReturnType<typeof goods>) => austria.invoiceRules.validate(document, standard).map((issue) => issue.messageKey);
+      expect(keys(goods())).not.toContain('AT:invoice.buyer_country_missing_intra_community');
+      expect(keys(goods({ buyer: { ...euBuyer, address: { ...euBuyer.address, countryCode: '' } } }))).toContain('AT:invoice.buyer_country_missing_intra_community');
+      expect(keys(goods({ serviceFrom: undefined, serviceTo: undefined }))).toContain('AT:invoice.service_date_missing');
+    });
+
+    it('is an exempt output code with category K, line 000 and 017, the note and the kind goods', () => {
+      expect(code).toMatchObject({ direction: 'output', category: 'exempt', rate: 0, en16931Category: 'K', invoiceNoteKey: 'AT:invoice_note.intra_community_supply', recapitulativeKind: 'goods', countsForSmallBusinessLimit: true });
+      expect(code?.forInvoices).not.toBe(false);
+      expect(code?.reportLines?.map((l) => `${l.side}:${l.lineKey}:${l.amount}`)).toEqual(['output:000:base', 'output:017:base']);
+      expect(code?.source.url).toContain('10004929');
+      expect(code?.source.reviewedByTaxAdvisor).toBe(false);
+    });
+
+    it('marks the EU service as a service and no other code as reported', () => {
+      const kinds = Object.fromEntries(austria.tax.codes('2026-12-01').filter((c) => c.recapitulativeKind !== undefined).map((c) => [c.key, c.recapitulativeKind]));
+      expect(kinds).toEqual({ 'AT:vat.out_of_scope.eu_b2b_service': 'service', 'AT:vat.exempt.intra_community_supply': 'goods' });
+    });
+
+    it('prints the note in both languages, is never simplified and needs both VAT IDs', () => {
+      expect(austria.invoiceRules.validate(goods(), standard)).toEqual([]);
+      const notes = austria.invoiceRules.requiredNotes(goods(), standard);
+      expect(notes.map((note) => note.key)).toEqual(['AT:invoice_note.intra_community_supply']);
+      expect(notes[0]?.texts['de-AT']).toContain('Art. 6 Abs. 1 iVm Art. 7');
+      expect(notes[0]?.texts['en']).toContain('Art. 6 (1)');
+      expect(notes[0]?.wordingNeedsReview).toBe(true);
+      expect(austria.invoiceRules.simplified(goods({ grossTotal: 50_00 }), standard)).toBe(false);
+      const paths = (document: ReturnType<typeof goods>) => austria.invoiceRules.validate(document, standard).map((issue) => `${issue.severity} ${issue.path}`);
+      expect(paths(goods({ buyer: { ...euBuyer, vatId: undefined } }))).toEqual(['error buyer.vatId']);
+      expect(paths(goods({ seller: { ...euSeller, vatId: undefined } }))).toEqual(['error seller.vatId']);
+      expect(paths(goods({ buyer: { ...euBuyer, address: { ...euBuyer.address, countryCode: 'AT' } } }))).toEqual(['error buyer.address']);
+      expect(paths(goods({ lines: [{ ...goodsLine, tax: 20_00 }] }))).toEqual(['error lines[0].tax']);
+      expect(paths(goods({ issueDate: '2026-06-20' }))).toEqual(['warning issueDate']);
+    });
+
+    it('is suggested for goods to an EU business with a VAT ID, standard scheme only', () => {
+      const resolve = (extra: Record<string, unknown>) => austria.tax.resolve({ sellerScheme: 'AT:standard', supplyDate: '2026-05-02', buyerCountry: 'FR', buyerIsBusiness: true, buyerHasVatId: true, kind: 'goods', ...extra } as never);
+      expect(resolve({}).suggestions.map((s) => [s.taxCodeKey, s.isDefault, s.noteKeys])).toEqual([['AT:vat.exempt.intra_community_supply', true, ['AT:invoice_note.intra_community_supply']]]);
+      expect(resolve({ buyerHasVatId: false }).suggestions).toEqual([]);
+      expect(resolve({ buyerIsBusiness: false, buyerHasVatId: false }).suggestions).toEqual([]);
+      expect(resolve({ kind: 'service' }).suggestions.map((s) => s.taxCodeKey)).toEqual(['AT:vat.out_of_scope.eu_b2b_service']);
+      expect(resolve({ sellerScheme: 'AT:small_business' }).suggestions).toEqual([]);
     });
   });
 

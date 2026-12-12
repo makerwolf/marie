@@ -53,8 +53,9 @@ What stands between this state and the MVP, in this order:
    slices). Built on 2026-12-12: the E 1a figures as a report (slice 1)
    the screen for closing a year with its checklist (slice 2) and the
    monitors for thresholds on the overview (slice 4); the private share
-   of a receipt line on the server (slice 3, no screen yet). Not built:
-   the screens for private shares and the recapitulative statement.
+   of a receipt line on the server (slice 3, no screen yet) and the
+   recapitulative statement as a list (slice 5). Not built: the screens
+   for private shares.
 4. **What makes daily use comfortable.** OCR for scans, intake by mail and
    phone camera, supplier rules, reminders.
 
@@ -337,10 +338,14 @@ Built:
   Kleinunternehmer limit, the VAT return period, the cash register and
   bookkeeping limits, each with its figure, the distance to the limit,
   what follows and what the figure does not know
+- The recapitulative statement (ZM) as a list for typing in (ADR-0051
+  slice 5, built 2026-12-12): per period the customer's VAT id, the kind
+  and the sum in whole Euro with the invoices behind it, problems and
+  corrections of earlier periods, CSV; the tax code for intra-Community
+  supplies of goods
 
 Open:
 - Private withdrawals from the cash box
-- The recapitulative statement (ZM) as a list for manual entry
 - A reminder before a due date; the tax number on the organization
 - The test transmission in FinanzOnline
 

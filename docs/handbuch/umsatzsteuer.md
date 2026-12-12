@@ -178,10 +178,44 @@ Steuer; die Bemessungsgrundlage steht in Zeile 000 und in der Zeile des Codes.
   [TAX_ADVISOR_QUESTIONS.md](../TAX_ADVISOR_QUESTIONS.md)); Quelle: § 6 Abs 1 und 2, § 11 Abs 1 Z 3 lit e, § 12 Abs 3
   bis 5 UStG, am 2026-12-10 auf RIS gelesen; die UStR nicht gelesen. Siehe [ADR-0046](../adr/0046-exempt-supplies.md).
 
+## Zusammenfassende Meldung
+
+Wer Waren an Unternehmen in anderen EU-Ländern liefert (innergemeinschaftliche Lieferung) oder ihnen sonstige
+Leistungen mit dem Steuercode „sonstige Leistung an EU-Unternehmer“ berechnet, meldet das in der
+Zusammenfassenden Meldung (ZM). Sie finden sie über den Link **Zusammenfassende Meldung** oben auf der Seite
+Umsatzsteuer (Adresse `/vat/zm`); dort führt **‹ Umsatzsteuer** zurück.
+
+- **Liste der Zeiträume.** Je Jahr die Monate, oder die Quartale, wenn Ihr Steuerprofil das Quartal als
+  Voranmeldungszeitraum hat (Kleinunternehmer melden vierteljährlich). Je Zeitraum: Abgabe bis (Ende des Folgemonats),
+  Zahl der Zeilen, offene Punkte und zu berichtigende frühere Meldungen. Ein Zeitraum ohne Umsätze dieser Art sagt
+  „Nichts zu melden“; eine Meldung ohne Angaben wird nicht abgegeben.
+- **Welcher Zeitraum.** Sonstige Leistungen zählen nach dem Tag, an dem sie erbracht wurden, Waren nach dem
+  Rechnungsdatum, spätestens im Zeitraum, in dem der Monat nach der Lieferung endet. Die Zahlung spielt keine Rolle:
+  Die Meldung folgt nicht der Einnahmen-Ausgaben-Rechnung. Eine Anzahlungsrechnung zählt im Zeitraum ihrer
+  Ausstellung (Annahme).
+- **Die Zeilen.** Je UID des Kunden und Art (Lieferung von Waren, sonstige Leistung, Dreiecksgeschäft) eine Zeile mit
+  dem Betrag in ganzen Euro, so wie man ihn in das Portal tippt: Cent werden abgeschnitten, nicht gerundet. Neben
+  der UID steht **Kopieren**. **n Rechnungen** klappt die Rechnungen hinter der Zeile auf (Nummer als Link,
+  Ausstellungstag, Leistungstag, Netto, die genaue Summe). Unten steht die Summe der Zeilen.
+- **Zu klären.** Eine Rechnung ohne UID des Kunden fehlt in der Liste; eine UID, die nicht wie die eines anderen
+  EU-Staats aussieht, und eine Rechnung in Fremdwährung sind ebenfalls Fehler. Jeder Punkt hat einen Satz und einen
+  Link zur Rechnung. Eine ausgestellte Rechnung ändern Sie wie sonst: wieder öffnen, soweit Ihre Einstellung es
+  erlaubt, oder stornieren und neu schreiben (siehe [rechnungen.md](rechnungen.md)). Negative Summen und Summen unter
+  einem Euro sind Hinweise.
+- **Frühere Meldungen berichtigen.** Stornieren Sie eine Rechnung, die in einer früheren Meldung stand, zeigt der
+  Zeitraum der Stornierung, welche frühere Meldung mit welcher UID von welchem auf welchen Betrag zu berichtigen ist.
+  Berichtigt wird im Portal, nach dem Gesetz innerhalb eines Monats (Art. 21 Abs. 8 Binnenmarktregelung); die Seite
+  weist darauf hin, dass das nicht von einer Steuerberatung geprüft ist.
+- **CSV.** Die Schaltfläche **CSV** lädt die Liste als Datei zum Abtippen. Solange ein Fehler unter „Zu klären“
+  steht, ist sie ausgeschaltet; daneben steht der Grund. Ein Zeitraum ohne Zeilen hat keine Datei.
+- **Was MARIE nicht tut.** MARIE übermittelt nichts an das Finanzamt und merkt sich nicht, dass eine Meldung
+  abgegeben wurde. Die Regeln (Art. 21 Binnenmarktregelung, UStR Rz 2807 und 4171) wurden von keiner Steuerberatung
+  geprüft (Q-81).
+
 ## Grenzen
 
-- Nur die Voranmeldung U 30. Jahreserklärung (U 1), Zusammenfassende Meldung und Einreichen über Web-Service gibt
-  es nicht. Ob für Sie eine Voranmeldung Pflicht ist, prüft MARIE nicht.
+- Nur die Voranmeldung U 30. Jahreserklärung (U 1) und Einreichen über Web-Service gibt es nicht; die
+  Zusammenfassende Meldung gibt es nur als Liste zum Abtippen. Ob für Sie eine Voranmeldung Pflicht ist, prüft MARIE nicht.
 - Eine Datei lässt sich erst für Zeiträume ab Juli 2026 erzeugen (nur dafür kennt MARIE das Dateiformat); ein
   Quartal, das den laufenden Monat enthält, wird abgelehnt. Frühere Zeiträume zeigen Zahlen und Probleme.
 - Nur die Kennzahlen, die die vorhandenen Steuercodes speisen; nicht alle Zeilen des Formulars. Gutschriften auf

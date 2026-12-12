@@ -203,6 +203,8 @@ export function registerTaxProfileCommands(registry: CommandRegistry, countries:
             inputDeductible: z.boolean(),
             /** An output code whose supply is exempt without input tax deduction: a screen shows a hint (ADR-0046). */
             noInputDeduction: z.boolean().optional(),
+            /** The kind of line the code's supplies make in the recapitulative statement (ADR-0051 slice 5); absent: they are not reported. */
+            recapitulativeKind: z.enum(['goods', 'service', 'triangular']).optional(),
             validFrom: isoDate,
             validUntil: isoDate.nullable(),
             /** Short names by locale, from the country module; empty when the module has none. */
@@ -226,6 +228,7 @@ export function registerTaxProfileCommands(registry: CommandRegistry, countries:
                 rateBp: code.rate,
                 inputDeductible: code.inputDeductible ?? true,
                 noInputDeduction: code.noInputDeduction ?? false,
+                ...(code.recapitulativeKind !== undefined && { recapitulativeKind: code.recapitulativeKind }),
                 validFrom: code.validFrom,
                 validUntil: code.validUntil ?? null,
                 labels: { ...code.labels },

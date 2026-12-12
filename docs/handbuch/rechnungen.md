@@ -102,6 +102,16 @@ steht dort „Dafür gibt es keine verifizierte Regel“: Sie wählen die Steuer
 nichts still ein. Die Hinweise, die später auf der Rechnung stehen, zeigt der Block **Hinweise, die auf der
 Rechnung stehen** in der Sprache der Rechnung.
 
+### Lieferung von Waren in ein anderes EU-Land
+
+Für die steuerfreie innergemeinschaftliche Lieferung gibt es den Steuercode „innergemeinschaftliche Lieferung“.
+Er braucht die UID Ihres Unternehmens und die UID des Kunden in einem anderen EU-Mitgliedstaat; fehlt eine, ist
+der Code nicht zulässig. Die Rechnung trägt dann den Hinweis auf die steuerfreie innergemeinschaftliche Lieferung
+(Textvorschlag von MARIE, steuerlich nicht geprüft). Der Editor schlägt diesen Code nie von selbst vor, weil MARIE
+nicht weiß, ob wirklich Waren in das andere Land gelangen; Sie wählen ihn in der Liste der Steuercodes der Position.
+Die Lieferung erscheint danach in der Zusammenfassenden Meldung
+([umsatzsteuer.md](umsatzsteuer.md)).
+
 ### Rabatt auf das ganze Dokument
 
 **Rabatt auf das ganze Dokument** gilt zusätzlich zum Rabatt je Position, in Prozent oder als Betrag (bei

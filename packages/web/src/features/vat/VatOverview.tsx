@@ -153,6 +153,12 @@ export function VatOverview({ year, kind }: { year: number; kind: 'month' | 'qua
         </fieldset>
       </div>
       <CarryOverHint />
+      <p className={styles['zmLink']}>
+        <Link to="/vat/zm" search={{ year }} data-testid="zm-link">
+          {t('zm.link')}
+        </Link>{' '}
+        <span className="muted">{t('zm.link.lead')}</span>
+      </p>
       {periods.isError && <ErrorNotice error={periods.error} />}
       {periods.isPending && (
         <p role="status" className="muted">

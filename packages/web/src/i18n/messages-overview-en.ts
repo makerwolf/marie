@@ -77,7 +77,7 @@ export const overviewEn: Record<keyof typeof overviewDe, string> = {
   'overview.monitors.consequence': 'What this means',
   'overview.monitors.consequence.fromDate': 'From {date}.',
   'overview.monitors.consequence.noDate': 'From when is not known.',
-  'overview.monitors.unknowns': 'What this figure does not know',
+  'overview.monitors.unknowns': 'What this figure does not know and where the limit comes from',
   'overview.monitors.sources': 'Source',
   'overview.monitors.sourcesMany': 'Sources',
   'overview.monitors.sourceChecked': 'read on {date}, not reviewed by a tax advisor',

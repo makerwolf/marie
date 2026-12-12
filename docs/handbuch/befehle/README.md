@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 261 Befehle in 45 Gruppen.
+Stand: 264 Befehle in 46 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -62,6 +62,7 @@ Stand: 261 Befehle in 45 Gruppen.
 | [`organization_profile.*`](organization_profile.md) | 2 | [Einstellungen](../einstellungen.md) |
 | [`overview.*`](overview.md) | 1 | [Übersicht](../uebersicht.md) |
 | [`private.*`](private.md) | 1 | [Privat](../privat.md) |
+| [`recapitulative_statement.*`](recapitulative_statement.md) | 3 | – |
 | [`receipt.*`](receipt.md) | 14 | [Belege](../belege.md) |
 | [`receipt_series.*`](receipt_series.md) | 12 | [Wiederkehrende Belege](../wiederkehrende-belege.md) |
 | [`setup.*`](setup.md) | 3 | [Erste Schritte](../erste-schritte.md) |
@@ -105,7 +106,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `items:read` | 2 | ja | ja | ja | ja |
 | `items:write` | 5 | ja | ja | – | – |
 | `ledger:post` | 11 | ja | ja | – | ja |
-| `ledger:read` | 34 | ja | ja | ja | ja |
+| `ledger:read` | 37 | ja | ja | ja | ja |
 | `ledger:write` | 16 | ja | ja | – | ja |
 | `mail_settings:read` | 1 | ja | – | – | – |
 | `mail_settings:write` | 2 | ja | – | – | – |
@@ -330,6 +331,9 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`organization_profile.set`](organization_profile.md#organization_profileset) | `invoices:write` | `irreversible` |
 | [`overview.get`](overview.md#overviewget) | `ledger:read` | `read` |
 | [`private.list`](private.md#privatelist) | `ledger:read` | `read` |
+| [`recapitulative_statement.export`](recapitulative_statement.md#recapitulative_statementexport) | `ledger:read` | `read` |
+| [`recapitulative_statement.get`](recapitulative_statement.md#recapitulative_statementget) | `ledger:read` | `read` |
+| [`recapitulative_statement.periods`](recapitulative_statement.md#recapitulative_statementperiods) | `ledger:read` | `read` |
 | [`receipt_series.assign_receipt`](receipt_series.md#receipt_seriesassign_receipt) | `receipts:write` | `irreversible` |
 | [`receipt_series.create`](receipt_series.md#receipt_seriescreate) | `receipts:write` | `irreversible` |
 | [`receipt_series.create_receipt`](receipt_series.md#receipt_seriescreate_receipt) | `receipts:write` | `draft` |

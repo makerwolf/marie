@@ -16,6 +16,7 @@ import { registerInquiryCommands } from './inquiries.js';
 import { closeExtras } from './year-close-items.js';
 import { registerMemberCommands } from './members.js';
 import { registerMonitorCommands } from './monitors.js';
+import { registerRecapitulativeStatementCommands } from './recapitulative-statement.js';
 import { registerOverviewCommands } from './overview.js';
 import { registerSetupCommands } from './setup.js';
 import { registerReceiptCommands, type ReceiptCommandOptions } from '@marie/receipts';
@@ -90,6 +91,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerImportDraftCommands(registry, options.importDraft, options.importRun, options.importFetch, options.companyFetch);
   registerOverviewCommands(registry, countries);
   registerMonitorCommands(registry, countries);
+  registerRecapitulativeStatementCommands(registry, countries);
   registerJournalReversePreviewCommands(registry);
   registerJournalDocumentsCommands(registry);
   registerSetupCommands(registry);

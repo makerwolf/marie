@@ -64,34 +64,36 @@ function MonitorCard({ monitor }: { monitor: Monitor }) {
           )}
         </div>
       )}
-      {unknowns.length > 0 && (
+      {(unknowns.length > 0 || monitor.sources.length > 0) && (
         <details className={styles['unknowns']}>
           <summary>{t('overview.monitors.unknowns')}</summary>
-          <ul>
-            {unknowns.map((entry) => (
-              <li key={entry.code}>{entry.text}</li>
-            ))}
-          </ul>
+          {unknowns.length > 0 && (
+            <ul>
+              {unknowns.map((entry) => (
+                <li key={entry.code}>{entry.text}</li>
+              ))}
+            </ul>
+          )}
+          {monitor.sources.length > 0 && (
+            <div className="hint">
+              <span className={styles['subhead']}>{monitor.sources.length === 1 ? t('overview.monitors.sources') : t('overview.monitors.sourcesMany')}</span>
+              <ul className={styles['sources']}>
+                {monitor.sources.map((source) => (
+                  <li key={source.citation}>
+                    {/^https?:\/\//u.test(source.url) ? (
+                      <a href={source.url} target="_blank" rel="noreferrer noopener">
+                        {source.citation}
+                      </a>
+                    ) : (
+                      source.citation
+                    )}{' '}
+                    ({t('overview.monitors.sourceChecked', { date: date(source.checkedOn) })})
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </details>
-      )}
-      {monitor.sources.length > 0 && (
-        <div className="hint">
-          <span className={styles['subhead']}>{monitor.sources.length === 1 ? t('overview.monitors.sources') : t('overview.monitors.sourcesMany')}</span>
-          <ul className={styles['sources']}>
-            {monitor.sources.map((source) => (
-              <li key={source.citation}>
-                {/^https?:\/\//u.test(source.url) ? (
-                  <a href={source.url} target="_blank" rel="noreferrer noopener">
-                    {source.citation}
-                  </a>
-                ) : (
-                  source.citation
-                )}{' '}
-                ({t('overview.monitors.sourceChecked', { date: date(source.checkedOn) })})
-              </li>
-            ))}
-          </ul>
-        </div>
       )}
     </li>
   );

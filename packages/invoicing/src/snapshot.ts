@@ -359,6 +359,8 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
     const category = code.en16931Category as VatCategory;
     // BR-IC-11: an intra-community supply needs a delivery date or an invoice period, and an advance invoice with no agreed time of supply has neither.
     if (category === 'K' && !datedSupply) return { skippedReason: 'An advance invoice with no agreed time of supply cannot carry e-invoice data for an intra-community supply (rule BR-IC-11 needs a delivery date or a period); the invoice is a plain PDF.' };
+    // BR-IC-02: an intra-community supply carries the seller's VAT ID (BT-31) and the buyer's VAT ID (BT-48).
+    if (category === 'K' && (!hasVatId || blankToUndefined(contact.vatId) === undefined)) return { skippedReason: 'An intra-community supply needs the VAT ID of the seller and of the buyer on the e-invoice (rule BR-IC-02); the invoice is a plain PDF.' };
     if (category !== 'S' && exemptionReasons[category] === undefined) {
       const note = notes.find((candidate) => candidate.key === code.invoiceNoteKey);
       if (note === undefined) return { skippedReason: `Tax code ${line.taxCodeKey} needs an exemption reason text, and the document carries no note for it.` };

@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "c94bd7311548a071";
+export const GENERATED_COMMANDS_VERSION = "1a714bd086513c07";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -11060,6 +11060,153 @@ export interface CommandTypes {
       }[];
     };
   };
+  /** The recapitulative statement of one month or quarter as a CSV for typing into FinanzOnline (UTF-8 with a byte order mark, semicolon, CRLF): per row the customer VAT ID, the kind, the amount in whole currency units and the numbers of the documents behind it. File name zm-<year>-<m01 to m12 or q1 to q4>.csv. Returns the bytes (base64); nothing is stored. Refused with recapitulative_statement_has_problems while the period has problems of severity error (an invoice without the customer's VAT ID would be missing from the file) and with recapitulative_statement_not_supported where the country module has no statement. MARIE transmits nothing and records no filing. Read-only. */
+  "recapitulative_statement.export": {
+    input: {
+      year: number;
+      kind: "month" | "quarter";
+      number: number;
+      locale?: "de" | "en";
+    };
+    output: {
+      fileName: string;
+      mimeType: "text/csv";
+      sha256: string;
+      size: number;
+      contentBase64: string;
+    };
+  };
+  /** The recapitulative statement ("Zusammenfassende Meldung", ZM) of one month or quarter as a list for typing into FinanzOnline (ADR-0051 slice 5). Rows: per customer VAT ID and kind (goods, service, triangular) the sum of the net amounts of issued invoices with an intra-Community supply of goods or an EU business service, as `amount` in whole currency units (the minor units are cut off, not rounded) and `exactAmount` in minor units, with the customer names and the documents behind it. Goods are reported in the period of the invoice, at the latest in the period in which the month after the supply ends; services in the period in which they were performed. A cancelled invoice counts for nothing in the period of its supply: the cancellation is listed in `corrections` of the period in which it was issued (the earlier statement must be corrected: previous and new amount), and `get` of the earlier period shows the reduced sum (note changed_after_period_end when a document issued after the due date changed it). Problems: missing_vat_id (error: the invoice is not in the list), vat_id_not_eu_format, foreign_currency (left out of the sums), negative_sum, amount_zero_whole_units. Notes: figures_for_typing, nothing_to_file (nothing is filed for an empty period), corrections_needed, changed_after_period_end, advance_invoice_counted_at_issue, period_running. Refused with recapitulative_statement_not_supported where the country module has no statement. MARIE transmits nothing and records no filing. Read-only. */
+  "recapitulative_statement.get": {
+    input: {
+      year: number;
+      kind: "month" | "quarter";
+      number: number;
+    };
+    output: {
+      period: {
+        kind: "month" | "quarter";
+        year: number;
+        number: number;
+        from: string;
+        to: string;
+      };
+      dueDate: string;
+      formName: {
+        [key: string]: string;
+      };
+      portal: {
+        [key: string]: string;
+      };
+      currency: string;
+      rows: {
+        vatId: string;
+        kind: "goods" | "service" | "triangular";
+        amount: number;
+        exactAmount: number;
+        customerNames: string[];
+        documents: {
+          documentId: string;
+          number: string | null;
+          type: string;
+          issueDate: string;
+          supplyDate: string;
+          net: number;
+          taxCode: string;
+          counts: boolean;
+          cancelledBy: {
+            documentId: string;
+            number: string | null;
+            issueDate: string;
+          } | null;
+        }[];
+      }[];
+      problems: {
+        code: "missing_vat_id" | "vat_id_not_eu_format" | "foreign_currency" | "negative_sum" | "amount_zero_whole_units";
+        severity: "error" | "warning";
+        documentId: string | null;
+        documentNumber: string | null;
+        vatId: string | null;
+        customerName: string | null;
+      }[];
+      corrections: {
+        period: {
+          kind: "month" | "quarter";
+          year: number;
+          number: number;
+          from: string;
+          to: string;
+        };
+        vatId: string;
+        kind: "goods" | "service" | "triangular";
+        previousAmount: number;
+        newAmount: number;
+        amount: number;
+        exactAmount: number;
+        customerNames: string[];
+        documents: {
+          documentId: string;
+          number: string | null;
+          type: string;
+          issueDate: string;
+          supplyDate: string;
+          net: number;
+          taxCode: string;
+          counts: boolean;
+          cancelledBy: {
+            documentId: string;
+            number: string | null;
+            issueDate: string;
+          } | null;
+        }[];
+      }[];
+      totals: {
+        rows: number;
+        amount: number;
+        exactAmount: number;
+        byKind: {
+          kind: "goods" | "service" | "triangular";
+          rows: number;
+          amount: number;
+          exactAmount: number;
+        }[];
+      };
+      notes: {
+        code: "figures_for_typing" | "nothing_to_file" | "corrections_needed" | "changed_after_period_end" | "advance_invoice_counted_at_issue" | "period_running";
+        documentIds: string[];
+      }[];
+      sources: {
+        citation: string;
+        url: string;
+        checkedOn: string;
+        reviewedByTaxAdvisor: boolean;
+      }[];
+    };
+  };
+  /** The periods of the recapitulative statement ("Zusammenfassende Meldung", ZM; ADR-0051 slice 5) of a calendar year: months, or quarters for whoever files the VAT return by quarter and for a small business (by the tax profile at the end of the year), each with its due date (end of the following month), the number of rows (customer VAT ID and kind), the number of problems and the corrections that documents issued in the period make necessary in earlier statements. `available` is false when the country module has no statement or no rules for the year (then `periods` is empty). The list is built from issued invoices by the day of the supply for typing into FinanzOnline; MARIE transmits nothing and records no filing. Read-only. */
+  "recapitulative_statement.periods": {
+    input: {
+      year: number;
+    };
+    output: {
+      year: number;
+      available: boolean;
+      reason: ("no_statement" | "outside_knowledge") | null;
+      kind: ("month" | "quarter") | null;
+      frequency: ("monthly" | "quarterly" | "none") | null;
+      periods: {
+        kind: "month" | "quarter";
+        year: number;
+        number: number;
+        from: string;
+        to: string;
+        dueDate: string;
+        rows: number;
+        problems: number;
+        corrections: number;
+      }[];
+    };
+  };
   /** Add the document (PDF, JPEG, PNG or XML, base64) to a receipt that has none: the receipt a receipt series made on its due day waits for it. The file is checked by its content, stored and kept like a captured one (the retention follows the issue date of the receipt, else today). Only for a receipt without a file that is neither booked, rejected nor frozen (no booking draft); a receipt has one document, it is never replaced (has_file). The bytes must be new to the organization (duplicate_file: the same document is stored for another receipt already). Nothing is read from the document: no model runs and no e-invoice is parsed, enter or correct the values with receipt.update. The receipt keeps its status. */
   "receipt.attach_file": {
     input: {
@@ -13675,6 +13822,7 @@ export interface CommandTypes {
         rateBp: number;
         inputDeductible: boolean;
         noInputDeduction?: boolean;
+        recapitulativeKind?: "goods" | "service" | "triangular";
         validFrom: string;
         validUntil: string | null;
         labels: {
@@ -14706,6 +14854,9 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "organization_profile.set": { scope: "invoices:write", risk: "irreversible", inverse: "organization_profile.set" },
   "overview.get": { scope: "ledger:read", risk: "read", inverse: null },
   "private.list": { scope: "ledger:read", risk: "read", inverse: null },
+  "recapitulative_statement.export": { scope: "ledger:read", risk: "read", inverse: null },
+  "recapitulative_statement.get": { scope: "ledger:read", risk: "read", inverse: null },
+  "recapitulative_statement.periods": { scope: "ledger:read", risk: "read", inverse: null },
   "receipt.attach_file": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
   "receipt.book": { scope: "receipts:write", risk: "draft", inverse: "journal.draft.discard" },
   "receipt.capture": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },

@@ -148,3 +148,7 @@
 .compare {
   border-color: var(--warn);
 }
+
+.zmLink {
+  margin: 0 0 var(--space-4);
+}
