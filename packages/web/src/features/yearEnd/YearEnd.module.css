@@ -50,6 +50,9 @@
 }
 
 .toggle {
+  max-width: 100%;
+  min-width: 0;
+  overflow-wrap: anywhere;
   display: inline-flex;
   align-items: baseline;
   gap: var(--space-2);
@@ -130,9 +133,23 @@
 
 .marks {
   display: inline-flex;
-  gap: var(--space-2);
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-2);
+  margin-inline-start: var(--space-3);
   font-size: var(--text-sm);
+  font-weight: 400;
   color: var(--text-muted);
+}
+
+.mark {
+  padding: 0 var(--space-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-lg);
+  white-space: nowrap;
+}
+
+.figure {
+  display: block;
 }
 
 .allowance {
@@ -179,8 +196,10 @@
   .report th,
   .report td {
     display: block;
+    min-width: 0;
     border: 0;
     padding: var(--space-1) 0;
+    overflow-wrap: anywhere;
   }
 
   .report td.amount,
@@ -192,10 +211,55 @@
     gap: var(--space-3);
   }
 
-  .report .cell-label {
+  .report td.amount > span:last-child,
+  .report td.previous > span:last-child,
+  .report td.difference > span:last-child {
+    margin-inline-start: auto;
+  }
+
+  /* A line with nothing in both years: key, label and the amount on one row. */
+  .report tr.emptyRow {
+    grid-template-columns: 4.5rem minmax(0, 1fr) auto;
+  }
+
+  .report tr.emptyRow td.amount {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .report tr.emptyRow td.amount .cell-label,
+  .report td.optional {
+    display: none;
+  }
+
+  .report tr.totalRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .report tr.totalRow td:empty {
+    display: none;
+  }
+
+  .report tr.totalRow td.amount,
+  .report tr.totalRow td.previous,
+  .report tr.totalRow td.difference {
+    grid-column: 1;
+  }
+
+  .cell-label {
     display: inline;
     font-weight: 400;
     color: var(--text-muted);
+  }
+
+  .figure {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+
+  .figure.optional {
+    display: none;
   }
 
   .report .detail {

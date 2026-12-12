@@ -3,12 +3,13 @@ import { useCan, useCommandMutation } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { LedgerLines } from './LedgerLines';
+import { AccountAmounts } from './ReportLines';
 import { categoryChoices, type LedgerAccount, type Unassigned, type UsualCategories } from './yearEndModel';
 import { useRefreshReport } from './useRefreshReport';
 import styles from './YearEnd.module.css';
 
 function Row({ year, account, accounts, currency, usual }: { year: number; account: Unassigned; accounts: readonly LedgerAccount[]; currency: string; usual: UsualCategories }) {
-  const { t, money } = useI18n();
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const [choice, setChoice] = useState('');
   const base = useId();
@@ -16,7 +17,6 @@ function Row({ year, account, accounts, currency, usual }: { year: number; accou
   const refresh = useRefreshReport();
   const assign = useCommandMutation('account.set_report_category', { onSuccess: refresh });
   const choices = categoryChoices(accounts, account.kind, usual?.[account.kind] ?? null);
-  const none = account.amount === 0 && account.previousAmount === 0;
   return (
     <li className={styles['account']} data-testid="unassigned-row">
       <button type="button" className={styles['toggle']} aria-expanded={open} aria-controls={`${base}-lines`} onClick={() => setOpen(!open)}>
@@ -24,16 +24,13 @@ function Row({ year, account, accounts, currency, usual }: { year: number; accou
         <span>
           {account.name}
           <span className={styles['marks']}>
-            {' '}
-            <span>{t(`yearEnd.unassigned.kind.${account.kind}`)}</span>
-            {account.origin === 'import' && <span>{t('yearEnd.unassigned.imported')}</span>}
-            {account.archived && <span>{t('yearEnd.unassigned.archived')}</span>}
+            <span className={styles['mark']}>{t(`yearEnd.unassigned.kind.${account.kind}`)}</span>
+            {account.origin === 'import' && <span className={styles['mark']}>{t('yearEnd.unassigned.imported')}</span>}
+            {account.archived && <span className={styles['mark']}>{t('yearEnd.unassigned.archived')}</span>}
           </span>
         </span>
       </button>
-      <span className={account.amount < 0 ? 'num neg' : 'num'}>{money(account.amount, currency)}</span>
-      <span className="num">{none ? '–' : money(account.previousAmount, currency)}</span>
-      <span className="num">{none ? '–' : money(account.amount - account.previousAmount, currency)}</span>
+      <AccountAmounts amount={account.amount} previousAmount={account.previousAmount} currency={currency} />
       {canPost && (
         <div className={styles['assign']}>
           <div className="field">

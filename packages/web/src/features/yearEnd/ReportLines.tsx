@@ -12,15 +12,15 @@ function Amounts({ amount, previousAmount, currency, labels = false }: { amount:
   const none = amount === 0 && previousAmount === 0;
   return (
     <>
-      <td className={amount < 0 ? 'num neg amount' : 'num amount'}>
+      <td className={`${amount < 0 ? 'num neg' : 'num'} ${styles['amount']}`}>
         {labels && <span className={styles['cell-label']}>{t('yearEnd.col.amount')}</span>}
         <span>{money(amount, currency)}</span>
       </td>
-      <td className={previousAmount < 0 ? 'num neg previous' : 'num previous'}>
+      <td className={`${previousAmount < 0 ? 'num neg' : 'num'} ${styles['previous']} ${none ? styles['optional'] : ''}`}>
         {labels && <span className={styles['cell-label']}>{t('yearEnd.col.previous')}</span>}
         <span>{none ? '–' : money(previousAmount, currency)}</span>
       </td>
-      <td className="num difference">
+      <td className={`num ${styles['difference']} ${none ? styles['optional'] : ''}`}>
         {labels && <span className={styles['cell-label']}>{t('yearEnd.col.difference')}</span>}
         <span>{none ? '–' : money(amount - previousAmount, currency)}</span>
       </td>
@@ -28,8 +28,30 @@ function Amounts({ amount, previousAmount, currency, labels = false }: { amount:
   );
 }
 
-function AccountRow({ year, account, accounts, currency }: { year: number; account: ReportAccount; accounts: readonly LedgerAccount[]; currency: string }) {
+/** The three amounts of an account row; the labels show on a phone only, an all-zero row keeps its amount only there. */
+export function AccountAmounts({ amount, previousAmount, currency }: { amount: number; previousAmount: number; currency: string }) {
   const { t, money } = useI18n();
+  const none = amount === 0 && previousAmount === 0;
+  return (
+    <>
+      <span className={`${amount < 0 ? 'num neg' : 'num'} ${styles['figure']}`}>
+        <span className={styles['cell-label']}>{t('yearEnd.col.amount')}</span>
+        <span>{money(amount, currency)}</span>
+      </span>
+      <span className={`num ${styles['figure']} ${none ? styles['optional'] : ''}`}>
+        <span className={styles['cell-label']}>{t('yearEnd.col.previous')}</span>
+        <span>{none ? '–' : money(previousAmount, currency)}</span>
+      </span>
+      <span className={`num ${styles['figure']} ${none ? styles['optional'] : ''}`}>
+        <span className={styles['cell-label']}>{t('yearEnd.col.difference')}</span>
+        <span>{none ? '–' : money(amount - previousAmount, currency)}</span>
+      </span>
+    </>
+  );
+}
+
+function AccountRow({ year, account, accounts, currency }: { year: number; account: ReportAccount; accounts: readonly LedgerAccount[]; currency: string }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
   const base = useId();
   const canPost = useCan('ledger:post');
@@ -38,7 +60,6 @@ function AccountRow({ year, account, accounts, currency }: { year: number; accou
   const own = accounts.find((candidate) => candidate.id === account.accountId);
   const countsAs = own?.reportsAs ?? null;
   const part = account.part === 'category' ? null : t(`yearEnd.part.${account.part}`);
-  const none = account.amount === 0 && account.previousAmount === 0;
   return (
     <li className={styles['account']} data-testid="report-account">
       <button type="button" className={styles['toggle']} aria-expanded={open} aria-controls={`${base}-lines`} onClick={() => setOpen(!open)}>
@@ -48,9 +69,7 @@ function AccountRow({ year, account, accounts, currency }: { year: number; accou
           {part !== null && <span className={styles['sub']}> ({part})</span>}
         </span>
       </button>
-      <span className={account.amount < 0 ? 'num neg' : 'num'}>{money(account.amount, currency)}</span>
-      <span className="num">{none ? '–' : money(account.previousAmount, currency)}</span>
-      <span className="num">{none ? '–' : money(account.amount - account.previousAmount, currency)}</span>
+      <AccountAmounts amount={account.amount} previousAmount={account.previousAmount} currency={currency} />
       {countsAs !== null && (
         <div className={`${styles['countsAs']} ${styles['accountDetail']}`}>
           <span data-testid="counts-as">{t('yearEnd.account.countsAs', { category: categoryName(accounts, countsAs) })}</span>
@@ -82,9 +101,10 @@ function LineRow({ year, line, accounts, currency }: { year: number; line: Repor
   const label = labelOf(line, locale);
   const expandable = line.accounts.length > 0;
   const muted = isEmptyLine(line);
+  const none = line.amount === 0 && line.previousAmount === 0;
   return (
     <>
-      <tr className={muted ? styles['mutedRow'] : ''} data-testid="report-line" data-line={line.lineKey}>
+      <tr className={`${muted ? styles['mutedRow'] : ''} ${none ? styles['emptyRow'] : ''}`} data-testid="report-line" data-line={line.lineKey}>
         <td className={styles['key']}>{line.lineKey}</td>
         <th scope="row">
           {expandable ? (
@@ -158,7 +178,7 @@ export function SectionTable({
           {lines.map((line) => (
             <LineRow key={line.lineKey} year={year} line={line} accounts={accounts} currency={currency} />
           ))}
-          <tr className={styles['total']} data-testid={`${testId}-total`}>
+          <tr className={`${styles['total']} ${styles['totalRow']}`} data-testid={`${testId}-total`}>
             <td />
             <th scope="row">{totalLabel}</th>
             <Amounts amount={total.amount} previousAmount={total.previousAmount} currency={currency} labels />
@@ -192,7 +212,7 @@ export function ResultTable({ caption, label, total, currency, testId }: { capti
           </tr>
         </thead>
         <tbody>
-          <tr className={styles['total']}>
+          <tr className={`${styles['total']} ${styles['totalRow']}`}>
             <td />
             <th scope="row">{label}</th>
             <Amounts amount={total.amount} previousAmount={total.previousAmount} currency={currency} labels />
