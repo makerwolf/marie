@@ -20,6 +20,9 @@ DECLARE
   found_id uuid;
   confirmed timestamptz;
 BEGIN
+  -- Two confirmations for one address (two invitations of a person without a sign-in yet) wait for each other here: a user row without a
+  -- credential row has nothing else to lock, and the second one must see the first one's confirmed sign-in.
+  PERFORM pg_advisory_xact_lock(hashtextextended('marie:invitation_confirm:' || lower(p_email), 0));
   SELECT x.id INTO found_id FROM public.app_user x WHERE x.email = lower(p_email);
   IF NOT FOUND THEN RETURN true; END IF;
   IF found_id <> p_user_id THEN RETURN false; END IF;
