@@ -499,7 +499,7 @@ export class PgLedgerRepository implements LedgerRepository {
       await sql<{ year: number; month: number; account_id: string; tax_code: string | null; net: string; gross: string }>`
         SELECT extract(year FROM e.entry_date)::int AS year, extract(month FROM e.entry_date)::int AS month, l.account_id, l.tax_code,
           -sum(l.amount) AS net,
-          -sum(l.amount) + sum(CASE WHEN l.amount < 0 THEN coalesce(l.tax_amount, 0) ELSE -coalesce(l.tax_amount, 0) END) AS gross
+          -sum(l.amount) + sum(coalesce(l.tax_amount, 0)) AS gross
         FROM journal_line l
         JOIN journal_entry e ON e.organization_id = l.organization_id AND e.id = l.entry_id
         JOIN account a ON a.organization_id = l.organization_id AND a.id = l.account_id

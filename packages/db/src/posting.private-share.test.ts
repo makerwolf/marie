@@ -154,6 +154,12 @@ describe('private share of a line in the cash-basis posting', () => {
     expect(sum(result)).toBe(0);
   });
 
+  it('a foreign currency: refuses a line whose business part is 0 in the document currency while the base amount is not', () => {
+    expect(
+      errorOf(() => post(STANDARD, { currency: 'USD', supplyDate: '2026-02-10', fx: { vatRate: '1.0850', paidBase: 3 }, lines: [line(NO_INPUT_TAX, 1, 0, 6000)] })),
+    ).toBe('invalid_amount');
+  });
+
   it('refuses tax owed as the recipient: the tax owed is that of the whole supply', () => {
     expect(errorOf(() => post(STANDARD, { lines: [line(RC, 100_00, 0, 2000)] }))).toBe('private_share_not_supported_for_tax_code');
     expect(errorOf(() => post(STANDARD, { lines: [line(RC, 100_00, 0, 10_000, null)] }))).toBe('private_share_not_supported_for_tax_code');

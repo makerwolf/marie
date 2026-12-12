@@ -63,15 +63,20 @@ const labelOf = (period: { kind: 'month' | 'quarter'; year: number; month?: numb
 async function unfiledVatPeriods(context: HandlerContext, countries: CountryRegistry, year: number): Promise<string[]> {
   // Loaded when needed: vat-return.ts reaches back to the import commands, so a static import would be a cycle.
   const { vatPeriodState, vatReturnPeriodsOf } = await import('./vat-return.js');
-  const frequency = (await context.tx.get(TAX_PROFILE_STORE).at(`${year}-12-31`))?.vatFilingFrequency;
-  if (frequency !== 'monthly' && frequency !== 'quarterly') return [];
   const carryOver = await carryOverDateOf(context);
   const module = countries.get((await organizationOf(context)).country);
   const labels: string[] = [];
-  for (const period of vatReturnPeriodsOf(year, frequency === 'monthly' ? 'month' : 'quarter')) {
-    const state = await vatPeriodState(period, context, countries, module);
-    if (carryOver !== null && state.to < carryOver) continue;
-    if ((state.state === 'figures' || state.state === 'prepared' || state.state === 'correction') && !state.coveredByOther) labels.push(labelOf(state.period));
+  // Every profile period that overlaps the year counts for the part of the year it covers, with its own frequency (a switch to small business in mid-year keeps the earlier returns).
+  for (const profile of await context.tx.get(TAX_PROFILE_STORE).list()) {
+    const frequency = profile.vatFilingFrequency;
+    if (frequency !== 'monthly' && frequency !== 'quarterly') continue;
+    if (profile.validFrom > `${year}-12-31` || (profile.validTo !== null && profile.validTo <= `${year}-01-01`)) continue;
+    for (const period of vatReturnPeriodsOf(year, frequency === 'monthly' ? 'month' : 'quarter')) {
+      const state = await vatPeriodState(period, context, countries, module);
+      if (state.from < profile.validFrom || (profile.validTo !== null && state.from >= profile.validTo)) continue;
+      if (carryOver !== null && state.to < carryOver) continue;
+      if ((state.state === 'figures' || state.state === 'prepared' || state.state === 'correction') && !state.coveredByOther) labels.push(labelOf(state.period));
+    }
   }
   return labels;
 }

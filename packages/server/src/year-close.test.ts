@@ -131,6 +131,14 @@ describe('fiscal_year.close_check and fiscal_year.close (in memory, Austrian mod
     expect(await item('vat_periods_unfiled', 2027, '2028-01-15T10:00:00Z')).toMatchObject({ count: 0, open: false });
   });
 
+  it('vat_periods_unfiled: a switch to no filing in mid-year keeps the unfiled periods of the earlier part of the year', async () => {
+    await run('tax_profile.set', { validFrom: '2027-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'quarterly', profitVatTreatment: 'net' });
+    await run('tax_profile.set', { validFrom: '2027-07-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'none', profitVatTreatment: 'net' });
+    const draft = await run('booking.record_expense', { paymentDate: '2027-02-10', paymentAccount: 'bank', description: 'Papier', lines: [{ accountId: (accounts['AT:ea.bank_fees'] as Account).id, taxCodeKey: 'AT:vat.standard', net: 100_00, tax: 20_00 }] }, '2027-03-01T10:00:00Z');
+    await run('journal.post', { id: draft['entry'].id }, '2027-03-01T10:00:00Z');
+    expect(await item('vat_periods_unfiled', 2027, '2028-01-15T10:00:00Z')).toMatchObject({ weight: 'should', count: 1, open: true, detail: '2027-Q1' });
+  });
+
   it('inquiries_open: an open inquiry about a thing dated in the year', async () => {
     const receipt = '00000000-0000-7000-8000-00000000c001';
     env.members.members.push({ id: '00000000-0000-7000-8000-0000000000b1', userId: 'u2', name: 'Berta', email: 'b@example.test', role: 'advisor_reads', agentsAllowed: false, expiresAt: null, endedAt: null, createdAt: '2026-02-01T00:00:00.000Z' });

@@ -362,6 +362,9 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
     if (categoryAmount === 0 && taxB !== 0) {
       throw new PostingError('invalid_amount', `${at}: the business part of the line is too small to split (its tax would have no amount to hang on).`);
     }
+    if (categoryAmount !== 0 && foreign && part(line.net) === 0) {
+      throw new PostingError('invalid_amount', `${at}: the business part of the line is too small to split: its amount in ${event.currency} would be 0 while the line still carries an amount in the ledger currency.`);
+    }
     if (categoryAmount !== 0) {
       categoryIndex = categoryLines.length;
       categoryLines.push({

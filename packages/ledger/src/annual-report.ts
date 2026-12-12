@@ -106,10 +106,15 @@ async function reportOf(context: HandlerContext, countries: CountryRegistry, inp
     const mine = current.pieces.filter((piece) => piece.lineKey === line.lineKey);
     const before = previous.pieces.filter((piece) => piece.lineKey === line.lineKey);
     const byKey = new Map<string, { accountId: string; name: string; part: ReportPart; amount: number; previousAmount: number }>();
-    for (const piece of mine) byKey.set(pieceKey(piece), { accountId: piece.accountId, name: nameOf(piece.accountId), part: piece.part, amount: piece.amount, previousAmount: 0 });
+    // Several pieces can share an account and a part (one per entry under the gross VAT method): they add up.
+    for (const piece of mine) {
+      const known = byKey.get(pieceKey(piece));
+      if (known !== undefined) known.amount += piece.amount;
+      else byKey.set(pieceKey(piece), { accountId: piece.accountId, name: nameOf(piece.accountId), part: piece.part, amount: piece.amount, previousAmount: 0 });
+    }
     for (const piece of before) {
       const known = byKey.get(pieceKey(piece));
-      if (known !== undefined) known.previousAmount = piece.amount;
+      if (known !== undefined) known.previousAmount += piece.amount;
       else byKey.set(pieceKey(piece), { accountId: piece.accountId, name: nameOf(piece.accountId), part: piece.part, amount: 0, previousAmount: piece.amount });
     }
     return {
@@ -218,9 +223,11 @@ async function linesOf(
   const pieces = model.pieces.filter(wanted);
   // An unassigned account has no piece: its lines are shown as category lines.
   const unassignedScope = input.accountId !== undefined && model.unassigned.has(input.accountId) && (input.part === undefined || input.part === 'category');
+  // Rows are listed once per ledger line: for an account with a category piece the share piece is the same lines again and does not count.
+  const categoryAccounts = new Set(pieces.filter((piece) => piece.part === 'category').map((piece) => piece.accountId));
   const total = {
     count: 0,
-    amount: pieces.reduce((sum, piece) => sum + piece.amount, 0) + (unassignedScope ? (model.unassigned.get(input.accountId as string) ?? 0) : 0),
+    amount: pieces.filter((piece) => !(piece.part === 'non_deductible_share' && categoryAccounts.has(piece.accountId) && input.lineKey === undefined)).reduce((sum, piece) => sum + piece.amount, 0) + (unassignedScope ? (model.unassigned.get(input.accountId as string) ?? 0) : 0),
   };
 
   const categoryParts = new Set<ReportPart>(['category', 'non_deductible_share']);
@@ -305,7 +312,9 @@ export function registerAnnualReportCommands(registry: CommandRegistry, countrie
         if (reportsAs !== null) {
           const organization = await organizationOf(context);
           const module = countries.get(organization.country);
-          const today = context.now.toISOString().slice(0, 10);
+          const asked = context.now.toISOString().slice(0, 10);
+          // The categories are looked up within the knowledge range of the module (after its end the last known template holds).
+          const today = asked < module.meta.knowledgeFrom ? module.meta.knowledgeFrom : asked > module.meta.knowledgeUntil ? module.meta.knowledgeUntil : asked;
           const periods = await context.tx.get(TAX_PROFILE_STORE).list();
           const category = templateOn(module, schemeKeyAt(periods, module, today), today).find((candidate) => candidate.key === reportsAs);
           if (category === undefined || category.systemRole !== undefined || (category.reportLines ?? []).length === 0) {
