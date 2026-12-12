@@ -53,7 +53,7 @@ Angebot → Rechnung → Beleg → Buchhaltung → Geld
 | [Umsatzsteuer](umsatzsteuer.md) | Voranmeldung (U 30), Meldungen, Sperre, Korrektur, Datei für FinanzOnline |
 | [Steuerkonto](steuerkonto.md) | Zahlungen an das und vom Finanzamt |
 | [Privat](privat.md) | Privatentnahmen, Privateinlagen, Einkommensteuer |
-| [Jahresabschluss](jahresabschluss.md) | Der Bericht E 1a zum Eintippen: Kennzahlen, Vorjahr, Weg zur Buchung, PDF und CSV |
+| [Jahresabschluss](jahresabschluss.md) | Der Bericht E 1a zum Eintippen (Kennzahlen, Vorjahr, Weg zur Buchung, PDF und CSV) und das Jahr abschließen |
 
 ## Umstieg
 

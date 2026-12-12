@@ -165,11 +165,22 @@ describe('overview.get (in memory, Austrian module)', () => {
     const third = rows[2] as { id: string };
     await run(env, 'bank_transaction.book', { id: third.id, booking: { kind: 'category', lines: [{ accountId: (accounts['AT:ea.bank_fees'] as Account).id, taxCodeKey: 'AT:vat.standard', net: 10_00, tax: 2_00 }] } });
 
-    expect((await overview())['todo']).toEqual({ receiptsToReview: 2, receiptsToBook: 1, bankOpen: 2, bankDrafted: 1, journalDrafts: 1, depreciationToPost: 0 });
+    expect((await overview())['todo']).toEqual({ receiptsToReview: 2, receiptsToBook: 1, bankOpen: 2, bankDrafted: 1, journalDrafts: 1, depreciationToPost: 0, yearToClose: null });
     // Posting the draft empties both counts.
     const drafts = await env.ledger.listEntries({ status: 'draft', limit: 10 });
     await post(drafts[0]?.id as string);
     expect((await overview())['todo']).toMatchObject({ bankOpen: 2, bankDrafted: 0, journalDrafts: 0 });
+  });
+
+  it('names the previous year to close from January to June while it has posted entries and is open (ADR-0051)', async () => {
+    expect((await overview({ on: '2027-02-10' }))['todo']).toMatchObject({ yearToClose: null });
+    const booked = await expense(10_00, 2_00, '2026-11-05');
+    await post((booked['entry'] as { id: string }).id);
+    expect((await overview({ on: '2027-02-10' }))['todo']).toMatchObject({ yearToClose: 2026 });
+    expect((await overview({ on: '2027-06-30' }))['todo']).toMatchObject({ yearToClose: 2026 });
+    expect((await overview({ on: '2027-07-01' }))['todo']).toMatchObject({ yearToClose: null });
+    await env.ledger.closeFiscalYear(2026, { imported: false });
+    expect((await overview({ on: '2027-02-10' }))['todo']).toMatchObject({ yearToClose: null });
   });
 
   it('leaves out the sections whose scope the caller lacks', async () => {
@@ -177,7 +188,7 @@ describe('overview.get (in memory, Austrian module)', () => {
     await run(env, 'receipt.capture', { fileName: 'scan.pdf', contentBase64: encodeBase64(samplePdf('x')) });
     const out = await overview({ on: '2026-05-20' }, ledgerOnly);
     expect(out['invoices']).toBeNull();
-    expect(out['todo']).toEqual({ receiptsToReview: null, receiptsToBook: null, bankOpen: null, bankDrafted: null, journalDrafts: 0, depreciationToPost: 0 });
+    expect(out['todo']).toEqual({ receiptsToReview: null, receiptsToBook: null, bankOpen: null, bankDrafted: null, journalDrafts: 0, depreciationToPost: 0, yearToClose: null });
     expect(out['profit']).toBeDefined();
     const bankToo: Actor = { type: 'user', id: 'u6', scopes: new Set(['ledger:read', 'bank:read']) };
     expect((await overview({ on: '2026-05-20' }, bankToo))['todo']).toMatchObject({ receiptsToReview: null, bankOpen: 0 });

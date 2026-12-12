@@ -25,7 +25,7 @@ function TodoRow({ count, children }: { count: number; children: ReactNode }) {
 
 function TodoSection({ todo, approvals, year }: { todo: Overview['todo']; approvals: number | undefined; year: number }) {
   const { t } = useI18n();
-  const counts = [todo.receiptsToReview, todo.receiptsToBook, todo.bankOpen, todo.bankDrafted, todo.journalDrafts, todo.depreciationToPost, approvals].filter((count): count is number => count !== null && count !== undefined);
+  const counts = [todo.receiptsToReview, todo.receiptsToBook, todo.bankOpen, todo.bankDrafted, todo.journalDrafts, todo.depreciationToPost, todo.yearToClose, approvals].filter((count): count is number => count !== null && count !== undefined);
   const nothing = counts.every((count) => count === 0);
   return (
     <section aria-labelledby="overview-todo" className="stack-sm">
@@ -78,6 +78,13 @@ function TodoSection({ todo, approvals, year }: { todo: Overview['todo']; approv
                 <TodoRow count={todo.depreciationToPost}>
                   <Link to="/assets" search={{ year }}>
                     {t('overview.todo.depreciation', { year: String(year) })}
+                  </Link>
+                </TodoRow>
+              )}
+              {todo.yearToClose !== null && (
+                <TodoRow count={1}>
+                  <Link to="/year-end/close" search={{ year: todo.yearToClose }}>
+                    {t('overview.todo.yearToClose', { year: String(todo.yearToClose) })}
                   </Link>
                 </TodoRow>
               )}

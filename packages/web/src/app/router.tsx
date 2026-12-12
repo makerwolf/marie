@@ -26,6 +26,7 @@ import { SignInPage } from '../features/auth/SignIn';
 import { AssetDetail } from '../features/assets/AssetDetail';
 import { AssetRegister } from '../features/assets/AssetRegister';
 import { PrivatePage } from '../features/private/PrivatePage';
+import { CloseYearPage } from '../features/yearEnd/CloseYear';
 import { YearEndReport } from '../features/yearEnd/YearEndReport';
 import { defaultReportYear } from '../features/yearEnd/yearEndModel';
 import { JournalDetail } from '../features/journal/JournalDetail';
@@ -524,6 +525,15 @@ const yearEndRoute = createRoute({
     return <YearEndReport year={year ?? defaultReportYear(new Date())} />;
   },
 });
+const yearEndCloseRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'year-end/close',
+  validateSearch: (search: Record<string, unknown>): { year?: number } => (Number.isInteger(Number(search['year'])) && Number(search['year']) >= 2000 && Number(search['year']) <= 2100 ? { year: Number(search['year']) } : {}),
+  component: function YearEndCloseRoute() {
+    const { year } = yearEndCloseRoute.useSearch();
+    return <CloseYearPage year={year} />;
+  },
+});
 const privateRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'private',
@@ -560,7 +570,7 @@ const routeTree = rootRoute.addChildren([
   setupRoute,
   invitationRoute,
   startRoute,
-  appRoute.addChildren([indexRoute, receiptsRoute, receiptSeriesListRoute, receiptSeriesNewRoute, receiptSeriesRoute, receiptRoute, bankRoute, bankConnectionReturnRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, itemsRoute, newItemRoute, itemRoute, companyRoute, layoutsRoute, layoutRoute, mailSettingsRoute, bankFetchKeyRoute, bankAccountsRoute, vehiclesRoute, openingBalancesRoute, importRoute, importAgentRoute, approvalsRoute, inquiriesRoute, inquiryRoute, agentsRoute, journalRoute, journalEntryRoute, privateRoute, yearEndRoute, assetsRoute, assetRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute, membersRoute, memberActivityRoute, handoverRoute, backupRoute]),
+  appRoute.addChildren([indexRoute, receiptsRoute, receiptSeriesListRoute, receiptSeriesNewRoute, receiptSeriesRoute, receiptRoute, bankRoute, bankConnectionReturnRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, itemsRoute, newItemRoute, itemRoute, companyRoute, layoutsRoute, layoutRoute, mailSettingsRoute, bankFetchKeyRoute, bankAccountsRoute, vehiclesRoute, openingBalancesRoute, importRoute, importAgentRoute, approvalsRoute, inquiriesRoute, inquiryRoute, agentsRoute, journalRoute, journalEntryRoute, privateRoute, yearEndRoute, yearEndCloseRoute, assetsRoute, assetRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute, membersRoute, memberActivityRoute, handoverRoute, backupRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

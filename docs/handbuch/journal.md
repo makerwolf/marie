@@ -7,8 +7,8 @@ nicht durch Ändern.
 
 Wichtig vorweg: Buchungen entstehen auf den Seiten **Belege**, **Rechnungen** und **Bank**. Im Journal selbst
 können Sie eine gebuchte Buchung **stornieren** (siehe unten). Manuelles Erfassen, Konten und Kategorien verwalten,
-Jahr abschließen und die Prüfung der Protokollkette haben keinen Bildschirm (siehe unten, was nur über Agenten
-geht).
+und die Prüfung der Protokollkette haben keinen Bildschirm (siehe unten, was nur über Agenten geht). Ein Jahr
+schließen Sie auf der Seite [Jahr abschließen](jahresabschluss.md) ab.
 
 ## Wo Sie es finden
 
@@ -160,9 +160,9 @@ Weboberfläche keine Seite zum Anlegen, Umbenennen oder Stilllegen von Konten; d
 
 ## Jahr abschließen und Protokoll prüfen
 
-Zwei Funktionen haben keinen Bildschirm:
+Das **Jahr abschließen** hat eine eigene Seite ([Jahresabschluss](jahresabschluss.md), mit Liste, Dialog und dem Satz, dass es kein Zurück gibt); die Protokollprüfung hat keinen Bildschirm:
 
-- **Geschäftsjahr abschließen** (`fiscal_year.close`): Danach kann nichts mehr in das Jahr gebucht werden, und es
+- **Geschäftsjahr abschließen** (`fiscal_year.close`, `fiscal_year.close_check`): Danach kann nichts mehr in das Jahr gebucht werden, und es
   öffnet sich nie wieder. Ein Jahr kann als aus einem anderen System übernommen markiert werden; MARIE zeigt es
   dann und rechnet dafür keine Meldungen. Abgelehnt wird der Abschluss, solange für das Jahr geplante
   Abschreibungen nicht gebucht sind (`depreciation_missing`, siehe [anlagen.md](anlagen.md)). Das Recht dafür ist
@@ -197,8 +197,8 @@ Siehe [befehle/journal.md](befehle/journal.md), [befehle/booking.md](befehle/boo
 
 ## Grenzen
 
-- Das Journal kann in der Weboberfläche stornieren, sonst nur lesen: kein manuelles Erfassen, kein Kontenplan, kein
-  Jahresabschluss und keine Protokollprüfung. `journal.draft.create` und `booking.record_*` sind nur für Agenten.
+- Das Journal kann in der Weboberfläche stornieren, sonst nur lesen: kein manuelles Erfassen, kein Kontenplan
+  und keine Protokollprüfung. `journal.draft.create` und `booking.record_*` sind nur für Agenten.
 - Der Dialog wiederholt die Regeln der Datenbank, um das Hindernis vorab zu zeigen; entscheidend ist die
   Datenbank beim Stornieren.
 - Eine Buchung ohne Umsatzsteuerzeile (Zahlung an das Finanzamt, Umbuchung auf das Steuerkonto) lässt sich auch in

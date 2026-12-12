@@ -198,7 +198,7 @@ Befehle (Details in [befehle/asset.md](befehle/asset.md)):
   **Storniert** im Verzeichnis), eine übernommene Anlage mit **Übernahme zurücknehmen**. Hat die Anlage gebuchte
   Abschreibung oder ist sie ausgeschieden, geht das erst nach deren Stornierung oder dem Rückgängigmachen des
   Ausscheidens.
-- Die Weboberfläche hat keine Schaltfläche zum Abschließen eines Jahres; das geht nur über Agenten mit Freigabe.
+- Ein Jahr schließen Sie auf der Seite [Jahr abschließen](jahresabschluss.md) ab; solange die Abschreibung des Jahres nicht gebucht ist, lässt MARIE das nicht zu (`depreciation_missing`), und die Liste dort führt hierher.
   Fehlende Abschreibungen früherer Jahre holen Sie im Verzeichnis nach.
 - Eine **Entnahme** ins Privatvermögen ist nicht möglich (Q-56). Die Regel zum Ausscheidungsjahr ist eine Annahme
   (Q-62). Die Zeilennummern 9060 und 9210 der Einnahmen-Ausgaben-Rechnung im Kontenplan sind nicht an der Quelle geprüft.

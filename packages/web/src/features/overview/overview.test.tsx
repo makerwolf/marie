@@ -32,7 +32,7 @@ const OVERVIEW = {
     ],
   },
   invoices: { openCount: 3, openAmount: 174_000, overdueCount: 2, overdueAmount: 150_000, otherCurrencies: 0 },
-  todo: { receiptsToReview: 2, receiptsToBook: 0, bankOpen: 5, bankDrafted: 1, journalDrafts: 3, depreciationToPost: 0 },
+  todo: { receiptsToReview: 2, receiptsToBook: 0, bankOpen: 5, bankDrafted: 1, journalDrafts: 3, depreciationToPost: 0, yearToClose: null },
 };
 
 const routes = (overview: unknown = OVERVIEW, overrides: Record<string, Handler> = {}) =>
@@ -156,7 +156,7 @@ describe('the overview', () => {
   });
 
   it('leaves out the sections and counts the caller has no scope for', async () => {
-    mockApi(routes({ ...OVERVIEW, invoices: null, todo: { receiptsToReview: null, receiptsToBook: null, bankOpen: null, bankDrafted: null, journalDrafts: 1 } }));
+    mockApi(routes({ ...OVERVIEW, invoices: null, todo: { receiptsToReview: null, receiptsToBook: null, bankOpen: null, bankDrafted: null, journalDrafts: 1, yearToClose: null } }));
     renderApp('/');
     await screen.findByRole('region', { name: 'Umsatzsteuer' });
     expect(screen.queryByRole('region', { name: 'Offene Rechnungen' })).not.toBeInTheDocument();
@@ -185,6 +185,13 @@ describe('the overview', () => {
     const link = screen.getByRole('link', { name: 'AfA 2026 buchen' });
     expect(link).toHaveAttribute('href', '/assets?year=2026');
     expect(link.closest('tr')).toHaveTextContent('2');
+  });
+
+  it('offers closing the previous year in the waiting list, with the year in the link (ADR-0051)', async () => {
+    mockApi(routes({ ...OVERVIEW, todo: { ...OVERVIEW.todo, yearToClose: 2025 } }));
+    renderApp('/');
+    const link = await screen.findByRole('link', { name: 'Jahr 2025 abschließen' });
+    expect(link).toHaveAttribute('href', '/year-end/close?year=2025');
   });
 
   it('shows no line for planned depreciation and no waiting item when there is none', async () => {
