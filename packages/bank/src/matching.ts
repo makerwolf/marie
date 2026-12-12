@@ -958,7 +958,10 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         requireScopes(context, [...needs], 'previewing a settlement against invoices, receipts and bookings');
         const open = await openTransactionOf(context, input.id);
         const paymentDate = input.paymentDate ?? open.transaction.bookingDate;
-        const plan = await planSettlement(context, countries, open, input.parts, paymentDate, false);
+        // Planning may create a system account or a template category on its way to success; none of it stays after a preview.
+        const discard = context.tx.tryGet?.(SAVEPOINTS)?.discard;
+        const planIt = (): Promise<SettlementPlan> => planSettlement(context, countries, open, input.parts, paymentDate, false);
+        const plan = await (discard === undefined ? planIt() : discard(planIt));
         const problems = [...plan.problems];
         if (open.bankAccount.active === false) problems.unshift({ code: 'bank_account_inactive', message: `The bank account "${open.bankAccount.name}" is deactivated. Activate it again with bank_account.update.` });
 

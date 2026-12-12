@@ -156,4 +156,26 @@ describe.skipIf(!databaseTestsEnabled)('settlement preview and documents on Post
     expect(await run('journal.documents', { id: settled['entry'].id })).toMatchObject({ settlement: true, movements: [] });
     expect((((await run('bank_transaction.get', { id: tx }))['transaction'] as Out)['links'][0]['documents'] as unknown[]).length).toBe(2);
   });
+
+  it('a preview that has to create the asset account on its way leaves no account behind; the command then creates it', async () => {
+    const count = async () => (await t.admin.query(`SELECT count(*)::int AS n FROM account WHERE organization_id = $1 AND system_role = 'fixed_assets'`, [org.id])).rows[0].n as number;
+    // an organization whose chart predates the account
+    await t.admin.query(`DELETE FROM account WHERE organization_id = $1 AND system_role = 'fixed_assets'`, [org.id]);
+    expect(await count()).toBe(0);
+    const invoice = await issued(250_00); // 300.00
+    const salt = `asset-${(counter += 1)}`;
+    const receiptId = (await run('receipt.capture', { fileName: 'scan.pdf', contentBase64: encodeBase64(samplePdf(salt)) }))['receipt'].id as string;
+    const line = { description: 'Kamera', accountId: null, taxCodeKey: 'AT:vat.standard', net: 100_00, tax: 20_00, asset: { designation: 'Kamera', assetClass: 'AT:asset.camera', inServiceDate: '2026-05-03', usefulLifeYears: 4 } };
+    await run('receipt.update', { id: receiptId, supplierName: 'Foto Handel', documentNumber: 'ER-PG-A', issueDate: '2026-05-03', currency: 'EUR', netTotal: 100_00, taxTotal: 20_00, grossTotal: 120_00, lines: [line] });
+    await run('receipt.mark_ready', { id: receiptId });
+    const tx = await importRow(180_00, '2026-05-22');
+    const parts = [{ invoiceId: invoice['id'] }, { receiptId }];
+
+    const out = await run('bank_transaction.settle_preview', { id: tx, parts });
+    expect(out).toMatchObject({ canSettle: true, explained: 180_00 });
+    expect(await count()).toBe(0);
+    // and the transaction is still usable afterwards
+    await run('bank_transaction.settle', { id: tx, parts });
+    expect(await count()).toBe(1);
+  });
 });
