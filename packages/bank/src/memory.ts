@@ -11,6 +11,7 @@ import {
   type BankTransactionFilter,
   type BankTransactionRecord,
   type LinkEntryStatus,
+  type LinkDocument,
   type LinkOrigin,
   type NewBankFile,
   type NewBankMatch,
@@ -18,6 +19,7 @@ import {
   type StatementImportResult,
   type NewBankTransaction,
   type TransactionState,
+  originOfDocuments,
 } from './repository.js';
 import { counts, deriveState } from './state.js';
 
@@ -39,6 +41,11 @@ export interface BankLinkEnvironment {
   entryMovement(entryId: string, bankAccountId: string): Promise<number>;
   /** What the entry belongs to; for an invoice also its contact. */
   entryOrigin(entryId: string): Promise<(LinkOrigin & { readonly contactId?: string | undefined }) | null>;
+  /**
+   * Every invoice and receipt the lines of the entry carry, each once, in line order. Without it the one document of `entryOrigin` is
+   * the only one (a receipt then has no number and no supplier name).
+   */
+  entryDocuments?(entryId: string): Promise<readonly LinkDocument[]>;
 }
 
 const NO_ENVIRONMENT: BankLinkEnvironment = {
@@ -71,9 +78,14 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
   async #views(transactionId: string): Promise<BankMatchView[]> {
     const views: BankMatchView[] = [];
     for (const match of this.#matches.filter((candidate) => candidate.transactionId === transactionId)) {
-      const found = await this.#environment.entryOrigin(match.entryId);
-      const origin: LinkOrigin | null = found === null ? null : found.kind === 'invoice' ? { kind: 'invoice', id: found.id, number: found.number } : { kind: 'receipt', id: found.id };
-      views.push({ ...match, entryStatus: (await this.#environment.entryStatus(match.entryId)) as LinkEntryStatus, origin });
+      let documents: readonly LinkDocument[];
+      if (this.#environment.entryDocuments !== undefined) {
+        documents = await this.#environment.entryDocuments(match.entryId);
+      } else {
+        const found = await this.#environment.entryOrigin(match.entryId);
+        documents = found === null ? [] : [found.kind === 'invoice' ? { kind: 'invoice', id: found.id, number: found.number } : { kind: 'receipt', id: found.id, documentNumber: null, supplierName: null }];
+      }
+      views.push({ ...match, entryStatus: (await this.#environment.entryStatus(match.entryId)) as LinkEntryStatus, origin: originOfDocuments(documents), documents });
     }
     return views;
   }

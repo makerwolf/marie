@@ -33,6 +33,13 @@ export const linkOutput = z.object({
   /** What the entry belongs to: an invoice (id and number) or a receipt; both null for a plain or manual entry. */
   invoice: z.object({ id, number: z.string().nullable() }).nullable(),
   receiptId: id.nullable(),
+  /** Every invoice and receipt of the entry, each once, in the order of its lines (several for a settlement, ADR-0025). `invoice` and `receiptId` above are the first of them: the first invoice, else the first receipt. */
+  documents: z.array(
+    z.discriminatedUnion('kind', [
+      z.object({ kind: z.literal('invoice'), id, number: z.string().nullable() }),
+      z.object({ kind: z.literal('receipt'), id, documentNumber: z.string().nullable(), supplierName: z.string().nullable() }),
+    ]),
+  ),
   createdAt: z.string(),
   createdBy: actorOutput,
 });
@@ -90,6 +97,7 @@ export function toTransaction(record: BankTransactionRecord, startDates: Readonl
       amount: link.amount,
       invoice: link.origin?.kind === 'invoice' ? { id: link.origin.id, number: link.origin.number } : null,
       receiptId: link.origin?.kind === 'receipt' ? link.origin.id : null,
+      documents: link.documents.map((document) => ({ ...document })),
       createdAt: link.createdAt,
       createdBy: link.createdBy,
     })),
