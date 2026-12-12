@@ -448,7 +448,7 @@ ${granted.size === 0 ? '' : `<p>${escapeHtml(t('consent.reconnect'))}</p>`}
 <form method="post" action="${escapeHtml(formAction(d.uid, 'consent'))}">
 ${csrfField(d.uid)}
 <fieldset><legend>${escapeHtml(t('consent.legend'))}</legend>
-${rows === '' ? '' : `<button type="submit" name="decision" value="approve" class="visually-default" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">${escapeHtml(t('consent.approve'))}</button>`}
+${rows === '' ? '' : `<button type="submit" name="decision" value="approve" class="default-submit" tabindex="-1" aria-hidden="true">${escapeHtml(t('consent.approve'))}</button>`}
 ${rows === '' ? '' : `<div class="scope-tools"><button type="submit" name="decision" value="select_all">${escapeHtml(t('consent.selectAll'))}</button><button type="submit" name="decision" value="select_none">${escapeHtml(t('consent.selectNone'))}</button></div>`}
 ${rows || `<p>${escapeHtml(t('consent.none'))}</p>`}
 </fieldset>
