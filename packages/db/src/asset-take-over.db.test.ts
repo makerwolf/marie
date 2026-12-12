@@ -23,8 +23,18 @@ describe.skipIf(!databaseTestsEnabled)('assets taken over on PostgreSQL', () => 
   let t: TestDatabase;
   let executor: CommandExecutor;
   const orgs = {} as Record<Key, Org>;
-  const now = new Date('2026-12-05T09:00:00Z');
+  let now = new Date('2026-12-05T09:00:00Z');
 
+  /** The commands run in December; a year can be closed only once it is over (ADR-0051), so closing takes a clock after 31 December. */
+  const later = async <T,>(work: () => Promise<T>): Promise<T> => {
+    const before = now;
+    now = new Date('2027-01-10T09:00:00Z');
+    try {
+      return await work();
+    } finally {
+      now = before;
+    }
+  };
   const ctx = (org: Org): CommandContext => ({ actor: user(org.user), channel: 'api', organizationId: org.id, now });
   const run = async (org: Org, name: string, input: unknown) => {
     const result = await executor.execute(name, input, ctx(org));
@@ -246,9 +256,9 @@ describe.skipIf(!databaseTestsEnabled)('assets taken over on PostgreSQL', () => 
     it('a closed carry-over year; the asset taken over earlier cannot be removed then', async () => {
       const taken = await run(orgs.closing, 'asset.take_over', camera);
       // the depreciation of 2026 is due before the year can be closed
-      expect(await refused(orgs.closing, 'fiscal_year.close', { year: 2026 })).toMatchObject({ code: 'depreciation_missing' });
+      expect(await later(() => refused(orgs.closing, 'fiscal_year.close', { year: 2026 }))).toMatchObject({ code: 'depreciation_missing' });
       await run(orgs.closing, 'asset.post_depreciation', { year: 2026 });
-      await run(orgs.closing, 'fiscal_year.close', { year: 2026 });
+      await later(() => run(orgs.closing, 'fiscal_year.close', { year: 2026 }));
       expect(await refused(orgs.closing, 'asset.take_over', { ...camera, designation: 'Zu spät' })).toMatchObject({ code: 'period_closed' });
       expect(await refused(orgs.closing, 'asset.remove_taken_over', { id: taken['id'] })).toMatchObject({ code: 'asset_has_depreciation' });
     });

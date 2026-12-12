@@ -53,6 +53,7 @@ export const overviewEn: Record<keyof typeof overviewDe, string> = {
   'overview.year.hint': 'Before the corrections of the tax return, without VAT. Only posted entries count.',
   'overview.year.link': 'Open journal',
   'overview.year.e1a': 'E 1a report {year}',
+  'overview.todo.yearToClose': 'Close the year {year}',
   'overview.todo.depreciation': 'Post depreciation {year}',
   'overview.year.planned': 'Planned depreciation (not posted yet)',
   'overview.year.afterPlanned': 'Result after planned depreciation',

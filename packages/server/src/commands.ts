@@ -13,6 +13,7 @@ import { registerHandoverCommands } from './handover/commands.js';
 import { registerJournalDocumentsCommands } from './journal-documents.js';
 import { registerJournalReversePreviewCommands } from './journal-reverse-preview.js';
 import { registerInquiryCommands } from './inquiries.js';
+import { closeExtras } from './year-close-items.js';
 import { registerMemberCommands } from './members.js';
 import { registerOverviewCommands } from './overview.js';
 import { registerSetupCommands } from './setup.js';
@@ -84,7 +85,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerVatReturnCommands(registry, countries);
   registerReceiptCommands(registry, countries, { readStructured: structuredReader, ownVatId: ownVatId, ...options });
   registerInvoicingCommands(registry, countries, { renderer: options.renderer ?? einvoiceRenderer, ...(options.maxFileBytes !== undefined && { maxFileBytes: options.maxFileBytes }), ...(options.mail !== undefined && { mail: options.mail }) });
-  registerImportCommands(registry, countries);
+  registerImportCommands(registry, countries, { closeExtras });
   registerImportDraftCommands(registry, options.importDraft, options.importRun, options.importFetch, options.companyFetch);
   registerOverviewCommands(registry, countries);
   registerJournalReversePreviewCommands(registry);

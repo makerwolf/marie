@@ -26,3 +26,4 @@ export * from './report-lines.js';
 export * from './vat-return-figures.js';
 export * from './vat-return.js';
 export * from './vehicles.js';
+export * from './year-close.js';

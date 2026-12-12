@@ -1,13 +1,13 @@
 import { useMutation } from '@tanstack/react-query';
 import { useNavigate } from '@tanstack/react-router';
-import { useId } from 'react';
 import { callCommand } from '../../api/client';
 import { useCommandQuery } from '../../api/hooks';
 import { downloadBlob } from '../../lib/hooks';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
-import { yearChoices } from '../assets/AssetRegister';
+import { Icon } from '../../ui/Icon';
+import { YearChooser } from './YearChooser';
 import { Notices } from './Notices';
 import { ResultTable, SectionTable } from './ReportLines';
 import { UnassignedBlock } from './Unassigned';
@@ -82,11 +82,11 @@ function NotKept({ report }: { report: Report }) {
 export function YearEndReport({ year }: { year: number }) {
   const { t } = useI18n();
   const navigate = useNavigate();
-  const yearId = useId();
   const report = useCommandQuery('annual_report.get', { year }, { staleTime: 0 });
   const accounts = useCommandQuery('account.list', { activeOnly: false }, { staleTime: 0 });
   const go = (next: number): void => void navigate({ to: '/year-end', search: { year: next } });
-  const years = yearChoices(year, new Date().getFullYear());
+  const fiscalYears = useCommandQuery('fiscal_year.list', {}, { staleTime: 0 });
+  const closed = fiscalYears.data?.years.some((entry) => entry.year === year && entry.status === 'closed') === true;
   const data = report.data;
   const chart = accounts.data?.accounts ?? [];
   const yearText = String(year);
@@ -95,27 +95,16 @@ export function YearEndReport({ year }: { year: number }) {
   return (
     <>
       <PageHeader title={data?.form === null ? t('yearEnd.title.noForm', { year: yearText }) : t('yearEnd.title', { year: yearText })} lead={t('yearEnd.lead')} />
-      <YearEndTabs year={year} />
+      <YearEndTabs year={year} current="report" />
       <div className={styles['toolbar']}>
         <div className="cluster">
-          <button type="button" className="btn btn-sm" onClick={() => go(year - 1)} aria-label={t('yearEnd.year.prev')}>
-            ‹
-          </button>
-          <div className="field">
-            <label htmlFor={yearId} className="visually-hidden">
-              {t('yearEnd.year')}
-            </label>
-            <select id={yearId} className="select" value={year} onChange={(event) => go(Number(event.target.value))}>
-              {years.map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
-          </div>
-          <button type="button" className="btn btn-sm" onClick={() => go(year + 1)} aria-label={t('yearEnd.year.next')}>
-            ›
-          </button>
+          <YearChooser year={year} onChange={go} />
+          {closed && (
+            <span className={styles['closedMark']} data-testid="year-closed-mark">
+              <Icon name="check" size={16} />
+              {t('yearEnd.closed.mark')}
+            </span>
+          )}
         </div>
         <ExportButtons year={year} />
       </div>

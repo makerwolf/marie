@@ -63,6 +63,7 @@ function routes(overrides: Record<string, Handler> = {}, report: Report = REPORT
     'POST /api/commands/annual_report.get': () => ok(report),
     'POST /api/commands/account.list': () => ok({ accounts: ACCOUNTS }),
     'POST /api/commands/annual_report.lines': () => ok(LEDGER()),
+    'POST /api/commands/fiscal_year.list': () => ok({ years: [] }),
     ...overrides,
   });
 }
@@ -242,11 +243,12 @@ describe('the page Jahresabschluss', () => {
     click.mockRestore();
   });
 
-  it('has only the link to the report in the local navigation', async () => {
+  it('has the report and the closing of the year in the local navigation, both with the chosen year', async () => {
     mockApi(routes());
     renderApp('/year-end?year=2026');
     const tabs = await screen.findByRole('navigation', { name: 'Bereiche des Jahresabschlusses' });
-    expect(within(tabs).getAllByRole('link')).toHaveLength(1);
+    expect(within(tabs).getAllByRole('link')).toHaveLength(2);
     expect(within(tabs).getByRole('link', { name: 'Bericht E 1a' })).toHaveAttribute('aria-current', 'page');
+    expect(within(tabs).getByRole('link', { name: 'Jahr abschließen' })).toHaveAttribute('href', '/year-end/close?year=2026');
   });
 });

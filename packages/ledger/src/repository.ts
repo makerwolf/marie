@@ -111,6 +111,10 @@ export interface FiscalYear {
   readonly status: 'open' | 'closed';
   /** The year was imported as booked and closed at once; no filings are computed for it. */
   readonly imported: boolean;
+  /** When the year was closed; null where the store does not know. */
+  readonly closedAt: string | null;
+  /** Who closed it (actor type and id, nothing resolved); null where the store does not know. */
+  readonly closedBy: { readonly type: string; readonly id: string } | null;
 }
 
 /**
@@ -247,6 +251,8 @@ export type LedgerErrorCode =
   | 'tax_profile_missing'
   | 'organization_missing'
   | 'year_already_closed'
+  | 'close_blocked'
+  | 'close_check_open'
   | 'import_conflict'
   | 'unknown_import_run'
   | 'unknown_import_draft'
@@ -383,7 +389,9 @@ export interface LedgerRepository {
    * that came from another system, for which no filings are computed. Closing a closed year again with the same mark
    * changes nothing; with another mark it is refused (`year_already_closed`).
    */
-  closeFiscalYear(year: number, options: { readonly imported: boolean }): Promise<FiscalYear>;
+  closeFiscalYear(year: number, options: { readonly imported: boolean; readonly closedAt?: string; readonly closedBy?: { readonly type: string; readonly id: string } }): Promise<FiscalYear>;
+  /** The calendar years (ascending) in which a posted entry is dated. */
+  postedEntryYears(): Promise<readonly number[]>;
   /** Draft to posted: assigns the gapless sequence number. */
   postEntry(id: string): Promise<JournalEntry>;
   /** Creates the mirrored entry and posts it. An entry can be reversed only once. */

@@ -298,7 +298,7 @@ describe('the card on the overview', () => {
     knowledge: { country: 'AT', until: '2027-12-31', endingSoon: false },
     vat: { position: 0, periods: [] },
     invoices: null,
-    todo: { receiptsToReview: 0, receiptsToBook: 0, bankOpen: 0, bankDrafted: 0, journalDrafts: 0, depreciationToPost: 0 },
+    todo: { receiptsToReview: 0, receiptsToBook: 0, bankOpen: 0, bankDrafted: 0, journalDrafts: 0, depreciationToPost: 0, yearToClose: null },
   };
 
   it('has one line for each kind that has something, each leading to the series, and nothing when all are zero', async () => {

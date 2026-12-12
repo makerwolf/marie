@@ -49,7 +49,9 @@ import {
   InMemoryVehicleRepository,
   VEHICLE_STORE,
   registerFxRateCommands,
+  registerImportCommands,
   registerLedgerCommands,
+  registerVatReturnCommands,
   registerTaxProfileCommands,
   registerBookingCommands,
   type Account,
@@ -63,6 +65,7 @@ import type { ExtractionJob } from './extraction-job.js';
 import { registerJournalDocumentsCommands } from './journal-documents.js';
 import { registerJournalReversePreviewCommands } from './journal-reverse-preview.js';
 import { registerOverviewCommands } from './overview.js';
+import { closeExtras } from './year-close-items.js';
 import { registerSetupCommands } from './setup.js';
 
 export { austria };
@@ -224,6 +227,8 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
   registerBankMatchingCommands(registry, countries);
   registerBankSeriesProposalCommands(registry, countries);
   registerOverviewCommands(registry, countries);
+  registerImportCommands(registry, countries, { closeExtras });
+  registerVatReturnCommands(registry, countries);
   registerJournalReversePreviewCommands(registry);
   registerJournalDocumentsCommands(registry);
   registerSetupCommands(registry);

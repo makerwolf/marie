@@ -178,20 +178,25 @@ export class PgLedgerRepository implements LedgerRepository {
   }
 
   async listFiscalYears(): Promise<readonly FiscalYear[]> {
-    const rows = await this.#db.selectFrom('fiscal_period').select(['year', 'status', 'imported']).orderBy('year').execute();
-    return rows.map((row) => ({ year: row.year, status: row.status, imported: row.imported }));
+    const rows = await this.#db.selectFrom('fiscal_period').select(['year', 'status', 'imported', 'closed_at', 'closed_by_actor_type', 'closed_by_actor_id']).orderBy('year').execute();
+    return rows.map((row) => ({ year: row.year, status: row.status, imported: row.imported, closedAt: row.closed_at === null ? null : new Date(row.closed_at).toISOString(), closedBy: row.closed_by_actor_type === null || row.closed_by_actor_id === null ? null : { type: row.closed_by_actor_type, id: row.closed_by_actor_id } }));
+  }
+
+  async postedEntryYears(): Promise<readonly number[]> {
+    const rows = await sql<{ year: number }>`SELECT DISTINCT extract(year FROM entry_date)::int AS year FROM journal_entry WHERE status = 'posted' ORDER BY 1`.execute(this.#db);
+    return rows.rows.map((row) => row.year);
   }
 
   async lockLedger(): Promise<void> {
     await sql`SELECT ledger_lock()`.execute(this.#db);
   }
 
-  async closeFiscalYear(year: number, options: { readonly imported: boolean }): Promise<FiscalYear> {
+  async closeFiscalYear(year: number, options: { readonly imported: boolean; readonly closedAt?: string; readonly closedBy?: { readonly type: string; readonly id: string } }): Promise<FiscalYear> {
     // Takes the same lock as posting before reading fiscal_period, so no entry or concurrent close slips in.
     await this.lockLedger();
     const existing = await this.#db.selectFrom('fiscal_period').select(['id', 'year', 'status', 'imported']).where('year', '=', year).forUpdate().executeTakeFirst();
     if (existing?.status === 'closed') {
-      if (existing.imported === options.imported) return { year, status: 'closed', imported: existing.imported };
+      if (existing.imported === options.imported) return await this.#fiscalYear(year);
       throw new LedgerError('year_already_closed', `Fiscal year ${year} is closed already.`);
     }
     const values = {
@@ -210,7 +215,13 @@ export class PgLedgerRepository implements LedgerRepository {
     } catch (error) {
       throw translateDbError(error);
     }
-    return { year, status: 'closed', imported: options.imported };
+    return await this.#fiscalYear(year);
+  }
+
+  async #fiscalYear(year: number): Promise<FiscalYear> {
+    const found = (await this.listFiscalYears()).find((entry) => entry.year === year);
+    if (found === undefined) throw new LedgerError('not_found', `No fiscal year ${year}.`);
+    return found;
   }
 
   async setAccountActive(id: string, active: boolean): Promise<Account> {

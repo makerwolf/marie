@@ -43,6 +43,7 @@ blass; stehen überall Nullen, sagt die Seite **Nichts offen.**
 | **Banktransaktionen mit Buchungsentwurf** | Bank, gefiltert auf "Vorbereitet (Entwurf)" |
 | **Buchungsentwürfe im Journal** | [Journal](journal.md), gefiltert auf Entwürfe |
 | **AfA {Jahr} buchen** | [Anlagen](anlagen.md) im betreffenden Jahr; erscheint nur, wenn die Abschreibung des Jahres noch zu buchen ist |
+| **Jahr {Jahr} abschließen** | [Jahr abschließen](jahresabschluss.md) für das Vorjahr; erscheint nur vom 1. Jänner bis 30. Juni, solange das Vorjahr Buchungen hat und offen ist |
 | **Freigaben, die auf Sie warten** | [Freigaben](agenten.md); die Zeile fehlt für die Rolle "Nur Lesen" |
 
 Die Zeilen zu Belegen und zur Bank erscheinen nur mit den entsprechenden Berechtigungen.

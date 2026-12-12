@@ -218,7 +218,9 @@ describe.skipIf(!databaseTestsEnabled)('opening balances on PostgreSQL', () => {
     await run(org, 'opening.set_balance', { target: 'bank_account', bankAccountId: account['id'], amount: 100 });
     expect(await run(org, 'opening.set_balance', { target: 'bank_account', bankAccountId: account['id'], amount: 200 })).toMatchObject({ changed: true });
     // A closed year locks everything in it: the entry in force cannot be reversed.
-    await run(org, 'fiscal_year.close', { year: 2026, imported: false });
+    // closed after the year is over (the clock of the other commands stays in July)
+    const closing = await executor.execute('fiscal_year.close', { year: 2026, imported: false }, { ...ctx(org), now: new Date('2027-01-10T09:00:00Z') });
+    expect(closing.status).toBe('executed');
     expect((await refused(org, 'opening.set_balance', { target: 'bank_account', bankAccountId: account['id'], amount: 300 }))['code']).toBe('period_closed');
     expect((await run(org, 'opening.overview', {}))['bankAccounts'][0]).toMatchObject({ openingAmount: 200 });
   });
