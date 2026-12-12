@@ -74,7 +74,7 @@ export interface MonthTotals {
 }
 
 function emptyKinds(): Record<PrivateKind, Map<string, number>> {
-  return { withdrawal: new Map(), deposit: new Map(), income_tax: new Map(), paid_receipt: new Map() };
+  return { withdrawal: new Map(), deposit: new Map(), income_tax: new Map(), paid_receipt: new Map(), private_share: new Map() };
 }
 
 export function monthTotals(list: PrivateList): { months: MonthTotals[]; year: Readonly<Record<PrivateKind, PerCurrency>> } {

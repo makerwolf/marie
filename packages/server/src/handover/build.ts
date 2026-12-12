@@ -360,6 +360,7 @@ export function privateCsv(input: PrivateInput): string {
     deposit: ['Einlage', 'Deposit'],
     income_tax: ['Einkommensteuer', 'Income tax'],
     paid_receipt: ['Privat bezahlter Beleg', 'Receipt paid privately'],
+    private_share: ['Privatanteil eines Belegs', 'Private share of a receipt'],
   };
   const purposes: Record<string, readonly [string, string]> = {
     income_tax: ['Einkommensteuer', 'Income tax'],

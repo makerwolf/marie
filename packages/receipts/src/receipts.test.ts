@@ -1089,3 +1089,113 @@ describe('income receipts (ADR-0045, slice 1)', () => {
     });
   });
 });
+
+describe('private share of a receipt line (ADR-0051, slice 3)', () => {
+  let env: Env;
+  const accounts: Record<string, Account> = {};
+  const id = (key: string) => (accounts[key] as Account).id;
+
+  async function arrange(withPrivate = true) {
+    env = setup();
+    for (const [key, kind, systemRole] of [
+      ['cost', 'expense', undefined],
+      ['sales', 'income', undefined],
+      ['bank', 'asset', 'bank'],
+      ['vat_input', 'asset', 'vat_input'],
+      ['vat_payable', 'liability', 'vat_payable'],
+      ...(withPrivate ? ([['private', 'equity', 'private']] as const) : []),
+    ] as const) {
+      accounts[key] = await env.ledger.createAccount({ key, name: key, kind, ...(systemRole !== undefined && { systemRole }) });
+    }
+    await run(env, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'XX:standard', vatBasis: 'cash', vatFilingFrequency: 'quarterly', profitVatTreatment: 'net' });
+  }
+  beforeEach(() => arrange());
+
+  const shareLine = (extra: Record<string, unknown> = {}) => ({ description: 'Phone', accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 10_00, ...extra });
+  async function receiptWith(extra: Record<string, unknown> = {}) {
+    const receiptId = (await capture(env, samplePdf(`s${Math.random()}`)))['receipt'].id as string;
+    await run(env, 'receipt.update', { id: receiptId, supplierName: 'Telco', documentNumber: 'T-1', issueDate: '2026-03-10', currency: 'EUR', netTotal: 100_00, taxTotal: 10_00, grossTotal: 110_00, lines: [shareLine()], ...extra });
+    return receiptId;
+  }
+  const codes = async (receiptId: string) => (await run(env, 'receipt.get', { id: receiptId }))['checks'].map((check: { code: string }) => check.code);
+
+  it('stores the share and its note on the line and returns them; a line without them reads 0 and null', async () => {
+    const plain = await receiptWith();
+    expect((await run(env, 'receipt.get', { id: plain }))['lines'][0]).toMatchObject({ privateShareBp: 0, privateShareNote: null });
+    const shared = await receiptWith({ lines: [shareLine({ privateShareBp: 2000, privateShareNote: 'geschätzt' })] });
+    expect((await run(env, 'receipt.get', { id: shared }))['lines'][0]).toMatchObject({ privateShareBp: 2000, privateShareNote: 'geschätzt' });
+  });
+
+  it('refuses a note without a share, a share out of range and a note above 200 characters', async () => {
+    const receiptId = await receiptWith();
+    expect(await refused(env, 'receipt.update', { id: receiptId, lines: [shareLine({ privateShareNote: 'x' })] })).toMatchObject({ code: 'invalid_input' });
+    expect(await refused(env, 'receipt.update', { id: receiptId, lines: [shareLine({ privateShareBp: 10_001 })] })).toMatchObject({ status: 'rejected' });
+    expect(await refused(env, 'receipt.update', { id: receiptId, lines: [shareLine({ privateShareBp: 100, privateShareNote: 'x'.repeat(201) })] })).toMatchObject({ status: 'rejected' });
+  });
+
+  it('refuses a share on an income receipt and together with an asset choice', async () => {
+    const asset = { designation: 'Laptop', assetClass: 'x', inServiceDate: '2026-03-10', usefulLifeYears: 3 };
+    const receiptId = await receiptWith();
+    expect(await refused(env, 'receipt.update', { id: receiptId, lines: [shareLine({ privateShareBp: 2000, asset })] })).toMatchObject({ code: 'private_share_on_asset' });
+    const income = (await capture(env, samplePdf('inc'), { direction: 'income' }))['receipt'].id as string;
+    expect(
+      await refused(env, 'receipt.update', { id: income, lines: [{ description: 'x', accountId: id('sales'), taxCodeKey: 'XX:vat.out', net: 100_00, tax: 10_00, privateShareBp: 500 }] }),
+    ).toMatchObject({ code: 'private_share_on_income' });
+  });
+
+  it('a change of the direction without new lines drops the share', async () => {
+    const receiptId = await receiptWith({ lines: [shareLine({ privateShareBp: 2000 })] });
+    const changed = await run(env, 'receipt.update', { id: receiptId, direction: 'income' });
+    expect(changed['lines'][0]).toMatchObject({ privateShareBp: 0, privateShareNote: null });
+  });
+
+  it('a line without a category needs a share of 10000', async () => {
+    const withoutCategory = await receiptWith({ lines: [shareLine({ accountId: null, privateShareBp: 9000 })] });
+    expect(await codes(withoutCategory)).toContain('line_missing_account');
+    const allPrivate = await receiptWith({ lines: [shareLine({ accountId: null, privateShareBp: 10_000 })] });
+    expect(await codes(allPrivate)).not.toContain('line_missing_account');
+  });
+
+  it('books the split: the business part on the category, the input tax of the business part, the rest on the private account', async () => {
+    const receiptId = await receiptWith({ lines: [shareLine({ privateShareBp: 2000, privateShareNote: 'geschätzt' })] });
+    await run(env, 'receipt.mark_ready', { id: receiptId });
+    const booked = await run(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank' });
+    const lines = booked['entry'].lines as Array<{ accountId: string; amount: number; purpose?: string; tax?: { baseAmount: number; amount: number } }>;
+    expect(lines.map((line) => [line.accountId, line.amount])).toEqual([
+      [id('cost'), 80_00],
+      [id('vat_input'), 8_00],
+      [id('private'), 22_00],
+      [id('bank'), -110_00],
+    ]);
+    expect(lines[0]?.tax).toMatchObject({ baseAmount: 80_00, amount: 8_00 });
+    expect(lines[2]).toMatchObject({ purpose: 'private_share' });
+    expect(lines[2]?.tax).toBeUndefined();
+  });
+
+  it('a line that is all private books the gross on the private account and snapshots rate 0; a second line keeps its rate', async () => {
+    const receiptId = await receiptWith({
+      netTotal: 150_00,
+      taxTotal: 15_00,
+      grossTotal: 165_00,
+      lines: [shareLine({ accountId: null, net: 50_00, tax: 5_00, privateShareBp: 10_000 }), shareLine()],
+    });
+    await run(env, 'receipt.mark_ready', { id: receiptId });
+    const booked = await run(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank' });
+    const lines = booked['entry'].lines as Array<{ accountId: string; amount: number }>;
+    expect(lines.map((line) => [line.accountId, line.amount])).toEqual([
+      [id('cost'), 100_00],
+      [id('vat_input'), 10_00],
+      [id('private'), 55_00],
+      [id('bank'), -165_00],
+    ]);
+    const stored = (await run(env, 'receipt.get', { id: receiptId }))['lines'] as Array<{ rateBpSnapshot: number | null }>;
+    expect(stored.map((line) => line.rateBpSnapshot)).toEqual([0, 1000]);
+  });
+
+  it('refuses to book without the private account', async () => {
+    await arrange(false);
+    const receiptId = await receiptWith({ lines: [shareLine({ privateShareBp: 2000 })] });
+    await run(env, 'receipt.mark_ready', { id: receiptId });
+    expect(await refused(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank' })).toMatchObject({ code: 'missing_system_account' });
+  });
+});

@@ -467,6 +467,14 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
 
         if (lines !== undefined) {
           const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
+          lines.forEach((line, index) => {
+            if (line.privateShareBp === 0 && line.privateShareNote !== null) throw new ReceiptError('invalid_input', `Line ${index + 1}: a note on the private share needs a share above 0.`);
+            if (line.privateShareBp === 0) return;
+            if (directionNow === 'income') throw new ReceiptError('private_share_on_income', `Line ${index + 1}: an income receipt has no private share.`);
+            if (line.asset !== null) {
+              throw new ReceiptError('private_share_on_asset', `Line ${index + 1}: the private use of a capitalised asset is not built yet (Q-56); give the line either an asset choice or a private share.`);
+            }
+          });
           if (lines.some((line) => line.asset !== null)) {
             const kindNow = fields.kind ?? receipt.kind;
             if (directionNow === 'income') throw new ReceiptError('asset_on_income_receipt', 'An income receipt cannot be capitalised as an asset.');
@@ -495,7 +503,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           await repo.replaceLines(receiptId, kept);
         }
         if (lines !== undefined) {
-          const newLines: NewReceiptLine[] = lines.map((line) => ({ description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax, asset: line.asset }));
+          const newLines: NewReceiptLine[] = lines.map((line) => ({ description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax, asset: line.asset, privateShareBp: line.privateShareBp, privateShareNote: line.privateShareBp === 0 ? null : line.privateShareNote }));
           await repo.replaceLines(receiptId, newLines);
         }
         // Data changed: whatever review there was no longer covers it.

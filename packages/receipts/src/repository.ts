@@ -80,6 +80,10 @@ export interface ReceiptLineRecord {
   readonly asset: AssetChoice | null;
   /** The old system marked the position as an asset (an import): a hint only, nothing is capitalised by it. */
   readonly importedAsset: boolean;
+  /** The private part of the line, in basis points (ADR-0051): 0 = all business, 10000 = all private. Applied when the receipt is booked. */
+  readonly privateShareBp: number;
+  /** How the share was found ("geschätzt"); null without a note. */
+  readonly privateShareNote: string | null;
 }
 
 /** An entry that carries the receipt on its lines: the booking, and a reversal of it. */
@@ -438,6 +442,9 @@ export interface NewReceiptLine {
   readonly net: number;
   readonly tax: number;
   readonly asset: AssetChoice | null;
+  /** Default 0. Expense receipts only. */
+  readonly privateShareBp?: number | undefined;
+  readonly privateShareNote?: string | null | undefined;
 }
 
 export interface NewFileRecord {
@@ -528,6 +535,8 @@ export type ReceiptErrorCode =
   | 'period_taken'
   | 'kind_not_for_direction'
   | 'asset_on_income_receipt'
+  | 'private_share_on_income'
+  | 'private_share_on_asset'
   | 'direction_not_for_series';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */

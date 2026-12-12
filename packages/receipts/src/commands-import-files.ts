@@ -173,7 +173,7 @@ export function registerReceiptImportAndFileCommands(
         taxTotal: minorUnits.nullable(),
         grossTotal: minorUnits.nullable(),
         paymentHints,
-        lines: z.array(lineInput.extend({ importedAsset: z.boolean().default(false) })).max(100),
+        lines: z.array(lineInput.omit({ privateShareBp: true, privateShareNote: true }).extend({ importedAsset: z.boolean().default(false) })).max(100),
         /** The date the record relates to, for the retention period: the latest of its own date and its payment. */
         relatesTo: isoDate,
         /** The supply day or period (ADR-0041: the rate day of a foreign-currency voucher); both or neither. */

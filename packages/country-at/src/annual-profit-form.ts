@@ -39,7 +39,7 @@ const SPECS: readonly Spec[] = [
   ['9190', 'expense', 'Provisionen an Dritte, Lizenzgebühren', 'Commissions to third parties, licence fees', true, '38'],
   ['9200', 'expense', 'Werbe- und Repräsentationsaufwendungen, Spenden, Trinkgelder', 'Advertising and representation costs, donations, tips', true, '39'],
   ['9210', 'expense', 'Buchwert abgegangener Anlagen', 'Book value of disposed assets', true, '40'],
-  ['9275', 'expense', 'Arbeitszimmer', 'Work room at home', false, '41'],
+  ['9275', 'expense', 'Arbeitszimmer', 'Work room at home', true, '41'],
   ['9215', 'expense', 'Kleines Arbeitsplatzpauschale', 'Small flat amount for a workplace at home', false, '42'],
   ['9216', 'expense', 'Ausgaben für ergonomisch geeignetes Mobiliar', 'Costs of ergonomic furniture', false, '43'],
   ['9217', 'expense', 'Großes Arbeitsplatzpauschale', 'Large flat amount for a workplace at home', false, '44'],

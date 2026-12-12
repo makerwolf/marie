@@ -68,8 +68,8 @@ export interface OriginalAmount {
   readonly currency: string;
 }
 
-/** Income tax and its ancillary charges are private; the purpose keeps them apart on the private account. */
-export type LinePurpose = 'income_tax' | 'income_tax_charges';
+/** Income tax and its ancillary charges are private; the purpose keeps them apart on the private account. `private_share`: the private part of a receipt line (ADR-0051). */
+export type LinePurpose = 'income_tax' | 'income_tax_charges' | 'private_share';
 
 export interface JournalLine {
   readonly accountId: string;

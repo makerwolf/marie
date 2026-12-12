@@ -155,6 +155,8 @@ function toLine(row: LineRow): ReceiptLineRecord {
     tax: row.tax,
     rateBpSnapshot: row.rate_bp_snapshot,
     importedAsset: row.imported_asset,
+    privateShareBp: row.private_share_bp,
+    privateShareNote: row.private_share_note,
     asset:
       row.asset_designation === null || row.asset_class === null || row.asset_in_service_date === null || row.asset_life_years === null
         ? null
@@ -479,6 +481,8 @@ export class PgReceiptRepository implements ReceiptRepository {
             asset_life_years: line.asset?.usefulLifeYears ?? null,
             asset_supplier_address: line.asset?.supplierAddress ?? null,
             imported_asset: hints.has(index + 1),
+            private_share_bp: line.privateShareBp ?? 0,
+            private_share_note: line.privateShareNote ?? null,
           })),
         )
         .execute();

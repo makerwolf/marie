@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "d53b272a26f69079";
+export const GENERATED_COMMANDS_VERSION = "4bf757ae878ad00d";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -1293,8 +1293,8 @@ export interface CommandTypes {
           contactId?: string;
           receiptId?: string;
           documentId?: string;
-          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges). */
-          purpose?: "income_tax" | "income_tax_charges";
+          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges), or the private part of a receipt line (private_share; made by receipt.book). */
+          purpose?: "income_tax" | "income_tax_charges" | "private_share";
           original?: {
             amount: number;
             currency: string;
@@ -1452,8 +1452,8 @@ export interface CommandTypes {
             contactId?: string;
             receiptId?: string;
             documentId?: string;
-            /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges). */
-            purpose?: "income_tax" | "income_tax_charges";
+            /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges), or the private part of a receipt line (private_share; made by receipt.book). */
+            purpose?: "income_tax" | "income_tax_charges" | "private_share";
             original?: {
               amount: number;
               currency: string;
@@ -1555,8 +1555,8 @@ export interface CommandTypes {
             contactId?: string;
             receiptId?: string;
             documentId?: string;
-            /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges). */
-            purpose?: "income_tax" | "income_tax_charges";
+            /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges), or the private part of a receipt line (private_share; made by receipt.book). */
+            purpose?: "income_tax" | "income_tax_charges" | "private_share";
             original?: {
               amount: number;
               currency: string;
@@ -1912,8 +1912,8 @@ export interface CommandTypes {
           contactId?: string;
           receiptId?: string;
           documentId?: string;
-          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges). */
-          purpose?: "income_tax" | "income_tax_charges";
+          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges), or the private part of a receipt line (private_share; made by receipt.book). */
+          purpose?: "income_tax" | "income_tax_charges" | "private_share";
           original?: {
             amount: number;
             currency: string;
@@ -2108,8 +2108,8 @@ export interface CommandTypes {
           contactId?: string;
           receiptId?: string;
           documentId?: string;
-          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges). */
-          purpose?: "income_tax" | "income_tax_charges";
+          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges), or the private part of a receipt line (private_share; made by receipt.book). */
+          purpose?: "income_tax" | "income_tax_charges" | "private_share";
           original?: {
             amount: number;
             currency: string;
@@ -2219,8 +2219,8 @@ export interface CommandTypes {
         contactId?: string;
         receiptId?: string;
         documentId?: string;
-        /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges). */
-        purpose?: "income_tax" | "income_tax_charges";
+        /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges), or the private part of a receipt line (private_share; made by receipt.book). */
+        purpose?: "income_tax" | "income_tax_charges" | "private_share";
         original?: {
           amount: number;
           currency: string;
@@ -2513,8 +2513,8 @@ export interface CommandTypes {
           contactId?: string;
           receiptId?: string;
           documentId?: string;
-          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges). */
-          purpose?: "income_tax" | "income_tax_charges";
+          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges), or the private part of a receipt line (private_share; made by receipt.book). */
+          purpose?: "income_tax" | "income_tax_charges" | "private_share";
           original?: {
             amount: number;
             currency: string;
@@ -2572,8 +2572,8 @@ export interface CommandTypes {
           contactId?: string;
           receiptId?: string;
           documentId?: string;
-          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges). */
-          purpose?: "income_tax" | "income_tax_charges";
+          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges), or the private part of a receipt line (private_share; made by receipt.book). */
+          purpose?: "income_tax" | "income_tax_charges" | "private_share";
           original?: {
             amount: number;
             currency: string;
@@ -8676,8 +8676,8 @@ export interface CommandTypes {
           contactId?: string;
           receiptId?: string;
           documentId?: string;
-          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges). */
-          purpose?: "income_tax" | "income_tax_charges";
+          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges), or the private part of a receipt line (private_share; made by receipt.book). */
+          purpose?: "income_tax" | "income_tax_charges" | "private_share";
           original?: {
             amount: number;
             currency: string;
@@ -8934,8 +8934,8 @@ export interface CommandTypes {
           contactId?: string;
           receiptId?: string;
           documentId?: string;
-          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges). */
-          purpose?: "income_tax" | "income_tax_charges";
+          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges), or the private part of a receipt line (private_share; made by receipt.book). */
+          purpose?: "income_tax" | "income_tax_charges" | "private_share";
           original?: {
             amount: number;
             currency: string;
@@ -9753,8 +9753,8 @@ export interface CommandTypes {
         contactId?: string;
         receiptId?: string;
         documentId?: string;
-        /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges). */
-        purpose?: "income_tax" | "income_tax_charges";
+        /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges), or the private part of a receipt line (private_share; made by receipt.book). */
+        purpose?: "income_tax" | "income_tax_charges" | "private_share";
       }[];
     };
     output: {
@@ -9782,8 +9782,8 @@ export interface CommandTypes {
         contactId?: string;
         receiptId?: string;
         documentId?: string;
-        /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges). */
-        purpose?: "income_tax" | "income_tax_charges";
+        /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges), or the private part of a receipt line (private_share; made by receipt.book). */
+        purpose?: "income_tax" | "income_tax_charges" | "private_share";
         original?: {
           amount: number;
           currency: string;
@@ -9830,8 +9830,8 @@ export interface CommandTypes {
         contactId?: string;
         receiptId?: string;
         documentId?: string;
-        /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges). */
-        purpose?: "income_tax" | "income_tax_charges";
+        /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges), or the private part of a receipt line (private_share; made by receipt.book). */
+        purpose?: "income_tax" | "income_tax_charges" | "private_share";
         original?: {
           amount: number;
           currency: string;
@@ -9901,8 +9901,8 @@ export interface CommandTypes {
         contactId?: string;
         receiptId?: string;
         documentId?: string;
-        /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges). */
-        purpose?: "income_tax" | "income_tax_charges";
+        /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges), or the private part of a receipt line (private_share; made by receipt.book). */
+        purpose?: "income_tax" | "income_tax_charges" | "private_share";
         original?: {
           amount: number;
           currency: string;
@@ -9942,8 +9942,8 @@ export interface CommandTypes {
         contactId?: string;
         receiptId?: string;
         documentId?: string;
-        /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges). */
-        purpose?: "income_tax" | "income_tax_charges";
+        /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges), or the private part of a receipt line (private_share; made by receipt.book). */
+        purpose?: "income_tax" | "income_tax_charges" | "private_share";
         original?: {
           amount: number;
           currency: string;
@@ -9982,8 +9982,8 @@ export interface CommandTypes {
           contactId?: string;
           receiptId?: string;
           documentId?: string;
-          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges). */
-          purpose?: "income_tax" | "income_tax_charges";
+          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges), or the private part of a receipt line (private_share; made by receipt.book). */
+          purpose?: "income_tax" | "income_tax_charges" | "private_share";
           original?: {
             amount: number;
             currency: string;
@@ -10676,8 +10676,8 @@ export interface CommandTypes {
           contactId?: string;
           receiptId?: string;
           documentId?: string;
-          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges). */
-          purpose?: "income_tax" | "income_tax_charges";
+          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges), or the private part of a receipt line (private_share; made by receipt.book). */
+          purpose?: "income_tax" | "income_tax_charges" | "private_share";
           original?: {
             amount: number;
             currency: string;
@@ -10745,8 +10745,8 @@ export interface CommandTypes {
           contactId?: string;
           receiptId?: string;
           documentId?: string;
-          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges). */
-          purpose?: "income_tax" | "income_tax_charges";
+          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges), or the private part of a receipt line (private_share; made by receipt.book). */
+          purpose?: "income_tax" | "income_tax_charges" | "private_share";
           original?: {
             amount: number;
             currency: string;
@@ -10962,7 +10962,7 @@ export interface CommandTypes {
       } | null;
     };
   };
-  /** The private money of one year (by entry date): every posted line on the private account or an account below it, with its kind (withdrawal, deposit, income_tax with its purpose, or paid_receipt for a receipt or invoice payment paid privately, with a link to the document), plus totals per month and per kind. Amounts are signed as in the ledger (positive: went to the owner, negative: came from the owner; a refund of income tax is negative); the rows add up to the movement of the private account. */
+  /** The private money of one year (by entry date): every posted line on the private account or an account below it, with its kind (withdrawal, deposit, income_tax with its purpose, or paid_receipt for a receipt or invoice payment paid privately, with a link to the document, or private_share for the private part of a receipt line, booked with the receipt, also with a link), plus totals per month and per kind. Amounts are signed as in the ledger (positive: went to the owner, negative: came from the owner; a refund of income tax is negative); the rows add up to the movement of the private account. */
   "private.list": {
     input: {
       year: number;
@@ -10976,20 +10976,20 @@ export interface CommandTypes {
         /** Signed minor units, debit positive: positive = went to the owner, negative = came from the owner. */
         amount: number;
         currency: string;
-        kind: "withdrawal" | "deposit" | "income_tax" | "paid_receipt";
+        kind: "withdrawal" | "deposit" | "income_tax" | "paid_receipt" | "private_share";
         /** For kind income_tax: the tax itself or its ancillary charges. */
         purpose: ("income_tax" | "income_tax_charges") | null;
         receiptId: string | null;
         documentId: string | null;
       }[];
       byKind: {
-        kind: "withdrawal" | "deposit" | "income_tax" | "paid_receipt";
+        kind: "withdrawal" | "deposit" | "income_tax" | "paid_receipt" | "private_share";
         currency: string;
         amount: number;
       }[];
       byMonth: {
         month: number;
-        kind: "withdrawal" | "deposit" | "income_tax" | "paid_receipt";
+        kind: "withdrawal" | "deposit" | "income_tax" | "paid_receipt" | "private_share";
         currency: string;
         amount: number;
       }[];
@@ -11076,6 +11076,8 @@ export interface CommandTypes {
           supplierAddress?: string | null;
         } | null;
         importedAsset: boolean;
+        privateShareBp: number;
+        privateShareNote: string | null;
       }[];
       entries: {
         id: string;
@@ -11223,6 +11225,8 @@ export interface CommandTypes {
             supplierAddress?: string | null;
           } | null;
           importedAsset: boolean;
+          privateShareBp: number;
+          privateShareNote: string | null;
         }[];
         entries: {
           id: string;
@@ -11304,8 +11308,8 @@ export interface CommandTypes {
           contactId?: string;
           receiptId?: string;
           documentId?: string;
-          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges). */
-          purpose?: "income_tax" | "income_tax_charges";
+          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges), or the private part of a receipt line (private_share; made by receipt.book). */
+          purpose?: "income_tax" | "income_tax_charges" | "private_share";
           original?: {
             amount: number;
             currency: string;
@@ -11403,6 +11407,8 @@ export interface CommandTypes {
             supplierAddress?: string | null;
           } | null;
           importedAsset: boolean;
+          privateShareBp: number;
+          privateShareNote: string | null;
         }[];
         entries: {
           id: string;
@@ -11604,6 +11610,8 @@ export interface CommandTypes {
           supplierAddress?: string | null;
         } | null;
         importedAsset: boolean;
+        privateShareBp: number;
+        privateShareNote: string | null;
       }[];
       entries: {
         id: string;
@@ -11738,6 +11746,8 @@ export interface CommandTypes {
           supplierAddress?: string | null;
         } | null;
         importedAsset: boolean;
+        privateShareBp: number;
+        privateShareNote: string | null;
       }[];
       entries: {
         id: string;
@@ -12056,6 +12066,8 @@ export interface CommandTypes {
           supplierAddress?: string | null;
         } | null;
         importedAsset: boolean;
+        privateShareBp: number;
+        privateShareNote: string | null;
       }[];
       entries: {
         id: string;
@@ -12191,6 +12203,8 @@ export interface CommandTypes {
           supplierAddress?: string | null;
         } | null;
         importedAsset: boolean;
+        privateShareBp: number;
+        privateShareNote: string | null;
       }[];
       entries: {
         id: string;
@@ -12325,6 +12339,8 @@ export interface CommandTypes {
           supplierAddress?: string | null;
         } | null;
         importedAsset: boolean;
+        privateShareBp: number;
+        privateShareNote: string | null;
       }[];
       entries: {
         id: string;
@@ -12419,6 +12435,8 @@ export interface CommandTypes {
           usefulLifeYears: number;
           supplierAddress?: string | null;
         } | null;
+        privateShareBp?: number;
+        privateShareNote?: string | null;
       }[];
     };
     output: {
@@ -12493,6 +12511,8 @@ export interface CommandTypes {
           supplierAddress?: string | null;
         } | null;
         importedAsset: boolean;
+        privateShareBp: number;
+        privateShareNote: string | null;
       }[];
       entries: {
         id: string;
@@ -12630,6 +12650,8 @@ export interface CommandTypes {
             supplierAddress?: string | null;
           } | null;
           importedAsset: boolean;
+          privateShareBp: number;
+          privateShareNote: string | null;
         }[];
         entries: {
           id: string;
@@ -12892,6 +12914,8 @@ export interface CommandTypes {
             supplierAddress?: string | null;
           } | null;
           importedAsset: boolean;
+          privateShareBp: number;
+          privateShareNote: string | null;
         }[];
         entries: {
           id: string;
@@ -13563,8 +13587,8 @@ export interface CommandTypes {
           contactId?: string;
           receiptId?: string;
           documentId?: string;
-          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges). */
-          purpose?: "income_tax" | "income_tax_charges";
+          /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges), or the private part of a receipt line (private_share; made by receipt.book). */
+          purpose?: "income_tax" | "income_tax_charges" | "private_share";
           original?: {
             amount: number;
             currency: string;

@@ -23,6 +23,7 @@ export const privateEn: Record<keyof typeof privateDe, string> = {
   'private.kind.deposit': 'Deposits',
   'private.kind.income_tax': 'Income tax',
   'private.kind.paid_receipt': 'Receipts paid privately',
+  'private.kind.private_share': 'Private shares of receipts',
   'private.part.income_tax': 'Income tax',
   'private.part.income_tax_charges': 'Ancillary charges',
   'private.document.receipt': 'Open receipt',

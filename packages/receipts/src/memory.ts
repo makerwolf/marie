@@ -210,7 +210,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     };
     if (input.proposal !== undefined) {
       Object.assign(stored.record, Object.fromEntries(Object.entries(input.proposal.patch).filter(([, value]) => value !== undefined)));
-      stored.lines = input.proposal.lines.map((line, index) => ({ position: index + 1, ...line, rateBpSnapshot: null, importedAsset: false }));
+      stored.lines = input.proposal.lines.map((line, index) => ({ position: index + 1, ...line, rateBpSnapshot: null, importedAsset: false, privateShareBp: 0, privateShareNote: null }));
       stored.record.status = 'needs_review';
     }
     this.#receipts.push(stored);
@@ -260,7 +260,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       },
       fileIds: fileId === undefined ? [] : [fileId],
       extraction: null,
-      lines: input.lines.map((line, index) => ({ position: index + 1, description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey ?? null, net: line.net, tax: line.tax, rateBpSnapshot: line.rateBp, asset: null, importedAsset: line.importedAsset === true })),
+      lines: input.lines.map((line, index) => ({ position: index + 1, description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey ?? null, net: line.net, tax: line.tax, rateBpSnapshot: line.rateBp, asset: null, importedAsset: line.importedAsset === true, privateShareBp: 0, privateShareNote: null })),
     };
     this.#receipts.push(stored);
     return { receipt: await this.#detail(stored), fileShared };
@@ -306,7 +306,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     const stored = this.#require(await this.#find(id), id);
     this.#assertNotFrozen(stored);
     const before = stored.lines;
-    stored.lines = lines.map((line, index) => ({ position: index + 1, ...line, rateBpSnapshot: null, importedAsset: before[index]?.importedAsset === true }));
+    stored.lines = lines.map((line, index) => ({ position: index + 1, ...line, rateBpSnapshot: null, importedAsset: before[index]?.importedAsset === true, privateShareBp: line.privateShareBp ?? 0, privateShareNote: line.privateShareNote ?? null }));
   }
 
   async setStatus(
@@ -657,7 +657,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       seriesVersionId: input.versionId,
       fileIds: [],
       extraction: null,
-      lines: input.lines.map((line, index) => ({ position: index + 1, description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax, rateBpSnapshot: null, asset: null, importedAsset: false })),
+      lines: input.lines.map((line, index) => ({ position: index + 1, description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax, rateBpSnapshot: null, asset: null, importedAsset: false, privateShareBp: 0, privateShareNote: null })),
     };
     this.#receipts.push(stored);
     return this.#detail(stored);

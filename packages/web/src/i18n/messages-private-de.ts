@@ -21,6 +21,7 @@ export const privateDe = {
   'private.kind.deposit': 'Einlagen',
   'private.kind.income_tax': 'Einkommensteuer',
   'private.kind.paid_receipt': 'Privat bezahlte Belege',
+  'private.kind.private_share': 'Privatanteile von Belegen',
   'private.part.income_tax': 'Einkommensteuer',
   'private.part.income_tax_charges': 'Nebengebühren',
   'private.document.receipt': 'Beleg öffnen',
