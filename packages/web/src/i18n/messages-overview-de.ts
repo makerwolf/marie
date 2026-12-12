@@ -50,6 +50,7 @@ export const overviewDe = {
   'overview.year.result': 'Ergebnis',
   'overview.year.hint': 'Vor den Korrekturen der Steuererklärung, ohne Umsatzsteuer. Nur gebuchte Buchungen zählen.',
   'overview.year.link': 'Journal öffnen',
+  'overview.year.e1a': 'E 1a-Bericht {year}',
   'overview.todo.depreciation': 'AfA {year} buchen',
   'overview.year.planned': 'Geplante AfA (noch nicht gebucht)',
   'overview.year.afterPlanned': 'Ergebnis nach geplanter AfA',

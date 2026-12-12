@@ -80,7 +80,8 @@ Zahl ("… in anderen Währungen sind hier nicht enthalten").
 
 Zeigt den Zeitraum ("Vom … bis …") und die Tabelle **Einnahmen**, **Ausgaben** und **Ergebnis** des
 Jahres bis heute. Der Hinweis darunter sagt: vor den Korrekturen der Steuererklärung, ohne
-Umsatzsteuer, nur gebuchte Buchungen. **Journal öffnen** führt zum [Journal](journal.md).
+Umsatzsteuer, nur gebuchte Buchungen. **Journal öffnen** führt zum [Journal](journal.md); **E 1a-Bericht <Jahr>**
+(mit dem Recht `ledger:read`) führt zum [Jahresabschluss](jahresabschluss.md).
 
 Sind Anlagen vorhanden, deren Abschreibung noch nicht gebucht ist, kommen zwei Zeilen dazu:
 **Geplante AfA (noch nicht gebucht)** und **Ergebnis nach geplanter AfA**. Die geplante Abschreibung
