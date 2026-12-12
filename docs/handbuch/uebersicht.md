@@ -70,6 +70,50 @@ Darunter listet eine Tabelle die **Meldezeiträume, die noch nicht eingereicht s
 die Seite des Zeitraums unter [Umsatzsteuer](umsatzsteuer.md); **Umsatzsteuer öffnen** führt zur
 Liste. Gibt es keinen offenen Zeitraum, steht **Keine offenen Meldezeiträume.**
 
+## Grenzen im Blick
+
+Unter der Umsatzsteuer steht der Abschnitt **Grenzen im Blick**, sobald Ihr Steuerprofil eingetragen
+ist. Er zeigt Grenzen des Gesetzes, die man ohne Mitteilung von irgendjemandem erreichen kann. Jede
+Grenze hat eine eigene Karte mit dem Stand ("Stand 46.000,00 € von 55.000,00 €"), dem Abstand zur
+Grenze, einem Balken (er füllt sich höchstens bis zur Grenze), einem Satz, der die Lage erklärt, und
+den Quellen. Der Zustand steht in Worten und mit einer Form dabei: unauffällig, nahe an der Grenze
+(ab 80 % der Grenze), über der Grenze in der Toleranz, Grenze überschritten oder nur zur Information.
+Karten mit überschrittener Grenze stehen oben, dann die nahen, dann die übrigen.
+
+Gibt es etwas, das sich daraus ergibt, steht es unter **Was das bedeutet**, mit dem Tag, ab dem es
+gilt. Unter **Was diese Zahl nicht weiß** (zugeklappt) steht, was die Zahl nicht kennt, zum Beispiel
+Umsätze aus anderen Tätigkeiten oder Zahlungen mit Karte.
+
+Die vier Grenzen für Österreich, wie sie heute im Länderbaustein stehen (die Zahlen kommen von dort
+und ändern sich mit dem Gesetz; MARIE selbst kennt keine Grenzwerte):
+
+- **Kleinunternehmergrenze** (§ 6 Abs 1 Z 27 UStG; UStR 2000 Rz 995, 996). Gezählt wird der
+  Bruttoumsatz nach dem Tag der Leistung, nicht nach der Zahlung: Ausgangsrechnungen, Einnahmenbelege
+  und Einnahmen ohne Beleg. Steuerfreie Umsätze, die die Grenze nicht mitzählt, Umsätze mit Ort im
+  Ausland und Zuschüsse zählen nicht. Über der Grenze, aber unter der Toleranz (10 % darüber) gilt die
+  Befreiung bis Jahresende; darüber endet sie mit der Leistung, die die Marke überschreitet. Die
+  Toleranz gilt nicht fürs Folgejahr. Bei Regelbesteuerung steht nur, ob der Vorjahresumsatz die
+  Befreiung erlaubt hätte (ein Verzicht bindet fünf Jahre, § 6 Abs 3 UStG).
+- **Voranmeldungszeitraum** (§ 21 Abs 2 UStG; UStR 2000 Rz 2751; Verordnung BGBl. II 206/1998 § 1).
+  Der Nettoumsatz des Vorjahres sagt, ob das Kalendervierteljahr genügt oder der Kalendermonat gilt,
+  und ob überhaupt keine Umsatzsteuervoranmeldung (UVA) nötig ist. MARIE vergleicht das mit Ihrem
+  Steuerprofil. Für das erste Jahr eines Unternehmens und für Kleinunternehmer ist es nur ein Hinweis.
+- **Registrierkassenpflicht** (§ 131b Abs 1 Z 2, Z 3, Abs 3 BAO). Beide Grenzen müssen überschritten
+  sein: der Jahresumsatz (netto) und die Bareinnahmen. Die Pflicht beginnt mit dem vierten Monat nach
+  Ablauf des Voranmeldungszeitraums, in dem beide überschritten wurden. Bareinnahmen zählt MARIE aus
+  Buchungen auf das Kassenkonto, die zugleich Einnahmen buchen; Kartenzahlungen kennt es nicht.
+- **Buchführungspflicht** (§ 189 Abs 1 Z 3, Abs 2, Abs 4 UGB; § 189a Z 5 UGB). Der Nettoumsatz zählt
+  über zwei Jahre hintereinander oder in einem Jahr. Freie Berufe sind ausgenommen; MARIE kennt Ihren
+  Beruf nicht. Eine höhere Grenze ist angekündigt (Pressemeldung des BMF vom 16.04.2026), aber noch kein
+  Gesetz.
+
+Die Zahlen sind eine Hilfe, keine Feststellung. Sie wurden von keiner Steuerberatung geprüft. Es zählen
+nur Beträge in der Grundwährung. **MARIE ändert dadurch nichts von selbst**: weder das Steuerprofil noch
+Ihre Bücher. Eine Änderung des Steuerprofils zeigt und ändert die Oberfläche nach der ersten
+Einrichtung derzeit nicht; sie geht über den Befehl `tax_profile.set`, zum Beispiel über einen
+verbundenen Agenten. Der Abschnitt fehlt, wenn es kein Steuerprofil gibt oder der Länderbaustein für
+den Tag keine Regeln hat.
+
 ## Offene Rechnungen
 
 Zwei Zeilen: **Offene Rechnungen** (Link auf [Rechnungen](rechnungen.md)) und **Überfällige
@@ -126,4 +170,5 @@ Siehe [befehle/overview.md](befehle/overview.md) und [befehle/setup.md](befehle/
   [anlagen.md](anlagen.md), [wiederkehrende-belege.md](wiederkehrende-belege.md)
 - [ADR-0033](../adr/0033-guided-start-with-the-move-from-sevdesk-and-the-bank-connection.md)
   (Einrichtungsliste),
-  [ADR-0044](../adr/0044-recurring-receipts-made-in-marie.md) (Hinweise zu Serien)
+  [ADR-0044](../adr/0044-recurring-receipts-made-in-marie.md) (Hinweise zu Serien),
+  [ADR-0051](../adr/0051-year-end-for-cash-basis-accounting.md) (Grenzen im Blick)

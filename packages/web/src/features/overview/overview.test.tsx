@@ -433,3 +433,39 @@ describe('the line about what members did', () => {
     expect(api.callsTo('POST /api/commands/member.list')).toHaveLength(0);
   });
 });
+
+describe('the overview with monitors', () => {
+  const MONITOR = {
+    key: 'AT:small_business_turnover',
+    labels: { 'de-AT': 'Kleinunternehmergrenze', en: 'Small-business limit' },
+    state: 'near',
+    amount: 4_600_000,
+    limit: 5_500_000,
+    distance: 900_000,
+    currency: 'EUR',
+    messageKey: 'AT:small_business.near',
+    facts: [
+      { key: 'previous_year_amount', value: 3_000_000 },
+      { key: 'current_year_amount', value: 4_600_000 },
+      { key: 'tolerance_limit', value: 6_050_000 },
+    ],
+    unknowns: ['other_activities_of_the_person'],
+    consequence: null,
+    sources: [],
+  };
+
+  it('shows "Grenzen im Blick" after the VAT section, and none without monitors', async () => {
+    mockApi(routes({ ...OVERVIEW, monitors: [MONITOR] }));
+    renderApp('/');
+    await screen.findByTestId('overview-monitors');
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
+    expect(headings).toEqual(['Was zu tun ist', 'Umsatzsteuer', 'Grenzen im Blick', 'Offene Rechnungen', 'Jahr bisher']);
+  });
+
+  it('shows no section when monitors is null or empty', async () => {
+    mockApi(routes({ ...OVERVIEW, monitors: [] }));
+    renderApp('/');
+    await screen.findByRole('table', { name: 'Was auf Sie wartet' });
+    expect(screen.queryByTestId('overview-monitors')).not.toBeInTheDocument();
+  });
+});

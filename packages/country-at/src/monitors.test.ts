@@ -1,5 +1,7 @@
 import type { MonitorCashRow, MonitorEvaluation, MonitorInput, MonitorTurnoverRow } from '@marie/country-api';
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { MONITOR_VOCABULARY } from './monitors.js';
 import { austria } from './index.js';
 
 const STD = 'AT:vat.standard';
@@ -256,5 +258,21 @@ describe('AT:bookkeeping', () => {
     const result = evaluate(key, input({ turnover: [row(2026, 1, e(10_000), { taxCode: EU }), row(2026, 1, e(5_000), { taxCode: NO_SUPPLY })] }));
     expect(result.amount).toBe(e(10_000));
     expect(result.unknowns).toEqual(['free_professions_exempt', 'raise_announced']);
+  });
+});
+
+describe('the vocabulary of the monitors', () => {
+  const source = readFileSync(new URL('./monitors.ts', import.meta.url), 'utf8');
+  const code = source.slice(source.indexOf('const DECLARED'));
+  const literals = (pattern: RegExp): string[] => [...new Set([...code.matchAll(pattern)].map((match) => match[1] as string))];
+
+  it('lists every sentence, consequence, fact and unknown key that the code uses', () => {
+    const keys = literals(/'(AT:(?:small_business|vat_return_period|cash_register|bookkeeping)\.[a-z_]+)'/g);
+    expect(keys.length).toBeGreaterThanOrEqual(25);
+    expect(literals(/\bfact\('([a-z_]+)'/g).length).toBeGreaterThanOrEqual(20);
+    const listed = new Set<string>([...MONITOR_VOCABULARY.messageKeys, ...MONITOR_VOCABULARY.consequenceKeys]);
+    expect(keys.filter((key) => !listed.has(key))).toEqual([]);
+    expect(literals(/\bfact\('([a-z_]+)'/g).filter((key) => !(MONITOR_VOCABULARY.factKeys as readonly string[]).includes(key))).toEqual([]);
+    expect(literals(/unknowns\.push\('([a-z_]+)'/g).concat(literals(/unknowns: \[[^\]]*'([a-z_]+)'\]/g), literals(/'(free_professions_exempt|raise_announced|card_payments_not_known|net_or_gross_not_stated|other_activities_of_the_person|first_year)'/g)).filter((key) => !(MONITOR_VOCABULARY.unknownCodes as readonly string[]).includes(key))).toEqual([]);
   });
 });

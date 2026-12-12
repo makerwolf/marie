@@ -27,6 +27,84 @@ export const VAT_RETURN_PERIOD_MONITOR = 'AT:vat_return_period';
 export const CASH_REGISTER_MONITOR = 'AT:cash_register';
 export const BOOKKEEPING_MONITOR = 'AT:bookkeeping';
 
+/**
+ * Every key an evaluation of the four monitors can carry (ADR-0051, section 4): the sentence keys, the fact keys, the codes of what a figure does
+ * not know and the keys of what follows. A screen needs words for each of them; a test of the web app walks these lists, and a test of this module
+ * checks that the code uses no key that is missing here.
+ */
+export const MONITOR_VOCABULARY = {
+  messageKeys: [
+    'AT:small_business.info_would_allow',
+    'AT:small_business.info_would_not_allow',
+    'AT:small_business.previous_year_exceeded',
+    'AT:small_business.exceeded',
+    'AT:small_business.tolerance',
+    'AT:small_business.near',
+    'AT:small_business.ok',
+    'AT:vat_return_period.small_business',
+    'AT:vat_return_period.first_year',
+    'AT:vat_return_period.no_frequency',
+    'AT:vat_return_period.ok',
+    'AT:vat_return_period.must_file_monthly',
+    'AT:vat_return_period.could_file_quarterly',
+    'AT:cash_register.exceeded',
+    'AT:cash_register.near',
+    'AT:cash_register.ok',
+    'AT:bookkeeping.exceeded',
+    'AT:bookkeeping.above_once',
+    'AT:bookkeeping.near',
+    'AT:bookkeeping.ok',
+  ],
+  factKeys: [
+    'previous_year_amount',
+    'current_year_amount',
+    'tolerance_limit',
+    'previous_year_within_limit',
+    'current_year_within_limit',
+    'waiver_binding_years',
+    'previous_year_above_limit',
+    'tolerance_crossed_in_month',
+    'limit_crossed_in_month',
+    'previous_year_net',
+    'filing_frequency',
+    'no_return_limit',
+    'returns_only_when_tax_owed',
+    'required_frequency',
+    'no_return_needed',
+    'cash_amount',
+    'cash_limit',
+    'turnover_limit_passed',
+    'cash_limit_passed',
+    'return_period',
+    'previous_year_both_exceeded',
+    'both_exceeded_in',
+    'duty_started',
+    'turnover_current_year',
+    'turnover_previous_year',
+    'turnover_two_years_back',
+    'limit_single_year',
+  ],
+  unknownCodes: [
+    'payment_basis_rows',
+    'auxiliary_transactions_counted',
+    'foreign_currency_documents',
+    'other_activities_of_the_person',
+    'first_year',
+    'card_payments_not_known',
+    'net_or_gross_not_stated',
+    'free_professions_exempt',
+    'raise_announced',
+  ],
+  consequenceKeys: [
+    'AT:small_business.taxable_from_year_start',
+    'AT:small_business.taxable_from_crossing_supply',
+    'AT:small_business.taxable_next_year',
+    'AT:vat_return_period.file_monthly',
+    'AT:cash_register.duty_from',
+    'AT:bookkeeping.duty_from',
+  ],
+} as const;
+
 const SMALL_BUSINESS_SCHEME = 'AT:small_business';
 const STANDARD_SCHEME = 'AT:standard';
 
