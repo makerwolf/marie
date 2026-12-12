@@ -47,14 +47,16 @@ const USTR_URL = 'https://findok.bmf.gv.at/findok/resources/pdf/1eb7ad5c-3fcc-43
 /**
  * The VAT ID prefixes of the 27 EU member states as the VAT identification numbers carry them (Greece is `EL`, not the ISO code `GR`).
  * Source: Council Directive 2006/112/EC Art. 214 (identification numbers by member state) and the VIES list of country codes of the European
- * Commission. NOT YET CHECKED AT THE SOURCE (no online access when this was written): to be checked against VIES / the Directive before it is relied on.
+ * Commission. Compared on 2026-12-12 with the table of https://en.wikipedia.org/wiki/VAT_identification_number only (a secondary source, the
+ * 27 prefixes agree); not read at the Commission's own list.
  */
 const EU_MEMBER_STATE_VAT_PREFIXES: ReadonlySet<string> = new Set([
   'AT', 'BE', 'BG', 'CY', 'CZ', 'DE', 'DK', 'EE', 'EL', 'ES', 'FI', 'FR', 'HR', 'HU', 'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK',
 ]);
 /**
  * `XI` is the prefix of Northern Ireland after the withdrawal of the United Kingdom: for supplies of goods (Protocol on Ireland/Northern Ireland,
- * Annex 3) the ZM is filed under it, for services it is not an EU VAT ID. Source: to be checked (as above).
+ * Annex 3) the ZM is filed under it, for services it is not an EU VAT ID. That `XI` is used in trade with the EU agrees with the page above;
+ * that it counts for goods only was NOT checked at a source.
  */
 const NORTHERN_IRELAND_PREFIX = 'XI';
 
