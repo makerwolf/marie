@@ -27,8 +27,18 @@ describe.skipIf(!databaseTestsEnabled)('disposal of an asset on PostgreSQL', () 
   let executor: CommandExecutor;
   const orgs = {} as Record<Key, Org>;
   let salt = 0;
-  const now = new Date('2026-12-05T09:00:00Z');
+  let now = new Date('2026-12-05T09:00:00Z');
 
+  /** The commands run in December; a year can be closed only once it is over (ADR-0051), so closing takes a clock after 31 December. */
+  const later = async <T,>(work: () => Promise<T>, on = '2027-01-10T09:00:00Z'): Promise<T> => {
+    const before = now;
+    now = new Date(on);
+    try {
+      return await work();
+    } finally {
+      now = before;
+    }
+  };
   const ctx = (org: Org): CommandContext => ({ actor: user(org.user), channel: 'api', organizationId: org.id, now });
   const run = async (org: Org, name: string, input: unknown) => {
     const result = await executor.execute(name, input, ctx(org));
@@ -289,7 +299,7 @@ describe.skipIf(!databaseTestsEnabled)('disposal of an asset on PostgreSQL', () 
       await run(orgs.closing, 'asset.dispose', { id: gone.assetId, date: '2026-10-01', kind: 'sold', proceeds: 400_00 });
       // nothing is planned for it any more: the year closes without a run of the depreciation
       expect(await run(orgs.closing, 'asset.post_depreciation', { year: 2026 })).toMatchObject({ planned: 0, posted: 0 });
-      expect(await run(orgs.closing, 'fiscal_year.close', { year: 2026 })).toMatchObject({ year: 2026, status: 'closed' });
+      expect(await later(() => run(orgs.closing, 'fiscal_year.close', { year: 2026 }))).toMatchObject({ year: 2026, status: 'closed' });
       expect(await refused(orgs.closing, 'asset.undo_disposal', { id: gone.assetId })).toMatchObject({ code: 'period_closed' });
 
       const open = await activeAsset(orgs.imported, { designation: 'Kamera H', net: 600_00, inServiceDate: '2026-03-01', life: 3 });
@@ -298,7 +308,7 @@ describe.skipIf(!databaseTestsEnabled)('disposal of an asset on PostgreSQL', () 
     });
 
     it('an asset that is not disposed of still blocks the close of its year until its depreciation is posted', async () => {
-      expect(await refused(orgs.closing, 'fiscal_year.close', { year: 2027 })).toMatchObject({ code: 'depreciation_missing' });
+      expect(await later(() => refused(orgs.closing, 'fiscal_year.close', { year: 2027 }), '2028-01-10T09:00:00Z')).toMatchObject({ code: 'depreciation_missing' });
     });
   });
 

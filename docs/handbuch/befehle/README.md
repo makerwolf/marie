@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 259 Befehle in 44 Gruppen.
+Stand: 260 Befehle in 44 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -41,7 +41,7 @@ Stand: 259 Befehle in 44 Gruppen.
 | [`document.*`](document.md) | 2 | [Versand per E-Mail](../versand-per-e-mail.md) |
 | [`estimate.*`](estimate.md) | 13 | [Angebote](../angebote.md) |
 | [`file_access.*`](file_access.md) | 1 | [Einstellungen](../einstellungen.md) |
-| [`fiscal_year.*`](fiscal_year.md) | 2 | [Journal und Kontenplan](../journal.md) |
+| [`fiscal_year.*`](fiscal_year.md) | 3 | [Journal und Kontenplan](../journal.md) |
 | [`fx_rate.*`](fx_rate.md) | 3 | [Fremdwährung](../fremdwaehrung.md) |
 | [`handover.*`](handover.md) | 2 | – |
 | [`identifier.*`](identifier.md) | 1 | [Kontakte](../kontakte.md) |
@@ -104,7 +104,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `items:read` | 2 | ja | ja | ja | ja |
 | `items:write` | 5 | ja | ja | – | – |
 | `ledger:post` | 11 | ja | ja | – | ja |
-| `ledger:read` | 32 | ja | ja | ja | ja |
+| `ledger:read` | 33 | ja | ja | ja | ja |
 | `ledger:write` | 16 | ja | ja | – | ja |
 | `mail_settings:read` | 1 | ja | – | – | – |
 | `mail_settings:write` | 2 | ja | – | – | – |
@@ -201,6 +201,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`estimate.preview`](estimate.md#estimatepreview) | `estimates:read` | `read` |
 | [`file_access.list`](file_access.md#file_accesslist) | `file_access:read` | `read` |
 | [`fiscal_year.close`](fiscal_year.md#fiscal_yearclose) | `ledger:post` | `irreversible` |
+| [`fiscal_year.close_check`](fiscal_year.md#fiscal_yearclose_check) | `ledger:read` | `read` |
 | [`fiscal_year.list`](fiscal_year.md#fiscal_yearlist) | `ledger:read` | `read` |
 | [`fx_rate.find`](fx_rate.md#fx_ratefind) | `ledger:read` | `read` |
 | [`fx_rate.list`](fx_rate.md#fx_ratelist) | `ledger:read` | `read` |

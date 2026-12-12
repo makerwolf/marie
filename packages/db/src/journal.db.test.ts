@@ -185,17 +185,17 @@ describe.skipIf(!databaseTestsEnabled)('journal integrity in PostgreSQL', () => 
   });
 
   it('rejects posting into a closed fiscal period and accepts an open one', async () => {
-    await t.admin.query(`INSERT INTO fiscal_period (organization_id, year, status) VALUES ($1, 2024, 'closed'), ($1, 2026, 'open')`, [org]);
+    await t.admin.query(`INSERT INTO fiscal_period (organization_id, year, status) VALUES ($1, 2024, 'closed'), ($1, 2026, 'open'), ($1, 2035, 'open')`, [org]);
     await expect(postedEntry([[bank, 10], [sales, -10]], '2024-12-31')).rejects.toThrow(/marie:period_closed/);
     const id = await postedEntry([[bank, 10], [sales, -10]], '2026-01-15');
     const row = (await t.admin.query(`SELECT fp.year FROM journal_entry e JOIN fiscal_period fp ON fp.id = e.fiscal_period_id WHERE e.id = $1`, [id])).rows[0];
     expect(row).toEqual({ year: 2026 });
     await postedEntry([[bank, 10], [sales, -10]], '2030-01-15'); // a year without a row counts as open
     // Closing is enforced on the next posting, even for an already prepared draft.
-    const draft = await inTx((client) => writeEntry(client, [[bank, 1], [sales, -1]], { date: '2026-02-01' }));
-    await t.admin.query(`UPDATE fiscal_period SET status = 'closed' WHERE organization_id = $1 AND year = 2026`, [org]);
+    const draft = await inTx((client) => writeEntry(client, [[bank, 1], [sales, -1]], { date: '2035-02-01' }));
+    await t.admin.query(`UPDATE fiscal_period SET status = 'closed' WHERE organization_id = $1 AND year = 2035`, [org]);
     await expect(inTx((client) => client.query(`UPDATE journal_entry SET status = 'posted' WHERE id = $1`, [draft]))).rejects.toThrow(/marie:period_closed/);
-    await t.admin.query(`UPDATE fiscal_period SET status = 'open' WHERE organization_id = $1 AND year = 2026`, [org]);
+    // (a closed year stays closed since migration 0081: no reopening here; the year 2035 is closed for the rest of this file)
   });
 
   it('reverses an entry once, with a mirrored posted entry', async () => {

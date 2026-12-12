@@ -93,13 +93,17 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     return [...this.#years.values()].sort((a, b) => a.year - b.year);
   }
 
-  async closeFiscalYear(year: number, options: { readonly imported: boolean }): Promise<FiscalYear> {
+  async postedEntryYears(): Promise<readonly number[]> {
+    return [...new Set(this.#entries.filter((entry) => entry.status === 'posted').map((entry) => Number(entry.entryDate.slice(0, 4))))].sort((a, b) => a - b);
+  }
+
+  async closeFiscalYear(year: number, options: { readonly imported: boolean; readonly closedAt?: string; readonly closedBy?: { readonly type: string; readonly id: string } }): Promise<FiscalYear> {
     const existing = this.#years.get(year);
     if (existing?.status === 'closed') {
       if (existing.imported === options.imported) return existing;
       throw new LedgerError('year_already_closed', `Fiscal year ${year} is closed already.`);
     }
-    const closed: FiscalYear = { year, status: 'closed', imported: options.imported };
+    const closed: FiscalYear = { year, status: 'closed', imported: options.imported, closedAt: options.closedAt ?? null, closedBy: options.closedBy ?? null };
     this.#years.set(year, closed);
     return closed;
   }

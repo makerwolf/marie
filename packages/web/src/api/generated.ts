@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "2c104c2d87a66c3e";
+export const GENERATED_COMMANDS_VERSION = "21bf632216bc0c26";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -4892,19 +4892,48 @@ export interface CommandTypes {
       nextBeforeId: string | null;
     };
   };
-  /** Close a fiscal year for good: nothing can be posted into it any more and it never opens again. `imported` marks a year that came from another system as booked: MARIE shows it and computes no filings for it. Closing a year again with the same mark changes nothing. Refused with depreciation_missing (the message names how many assets) while an active asset has depreciation planned for the year and none posted: run asset.post_depreciation first. A year marked as imported is not checked. */
+  /** Close a fiscal year for good: nothing can be posted into it any more and it never opens again. `imported` marks a year that came from another system as booked: MARIE shows it and computes no filings for it; such a year is not checked and `accepted` does not apply. Closing a year again with the same mark changes nothing. Otherwise the checklist of fiscal_year.close_check applies. Refused with depreciation_missing (the message names how many assets) when that is the only blocker: run asset.post_depreciation first; with close_blocked (the message names the open blocking items) ; and with close_check_open when an item of weight `should` is open and its key is not in `accepted` (the message names them). The audit log records the accepted keys with their counts. There is no way to open the year again. */
   "fiscal_year.close": {
     input: {
       year: number;
       imported?: boolean;
+      accepted?: ("receipts_unbooked" | "bank_transactions_open" | "vat_periods_unfiled" | "inquiries_open" | "suspense_balance" | "accounts_without_line")[];
     };
     output: {
       year: number;
       status: "open" | "closed";
       imported: boolean;
+      closedAt: string | null;
+      closedBy: {
+        type: string;
+        id: string;
+      } | null;
+      accepted: {
+        key: "receipts_unbooked" | "bank_transactions_open" | "vat_periods_unfiled" | "inquiries_open" | "suspense_balance" | "accounts_without_line";
+        count: number;
+      }[];
     };
   };
-  /** List the fiscal years that have been closed or marked, with whether each was imported. A year not listed is open. */
+  /** The checklist before a fiscal year is closed (ADR-0051): every item is always listed, with open false and count 0 when it is fine. Items of weight `blocks` refuse the close: year_not_over (the clock of the command is on or before 31 December of the year), depreciation_missing (count: assets), earlier_year_open (count: earlier calendar years with posted entries that are not closed; detail: the earliest), draft_entries (draft journal entries dated in the year). Items of weight `should` refuse the close until `fiscal_year.close` names them in `accepted`: receipts_unbooked (receipts in the inbox, in review or ready with a document date in the year), bank_transactions_open (open bank transactions booked in the year), vat_periods_unfiled (periods of the year, by the filing frequency of the tax profile on 31 December, with figures but no submitted return and no record of a filing elsewhere; detail lists them), inquiries_open (open inquiries about a receipt, invoice, journal entry or bank transaction dated in the year; it misses assets, estimates, VAT returns and a receipt without a document date), suspense_balance (the suspense account holds a balance other than 0 on 31 December; count 1), accounts_without_line (income and expense accounts with an amount in the year that feed no line of the annual form; 0 when the country has no form for the year). canClose is true when no blocking item is open and the year is not closed. A closed year lists every item as fine. Read-only. */
+  "fiscal_year.close_check": {
+    input: {
+      year: number;
+    };
+    output: {
+      year: number;
+      status: "open" | "closed";
+      imported: boolean;
+      canClose: boolean;
+      items: {
+        key: "year_not_over" | "depreciation_missing" | "earlier_year_open" | "draft_entries" | "receipts_unbooked" | "bank_transactions_open" | "vat_periods_unfiled" | "inquiries_open" | "suspense_balance" | "accounts_without_line";
+        weight: "blocks" | "should";
+        count: number;
+        open: boolean;
+        detail?: string;
+      }[];
+    };
+  };
+  /** List the fiscal years that have been closed or marked, with whether each was imported, when it was closed and by whom (actor type and id). A year not listed is open. */
   "fiscal_year.list": {
     input: Record<string, unknown>;
     output: {
@@ -4912,6 +4941,11 @@ export interface CommandTypes {
         year: number;
         status: "open" | "closed";
         imported: boolean;
+        closedAt: string | null;
+        closedBy: {
+          type: string;
+          id: string;
+        } | null;
       }[];
     };
   };
@@ -14454,6 +14488,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "estimate.preview": { scope: "estimates:read", risk: "read", inverse: null },
   "file_access.list": { scope: "file_access:read", risk: "read", inverse: null },
   "fiscal_year.close": { scope: "ledger:post", risk: "irreversible", inverse: null },
+  "fiscal_year.close_check": { scope: "ledger:read", risk: "read", inverse: null },
   "fiscal_year.list": { scope: "ledger:read", risk: "read", inverse: null },
   "fx_rate.find": { scope: "ledger:read", risk: "read", inverse: null },
   "fx_rate.list": { scope: "ledger:read", risk: "read", inverse: null },

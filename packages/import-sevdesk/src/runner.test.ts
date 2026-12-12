@@ -193,7 +193,7 @@ describe('applying the plan', () => {
     expect((await call(env, 'account.list', { activeOnly: true }))['accounts']).toEqual([]);
 
     // years closed and marked as imported
-    expect((await call(env, 'fiscal_year.list'))['years']).toEqual([2023, 2024, 2025].map((year) => ({ year, status: 'closed', imported: true })));
+    expect((await call(env, 'fiscal_year.list'))['years']).toEqual([2023, 2024, 2025].map((year) => expect.objectContaining({ year, status: 'closed', imported: true })));
     expect(log.some((line) => line.startsWith('entries:'))).toBe(true);
   });
 
@@ -409,7 +409,7 @@ describe('closed years and open years', () => {
     expect(applied.yearsClosed).toEqual([2023, 2024]);
     expect(applied.receipts).toEqual({ created: 3, existing: 0 });
     expect(applied.entries).toEqual({ created: 3, existing: 0 });
-    expect((await call(env, 'fiscal_year.list'))['years']).toEqual([2023, 2024].map((year) => ({ year, status: 'closed', imported: true })));
+    expect((await call(env, 'fiscal_year.list'))['years']).toEqual([2023, 2024].map((year) => expect.objectContaining({ year, status: 'closed', imported: true })));
     expect((await allEntries(env)).every((entry) => entry['entryDate'] < '2025-01-01')).toBe(true);
     const [run] = (await call(env, 'import.list_runs', {}))['runs'];
     expect(run.closedThroughYear).toBe(2024);
@@ -469,7 +469,7 @@ describe('closed years and open years', () => {
     expect(third.receipts).toEqual({ created: 2, existing: 3 });
     expect(third.entries).toEqual({ created: 3, existing: 3 });
     expect(third.problems.filter((problem) => problem.reason.startsWith('rejected:') || problem.reason === 'year_already_closed')).toEqual([]);
-    expect((await call(env, 'fiscal_year.list'))['years']).toEqual([2023, 2024, 2025].map((year) => ({ year, status: 'closed', imported: true })));
+    expect((await call(env, 'fiscal_year.list'))['years']).toEqual([2023, 2024, 2025].map((year) => expect.objectContaining({ year, status: 'closed', imported: true })));
     expect(await allEntries(env)).toHaveLength(6);
   });
 });

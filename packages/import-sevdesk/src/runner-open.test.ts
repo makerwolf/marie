@@ -778,7 +778,7 @@ describe('a run with the plan for open years', () => {
     const applied = await applyPlan(planOf(exported), portsOf(env, exported, {
       wrap: async (name, input, run) => {
         // a person closes 2026 after the receipts are made and before they are booked
-        if (name === 'import.find_bank_transaction') await call(env, 'fiscal_year.close', { year: 2026 });
+        if (name === 'import.find_bank_transaction') expect((await env.executor.execute('fiscal_year.close', { year: 2026 }, { ...context(), now: new Date('2027-01-05T10:00:00Z') })).status).toBe('executed');
         return run();
       },
     }));

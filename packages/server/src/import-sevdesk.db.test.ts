@@ -910,8 +910,8 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
           const flags = (await blank.admin.query(`SELECT relrowsecurity, relforcerowsecurity FROM pg_class WHERE relname = $1`, [table])).rows[0];
           expect(flags, table).toEqual({ relrowsecurity: true, relforcerowsecurity: true });
         }
-        // a native closed year can be handled as before; an imported one cannot
-        await blank.admin.query(`UPDATE fiscal_period SET status = 'open' WHERE year = 2024`);
+        // a closed year stays closed (migration 0081), a native one as well as an imported one
+        await expect(blank.admin.query(`UPDATE fiscal_period SET status = 'open' WHERE year = 2024`)).rejects.toThrow(/period_closed/);
         await blank.admin.query(`UPDATE fiscal_period SET status = 'closed', imported = true WHERE year = 2026`);
         await expect(blank.admin.query(`UPDATE fiscal_period SET status = 'open' WHERE year = 2026`)).rejects.toThrow(/period_closed/);
       } finally {
