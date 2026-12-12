@@ -155,7 +155,8 @@ installiert der geführte Start zusammen mit den Steuerangaben (`chart.install_c
 Konten mit Standard-Steuercode und die Kategorien des Landes. Konten werden nie gelöscht, nur stillgelegt. Das
 Konto für Säumniszuschläge und Stundungszinsen zur Umsatzsteuer lässt sich nicht stilllegen. Es gibt in der
 Weboberfläche keine Seite zum Anlegen, Umbenennen oder Stilllegen von Konten; das geht über Agenten
-(`account.create`, `account.set_active`). Ein bestehender Kontenplan bekommt neue Vorgaben nur, wenn
+(`account.create`, `account.set_active`). Die Seite **Einstellungen, Kategorien** zeigt die Ausgabenkategorien und ändert die
+Vorgabe für den Privatanteil und die Zuordnung zum Jahresabschluss ([einstellungen.md](einstellungen.md)). Ein bestehender Kontenplan bekommt neue Vorgaben nur, wenn
 `chart.install_country_template` erneut läuft; nichts startet das von selbst.
 
 ## Jahr abschließen und Protokoll prüfen

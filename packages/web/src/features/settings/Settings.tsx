@@ -505,6 +505,26 @@ function VehiclesLink() {
   );
 }
 
+/** "Kategorien": the preset private share of an expense category and the place of an own one in the annual report (ADR-0052). */
+function CategoriesLink() {
+  const { t } = useI18n();
+  const canRead = useCan('ledger:read');
+  if (!canRead) return null;
+  return (
+    <section className="card stack-sm" aria-labelledby="settings-categories">
+      <h2 id="settings-categories" className="h3">
+        {t('categories.title')}
+      </h2>
+      <p className="muted">{t('categories.settingsLead')}</p>
+      <p>
+        <Link to="/settings/categories" className="btn" data-testid="categories-link">
+          {t('categories.open')}
+        </Link>
+      </p>
+    </section>
+  );
+}
+
 /** "Eröffnungssalden": the balances of the bank accounts and the cash box on the first day MARIE keeps. */
 function OpeningBalancesLink() {
   const { t } = useI18n();
@@ -624,6 +644,7 @@ export function SettingsPage() {
         <BankFetchKeyLink />
         <BankAccountsLink />
         <VehiclesLink />
+        <CategoriesLink />
         <OpeningBalancesLink />
         <ImportLink />
         <SetupListLink />

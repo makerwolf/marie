@@ -21,6 +21,7 @@ import { handoverDe } from './messages-handover-de';
 import { inquiriesDe } from './messages-inquiries-de';
 import { openingDe } from './messages-opening-de';
 import { vehiclesDe } from './messages-vehicles-de';
+import { categoriesDe } from './messages-categories-de';
 import { privateDe } from './messages-private-de';
 import { overviewDe } from './messages-overview-de';
 import { advanceDe } from './messages-advance-de';
@@ -47,6 +48,7 @@ export const de = {
   ...inquiriesDe,
   ...openingDe,
   ...vehiclesDe,
+  ...categoriesDe,
   ...privateDe,
   ...yearEndDe,
   ...privateShareDe,

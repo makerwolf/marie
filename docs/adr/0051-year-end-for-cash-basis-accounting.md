@@ -550,8 +550,8 @@ The owner decided: the share is also a default of the category (expense account)
   category has none. The line says "Vorgabe der Kategorie „…“"; a quiet hint says that the category has a default when the line has none or
   another share. "Als Vorgabe für diese Kategorie speichern" and "Vorgabe entfernen" (`PrivateShareFields.tsx`, shown to a person with
   `ledger:post`) call the command and refresh `account.list`. The web sends the share explicitly always. No tax rule in the web app.
-- **Settings page:** none exists for categories, so none was built; the default is set on the review page only.
-- **Limits:** a list view of the defaults does not exist (a category shows its default on the review page of a line that has it); the
+- **Settings page:** none existed for categories, so none was built here; since [ADR-0052](0052-settings-page-for-categories.md) the page "Kategorien" lists and changes the defaults.
+- **Limits:** the
   default is a copy: nobody sees from a stored line that it came from the default (the hint is gone after a reload); a category that changes
   from expense to something else cannot happen, but an archived category keeps its default; the default is not offered in the invoice
   editor, the bank page without a document (`BookWithoutDocument`) or series templates, which have no share; `receipt.update` with lines

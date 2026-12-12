@@ -51,6 +51,8 @@ export const WORDED_COMMANDS = [
   'tax_account.transfer',
   'account.create',
   'account.set_active',
+  'account.set_private_share_default',
+  'account.set_report_category',
   'chart.install_template',
   'chart.install_country_template',
   'contact.create',

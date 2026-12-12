@@ -206,6 +206,7 @@ function ShellFrame() {
               : []),
           ]
         : []),
+      ...(session.scopes.includes('ledger:read') ? [{ id: 'action:categories', group: 'action' as const, label: t('palette.action.categories'), keywords: 'kategorien categories privatanteil private share vorgabe jahresabschluss ausgaben expense', run: () => void navigate({ to: '/settings/categories' }) }] : []),
       { id: 'action:theme', group: 'action', label: t('palette.action.theme'), keywords: 'theme dark light dunkel hell design', run: () => setChoice(choice === 'dark' ? 'light' : 'dark') },
       { id: 'action:language', group: 'action', label: t('palette.action.language'), keywords: 'language english deutsch sprache', run: () => i18n.setLocale(i18n.locale === 'en' ? 'de-AT' : 'en') },
       { id: 'action:shortcuts', group: 'action', label: t('shortcuts.title'), keywords: 'keyboard help tastatur hilfe', hint: '?', run: openHelp },

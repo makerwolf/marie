@@ -73,7 +73,7 @@ function show(detail: ReceiptDetail, handlers: Record<string, () => unknown> = {
   );
   const client: QueryClient = createAppQueryClient();
   client.setQueryData(sessionQuery.queryKey, sessionView());
-  renderIn(<ReviewFields receipt={detail} onDirtyChange={() => undefined} onApi={() => undefined} onBook={() => undefined} />, { client });
+  renderIn(<ReviewFields receipt={detail} onDirtyChange={() => undefined} onApi={() => undefined} onBook={() => undefined} />, { client, router: true });
   return api;
 }
 
@@ -97,6 +97,7 @@ describe('the default private share of a category in the review (ADR-0051 slice 
   it('keeps a share the person typed when another category with a default is chosen, and takes a filled default back for a category without one', async () => {
     const user = userEvent.setup();
     show(receipt());
+    await screen.findAllByTestId('amount-line');
     await user.click(lineBox().getByRole('checkbox', { name: 'Privatanteil' }));
     await user.type(lineBox().getByLabelText('Privatanteil in Prozent'), '50');
     await choose(user, 'Telefon und Internet');
