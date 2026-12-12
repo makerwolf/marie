@@ -939,9 +939,22 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   assets and tax profile periods of a closed year are not (the owner
   decides); `cancelReopen` does not restore `scan_to_pay` (the revision
   does not hold it); two confirmations of one invited address at once
-  were not tried in parallel; blocks 3 to 5 of the review are open
-  (checked read-only: C-8b part 2 does not hold, C-8a part 2, the
-  bookkeeping buffer year and M-4.1 are decisions).
+  were not tried in parallel; blocks 4 and 5 of the review are open
+  (checked read-only: C-8a part 2, the bookkeeping buffer year and
+  M-4.1 are decisions).
+- Review block 3 (built 2026-12-12, no migration): the list of EU VAT
+  id prefixes of the recapitulative statement was compared with a
+  secondary source only, and that `XI` counts for goods only was not
+  checked; the cash register monitor says "duty continues" from the
+  figures of the year before and sees no duty from earlier years; the
+  column "Abgezogen" of the handover lists is not limited to the
+  period's end; a VAT return period that straddles a change of the tax
+  profile follows the profile of its first day
+  (`unfiledVatPeriods`); an advance invoice with a document discount
+  of an open imported year falls out (`open_invoice_advance_discount`,
+  its sentences were not read by the owner); the default private share
+  in receipt series is still missing (a gap, not a fault); C-8b part 2
+  of the review did not hold.
 
 ## Waiting for the owner
 
@@ -952,6 +965,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   documents and `account.reports_as` of a closed year, whether
   `advisor_books` may change bank accounts, and the buffer year of the
   bookkeeping monitor (§ 189 UGB, tax advisor).
+  From block 3: look at "Registrierkasse" under "Grenzen im Blick" and
+  at the open items of an "Übergabepaket" with a deducted advance
+  invoice; ask the tax advisor whether VAT of a reversal or credit
+  note reduces its own E 1a line (9093/9233, C-8a part 2).
 
 - Categories (ADR-0052): `pnpm web:build`, restart the server; open
   "Einstellungen, Kategorien", set, change and remove a default private
