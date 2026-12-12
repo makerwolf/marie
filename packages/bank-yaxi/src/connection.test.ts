@@ -195,6 +195,42 @@ describe('the connect flow', () => {
     expect(api.calls).toContain('register:h1:http://127.0.0.1:1/return');
   });
 
+  it('refuses a redirect address that is not https (or http to this machine) and ends the flow', async () => {
+    for (const url of ['javascript:alert(1)', 'http://bank.example/login', 'file:///etc/passwd']) {
+      const api = fakeApi([{ kind: 'redirect', url, context: bytes('c1') }]);
+      const { connection } = setup(api);
+      expect(await connection.startConnection({ bankId: 'bank-1', returnUrl: 'http://127.0.0.1:1/return' })).toMatchObject({ kind: 'failed', reason: 'provider_error' });
+    }
+    // the address registered for a handle is checked too
+    const api = fakeApi([{ kind: 'redirect_handle', handle: 'h1', context: bytes('c1') }]);
+    api.registerRedirect = async () => 'javascript:alert(1)';
+    const { connection } = setup(api);
+    expect(await connection.startConnection({ bankId: 'bank-1', returnUrl: 'http://127.0.0.1:1/return' })).toMatchObject({ kind: 'failed', reason: 'provider_error' });
+  });
+
+  it('holds at most 100 flows, drops the oldest first, and forgets a flow that is dropped', async () => {
+    const api = fakeApi();
+    const { connection } = setup(api);
+    const handles: string[] = [];
+    for (let index = 0; index < 101; index += 1) {
+      api.queue.push({ kind: 'redirect', url: 'https://bank.example/x', context: bytes('c') });
+      handles.push(((await connection.startConnection({ bankId: 'bank-1', returnUrl: 'http://127.0.0.1:1/return' })) as { flow: string }).flow);
+    }
+    expect(await connection.continueConnection(handles[0] as string)).toMatchObject({ kind: 'failed', reason: 'expired' });
+    api.queue.push({ kind: 'confirmation', context: bytes('c2'), pollingDelaySeconds: 1 });
+    expect(await connection.continueConnection(handles[100] as string)).toMatchObject({ kind: 'waiting' });
+    connection.dropFlow?.(handles[100] as string);
+    expect(await connection.continueConnection(handles[100] as string)).toMatchObject({ kind: 'failed', reason: 'expired' });
+  });
+
+  it('starts no call of the refresh client after the deadline signal', async () => {
+    const api = fakeApi();
+    const { connection } = setup(api);
+    const outcome = await connection.fetchTransactions({ bankId: 'bank-1', connectionData: b64('d'), account: { iban: 'AT00', currency: 'EUR' }, from: '2026-10-01', userPresent: false, signal: AbortSignal.abort() });
+    expect(outcome).toMatchObject({ kind: 'failed', reason: 'provider_error' });
+    expect(api.refreshCalls).toHaveLength(0);
+  });
+
   it('refuses a bank that is not a redirect bank, before any consent is asked', async () => {
     const api = fakeApi();
     const { connection } = setup(api);

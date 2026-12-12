@@ -67,7 +67,8 @@ describe('roles to scopes', () => {
   });
 
   it('puts the split scopes where the design wants them: the bank connection commands and the guided start', () => {
-    for (const name of ['bank_connection.start', 'bank_connection.continue', 'bank_connection.end', 'bank_connection.renew', 'bank_connection.fetch']) {
+    // The search calls the operator's provider account: advisors must not reach it.
+    for (const name of ['bank_connection.search_banks', 'bank_connection.start', 'bank_connection.continue', 'bank_connection.end', 'bank_connection.renew', 'bank_connection.fetch']) {
       expect(registry.get(name)?.scope, name).toBe('bank_connections:write');
     }
     for (const name of ['setup.set_origin', 'setup.set_list_dismissed']) expect(registry.get(name)?.scope, name).toBe('setup:write');
@@ -75,10 +76,11 @@ describe('roles to scopes', () => {
     expect(member.has('bank_connections:write')).toBe(true);
     expect(member.has('setup:write')).toBe(true);
     expect(member.has('members:write')).toBe(false);
+    for (const role of ['advisor_reads', 'advisor_books'] as const) expect((scopes.get(role) as Set<string>).has('bank_connections:write'), role).toBe(false);
   });
 
-  it('finds no scope that mixes reads and writes in the registry (such a scope would be left out and listed here)', () => {
-    expect(mixed).toEqual([]);
+  it('finds no scope that mixes reads and writes in the registry, except the bank connection (its search is a read that advisors must not reach)', () => {
+    expect(mixed).toEqual(['bank_connections:write']);
   });
 
   it('would leave out a mixed scope and report it', () => {
@@ -93,7 +95,7 @@ describe('roles to scopes', () => {
       handler: () => ({}),
     });
     const result = roleScopes(copy);
-    expect(result.mixed).toEqual(['ledger:write']);
+    expect(result.mixed).toEqual(['bank_connections:write', 'ledger:write']);
     expect(result.scopes.get('advisor_reads')?.has('ledger:write')).toBe(false);
   });
 });

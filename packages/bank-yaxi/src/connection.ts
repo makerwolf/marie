@@ -13,6 +13,7 @@ import type {
   ConnectStep,
   FetchOutcome,
 } from '@marie/bank';
+import { isSafeRedirectUrl } from '@marie/bank';
 import { createRoutexApi, type YaxiApi, type YaxiEnvironment, type YaxiRefresh, type YaxiStep } from './api.js';
 import { classifyError } from './errors.js';
 import { mapAccounts, mapBookedBalance, mapTransactions } from './mapping.js';
@@ -37,6 +38,8 @@ const FLOW_LIFETIME_MS = 15 * 60 * 1000;
 const FLOW_TICKET_SECONDS = 14 * 60;
 const CALL_TICKET_SECONDS = 5 * 60;
 const DEFAULT_POLLING_SECONDS = 2;
+/** At most this many connect flows wait in one adapter (one per bank account being connected, per organization of the key). */
+const MAX_FLOWS = 100;
 
 interface Flow {
   api: YaxiApi;
@@ -72,7 +75,23 @@ export function createYaxiConnection(options: YaxiConnectionOptions): BankConnec
 
   const sweep = (): void => {
     for (const [handle, flow] of flows) if (now() - flow.startedAt > FLOW_LIFETIME_MS) flows.delete(handle);
+    // A hard cap as well: the oldest flows go first (a Map keeps the order of insertion).
+    while (flows.size >= MAX_FLOWS) {
+      const oldest = flows.keys().next().value;
+      if (oldest === undefined) break;
+      flows.delete(oldest);
+    }
   };
+
+  /** The address goes to the person's browser: only https (or http to this machine) is passed on, anything else ends the flow. */
+  function redirectStep(handle: string, flow: Flow, context: Uint8Array, url: string): ConnectStep {
+    if (!isSafeRedirectUrl(url)) {
+      flows.delete(handle);
+      return failure('provider_error');
+    }
+    flow.context = context;
+    return { kind: 'redirect', flow: handle, url };
+  }
 
   /** Turns an answer of the accounts service into the next step; ends the flow when there is no next one. */
   async function advance(handle: string, flow: Flow, answer: YaxiStep): Promise<ConnectStep> {
@@ -85,12 +104,10 @@ export function createYaxiConnection(options: YaxiConnectionOptions): BankConnec
         return { kind: 'connected', accounts, connectionData: encode(answer.connectionData) };
       }
       case 'redirect':
-        flow.context = answer.context;
-        return { kind: 'redirect', flow: handle, url: answer.url };
+        return redirectStep(handle, flow, answer.context, answer.url);
       case 'redirect_handle': {
-        flow.context = answer.context;
         const url = await flow.api.registerRedirect({ ticket: flow.ticket.jwt, handle: answer.handle, redirectUri: flow.returnUrl });
-        return { kind: 'redirect', flow: handle, url };
+        return redirectStep(handle, flow, answer.context, url);
       }
       case 'confirmation':
         flow.context = answer.context;
@@ -119,7 +136,8 @@ export function createYaxiConnection(options: YaxiConnectionOptions): BankConnec
   }
 
   return {
-    async searchBanks(term): Promise<BankListing[]> {
+    async searchBanks(term, signal): Promise<BankListing[]> {
+      signal?.throwIfAborted();
       const found = await newApi().search(ticketFor('Accounts', null, CALL_TICKET_SECONDS).jwt, term);
       return found.map((bank) => ({
         id: bank.id,
@@ -152,6 +170,10 @@ export function createYaxiConnection(options: YaxiConnectionOptions): BankConnec
       }
     },
 
+    dropFlow(handle): void {
+      flows.delete(handle);
+    },
+
     async continueConnection(handle): Promise<ConnectStep> {
       sweep();
       const flow = flows.get(handle);
@@ -169,7 +191,9 @@ export function createYaxiConnection(options: YaxiConnectionOptions): BankConnec
       }
     },
 
-    async fetchTransactions({ connectionData, account, from, to, userPresent }): Promise<FetchOutcome> {
+    async fetchTransactions({ connectionData, account, from, to, userPresent, signal }): Promise<FetchOutcome> {
+      // The YAXI client cannot be cancelled once it runs; at least nothing starts after the deadline.
+      if (signal?.aborted === true) return { ...failure('provider_error'), connectionData };
       const ticket = ticketFor(
         'Transactions',
         { account: { iban: account.iban, currency: account.currency }, range: to === undefined ? { from } : { from, to } },
@@ -188,7 +212,8 @@ export function createYaxiConnection(options: YaxiConnectionOptions): BankConnec
       }
     },
 
-    async fetchBalance({ connectionData, account, userPresent }): Promise<BalanceOutcome> {
+    async fetchBalance({ connectionData, account, userPresent, signal }): Promise<BalanceOutcome> {
+      if (signal?.aborted === true) return { ...failure('provider_error'), connectionData };
       const ticket = ticketFor('Balances', null, CALL_TICKET_SECONDS);
       const outcome = await callRefresh((api) =>
         api.balances({ ticket: ticket.jwt, connectionData: decode(connectionData), account: { iban: account.iban, currency: account.currency }, userPresent }),

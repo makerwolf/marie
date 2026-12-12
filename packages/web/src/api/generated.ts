@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "8f221c028e0128a4";
+export const GENERATED_COMMANDS_VERSION = "3e19ef85cd1ca259";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -14726,7 +14726,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "bank_connection.fetch": { scope: "bank_connections:write", risk: "draft", inverse: "bank_statement.discard" },
   "bank_connection.list": { scope: "bank:read", risk: "read", inverse: null },
   "bank_connection.renew": { scope: "bank_connections:write", risk: "irreversible", inverse: null },
-  "bank_connection.search_banks": { scope: "bank:read", risk: "read", inverse: null },
+  "bank_connection.search_banks": { scope: "bank_connections:write", risk: "read", inverse: null },
   "bank_connection.start": { scope: "bank_connections:write", risk: "draft", inverse: "bank_connection.end" },
   "bank_fetch_key.get": { scope: "bank_fetch_key:read", risk: "read", inverse: null },
   "bank_fetch_key.remove": { scope: "bank_fetch_key:write", risk: "irreversible", inverse: null },

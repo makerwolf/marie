@@ -41,6 +41,8 @@ export interface BankFetchKey {
   readonly keyId: string;
   /** Base64 text, as the YAXI portal shows it. */
   readonly secret: string;
+  /** The organization the key belongs to; the server keeps at most one adapter per organization. */
+  readonly organizationId?: string;
 }
 
 /** The key of one organization over a field, for unit tests. */
@@ -91,5 +93,5 @@ export async function resolveBankFetch(options: BankConnectionCommandOptions | u
     // The key was sealed with another MARIE_SECRET_KEY: the person enters it again. Nothing of it is named.
     throw new BankError('bank_fetch_off', 'The stored key of the YAXI account cannot be opened any more (the secret key of the server changed). Enter the key again under settings (bank fetch).');
   }
-  return { ...options, connection: options.connectionFor({ keyId: key.keyId, secret }) };
+  return { ...options, connection: options.connectionFor({ keyId: key.keyId, secret, organizationId: context.organizationId }) };
 }
