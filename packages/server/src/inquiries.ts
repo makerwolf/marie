@@ -39,7 +39,13 @@ export interface InquiryCommandOptions {
   readonly baseUrl?: () => string;
   /** The mail transport; without it nothing is mailed (the counter in the application remains). */
   readonly mail?: { readonly sender: MailSender };
+  /** How long one command may keep sending, in milliseconds (default 60 s). The rest is left for the next look. */
+  readonly sendBudgetMs?: number;
+  /** Replaces the wall clock for the budget (tests). */
+  readonly clock?: () => number;
 }
+
+const SEND_BUDGET_MS = 60_000;
 
 const id = z.uuid();
 const text = z.string().trim().min(1).max(INQUIRY_TEXT_MAX);
@@ -163,7 +169,12 @@ export function registerInquiryCommands(registry: CommandRegistry, options: Inqu
     const link = `${options.baseUrl?.() ?? ''}/inquiries`;
     let recipients = 0;
     let posts = 0;
+    // The sends run one after the other inside the transaction of the command, each up to 45 s. Without an overall limit a
+    // list of recipients would hold the connection and a slot of the external-call gate for minutes.
+    const clock = options.clock ?? Date.now;
+    const startedAt = clock();
     for (const person of pending) {
+      if (clock() - startedAt >= (options.sendBudgetMs ?? SEND_BUDGET_MS)) break;
       const body = inquiryMail({ organizationName: about.name, newPosts: person.newPosts, link, locale: about.locale });
       try {
         await options.mail.sender.send({
@@ -187,8 +198,10 @@ export function registerInquiryCommands(registry: CommandRegistry, options: Inqu
       recipients += 1;
       posts += person.newPosts;
     }
-    if (recipients === 0) return { mailed: false, reason: 'send_failed', recipients: 0, posts: 0 };
+    // The attempt counts for the cooldown also when nothing went out: otherwise a person could call again and again and
+    // keep the external-call slots busy with a mail server that does not answer.
     if (notifier !== undefined) await store.setNotified(notifier, context.now);
+    if (recipients === 0) return { mailed: false, reason: 'send_failed', recipients: 0, posts: 0 };
     return { mailed: true, reason: null, recipients, posts };
   }
 

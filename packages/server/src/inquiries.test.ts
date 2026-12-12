@@ -302,6 +302,30 @@ describe('inquiries (in memory)', () => {
       await run(env, 'inquiry.mark_read', { inquiryId: asked['inquiryId'] }, bertaActor);
     });
 
+    it('counts a failed send for the cooldown, so a failing mail server cannot be hit again at once', async () => {
+      const failing = setup({ failMail: '550 mailbox unavailable' });
+      failing.members.members.push(berta);
+      failing.inquiries.addSubject({ kind: 'receipt', id: RECEIPT }, 'x');
+      await run(failing, 'mail_settings.set', MAIL);
+      await run(failing, 'inquiry.ask', { text: 'Frage' }, user, at(0));
+      expect(await run(failing, 'inquiry.notify_now', {}, user, at(1))).toMatchObject({ mailed: false, reason: 'send_failed' });
+      expect(await refused(failing, 'inquiry.notify_now', {}, user)).toMatchObject({ code: 'notify_too_soon' });
+      expect(await run(failing, 'inquiry.notify_now', {}, user, at(12))).toMatchObject({ reason: 'send_failed' });
+    });
+
+    it('stops sending when the time budget of one command is used up and leaves the rest for the next look', async () => {
+      let ticks = 0;
+      const limited = setup({ inquiryMail: { sendBudgetMs: 1000, clock: () => (ticks += 600) } });
+      limited.members.members.push(berta, dora);
+      limited.inquiries.addSubject({ kind: 'receipt', id: RECEIPT }, 'x');
+      await run(limited, 'mail_settings.set', MAIL);
+      await run(limited, 'inquiry.ask', { text: 'Frage' }, user, at(0));
+      const result = await run(limited, 'inquiry.notify_now', {}, user, at(1));
+      expect(result).toMatchObject({ mailed: true, recipients: 1 });
+      expect(limited.mailbox).toHaveLength(1);
+      expect(await run(limited, 'inquiry.notify_now', {}, user, at(12))).toMatchObject({ mailed: true, recipients: 1 });
+    });
+
     it('does not mail a person who has read the posts, or the author', async () => {
       await configured();
       const asked = await ask('Frage');
