@@ -137,7 +137,7 @@ The first user is the project owner, a sole proprietor in Austria:
 | 17 | Foreign currency | Q-59 to Q-61 |
 | 18 | Asset register | Q-62 |
 | 19 | Tax account and the VAT treatment of the profit | Q-63 to Q-66 |
-| 23 | The year-end (ADR-0051) | Q-78 to Q-81 |
+| 23 | The year-end (ADR-0051) | Q-78 to Q-82 |
 
 ## 3. Classification and bookkeeping basics
 
@@ -2148,3 +2148,24 @@ Sources and quotes: [spike notes 0043](spikes/0043-year-end-notes.md).
   services in the period they were performed, a correction within one
   month; UStR Rz 4171 [G].
 - **Priority.** B
+
+### Q-82 Intra-Community supplies of goods: the small business, the place of delivery, the period
+
+- **Question.** (a) A small business (§ 6 Abs 1 Z 27 UStG) that sells
+  goods to a business in another member state: is that an
+  intra-Community supply (Art 6, 7 UStG) to be reported in the
+  recapitulative statement, or a supply exempt under Z 27 that is not
+  reported? (b) MARIE keeps no delivery address: is the buyer's country
+  acceptable as the country of delivery on the e-invoice, and which proof
+  of the transport must be kept (Art 7 Abs 3)? (c) Goods are reported in
+  the period of the invoice, at the latest the period of the month after
+  the supply: confirmed?
+- **Why it matters.** ADR-0051 slice 5: the tax code
+  `AT:vat.exempt.intra_community_supply` is not offered to a small
+  business, and the list follows (c).
+- **MARIE assumes.** (a) not an intra-Community supply; (b) yes, the
+  proof is outside MARIE; (c) yes.
+- **Relies on.** Art 6 Abs 1, Art 7, Art 11, Art 21 Abs 7 UStG (Anhang
+  Binnenmarkt), read at RIS on 2026-12-12 [L]; (a) not found [?].
+- **Priority.** B
+

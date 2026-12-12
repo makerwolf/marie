@@ -900,7 +900,22 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   only. When a limit changes by law: `packages/country-at/src/monitors.ts`
   (the bookkeeping limit of 1 000 000 is announced).
 
+- Recapitulative statement (ADR-0051 slice 5, built 2026-12-12, limits
+  in its "As built"): nothing records a filed statement; a change of the
+  filing frequency within a year is not followed; due dates are not
+  moved off weekends; credit notes have no link to an invoice; the
+  e-invoice of a supply of goods names the buyer's country as the place
+  of delivery; the invoice editor never proposes the goods code by
+  itself; not offered to a small business (Q-82); no e2e with a problem
+  or a correction; the sentences were not read by the owner; never
+  compared with a filed statement.
+
 ## Waiting for the owner
+
+- Recapitulative statement (ADR-0051 slice 5): `pnpm web:build`, restart
+  the server; under "Umsatzsteuer, Zusammenfassende Meldung" open a
+  period with invoices to EU businesses and compare it with the
+  statement filed for it. Q-81 and Q-82 go to the tax advisor.
 
 - Monitors (ADR-0051 slice 4): `pnpm web:build`, restart the server (no
   migration of its own; 0082 belongs to the private share), look at

@@ -1,6 +1,6 @@
 # ADR-0051: The year-end of cash-basis accounting: the E 1a as a report, closing a year, private shares, monitors, the recapitulative statement
 
-- Status: Accepted (2026-12-12); slices 1, 2 and 4 built, slice 3 on the server only (2026-12-12)
+- Status: Accepted (2026-12-12); slices 1, 2, 4 and 5 built, slice 3 on the server only (2026-12-12)
 - Date: 2026-12-12
 - Decided by: project owner (the scope and the order, 2026-12-12); drafted
   by the main session. The decisions of section 3 that are the owner's are
@@ -362,7 +362,7 @@ data by date in the country module (ADR-0017); the web app holds none.
 - The country interface grows by the annual form, the monitor measures
   and the statement kind of a tax code. A second country fills them or
   leaves them out.
-- New questions for the tax advisor: Q-78 to Q-81.
+- New questions for the tax advisor: Q-78 to Q-82.
 
 ## Open
 
@@ -558,3 +558,58 @@ Limits:
   invoices.
 - Not done: the sentences were not read by the owner or a tax advisor;
   seen in e2e screenshots only; no real data.
+
+## As built (slice 5: the recapitulative statement, 2026-12-12)
+
+- **Country interface.** A tax code may carry `recapitulativeKind`
+  (`goods`, `service`, `triangular`); the optional
+  `recapitulativeStatement` of a country module holds the period kind for
+  a tax profile, the period of a supply, the amount rule, the due date,
+  the form and portal name and the sources. Austria
+  (`packages/country-at/src/recapitulative.ts`): the month, or the
+  quarter for whoever files the VAT return by quarter and for a small
+  business; services in the period they were performed, goods in the
+  period of the issue date and at the latest the period of the month
+  after the supply; whole Euro, cents cut off; due at the end of the
+  following month.
+- **New tax code** `AT:vat.exempt.intra_community_supply` (Art 6 Abs 1
+  with Art 7 UStG, read at RIS): output, 0 %, kind `goods`, U 30 lines
+  000 and 017, e-invoice category K, the note on the invoice, both VAT
+  ids required (Art 11 Abs 2), no simplified invoice, a warning when
+  issued after the 15th of the following month. `tax.resolve` proposes it
+  for goods to an EU business with a VAT id; the invoice editor asks for
+  services only, so there it is in the list and never the default. Not
+  offered to a small business `[uncertain]` (Q-82).
+  `AT:vat.out_of_scope.eu_b2b_service` is marked `service`.
+- **Commands** (`ledger:read`): `recapitulative_statement.periods`,
+  `.get` (rows per VAT id and kind with their invoices, problems,
+  corrections of earlier periods, totals, notes), `.export` (CSV, refused
+  while an error problem stands). From issued invoices by the day of the
+  supply; a cancelled invoice counts nothing in its own period, and the
+  period in which the cancellation was issued shows the correction of
+  the earlier one; an advance invoice counts when issued, the final
+  invoice adds the rest.
+- **Pages** in the VAT area: `/vat/zm?year=` (the periods) and
+  `/vat/zm/$kind/$year/$number` (the list to type from, with the invoices
+  behind a row, "Zu klären", "Frühere Meldungen berichtigen", CSV).
+  Handbook: [umsatzsteuer.md](../handbuch/umsatzsteuer.md),
+  [rechnungen.md](../handbuch/rechnungen.md).
+
+Limits:
+
+- Nothing records that a statement was filed; no file for the portal.
+- A change of the filing frequency within a year is not followed (the
+  profile at the end of the year decides). A due date on a weekend or
+  holiday is not moved.
+- A credit note counts in its own period and has no link to an invoice
+  (MARIE issues none yet). An invoice in a foreign currency cannot be
+  issued yet; the problem `foreign_currency` has no test.
+- The e-invoice of a supply of goods names the buyer's country as the
+  country of delivery; MARIE has no delivery address.
+- Triangular transactions, transfers of own goods and consignment stock
+  have no tax code (section 6).
+- The UStR paragraphs were read by the research agent, not again for
+  this slice. The e2e has no case with a problem or a correction.
+- Not done: the sentences were not read by the owner or a tax advisor;
+  seen in e2e screenshots only; never compared with a statement that was
+  filed.
