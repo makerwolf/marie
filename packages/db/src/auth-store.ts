@@ -44,6 +44,14 @@ export interface InvitationView {
   readonly hasLogin: boolean;
 }
 
+/** The address has a confirmed sign-in already, or belongs to another user row: the credentials are not written and nothing is used up. */
+export class InvitationSignInRequiredError extends Error {
+  constructor() {
+    super('This address has a sign-in already.');
+    this.name = 'InvitationSignInRequiredError';
+  }
+}
+
 /** The invitation would change an owner's membership: it is refused and nothing is used up. */
 export class InvitationConflictError extends Error {
   constructor() {
@@ -214,6 +222,18 @@ export class PgAuthStore {
   /** Replaces secrets in place, each only while it still is what the caller read. */
   async resealTotp(userId: string, oldSecret: Buffer | null, newSecret: Buffer | null, oldPending: Buffer | null, newPending: Buffer | null): Promise<void> {
     await sql`SELECT auth_totp_reseal(${userId}, ${oldSecret}, ${newSecret}, ${oldPending}, ${newPending})`.execute(this.#db);
+  }
+
+  /** Pending second-factor secrets of open invitation enrolments (`auth_invitation_enrolment_secrets`, owner role only), for the key rotation. */
+  async inviteeEnrolmentSecrets(): Promise<Array<{ invitationId: string; userId: string; pendingSecret: Buffer }>> {
+    const rows = await this.#rows(sql<{ invitation_id: string; user_id: string; pending_secret: Buffer }>`SELECT * FROM auth_invitation_enrolment_secrets()`);
+    return rows.map((row) => ({ invitationId: row.invitation_id, userId: row.user_id, pendingSecret: row.pending_secret }));
+  }
+
+  /** Replaces a pending secret only while it still is `oldSecret` (`auth_invitation_enrolment_reseal`, owner role only). False if it changed meanwhile. */
+  async resealInviteeEnrolment(invitationId: string, oldSecret: Buffer, newSecret: Buffer): Promise<boolean> {
+    const [row] = await this.#rows(sql<{ ok: boolean }>`SELECT auth_invitation_enrolment_reseal(${invitationId}, ${oldSecret}, ${newSecret}) AS ok`);
+    return row?.ok === true;
   }
 
   async replaceRecoveryCodes(userId: string, hashes: readonly string[]): Promise<void> {
@@ -403,7 +423,8 @@ export class PgAuthStore {
   /**
    * A new person's acceptance in one transaction: the invitation is used up, the user (unless `userExists`), the credential with its
    * confirmed second factor, the recovery codes and the membership are made. Undefined when the invitation is no longer open.
-   * Throws `InvitationConflictError` (nothing changes) when the address belongs to an owner of the organization.
+   * Throws `InvitationConflictError` (nothing changes) when the address belongs to an owner of the organization, and
+   * `InvitationSignInRequiredError` (nothing changes) when the address has a confirmed sign-in or a user row other than `userId`.
    */
   async acceptAsNewPerson(input: {
     tokenHash: Buffer;
@@ -421,9 +442,17 @@ export class PgAuthStore {
       await sql`
         SELECT set_config('app.organization_id', ${invitation.organization_id}, true), set_config('app.actor_type', 'user', true),
                set_config('app.actor_id', ${input.userId}, true)`.execute(trx);
+      // The invitation is locked by now. A user row of this address made meanwhile (a second organization's confirm) wins the unique index.
       if (!input.userExists) {
-        await sql`INSERT INTO app_user (id, email, display_name) VALUES (${input.userId}, ${invitation.email}, ${invitation.display_name})`.execute(trx);
+        try {
+          await sql`INSERT INTO app_user (id, email, display_name) VALUES (${input.userId}, ${invitation.email}, ${invitation.display_name})`.execute(trx);
+        } catch (error) {
+          if ((error as { code?: string }).code === '23505') throw new InvitationSignInRequiredError();
+          throw error;
+        }
       }
+      const allowed = (await sql<{ ok: boolean }>`SELECT auth_invitation_confirm_guard(${invitation.email}, ${input.userId}) AS ok`.execute(trx)).rows[0]?.ok;
+      if (allowed !== true) throw new InvitationSignInRequiredError();
       await upsertMembership(trx, invitation, input.userId);
       await sql`SELECT auth_credential_replace(${input.userId}, ${input.passwordHash}, ${input.pendingSecret}, ${input.now})`.execute(trx);
       await sql`SELECT auth_totp_confirm(${input.userId}, ${input.step}, ${input.now})`.execute(trx);
