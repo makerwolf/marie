@@ -108,6 +108,8 @@ export interface HandoverInvoice {
   readonly paid: number;
   /** The date of the newest posted payment up to the end of the period. */
   readonly paidOn: string | null;
+  /** What advance invoices took off (document_deduction); it counts like a payment and is not part of `paid`. */
+  readonly deducted: number;
   readonly entryNumbers: readonly number[];
   readonly files: readonly HandoverFile[];
 }
@@ -135,6 +137,8 @@ export interface HandoverOpenInvoice {
   readonly currency: string;
   readonly gross: number;
   readonly paid: number;
+  /** What advance invoices took off (document_deduction); it counts like a payment. */
+  readonly deducted: number;
 }
 
 export interface HandoverStatement extends HandoverFile {

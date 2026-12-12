@@ -44,6 +44,20 @@ const ris = (citation: string): SourceRef => ({ citation, url: BMR_URL, checkedO
 /** UStR, Wartungserlass 2025 (BMF Findok PDF), where Rz 2807 and Rz 4171 stand; as read for docs/spikes/0043-year-end-notes.md. */
 const USTR_URL = 'https://findok.bmf.gv.at/findok/resources/pdf/1eb7ad5c-3fcc-434a-902c-e59c52daebd2/84008.1.1.pdf';
 
+/**
+ * The VAT ID prefixes of the 27 EU member states as the VAT identification numbers carry them (Greece is `EL`, not the ISO code `GR`).
+ * Source: Council Directive 2006/112/EC Art. 214 (identification numbers by member state) and the VIES list of country codes of the European
+ * Commission. NOT YET CHECKED AT THE SOURCE (no online access when this was written): to be checked against VIES / the Directive before it is relied on.
+ */
+const EU_MEMBER_STATE_VAT_PREFIXES: ReadonlySet<string> = new Set([
+  'AT', 'BE', 'BG', 'CY', 'CZ', 'DE', 'DK', 'EE', 'EL', 'ES', 'FI', 'FR', 'HR', 'HU', 'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK',
+]);
+/**
+ * `XI` is the prefix of Northern Ireland after the withdrawal of the United Kingdom: for supplies of goods (Protocol on Ireland/Northern Ireland,
+ * Annex 3) the ZM is filed under it, for services it is not an EU VAT ID. Source: to be checked (as above).
+ */
+const NORTHERN_IRELAND_PREFIX = 'XI';
+
 export const AT_RECAPITULATIVE_STATEMENT: RecapitulativeStatementRules = {
   formName: { 'de-AT': 'Zusammenfassende Meldung (ZM)', en: 'Recapitulative statement (ZM)' },
   portal: { 'de-AT': 'FinanzOnline', en: 'FinanzOnline' },
@@ -81,6 +95,11 @@ export const AT_RECAPITULATIVE_STATEMENT: RecapitulativeStatementRules = {
     // Kalendervierteljahr (Meldezeitraum) folgenden Kalendermonates". A deadline that falls on a weekend or holiday is not moved here (§ 108 BAO is not modelled).
     const { to } = periodDates(period);
     return lastDayOf(Number(to.slice(0, 4)), Number(to.slice(5, 7)) + 1);
+  },
+
+  isReportableVatIdPrefix(prefix, kind) {
+    const upper = prefix.toUpperCase();
+    return EU_MEMBER_STATE_VAT_PREFIXES.has(upper) || (upper === NORTHERN_IRELAND_PREFIX && kind === 'goods');
   },
 
   sources: [

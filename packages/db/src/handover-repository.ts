@@ -255,11 +255,13 @@ export class PgHandoverReader implements HandoverReader {
         gross_total: number;
         paid: number;
         paid_on: string | null;
+        deducted: number;
         entry_numbers: number[] | null;
       }>`
         SELECT d.id, d.number, d.type, d.status, d.issue_date, c.name AS contact_name, d.currency, d.net_total, d.tax_total, d.gross_total,
                COALESCE((SELECT SUM(p.amount) FROM document_payment p WHERE p.organization_id = d.organization_id AND p.document_id = d.id AND p.state = 'posted' AND p.payment_date <= ${range.to}::date), 0)::bigint AS paid,
                (SELECT MAX(p.payment_date) FROM document_payment p WHERE p.organization_id = d.organization_id AND p.document_id = d.id AND p.state = 'posted' AND p.payment_date <= ${range.to}::date) AS paid_on,
+               document_deducted(d.organization_id, d.id)::bigint AS deducted,
                (SELECT array_agg(DISTINCT e.sequence_no::int ORDER BY e.sequence_no::int) FROM journal_entry e
                  WHERE e.organization_id = d.organization_id AND e.status = 'posted'
                    AND ((e.source_type = 'document' AND e.source_id = d.id)
@@ -304,6 +306,7 @@ export class PgHandoverReader implements HandoverReader {
       gross: row.gross_total,
       paid: row.paid,
       paidOn: row.paid_on,
+      deducted: row.deducted,
       entryNumbers: row.entry_numbers ?? [],
       files: files.get(row.id) ?? [],
     }));
@@ -337,15 +340,16 @@ export class PgHandoverReader implements HandoverReader {
 
   async openInvoices(to: string): Promise<readonly HandoverOpenInvoice[]> {
     const rows = (
-      await sql<{ id: string; number: string; type: string; status: string; issue_date: string; due_date: string | null; contact_name: string | null; currency: string; gross_total: number; paid: number }>`
+      await sql<{ id: string; number: string; type: string; status: string; issue_date: string; due_date: string | null; contact_name: string | null; currency: string; gross_total: number; paid: number; deducted: number }>`
         SELECT d.id, d.number, d.type, d.status, d.issue_date, d.due_date, c.name AS contact_name, d.currency, d.gross_total,
-               COALESCE((SELECT SUM(p.amount) FROM document_payment p WHERE p.organization_id = d.organization_id AND p.document_id = d.id AND p.state = 'posted' AND p.payment_date <= ${to}::date), 0)::bigint AS paid
+               COALESCE((SELECT SUM(p.amount) FROM document_payment p WHERE p.organization_id = d.organization_id AND p.document_id = d.id AND p.state = 'posted' AND p.payment_date <= ${to}::date), 0)::bigint AS paid,
+               document_deducted(d.organization_id, d.id)::bigint AS deducted
         FROM document d LEFT JOIN contact c ON c.organization_id = d.organization_id AND c.id = d.contact_id
         WHERE d.organization_id = ${this.#org} AND d.type IN ('invoice', 'deposit_invoice', 'final_invoice') AND d.status NOT IN ('draft', 'settled') AND d.number IS NOT NULL
           AND d.issue_date <= ${to}::date AND d.gross_total > 0
           AND NOT EXISTS (SELECT 1 FROM document_link k JOIN document x ON x.organization_id = k.organization_id AND x.id = k.from_document_id
                           WHERE k.organization_id = d.organization_id AND k.to_document_id = d.id AND k.relation = 'cancels' AND x.issue_date <= ${to}::date)
-          AND d.gross_total > COALESCE((SELECT SUM(p.amount) FROM document_payment p WHERE p.organization_id = d.organization_id AND p.document_id = d.id AND p.state = 'posted' AND p.payment_date <= ${to}::date), 0)
+          AND d.gross_total - document_deducted(d.organization_id, d.id) > COALESCE((SELECT SUM(p.amount) FROM document_payment p WHERE p.organization_id = d.organization_id AND p.document_id = d.id AND p.state = 'posted' AND p.payment_date <= ${to}::date), 0)
         ORDER BY d.issue_date, d.number, d.id`.execute(this.#db)
     ).rows;
     return rows.map((row) => ({
@@ -359,6 +363,7 @@ export class PgHandoverReader implements HandoverReader {
       currency: row.currency.trim(),
       gross: row.gross_total,
       paid: row.paid,
+      deducted: row.deducted,
     }));
   }
 

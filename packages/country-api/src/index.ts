@@ -183,6 +183,11 @@ export interface RecapitulativeStatementRules {
   wholeUnits(minor: MinorUnits): number;
   /** The last day to file a period. */
   dueDate(period: RecapitulativePeriod): IsoDate;
+  /**
+   * Whether a VAT ID with this prefix (the first two letters as written in the ID, Greece `EL`) is one a supply of this kind may be reported
+   * under: the prefix of another EU member state (not the module's own country: the module's caller excludes that). Format only.
+   */
+  isReportableVatIdPrefix(prefix: string, kind: RecapitulativeKind): boolean;
   readonly sources: readonly SourceRef[];
 }
 
