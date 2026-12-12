@@ -110,7 +110,8 @@ export interface NewAgentGrant {
 
 /**
  * Records what a user consented to, bound to one organization. If the authorization server's grant exists already
- * (the same browser session consents to more scopes) the scopes are merged. Runs as the application role, in the
+ * (a client that connects again) the scopes are replaced: the consent page shows what the grant held, so what is
+ * unticked there is taken away. Runs as the application role, in the
  * organization's context.
  */
 export async function recordAgentGrant(db: Kysely<Database>, grant: NewAgentGrant): Promise<string> {
@@ -121,7 +122,7 @@ export async function recordAgentGrant(db: Kysely<Database>, grant: NewAgentGran
         INSERT INTO agent_grant (organization_id, client_id, client_name, granted_by_user_id, scopes, expires_at, oidc_grant_id)
         VALUES (${grant.organizationId}, ${grant.clientId}, ${grant.clientName}, ${grant.userId}, ${sql.val([...grant.scopes])}::text[], ${grant.expiresAt}, ${grant.oidcGrantId})
         ON CONFLICT (oidc_grant_id) WHERE oidc_grant_id IS NOT NULL
-        DO UPDATE SET scopes = (SELECT array_agg(DISTINCT s ORDER BY s) FROM unnest(agent_grant.scopes || EXCLUDED.scopes) AS s)
+        DO UPDATE SET scopes = (SELECT array_agg(DISTINCT s ORDER BY s) FROM unnest(EXCLUDED.scopes) AS s)
         WHERE agent_grant.organization_id = EXCLUDED.organization_id
         RETURNING id`.execute(trx)
     ).rows[0];
