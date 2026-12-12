@@ -59,9 +59,9 @@ describe('requestOf', () => {
     const receipt = receiptPart(receiptRow('r'), 'EUR');
     const fee = { ...movementPart(100_00), accountId: 'acc-fee', taxCodeKey: 'AT:vat.standard', amountText: '6,00', description: ' Provision ' };
     const parts = [changed, receipt, fee];
-    const { keys, input } = deriveInputOf(parts, '2026-05-20', 'EUR');
+    const { keys, input } = deriveInputOf(parts, '2026-05-20', 'EUR', () => '20');
     expect(keys).toEqual([fee.key]);
-    expect(input.lines).toEqual([{ amount: '6,00', mode: 'gross', rate: '', rateTyped: false, tax: '', taxTyped: false, taxCodeKey: 'AT:vat.standard' }]);
+    expect(input.lines).toEqual([{ amount: '6,00', mode: 'gross', rate: '20', rateTyped: true, tax: '', taxTyped: false, taxCodeKey: 'AT:vat.standard' }]);
     const request = requestOf(parts, derivedByKey(keys, derivedOf(derivedLine(600, { net: 500, tax: 100 }))), true);
     expect(request.incomplete.size).toBe(0);
     expect(request.parts).toEqual([

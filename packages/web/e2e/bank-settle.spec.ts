@@ -1,0 +1,367 @@
+/**
+ * A settlement on the bank page (ADR-0025) in a real browser: one bank transaction explained by several parts and booked as one entry.
+ * Four cases: (1) three invoices paid in one sum, one amount changed, with the keyboard only; (2) an invoice in full plus an expense receipt,
+ * the transaction being the difference, on a phone; (3) an invoice plus a bank fee without a document, then reversed whole; (4) a pay-out with 20
+ * invoices less the receipt of the platform's fee. Each draft is posted; the state of the transaction, the list of all documents on the bank
+ * page, the journal entry and the invoice page, and the reversal dialog are looked at. Its own server and database.
+ */
+import type { Browser, BrowserContext, Page } from '@playwright/test';
+import { bootstrapOwner, type Owner } from './bootstrap.ts';
+import { captureScreen, expect, expectNoForeignRequests, openApp, test } from './fixtures.ts';
+import { makePdf } from './files.ts';
+import { startHarness, type Harness } from './harness.ts';
+
+test.describe.configure({ mode: 'serial', timeout: 300_000 });
+
+const OWN_IBAN = 'AT611904300234573201';
+const FAKE_IBAN_CUSTOMER = 'XX00FAKE00000000001';
+
+let harness: Harness;
+let owner: Owner;
+let context: BrowserContext;
+let page: Page;
+let requests: string[] = [];
+let expenseId = '';
+let counter = 0;
+const state: { sum: string[]; difference: { invoice: string; receipt: string; number: string }; fee: { invoice: string; number: string }; payout: { invoices: string[] } } = {
+  sum: [],
+  difference: { invoice: '', receipt: '', number: '' },
+  fee: { invoice: '', number: '' },
+  payout: { invoices: [] },
+};
+const numbers: Record<string, string> = {};
+
+interface Entry {
+  readonly amount: string;
+  readonly date: string;
+  readonly name: string;
+  readonly text: string;
+  readonly reference: string;
+}
+
+function camt(entries: readonly Entry[]): Buffer {
+  const balance = (code: string, amount: string, date: string): string => `<Bal><Tp><CdOrPrtry><Cd>${code}</Cd></CdOrPrtry></Tp><Amt Ccy="EUR">${amount}</Amt><CdtDbtInd>CRDT</CdtDbtInd><Dt><Dt>${date}</Dt></Dt></Bal>`;
+  const body = entries
+    .map(
+      (entry) =>
+        `<Ntry><AcctSvcrRef>${entry.reference}</AcctSvcrRef><Amt Ccy="EUR">${entry.amount}</Amt><CdtDbtInd>CRDT</CdtDbtInd><Sts>BOOK</Sts><BookgDt><Dt>${entry.date}</Dt></BookgDt><ValDt><Dt>${entry.date}</Dt></ValDt>` +
+        `<NtryDtls><TxDtls><Refs><EndToEndId>E2E-${entry.reference}</EndToEndId></Refs><RltdPties><Dbtr><Nm>${entry.name}</Nm></Dbtr><DbtrAcct><Id><IBAN>${FAKE_IBAN_CUSTOMER}</IBAN></Id></DbtrAcct></RltdPties><RmtInf><Ustrd>${entry.text}</Ustrd></RmtInf></TxDtls></NtryDtls></Ntry>`,
+    )
+    .join('');
+  const total = (entries.reduce((sum, entry) => sum + Math.round(Number(entry.amount) * 100), 0) / 100).toFixed(2);
+  return Buffer.from(
+    `<?xml version="1.0" encoding="UTF-8"?><Document xmlns="urn:iso:std:iso:20022:tech:xsd:camt.053.001.02"><BkToCstmrStmt><GrpHdr><MsgId>M-1</MsgId><CreDtTm>2026-03-20T00:00:00</CreDtTm></GrpHdr>` +
+      `<Stmt><Id>S-1</Id><FrToDt><FrDtTm>2026-03-01T00:00:00</FrDtTm><ToDtTm>2026-03-31T23:59:59</ToDtTm></FrToDt><Acct><Id><IBAN>${OWN_IBAN}</IBAN></Id><Ccy>EUR</Ccy></Acct>` +
+      `${balance('OPBD', '0.00', '2026-03-01')}${balance('CLBD', total, '2026-03-31')}${body}</Stmt></BkToCstmrStmt></Document>`,
+  );
+}
+
+const tabsTo = async (target: Page, matches: (name: string) => boolean, limit = 200): Promise<void> => {
+  for (let step = 0; step < limit; step += 1) {
+    await target.keyboard.press('Tab');
+    const name = await target.evaluate(() => {
+      const element = document.activeElement as HTMLElement | null;
+      if (element === null || element === document.body) return '';
+      return (element.getAttribute('aria-label') ?? (element as HTMLInputElement).labels?.[0]?.textContent ?? element.textContent ?? '').replace(/\s+/gu, ' ').trim();
+    });
+    if (matches(name)) return;
+  }
+  throw new Error('The keyboard never reached the element.');
+};
+
+const noSideways = async (target: Page): Promise<void> => {
+  const overflow = await target.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  expect(overflow, 'the page scrolls sideways').toBeLessThanOrEqual(0);
+};
+
+async function issueInvoice(contactId: string, description: string, unitPrice: number, issueDate = '2026-03-01'): Promise<{ id: string; number: string }> {
+  const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId, issueDate, serviceFrom: issueDate, dueDate: '2026-04-30', lines: [{ description, unitPrice }] });
+  const check = await owner.command<{ issues: { id: string; severity: string }[] }>('invoice.validate', { id: draft.id });
+  await owner.command('invoice.issue', { id: draft.id, acknowledgedWarnings: check.issues.filter((issue) => issue.severity === 'warning').map((issue) => issue.id) });
+  const stored = await owner.command<{ document: { number: string } }>('invoice.get', { id: draft.id });
+  return { id: draft.id, number: stored.document.number };
+}
+
+async function readyExpenseReceipt(supplier: string, documentNumber: string, net: number, tax: number): Promise<string> {
+  counter += 1;
+  const captured = await owner.command<{ receipt: { id: string } }>('receipt.capture', { fileName: `beleg-${counter}.pdf`, contentBase64: makePdf([supplier, `Rechnung ${documentNumber}`, `Summe ${counter}`]).toString('base64') });
+  const id = captured.receipt.id;
+  await owner.command('receipt.update', {
+    id, kind: 'invoice', supplierName: supplier, documentNumber, issueDate: '2026-03-03', currency: 'EUR', netTotal: net, taxTotal: tax, grossTotal: net + tax,
+    lines: [{ description: supplier, accountId: expenseId, taxCodeKey: 'AT:vat.standard', net, tax }],
+  });
+  await owner.command('receipt.mark_ready', { id });
+  return id;
+}
+
+const row = (name: string) => page.locator('[data-bank-row]').filter({ hasText: name });
+const detail = () => page.getByTestId('transaction-detail');
+const editor = () => page.getByTestId('settle-editor');
+
+async function customer(name: string): Promise<string> {
+  const created = await owner.command<{ contact: { id: string } }>('contact.create', { kind: 'company', name, addressLine1: 'Musterweg 1', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU99999999', isCustomer: true });
+  return created.contact.id;
+}
+
+test.beforeAll(async ({ browser }: { browser: Browser }) => {
+  harness = await startHarness();
+  owner = await bootstrapOwner(harness);
+  ({ context, page, requests } = await openApp(browser, harness));
+  await context.addCookies([{ name: owner.cookie.name, value: owner.cookie.value, url: harness.origin }]);
+  await owner.command('organization_profile.set', {
+    legalName: 'Muster Beratung GmbH', addressLine1: 'Hauptstraße 12', addressLine2: null, postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU12345678', taxNumber: '12 345/6789', email: 'office@muster.example', phone: null, web: null,
+    bankAccountHolder: 'Muster Beratung GmbH', iban: OWN_IBAN, bic: 'BKAUATWW', companyRegisterNumber: 'FN 123456 a', invoiceFooterText: null, defaultPaymentDays: 14, defaultIncomeAccountId: null,
+  });
+  await owner.command('bank_account.create', { name: 'Girokonto', iban: OWN_IBAN, startDate: '2026-01-01' });
+  const accounts = await owner.command<{ accounts: { id: string; kind: string }[] }>('account.list', { activeOnly: true });
+  expenseId = (accounts.accounts.find((account) => account.kind === 'expense') as { id: string }).id;
+
+  // (1) three invoices of one customer: 120,00 + 240,00 + 60,00; the person pays 220,00 of the second
+  const sammel = await customer('Sammelkunde GmbH');
+  for (const [description, price] of [['Beratung', 10_000], ['Workshop', 20_000], ['Skizze', 5_000]] as const) state.sum.push((await issueInvoice(sammel, description, price)).id);
+  // (2) an invoice of 300,00 and the receipt of the payer's claim of 12,00
+  const abzug = await customer('Abzug Kunde GmbH');
+  const difference = await issueInvoice(abzug, 'Gutachten', 25_000);
+  state.difference = { invoice: difference.id, number: difference.number, receipt: await readyExpenseReceipt('Papier Abzug', 'ER-ABZ-1', 1_000, 200) };
+  // (3) an invoice of 120,00 less a fee of 6,00
+  const gebuehr = await customer('Gebühr Kunde GmbH');
+  const fee = await issueInvoice(gebuehr, 'Beratung', 10_000);
+  state.fee = { invoice: fee.id, number: fee.number };
+  // (4) a pay-out: twenty invoices of 60,00 each less the receipt of the platform's fee of 12,00
+  const auszahlung = await customer('Auszahlung Kunde GmbH');
+  for (let index = 0; index < 20; index += 1) state.payout.invoices.push((await issueInvoice(auszahlung, `Bestellung ${index + 1}`, 5_000, '2026-03-02')).id);
+  await readyExpenseReceipt('Auszahlung Plattform', 'ER-PLATTFORM-1', 1_000, 200);
+
+  for (const [key, id] of Object.entries({ sum0: state.sum[0], sum1: state.sum[1], sum2: state.sum[2], diff: state.difference.invoice, fee: state.fee.invoice })) {
+    numbers[key] = (await owner.command<{ document: { number: string } }>('invoice.get', { id: id as string })).document.number;
+  }
+});
+
+test.afterAll(async () => {
+  expectNoForeignRequests(requests, harness.origin);
+  await context.close();
+  await harness.stop();
+});
+
+test('the statement with four credits is read', async () => {
+  await page.goto('/bank');
+  await page.getByTestId('statement-input').setInputFiles({
+    name: 'Auszug.xml',
+    mimeType: 'application/xml',
+    buffer: camt([
+      { amount: '400.00', date: '2026-03-10', name: 'Sammelzahler GmbH', text: 'Sammelzahlung', reference: 'S1' },
+      { amount: '288.00', date: '2026-03-11', name: 'Abzug Kunde GmbH', text: 'Zahlung abzueglich Gutschrift', reference: 'S2' },
+      { amount: '114.00', date: '2026-03-12', name: 'Gebühr Kunde GmbH', text: 'Zahlung abzueglich Gebuehr', reference: 'S3' },
+      { amount: '1188.00', date: '2026-03-13', name: 'Auszahlung Plattform', text: 'Auszahlung 13.03.', reference: 'S4' },
+    ]),
+  });
+  await page.getByTestId('import-run').click();
+  await page.getByTestId('import-result').getByTestId('show-open').click();
+  await expect(page.locator('[data-bank-row]')).toHaveCount(4);
+});
+
+test('case 1, keyboard only: three invoices in one sum, the amount of one changed; the editor, the draft, "Buchen"', async () => {
+  await page.goto('/bank');
+  await expect(page.locator('[data-bank-row]').first()).toBeVisible();
+  await tabsTo(page, (name) => name === 'Suche');
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('checkbox', { name: 'Mit offener Rückfrage' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('[data-bank-row]:focus')).toHaveCount(1);
+  for (let step = 0; step < 6; step += 1) {
+    if ((await page.locator('[data-bank-row]:focus').textContent())?.includes('Sammelzahler') === true) break;
+    await page.keyboard.press('ArrowDown');
+  }
+  await expect(page.locator('[data-bank-row]:focus')).toContainText('Sammelzahler');
+  await page.keyboard.press('Enter');
+  const panel = page.getByTestId('tx-panel');
+  await expect(panel).toBeFocused();
+
+  await tabsTo(page, (name) => name === 'Teile festlegen');
+  await page.keyboard.press('Enter');
+  await expect(editor()).toBeVisible();
+  // the keyboard is on the heading of the editor
+  await expect(editor().getByRole('heading', { name: 'Mit mehreren Teilen erklären' })).toBeFocused();
+  await expect(editor().getByTestId('settle-status')).toHaveText('Fügen Sie mindestens zwei Teile hinzu.');
+
+  await tabsTo(page, (name) => name === 'Suchen');
+  await page.keyboard.type('Sammelkunde');
+  await expect(editor().getByTestId('settle-hit')).toHaveCount(3);
+  await tabsTo(page, (name) => /^Alle 3 angezeigten Treffer/u.test(name));
+  await page.keyboard.press('Space');
+  await tabsTo(page, (name) => name === 'Ausgewählte hinzufügen (3)');
+  await page.keyboard.press('Enter');
+  await expect(editor().getByTestId('settle-part')).toHaveCount(3);
+  // after adding, the keyboard is on the amount of the first new part
+  await expect(editor().getByRole('textbox', { name: new RegExp(`^Betrag für ${numbers['sum0']}`, 'u') })).toBeFocused();
+  // 120 + 240 + 60 is 420: 20 more than the transaction holds
+  await expect(editor().getByTestId('settle-status')).toHaveText('Die Teile erklären mehr, als offen ist.');
+  await expect(editor().getByTestId('settle-book')).toBeDisabled();
+
+  await tabsTo(page, (name) => name.startsWith('Betrag für') && name.includes(numbers['sum1'] as string));
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.type('220');
+  await expect(editor().getByTestId('settle-status')).toHaveText('Bereit: Die Teile erklären die Bankbewegung vollständig.');
+  await expect(editor().getByTestId('settle-explained')).toContainText('400,00');
+  await captureScreen(page, '130-settle-sum-editor', { fullPage: false });
+
+  await tabsTo(page, (name) => name === 'Als Entwurf buchen');
+  await page.keyboard.press('Enter');
+  await expect(panel.getByTestId('post-entry')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(detail()).toHaveAttribute('data-state', 'matched');
+
+  const stored = await owner.command<{ document: { status: string; openAmount: number } }>('invoice.get', { id: state.sum[1] as string });
+  expect(stored.document).toMatchObject({ status: 'partly_paid', openAmount: 2_000 });
+  for (const id of [state.sum[0], state.sum[2]]) expect((await owner.command<{ document: { status: string } }>('invoice.get', { id: id as string })).document.status).toBe('paid');
+
+  // the transaction lists every document, each with a link to its page
+  const documents = detail().getByTestId('tx-link-documents');
+  await expect(documents).toContainText('Verrechnung.');
+  await expect(documents.getByTestId('tx-link-document')).toHaveCount(3);
+  for (const key of ['sum0', 'sum1', 'sum2']) await expect(documents.getByRole('link', { name: `Rechnung ${numbers[key]}` })).toBeVisible();
+  await captureScreen(page, '131-settle-sum-documents', { fullPage: false });
+});
+
+test('case 1, the entry page, the invoice page and the reversal dialog name all parts', async () => {
+  await detail().getByRole('link', { name: 'Buchung öffnen' }).click();
+  const block = page.getByTestId('settlement-block');
+  await expect(block).toBeVisible();
+  await expect(block.getByTestId('settle-doc-invoice')).toHaveCount(3);
+  await expect(block.getByTestId('settle-doc-bank')).toContainText('400,00');
+  await expect(block.getByTestId('settle-doc-invoice').nth(1)).toContainText('Zahlung 220,00');
+  await captureScreen(page, '132-settle-sum-entry', { fullPage: false });
+
+  await page.getByRole('button', { name: 'Stornieren' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Buchung stornieren?' });
+  const note = dialog.getByTestId('reverse-settlement');
+  await expect(note).toContainText('nur ganz storniert werden, alle Teile gemeinsam');
+  for (const key of ['sum0', 'sum1', 'sum2']) await expect(note).toContainText(`Rechnung ${numbers[key]}`);
+  await expect(note).toContainText('Die Bankbewegung wird danach wieder offen.');
+  await captureScreen(page, '133-settle-sum-reverse', { fullPage: false });
+  await dialog.getByTestId('close-reverse').click();
+
+  await page.goto(`/invoices/${state.sum[1]}`);
+  const invoiceNote = page.getByTestId('settlement-note');
+  await expect(invoiceNote).toContainText('Diese Zahlung gehört zu einer Verrechnung');
+  await expect(invoiceNote.getByRole('link', { name: `Rechnung ${numbers['sum0']}` })).toBeVisible();
+  await expect(invoiceNote.getByRole('link', { name: `Rechnung ${numbers['sum2']}` })).toBeVisible();
+  await expect(invoiceNote.getByRole('link', { name: `Rechnung ${numbers['sum1']}` })).toHaveCount(0);
+});
+
+test('case 2, on a phone: an invoice in full and an expense receipt, the transaction is the difference', async () => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/bank');
+  await row('Abzug Kunde').click();
+  await expect(page.getByRole('heading', { level: 1, name: 'Bankbewegung' })).toBeVisible();
+  await page.getByTestId('settle-open-editor').click();
+  await expect(editor()).toBeVisible();
+  await noSideways(page);
+  await editor().getByRole('searchbox', { name: 'Suchen' }).fill('Abzug');
+  await expect(editor().getByTestId('settle-hit')).toHaveCount(2);
+  await editor().getByTestId('settle-select-all').check();
+  await editor().getByTestId('settle-add').click();
+  await expect(editor().getByTestId('settle-part')).toHaveCount(2);
+  const receiptPart = editor().getByTestId('settle-part').filter({ hasText: 'ER-ABZ-1' });
+  await expect(receiptPart).toContainText('Wird ganz gebucht: 12,00');
+  await expect(receiptPart.getByTestId('settle-effect')).toContainText('Abgang vom Bankkonto: 12,00');
+  await expect(editor().getByTestId('settle-part').filter({ hasText: numbers['diff'] as string }).getByTestId('settle-effect')).toContainText('Zugang auf dem Bankkonto: 300,00');
+  await expect(editor().getByTestId('settle-status')).toHaveText('Bereit: Die Teile erklären die Bankbewegung vollständig.');
+  await noSideways(page);
+  await editor().getByTestId('settle-book').scrollIntoViewIfNeeded();
+  await captureScreen(page, 'phone-134-settle-difference', {
+    settle: async () => {
+      await editor().getByRole('heading', { name: /^Zusammenfassung$|^Summary$/u }).scrollIntoViewIfNeeded();
+    },
+  });
+  await editor().getByTestId('settle-book').click();
+  await detail().getByTestId('post-entry').click();
+  await expect(detail()).toHaveAttribute('data-state', 'matched');
+  await expect(detail().getByTestId('tx-link-document')).toHaveCount(2);
+  await noSideways(page);
+  expect((await owner.command<{ status: string }>('receipt.get', { id: state.difference.receipt })).status).toBe('booked');
+  expect((await owner.command<{ document: { status: string } }>('invoice.get', { id: state.difference.invoice })).document.status).toBe('paid');
+  await page.setViewportSize({ width: 1280, height: 800 });
+});
+
+test('case 3: an invoice and a bank fee without a document; booked, posted, then reversed whole', async () => {
+  const code = { key: 'AT:vat.standard' };
+  const accounts = await owner.command<{ accounts: { id: string; kind: string; name: string }[] }>('account.list', { activeOnly: true });
+  const category = accounts.accounts.find((account) => account.kind === 'expense' && /bank|spesen|gebühr|geb[uü]hr/iu.test(account.name)) ?? (accounts.accounts.find((account) => account.kind === 'expense') as { id: string; name: string });
+
+  await page.goto('/bank');
+  await row('Gebühr Kunde').click();
+  const panel = page.getByTestId('tx-panel');
+  await panel.getByTestId('settle-open-editor').click();
+  await editor().getByRole('searchbox', { name: 'Suchen' }).fill('Gebühr Kunde');
+  await expect(editor().getByTestId('settle-hit')).toHaveCount(1);
+  await editor().getByRole('checkbox', { name: new RegExp(`Rechnung ${numbers['fee']}`, 'u') }).check();
+  await editor().getByTestId('settle-add').click();
+  await editor().getByTestId('settle-add-movement').click();
+  const fee = editor().getByTestId('settle-part').filter({ has: page.locator('[data-kind="movement"]') }).or(editor().locator('[data-testid="settle-part"][data-kind="movement"]')).first();
+  await expect(fee).toBeVisible();
+  await expect(fee.getByLabel('Kategorie')).toBeFocused();
+  await expect(fee.getByTestId('settle-part-problem')).toContainText('Wählen Sie eine Kategorie.');
+  await fee.getByLabel('Kategorie').selectOption({ label: category.name });
+  await fee.getByLabel('Steuercode').selectOption(code.key);
+  await fee.getByRole('textbox', { name: /^Betrag für Gebühr ohne Beleg 1/u }).fill('6,00');
+  await expect(fee.getByTestId('settle-effect')).toContainText('Abgang vom Bankkonto: 6,00');
+  await expect(editor().getByTestId('settle-status')).toHaveText('Bereit: Die Teile erklären die Bankbewegung vollständig.');
+  await expect(editor().getByTestId('settle-explained')).toContainText('114,00');
+  await captureScreen(page, '135-settle-fee-editor', { fullPage: false });
+  await editor().getByTestId('settle-book').click();
+  await panel.getByTestId('post-entry').click();
+  await expect(detail()).toHaveAttribute('data-state', 'matched');
+  // one document and a fee: still a settlement
+  await expect(detail().getByTestId('tx-link-settlement')).toContainText('Verrechnung.');
+
+  await detail().getByRole('link', { name: 'Buchung öffnen' }).click();
+  const block = page.getByTestId('settlement-block');
+  await expect(block.getByTestId('settle-doc-invoice')).toHaveCount(1);
+  await expect(block.getByTestId('settle-doc-movement').first()).toContainText('Soll 5,00');
+
+  // reversed whole: the transaction and the invoice are open again
+  await page.getByRole('button', { name: 'Stornieren' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Buchung stornieren?' });
+  await expect(dialog.getByTestId('reverse-settlement')).toContainText(`Rechnung ${numbers['fee']}`);
+  await dialog.getByTestId('confirm-reverse').click();
+  await expect(dialog.getByTestId('reverse-result')).toContainText('Die Buchung ist storniert.');
+  await dialog.getByTestId('close-reverse').click();
+  expect((await owner.command<{ document: { status: string } }>('invoice.get', { id: state.fee.invoice })).document.status).toBe('issued');
+});
+
+test('case 4: a pay-out with 20 invoices less a fee receipt: one search, select all shown, one entry', async () => {
+  await page.goto('/bank');
+  await row('Auszahlung Plattform').click();
+  const panel = page.getByTestId('tx-panel');
+  await panel.getByTestId('settle-open-editor').click();
+  const before = requests.length;
+  await editor().getByRole('searchbox', { name: 'Suchen' }).fill('Auszahlung');
+  await expect(editor().getByTestId('settle-hit')).toHaveCount(21);
+  await editor().getByTestId('settle-select-all').check();
+  await expect(editor().getByTestId('settle-add')).toHaveText('Ausgewählte hinzufügen (21)');
+  await editor().getByTestId('settle-add').click();
+  await expect(editor().getByTestId('settle-part')).toHaveCount(21);
+  await expect(editor().getByTestId('settle-status')).toHaveText('Bereit: Die Teile erklären die Bankbewegung vollständig.');
+  await expect(editor().getByTestId('settle-explained')).toContainText('1.188,00');
+  // no request per row: neither an invoice nor a receipt is read one by one
+  const rowRequests = requests.slice(before).filter((url) => /\/api\/commands\/(invoice\.get|receipt\.get|bank_transaction\.suggest)$/u.test(url));
+  expect(rowRequests).toEqual([]);
+  await editor().getByTestId('settle-book').scrollIntoViewIfNeeded();
+  await captureScreen(page, '136-settle-payout-editor', {
+    fullPage: false,
+    settle: async () => {
+      await editor().getByTestId('settle-book').scrollIntoViewIfNeeded();
+    },
+  });
+  await editor().getByTestId('settle-book').click();
+  await panel.getByTestId('post-entry').click();
+  await expect(detail()).toHaveAttribute('data-state', 'matched');
+  await expect(detail().getByTestId('tx-link-document')).toHaveCount(21);
+
+  await detail().getByRole('link', { name: 'Buchung öffnen' }).click();
+  const block = page.getByTestId('settlement-block');
+  await expect(block.getByTestId('settle-doc-invoice')).toHaveCount(20);
+  await expect(block.getByTestId('settle-doc-receipt')).toHaveCount(1);
+  for (const id of state.payout.invoices.slice(0, 3)) expect((await owner.command<{ document: { status: string } }>('invoice.get', { id })).document.status).toBe('paid');
+});

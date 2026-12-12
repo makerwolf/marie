@@ -264,7 +264,10 @@ export function SettleEditor({ transaction, onSettled, onClose }: { transaction:
   const taxCodes = codesQuery.data?.codes ?? [];
 
   // The server calculates net and tax of a fee (one call for all fees).
-  const derivation = deriveInputOf(parts, transaction.bookingDate, transaction.currency);
+  const derivation = deriveInputOf(parts, transaction.bookingDate, transaction.currency, (key) => {
+    const code = taxCodes.find((candidate) => candidate.key === key);
+    return code === undefined ? undefined : i18n.number(code.rateBp / 100, { maximumFractionDigits: 2 });
+  });
   const deriveText = JSON.stringify(derivation);
   const deriveDebounced = useDebounced(deriveText, 300);
   const deriveNow = JSON.parse(deriveDebounced) as typeof derivation;
@@ -431,6 +434,7 @@ export function SettleEditor({ transaction, onSettled, onClose }: { transaction:
           {calculating && parts.length > 0 ? t('settle.status.calculating') : t(`settle.status.${summary.status}`)}
         </p>
         {summary.status === 'rest' && <p className="hint">{t('settle.rest.note')}</p>}
+        {previewQuery.error !== null && request.parts.length > 0 && <ErrorNotice error={previewQuery.error} />}
         {book.error !== null && <ErrorNotice error={book.error} />}
         <p className="hint">{t('settle.book.note')}</p>
         <div className="cluster">

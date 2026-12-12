@@ -65,7 +65,9 @@ export function SettleSearch({ transaction, taken, onAdd, inputRef }: { transact
   }, [text, issued.data, partly.data, receipts.data, taken, transaction.currency]);
   const shown = hits.slice(0, SHOWN);
   const error = issued.error ?? partly.error ?? receipts.error;
-  const loading = (issued.isPending || partly.isPending || receipts.isPending) && hits.length === 0;
+  // The answer of an earlier search is not shown for the new text (a tick on it would add the wrong documents).
+  const stale = debounced !== text.trim() || issued.isPlaceholderData || partly.isPlaceholderData;
+  const loading = ((issued.isPending || partly.isPending || receipts.isPending) && hits.length === 0) || stale;
   const tickedHits = hits.filter((hit) => ticked.has(`${hit.kind}:${hit.id}`));
   const allTicked = shown.length > 0 && shown.every((hit) => ticked.has(`${hit.kind}:${hit.id}`));
 

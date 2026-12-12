@@ -136,11 +136,16 @@ export function readAmountText(text: string): { readonly minor: number } | { rea
 export type LocalProblem = AmountProblem | 'category' | 'tax_code' | 'calculating' | 'cannot_calculate';
 
 /** The lines to ask `receipt.derive_amounts` about: one per movement, in order (the server calculates net and tax of a gross amount). */
-export function deriveInputOf(parts: readonly DraftPart[], on: string, currency: string): { readonly input: CommandInput<'receipt.derive_amounts'>; readonly keys: readonly string[] } {
+export function deriveInputOf(parts: readonly DraftPart[], on: string, currency: string, rateOf: (taxCodeKey: string) => string | undefined = () => undefined): { readonly input: CommandInput<'receipt.derive_amounts'>; readonly keys: readonly string[] } {
   const movements = parts.filter((part): part is MovementPart => part.kind === 'movement');
   return {
     keys: movements.map((part) => part.key),
-    input: { on, currency, lines: movements.map((part) => ({ amount: part.amountText, mode: 'gross' as const, rate: '', rateTyped: false, tax: '', taxTyped: false, taxCodeKey: part.taxCodeKey })) },
+    input: { on, currency, lines: movements.map((part) => {
+        // The rate of the chosen code, typed as the receipt form does: the server then calculates net and tax of the gross amount.
+        const rate = part.taxCodeKey === null ? undefined : rateOf(part.taxCodeKey);
+        return { amount: part.amountText, mode: 'gross' as const, rate: rate ?? '', rateTyped: rate !== undefined, tax: '', taxTyped: false, taxCodeKey: part.taxCodeKey };
+      }),
+    },
   };
 }
 
