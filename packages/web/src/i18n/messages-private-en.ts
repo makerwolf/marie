@@ -9,7 +9,7 @@ export const privateEn: Record<keyof typeof privateDe, string> = {
   'private.year.prev': 'Previous year',
   'private.year.next': 'Next year',
   'private.note.signs':
-    'Deposits and receipts paid privately are shown as positive amounts in their column; they reduce what you owe the business. A refund of income tax is a negative amount in the income tax column.',
+    'Deposits and receipts paid privately are shown as positive amounts in their column; they reduce what you owe the business. A refund of income tax is a negative amount in the income tax column. The private share of an expense is the part of a receipt you used privately: the business paid it, but it counts as a withdrawal and not as a business expense.',
   'private.empty': 'There is no booking on the private account for {year}.',
   'private.months.caption': 'Totals per month {year}',
   'private.table.caption': 'Bookings on the private account {year}',
@@ -23,7 +23,7 @@ export const privateEn: Record<keyof typeof privateDe, string> = {
   'private.kind.deposit': 'Deposits',
   'private.kind.income_tax': 'Income tax',
   'private.kind.paid_receipt': 'Receipts paid privately',
-  'private.kind.private_share': 'Private shares of receipts',
+  'private.kind.private_share': 'Private share of an expense',
   'private.part.income_tax': 'Income tax',
   'private.part.income_tax_charges': 'Ancillary charges',
   'private.document.receipt': 'Open receipt',

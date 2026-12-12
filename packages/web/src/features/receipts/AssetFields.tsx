@@ -70,7 +70,7 @@ export function AssetFields({ index, line, rules, result, sameCurrency, baseCurr
         <input
           type="checkbox"
           checked={asset !== null}
-          disabled={disabled || (creditNote && asset === null)}
+          disabled={disabled || (creditNote && asset === null) || (line.privateShare !== null && asset === null)}
           aria-describedby={`${id}-toggle`}
           onChange={(event) =>
             onChange({
@@ -86,7 +86,7 @@ export function AssetFields({ index, line, rules, result, sameCurrency, baseCurr
         </p>
       )}
       <p className="hint" id={`${id}-toggle`}>
-        {t('asset.toggle.hint')}
+        {line.privateShare !== null && asset === null ? t('asset.blockedByPrivateShare') : t('asset.toggle.hint')}
       </p>
       {creditNote && asset !== null && <p className="field-error">{t('asset.creditNote')}</p>}
 

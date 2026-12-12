@@ -105,6 +105,9 @@ export function EntryLines({ entry }: { entry: Entry }) {
               <tr key={`${line.accountId}-${index}`}>
                 <th scope="row">
                   {account === undefined ? <span className="muted">{accounts.isPending ? t('common.loading') : t('journal.account.unknown')}</span> : <span title={account.key}>{account.name}</span>}
+                  {line.purpose === 'private_share' && (
+                    <strong data-testid="private-share-row"> · {t('journal.purpose.private_share')}</strong>
+                  )}
                 </th>
                 <td className="num">
                   {line.amount > 0 ? money(line.amount, line.currency) : ''}

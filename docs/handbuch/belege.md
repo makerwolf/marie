@@ -117,7 +117,7 @@ wie er auf dem Beleg steht.
 - Rechnet die Seite, steht **Wird berechnet …**. Alle Zahlen kommen vom Server; der Browser rechnet nicht.
 
 Je Zeile gibt es auch den Schalter **Als Anlage aktivieren** für Anschaffungen, die abgeschrieben werden
-([anlagen.md](anlagen.md)).
+([anlagen.md](anlagen.md)) und, bei Ausgaben, den Schalter **Privatanteil** (siehe unten).
 
 ### Speichern, bereit, buchen
 
@@ -141,6 +141,51 @@ Ungespeicherte Änderungen gehen nie still verloren: Beim Verlassen der Seite fr
 Ein abgelehnter Beleg zeigt die Begründung und den Knopf **Wieder öffnen**. Er geht auf **Zu prüfen** zurück
 (auf **Eingang**, wenn noch nichts eingetragen war). Ein Beleg, den eine Serie durch ein hochgeladenes Dokument
 ersetzt hat, trägt einen eigenen Satz dazu ([wiederkehrende-belege.md](wiederkehrende-belege.md)).
+
+## Privatanteil einer Ausgabe
+
+Dient eine Ausgabe dem Betrieb und dem Haushalt zugleich (typisch: Handy, Internet), tragen Sie den privaten Teil
+bei der Zeile des Belegs ein. Der private Teil ist keine Betriebsausgabe und berechtigt nicht zum
+Vorsteuerabzug. Er ist nur bei **Ausgaben** möglich, nicht bei Einnahmebelegen.
+
+**So gehen Sie vor:** Schalten Sie bei der Zeile **Privatanteil** ein (Tastatur: zur Wahl springen, Leertaste).
+Tragen Sie den **Privatanteil in Prozent** ein (zum Beispiel 20 oder 12,5; größer als 0 und höchstens 100) und,
+wenn Sie möchten, unter **Wie ermittelt?** einen kurzen Vermerk („geschätzt“, „laut Einzelverbindungsnachweis“).
+Darunter zeigt MARIE sofort, was daraus folgt, zum Beispiel **Betrieblich: netto 80,00 €, Vorsteuer 16,00 €** und
+**Privat: 24,00 € (brutto, ohne Vorsteuer)**. Das ist eine Vorschau; beim Buchen entscheidet der Server. Bei 100 %
+braucht die Zeile keine Kategorie.
+
+**Was beim Buchen geschieht, ein Beispiel:** Eine Handyrechnung über 120,00 € brutto (100,00 € netto, 20,00 €
+Umsatzsteuer) mit 20 % Privatanteil wird in der Vorschau der Buchung geteilt:
+
+| Zeile der Buchung | Betrag |
+|---|---|
+| Kategorie (Telefon und Internet) | 80,00 € mit 16,00 € Steuer |
+| Vorsteuer | 16,00 € |
+| Privatkonto, markiert **Privatanteil** | 24,00 € |
+| Bank (bezahlt) | 120,00 € |
+
+Netto und Steuer des betrieblichen Teils werden je auf den Cent gerundet (ab 0,5 aufwärts); der private Teil ist der
+Rest des Bruttobetrags, die Teile ergeben also immer die Zahlung. In der Einnahmen-Ausgaben-Rechnung steht nur
+der betriebliche Teil (80,00 € in der Kennzahl der Kategorie), die Umsatzsteuervoranmeldung zieht nur 16,00 € Vorsteuer
+ab, und die Seite **Privat** zeigt die 24,00 € als **Privatanteil einer Ausgabe** mit dem Link zum Beleg
+([privat.md](privat.md), [jahresabschluss.md](jahresabschluss.md)). Ein gebuchter Beleg zeigt den Anteil und den Vermerk
+nur noch zum Lesen.
+
+**Was MARIE ablehnt, und warum:**
+
+- **Zusammen mit „Als Anlage aktivieren“:** Die private Nutzung einer Anlage (zum Beispiel eines Autos) lässt sich noch
+  nicht buchen. Jede der beiden Wahlen sperrt die andere und sagt den Grund dazu.
+- **Auf einer Einnahme:** Eine Einnahme hat keinen Privatanteil.
+- **Bei Reverse Charge und innergemeinschaftlichem Erwerb:** Die Steuer schulden Sie dort für die ganze Lieferung, die
+  Vorsteuer steht aber nur für den betrieblichen Teil zu. Das lehnt erst das Buchen ab; der Satz steht dann an der Zeile.
+- In einer Fremdwährung ist ein Privatanteil nur mit einem Steuercode ohne Steuer möglich.
+
+**Wichtig:** Die Höhe des Privatanteils legen Sie fest, Schätzung und Nachweis sind Ihre Sache; halten Sie
+Unterlagen bereit. Der Anteil wird zunächst je Belegzeile eingetippt; einen Vorgabewert je Kategorie gibt es noch
+nicht. Die Aufteilung der Vorsteuer und die Höhe, die das Finanzamt anerkennt, wurden von keiner Steuerberatung
+geprüft (Frage Q-80 in [TAX_ADVISOR_QUESTIONS.md](../TAX_ADVISOR_QUESTIONS.md)). Das Arbeitszimmer hat eine eigene
+Kategorie; die Bedingungen dafür prüft MARIE nicht.
 
 ## Beleg buchen
 
@@ -290,7 +335,8 @@ Befehle der Belege (Details in [befehle/receipt.md](befehle/receipt.md)):
 
 - Mehrere Dateien gehen nacheinander hoch, nicht gleichzeitig.
 - Die Beschreibung einer Zeile lässt sich nicht bearbeiten; sie folgt der Kategorie.
-- Ein Beleg wird immer ganz gebucht, nicht in Teilbeträgen.
+- Ein Beleg wird immer ganz gebucht, nicht in Teilbeträgen. Der Privatanteil ist die Ausnahme: Er teilt eine Zeile in den betrieblichen und den privaten Teil.
+- Privatanteil: nur je Belegzeile von Hand, ohne Vorgabe je Kategorie; nicht für Serienbelege, den Import und Bankbuchungen ohne Beleg; nicht zusammen mit einer Anlage; nicht auf Einnahmen; die Seiten wurden nicht auf einem echten Telefon angesehen.
 - Mehrere Belege auf einmal buchen oder Massenaktionen gibt es nicht; auch keine Zähler auf den Reitern.
 - Der Stand **Doppelt** wird von keinem Befehl gesetzt; Duplikate erkennt MARIE nur an identischen Dateien.
 - Ein gebuchter Beleg wird nur über das Stornieren seiner Buchung wieder änderbar ([journal.md](journal.md)); in

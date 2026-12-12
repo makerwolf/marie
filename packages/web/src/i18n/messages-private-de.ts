@@ -7,7 +7,7 @@ export const privateDe = {
   'private.year.prev': 'Vorheriges Jahr',
   'private.year.next': 'Nächstes Jahr',
   'private.note.signs':
-    'Einlagen und privat bezahlte Belege stehen als positive Beträge in ihrer Spalte; sie verringern, was Sie dem Unternehmen schulden. Eine Rückerstattung der Einkommensteuer ist ein negativer Betrag in der Spalte Einkommensteuer.',
+    'Einlagen und privat bezahlte Belege stehen als positive Beträge in ihrer Spalte; sie verringern, was Sie dem Unternehmen schulden. Eine Rückerstattung der Einkommensteuer ist ein negativer Betrag in der Spalte Einkommensteuer. Der Privatanteil einer Ausgabe ist der Teil eines Belegs, den Sie privat genutzt haben: Das Unternehmen hat ihn bezahlt, er zählt aber als Entnahme und nicht als Betriebsausgabe.',
   'private.empty': 'Für {year} gibt es keine Buchung auf dem Privatkonto.',
   'private.months.caption': 'Summen pro Monat {year}',
   'private.table.caption': 'Buchungen auf dem Privatkonto {year}',
@@ -21,7 +21,7 @@ export const privateDe = {
   'private.kind.deposit': 'Einlagen',
   'private.kind.income_tax': 'Einkommensteuer',
   'private.kind.paid_receipt': 'Privat bezahlte Belege',
-  'private.kind.private_share': 'Privatanteile von Belegen',
+  'private.kind.private_share': 'Privatanteil einer Ausgabe',
   'private.part.income_tax': 'Einkommensteuer',
   'private.part.income_tax_charges': 'Nebengebühren',
   'private.document.receipt': 'Beleg öffnen',

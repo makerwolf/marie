@@ -14,7 +14,7 @@ Belege, Rechnungen, Import); hier sehen Sie das Ergebnis, ein Jahr nach dem ande
 ## Was die Seite zeigt
 
 Gibt es für das Jahr keine Buchung auf dem Privatkonto, steht **Für … gibt es keine Buchung auf dem Privatkonto.**
-Sonst zeigt die Seite zwei Tabellen mit denselben vier Spalten:
+Sonst zeigt die Seite zwei Tabellen mit denselben fünf Spalten:
 
 | Spalte | Inhalt |
 |---|---|
@@ -22,6 +22,7 @@ Sonst zeigt die Seite zwei Tabellen mit denselben vier Spalten:
 | **Einlagen** | Geld kam von Ihnen ins Unternehmen. |
 | **Einkommensteuer** | Zahlungen an das Finanzamt für Einkommensteuer samt Vorauszahlungen; eine Rückerstattung steht als negativer Betrag in dieser Spalte, nicht als Einlage. Aufgeklappt zeigt die Zeile **Einkommensteuer** und **Nebengebühren** getrennt (Anspruchszinsen, Zuschläge). |
 | **Privat bezahlte Belege** | Ein Beleg (oder eine Rechnungszahlung, über Agenten), der aus privaten Mitteln bezahlt wurde (Zahlungskonto **Privat**), mit dem Link **Beleg öffnen** oder **Rechnung öffnen**. Das sind in den Büchern auch Einlagen oder Entnahmen, sie stehen aber getrennt, damit die Spalte der Einlagen echte Überweisungen enthält. |
+| **Privatanteil einer Ausgabe** | Der private Teil einer Belegzeile, den Sie beim Buchen eines Belegs eingetragen haben ([belege.md](belege.md), „Privatanteil einer Ausgabe“). Das Unternehmen hat ihn bezahlt, er ging aber zu Ihnen: Er zählt wie eine Entnahme (positiver Betrag, wie gebucht), nicht als Betriebsausgabe. Mit dem Link **Beleg öffnen**; in der CSV-Datei steht er mit der Art **Privatanteil einer Ausgabe**. |
 
 - **Summen pro Monat** (Jänner bis Dezember) mit der Zeile **Summe** für das Jahr.
 - **Buchungen auf dem Privatkonto**: eine Zeile pro Bewegung mit Datum und **Buchungstext**, der zur Buchung im
@@ -63,7 +64,7 @@ Buchungstext, Betrag, Währung); die Datei wird im Browser aus den Zeilen gebaut
 Siehe [befehle/private.md](befehle/private.md) und [befehle/bank_transaction.md](befehle/bank_transaction.md).
 
 - `private.list`: das private Geld eines Jahres: jede gebuchte Zeile auf dem Privatkonto mit Art (Entnahme,
-  Einlage, Einkommensteuer mit Teil, privat bezahlter Beleg mit Link zum Dokument) und Summen je Monat und Art.
+  Einlage, Einkommensteuer mit Teil, privat bezahlter Beleg und Privatanteil einer Ausgabe, beide mit Link zum Dokument) und Summen je Monat und Art.
 - `bank_transaction.private_proposals`: offene Bewegungen mit einer privaten IBAN und der Vorschlag.
 - `bank_transaction.book_private_proposals`: mehrere Vorschläge auf einmal als Entwurf bestätigen.
 - `bank_transaction.book` mit der Art `private` oder `tax_office`: einzelne Bewegungen buchen.
@@ -71,7 +72,7 @@ Siehe [befehle/private.md](befehle/private.md) und [befehle/bank_transaction.md]
 
 ## Grenzen
 
-- Die Seite wurde nicht von Hand oder auf dem Telefon angesehen und hat keinen End-to-End-Test; es gibt keine
+- Die Seite wurde nicht von Hand angesehen und hat nur für den Privatanteil einen End-to-End-Test; es gibt keine
   Seitenaufteilung (ein Jahr eines Einzelunternehmers ist klein).
 - Der Vorschlag braucht die gespeicherte IBAN der Gegenseite ohne Leerzeichen in der Bewegung gleich einer der
   privaten IBANs; steht sie mit Leerzeichen, erscheint der Vorschlag nur im Seitenfenster der Bewegung. Nur offene
@@ -85,8 +86,8 @@ Siehe [befehle/private.md](befehle/private.md) und [befehle/bank_transaction.md]
   der echten Datei.
 - Import, aufgeteilte Belege: genau eine Bankzahlung; die Teile müssen auf den Cent aufgehen; der private Eintrag
   hängt mit dem Beleg nur über die gemeinsame Banktransaktion zusammen; noch nie mit dem echten Export ausgeführt.
-- Entnahmen von Waren und der private Anteil von Kosten gehören nicht dazu (der private Anteil wartet auf die
-  Antwort der Steuerberatung).
+- Entnahmen von Waren gehören nicht dazu. Der private Anteil von Kosten steht seit dem Privatanteil einer Belegzeile
+  in der eigenen Spalte; die Aufteilung wurde von keiner Steuerberatung geprüft (Q-80).
 
 ## Siehe auch
 

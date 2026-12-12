@@ -4,6 +4,7 @@ import { ApiError } from '../../api/errors';
 import { callCommand, type CommandOutput } from '../../api/client';
 import { commandQuery, useSession } from '../../api/hooks';
 import { useI18n, type Translator } from '../../i18n';
+import { describeError } from '../../i18n/errors';
 import { todayIso } from '../../i18n/format';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { DateField } from '../../ui/DateField';
@@ -17,6 +18,7 @@ import { KINDS_BY_DIRECTION, frozenReason, type ReceiptDetail } from './receiptM
 import {
   checksByField,
   fieldOfValidationError,
+  privateShareFieldOf,
   formFromReceipt,
   referenceDate,
   toDeriveInput,
@@ -65,7 +67,10 @@ export function ReviewFields({
   onApi,
   onBook,
   locked = false,
+  externalErrors,
 }: {
+  /** Codes of refusals by field key from outside the form (the booking refused a private share, ADR-0051): worded here, in the current language. */
+  externalErrors?: Readonly<Record<string, string>>;
   /** The person may not change receipts (read-only role). */
   locked?: boolean;
   receipt: ReceiptDetail;
@@ -164,7 +169,7 @@ export function ReviewFields({
 
   // --- errors by field ---------------------------------------------------------------------------------------------
   const checks = useMemo(() => checksByField(dirty ? [] : receipt.checks), [dirty, receipt.checks]);
-  const errors: Record<string, string> = { ...serverErrors };
+  const errors: Record<string, string> = { ...Object.fromEntries(Object.entries(externalErrors ?? {}).map(([field, code]) => [field, i18n.has(`error.domain.${code}`) ? i18n.t(`error.domain.${code}` as 'error.domain.asset_on_credit_note') : code])), ...serverErrors };
   const warnings: Record<string, string> = {};
   for (const [field, list] of Object.entries(checks)) {
     for (const check of list) {
@@ -209,7 +214,9 @@ export function ReviewFields({
       if (error instanceof FormProblems) return;
       if (error instanceof ApiError) {
         const mapped = fieldOfValidationError(error);
+        const shareField = privateShareFieldOf(error);
         if (mapped !== undefined) setServerErrors({ [mapped.field]: mapped.message });
+        else if (shareField !== undefined) setServerErrors({ [shareField]: describeError(error, i18n).message });
       }
     },
   });
@@ -326,6 +333,7 @@ export function ReviewFields({
           currency={currency}
           disabled={readOnly}
           showMissing={showMissing}
+          privateShare={!income}
           assets={
             assetRules === undefined || income
               ? undefined

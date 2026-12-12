@@ -6,7 +6,7 @@
 import type { ApiError } from '../../api/errors';
 import type { CommandInput, CommandOutput } from '../../api/client';
 import { isoToInput, parseDateText } from '../../lib/dateInput';
-import { parseMoneyText } from '../../lib/moneyInput';
+import { parseMoneyText, parsePercentText } from '../../lib/moneyInput';
 import type { ReceiptDetail } from './receiptModel';
 
 export type Derived = CommandOutput<'receipt.derive_amounts'>;
@@ -24,6 +24,17 @@ export interface AssetForm {
   /** The useful life in whole years as typed. */
   readonly life: string;
   readonly supplierAddress: string;
+}
+
+/**
+ * The private share of a line as typed (ADR-0051 section 3): on when part of the line was not for the business. A default from the
+ * category would fill the same two texts; nothing here knows where the value comes from.
+ */
+export interface PrivateShareForm {
+  /** The percentage as typed (`20`, `12,5`). */
+  readonly percent: string;
+  /** How the share was determined, free text; empty is no note. */
+  readonly note: string;
 }
 
 export interface LineForm {
@@ -44,6 +55,8 @@ export interface LineForm {
   readonly asset: AssetForm | null;
   /** The old system marked the position as an asset (an import): only a hint beside the switch, not sent. */
   readonly importedAsset: boolean;
+  /** Null: the line is all business. */
+  readonly privateShare: PrivateShareForm | null;
 }
 
 export interface HeaderForm {
@@ -79,7 +92,7 @@ let counter = 0;
 export const newKey = (): string => `line-${(counter += 1)}`;
 
 export function emptyLine(overrides: Partial<LineForm> = {}): LineForm {
-  return { key: newKey(), accountId: null, taxCodeKey: null, description: '', amount: '', mode: 'gross', rate: '', rateTyped: false, tax: '', taxTyped: false, asset: null, importedAsset: false, ...overrides };
+  return { key: newKey(), accountId: null, taxCodeKey: null, description: '', amount: '', mode: 'gross', rate: '', rateTyped: false, tax: '', taxTyped: false, asset: null, importedAsset: false, privateShare: null, ...overrides };
 }
 
 /** Number formatting for the texts the form shows back (the locale's way of writing an amount). */
@@ -105,6 +118,7 @@ export function formFromReceipt(receipt: ReceiptDetail, format: Formatter): Revi
       tax: format.amount(line.tax),
       taxTyped: true,
       importedAsset: line.importedAsset === true,
+      privateShare: line.privateShareBp > 0 ? { percent: format.percentBp(line.privateShareBp).replace(/\s*%/u, ''), note: line.privateShareNote ?? '' } : null,
       asset:
         line.asset === null
           ? null
@@ -237,7 +251,16 @@ export function toUpdateInput(
         asset = { designation, assetClass: choice.assetClass, inServiceDate: inService, usefulLifeYears: life, supplierAddress: orNull(choice.supplierAddress) };
       }
     }
-    lines.push({ description: description !== '' ? description : (line.asset?.designation.trim() ?? ''), accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: result.net, tax: result.tax, asset });
+    let privateShareBp = 0;
+    let privateShareNote: string | null = null;
+    if (line.privateShare !== null) {
+      const share = parsePercentText(line.privateShare.percent);
+      if (share.ok) {
+        privateShareBp = share.basisPoints;
+        privateShareNote = orNull(line.privateShare.note);
+      } else problems[`line.${index}.privateShare`] = share.code === 'empty' ? 'privateShare.error.empty' : share.code === 'range' ? 'privateShare.error.range' : 'privateShare.error.invalid';
+    }
+    lines.push({ description: description !== '' ? description : (line.asset?.designation.trim() ?? ''), accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: result.net, tax: result.tax, asset, privateShareBp, privateShareNote });
   });
   if (derived !== undefined && Object.keys(derived.overrideErrors).length > 0) problems['override'] = 'amounts.error.override';
   if (Object.keys(problems).length > 0) return { problems };
@@ -293,6 +316,13 @@ export function fieldOfValidationError(error: ApiError): { field: string; messag
   return undefined;
 }
 
+/** The line of a refusal of the private share (`Line 2: …`, from `receipt.update` or `receipt.book`): the key of its field, or undefined. */
+export function privateShareFieldOf(error: ApiError): string | undefined {
+  if (error.reason !== 'domain_error' || error.code === undefined || !error.code.startsWith('private_share')) return undefined;
+  const line = /Line (\d+)/u.exec(error.message);
+  return line === null ? undefined : `line.${Number(line[1]) - 1}.privateShare`;
+}
+
 export type Check = ReceiptDetail['checks'][number];
 
 /** The server's checks of the saved receipt, attached to the fields they are about. */
@@ -318,6 +348,10 @@ export function checksByField(checks: readonly Check[]): Record<string, Check[]>
         break;
       case 'line_missing_account':
         add(`line.${index ?? 0}.account`, check);
+        break;
+      case 'private_share_on_income':
+      case 'private_share_on_asset':
+        add(`line.${index ?? 0}.privateShare`, check);
         break;
       case 'line_account_not_income':
         add(`line.${index ?? 0}.account`, check);

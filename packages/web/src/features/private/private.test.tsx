@@ -20,6 +20,7 @@ const LIST = {
     row({ entryId: 'e-3', entryDate: '2026-03-15', description: 'Finanzamt', amount: 1_000, kind: 'income_tax', purpose: 'income_tax_charges' }),
     row({ entryId: 'e-4', entryDate: '2026-03-20', description: 'Erstattung', amount: -30_000, kind: 'income_tax', purpose: 'income_tax' }),
     row({ entryId: 'e-5', entryDate: '2026-03-25', description: 'Beleg privat bezahlt', amount: -12_000, kind: 'paid_receipt', receiptId: 'r-1' }),
+    row({ entryId: 'e-6', entryDate: '2026-03-28', description: 'Telefon März', amount: 2_400, kind: 'private_share', receiptId: 'r-2' }),
   ],
   byKind: [],
   byMonth: [
@@ -27,6 +28,7 @@ const LIST = {
     { month: 2, kind: 'deposit', currency: 'EUR', amount: -20_000 },
     { month: 3, kind: 'income_tax', currency: 'EUR', amount: 61_000 },
     { month: 3, kind: 'paid_receipt', currency: 'EUR', amount: -12_000 },
+    { month: 3, kind: 'private_share', currency: 'EUR', amount: 2_400 },
   ],
 };
 
@@ -44,7 +46,7 @@ describe('the model', () => {
 
   it('makes one line of income tax and its charges in one entry', () => {
     const lines = displayRows(LIST.rows as Parameters<typeof displayRows>[0]);
-    expect(lines).toHaveLength(5);
+    expect(lines).toHaveLength(6);
     expect(lines.find((line) => line.entryId === 'e-3')).toMatchObject({ amount: 91_000, charges: 1_000 });
   });
 });
@@ -63,7 +65,7 @@ describe('the page Privat', () => {
     mockApi(routes());
     renderApp('/private?year=2026');
     const rows = await screen.findAllByTestId('private-row');
-    expect(rows).toHaveLength(5);
+    expect(rows).toHaveLength(6);
     const cells = (index: number) => within(rows[index] as HTMLElement).getAllByRole('cell').map((cell) => cell.textContent?.replace(/\s/gu, ' ').trim());
     expect(cells(0)[1]).toMatch(/500,00/u);
     expect(cells(1)[2]).toMatch(/200,00/u);
@@ -72,6 +74,20 @@ describe('the page Privat', () => {
     expect(cells(3)[3]).toMatch(/[-−]300,00/u);
     expect(cells(4)[4]).toMatch(/120,00/u);
     expect(within(rows[4] as HTMLElement).getByRole('link', { name: 'Beleg öffnen' })).toHaveAttribute('href', '/receipts/r-1');
+  });
+
+  it('puts the private share of an expense into its own column as money that went to the owner, with a link to the receipt', async () => {
+    mockApi(routes());
+    renderApp('/private?year=2026');
+    const rows = await screen.findAllByTestId('private-row');
+    const cells = within(rows[5] as HTMLElement).getAllByRole('cell').map((cell) => cell.textContent?.replace(/\s/gu, ' ').trim());
+    expect(cells[5]).toMatch(/24,00/u);
+    expect(cells[5]).not.toMatch(/-/u);
+    expect(within(rows[5] as HTMLElement).getByRole('link', { name: 'Beleg öffnen' })).toHaveAttribute('href', '/receipts/r-2');
+    const heads = within(screen.getByTestId('private-rows')).getAllByRole('columnheader').map((head) => head.textContent);
+    expect(heads).toContain('Privatanteil einer Ausgabe');
+    const total = within(screen.getByTestId('private-totals'));
+    expect(total.getAllByRole('cell')[4]).toHaveTextContent(/24,00/u);
   });
 
   it('unfolds the ancillary charges of income tax in the row', async () => {
@@ -110,7 +126,8 @@ describe('the page Privat', () => {
     expect(lines[0]).toBe('Datum;Art;Teil;Buchungstext;Betrag;Währung');
     expect(lines).toContain('2026-03-15;Einkommensteuer;Nebengebühren;Finanzamt;10,00;EUR');
     expect(lines).toContain('2026-03-20;Einkommensteuer;Einkommensteuer;Erstattung;-300,00;EUR');
-    expect(lines).toHaveLength(7);
+    expect(lines).toHaveLength(8);
+    expect(lines).toContain('2026-03-28;Privatanteil einer Ausgabe;;Telefon März;24,00;EUR');
     click.mockRestore();
   });
 
