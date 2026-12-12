@@ -14,6 +14,7 @@ import { useRefreshBank } from './bankQueries';
 import { FindDocument, PartAmountField, Suggestions, type MatchResult } from './Matching';
 import { SignedAmount, StateBadge } from './parts';
 import { SeriesProposalDetail } from './SeriesProposals';
+import { SettleSection, type SettleResult } from './SettleEditor';
 import { InquiryPanel } from '../inquiries/InquiryPanel';
 import styles from './Bank.module.css';
 
@@ -247,7 +248,7 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
   const canMatch = canWrite && transaction.state === 'open' && transaction.openAmount !== 0;
   const canIgnore = canWrite && (transaction.state === 'open' || transaction.state === 'before_start') && counting.length === 0;
 
-  const onCreated = async (result: MatchResult | BookResult): Promise<void> => {
+  const onCreated = async (result: MatchResult | BookResult | SettleResult): Promise<void> => {
     // The draft is known now: show it, and put the keyboard on "Buchen".
     client.setQueryData(['command', 'bank_transaction.get', { id: transactionId }], { transaction: result.transaction });
     client.setQueryData(['command', 'journal.get', { id: result.entry.id }], result.entry);
@@ -424,6 +425,7 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
             <Suggestions transaction={transaction} onMatched={(result) => void onCreated(result)} partText={partText} />
           </section>
           <FindDocument transaction={transaction} onMatched={(result) => void onCreated(result)} partText={partText} />
+          <SettleSection key={`settle-${transaction.id}`} transaction={transaction} onSettled={(result) => void onCreated(result)} />
           <CustomerCredit key={`credit-${transaction.id}`} transaction={transaction} />
           <BookWithoutDocument key={transaction.id} transaction={transaction} bankAccounts={bankAccounts} onBooked={(result) => void onCreated(result)} />
         </>

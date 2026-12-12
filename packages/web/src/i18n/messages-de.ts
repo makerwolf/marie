@@ -30,6 +30,7 @@ import { companyDe } from './messages-company-de';
 import { layoutsDe } from './messages-layouts-de';
 import { assetsDe } from './messages-assets-de';
 import { journalDe } from './messages-journal-de';
+import { settleDe } from './messages-settle-de';
 
 export const de = {
   ...receiptsDe,
@@ -57,6 +58,7 @@ export const de = {
   ...layoutsDe,
   ...assetsDe,
   ...journalDe,
+  ...settleDe,
   ...mailDe,
   // --- common
   'common.close': 'Schließen',
