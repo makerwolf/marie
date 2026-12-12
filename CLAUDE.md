@@ -886,9 +886,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   and passes without screenshots and alone: not looked into.
 
 - Private share of a receipt line (ADR-0051 slice 3, built 2026-12-12,
-  limits in its two "As built" sections): the owner has not decided
-  where a default comes from (category or line), so the share is typed
-  per line; the refusal for a tax code shows only after the attempt to
+  limits in its two "As built" sections): the default of a category
+  (migration 0083, `account.set_private_share_default`) is set on the
+  receipt review only and listed nowhere; it fills a line through
+  `receipt.update` when the share is left out, and lines are matched by
+  position, so reordered lines sent without the field can carry a share
+  to another line; a stored line does not say that its share came from
+  a default; the refusal for a tax code shows only after the attempt to
   book; the tables of the page "Privat" scroll sideways on a phone; the
   sentences were not read by the owner; refused for
   reverse charge and intra-Community acquisitions; a foreign-currency
@@ -929,10 +933,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Private share (ADR-0051 slice 3): `pnpm db:migrate` (migration 0082),
   `pnpm web:build`, restart the server; on the review of a telephone
   receipt switch on "Privatanteil", book it and look at the booking
-  preview, the page "Privat" and the E 1a line. Decide whether the share is a default
-  of the category that a receipt line may change, or stands on the line
-  only; and whether the full-assignment alternative of § 12 Abs 2 Z 1
-  UStG is needed.
+  preview, the page "Privat" and the E 1a line; then (migration 0083)
+  "Als Vorgabe für diese Kategorie speichern" and a second receipt of
+  that category. Say whether the full-assignment alternative of § 12
+  Abs 2 Z 1 UStG is needed.
 
 - Closing a year (ADR-0051 slice 2): `pnpm db:migrate` (migration
   0081), `pnpm web:build`, restart the server; open "Jahresabschluss,

@@ -158,3 +158,88 @@ test('a phone: the review with the field open and the page Privat fit the width'
   await captureScreen(page, '06-share-private-phone', { locales: ['de-AT'] });
   await page.setViewportSize({ width: 1280, height: 800 });
 });
+
+test.describe('the default private share of a category (ADR-0051 slice 3)', () => {
+  const lineOf = async (id: string): Promise<{ privateShareBp: number; privateShareNote: string | null }> => {
+    const detail = await owner.command<{ lines: { privateShareBp: number; privateShareNote: string | null }[] }>('receipt.get', { id });
+    const first = detail.lines[0] as { privateShareBp: number; privateShareNote: string | null };
+    return { privateShareBp: first.privateShareBp, privateShareNote: first.privateShareNote };
+  };
+  const newReceipt = async (label: string, accountId: string | null, extra: Record<string, unknown> = {}): Promise<string> => {
+    const captured = await owner.command<{ receipt: { id: string } }>('receipt.capture', { fileName: `${label}.pdf`, contentBase64: makePdf([label, `Rechnung ${label}`, 'Gesamt 120,00 EUR']).toString('base64') });
+    await owner.command('receipt.update', {
+      id: captured.receipt.id, kind: 'invoice', supplierName: label, documentNumber: label, issueDate: '2026-11-26', currency: 'EUR', netTotal: 100_00, taxTotal: 20_00, grossTotal: 120_00,
+      lines: [{ description: 'Mobilfunk', accountId, taxCodeKey: 'AT:vat.standard', net: 100_00, tax: 20_00, ...extra }],
+    });
+    return captured.receipt.id;
+  };
+
+  test('keyboard only: a share on the line is saved as the default of its category', async () => {
+    const id = await newReceipt('Default-Quelle', telecomId, { privateShareBp: 2500, privateShareNote: 'Pauschale' });
+    await page.goto(`/receipts/${id}`);
+    await expect(page.getByTestId('review-form')).toBeVisible();
+    const save = page.getByRole('button', { name: 'Als Vorgabe für diese Kategorie speichern' });
+    await expect(save).toBeEnabled();
+    await expect(page.getByRole('button', { name: 'Vorgabe entfernen' })).toHaveCount(0);
+    await save.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText(/Vorgabe für „.+“ gespeichert\./u)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Vorgabe entfernen' })).toBeVisible();
+    await expect(save).toBeDisabled();
+    await captureScreen(page, '07-share-default-saved', { settle: async () => page.getByTestId('private-share-line').scrollIntoViewIfNeeded() });
+    const accounts = await owner.command<{ accounts: { id: string; defaultPrivateShareBp: number | null; defaultPrivateShareNote: string | null }[] }>('account.list', { activeOnly: true });
+    expect(accounts.accounts.find((account) => account.id === telecomId)).toMatchObject({ defaultPrivateShareBp: 2500, defaultPrivateShareNote: 'Pauschale' });
+  });
+
+  test('a new receipt that gets this category gets the share and the note, which the person can change on the line', async () => {
+    const id = await newReceipt('Default-Neu', null);
+    await page.goto(`/receipts/${id}`);
+    await expect(page.getByTestId('review-form')).toBeVisible();
+    const line = page.getByTestId('amount-line').first();
+    const category = line.getByRole('combobox', { name: 'Kategorie' });
+    await category.fill('Telefon');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('Enter');
+    await expect(line.getByRole('checkbox', { name: 'Privatanteil' })).toBeChecked();
+    await expect(line.getByLabel('Privatanteil in Prozent')).toHaveValue('25');
+    await expect(line.getByLabel('Wie ermittelt?')).toHaveValue('Pauschale');
+    await expect(line.getByTestId('private-share-from-default')).toContainText('Vorgabe der Kategorie');
+    // Changed on the line: the default itself stays.
+    await line.getByLabel('Privatanteil in Prozent').fill('10');
+    await page.keyboard.press('Control+s');
+    await expect(page.getByText('Gespeichert.')).toBeVisible();
+    expect(await lineOf(id)).toEqual({ privateShareBp: 1000, privateShareNote: 'Pauschale' });
+    await expect(line.getByTestId('private-share-default-hint')).toContainText('hat 25 % als Vorgabe');
+    const accounts = await owner.command<{ accounts: { id: string; defaultPrivateShareBp: number | null }[] }>('account.list', { activeOnly: true });
+    expect(accounts.accounts.find((account) => account.id === telecomId)?.defaultPrivateShareBp).toBe(2500);
+  });
+
+  test('the server gives the default to a line that leaves its share out, and not to one that says 0; a later change of the default changes no receipt', async () => {
+    const open = await newReceipt('Default-Server', telecomId);
+    expect(await lineOf(open)).toEqual({ privateShareBp: 2500, privateShareNote: 'Pauschale' });
+    const explicit = await newReceipt('Default-Null', telecomId, { privateShareBp: 0 });
+    expect(await lineOf(explicit)).toEqual({ privateShareBp: 0, privateShareNote: null });
+    await owner.command('account.set_private_share_default', { accountId: telecomId, shareBp: 4000 });
+    expect(await lineOf(open)).toEqual({ privateShareBp: 2500, privateShareNote: 'Pauschale' });
+  });
+
+  test('the default is removed again, and a phone fits the width', async () => {
+    const id = await newReceipt('Default-Ende', telecomId, { privateShareBp: 0 });
+    await page.setViewportSize({ width: 360, height: 740 });
+    await page.goto(`/receipts/${id}`);
+    await expect(page.getByTestId('private-share-default-hint')).toContainText('hat 40 % als Vorgabe');
+    expect(await noOverflow(page)).toBe(true);
+    await page.getByRole('checkbox', { name: 'Privatanteil' }).check();
+    await page.getByLabel('Privatanteil in Prozent').fill('40');
+    const remove = page.getByRole('button', { name: 'Vorgabe entfernen' });
+    await expect(remove).toBeVisible();
+    expect(await noOverflow(page)).toBe(true);
+    await captureScreen(page, '08-share-default-phone', { locales: ['de-AT'], settle: async () => page.getByTestId('private-share-default-actions').scrollIntoViewIfNeeded() });
+    await remove.click();
+    await expect(page.getByText(/Vorgabe für „.+“ entfernt\./u)).toBeVisible();
+    await expect(page.getByTestId('private-share-default-hint')).toHaveCount(0);
+    const accounts = await owner.command<{ accounts: { id: string; defaultPrivateShareBp: number | null }[] }>('account.list', { activeOnly: true });
+    expect(accounts.accounts.find((account) => account.id === telecomId)?.defaultPrivateShareBp).toBeNull();
+    await page.setViewportSize({ width: 1280, height: 800 });
+  });
+});

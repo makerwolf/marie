@@ -1,7 +1,8 @@
 # ADR-0051: The year-end of cash-basis accounting: the E 1a as a report, closing a year, private shares, monitors, the recapitulative statement
 
-- Status: Accepted (2026-12-12); slices 1 to 5 built (2026-12-12); in slice 3 the share
-  stands on the receipt line, a default per category waits for the owner
+- Status: Accepted (2026-12-12); slices 1 to 5 built (2026-12-12); the share of slice 3
+  stands on the receipt line, with a default per category (the owner's
+  decision, 2026-12-12)
 - Date: 2026-12-12
 - Decided by: project owner (the scope and the order, 2026-12-12); drafted
   by the main session. The decisions of section 3 that are the owner's are
@@ -503,7 +504,7 @@ for every answer. No screen yet.
   PostgreSQL, with `journal.reverse`).
 - New category `AT:ea.home_office` (E 1a line 9275, E 2 note 41, § 20 Abs
   1 Z 2 lit d EStG); MARIE does not check the conditions.
-- Limits: no default on a category; series templates, the import and
+- Limits: no default on a category (see the section "default per category" below); series templates, the import and
   bank bookings without a receipt carry no share; a receipt in a foreign
   currency takes a share only with a code without tax; the page "Privat"
   has no words of its own for the new kind beyond its name.
@@ -519,8 +520,44 @@ for every answer. No screen yet.
   and the review shows the sentence at the field of the line after the dialog is closed.
 - Page "Privat": the kind has its own column "Privatanteil einer Ausgabe" (ledger sign, link to the receipt), in totals and CSV.
 - Limits: the refusal for a tax code is shown after the attempt to book, not while choosing the code (the web app knows no reverse
-  charge flag and hard-codes no tax rule); no default per category; the page "Privat" has five amount columns, on a phone the tables
+  charge flag and hard-codes no tax rule); the default per category came later (next section); the page "Privat" has five amount columns, on a phone the tables
   scroll sideways; not seen on a real phone; the sentences were not read by the owner. Handbook: belege.md, privat.md.
+
+## As built (slice 3, default per category, 2026-12-12)
+
+The owner decided: the share is also a default of the category (expense account) that a receipt line may change.
+
+- **Stored on the line, always.** Booking reads the line only. The default is read when a line's category is set or changed and copied onto
+  the line; a later change or removal of the default changes no receipt line that exists.
+- **Account** (migration 0083): `default_private_share_bp` (1 to 10000) and `default_private_share_note` (1 to 200 characters, only with a
+  share); `Account.defaultPrivateShareBp` and `defaultPrivateShareNote` in `account.list`, in the in-memory and the PostgreSQL repository.
+  A reinstall of the chart template (`chart.install_template`, `chart.install_country_template`) leaves the value alone (tested on
+  PostgreSQL).
+- **Command** `account.set_private_share_default({ accountId, shareBp: number | null, note? })`, scope `ledger:post`, risk `draft`, as
+  `account.set_report_category` (audited like any command). `null` or 0 removes the default and its note. Refused with `account_is_system`
+  (any system account, the private account too), `private_share_default_not_expense` (income, asset, liability, equity) and
+  `private_share_note_without_share`. Allowed on template, archived and imported accounts.
+- **Where the server applies it:** `receipt.update` only (the one command that takes lines with a category). `lineInput.privateShareBp` and
+  `privateShareNote` no longer default to 0 and null at parsing: left out is different from given (`resolvePrivateShares` in
+  `packages/receipts/src/commands-shared.ts`). A line that gives a share (also 0 or null) keeps what it gives. A line that leaves it out
+  takes the default of its category (share and note; an own note replaces the default's note) when the category differs from that of the line
+  at the same position before; when the category stays, the line keeps its stored share and note (an agent that sends the lines again
+  without the field does not lose a share); otherwise it has none. Never for an income receipt, a line with an asset choice or a tax code of
+  category `reverse_charge` or `intra_community`: those lines get none, without an error. Not applied in `receipt.capture`/`receipt.extract`
+  (their proposals carry no category), the sevdesk import, receipt series and `booking.record_expense`.
+- **Web (review page):** `AmountBlock.chooseAccount` fills `line.privateShare` (percentage, note, `fromDefault` = the category's id) when the
+  line has no share or one that an earlier default filled and nobody edited; a typed share stays; a default-filled share goes when the new
+  category has none. The line says "Vorgabe der Kategorie „…“"; a quiet hint says that the category has a default when the line has none or
+  another share. "Als Vorgabe für diese Kategorie speichern" and "Vorgabe entfernen" (`PrivateShareFields.tsx`, shown to a person with
+  `ledger:post`) call the command and refresh `account.list`. The web sends the share explicitly always. No tax rule in the web app.
+- **Settings page:** none exists for categories, so none was built; the default is set on the review page only.
+- **Limits:** a list view of the defaults does not exist (a category shows its default on the review page of a line that has it); the
+  default is a copy: nobody sees from a stored line that it came from the default (the hint is gone after a reload); a category that changes
+  from expense to something else cannot happen, but an archived category keeps its default; the default is not offered in the invoice
+  editor, the bank page without a document (`BookWithoutDocument`) or series templates, which have no share; `receipt.update` with lines
+  and an unchanged category at the same position keeps the stored share even where earlier an omitted share meant 0; positions decide
+  "same line", so reordering lines with the field left out can move a share to another line; the sentences were not read by the owner;
+  the account list is cached for five minutes in the browser (it is refreshed after saving).
 
 ## As built (slice 4: monitors, 2026-12-12)
 

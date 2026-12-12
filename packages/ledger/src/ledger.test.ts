@@ -81,7 +81,7 @@ describe('ledger commands (in memory)', () => {
   it('registers a consistent command set', () => {
     expect(s.registry.problems()).toEqual([]);
     expect(s.registry.list().map((c) => c.name)).toEqual([
-      'account.create', 'account.list', 'account.set_active', 'audit.verify', 'chart.install_template', 'journal.draft.create',
+      'account.create', 'account.list', 'account.set_active', 'account.set_private_share_default', 'audit.verify', 'chart.install_template', 'journal.draft.create',
       'journal.draft.discard', 'journal.get', 'journal.list', 'journal.post', 'journal.reverse', 'private.list',
     ]);
   });

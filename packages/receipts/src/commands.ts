@@ -57,6 +57,8 @@ import {
   currency,
   toDetailWithState,
   today,
+  resolvePrivateShares,
+  type ResolvedLine,
 } from './commands-shared.js';
 import { MODEL_FAILURE_CODES, problemOf, proposeFromPrediction } from './extraction.js';
 import {
@@ -436,7 +438,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         const repo = repository(context);
         const receipt = await requireReceipt(context, input.id);
         assertEditable(receipt);
-        const { id: receiptId, lines, ...given } = input;
+        const { id: receiptId, lines: givenLines, ...given } = input;
         const fields: typeof given = { ...given };
 
         // Direction (ADR-0045): the kind has to fit the one the receipt has afterwards.
@@ -465,8 +467,15 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         const to = fields.serviceDateTo === undefined ? receipt.serviceDateTo : fields.serviceDateTo;
         if (from !== null && to !== null && to < from) throw new ReceiptError('invalid_input', 'The service period ends before it starts.');
 
-        if (lines !== undefined) {
+        let lines: ResolvedLine[] | undefined;
+        if (givenLines !== undefined) {
           const accounts = await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false });
+          lines = await resolvePrivateShares(context, countries, givenLines, {
+            receipt,
+            income: directionNow === 'income',
+            on: fields.serviceDateTo ?? fields.issueDate ?? receipt.serviceDateTo ?? receipt.issueDate ?? today(context),
+            accounts,
+          });
           lines.forEach((line, index) => {
             if (line.privateShareBp === 0 && line.privateShareNote !== null) throw new ReceiptError('invalid_input', `Line ${index + 1}: a note on the private share needs a share above 0.`);
             if (line.privateShareBp === 0) return;
@@ -503,7 +512,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           await repo.replaceLines(receiptId, kept);
         }
         if (lines !== undefined) {
-          const newLines: NewReceiptLine[] = lines.map((line) => ({ description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax, asset: line.asset, privateShareBp: line.privateShareBp, privateShareNote: line.privateShareBp === 0 ? null : line.privateShareNote }));
+          const newLines: NewReceiptLine[] = lines.map((line) => ({ description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax, asset: line.asset, privateShareBp: line.privateShareBp, privateShareNote: line.privateShareNote }));
           await repo.replaceLines(receiptId, newLines);
         }
         // Data changed: whatever review there was no longer covers it.

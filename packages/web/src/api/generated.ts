@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "84857e2e956c2a44";
+export const GENERATED_COMMANDS_VERSION = "de54e16090516dbd";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -29,6 +29,10 @@ export interface CommandTypes {
       visibleInSimpleMode: boolean;
       parentId: string | null;
       imported: boolean;
+      /** The private share a receipt line gets when this expense category is chosen, in basis points (account.set_private_share_default); null: none. */
+      defaultPrivateShareBp: number | null;
+      /** How that default share was found; null: no note. */
+      defaultPrivateShareNote: string | null;
       /** The template key of a category of the country that the annual report counts this account under (account.set_report_category); null: not assigned. */
       reportsAs: string | null;
     };
@@ -52,6 +56,10 @@ export interface CommandTypes {
         visibleInSimpleMode: boolean;
         parentId: string | null;
         imported: boolean;
+        /** The private share a receipt line gets when this expense category is chosen, in basis points (account.set_private_share_default); null: none. */
+        defaultPrivateShareBp: number | null;
+        /** How that default share was found; null: no note. */
+        defaultPrivateShareNote: string | null;
         /** The template key of a category of the country that the annual report counts this account under (account.set_report_category); null: not assigned. */
         reportsAs: string | null;
       }[];
@@ -76,8 +84,25 @@ export interface CommandTypes {
       visibleInSimpleMode: boolean;
       parentId: string | null;
       imported: boolean;
+      /** The private share a receipt line gets when this expense category is chosen, in basis points (account.set_private_share_default); null: none. */
+      defaultPrivateShareBp: number | null;
+      /** How that default share was found; null: no note. */
+      defaultPrivateShareNote: string | null;
       /** The template key of a category of the country that the annual report counts this account under (account.set_report_category); null: not assigned. */
       reportsAs: string | null;
+    };
+  };
+  /** Set or remove the default private share of an expense category (ADR-0051). When a receipt line gets this category and gives no share of its own, receipt.update gives the line this share and note; a line that gives a share (also 0 or null) keeps it. `shareBp` is 1 to 10000 basis points (10000 = all private); null or 0 removes the default (and the note). `note` says how the share was found (at most 200 characters), only with a share. The default is not applied to a receipt line that exists: every line stores its own share, a later change here changes no receipt. Refused with account_is_system (a system account, the private account too), private_share_default_not_expense (an income, asset, liability or equity account) and private_share_note_without_share (a note without a share). Allowed on template, archived and imported accounts. */
+  "account.set_private_share_default": {
+    input: {
+      accountId: string;
+      shareBp: number | null;
+      note?: string | null;
+    };
+    output: {
+      accountId: string;
+      defaultPrivateShareBp: number | null;
+      defaultPrivateShareNote: string | null;
     };
   };
   /** Choose the category an income or expense account counts under in the annual report (annual_report.get), for an account that has no category of its own: one a person made, or an imported account of a closed year. `reportsAs` is the template key of a category of the country (see the chart template of the country); null takes the choice back. Refused with account_is_system (a system account), account_has_template_category (the account has a template key of its own), unknown_report_category (no such category, or one that feeds no form line) and report_category_kind_mismatch (an income category for an expense account or the other way round). Allowed on archived and imported accounts. */
@@ -2679,6 +2704,10 @@ export interface CommandTypes {
         visibleInSimpleMode: boolean;
         parentId: string | null;
         imported: boolean;
+        /** The private share a receipt line gets when this expense category is chosen, in basis points (account.set_private_share_default); null: none. */
+        defaultPrivateShareBp: number | null;
+        /** How that default share was found; null: no note. */
+        defaultPrivateShareNote: string | null;
         /** The template key of a category of the country that the annual report counts this account under (account.set_report_category); null: not assigned. */
         reportsAs: string | null;
       }[];
@@ -2696,6 +2725,10 @@ export interface CommandTypes {
         visibleInSimpleMode: boolean;
         parentId: string | null;
         imported: boolean;
+        /** The private share a receipt line gets when this expense category is chosen, in basis points (account.set_private_share_default); null: none. */
+        defaultPrivateShareBp: number | null;
+        /** How that default share was found; null: no note. */
+        defaultPrivateShareNote: string | null;
         /** The template key of a category of the country that the annual report counts this account under (account.set_report_category); null: not assigned. */
         reportsAs: string | null;
       }[];
@@ -12692,7 +12725,7 @@ export interface CommandTypes {
           usefulLifeYears: number;
           supplierAddress?: string | null;
         } | null;
-        privateShareBp?: number;
+        privateShareBp?: number | null;
         privateShareNote?: string | null;
       }[];
     };
@@ -14691,6 +14724,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "account.create": { scope: "ledger:write", risk: "draft", inverse: "account.set_active" },
   "account.list": { scope: "ledger:read", risk: "read", inverse: null },
   "account.set_active": { scope: "ledger:write", risk: "draft", inverse: "account.set_active" },
+  "account.set_private_share_default": { scope: "ledger:post", risk: "draft", inverse: "account.set_private_share_default" },
   "account.set_report_category": { scope: "ledger:post", risk: "draft", inverse: "account.set_report_category" },
   "agent.list_activity": { scope: "agents:read", risk: "read", inverse: null },
   "agent.list_grants": { scope: "agents:read", risk: "read", inverse: null },

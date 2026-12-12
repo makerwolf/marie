@@ -291,13 +291,14 @@ export const lineInput = z.object({
    */
   asset: assetChoice.nullable().default(null),
   /**
-   * The private part of the line in basis points: 0 (default) all business, 10000 all private. When the receipt is booked the line is split: the
+   * The private part of the line in basis points: 0 all business, 10000 all private. When the receipt is booked the line is split: the
    * business part goes to the category (and only its input tax is deducted), the private part to the private account (ADR-0051). Expense receipts only;
-   * not together with an asset; a line without a category needs 10000.
+   * not together with an asset; a line without a category needs 10000. Left out: the line takes the default private share of its category when the
+   * category is set or changed (account.set_private_share_default) and keeps its stored share when the category stays; give 0 (or null) for "no share".
    */
-  privateShareBp: z.int().min(0).max(10000).default(0),
-  /** How the share was found, for example "geschätzt" (at most 200 characters); only with a share above 0. */
-  privateShareNote: z.string().min(1).max(200).nullable().default(null),
+  privateShareBp: z.int().min(0).max(10000).nullable().optional(),
+  /** How the share was found, for example "geschätzt" (at most 200 characters); only with a share above 0. Left out with a share left out: the note of the category's default. */
+  privateShareNote: z.string().min(1).max(200).nullable().optional(),
 });
 
 const reasonCode = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, 'a reason is a code, not text');
@@ -495,4 +496,57 @@ export function redactReceiptForAudit(receipt: z.output<typeof receiptWithStateO
           : { method: receipt.extraction.method, outcome: receipt.extraction.outcome, provider: receipt.extraction.provider, model: receipt.extraction.model },
     extractionState: receipt.extractionState,
   };
+}
+
+/** A line of `receipt.update` after the private share was resolved: share and note are always given. */
+export type ResolvedLine = Omit<z.output<typeof lineInput>, 'privateShareBp' | 'privateShareNote'> & { readonly privateShareBp: number; readonly privateShareNote: string | null };
+
+/**
+ * Settles the private share of every line (ADR-0051, slice 3, default per category). A line that gives a share (also 0 or null) keeps what it gives.
+ * A line that leaves the share out takes the default of its category when the category is set or changed (the line at the same position had another
+ * one), keeps the stored share when the category stays, and has none otherwise. No default goes to a line of an income receipt, to an asset line or
+ * to a tax code that is refused with a share (tax owed as the recipient): those lines get none, without an error. The default is read here and
+ * stored on the line; booking reads the line only.
+ */
+export async function resolvePrivateShares(
+  context: HandlerContext,
+  countries: CountryRegistry,
+  lines: ReadonlyArray<z.output<typeof lineInput>>,
+  where: { readonly receipt: ReceiptDetail; readonly income: boolean; readonly on: string; readonly accounts: readonly { readonly id: string; readonly defaultPrivateShareBp: number | null; readonly defaultPrivateShareNote: string | null }[] },
+): Promise<ResolvedLine[]> {
+  let noShareTaxCodes: ReadonlySet<string> | undefined;
+  const refusedTaxCodes = async (): Promise<ReadonlySet<string>> => {
+    if (noShareTaxCodes !== undefined) return noShareTaxCodes;
+    const keys = new Set<string>();
+    try {
+      for (const code of countries.get((await organizationOf(context)).country).tax.codes(where.on)) {
+        if (code.category === 'reverse_charge' || code.category === 'intra_community') keys.add(code.key);
+      }
+    } catch (error) {
+      if (!(error instanceof OutsideKnowledgeError)) throw error;
+    }
+    noShareTaxCodes = keys;
+    return keys;
+  };
+  const resolved: ResolvedLine[] = [];
+  for (const [index, line] of lines.entries()) {
+    const { privateShareBp, privateShareNote, ...rest } = line;
+    if (privateShareBp !== undefined) {
+      // Explicit: null is "no share".
+      resolved.push({ ...rest, privateShareBp: privateShareBp ?? 0, privateShareNote: privateShareNote ?? null });
+      continue;
+    }
+    const before = where.receipt.lines[index];
+    const categoryStays = before !== undefined && before.accountId !== null && before.accountId === line.accountId && line.asset === null && !where.income;
+    if (categoryStays) {
+      resolved.push({ ...rest, privateShareBp: before.privateShareBp, privateShareNote: privateShareNote === undefined ? before.privateShareNote : privateShareNote });
+      continue;
+    }
+    const account = line.accountId === null ? undefined : where.accounts.find((candidate) => candidate.id === line.accountId);
+    const wanted = account?.defaultPrivateShareBp ?? null;
+    const allowed = wanted !== null && !where.income && line.asset === null && !(line.taxCodeKey !== null && (await refusedTaxCodes()).has(line.taxCodeKey));
+    if (allowed) resolved.push({ ...rest, privateShareBp: wanted, privateShareNote: privateShareNote === undefined ? (account?.defaultPrivateShareNote ?? null) : privateShareNote });
+    else resolved.push({ ...rest, privateShareBp: 0, privateShareNote: privateShareNote ?? null });
+  }
+  return resolved;
 }

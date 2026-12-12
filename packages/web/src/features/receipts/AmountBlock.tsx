@@ -6,6 +6,7 @@ import styles from './Amounts.module.css';
 import { emptyLine, type Derived, type LineForm, type OverrideForm } from './reviewForm';
 import { AssetFields, type AssetRules } from './AssetFields';
 import { PrivateShareFields } from './PrivateShareFields';
+import { categoryDefaultOf, type CategoryDefault } from './privateShareModel';
 import { chipRates, taxCodeLabel, type TaxCodeInfo } from './taxCodes';
 
 type DerivedLine = Derived['lines'][number];
@@ -22,7 +23,7 @@ export interface AmountBlockProps {
   readonly derived: Derived | undefined;
   /** The lines changed and the answer is not here yet. */
   readonly pending: boolean;
-  readonly accounts: readonly { id: string; key: string; name: string; defaultTaxCode: string | null }[];
+  readonly accounts: readonly { id: string; key: string; name: string; defaultTaxCode: string | null; defaultPrivateShareBp?: number | null; defaultPrivateShareNote?: string | null }[];
   /** The accounts are still being fetched: the category field says so and chooses nothing yet. */
   readonly accountsLoading?: boolean;
   readonly taxCodes: readonly TaxCodeInfo[];
@@ -88,12 +89,26 @@ export function AmountBlock(props: AmountBlockProps) {
     const line = lines[index] as LineForm;
     const account = props.accounts.find((candidate) => candidate.id === accountId);
     const fallback = account?.defaultTaxCode ?? null;
+    const share = privateShareAfterCategory(line, account, accountId);
     // The category brings its usual tax code, unless one was chosen already.
     if (line.taxCodeKey === null && fallback !== null && codeByKey.has(fallback)) {
-      update(index, { accountId, taxCodeKey: fallback, ...(rateFollowsCode(line) ? withRateOf(line, codeByKey.get(fallback)) : {}) });
+      update(index, { accountId, taxCodeKey: fallback, ...share, ...(rateFollowsCode(line) ? withRateOf(line, codeByKey.get(fallback)) : {}) });
     } else {
-      update(index, { accountId });
+      update(index, { accountId, ...share });
     }
+  };
+
+  /**
+   * The private share a line has after its category changed (ADR-0051, default per category): the default of the new category fills a line
+   * without a share or with one that an earlier default filled and nobody edited; a share the person typed stays. Never on an asset line.
+   */
+  const privateShareAfterCategory = (line: LineForm, account: AmountBlockProps['accounts'][number] | undefined, accountId: string | null): Partial<LineForm> => {
+    if (props.privateShare !== true || line.asset !== null) return {};
+    const untouched = line.privateShare === null || line.privateShare.fromDefault !== undefined;
+    if (!untouched) return {};
+    const bp = account?.defaultPrivateShareBp ?? null;
+    if (account === undefined || accountId === null || bp === null) return line.privateShare === null ? {} : { privateShare: null };
+    return { privateShare: { percent: i18n.percentBp(bp).replace(/\s*%/u, ''), note: account.defaultPrivateShareNote ?? '', fromDefault: accountId } };
   };
 
   const chooseRate = (index: number, bp: number): void => {
@@ -146,6 +161,8 @@ export function AmountBlock(props: AmountBlockProps) {
             currency={props.currency}
             assets={props.assets}
             privateShare={props.privateShare === true}
+            accountName={props.accounts.find((account) => account.id === line.accountId)?.name ?? null}
+            categoryDefault={categoryDefaultOf(props.accounts.find((account) => account.id === line.accountId))}
           />
         ))}
       </ol>
@@ -273,6 +290,8 @@ function LineEditor({
   currency,
   assets,
   privateShare,
+  accountName,
+  categoryDefault,
 }: {
   index: number;
   line: LineForm;
@@ -295,6 +314,8 @@ function LineEditor({
   currency: string;
   assets: AmountBlockProps['assets'];
   privateShare: boolean;
+  accountName: string | null;
+  categoryDefault: CategoryDefault | null;
 }) {
   const i18n = useI18n();
   const { t } = i18n;
@@ -462,7 +483,7 @@ function LineEditor({
         />
       )}
 
-      {privateShare && <PrivateShareFields index={index} line={line} result={result} currency={currency} disabled={disabled} error={error} onChange={onChange} />}
+      {privateShare && <PrivateShareFields index={index} line={line} result={result} currency={currency} disabled={disabled} error={error} onChange={onChange} accountName={accountName} categoryDefault={categoryDefault} />}
 
       <p className={styles['result']} aria-live="polite" data-testid="line-result">
         {result !== undefined && result.complete && result.net !== null && result.tax !== null && result.gross !== null

@@ -27,14 +27,19 @@ export interface AssetForm {
 }
 
 /**
- * The private share of a line as typed (ADR-0051 section 3): on when part of the line was not for the business. A default from the
- * category would fill the same two texts; nothing here knows where the value comes from.
+ * The private share of a line as typed (ADR-0051 section 3): on when part of the line was not for the business. The default of a
+ * category fills the same two texts (`fromDefault` remembers it); what is sent is always these two texts, never "the default".
  */
 export interface PrivateShareForm {
   /** The percentage as typed (`20`, `12,5`). */
   readonly percent: string;
   /** How the share was determined, free text; empty is no note. */
   readonly note: string;
+  /**
+   * The id of the category whose default filled these texts and that nobody edited since; absent once the person typed in them (or when the
+   * line came from the server). A new category replaces such a share; a typed one stays.
+   */
+  readonly fromDefault?: string | undefined;
 }
 
 export interface LineForm {

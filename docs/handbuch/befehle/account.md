@@ -9,6 +9,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Journal und Kontenplan](../
 | [`account.create`](#accountcreate) | `ledger:write` | `draft` |
 | [`account.list`](#accountlist) | `ledger:read` | `read` |
 | [`account.set_active`](#accountset_active) | `ledger:write` | `draft` |
+| [`account.set_private_share_default`](#accountset_private_share_default) | `ledger:post` | `draft` |
 | [`account.set_report_category`](#accountset_report_category) | `ledger:post` | `draft` |
 
 ## account.create
@@ -45,6 +46,10 @@ Eingabe:
   visibleInSimpleMode: boolean;
   parentId: string | null;
   imported: boolean;
+  /** The private share a receipt line gets when this expense category is chosen, in basis points (account.set_private_share_default); null: none. */
+  defaultPrivateShareBp: number | null;
+  /** How that default share was found; null: no note. */
+  defaultPrivateShareNote: string | null;
   /** The template key of a category of the country that the annual report counts this account under (account.set_report_category); null: not assigned. */
   reportsAs: string | null;
 }
@@ -85,6 +90,10 @@ Eingabe:
     visibleInSimpleMode: boolean;
     parentId: string | null;
     imported: boolean;
+    /** The private share a receipt line gets when this expense category is chosen, in basis points (account.set_private_share_default); null: none. */
+    defaultPrivateShareBp: number | null;
+    /** How that default share was found; null: no note. */
+    defaultPrivateShareNote: string | null;
     /** The template key of a category of the country that the annual report counts this account under (account.set_report_category); null: not assigned. */
     reportsAs: string | null;
   }[];
@@ -126,8 +135,42 @@ Eingabe:
   visibleInSimpleMode: boolean;
   parentId: string | null;
   imported: boolean;
+  /** The private share a receipt line gets when this expense category is chosen, in basis points (account.set_private_share_default); null: none. */
+  defaultPrivateShareBp: number | null;
+  /** How that default share was found; null: no note. */
+  defaultPrivateShareNote: string | null;
   /** The template key of a category of the country that the annual report counts this account under (account.set_report_category); null: not assigned. */
   reportsAs: string | null;
+}
+```
+
+</details>
+
+## account.set_private_share_default
+
+Set or remove the default private share of an expense category (ADR-0051). When a receipt line gets this category and gives no share of its own, receipt.update gives the line this share and note; a line that gives a share (also 0 or null) keeps it. `shareBp` is 1 to 10000 basis points (10000 = all private); null or 0 removes the default (and the note). `note` says how the share was found (at most 200 characters), only with a share. The default is not applied to a receipt line that exists: every line stores its own share, a later change here changes no receipt. Refused with account_is_system (a system account, the private account too), private_share_default_not_expense (an income, asset, liability or equity account) and private_share_note_without_share (a note without a share). Allowed on template, archived and imported accounts.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `ledger:post` | `draft` (Entwurf) | [`account.set_private_share_default`](#accountset_private_share_default) |
+
+Eingabe:
+
+```ts
+{
+  accountId: string;
+  shareBp: number | null;
+  note?: string | null;
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  accountId: string;
+  defaultPrivateShareBp: number | null;
+  defaultPrivateShareNote: string | null;
 }
 ```
 

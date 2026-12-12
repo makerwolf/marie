@@ -54,8 +54,7 @@ What stands between this state and the MVP, in this order:
    the screen for closing a year with its checklist (slice 2) and the
    monitors for thresholds on the overview (slice 4); the private share
    of a receipt line (slice 3) and the recapitulative statement as a
-   list (slice 5). Open: a default share per category (the owner's
-   decision), the private use of an asset (Q-56).
+   list (slice 5). Open: the private use of an asset (Q-56).
 4. **What makes daily use comfortable.** OCR for scans, intake by mail and
    phone camera, supplier rules, reminders.
 
@@ -301,12 +300,12 @@ Built:
 - The private share of an expense (ADR-0051 slice 3, built 2026-12-12):
   a share on a receipt line splits the line at booking into the business
   part with its input tax and the private part on the private account;
-  the page "Privat" lists it; a category for the work room at home
-  (E 1a line 9275)
+  the page "Privat" lists it; a category can carry a default share that
+  fills the line and that the line may change; a category for the work
+  room at home (E 1a line 9275)
 
 Open:
-- A default private share per category (the owner's decision); a share
-  for reverse-charge purchases, in receipt series and in bank bookings
+- A private share for reverse-charge purchases, in receipt series and in bank bookings
   without a receipt
 - Private use and private withdrawal of an asset (waits for Q-56)
 - The review of chart, tax codes and tax points by the tax advisor

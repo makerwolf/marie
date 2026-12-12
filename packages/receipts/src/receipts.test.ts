@@ -1192,6 +1192,93 @@ describe('private share of a receipt line (ADR-0051, slice 3)', () => {
     expect(stored.map((line) => line.rateBpSnapshot)).toEqual([0, 1000]);
   });
 
+  describe('default private share of the category (account.set_private_share_default)', () => {
+    const setDefault = (accountKey: string, shareBp: number | null, note?: string) =>
+      run(env, 'account.set_private_share_default', { accountId: id(accountKey), shareBp, ...(note !== undefined && { note }) });
+    const lineOf = async (receiptId: string, index = 0) => (await run(env, 'receipt.get', { id: receiptId }))['lines'][index] as Record<string, unknown>;
+    const bare = (extra: Record<string, unknown> = {}) => ({ description: 'Phone', accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 10_00, ...extra });
+    const blank = async () => (await capture(env, samplePdf(`d${Math.random()}`)))['receipt'].id as string;
+
+    it('sets, reads back in account.list and removes the default; 0 removes it too', async () => {
+      expect(await setDefault('cost', 3000, 'Telefon, geschätzt')).toEqual({ accountId: id('cost'), defaultPrivateShareBp: 3000, defaultPrivateShareNote: 'Telefon, geschätzt' });
+      const listed = (await run(env, 'account.list', { activeOnly: false }))['accounts'] as Array<{ id: string; defaultPrivateShareBp: number | null; defaultPrivateShareNote: string | null }>;
+      expect(listed.find((account) => account.id === id('cost'))).toMatchObject({ defaultPrivateShareBp: 3000, defaultPrivateShareNote: 'Telefon, geschätzt' });
+      expect(await setDefault('cost', null)).toMatchObject({ defaultPrivateShareBp: null, defaultPrivateShareNote: null });
+      await setDefault('cost', 1000);
+      expect(await setDefault('cost', 0)).toMatchObject({ defaultPrivateShareBp: null });
+    });
+
+    it('refuses income, asset, liability and system accounts, a note without a share and a share out of range', async () => {
+      expect(await refused(env, 'account.set_private_share_default', { accountId: id('sales'), shareBp: 1000 })).toMatchObject({ code: 'private_share_default_not_expense' });
+      expect(await refused(env, 'account.set_private_share_default', { accountId: id('vat_payable'), shareBp: 1000 })).toMatchObject({ code: 'account_is_system' });
+      expect(await refused(env, 'account.set_private_share_default', { accountId: id('private'), shareBp: 1000 })).toMatchObject({ code: 'account_is_system' });
+      const plainAsset = await env.ledger.createAccount({ key: 'machines', name: 'Machines', kind: 'asset' });
+      expect(await refused(env, 'account.set_private_share_default', { accountId: plainAsset.id, shareBp: 1000 })).toMatchObject({ code: 'private_share_default_not_expense' });
+      expect(await refused(env, 'account.set_private_share_default', { accountId: id('cost'), shareBp: null, note: 'x' })).toMatchObject({ code: 'private_share_note_without_share' });
+      expect(await refused(env, 'account.set_private_share_default', { accountId: id('cost'), shareBp: 10_001 })).toMatchObject({ status: 'rejected' });
+    });
+
+    it('a line that leaves the share out takes the default of its category, with the note', async () => {
+      await setDefault('cost', 3000, 'geschätzt');
+      const receiptId = await blank();
+      await run(env, 'receipt.update', { id: receiptId, lines: [bare()] });
+      expect(await lineOf(receiptId)).toMatchObject({ privateShareBp: 3000, privateShareNote: 'geschätzt' });
+    });
+
+    it('an own note with the share left out replaces the note of the default', async () => {
+      await setDefault('cost', 3000, 'geschätzt');
+      const receiptId = await blank();
+      await run(env, 'receipt.update', { id: receiptId, lines: [bare({ privateShareNote: 'laut Einzelnachweis' })] });
+      expect(await lineOf(receiptId)).toMatchObject({ privateShareBp: 3000, privateShareNote: 'laut Einzelnachweis' });
+    });
+
+    it('an explicit 0 or null keeps "no share"; an explicit other share wins', async () => {
+      await setDefault('cost', 3000, 'geschätzt');
+      const receiptId = await blank();
+      await run(env, 'receipt.update', { id: receiptId, lines: [bare({ privateShareBp: 0 })] });
+      expect(await lineOf(receiptId)).toMatchObject({ privateShareBp: 0, privateShareNote: null });
+      await run(env, 'receipt.update', { id: receiptId, lines: [bare({ privateShareBp: null })] });
+      expect(await lineOf(receiptId)).toMatchObject({ privateShareBp: 0, privateShareNote: null });
+      await run(env, 'receipt.update', { id: receiptId, lines: [bare({ privateShareBp: 500 })] });
+      expect(await lineOf(receiptId)).toMatchObject({ privateShareBp: 500, privateShareNote: null });
+    });
+
+    it('a later change of the default changes no receipt line, and a line whose category stays keeps its stored share', async () => {
+      await setDefault('cost', 3000);
+      const receiptId = await blank();
+      await run(env, 'receipt.update', { id: receiptId, lines: [bare()] });
+      await setDefault('cost', 5000);
+      expect(await lineOf(receiptId)).toMatchObject({ privateShareBp: 3000 });
+      await run(env, 'receipt.update', { id: receiptId, supplierName: 'Telco', lines: [bare()] });
+      expect(await lineOf(receiptId)).toMatchObject({ privateShareBp: 3000 });
+      await run(env, 'receipt.update', { id: receiptId, lines: [bare({ accountId: null })] });
+      expect(await lineOf(receiptId)).toMatchObject({ privateShareBp: 0 });
+      await run(env, 'receipt.update', { id: receiptId, lines: [bare()] });
+      expect(await lineOf(receiptId)).toMatchObject({ privateShareBp: 5000 });
+    });
+
+    it('gives no default to an income receipt or tax owed as the recipient, and raises no error (an asset line is left out in code; the toy country has no asset rules)', async () => {
+      await setDefault('cost', 3000);
+      const receiptId = await blank();
+      await run(env, 'receipt.update', { id: receiptId, lines: [bare({ taxCodeKey: 'XX:vat.rc', tax: 0 }), bare()] });
+      expect(await lineOf(receiptId, 0)).toMatchObject({ privateShareBp: 0 });
+      expect(await lineOf(receiptId, 1)).toMatchObject({ privateShareBp: 3000 });
+      const income = (await capture(env, samplePdf('inc2'), { direction: 'income' }))['receipt'].id as string;
+      await run(env, 'receipt.update', { id: income, lines: [{ description: 'x', accountId: id('sales'), taxCodeKey: 'XX:vat.out', net: 100_00, tax: 10_00 }] });
+      expect(await lineOf(income)).toMatchObject({ privateShareBp: 0 });
+    });
+
+    it('books the stored share of the line (the default was copied onto it)', async () => {
+      await setDefault('cost', 2000);
+      const receiptId = await blank();
+      await run(env, 'receipt.update', { id: receiptId, supplierName: 'Telco', documentNumber: 'T-9', issueDate: '2026-03-10', currency: 'EUR', netTotal: 100_00, taxTotal: 10_00, grossTotal: 110_00, lines: [bare()] });
+      await setDefault('cost', null);
+      await run(env, 'receipt.mark_ready', { id: receiptId });
+      const booked = await run(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank' });
+      expect((booked['entry'].lines as Array<{ accountId: string; amount: number }>).map((line) => [line.accountId, line.amount])).toContainEqual([id('private'), 22_00]);
+    });
+  });
+
   it('refuses to book without the private account', async () => {
     await arrange(false);
     const receiptId = await receiptWith({ lines: [shareLine({ privateShareBp: 2000 })] });

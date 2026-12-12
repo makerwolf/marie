@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 265 Befehle in 46 Gruppen.
+Stand: 266 Befehle in 46 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -25,7 +25,7 @@ Stand: 265 Befehle in 46 Gruppen.
 
 | Gruppe | Befehle | Handbuch |
 |---|---|---|
-| [`account.*`](account.md) | 4 | [Journal und Kontenplan](../journal.md) |
+| [`account.*`](account.md) | 5 | [Journal und Kontenplan](../journal.md) |
 | [`agent.*`](agent.md) | 3 | [Agenten](../agenten.md) |
 | [`annual_report.*`](annual_report.md) | 3 | – |
 | [`asset.*`](asset.md) | 13 | [Anlagen](../anlagen.md) |
@@ -105,7 +105,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `invoices:write` | 12 | ja | ja | – | – |
 | `items:read` | 2 | ja | ja | ja | ja |
 | `items:write` | 5 | ja | ja | – | – |
-| `ledger:post` | 11 | ja | ja | – | ja |
+| `ledger:post` | 12 | ja | ja | – | ja |
 | `ledger:read` | 37 | ja | ja | ja | ja |
 | `ledger:write` | 16 | ja | ja | – | ja |
 | `mail_settings:read` | 1 | ja | – | – | – |
@@ -123,6 +123,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`account.create`](account.md#accountcreate) | `ledger:write` | `draft` |
 | [`account.list`](account.md#accountlist) | `ledger:read` | `read` |
 | [`account.set_active`](account.md#accountset_active) | `ledger:write` | `draft` |
+| [`account.set_private_share_default`](account.md#accountset_private_share_default) | `ledger:post` | `draft` |
 | [`account.set_report_category`](account.md#accountset_report_category) | `ledger:post` | `draft` |
 | [`agent.list_activity`](agent.md#agentlist_activity) | `agents:read` | `read` |
 | [`agent.list_grants`](agent.md#agentlist_grants) | `agents:read` | `read` |

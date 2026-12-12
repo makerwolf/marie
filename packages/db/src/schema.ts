@@ -185,6 +185,8 @@ export interface AccountTable {
   parent_id: string | null;
   origin: Generated<'native' | 'import'>;
   reports_as: string | null;
+  default_private_share_bp: number | null;
+  default_private_share_note: string | null;
 }
 
 export interface FiscalPeriodTable {
