@@ -579,6 +579,16 @@ describe('host validation and HTTPS cookie/HSTS hardening', () => {
     expect(inputOf(page4.text, 'demo:read')).toContain('checked');
     expect(inputOf(page4.text, 'demo:write')).not.toContain('checked');
     expect(await scopesOfToken(await approve(page4.text, ['demo:read', 'demo:write']), fourth.verifier)).toEqual(['demo:read', 'demo:write']);
+
+    // A read-only scope the person unticked is not ticked again on the next reconnect; the granted one is.
+    const fifth = pkce();
+    const page5 = await authorize(fifth);
+    expect(await scopesOfToken(await approve(page5.text, ['demo:write']), fifth.verifier)).toEqual(['demo:write']);
+    const sixth = pkce();
+    const page6 = await authorize(sixth);
+    expect(page6.status).toBe(200);
+    expect(inputOf(page6.text, 'demo:write')).toContain('checked');
+    expect(inputOf(page6.text, 'demo:read')).not.toContain('checked');
   });
 
   it('keeps cookies without Secure and omits HSTS on http://localhost dev issuers, and supports CSRF key rotation', async () => {

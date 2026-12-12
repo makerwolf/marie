@@ -920,8 +920,8 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       expect(session.scopes).toEqual(['audit:read', 'bank:read', 'contacts:read', 'estimates:read', 'files:read', 'handover:export', 'import:read', 'inquiries:read', 'inquiries:write', 'invoices:read', 'items:read', 'ledger:read', 'receipts:read']);
       expect((await client.post('/api/commands/account.list')).status).toBe(200);
       const catalog = (await client.get('/api/commands')).json();
-      // only taking part in inquiries and the audit event of a handover download change anything for an advisor who reads
-      expect(catalog.commands.filter((command: { risk: string; name: string }) => command.risk !== 'read').map((command: { name: string }) => command.name).filter((name: string) => !name.startsWith('inquiry.'))).toEqual(['handover.record_export']);
+      // only taking part in inquiries changes anything for an advisor who reads
+      expect(catalog.commands.filter((command: { risk: string; name: string }) => command.risk !== 'read').map((command: { name: string }) => command.name).filter((name: string) => !name.startsWith('inquiry.'))).toEqual([]);
       expect((await client.post('/api/commands/agent.list_grants')).status).toBe(403);
 
       const post = await client.post('/api/commands/journal.post', { id: '00000000-0000-7000-8000-00000000dead' });
@@ -1536,7 +1536,10 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       expect(answers[2]).toEqual(answers[0]);
 
       const late = await invite(ownerClient, { email: 'late@example.test', displayName: 'Lars Late', role: 'member' });
+      // an invitation is frozen against such a change (migration 0088); the test ages it with the guard off
+      await t.admin.query(`ALTER TABLE invitation DISABLE TRIGGER invitation_guard`);
       await t.admin.query(`UPDATE invitation SET expires_at = $2 WHERE organization_id = $1 AND email = 'late@example.test'`, [orgA, new Date(now.getTime() - 1000)]);
+      await t.admin.query(`ALTER TABLE invitation ENABLE TRIGGER invitation_guard`);
       const expired = await anonymous.get(`/api/invitations/${late.token}`);
       expect([expired.status, expired.body.toString()]).toEqual(answers[0]);
     });
@@ -1564,6 +1567,72 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       expect(organizations.find((o) => o.id === orgA)).toMatchObject({ role: 'advisor_reads', agentsAllowed: true });
       const switched = await right.post('/api/auth/organization', { organizationId: orgA });
       expect(switched.json().organization).toMatchObject({ id: orgA, role: 'advisor_reads' });
+    });
+
+    const credentialOf = async (userId: string) =>
+      (await t.admin.query<{ password_hash: string; totp_secret: Buffer; confirmed: boolean; recovery: string }>(
+        `SELECT c.password_hash, c.totp_secret, c.totp_confirmed_at IS NOT NULL AS confirmed,
+                (SELECT string_agg(code_hash, ',' ORDER BY code_hash) FROM recovery_code r WHERE r.user_id = c.user_id) AS recovery
+         FROM user_credential c WHERE c.user_id = $1`,
+        [userId],
+      )).rows[0];
+
+    it('refuses to confirm an enrolment for an address that can sign in by now, and leaves its password, second factor and recovery codes as they were', async () => {
+      const ownerClient = await signedIn(owner);
+      const { token } = await invite(ownerClient, { email: 'takeover@example.test', displayName: 'Tina Takeover', role: 'advisor_reads' });
+      const anonymous = newClient();
+      const begun = await anonymous.post(`/api/invitations/${token}/accept`, { password: `pw-${randomBytes(9).toString('hex')}` });
+      expect(begun.status).toBe(201);
+      const attackerSecret = base32Decode(begun.json().totp.secret);
+      // the person gets a confirmed sign-in another way (as a member of the other organization)
+      const person = await addAccount({ email: 'takeover@example.test', organizationId: orgB, role: 'member' });
+      const before = await credentialOf(person.userId);
+      expect(before?.confirmed).toBe(true);
+      const refused = await anonymous.post(`/api/invitations/${token}/confirm`, { code: freshCode(attackerSecret) });
+      expect([refused.status, refused.json().error.reason]).toEqual([409, 'sign_in_required']);
+      expect(await credentialOf(person.userId)).toEqual(before);
+      // nothing was used up
+      expect((await anonymous.get(`/api/invitations/${token}`)).json()).toMatchObject({ hasLogin: true });
+      expect((await t.admin.query(`SELECT 1 FROM membership WHERE organization_id = $1 AND user_id = $2`, [orgA, person.userId])).rowCount).toBe(0);
+    });
+
+    it('answers 409 and not 500 for the second of two organizations that invite the same new address', async () => {
+      const clientA = await signedIn(owner);
+      const clientB = await signedIn(ownerB);
+      const a = await invite(clientA, { email: 'twice@example.test', displayName: 'Tom Twice', role: 'advisor_reads' });
+      const b = await invite(clientB, { email: 'twice@example.test', displayName: 'Tom Twice', role: 'advisor_reads' });
+      const personA = newClient();
+      const personB = newClient();
+      const beginA = await personA.post(`/api/invitations/${a.token}/accept`, { password: `pw-${randomBytes(9).toString('hex')}` });
+      const beginB = await personB.post(`/api/invitations/${b.token}/accept`, { password: `pw-${randomBytes(9).toString('hex')}` });
+      expect([beginA.status, beginB.status]).toEqual([201, 201]);
+      const first = await personA.post(`/api/invitations/${a.token}/confirm`, { code: freshCode(base32Decode(beginA.json().totp.secret)) });
+      expect(first.status).toBe(200);
+      const second = await personB.post(`/api/invitations/${b.token}/confirm`, { code: freshCode(base32Decode(beginB.json().totp.secret)) });
+      expect([second.status, second.json().error.reason]).toEqual([409, 'sign_in_required']);
+      // the first credentials stand; the person accepts the second invitation with a session
+      const user = (await t.admin.query<{ id: string }>(`SELECT id FROM app_user WHERE email = 'twice@example.test'`)).rows[0]?.id as string;
+      expect((await credentialOf(user))?.confirmed).toBe(true);
+      expect((await t.admin.query(`SELECT 1 FROM invitation WHERE token_hash = decode($1, 'hex') AND accepted_at IS NULL`, [createHash('sha256').update(b.token).digest('hex')])).rowCount).toBe(1);
+    });
+
+    it('gives the credentials to the existing user row of the address when it has no confirmed sign-in, sealed again with the current key for that user', async () => {
+      const ownerClient = await signedIn(owner);
+      const { token } = await invite(ownerClient, { email: 'unconfirmed@example.test', displayName: 'Uta Unconfirmed', role: 'advisor_reads' });
+      // the enrolment is begun while no user row exists (a random id) ...
+      const strayId = '0197a0a0-0000-7000-8000-0000000000aa';
+      const secret = generateTotpSecret();
+      expect(await app.auth.store.enrolInvitee(createHash('sha256').update(token).digest(), now, strayId, await hashPassword(PASSWORD, FAST), app.auth.sealTotpSecret(strayId, secret))).toBe(true);
+      // ... and a user row of the address without a sign-in appears (a membership of the other organization)
+      const existing = (await t.admin.query<{ id: string }>(`INSERT INTO app_user (email, display_name) VALUES ('unconfirmed@example.test', 'Uta') RETURNING id`)).rows[0]?.id as string;
+      await t.admin.query(`INSERT INTO membership (organization_id, user_id, role, agents_allowed) VALUES ($1, $2, 'member', false)`, [orgB, existing]);
+      const done = await newClient().post(`/api/invitations/${token}/confirm`, { code: freshCode(secret) });
+      expect([done.status, done.json().recoveryCodes?.length]).toEqual([200, 10]);
+      const stored = await credentialOf(existing);
+      expect(stored?.confirmed).toBe(true);
+      expect(KEY.open(stored?.totp_secret as Buffer, `user_credential:totp:${existing}`).equals(secret)).toBe(true);
+      expect((await t.admin.query(`SELECT 1 FROM app_user WHERE email = 'unconfirmed@example.test'`)).rowCount).toBe(1);
+      expect((await t.admin.query(`SELECT role FROM membership WHERE organization_id = $1 AND user_id = $2`, [orgA, existing])).rows[0]).toEqual({ role: 'advisor_reads' });
     });
 
     it('stops a membership at its end date, and ends it at once on request while the person keeps their other organization', async () => {

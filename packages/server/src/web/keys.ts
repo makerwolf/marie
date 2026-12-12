@@ -107,6 +107,22 @@ export async function sealTotpSecrets(store: PgAuthStore, box: SecretBox): Promi
 }
 
 /**
+ * Needs an owner connection (`PgAuthStore` over the owner pool). Verifies the pending second-factor secret of every open invitation enrolment
+ * (sealed for the user id the enrolment names) and re-seals any value sealed with an older key under the current key. Throws `SecretBoxError`
+ * if a value does not open.
+ */
+export async function resealInvitationEnrolments(store: PgAuthStore, box: SecretBox): Promise<{ readonly resealed: number }> {
+  let resealed = 0;
+  for (const row of await store.inviteeEnrolmentSecrets()) {
+    const aad = totpAad(row.userId);
+    const plain = box.open(row.pendingSecret, aad);
+    if (box.isCurrent(row.pendingSecret)) continue;
+    if (await store.resealInviteeEnrolment(row.invitationId, row.pendingSecret, box.seal(plain, aad))) resealed += 1;
+  }
+  return { resealed };
+}
+
+/**
  * Needs an owner connection. Verifies every stored `mail_settings.password_sealed` against the configured key(s) and re-seals any value
  * sealed with an older key under the current key. Throws `SecretBoxError` if a value does not open.
  */

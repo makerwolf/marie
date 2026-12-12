@@ -14,7 +14,6 @@ type Db = ReturnType<typeof createDatabase>;
 import { MAX_LOGO_BYTES, readLogo } from '@marie/invoicing';
 import { newErrorRef, type CommandErrorReport } from '@marie/mcp-server';
 import { RECEIPT_DIRECTIONS, RECEIPT_KINDS } from '@marie/receipts';
-import { once } from 'node:events';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { IMPORT_DRAFT_STORE } from '@marie/ledger';
 import { checkRange } from '../handover/commands.js';
@@ -24,6 +23,7 @@ import type { ImportDraftService } from '../import-draft-service.js';
 import type { BackupKeyService } from './backup-key-service.js';
 import { AuthService, organizationView, type SignedInContext } from './auth-service.js';
 import { buildCatalog, roleScopes, type Catalog } from './catalog.js';
+import { ClientGoneError, writeChunk } from './stream-write.js';
 import { HttpError, optionalBoolean, readBody, readJson, sendJson, stringField, toHttpResult } from './http.js';
 import {
   REQUEST_HEADER,
@@ -567,8 +567,8 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
       'Cache-Control': 'private, no-store',
     });
     for await (const chunk of content.openStream()) {
-      if (res.destroyed) return;
-      if (!res.write(chunk)) await once(res, 'drain');
+      // A client that went away is not an error: stop quietly (leaving the loop closes the stream).
+      if (!(await writeChunk(res, chunk))) return;
     }
     res.end();
   });
@@ -595,15 +595,23 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
       if (error instanceof DomainError) throw new HttpError(409, error.code, error.message);
       return internalError(res, 'GET /api/handover-package', error);
     }
-    let recorded;
+    // The one audit event of the download, written here and not by a command (a command would be open to any caller with the scope). Same name and shape
+    // as the event the command `handover.record_export` used to write, so the member activity list shows old and new events alike.
     try {
-      recorded = await executor.execute('handover.record_export', { from, to, counts: plan.counts, documents: plan.documents, files: plan.entries.length }, context);
+      await unitOfWork.run(context, async (scope) => {
+        await scope.audit.append({
+          organizationId: context.organizationId,
+          occurredAt: context.now.toISOString(),
+          actorType: context.actor.type,
+          actorId: context.actor.id,
+          channel: context.channel,
+          command: 'handover.record_export',
+          input: { from, to, counts: plan.counts, documents: plan.documents, files: plan.entries.length },
+          output: { recorded: true },
+        });
+      });
     } catch (error) {
       return internalError(res, 'handover.record_export', error);
-    }
-    if (recorded.status !== 'executed') {
-      const mapped = toHttpResult(recorded);
-      return sendJson(res, mapped.status, mapped.body, mapped.headers);
     }
     res.writeHead(200, {
       'Content-Type': 'application/zip',
@@ -612,11 +620,7 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
       'Cache-Control': 'private, no-store',
     });
     const send = async (chunk: Uint8Array): Promise<void> => {
-      if (res.destroyed) throw new Error('The client went away.');
-      if (!res.write(chunk)) {
-        await Promise.race([once(res, 'drain'), once(res, 'close')]);
-        if (res.destroyed) throw new Error('The client went away.');
-      }
+      if (!(await writeChunk(res, chunk))) throw new ClientGoneError();
     };
     try {
       const writer = new ZipStreamWriter(send, context.now);
@@ -632,6 +636,11 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
       await writer.finish();
       res.end();
     } catch (error) {
+      // The client went away: nothing to report, nobody to tell.
+      if (error instanceof ClientGoneError) {
+        res.destroy();
+        return;
+      }
       // The headers are out: all that is left is to break the response, so that the client sees an incomplete download and not a short archive.
       const failure = error instanceof Error ? error : new Error(String(error));
       options.onCommandError?.({ command: 'GET /api/handover-package', ref: newErrorRef(), error: failure });

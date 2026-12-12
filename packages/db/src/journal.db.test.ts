@@ -217,6 +217,16 @@ describe.skipIf(!databaseTestsEnabled)('journal integrity in PostgreSQL', () => 
     );
   });
 
+  it('refuses the reversal of an entry of a closed year even when the reversal is dated in an open year (migration 0086)', async () => {
+    const original = await postedEntry([[bank, 90], [sales, -90]], '2040-05-01');
+    const openYear = await postedEntry([[bank, 80], [sales, -80]], '2041-05-01');
+    await t.admin.query(`INSERT INTO fiscal_period (organization_id, year, status) VALUES ($1, 2040, 'closed')`, [org]);
+    await expect(inTx((client) => writeEntry(client, [[bank, -90], [sales, 90]], { post: true, reverses: original, date: '2041-02-01' }))).rejects.toThrow(/marie:period_closed/);
+    expect((await t.admin.query(`SELECT count(*)::int AS n FROM journal_entry WHERE reverses_entry_id = $1`, [original])).rows[0]).toEqual({ n: 0 });
+    // an entry of an open year is still reversible
+    await inTx((client) => writeEntry(client, [[bank, -80], [sales, 80]], { post: true, reverses: openYear, date: '2041-06-01' }));
+  });
+
   describe('repository', () => {
     const run = <T>(work: (repo: PgLedgerRepository) => Promise<T>) =>
       t.db.transaction().execute(async (trx) => {

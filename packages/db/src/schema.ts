@@ -801,6 +801,12 @@ export interface DocumentLayoutTable {
   created_by_actor_id: Generated<string>;
 }
 
+export interface OrganizationLogoFileTable {
+  organization_id: string;
+  file_id: string;
+  created_at: Generated<Date>;
+}
+
 export interface DocumentLayoutVersionTable {
   id: Generated<string>;
   organization_id: string;
@@ -1230,6 +1236,7 @@ export interface Database {
   account: AccountTable;
   document_layout: DocumentLayoutTable;
   document_layout_version: DocumentLayoutVersionTable;
+  organization_logo_file: OrganizationLogoFileTable;
   contact: ContactTable;
   item: ItemTable;
   number_sequence: NumberSequenceTable;

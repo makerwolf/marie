@@ -6,7 +6,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import { PgAuthStore, createDatabase, type createPool } from '@marie/db';
-import { resealBackupKeys, resealBankConnections, resealBankFetchKeys, resealMailSettings, sealTotpSecrets } from './keys.js';
+import { resealBackupKeys, resealInvitationEnrolments, resealBankConnections, resealBankFetchKeys, resealMailSettings, sealTotpSecrets } from './keys.js';
 import { DEFAULT_PASSWORD_PARAMETERS, hashPassword } from './password.js';
 import type { SecretBox } from './secret-box.js';
 import { base32Encode, generateTotpSecret, otpauthUri, timeStep } from './totp.js';
@@ -87,6 +87,8 @@ export interface ResealReport {
   readonly bankFetchKeysResealed: number;
   /** Backup keys sealed with another configured key and sealed with the current one now. */
   readonly backupKeysResealed: number;
+  /** Pending authenticator secrets of invitations (people who are not users yet) sealed with another configured key and sealed with the current one now. */
+  readonly invitationEnrolmentsResealed: number;
 }
 
 /**
@@ -97,10 +99,12 @@ export interface ResealReport {
  */
 export async function resealSecrets(pool: ReturnType<typeof createPool>, box: SecretBox): Promise<ResealReport> {
   const db = createDatabase(pool);
-  const totp = await sealTotpSecrets(new PgAuthStore(db), box);
+  const authStore = new PgAuthStore(db);
+  const totp = await sealTotpSecrets(authStore, box);
+  const enrolments = await resealInvitationEnrolments(authStore, box);
   const mail = await resealMailSettings(db, box);
   const bank = await resealBankConnections(db, box);
   const fetchKeys = await resealBankFetchKeys(db, box);
   const backupKeys = await resealBackupKeys(db, box);
-  return { totpSealed: totp.sealed, totpResealed: totp.resealed, mailResealed: mail.resealed, bankConnectionsResealed: bank.resealed, bankFetchKeysResealed: fetchKeys.resealed, backupKeysResealed: backupKeys.resealed };
+  return { totpSealed: totp.sealed, totpResealed: totp.resealed, mailResealed: mail.resealed, bankConnectionsResealed: bank.resealed, bankFetchKeysResealed: fetchKeys.resealed, backupKeysResealed: backupKeys.resealed, invitationEnrolmentsResealed: enrolments.resealed };
 }

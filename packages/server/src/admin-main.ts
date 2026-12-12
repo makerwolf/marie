@@ -87,6 +87,7 @@ try {
     console.log(`Bank connection data: ${report.bankConnectionsResealed} re-sealed with the current key.`);
     console.log(`Bank fetch keys: ${report.bankFetchKeysResealed} re-sealed with the current key.`);
     console.log(`Backup keys: ${report.backupKeysResealed} re-sealed with the current key.`);
+    console.log(`Invitation enrolments: ${report.invitationEnrolmentsResealed} re-sealed with the current key.`);
   } else {
     const reset = await resetCredentials(pool, email ?? '', { box: SecretBox.fromEnvironment(process.env) });
     console.log(`Credentials of ${reset.email} were reset. All their sessions ended. Shown once:`);

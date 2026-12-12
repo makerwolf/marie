@@ -829,8 +829,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   a foreign receipt the paid base gross only; no asset register for a
   year the country module does not reach (before 2025); the plan is not
   read under one snapshot; a hash mismatch in the middle of the download
-  breaks it after the audit event was written; `handover.record_export`
-  can be called without a download; at most 10 calendar years; an archive
+  breaks it after the audit event was written (the route writes the
+  event itself since 2026-12-12, `handover.record_export` is no command
+  any more); at most 10 calendar years; an archive
   above 4 GB was never tried; the year choice offers the last five
   calendar years; the cancellation rows have no unit test; whether the
   package is what an audit asks for was not checked at the source; never
@@ -925,7 +926,32 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   page; not seen by eye or on a real phone; the sentences were not read
   by the owner.
 
+- Follow-up review of 2026-12-12 (blocks 1 and 2 fixed on
+  `fix/review-2026-12-12-blocks-1-2`, migrations 0084 to 0088; the
+  findings file is local, `.claude/handover/review-findings-2026-12-12.md`):
+  the logo render still runs in the server process and
+  `layout.preview` has no cap of renders at once (a logo within the new
+  pixel limits inflates to about 64 MB); an oversized logo stored before
+  refuses rendering and issuing until a smaller one is stored; a footer
+  that is cut is reported by `layout.preview` only; the reversal of an
+  entry of a closed year is refused whatever its date (Q-71), a tax
+  point in a closed year and changes of documents, `account.reports_as`,
+  assets and tax profile periods of a closed year are not (the owner
+  decides); `cancelReopen` does not restore `scan_to_pay` (the revision
+  does not hold it); two confirmations of one invited address at once
+  were not tried in parallel; blocks 3 to 5 of the review are open
+  (checked read-only: C-8b part 2 does not hold, C-8a part 2, the
+  bookkeeping buffer year and M-4.1 are decisions).
+
 ## Waiting for the owner
+
+- Review fixes (2026-12-12): after the merge `pnpm db:migrate`
+  (migrations 0084 to 0088), `pnpm web:build`, restart the server; look
+  at one invoice preview with the own logo and download one
+  "Übergabepaket". Decide: a tax point in a closed year, locks on
+  documents and `account.reports_as` of a closed year, whether
+  `advisor_books` may change bank accounts, and the buffer year of the
+  bookkeeping monitor (§ 189 UGB, tax advisor).
 
 - Categories (ADR-0052): `pnpm web:build`, restart the server; open
   "Einstellungen, Kategorien", set, change and remove a default private

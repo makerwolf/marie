@@ -262,6 +262,10 @@ describe.skipIf(!databaseTestsEnabled)('the handover package through HTTP', () =
     expect(audit[0]?.entry.input).toMatchObject({ from: '2026-01-01', to: '2026-12-31', counts: { receipts: 2, invoices: 2, statements: 1 }, documents: { count: documents.length } });
     expect(JSON.stringify(audit[0]?.entry)).not.toMatch(/Foto Handel|Beispiel Handels|Muster Fotografie/u);
     expect((await t.admin.query(`SELECT count(*)::int AS n FROM audit_event WHERE organization_id = $1 AND command = 'handover.record_export'`, [b.id])).rows[0]?.n).toBe(0);
+    // the event is the download's own: no command of that name exists, so nobody can write one with invented counts
+    const forged = await member.client.post('/api/commands/handover.record_export', { from: '2026-01-01', to: '2026-12-31', counts: {}, documents: { count: 0, bytes: 0 }, files: 0 });
+    expect([forged.status, forged.json().error.reason]).toEqual([404, 'unknown_command']);
+    expect((await t.admin.query(`SELECT count(*)::int AS n FROM audit_event WHERE organization_id = $1 AND command = 'handover.record_export'`, [a.id])).rows[0]?.n).toBe(1);
   });
 
   it('lets an advisor who only reads download and preview, and refuses what has no right to', async () => {

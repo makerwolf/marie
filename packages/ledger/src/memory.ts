@@ -471,7 +471,9 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     if (this.#entries.some((entry) => entry.reversesEntryId === id)) {
       throw new LedgerError('already_reversed', 'This entry was already reversed.');
     }
-    // Checked before the draft exists: this repository has no transaction to roll back.
+    // Checked before the draft exists: this repository has no transaction to roll back. The year of the original counts as well as the year of the
+    // reversal: its effects reach back into the original's year (the twin of the trigger of migration 0086).
+    this.#assertYearOpen(original.entryDate);
     this.#assertYearOpen(options.entryDate ?? original.entryDate);
     this.#assertNotFiled({ entryDate: options.entryDate ?? original.entryDate, lines: original.lines.map(mirror) });
     await this.#reversalGuard?.(original);
