@@ -296,9 +296,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   cost with non-deductible input tax (the server decides at booking);
   amounts in the base currency only.
 - Depreciation (ADR-0028, slice 2): the e2e test of posting starts its
-  server at 2026-12-15 (`startAt` of the harness, 2026-12-06). No web screen offers `fiscal_year.close`,
-  so `depreciation_missing` reaches people only through agents and
-  approvals (`asset_has_depreciation` shows in the reversal dialog since
+  server at 2026-12-15 (`startAt` of the harness, 2026-12-06). `fiscal_year.close` has a screen since 2026-12-12 (ADR-0051 slice 2),
+  which shows `depreciation_missing` as a point of its checklist (`asset_has_depreciation` shows in the reversal dialog since
   2026-12-09). The post dialog builds its preview from `asset.list`, not from
   the server's preview (which runs only for an approval; a read-only
   command like `asset.dispose_preview` is missing).
@@ -875,7 +874,24 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   300,00 …") failed its accessibility check once each and passed alone
   and in the full runs without screenshots.
 
+- Closing a year (ADR-0051 slice 2, built 2026-12-12, limits in its "As
+  built"): the checklist links lead to lists, not to the single things
+  (receipts in review of all years, the bank page, the journal); a
+  receipt without a document date is not counted; who closed a year is
+  not shown; no reopening (Q-71); the sentences were not read by the
+  owner; seen in e2e screenshots only; no year with real data was
+  closed. `advance-part.spec.ts` fails its accessibility check in every
+  full e2e run with `MARIE_E2E_SCREENSHOTS=1` (four runs on 2026-12-12)
+  and passes without screenshots and alone: not looked into.
+
 ## Waiting for the owner
+
+- Closing a year (ADR-0051 slice 2): `pnpm db:migrate` (migration
+  0081), `pnpm web:build`, restart the server; open "Jahresabschluss,
+  Jahr abschließen" for 2025 and read the checklist and the sentences.
+  Do not close a year on the local server that you still want to book
+  in: there is no way back. Q-71 goes to the tax advisor before the
+  first real close.
 
 - E 1a report (ADR-0051 slice 1): `pnpm db:migrate` (migration 0080),
   `pnpm web:build`, restart the server; open "Jahresabschluss", expand a

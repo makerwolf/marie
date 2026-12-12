@@ -1,6 +1,6 @@
 # ADR-0051: The year-end of cash-basis accounting: the E 1a as a report, closing a year, private shares, monitors, the recapitulative statement
 
-- Status: Accepted (2026-12-12); slice 1 built (2026-12-12)
+- Status: Accepted (2026-12-12); slices 1 and 2 built (2026-12-12)
 - Date: 2026-12-12
 - Decided by: project owner (the scope and the order, 2026-12-12); drafted
   by the main session. The decisions of section 3 that are the owner's are
@@ -430,3 +430,52 @@ Limits:
 - Not done: the page was not looked at by the owner, on a real phone or
   in English; the PDF only by a test; no real year was compared with a
   filed E 1a; the e2e does not cover a year without a form.
+
+## As built (slice 2: closing a year, 2026-12-12)
+
+- **`fiscal_year.close_check({ year })`** (`ledger:read`): the status of
+  the year and ten items, always listed, each with `weight`, `count`,
+  `open` and sometimes `detail`. Blocks: `year_not_over`,
+  `depreciation_missing`, `earlier_year_open` (detail: the earliest such
+  year), `draft_entries`. Should: `receipts_unbooked` (inbox, in review
+  or ready, with a document date in the year), `bank_transactions_open`,
+  `vat_periods_unfiled` (by the frequency of the tax profile on 31
+  December; periods before the carry-over date are skipped),
+  `inquiries_open`, `suspense_balance`, `accounts_without_line`. The
+  ledger package computes its own items (`year-close.ts`); the server
+  passes the counts of receipts, bank and inquiries in
+  (`packages/server/src/year-close-items.ts`).
+- **`fiscal_year.close({ year, accepted? })`** refuses with
+  `depreciation_missing` (when it is the only blocker), `close_blocked`
+  and `close_check_open`; the output and so the audit log name the
+  accepted keys with their counts; the preview of an approval is the
+  check. A close with `imported: true` (the import) is not checked, as
+  before. `fiscal_year.list` carries `closedAt` and `closedBy`.
+- **Migration 0081**: a closed year cannot be set back to open or deleted
+  in the database (`marie:period_closed`), imported or not.
+- **Page** `/year-end/close?year=` ("Jahr abschließen", second entry of
+  the link row): both lists with a state in words and a link to where a
+  point is solved, a checkbox per open "should" point, the sentences on
+  what is locked and that there is no way back, a dialog in which the
+  year is typed. A closed year shows when it was closed. The report
+  marks a closed year; the overview shows "Jahr … abschließen" from 1
+  January to 30 June while the previous year has entries and is open
+  (`todo.yearToClose`). Handbook:
+  [jahresabschluss.md](../handbuch/jahresabschluss.md).
+
+Limits:
+
+- A receipt without a document date is not counted; the VAT check uses
+  the tax profile in force on 31 December of the year; inquiries count 0
+  for an agent without a person; the depreciation item needs an asset
+  store (not in the memory server).
+- The links lead to the list of an area, not to the single things: the
+  receipts in review (all years), the bank page, the journal for drafts
+  and the suspense account.
+- Who closed a year is stored and not shown.
+- Tests that closed the current year now run with a clock after its end;
+  two database tests that reopened a year by SQL use another year or
+  assert the refusal.
+- Not done: the pages were seen in e2e screenshots only (German, light,
+  desktop and phone); the sentences were not read by the owner; no year
+  with real data was closed.

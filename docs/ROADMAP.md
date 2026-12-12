@@ -50,9 +50,10 @@ What stands between this state and the MVP, in this order:
    unreviewed; several rules in the code are marked as assumptions.
 3. **The year-end**
    ([ADR-0051](adr/0051-year-end-for-cash-basis-accounting.md), five
-   slices). Built: the E 1a figures as a report (slice 1, 2026-12-12).
-   Not built: the screen for closing a year, private shares, the monitors
-   for thresholds and the recapitulative statement.
+   slices). Built on 2026-12-12: the E 1a figures as a report (slice 1)
+   and the screen for closing a year with its checklist (slice 2). Not
+   built: private shares, the monitors for thresholds and the
+   recapitulative statement.
 4. **What makes daily use comfortable.** OCR for scans, intake by mail and
    phone camera, supplier rules, reminders.
 
@@ -283,17 +284,21 @@ Built:
 - Cash-basis posting: a paid expense or received income becomes a balanced
   entry with its VAT lines and tax point
 - Reversal instead of edit (a button and preview dialog in the web app
-  since 2026-12-09, [notes](spikes/0042-journal-reverse-notes.md)); closing
-  a fiscal year as a command
+  since 2026-12-09, [notes](spikes/0042-journal-reverse-notes.md))
 - The asset register ([ADR-0028](adr/0028-asset-register.md)):
   capitalising a receipt line, straight-line depreciation posted by year,
   low-value assets, selling and scrapping, assets taken over from the old
   system, the register as PDF and CSV
 
+- Closing a year in the web app (ADR-0051 slice 2, built 2026-12-12): a
+  checklist of what must and what should be done before (depreciation,
+  drafts, receipts, bank, VAT periods, inquiries), the close with the
+  year typed, and a lock in the database. A closed year has no way back
+  (Q-71)
+
 Open:
 - Private share and partly deductible expenses
 - Private withdrawal of an asset (waits for Q-56)
-- A screen for closing a year (a closed year has no way back, Q-71)
 - The review of chart, tax codes and tax points by the tax advisor
 
 Not in this phase: flat-rate schemes, goods-received book,
