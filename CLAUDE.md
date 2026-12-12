@@ -939,7 +939,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   assets and tax profile periods of a closed year are not (the owner
   decides); `cancelReopen` does not restore `scan_to_pay` (the revision
   does not hold it); two confirmations of one invited address at once
-  were not tried in parallel; block 5 of the review is open
+  were not tried in parallel; what was left of blocks 4 and 5 stands below
   (checked read-only: C-8a part 2, the bookkeeping buffer year and
   M-4.1 are decisions).
 - Review block 3 (built 2026-12-12, no migration): the list of EU VAT
@@ -976,7 +976,25 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   sealed or not; the web fixes with keys (review page, series, inquiry,
   VAT and ZM period, member activity, layout editor, bank connection)
   have no test of their own; M-4.1 and M-4.3 of the review are untouched
-  (the owner decides); block 5 is open.
+  (the owner decides).
+- Review block 5 (built 2026-12-12, no migration; the review is worked
+  through with it): not done: the untyped `sql<Row>` queries (M-11, open
+  since the review before), L-6 (style only), `'de-AT'` in
+  `commands-layouts.ts` (the document language is a closed type of
+  invoicing and einvoice) and the German CSV header and "FinanzOnline"
+  in `recapitulative-statement.ts` (L-7: where such texts live is a
+  decision). A layout with an unknown key or above 64 KB is refused on
+  create, update and preview; one stored before can be copied and
+  restored, an update of it must drop the extra keys. The backup key
+  event goes to an organization the installation owner owns (refused
+  without one); the keys are not zeroed when the audit write fails. A
+  consent that fails to record destroys a new OAuth grant, an existing
+  one keeps the scopes just saved. `stop_grace_period` is 60 s (not
+  tried in a real stack). `setStandard` of layouts is not locked (the
+  unique index answers with `layout_version_conflict`). Without a test:
+  the log redaction of the invitation token, the password length, the
+  backup key organization, the paging of filings in the reversal
+  preview, the lock of `setDeleted`, the uuid joins, `sendDraft`.
 
 ## Waiting for the owner
 
