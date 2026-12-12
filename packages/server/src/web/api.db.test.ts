@@ -1536,7 +1536,10 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       expect(answers[2]).toEqual(answers[0]);
 
       const late = await invite(ownerClient, { email: 'late@example.test', displayName: 'Lars Late', role: 'member' });
+      // an invitation is frozen against such a change (migration 0088); the test ages it with the guard off
+      await t.admin.query(`ALTER TABLE invitation DISABLE TRIGGER invitation_guard`);
       await t.admin.query(`UPDATE invitation SET expires_at = $2 WHERE organization_id = $1 AND email = 'late@example.test'`, [orgA, new Date(now.getTime() - 1000)]);
+      await t.admin.query(`ALTER TABLE invitation ENABLE TRIGGER invitation_guard`);
       const expired = await anonymous.get(`/api/invitations/${late.token}`);
       expect([expired.status, expired.body.toString()]).toEqual(answers[0]);
     });
