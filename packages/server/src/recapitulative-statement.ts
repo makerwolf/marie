@@ -171,6 +171,8 @@ async function loadYear(context: HandlerContext, countries: CountryRegistry, yea
   if (rules === undefined) return { available: false, reason: 'no_statement' };
   const codeKinds = new Map<string, Kind>();
   try {
+    // The rules and the tax codes know different years (the rules from 2026, the codes from 2025): a year either does not know is outside knowledge.
+    rules.periodOf({ kind: 'service', periodKind: kind, issueDate: `${year}-12-31`, supplyDate: `${year}-12-31` });
     for (const code of module.tax.codes(`${year}-12-31`)) if (code.recapitulativeKind !== undefined) codeKinds.set(code.key, code.recapitulativeKind);
   } catch {
     return { available: false, reason: 'outside_knowledge' };
@@ -302,7 +304,7 @@ function compute(data: YearData, year: number): Map<string, Computed> {
       else if (amount === 0) computed.problems.push({ code: 'amount_zero_whole_units', severity: 'warning', ...flagged });
       // The format of the VAT ID: another member state's, by the module's identifier check (format only).
       const prefix = vatId.slice(0, 2) === 'EL' ? 'GR' : vatId.slice(0, 2);
-      if (prefix === organizationCountry || !module.identifiers.validate('vat_id', vatId, prefix).valid) computed.problems.push({ code: 'vat_id_not_eu_format', severity: 'error', ...flagged });
+      if (prefix === organizationCountry || !rules.isReportableVatIdPrefix(vatId.slice(0, 2), groupKind) || !module.identifiers.validate('vat_id', vatId, prefix).valid) computed.problems.push({ code: 'vat_id_not_eu_format', severity: 'error', ...flagged });
     }
     computed.rows.sort((a, b) => (a.vatId < b.vatId ? -1 : a.vatId > b.vatId ? 1 : a.kind < b.kind ? -1 : 1));
   }

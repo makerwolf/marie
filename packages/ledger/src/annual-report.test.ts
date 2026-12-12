@@ -111,8 +111,8 @@ async function setup(treatment: ProfitVatTreatment = 'net') {
   registerLedgerCommands(registry, countries);
   registerAnnualReportCommands(registry, countries, { pdf: { render: async (document) => { renders.push(document); return new Uint8Array([37, 80, 68, 70]); } } });
   const executor = new CommandExecutor({ registry, unitOfWork });
-  const call = async (name: string, input: unknown): Promise<Record<string, any>> => {
-    const result = await executor.execute(name, input, { actor: user, channel: 'api', organizationId: ORG, now: new Date('2026-12-12T10:00:00Z') });
+  const call = async (name: string, input: unknown, now = '2026-12-12T10:00:00Z'): Promise<Record<string, any>> => {
+    const result = await executor.execute(name, input, { actor: user, channel: 'api', organizationId: ORG, now: new Date(now) });
     if (result.status !== 'executed') throw new Error(`${name}: ${JSON.stringify(result)}`);
     return result.output as Record<string, any>;
   };
@@ -252,6 +252,42 @@ describe('annual report (in memory, toy country)', () => {
       { part: 'tax_office_credit', amount: 3_00, previousAmount: 0 },
     ]);
     expect(report['notes']).toContain('non_deductible_input_tax_in_line');
+  });
+
+  it('gross treatment: several entries of one account and part add up in the accounts of a line, also for the year before', async () => {
+    env = await setup('gross');
+    const { ids, post, eur } = env;
+    for (const [date, net] of [['2026-02-01', 100_00], ['2026-03-01', 50_00], ['2027-02-01', 10_00], ['2027-03-01', 20_00]] as const) {
+      await post(date, [eur(ids.bank, net + net / 5), eur(ids.sales, -net, taxed(net)), eur(ids.vatPayable, -net / 5)]);
+    }
+    const report = await env.call('annual_report.get', { year: 2027 });
+    expect(env.lineOf(report, '1020')).toMatchObject({ amount: 6_00, previousAmount: 30_00 });
+    expect(env.lineOf(report, '1020').accounts).toEqual([expect.objectContaining({ accountId: ids.vatPayable, part: 'vat_received', amount: 6_00, previousAmount: 30_00 })]);
+  });
+
+  it('annual_report.lines for an account without a part counts the lines of a partly deductible account once', async () => {
+    const { ids, post, eur } = env;
+    await post('2026-04-01', [eur(ids.hospitality, 40_00), eur(ids.bank, -40_00)]);
+    const found = await env.call('annual_report.lines', { year: 2026, accountId: ids.hospitality });
+    expect(found['lines'].map((entry: Record<string, any>) => [entry['part'], entry['amount']])).toEqual([['category', 40_00]]);
+    expect(found['total']).toEqual({ count: 1, amount: 40_00 });
+    expect((await env.call('annual_report.lines', { year: 2026, accountId: ids.hospitality, part: 'non_deductible_share' }))['total']).toEqual({ count: 1, amount: 20_00 });
+  });
+
+  it('gives an account a category after the knowledge range of the module', async () => {
+    const own = await env.account('fotomodelle', 'expense');
+    await env.call('account.set_report_category', { accountId: own, reportsAs: 'XX:other_expense' }, '2028-03-01T10:00:00Z');
+    expect(((await env.call('account.list', { activeOnly: false }))['accounts'] as Array<Record<string, any>>).find((entry) => entry['id'] === own)?.['reportsAs']).toBe('XX:other_expense');
+  });
+
+  it('direct income of the monitors: an income entry and its reversal come to 0 net and 0 gross', async () => {
+    const { ids, post, eur, ledger } = env;
+    const range = { from: '2026-01-01', to: '2026-12-31' };
+    await post('2026-02-01', [eur(ids.bank, 120_00), eur(ids.sales, -100_00, taxed(100_00)), eur(ids.vatPayable, -20_00)]);
+    expect(await ledger.directIncomeByMonth(range, 'EUR')).toEqual([expect.objectContaining({ net: 100_00, gross: 120_00 })]);
+    // a reversal negates amount and tax together
+    await post('2026-02-02', [eur(ids.bank, -120_00), eur(ids.sales, 100_00, { code: 'XX:vat', rateBp: 2000, baseAmount: -100_00, amount: -20_00 }), eur(ids.vatPayable, 20_00)]);
+    expect(await ledger.directIncomeByMonth(range, 'EUR')).toEqual([expect.objectContaining({ net: 0, gross: 0 })]);
   });
 
   it('leaves an own account and an imported archived account in the block without a line, and counts them in the profit', async () => {

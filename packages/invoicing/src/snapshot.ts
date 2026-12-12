@@ -349,7 +349,8 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
   }
   const exemptionReasons: Partial<Record<VatCategory, string>> = {};
   const invoiceLines: InvoiceLine[] = [];
-  const documentAllowances = new Map<string, { amount: number; baseAmount: number; vatCategory: VatCategory; vatRate: number }>();
+  /** Per VAT category and rate: the allowance share and the base of every line of the group (a group has an allowance when a share is not 0). */
+  const documentAllowanceGroups = new Map<string, { amount: number; baseAmount: number; vatCategory: VatCategory; vatRate: number }>();
   for (const line of view.lines) {
     const code = codeOf(codes, line.taxCodeKey);
     if (code === undefined) return { skippedReason: `Tax code ${line.taxCodeKey} is not known on the date of supply.` };
@@ -378,16 +379,15 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
       vatRate: category === 'S' ? line.rateBp : 0,
       ...(line.discountNet !== 0 && { allowance: sign * line.discountNet }),
     });
-    // BG-20: the discount on the whole document, per VAT category and rate: the shares of the lines, and the net they were taken from
+    // BG-20: the discount on the whole document, per VAT category and rate: the shares of the lines, and the net they were taken from (the base is every line of the group, also one whose share rounds to 0)
     const share = line.documentDiscountNet ?? 0;
-    if (share !== 0) {
-      const vatRate = category === 'S' ? line.rateBp : 0;
-      const group = documentAllowances.get(`${category}|${vatRate}`) ?? { amount: 0, baseAmount: 0, vatCategory: category, vatRate };
-      group.amount += share;
-      group.baseAmount += line.net + share;
-      documentAllowances.set(`${category}|${vatRate}`, group);
-    }
+    const vatRate = category === 'S' ? line.rateBp : 0;
+    const group = documentAllowanceGroups.get(`${category}|${vatRate}`) ?? { amount: 0, baseAmount: 0, vatCategory: category, vatRate };
+    group.amount += share;
+    group.baseAmount += line.net + share;
+    documentAllowanceGroups.set(`${category}|${vatRate}`, group);
   }
+  const documentAllowances = [...documentAllowanceGroups.values()].filter((group) => group.amount !== 0);
   const seller: Party = {
     name: organization.legalName,
     address: { line1: organization.addressLine1, ...(blankToUndefined(organization.addressLine2) !== undefined && { line2: organization.addressLine2 as string }), postCode: organization.postalCode, city: organization.city, countryCode: organization.country },
@@ -426,8 +426,8 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
       prepaidAmount: final.deductedGross,
     }),
     lines: invoiceLines,
-    ...(documentAllowances.size > 0 && {
-      documentAllowances: [...documentAllowances.values()].map((group) => ({
+    ...(documentAllowances.length > 0 && {
+      documentAllowances: documentAllowances.map((group) => ({
         amount: (cancellation ? -1 : 1) * group.amount,
         baseAmount: (cancellation ? -1 : 1) * group.baseAmount,
         ...(view.discount != null && 'percentBp' in view.discount && { percentBp: view.discount.percentBp }),

@@ -33,6 +33,7 @@ export type OpenInvoiceHold = Extract<
   | 'open_invoice_number_missing'
   | 'open_invoice_negative'
   | 'open_invoice_zero_total'
+  | 'open_invoice_advance_discount'
   | 'open_invoice_partly_paid_before_boundary'
   | 'open_invoice_payment_opposite'
   | 'open_invoice_payment_unresolved'

@@ -204,6 +204,28 @@ describe('AT:cash_register', () => {
     expect(factOf(late, 'duty_started')).toBe(false);
   });
 
+  it('keeps the duty that follows from the previous year, also while this year is still below the limits', () => {
+    const previous = { turnover: [row(2025, 3, e(16_000))], cash: [{ year: 2025, month: 3, amount: e(8_000) }] };
+    // both exceeded in March 2025, quarterly: Q1 ends March, the fourth month after is July 2025: the duty began in 2025 and holds in 2026
+    const early = evaluate(key, input({ vatFilingFrequency: 'quarterly', ...previous }));
+    expect(early.state).toBe('exceeded');
+    expect(early.messageKey).toBe('AT:cash_register.continues');
+    expect(early.consequence).toEqual({ key: 'AT:cash_register.duty_from', from: '2025-07-01' });
+    expect(factOf(early, 'previous_year_both_exceeded')).toBe(true);
+    expect(factOf(early, 'duty_started')).toBe(true);
+    // both exceeded in December 2025: the duty begins in April 2026, after the date of this evaluation (February)
+    const late = evaluate(key, input({ on: '2026-02-01', vatFilingFrequency: 'monthly', turnover: [row(2025, 12, e(16_000))], cash: [{ year: 2025, month: 12, amount: e(8_000) }] }));
+    expect(late.state).toBe('exceeded');
+    expect(late.consequence?.from).toBe('2026-04-01');
+    expect(factOf(late, 'duty_started')).toBe(false);
+    // only one limit last year: nothing follows
+    expect(evaluate(key, input({ turnover: previous.turnover, cash: [] })).state).toBe('ok');
+    // both limits again this year: still the earlier start
+    const again = evaluate(key, input({ vatFilingFrequency: 'quarterly', turnover: [...previous.turnover, row(2026, 1, e(16_000))], cash: [...previous.cash, { year: 2026, month: 1, amount: e(8_000) }] }));
+    expect(again.messageKey).toBe('AT:cash_register.exceeded');
+    expect(again.consequence?.from).toBe('2025-07-01');
+  });
+
   it('names what it does not know and leaves out services abroad', () => {
     const result = evaluate(key, input({ turnover: [row(2026, 1, e(20_000), { taxCode: EU })], cash: [] }));
     expect(result.amount).toBe(0);

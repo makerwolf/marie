@@ -48,6 +48,7 @@ export const MONITOR_VOCABULARY = {
     'AT:vat_return_period.must_file_monthly',
     'AT:vat_return_period.could_file_quarterly',
     'AT:cash_register.exceeded',
+    'AT:cash_register.continues',
     'AT:cash_register.near',
     'AT:cash_register.ok',
     'AT:bookkeeping.exceeded',
@@ -172,7 +173,7 @@ const VAT_RETURN_SOURCES: readonly SourceRef[] = [
   src('Verordnung BGBl. II 206/1998 § 1 (no return up to 55 000 Euro when the payment is made in time)', RIS_VO_URL),
 ];
 const CASH_REGISTER_SOURCES: readonly SourceRef[] = [
-  src('§ 131b Abs 1 Z 2, Z 3, Abs 3 BAO (15 000 Euro yearly turnover and 7 500 Euro cash turnover; duty from the fourth month after the return period)', BAO_URL('131b')),
+  src('§ 131b Abs 1 Z 2, Z 3, Abs 3 BAO (15 000 Euro yearly turnover and 7 500 Euro cash turnover; duty from the fourth month after the return period; it falls away at the start of a calendar year only after a year in which the limits were not exceeded and are foreseeably not exceeded in future)', BAO_URL('131b')),
 ];
 const BOOKKEEPING_SOURCES: readonly SourceRef[] = [
   src('§ 189 Abs 1 Z 3, Abs 2, Abs 4 UGB; § 189a Z 5 UGB (net turnover); § 124 BAO', RIS_UGB_URL),
@@ -374,21 +375,33 @@ function cashRegister(input: MonitorInput, limits: Limits, codes: CodeTable): Mo
   const unknowns = [...measured.unknowns, 'card_payments_not_known', 'net_or_gross_not_stated'];
   const sources = CASH_REGISTER_SOURCES;
 
-  if (turnoverPassed && cashPassed) {
-    // The month in which both were first exceeded, then the end of its return period, then the fourth month after it (§ 131b Abs 3 BAO).
-    let month = 12;
+  // The month of a year in which both limits were first exceeded in it, if they were (cumulative from January).
+  const firstBothMonth = (y: number): number | undefined => {
     let runningTurnover = 0;
     let runningCash = 0;
     for (let m = 1; m <= 12; m += 1) {
-      runningTurnover += sum(measured.rows.filter((row) => row.year === year && row.month === m).map((row) => row.net));
-      runningCash += sum(input.cash.filter((row) => row.year === year && row.month === m).map((row) => row.amount));
-      if (runningTurnover > limits.cashRegisterTurnover && runningCash > limits.cashRegisterCash) {
-        month = m;
-        break;
-      }
+      runningTurnover += sum(measured.rows.filter((row) => row.year === y && row.month === m).map((row) => row.net));
+      runningCash += sum(input.cash.filter((row) => row.year === y && row.month === m).map((row) => row.amount));
+      if (runningTurnover > limits.cashRegisterTurnover && runningCash > limits.cashRegisterCash) return m;
     }
-    const periodEnd = period === 'month' ? month : Math.ceil(month / 3) * 3;
-    const from = firstDayAfter(year, periodEnd, 4);
+    return undefined;
+  };
+  // The duty begins with the fourth month after the end of the return period in which both were first exceeded (§ 131b Abs 3 BAO). It falls away only
+  // at the start of the calendar year after a year in which the limits were not exceeded again and are foreseeably not exceeded in future (docs/spikes/0043-year-end-notes.md,
+  // part C): a duty that follows from the previous year therefore holds through this year. A duty from before the previous year is not seen here.
+  const dutyFrom = (y: number, month: number): IsoDate => firstDayAfter(y, period === 'month' ? month : Math.ceil(month / 3) * 3, 4);
+  const previousMonth = previousBoth ? (firstBothMonth(year - 1) ?? 12) : undefined;
+  if (previousMonth !== undefined) {
+    const from = dutyFrom(year - 1, previousMonth);
+    return evaluation(input, limits.cashRegisterTurnover, turnover, 'exceeded', turnoverPassed && cashPassed ? 'AT:cash_register.exceeded' : 'AT:cash_register.continues', sources, {
+      facts: [...facts, fact('both_exceeded_in', monthKey(year - 1, previousMonth)), fact('duty_started', from <= input.on)],
+      unknowns,
+      consequence: { key: 'AT:cash_register.duty_from', from },
+    });
+  }
+  if (turnoverPassed && cashPassed) {
+    const month = firstBothMonth(year) ?? 12;
+    const from = dutyFrom(year, month);
     return evaluation(input, limits.cashRegisterTurnover, turnover, 'exceeded', 'AT:cash_register.exceeded', sources, {
       facts: [...facts, fact('both_exceeded_in', monthKey(year, month)), fact('duty_started', from <= input.on)],
       unknowns,

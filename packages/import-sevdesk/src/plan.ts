@@ -1604,6 +1604,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     partlyBefore: boolean,
     infos: readonly PaymentInfo[],
     validCount: number,
+    discounted: boolean,
   ): OpenInvoiceHold | null {
     if (invoiceType === 'SR') return 'open_invoice_cancellation';
     if (cancelled) return 'open_invoice_cancelled';
@@ -1612,6 +1613,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     if (number === null) return 'open_invoice_number_missing';
     if (total < 0 || negativeLine) return 'open_invoice_negative';
     if (total === 0) return 'open_invoice_zero_total';
+    // ADR-0037: no discount on the whole document of an advance invoice; the command would refuse it at the run
+    if (invoiceType === 'AR' && discounted) return 'open_invoice_advance_discount';
     if (partlyBefore) return 'open_invoice_partly_paid_before_boundary';
     const relevant = infos.filter((info) => info.date === null || info.date < cutover);
     if (relevant.some((info) => info.outcome === 'opposite')) return 'open_invoice_payment_opposite';
@@ -1947,7 +1950,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     /** An issued invoice in scope for an open year (see `OpenInvoiceCandidate`), kept for the plan of open invoices. */
     const keepAsCandidate = (partlyBefore: boolean): void => {
       // an invoice with a discount on the whole document keeps the lines as they were before it (ADR-0037); the totals are after it
-      const lines = buildInvoiceLines(prepared.originalPositions, unitOf);
+      const lines = buildInvoiceLines(prepared.discount !== null ? prepared.originalPositions : prepared.positions, unitOf);
       const valid = payments.infos.filter((info) => info.outcome === 'open_year' && info.date !== null && info.amount !== null);
       const openPayments = valid.map((info): PlannedOpenPayment => ({ date: info.date as string, amount: info.amount as number, transactionId: info.transactionId, checkAccountId: info.checkAccountId, ...(info.excess > 0 && { excess: info.excess }) }));
       const issueDate = prepared.date;
@@ -1989,8 +1992,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
         detailsDiffer: lines.differ,
         unitAssumed: lines.unitAssumed,
         payments: openPayments,
-        hold: invoiceHoldOf(invoiceType, cancelledInvoices.has(id), numberText, invoiceTotal.gross, lines.negative, partlyBefore, payments.infos, valid.length),
-        holdIfNotCancelled: invoiceHoldOf(invoiceType, false, numberText, invoiceTotal.gross, lines.negative, partlyBefore, payments.infos, valid.length),
+        hold: invoiceHoldOf(invoiceType, cancelledInvoices.has(id), numberText, invoiceTotal.gross, lines.negative, partlyBefore, payments.infos, valid.length, prepared.discount !== null),
+        holdIfNotCancelled: invoiceHoldOf(invoiceType, false, numberText, invoiceTotal.gross, lines.negative, partlyBefore, payments.infos, valid.length, prepared.discount !== null),
         cancelledByCount: cancelledInvoices.get(id) ?? 0,
         paymentMarked,
         origin: originId === null ? null : { sourceId: originId, inExport: originRow !== undefined, type: originRow === undefined ? null : scalarText(originRow['invoiceType']) },
