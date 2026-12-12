@@ -20,6 +20,8 @@ import {
   type Account,
   type AccountLine,
   type AccountMovement,
+  type CashReceiptRow,
+  type DirectIncomeRow,
   type EntrySourceType,
   type EntryStatus,
   type NewAccount,
@@ -336,6 +338,46 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       }
     }
     return [...sums.values()];
+  }
+
+  async directIncomeByMonth(range: { readonly from: string; readonly to: string }, currency: string): Promise<readonly DirectIncomeRow[]> {
+    const incomeIds = new Set(this.#accounts.filter((a) => a.kind === 'income').map((a) => a.id));
+    const sums = new Map<string, { row: DirectIncomeRow }>();
+    for (const entry of this.#entries) {
+      if (entry.status !== 'posted' || ['document', 'receipt', 'fixed_asset', 'opening'].includes(entry.sourceType)) continue;
+      if (entry.entryDate < range.from || entry.entryDate > range.to) continue;
+      // an imported entry that names a receipt or a document is counted through that receipt or document
+      if (entry.lines.some((line) => line.receiptId !== undefined || line.documentId !== undefined)) continue;
+      for (const line of entry.lines) {
+        if (!incomeIds.has(line.accountId) || line.currency !== currency) continue;
+        const year = Number(entry.entryDate.slice(0, 4));
+        const month = Number(entry.entryDate.slice(5, 7));
+        const taxCode = line.tax?.code ?? null;
+        const key = `${year}|${month}|${line.accountId}|${taxCode ?? ''}`;
+        const known = sums.get(key)?.row;
+        const tax = line.tax === undefined ? 0 : line.amount < 0 ? line.tax.amount : -line.tax.amount;
+        sums.set(key, { row: { year, month, accountId: line.accountId, taxCode, net: (known?.net ?? 0) - line.amount, gross: (known?.gross ?? 0) - line.amount + tax } });
+      }
+    }
+    return [...sums.values()].map((entry) => entry.row).sort((a, b) => a.year - b.year || a.month - b.month || (a.accountId < b.accountId ? -1 : 1));
+  }
+
+  async cashReceiptsByMonth(range: { readonly from: string; readonly to: string }, currency: string): Promise<readonly CashReceiptRow[]> {
+    const cashIds = new Set(this.#accounts.filter((a) => a.systemRole === 'cash').map((a) => a.id));
+    const incomeIds = new Set(this.#accounts.filter((a) => a.kind === 'income').map((a) => a.id));
+    const sums = new Map<string, CashReceiptRow>();
+    for (const entry of this.#entries) {
+      if (entry.status !== 'posted' || entry.entryDate < range.from || entry.entryDate > range.to) continue;
+      if (!entry.lines.some((line) => incomeIds.has(line.accountId))) continue;
+      for (const line of entry.lines) {
+        if (!cashIds.has(line.accountId) || line.currency !== currency) continue;
+        const year = Number(entry.entryDate.slice(0, 4));
+        const month = Number(entry.entryDate.slice(5, 7));
+        const key = `${year}|${month}`;
+        sums.set(key, { year, month, amount: (sums.get(key)?.amount ?? 0) + line.amount });
+      }
+    }
+    return [...sums.values()].sort((a, b) => a.year - b.year || a.month - b.month);
   }
 
   async earliestPostedEntryDate(sourceType: EntrySourceType): Promise<string | null> {

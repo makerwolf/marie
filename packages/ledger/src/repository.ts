@@ -147,6 +147,27 @@ export interface TaxLineRecord {
   readonly entryHasInputVat?: boolean | undefined;
 }
 
+/**
+ * Income of one month as posted by entries that no document or receipt stands behind (a booking without a document, a year imported as
+ * closed): the signed sum of the lines on income accounts, credits as positive. `gross` adds the tax the lines carry.
+ */
+export interface DirectIncomeRow {
+  readonly year: number;
+  readonly month: number;
+  readonly accountId: string;
+  /** The tax code of the line; null where the line carries none. */
+  readonly taxCode: string | null;
+  readonly net: number;
+  readonly gross: number;
+}
+
+/** Money that came into the system account `cash` in one month by entries that also book income. */
+export interface CashReceiptRow {
+  readonly year: number;
+  readonly month: number;
+  readonly amount: number;
+}
+
 export type JournalEntrySummary = Omit<JournalEntry, 'lines'>;
 
 export interface NewDraft {
@@ -367,6 +388,16 @@ export interface LedgerRepository {
    * type `opening` (the VAT carried over from the old system). Used by the profit calculation under the gross treatment.
    */
   vatMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]>;
+  /**
+   * Income by month (the entry date) from posted entries whose source is neither a document nor a receipt nor a fixed asset nor an opening balance, on accounts of
+   * the kind income, in `currency`, per account and tax code. Aggregated by the store; the threshold monitors read it (ADR-0051, slice 4).
+   */
+  directIncomeByMonth(range: { readonly from: string; readonly to: string }, currency: string): Promise<readonly DirectIncomeRow[]>;
+  /**
+   * What was debited to the system account `cash` by month (the entry date) in posted entries that also have a line on an account of the kind income, in
+   * `currency`: the money received in cash. A refund in cash comes out negative. Without a `cash` account: empty.
+   */
+  cashReceiptsByMonth(range: { readonly from: string; readonly to: string }, currency: string): Promise<readonly CashReceiptRow[]>;
   /** Entry date of the earliest posted entry of this source type, or null. */
   earliestPostedEntryDate(sourceType: EntrySourceType): Promise<string | null>;
   /** How many entries have this status (one count query). */

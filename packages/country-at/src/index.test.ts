@@ -64,13 +64,16 @@ describe('country module AT', () => {
     expect(sources.every((s) => s.reviewedByTaxAdvisor === false)).toBe(true);
   });
 
-  it('offers the threshold monitor only for the small-business scheme', () => {
-    expect(austria.thresholds.monitors('AT:small_business')).toHaveLength(1);
-    expect(austria.thresholds.monitors('AT:standard')).toHaveLength(0);
-  });
-
-  it('rejects amounts that are not integer minor units', () => {
-    expect(() => austria.thresholds.evaluate('AT:small_business_turnover', 100.5, '2026-05-01')).toThrow(RangeError);
+  it('offers the four threshold monitors for both schemes', () => {
+    const keys = ['AT:small_business_turnover', 'AT:vat_return_period', 'AT:cash_register', 'AT:bookkeeping'];
+    expect(austria.thresholds.monitors('AT:small_business').map((m) => m.key)).toEqual(keys);
+    expect(austria.thresholds.monitors('AT:standard').map((m) => m.key)).toEqual(keys);
+    expect(austria.thresholds.monitors('AT:other')).toHaveLength(0);
+    for (const monitor of austria.thresholds.monitors('AT:standard')) {
+      expect(monitor.labels['de-AT']).toBeTruthy();
+      expect(monitor.labels.en).toBeTruthy();
+      expect(monitor.sources.length).toBeGreaterThan(0);
+    }
   });
 });
 

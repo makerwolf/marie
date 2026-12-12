@@ -699,6 +699,22 @@ export interface OpenInvoiceTotals {
   readonly overdueAmount: number;
 }
 
+/** The turnover of one month by tax code and income account, as the issued documents state it (ADR-0051, slice 4). */
+export interface DocumentTurnoverRow {
+  readonly year: number;
+  readonly month: number;
+  readonly accountId: string;
+  readonly taxCodeKey: string;
+  readonly net: number;
+  readonly gross: number;
+}
+
+export interface DocumentTurnover {
+  readonly rows: readonly DocumentTurnoverRow[];
+  /** Counted documents in another currency than the one asked for; they are not in `rows`. */
+  readonly foreignCurrencyDocuments: number;
+}
+
 export interface DocumentRepository {
   createDraft(input: NewDraft): Promise<DocumentDetail>;
   /** Replaces the header fields (and the lines, when given) of a draft. */
@@ -711,6 +727,13 @@ export interface DocumentRepository {
    * open on them, and how many of those are overdue on `on` (due date before it). One aggregate query.
    */
   openTotals(on: IsoDate): Promise<readonly OpenInvoiceTotals[]>;
+  /**
+   * The turnover of the issued invoices (and credit notes) by month of the supply, per tax code and income account, in `currency`: the last service day (an advance
+   * invoice: the issue date). Not drafts, no estimates; a cancelled invoice and its cancellation document count for nothing. A final invoice, or a regular one that
+   * deducts, counts what it adds: its lines less the share the deductions of advance invoices hold. Amounts are the lines' net and gross (after the discount on the
+   * whole document). One aggregate query.
+   */
+  turnoverByMonth(range: { readonly from: IsoDate; readonly to: IsoDate }, currency: string): Promise<DocumentTurnover>;
   list(filter: DocumentFilter): Promise<readonly DocumentSummary[]>;
 
   /** The sequence of a scope, created with the given defaults when the organization has none yet. */

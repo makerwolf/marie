@@ -71,6 +71,13 @@ describe('overview.get (in memory, Austrian module)', () => {
     expect(env.registry.get('overview.get')?.description).toMatch(/before the corrections of the tax return/);
   });
 
+  it('carries the threshold monitors of the country (the same list as monitor.list), null outside the knowledge of its module', async () => {
+    const out = await overview({ on: '2026-05-20' });
+    expect((out['monitors'] as Array<{ key: string; state: string }>).map((monitor) => monitor.key)).toEqual(['AT:small_business_turnover', 'AT:vat_return_period', 'AT:cash_register', 'AT:bookkeeping']);
+    expect(out['monitors']).toEqual((await run(env, 'monitor.list', { on: '2026-05-20' }))['monitors']);
+    expect((await overview({ on: '2028-02-01' }))['monitors']).toBeNull();
+  });
+
   it('an empty organization: zeros, no periods with figures', async () => {
     const out = await overview();
     expect(out).toMatchObject({

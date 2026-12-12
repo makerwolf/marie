@@ -28,6 +28,7 @@ import type {
   DocumentStatus,
   DocumentTotals,
   DocumentSummary,
+  DocumentTurnoverRow,
   NewDeduction,
   InvoicePolicy,
   LeftMarie,
@@ -434,6 +435,32 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         totals.set(record.currency, entry);
       }
       return [...totals.values()].sort((a, b) => (a.currency < b.currency ? -1 : 1));
+    },
+
+    async turnoverByMonth(range, currency) {
+      const sums = new Map<string, DocumentTurnoverRow>();
+      let foreignCurrencyDocuments = 0;
+      for (const stored of documentRows.values()) {
+        const { record } = stored;
+        if ((record.type !== 'invoice' && record.type !== 'credit_note') || record.status === 'draft' || record.status === 'cancelled') continue;
+        const day = record.kind === 'advance' ? record.issueDate : record.serviceTo;
+        if (day < range.from || day > range.to) continue;
+        if (record.currency !== currency) {
+          foreignCurrencyDocuments += 1;
+          continue;
+        }
+        const year = Number(day.slice(0, 4));
+        const month = Number(day.slice(5, 7));
+        for (const line of stored.lines) {
+          const held = stored.deductions.flatMap((row) => row.allocation).filter((share) => share.position === line.position);
+          const net = line.net - held.reduce((total, share) => total + share.net, 0);
+          const gross = line.gross - held.reduce((total, share) => total + share.net + share.tax, 0);
+          const key = `${year}|${month}|${line.accountId}|${line.taxCodeKey}`;
+          const known = sums.get(key);
+          sums.set(key, { year, month, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: (known?.net ?? 0) + net, gross: (known?.gross ?? 0) + gross });
+        }
+      }
+      return { rows: [...sums.values()].sort((a, b) => a.year - b.year || a.month - b.month || (a.accountId < b.accountId ? -1 : 1) || (a.taxCodeKey < b.taxCodeKey ? -1 : 1)), foreignCurrencyDocuments };
     },
 
     async list(filter) {

@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "4bf757ae878ad00d";
+export const GENERATED_COMMANDS_VERSION = "c94bd7311548a071";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -10521,6 +10521,44 @@ export interface CommandTypes {
       createdAt: string;
     };
   };
+  /** The threshold monitors of the organization's country on a day (default: today): limits of the law that a person approaches without a notice from anyone (Austria: the small-business limit, the VAT return period, the cash register duty, the duty to keep books). Each monitor has its state (ok, near from 80 % of a limit, tolerance, exceeded, info), the amount compared with the limit, the limit and the distance (limit less amount; negative above it), the facts behind it, the codes of what the figure does not know (unknowns), what follows and from when (consequence), and the sources. Turnover is counted by the day of the supply (issued invoices, income receipts) and by the booking day for income booked without a document; only the base currency. A monitor never changes the tax profile; it names the change the person should make. Monitors is empty without a tax profile, for a country without monitors and outside the knowledge range of its module. Read-only. */
+  "monitor.list": {
+    input: {
+      on?: string;
+    };
+    output: {
+      on: string;
+      country: string;
+      currency: string;
+      monitors: {
+        key: string;
+        labels: {
+          [key: string]: string;
+        };
+        state: "ok" | "near" | "tolerance" | "exceeded" | "info";
+        amount: number;
+        limit: number;
+        distance: number;
+        currency: string;
+        messageKey: string;
+        facts: {
+          key: string;
+          value: string | number | boolean;
+        }[];
+        unknowns: string[];
+        consequence: {
+          key: string;
+          from: string | null;
+        } | null;
+        sources: {
+          citation: string;
+          url: string;
+          checkedOn: string;
+          reviewedByTaxAdvisor: boolean;
+        }[];
+      }[];
+    };
+  };
   /** The number sequences of estimates, invoices and cancellation documents: pattern, next value, restart rule, and what the next number looks like. A sequence is created with its default when the first document of its kind is issued. */
   "number_sequence.list": {
     input: Record<string, unknown>;
@@ -10897,7 +10935,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** The overview of the books on a day (default: today): the profit of the year so far (income and expenses on the accounts of those kinds; VAT follows the tax profile: under the net treatment VAT payments and credits are no income or expense, under the gross treatment the VAT lines count, see profitVatTreatment; posted entries only, from 1 January to the day, before the corrections of the tax return: the deductible share of an expense is not applied; plannedDepreciation is the depreciation of the assets planned for the year that the expenses do not hold yet (not posted, or posted with a date after the day), and resultAfterPlanned is the result less that), what the organization owes the tax office (from the posted VAT accounts from the carry-over date of an import on, ADR-0027, so the VAT carried over counts and the imported years do not; negative: a credit) with the running period of the periodic VAT return and the three before it that are not submitted (due date, estimated amount payable, state, overdue), the open and overdue invoices (null without the scope invoices:read), and counts of what waits: receipts to review and to book (null without receipts:read), open and drafted bank transactions (null without bank:read), journal drafts, seriesHints (the counts of receipt_series.hints: overdue receipts of recurring bills, those waiting for their document, stalled series; null without receipts:read), and from 1 December the number of assets whose depreciation of the year is not posted (depreciationToPost), and from 1 January to 30 June yearToClose, the previous year while it has posted entries and is not closed (null otherwise). Amounts are minor units of the currency of the organization. Read-only. */
+  /** The overview of the books on a day (default: today): the profit of the year so far (income and expenses on the accounts of those kinds; VAT follows the tax profile: under the net treatment VAT payments and credits are no income or expense, under the gross treatment the VAT lines count, see profitVatTreatment; posted entries only, from 1 January to the day, before the corrections of the tax return: the deductible share of an expense is not applied; plannedDepreciation is the depreciation of the assets planned for the year that the expenses do not hold yet (not posted, or posted with a date after the day), and resultAfterPlanned is the result less that), what the organization owes the tax office (from the posted VAT accounts from the carry-over date of an import on, ADR-0027, so the VAT carried over counts and the imported years do not; negative: a credit) with the running period of the periodic VAT return and the three before it that are not submitted (due date, estimated amount payable, state, overdue), the open and overdue invoices (null without the scope invoices:read), and counts of what waits: receipts to review and to book (null without receipts:read), open and drafted bank transactions (null without bank:read), journal drafts, monitors (the threshold monitors of monitor.list; null without a tax profile or a country with none), seriesHints (the counts of receipt_series.hints: overdue receipts of recurring bills, those waiting for their document, stalled series; null without receipts:read), and from 1 December the number of assets whose depreciation of the year is not posted (depreciationToPost), and from 1 January to 30 June yearToClose, the previous year while it has posted entries and is not closed (null otherwise). Amounts are minor units of the currency of the organization. Read-only. */
   "overview.get": {
     input: {
       on?: string;
@@ -10954,6 +10992,33 @@ export interface CommandTypes {
         depreciationToPost: number;
         yearToClose: number | null;
       };
+      monitors: {
+        key: string;
+        labels: {
+          [key: string]: string;
+        };
+        state: "ok" | "near" | "tolerance" | "exceeded" | "info";
+        amount: number;
+        limit: number;
+        distance: number;
+        currency: string;
+        messageKey: string;
+        facts: {
+          key: string;
+          value: string | number | boolean;
+        }[];
+        unknowns: string[];
+        consequence: {
+          key: string;
+          from: string | null;
+        } | null;
+        sources: {
+          citation: string;
+          url: string;
+          checkedOn: string;
+          reviewedByTaxAdvisor: boolean;
+        }[];
+      }[] | null;
       seriesHints: {
         overdue: number;
         overdueAfterDays: number;
@@ -14629,6 +14694,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "member.mark_activity_seen": { scope: "members:write", risk: "draft", inverse: "member.mark_activity_seen" },
   "member.revoke_invitation": { scope: "members:write", risk: "draft", inverse: "member.invite" },
   "member.update": { scope: "members:write", risk: "draft", inverse: "member.update" },
+  "monitor.list": { scope: "ledger:read", risk: "read", inverse: null },
   "number_sequence.list": { scope: "invoices:read", risk: "read", inverse: null },
   "number_sequence.preview": { scope: "invoices:read", risk: "read", inverse: null },
   "number_sequence.set": { scope: "invoices:issue", risk: "irreversible", inverse: null },

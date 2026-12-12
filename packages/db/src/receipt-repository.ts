@@ -35,7 +35,9 @@ import {
   type ReceiptRecord,
   type ReceiptRepository,
   type ReceiptStatus,
+  type IncomeReceiptTurnover,
 } from '@marie/receipts';
+import { parseSafeInteger } from './connection.js';
 import { sql, type Kysely, type Selectable, type Updateable } from 'kysely';
 import type { Database, FileTable, ReceiptLineTable, ReceiptSeriesTable, ReceiptSeriesVersionLineTable, ReceiptSeriesVersionTable, ReceiptTable } from './schema.js';
 
@@ -415,6 +417,31 @@ export class PgReceiptRepository implements ReceiptRepository {
     }
     const series = row.series_id === null ? null : ((await this.#seriesRefs([row.series_id])).get(row.series_id) ?? null);
     return { ...toRecord(row, series), files: files.map(toFile), lines: lines.map(toLine), entries: refs, extraction };
+  }
+
+  async incomeTurnoverByMonth(range: { readonly from: string; readonly to: string }, currency: string): Promise<IncomeReceiptTurnover> {
+    const day = sql`coalesce(r.service_date_to, r.issue_date)`;
+    const rows = (
+      await sql<{ year: number; month: number; account_id: string | null; tax_code: string | null; net: string; gross: string }>`
+        SELECT extract(year FROM ${day})::int AS year, extract(month FROM ${day})::int AS month, l.account_id, l.tax_code,
+          sum(l.net) AS net, sum(l.net + l.tax) AS gross
+        FROM receipt r
+        JOIN receipt_line l ON l.organization_id = r.organization_id AND l.receipt_id = r.id
+        WHERE r.direction = 'income' AND r.status IN ('ready', 'booked', 'imported') AND (r.currency IS NULL OR r.currency = ${currency})
+          AND ${day} >= ${range.from} AND ${day} <= ${range.to}
+        GROUP BY 1, 2, l.account_id, l.tax_code
+        ORDER BY 1, 2, l.account_id, l.tax_code`.execute(this.#db)
+    ).rows;
+    const foreign = (
+      await sql<{ n: string }>`
+        SELECT count(*) AS n FROM receipt r
+        WHERE r.direction = 'income' AND r.status IN ('ready', 'booked', 'imported') AND r.currency IS NOT NULL AND r.currency <> ${currency}
+          AND ${day} >= ${range.from} AND ${day} <= ${range.to}`.execute(this.#db)
+    ).rows;
+    return {
+      rows: rows.map((row) => ({ year: row.year, month: row.month, accountId: row.account_id, taxCodeKey: row.tax_code, net: parseSafeInteger(row.net), gross: parseSafeInteger(row.gross) })),
+      foreignCurrencyDocuments: parseSafeInteger(foreign[0]?.n ?? '0'),
+    };
   }
 
   async countByStatus(): Promise<Readonly<Partial<Record<ReceiptStatus, number>>>> {

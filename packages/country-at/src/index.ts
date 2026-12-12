@@ -23,8 +23,7 @@ import {
   type TaxPointInput,
   type TaxPointResult,
   type TaxReportLine,
-  type ThresholdEvaluation,
-  type ThresholdMonitor,
+  type MonitorInput,
   type VatScheme,
   returnPeriodDates,
 } from '@marie/country-api';
@@ -37,6 +36,7 @@ import { E1A, FORM_YEAR, chartTemplate, systemAccounts } from './chart.js';
 import { NOTE_EXEMPTION, NOTE_RECIPIENT_LIABLE, NOTE_SMALL_BUSINESS, invoiceLabels, invoiceRules, resolveTax, validateIdentifier } from './invoicing.js';
 import { assetRules } from './assets.js';
 import { annualProfitForm } from './annual-profit-form.js';
+import { SMALL_BUSINESS_MONITOR, createThresholds } from './monitors.js';
 import { invoiceFixtures } from './invoicing-fixtures.js';
 
 export { E1A } from './chart.js';
@@ -67,13 +67,6 @@ const source = (citation: string, url: string): SourceRef => ({
  * the end of the range is `KNOWLEDGE_UNTIL` in `knowledge.ts`.
  */
 const KNOWLEDGE_FROM: IsoDate = '2025-01-01';
-
-const SMALL_BUSINESS_MONITOR = 'AT:small_business_turnover';
-
-/** § 6 Abs 1 Z 27 UStG: "die Umsatzgrenze von 55 000 Euro (Kleinunternehmergrenze)". */
-const SMALL_BUSINESS_THRESHOLD: MinorUnits = 55_000_00;
-/** Same provision: exceeding "um nicht mehr als 10%" keeps the exemption until the end of the year (exact integer: 55,000 + 5,500 = 60,500 EUR). */
-const SMALL_BUSINESS_TOLERANCE_LIMIT: MinorUnits = Number((BigInt(SMALL_BUSINESS_THRESHOLD) * 110n) / 100n);
 
 /** § 132 Abs 1 BAO: seven years, counted from the end of the calendar year. */
 const RETENTION_YEARS = 7;
@@ -181,6 +174,7 @@ const taxCodes: readonly TaxCode[] = [
     direction: 'both',
     category: 'taxable',
     rate: 2000,
+    countsForSmallBusinessLimit: true,
     validFrom: KNOWLEDGE_FROM,
     source: ratesSource('Abs 1'),
     reportLines: domesticLines('022'),
@@ -194,6 +188,7 @@ const taxCodes: readonly TaxCode[] = [
     direction: 'both',
     category: 'taxable',
     rate: 1300,
+    countsForSmallBusinessLimit: true,
     validFrom: KNOWLEDGE_FROM,
     source: ratesSource('Abs 3'),
     reportLines: domesticLines('006'),
@@ -207,6 +202,7 @@ const taxCodes: readonly TaxCode[] = [
     direction: 'both',
     category: 'taxable',
     rate: 1000,
+    countsForSmallBusinessLimit: true,
     validFrom: KNOWLEDGE_FROM,
     source: ratesSource('Abs 2'),
     reportLines: domesticLines('029'),
@@ -220,6 +216,7 @@ const taxCodes: readonly TaxCode[] = [
     direction: 'both',
     category: 'taxable',
     rate: 490,
+    countsForSmallBusinessLimit: true,
     validFrom: '2026-07-01',
     source: ratesSource('Abs 1a'),
     reportLines: domesticLines('124'),
@@ -233,6 +230,7 @@ const taxCodes: readonly TaxCode[] = [
     direction: 'both',
     category: 'taxable',
     rate: 1900,
+    countsForSmallBusinessLimit: true,
     validFrom: KNOWLEDGE_FROM,
     source: ratesSource('Abs 4'),
     reportLines: domesticLines('037'),
@@ -247,6 +245,7 @@ const taxCodes: readonly TaxCode[] = [
     direction: 'output',
     category: 'small_business',
     rate: 0,
+    countsForSmallBusinessLimit: true,
     validFrom: KNOWLEDGE_FROM,
     source: smallBusinessSource,
     // Exempt supplies are taxable supplies (line 000) shown again as exempt without input-tax deduction (line 016).
@@ -446,6 +445,7 @@ const taxCodes: readonly TaxCode[] = [
     invoiceNoteKey: NOTE_RECIPIENT_LIABLE,
     // Validated technically in docs/spikes/0001-hybrid-invoice.md (sample 2); the tax classification is to be confirmed (Q-13).
     en16931Category: 'AE',
+    countsForSmallBusinessLimit: false,
     validFrom: KNOWLEDGE_FROM,
     source: source26('§ 3a Abs 6 UStG; § 11 Abs 1a UStG', `${USTG_URL('3a')} ; ${USTG_URL('11')}`),
   },
@@ -463,6 +463,7 @@ const taxCodes: readonly TaxCode[] = [
     direction: 'output',
     category: 'outside_scope',
     rate: 0,
+    countsForSmallBusinessLimit: false,
     validFrom: KNOWLEDGE_FROM,
     source: source26('§ 3a Abs 6 UStG; § 3a Abs 14 Z 1 UStG; U 1a Anm. 3', USTG_URL('3a')),
   },
@@ -471,7 +472,7 @@ const taxCodes: readonly TaxCode[] = [
     // supplies, so no turnover tax (§ 1 Abs 1 Z 1 UStG: the tax is on supplies and services made for consideration). In no U 30 line.
     // Meant for an income receipt only: invoices and estimates never offer it (`forInvoices: false`). Whether a given payment is a
     // grant or a payment for a supply is the person's call and not checked. The small-business monitor (turnover by supply date)
-    // is declared but computed nowhere yet; when it is, this code must stay out of the turnover, as the other out-of-scope codes.
+    // leaves it out of the turnover, as the other out-of-scope codes (`countsForSmallBusinessLimit: false`).
     // Read at RIS on 2026-12-10 by the main session; UStR not read; not reviewed by a tax advisor.
     key: 'AT:vat.out_of_scope.no_supply',
     labels: { 'de-AT': 'Nicht steuerbar – kein Leistungsaustausch', en: 'Outside the scope – no supply' },
@@ -479,18 +480,9 @@ const taxCodes: readonly TaxCode[] = [
     category: 'outside_scope',
     rate: 0,
     forInvoices: false,
+    countsForSmallBusinessLimit: false,
     validFrom: KNOWLEDGE_FROM,
     source: source26('§ 1 Abs 1 Z 1 UStG', USTG_URL('1')),
-  },
-];
-
-const monitors: readonly ThresholdMonitor[] = [
-  {
-    key: SMALL_BUSINESS_MONITOR,
-    // UStR 2000 Rz 995 (version of 2025-12-10): the time of supply decides, not the payment.
-    measure: 'turnover_by_supply_date',
-    window: 'calendar_year',
-    source: smallBusinessSource,
   },
 ];
 
@@ -629,17 +621,21 @@ function rateDate(input: RateDateInput): RateDateResult {
   return { date: input.supplyDate, assumed: false, source: rateDateSource };
 }
 
-function evaluateSmallBusiness(amount: MinorUnits): ThresholdEvaluation {
-  if (!Number.isSafeInteger(amount) || amount < 0) {
-    throw new RangeError(`Turnover must be a non-negative integer in minor units, got ${amount}.`);
-  }
-  if (amount <= SMALL_BUSINESS_THRESHOLD) {
-    return { status: 'within', messageKey: 'AT:small_business.within' };
-  }
-  if (amount <= SMALL_BUSINESS_TOLERANCE_LIMIT) {
-    return { status: 'tolerance', messageKey: 'AT:small_business.tolerance' };
-  }
-  return { status: 'exceeded', messageKey: 'AT:small_business.exceeded' };
+const thresholds = createThresholds(taxCodes);
+
+/** The measures of a small-business profile whose only turnover is `amount` (gross) in January of the year of `on`. */
+function smallBusinessInput(amount: MinorUnits, on: IsoDate): MonitorInput {
+  const year = Number(on.slice(0, 4));
+  return {
+    on,
+    currency: 'EUR',
+    schemeKey: 'AT:small_business',
+    vatFilingFrequency: 'none',
+    taxProfileYears: [year - 2, year - 1, year],
+    turnover: [{ year, month: 1, taxCode: 'AT:vat.exempt.small_business', categoryKey: null, net: amount, gross: amount, basis: 'supply' }],
+    cash: [],
+    foreignCurrencyDocuments: 0,
+  };
 }
 
 function retainUntil(_recordType: RecordType, relatesTo: IsoDate): IsoDate {
@@ -719,9 +715,8 @@ function fixtures2025(): readonly ConformanceFixture[] {
       kind: 'threshold',
       name: '2025: 60 500 Euro is still within the 10 % tolerance',
       monitorKey: SMALL_BUSINESS_MONITOR,
-      amount: 60_500_00,
-      on: '2025-11-01',
-      expectStatus: 'tolerance',
+      input: smallBusinessInput(60_500_00, '2025-11-01'),
+      expectState: 'tolerance',
       source: ustg2025('§ 6 Abs 1 Z 27 UStG'),
     },
     {
@@ -804,9 +799,8 @@ function fixtures2027(): readonly ConformanceFixture[] {
       kind: 'threshold',
       name: '2027: 60 500 Euro is still within the 10 % tolerance',
       monitorKey: SMALL_BUSINESS_MONITOR,
-      amount: 60_500_00,
-      on: '2027-11-01',
-      expectStatus: 'tolerance',
+      input: smallBusinessInput(60_500_00, '2027-11-01'),
+      expectState: 'tolerance',
       source: ustg2027('§ 6 Abs 1 Z 27 UStG'),
     },
     {
@@ -1197,36 +1191,32 @@ const fixtures: readonly ConformanceFixture[] = [
     kind: 'threshold',
     name: 'exactly 55 000 Euro is within the small-business threshold',
     monitorKey: SMALL_BUSINESS_MONITOR,
-    amount: 55_000_00,
-    on: '2026-10-01',
-    expectStatus: 'within',
+    input: smallBusinessInput(55_000_00, '2026-10-01'),
+    expectState: 'near',
     source: smallBusinessSource,
   },
   {
     kind: 'threshold',
     name: '55 500 Euro is within the 10 % tolerance (UStR Rz 996, example 1)',
     monitorKey: SMALL_BUSINESS_MONITOR,
-    amount: 55_500_00,
-    on: '2026-12-31',
-    expectStatus: 'tolerance',
+    input: smallBusinessInput(55_500_00, '2026-12-31'),
+    expectState: 'tolerance',
     source: smallBusinessSource,
   },
   {
     kind: 'threshold',
     name: 'exactly 60 500 Euro is still within the tolerance',
     monitorKey: SMALL_BUSINESS_MONITOR,
-    amount: 60_500_00,
-    on: '2026-11-01',
-    expectStatus: 'tolerance',
+    input: smallBusinessInput(60_500_00, '2026-11-01'),
+    expectState: 'tolerance',
     source: smallBusinessSource,
   },
   {
     kind: 'threshold',
     name: '61 800 Euro exceeds the tolerance (UStR Rz 996, example 2)',
     monitorKey: SMALL_BUSINESS_MONITOR,
-    amount: 61_800_00,
-    on: '2026-11-01',
-    expectStatus: 'exceeded',
+    input: smallBusinessInput(61_800_00, '2026-11-01'),
+    expectState: 'exceeded',
     source: smallBusinessSource,
   },
   {
@@ -1340,16 +1330,7 @@ export const austria: CountryModule = {
     form: (year) => annualProfitForm(year, (version) => formVersions.find((candidate) => candidate.formKey === E1A && candidate.version === version)),
   },
 
-  thresholds: {
-    monitors: (schemeKey) => (schemeKey === 'AT:small_business' ? monitors : []),
-    evaluate(monitorKey, amount, on) {
-      assertKnown(on);
-      if (monitorKey !== SMALL_BUSINESS_MONITOR) {
-        throw new RangeError(`Unknown threshold monitor: ${monitorKey}`);
-      }
-      return evaluateSmallBusiness(amount);
-    },
-  },
+  thresholds,
 
   chart: {
     template(schemeKey, on) {

@@ -4,7 +4,9 @@ import {
   type Account,
   type AccountLine,
   type AccountMovement,
+  type CashReceiptRow,
   type DebitTotal,
+  type DirectIncomeRow,
   type EntryFilter,
   type EntrySourceType,
   type EntryStatus,
@@ -477,6 +479,42 @@ export class PgLedgerRepository implements LedgerRepository {
     if (range.from !== undefined) query = query.where('e.entry_date', '>=', range.from);
     if (range.to !== undefined) query = query.where('e.entry_date', '<=', range.to);
     return (await query.execute()).map((row) => ({ accountId: row.account_id, currency: row.currency.trim(), balance: parseSafeInteger(row.balance) }));
+  }
+
+  async directIncomeByMonth(range: { readonly from: string; readonly to: string }, currency: string): Promise<readonly DirectIncomeRow[]> {
+    const rows = (
+      await sql<{ year: number; month: number; account_id: string; tax_code: string | null; net: string; gross: string }>`
+        SELECT extract(year FROM e.entry_date)::int AS year, extract(month FROM e.entry_date)::int AS month, l.account_id, l.tax_code,
+          -sum(l.amount) AS net,
+          -sum(l.amount) + sum(CASE WHEN l.amount < 0 THEN coalesce(l.tax_amount, 0) ELSE -coalesce(l.tax_amount, 0) END) AS gross
+        FROM journal_line l
+        JOIN journal_entry e ON e.organization_id = l.organization_id AND e.id = l.entry_id
+        JOIN account a ON a.organization_id = l.organization_id AND a.id = l.account_id
+        WHERE e.status = 'posted' AND e.source_type NOT IN ('document', 'receipt', 'fixed_asset', 'opening') AND a.kind = 'income'
+          AND l.currency = ${currency} AND e.entry_date >= ${range.from} AND e.entry_date <= ${range.to}
+          -- an imported entry that names a receipt or a document is counted through that receipt or document
+          AND NOT EXISTS (SELECT 1 FROM journal_line x WHERE x.organization_id = e.organization_id AND x.entry_id = e.id AND (x.receipt_id IS NOT NULL OR x.document_id IS NOT NULL))
+        GROUP BY 1, 2, l.account_id, l.tax_code
+        ORDER BY 1, 2, l.account_id, l.tax_code`.execute(this.#db)
+    ).rows;
+    return rows.map((row) => ({ year: row.year, month: row.month, accountId: row.account_id, taxCode: row.tax_code, net: parseSafeInteger(row.net), gross: parseSafeInteger(row.gross) }));
+  }
+
+  async cashReceiptsByMonth(range: { readonly from: string; readonly to: string }, currency: string): Promise<readonly CashReceiptRow[]> {
+    const rows = (
+      await sql<{ year: number; month: number; amount: string }>`
+        SELECT extract(year FROM e.entry_date)::int AS year, extract(month FROM e.entry_date)::int AS month, sum(l.amount) AS amount
+        FROM journal_line l
+        JOIN journal_entry e ON e.organization_id = l.organization_id AND e.id = l.entry_id
+        JOIN account a ON a.organization_id = l.organization_id AND a.id = l.account_id
+        WHERE e.status = 'posted' AND a.system_role = 'cash' AND l.currency = ${currency}
+          AND e.entry_date >= ${range.from} AND e.entry_date <= ${range.to}
+          AND EXISTS (SELECT 1 FROM journal_line il JOIN account ia ON ia.organization_id = il.organization_id AND ia.id = il.account_id
+                      WHERE il.organization_id = e.organization_id AND il.entry_id = e.id AND ia.kind = 'income')
+        GROUP BY 1, 2
+        ORDER BY 1, 2`.execute(this.#db)
+    ).rows;
+    return rows.map((row) => ({ year: row.year, month: row.month, amount: parseSafeInteger(row.amount) }));
   }
 
   async earliestPostedEntryDate(sourceType: EntrySourceType): Promise<string | null> {
