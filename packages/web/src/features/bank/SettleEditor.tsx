@@ -9,6 +9,7 @@ import { DateField } from '../../ui/DateField';
 import { taxCodeLabel, type TaxCodeInfo } from '../receipts/taxCodes';
 import { useDebounced } from '../receipts/useDebounced';
 import type { Transaction } from './bankModel';
+import { SettleProposals } from './SettleProposals';
 import { SettleSearch } from './SettleSearch';
 import {
   addParts,
@@ -233,7 +234,7 @@ function MovementFields({
  * figures are the server's (`settle_preview`, asked after a pause in typing, the last answer stays while it recalculates); the browser
  * reads typed amounts and keeps the list of parts (`settleModel.ts`).
  */
-export function SettleEditor({ transaction, onSettled, onClose }: { transaction: Transaction; onSettled: (result: SettleResult) => void; onClose: () => void }) {
+export function SettleEditor({ transaction, onSettled, onClose, initialParts }: { transaction: Transaction; onSettled: (result: SettleResult) => void; onClose: () => void; initialParts?: readonly DraftPart[] }) {
   const i18n = useI18n();
   const { t, money } = i18n;
   const headingId = useId();
@@ -241,7 +242,7 @@ export function SettleEditor({ transaction, onSettled, onClose }: { transaction:
   const searchInput = useRef<HTMLInputElement>(null);
   const targets = useRef(new Map<string, HTMLElement>());
   const pendingFocus = useRef<string | 'search' | undefined>(undefined);
-  const [parts, setParts] = useState<readonly DraftPart[]>([]);
+  const [parts, setParts] = useState<readonly DraftPart[]>(initialParts ?? []);
   const [announcement, setAnnouncement] = useState('');
   const [dateText, setDateText] = useState(isoToInput(transaction.bookingDate));
   const date = parseDateText(dateText);
@@ -458,6 +459,7 @@ export function SettleSection({ transaction, onSettled }: { transaction: Transac
   const ledger = useCan('ledger:write');
   const receipts = useCan('receipts:write');
   const [open, setOpen] = useState(false);
+  const [initial, setInitial] = useState<readonly DraftPart[] | undefined>(undefined);
   const opener = useRef<HTMLButtonElement>(null);
   const allowed = bank && ledger && receipts;
   if (open) {
@@ -465,12 +467,15 @@ export function SettleSection({ transaction, onSettled }: { transaction: Transac
       <section data-testid="settle-section" aria-label={t('settle.title')}>
         <SettleEditor
           transaction={transaction}
+          {...(initial !== undefined && { initialParts: initial })}
           onSettled={(result) => {
             setOpen(false);
+            setInitial(undefined);
             onSettled(result);
           }}
           onClose={() => {
             setOpen(false);
+            setInitial(undefined);
             // The editor is gone; the keyboard goes back to the button that opened it.
             setTimeout(() => opener.current?.focus(), 0);
           }}
@@ -484,6 +489,7 @@ export function SettleSection({ transaction, onSettled }: { transaction: Transac
         {t('settle.title')}
       </h3>
       <p className="muted">{allowed ? t('settle.lead') : t('settle.noRights')}</p>
+      {allowed && <SettleProposals transaction={transaction} onTake={(parts) => { setInitial(parts); setOpen(true); }} />}
       {allowed && (
         <div>
           <button ref={opener} type="button" className="btn" onClick={() => setOpen(true)} aria-expanded={false} data-testid="settle-open-editor">
