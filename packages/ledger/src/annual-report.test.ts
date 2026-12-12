@@ -37,6 +37,8 @@ const formOf = (year: number): AnnualProfitForm | undefined =>
         filingPortal: 'Portal',
         lines: LINES,
         residualLines: { income: '1010', expense: '2020' },
+        residualCategories: { income: 'XX:other_income', expense: 'XX:other_expense' },
+        mandatoryLines: ['1000'],
         nonDeductibleCorrections: [{ lineKey: '2010', correctionLineKey: '2900', source }],
         vatNetPresentation: { received: '1020', paid: '2030', taxOfficePayment: '2020', taxOfficeCredit: '1010', source },
         allowance: { lineKey: '3000', rateBp: 1500, capAmount: 495_000, source },
@@ -182,7 +184,11 @@ describe('annual report (in memory, toy country)', () => {
     await post('2026-05-01', [eur(ids.vatPayable, 10_00), eur(ids.bank, -10_00)]);
     const report = await expectInvariants(env, 2026);
 
-    expect(report['form']).toEqual({ key: FORM, version: '2026', status: 'published', assumedFrom: null, filingPortal: 'Portal' });
+    expect(report['form']).toEqual({ key: FORM, version: '2026', status: 'published', assumedFrom: null, filingPortal: 'Portal', usualCategories: { income: 'XX:other_income', expense: 'XX:other_expense' } });
+    expect(env.lineOf(report, '1000')).toMatchObject({ mandatory: true, vatPresentation: false });
+    expect(env.lineOf(report, '1020')).toMatchObject({ mandatory: false, vatPresentation: true });
+    expect(env.lineOf(report, '2030')).toMatchObject({ mandatory: false, vatPresentation: true });
+    expect(env.lineOf(report, '2000')).toMatchObject({ mandatory: false, vatPresentation: false });
     expect((report['lines'] as Array<Record<string, any>>).map((entry) => entry['lineKey'])).toEqual(LINES.map((entry) => entry.lineKey));
     expect(report['profitVatTreatment']).toBe('net');
     expect(env.lineOf(report, '1000')).toMatchObject({ amount: 100_00, previousAmount: 0 });

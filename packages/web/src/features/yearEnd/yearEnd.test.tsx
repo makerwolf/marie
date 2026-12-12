@@ -9,14 +9,14 @@ afterEach(() => vi.unstubAllGlobals());
 
 const pair = (amount: number, previousAmount = 0) => ({ amount, previousAmount });
 const line = (lineKey: string, section: string, de: string, extra: Record<string, unknown> = {}) => ({
-  lineKey, section, labels: { 'de-AT': de, en: `${de} (en)` }, kept: true, source: { citation: 'E 2', url: 'https://example.test' }, amount: 0, previousAmount: 0, accounts: [], ...extra,
+  lineKey, section, labels: { 'de-AT': de, en: `${de} (en)` }, kept: true, mandatory: ['9040', '9050'].includes(lineKey), vatPresentation: ['9093', '9233'].includes(lineKey), source: { citation: 'E 2', url: 'https://example.test' }, amount: 0, previousAmount: 0, accounts: [], ...extra,
 });
 
 const REPORT = (extra: Partial<Record<keyof Report, unknown>> = {}): Report =>
   ({
     year: 2026,
     currency: 'EUR',
-    form: { key: 'AT:E1a', version: '2026', status: 'assumed', assumedFrom: '2025', filingPortal: null },
+    form: { key: 'AT:E1a', version: '2026', status: 'assumed', assumedFrom: '2025', filingPortal: null, usualCategories: { income: 'AT:ea.revenue_other', expense: 'AT:ea.other_expenses' } },
     profitVatTreatment: 'gross',
     lines: [
       line('9040', 'income', 'Erlöse ohne Mitteilung', { amount: 100_000, previousAmount: 60_000, accounts: [{ accountId: 'a-rev', name: 'Erlöse aus Leistungen', part: 'category', amount: 100_000, previousAmount: 60_000 }] }),
@@ -75,9 +75,9 @@ describe('the model', () => {
   });
 
   it('offers the categories of the kind, the usual one first', () => {
-    const income = categoryChoices(ACCOUNTS, 'income').map((choice) => choice.key);
+    const income = categoryChoices(ACCOUNTS, 'income', 'AT:ea.revenue_other').map((choice) => choice.key);
     expect(income).toEqual(['AT:ea.revenue_other', 'AT:ea.revenue_services']);
-    const expense = categoryChoices(ACCOUNTS, 'expense');
+    const expense = categoryChoices(ACCOUNTS, 'expense', 'AT:ea.other_expenses');
     expect(expense[0]).toMatchObject({ key: 'AT:ea.other_expenses', usual: true });
     expect(expense.map((choice) => choice.key)).not.toContain('AT:ea.revenue_other');
   });

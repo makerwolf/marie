@@ -77,3 +77,21 @@ describe('annual profit form of Austria (E 1a)', () => {
     expect(sections).toEqual([...sections].sort((a, b) => a - b));
   });
 });
+
+describe('annual profit form of Austria: residual categories and mandatory lines', () => {
+  it('names categories of the chart template that feed the residual lines', () => {
+    const f = form(2025);
+    const template = [...austria.chart.template('AT:standard', '2025-06-01')];
+    const feeding = (key: string) => template.find((account) => account.key === key);
+    const income = feeding(f?.residualCategories.income ?? '');
+    const expense = feeding(f?.residualCategories.expense ?? '');
+    expect(income?.kind).toBe('income');
+    expect(expense?.kind).toBe('expense');
+    expect(income?.reportLines?.map((ref) => ref.lineKey)).toContain(f?.residualLines.income);
+    expect(expense?.reportLines?.map((ref) => ref.lineKey)).toContain(f?.residualLines.expense);
+  });
+
+  it('marks 9040 and 9050 as mandatory (E 2 notes 18 and 19)', () => {
+    for (const year of [2025, 2026, 2027]) expect(form(year)?.mandatoryLines).toEqual(['9040', '9050']);
+  });
+});

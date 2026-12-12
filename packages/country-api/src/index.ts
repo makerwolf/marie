@@ -705,6 +705,10 @@ export interface AnnualProfitForm {
   readonly lines: readonly AnnualProfitLine[];
   /** The "usual choice" for what has no line of its own, per kind (Austria: 9090 and 9230); nothing is assigned to it silently. */
   readonly residualLines: { readonly income: string; readonly expense: string };
+  /** Template keys of the categories that feed the residual lines: the usual choice for an account that has no line (Austria: AT:ea.revenue_other, AT:ea.other_expenses). */
+  readonly residualCategories: { readonly income: string; readonly expense: string };
+  /** Lines that are mandatory fields of the form: a person sees them even when both years are 0 (Austria: 9040 and 9050, E 2 notes 18 and 19). */
+  readonly mandatoryLines: readonly string[];
   /**
    * The correction line for the part of a line that the law does not allow (Austria: 9280 for 9200). The report shows the line in
    * full and raises the profit by the non-deductible share of its accounts (`deductibleBasisPoints`) in the correction line.

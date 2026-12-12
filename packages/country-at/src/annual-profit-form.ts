@@ -129,6 +129,9 @@ export function annualProfitForm(year: number, versionRecord: (version: string) 
     filingPortal: 'FinanzOnline',
     lines: LINES,
     residualLines: { income: '9090', expense: '9230' },
+    residualCategories: { income: 'AT:ea.revenue_other', expense: 'AT:ea.other_expenses' },
+    // The lines 9040 and 9050 are mandatory fields (E 2 notes 18 and 19).
+    mandatoryLines: ['9040', '9050'],
     nonDeductibleCorrections: [{ lineKey: '9200', correctionLineKey: '9280', source: correctionSource }],
     vatNetPresentation: { received: '9093', paid: '9233', taxOfficePayment: '9230', taxOfficeCredit: '9090', source: grossSource },
     // 15 % of the profit, at most 4 950 Euro per person and year (E 2 note 83); the same for 2025 to 2027 [uncertain for 2026 and 2027: assumed].

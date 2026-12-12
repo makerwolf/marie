@@ -40,13 +40,15 @@ const NOTE_CODES = [
 const reportOutput = z.object({
   year: z.int(),
   currency: z.string(),
-  form: z.object({ key: z.string(), version: z.string(), status: z.enum(['published', 'assumed']), assumedFrom: z.string().nullable(), filingPortal: z.string().nullable() }).nullable(),
+  form: z.object({ key: z.string(), version: z.string(), status: z.enum(['published', 'assumed']), assumedFrom: z.string().nullable(), filingPortal: z.string().nullable(), usualCategories: z.object({ income: z.string(), expense: z.string() }).describe('Template keys of the categories that feed the residual lines: the usual choice for an account without a line.') }).nullable(),
   profitVatTreatment: z.enum(['gross', 'net']).describe('The VAT treatment of the profit calculation on 31 December of the year.'),
   lines: z.array(
     z.object({
       lineKey: z.string(),
       section,
       labels: labels.describe('The wording by locale (`de-AT`, `en`).'),
+      mandatory: z.boolean().describe('true: a mandatory field of the form; shown even when both years are 0.'),
+      vatPresentation: z.boolean().describe('true: a line of the VAT net presentation (VAT received or paid); only meaningful under the gross method.'),
       kept: z.boolean().describe('false: MARIE does not fill the line from the books; it is listed so that the person sees what is still to be thought of.'),
       source: z.object({ citation: z.string(), url: z.string() }),
       amount: z.int(),
@@ -114,6 +116,8 @@ async function reportOf(context: HandlerContext, countries: CountryRegistry, inp
       lineKey: line.lineKey,
       section: line.section,
       labels: { ...line.labels },
+      mandatory: form?.mandatoryLines.includes(line.lineKey) ?? false,
+      vatPresentation: line.lineKey === form?.vatNetPresentation?.received || line.lineKey === form?.vatNetPresentation?.paid,
       kept: line.kept,
       source: { citation: line.source.citation, url: line.source.url },
       amount: sumPieces(current, line.lineKey),
@@ -165,7 +169,7 @@ async function reportOf(context: HandlerContext, countries: CountryRegistry, inp
   return {
     year: input.year,
     currency: organization.baseCurrency,
-    form: form === undefined ? null : { key: form.formKey, version: form.version, status: form.status, assumedFrom: form.assumedFrom ?? null, filingPortal: form.filingPortal ?? null },
+    form: form === undefined ? null : { key: form.formKey, version: form.version, status: form.status, assumedFrom: form.assumedFrom ?? null, filingPortal: form.filingPortal ?? null, usualCategories: { ...form.residualCategories } },
     profitVatTreatment: current.treatment,
     lines,
     unassigned,

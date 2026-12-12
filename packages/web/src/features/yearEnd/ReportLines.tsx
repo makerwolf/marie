@@ -3,7 +3,7 @@ import { useCan, useCommandMutation } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { LedgerLines } from './LedgerLines';
-import { MANDATORY_LINES, categoryName, isEmptyLine, labelOf, type AmountPair, type LedgerAccount, type ReportAccount, type ReportLine } from './yearEndModel';
+import { categoryName, isEmptyLine, labelOf, type AmountPair, type LedgerAccount, type ReportAccount, type ReportLine } from './yearEndModel';
 import { useRefreshReport } from './useRefreshReport';
 import styles from './YearEnd.module.css';
 
@@ -95,7 +95,7 @@ function LineRow({ year, line, accounts, currency }: { year: number; line: Repor
           ) : (
             label
           )}
-          {MANDATORY_LINES.includes(line.lineKey) && isEmptyLine(line) && <div className={styles['sub']}>{t('yearEnd.line.mandatory')}</div>}
+          {line.mandatory && isEmptyLine(line) && <div className={styles['sub']}>{t('yearEnd.line.mandatory')}</div>}
         </th>
         <Amounts amount={line.amount} previousAmount={line.previousAmount} currency={currency} labels />
       </tr>

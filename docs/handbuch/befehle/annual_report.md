@@ -70,6 +70,11 @@ Eingabe:
     status: "published" | "assumed";
     assumedFrom: string | null;
     filingPortal: string | null;
+    /** Template keys of the categories that feed the residual lines: the usual choice for an account without a line. */
+    usualCategories: {
+      income: string;
+      expense: string;
+    };
   } | null;
   /** The VAT treatment of the profit calculation on 31 December of the year. */
   profitVatTreatment: "gross" | "net";
@@ -80,6 +85,10 @@ Eingabe:
     labels: {
       [key: string]: string;
     };
+    /** true: a mandatory field of the form; shown even when both years are 0. */
+    mandatory: boolean;
+    /** true: a line of the VAT net presentation (VAT received or paid); only meaningful under the gross method. */
+    vatPresentation: boolean;
     /** false: MARIE does not fill the line from the books; it is listed so that the person sees what is still to be thought of. */
     kept: boolean;
     source: {

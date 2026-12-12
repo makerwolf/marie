@@ -3,11 +3,11 @@ import { useCan, useCommandMutation } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { LedgerLines } from './LedgerLines';
-import { categoryChoices, type LedgerAccount, type Unassigned } from './yearEndModel';
+import { categoryChoices, type LedgerAccount, type Unassigned, type UsualCategories } from './yearEndModel';
 import { useRefreshReport } from './useRefreshReport';
 import styles from './YearEnd.module.css';
 
-function Row({ year, account, accounts, currency }: { year: number; account: Unassigned; accounts: readonly LedgerAccount[]; currency: string }) {
+function Row({ year, account, accounts, currency, usual }: { year: number; account: Unassigned; accounts: readonly LedgerAccount[]; currency: string; usual: UsualCategories }) {
   const { t, money } = useI18n();
   const [open, setOpen] = useState(false);
   const [choice, setChoice] = useState('');
@@ -15,7 +15,7 @@ function Row({ year, account, accounts, currency }: { year: number; account: Una
   const canPost = useCan('ledger:post');
   const refresh = useRefreshReport();
   const assign = useCommandMutation('account.set_report_category', { onSuccess: refresh });
-  const choices = categoryChoices(accounts, account.kind);
+  const choices = categoryChoices(accounts, account.kind, usual?.[account.kind] ?? null);
   const none = account.amount === 0 && account.previousAmount === 0;
   return (
     <li className={styles['account']} data-testid="unassigned-row">
@@ -73,7 +73,7 @@ function Row({ year, account, accounts, currency }: { year: number; account: Una
 }
 
 /** The accounts with an amount and no line of the form: they count in the profit; an own account gets a category here. */
-export function UnassignedBlock({ year, rows, accounts, currency }: { year: number; rows: readonly Unassigned[]; accounts: readonly LedgerAccount[]; currency: string }) {
+export function UnassignedBlock({ year, rows, accounts, currency, usual }: { year: number; rows: readonly Unassigned[]; accounts: readonly LedgerAccount[]; currency: string; usual: UsualCategories }) {
   const { t } = useI18n();
   return (
     <section aria-labelledby="year-end-unassigned" className="stack-sm" data-testid="unassigned">
@@ -81,7 +81,7 @@ export function UnassignedBlock({ year, rows, accounts, currency }: { year: numb
       <p className="muted">{t('yearEnd.unassigned.lead')}</p>
       <ul className={styles['accounts']} aria-label={t('yearEnd.unassigned.caption', { year: String(year) })}>
         {rows.map((row) => (
-          <Row key={row.accountId} year={year} account={row} accounts={accounts} currency={currency} />
+          <Row key={row.accountId} year={year} account={row} accounts={accounts} currency={currency} usual={usual} />
         ))}
       </ul>
     </section>

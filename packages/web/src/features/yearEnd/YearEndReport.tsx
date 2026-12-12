@@ -163,7 +163,7 @@ export function YearEndReport({ year }: { year: number }) {
                   <AllowanceBlock report={data} />
                 </>
               )}
-              {data.unassigned.length > 0 && <UnassignedBlock year={year} rows={data.unassigned} accounts={chart} currency={data.currency} />}
+              {data.unassigned.length > 0 && <UnassignedBlock year={year} rows={data.unassigned} accounts={chart} currency={data.currency} usual={data.form?.usualCategories ?? null} />}
               <NotKept report={data} />
             </>
           )}
