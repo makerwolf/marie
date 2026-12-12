@@ -7,8 +7,9 @@ import { austria } from '@marie/country-at';
 import { MARIE_STANDARD_LAYOUT, renderIssuedInvoice, type DocumentLayout } from '@marie/einvoice';
 import { FILE_STORE, InMemoryFileStore, encodeBase64 } from '@marie/files';
 import { sampleImagePng } from '@marie/files/testing';
-import { registerInvoicingCommands, type RenderInput } from '@marie/invoicing';
+import { readLogo, registerInvoicingCommands, type RenderInput } from '@marie/invoicing';
 import { registerBookingCommands, registerLedgerCommands, registerTaxProfileCommands } from '@marie/ledger';
+import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOrganization } from './bootstrap.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, type TestDatabase } from './testing.js';
@@ -35,6 +36,8 @@ const withSize = (size: number): DocumentLayout => ({ ...MARIE_STANDARD_LAYOUT, 
 describe.skipIf(!databaseTestsEnabled)('document layouts on PostgreSQL', () => {
   let t: TestDatabase;
   let executor: CommandExecutor;
+  let unitOfWork: PgUnitOfWork;
+  const fileStore = new InMemoryFileStore();
   const orgs = {} as Record<'a' | 'b', Org>;
   const contacts: Partial<Record<'a' | 'b', string>> = {};
   let seen: RenderInput[] = [];
@@ -70,7 +73,8 @@ describe.skipIf(!databaseTestsEnabled)('document layouts on PostgreSQL', () => {
     registerTaxProfileCommands(registry, countries);
     registerBookingCommands(registry, countries);
     registerInvoicingCommands(registry, countries, { renderer: { render: (input) => (seen.push(input), renderIssuedInvoice(input)) } });
-    executor = new CommandExecutor({ registry, unitOfWork: new PgUnitOfWork(t.db, [[FILE_STORE, new InMemoryFileStore()]]) });
+    unitOfWork = new PgUnitOfWork(t.db, [[FILE_STORE, fileStore]]);
+    executor = new CommandExecutor({ registry, unitOfWork });
     for (const key of ['a', 'b'] as const) {
       const org = orgs[key];
       await run(org, 'chart.install_template', { locale: 'de-AT', accounts: austria.chart.template('AT:standard', '2026-03-15'), systemAccounts: austria.chart.systemAccounts('AT:standard') });
@@ -260,6 +264,39 @@ describe.skipIf(!databaseTestsEnabled)('document layouts on PostgreSQL', () => {
       expect(seen.at(-1)?.layout).toBeUndefined();
       expect(again).toMatchObject({ revision: 2 });
       expect((await renderingOf(issued['id']))['layout']).toBeUndefined();
+    });
+  });
+  describe('which files are logos (review finding C-2)', () => {
+    it('refuses a stored file that was not stored as a logo, does not serve it, and accepts the same bytes once they are stored as a logo', async () => {
+      const org = orgs.b;
+      const bytes = sampleImagePng();
+      const sha = createHash('sha256').update(bytes).digest('hex');
+      // a receipt's image: a file of the organization with the same bytes, never stored through organization_logo.store
+      const receiptFile = (
+        await t.admin.query<{ id: string }>(
+          `INSERT INTO file (organization_id, sha256, size_bytes, mime_type, original_name, storage_key, source, retain_until, created_by_actor_type, created_by_actor_id)
+           VALUES ($1, $2, $3, 'image/png', 'receipt.png', $4, 'upload', '2040-01-01', 'user', 'u') RETURNING id`,
+          [org.id, sha, bytes.length, `${sha.slice(0, 2)}/${sha}`],
+        )
+      ).rows[0]!.id;
+      const readable = (fileId: string) => unitOfWork.run(ctx(org), (scope) => readLogo({ ...ctx(org), tx: scope.tx }, fileId));
+
+      const own = await run(org, 'layout.create', { name: 'Ohne Logo' });
+      expect(await refused(org, 'layout.preview', { layout: MARIE_STANDARD_LAYOUT, logoFileId: receiptFile })).toMatchObject({ code: 'file_not_found' });
+      expect(await refused(org, 'layout.update', { id: own['id'], layout: MARIE_STANDARD_LAYOUT, logoFileId: receiptFile, expectedVersion: 1 })).toMatchObject({ code: 'file_not_found' });
+      expect(await refused(org, 'organization_profile.set', { ...PROFILE, logoFileId: receiptFile })).toMatchObject({ code: 'file_not_found' });
+      expect(await readable(receiptFile)).toBeUndefined();
+      // even a layout version that names it (written around the commands) does not make it a logo
+      await t.admin.query(`INSERT INTO document_layout_version (organization_id, layout_id, version_no, layout, logo_file_id, created_by_actor_type, created_by_actor_id) VALUES ($1, $2, 2, '{}'::jsonb, $3, 'user', 'u')`, [org.id, own['id'], receiptFile]);
+      expect(await readable(receiptFile)).toBeUndefined();
+
+      // the same bytes stored as a logo are the same file, now marked
+      const stored = (await run(org, 'organization_logo.store', { fileName: 'logo.png', contentBase64: encodeBase64(bytes) }))['fileId'] as string;
+      expect(stored).toBe(receiptFile);
+      expect(await rows(`SELECT count(*)::int AS n FROM organization_logo_file WHERE organization_id = $1 AND file_id = $2`, [org.id, stored])).toEqual([{ n: 1 }]);
+      expect(await run(org, 'organization_profile.set', { ...PROFILE, logoFileId: stored })).toHaveProperty('profile');
+      expect(await readable(stored)).toMatchObject({ mimeType: 'image/png' });
+      expect((await run(org, 'layout.preview', { layout: MARIE_STANDARD_LAYOUT, logoFileId: stored }))['pageCount']).toBeGreaterThan(0);
     });
   });
 });

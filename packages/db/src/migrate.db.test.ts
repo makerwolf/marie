@@ -138,6 +138,61 @@ describe.skipIf(!databaseTestsEnabled)('migration runner', () => {
     }
   });
 
+  it('marks the files that profiles and layouts name as logos across 0085 and leaves other files unmarked', async () => {
+    const fresh = await createTestDatabase({ migrations: false });
+    const stageDir = await mkdtemp(join(tmpdir(), 'marie-migrations-pre0085-'));
+    try {
+      const before = (await readdir(MIGRATIONS_DIRECTORY)).filter((name) => /^\d{4}_/.test(name) && name < '0085_').sort();
+      for (const name of before) await copyFile(join(MIGRATIONS_DIRECTORY, name), join(stageDir, name));
+      await migrate({ connectionString: fresh.ownerUrl, directory: stageDir });
+
+      const orgId = await seedOrganization(fresh.admin, 'Pre-0085');
+      const file = async (digit: string): Promise<string> => {
+        const sha = digit.repeat(64);
+        return (
+          await fresh.admin.query<{ id: string }>(
+            `INSERT INTO file (organization_id, sha256, size_bytes, mime_type, original_name, storage_key, source, retain_until, created_by_actor_type, created_by_actor_id)
+             VALUES ($1, $2, 10, 'image/png', 'x.png', $3, 'upload', '2040-01-01', 'user', 'u') RETURNING id`,
+            [orgId, sha, `${sha.slice(0, 2)}/${sha}`],
+          )
+        ).rows[0]!.id;
+      };
+      const profileLogo = await file('a');
+      const layoutLogo = await file('b');
+      const receipt = await file('c');
+      await fresh.admin.query(
+        `INSERT INTO organization_profile (organization_id, legal_name, address_line1, postal_code, city, country, logo_file_id, created_by_actor_type, created_by_actor_id)
+         VALUES ($1, 'Muster', 'Weg 1', '1010', 'Wien', 'AT', $2, 'user', 'u')`,
+        [orgId, profileLogo],
+      );
+      const layoutId = (
+        await fresh.admin.query<{ id: string }>(`INSERT INTO document_layout (organization_id, name, created_by_actor_type, created_by_actor_id) VALUES ($1, 'L', 'user', 'u') RETURNING id`, [orgId])
+      ).rows[0]!.id;
+      await fresh.admin.query(
+        `INSERT INTO document_layout_version (organization_id, layout_id, version_no, layout, logo_file_id, created_by_actor_type, created_by_actor_id) VALUES ($1, $2, 1, '{}'::jsonb, $3, 'user', 'u')`,
+        [orgId, layoutId, layoutLogo],
+      );
+
+      await migrate({ connectionString: fresh.ownerUrl });
+      const marked = (await fresh.admin.query<{ file_id: string }>(`SELECT file_id FROM organization_logo_file WHERE organization_id = $1`, [orgId])).rows.map((row) => row.file_id);
+      expect(marked.sort()).toEqual([profileLogo, layoutLogo].sort());
+      expect(marked).not.toContain(receipt);
+      const rls = (
+        await fresh.admin.query<{ relname: string; relforcerowsecurity: boolean }>(
+          `SELECT relname, relforcerowsecurity FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relname IN ('organization_logo_file', 'organization_profile', 'document_layout_version') ORDER BY relname`,
+        )
+      ).rows;
+      expect(rls).toEqual([
+        { relname: 'document_layout_version', relforcerowsecurity: true },
+        { relname: 'organization_logo_file', relforcerowsecurity: true },
+        { relname: 'organization_profile', relforcerowsecurity: true },
+      ]);
+    } finally {
+      await rm(stageDir, { recursive: true, force: true });
+      await fresh.drop();
+    }
+  });
+
   it('accepts the legacy 0012 checksum on already-migrated databases while rejecting forged checksums', async () => {
     const fresh = await createTestDatabase();
     try {
