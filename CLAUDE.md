@@ -197,6 +197,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `packages/server/src/import-sevdesk.invoices.db.test.ts` (about 1 s alone)
   hit the 5 s limit once at a load average of 27, and once more next to a
   parallel `pnpm test:e2e` (2026-12-04; passed alone).
+  On 2026-12-12 (settlement screen, load average near 20) the test "a
+  large file of tens of thousands of rows imports within the size limit"
+  of `packages/bank/src/statements.test.ts` hit its 5 s limit in two full
+  `pnpm check` runs (2.2 s alone, on main as on the branch), and
+  `reopen.spec.ts` "an agent: reopening ..." found the policy not yet
+  changed once (passed alone).
 - Settlements (ADR-0025; command, import and screen built, the screen
   2026-12-12, limits in its "As built (2026-12-12)"): no proposal of a
   combination of open invoices; a fee row on the screen is a category
