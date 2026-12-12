@@ -155,6 +155,22 @@ Darunter zeigt MARIE sofort, was daraus folgt, zum Beispiel **Betrieblich: netto
 **Privat: 24,00 € (brutto, ohne Vorsteuer)**. Das ist eine Vorschau; beim Buchen entscheidet der Server. Bei 100 %
 braucht die Zeile keine Kategorie.
 
+**Vorgabe je Kategorie:** Haben Sie bei einer Kategorie (zum Beispiel Telefon und Internet) immer etwa denselben
+Privatanteil, speichern Sie ihn als Vorgabe. Tragen Sie den Anteil bei einer Zeile ein und wählen Sie darunter
+**Als Vorgabe für diese Kategorie speichern**; der Vermerk „Wie ermittelt?“ wird mitgespeichert. Wählen Sie diese
+Kategorie später bei einer Zeile, schaltet MARIE **Privatanteil** mit Prozentsatz und Vermerk der Vorgabe ein und sagt
+dazu „Vorgabe der Kategorie“. Sie können beides auf der Zeile ändern; die Vorgabe selbst bleibt dabei unverändert.
+Haben Sie vorher schon einen Anteil eingetippt, bleibt er; hat die Kategorie eine Vorgabe und die Zeile keine oder
+eine andere, weist ein ruhiger Hinweis darauf hin, ohne etwas zu sperren. **Vorgabe entfernen** nimmt sie wieder weg.
+Jede Zeile speichert ihren eigenen Anteil: Eine spätere Änderung oder das Entfernen der Vorgabe ändert keinen Beleg,
+der schon erfasst ist. Eine Vorgabe gibt es nur für Ausgabenkategorien; für Einnahmen, Anlagen, Zeilen mit „Als Anlage
+aktivieren“ und Steuercodes ohne Privatanteil (Reverse Charge, innergemeinschaftlicher Erwerb) wird sie nicht
+angewendet. Beide Schaltflächen sind mit der Tastatur und am Telefon bedienbar und erscheinen für Personen, die
+buchen dürfen. Ein Agent, der Zeilen über `receipt.update` ohne Anteil schickt, bekommt dieselbe Vorgabe
+(`account.set_private_share_default` setzt sie; [befehle/account.md](befehle/account.md)); ein ausdrückliches 0 heißt
+„kein Anteil“. Importierte Belege und Serienbelege bekommen keine Vorgabe. Eine eigene Seite für die Kategorien gibt
+es nicht; die Vorgabe wird auf der Prüfseite des Belegs gesetzt.
+
 **Was beim Buchen geschieht, ein Beispiel:** Eine Handyrechnung über 120,00 € brutto (100,00 € netto, 20,00 €
 Umsatzsteuer) mit 20 % Privatanteil wird in der Vorschau der Buchung geteilt:
 
@@ -182,8 +198,7 @@ nur noch zum Lesen.
 - In einer Fremdwährung ist ein Privatanteil nur mit einem Steuercode ohne Steuer möglich.
 
 **Wichtig:** Die Höhe des Privatanteils legen Sie fest, Schätzung und Nachweis sind Ihre Sache; halten Sie
-Unterlagen bereit. Der Anteil wird zunächst je Belegzeile eingetippt; einen Vorgabewert je Kategorie gibt es noch
-nicht. Die Aufteilung der Vorsteuer und die Höhe, die das Finanzamt anerkennt, wurden von keiner Steuerberatung
+Unterlagen bereit. Die Aufteilung der Vorsteuer und die Höhe, die das Finanzamt anerkennt, wurden von keiner Steuerberatung
 geprüft (Frage Q-80 in [TAX_ADVISOR_QUESTIONS.md](../TAX_ADVISOR_QUESTIONS.md)). Das Arbeitszimmer hat eine eigene
 Kategorie; die Bedingungen dafür prüft MARIE nicht.
 
@@ -336,7 +351,7 @@ Befehle der Belege (Details in [befehle/receipt.md](befehle/receipt.md)):
 - Mehrere Dateien gehen nacheinander hoch, nicht gleichzeitig.
 - Die Beschreibung einer Zeile lässt sich nicht bearbeiten; sie folgt der Kategorie.
 - Ein Beleg wird immer ganz gebucht, nicht in Teilbeträgen. Der Privatanteil ist die Ausnahme: Er teilt eine Zeile in den betrieblichen und den privaten Teil.
-- Privatanteil: nur je Belegzeile von Hand, ohne Vorgabe je Kategorie; nicht für Serienbelege, den Import und Bankbuchungen ohne Beleg; nicht zusammen mit einer Anlage; nicht auf Einnahmen; die Seiten wurden nicht auf einem echten Telefon angesehen.
+- Privatanteil: je Belegzeile, mit Vorgabe je Kategorie (nur beim Wählen der Kategorie, nie rückwirkend); nicht für Serienbelege, den Import und Bankbuchungen ohne Beleg; nicht zusammen mit einer Anlage; nicht auf Einnahmen; die Seiten wurden nicht auf einem echten Telefon angesehen.
 - Mehrere Belege auf einmal buchen oder Massenaktionen gibt es nicht; auch keine Zähler auf den Reitern.
 - Der Stand **Doppelt** wird von keinem Befehl gesetzt; Duplikate erkennt MARIE nur an identischen Dateien.
 - Ein gebuchter Beleg wird nur über das Stornieren seiner Buchung wieder änderbar ([journal.md](journal.md)); in
