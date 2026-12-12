@@ -154,6 +154,7 @@ export const REASONS = {
   open_invoice_number_missing: { disposition: 'flagged', text: 'An issued invoice of an open year has no invoice number: it is not planned.' },
   open_invoice_number_duplicate: { disposition: 'flagged', text: 'Two or more issued invoices that would be planned have the same number: none of them is planned, since the number identifies one invoice.' },
   open_invoice_negative: { disposition: 'flagged', text: 'An issued invoice of an open year has a negative total, or a position with a negative amount (a credit): it is not planned.' },
+  open_invoice_advance_discount: { disposition: 'flagged', text: 'An issued advance invoice of an open year has a discount on the whole document: MARIE allows none on an advance invoice (ADR-0037), so it is not planned.' },
   open_invoice_zero_total: { disposition: 'flagged', text: 'An issued invoice of an open year has a total of zero: it is not planned.' },
   open_invoice_partly_paid_before_boundary: { disposition: 'flagged', text: 'An issued invoice was paid partly in a closed year and is not paid in full: its payments of the closed years are imported as before, the invoice is not planned for the open years.' },
   open_invoice_payment_opposite: { disposition: 'flagged', text: 'A payment of an issued invoice of an open year has the opposite sign (a refund): the invoice is not planned.' },

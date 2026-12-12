@@ -203,6 +203,7 @@ Everything a report may say besides counts, field and resource names and year la
 | `open_invoice_number_duplicate` | flagged | Two or more issued invoices that would be planned have the same number: none of them is planned. |
 | `open_invoice_negative` | flagged | An issued invoice of an open year has a negative total or a position with a negative net (a credit): not planned. |
 | `open_invoice_zero_total` | flagged | An issued invoice of an open year has a total of zero: not planned. |
+| `open_invoice_advance_discount` | flagged | An issued advance invoice (`AR`) of an open year has a discount on the whole document: not planned (ADR-0037 allows none on an advance invoice). |
 | `open_invoice_partly_paid_before_boundary` | flagged | An issued invoice is paid partly in a closed year and not in full: its payments of the closed years are imported as before, it is not planned for the open years. |
 | `open_invoice_payment_opposite` | flagged | A payment of an issued invoice of an open year has the sign of a refund: the invoice is not planned. |
 | `open_invoice_payment_unresolved` | flagged | A payment of an issued invoice of an open year cannot be used (no link, transaction or check account not in the export, check account not mapped to a bank account, or the payment was refused): the invoice is not planned. |

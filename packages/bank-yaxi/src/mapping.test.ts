@@ -180,6 +180,19 @@ describe('mapBookedBalance', () => {
     expect(mapBookedBalance({ balances: [] }, account)).toEqual({ booked: null, currency: 'EUR' });
   });
 
+  it('does not take the balance of another account when no entry names the IBAN', () => {
+    const booked = [{ amount: '99.00', currency: 'EUR', balanceType: 'BOOKED' }];
+    const other = { account: { iban: 'AT483200000012345864' }, balances: booked };
+    // one entry for another IBAN, and several entries none of which is ours
+    expect(mapBookedBalance({ balances: [other] }, account)).toEqual({ booked: null, currency: 'EUR' });
+    expect(mapBookedBalance({ balances: [other, { account: { iban: 'AT026000000001349870' }, balances: booked }] }, account)).toEqual({ booked: null, currency: 'EUR' });
+    // several entries, one without an IBAN: unclear which account it is
+    expect(mapBookedBalance({ balances: [{ balances: booked }, other] }, account)).toEqual({ booked: null, currency: 'EUR' });
+    // the matching entry wins, and a single entry without any IBAN is still read
+    expect(mapBookedBalance({ balances: [other, { account: { iban: account.iban }, balances: [{ amount: '5.00', currency: 'EUR', balanceType: 'BOOKED' }] }] }, account)).toEqual({ booked: 500, currency: 'EUR' });
+    expect(mapBookedBalance({ balances: [{ balances: booked }] }, account)).toEqual({ booked: 9900, currency: 'EUR' });
+  });
+
   it('refuses a bad amount or shape', () => {
     expect(() => mapBookedBalance(payload([{ amount: '1.001', currency: 'EUR', balanceType: 'BOOKED' }]), account)).toThrow(MappingError);
     expect(() => mapBookedBalance(null, account)).toThrow(MappingError);
