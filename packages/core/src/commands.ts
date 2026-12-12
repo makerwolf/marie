@@ -408,12 +408,18 @@ export class CommandExecutor {
 
       // The action is marked approved only together with the command's effect,
       // so a failing handler rolls everything back and the action stays pending.
-      await scope.actAs(action.requestedBy);
+      // The scopes stored with the action are those of the time of the request. The approving person is the grantor, so what
+      // they hold now is the ceiling: an agent never runs with more than its person may do today (a lowered role).
+      const requester: Actor =
+        action.requestedBy.type === 'agent'
+          ? { ...action.requestedBy, scopes: new Set([...action.requestedBy.scopes].filter((s) => context.actor.scopes.has(s))) }
+          : action.requestedBy;
+      await scope.actAs(requester);
       const result = await this.#run(
         scope,
         command,
         parsed.data,
-        { actor: action.requestedBy, channel: action.channel, organizationId: action.organizationId, now: context.now },
+        { actor: requester, channel: action.channel, organizationId: action.organizationId, now: context.now },
         { confirmedByUserId: context.actor.id, pendingActionId: action.id },
       );
       await scope.actAs(context.actor);
