@@ -168,8 +168,9 @@ aktivieren“ und Steuercodes ohne Privatanteil (Reverse Charge, innergemeinscha
 angewendet. Beide Schaltflächen sind mit der Tastatur und am Telefon bedienbar und erscheinen für Personen, die
 buchen dürfen. Ein Agent, der Zeilen über `receipt.update` ohne Anteil schickt, bekommt dieselbe Vorgabe
 (`account.set_private_share_default` setzt sie; [befehle/account.md](befehle/account.md)); ein ausdrückliches 0 heißt
-„kein Anteil“. Importierte Belege und Serienbelege bekommen keine Vorgabe. Eine eigene Seite für die Kategorien gibt
-es nicht; die Vorgabe wird auf der Prüfseite des Belegs gesetzt.
+„kein Anteil“. Importierte Belege und Serienbelege bekommen keine Vorgabe. Alle Vorgaben sehen und ändern Sie unter
+**Einstellungen, Kategorien** ([einstellungen.md](einstellungen.md)); die Hinweise zur Vorgabe auf der Prüfseite haben dorthin
+einen Link.
 
 **Was beim Buchen geschieht, ein Beispiel:** Eine Handyrechnung über 120,00 € brutto (100,00 € netto, 20,00 €
 Umsatzsteuer) mit 20 % Privatanteil wird in der Vorschau der Buchung geteilt:

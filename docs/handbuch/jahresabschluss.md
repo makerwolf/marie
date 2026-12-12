@@ -70,7 +70,9 @@ Der Block **In keiner Kennzahl** zeigt jedes dieser Konten mit Art (Einnahme ode
 Mit dem Recht, Buchungen zu erfassen, wählen Sie unter **Zählt als** die Kategorie und bestätigen mit **Zuordnen**.
 Angeboten werden die Kategorien derselben Art; die übliche Wahl (**Sonstige Betriebseinnahmen** oder **Sonstige
 Betriebsausgaben**) steht oben. Das Konto rückt dann in die Kennzahl dieser Kategorie. In der aufgeklappten Zeile
-steht beim Konto **Zählt als …** mit dem Knopf **Zuordnung zurücknehmen**.
+steht beim Konto **Zählt als …** mit dem Knopf **Zuordnung zurücknehmen**. Eine getroffene Wahl ändern oder nehmen Sie
+auch unter **Einstellungen, Kategorien** zurück ([einstellungen.md](einstellungen.md)); dort steht jede eigene Kategorie,
+nicht nur die mit einem Betrag im Jahr.
 
 ## Grundfreibetrag: ein Vorschlag
 

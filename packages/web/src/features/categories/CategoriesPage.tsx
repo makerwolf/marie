@@ -221,7 +221,7 @@ export function CategoriesPage() {
   const i18n = useI18n();
   const { t, locale } = i18n;
   const canPost = useCan('ledger:post');
-  const accountsQuery = useQuery({ ...commandQuery('account.list', {}, 0) });
+  const accountsQuery = useQuery({ ...commandQuery('account.list', { activeOnly: false }, 0) });
   const codesQuery = useQuery({ ...commandQuery('tax_code.list', { on: today() }, 10 * 60_000) });
   const [query, setQuery] = useState('');
   const [onlyWithDefault, setOnlyWithDefault] = useState(false);
