@@ -380,19 +380,38 @@ ${csrfField(d.uid)}
     send(res, status ?? (error === undefined ? 200 : 401), v, 'second.title', body);
   }
 
-  function renderConsent(res: ServerResponse, v: View, d: Details, clientName: string | undefined, who: SessionUser | undefined, error?: string, tick?: 'all' | 'none'): void {
-    const { t, locale } = v;
+  /**
+   * What the consent page and its approval work on: the scopes the client still lacks, and those the existing grant
+   * already holds for this resource (a re-authorization of a connected client). The catalog limits both.
+   */
+  async function consentScopes(d: Details): Promise<{ granted: Set<string>; asked: string[] }> {
     const details = d.prompt.details as { missingResourceScopes?: Record<string, string[]> };
-    const missing = new Set(details.missingResourceScopes?.[context.resource] ?? []);
+    const known = new Set(context.catalog.map((info) => info.scope));
+    const missing = new Set((details.missingResourceScopes?.[context.resource] ?? []).filter((scope) => known.has(scope)));
+    const granted = new Set<string>();
+    if (d.grantId !== undefined) {
+      const grant = await context.provider.Grant.find(d.grantId);
+      for (const scope of grant?.getResourceScope(context.resource).split(' ') ?? []) if (known.has(scope)) granted.add(scope);
+    }
+    // A scope the person unticked before is "rejected" for the library and no longer missing; the client asks for it
+    // again, so it is offered again (unticked) and can be given back.
+    const requested = String(first(d.params['scope']) ?? '').split(' ').filter((scope) => known.has(scope));
+    return { granted, asked: [...new Set([...missing, ...granted, ...requested])] };
+  }
+
+  async function renderConsent(res: ServerResponse, v: View, d: Details, clientName: string | undefined, who: SessionUser | undefined, error?: string, tick?: 'all' | 'none'): Promise<void> {
+    const { t, locale } = v;
+    const { granted, asked } = await consentScopes(d);
+    const shown = new Set(asked);
     const allowedByRole = (scope: string): boolean => who === undefined || who.offerableScopes.has(scope);
     // Harmless permissions first, the ones that change the books last; within a level by name.
     const rows = context.catalog
-      .filter((info) => missing.has(info.scope))
+      .filter((info) => shown.has(info.scope))
       .sort((a, b) => RISK_ORDER.indexOf(highestRisk(a)) - RISK_ORDER.indexOf(highestRisk(b)))
       .map((info, index) => {
         // Pre-tick only scopes that merely read. Anything that changes data
         // is the user's explicit choice.
-        const readOnly = tick === 'all' ? true : tick === 'none' ? false : info.commands.every((command) => command.risk === 'read');
+        const readOnly = tick === 'all' ? true : tick === 'none' ? false : granted.has(info.scope) || info.commands.every((command) => command.risk === 'read');
         const allowed = allowedByRole(info.scope);
         const words = describeScope(info.scope, locale);
         const risk = describeRisk(majorityRisk(info), locale);
@@ -424,6 +443,7 @@ ${csrfField(d.uid)}
 ${identity}
 ${clientSection(context, v, String(d.params['client_id']), clientName, String(first(d.params['redirect_uri']) ?? ''))}
 ${error === undefined ? '' : problem(error)}
+${granted.size === 0 ? '' : `<p>${escapeHtml(t('consent.reconnect'))}</p>`}
 <form method="post" action="${escapeHtml(formAction(d.uid, 'consent'))}">
 ${csrfField(d.uid)}
 <fieldset><legend>${escapeHtml(t('consent.legend'))}</legend>
@@ -520,7 +540,7 @@ ${rows === '' ? '' : `<button type="submit" name="decision" value="approve" clas
           const who = await sessionLogin?.current(req);
           if (sessionLogin !== undefined && (who === undefined || who.userId !== d.session?.accountId)) {
             errorPage(res, 400, v, 'error.sessionEnded');
-          } else renderConsent(res, v, d, clientName, who);
+          } else await renderConsent(res, v, d, clientName, who);
         } else errorPage(res, 501, v, 'error.unsupportedStep', { step: d.prompt.name });
         return true;
       }
@@ -598,12 +618,12 @@ ${rows === '' ? '' : `<button type="submit" name="decision" value="approve" clas
           return true;
         }
         if (form.get('decision') === 'approve' && who?.agentsAllowed === false) {
-          renderConsent(res, v, d, clientName, who);
+          await renderConsent(res, v, d, clientName, who);
           return true;
         }
         if (form.get('decision') === 'select_all' || form.get('decision') === 'select_none') {
-          if (who?.agentsAllowed === false) renderConsent(res, v, d, clientName, who);
-          else renderConsent(res, v, d, clientName, who, undefined, form.get('decision') === 'select_all' ? 'all' : 'none');
+          if (who?.agentsAllowed === false) await renderConsent(res, v, d, clientName, who);
+          else await renderConsent(res, v, d, clientName, who, undefined, form.get('decision') === 'select_all' ? 'all' : 'none');
           return true;
         }
         if (form.get('decision') !== 'approve') {
@@ -615,13 +635,13 @@ ${rows === '' ? '' : `<button type="submit" name="decision" value="approve" clas
           );
           return true;
         }
-        const details = d.prompt.details as { missingResourceScopes?: Record<string, string[]>; missingOIDCScope?: string[] };
-        const asked = details.missingResourceScopes?.[context.resource] ?? [];
+        const details = d.prompt.details as { missingOIDCScope?: string[] };
+        const { asked } = await consentScopes(d);
         // Only scopes that were actually asked for, and that the user's role may hand on, can be granted, whatever the form says.
         const offered = new Set(asked.filter((scope) => who === undefined || who.offerableScopes.has(scope)));
         const chosen = [...new Set(form.getAll('scope'))].filter((scope) => offered.has(scope));
         if (chosen.length === 0) {
-          renderConsent(res, v, d, clientName, who, v.t('consent.tickOne'));
+          await renderConsent(res, v, d, clientName, who, v.t('consent.tickOne'));
           return true;
         }
         const accountId = d.session?.accountId;
@@ -636,11 +656,16 @@ ${rows === '' ? '' : `<button type="submit" name="decision" value="approve" clas
           return true;
         }
         if (details.missingOIDCScope !== undefined) grant.addOIDCScope(details.missingOIDCScope.join(' '));
-        grant.addResourceScope(context.resource, chosen.join(' '));
-        // Record the unticked ones as rejected, otherwise the library's
-        // "rs_scopes_missing" check asks for consent again in a loop.
+        // The grant ends with exactly the chosen scopes: rebuild both lists (an unticked scope that was granted is
+        // removed, one that was rejected before and is ticked now is no longer rejected). The unticked ones stay
+        // recorded as rejected, otherwise the library's "rs_scopes_missing" check asks for consent again in a loop.
         const refused = asked.filter((scope) => !chosen.includes(scope));
-        if (refused.length > 0) grant.rejectResourceScope(context.resource, refused.join(' '));
+        const store = grant as unknown as { resources?: Record<string, string>; rejected?: { resources?: Record<string, string> } };
+        const split = (value: string | undefined): string[] => (value ?? '').split(' ').filter((scope) => scope !== '');
+        const keptGranted = split(store.resources?.[context.resource]).filter((scope) => !asked.includes(scope));
+        const keptRejected = split(store.rejected?.resources?.[context.resource]).filter((scope) => !asked.includes(scope));
+        store.resources = { ...store.resources, [context.resource]: [...keptGranted, ...chosen].join(' ') };
+        store.rejected = { ...store.rejected, resources: { ...store.rejected?.resources, [context.resource]: [...keptRejected, ...refused].join(' ') } };
         const grantId = await grant.save();
         if (sessionLogin !== undefined && who !== undefined) {
           // The grant belongs to the organization of this session from now on.

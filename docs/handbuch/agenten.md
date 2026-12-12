@@ -37,6 +37,10 @@ Zurückkehren ins Fenster neu abgefragt.
    Authenticator) und entscheiden Sie auf der Seite **Zugriff erlauben?**, was der Agent darf.
 4. Der Agent erscheint danach auf der Seite **Agenten**.
 
+Verliert ein Agent seine Verbindung (zum Beispiel nach einem Neustart von Claude Code), starten Sie die Anmeldung
+erneut. Die Seite sagt dann, dass die Anwendung schon verbunden ist; die bisherigen Berechtigungen sind angekreuzt,
+und **Zugriff erlauben** verbindet den Agenten wieder. Was Sie dort abwählen, entfällt.
+
 Wer mit dem lokalen Entwicklungsserver arbeitet, nimmt Adresse und Port von dort (im README steht der Port 3940).
 Eine Anwendung, die der Betreiber nicht eingetragen hat, wird bei der Zustimmung ausdrücklich gekennzeichnet.
 Für MCP-Programme, die den eingetragenen Client nicht benutzen können, kann der Betreiber die dynamische
