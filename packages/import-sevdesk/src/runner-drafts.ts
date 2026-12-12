@@ -61,6 +61,7 @@ export async function applyDraftVouchers(plan: ImportPlan, ports: DraftPorts, co
   };
 
   const result = { created: 0, existing: 0, refused: {} as Record<string, number> };
+  const plannedInvoiceIds = new Set(plan.openInvoices.map((invoice) => invoice.sourceId));
   for (const draft of drafts) {
     const fromInvoice = draft.fromInvoice === true;
     if ((fromInvoice ? context.knownInvoiceReceipts : context.knownVouchers)?.has(draft.sourceId) === true) {
@@ -73,7 +74,7 @@ export async function applyDraftVouchers(plan: ImportPlan, ports: DraftPorts, co
       continue;
     }
     // ... or is planned as an invoice now (the invoice mapping applies it): the invoice wins, nothing is made twice
-    if (fromInvoice && plan.openInvoices.some((invoice) => invoice.sourceId === draft.sourceId)) {
+    if (fromInvoice && plannedInvoiceIds.has(draft.sourceId)) {
       problems.add('open_invoice_receipt_conflict', 'invoice');
       continue;
     }

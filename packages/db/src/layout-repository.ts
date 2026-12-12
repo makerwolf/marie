@@ -144,6 +144,8 @@ export class PgDocumentLayoutRepository implements DocumentLayoutRepository {
 
   setDeleted(id: string, deleted: boolean): Promise<LayoutRecord> {
     return guarded(async () => {
+      // Locked first, so a second delete or restore of the same layout waits for this one and reads its result.
+      await sql`SELECT 1 FROM document_layout WHERE organization_id = ${this.#organizationId} AND id = ${id} FOR UPDATE`.execute(this.#db);
       const existing = await this.get(id, { includeDeleted: true });
       if (existing === undefined) throw new InvoicingError('layout_not_found', `No layout ${id}.`);
       if (deleted && existing.isStandard) throw new InvoicingError('layout_is_standard', 'The standard layout cannot be deleted: choose another standard first.');

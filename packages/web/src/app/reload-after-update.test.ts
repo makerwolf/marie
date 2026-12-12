@@ -35,3 +35,14 @@ describe('reloadOnceAfterUpdate', () => {
     expect(env.reload).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('reloadOnceAfterUpdate with blocked storage', () => {
+  it('does not throw and does not reload', () => {
+    const blocked = () => {
+      throw new DOMException('denied', 'SecurityError');
+    };
+    const env = { storage: { getItem: blocked, setItem: blocked }, reload: vi.fn(), now: () => 1_000_000 };
+    expect(reloadOnceAfterUpdate(env)).toBe(false);
+    expect(env.reload).not.toHaveBeenCalled();
+  });
+});

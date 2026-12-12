@@ -856,6 +856,11 @@ export interface CountryModule {
 
   readonly taxProfile: {
     schemes(): readonly VatScheme[];
+    /**
+     * Where the country's rule on changing the treatment of VAT in the profit calculation is written (a citation and, where useful, how well it was
+     * checked). The core names it in the messages that refuse such a change; without it the messages name no source.
+     */
+    readonly profitVatTreatmentRuleSource?: string;
   };
 
   readonly tax: {

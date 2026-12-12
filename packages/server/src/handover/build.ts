@@ -140,7 +140,7 @@ export function journalCsv(input: JournalInput): string {
         String(entry.sequenceNo),
         entry.entryDate,
         csvText(entry.description),
-        account?.key ?? '',
+        csvText(account?.key ?? ''),
         csvText(account?.name ?? ''),
         line.amount > 0 ? amount(line.amount, locale) : '',
         line.amount < 0 ? amount(-line.amount, locale) : '',
@@ -166,7 +166,7 @@ export function accountsCsv(accounts: readonly Account[], locale: HandoverLocale
     [pick(locale, 'Konto', 'Account'), pick(locale, 'Name', 'Name'), pick(locale, 'Art', 'Type'), pick(locale, 'Aktiv', 'Active')],
     ...[...accounts]
       .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
-      .map((account) => [account.key, csvText(account.name), wordOf(KIND_WORDS, account.kind, locale), account.active ? pick(locale, 'ja', 'yes') : pick(locale, 'nein', 'no')]),
+      .map((account) => [csvText(account.key), csvText(account.name), wordOf(KIND_WORDS, account.kind, locale), account.active ? pick(locale, 'ja', 'yes') : pick(locale, 'nein', 'no')]),
   ]);
 }
 
@@ -183,7 +183,7 @@ export function balancesCsv(accounts: readonly Account[], totals: readonly Hando
       pick(locale, 'Saldo zu Beginn', 'Balance at start'), pick(locale, 'Soll', 'Debit'), pick(locale, 'Haben', 'Credit'), pick(locale, 'Saldo am Ende', 'Balance at end'),
     ],
     ...rows.map(({ account, total }) => [
-      account?.key ?? '',
+      csvText(account?.key ?? ''),
       csvText(account?.name ?? ''),
       total.currency,
       amount(total.before, locale),
@@ -335,7 +335,7 @@ export function vatReturnsCsv(returns: readonly VatReturnData[], locale: Handove
       ret.origin === 'external' ? pick(locale, 'extern eingereicht', 'filed elsewhere') : 'MARIE',
     ];
     if (ret.lines.length === 0) rows.push([...head, '', '', '']);
-    for (const line of ret.lines) rows.push([...head, line.key, csvText(line.label), amount(line.amount, locale)]);
+    for (const line of ret.lines) rows.push([...head, csvText(line.key), csvText(line.label), amount(line.amount, locale)]);
   }
   return renderCsv(rows);
 }

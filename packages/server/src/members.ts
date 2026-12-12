@@ -108,6 +108,7 @@ export function registerMemberCommands(registry: CommandRegistry, options: Membe
       input: z.object({}),
       output: z.object({ members: z.array(listedMemberOutput), invitations: z.array(invitationOutput) }),
       scope: 'members:read',
+      actors: ['user'],
       risk: 'read',
       handler: async (_input, context) => {
         const store = context.tx.get(MEMBER_STORE);
@@ -136,6 +137,7 @@ export function registerMemberCommands(registry: CommandRegistry, options: Membe
       input: z.object({ memberId: id, limit: z.int().min(1).max(200).default(50), beforeSeq: z.int().min(1).optional() }),
       output: z.object({ entries: z.array(activityEntryOutput), nextBeforeSeq: z.int().nullable(), seenSeq: z.int().min(0) }),
       scope: 'members:read',
+      actors: ['user'],
       risk: 'read',
       handler: async (input, context) => {
         const store = context.tx.get(MEMBER_STORE);
@@ -161,6 +163,7 @@ export function registerMemberCommands(registry: CommandRegistry, options: Membe
       input: z.object({ memberId: id, seq: z.int().min(1) }),
       output: z.object({ memberId: id, seenSeq: z.int().min(0) }),
       scope: 'members:write',
+      actors: ['user'],
       risk: 'draft',
       // Only a mark: it is undone by nothing and needs no undoing; the command names itself like `setup.set_list_dismissed`.
       inverse: 'member.mark_activity_seen',
@@ -189,6 +192,7 @@ export function registerMemberCommands(registry: CommandRegistry, options: Membe
       }),
       output: z.object({ invitationId: id, link: z.string(), expiresAt: z.string(), mailed: z.boolean(), mailError: z.string().nullable() }),
       scope: 'members:write',
+      actors: ['user'],
       risk: 'draft',
       inverse: 'member.revoke_invitation',
       auditInput: (input) => ({ role: input.role, agentsAllowed: input.agentsAllowed ?? null, membershipExpiresAt: input.membershipExpiresAt ?? null, send: input.send }),
@@ -255,6 +259,7 @@ export function registerMemberCommands(registry: CommandRegistry, options: Membe
       input: z.object({ id }),
       output: z.object({ id, revoked: z.literal(true) }),
       scope: 'members:write',
+      actors: ['user'],
       risk: 'draft',
       inverse: 'member.invite',
       handler: async (input, context) => {
@@ -290,6 +295,7 @@ export function registerMemberCommands(registry: CommandRegistry, options: Membe
       }),
       output: memberOutput,
       scope: 'members:write',
+      actors: ['user'],
       risk: 'draft',
       inverse: 'member.update',
       auditOutput: auditMember,
@@ -322,6 +328,7 @@ export function registerMemberCommands(registry: CommandRegistry, options: Membe
       input: z.object({ id }),
       output: memberOutput,
       scope: 'members:write',
+      actors: ['user'],
       risk: 'irreversible',
       auditOutput: auditMember,
       handler: async (input, context) => {

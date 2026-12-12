@@ -290,7 +290,7 @@ export function buildTotals(plan: ImportPlan, runAt: Date): Totals {
 function cell(value: string | number | null): string {
   if (value === null) return '';
   let text = String(value);
-  if (/^[=+\-@\t\r]/.test(text) && !/^-?\d+([.,]\d+)?$/.test(text)) text = `'${text}`;
+  if (/^(?:[ \t\r\n]*[=+\-@]|[\t\r\n])/.test(text) && !/^-?\d+([.,]\d+)?$/.test(text)) text = `'${text}`;
   return /[;"\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 const amount = (text: string): string => text.replace('.', ',');

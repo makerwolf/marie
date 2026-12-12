@@ -98,7 +98,7 @@ function plain(minor: number, locale: 'de' | 'en'): string {
 
 /** A text of a person or an import as a CSV field: quoted when needed, and a leading formula character gets an apostrophe. */
 function textField(value: string): string {
-  const safe = /^[=+\-@\t\r]/u.test(value) ? `'${value}` : value;
+  const safe = /^(?:[ \t\r\n]*[=+\-@]|[\t\r\n])/u.test(value) ? `'${value}` : value;
   return /[;"\r\n]/u.test(safe) ? `"${safe.replace(/"/gu, '""')}"` : safe;
 }
 

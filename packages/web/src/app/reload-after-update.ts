@@ -16,18 +16,30 @@ interface ReloadEnvironment {
 
 /** Reloads unless it already did within the last minute; returns whether it did. */
 export function reloadOnceAfterUpdate(env: ReloadEnvironment): boolean {
-  const last = Number(env.storage.getItem(storageKey));
   const now = env.now();
-  if (Number.isFinite(last) && last > 0 && now - last < quietMs) return false;
-  env.storage.setItem(storageKey, String(now));
+  try {
+    const last = Number(env.storage.getItem(storageKey));
+    if (Number.isFinite(last) && last > 0 && now - last < quietMs) return false;
+    env.storage.setItem(storageKey, String(now));
+  } catch {
+    // Storage is blocked (privacy mode, policy). Without a record the loop guard cannot work, so do not reload at all:
+    // the error page is better than a reload loop.
+    return false;
+  }
   env.reload();
   return true;
 }
 
 export function installReloadAfterUpdate(target: Window = window): void {
   target.addEventListener('vite:preloadError', (event) => {
+    let storage: ReloadEnvironment['storage'];
+    try {
+      storage = target.sessionStorage;
+    } catch {
+      return; // Even reading the property throws when storage is blocked.
+    }
     const reloaded = reloadOnceAfterUpdate({
-      storage: target.sessionStorage,
+      storage,
       reload: () => target.location.reload(),
       now: () => Date.now(),
     });

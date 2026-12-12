@@ -27,9 +27,10 @@ interface PgError extends Error {
 export function translateInvoicingDbError(error: unknown): unknown {
   if (!(error instanceof Error)) return error;
   const pg = error as PgError;
-  if (pg.code === '23505' && (pg.constraint === 'document_number_unique' || pg.constraint === 'document_invoice_number_unique' || pg.constraint === 'document_cancellation_number_unique')) {
+  if (pg.code === '23505' && (pg.constraint === 'document_number_unique' || pg.constraint === 'document_invoice_number_unique' || pg.constraint === 'document_cancellation_number_unique' || pg.constraint === 'document_estimate_number_unique')) {
     return new InvoicingError('number_conflict', 'A document with this number exists already in this series. Set the next value of the sequence above it (number_sequence.set).');
   }
+  if (pg.code === '23505' && pg.constraint === 'document_layout_one_standard') return new InvoicingError('layout_version_conflict', 'The standard layout was changed in the meantime. Read the layouts again (layout.list) and repeat the change.');
   if (pg.code === '23505' && pg.constraint === 'document_layout_name_once') return new InvoicingError('layout_name_taken', 'Another layout has this name.');
   if (pg.code === '23505' && pg.constraint === 'document_layout_version_layout_id_version_no_key') return new InvoicingError('layout_version_conflict', 'The layout was changed in the meantime. Read it again (layout.get) and repeat the change.');
   if (pg.code === '23505' && pg.constraint === 'item_number_unique') return new InvoicingError('item_number_taken', 'Another item has this number.');

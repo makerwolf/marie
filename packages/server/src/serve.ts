@@ -126,7 +126,13 @@ function shutdown(): void {
     .then(() => app.stop())
     .then(() => stopPdfIsolation())
     .then(() => pool.end())
-    .finally(() => process.exit(0));
+    .then(
+      () => process.exit(0),
+      (error: unknown) => {
+        console.error('Shutdown failed:', error);
+        process.exit(1);
+      },
+    );
 }
 process.on('SIGINT', shutdown);
 process.on('SIGTERM', shutdown);
