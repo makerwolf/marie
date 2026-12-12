@@ -1079,6 +1079,29 @@ describe('income receipts (ADR-0045, slice 1)', () => {
       expect(await refused(env, 'receipt_series.create', { name: 'x', kind: 'standing', intervalMonths: 1, firstPeriod: '2026-04-01', fromReceiptId: income })).toMatchObject({ code: 'direction_not_for_series' });
     });
 
+    it('keeps the supplier, VAT id, IBAN, reference, line texts and names of a series out of the audit log', async () => {
+      const secrets = ['Vermieter Huber KG', 'ATU99887766', 'AT611904300234573201', 'REF-GEHEIM-77', 'Miete Bürohaus Linzer Straße', 'Notiz fuer Herrn Huber', 'Vertrag Huber.pdf', 'Beschreibung Huber'];
+      const hints = { iban: 'AT611904300234573201', reference: 'REF-GEHEIM-77', note: 'Notiz fuer Herrn Huber' };
+      const line = { description: 'Miete Bürohaus Linzer Straße', accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 10_00 };
+      const series = await run(env, 'receipt_series.create', {
+        name: 'Vermieter Huber KG Miete',
+        description: 'Beschreibung Huber',
+        kind: 'standing',
+        intervalMonths: 1,
+        firstPeriod: '2026-04-01',
+        template: { supplierName: 'Vermieter Huber KG', supplierVatId: 'ATU99887766', currency: 'EUR', paymentHints: hints, lines: [line], file: { fileName: 'Vertrag Huber.pdf', contentBase64: encodeBase64(samplePdf('v')) } },
+      });
+      await run(env, 'receipt_series.update', { id: series['id'], name: 'Vermieter Huber KG Büro', supplierName: 'Vermieter Huber KG', endDate: '2027-12-01' });
+      const added = await run(env, 'receipt_series.set_template', { seriesId: series['id'], validFrom: '2026-09-01', supplierName: 'Vermieter Huber KG', supplierVatId: 'ATU99887766', currency: 'EUR', paymentHints: hints, lines: [line] });
+      const version = (added['versions'] as Array<{ id: string; validFrom: string }>).find((candidate) => candidate.validFrom === '2026-09-01');
+      await run(env, 'receipt_series.remove_template_version', { seriesId: series['id'], versionId: version?.id });
+      const events = env.audit.events(ORG).filter((event) => event.command.startsWith('receipt_series.'));
+      expect(events.map((event) => event.command)).toEqual(['receipt_series.create', 'receipt_series.update', 'receipt_series.set_template', 'receipt_series.remove_template_version']);
+      const stored = JSON.stringify(events.map((event) => ({ input: event.input, output: event.output })));
+      for (const secret of secrets) expect(stored).not.toContain(secret);
+      expect(stored).toContain(series['id'] as string);
+    });
+
     it('imports a revenue voucher of a closed year as an income receipt, and refuses a kind the direction does not offer', async () => {
       const base = { sourceSystem: 'sevdesk', sourceKind: 'voucher', supplierName: 'Kunde', supplierVatId: null, documentNumber: null, issueDate: '2025-05-01', dueDate: null, currency: 'EUR', netTotal: 100_00, taxTotal: 20_00, grossTotal: 120_00, paymentHints: {}, lines: [{ description: 'x', accountId: id('sales'), net: 100_00, tax: 20_00, rateBp: 2000 }], relatesTo: '2025-05-01' };
       const made = await run(env, 'receipt.import', { ...base, sourceId: 'v1', kind: 'other', direction: 'income' });

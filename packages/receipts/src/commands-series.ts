@@ -207,6 +207,37 @@ const withoutBytes = <T extends { file?: z.output<typeof documentInput> | undefi
   return { ...rest, file: file === undefined || bytes === undefined ? null : { fileName: file.fileName, size: bytes.length, sha256: sha256Hex(bytes) } };
 };
 
+/**
+ * What the audit log keeps of a series template: counts, the currency and the hash of the document, never the supplier, its VAT id,
+ * the IBAN and reference of the payment hints, the line texts or the document's file name (all of them can name a person or a bank account).
+ */
+const auditTemplate = (template: { validFrom?: string | undefined; currency?: string | undefined; dueDays?: number | undefined; lines?: readonly unknown[] | undefined; supplierName?: string | null | undefined; supplierVatId?: string | null | undefined; paymentHints?: object | undefined; file?: z.output<typeof documentInput> | undefined }) => {
+  const document = withoutBytes({ file: template.file }).file;
+  return {
+    validFrom: template.validFrom ?? null,
+    currency: template.currency ?? null,
+    dueDays: template.dueDays ?? null,
+    lineCount: template.lines?.length ?? 0,
+    hasSupplier: template.supplierName != null,
+    hasVatId: template.supplierVatId != null,
+    hasPaymentHints: template.paymentHints !== undefined && Object.keys(template.paymentHints).length > 0,
+    file: document === null ? null : { size: document.size, sha256: document.sha256 },
+  };
+};
+
+/** The series as the audit log keeps it: ids, the grid and counts; no name, description, supplier, versions or receipts. */
+const auditSeries = (output: { id: string; kind: string | null; intervalMonths: number; firstPeriod: string | null; endDate: string | null; origin: string; versionCount: number; receiptCount: number; running: boolean }) => ({
+  id: output.id,
+  kind: output.kind,
+  intervalMonths: output.intervalMonths,
+  firstPeriod: output.firstPeriod,
+  endDate: output.endDate,
+  origin: output.origin,
+  versionCount: output.versionCount,
+  receiptCount: output.receiptCount,
+  running: output.running,
+});
+
 /** What a template of a made series needs once the fields are put together (from the input, and from the receipt it is made from). */
 interface TemplateDraft {
   readonly supplierName: string | null;
@@ -306,7 +337,20 @@ export function registerReceiptSeriesCommands(registry: CommandRegistry, countri
       }),
       scope: 'import:write',
       risk: 'irreversible',
-      auditInput: withoutBytes,
+      auditInput: (input) => ({
+        runId: input.runId ?? null,
+        sourceSystem: input.sourceSystem,
+        sourceKind: input.sourceKind,
+        sourceId: input.sourceId,
+        intervalMonths: input.intervalMonths,
+        startDate: input.startDate,
+        endDate: input.endDate,
+        relatesTo: input.relatesTo,
+        kind: input.kind ?? null,
+        firstPeriod: input.firstPeriod ?? null,
+        template: input.template === undefined ? null : auditTemplate(input.template),
+        file: auditTemplate({ file: input.file }).file,
+      }),
       handler: async (input, context) => {
         const imports = context.tx.get(IMPORT_STORE);
         const repo = repository(context);
@@ -424,7 +468,15 @@ export function registerReceiptSeriesCommands(registry: CommandRegistry, countri
       output: seriesDetailOutput.extend({ fileStored: z.boolean(), fileShared: z.boolean() }),
       scope: 'receipts:write',
       risk: 'irreversible',
-      auditInput: (input) => ({ ...input, template: withoutBytes(input.template) }),
+      auditInput: (input) => ({
+        kind: input.kind,
+        intervalMonths: input.intervalMonths,
+        firstPeriod: input.firstPeriod,
+        endDate: input.endDate,
+        fromReceiptId: input.fromReceiptId ?? null,
+        template: auditTemplate(input.template),
+      }),
+      auditOutput: (output) => ({ ...auditSeries(output), fileStored: output.fileStored, fileShared: output.fileShared }),
       handler: async (input, context) => {
         const repo = repository(context);
         let from: ReceiptDetail | undefined;
@@ -482,6 +534,9 @@ export function registerReceiptSeriesCommands(registry: CommandRegistry, countri
       output: seriesDetailOutput,
       scope: 'receipts:write',
       risk: 'irreversible',
+      // Name, description and supplier name are free text: the log keeps which fields were changed and the grid values.
+      auditInput: ({ id: seriesId, ...patch }) => ({ id: seriesId, changed: Object.keys(patch).sort(), kind: patch.kind ?? null, firstPeriod: patch.firstPeriod ?? null, endDate: patch.endDate ?? null }),
+      auditOutput: auditSeries,
       handler: async ({ id: seriesId, ...patch }, context) => {
         const repo = repository(context);
         await repo.lockSeries(seriesId);
@@ -522,7 +577,8 @@ export function registerReceiptSeriesCommands(registry: CommandRegistry, countri
       scope: 'receipts:write',
       risk: 'irreversible',
       inverse: 'receipt_series.remove_template_version',
-      auditInput: withoutBytes,
+      auditInput: (input) => ({ seriesId: input.seriesId, ...auditTemplate(input) }),
+      auditOutput: (output) => ({ ...auditSeries(output), fileStored: output.fileStored, fileShared: output.fileShared }),
       handler: async (input, context) => {
         const repo = repository(context);
         await repo.lockSeries(input.seriesId);
@@ -556,6 +612,7 @@ export function registerReceiptSeriesCommands(registry: CommandRegistry, countri
       output: seriesDetailOutput,
       scope: 'receipts:write',
       risk: 'irreversible',
+      auditOutput: auditSeries,
       handler: async (input, context) => {
         const repo = repository(context);
         await repo.lockSeries(input.seriesId);
