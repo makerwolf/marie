@@ -20,6 +20,7 @@ import { FromEstimate } from '../estimates/FromEstimate';
 import { EntryLines } from '../journal/JournalDetail';
 import { periodName, periodParams } from '../vat/vatModel';
 import { periodRefOf, useSubmittedFilings } from '../journal/lock';
+import { SettlementNote } from '../journal/SettlementParts';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
 import { DiscountTotalsRows } from './DocumentDiscount';
 import { InvoiceProtocol } from './InvoiceProtocol';
@@ -725,6 +726,9 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
                   </table>
                 </div>
               )}
+              {doc.payments.filter((payment) => payment.state !== 'reversed').slice(0, 20).map((payment) => (
+                <SettlementNote key={payment.id} entryId={payment.journalEntryId} self={{ invoiceId: doc.id }} />
+              ))}
             </section>
           )}
           <Deliveries deliveries={detail.deliveries} showRevision />

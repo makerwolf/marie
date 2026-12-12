@@ -7,6 +7,7 @@ import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { EntryLines } from '../journal/JournalDetail';
+import { SettlementHint } from '../journal/SettlementParts';
 import { BookWithoutDocument, type BookResult } from './BookWithoutDocument';
 import { CustomerCredit } from './CustomerCredit';
 import { counterpartyOf, type BankAccount, type Transaction, type TransactionLink } from './bankModel';
@@ -368,7 +369,10 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
           <p className="muted">{t('bankTx.links.none')}</p>
         ) : (
           <ul className={styles['links']} aria-label={t('bankTx.links')} data-testid="tx-links">
-            {transaction.links.map((link) => (
+            {transaction.links.map((link) => {
+              // Older answers and test doubles may lack the list; a link then shows its one document as before.
+              const documents = link.documents ?? [];
+              return (
               <li key={link.entryId} className={styles['link']} data-status={link.entryStatus} data-testid="tx-link">
                 <div className="cluster-between">
                   <p className="cluster">
@@ -384,27 +388,54 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
                     </button>
                   )}
                 </div>
-                <p>
-                  {link.invoice !== null ? (
-                    <Link to="/invoices/$invoiceId" params={{ invoiceId: link.invoice.id }}>
-                      {t('bankTx.link.invoice', { number: link.invoice.number ?? '' })}
-                    </Link>
-                  ) : link.receiptId !== null ? (
-                    <Link to="/receipts/$receiptId" params={{ receiptId: link.receiptId }}>
-                      {t('bankTx.link.receipt')}
-                    </Link>
-                  ) : (
-                    <span className="muted">{t('bankTx.link.none')}</span>
-                  )}
-                  {link.entryStatus === 'reversed' && <span className="muted"> · {t('bankTx.link.reversedNote')}</span>}
-                </p>
+                {documents.length > 1 ? (
+                  <div className="stack-sm" data-testid="tx-link-documents">
+                    <p>
+                      <strong>{t('settle.doc.title')}.</strong> {t('settle.doc.tx')}
+                    </p>
+                    <ul className="stack-sm" aria-label={t('settle.doc.listLabel')}>
+                      {documents.map((document) => (
+                        <li key={`${document.kind}-${document.id}`} data-testid="tx-link-document">
+                          {document.kind === 'invoice' ? (
+                            <Link to="/invoices/$invoiceId" params={{ invoiceId: document.id }}>
+                              {t('bankTx.link.invoice', { number: document.number ?? '' })}
+                            </Link>
+                          ) : (
+                            <Link to="/receipts/$receiptId" params={{ receiptId: document.id }}>
+                              {document.documentNumber === null ? t('settle.doc.receiptNoNumber') : t('settle.doc.receipt', { number: document.documentNumber })}
+                              {document.supplierName !== null && ` · ${document.supplierName}`}
+                            </Link>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                    {link.entryStatus === 'reversed' && <p className="muted">{t('bankTx.link.reversedNote')}</p>}
+                  </div>
+                ) : (
+                  <p>
+                    {link.invoice !== null ? (
+                      <Link to="/invoices/$invoiceId" params={{ invoiceId: link.invoice.id }}>
+                        {t('bankTx.link.invoice', { number: link.invoice.number ?? '' })}
+                      </Link>
+                    ) : link.receiptId !== null ? (
+                      <Link to="/receipts/$receiptId" params={{ receiptId: link.receiptId }}>
+                        {t('bankTx.link.receipt')}
+                      </Link>
+                    ) : (
+                      <span className="muted">{t('bankTx.link.none')}</span>
+                    )}
+                    {link.entryStatus === 'reversed' && <span className="muted"> · {t('bankTx.link.reversedNote')}</span>}
+                  </p>
+                )}
+                {documents.length <= 1 && link.entryStatus !== 'reversed' && <SettlementHint entryId={link.entryId} />}
                 {link.entryStatus === 'draft' && <DraftEntry entryId={link.entryId} focusPost={justCreated?.entryId === link.entryId} onChanged={() => {
                   // The button that was pressed is gone: the keyboard goes to the top of the transaction, where the new state is.
                   setJustCreated(undefined);
                   dataHeading.current?.focus({ preventScroll: true });
                 }} />}
               </li>
-            ))}
+              );
+            })}
           </ul>
         )}
       </section>
