@@ -1,3 +1,4 @@
+import { Link } from '@tanstack/react-router';
 import { useId, useState } from 'react';
 import { useCan, useCommandMutation } from '../../api/hooks';
 import { useI18n } from '../../i18n';
@@ -76,6 +77,9 @@ export function UnassignedBlock({ year, rows, accounts, currency, usual }: { yea
     <section aria-labelledby="year-end-unassigned" className="stack-sm" data-testid="unassigned">
       <h2 id="year-end-unassigned">{t('yearEnd.unassigned.title')}</h2>
       <p className="muted">{t('yearEnd.unassigned.lead')}</p>
+      <p className="muted">
+        {t('categories.fromYearEnd')} <Link to="/settings/categories">{t('categories.fromYearEnd.link')}</Link>.
+      </p>
       <ul className={styles['accounts']} aria-label={t('yearEnd.unassigned.caption', { year: String(year) })}>
         {rows.map((row) => (
           <Row key={row.accountId} year={year} account={row} accounts={accounts} currency={currency} usual={usual} />

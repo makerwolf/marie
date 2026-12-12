@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { useId } from 'react';
 import { useCan, useCommandMutation } from '../../api/hooks';
 import { useI18n } from '../../i18n';
@@ -108,14 +109,15 @@ export function PrivateShareFields({ index, line, result, currency, disabled, er
           <p className="hint">{t('privateShare.effect.hint')}</p>
           {fromDefault && (
             <p className="hint" data-testid="private-share-from-default">
-              {t('privateShare.default.applied', { category: accountName ?? '' })}
+              {t('privateShare.default.applied', { category: accountName ?? '' })} <Link to="/settings/categories">{t('categories.fromReceipt')}</Link>
             </p>
           )}
         </>
       )}
       {categoryDefault !== null && accountName !== null && !fromDefault && !sameAsDefault && (
         <p className="hint" data-testid="private-share-default-hint">
-          {share === null ? t('privateShare.default.none', { category: accountName, percent: defaultPercent }) : t('privateShare.default.other', { category: accountName, percent: defaultPercent })}
+          {share === null ? t('privateShare.default.none', { category: accountName, percent: defaultPercent }) : t('privateShare.default.other', { category: accountName, percent: defaultPercent })}{' '}
+          <Link to="/settings/categories">{t('categories.fromReceipt')}</Link>
         </p>
       )}
       {line.accountId !== null && accountName !== null && (

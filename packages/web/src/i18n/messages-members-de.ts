@@ -150,6 +150,8 @@ export const membersDe = {
   'members.activity.do.tax_account.transfer': 'Übertrag auf das Steuerkonto gebucht',
   'members.activity.do.account.create': 'Konto angelegt',
   'members.activity.do.account.set_active': 'Konto ein- oder ausgeblendet',
+  'members.activity.do.account.set_private_share_default': 'Vorgabe für den Privatanteil einer Kategorie gesetzt oder entfernt',
+  'members.activity.do.account.set_report_category': 'Kategorie des Jahresabschlusses für ein Konto gewählt oder zurückgenommen',
   'members.activity.do.chart.install_template': 'Kontenplan eingerichtet',
   'members.activity.do.chart.install_country_template': 'Kontenplan des Landes eingerichtet',
   'members.activity.do.contact.create': 'Kontakt angelegt',
