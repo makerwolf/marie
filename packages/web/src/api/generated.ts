@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "de54e16090516dbd";
+export const GENERATED_COMMANDS_VERSION = "8f221c028e0128a4";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -5110,34 +5110,6 @@ export interface CommandTypes {
         path: string;
         description: string;
       }[];
-    };
-  };
-  /** Writes the audit event of one download of the handover package: who, the period, the counts per part. No names, no amounts. The route GET /api/handover-package runs it before it sends the first byte; every document file in the archive also gets its own entry in the file access log (kind export). It has no effect besides the audit event, and it cannot be taken back. */
-  "handover.record_export": {
-    input: {
-      from: string;
-      to: string;
-      counts: {
-        entries: number;
-        entryLines: number;
-        accounts: number;
-        receipts: number;
-        invoices: number;
-        openItems: number;
-        vatReturns: number;
-        assets: number;
-        privateRows: number;
-        inquiryPosts: number;
-        statements: number;
-      };
-      documents: {
-        count: number;
-        bytes: number;
-      };
-      files: number;
-    };
-    output: {
-      recorded: true;
     };
   };
   /** Read only: does a VAT ID or a tax number have the format the country module knows? A format check only: `formatVerified` says whether the module could check the format against an official source (not yet), and nothing here says that an identifier is valid or assigned. */
@@ -14812,7 +14784,6 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "fx_rate.list": { scope: "ledger:read", risk: "read", inverse: null },
   "fx_rate.set": { scope: "ledger:write", risk: "draft", inverse: "fx_rate.set" },
   "handover.preview": { scope: "handover:export", risk: "read", inverse: null },
-  "handover.record_export": { scope: "handover:export", risk: "irreversible", inverse: null },
   "identifier.check": { scope: "contacts:read", risk: "read", inverse: null },
   "import.account": { scope: "import:write", risk: "irreversible", inverse: null },
   "import.bank_account": { scope: "import:write", risk: "irreversible", inverse: null },

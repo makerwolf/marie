@@ -33,15 +33,13 @@ describe('roles to scopes', () => {
 
   it('gives the handover package to the owner, the member and both advisors, as a fixed addition, and to no agent', () => {
     for (const role of ['owner', 'member', 'advisor_reads', 'advisor_books'] as const) expect((scopes.get(role) as Set<string>).has('handover:export'), role).toBe(true);
-    for (const name of ['handover.preview', 'handover.record_export']) {
-      expect(registry.get(name)?.scope, name).toBe('handover:export');
-      expect(registry.get(name)?.actors, name).toEqual(['user']);
-    }
+    expect(registry.get('handover.preview')?.scope).toBe('handover:export');
+    expect(registry.get('handover.preview')?.actors).toEqual(['user']);
     expect(registry.get('handover.preview')?.risk).toBe('read');
-    // the download is audited, so the command that writes the event is not a read
-    expect(registry.get('handover.record_export')?.risk).toBe('irreversible');
+    // the audit event of a download is written by the route; no command lets a caller write it
+    expect(registry.get('handover.record_export')).toBeUndefined();
     expect(HUMAN_ONLY_SCOPES.has('handover:export')).toBe(true);
-    expect(buildCatalog(registry, new Set(['handover:export'])).commands.map((command) => command.name)).toEqual(['handover.preview', 'handover.record_export']);
+    expect(buildCatalog(registry, new Set(['handover:export'])).commands.map((command) => command.name)).toEqual(['handover.preview']);
     // an agent's list of tools never shows them
     expect(registry.listFor(new Set(['handover:export']), { actorType: 'agent' })).toEqual([]);
   });
@@ -127,7 +125,6 @@ describe('command catalog', () => {
     // besides disconnecting one's own agents, only what takes part in inquiries (the daily mail is for the system and not in the catalog)
     expect(accountant.commands.filter((command) => command.risk !== 'read').map((command) => command.name)).toEqual([
       'agent.revoke_grant',
-      'handover.record_export',
       'inquiry.ask',
       'inquiry.discard_draft',
       'inquiry.mark_read',

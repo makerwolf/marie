@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 266 Befehle in 46 Gruppen.
+Stand: 265 Befehle in 46 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -43,7 +43,7 @@ Stand: 266 Befehle in 46 Gruppen.
 | [`file_access.*`](file_access.md) | 1 | [Einstellungen](../einstellungen.md) |
 | [`fiscal_year.*`](fiscal_year.md) | 3 | [Journal und Kontenplan](../journal.md) |
 | [`fx_rate.*`](fx_rate.md) | 3 | [Fremdwährung](../fremdwaehrung.md) |
-| [`handover.*`](handover.md) | 2 | – |
+| [`handover.*`](handover.md) | 1 | – |
 | [`identifier.*`](identifier.md) | 1 | [Kontakte](../kontakte.md) |
 | [`import.*`](import.md) | 9 | [Umstieg von sevdesk](../import-sevdesk.md) |
 | [`import_draft.*`](import_draft.md) | 27 | [Umstieg von sevdesk](../import-sevdesk.md) |
@@ -95,7 +95,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `file_access:read` | 1 | ja | – | – | – |
 | `files:read` | 3 | ja | ja | ja | ja |
 | `filings:write` | 7 | ja | ja | – | ja |
-| `handover:export` | 2 | ja | ja | ja | ja |
+| `handover:export` | 1 | ja | ja | ja | ja |
 | `import:read` | 13 | ja | ja | ja | ja |
 | `import:write` | 30 | ja | ja | – | – |
 | `inquiries:read` | 6 | ja | ja | ja | ja |
@@ -211,7 +211,6 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`fx_rate.list`](fx_rate.md#fx_ratelist) | `ledger:read` | `read` |
 | [`fx_rate.set`](fx_rate.md#fx_rateset) | `ledger:write` | `draft` |
 | [`handover.preview`](handover.md#handoverpreview) | `handover:export` | `read` |
-| [`handover.record_export`](handover.md#handoverrecord_export) | `handover:export` | `irreversible` |
 | [`identifier.check`](identifier.md#identifiercheck) | `contacts:read` | `read` |
 | [`import_draft.account_mapping`](import_draft.md#import_draftaccount_mapping) | `import:read` | `read` |
 | [`import_draft.account_mapping_context`](import_draft.md#import_draftaccount_mapping_context) | `import:read` | `read` |
