@@ -188,6 +188,19 @@ export type LinkEntryStatus = 'draft' | 'posted' | 'reversed';
 /** What an entry belongs to: an invoice (its lines carry the document), a receipt, or nothing (a plain or manual entry). */
 export type LinkOrigin = { readonly kind: 'invoice'; readonly id: string; readonly number: string | null } | { readonly kind: 'receipt'; readonly id: string };
 
+/** A document an entry belongs to (a settlement has several): its lines carry the invoice or the receipt. */
+export type LinkDocument =
+  | { readonly kind: 'invoice'; readonly id: string; readonly number: string | null }
+  | { readonly kind: 'receipt'; readonly id: string; readonly documentNumber: string | null; readonly supplierName: string | null };
+
+/** What `origin` is for the documents of an entry: the first invoice, else the first receipt, else nothing (documents are in line order). */
+export function originOfDocuments(documents: readonly LinkDocument[]): LinkOrigin | null {
+  const invoice = documents.find((document) => document.kind === 'invoice');
+  if (invoice !== undefined) return { kind: 'invoice', id: invoice.id, number: invoice.number };
+  const receipt = documents.find((document) => document.kind === 'receipt');
+  return receipt === undefined ? null : { kind: 'receipt', id: receipt.id };
+}
+
 export interface BankMatchRecord {
   readonly id: string;
   readonly transactionId: string;
@@ -201,7 +214,10 @@ export interface BankMatchRecord {
 /** A link with what the commands show of its entry. */
 export interface BankMatchView extends BankMatchRecord {
   readonly entryStatus: LinkEntryStatus;
+  /** The first document of the entry (an invoice before a receipt), kept for the single-document links; `documents` has all of them. */
   readonly origin: LinkOrigin | null;
+  /** Every invoice and receipt the lines of the entry carry, each once, in the order of the lines. Several for a settlement (ADR-0025). */
+  readonly documents: readonly LinkDocument[];
 }
 
 export interface NewBankMatch {

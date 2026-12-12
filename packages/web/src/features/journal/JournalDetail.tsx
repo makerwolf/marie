@@ -9,6 +9,7 @@ import { InquiryPanel } from '../inquiries/InquiryPanel';
 import styles from './Journal.module.css';
 import { EntryLock } from './lock';
 import { ReverseDialog } from './ReverseDialog';
+import { SettlementBlock } from './SettlementParts';
 import { StatusBadge, useAccounts, useEntry, type Entry } from './shared';
 import { useTaxCodeNames } from './taxNames';
 
@@ -285,6 +286,7 @@ export function JournalDetail({ entryId }: { entryId: string }) {
         )}
       </dl>
       <EntryLock entry={data} />
+      <SettlementBlock entryId={entryId} />
       <EntryLines entry={data} />
       <InquiryPanel subject={{ kind: 'journal_entry', id: entryId }} />
       <TechnicalDetails entry={data} />

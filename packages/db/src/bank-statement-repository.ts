@@ -1,5 +1,6 @@
 import {
   BankError,
+  originOfDocuments,
   type ActorRef,
   type BankAccountCoverage,
   type BankMatchRecord,
@@ -495,26 +496,39 @@ export class PgBankStatementRepository implements BankStatementRepository {
           created_by_actor_type: string;
           created_by_actor_id: string;
           entry_status: LinkEntryStatus;
-          document_id: string | null;
-          document_number: string | null;
-          receipt_id: string | null;
+          documents: Array<{ kind: 'invoice'; id: string; number: string | null } | { kind: 'receipt'; id: string; documentNumber: string | null; supplierName: string | null }>;
         }>`
           SELECT m.id, m.transaction_id, m.journal_entry_id, m.amount, m.created_at, m.created_by_actor_type, m.created_by_actor_id,
                  CASE WHEN e.status = 'draft' THEN 'draft'
                       WHEN EXISTS (SELECT FROM journal_entry r WHERE r.organization_id = e.organization_id AND r.reverses_entry_id = e.id AND r.status = 'posted') THEN 'reversed'
                       ELSE 'posted' END AS entry_status,
-                 o.document_id, d.number AS document_number, o.receipt_id
+                 o.documents
           FROM bank_match m
           JOIN journal_entry e ON e.organization_id = m.organization_id AND e.id = m.journal_entry_id
           LEFT JOIN LATERAL (
-            SELECT max(l.document_id::text)::uuid AS document_id, max(l.receipt_id::text)::uuid AS receipt_id
-            FROM journal_line l WHERE l.organization_id = m.organization_id AND l.entry_id = m.journal_entry_id
+            -- every document of the entry once, in the order of its first line (a settlement has several)
+            SELECT COALESCE(jsonb_agg(x.doc ORDER BY x.first_position, x.id), '[]'::jsonb) AS documents
+            FROM (
+              SELECT l.document_id AS id, min(l.position) AS first_position,
+                     jsonb_build_object('kind', 'invoice', 'id', l.document_id, 'number', d.number) AS doc
+              FROM journal_line l
+              JOIN document d ON d.organization_id = l.organization_id AND d.id = l.document_id
+              WHERE l.organization_id = m.organization_id AND l.entry_id = m.journal_entry_id AND l.document_id IS NOT NULL
+              GROUP BY l.document_id, d.number
+              UNION ALL
+              SELECT l.receipt_id AS id, min(l.position) AS first_position,
+                     jsonb_build_object('kind', 'receipt', 'id', l.receipt_id, 'documentNumber', r.document_number, 'supplierName', r.supplier_name) AS doc
+              FROM journal_line l
+              JOIN receipt r ON r.organization_id = l.organization_id AND r.id = l.receipt_id
+              WHERE l.organization_id = m.organization_id AND l.entry_id = m.journal_entry_id AND l.receipt_id IS NOT NULL
+              GROUP BY l.receipt_id, r.document_number, r.supplier_name
+            ) x
           ) o ON true
-          LEFT JOIN document d ON d.organization_id = m.organization_id AND d.id = o.document_id
           WHERE m.transaction_id = ANY(${ids}::uuid[])
           ORDER BY m.id`.execute(this.#db)
       ).rows;
       for (const row of rows) {
+        const documents = row.documents;
         const view: BankMatchView = {
           id: row.id,
           transactionId: row.transaction_id,
@@ -523,7 +537,8 @@ export class PgBankStatementRepository implements BankStatementRepository {
           createdAt: row.created_at.toISOString(),
           createdBy: { type: row.created_by_actor_type, id: row.created_by_actor_id },
           entryStatus: row.entry_status,
-          origin: row.document_id !== null ? { kind: 'invoice', id: row.document_id, number: row.document_number } : row.receipt_id !== null ? { kind: 'receipt', id: row.receipt_id } : null,
+          origin: originOfDocuments(documents),
+          documents,
         };
         result.set(row.transaction_id, [...(result.get(row.transaction_id) ?? []), view]);
       }

@@ -147,5 +147,15 @@ function savepointsOf(trx: Transaction<Database>): Savepoints {
         depth -= 1;
       }
     },
+    async discard<T>(work: () => Promise<T>): Promise<T> {
+      const name = `marie_sp_${++depth}`;
+      await sql.raw(`SAVEPOINT ${name}`).execute(trx);
+      try {
+        return await work();
+      } finally {
+        await sql.raw(`ROLLBACK TO SAVEPOINT ${name}`).execute(trx);
+        depth -= 1;
+      }
+    },
   };
 }

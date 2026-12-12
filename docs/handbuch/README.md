@@ -47,7 +47,7 @@ Angebot → Rechnung → Beleg → Buchhaltung → Geld
 
 | Seite | Inhalt |
 |---|---|
-| [Bank](bank.md) | Bankkonten, Auszüge einlesen, Umsätze zuordnen, Sammelzahlungen |
+| [Bank](bank.md) | Bankkonten, Auszüge einlesen, Umsätze zuordnen, Verrechnungen |
 | [Bankabruf](bankabruf.md) | Umsätze über YAXI von der Bank holen |
 | [Journal und Kontenplan](journal.md) | Buchungen, Kategorien, Storno statt Ändern, Geschäftsjahre |
 | [Umsatzsteuer](umsatzsteuer.md) | Voranmeldung (U 30), Meldungen, Sperre, Korrektur, Datei für FinanzOnline |

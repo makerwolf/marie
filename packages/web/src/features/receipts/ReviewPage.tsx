@@ -19,6 +19,7 @@ import styles from './Review.module.css';
 import { SeriesFallback, SeriesNote } from './SeriesParts';
 import { ReviewFields, type ReviewApi } from './ReviewFields';
 import { EntryLockNote } from '../journal/lock';
+import { SettlementNote } from '../journal/SettlementParts';
 import { DocumentViewer } from './viewer/DocumentViewer';
 
 /** The receipt to look at after this one: the oldest that still needs data or a look (what is half done first), else the oldest in the inbox. */
@@ -270,6 +271,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
             <Alert kind="info" title={t(`review.frozen.${frozen}.title`)}>
               <span>{t(`review.frozen.${frozen}.body`)}</span>
               <EntryList entries={data.entries} />
+              <SettlementNote entryId={data.journalEntryId} self={{ receiptId: data.id }} />
               {frozen === 'draft' && draftEntry !== undefined && canWrite && (
                 <p>
                   <button type="button" className="btn btn-primary btn-sm" onClick={openBook} data-testid="open-draft">
