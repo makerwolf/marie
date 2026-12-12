@@ -544,6 +544,7 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
       netTotal: candidate.netTotal,
       taxTotal: candidate.taxTotal,
       grossTotal: candidate.grossTotal,
+      discount: candidate.discount,
       fileName: candidate.fileName,
       relatesTo: partner !== null && partner.invoiceDate > candidate.relatesTo ? partner.invoiceDate : candidate.relatesTo,
       payments: candidate.payments,

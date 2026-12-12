@@ -1973,6 +1973,9 @@ Eingabe:
     tax: number;
     gross: number;
   };
+  discount?: {
+    amount: number;
+  } | null;
   relatesTo: string;
   pdfBase64?: string;
   importedAs?: "advance_invoice";

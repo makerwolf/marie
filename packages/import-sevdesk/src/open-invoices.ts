@@ -85,6 +85,8 @@ export interface OpenInvoiceCandidate {
   readonly netTotal: number;
   readonly taxTotal: number;
   readonly grossTotal: number;
+  /** The discount on the whole document (`sumDiscounts`), net, when the positions less it give the header sums (ADR-0037); the lines are before it and the totals after it; `null`: none. */
+  readonly discount: number | null;
   /** The open year it belongs to: the year of its date, or the first open year for a document dated before the boundary. */
   readonly planYear: number;
   /** The latest of its date and its payments. */

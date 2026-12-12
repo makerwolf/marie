@@ -157,8 +157,56 @@ Limits:
   the planner groups by rate, MARIE by tax code and rate. Where two tax
   codes share a rate the results may differ by a cent, and the import would
   then refuse the estimate with `validation_failed` (not tried).
-- Invoices of open years with a discount on the whole document are not
-  imported with it (unchanged from point 8).
+- Invoices with a discount on the whole document are imported since
+  2026-12-12 (see "As built (2026-12-12)"); the grouping by rate (not by tax
+  code) of the planner holds for them too.
 - Not looked at: the PDF of a discounted invoice by eye, the editor on a
   real phone, the issued estimate with a discount in the sevdesk import
   against the real export.
+
+## As built (2026-12-12): invoices and the rounding cent
+
+Two causes made the sevdesk import skip documents with `sums_mismatch`.
+
+**Discount on an issued invoice.** The old system stores `sumDiscounts`
+(negative) on an invoice too. `discountedPositions` (next to
+`discountedSums` in `estimates.ts`; `discountedSums` is its sum, no second
+logic) gives each position after its share of the discount, as
+`spreadDiscountAndTax` does per line (tested per position against it). When
+the positions less the discount give the header exactly (no rounding
+tolerance together with a discount, as for estimates), the invoice is
+imported with the discount: reason `invoice_document_discount` (flagged).
+- A closed year books the amounts after the discount (the positions carry
+  the discounted amounts, so the payments split by them).
+- An open year keeps the lines from the ORIGINAL positions (net before the
+  discount), carries `discount` and totals after it; `invoice.import_issued`
+  takes `discount: { amount }` like `estimate.import_issued` and checks the
+  totals (`validation_failed`). With `importedAs: "advance_invoice"` it is
+  refused (`document_discount_not_allowed`), as an advance invoice of MARIE.
+- A positive `sumDiscounts` (a surcharge) or a discount that does not give
+  the header stays `sums_mismatch`.
+
+**The rounding cent** (`reconcileSums`, `sums-rounding.ts`). sevdesk rounds
+a half cent differently in the header and in a position (header 832 / 167 /
+999, position 833 / 166 / 999). The header values win: the gross must match
+the sum of the positions' gross, and per tax rate the tax may move by whole
+cents (at most one per position) to a value within half a cent of the exact
+tax of that rate's gross (a tie counts, so 166 and 167 are both allowed for
+a gross of 999 at 20 %); the sum of those taxes must be the header's tax.
+With several choices the fewest rates change, then the earliest. The cent
+moves to the position with the largest gross of that rate (net against tax,
+gross unchanged). Applied to vouchers, invoices, the amounts in a foreign
+currency (separately from the Euro amounts) and estimates (not together
+with a discount); anything else (two cents on a position, another gross, a
+cent into a 0 % rate or across rates) stays a mismatch. Reasons
+`sums_rounding_cent` and `estimate_sums_rounding_cent` (flagged, counted
+per document).
+
+Not known: whether sevdesk's own VAT figures used the header or the
+positions; the bookings and totals here follow the header.
+
+Limits: an advance invoice with a discount fails at the import command
+(counted as a refusal); one tax code per rate is assumed, as for
+estimates; the spread was tested against `spreadDiscountAndTax` with
+synthetic cases and two real-shaped ones (both 20 %), never run with the
+real export.
