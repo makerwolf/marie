@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { gatedProviderCalls, startBankFetch, yaxiConnectionFactory } from './bank-connection.js';
+import { gatedProviderCalls, startBankFetch, yaxiCheckFactory, yaxiConnectionFactory } from './bank-connection.js';
 import { ExternalCallGate } from './external-calls.js';
 
 describe('the bank fetch of the installation (ADR-0032)', () => {
@@ -39,6 +39,28 @@ describe('the bank fetch of the installation (ADR-0032)', () => {
       { keyId: 'key-1', environment: 'integration' },
       { keyId: 'key-2', environment: 'integration' },
     ]);
+  });
+
+  it('keeps one adapter per organization: a new key takes the slot, and a key that is only checked is never kept', () => {
+    const secret = Buffer.from('a-secret').toString('base64');
+    let made = 0;
+    const create = ((): never => ({ id: ++made }) as never) as never;
+    const factory = yaxiConnectionFactory('integration', create);
+    const first = factory({ keyId: 'key-1', secret, organizationId: 'org-1' });
+    expect(factory({ keyId: 'key-1', secret, organizationId: 'org-1' })).toBe(first);
+    // many checks of wrong keys build adapters that nothing keeps
+    const check = yaxiCheckFactory('integration', create);
+    for (let index = 0; index < 100; index += 1) check({ keyId: `bad-${index}`, secret, organizationId: 'org-2' });
+    expect(factory({ keyId: 'key-1', secret, organizationId: 'org-1' })).toBe(first);
+    // a replaced key of the same organization takes over its slot (one slot, not two)
+    const second = factory({ keyId: 'key-2', secret, organizationId: 'org-1' });
+    expect(second).not.toBe(first);
+    expect(factory({ keyId: 'key-2', secret, organizationId: 'org-1' })).toBe(second);
+  });
+
+  it('passes the deadline signal of the gate to the call', async () => {
+    const runner = gatedProviderCalls(new ExternalCallGate(1));
+    await expect(runner.run(async (signal) => signal?.aborted)).resolves.toBe(false);
   });
 
   it('shares the slots of the gate: a call gets busy when they are taken', async () => {

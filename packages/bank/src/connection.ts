@@ -86,11 +86,13 @@ export type BalanceOutcome =
 
 export interface BankConnection {
   /** Searches the provider's banks by name, BIC or bank code. */
-  searchBanks(term: string): Promise<BankListing[]>;
+  searchBanks(term: string, signal?: AbortSignal): Promise<BankListing[]>;
   /** Starts connecting a bank (redirect banks only). `returnUrl` is where the bank sends the person back to. */
   startConnection(input: { bankId: string; returnUrl: string }): Promise<ConnectStep>;
   /** Continues a flow after a redirect or a waiting step. An unknown or timed-out flow is `failed` with `expired`. */
   continueConnection(flow: string): Promise<ConnectStep>;
+  /** Forgets a started flow that will not be continued (replaced by a new start). Optional: an adapter without memory per flow has nothing to do. */
+  dropFlow?(flow: string): void;
   /** Booked entries of the account from `from` (ISO date) to `to` (ISO date, inclusive; default: now). Needs no person while the consent holds. */
   fetchTransactions(input: {
     bankId: string;
@@ -98,6 +100,8 @@ export interface BankConnection {
     account: { iban: string; currency: string };
     from: string;
     to?: string;
+    /** Aborted when the deadline of the call passed: the adapter starts no further call then. */
+    signal?: AbortSignal | undefined;
     /** A person triggered this fetch and is in session (the bank's limit for fetches without the person does not apply). */
     userPresent: boolean;
   }): Promise<FetchOutcome>;
@@ -108,5 +112,21 @@ export interface BankConnection {
     account: { iban: string; currency: string };
     /** See `fetchTransactions`. */
     userPresent: boolean;
+    signal?: AbortSignal | undefined;
   }): Promise<BalanceOutcome>;
+}
+
+/**
+ * Whether an address the provider gave for the person's browser may be followed: https, or http to this machine (development and tests).
+ * Anything else (javascript:, data:, a plain http address elsewhere) would send the person, or their bank session, somewhere unsafe.
+ */
+export function isSafeRedirectUrl(text: string): boolean {
+  let url: URL;
+  try {
+    url = new URL(text);
+  } catch {
+    return false;
+  }
+  if (url.protocol === 'https:') return true;
+  return url.protocol === 'http:' && (url.hostname === 'localhost' || url.hostname === '127.0.0.1' || url.hostname === '[::1]');
 }

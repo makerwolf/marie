@@ -15,7 +15,7 @@
  *
  * Connection data, IBANs and the texts of entries never reach a log: the audit log gets counts and codes only.
  */
-import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
+import { COMMIT_HOOKS, defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { FILE_STORE, sanitizeFileName } from '@marie/files';
 import { organizationOf, type BankAccount } from '@marie/ledger';
 import { z } from 'zod';
@@ -121,7 +121,7 @@ export function registerBankFetchCommands(registry: CommandRegistry, countries: 
   const running = new Set<string>();
 
   /** A call to the provider through the gate. `busy`, `deadline` and an error of the provider become a result, never an exception. */
-  async function call<T>(on: ResolvedBankFetch, work: () => Promise<T>): Promise<Called<T>> {
+  async function call<T>(on: ResolvedBankFetch, work: (signal?: AbortSignal) => Promise<T>): Promise<Called<T>> {
     try {
       return { ok: true, value: await on.external.run(work) };
     } catch (error) {
@@ -157,10 +157,31 @@ export function registerBankFetchCommands(registry: CommandRegistry, countries: 
         const lockKey = `${context.organizationId}:${account.id}`;
         if (running.has(lockKey)) throw new BankError('bank_fetch_running', FETCH_RUNNING_MESSAGE);
         running.add(lockKey);
+        // Lets go once only: after an error the catch below frees the place before the rollback hook runs, and the hook must not free the place
+        // of a fetch that took it meanwhile.
+        let released = false;
+        const release = (): void => {
+          if (released) return;
+          released = true;
+          running.delete(lockKey);
+        };
+        // The new connection data is stored by this command's transaction. A second fetch must not read the old data before the commit, so the
+        // lock is let go after the commit (or the rollback), not when the handler returns. Without a hook list (memory tests) it is the handler's end.
+        const hooks = context.tx.tryGet?.(COMMIT_HOOKS);
+        if (hooks === undefined) {
+          try {
+            return await fetchOne(on, context, account);
+          } finally {
+            release();
+          }
+        }
+        hooks.add(release, release);
         try {
           return await fetchOne(on, context, account);
-        } finally {
-          running.delete(lockKey);
+        } catch (error) {
+          // A hook runs on the rollback the executor makes for this error; if the scope never gets there the lock must not stay for good.
+          release();
+          throw error;
         }
       },
     }),
@@ -210,7 +231,7 @@ export function registerBankFetchCommands(registry: CommandRegistry, countries: 
       return { status: 'nothing_new', statementId: null, counts: noCounts(), warnings: [], balance: notCompared('nothing_fetched'), failure: null };
     }
 
-    const asked = await call(on, () => on.connection.fetchTransactions({ bankId: connection.providerBankId, connectionData: opened, account: { iban: connection.iban, currency: connection.currency }, from, userPresent }));
+    const asked = await call(on, (signal) => on.connection.fetchTransactions({ bankId: connection.providerBankId, connectionData: opened, account: { iban: connection.iban, currency: connection.currency }, from, userPresent, signal }));
     if (!asked.ok) {
       // busy and deadline: nothing was asked or the answer is lost; nothing changes but the record of the attempt.
       await settle(asked.reason);
@@ -395,7 +416,7 @@ export function registerBankFetchCommands(registry: CommandRegistry, countries: 
     let answer: Called<BalanceOutcome>;
     try {
       // The newest connection data goes in: the first answer may have rotated it.
-      answer = await call(on, () => on.connection.fetchBalance({ bankId: connection.providerBankId, connectionData: input.data(), account: { iban: connection.iban, currency: connection.currency }, userPresent: input.userPresent }));
+      answer = await call(on, (signal) => on.connection.fetchBalance({ bankId: connection.providerBankId, connectionData: input.data(), account: { iban: connection.iban, currency: connection.currency }, userPresent: input.userPresent, signal }));
     } catch {
       return { status: 'unavailable', difference: null, note: 'provider_error' };
     }
