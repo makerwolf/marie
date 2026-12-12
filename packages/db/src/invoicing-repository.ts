@@ -540,8 +540,8 @@ export class PgDocumentRepository implements DocumentRepository {
       await sql<{ seq: number; entry: Record<string, unknown>; actor_name: string | null }>`
         SELECT e.seq, e.entry, COALESCE(u.display_name, g.client_name) AS actor_name
         FROM audit_event e
-          LEFT JOIN app_user u ON e.actor_type = 'user' AND u.id::text = e.actor_id
-          LEFT JOIN agent_grant g ON g.id::text = e.entry ->> 'grantId'
+          LEFT JOIN app_user u ON e.actor_type = 'user' AND u.id = CASE WHEN e.actor_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN e.actor_id::uuid END
+          LEFT JOIN agent_grant g ON g.id = CASE WHEN e.entry ->> 'grantId' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (e.entry ->> 'grantId')::uuid END
         WHERE e.organization_id = ${this.#organizationId}
           AND e.command LIKE 'invoice.%'
           AND e.command NOT IN ('invoice.preview', 'invoice.validate', 'invoice.get', 'invoice.list', 'invoice.get_file', 'invoice.tax_suggestion', 'invoice.history', 'invoice.find_by_number', 'invoice.find_cancellation_by_number')

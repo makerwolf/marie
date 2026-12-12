@@ -98,8 +98,9 @@ export interface InvoicePaymentPlan {
  * nothing stored, no check of the VAT period). Commands that book a payment for a reason of their own (a settlement on a bank transaction)
  * look at the plan before they store it.
  */
-export async function planInvoicePayment(context: HandlerContext, countries: CountryRegistry, input: RecordPaymentInput): Promise<InvoicePaymentPlan> {
-  const document = await requireDocument(context, input.id, { forUpdate: true });
+export async function planInvoicePayment(context: HandlerContext, countries: CountryRegistry, input: RecordPaymentInput, options: { readonly forUpdate?: boolean } = {}): Promise<InvoicePaymentPlan> {
+  // A preview reads only: it must not hold the invoice against a payment recorded meanwhile.
+  const document = await requireDocument(context, input.id, { forUpdate: options.forUpdate ?? true });
   if (document.type !== 'invoice') throw new InvoicingError('wrong_status', 'Payments are recorded on invoices.');
   if (document.status === 'draft') throw new InvoicingError('wrong_status', 'Issue the invoice first; a draft cannot be paid.');
   if (input.rateByPaymentDate === true && document.origin !== 'import') {
