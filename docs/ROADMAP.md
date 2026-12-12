@@ -254,7 +254,9 @@ Built ([ADR-0020](adr/0020-bank-statements-and-matching.md),
   on the bank page: several invoices in one sum, an invoice set off
   against a receipt, a deducted fee, a pay-out less fees; a preview
   before booking; every part shown on the transaction, the entry, the
-  invoice and the receipt (2026-12-12,
+  invoice and the receipt; proposals of open invoices that the
+  remittance names or that sum to the amount of a customer's payment
+  (2026-12-12,
   [ADR-0025](adr/0025-settlements-on-one-bank-transaction.md))
 
 - Optional, off by default: the fetch of booked transactions through
@@ -269,8 +271,6 @@ Open:
 - The account information of the tax account from FinanzOnline (field
   `ATEXT`: tax type and period per booking) to split payments exactly and
   to find set-offs (ADR-0035, next slice)
-- Proposals of a combination of open invoices for a transaction
-  (settlement, ADR-0025 "As built (2026-12-12)")
 - A real statement of the first user through the import (the parser read
   one camt.053 file of the real account on 2026-12-04)
 

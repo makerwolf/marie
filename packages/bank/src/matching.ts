@@ -20,6 +20,7 @@ import { SAVEPOINTS } from './savepoint.js';
 import { deriveState } from './state.js';
 import { TAX_PARTS_TEXT, registerTaxAccountCommands, taxPartLines, taxPartSchema, taxPartsOf } from './tax-account.js';
 import { seriesProposalFor, seriesProposalOutput } from './series-proposals-core.js';
+import { proposeSettlements, type SettleCandidate } from './settle-proposals.js';
 import { rankCandidates, type SuggestCandidate } from './suggest.js';
 import { proposeTaxOffice, type FilingPayable } from './tax-office-suggest.js';
 import { THIRD_PARTY, formatMinor, linksOf, repo, requireBankAccount, requireTransaction, startDatesOf, transactionOutput, viewOf } from './transactions.js';
@@ -58,6 +59,23 @@ const suggestionOutput = z.object({
   step: z.int().min(1).max(5),
   /** Stable codes with the values found, so a person or an agent sees why. */
   reasons: z.array(reasonOutput),
+});
+
+const settleProposalOutput = z.object({
+  proposals: z.array(
+    z.object({
+      rule: z.enum(['numbers', 'customer']),
+      invoices: z.array(z.object({ id, number: z.string().nullable(), contactName: z.string().nullable(), openAmount: minor, dueDate: isoDate.nullable() })),
+      sum: minor,
+      /** What is open of the transaction minus the sum: negative when less arrived than the invoices, positive when more. */
+      difference: minor,
+      /** More than one combination of the customer's invoices fits the amount. */
+      ambiguous: z.boolean(),
+      reasons: z.array(reasonOutput),
+    }),
+  ),
+  /** The search for combinations stopped at its limit: there may be more. */
+  searchCut: z.boolean(),
 });
 
 const taxReasonOutput = z.discriminatedUnion('code', [
@@ -1120,6 +1138,84 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
             ...(candidate.receiptDirection !== undefined && { receiptDirection: candidate.receiptDirection }),
             step,
             reasons: reasons.map((reason) => ({ ...reason })),
+          })),
+        };
+      },
+    }),
+  );
+
+  registry.register(
+    defineCommand({
+      name: 'bank_transaction.suggest_settlement',
+      description:
+        'Proposals of a combination of open invoices for a credit that no link covers fully (ADR-0025): what bank_transaction.settle would take as parts. Fixed rules, no model; nothing is matched or booked. ' +
+        'Only a credit with an open amount gives proposals; a debit, an ignored or covered transaction and one before its start date return none. Candidates are issued and partly paid invoices in the currency of the transaction with an open amount. ' +
+        'Rule numbers: two or more invoices whose number occurs in the remittance or in a detail of the batch (the number matching of bank_transaction.suggest): one proposal with all of them, whatever the sum; ' +
+        'difference is what is open of the transaction minus the sum, negative when less arrived than the invoices (something kept back, a fee). ' +
+        'Rule customer: the customer is found as bank_transaction.suggest finds it (an earlier payment from the counterparty IBAN matched to an invoice of the contact, or a name that is equal or contained); ' +
+        'of the open invoices of one customer (at most 20, oldest due date first) the combinations of two or more whose open amounts add up to exactly what is open of the transaction, fewer invoices first, then older, at most 3 proposals in all; ' +
+        'ambiguous is true when more than one such combination exists. The search visits at most 100000 nodes; searchCut says it stopped early. ' +
+        'No proposal when one single invoice, found by number or of the customer, equals the open amount: bank_transaction.suggest covers that. ' +
+        'Each invoice has id, number, contactName, openAmount and dueDate (due date, else issue date); reasons are those of suggest (number_in_remittance, iban_known, name_close). ' +
+        'Use bank_transaction.settle_preview and bank_transaction.settle with the invoices as parts. Needs invoices:read beside bank:read. ' + THIRD_PARTY,
+      input: z.object({ id }),
+      output: settleProposalOutput,
+      scope: 'bank:read',
+      risk: 'read',
+      handler: async (input, context) => {
+        requireScopes(context, ['invoices:read'], 'proposing a settlement against invoices');
+        const transaction = await requireTransaction(context, input.id);
+        const { startDates } = await startDatesOf(context);
+        const derived = deriveState(transaction, startDates, await linksOf(context, transaction.id));
+        if (derived.state === 'ignored' || derived.state === 'before_start' || derived.openAmount <= 0) return { proposals: [], searchCut: false };
+        const documents = context.tx.get(DOCUMENT_STORE);
+        const candidates: SettleCandidate[] = [];
+        for (const status of ['issued', 'partly_paid'] as const) {
+          let afterId: string | undefined;
+          for (let page = 0; page < 5; page += 1) {
+            const batch = await documents.list({ type: 'invoice', status, limit: 200, afterId });
+            for (const summary of batch) {
+              const detail = await documents.get(summary.id);
+              if (detail === undefined) continue;
+              const openAmount = openAmountOf(detail);
+              if (openAmount <= 0 || detail.currency !== transaction.currency) continue;
+              candidates.push({
+                id: detail.id,
+                number: detail.number,
+                contactName: detail.contactSnapshot?.name ?? (detail.contactId === null ? undefined : (await context.tx.get(CONTACT_STORE).get(detail.contactId))?.name) ?? detail.buyerAddress?.split('\n')[0] ?? null,
+                openAmount,
+                dueDate: detail.dueDate ?? detail.issueDate,
+                numbers: [
+                  ...(detail.number === null ? [] : [detail.number]),
+                  ...detail.links.filter((link) => link.relation === 'final_for' && link.fromDocumentId === detail.id && link.toNumber !== null).map((link) => link.toNumber as string),
+                ],
+                ...(detail.contactId !== null && { contactId: detail.contactId }),
+              });
+            }
+            if (batch.length < 200) break;
+            afterId = batch.at(-1)?.id;
+          }
+        }
+        const paidFrom = transaction.counterpartyIban === null ? new Set<string>() : await repo(context).contactsPaidFromIban(transaction.counterpartyIban);
+        const result = proposeSettlements(
+          {
+            remaining: derived.openAmount,
+            counterpartyName: transaction.counterpartyName,
+            counterpartyIban: transaction.counterpartyIban,
+            remittances: [transaction.remittance, ...transaction.details.map((detail) => detail.remittance)].filter((text): text is string => text !== null),
+          },
+          candidates,
+          paidFrom,
+        );
+        return {
+          searchCut: result.searchCut,
+          proposals: result.proposals.map((proposal) => ({
+            rule: proposal.rule,
+            invoices: proposal.invoices.map((invoice) => ({ id: invoice.id, number: invoice.number, contactName: invoice.contactName, openAmount: invoice.openAmount, dueDate: invoice.dueDate })),
+            sum: proposal.sum,
+            difference: proposal.difference,
+            ambiguous: proposal.ambiguous,
+            reasons: proposal.reasons.map((reason) => ({ ...reason })),
           })),
         };
       },

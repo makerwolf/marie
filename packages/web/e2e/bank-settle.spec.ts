@@ -1,6 +1,6 @@
 /**
  * A settlement on the bank page (ADR-0025) in a real browser: one bank transaction explained by several parts and booked as one entry.
- * Four cases: (1) three invoices paid in one sum, one amount changed, with the keyboard only; (2) an invoice in full plus an expense receipt,
+ * Five cases (the fifth: the proposal of two invoices named in the remittance): (1) three invoices paid in one sum, one amount changed, with the keyboard only; (2) an invoice in full plus an expense receipt,
  * the transaction being the difference, on a phone; (3) an invoice plus a bank fee without a document, then reversed whole; (4) a pay-out with 20
  * invoices less the receipt of the platform's fee. Each draft is posted; the state of the transaction, the list of all documents on the bank
  * page, the journal entry and the invoice page, and the reversal dialog are looked at. Its own server and database.
@@ -364,4 +364,56 @@ test('case 4: a pay-out with 20 invoices less a fee receipt: one search, select 
   await expect(block.getByTestId('settle-doc-invoice')).toHaveCount(20);
   await expect(block.getByTestId('settle-doc-receipt')).toHaveCount(1);
   for (const id of state.payout.invoices.slice(0, 3)) expect((await owner.command<{ document: { status: string } }>('invoice.get', { id })).document.status).toBe('paid');
+});
+
+test('case 5: the remittance names two invoices and 2,00 is missing: the proposal, "Vorschlag übernehmen", a fee, booked and posted', async () => {
+  const kunde = await customer('Vorschlag Kunde GmbH');
+  const first = await issueInvoice(kunde, 'Beratung A', 10_000, '2026-03-14');
+  const second = await issueInvoice(kunde, 'Beratung B', 10_000, '2026-03-14');
+  const accounts = await owner.command<{ accounts: { id: string; kind: string; name: string }[] }>('account.list', { activeOnly: true });
+  const category = accounts.accounts.find((account) => account.kind === 'expense' && /bank|spesen|gebühr|geb[uü]hr/iu.test(account.name)) ?? (accounts.accounts.find((account) => account.kind === 'expense') as { id: string; name: string });
+
+  // a further statement, as the first test does it: one credit of 238,00 for two invoices of 120,00
+  await page.goto('/bank');
+  await page.getByTestId('statement-input').setInputFiles({
+    name: 'Auszug-2.xml',
+    mimeType: 'application/xml',
+    buffer: camt([{ amount: '238.00', date: '2026-03-20', name: 'Vorschlag Zahler AG', text: `Rechnungen ${first.number} und ${second.number}`, reference: 'S5' }]),
+  });
+  await page.getByTestId('import-run').click();
+  await page.getByTestId('import-result').getByTestId('show-open').click();
+
+  await row('Vorschlag Zahler').click();
+  const panel = page.getByTestId('tx-panel');
+  const proposal = panel.getByTestId('settle-proposal');
+  await expect(proposal).toHaveCount(1);
+  await expect(proposal).toContainText('Der Verwendungszweck nennt diese Rechnungen.');
+  await expect(proposal).toContainText(first.number);
+  await expect(proposal).toContainText(second.number);
+  await expect(proposal.getByTestId('settle-proposal-sum')).toContainText('240,00');
+  await expect(proposal.getByTestId('settle-proposal-difference')).toContainText('2,00');
+  await expect(proposal.getByTestId('settle-proposal-difference')).toContainText('weniger eingegangen');
+  await captureScreen(page, '137-settle-proposal', { fullPage: false });
+
+  // nothing is booked by taking the proposal over
+  await proposal.getByRole('button', { name: /^Vorschlag übernehmen/u }).click();
+  await expect(editor()).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Mit mehreren Teilen erklären' })).toBeFocused();
+  await expect(editor().locator('[data-testid="settle-part"][data-kind="invoice"]')).toHaveCount(2);
+  await expect(editor().getByTestId('settle-rest')).toContainText('2,00');
+
+  await editor().getByTestId('settle-add-movement').click();
+  const fee = editor().locator('[data-testid="settle-part"][data-kind="movement"]').first();
+  await expect(fee.getByLabel('Kategorie')).toBeFocused();
+  await fee.getByLabel('Kategorie').selectOption({ label: category.name });
+  await fee.getByLabel('Steuercode').selectOption('AT:vat.standard');
+  await fee.getByRole('textbox', { name: /^Betrag für Gebühr ohne Beleg 1/u }).fill('2,00');
+  await expect(editor().getByTestId('settle-status')).toHaveText('Bereit: Die Teile erklären die Bankbewegung vollständig.');
+  await expect(editor().getByTestId('settle-explained')).toContainText('238,00');
+  await captureScreen(page, '138-settle-proposal-editor', { fullPage: false });
+  await editor().getByTestId('settle-book').click();
+  await panel.getByTestId('post-entry').click();
+  await expect(detail()).toHaveAttribute('data-state', 'matched');
+  await expect(detail().getByTestId('tx-link-document')).toHaveCount(2);
+  for (const id of [first.id, second.id]) expect((await owner.command<{ document: { status: string } }>('invoice.get', { id })).document.status).toBe('paid');
 });

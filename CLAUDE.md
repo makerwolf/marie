@@ -204,8 +204,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `reopen.spec.ts` "an agent: reopening ..." found the policy not yet
   changed once (passed alone).
 - Settlements (ADR-0025; command, import and screen built, the screen
-  2026-12-12, limits in its "As built (2026-12-12)"): no proposal of a
-  combination of open invoices; a fee row on the screen is a category
+  2026-12-12, limits in its two "As built (2026-12-12)"): proposals of
+  a combination only for credits and of invoices only (no receipt, no
+  fee), the number search finds a number inside a longer one; a fee row on the screen is a category
   only (the command takes private, transfer and tax office too); the
   search shows at most 50 hits and reads the first 100 invoices per
   status and 100 ready receipts; a foreign-currency document can be
@@ -949,7 +950,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 - Settlements on the bank page (ADR-0025, 2026-12-12): `pnpm web:build`,
   restart the server, then on an open credit "Mit mehreren Teilen
-  erklären": two invoices in one sum, an invoice with a fee
+  erklären": a proposal ("Vorschlag übernehmen"), two invoices in one
+  sum, an invoice with a fee
   without a document, post, and look at the entry, the invoice page and
   the reversal dialog. Q-50 goes to the tax advisor.
 
