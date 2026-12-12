@@ -48,8 +48,11 @@ What stands between this state and the MVP, in this order:
    through the import, the installation was not tried on the real server.
 2. **The tax advisor.** The Austrian rules and form mappings are
    unreviewed; several rules in the code are marked as assumptions.
-3. **The year-end.** The E 1a figures as a report, private shares, the
-   monitors for thresholds and the recapitulative statement are not built.
+3. **The year-end**
+   ([ADR-0051](adr/0051-year-end-for-cash-basis-accounting.md), five
+   slices). Built: the E 1a figures as a report (slice 1, 2026-12-12).
+   Not built: the screen for closing a year, private shares, the monitors
+   for thresholds and the recapitulative statement.
 4. **What makes daily use comfortable.** OCR for scans, intake by mail and
    phone camera, supplier rules, reminders.
 
@@ -312,9 +315,16 @@ Built:
   import (open and closed years) and proposed in bank matching by the
   owner's private IBANs; the page "Privat" per year with CSV
 
+- The E 1a as a report (ADR-0051 slice 1, built 2026-12-12): the page
+  "Jahresabschluss" shows every Kennzahl of a year with the year before,
+  down to the single booking and its receipt or invoice; the correction
+  9280 for hospitality; the net presentation under the gross method; what
+  lands in no line, with a category an own or imported account can count
+  as; the basic allowance as a proposal; PDF and CSV. For typing into
+  FinanzOnline, nothing is transmitted. E 1a 2026 and 2027 are `assumed`
+
 Open:
 - Private withdrawals from the cash box
-- The E 1a figures as a report with drill-down
 - Monitors: Kleinunternehmer threshold, UVA frequency, cash-register and
   bookkeeping thresholds
 - The recapitulative statement (ZM) as a list for manual entry

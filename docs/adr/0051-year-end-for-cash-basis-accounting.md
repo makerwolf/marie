@@ -1,6 +1,6 @@
 # ADR-0051: The year-end of cash-basis accounting: the E 1a as a report, closing a year, private shares, monitors, the recapitulative statement
 
-- Status: Accepted (2026-12-12); nothing built yet
+- Status: Accepted (2026-12-12); slice 1 built (2026-12-12)
 - Date: 2026-12-12
 - Decided by: project owner (the scope and the order, 2026-12-12); drafted
   by the main session. The decisions of section 3 that are the owner's are
@@ -376,3 +376,57 @@ data by date in the country module (ADR-0017); the web app holds none.
 - Q-81: the statement for a service invoiced in advance and for a
   cancellation in a later period.
 - The E 1a 2026 is `assumed` from 2025 until the BMF publishes it.
+
+## As built (slice 1: the E 1a as a report, 2026-12-12)
+
+- **Country interface.** `CountryModule.annualReport.form(year)` gives the
+  annual profit form: version and status, the lines in form order (key,
+  section, labels, `kept`, source), the mandatory lines, the residual
+  lines and the categories that feed them, the correction line of a line,
+  the lines of the VAT net presentation, the basic allowance. Austria:
+  `packages/country-at/src/annual-profit-form.ts`, the E 1a 2025 for
+  cash-basis taxpayers, carried to 2026 and 2027 as `assumed`. German
+  labels are the headings of the E 2 notes, the English ones MARIE's own
+  translation. Left out: balance-sheet lines, the sale of a business, a
+  partnership share, line 9259.
+- **Account field `reportsAs`** (migration 0080): the template key of the
+  category an account without a template key counts as;
+  `account.set_report_category` (scope `ledger:post`, risk `draft`),
+  refused for system accounts, template accounts, an unknown key and a
+  category of the other kind.
+- **Commands** (`ledger:read`): `annual_report.get`, `annual_report.lines`,
+  `annual_report.export` (PDF through `renderTablePdf`, CSV like the asset
+  register). `totals.result` equals `profitOfRange` of the year in every
+  test scenario; `resultAfterCorrections` adds the corrections.
+- **VAT under the gross method.** The VAT lines themselves carry no tax
+  fields; the category lines do. Per entry that has a line with tax
+  fields, the lines on `vat_payable` and `vat_input` are netted: a credit
+  rest is VAT received (9093), a debit rest VAT paid (9233), so reverse
+  charge with deduction nets to zero. VAT lines of an entry without tax
+  fields count per line: a debit is a payment to the tax office (9230), a
+  credit a credit from it (9090). Opening entries are left out.
+- **Page** `/year-end?year=` ("Jahresabschluss", after "Anlagen" in the
+  navigation, `g y`): notices, sections with sums, drill-down from a line
+  to accounts to ledger lines (50 at a time) with the link to the receipt,
+  the invoice or the entry, the block "In keiner Kennzahl" with "Zählt
+  als", the basic allowance as "Vorschlag", the collapsed block "Nicht in
+  MARIE geführt", PDF and CSV, a link from the overview. Handbook:
+  [jahresabschluss.md](../handbuch/jahresabschluss.md).
+
+Limits:
+
+- The planned depreciation is a notice with a link, not a line of its own.
+- Tax owed as the recipient without a deduction (a small business buying
+  a service abroad) shows as VAT received, so that the result stays the
+  profit `[uncertain]` (Q-78 c).
+- A previous year without a form has no previous amounts per line; its
+  accounts stand in the block without a line.
+- An account with a deductible share whose line has no correction line
+  is not corrected (a note says so); only 9200 has one.
+- The drill-down of the VAT parts is paged in memory. Planned
+  depreciation is 0 where there is no asset store (memory server).
+- Base currency only. No proposal of `reportsAs` for imported accounts
+  from the standard table of ADR-0038.
+- Not done: the page was not looked at by the owner, on a real phone or
+  in English; the PDF only by a test; no real year was compared with a
+  filed E 1a; the e2e does not cover a year without a form.
