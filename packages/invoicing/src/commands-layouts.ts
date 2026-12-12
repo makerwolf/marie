@@ -137,14 +137,14 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
     });
   }
 
-  async function problemsOf(context: HandlerContext, layout: unknown, logoFileId: string | null): Promise<LayoutProblem[]> {
-    return checkLayout(layout, { requiredSellerStatements: await requiredStatementsOf(context), hasLogo: logoFileId !== null });
+  async function problemsOf(context: HandlerContext, layout: unknown, logoFileId: string | null, stored = false): Promise<LayoutProblem[]> {
+    return checkLayout(layout, { requiredSellerStatements: await requiredStatementsOf(context), hasLogo: logoFileId !== null, allowUnknownKeys: stored });
   }
 
   /** Refuses a layout that is no valid layout or drops a statement the country asks for on the first page. The problems are in the message, as JSON. */
-  async function requireValid(context: HandlerContext, layout: unknown, logoFileId: string | null): Promise<DocumentLayout> {
+  async function requireValid(context: HandlerContext, layout: unknown, logoFileId: string | null, stored = false): Promise<DocumentLayout> {
     // Warnings do not refuse a layout; they are shown by layout.preview.
-    const problems = layoutErrors(await problemsOf(context, layout, logoFileId));
+    const problems = layoutErrors(await problemsOf(context, layout, logoFileId, stored));
     if (problems.length > 0) {
       throw new InvoicingError('layout_invalid', `The layout is refused (${problems.length} problem${problems.length === 1 ? '' : 's'}): ${JSON.stringify(problems)}`);
     }
@@ -199,7 +199,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
       handler: async (input, context) => {
         requireNameFree(input.name);
         const source = await resolveRef(context, input.copyFrom);
-        const layout = await requireValid(context, source.layout, source.summary.logoFileId);
+        const layout = await requireValid(context, source.layout, source.summary.logoFileId, true);
         return summaryOf(await context.tx.get(DOCUMENT_LAYOUT_STORE).create({ name: input.name, layout, logoFileId: source.summary.logoFileId }));
       },
     }),
@@ -277,7 +277,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         const store = context.tx.get(DOCUMENT_LAYOUT_STORE);
         const old = (await store.versions(record.id)).find((version) => version.versionNo === input.versionNo);
         if (old === undefined) throw new InvoicingError('layout_not_found', `Layout ${record.id} has no version ${input.versionNo}.`);
-        const layout = await requireValid(context, old.layout, old.logoFileId);
+        const layout = await requireValid(context, old.layout, old.logoFileId, true);
         return summaryOf(await store.addVersion(record.id, { layout, logoFileId: old.logoFileId }, input.expectedVersion));
       },
     }),

@@ -195,11 +195,12 @@ export function csvField(value: string): string {
 }
 
 /**
- * A text of a person or an import as a CSV field: one that starts with `=`, `+`, `-`, `@`, a tab or a carriage return would be run as a
- * formula by a spreadsheet, so it gets an apostrophe in front. Not for amounts (a negative amount starts with `-`).
+ * A text of a person or an import as a CSV field: one that starts with `=`, `+`, `-` or `@` (also after spaces, tabs or line breaks, which a
+ * spreadsheet skips) or with a tab, carriage return or line feed would be run as a formula by a spreadsheet, so it gets an apostrophe in front.
+ * Not for amounts (a negative amount starts with `-`).
  */
 export function csvText(value: string): string {
-  return /^[=+\-@\t\r]/u.test(value) ? `'${value}` : value;
+  return /^(?:[ \t\r\n]*[=+\-@]|[\t\r\n])/u.test(value) ? `'${value}` : value;
 }
 
 /** The header, the asset rows and the totals row of the register as text fields (the table behind the CSV; the handover package puts several years into one file). */

@@ -58,6 +58,12 @@ describe('csvText', () => {
     expect(csvText('-Rabatt')).toBe(`'-Rabatt`);
     expect(csvText('@home')).toBe(`'@home`);
     expect(csvText('Laptop = gut')).toBe('Laptop = gut');
+    // A spreadsheet skips leading blanks and line breaks before it reads the formula.
+    expect(csvText(' =1+1')).toBe(`' =1+1`);
+    expect(csvText('\t\t@x')).toBe(`'\t\t@x`);
+    expect(csvText('\n=1+1')).toBe(`'\n=1+1`);
+    expect(csvText('\tplain')).toBe(`'\tplain`);
+    expect(csvText(' plain')).toBe(' plain');
   });
 
   it('is applied to the texts of a row, not to its amounts', () => {
