@@ -423,6 +423,8 @@ export function registerImportDraftExecutionCommands(
       risk: 'draft',
       inverse: 'import_draft.fetch_company_proposal',
       auditInput: () => ({ tokenGiven: true }),
+      // The proposal is the company's legal name, address, VAT id, tax number, e-mail, phone, IBAN and BIC: the log keeps which fields came and what was not taken.
+      auditOutput: (output) => ({ proposedFields: Object.keys(output.proposal).sort(), notTaken: output.notTaken.map((item) => ({ field: item.field, code: item.code })) }),
       preview: () => {
         throw new ImportDraftError('import_fetch_needs_person', 'A person types the token in; an agent may not fetch the company data.');
       },
