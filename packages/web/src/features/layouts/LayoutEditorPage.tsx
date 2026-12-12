@@ -101,7 +101,7 @@ export function LayoutEditorPage({ layoutId }: { layoutId: string }) {
       </>
     );
   }
-  return <Editor detail={detail.data} options={options.data} back={back} />;
+  return <Editor key={layoutId} detail={detail.data} options={options.data} back={back} />;
 }
 
 function Editor({ detail, options, back }: { detail: LayoutDetail; options: LayoutOptions; back: ReactNode }) {

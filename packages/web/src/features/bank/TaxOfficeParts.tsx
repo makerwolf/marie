@@ -24,7 +24,7 @@ const HINT = {
 function useSmallBusiness(on: string): boolean {
   const profiles = useQuery(commandQuery('tax_profile.list', {}, 5 * 60_000));
   const options = useQuery(commandQuery('tax_profile.options', {}, 10 * 60_000));
-  const period = profiles.data?.periods.find((candidate) => candidate.validFrom <= on && (candidate.validTo === null || on <= candidate.validTo));
+  const period = profiles.data?.periods.find((candidate) => candidate.validFrom <= on && (candidate.validTo === null || on < candidate.validTo));
   const scheme = options.data?.schemes.find((candidate) => candidate.key === period?.vatScheme);
   return scheme !== undefined && !scheme.chargesVat;
 }

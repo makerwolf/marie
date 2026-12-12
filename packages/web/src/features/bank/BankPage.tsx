@@ -124,6 +124,9 @@ export function BankPage({ search }: { search: BankSearch }) {
   const panel = useRef<HTMLElement>(null);
 
   const account = pickAccount(accounts, search.account);
+  // A running import belongs to the account it started on: switching the account ends it instead of carrying it over.
+  const shownAccountId = account?.id;
+  useEffect(() => setFlow(undefined), [shownAccountId]);
   const view: BankView = search.view ?? 'transactions';
   const filter: TxFilter = search.state ?? 'open';
 
@@ -340,7 +343,7 @@ export function BankPage({ search }: { search: BankSearch }) {
           </Alert>
         )}
         <HeadStrip bankAccountId={account.id} currency={account.currency} />
-        <ConnectionSection account={account} />
+        <ConnectionSection key={account.id} account={account} />
         {note === 'one' && (
           <Alert kind="info" live={false}>
             <span>{t('bankImport.oneAtATime')}</span>

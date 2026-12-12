@@ -5,7 +5,7 @@ import { callCommand } from '../../api/client';
 import { commandQuery, useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { isoToInput, parseDateText } from '../../lib/dateInput';
-import { hardNavigation } from '../../lib/navigation';
+import { hardNavigation, isSafeRedirect } from '../../lib/navigation';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { DateField } from '../../ui/DateField';
 import { Dialog } from '../../ui/Dialog';
@@ -62,7 +62,8 @@ function ConnectForm({ account, statements, titleId, onClose }: { account: BankA
     mutationFn: (input: { bank: BankListing; fetchedFrom: string }) => callCommand('bank_connection.start', { bankAccountId: account.id, bankId: input.bank.id, fetchedFrom: input.fetchedFrom }),
     onSuccess: async (step) => {
       if (step.status === 'redirect' && step.redirectUrl !== null) {
-        hardNavigation.go(step.redirectUrl);
+        if (isSafeRedirect(step.redirectUrl)) hardNavigation.go(step.redirectUrl);
+        else setFailure({ reason: 'provider_error', message: null });
         return;
       }
       if (step.status === 'waiting') {
@@ -208,7 +209,8 @@ function RenewAction({ account }: { account: BankAccount }) {
     mutationFn: () => callCommand('bank_connection.renew', { bankAccountId: account.id }),
     onSuccess: async (step) => {
       if (step.status === 'redirect' && step.redirectUrl !== null) {
-        hardNavigation.go(step.redirectUrl);
+        if (isSafeRedirect(step.redirectUrl)) hardNavigation.go(step.redirectUrl);
+        else setFailure({ reason: 'provider_error', message: null });
         return;
       }
       if (step.status === 'waiting') {

@@ -83,14 +83,15 @@ export function sortRows(rows: readonly BatchRow[]): BatchRow[] {
 
 /**
  * Runs the imports one after another, in the order given. A failure is reported for its row and the run goes on.
- * `onStart` fires before each call (for a progress line), `onSettled` after it.
+ * `onStart` fires before each call (for a progress line), `onSettled` after it. `shouldStop` is asked before each row (the screen was left).
  */
 export async function runImports<R>(
   rows: readonly BatchRow[],
   importOne: (row: BatchRow) => Promise<R>,
-  hooks: { onStart?: (row: BatchRow, index: number) => void; onSettled?: (row: BatchRow, outcome: { ok: true; result: R } | { ok: false; error: unknown }) => void } = {},
+  hooks: { onStart?: (row: BatchRow, index: number) => void; onSettled?: (row: BatchRow, outcome: { ok: true; result: R } | { ok: false; error: unknown }) => void; shouldStop?: () => boolean } = {},
 ): Promise<void> {
   for (const [index, row] of rows.entries()) {
+    if (hooks.shouldStop?.() === true) return;
     hooks.onStart?.(row, index);
     try {
       const result = await importOne(row);

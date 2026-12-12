@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { uploadLogo } from '../../api/files';
 import { useI18n, type MessageKey } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
@@ -243,6 +243,9 @@ function LogoControl({ working, disabled, onChange }: { working: Working; disabl
   // A file that was just uploaded is not named by any saved version yet, so the server would not show it: show the chosen file itself.
   const [local, setLocal] = useState<{ fileId: string; url: string } | undefined>(undefined);
   useEffect(() => () => (local === undefined ? undefined : URL.revokeObjectURL(local.url)), [local]);
+  // The upload ends later than the render that started it: read the working copy as it is then, not as it was.
+  const latest = useRef(working);
+  latest.current = working;
   const fileId = working.logoFileId;
   const source = fileId === null ? undefined : local?.fileId === fileId ? local.url : `/api/organization/logo/${encodeURIComponent(fileId)}`;
   return (
@@ -274,7 +277,7 @@ function LogoControl({ working, disabled, onChange }: { working: Working; disabl
                 (id) => {
                   setBusy(false);
                   setLocal({ fileId: id, url: URL.createObjectURL(file) });
-                  onChange({ ...working, logoFileId: id });
+                  onChange({ ...latest.current, logoFileId: id });
                 },
                 (failure: unknown) => {
                   setBusy(false);

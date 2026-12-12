@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -58,5 +58,29 @@ describe('reading an export directory', () => {
     expect(checks.get('4')).toEqual({ ok: false, reason: 'file_too_large' });
     expect(checkFileBytes(new TextEncoder().encode('%PDF-1.7 ok'), 50)).toMatchObject({ ok: true, size: 11 });
     expect(Buffer.from(await readVoucherFile(directory, 'voucher-2.png')).toString()).toBe('%PDF-1.7 renamed');
+  });
+
+  it('does not follow a symlink out of the export directory', async () => {
+    await writeExport(directory, syntheticExport());
+    const outside = await mkdtemp(join(tmpdir(), 'marie-export-outside-'));
+    try {
+      await writeFile(join(outside, 'secret.json'), JSON.stringify([{ id: 'x' }]));
+      await writeFile(join(outside, 'secret.pdf'), '%PDF-1.4 secret');
+      await rm(join(directory, 'checkAccounts.json'), { force: true });
+      await symlink(join(outside, 'secret.json'), join(directory, 'checkAccounts.json'));
+      await symlink(join(outside, 'secret.pdf'), join(directory, 'files', 'voucher-9999.pdf'));
+      const data = await loadExport(directory);
+      expect(data.unreadable).toContain('checkAccounts');
+      expect(data.rows.checkAccounts).toEqual([]);
+      const checks = await inspectFiles(directory, new Map([['9999', 'voucher-9999.pdf']]), 1_000_000);
+      expect(checks.get('9999')).toEqual({ ok: false, reason: 'file_unreadable' });
+      await expect(readVoucherFile(directory, 'voucher-9999.pdf')).rejects.toThrow('export_file_is_symlink');
+      // a symlinked files folder leads outside as well
+      await rm(join(directory, 'files'), { recursive: true });
+      await symlink(outside, join(directory, 'files'));
+      await expect(readVoucherFile(directory, 'secret.pdf')).rejects.toThrow('export_file_outside_directory');
+    } finally {
+      await rm(outside, { recursive: true, force: true });
+    }
   });
 });
