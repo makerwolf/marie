@@ -322,9 +322,10 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     const token = info.segments[3] as string;
     const body = await readJson(req, SMALL_BODY_LIMIT);
     const password = body['password'];
+    if (typeof password === 'string' && password.length > 1024) throw new HttpError(400, 'invalid_input', 'The password is too long.');
     if (typeof password === 'string' && password !== '') {
       // A new person: the password starts the second-factor enrolment.
-      const begun = await auth.invitationBegin({ token, password: password.slice(0, 1024), address: info.address });
+      const begun = await auth.invitationBegin({ token, password, address: info.address });
       sendJson(res, 201, begun, { 'Cache-Control': 'no-store' });
       return;
     }
@@ -687,7 +688,7 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
           built.plan.exceptions.some((exception) => exception.sourceKind === kind && exception.sourceId === sourceId && exception.hasFile) ||
           (kind === 'voucher' && built.plan.openCandidates.some((candidate) => candidate.sourceId === sourceId && candidate.fileName !== null)) ||
           // The document of a template of recurring vouchers that at least one voucher of the export was made from, whatever the template's own date, status or year.
-          (kind === 'voucher' && built.plan.voucherTemplates[sourceId]?.hasFile === true);
+          (kind === 'voucher' && Object.hasOwn(built.plan.voucherTemplates, sourceId) && built.plan.voucherTemplates[sourceId]?.hasFile === true);
         return listed ? { exportName: draft.exportName as string } : undefined;
       });
     } catch (error) {
@@ -876,7 +877,7 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
         for (const [name, value] of Object.entries(error.headers)) res.setHeader(name, value);
         sendJson(res, error.status, error.body());
       } else {
-        internalError(res, `${method} ${url.pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gu, ':id')}`, error);
+        internalError(res, `${method} ${url.pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gu, ':id').replace(/^\/api\/invitations\/[^/]+/u, '/api/invitations/:token')}`, error);
       }
     }
     return true;

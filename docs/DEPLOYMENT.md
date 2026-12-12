@@ -244,7 +244,7 @@ filtered by `ufw`; use the Proxmox firewall.
 | `deploy/marie backup [directory] [--unencrypted]` | database and files into one archive, while MARIE runs; needs the backup key unless `--unencrypted` |
 | `deploy/marie restore <archive>` | replaces database and files; asks first; may ask for the backup key |
 | `deploy/marie reset-user <email>` | new credentials for a locked-out user |
-| `deploy/marie down` | stop; the data stays |
+| `deploy/marie down` | stop; the data stays (`marie` gets 60 s to finish running commands and mail sends before Docker kills it) |
 
 Never run `docker compose down --volumes` on an installation: it deletes the
 data.

@@ -171,7 +171,14 @@ async function preview(entryId: string, context: HandlerContext): Promise<z.inpu
 
   // The lock of filed periods: a line with a tax code whose tax point (else the entry date) lies in a submitted filing.
   const taxDates = entry.lines.flatMap((line) => (line.tax === undefined ? [] : [line.tax.pointDate ?? entry.entryDate]));
-  const submitted: readonly Filing[] = await context.tx.get(FILING_STORE).list({ status: 'submitted', limit: 200 });
+  // All submitted filings, page by page: an older one beyond the first page must still lock its period.
+  const submitted: Filing[] = [];
+  for (let afterId: string | undefined; ; ) {
+    const page: readonly Filing[] = await context.tx.get(FILING_STORE).list({ status: 'submitted', limit: 200, ...(afterId !== undefined && { afterId }) });
+    submitted.push(...page);
+    if (page.length < 200) break;
+    afterId = page[page.length - 1]?.id;
+  }
   const covering = (date: string): Filing | undefined => submitted.find((filing) => filing.periodStart <= date && date <= filing.periodEnd);
   for (const date of taxDates) {
     const filing = covering(date);

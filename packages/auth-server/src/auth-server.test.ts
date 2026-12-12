@@ -403,6 +403,8 @@ describe('host validation and HTTPS cookie/HSTS hardening', () => {
     }
     expect(r.status).toBe(200);
     expect(r.text).toContain('value="select_all"');
+    // Enter in the form submits the first submit button: that must be "approve", not "select_all".
+    expect(r.text.indexOf('value="approve"')).toBeLessThan(r.text.indexOf('value="select_all"'));
     const interactionPath = new URL(
       /action="([^"]+)"/.exec(r.text)?.[1]?.replaceAll('&#x2F;', '/').replaceAll('&amp;', '&') ?? '',
       baseUrl,
