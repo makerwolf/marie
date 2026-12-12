@@ -7,7 +7,6 @@ Zurück zur [Übersicht aller Befehle](README.md).
 | Befehl | Scope | Risiko |
 |---|---|---|
 | [`handover.preview`](#handoverpreview) | `handover:export` | `read` |
-| [`handover.record_export`](#handoverrecord_export) | `handover:export` | `irreversible` |
 
 ## handover.preview
 
@@ -58,51 +57,6 @@ Eingabe:
     path: string;
     description: string;
   }[];
-}
-```
-
-</details>
-
-## handover.record_export
-
-Writes the audit event of one download of the handover package: who, the period, the counts per part. No names, no amounts. The route GET /api/handover-package runs it before it sends the first byte; every document file in the archive also gets its own entry in the file access log (kind export). It has no effect besides the audit event, and it cannot be taken back.
-
-| Scope | Risiko | Gegenbefehl |
-|---|---|---|
-| `handover:export` | `irreversible` (nicht umkehrbar) | – |
-
-Eingabe:
-
-```ts
-{
-  from: string;
-  to: string;
-  counts: {
-    entries: number;
-    entryLines: number;
-    accounts: number;
-    receipts: number;
-    invoices: number;
-    openItems: number;
-    vatReturns: number;
-    assets: number;
-    privateRows: number;
-    inquiryPosts: number;
-    statements: number;
-  };
-  documents: {
-    count: number;
-    bytes: number;
-  };
-  files: number;
-}
-```
-
-<details><summary>Ausgabe</summary>
-
-```ts
-{
-  recorded: true;
 }
 ```
 

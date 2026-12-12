@@ -1,6 +1,7 @@
 /**
- * The handover package (ADR-0048 section 7): `handover.preview` says what a package of a period would hold, and `handover.record_export` is the one audit
- * event of a download (the HTTP route `GET /api/handover-package` runs it before the first byte leaves). The scope `handover:export` is held by the
+ * The handover package (ADR-0048 section 7): `handover.preview` says what a package of a period would hold, and the one audit
+ * event of a download is written by the HTTP route `GET /api/handover-package` itself before the first byte leaves (there is no command for it:
+ * a command would let any caller with the scope write invented events). The scope `handover:export` is held by the
  * owner, members and both advisor roles (a fixed addition, see catalog.ts) and never by an agent.
  */
 import { defineCommand, DomainError, type CommandRegistry, type CountryRegistry } from '@marie/core';
@@ -64,25 +65,6 @@ export function registerHandoverCommands(registry: CommandRegistry, countries: C
         checkRange(from, to);
         const plan = await buildPlan(context, { registry, countries, version: options.version }, { from, to });
         return { from, to, counts: plan.counts, documents: plan.documents, files: plan.entries.length, notes: [...plan.notes], fileList: [...plan.fileList] };
-      },
-    }),
-  );
-
-  registry.register(
-    defineCommand({
-      name: 'handover.record_export',
-      description:
-        'Writes the audit event of one download of the handover package: who, the period, the counts per part. No names, no amounts. The route GET /api/handover-package runs it before it sends the first byte; ' +
-        'every document file in the archive also gets its own entry in the file access log (kind export). It has no effect besides the audit event, and it cannot be taken back.',
-      input: z.object({ from: isoDate, to: isoDate, counts: countsOutput, documents: documentsOutput, files: nonNegative }),
-      output: z.object({ recorded: z.literal(true) }),
-      scope: 'handover:export',
-      // `read` commands are not audited; this one exists to be.
-      risk: 'irreversible',
-      actors: ['user'],
-      handler: async ({ from, to }) => {
-        checkRange(from, to);
-        return { recorded: true as const };
       },
     }),
   );

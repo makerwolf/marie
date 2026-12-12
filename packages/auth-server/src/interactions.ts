@@ -410,8 +410,9 @@ ${csrfField(d.uid)}
       .sort((a, b) => RISK_ORDER.indexOf(highestRisk(a)) - RISK_ORDER.indexOf(highestRisk(b)))
       .map((info, index) => {
         // Pre-tick only scopes that merely read. Anything that changes data
-        // is the user's explicit choice.
-        const readOnly = tick === 'all' ? true : tick === 'none' ? false : granted.has(info.scope) || info.commands.every((command) => command.risk === 'read');
+        // is the user's explicit choice. On a reconnect (an existing grant) exactly the granted scopes are
+        // ticked: a read-only scope the person unticked before stays unticked.
+        const readOnly = tick === 'all' ? true : tick === 'none' ? false : granted.size > 0 ? granted.has(info.scope) : info.commands.every((command) => command.risk === 'read');
         const allowed = allowedByRole(info.scope);
         const words = describeScope(info.scope, locale);
         const risk = describeRisk(majorityRisk(info), locale);
