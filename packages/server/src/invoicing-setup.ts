@@ -90,7 +90,7 @@ export const user: Actor = { type: 'user', id: 'u1', scopes: SCOPES };
 export const agent: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes: new Set(['contacts:read', 'contacts:write', 'items:read', 'items:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'estimates:read', 'estimates:write', 'estimates:issue', 'ledger:write', 'files:read', 'documents:send']) };
 export const context = (actor: Actor, channel: CommandContext['channel'] = 'api', now = '2026-05-20T10:00:00Z'): CommandContext => ({ actor, channel, organizationId: ORG, now: new Date(now) });
 
-export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolean; failMail?: string; fxSource?: FxRateSource; extraction?: ExtractionJob } = {}) {
+export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolean; failMail?: string; inquiryMail?: { sendBudgetMs: number; clock: () => number }; fxSource?: FxRateSource; extraction?: ExtractionJob } = {}) {
   const ledger = new InMemoryLedgerRepository();
   const filings = new InMemoryFilingRepository();
   const files = new InMemoryFileStore();
@@ -246,7 +246,7 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
     },
   };
   registerMemberCommands(registry, { baseUrl: () => 'https://marie.test', mail: { sender } });
-  registerInquiryCommands(registry, { baseUrl: () => 'https://marie.test', mail: { sender } });
+  registerInquiryCommands(registry, { baseUrl: () => 'https://marie.test', mail: { sender }, ...options.inquiryMail });
   registerInvoicingCommands(registry, countries, {
     renderer: options.renderer ?? (options.failRender === true ? { render: async () => Promise.reject(new Error('the renderer broke')) } : einvoiceRenderer),
     mail: {

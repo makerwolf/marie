@@ -569,7 +569,7 @@ function ImportLink() {
 function SetupListLink() {
   const { t } = useI18n();
   const client = useQueryClient();
-  const canWrite = useCan('ledger:write');
+  const canWrite = useCan('setup:write');
   const setup = useCommandQuery('setup.get', {}, { staleTime: 0, enabled: canWrite });
   const show = useMutation({
     mutationFn: () => callCommand('setup.set_list_dismissed', { dismissed: false }),

@@ -84,7 +84,7 @@ export function proposeSettlements(
       if (how === 'equal' || how === 'contains') reason = { code: 'name_close', transactionName: transaction.counterpartyName, candidateName: candidate.contactName, how };
     }
     if (reason === undefined) continue;
-    const key = candidate.contactId ?? `name:${candidate.contactName ?? ''}`;
+    const key = candidate.contactId ?? `name:${(candidate.contactName ?? '').trim().toLowerCase()}`;
     const group = groups.get(key);
     if (group === undefined) groups.set(key, { invoices: [candidate], reason });
     else group.invoices.push(candidate);
@@ -112,13 +112,25 @@ export function proposeSettlements(
 
   let nodes = 0;
   let cut = false;
-  const fitting: Array<{ invoices: SettleCandidate[]; reason: SuggestReason }> = [];
+  let fittingCount = 0;
+  let fitting: Array<{ invoices: SettleCandidate[]; reason: SuggestReason }> = [];
+  // Fewer invoices first, then older (compared date by date).
+  const dates = (invoices: readonly SettleCandidate[]): string => invoices.map((candidate) => candidate.dueDate ?? '9999-12-31').join(' ');
+  const better = (a: { invoices: readonly SettleCandidate[] }, b: { invoices: readonly SettleCandidate[] }): number =>
+    a.invoices.length - b.invoices.length || dates(a.invoices).localeCompare(dates(b.invoices));
+  // Amounts are cents as numbers; a branch is dropped only when it misses by more than rounding noise.
+  const EPSILON = 1e-6;
   for (const group of groups.values()) {
     const pool = [...group.invoices].sort(byDate).slice(0, MAX_CUSTOMER_INVOICES);
+    // suffix[i]: what the invoices from i on add up to (all amounts are positive), so a branch that cannot reach the wanted sum is cut.
+    const suffix: number[] = new Array<number>(pool.length + 1).fill(0);
+    for (let index = pool.length - 1; index >= 0; index -= 1) suffix[index] = (suffix[index + 1] as number) + (pool[index] as SettleCandidate).openAmount;
     const chosen: SettleCandidate[] = [];
     const walk = (start: number, sum: number): void => {
       for (let index = start; index < pool.length; index += 1) {
         if (cut) return;
+        // later starts have smaller suffix sums, so nothing from here on can reach the wanted sum
+        if (sum + (suffix[index] as number) < wanted - EPSILON) return;
         nodes += 1;
         if (nodes > maxNodes) {
           cut = true;
@@ -127,7 +139,12 @@ export function proposeSettlements(
         const next = sum + (pool[index] as SettleCandidate).openAmount;
         if (next > wanted) continue;
         chosen.push(pool[index] as SettleCandidate);
-        if (next === wanted && chosen.length >= 2 && chosen.map((candidate) => candidate.id).sort().join('|') !== numbersIds) fitting.push({ invoices: [...chosen], reason: group.reason });
+        if (next === wanted && chosen.length >= 2 && chosen.map((candidate) => candidate.id).sort().join('|') !== numbersIds) {
+          fittingCount += 1;
+          fitting.push({ invoices: [...chosen], reason: group.reason });
+          // only the best few are shown; the count alone says "ambiguous"
+          if (fitting.length > MAX_PROPOSALS * 4) fitting = fitting.sort(better).slice(0, MAX_PROPOSALS);
+        }
         if (next < wanted) walk(index + 1, next);
         chosen.pop();
       }
@@ -135,10 +152,8 @@ export function proposeSettlements(
     walk(0, 0);
     if (cut) break;
   }
-  // Fewer invoices first, then older (compared date by date).
-  const dates = (invoices: readonly SettleCandidate[]): string => invoices.map((candidate) => candidate.dueDate ?? '9999-12-31').join(' ');
-  fitting.sort((a, b) => a.invoices.length - b.invoices.length || dates(a.invoices).localeCompare(dates(b.invoices)));
-  const ambiguous = fitting.length > 1;
+  fitting.sort(better);
+  const ambiguous = fittingCount > 1;
   for (const { invoices, reason } of fitting.slice(0, MAX_PROPOSALS)) {
     proposals.push({ rule: 'customer', invoices, sum: wanted, difference: 0, ambiguous, reasons: [reason] });
   }

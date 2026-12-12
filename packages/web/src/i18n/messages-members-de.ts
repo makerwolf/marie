@@ -1,6 +1,7 @@
 /** Persons with access, invitations and the tax advisor levels (ADR-0048, slice 1). */
 export const membersDe = {
   'members.title': 'Personen',
+  'members.noAccess': 'Sie dürfen die Personen dieser Organisation nicht ansehen.',
   'members.lead': 'Wer in dieser Organisation arbeitet, wer eingeladen ist und welche Steuerberatung Zugang hat.',
   'members.settingsLead': 'Personen mit Zugang, Einladungen und der Zugang für die Steuerberatung.',
   'members.open': 'Personen öffnen',

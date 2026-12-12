@@ -17,6 +17,7 @@ import { startBankFetch } from './bank-connection.js';
 import { BankFetchSchedule } from './bank-fetch-schedule.js';
 import { InquiryMailSchedule } from './inquiry-mail-schedule.js';
 import { EcbFxRateSource } from './ecb-rates.js';
+import { externalCalls } from './external-calls.js';
 import { startExtraction } from './extraction-job.js';
 import { stopPdfIsolation } from './pdf-isolation.js';
 import { ConfigError, readServeConfig } from './web/config.js';
@@ -70,7 +71,7 @@ const app = await startWebServer({
   ...(settings.importDirectory !== undefined && { importDirectory: settings.importDirectory }),
   ...(extraction.job !== undefined && { extraction: extraction.job }),
   ...(bankFetch.setup !== undefined && { bankFetch: bankFetch.setup }),
-  ...(settings.fxFetch && { fxRateSource: new EcbFxRateSource({ log: (line) => console.warn(line) }) }),
+  ...(settings.fxFetch && { fxRateSource: new EcbFxRateSource({ gate: externalCalls, log: (line) => console.warn(line) }) }),
   agents: {
     ...(settings.agentClientId !== undefined && { clientId: settings.agentClientId }),
     grantTtlSeconds: settings.agentGrantSeconds,

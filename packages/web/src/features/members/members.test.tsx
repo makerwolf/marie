@@ -214,6 +214,13 @@ describe('the page Personen', () => {
     expect(await within(dialog).findByRole('alert')).toHaveTextContent('Diese Adresse gehört schon einer Person mit Zugang.');
   });
 
+  it('says it plainly when the person may not read the members, instead of loading for ever', async () => {
+    mockApi(signedInRoutes({ 'GET /api/auth/session': () => ok(sessionView({ scopes: ['ledger:read'] })) }));
+    renderApp('/settings/members');
+    expect(await screen.findByText('Sie dürfen die Personen dieser Organisation nicht ansehen.')).toBeInTheDocument();
+    expect(screen.queryByText('Wird geladen …')).not.toBeInTheDocument();
+  });
+
   it('is linked from the settings only for people who may read it', async () => {
     mockApi(routes({ members: [SELF], invitations: [] }));
     renderApp('/settings');

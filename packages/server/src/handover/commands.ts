@@ -6,6 +6,7 @@
  */
 import { defineCommand, DomainError, type CommandRegistry, type CountryRegistry } from '@marie/core';
 import { z } from 'zod';
+import { handoverBusy, handoverSlots, type HandoverSlots } from './limit.js';
 import { buildPlan, MAX_HANDOVER_YEARS, yearsOf } from './plan.js';
 
 const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/u, 'Dates are written YYYY-MM-DD.');
@@ -39,7 +40,7 @@ export const countsOutput = z.object({
 });
 const documentsOutput = z.object({ count: nonNegative, bytes: nonNegative });
 
-export function registerHandoverCommands(registry: CommandRegistry, countries: CountryRegistry, options: { readonly version?: string | undefined } = {}): void {
+export function registerHandoverCommands(registry: CommandRegistry, countries: CountryRegistry, options: { readonly version?: string | undefined; readonly slots?: HandoverSlots } = {}): void {
   registry.register(
     defineCommand({
       name: 'handover.preview',
@@ -47,7 +48,7 @@ export function registerHandoverCommands(registry: CommandRegistry, countries: C
         'What the handover package of a period would hold (ADR-0048 section 7): the number of rows per table, the number and total size of the document files, the number of files in the archive, ' +
         'and notes with a code and a count (receipts of the period still in review or ready but not booked, draft entries dated in the period, VAT periods without a submitted return, ' +
         'inquiries not done about things of the period, assets whose depreciation of a year is not posted). The notes inform; nothing blocks the download. ' +
-        'The download itself is GET /api/handover-package?from=YYYY-MM-DD&to=YYYY-MM-DD (a ZIP; for people only). Refused with invalid_range and range_too_long, and with handover_file_missing when a stored file is gone.',
+        'The download itself is GET /api/handover-package?from=YYYY-MM-DD&to=YYYY-MM-DD (a ZIP; for people only). Refused with invalid_range and range_too_long, with handover_busy when two packages are being made already, and with handover_file_missing when a stored file is gone.',
       input: z.object({ from: isoDate, to: isoDate }),
       output: z.object({
         from: isoDate,
@@ -63,7 +64,15 @@ export function registerHandoverCommands(registry: CommandRegistry, countries: C
       actors: ['user'],
       handler: async ({ from, to }, context) => {
         checkRange(from, to);
-        const plan = await buildPlan(context, { registry, countries, version: options.version }, { from, to });
+        // The plan holds a lot in memory while it is made: only a few at once (this and the download share the places).
+        const release = (options.slots ?? handoverSlots).tryAcquire();
+        if (release === undefined) throw handoverBusy();
+        let plan;
+        try {
+          plan = await buildPlan(context, { registry, countries, version: options.version }, { from, to }, { preview: true });
+        } finally {
+          release();
+        }
         return { from, to, counts: plan.counts, documents: plan.documents, files: plan.entries.length, notes: [...plan.notes], fileList: [...plan.fileList] };
       },
     }),

@@ -95,6 +95,24 @@ async function rejectPendingOfGrant(context: HandlerContext, grantId: string): P
   }
 }
 
+/**
+ * Declines what the agents of a person have waiting, without revoking the grants (their role changed: the agents stay connected but
+ * what they asked for under the old scopes must not run). Returns how many were declined.
+ */
+export async function rejectPendingOfUser(context: HandlerContext, userId: string): Promise<number> {
+  const store = context.tx.tryGet?.(AGENT_GRANT_STORE);
+  const pendingStore = context.tx.tryGet?.(PENDING_ACTION_STORE);
+  if (store === undefined || pendingStore === undefined) return 0;
+  let declined = 0;
+  for (const grant of await store.list({ userId, includeRevoked: false, now: context.now })) {
+    for (const action of await pendingStore.list(context.organizationId, { status: 'pending', grantId: grant.id })) {
+      await pendingStore.save({ ...action, status: 'rejected', decidedByUserId: context.actor.id, decidedAt: context.now.toISOString() });
+      declined += 1;
+    }
+  }
+  return declined;
+}
+
 /** Revokes every grant a person holds in this organization (their membership ended, or they may not have agents any more); returns how many. */
 export async function revokeGrantsOfUser(context: HandlerContext, userId: string): Promise<number> {
   const store = context.tx.tryGet?.(AGENT_GRANT_STORE);

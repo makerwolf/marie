@@ -63,6 +63,14 @@ describe('the model', () => {
     expect(vatPeriodsOf(entry, [{ ...monthly, vatFilingFrequency: 'quarterly' }])).toMatchObject([{ kind: 'quarter', number: 1, from: '2026-01-01' }]);
     expect(vatPeriodsOf({ entryDate: '2026-03-15', lines: [] }, [monthly])).toEqual([]);
   });
+
+  it('takes the profile that starts on a day, not the one that ends on it (periods are half-open)', () => {
+    const entry = { entryDate: '2026-04-01', lines: [{ accountId: 'a', amount: 1, currency: 'EUR', tax: { code: 'c', rateBp: 2000, baseAmount: 1, amount: 1, pointDate: '2026-04-01' } }] };
+    const base = { vatScheme: 's', vatBasis: 'cash', profitMethod: 'cash_basis', profitVatTreatment: 'net', flatRateScheme: null } as const;
+    const before = { ...base, id: 'p1', validFrom: '2026-01-01', validTo: '2026-04-01', vatFilingFrequency: 'monthly' } as const;
+    const after = { ...base, id: 'p2', validFrom: '2026-04-01', validTo: null, vatFilingFrequency: 'quarterly' } as const;
+    expect(vatPeriodsOf(entry, [before, after])).toMatchObject([{ kind: 'quarter', number: 2 }]);
+  });
 });
 
 describe('the action on the entry page', () => {

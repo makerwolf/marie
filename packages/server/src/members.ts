@@ -6,7 +6,7 @@
  * The audit log carries ids, roles and switches, never an e-mail address, a name or the token (the link is in no output the log keeps).
  */
 import { randomUUID } from 'node:crypto';
-import { DomainError, INVITABLE_ROLES, MEMBER_STORE, UNSEEN_COUNT_CAP, defineCommand, revokeGrantsOfUser, type CommandRegistry, type HandlerContext, type MemberRecord } from '@marie/core';
+import { DomainError, INVITABLE_ROLES, MEMBER_STORE, UNSEEN_COUNT_CAP, defineCommand, revokeGrantsOfUser, rejectPendingOfUser, type CommandRegistry, type HandlerContext, type MemberRecord } from '@marie/core';
 import { MAIL_SETTINGS_STORE, type MailSender } from '@marie/invoicing';
 import { z } from 'zod';
 import { hashToken, newToken } from './web/tokens.js';
@@ -305,6 +305,9 @@ export function registerMemberCommands(registry: CommandRegistry, options: Membe
         });
         if (updated === undefined) throw new DomainError('member_not_found', 'There is no member with this id.');
         if (input.agentsAllowed === false && member.agentsAllowed) await revokeGrantsOfUser(context, member.userId);
+        // A changed role changes what the agents may do (their sign-in narrows new requests); what they queued under the old
+        // role is declined, so approving it later cannot run it. The grants stay: an advisor may keep agents with fewer scopes.
+        else if (input.role !== undefined && input.role !== member.role) await rejectPendingOfUser(context, member.userId);
         return updated;
       },
     }),

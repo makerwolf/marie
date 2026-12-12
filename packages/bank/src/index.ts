@@ -15,6 +15,7 @@ export type {
   FetchOutcome,
   FetchedEntry,
 } from './connection.js';
+export { isSafeRedirectUrl } from './connection.js';
 export * from './commands.js';
 export * from './commands-connection.js';
 export * from './commands-fetch.js';

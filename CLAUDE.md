@@ -939,7 +939,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   assets and tax profile periods of a closed year are not (the owner
   decides); `cancelReopen` does not restore `scan_to_pay` (the revision
   does not hold it); two confirmations of one invited address at once
-  were not tried in parallel; blocks 4 and 5 of the review are open
+  were not tried in parallel; block 5 of the review is open
   (checked read-only: C-8a part 2, the bookkeeping buffer year and
   M-4.1 are decisions).
 - Review block 3 (built 2026-12-12, no migration): the list of EU VAT
@@ -955,6 +955,28 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   its sentences were not read by the owner); the default private share
   in receipt series is still missing (a gap, not a fault); C-8b part 2
   of the review did not hold.
+- Review block 4 (built 2026-12-12, no migration): a YAXI call that is
+  already running cannot be cancelled (the client libraries take no
+  signal; the deadline only stops new calls); `bank_connection.fetch`
+  still makes two provider calls in one transaction; inquiry mails are
+  still sent inside the command's transaction, now for 60 s at most (the
+  rest at the next look), and a failed send starts the cooldown too; the
+  ECB download fails with a missing rate when all three external-call
+  slots are busy; at most two handover packages (preview or download) at
+  once, a third is refused with `handover_busy` (the page shows the
+  server's sentence, not looked at); any change of a member's role
+  declines what their agents have waiting, the grants stay; an approved
+  agent action runs with the stored scopes cut to what the approving
+  person holds now (the grant's scopes are not read again against the
+  role); `bank_connection.search_banks` needs `bank_connections:write`;
+  the audit log of receipt series and of the company proposal holds ids,
+  counts and flags only from now on (older events keep what they hold);
+  `documents.get` per open invoice in `bank_transaction.suggest_settlement`
+  is not batched; the export reader refuses symlinks in every export,
+  sealed or not; the web fixes with keys (review page, series, inquiry,
+  VAT and ZM period, member activity, layout editor, bank connection)
+  have no test of their own; M-4.1 and M-4.3 of the review are untouched
+  (the owner decides); block 5 is open.
 
 ## Waiting for the owner
 
@@ -969,6 +991,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   at the open items of an "Übergabepaket" with a deducted advance
   invoice; ask the tax advisor whether VAT of a reversal or credit
   note reduces its own E 1a line (9093/9233, C-8a part 2).
+  From block 4: nothing to migrate; on "Bank" switch between two
+  accounts while an import is open, and open two layouts one after the
+  other in "Einstellungen, Layouts" (unsaved changes must not travel).
 
 - Categories (ADR-0052): `pnpm web:build`, restart the server; open
   "Einstellungen, Kategorien", set, change and remove a default private

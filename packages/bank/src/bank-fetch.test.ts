@@ -1,4 +1,4 @@
-import { CommandExecutor, CommandRegistry, CountryRegistry, InMemoryAuditLog, InMemoryPendingActionStore, StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork } from '@marie/core';
+import { COMMIT_HOOKS, CommandExecutor, CommandRegistry, CommitHookList, CountryRegistry, InMemoryAuditLog, InMemoryPendingActionStore, StoreRegistryHandle, type Actor, type CommandContext, type UnitOfWork } from '@marie/core';
 import { FILE_ACCESS_LOG, FILE_LOCATOR, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore, encodeBase64 } from '@marie/files';
 import { BANK_ACCOUNT_STORE, InMemoryBankAccountRepository, InMemoryOrganizationRepository, ORGANIZATION_STORE, type BankAccount } from '@marie/ledger';
 import { beforeEach, describe, expect, it } from 'vitest';
@@ -40,7 +40,7 @@ const fe = (reference: string | null, bookingDate: string, amount: number, remit
 type FetchAnswer = FetchOutcome | Error;
 type BalanceAnswer = BalanceOutcome | Error;
 
-function setup(options: { off?: boolean; noKey?: boolean; external?: BankConnectionCommandOptions['external'] } = {}) {
+function setup(options: { off?: boolean; noKey?: boolean; external?: BankConnectionCommandOptions['external']; holdCommit?: Promise<void> } = {}) {
   const asked: Array<{ from: string; connectionData: string; account: { iban: string; currency: string }; bankId: string }> = [];
   const balanceAsked: string[] = [];
   /** Whether the person was said to be present, per call of the provider. */
@@ -85,7 +85,26 @@ function setup(options: { off?: boolean; noKey?: boolean; external?: BankConnect
     [FILE_LOCATOR, { locate: async (fileId: string) => statements.locateFile(fileId) }],
   ]);
   const audit = new InMemoryAuditLog();
-  const unitOfWork: UnitOfWork = { run: (_context, work) => work({ audit, pending: new InMemoryPendingActionStore(), tx, newId: () => crypto.randomUUID(), actAs: () => undefined }) };
+  const plainUnit: UnitOfWork = { run: (_context, work) => work({ audit, pending: new InMemoryPendingActionStore(), tx, newId: () => crypto.randomUUID(), actAs: () => undefined }) };
+  // With `holdCommit` the unit of work behaves like the database one: hooks run after the commit, and the commit can be held back.
+  const unitOfWork: UnitOfWork =
+    options.holdCommit === undefined
+      ? plainUnit
+      : {
+          run: async (_context, work) => {
+            const hooks = new CommitHookList();
+            const scoped = new StoreRegistryHandle([[COMMIT_HOOKS, hooks], [BANK_ACCOUNT_STORE, banks], [BANK_STATEMENT_STORE, statements], [BANK_CONNECTION_STORE, connections], [BANK_FETCH_KEY_STORE, keys], [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'XX', baseCurrency: 'EUR' })], [FILE_STORE, files], [FILE_ACCESS_LOG, new InMemoryFileAccessLog(ORG)], [FILE_LOCATOR, { locate: async (fileId: string) => statements.locateFile(fileId) }]]);
+            try {
+              const value = await work({ audit, pending: new InMemoryPendingActionStore(), tx: scoped, newId: () => crypto.randomUUID(), actAs: () => undefined });
+              await options.holdCommit;
+              hooks.committed();
+              return value;
+            } catch (error) {
+              hooks.rolledBack();
+              throw error;
+            }
+          },
+        };
   const countries = new CountryRegistry();
   countries.register({ meta: { code: 'XX', name: 'Testland', defaultCurrency: 'EUR', locales: ['en'], moduleVersion: '0', knowledgeFrom: '2026-01-01', knowledgeUntil: '2026-12-31' }, retention: { retainUntil: () => '2036-12-31' } } as unknown as Parameters<CountryRegistry['register']>[0]);
   const sealedWith: string[] = [];
@@ -466,6 +485,23 @@ describe('a statement file next to a fetch (in memory)', () => {
 });
 
 describe('bank_connection.fetch, one at a time', () => {
+  it('keeps the place until the commit: a second fetch before the commit would read the old connection data', async () => {
+    let commit: () => void = () => undefined;
+    const env = setup({ holdCommit: new Promise<void>((resolve) => (commit = resolve)) });
+    const account = await env.addAccount();
+    await env.connect(account.id);
+    env.fetches.push(delivered([]));
+    const first = exec(env, 'bank_connection.fetch', { bankAccountId: account.id });
+    // the handler is done, the transaction is not committed yet
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(env.asked).toHaveLength(1);
+    expect(await refusedWith(env, 'bank_connection.fetch', { bankAccountId: account.id }, agent)).toBe('bank_fetch_running');
+    commit();
+    expect(await first).toMatchObject({ status: 'executed' });
+    env.fetches.push(delivered([]));
+    expect(await run(env, 'bank_connection.fetch', { bankAccountId: account.id })).toMatchObject({ status: 'nothing_new' });
+  });
+
   it('refuses a second fetch of the same account while one runs, and takes the place back afterwards', async () => {
     let release: () => void = () => undefined;
     const gate = new Promise<void>((resolve) => (release = resolve));

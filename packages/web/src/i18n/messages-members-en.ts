@@ -1,6 +1,7 @@
 /** Persons with access, invitations and the tax advisor levels (ADR-0048, slice 1). */
 export const membersEn = {
   'members.title': 'People',
+  'members.noAccess': 'You may not view the people of this organization.',
   'members.lead': 'Who works in this organization, who is invited and which tax advisor has access.',
   'members.settingsLead': 'People with access, invitations and access for the tax advisor.',
   'members.open': 'Open people',

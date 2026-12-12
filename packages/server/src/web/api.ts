@@ -17,6 +17,7 @@ import { RECEIPT_DIRECTIONS, RECEIPT_KINDS } from '@marie/receipts';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { IMPORT_DRAFT_STORE } from '@marie/ledger';
 import { checkRange } from '../handover/commands.js';
+import { handoverBusy, handoverSlots } from '../handover/limit.js';
 import { buildPlan } from '../handover/plan.js';
 import { ZipStreamWriter } from '../handover/zip.js';
 import type { ImportDraftService } from '../import-draft-service.js';
@@ -587,65 +588,75 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
       if (error instanceof DomainError) throw new HttpError(400, error.code, error.message);
       throw error;
     }
-    const context = commandContext(signed);
-    let plan;
-    try {
-      plan = await unitOfWork.run(context, (scope) => buildPlan({ ...context, tx: scope.tx }, { registry: options.registry, countries: options.countries, version: process.env['MARIE_VERSION'] }, { from, to }));
-    } catch (error) {
-      if (error instanceof DomainError) throw new HttpError(409, error.code, error.message);
-      return internalError(res, 'GET /api/handover-package', error);
+    // The plan is held in memory until the last byte is sent, so only a few packages are made at once.
+    const release = handoverSlots.tryAcquire();
+    if (release === undefined) {
+      const busy = handoverBusy();
+      throw new HttpError(503, busy.code, busy.message, { headers: { 'Retry-After': '30' } });
     }
-    // The one audit event of the download, written here and not by a command (a command would be open to any caller with the scope). Same name and shape
-    // as the event the command `handover.record_export` used to write, so the member activity list shows old and new events alike.
     try {
-      await unitOfWork.run(context, async (scope) => {
-        await scope.audit.append({
-          organizationId: context.organizationId,
-          occurredAt: context.now.toISOString(),
-          actorType: context.actor.type,
-          actorId: context.actor.id,
-          channel: context.channel,
-          command: 'handover.record_export',
-          input: { from, to, counts: plan.counts, documents: plan.documents, files: plan.entries.length },
-          output: { recorded: true },
+      const context = commandContext(signed);
+      let plan;
+      try {
+        plan = await unitOfWork.run(context, (scope) => buildPlan({ ...context, tx: scope.tx }, { registry: options.registry, countries: options.countries, version: process.env['MARIE_VERSION'] }, { from, to }));
+      } catch (error) {
+        if (error instanceof DomainError) throw new HttpError(409, error.code, error.message);
+        return internalError(res, 'GET /api/handover-package', error);
+      }
+      // The one audit event of the download, written here and not by a command (a command would be open to any caller with the scope). Same name and shape
+      // as the event the command `handover.record_export` used to write, so the member activity list shows old and new events alike.
+      try {
+        await unitOfWork.run(context, async (scope) => {
+          await scope.audit.append({
+            organizationId: context.organizationId,
+            occurredAt: context.now.toISOString(),
+            actorType: context.actor.type,
+            actorId: context.actor.id,
+            channel: context.channel,
+            command: 'handover.record_export',
+            input: { from, to, counts: plan.counts, documents: plan.documents, files: plan.entries.length },
+            output: { recorded: true },
+          });
         });
+      } catch (error) {
+        return internalError(res, 'handover.record_export', error);
+      }
+      res.writeHead(200, {
+        'Content-Type': 'application/zip',
+        'Content-Disposition': contentDisposition('attachment', `${plan.locale === 'de' ? 'uebergabepaket' : 'handover-package'}_${from}_${to}.zip`),
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'private, no-store',
       });
-    } catch (error) {
-      return internalError(res, 'handover.record_export', error);
-    }
-    res.writeHead(200, {
-      'Content-Type': 'application/zip',
-      'Content-Disposition': contentDisposition('attachment', `${plan.locale === 'de' ? 'uebergabepaket' : 'handover-package'}_${from}_${to}.zip`),
-      'X-Content-Type-Options': 'nosniff',
-      'Cache-Control': 'private, no-store',
-    });
-    const send = async (chunk: Uint8Array): Promise<void> => {
-      if (!(await writeChunk(res, chunk))) throw new ClientGoneError();
-    };
-    try {
-      const writer = new ZipStreamWriter(send, context.now);
-      for (const entry of plan.entries) {
-        if (entry.kind === 'bytes') {
-          await writer.addBytes(entry.path, entry.bytes, entry.compress);
-          continue;
+      const send = async (chunk: Uint8Array): Promise<void> => {
+        if (!(await writeChunk(res, chunk))) throw new ClientGoneError();
+      };
+      try {
+        const writer = new ZipStreamWriter(send, context.now);
+        for (const entry of plan.entries) {
+          if (entry.kind === 'bytes') {
+            await writer.addBytes(entry.path, entry.bytes, entry.compress);
+            continue;
+          }
+          const content = await unitOfWork.run(context, (scope) => readFileStream({ ...context, tx: scope.tx }, entry.fileId, { kind: 'export' }));
+          if (content.file.sha256 !== entry.sha256) throw new Error(`The file ${entry.path} changed while the package was made.`);
+          await writer.addStream(entry.path, content.openStream());
         }
-        const content = await unitOfWork.run(context, (scope) => readFileStream({ ...context, tx: scope.tx }, entry.fileId, { kind: 'export' }));
-        if (content.file.sha256 !== entry.sha256) throw new Error(`The file ${entry.path} changed while the package was made.`);
-        await writer.addStream(entry.path, content.openStream());
+        await writer.finish();
+        res.end();
+      } catch (error) {
+        // The client went away: nothing to report, nobody to tell.
+        if (error instanceof ClientGoneError) {
+          res.destroy();
+          return;
+        }
+        // The headers are out: all that is left is to break the response, so that the client sees an incomplete download and not a short archive.
+        const failure = error instanceof Error ? error : new Error(String(error));
+        options.onCommandError?.({ command: 'GET /api/handover-package', ref: newErrorRef(), error: failure });
+        if (options.onCommandError === undefined) log(`[error] GET /api/handover-package: ${failure.name}: ${failure.message}`);
+        res.destroy(failure);
       }
-      await writer.finish();
-      res.end();
-    } catch (error) {
-      // The client went away: nothing to report, nobody to tell.
-      if (error instanceof ClientGoneError) {
-        res.destroy();
-        return;
-      }
-      // The headers are out: all that is left is to break the response, so that the client sees an incomplete download and not a short archive.
-      const failure = error instanceof Error ? error : new Error(String(error));
-      options.onCommandError?.({ command: 'GET /api/handover-package', ref: newErrorRef(), error: failure });
-      if (options.onCommandError === undefined) log(`[error] GET /api/handover-package: ${failure.name}: ${failure.message}`);
-      res.destroy(failure);
+    } finally {
+      release();
     }
   });
 

@@ -90,7 +90,7 @@ export function BookDialog({
   // The day the server takes the rate of (the same rule as `receipt.book`): the supply date, the payment date when the supply lies after it.
   // Income under cash-basis VAT (the tax profile of the payment day): the day the money was received (ADR-0045 section 6).
   const profiles = useCommandQuery('tax_profile.list', {}, { staleTime: 5 * 60_000, enabled: income && foreign });
-  const profileOnPayment = !payment.ok ? undefined : profiles.data?.periods.find((period) => period.validFrom <= payment.iso && (period.validTo === null || payment.iso <= period.validTo));
+  const profileOnPayment = !payment.ok ? undefined : profiles.data?.periods.find((period) => period.validFrom <= payment.iso && (period.validTo === null || payment.iso < period.validTo));
   const rateOnReceipt = income && profileOnPayment?.vatBasis === 'cash';
   const supplyDay = supply.ok ? supply.iso : (receipt.serviceDateTo ?? receipt.issueDate ?? undefined);
   const vatRateDay = !payment.ok ? undefined : !rateOnReceipt && supplyDay !== undefined && supplyDay <= payment.iso ? supplyDay : payment.iso;

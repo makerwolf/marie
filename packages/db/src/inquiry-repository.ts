@@ -148,10 +148,10 @@ export class PgInquiryRepository implements InquiryStore {
         FROM inquiry i
         JOIN app_user u ON u.id = i.asked_by
         LEFT JOIN LATERAL (
-          SELECT count(*)::int AS post_count, (array_agg(p.body ORDER BY p.number))[1] AS first_text, max(p.sent_at) AS last_at, (array_agg(p.side ORDER BY p.number DESC))[1] AS last_side
+          SELECT count(*)::int AS post_count, (SELECT f.body FROM inquiry_post f WHERE f.inquiry_id = i.id AND f.state = 'sent' ORDER BY f.number LIMIT 1) AS first_text, max(p.sent_at) AS last_at, (array_agg(p.side ORDER BY p.number DESC))[1] AS last_side
           FROM inquiry_post p WHERE p.inquiry_id = i.id AND p.state = 'sent') s ON true
         LEFT JOIN LATERAL (
-          SELECT count(*)::int AS draft_count, (array_agg(p.body ORDER BY p.created_at))[1] AS first_draft_text, max(p.created_at) AS last_draft_at
+          SELECT count(*)::int AS draft_count, (SELECT f.body FROM inquiry_post f WHERE f.inquiry_id = i.id AND f.state = 'draft' AND f.author_id = ${viewer} ORDER BY f.created_at LIMIT 1) AS first_draft_text, max(p.created_at) AS last_draft_at
           FROM inquiry_post p WHERE p.inquiry_id = i.id AND p.state = 'draft' AND p.author_id = ${viewer}) d ON true
         LEFT JOIN inquiry_read_mark rm ON rm.inquiry_id = i.id AND rm.user_id = ${viewer}
         WHERE i.organization_id = ${org} AND (s.post_count > 0 OR d.draft_count > 0) ${where}
@@ -274,8 +274,24 @@ export class PgInquiryRepository implements InquiryStore {
 
   async counts(viewerUserId: string, viewerSide: InquirySide): Promise<{ readonly unreadInquiries: number; readonly waiting: number }> {
     if (!UUID.test(viewerUserId)) return { unreadInquiries: 0, waiting: 0 };
-    const all = await this.#summaries(viewerUserId, sql``, sql``);
-    return { unreadInquiries: all.filter((summary) => summary.unread > 0).length, waiting: all.filter((summary) => waitsFor(summary, viewerSide)).length };
+    // Counted in the database: no post text and no subject label is read for a number. Same rules as the summaries: an inquiry counts
+    // as unread when a sent post of someone else lies above the viewer's mark and was sent since the membership began; it waits for
+    // the viewer's side when it is not done and the newest sent post is of the other side.
+    const org = this.#organizationId;
+    const row = (
+      await sql<{ unread: number; waiting: number }>`
+        SELECT count(*) FILTER (WHERE EXISTS (
+                 SELECT FROM inquiry_post p
+                 WHERE p.inquiry_id = i.id AND p.state = 'sent' AND p.author_id <> ${viewerUserId} AND p.number > COALESCE(rm.seen_number, 0)
+                   AND p.sent_at >= COALESCE((SELECT m.created_at FROM membership m WHERE m.organization_id = ${org} AND m.user_id = ${viewerUserId}), '-infinity'::timestamptz)))::int AS unread,
+               count(*) FILTER (WHERE i.done_at IS NULL AND ls.side IS NOT NULL AND ls.side <> ${viewerSide})::int AS waiting
+        FROM inquiry i
+        LEFT JOIN LATERAL (SELECT p.side FROM inquiry_post p WHERE p.inquiry_id = i.id AND p.state = 'sent' ORDER BY p.number DESC LIMIT 1) ls ON true
+        LEFT JOIN inquiry_read_mark rm ON rm.inquiry_id = i.id AND rm.user_id = ${viewerUserId}
+        WHERE i.organization_id = ${org}
+          AND EXISTS (SELECT FROM inquiry_post p WHERE p.inquiry_id = i.id AND (p.state = 'sent' OR (p.state = 'draft' AND p.author_id = ${viewerUserId})))`.execute(this.#db)
+    ).rows[0];
+    return { unreadInquiries: row?.unread ?? 0, waiting: row?.waiting ?? 0 };
   }
 
   async forSubjects(viewerUserId: string, kind: InquirySubjectKind, ids: readonly string[]): Promise<ReadonlyMap<string, number>> {
@@ -316,8 +332,14 @@ export class PgInquiryRepository implements InquiryStore {
         OR (i.subject_kind = 'invoice' AND EXISTS (SELECT FROM document d WHERE d.organization_id = ${org} AND d.id = i.subject_id AND d.type <> 'estimate' AND d.issue_date BETWEEN ${from}::date AND ${to}::date))
         OR (i.subject_kind = 'journal_entry' AND EXISTS (SELECT FROM journal_entry e WHERE e.organization_id = ${org} AND e.id = i.subject_id AND e.entry_date BETWEEN ${from}::date AND ${to}::date))
         OR (i.subject_kind = 'bank_transaction' AND EXISTS (SELECT FROM bank_transaction b WHERE b.organization_id = ${org} AND b.id = i.subject_id AND b.booking_date BETWEEN ${from}::date AND ${to}::date)))`;
-    const all = await this.#summaries(viewerUserId, inPeriod, sql`ORDER BY COALESCE(s.last_at, d.last_draft_at, i.created_at) DESC, i.id DESC`);
-    return { count: all.length, inquiries: all.slice(0, limit) };
+    // The count is its own query and the labels are resolved for the shown rows only.
+    const count = (
+      await sql<{ n: number }>`
+        SELECT count(*)::int AS n FROM inquiry i
+        WHERE i.organization_id = ${org} AND EXISTS (SELECT FROM inquiry_post p WHERE p.inquiry_id = i.id AND (p.state = 'sent' OR (p.state = 'draft' AND p.author_id = ${viewerUserId}))) ${inPeriod}`.execute(this.#db)
+    ).rows[0]?.n ?? 0;
+    const inquiries = await this.#summaries(viewerUserId, inPeriod, sql`ORDER BY COALESCE(s.last_at, d.last_draft_at, i.created_at) DESC, i.id DESC LIMIT ${limit}`);
+    return { count, inquiries };
   }
 
   async pendingMail(now: Date, side?: InquirySide): Promise<readonly PendingMail[]> {

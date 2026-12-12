@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "8f221c028e0128a4";
+export const GENERATED_COMMANDS_VERSION = "347a6f5bbfd7e04e";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -5075,7 +5075,7 @@ export interface CommandTypes {
       };
     };
   };
-  /** What the handover package of a period would hold (ADR-0048 section 7): the number of rows per table, the number and total size of the document files, the number of files in the archive, and notes with a code and a count (receipts of the period still in review or ready but not booked, draft entries dated in the period, VAT periods without a submitted return, inquiries not done about things of the period, assets whose depreciation of a year is not posted). The notes inform; nothing blocks the download. The download itself is GET /api/handover-package?from=YYYY-MM-DD&to=YYYY-MM-DD (a ZIP; for people only). Refused with invalid_range and range_too_long, and with handover_file_missing when a stored file is gone. */
+  /** What the handover package of a period would hold (ADR-0048 section 7): the number of rows per table, the number and total size of the document files, the number of files in the archive, and notes with a code and a count (receipts of the period still in review or ready but not booked, draft entries dated in the period, VAT periods without a submitted return, inquiries not done about things of the period, assets whose depreciation of a year is not posted). The notes inform; nothing blocks the download. The download itself is GET /api/handover-package?from=YYYY-MM-DD&to=YYYY-MM-DD (a ZIP; for people only). Refused with invalid_range and range_too_long, with handover_busy when two packages are being made already, and with handover_file_missing when a stored file is gone. */
   "handover.preview": {
     input: {
       from: string;
@@ -14726,7 +14726,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "bank_connection.fetch": { scope: "bank_connections:write", risk: "draft", inverse: "bank_statement.discard" },
   "bank_connection.list": { scope: "bank:read", risk: "read", inverse: null },
   "bank_connection.renew": { scope: "bank_connections:write", risk: "irreversible", inverse: null },
-  "bank_connection.search_banks": { scope: "bank:read", risk: "read", inverse: null },
+  "bank_connection.search_banks": { scope: "bank_connections:write", risk: "read", inverse: null },
   "bank_connection.start": { scope: "bank_connections:write", risk: "draft", inverse: "bank_connection.end" },
   "bank_fetch_key.get": { scope: "bank_fetch_key:read", risk: "read", inverse: null },
   "bank_fetch_key.remove": { scope: "bank_fetch_key:write", risk: "irreversible", inverse: null },

@@ -241,6 +241,23 @@ describe.skipIf(!databaseTestsEnabled)('inquiries (migration 0077)', () => {
       expect((await inOrg(a.organizationId, (store) => store.pendingMail(at(3002), 'advisor'))).find((row) => row.userId === lateId)?.newPosts).toBe(1);
     });
 
+    it('counts exactly what the list shows as unread and waiting, for either side and for a viewer with drafts and marks', async () => {
+      const done = await ask('Erledigt', { minute: 4000 });
+      await inOrg(a.organizationId, (store) => store.setDone(done.inquiry.id, a.ownerUserId, at(4001)));
+      const read = await ask('Gelesen', { by: advisorId, side: 'advisor', minute: 4002 });
+      await inOrg(a.organizationId, (store) => store.markRead(a.ownerUserId, read.inquiry.id, at(4003)));
+      const onlyDraft = await ask('Nur Entwurf-Frage', { minute: 4004 });
+      await inOrg(a.organizationId, (store) => store.addPost({ inquiryId: onlyDraft.inquiry.id, authorId: advisorId, side: 'advisor', text: 'Entwurf', state: 'draft', grantId: null, now: at(4005) }));
+      for (const [viewer, side] of [[a.ownerUserId, 'organization'], [advisorId, 'advisor']] as const) {
+        const rows = await inOrg(a.organizationId, (store) => store.list(viewer, { limit: 500 }));
+        const counted = await inOrg(a.organizationId, (store) => store.counts(viewer, side));
+        expect(counted).toEqual({
+          unreadInquiries: rows.filter((row) => row.unread > 0).length,
+          waiting: rows.filter((row) => row.state !== 'done' && row.lastPostSide !== null && row.lastPostSide !== side).length,
+        });
+      }
+    });
+
     it('pages rows with the same activity time by id, skipping none', async () => {
       const made = [await ask('P1', { minute: 4000 }), await ask('P2', { minute: 4000 }), await ask('P3', { minute: 4000 })].map((row) => row.inquiry.id);
       const first = await inOrg(a.organizationId, (store) => store.list(a.ownerUserId, { limit: 2, before: at(4001).toISOString() }));

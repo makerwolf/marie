@@ -81,9 +81,9 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `agents:read` | 2 | ja | ja | ja | ja |
 | `agents:write` | 1 | ja | ja | ja | ja |
 | `audit:read` | 1 | ja | ja | ja | ja |
-| `bank:read` | 14 | ja | ja | ja | ja |
+| `bank:read` | 13 | ja | ja | ja | ja |
 | `bank:write` | 14 | ja | ja | – | ja |
-| `bank_connections:write` | 5 | ja | ja | – | – |
+| `bank_connections:write` | 6 | ja | ja | – | – |
 | `bank_fetch_key:read` | 1 | ja | – | – | – |
 | `bank_fetch_key:write` | 2 | ja | – | – | – |
 | `contacts:read` | 3 | ja | ja | ja | ja |
@@ -153,7 +153,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`bank_connection.fetch`](bank_connection.md#bank_connectionfetch) | `bank_connections:write` | `draft` |
 | [`bank_connection.list`](bank_connection.md#bank_connectionlist) | `bank:read` | `read` |
 | [`bank_connection.renew`](bank_connection.md#bank_connectionrenew) | `bank_connections:write` | `irreversible` |
-| [`bank_connection.search_banks`](bank_connection.md#bank_connectionsearch_banks) | `bank:read` | `read` |
+| [`bank_connection.search_banks`](bank_connection.md#bank_connectionsearch_banks) | `bank_connections:write` | `read` |
 | [`bank_connection.start`](bank_connection.md#bank_connectionstart) | `bank_connections:write` | `draft` |
 | [`bank_fetch_key.get`](bank_fetch_key.md#bank_fetch_keyget) | `bank_fetch_key:read` | `read` |
 | [`bank_fetch_key.remove`](bank_fetch_key.md#bank_fetch_keyremove) | `bank_fetch_key:write` | `irreversible` |

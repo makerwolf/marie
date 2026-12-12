@@ -969,6 +969,18 @@ describe('the parts of the export become items (ADR-0036, decision 8)', () => {
     expect((await itemsOf(env)).find((item) => item['id'] === edited['id'])).toMatchObject({ unitPriceNet: 1 });
   });
 
+  it('does not report a changed contact when a part has the same source id and a different fingerprint', async () => {
+    const env = await setup();
+    const exported = exportOf((b) => {
+      b.contact({ id: 1, name: 'Zork Gleiche Nummer GmbH', customerNumber: 'KD-1', vatNumber: '' });
+      b.part({ id: 1, number: 'A-1', name: 'Zork Beratung', price: 10000 });
+    });
+    await applyPlan(planOf(exported), portsOf(env, exported));
+    const second = await applyPlan(planOf(exported), portsOf(env, exported));
+    expect(problemsOf(second, 'contact_source_changed')).toBe(0);
+    expect(problemsOf(second, 'item_source_changed')).toBe(0);
+  });
+
   it('imports without parts as before (no item, no reference)', async () => {
     const env = await setup();
     const exported = exportOf();

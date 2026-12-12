@@ -103,7 +103,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
   try {
     // what an earlier run made
     const known = new Map<string, Map<string, string>>();
-    /** The fingerprint of the source row that a reference was written with, by source id (only the kinds that keep one). */
+    /** The fingerprint of the source row that a reference was written with, by kind and source id (only the kinds that keep one; ids of two kinds may be equal). */
     const fingerprints = new Map<string, string | null>();
     const refsOf = async (kind: string): Promise<Map<string, string>> => {
       const found = new Map<string, string>();
@@ -112,7 +112,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
         const page = await call('import.list_refs', { sourceSystem: SOURCE_SYSTEM, sourceKind: kind, limit: 1000, ...(afterId !== undefined && { afterId }) });
         for (const reference of page['references'] as Array<{ sourceId: string; targetId: string; sourceFingerprint: string | null }>) {
           found.set(reference.sourceId, reference.targetId);
-          if (kind === 'contact' || kind === 'part') fingerprints.set(reference.sourceId, reference.sourceFingerprint);
+          if (kind === 'contact' || kind === 'part') fingerprints.set(`${kind}:${reference.sourceId}`, reference.sourceFingerprint);
         }
         afterId = (page['nextAfterId'] as string | null) ?? undefined;
         if (afterId === undefined) return found;
@@ -420,7 +420,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
     for (const contact of plan.contacts) {
       if (knownContacts.has(contact.sourceId)) {
         counts.contacts.existing += 1;
-        const earlier = fingerprints.get(contact.sourceId);
+        const earlier = fingerprints.get(`contact:${contact.sourceId}`);
         if (earlier !== null && earlier !== undefined && earlier !== contact.fingerprint) problems.add('contact_source_changed', 'contact');
         continue;
       }
@@ -461,7 +461,7 @@ export async function applyPlan(plan: ImportPlan, ports: RunnerPorts, options: R
     for (const item of plan.items) {
       if (knownItems.has(item.sourceId)) {
         counts.items.existing += 1;
-        const earlier = fingerprints.get(item.sourceId);
+        const earlier = fingerprints.get(`part:${item.sourceId}`);
         if (earlier !== null && earlier !== undefined && earlier !== item.fingerprint) problems.add('item_source_changed', 'item');
         continue;
       }

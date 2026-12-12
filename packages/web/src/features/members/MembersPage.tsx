@@ -338,7 +338,9 @@ export function MembersPage() {
         </p>
         {notice !== undefined && <Alert kind="ok">{notice}</Alert>}
         {revoke.error !== null && <ErrorNotice error={revoke.error} />}
-        {list.isError && list.data === undefined ? (
+        {!canRead ? (
+          <p role="status">{t('members.noAccess')}</p>
+        ) : list.isError && list.data === undefined ? (
           <ErrorNotice error={list.error} />
         ) : list.data === undefined ? (
           <p role="status" className="muted">

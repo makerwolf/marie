@@ -86,10 +86,12 @@ export function StatementBatchImport({ account, files, onClose, onShowOpen }: { 
       todo,
       (row) => callCommand('bank_statement.import', { id: row.upload.kind === 'uploaded' ? row.upload.statement.id : '' }),
       {
+        shouldStop: () => cancelled.current,
         onStart: (row, index) => setRunning({ current: index + 1, total: todo.length, rowId: row.id }),
         onSettled: (row, outcome) => setImports((previous) => new Map(previous).set(row.id, outcome.ok ? { ok: true, result: outcome.result } : { ok: false, error: outcome.error })),
       },
     );
+    if (cancelled.current) return;
     setRunning(undefined);
     await refresh();
     setState({ phase: 'done', rows });

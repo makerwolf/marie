@@ -11,7 +11,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Bankabruf](../bankabruf.md)
 | [`bank_connection.fetch`](#bank_connectionfetch) | `bank_connections:write` | `draft` |
 | [`bank_connection.list`](#bank_connectionlist) | `bank:read` | `read` |
 | [`bank_connection.renew`](#bank_connectionrenew) | `bank_connections:write` | `irreversible` |
-| [`bank_connection.search_banks`](#bank_connectionsearch_banks) | `bank:read` | `read` |
+| [`bank_connection.search_banks`](#bank_connectionsearch_banks) | `bank_connections:write` | `read` |
 | [`bank_connection.start`](#bank_connectionstart) | `bank_connections:write` | `draft` |
 
 ## bank_connection.continue
@@ -239,7 +239,7 @@ Search the banks the provider can connect to by name, BIC or bank code (people o
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
-| `bank:read` | `read` (liest nur) | – |
+| `bank_connections:write` | `read` (liest nur) | – |
 
 Eingabe:
 
