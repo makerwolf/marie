@@ -547,7 +547,7 @@ async function planSettlement(
       if (document === undefined) throw new BankError('unknown_invoice', `There is no invoice ${part.invoiceId}. List them with invoice.list.`);
       const amount = part.amount ?? openAmountOf(document);
       if (amount <= 0) throw new BankError('amount_mismatch', `Nothing is open on the invoice ${document.number ?? part.invoiceId}; give an amount or take it out of the settlement.`);
-      const planned = await planInvoicePayment(context, countries, { id: part.invoiceId, paymentDate, amount, account: 'bank', bankAccountId: bankAccount.id, ...(part.rateByPaymentDate === true && { rateByPaymentDate: true }) });
+      const planned = await planInvoicePayment(context, countries, { id: part.invoiceId, paymentDate, amount, account: 'bank', bankAccountId: bankAccount.id, ...(part.rateByPaymentDate === true && { rateByPaymentDate: true }) }, { forUpdate: strict });
       return { kind: 'invoice', planned, entryDate: planned.plan.result.entryDate, lines: planned.plan.result.lines.map((line) => ({ ...line, documentId: part.invoiceId })), warnings: [...planned.plan.warnings] };
     }
     if ('receiptId' in part) {

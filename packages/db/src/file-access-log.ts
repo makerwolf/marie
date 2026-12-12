@@ -65,8 +65,8 @@ export class PgFileAccessLog implements FileAccessLog {
                bf.original_name AS bank_statement_label,
                rs.name AS receipt_series_name
         FROM file_access_log l
-          LEFT JOIN app_user u ON l.actor_type = 'user' AND u.id::text = l.actor_id
-          LEFT JOIN agent_grant g ON g.id::text = l.grant_id
+          LEFT JOIN app_user u ON l.actor_type = 'user' AND u.id = CASE WHEN l.actor_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN l.actor_id::uuid END
+          LEFT JOIN agent_grant g ON g.id = CASE WHEN l.grant_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN l.grant_id::uuid END
           LEFT JOIN document d ON d.id = l.document_id AND d.organization_id = l.organization_id
           LEFT JOIN document_revision r ON r.rendered_pdf_file_id = l.file_id AND r.organization_id = l.organization_id
           LEFT JOIN receipt rc ON rc.id = l.receipt_id AND rc.organization_id = l.organization_id

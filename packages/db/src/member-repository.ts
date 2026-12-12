@@ -77,7 +77,7 @@ export class PgMemberRepository implements MemberStore {
     const rows = (
       await sql<{ seq: string; entry: Record<string, unknown>; client_name: string | null }>`
         SELECT e.seq, e.entry, g.client_name
-        FROM audit_event e LEFT JOIN agent_grant g ON g.id::text = e.entry ->> 'grantId'
+        FROM audit_event e LEFT JOIN agent_grant g ON g.id = CASE WHEN e.entry ->> 'grantId' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (e.entry ->> 'grantId')::uuid END
         WHERE e.organization_id = ${this.#organizationId}
           AND (e.actor_id = ${userId} OR e.entry ->> 'onBehalfOfUserId' = ${userId})
           AND e.command <> ALL (${[...ACTIVITY_EXCLUDED_COMMANDS]}::text[]) ${before}

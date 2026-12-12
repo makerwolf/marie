@@ -219,7 +219,9 @@ export class PgInquiryRepository implements InquiryStore {
       await sql<{ inquiry_id: string }>`
         SELECT i.id AS inquiry_id FROM inquiry_post p JOIN inquiry i ON i.id = p.inquiry_id AND i.organization_id = p.organization_id
         WHERE p.organization_id = ${this.#organizationId} AND p.id = ${postId} FOR UPDATE OF i`.execute(this.#db)
-    ).rows[0]?.inquiry_id as string;
+    ).rows[0]?.inquiry_id;
+    // The post is gone (discarded meanwhile): say so instead of sending an undefined inquiry id into the queries below.
+    if (inquiryId === undefined) throw new Error(`There is no post ${postId} in this organization.`);
     await sql`
       UPDATE inquiry_post SET state = 'sent', sent_at = ${now},
         number = (SELECT COALESCE(max(number), 0) + 1 FROM inquiry_post WHERE inquiry_id = ${inquiryId} AND state = 'sent')
