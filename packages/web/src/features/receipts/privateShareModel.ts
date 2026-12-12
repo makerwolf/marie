@@ -24,3 +24,14 @@ export function splitShare(net: number, tax: number, privateShareBp: number): Sh
   const businessTax = applyBasisPoints(tax, keep);
   return { businessNet, businessTax, privateGross: net + tax - businessNet - businessTax };
 }
+
+/** The default private share a category brings (ADR-0051, slice 3): what the account list says about it. */
+export interface CategoryDefault {
+  readonly bp: number;
+  readonly note: string;
+}
+
+export function categoryDefaultOf(account: { readonly defaultPrivateShareBp?: number | null | undefined; readonly defaultPrivateShareNote?: string | null | undefined } | undefined): CategoryDefault | null {
+  const bp = account?.defaultPrivateShareBp ?? null;
+  return bp === null ? null : { bp, note: account?.defaultPrivateShareNote ?? '' };
+}

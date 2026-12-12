@@ -165,7 +165,7 @@ export function ReviewFields({
   const assetRules = assetClasses.data;
 
   const accountsQuery = useQuery(commandQuery('account.list', { activeOnly: true }, 5 * 60_000));
-  const accounts = useMemo(() => (accountsQuery.data?.accounts ?? []).filter((account) => account.kind === (income ? 'income' : 'expense')).map((account) => ({ id: account.id, key: account.key, name: account.name, defaultTaxCode: account.defaultTaxCode })), [accountsQuery.data, income]);
+  const accounts = useMemo(() => (accountsQuery.data?.accounts ?? []).filter((account) => account.kind === (income ? 'income' : 'expense')).map((account) => ({ id: account.id, key: account.key, name: account.name, defaultTaxCode: account.defaultTaxCode, defaultPrivateShareBp: account.defaultPrivateShareBp, defaultPrivateShareNote: account.defaultPrivateShareNote })), [accountsQuery.data, income]);
 
   // --- errors by field ---------------------------------------------------------------------------------------------
   const checks = useMemo(() => checksByField(dirty ? [] : receipt.checks), [dirty, receipt.checks]);
