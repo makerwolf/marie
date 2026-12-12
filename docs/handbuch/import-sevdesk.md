@@ -391,7 +391,7 @@ Danach gehen Sie mit dem Übertrag weiter: Eröffnungssalden, Umsatzsteuer der a
 | Abrechnungen mit mehreren Verknüpfungen auf einer Banktransaktion | wenn alle Belege geplant sind und am selben Tag bezahlt, mit einer Sammelbuchung ([bank.md](bank.md)) |
 | Fremdwährung | Ausgabenbelege in Fremdwährung nach Ihrer Wahl (Schritt 2); Belege (Ausgabe und Einnahme) abgeschlossener Jahre wie gebucht |
 | Nummernkreise | von Rechnungen und Angeboten, wenn MARIEs Kreis noch keine Nummer vergeben hat |
-| Summen mit Rundungscent | Weichen die Summen im Kopf eines Belegs, einer Rechnung oder eines Angebots nur um einen Cent von den Positionen ab (das alte System rundet einen halben Cent im Kopf und in den Positionen verschieden), gelten die Summen des Kopfes; der Cent wird auf die größte Position gelegt und im Bericht gezählt. Größere Unterschiede („Summen stimmen nicht“) lassen den Beleg weiterhin aus |
+| Summen mit Rundungscent | Weichen die Summen im Kopf eines Belegs, einer Rechnung oder eines Angebots nur um Rundungscents von den Positionen ab (höchstens einen Cent je Position, je Steuersatz) (das alte System rundet einen halben Cent im Kopf und in den Positionen verschieden), gelten die Summen des Kopfes; der Cent wird auf die größte Position des Steuersatzes gelegt und im Bericht gezählt. Größere Unterschiede („Summen stimmen nicht“) lassen den Beleg weiterhin aus |
 | Rabatt auf das ganze Dokument (Rechnungen) | In abgeschlossenen Jahren wird nach dem Rabatt gebucht, in offenen Jahren kommt die Rechnung mit dem Rabatt (netto) und ihren Zeilen vor dem Rabatt; bei Anzahlungsrechnungen wird der Rabatt abgelehnt |
 
 Nicht übernommen werden: Auftragsbestätigungen und Lieferscheine, Gutschriften und Rückzahlungen, Stornos und
