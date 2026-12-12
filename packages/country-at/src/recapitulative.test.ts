@@ -70,4 +70,14 @@ describe('country module AT: the recapitulative statement rules (ADR-0051 slice 
     expect(() => rules.periodOf({ kind: 'service', periodKind: 'month', issueDate: '2028-01-05', supplyDate: '2028-01-05' })).toThrow(OutsideKnowledgeError);
     expect(() => rules.periodOf({ kind: 'service', periodKind: 'month', issueDate: '2025-12-05', supplyDate: '2025-12-05' })).toThrow(OutsideKnowledgeError);
   });
+
+  it('knows the VAT ID prefixes of the 27 member states, Greece as EL, and XI for goods only', () => {
+    const states = ['AT', 'BE', 'BG', 'CY', 'CZ', 'DE', 'DK', 'EE', 'EL', 'ES', 'FI', 'FR', 'HR', 'HU', 'IE', 'IT', 'LT', 'LU', 'LV', 'MT', 'NL', 'PL', 'PT', 'RO', 'SE', 'SI', 'SK'];
+    expect(states).toHaveLength(27);
+    for (const state of states) expect(rules.isReportableVatIdPrefix(state, 'service')).toBe(true);
+    for (const other of ['CH', 'GB', 'NO', 'US', 'GR', 'XX']) expect(rules.isReportableVatIdPrefix(other, 'goods')).toBe(false);
+    expect(rules.isReportableVatIdPrefix('XI', 'goods')).toBe(true);
+    expect(rules.isReportableVatIdPrefix('XI', 'triangular')).toBe(false);
+    expect(rules.isReportableVatIdPrefix('XI', 'service')).toBe(false);
+  });
 });

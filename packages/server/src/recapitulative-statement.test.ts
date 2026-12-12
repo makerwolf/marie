@@ -154,6 +154,13 @@ describe('the recapitulative statement (in memory, Austrian module)', () => {
       expect(march['problems']).toMatchObject([{ code: 'vat_id_not_eu_format', severity: 'error', vatId: 'ATU87654321' }]);
     });
 
+    it('flags the VAT IDs of countries outside the EU, by the prefix list of the module', async () => {
+      const swiss = ((await run(env, 'contact.create', { name: 'Schweizer AG', addressLine1: 'Weg 1', postalCode: '8000', city: 'Zürich', country: 'CH', vatId: 'CHE123456789' }))['contact'] as { id: string }).id;
+      await imported(100_00, '2026-03-12', { contactId: swiss });
+      const march = await get(2026, 'month', 3, '2026-08-01');
+      expect(march['problems']).toMatchObject([{ code: 'vat_id_not_eu_format', severity: 'error', vatId: 'CHE123456789' }]);
+    });
+
     it('counts an advance invoice in the period of its issue and says so; the final invoice adds the rest', async () => {
       const advance = await run(env, 'invoice.issue', { id: (await invoice(b, null, 100_00, '2026-06-10', '2026-06-10', { kind: 'advance', noSupplyTimeAgreed: true }))['id'], acknowledgedWarnings: LATE });
       const june = await get(2026, 'month', 6, '2026-08-01');
@@ -182,6 +189,9 @@ describe('the recapitulative statement (in memory, Austrian module)', () => {
       expect(await refused(env, 'recapitulative_statement.get', { year: 2026, kind: 'quarter', number: 5 })).toMatchObject({ code: 'invalid_period' });
       expect(await refused(env, 'recapitulative_statement.get', { year: 2028, kind: 'month', number: 1 })).toMatchObject({ code: 'recapitulative_statement_outside_knowledge' });
       expect(await periods(2028)).toMatchObject({ available: false, reason: 'outside_knowledge', periods: [] });
+      // 2025: the tax codes know it, the statement rules (from 2026) do not
+      expect(await periods(2025)).toMatchObject({ available: false, reason: 'outside_knowledge', periods: [] });
+      expect(await refused(env, 'recapitulative_statement.get', { year: 2025, kind: 'month', number: 1 })).toMatchObject({ code: 'recapitulative_statement_outside_knowledge' });
     });
   });
 

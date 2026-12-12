@@ -12,6 +12,7 @@ import { registerBookingCommands, registerLedgerCommands, registerTaxProfileComm
 import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOrganization } from './bootstrap.js';
+import { PgHandoverReader } from './handover-repository.js';
 import { PgDocumentRepository } from './invoicing-repository.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, type TestDatabase } from './testing.js';
 import { PgUnitOfWork, bindTransaction } from './unit-of-work.js';
@@ -400,5 +401,18 @@ describe.skipIf(!databaseTestsEnabled)('a regular invoice deducts advance invoic
       ),
     ).rejects.toThrow(/no line of the invoice has/);
     expect(await rows(`SELECT count(*)::int AS n FROM document_deduction WHERE final_document_id = $1`, [first['id']])).toEqual([{ n: 1 }]);
+  });
+
+  it('(xii) the handover list of open invoices subtracts what advance invoices took off: a covered invoice is not open, a part-covered one shows the rest', async () => {
+    const a = await advance(1000, 1200_00);
+    const covered = await issueRegular(400, [{ advanceInvoiceId: a, amount: 480_00 }]);
+    const partly = await issueRegular(500, [{ advanceInvoiceId: a, amount: 300_00 }]);
+    expect(await statusOf(covered['id'])).toBe('paid');
+    const open = await t.db.transaction().execute(async (trx) => {
+      await bindTransaction(trx, org.id, actor());
+      return new PgHandoverReader(trx, org.id).openInvoices('2026-12-31');
+    });
+    expect(open.find((invoice) => invoice.id === covered['id'])).toBeUndefined();
+    expect(open.find((invoice) => invoice.id === partly['id'])).toMatchObject({ gross: 600_00, paid: 0, deducted: 300_00 });
   });
 });

@@ -208,7 +208,7 @@ export function receiptsCsv(receipts: readonly HandoverReceipt[], input: ThingsI
       pick(locale, 'Status', 'Status'), pick(locale, 'Bezahlt am', 'Paid on'), pick(locale, 'Netto', 'Net'), pick(locale, 'Steuer', 'Tax'), pick(locale, 'Brutto', 'Gross'),
       pick(locale, 'Währung', 'Currency'), pick(locale, 'Ursprungswährung', 'Original currency'), pick(locale, 'Ursprungsbetrag netto', 'Original net'),
       pick(locale, 'Ursprungsbetrag Steuer', 'Original tax'), pick(locale, 'Ursprungsbetrag brutto', 'Original gross'),
-      pick(locale, 'Buchungsnummern', 'Entry numbers'), pick(locale, 'Dateien', 'Files'),
+      pick(locale, 'Buchungsnummern', 'Entry numbers'), pick(locale, 'Dateien', 'Files'), pick(locale, 'Abgezogen', 'Deducted'),
     ],
   ];
   for (const receipt of receipts) {
@@ -267,6 +267,7 @@ export function invoicesCsv(invoices: readonly HandoverInvoice[], input: ThingsI
       foreign ? amount(invoice.gross, locale) : '',
       invoice.entryNumbers.join(' | '),
       (input.paths.invoice.get(invoice.id) ?? []).join(' | '),
+      amount(invoice.deducted, locale),
     ]);
   }
   return renderCsv(rows);
@@ -277,7 +278,7 @@ export function openItemsCsv(receipts: readonly HandoverOpenReceipt[], invoices:
     [
       pick(locale, 'Art', 'Kind'), pick(locale, 'Nummer', 'Number'), pick(locale, 'Datum', 'Date'), pick(locale, 'Fällig am', 'Due on'), pick(locale, 'Kontakt', 'Contact'),
       pick(locale, 'Richtung', 'Direction'), pick(locale, 'Status', 'Status'), pick(locale, 'Währung', 'Currency'), pick(locale, 'Brutto', 'Gross'),
-      pick(locale, 'Bezahlt', 'Paid'), pick(locale, 'Offen', 'Open'),
+      pick(locale, 'Bezahlt', 'Paid'), pick(locale, 'Offen', 'Open'), pick(locale, 'Abgezogen', 'Deducted'),
     ],
   ];
   for (const invoice of invoices) {
@@ -292,7 +293,8 @@ export function openItemsCsv(receipts: readonly HandoverOpenReceipt[], invoices:
       invoice.currency,
       amount(invoice.gross, locale),
       amount(invoice.paid, locale),
-      amount(invoice.gross - invoice.paid, locale),
+      amount(invoice.gross - invoice.paid - invoice.deducted, locale),
+      amount(invoice.deducted, locale),
     ]);
   }
   for (const receipt of receipts) {
@@ -308,6 +310,7 @@ export function openItemsCsv(receipts: readonly HandoverOpenReceipt[], invoices:
       amount(receipt.gross, locale),
       amount(0, locale),
       amount(receipt.gross, locale),
+      amount(0, locale),
     ]);
   }
   return renderCsv(rows);
