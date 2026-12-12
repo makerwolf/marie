@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "f04a4646c591206f";
+export const GENERATED_COMMANDS_VERSION = "e69621cf5a0be1eb";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -29,6 +29,8 @@ export interface CommandTypes {
       visibleInSimpleMode: boolean;
       parentId: string | null;
       imported: boolean;
+      /** The template key of a category of the country that the annual report counts this account under (account.set_report_category); null: not assigned. */
+      reportsAs: string | null;
     };
   };
   /** List accounts of the organization, sorted by key. */
@@ -50,6 +52,8 @@ export interface CommandTypes {
         visibleInSimpleMode: boolean;
         parentId: string | null;
         imported: boolean;
+        /** The template key of a category of the country that the annual report counts this account under (account.set_report_category); null: not assigned. */
+        reportsAs: string | null;
       }[];
     };
   };
@@ -72,6 +76,19 @@ export interface CommandTypes {
       visibleInSimpleMode: boolean;
       parentId: string | null;
       imported: boolean;
+      /** The template key of a category of the country that the annual report counts this account under (account.set_report_category); null: not assigned. */
+      reportsAs: string | null;
+    };
+  };
+  /** Choose the category an income or expense account counts under in the annual report (annual_report.get), for an account that has no category of its own: one a person made, or an imported account of a closed year. `reportsAs` is the template key of a category of the country (see the chart template of the country); null takes the choice back. Refused with account_is_system (a system account), account_has_template_category (the account has a template key of its own), unknown_report_category (no such category, or one that feeds no form line) and report_category_kind_mismatch (an income category for an expense account or the other way round). Allowed on archived and imported accounts. */
+  "account.set_report_category": {
+    input: {
+      accountId: string;
+      reportsAs: string | null;
+    };
+    output: {
+      accountId: string;
+      reportsAs: string | null;
     };
   };
   /** What a connected agent did: the audited commands of one of your grants, newest first. Page with beforeSeq. */
@@ -126,6 +143,143 @@ export interface CommandTypes {
     output: {
       id: string;
       revokedAt: string;
+    };
+  };
+  /** The annual report of a calendar year as a file: `pdf` (title, organization and date of creation, the lines with amount and previous year, the accounts without a line, the totals, the notes as footnotes) or `csv` (UTF-8 with a byte order mark, semicolon, decimal comma in German and dot in English). The rows are those of annual_report.get; lines MARIE does not keep are listed as such at the end. Returns the bytes (base64); nothing is stored. The figures are for typing into the online form; nothing is transmitted. Refused with pdf_not_available where this server cannot draw PDF. */
+  "annual_report.export": {
+    input: {
+      year: number;
+      format: "pdf" | "csv";
+      locale?: "de" | "en";
+    };
+    output: {
+      fileName: string;
+      mimeType: "application/pdf" | "text/csv";
+      sha256: string;
+      size: number;
+      contentBase64: string;
+    };
+  };
+  /** The annual profit report of a calendar year for typing into the tax authority's online form; nothing is transmitted (ADR-0051). Base currency, posted entries by entry date (under cash-basis accounting the payment date). Returns the form of the year (`form`; null for a year the country module does not know, with note no_form_for_year and no lines: every account is then in `unassigned`), the VAT treatment, the lines in form order with their amount, the amount of the year before and the accounts behind them (`part`: category, non_deductible_share for the part of a partly deductible expense that is added to the correction line, vat_received, vat_paid, tax_office_payment, tax_office_credit for the net presentation of the VAT under the gross treatment), `unassigned` (income and expense accounts with an amount and no line; they count in the profit; give one a category with account.set_report_category), the totals, the planned depreciation that is not posted yet, a proposal for the basic allowance and notes (codes). Amounts are positive as typed into the form: income, expense and a correction that raises the profit are positive. `totals.result` equals the profit of overview.get for the year; `totals.resultAfterCorrections` adds the corrections. A line with `kept` false is not filled from the books. */
+  "annual_report.get": {
+    input: {
+      year: number;
+    };
+    output: {
+      year: number;
+      currency: string;
+      form: {
+        key: string;
+        version: string;
+        status: "published" | "assumed";
+        assumedFrom: string | null;
+        filingPortal: string | null;
+      } | null;
+      /** The VAT treatment of the profit calculation on 31 December of the year. */
+      profitVatTreatment: "gross" | "net";
+      lines: {
+        lineKey: string;
+        section: "income" | "expense" | "correction" | "allowance";
+        /** The wording by locale (`de-AT`, `en`). */
+        labels: {
+          [key: string]: string;
+        };
+        /** false: MARIE does not fill the line from the books; it is listed so that the person sees what is still to be thought of. */
+        kept: boolean;
+        source: {
+          citation: string;
+          url: string;
+        };
+        amount: number;
+        previousAmount: number;
+        accounts: {
+          accountId: string;
+          name: string;
+          part: "category" | "non_deductible_share" | "vat_received" | "vat_paid" | "tax_office_payment" | "tax_office_credit";
+          amount: number;
+          previousAmount: number;
+        }[];
+      }[];
+      unassigned: {
+        accountId: string;
+        name: string;
+        kind: "income" | "expense";
+        origin: "native" | "import";
+        archived: boolean;
+        amount: number;
+        previousAmount: number;
+      }[];
+      /** The four VAT parts of the gross treatment (also when the year has no form); empty under the net treatment when nothing moved. */
+      vat: {
+        part: "category" | "non_deductible_share" | "vat_received" | "vat_paid" | "tax_office_payment" | "tax_office_credit";
+        amount: number;
+        previousAmount: number;
+      }[];
+      totals: {
+        income: {
+          amount: number;
+          previousAmount: number;
+        };
+        expenses: {
+          amount: number;
+          previousAmount: number;
+        };
+        result: {
+          amount: number;
+          previousAmount: number;
+        };
+        corrections: {
+          amount: number;
+          previousAmount: number;
+        };
+        resultAfterCorrections: {
+          amount: number;
+          previousAmount: number;
+        };
+      };
+      /** The depreciation of the year that is planned and not posted yet; it is not in the profit. */
+      plannedDepreciation: {
+        amount: number;
+        assets: number;
+      };
+      allowanceProposal: {
+        lineKey: string;
+        amount: number;
+      } | null;
+      notes: ("figures_for_typing" | "form_assumed" | "no_form_for_year" | "previous_year_without_form" | "planned_depreciation" | "non_deductible_input_tax_in_line" | "non_deductible_without_correction_line" | "unassigned_accounts")[];
+    };
+  };
+  /** The ledger lines behind a line of the annual report (`lineKey`) or one account (`accountId`), exactly one of the two, for a calendar year, by entry date, sequence number and position, paged (`cursor` from `nextCursor`, `limit` at most 200). `part` narrows to one part of the figure (category, non_deductible_share, vat_received, vat_paid, tax_office_payment, tax_office_credit). `amount` is in the sign of the report. For non_deductible_share the lines are the whole lines of the partly deductible account; their sum is more than the share that the figure holds. `total` has the number of lines and the figure of the scope as annual_report.get shows it. The VAT lines of an entry that nets to zero (a reverse charge with deduction) are not part of any figure and are not listed. */
+  "annual_report.lines": {
+    input: {
+      year: number;
+      lineKey?: string;
+      accountId?: string;
+      part?: "category" | "non_deductible_share" | "vat_received" | "vat_paid" | "tax_office_payment" | "tax_office_credit";
+      limit?: number;
+      cursor?: string;
+    };
+    output: {
+      lines: {
+        entryId: string;
+        entryDate: string;
+        sequenceNo: number;
+        description: string;
+        accountId: string;
+        accountName: string;
+        /** In the sign of the report: what the line adds to its figure. */
+        amount: number;
+        part: ("category" | "non_deductible_share" | "vat_received" | "vat_paid" | "tax_office_payment" | "tax_office_credit") | null;
+        sourceType: string;
+        sourceId: string | null;
+        receiptId: string | null;
+        documentId: string | null;
+      }[];
+      nextCursor: string | null;
+      total: {
+        count: number;
+        amount: number;
+      };
     };
   };
   /** The asset classes of the country module with the useful life it proposes and the minimum it enforces, the low-value limit (a purchase above it must be capitalised; up to it the person chooses; it is compared net where the input tax of the line is deductible, gross otherwise) and the half-year rule. The proposed lives are suggestions without a source unless a class names one. Refused with assets_not_supported where the country module has no asset rules. */
@@ -2251,6 +2405,8 @@ export interface CommandTypes {
         visibleInSimpleMode: boolean;
         parentId: string | null;
         imported: boolean;
+        /** The template key of a category of the country that the annual report counts this account under (account.set_report_category); null: not assigned. */
+        reportsAs: string | null;
       }[];
       existing: number;
       updated: {
@@ -2266,6 +2422,8 @@ export interface CommandTypes {
         visibleInSimpleMode: boolean;
         parentId: string | null;
         imported: boolean;
+        /** The template key of a category of the country that the annual report counts this account under (account.set_report_category); null: not assigned. */
+        reportsAs: string | null;
       }[];
     };
   };
@@ -13951,9 +14109,13 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "account.create": { scope: "ledger:write", risk: "draft", inverse: "account.set_active" },
   "account.list": { scope: "ledger:read", risk: "read", inverse: null },
   "account.set_active": { scope: "ledger:write", risk: "draft", inverse: "account.set_active" },
+  "account.set_report_category": { scope: "ledger:post", risk: "draft", inverse: "account.set_report_category" },
   "agent.list_activity": { scope: "agents:read", risk: "read", inverse: null },
   "agent.list_grants": { scope: "agents:read", risk: "read", inverse: null },
   "agent.revoke_grant": { scope: "agents:write", risk: "irreversible", inverse: null },
+  "annual_report.export": { scope: "ledger:read", risk: "read", inverse: null },
+  "annual_report.get": { scope: "ledger:read", risk: "read", inverse: null },
+  "annual_report.lines": { scope: "ledger:read", risk: "read", inverse: null },
   "asset.classes": { scope: "ledger:read", risk: "read", inverse: null },
   "asset.dismiss_candidate": { scope: "ledger:post", risk: "draft", inverse: "asset.undo_dismiss_candidate" },
   "asset.dispose": { scope: "ledger:post", risk: "book", inverse: "asset.undo_disposal" },

@@ -36,6 +36,7 @@ import { parseTaxOfficeRemittance, recogniseTaxOffice } from './tax-office.js';
 import { E1A, FORM_YEAR, chartTemplate, systemAccounts } from './chart.js';
 import { NOTE_EXEMPTION, NOTE_RECIPIENT_LIABLE, NOTE_SMALL_BUSINESS, invoiceLabels, invoiceRules, resolveTax, validateIdentifier } from './invoicing.js';
 import { assetRules } from './assets.js';
+import { annualProfitForm } from './annual-profit-form.js';
 import { invoiceFixtures } from './invoicing-fixtures.js';
 
 export { E1A } from './chart.js';
@@ -1333,6 +1334,10 @@ export const austria: CountryModule = {
       return exportU30(input);
     },
     dueDate: (formKey, period) => (formKey === U30_FORM_KEY ? dueDateOf(period) : undefined),
+  },
+
+  annualReport: {
+    form: (year) => annualProfitForm(year, (version) => formVersions.find((candidate) => candidate.formKey === E1A && candidate.version === version)),
   },
 
   thresholds: {

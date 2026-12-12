@@ -184,6 +184,7 @@ export interface AccountTable {
   visible_in_simple_mode: Generated<boolean>;
   parent_id: string | null;
   origin: Generated<'native' | 'import'>;
+  reports_as: string | null;
 }
 
 export interface FiscalPeriodTable {

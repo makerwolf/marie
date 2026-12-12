@@ -39,6 +39,7 @@ const accountOutput = z.object({
   visibleInSimpleMode: z.boolean(),
   parentId: id.nullable(),
   imported: z.boolean(),
+  reportsAs: z.string().nullable().describe('The template key of a category of the country that the annual report counts this account under (account.set_report_category); null: not assigned.'),
 });
 
 const taxSnapshot = z.object({

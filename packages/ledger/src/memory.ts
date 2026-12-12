@@ -29,6 +29,8 @@ import {
   type JournalEntry,
   type JournalEntrySummary,
   type LedgerRepository,
+  type LinePosition,
+  type VatLine,
   type NewDraft,
   type NewTaxProfilePeriod,
   type OrganizationInfo,
@@ -128,6 +130,7 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       visibleInSimpleMode: input.visibleInSimpleMode ?? true,
       parentId: input.parentId ?? null,
       imported: input.imported ?? false,
+      reportsAs: input.reportsAs ?? null,
     };
     this.#accounts.push(account);
     return account;
@@ -153,6 +156,15 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     const found = this.#accounts[index];
     if (found === undefined) throw new LedgerError('unknown_account', `No account ${id}.`);
     const updated = { ...found, defaultTaxCode: taxCode };
+    this.#accounts[index] = updated;
+    return updated;
+  }
+
+  async setReportCategory(id: string, reportsAs: string | null): Promise<Account> {
+    const index = this.#accounts.findIndex((account) => account.id === id);
+    const found = this.#accounts[index];
+    if (found === undefined) throw new LedgerError('unknown_account', `No account ${id}.`);
+    const updated = { ...found, reportsAs };
     this.#accounts[index] = updated;
     return updated;
   }
@@ -277,6 +289,33 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       });
     }
     return result.sort((a, b) => (a.entryDate === b.entryDate ? a.sequenceNo - b.sequenceNo || a.position - b.position : a.entryDate < b.entryDate ? -1 : 1));
+  }
+
+  async accountLinesPage(
+    accountIds: readonly string[],
+    range: { readonly from: string; readonly to: string },
+    page: { readonly limit: number; readonly after?: LinePosition | undefined; readonly currency?: string | undefined },
+  ): Promise<{ readonly lines: readonly AccountLine[]; readonly total: number }> {
+    const all = (await this.accountLines(accountIds, range)).filter((line) => page.currency === undefined || line.currency === page.currency);
+    const after = page.after;
+    const rest =
+      after === undefined
+        ? all
+        : all.filter(
+            (line) =>
+              line.entryDate > after.entryDate ||
+              (line.entryDate === after.entryDate && (line.sequenceNo > after.sequenceNo || (line.sequenceNo === after.sequenceNo && line.position > after.position))),
+          );
+    return { lines: rest.slice(0, page.limit), total: all.length };
+  }
+
+  async vatLines(range: { readonly from: string; readonly to: string }): Promise<readonly VatLine[]> {
+    const vatIds = this.#accounts.filter((a) => a.systemRole === 'vat_payable' || a.systemRole === 'vat_input').map((a) => a.id);
+    const lines = await this.accountLines(vatIds, range);
+    const entries = new Map(this.#entries.map((entry) => [entry.id, entry]));
+    return lines
+      .filter((line) => line.sourceType !== 'opening')
+      .map((line) => ({ ...line, entryHasTax: entries.get(line.entryId)?.lines.some((candidate) => candidate.tax !== undefined) ?? false }));
   }
 
   async vatMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]> {
