@@ -112,6 +112,13 @@ describe('ledger commands (in memory)', () => {
     expect(await s.repository.listEntries({ limit: 10, order: 'oldest' })).toHaveLength(2);
   });
 
+  it('refuses the reversal of an entry of a closed year even when it is dated in an open year', async () => {
+    const posted = await exec('journal.post', { id: (await exec('journal.draft.create', draftInput()))['id'] });
+    await s.repository.closeFiscalYear(2026, { imported: false });
+    expect(await s.executor.execute('journal.reverse', { id: posted['id'], entryDate: '2027-02-01' }, context(user))).toMatchObject({ reason: 'domain_error', code: 'period_closed' });
+    expect(await s.repository.listEntries({ limit: 10, order: 'oldest' })).toHaveLength(1);
+  });
+
   it('a closed fiscal year leaves no draft behind and the entry stays reversible', async () => {
     const posted = await exec('journal.post', { id: (await exec('journal.draft.create', draftInput()))['id'] });
     await s.repository.closeFiscalYear(2026, { imported: false });

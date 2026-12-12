@@ -136,6 +136,15 @@ describe.skipIf(!databaseTestsEnabled)('closing a year on PostgreSQL', () => {
     await t.admin.query(`INSERT INTO fiscal_period (organization_id, year, status) VALUES ($1, 2031, 'open')`, [orgs.main.id]);
     await t.admin.query(`UPDATE fiscal_period SET status = 'closed' WHERE organization_id = $1 AND year = 2031`, [orgs.main.id]);
     await expect(t.admin.query(`UPDATE fiscal_period SET status = 'open' WHERE organization_id = $1 AND year = 2031`, [orgs.main.id])).rejects.toThrow(/marie:period_closed/);
+    // no other column of a closed row changes either (migration 0086): the year, the time of closing, who closed it
+    for (const set of [`year = 2099`, `closed_at = now() + interval '1 day'`, `closed_by_actor_id = 'someone'`, `imported = true`]) {
+      await expect(t.admin.query(`UPDATE fiscal_period SET ${set} WHERE organization_id = $1 AND year = 2026`, [orgs.main.id])).rejects.toThrow(/marie:period_closed/);
+    }
+    // an update that changes nothing passes
+    await t.admin.query(`UPDATE fiscal_period SET status = 'closed' WHERE organization_id = $1 AND year = 2026`, [orgs.main.id]);
+    expect((await t.admin.query(`SELECT year, status FROM fiscal_period WHERE organization_id = $1 AND year IN (2026, 2099)`, [orgs.main.id])).rows).toEqual([{ year: 2026, status: 'closed' }]);
+    // closing a closed year again through the command still works
+    expect(await run(orgs.main, 'fiscal_year.close', { year: 2026 }, AFTER)).toMatchObject({ status: 'closed' });
     expect((await t.admin.query(`SELECT status FROM fiscal_period WHERE organization_id = $1 AND year = 2026`, [orgs.main.id])).rows).toEqual([{ status: 'closed' }]);
   });
 });
