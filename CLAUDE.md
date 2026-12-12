@@ -197,8 +197,14 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `packages/server/src/import-sevdesk.invoices.db.test.ts` (about 1 s alone)
   hit the 5 s limit once at a load average of 27, and once more next to a
   parallel `pnpm test:e2e` (2026-12-04; passed alone).
-- Settlements (ADR-0025; command and import built): no screen; a link to a
-  settlement entry shows one of its documents only; the import applies no
+- Settlements (ADR-0025; command, import and screen built, the screen
+  2026-12-12, limits in its "As built (2026-12-12)"): no proposal of a
+  combination of open invoices; a fee row on the screen is a category
+  only (the command takes private, transfer and tax office too); the
+  search shows at most 50 hits and reads the first 100 invoices per
+  status and 100 ready receipts; a foreign-currency document can be
+  added and is refused at its row; the editor keeps nothing after
+  closing or a reload; pages not looked at by eye; the import applies no
   settlement with a part payment, with a fee without a document, with
   payment links on several days or in a foreign currency.
 - sevdesk import, tax profile check before the first write (2026-12-02,
@@ -851,6 +857,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   a red golden test means old documents would change.
 
 ## Waiting for the owner
+
+- Settlements on the bank page (ADR-0025, 2026-12-12): `pnpm web:build`,
+  restart the server, then on an open credit "Mit mehreren Teilen
+  erklären": two invoices in one sum, an invoice with a fee
+  without a document, post, and look at the entry, the invoice page and
+  the reversal dialog. Q-50 goes to the tax advisor.
 
 - Document layouts (ADR-0050 slices 1 to 5): `pnpm db:migrate` (migrations
   0078 and 0079), `pnpm web:build`, restart the server. New invoices and estimates
