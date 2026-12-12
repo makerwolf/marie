@@ -53,6 +53,13 @@ describe('totals', () => {
     expect(writeCii(euIntraCommunitySupply)).toContain('<ram:CategoryCode>K</ram:CategoryCode>');
   });
 
+  it('names the deliver-to country and the delivery date for category K only (BR-IC-11, BR-IC-12)', () => {
+    const xml = writeCii(euIntraCommunitySupply);
+    expect(xml).toContain('<ram:ApplicableHeaderTradeDelivery><ram:ShipToTradeParty><ram:PostalTradeAddress><ram:CountryID>DE</ram:CountryID></ram:PostalTradeAddress></ram:ShipToTradeParty><ram:ActualDeliverySupplyChainEvent>');
+    expect(writeCii(domesticStandard)).not.toContain('ShipToTradeParty');
+    expect(writeCii(euReverseCharge)).not.toContain('ShipToTradeParty');
+  });
+
   it('refuses a tax-free category without a reason or with a rate', () => {
     expect(() => computeTotals({ ...euReverseCharge, exemptionReasons: {} })).toThrow(RangeError);
     const line = { ...euReverseCharge.lines[0]!, vatRate: 2000 };

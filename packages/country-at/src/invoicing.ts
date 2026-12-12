@@ -288,6 +288,10 @@ export function validateInvoice(document: InvoiceFacts, context: InvoiceContext)
     if (blank(document.buyer.vatId)) {
       add('error', 'buyer.vatId', 'buyer_vat_id_missing_intra_community', text('Bei einer innergemeinschaftlichen Lieferung ist die UID-Nummer des Leistungsempfängers anzugeben (Art. 11 Abs. 2 BMR).', 'The recipient\'s VAT ID must be stated on an intra-Community supply of goods (Art. 11 (2) BMR).'), SRC.intraCommunityInvoice);
     }
+    // The e-invoice needs the deliver-to country (BR-IC-12; MARIE takes the recipient's country), so it must be recorded.
+    if (blank(document.buyer.address.countryCode)) {
+      add('error', 'buyer.address', 'buyer_country_missing_intra_community', text('Bei einer innergemeinschaftlichen Lieferung ist das Land des Empfängers anzugeben.', 'The recipient\'s country must be stated on an intra-Community supply of goods.'), SRC.intraCommunityInvoice);
+    }
     if (document.buyer.address.countryCode === 'AT') {
       add('error', 'buyer.address', 'buyer_country_domestic_supply', text('Der Empfänger sitzt im Inland; der Code „innergemeinschaftliche Lieferung“ passt nicht.', 'The recipient is domestic; the intra-Community supply code does not fit.'), SRC.intraCommunity);
     }

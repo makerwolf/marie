@@ -142,6 +142,13 @@ describe('country module AT: invoicing', () => {
     const goodsLine = { description: 'Fotodrucke', quantityMilli: 1000, taxCodeKey: 'AT:vat.exempt.intra_community_supply', rateBp: 0, category: 'exempt' as const, net: 100_00, tax: 0 };
     const goods = (extra: Record<string, unknown> = {}) => facts({ buyer: euBuyer, lines: [goodsLine], netTotal: 100_00, taxTotal: 0, grossTotal: 100_00, ...extra });
 
+    it('needs the recipient\'s country and a date or period of supply, which the e-invoice carries (BR-IC-11, BR-IC-12)', () => {
+      const keys = (document: ReturnType<typeof goods>) => austria.invoiceRules.validate(document, standard).map((issue) => issue.messageKey);
+      expect(keys(goods())).not.toContain('AT:invoice.buyer_country_missing_intra_community');
+      expect(keys(goods({ buyer: { ...euBuyer, address: { ...euBuyer.address, countryCode: '' } } }))).toContain('AT:invoice.buyer_country_missing_intra_community');
+      expect(keys(goods({ serviceFrom: undefined, serviceTo: undefined }))).toContain('AT:invoice.service_date_missing');
+    });
+
     it('is an exempt output code with category K, line 000 and 017, the note and the kind goods', () => {
       expect(code).toMatchObject({ direction: 'output', category: 'exempt', rate: 0, en16931Category: 'K', invoiceNoteKey: 'AT:invoice_note.intra_community_supply', recapitulativeKind: 'goods', countsForSmallBusinessLimit: true });
       expect(code?.forInvoices).not.toBe(false);
