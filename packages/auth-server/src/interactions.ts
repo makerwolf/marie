@@ -448,6 +448,7 @@ ${granted.size === 0 ? '' : `<p>${escapeHtml(t('consent.reconnect'))}</p>`}
 <form method="post" action="${escapeHtml(formAction(d.uid, 'consent'))}">
 ${csrfField(d.uid)}
 <fieldset><legend>${escapeHtml(t('consent.legend'))}</legend>
+${rows === '' ? '' : `<button type="submit" name="decision" value="approve" class="visually-default" tabindex="-1" aria-hidden="true" style="position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden">${escapeHtml(t('consent.approve'))}</button>`}
 ${rows === '' ? '' : `<div class="scope-tools"><button type="submit" name="decision" value="select_all">${escapeHtml(t('consent.selectAll'))}</button><button type="submit" name="decision" value="select_none">${escapeHtml(t('consent.selectNone'))}</button></div>`}
 ${rows || `<p>${escapeHtml(t('consent.none'))}</p>`}
 </fieldset>
@@ -669,15 +670,21 @@ ${rows === '' ? '' : `<button type="submit" name="decision" value="approve" clas
         store.rejected = { ...store.rejected, resources: { ...store.rejected?.resources, [context.resource]: [...keptRejected, ...refused].join(' ') } };
         const grantId = await grant.save();
         if (sessionLogin !== undefined && who !== undefined) {
-          // The grant belongs to the organization of this session from now on.
-          await sessionLogin.recordGrant({
-            oidcGrantId: grantId,
-            userId: who.userId,
-            organizationId: who.organizationId,
-            clientId: String(d.params['client_id']),
-            clientName: clientName ?? String(d.params['client_id']),
-            scopes: chosen,
-          });
+          // The grant belongs to the organization of this session from now on. If MARIE cannot record it, a new
+          // grant is destroyed again, so that no grant exists that MARIE does not know.
+          try {
+            await sessionLogin.recordGrant({
+              oidcGrantId: grantId,
+              userId: who.userId,
+              organizationId: who.organizationId,
+              clientId: String(d.params['client_id']),
+              clientName: clientName ?? String(d.params['client_id']),
+              scopes: chosen,
+            });
+          } catch (error) {
+            if (d.grantId === undefined) await grant.destroy().catch(() => undefined);
+            throw error;
+          }
         }
         await context.provider.interactionFinished(
           req,

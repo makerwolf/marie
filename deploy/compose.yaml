@@ -92,6 +92,9 @@ services:
   marie:
     <<: *image
     restart: unless-stopped
+    # The server finishes running commands and mail sends (deadline 45 s) before it exits; Docker's default of 10 s
+    # would kill it in the middle.
+    stop_grace_period: 60s
     logging: *logging
     security_opt:
       - no-new-privileges:true
