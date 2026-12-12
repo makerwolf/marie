@@ -59,6 +59,31 @@ describe('customer rule', () => {
   });
 });
 
+describe('search pruning and grouping', () => {
+  it('does not walk a pool that cannot reach the amount, so the search is not cut', () => {
+    const pool = Array.from({ length: 20 }, (_, index) => inv(String(index + 1), 1_00, `2026-01-${String(index + 1).padStart(2, '0')}`));
+    const result = proposeSettlements(tx({ remaining: 500_00 }), pool, none, 1_000);
+    expect(result).toEqual({ proposals: [], searchCut: false });
+  });
+
+  it('still finds a combination at the end of a large pool and counts all of them for "ambiguous"', () => {
+    const pool = Array.from({ length: 20 }, (_, index) => inv(String(index + 1), 10_00 + index, `2026-02-${String(index + 1).padStart(2, '0')}`));
+    // 10_00 + 10_19 = 20_19 can be made in exactly one way; 10_00 + 10_01 + 10_02 = 30_03 too
+    const result = proposeSettlements(tx({ remaining: 20_19 }), pool, none);
+    expect(ids(result)).toEqual([['1', '20'], ['2', '19'], ['3', '18'], ['4', '17'], ['5', '16'], ['6', '15'], ['7', '14'], ['8', '13'], ['9', '12'], ['10', '11']].slice(0, 3));
+    expect(result.proposals.every((proposal) => proposal.ambiguous)).toBe(true);
+  });
+
+  it('groups invoices without a contact id by the name, ignoring case and spaces at the ends', () => {
+    const result = proposeSettlements(
+      tx({ remaining: 300_00 }),
+      [inv('1', 100_00, '2026-01-01', { contactId: undefined, contactName: 'Muster Handels GmbH' }), inv('2', 200_00, '2026-02-01', { contactId: undefined, contactName: ' muster handels gmbh ' })],
+      none,
+    );
+    expect(ids(result)).toEqual([['1', '2']]);
+  });
+});
+
 describe('numbers rule', () => {
   const remittances = ['Rechnungen RE-2026-0001 und RE 2026-0002'];
   it('takes all invoices named, whatever the sum, with the difference', () => {

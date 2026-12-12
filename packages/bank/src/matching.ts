@@ -1170,6 +1170,12 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         if (derived.state === 'ignored' || derived.state === 'before_start' || derived.openAmount <= 0) return { proposals: [], searchCut: false };
         const documents = context.tx.get(DOCUMENT_STORE);
         const candidates: SettleCandidate[] = [];
+        // an invoice reads its customer once per contact, not once per invoice (there is no batch read of documents; each detail is still read alone)
+        const contactNames = new Map<string, string | undefined>();
+        const nameOfContact = async (contactId: string): Promise<string | undefined> => {
+          if (!contactNames.has(contactId)) contactNames.set(contactId, (await context.tx.get(CONTACT_STORE).get(contactId))?.name);
+          return contactNames.get(contactId);
+        };
         for (const status of ['issued', 'partly_paid'] as const) {
           let afterId: string | undefined;
           for (let page = 0; page < 5; page += 1) {
@@ -1182,7 +1188,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
               candidates.push({
                 id: detail.id,
                 number: detail.number,
-                contactName: detail.contactSnapshot?.name ?? (detail.contactId === null ? undefined : (await context.tx.get(CONTACT_STORE).get(detail.contactId))?.name) ?? detail.buyerAddress?.split('\n')[0] ?? null,
+                contactName: detail.contactSnapshot?.name ?? (detail.contactId === null ? undefined : await nameOfContact(detail.contactId)) ?? detail.buyerAddress?.split('\n')[0] ?? null,
                 openAmount,
                 dueDate: detail.dueDate ?? detail.issueDate,
                 numbers: [
