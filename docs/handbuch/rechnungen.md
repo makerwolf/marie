@@ -58,7 +58,7 @@ Beträge. Weitere Bedienung:
    „Änderungen werden gleich gespeichert“ oder „Fehler beim Speichern“; bei einem Fehler bleiben Ihre Eingaben
    auf dem Bildschirm, und **Erneut versuchen** (`Strg+S`) speichert noch einmal. Beim Verlassen mit
    ungespeicherter Arbeit warnt der Browser. Positionen, die der Server noch nicht annehmen kann (zum Beispiel
-   ohne Beschreibung), bleiben markiert auf dem Bildschirm und werden gespeichert, sobald sie vollständig sind.
+   ohne Bezeichnung), bleiben markiert auf dem Bildschirm und werden gespeichert, sobald sie vollständig sind.
 4. **Entwurf verwerfen** löscht den Entwurf. Er hat noch keine Nummer, deshalb entsteht keine Lücke.
 
 ### Kopf
@@ -81,8 +81,9 @@ Rechnungen in Fremdwährung gibt es noch nicht; der Server meldet das beim Speic
 
 ### Positionen
 
-**Position hinzufügen** fügt eine Zeile an. Jede Position hat **Beschreibung** (Art und Umfang der Leistung;
-fehlt sie, meldet das der Editor), **Menge** (über null, höchstens drei Nachkommastellen), **Einheit**
+**Position hinzufügen** fügt eine Zeile an. Jede Position hat **Bezeichnung** (Art und Umfang der Leistung in
+einer Zeile, bis 300 Zeichen; fehlt sie, meldet das der Editor), darunter **Beschreibung** (freiwillig, siehe
+unten), **Menge** (über null, höchstens drei Nachkommastellen), **Einheit**
 (**Stück**, **Stunde**, **Tag**, **Monat**, **pauschal**, **Kilometer**, **Satz**), **Einzelpreis netto** oder
 **brutto**, **Rabatt** (**Kein Rabatt**, **In Prozent**, **Als Betrag**), **Steuer** und **Erlöskategorie**
 (Voreinstellung **Standard**). Bei einem Betrag wie `1.234` fragt der Editor nach, ob Tausender oder
@@ -92,8 +93,17 @@ Unter **Einzelheiten** und im Menü „…“ jeder Position stehen **Dupliziere
 verschieben Sie Positionen mit dem Griff **Zum Verschieben ziehen** oder `Alt` mit Pfeiltasten. Ein Punkt am „…“
 zeigt eine geänderte Erlöskategorie.
 
-In der Beschreibung können Sie einen Artikel aus dem Katalog wählen ([Artikel](artikel.md)); Text, Einheit,
-Preis und Steuer werden übernommen. Eine Position zeigt ihr Ergebnis: **Netto**, Steuer, **Brutto**. Die Summen
+In der Bezeichnung können Sie einen Artikel aus dem Katalog wählen ([Artikel](artikel.md)); Bezeichnung,
+Beschreibung, Einheit, Preis und Steuer werden übernommen.
+
+Die **Beschreibung** ist ein längerer Text unter der Bezeichnung, bis 4 000 Zeichen. Sie können ihn gestalten:
+**Fett** (`Strg+B`), **Kursiv** (`Strg+I`), **Unterstrichen** (`Strg+U`), drei Schriftgrößen, eine Farbe,
+Aufzählungen und nummerierte Listen. Die Knöpfe dafür erscheinen, sobald Sie im Feld stehen; `Tab` verlässt das
+Feld. Links, eigene Schriftarten, Tabellen und Bilder gibt es nicht; aus anderen Programmen eingefügter Text
+wird auf diese Gestaltung zurückgeführt. Ist eine Farbe auf weißem Papier schlecht lesbar, warnt das Feld. Im
+PDF steht die Beschreibung so gestaltet unter der Bezeichnung und darf über einen Seitenwechsel laufen. In der
+E-Rechnung (XML) steht sie als reiner Text, die Norm kennt keine Gestaltung. Eine Rechnung, die vor dieser
+Trennung ausgestellt wurde, bleibt wie sie ist; ihr Text wird erst geteilt, wenn Sie eine Position ändern. Eine Position zeigt ihr Ergebnis: **Netto**, Steuer, **Brutto**. Die Summen
 unten (**Summen**) listen je Steuersatz Netto und Steuer sowie **Summe netto**, **Umsatzsteuer** und
 **Gesamtbetrag brutto**. Sie erscheinen nach dem Speichern, denn der Server rechnet.
 

@@ -1022,7 +1022,23 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   after `to`; free text search on receipts, journal and "Privat" is
   open (ADR).
 
+- Name and formatted description of a line (ADR-0054, built 2026-12-13,
+  migration 0090, limits in its "As built"): a command needs `name` on
+  every line, the old single `description` is refused; legacy lines of
+  issued documents keep their one text; the editor does not offer the
+  layout's colours and reduces pasted text by itself; no real sevdesk
+  HTML was seen; not seen by the owner, on a phone or in dark mode; the
+  sentences were not read by the owner.
+
 ## Waiting for the owner
+
+- Name and description of a line (ADR-0054): `pnpm db:migrate`
+  (migration 0090), `pnpm web:build`, restart the server; write an
+  invoice with a formatted description (bold, a list, a colour), look at
+  the preview and the PDF, open an invoice issued before (it must look as
+  it did), give an item a description and choose it in a line, switch on
+  "Bezeichnung einer Position fett drucken" in a layout. A connected
+  agent must send `name` for a line from now on.
 
 - List filters (ADR-0053): `pnpm web:build`, restart the server (no
   migration); on "Belege" choose "Dieser Monat" and, under "Datum",

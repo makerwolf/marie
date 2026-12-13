@@ -78,7 +78,7 @@ describe('the items page', () => {
     expect(await screen.findByRole('link', { name: 'Beratung' })).toBeInTheDocument();
     expect(screen.getByText('A-100')).toBeInTheDocument();
     expect(screen.getByText(/120,00/)).toBeInTheDocument();
-    await user.type(screen.getByPlaceholderText('Nummer, Name oder Text'), 'beratung');
+    await user.type(screen.getByPlaceholderText('Nummer, Bezeichnung oder Text'), 'beratung');
     await waitFor(() => expect(asked).toContainEqual(expect.objectContaining({ search: 'beratung' })));
     await user.click(screen.getByRole('radio', { name: 'Archivierte' }));
     expect(await screen.findByRole('link', { name: 'Alt' })).toBeInTheDocument();
@@ -99,7 +99,7 @@ describe('the items page', () => {
     renderApp('/items/new');
     await user.click(await screen.findByRole('button', { name: 'Speichern' }));
     expect(await screen.findAllByText('Bitte füllen Sie dieses Feld aus.')).toHaveLength(2);
-    await user.type(screen.getByLabelText(/^Name/), 'Workshop');
+    await user.type(screen.getByLabelText(/^Bezeichnung/), 'Workshop');
     await user.type(screen.getByLabelText(/^Preis netto/), '1.234,50');
     await user.selectOptions(screen.getByLabelText('Einheit'), 'day');
     await user.click(screen.getByRole('button', { name: 'Speichern' }));
@@ -150,7 +150,7 @@ describe('the items page', () => {
     await user.click(await screen.findByRole('button', { name: 'Speichern' }));
     expect(await screen.findByText(/inzwischen geändert/)).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Aktuelle Fassung laden' }));
-    await waitFor(() => expect(screen.getByLabelText(/^Name/)).toHaveValue('Beratung neu'));
+    await waitFor(() => expect(screen.getByLabelText(/^Bezeichnung/)).toHaveValue('Beratung neu'));
   });
 });
 

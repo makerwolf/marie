@@ -205,7 +205,7 @@ describe('the layout editor', () => {
     const api = mockApi(routes());
     renderApp('/settings/layouts/l-1');
     await screen.findByTestId('layout-panel');
-    const box = screen.getByLabelText('Name einer Position fett drucken');
+    const box = screen.getByLabelText('Bezeichnung einer Position fett drucken');
     expect(box).not.toBeChecked();
     await user.click(box);
     await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.type).toMatchObject({ nameBold: true }), { timeout: 3000 });

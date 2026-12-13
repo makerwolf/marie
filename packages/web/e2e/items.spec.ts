@@ -57,7 +57,7 @@ test('an item is created in the form and found in the list by its number', async
   const form = page.getByTestId('item-form');
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(form.getByText('Bitte füllen Sie dieses Feld aus.').first()).toBeVisible();
-  await form.getByLabel(/^Name/u).fill('Workshop Projektstart');
+  await form.getByLabel(/^Bezeichnung/u).fill('Workshop Projektstart');
   await form.getByLabel('Artikelnummer').fill('WS-1');
   // The editor is a chunk of its own: a person waits for it, as the test does (the field is found when its text box exists).
   const description = form.getByRole('textbox', { name: 'Beschreibung' });
@@ -75,9 +75,9 @@ test('an item is created in the form and found in the list by its number', async
   await expect(table.getByRole('link', { name: 'Workshop Projektstart' })).toBeVisible();
   await expect(table).toContainText('WS-1');
   await expect(table).toContainText(/450,00\s€/u);
-  await page.getByPlaceholder('Nummer, Name oder Text').fill('ws-1');
+  await page.getByPlaceholder('Nummer, Bezeichnung oder Text').fill('ws-1');
   await expect(table.getByRole('link', { name: 'Workshop Projektstart' })).toBeVisible();
-  await page.getByPlaceholder('Nummer, Name oder Text').fill('gibt-es-nicht');
+  await page.getByPlaceholder('Nummer, Bezeichnung oder Text').fill('gibt-es-nicht');
   await expect(page.getByText('Keine Artikel gefunden')).toBeVisible();
   await captureScreen(page, 'items-list');
 });
