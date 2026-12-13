@@ -39,6 +39,9 @@ import {
   type ReceiptRepository,
   type ReceiptStatus,
   type IncomeReceiptTurnover,
+  type SupplierHistoryReceipt,
+  type SupplierKey,
+  pickHistory,
 } from '@marie/receipts';
 import { parseSafeInteger } from './connection.js';
 import { sql, type Kysely, type RawBuilder, type Selectable, type Updateable } from 'kysely';
@@ -50,6 +53,9 @@ type LineRow = Selectable<ReceiptLineTable>;
 type SeriesRow = Selectable<ReceiptSeriesTable>;
 type VersionRow = Selectable<ReceiptSeriesVersionTable>;
 type VersionLineRow = Selectable<ReceiptSeriesVersionLineTable>;
+
+/** How many candidate receipts the supplier history reads before the exact comparison. */
+const SUPPLIER_HISTORY_SCAN = 300;
 
 interface PgError extends Error {
   code?: string;
@@ -445,6 +451,45 @@ export class PgReceiptRepository implements ReceiptRepository {
       rows: rows.map((row) => ({ year: row.year, month: row.month, accountId: row.account_id, taxCodeKey: row.tax_code, net: parseSafeInteger(row.net), gross: parseSafeInteger(row.gross) })),
       foreignCurrencyDocuments: parseSafeInteger(foreign[0]?.n ?? '0'),
     };
+  }
+
+  async supplierHistory(input: { readonly direction: ReceiptDirection; readonly excludeReceiptId: string; readonly supplier: SupplierKey }): Promise<readonly SupplierHistoryReceipt[]> {
+    // A cheap prefilter: the VAT id without spaces and case, or the first word of the name without accents and dots. The exact comparison is
+    // `sameSupplier` in TypeScript (inside `pickHistory`), so a loose prefilter costs rows, never a wrong proposal.
+    const { vatId, name } = input.supplier;
+    const firstWord = name === null ? null : name.split(' ')[0];
+    const conditions: Array<RawBuilder<boolean>> = [];
+    if (vatId !== null) conditions.push(sql<boolean>`upper(regexp_replace(receipt.supplier_vat_id, '[\\s.\\-/]+', '', 'g')) = ${vatId}`);
+    if (firstWord !== null && firstWord !== undefined) {
+      const pattern = `%${firstWord.replace(/[\\%_]/g, '\\$&')}%`;
+      conditions.push(sql<boolean>`replace(unaccent(lower(receipt.supplier_name)), '.', '') LIKE ${pattern}`);
+    }
+    if (conditions.length === 0) return [];
+    const rows = await this.#db
+      .selectFrom('receipt')
+      .select(['id', 'issue_date', 'created_at', 'supplier_name', 'supplier_vat_id'])
+      .where('status', 'in', ['booked', 'imported'])
+      .where('direction', '=', input.direction)
+      .where('id', '<>', input.excludeReceiptId)
+      .where(sql<boolean>`(${sql.join(conditions, sql` OR `)})`)
+      .orderBy(sql`issue_date DESC NULLS LAST`)
+      .orderBy('created_at', 'desc')
+      .limit(SUPPLIER_HISTORY_SCAN)
+      .execute();
+    const candidates = rows.map((row) => ({ row, history: { id: row.id, issueDate: row.issue_date, createdAt: row.created_at.toISOString(), supplierName: row.supplier_name, supplierVatId: row.supplier_vat_id, lines: [] } }));
+    // the exact comparison first, then the lines of the few that remain
+    const chosen = pickHistory(input.supplier, candidates.map((candidate) => candidate.history));
+    if (chosen.length === 0) return [];
+    const lines = await this.#db
+      .selectFrom('receipt_line')
+      .select(['receipt_id', 'position', 'account_id', 'tax_code', 'net', 'tax'])
+      .where('receipt_id', 'in', chosen.map((receipt) => receipt.id))
+      .orderBy('position')
+      .execute();
+    return chosen.map((receipt) => ({
+      ...receipt,
+      lines: lines.filter((line) => line.receipt_id === receipt.id).map((line) => ({ position: line.position, accountId: line.account_id, taxCodeKey: line.tax_code, net: line.net, tax: line.tax })),
+    }));
   }
 
   async listWaitingForModel(mimeTypes: readonly string[], limit: number): Promise<{ readonly total: number; readonly items: readonly WaitingReceipt[] }> {

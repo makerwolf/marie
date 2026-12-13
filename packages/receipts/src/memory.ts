@@ -39,6 +39,7 @@ import {
   type IncomeReceiptTurnoverRow,
   type WaitingReceipt,
 } from './repository.js';
+import { pickHistory, type SupplierHistoryReceipt, type SupplierKey } from './supplier-history.js';
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
@@ -297,6 +298,24 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       }
     }
     return { rows: [...sums.values()].sort((a, b) => a.year - b.year || a.month - b.month || ((a.accountId ?? '') < (b.accountId ?? '') ? -1 : 1) || ((a.taxCodeKey ?? '') < (b.taxCodeKey ?? '') ? -1 : 1)), foreignCurrencyDocuments };
+  }
+
+  async supplierHistory(input: { readonly direction: ReceiptDirection; readonly excludeReceiptId: string; readonly supplier: SupplierKey }): Promise<readonly SupplierHistoryReceipt[]> {
+    const candidates: SupplierHistoryReceipt[] = [];
+    for (const stored of this.#receipts) {
+      await this.#sync(stored);
+      const { record, lines } = stored;
+      if ((record.status !== 'booked' && record.status !== 'imported') || record.direction !== input.direction || record.id === input.excludeReceiptId) continue;
+      candidates.push({
+        id: record.id,
+        issueDate: record.issueDate,
+        createdAt: record.createdAt,
+        supplierName: record.supplierName,
+        supplierVatId: record.supplierVatId,
+        lines: lines.map((line) => ({ position: line.position, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax })),
+      });
+    }
+    return pickHistory(input.supplier, candidates);
   }
 
   async listWaitingForModel(mimeTypes: readonly string[], limit: number): Promise<{ readonly total: number; readonly items: readonly WaitingReceipt[] }> {

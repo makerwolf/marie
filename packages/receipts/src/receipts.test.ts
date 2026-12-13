@@ -195,6 +195,8 @@ describe('receipt commands (in memory, toy country)', () => {
       'receipt.import_open': ['import:write', 'irreversible'],
       'receipt.list': ['receipts:read', 'read'],
       'receipt.get': ['receipts:read', 'read'],
+      // ADR-0057: proposals from the supplier history, nothing stored
+      'receipt.line_proposals': ['receipts:read', 'read'],
       // pure arithmetic for the review screen: changes nothing
       'receipt.derive_amounts': ['receipts:read', 'read'],
       'receipt.get_file': ['files:read', 'read'],
@@ -444,6 +446,82 @@ describe('receipt commands (in memory, toy country)', () => {
       const out = await book(receiptId);
       expect(out['warnings']).toEqual([expect.objectContaining({ code: 'tax_differs_from_rate' })]);
       expect(out['entry'].lines[0].tax.pointDate).toBe('2026-03-15');
+    });
+  });
+
+  describe('line_proposals: category and tax code from the supplier history (ADR-0057)', () => {
+    let travel: Account;
+    beforeEach(async () => {
+      travel = await env.ledger.createAccount({ key: 'travel', name: 'travel', kind: 'expense', defaultTaxCode: 'XX:vat.std' });
+    });
+
+    /** A booked receipt of a supplier with one line on a category. */
+    async function bookedOf(supplier: Record<string, unknown>, date: string, category: Account = accounts['cost'] as Account, taxCodeKey: string | null = 'XX:vat.std', extra: Record<string, unknown> = {}) {
+      const receiptId = await readyReceipt({ ...supplier, issueDate: date, lines: [{ description: 'x', accountId: category.id, taxCodeKey, net: 100_00, tax: 10_00 }], ...extra });
+      const { entry } = await book(receiptId);
+      await run(env, 'journal.post', { id: entry.id });
+      return receiptId;
+    }
+    /** A receipt in review with one line without category and code. */
+    async function openOf(supplier: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+      const captured = await capture(env, samplePdf(`o${Math.random()}`));
+      const receiptId = captured['receipt'].id as string;
+      await run(env, 'receipt.update', { id: receiptId, issueDate: '2026-06-01', currency: 'EUR', lines: [{ description: 'y', accountId: null, taxCodeKey: null, net: 50_00, tax: 5_00 }], ...supplier, ...extra });
+      return receiptId;
+    }
+    const proposals = (receiptId: string) => run(env, 'receipt.line_proposals', { receiptId });
+    const NONE = { source: null, supplierReceipts: 0, mixed: false, lines: [] };
+
+    it('proposes category and code of an earlier booked receipt of the same VAT id, and stores nothing', async () => {
+      await bookedOf({ supplierName: 'Paper Ltd', supplierVatId: 'XX 123' }, '2026-03-10');
+      const open = await openOf({ supplierName: 'Other name', supplierVatId: 'xx123' });
+      expect(await proposals(open)).toEqual({ source: 'history', supplierReceipts: 1, mixed: false, lines: [{ position: 1, accountId: id('cost'), taxCodeKey: 'XX:vat.std' }] });
+      expect((await get(open))['lines'][0]).toMatchObject({ accountId: null, taxCodeKey: null });
+    });
+
+    it('uses the name without legal form when there is no VAT id, and counts an earlier receipt without VAT id when the new one has one', async () => {
+      await bookedOf({ supplierName: 'Paper GmbH' }, '2026-03-10');
+      expect(await proposals(await openOf({ supplierName: 'PAPER' }))).toMatchObject({ source: 'history', supplierReceipts: 1 });
+      expect(await proposals(await openOf({ supplierName: 'Paper Ges.m.b.H.', supplierVatId: 'XX999' }))).toMatchObject({ source: 'history', supplierReceipts: 1 });
+      expect(await proposals(await openOf({ supplierName: 'Papers' }))).toEqual(NONE);
+    });
+
+    it('does not count an earlier receipt with another VAT id, one in review or rejected, or one of the other direction', async () => {
+      await bookedOf({ supplierName: 'Paper Ltd', supplierVatId: 'XX111' }, '2026-03-10');
+      await readyReceipt({ supplierName: 'Paper Ltd', supplierVatId: 'XX222' }); // ready, not booked
+      const rejected = await openOf({ supplierName: 'Paper Ltd', supplierVatId: 'XX222' });
+      await run(env, 'receipt.reject', { id: rejected, reason: 'no' });
+      expect(await proposals(await openOf({ supplierName: 'Paper Ltd', supplierVatId: 'XX222' }))).toEqual(NONE);
+      const income = await openOf({ supplierName: 'Paper Ltd', supplierVatId: 'XX111' }, {});
+      await run(env, 'receipt.update', { id: income, kind: 'other', direction: 'income' });
+      expect(await proposals(income)).toEqual(NONE);
+    });
+
+    it('answers with nothing without a supplier and when no receipt counts', async () => {
+      expect(await proposals(await openOf({}))).toEqual(NONE);
+      expect(await proposals(await openOf({ supplierName: 'Nobody' }))).toEqual(NONE);
+    });
+
+    it('says mixed when the earlier receipts disagree, and proposes nothing', async () => {
+      await bookedOf({ supplierName: 'Paper Ltd' }, '2026-03-10', accounts['cost'] as Account);
+      await bookedOf({ supplierName: 'Paper Ltd' }, '2026-04-10', travel);
+      const result = await proposals(await openOf({ supplierName: 'Paper Ltd' }));
+      expect(result).toEqual({ source: 'history', supplierReceipts: 2, mixed: true, lines: [{ position: 1, accountId: null, taxCodeKey: null }] });
+    });
+
+    it('does not propose an archived category', async () => {
+      await bookedOf({ supplierName: 'Paper Ltd' }, '2026-03-10', travel);
+      await env.ledger.setAccountActive(travel.id, false);
+      expect(await proposals(await openOf({ supplierName: 'Paper Ltd' }))).toMatchObject({ source: 'history', mixed: false, lines: [{ accountId: null, taxCodeKey: null }] });
+    });
+
+    it('falls back to the default tax code of the category when the earlier codes disagree, never for a line without tax', async () => {
+      await bookedOf({ supplierName: 'Paper Ltd' }, '2026-03-10', travel, 'XX:vat.in');
+      expect((await proposals(await openOf({ supplierName: 'Paper Ltd' })))['lines'][0]).toEqual({ position: 1, accountId: travel.id, taxCodeKey: 'XX:vat.in' });
+      await bookedOf({ supplierName: 'Paper Ltd' }, '2026-04-10', travel, 'XX:vat.std');
+      expect((await proposals(await openOf({ supplierName: 'Paper Ltd' })))['lines'][0]).toEqual({ position: 1, accountId: travel.id, taxCodeKey: 'XX:vat.std' });
+      const noTax = await openOf({ supplierName: 'Paper Ltd' }, { lines: [{ description: 'y', accountId: null, taxCodeKey: null, net: 50_00, tax: 0 }] });
+      expect((await proposals(noTax))['lines'][0]).toEqual({ position: 1, accountId: travel.id, taxCodeKey: null });
     });
   });
 
