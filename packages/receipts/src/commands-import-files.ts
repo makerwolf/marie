@@ -282,7 +282,7 @@ export function registerReceiptImportAndFileCommands(
         'List receipts, optionally by status, by direction (expense or income), by a period and by an amount, or only the given ids (at most 500). ' +
         'The list is sorted by the chosen date (dateField, default issue), then by order of entry. order oldest (default): the oldest date first, receipts without the date last; ' +
         'order newest: the exact reverse, receipts without the date first (they are unfinished work). Page with afterId (the nextAfterId of the page before); an afterId that the filter does not show gives an empty page. ' +
-        'dateField issue is the document date; payment is the date of the entry the receipt is booked with (a receipt not booked, imported or with only a booking draft has none); ' +
+        'dateField issue is the document date; payment is the date of the entry the receipt is booked with; an imported receipt (old system) has one payment date per posted entry that carries it and is neither reversed nor a reversal, and with a period it shows when any of them lies in it and is dated by the latest one inside it, else by the latest one (a receipt not booked, with only a booking draft, or imported without such an entry has none); ' +
         'supply is the supply date as booking takes it (end of the supply period, else the document date). from and to are calendar days, both inclusive, either may be left out; ' +
         'a receipt without the chosen date drops out of a period. amountFrom and amountTo are minor units, both inclusive, compared with the gross total without its sign (a credit note counts by its absolute amount) ' +
         "in the receipt's own currency, without conversion; a receipt without a gross total drops out. " +

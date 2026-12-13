@@ -7,14 +7,14 @@ import { CommandExecutor, CommandRegistry, CountryRegistry, type Actor, type Com
 import { austria } from '@marie/country-at';
 import { FILE_STORE, InMemoryFileStore, encodeBase64 } from '@marie/files';
 import { samplePdf } from '@marie/files/testing';
-import { registerBookingCommands, registerLedgerCommands, registerTaxProfileCommands } from '@marie/ledger';
+import { registerBookingCommands, registerImportCommands, registerLedgerCommands, registerTaxProfileCommands } from '@marie/ledger';
 import { registerReceiptCommands } from '@marie/receipts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOrganization } from './bootstrap.js';
 import { createTestDatabase, databaseTestsEnabled, type TestDatabase } from './testing.js';
 import { PgUnitOfWork } from './unit-of-work.js';
 
-const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'files:read']);
+const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'files:read', 'import:write']);
 const STD = 'AT:vat.standard';
 
 describe.skipIf(!databaseTestsEnabled)('receipt.list by date and amount on PostgreSQL (ADR-0053)', () => {
@@ -52,6 +52,7 @@ describe.skipIf(!databaseTestsEnabled)('receipt.list by date and amount on Postg
     registerLedgerCommands(registry);
     registerTaxProfileCommands(registry, countries);
     registerBookingCommands(registry, countries);
+    registerImportCommands(registry, countries);
     registerReceiptCommands(registry, countries);
     executor = new CommandExecutor({ registry, unitOfWork: new PgUnitOfWork(t.db, [[FILE_STORE, new InMemoryFileStore()]]) });
     await run('chart.install_template', { locale: 'de-AT', accounts: austria.chart.template('AT:standard', '2026-03-15'), systemAccounts: austria.chart.systemAccounts('AT:standard') });
@@ -135,6 +136,51 @@ describe.skipIf(!databaseTestsEnabled)('receipt.list by date and amount on Postg
     expect((await ids({ dateField: 'payment', status: 'booked' }))).toEqual([early, later]);
     expect((await ids({ dateField: 'payment', status: 'booked', order: 'newest' }))).toEqual([later, early]);
     expect(await ids({ dateField: 'payment', status: 'booked', from: '2026-07-04' })).toEqual([later]);
+  });
+
+  it('dates an imported receipt by the posted entries that carry it: not reversed, no reversal; the latest inside the period; none: no date and not counted as missing', async () => {
+    let n = 0;
+    const bank = (await rows(`SELECT id FROM account WHERE organization_id = $1 AND system_role = 'bank'`, [org.id]))[0]?.id as string;
+    const imported = async () => {
+      n += 1;
+      return (await run('receipt.import', { sourceSystem: 'sevdesk', sourceKind: 'voucher', sourceId: `imp-${salt}-${n}`, kind: 'invoice', supplierName: `Imp${n}`, supplierVatId: null, documentNumber: `I-${n}`, issueDate: '2025-01-10', dueDate: null, currency: 'EUR', netTotal: 100_00, taxTotal: 0, grossTotal: 100_00, paymentHints: {}, lines: [{ description: 'x', accountId: null, net: 100_00, tax: 0, rateBp: 0 }], relatesTo: '2025-01-10' }))['id'] as string;
+    };
+    const pay = async (receiptId: string | null, date: string, tag: string) => {
+      n += 1;
+      const entry = await run('import.entry', { sourceSystem: 'sevdesk', sourceKind: 'payment', sourceId: `pay-${salt}-${n}-${tag}`, entryDate: date, description: 'Import', lines: [{ accountId: categoryId, amount: 100_00, currency: 'EUR', ...(receiptId !== null && { receiptId }) }, { accountId: bank, amount: -100_00, currency: 'EUR' }] });
+      return entry['id'] as string;
+    };
+    const two = await imported();
+    await pay(two, '2025-03-05', 'a');
+    await pay(two, '2025-04-20', 'b');
+    const none = await imported();
+    const reversedOnly = await imported();
+    const mistaken = await pay(reversedOnly, '2025-03-07', 'c');
+    await run('journal.reverse', { id: mistaken });
+    const inRange = { dateField: 'payment', status: 'imported', limit: 200 };
+    // two entries in different months: it shows in either month, a period without one drops it
+    expect(await ids({ ...inRange, from: '2025-03-01', to: '2025-03-31' })).toEqual([two]);
+    expect(await ids({ ...inRange, from: '2025-04-01', to: '2025-04-30' })).toEqual([two]);
+    expect(await ids({ ...inRange, from: '2025-05-01' })).toEqual([]);
+    // the reversed entry and its reversal are no payment dates; the receipt without an entry has none
+    expect(await ids({ ...inRange, from: '2025-01-01', to: '2025-12-31' })).toEqual([two]);
+    // no period: the latest date decides
+    const other = await imported();
+    await pay(other, '2025-04-01', 'd');
+    // the ones without a date come first when newest (by id), then the latest date: two (04-20), other (04-01)
+    expect(await ids({ ...inRange, order: 'newest' })).toEqual([...[none, reversedOnly].sort().reverse(), two, other]);
+    // inside April the latest inside the period decides: two = 04-20, other = 04-01
+    expect(await ids({ ...inRange, from: '2025-04-01', to: '2025-04-30', order: 'newest' })).toEqual([two, other]);
+    // paging by one keeps the order
+    expect(await ids({ ...inRange, from: '2025-03-01', to: '2025-04-30', order: 'oldest', limit: 1 })).toEqual([other]);
+    expect(await ids({ ...inRange, from: '2025-03-01', to: '2025-04-30', order: 'oldest', limit: 1, afterId: other })).toEqual([two]);
+    expect(await ids({ ...inRange, from: '2025-03-01', to: '2025-04-30', order: 'oldest', limit: 1, afterId: two })).toEqual([]);
+    // not "not booked yet": never in the missing list or the count
+    const page = await listed({ dateField: 'payment', from: '2025-03-01', to: '2025-03-31' });
+    const missing = await ids({ dateField: 'payment', from: '2025-03-01', missing: 'date', limit: 200 });
+    for (const id of [two, none, reversedOnly, other]) expect(missing).not.toContain(id);
+    const expected = Number((await rows(`SELECT count(*) AS n FROM receipt WHERE organization_id = $1 AND status IN ('inbox', 'needs_review', 'ready')`, [org.id]))[0]?.n);
+    expect(page['withoutDate']).toBe(expected);
   });
 
   it('filters by the amount without its sign (a credit note with a negative gross too), lists and counts the receipts without an amount', async () => {
