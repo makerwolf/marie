@@ -345,6 +345,15 @@ describe.skipIf(!databaseTestsEnabled)('the asset register on PostgreSQL', () =>
       // before its year the asset is not in the register
       expect(((await run(orgs.other, 'asset.list', { year: 2025 }))['assets'] as unknown[]).length).toBe(0);
 
+      // amount filter on the acquisition cost, inclusive; the totals are those of the assets returned
+      const costs = (list2026['assets'] as Array<Record<string, any>>).map((asset) => asset['cost'] as number);
+      const same = await run(orgs.other, 'asset.list', { year: 2026, amountFrom: 3_000_00, amountTo: 3_000_00 });
+      expect((same['assets'] as unknown[]).length).toBe(costs.filter((cost) => cost === 3_000_00).length);
+      expect(same['totals']).toMatchObject({ cost: 3_000_00 * costs.filter((cost) => cost === 3_000_00).length });
+      const none = await run(orgs.other, 'asset.list', { year: 2026, amountFrom: 3_000_01 });
+      expect((none['assets'] as Array<Record<string, any>>).every((asset) => asset['cost'] >= 3_000_01)).toBe(true);
+      expect((await run(orgs.other, 'asset.list', { year: 2026, amountTo: 2_999_99 }))['assets'] as Array<Record<string, any>>).not.toContainEqual(expect.objectContaining({ designation: 'Objektiv 70-200' }));
+
       const got = await run(orgs.other, 'asset.get', { id: item?.['id'] });
       expect(got['plan'].map((year: any) => [year.year, year.amount, year.remainingValue])).toEqual([
         [2026, 300_00, 2_700_00],

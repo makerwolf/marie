@@ -364,7 +364,7 @@ export interface AssetCommandOptions {
 }
 
 /** The rows and totals of `asset.list` for a year: the one place that decides what the register shows (the page and both exports). */
-export async function registerOf(context: HandlerContext, rules: AssetRules, input: { year: number; includeDrafts: boolean; includeVoid: boolean }) {
+export async function registerOf(context: HandlerContext, rules: AssetRules, input: { year: number; includeDrafts: boolean; includeVoid: boolean; amountFrom?: number | undefined; amountTo?: number | undefined }) {
   const states: AssetState[] = ['active', ...(input.includeDrafts ? (['draft'] as const) : []), ...(input.includeVoid ? (['void'] as const) : [])];
   const assets = await context.tx.get(ASSET_STORE).list({ states });
   const inForce = await context.tx.get(ASSET_STORE).depreciationInForce();
@@ -374,6 +374,7 @@ export async function registerOf(context: HandlerContext, rules: AssetRules, inp
     .filter((asset) => asset.carriedOver === null || yearOfDate(asset.carriedOver.on) <= input.year)
     // a disposed asset is in the register of its disposal year and not in later ones
     .filter((asset) => asset.disposal === null || yearOfDate(asset.disposal.date) >= input.year)
+    .filter((asset) => (input.amountFrom === undefined || asset.cost >= input.amountFrom) && (input.amountTo === undefined || asset.cost <= input.amountTo))
     .map((asset) => {
       const plan = assetPlan(asset, rules);
       return { ...toAssetOutput(asset, rules), ...planAt(plan, startingValue(asset), input.year), posted: postedIn(inForce, asset.id, input.year) };

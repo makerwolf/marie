@@ -171,6 +171,11 @@ describe('inquiries (in memory)', () => {
     expect(((await run(env, 'inquiry.list', { state: 'done' }, user))['inquiries'] as unknown[]).length).toBe(1);
     expect(((await run(env, 'inquiry.list', { mine: true }, user))['inquiries'] as Array<Record<string, any>>).map((i) => i['firstLines'])).toEqual(['Drei', 'Eins']);
     expect(((await run(env, 'inquiry.list', { subject: { kind: 'receipt', id: RECEIPT } }, user))['inquiries'] as Array<Record<string, any>>).map((i) => i['id'])).toEqual([second['inquiryId']]);
+    // from inclusive, to exclusive, on the time of the last activity
+    const names = async (input: Record<string, unknown>) => ((await run(env, 'inquiry.list', input, user))['inquiries'] as Array<Record<string, any>>).map((i) => i['firstLines']);
+    expect(await names({ from: at(1) })).toEqual(['Drei', 'Zwei']);
+    expect(await names({ to: at(1) })).toEqual(['Eins']);
+    expect(await names({ from: at(1), to: at(2) })).toEqual(['Zwei']);
     const page = await run(env, 'inquiry.list', { limit: 2 }, user);
     expect(page['nextBefore']).toBe(at(1));
     expect(((await run(env, 'inquiry.list', { limit: 2, before: page['nextBefore'] }, user))['inquiries'] as Array<Record<string, any>>).map((i) => i['firstLines'])).toEqual(['Eins']);

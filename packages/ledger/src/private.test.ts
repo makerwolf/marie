@@ -27,12 +27,13 @@ async function setup() {
     await repository.postEntry(draft.id);
     return draft.id;
   };
-  const list = async (year: number) => {
-    const result = await executor.execute('private.list', { year }, { actor: user, channel: 'api', organizationId: ORG, now: new Date('2026-12-07T10:00:00Z') });
+  const raw = async (input: Record<string, unknown>) => executor.execute('private.list', input, { actor: user, channel: 'api', organizationId: ORG, now: new Date('2026-12-07T10:00:00Z') });
+  const list = async (year: number | Record<string, unknown>) => {
+    const result = await executor.execute('private.list', typeof year === 'number' ? { year } : year, { actor: user, channel: 'api', organizationId: ORG, now: new Date('2026-12-07T10:00:00Z') });
     if (result.status !== 'executed') throw new Error(JSON.stringify(result));
     return result.output as { rows: Array<Record<string, any>>; byKind: Array<Record<string, any>>; byMonth: Array<Record<string, any>> };
   };
-  return { bank, root, child, other, post, list };
+  return { bank, root, child, other, post, list, raw };
 }
 
 describe('private.list', () => {
@@ -58,7 +59,7 @@ describe('private.list', () => {
     ]);
     const kinds = Object.fromEntries(out.byKind.map((total) => [total.kind, total.amount]));
     expect(kinds).toEqual({ withdrawal: 50_000, deposit: -20_000, income_tax: 61_000 });
-    expect(out.byMonth.filter((total) => total.month === 3)).toEqual([{ month: 3, kind: 'income_tax', currency: 'EUR', amount: 61_000 }]);
+    expect(out.byMonth.filter((total) => total.month === 3)).toEqual([{ year: 2026, month: 3, kind: 'income_tax', currency: 'EUR', amount: 61_000 }]);
   });
 
   it('reads accounts below the private account and marks receipts and invoice payments paid privately', async () => {
@@ -96,5 +97,42 @@ describe('private.list', () => {
     expect(privateAccountIds([])).toEqual([]);
     expect(privateAccountIds([{ ...s.root, systemRole: null }])).toEqual([]);
     expect(privateRowOf({ entryId: 'e', entryDate: '2026-01-01', description: '', sourceType: 'manual', sourceId: null, sequenceNo: 1, position: 1, accountId: 'a', amount: 5, currency: 'EUR', purpose: null, receiptId: null, documentId: null }).kind).toBe('withdrawal');
+  });
+
+  it('narrows by span, direction and amount over two years; the totals are those of the rows returned', async () => {
+    const s = await setup();
+    const move = (date: string, text: string, amount: number) =>
+      s.post(date, text, [{ accountId: s.root.id, amount, currency: 'EUR' }, { accountId: s.bank.id, amount: -amount, currency: 'EUR' }]);
+    await move('2025-12-20', 'A', 10_000);
+    await move('2026-01-05', 'B', -4_000);
+    await move('2026-02-05', 'C', 25_000);
+    await move('2026-02-06', 'D', -25_000);
+
+    const all = await s.list({});
+    expect(all).toMatchObject({ year: null, from: null, to: null });
+    expect(all.rows.map((row) => row.description)).toEqual(['A', 'B', 'C', 'D']);
+    expect(all.byMonth.map((total) => [total.year, total.month, total.amount])).toEqual([[2025, 12, 10_000], [2026, 1, -4_000], [2026, 2, 25_000], [2026, 2, -25_000]]);
+
+    const span = await s.list({ from: '2025-12-31', to: '2026-02-05' });
+    expect(span).toMatchObject({ year: null, from: '2025-12-31', to: '2026-02-05' });
+    expect(span.rows.map((row) => row.description)).toEqual(['B', 'C']);
+
+    const deposits = await s.list({ direction: 'deposit' });
+    expect(deposits.rows.map((row) => row.description)).toEqual(['B', 'D']);
+    expect(deposits.byKind).toEqual([{ kind: 'deposit', currency: 'EUR', amount: -29_000 }]);
+    expect((await s.list({ direction: 'withdrawal' })).rows.map((row) => row.description)).toEqual(['A', 'C']);
+
+    // amounts compare without sign, both bounds inclusive
+    expect((await s.list({ amountFrom: 4_000, amountTo: 10_000 })).rows.map((row) => row.description)).toEqual(['A', 'B']);
+    const filtered = await s.list({ amountFrom: 25_000, direction: 'withdrawal' });
+    expect(filtered.rows.map((row) => row.description)).toEqual(['C']);
+    expect(filtered.byMonth).toEqual([{ year: 2026, month: 2, kind: 'withdrawal', currency: 'EUR', amount: 25_000 }]);
+    expect(await s.list(2026)).toMatchObject({ year: 2026, from: '2026-01-01', to: '2026-12-31' });
+  });
+
+  it('refuses year together with from or to', async () => {
+    const s = await setup();
+    expect(await s.raw({ year: 2026, from: '2026-02-01' })).toMatchObject({ reason: 'invalid_input' });
+    expect(await s.raw({ year: 2026, to: '2026-02-01' })).toMatchObject({ reason: 'invalid_input' });
   });
 });

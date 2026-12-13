@@ -2,6 +2,7 @@
 export const inquiriesEn = {
   'nav.inquiries': 'Inquiries',
   'inq.badge': '{count, plural, one {# inquiry with new posts} other {# inquiries with new posts}}',
+  'inq.filter.dateLabel': 'Last activity',
   'inq.title': 'Inquiries',
   'inq.lead': 'Questions and answers between the business and its tax advisors, about one thing in the books or in general. An inquiry holds nothing up.',
   'inq.side.organization': 'Business',

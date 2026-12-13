@@ -30,6 +30,7 @@ import { layoutsEn } from './messages-layouts-en';
 import { assetsEn } from './messages-assets-en';
 import { journalEn } from './messages-journal-en';
 import { settleEn } from './messages-settle-en';
+import { filtersEn } from './messages-filters-en';
 
 /**
  * English. Typed against the German file: a key that is missing here, or one that does not exist in German, does not
@@ -66,6 +67,7 @@ export const en: Record<keyof typeof de, string> = {
   ...assetsEn,
   ...journalEn,
   ...settleEn,
+  ...filtersEn,
   ...mailEn,
   // --- common
   'common.close': 'Close',
@@ -238,6 +240,7 @@ export const en: Record<keyof typeof de, string> = {
   'journal.caption': 'Bookings',
   'journal.filter.label': 'Show',
   'journal.filter.all': 'All',
+  'journal.filter.entryDate': 'Entry date',
   'journal.col.date': 'Date',
   'journal.col.number': 'No.',
   'journal.col.description': 'Description',

@@ -1015,7 +1015,21 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   Without a test: `isLogo` of the layout repository, the fetch lock
   that now waits for the rollback hook.
 
+- List filters (ADR-0053, built 2026-12-13, limits in its "As built"):
+  no page was seen by eye, on a phone, in dark mode or in English; the
+  sentences were not read by the owner; the currency note assumes EUR;
+  no payment date column on receipts; the commands do not refuse `from`
+  after `to`; free text search on receipts, journal and "Privat" is
+  open (ADR).
+
 ## Waiting for the owner
+
+- List filters (ADR-0053): `pnpm web:build`, restart the server (no
+  migration); on "Belege" choose "Dieser Monat" and, under "Datum",
+  "Zahlungsdatum", then an amount under "Weitere Filter"; open a VAT
+  period and follow "Belege dieses Zeitraums" and "Rechnungen dieses
+  Zeitraums"; look at "Bank" (Eingang/Ausgang), "Privat" and the tab
+  "Alle" of the invoices; read the sentences.
 
 - Foreign-currency receipts in settlements (ADR-0025 "As built
   (2026-12-13)"): `pnpm web:build`, restart the server; on the bank page

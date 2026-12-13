@@ -1,0 +1,158 @@
+/* The filter bar of a list (ADR-0053): period, date, direction and, behind "Weitere Filter", the amount. */
+.bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3) var(--space-4);
+}
+
+.item {
+  flex: 0 1 12rem;
+  min-width: 9rem;
+}
+
+.dates {
+  flex: 1 1 22rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-4);
+}
+
+.dates > .item {
+  flex: 1 1 10rem;
+}
+
+.more {
+  align-self: flex-end;
+}
+
+.panelWrap {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+
+.panelWrap[hidden] {
+  display: none;
+}
+
+.panel {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-4);
+}
+
+.panel .item {
+  flex: 1 1 12rem;
+  max-width: 16rem;
+}
+
+.panelHint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* Chips: the text says what is set, the "×" button takes it away; nothing relies on colour. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.chipsWrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+}
+
+.chipsWrap:focus {
+  outline: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2.25rem;
+  padding: 0 var(--space-1) 0 var(--space-3);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-size: var(--text-sm);
+}
+
+.chipRemove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  min-height: 2rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-size: var(--text-md);
+  line-height: 1;
+  cursor: pointer;
+}
+
+.chipRemove:hover {
+  background: var(--surface-sunken);
+}
+
+.empty {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-5) var(--space-4);
+  border: 1px dashed var(--line-strong);
+  border-radius: var(--radius-lg);
+  color: var(--text-muted);
+}
+
+.dropped {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+/* A button that reads as a word in a sentence; it keeps the focus ring and a tap area of its own. */
+.inlineButton {
+  padding: 0 var(--space-1);
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+@media (max-width: 40rem) {
+  .item,
+  .dates > .item,
+  .panel .item {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .more {
+    align-self: stretch;
+  }
+}

@@ -103,11 +103,6 @@ Built:
   ([DEPLOYMENT.md](DEPLOYMENT.md), [notes](spikes/0033-deployment-notes.md))
 
 Open:
-- A period, amount and direction filter on the lists
-  ([ADR-0053](adr/0053-period-filter-for-lists.md)): presets and own days
-  in the URL, payment or supply date as a second choice, order by date;
-  amount from–to without sign, incoming/outgoing on bank and "Privat",
-  an amount in the search
 - Passkeys
 - More than one person per organization and the tax advisor access
   ([ADR-0048](adr/0048-tax-advisor-access.md)): invitations and the two
@@ -308,6 +303,16 @@ Built:
   the page "Privat" lists it; a category can carry a default share that
   fills the line and that the line may change; a category for the work
   room at home (E 1a line 9275)
+
+- A period, amount and direction filter on the lists
+  ([ADR-0053](adr/0053-period-filter-for-lists.md), built 2026-12-13):
+  one filter bar on receipts, invoices, estimates, bank, journal,
+  "Privat", inquiries and the access log, with presets, a named month or
+  quarter and own days in the URL; payment or supply date as a second
+  choice on receipts and invoices; order by the chosen date; amount
+  from–to without sign (also on the asset register), incoming/outgoing on
+  bank, deposit/withdrawal on "Privat", an amount in the search, and
+  links from a VAT period to its receipts and invoices
 
 - Settings page "Kategorien" (ADR-0052, built 2026-12-12): the expense
   categories in one list, the default private share of each to set,

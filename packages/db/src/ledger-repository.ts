@@ -632,6 +632,13 @@ export class PgLedgerRepository implements LedgerRepository {
     if (filter.sourceType !== undefined) query = query.where('source_type', '=', filter.sourceType);
     if (filter.sourceId !== undefined) query = query.where('source_id', '=', filter.sourceId);
     if (filter.ids !== undefined) query = filter.ids.length === 0 ? query.where(sql<boolean>`false`) : query.where('id', 'in', [...filter.ids]);
+    if (filter.amountFrom !== undefined || filter.amountTo !== undefined) {
+      const from = filter.amountFrom ?? 0;
+      const to = filter.amountTo;
+      query = query.where(
+        sql<boolean>`exists (select 1 from journal_line l where l.entry_id = journal_entry.id and l.amount > 0 group by l.currency having sum(l.amount) >= ${from}${to === undefined ? sql`` : sql` and sum(l.amount) <= ${to}`})`,
+      );
+    }
     if (filter.afterId !== undefined) {
       query = byDate
         ? query.where(sql<boolean>`(entry_date, id) < (select entry_date, id from journal_entry where id = ${filter.afterId})`)

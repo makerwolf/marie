@@ -565,6 +565,7 @@ export const receiptsDe = {
   'receipts.filter.all': 'Alle',
   'receipts.filter.expense': 'Ausgaben',
   'receipts.filter.income': 'Einnahmen',
+  'receipts.filter.dateLabel': 'Belegdatum',
   'review.direction': 'Ausgabe oder Einnahme',
   'review.direction.to.income': 'Als Einnahme behandeln',
   'review.direction.to.expense': 'Als Ausgabe behandeln',

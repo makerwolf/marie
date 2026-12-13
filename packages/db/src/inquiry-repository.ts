@@ -251,6 +251,8 @@ export class PgInquiryRepository implements InquiryStore {
       filter.waitingFor === undefined ? sql`` : sql`AND i.done_at IS NULL AND s.last_side IS NOT NULL AND s.last_side <> ${filter.waitingFor}`,
       filter.subject === undefined ? sql`` : sql`AND i.subject_kind = ${filter.subject.kind}`,
       filter.subject?.id === undefined ? sql`` : sql`AND i.subject_id = ${filter.subject.id}`,
+      filter.from === undefined ? sql`` : sql`AND COALESCE(s.last_at, d.last_draft_at, i.created_at) >= ${new Date(filter.from)}`,
+      filter.to === undefined ? sql`` : sql`AND COALESCE(s.last_at, d.last_draft_at, i.created_at) < ${new Date(filter.to)}`,
       filter.before === undefined
         ? sql``
         : filter.beforeId === undefined

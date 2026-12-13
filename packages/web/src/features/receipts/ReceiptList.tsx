@@ -8,8 +8,11 @@ import { ErrorNotice } from '../../ui/Alert';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
 import { MarkOf, OpenInquiryFilter, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
+import { DroppedNotice, FilterCurrencyNote, FilteredEmpty, ListFilterBar, ListFilterChips, activeFilterCount, emptyListFilters, listFiltersToSearch, periodRange, useVatDateChoices, type ListFilterBarOptions, type ListFilters, type SecondDate } from '../filters';
+import { filterParams, useRouteFilterChange } from '../filters/useRouteFilters';
+import { todayIso } from '../../i18n/format';
 import { DirectionChoice } from './DirectionChoice';
-import { DIRECTION_FILTERS, INBOX_STATUSES, fileMarkOf, isDirectionFilter, missingOf, type DirectionFilter, type InboxStatus, type ReceiptDirection, type ReceiptListItem } from './receiptModel';
+import { INBOX_STATUSES, RECEIPT_FILTER_OPTIONS, fileMarkOf, missingOf, type InboxStatus, type ReceiptDirection, type ReceiptListItem } from './receiptModel';
 import styles from './Receipts.module.css';
 import seriesStyles from './Series.module.css';
 import { UploadPanel } from './UploadPanel';
@@ -22,10 +25,12 @@ function hasFiles(event: DragEvent): boolean {
   return Array.from(event.dataTransfer?.types ?? []).includes('Files');
 }
 
-function Row({ receipt, tabIndex, onFocusRow, marks }: { receipt: ReceiptListItem; tabIndex: 0 | -1; onFocusRow: () => void; marks: ReadonlyMap<string, number> }) {
+function Row({ receipt, tabIndex, onFocusRow, marks, bySupply }: { receipt: ReceiptListItem; tabIndex: 0 | -1; onFocusRow: () => void; marks: ReadonlyMap<string, number>; bySupply: boolean }) {
   const { t, money, date } = useI18n();
   const mark = fileMarkOf(receipt.fileMimeType);
   const missing = missingOf(receipt);
+  // The date the list is sorted by, where the row has it: the supply date under that choice; the payment date is not a field of the row.
+  const shownDate = bySupply ? (receipt.serviceDateTo ?? receipt.issueDate) : receipt.issueDate;
   const title = receipt.supplierName !== null && receipt.supplierName !== '' ? receipt.supplierName : (receipt.fileName ?? t('receipts.unnamed'));
   return (
     <li>
@@ -51,7 +56,7 @@ function Row({ receipt, tabIndex, onFocusRow, marks }: { receipt: ReceiptListIte
             </span>
           )}
         </span>
-        <span className={styles['rowDate']}>{receipt.issueDate === null ? <span className="muted">–</span> : date(receipt.issueDate)}</span>
+        <span className={styles['rowDate']}>{shownDate === null ? <span className="muted">–</span> : date(shownDate)}</span>
         <span className={`num ${styles['rowAmount']}`}>
           {receipt.grossTotal === null ? <span className="muted">–</span> : money(receipt.grossTotal, receipt.currency ?? 'EUR')}
         </span>
@@ -72,17 +77,18 @@ function Row({ receipt, tabIndex, onFocusRow, marks }: { receipt: ReceiptListIte
 }
 
 /** The receipts of one status, newest first, with the keyboard: arrows move, Home and End jump, Enter opens (it is a link). */
-function Items({ status, direction, withInquiry }: { status: InboxStatus; direction: DirectionFilter; withInquiry: boolean }) {
+function Items({ status, filters, offered, withInquiry, onChange }: { status: InboxStatus; filters: ListFilters; offered: readonly SecondDate[] | undefined; withInquiry: boolean; onChange: (next: ListFilters) => void }) {
   const { t } = useI18n();
+  const params = filterParams(filters, offered);
   // "With an open inquiry": the server names the ids (up to 500); the list command then loads exactly those.
   const open = useOpenInquiryIds('receipt', withInquiry);
   const ids = withInquiry ? open.data?.ids : undefined;
   const query = useInfiniteQuery({
-    queryKey: ['command', 'receipt.list', 'pages', status, direction, ids ?? null],
+    queryKey: ['command', 'receipt.list', 'pages', status, filters.direction ?? 'all', params, ids ?? null],
     enabled: !withInquiry || ids !== undefined,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
-      callCommand('receipt.list', { status, order: 'newest', limit: PAGE_SIZE, ...(direction !== 'all' && { direction }), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+      callCommand('receipt.list', { status, order: 'newest', limit: PAGE_SIZE, ...params, ...(filters.direction === 'expense' || filters.direction === 'income' ? { direction: filters.direction } : {}), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 10_000,
   });
@@ -114,6 +120,23 @@ function Items({ status, direction, withInquiry }: { status: InboxStatus; direct
       </p>
     );
   }
+  const first = query.data.pages[0];
+  const filtered = activeFilterCount(filters, RECEIPT_FILTER_OPTIONS) > 0;
+  const showMissing = (kind: 'date' | 'amount'): void => onChange({ ...filters, missing: kind });
+  const notices = (
+    <>
+      <DroppedNotice count={first?.withoutDate ?? 0} kind={params.dateField === 'payment' ? 'unpaid' : 'date'} onShow={() => showMissing('date')} />
+      <DroppedNotice count={first?.withoutAmount ?? 0} kind="amount" onShow={() => showMissing('amount')} />
+    </>
+  );
+  if (receipts.length === 0 && filtered) {
+    return (
+      <div className="stack">
+        {notices}
+        <FilteredEmpty onClear={() => onChange(emptyListFilters())} />
+      </div>
+    );
+  }
   if (receipts.length === 0) {
     return (
       <section className="card stack" aria-labelledby="receipts-empty" data-testid="receipts-empty">
@@ -132,9 +155,11 @@ function Items({ status, direction, withInquiry }: { status: InboxStatus; direct
   }
   return (
     <div className="stack">
+      {notices}
+      {(filters.amountFrom !== undefined || filters.amountTo !== undefined) && receipts.some((receipt) => receipt.currency !== null && receipt.currency !== 'EUR') && <FilterCurrencyNote />}
       <ul ref={list} className={styles['list']} aria-label={t(`receipts.tab.${status}`)} onKeyDown={move}>
         {receipts.map((receipt, index) => (
-          <Row key={receipt.id} receipt={receipt} tabIndex={index === Math.min(current, receipts.length - 1) ? 0 : -1} onFocusRow={() => setCurrent(index)} marks={marks} />
+          <Row key={receipt.id} receipt={receipt} tabIndex={index === Math.min(current, receipts.length - 1) ? 0 : -1} onFocusRow={() => setCurrent(index)} marks={marks} bySupply={params.dateField === 'supply'} />
         ))}
       </ul>
       {withInquiry && open.data?.capped === true && (
@@ -157,8 +182,18 @@ function Items({ status, direction, withInquiry }: { status: InboxStatus; direct
 }
 
 /** The inbox: upload by button or by dropping files anywhere on the page, and the receipts by status. */
-export function ReceiptList({ status, direction = 'all' }: { status: InboxStatus; direction?: DirectionFilter }) {
+export function ReceiptList({ status, filters }: { status: InboxStatus; filters: ListFilters }) {
   const { t } = useI18n();
+  const changeFilters = useRouteFilterChange('/receipts');
+  const offered = useVatDateChoices(periodRange(filters.period, todayIso()));
+  const barOptions: ListFilterBarOptions = {
+    ...RECEIPT_FILTER_OPTIONS,
+    dateLabel: t('receipts.filter.dateLabel'),
+    directionName: t('receipts.filter.label'),
+    directionLabels: { expense: t('receipts.filter.expense'), income: t('receipts.filter.income') },
+    allDirectionsLabel: t('receipts.filter.all'),
+  };
+  const filterSearch = listFiltersToSearch(filters);
   const client = useQueryClient();
   const navigate = useNavigate();
   const canWrite = useCan('receipts:write');
@@ -215,7 +250,7 @@ export function ReceiptList({ status, direction = 'all' }: { status: InboxStatus
     if (delta === 0 && event.key !== 'Home' && event.key !== 'End') return;
     event.preventDefault();
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? INBOX_STATUSES.length - 1 : (index + delta + INBOX_STATUSES.length) % INBOX_STATUSES.length;
-    void navigate({ to: '/receipts', search: { status: INBOX_STATUSES[next] as InboxStatus, ...(direction !== 'all' && { direction }) } }).then(() => {
+    void navigate({ to: '/receipts', search: { status: INBOX_STATUSES[next] as InboxStatus, ...filterSearch } }).then(() => {
       document.getElementById(`receipts-tab-${INBOX_STATUSES[next]}`)?.focus();
     });
   };
@@ -268,7 +303,7 @@ export function ReceiptList({ status, direction = 'all' }: { status: InboxStatus
               aria-controls="receipts-panel"
               tabIndex={value === status ? 0 : -1}
               to="/receipts"
-              search={{ status: value, ...(direction !== 'all' && { direction }) }}
+              search={{ status: value, ...filterSearch }}
               className={styles['tab']}
               data-active={value === status}
             >
@@ -276,29 +311,13 @@ export function ReceiptList({ status, direction = 'all' }: { status: InboxStatus
             </Link>
           ))}
         </div>
+        <ListFilterBar value={filters} onChange={changeFilters} options={barOptions} secondDates={offered} />
+        <ListFilterChips value={filters} onChange={changeFilters} options={barOptions} />
         <div className={styles['filter']}>
-          <label htmlFor="receipts-direction">{t('receipts.filter.label')}</label>
-          <select
-            id="receipts-direction"
-            className="select"
-            style={{ width: 'auto' }}
-            value={direction}
-            onChange={(event) => {
-              const value = event.target.value;
-              if (isDirectionFilter(value)) void navigate({ to: '/receipts', search: { status, ...(value !== 'all' && { direction: value }) } });
-            }}
-            data-testid="direction-filter"
-          >
-            {DIRECTION_FILTERS.map((value) => (
-              <option key={value} value={value}>
-                {t(`receipts.filter.${value}`)}
-              </option>
-            ))}
-          </select>
           <OpenInquiryFilter checked={withInquiry} onChange={setWithInquiry} />
         </div>
         <div id="receipts-panel" role="tabpanel" aria-labelledby={`receipts-tab-${status}`}>
-          <Items status={status} direction={direction} withInquiry={withInquiry} />
+          <Items status={status} filters={filters} offered={offered} withInquiry={withInquiry} onChange={changeFilters} />
         </div>
         <p>
           <Link to="/receipts/series" data-testid="series-link">

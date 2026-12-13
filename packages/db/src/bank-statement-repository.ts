@@ -18,7 +18,7 @@ import {
   type NewBankTransaction,
   type StatementWarning,
 } from '@marie/bank';
-import type { ParsedEntryDetail } from '@marie/bank';
+import { bankSearchTerms, type ParsedEntryDetail } from '@marie/bank';
 import { sql, type Kysely, type Selectable } from 'kysely';
 import { parseSafeInteger } from './connection.js';
 import { translateDbError } from './errors.js';
@@ -346,15 +346,18 @@ export class PgBankStatementRepository implements BankStatementRepository {
         if (filter.ids !== undefined) conditions.push(filter.ids.length === 0 ? sql<boolean>`false` : eb('id', 'in', [...filter.ids]));
         if (filter.from !== undefined) conditions.push(eb('booking_date', '>=', filter.from));
         if (filter.to !== undefined) conditions.push(eb('booking_date', '<=', filter.to));
-        if (filter.text !== undefined && filter.text.trim() !== '') {
-          const text = filter.text.trim();
-          conditions.push(
-            eb.or([
-              sql<boolean>`unaccent(counterparty_name) ILIKE unaccent(${likePattern(text)})`,
-              sql<boolean>`unaccent(remittance) ILIKE unaccent(${likePattern(text)})`,
-              sql<boolean>`unaccent(counterparty_iban) ILIKE unaccent(${likePattern(text.replace(/\s+/g, ''))})`,
-            ]),
-          );
+        if (filter.direction === 'in') conditions.push(eb('amount', '>', 0));
+        if (filter.direction === 'out') conditions.push(eb('amount', '<', 0));
+        if (filter.amountFrom !== undefined) conditions.push(sql<boolean>`abs(amount) >= ${filter.amountFrom}`);
+        if (filter.amountTo !== undefined) conditions.push(sql<boolean>`abs(amount) <= ${filter.amountTo}`);
+        for (const term of bankSearchTerms(filter.text)) {
+          const hits = [
+            sql<boolean>`unaccent(counterparty_name) ILIKE unaccent(${likePattern(term.text)})`,
+            sql<boolean>`unaccent(remittance) ILIKE unaccent(${likePattern(term.text)})`,
+            sql<boolean>`unaccent(counterparty_iban) ILIKE unaccent(${likePattern(term.text.replace(/\s+/g, ''))})`,
+          ];
+          if (term.amount !== undefined) hits.push(sql<boolean>`abs(amount) = ${term.amount}`);
+          conditions.push(eb.or(hits));
         }
         if (cursor !== undefined) {
           conditions.push(
