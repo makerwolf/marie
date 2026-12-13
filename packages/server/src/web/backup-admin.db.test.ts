@@ -123,6 +123,7 @@ describe.skipIf(!databaseTestsEnabled)('the operator commands of the backup key'
     for (const key of [first.key, second.key]) expect(everything).not.toContain(key.toString('base64'));
   });
 
+  // Nine runs of the command; just above 5 s on a GitHub runner.
   it('records finished backups, checks its arguments, and the status shows the last one', async () => {
     expect((await run(['backup-recorded', 'marie-2026-12-05.tar.enc', 'encrypted', second.fingerprint], undefined)).code).toBe(0);
     expect((await new PgBackupKeyStore(t.db).status()).lastBackup).toMatchObject({ encrypted: true });
@@ -141,7 +142,7 @@ describe.skipIf(!databaseTestsEnabled)('the operator commands of the backup key'
     expect((await run(['backup-recorded', '../x.tar', 'unencrypted'], undefined)).code).toBe(1);
     expect((await run(['backup-recorded', 'x.tar', 'unencrypted', second.fingerprint], undefined)).code).toBe(1);
     expect(await t.admin.query(`SELECT 1 FROM backup_run`)).toMatchObject({ rowCount: 2 });
-  });
+  }, 20_000);
 
   it('re-seals the keys after a change of the secret key, keeps the older ones, and encrypts and decrypts with the new secret key', async () => {
     const rotated = randomBytes(32);

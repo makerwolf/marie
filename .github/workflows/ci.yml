@@ -21,9 +21,8 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm check
 
-  # UNTESTED: this workflow has never run. It repeats the check with a real PostgreSQL
-  # (service container, same image tag as docker-compose.dev.yml) so the integration
-  # tests of packages/db run. The superuser URL is a throwaway CI value.
+  # The check again with a real PostgreSQL (service container, same image tag as
+  # docker-compose.dev.yml), so the database tests run. The superuser URL is a throwaway CI value.
   database:
     runs-on: ubuntu-latest
     services:
@@ -53,7 +52,7 @@ jobs:
       # With MARIE_TEST_DATABASE_URL set, vitest runs the database tests as part of the check.
       - run: pnpm check
 
-  # UNTESTED: never run. The deployment on x86-64 Linux, including backup and restore.
+  # The deployment on x86-64 Linux: install, backup, restore, update (deploy/smoke-test.sh).
   deployment:
     runs-on: ubuntu-latest
     steps:
