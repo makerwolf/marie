@@ -1,5 +1,5 @@
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { useCallback, useEffect, useId, useMemo, useState, type FormEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ApiError } from '../../api/errors';
 import { callCommand, type CommandOutput } from '../../api/client';
 import { commandQuery, useSession } from '../../api/hooks';
@@ -10,7 +10,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { DateField } from '../../ui/DateField';
 import { Dialog } from '../../ui/Dialog';
 import { TextField } from '../../ui/Field';
-import { AmountBlock } from './AmountBlock';
+import { AmountBlock, privateShareAfterCategoryOf } from './AmountBlock';
 import { marksOf, statedTotalsOf, type FieldName, type Marks } from './extractionModel';
 import { FieldMark } from './FieldMark';
 import styles from './Review.module.css';
@@ -26,6 +26,7 @@ import {
   type Check,
   type FieldErrors,
   type Kind,
+  type LineForm,
   type ReviewForm,
 } from './reviewForm';
 import { useTaxCodes } from './taxCodes';
@@ -104,7 +105,13 @@ export function ReviewFields({
   const [saved, setSaved] = useState(false);
   const [rejectOpen, setRejectOpen] = useState(false);
 
-  useEffect(() => onDirtyChange(dirty), [dirty, onDirtyChange]);
+  // What the supplier history proposed (ADR-0057 section 6): the values, by the key of the line, that went into empty fields; and how the form looked right
+  // after. A form that holds nothing but these proposals asks nothing on leaving: they come again.
+  const [proposed, setProposed] = useState<ReadonlyMap<string, ProposedValues>>(() => new Map());
+  const [proposedSignature, setProposedSignature] = useState<string | null>(null);
+  const onlyProposals = proposedSignature !== null && signature(form) === proposedSignature && currency === storedCurrency;
+  const dirtyForLeave = dirty && !onlyProposals;
+  useEffect(() => onDirtyChange(dirtyForLeave), [dirtyForLeave, onDirtyChange]);
   useEffect(() => {
     if (dirty) setSaved(false);
   }, [dirty]);
@@ -148,7 +155,8 @@ export function ReviewFields({
   // --- the server's calculation -------------------------------------------------------------------------------------
   const on = referenceDate(form.header, today);
   const income = receipt.direction === 'income';
-  const taxCodes = useTaxCodes(on, receipt.direction).codes;
+  const taxCodeList = useTaxCodes(on, receipt.direction);
+  const taxCodes = taxCodeList.codes;
   // The tax a foreign-currency document states in the base currency (ADR-0045 section 6): asked for an income receipt only.
   const offersStatedTax = income && currency !== baseCurrency;
   const deriveText = JSON.stringify(toDeriveInput(form, on, currency));
@@ -167,6 +175,56 @@ export function ReviewFields({
 
   const accountsQuery = useQuery(commandQuery('account.list', { activeOnly: true }, 5 * 60_000));
   const accounts = useMemo(() => (accountsQuery.data?.accounts ?? []).filter((account) => account.kind === (income ? 'income' : 'expense')).map((account) => ({ id: account.id, key: account.key, name: account.name, defaultTaxCode: account.defaultTaxCode, defaultPrivateShareBp: account.defaultPrivateShareBp, defaultPrivateShareNote: account.defaultPrivateShareNote })), [accountsQuery.data, income]);
+
+  // --- proposals from the supplier history (ADR-0057 sections 4 to 6): into empty fields only, once, never over a value
+  const proposals = useQuery({ ...commandQuery('receipt.line_proposals', { receiptId: receipt.id }, 0), enabled: !readOnly && receipt.series === null, retry: false, refetchOnWindowFocus: false });
+  const applied = useRef(false);
+  const formIsStored = signature(form) === baseline;
+  useEffect(() => {
+    const data = proposals.data;
+    if (data === undefined || data.source === null || applied.current || readOnly || !formIsStored || accountsQuery.data === undefined || taxCodeList.isPending) return;
+    const stored = [...data.lines].sort((a, b) => a.position - b.position);
+    const targets = form.lines.filter((line) => !isBlankLine(line));
+    // the proposals are for the stored lines; the form is the stored receipt (nothing typed), so line n is line n
+    if (stored.length === 0 || stored.length !== targets.length || stored.length !== receipt.lines.length) return;
+    applied.current = true;
+    const marks = new Map<string, ProposedValues>();
+    const changes = new Map<string, Partial<LineForm>>();
+    stored.forEach((proposal, index) => {
+      const line = targets[index] as LineForm;
+      const values: { accountId?: string; taxCodeKey?: string } = {};
+      let change: Partial<LineForm> = {};
+      let accountNow = line.accountId;
+      if (line.accountId === null && proposal.accountId !== null) {
+        const account = accounts.find((candidate) => candidate.id === proposal.accountId);
+        if (account !== undefined) {
+          accountNow = account.id;
+          values.accountId = account.id;
+          // a proposed category behaves like a chosen one: it brings its default private share
+          change = { accountId: account.id, ...privateShareAfterCategoryOf(i18n, !income, line, account, account.id) };
+        }
+      }
+      // the code goes with the category that was proposed with it, never with another one
+      if (line.taxCodeKey === null && proposal.taxCodeKey !== null && accountNow === proposal.accountId && taxCodes.some((code) => code.key === proposal.taxCodeKey)) {
+        values.taxCodeKey = proposal.taxCodeKey;
+        change = { ...change, taxCodeKey: proposal.taxCodeKey };
+      }
+      if (values.accountId !== undefined || values.taxCodeKey !== undefined) {
+        marks.set(line.key, values);
+        changes.set(line.key, change);
+      }
+    });
+    if (changes.size === 0) return;
+    const next: ReviewForm = { ...form, lines: form.lines.map((line) => (changes.has(line.key) ? { ...line, ...changes.get(line.key) } : line)) };
+    setForm(next);
+    setProposed(marks);
+    setProposedSignature(signature(next));
+  }, [proposals.data, readOnly, formIsStored, accountsQuery.data, taxCodeList.isPending, form, accounts, taxCodes, income, i18n, receipt.lines.length]);
+  // Earlier receipts of the supplier disagreed and nothing could be proposed: one sentence, while a line still lacks its category.
+  const historyNote =
+    !readOnly && proposals.data?.mixed === true && proposals.data.lines.every((line) => line.accountId === null) && form.lines.some((line) => line.accountId === null)
+      ? t('amounts.history.mixed', { supplier: receipt.supplierName ?? receipt.supplierVatId ?? '' })
+      : undefined;
 
   // --- errors by field ---------------------------------------------------------------------------------------------
   const checks = useMemo(() => checksByField(dirty ? [] : receipt.checks), [dirty, receipt.checks]);
@@ -218,7 +276,9 @@ export function ReviewFields({
     onSuccess: async (updated) => {
       setServerErrors({});
       setBaseline(signature(form));
+      setProposedSignature(null);
       setSaved(true);
+      void client.invalidateQueries({ queryKey: ['command', 'receipt.line_proposals'] });
       client.setQueryData(['command', 'receipt.get', { id: receipt.id }], updated);
       await client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
     },
@@ -354,6 +414,8 @@ export function ReviewFields({
           errors={errors}
           warnings={warnings}
           marks={{ lines: markOf('lines') }}
+          proposed={readOnly ? undefined : proposed}
+          historyNote={historyNote}
           stated={
             statedTotals === null
               ? undefined
@@ -413,6 +475,15 @@ export function ReviewFields({
 }
 
 class FormProblems extends Error {}
+
+/** The category and the tax code the supplier history proposed for a line. */
+interface ProposedValues {
+  readonly accountId?: string | undefined;
+  readonly taxCodeKey?: string | undefined;
+}
+
+/** A line nothing was typed into: it is not stored (the form of a receipt without lines holds one). */
+const isBlankLine = (line: LineForm): boolean => line.amount.trim() === '' && line.rate.trim() === '' && line.tax.trim() === '';
 
 /** The name of a currency in the language of the screen (`Euro`); the code when the runtime does not know it. */
 function currencyName(code: string, locale: string): string {

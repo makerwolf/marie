@@ -123,6 +123,7 @@ export function signedInRoutes(overrides: Record<string, Handler> = {}): Record<
     'GET /api/auth/sessions': () => ok({ sessions: [] }),
     'POST /api/commands/vat_return.list': () => ok({ filings: [], nextAfterId: null }),
     'GET /api/pending-actions': () => ok({ pendingActions: [], nextBefore: null }),
+    'POST /api/commands/receipt.line_proposals': () => ok({ source: null, supplierReceipts: 0, mixed: false, lines: [] }),
     'POST /api/commands/tax_code.list': () =>
       ok({ codes: [{ key: 'AT:vat.standard', direction: 'both', category: 'taxable', rateBp: 2000, inputDeductible: true, validFrom: '2026-01-01', validUntil: null, labels: { 'de-AT': '20 % Normalsteuersatz', en: '20% standard rate' } }] }),
     ...overrides,

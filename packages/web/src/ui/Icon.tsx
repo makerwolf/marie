@@ -37,6 +37,7 @@ const PATHS = {
   building: 'M5 21V4h9v17 M14 9h5v12 M8 8h3 M8 12h3 M8 16h3 M5 21h14',
   arrowRight: 'M5 12h14 M13 6l6 6-6 6',
   more: 'M5 12h.01 M12 12h.01 M19 12h.01',
+  history: 'M3 12a9 9 0 1 0 3-6.7 M3 4v5h5 M12 8v4l3 2',
 } as const;
 
 export type IconName = keyof typeof PATHS;
