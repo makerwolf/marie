@@ -64,7 +64,7 @@ describe('company logo (in memory, real renderer)', () => {
     const shifted = Buffer.from(png(10, 10));
     shifted.write('IDAT', 12);
     expect(await refused(env, 'organization_logo.store', { fileName: 'odd.png', contentBase64: encodeBase64(shifted) })).toMatchObject({ code: 'unsupported_logo' });
-    expect(await store(png(4096, 3000), 'big.png')).toHaveProperty('fileId');
+    expect(await store(sampleImagePng(4096, 3000), 'big.png')).toHaveProperty('fileId');
     expect(await store(jpeg(800, 600), 'ok.jpg')).toHaveProperty('fileId');
   });
 

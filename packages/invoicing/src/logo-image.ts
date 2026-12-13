@@ -2,7 +2,7 @@
  * The facts about a logo image that are read from its bytes without decoding it: type limits and pixel size.
  * PDFKit inflates a PNG or JPEG in the server process, so a small file that says it is 30000 x 30000 pixels must never reach it.
  */
-import { sniffMimeType } from '@marie/files';
+import { inflateSync } from 'node:zlib';
 import { InvoicingError } from './errors.js';
 
 /** The largest logo file: it is stored once but read for every page that is rendered. */
@@ -12,42 +12,108 @@ export const LOGO_TYPES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg
 export const MAX_LOGO_SIDE = 4096;
 export const MAX_LOGO_PIXELS = 16_000_000;
 
-/** Colour components and size of a JPEG from its start-of-frame marker; undefined when there is none. */
+/** PDFKit's list of start-of-frame markers (pdfkit/js/pdfkit.js, `MARKERS`); it takes size and channels from the first one it meets. */
+const PDFKIT_FRAME_MARKERS: ReadonlySet<number> = new Set([0xffc0, 0xffc1, 0xffc2, 0xffc3, 0xffc5, 0xffc6, 0xffc7, 0xffc8, 0xffc9, 0xffca, 0xffcb, 0xffcc, 0xffcd, 0xffce, 0xffcf]);
+
+/**
+ * Colour components and size of a JPEG; undefined when there is none or the file is odd.
+ * It walks the file exactly as PDFKit does (skip to the next 0xFF, read two marker bytes, skip the length), so the frame read here is
+ * the frame PDFKit reads. PDFKit also takes 0xFFC8 and 0xFFCC (JPEG extension, arithmetic conditioning) as frames; no real logo has
+ * them before its frame, so such a file is refused instead of guessing which frame a decoder would use.
+ */
 export function jpegFrame(bytes: Uint8Array): { readonly components: number; readonly width: number; readonly height: number } | undefined {
+  if (bytes.length < 4 || bytes[0] !== 0xff || bytes[1] !== 0xd8) return undefined;
   let at = 2;
-  while (at + 9 < bytes.length) {
-    if (bytes[at] !== 0xff) return undefined;
-    const marker = bytes[at + 1] as number;
-    if (marker === 0xff) {
-      at += 1;
-      continue;
-    }
-    // Start of frame (baseline, extended, progressive, ...), not the Huffman table, the JPEG extension or the arithmetic conditioning.
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+  while (at < bytes.length) {
+    while (at < bytes.length && bytes[at] !== 0xff) at += 1;
+    if (at + 1 >= bytes.length) return undefined;
+    const marker = ((bytes[at] as number) << 8) | (bytes[at + 1] as number);
+    at += 2;
+    if (PDFKIT_FRAME_MARKERS.has(marker)) {
+      if (marker === 0xffc8 || marker === 0xffcc) return undefined;
+      if (at + 8 > bytes.length) return undefined;
       return {
-        components: bytes[at + 9] as number,
-        height: ((bytes[at + 5] as number) << 8) | (bytes[at + 6] as number),
-        width: ((bytes[at + 7] as number) << 8) | (bytes[at + 8] as number),
+        components: bytes[at + 7] as number,
+        height: ((bytes[at + 3] as number) << 8) | (bytes[at + 4] as number),
+        width: ((bytes[at + 5] as number) << 8) | (bytes[at + 6] as number),
       };
     }
-    if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
-      at += 2;
-      continue;
-    }
-    at += 2 + (((bytes[at + 2] as number) << 8) | (bytes[at + 3] as number));
+    if (at + 1 >= bytes.length) return undefined;
+    at += ((bytes[at] as number) << 8) | (bytes[at + 1] as number);
   }
   return undefined;
 }
 
-/** Width and height of a PNG (its IHDR chunk, which must be the first) or a JPEG; undefined when unreadable. */
+const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+/** Allowed bit depths per PNG colour type, and the samples per pixel of each. */
+const PNG_DEPTHS: Readonly<Record<number, readonly number[]>> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
+const PNG_SAMPLES: Readonly<Record<number, number>> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
+/** The most a logo may inflate to: a 16-megapixel image of 8-bit RGBA plus its filter bytes (and a little room for interlacing). */
+const MAX_INFLATED_BYTES = 4 * MAX_LOGO_PIXELS + 64 * MAX_LOGO_SIDE;
+
+interface PngFacts {
+  readonly width: number;
+  readonly height: number;
+  readonly bitsPerPixel: number;
+  readonly interlaced: boolean;
+  readonly idat: readonly Uint8Array[];
+}
+
+/**
+ * The whole chunk stream of a PNG, checked the way png-js reads it: it walks every chunk to IEND and lets each IHDR overwrite the size,
+ * so reading the first chunk only is not enough. IHDR must come first, once, with its 13 bytes; every chunk must lie inside the file;
+ * IEND must be there. CRCs are not checked (png-js does not either). Undefined when anything is wrong.
+ */
+function readPng(bytes: Uint8Array): PngFacts | undefined {
+  if (bytes.length < 8 || PNG_SIGNATURE.some((value, index) => bytes[index] !== value)) return undefined;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  let at = 8;
+  let header: Omit<PngFacts, 'idat'> | undefined;
+  const idat: Uint8Array[] = [];
+  for (;;) {
+    if (at + 8 > bytes.length) return undefined;
+    const length = view.getUint32(at);
+    const type = String.fromCharCode(bytes[at + 4] as number, bytes[at + 5] as number, bytes[at + 6] as number, bytes[at + 7] as number);
+    const data = at + 8;
+    if (length > bytes.length - data - 4) return undefined;
+    if (header === undefined) {
+      if (type !== 'IHDR' || length !== 13) return undefined;
+      const width = view.getUint32(data);
+      const height = view.getUint32(data + 4);
+      const depth = bytes[data + 8] as number;
+      const colorType = bytes[data + 9] as number;
+      const interlace = bytes[data + 12] as number;
+      if (width < 1 || height < 1 || width > 0x7fffffff || height > 0x7fffffff) return undefined;
+      if (!(PNG_DEPTHS[colorType] ?? []).includes(depth)) return undefined;
+      if (bytes[data + 10] !== 0 || bytes[data + 11] !== 0 || (interlace !== 0 && interlace !== 1)) return undefined;
+      header = { width, height, bitsPerPixel: depth * (PNG_SAMPLES[colorType] as number), interlaced: interlace === 1 };
+    } else if (type === 'IHDR') {
+      return undefined;
+    } else if (type === 'IDAT') {
+      idat.push(bytes.subarray(data, data + length));
+    } else if (type === 'IEND') {
+      return idat.length === 0 ? undefined : { ...header, idat };
+    }
+    at = data + length + 4;
+  }
+}
+
+/** The bytes the filtered scanlines of a PNG take once inflated (one filter byte and the padded row, per row, per Adam7 pass if interlaced). */
+function inflatedSize(png: PngFacts): number {
+  const rows = (width: number, height: number): number => (width < 1 || height < 1 ? 0 : height * (1 + Math.ceil((width * png.bitsPerPixel) / 8)));
+  if (!png.interlaced) return rows(png.width, png.height);
+  const passes: readonly (readonly [number, number, number, number])[] = [[0, 0, 8, 8], [4, 0, 8, 8], [0, 4, 4, 8], [2, 0, 4, 4], [0, 2, 2, 4], [1, 0, 2, 2], [0, 1, 1, 2]];
+  return passes.reduce((sum, [x0, y0, dx, dy]) => sum + rows(Math.ceil((png.width - x0) / dx), Math.ceil((png.height - y0) / dy)), 0);
+}
+
+/**
+ * Width and height of a PNG (after its whole chunk stream is checked) or a JPEG; undefined when unreadable.
+ * Needs no inflating: a PNG's compressed data is checked by `checkLogoPixels`.
+ */
 export function imagePixelSize(bytes: Uint8Array, mime: string): { readonly width: number; readonly height: number } | undefined {
   if (mime === 'image/png') {
-    // 8 signature bytes, then length (4), the type "IHDR" (4), width (4), height (4).
-    if (bytes.length < 24) return undefined;
-    const type = String.fromCharCode(bytes[12] as number, bytes[13] as number, bytes[14] as number, bytes[15] as number);
-    if (type !== 'IHDR' || (((bytes[8] as number) << 24) | ((bytes[9] as number) << 16) | ((bytes[10] as number) << 8) | (bytes[11] as number)) !== 13) return undefined;
-    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-    return { width: view.getUint32(16), height: view.getUint32(20) };
+    const png = readPng(bytes);
+    return png === undefined ? undefined : { width: png.width, height: png.height };
   }
   if (mime === 'image/jpeg') {
     const frame = jpegFrame(bytes);
@@ -56,11 +122,24 @@ export function imagePixelSize(bytes: Uint8Array, mime: string): { readonly widt
   return undefined;
 }
 
-/** Refuses an image whose side or pixel count is too large to inflate safely, or whose size cannot be read. */
+/**
+ * Refuses an image whose side or pixel count is too large to inflate safely, or whose size cannot be read.
+ * For a PNG it also inflates the data here with an output limit of what the header promises: png-js inflates with no limit, so a
+ * few kilobytes of zlib could otherwise fill the server's memory. This runs when a logo is stored and at each render.
+ */
 export function checkLogoPixels(bytes: Uint8Array, mime: string): void {
   const size = imagePixelSize(bytes, mime);
   if (size === undefined || size.width < 1 || size.height < 1) throw new InvoicingError('unsupported_logo', 'The size of this logo image cannot be read. Save it as a normal PNG or JPEG.');
   if (size.width > MAX_LOGO_SIDE || size.height > MAX_LOGO_SIDE || size.width * size.height > MAX_LOGO_PIXELS) {
     throw new InvoicingError('unsupported_logo', `The logo is ${size.width} x ${size.height} pixels; at most ${MAX_LOGO_SIDE} pixels on a side and ${MAX_LOGO_PIXELS / 1_000_000} million pixels in all are allowed. Scale it down.`);
+  }
+  if (mime !== 'image/png') return;
+  const png = readPng(bytes) as PngFacts;
+  const expected = inflatedSize(png);
+  if (expected > MAX_INFLATED_BYTES) throw new InvoicingError('unsupported_logo', 'This logo image would take too much memory to draw. Scale it down or save it with fewer bits per pixel.');
+  try {
+    inflateSync(Buffer.concat(png.idat), { maxOutputLength: Math.max(expected, 1) });
+  } catch {
+    throw new InvoicingError('unsupported_logo', 'The image data of this logo is damaged or larger than its header says. Save it again as a normal PNG.');
   }
 }
