@@ -1,6 +1,6 @@
 # ADR-0053: A period, amount and direction filter for lists
 
-- Status: Accepted (2026-12-13); not built
+- Status: Accepted (2026-12-13); built 2026-12-13 (see "As built")
 - Decided by: the owner (2026-12-13, nineteen questions in three rounds;
   amount and direction, sections 8 to 12, seventeen questions in three
   more rounds the same day), written by the main session
@@ -212,3 +212,64 @@ of section 8; `direction` on `bank_transaction.list` (`in` | `out`) and
   small).
 - Open: a free-text search on receipts (supplier, number, with an amount
   as in section 11), journal and "Privat".
+
+## As built (2026-12-13)
+
+Built by subagents in slices (server: receipts, invoicing, bank, ledger
+with inquiries; web: the bar, then the pages), reviewed and checked by
+the main session. No migration.
+
+What the ADR left open and how it was decided:
+
+- **Paging** stays `afterId`: the server looks up the sort key of that
+  row under the same filter and continues after it. An `afterId` the
+  filter does not show gives an empty page (the in-memory journal still
+  returns the whole list for an unknown one, as before).
+- **Records without the date** come first when the list is newest first
+  (they are unfinished work), last in `receipt.list` with `order: oldest`.
+  Under the payment date without a period, unpaid invoices come first.
+- **Dropped records**: only receipts can lack a date or an amount
+  (documents always carry issue date, supply date and totals).
+  `receipt.list` returns `withoutDate` and `withoutAmount` and takes
+  `missing` (`date` | `amount`) to list them. A record that lacks both
+  counts in neither. Under the payment date "not booked yet" is `inbox`,
+  `needs_review` and `ready`.
+- **Payment date of a receipt**: the date of the entry it is booked with
+  (booking dates the entry on the payment day), only while it is
+  `booked`; an imported receipt as written in section 3.
+- **Payment date of an invoice**: its payments in state `posted`; with a
+  period it sorts by the latest payment inside it.
+- **Amount word in the bank search**: a text with an amount word is
+  matched word by word; without one it stays one phrase, as before.
+- **`private.list`** keeps `year` for agents and takes `from`/`to`
+  (not both); `byMonth` carries the year. **`inquiry.list`** takes
+  instants (`to` exclusive), like the access log.
+- **Invoices got a tab "Alle"** (last tab, a status label per row): the
+  link from a VAT period needs a view that hides no status.
+- **Receipts**: the direction moved into the bar; the URL key is `dir`,
+  an old `direction` link still works. **"Privat"**: an old `year` link
+  maps to that year.
+- **Asset register**: the amount fields stand above the table without
+  the period choice.
+
+Known limits:
+
+- A list names the date a period counts by ("nach Buchungsdatum") only
+  while a period is set.
+- The row of a receipt shows the document date (the supply date under
+  that choice); there is no payment date column.
+- The currency note assumes EUR as the base currency (receipts, invoices,
+  estimates, journal).
+- An amount field with a refused text keeps it when the filter is cleared
+  from outside.
+- An entry other than a payment that carries an imported receipt on a
+  line (none was found in the import) would count as a payment date.
+- The in-memory receipt store reads all ledger entries per imported
+  receipt; no index was added for the amount or the payment date.
+- `from` after `to` is not refused by the commands (the list is empty).
+- "Privat" leaves an old `year=` in the address; an old link to an empty
+  year shows the filtered empty state.
+- The first file of the web app grew; its budget in `build.test.ts` is
+  660 kB, and journal, "Privat" and the asset pages load on demand.
+- No page was seen by eye, on a phone, in dark mode or in English; the
+  sentences were not read by the owner; never used with real data.
