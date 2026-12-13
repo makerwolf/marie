@@ -7,6 +7,7 @@ import { emptyLine, type Derived, type LineForm, type OverrideForm } from './rev
 import { AssetFields, type AssetRules } from './AssetFields';
 import { PrivateShareFields } from './PrivateShareFields';
 import { categoryDefaultOf, type CategoryDefault } from './privateShareModel';
+import type { StatedTotals } from './extractionModel';
 import { chipRates, taxCodeLabel, type TaxCodeInfo } from './taxCodes';
 
 type DerivedLine = Derived['lines'][number];
@@ -43,8 +44,18 @@ export interface AmountBlockProps {
   } | undefined;
   /** The private share per line (ADR-0051): offered on expense receipts only. */
   readonly privateShare?: boolean | undefined;
-  /** The marks of a model's proposal (ADR-0030) for the lines and the three totals; each is already a finished element or absent. */
-  readonly marks?: { readonly lines?: ReactNode; readonly netTotal?: ReactNode; readonly taxTotal?: ReactNode; readonly grossTotal?: ReactNode } | undefined;
+  /** The mark of a model's proposal (ADR-0030) for the lines; already a finished element or absent. The marks of the totals stand on `stated`. */
+  readonly marks?: { readonly lines?: ReactNode } | undefined;
+  /**
+   * The totals the document states (ADR-0057 section 1), read-only: the values, their marks (finished elements), and a sentence per total
+   * that the lines do not add up to (the server's check, worded by the page). Absent: nothing was read, or nothing is held any more.
+   */
+  readonly stated?: {
+    readonly totals: StatedTotals;
+    readonly marks: { readonly net?: ReactNode; readonly tax?: ReactNode; readonly gross?: ReactNode };
+    readonly differs: { readonly net?: string; readonly tax?: string; readonly gross?: string };
+    readonly hasLines: boolean;
+  } | undefined;
   /** No "printed totals differ" section (a booking without a document has no printed totals). */
   readonly hideOverride?: boolean;
 }
@@ -176,28 +187,20 @@ export function AmountBlock(props: AmountBlockProps) {
 
       <dl className={styles['totals']} aria-label={t('amounts.totals')} data-testid="totals">
         <div>
-          <dt>
-            {t('amounts.net')}
-            {props.marks?.netTotal !== undefined && <span id="amounts-net-mark" className={styles['totalMark']}>{props.marks.netTotal}</span>}
-          </dt>
-          <dd className="num" data-testid="total-net" {...(props.marks?.netTotal !== undefined && { 'aria-describedby': 'amounts-net-mark' })}>{totals === null ? '–' : i18n.money(totals.net, props.currency)}</dd>
+          <dt>{t('amounts.net')}</dt>
+          <dd className="num" data-testid="total-net">{totals === null ? '–' : i18n.money(totals.net, props.currency)}</dd>
         </div>
         <div>
-          <dt>
-            {t('amounts.tax')}
-            {props.marks?.taxTotal !== undefined && <span id="amounts-tax-mark" className={styles['totalMark']}>{props.marks.taxTotal}</span>}
-          </dt>
-          <dd className="num" data-testid="total-tax" {...(props.marks?.taxTotal !== undefined && { 'aria-describedby': 'amounts-tax-mark' })}>{totals === null ? '–' : i18n.money(totals.tax, props.currency)}</dd>
+          <dt>{t('amounts.tax')}</dt>
+          <dd className="num" data-testid="total-tax">{totals === null ? '–' : i18n.money(totals.tax, props.currency)}</dd>
         </div>
         <div className={styles['grossTotal']}>
-          <dt>
-            {t('amounts.gross')}
-            {props.marks?.grossTotal !== undefined && <span id="amounts-gross-mark" className={styles['totalMark']}>{props.marks.grossTotal}</span>}
-          </dt>
-          <dd className="num" data-testid="total-gross" {...(props.marks?.grossTotal !== undefined && { 'aria-describedby': 'amounts-gross-mark' })}>{totals === null ? '–' : i18n.money(totals.gross, props.currency)}</dd>
+          <dt>{t('amounts.gross')}</dt>
+          <dd className="num" data-testid="total-gross">{totals === null ? '–' : i18n.money(totals.gross, props.currency)}</dd>
         </div>
       </dl>
       <p className="hint">{t('amounts.totals.hint')}</p>
+      {props.stated !== undefined && <StatedTotalsBlock stated={props.stated} currency={props.currency} />}
 
       {!disabled && props.hideOverride !== true && (
         <div className="stack-sm">
@@ -252,6 +255,49 @@ export function AmountBlock(props: AmountBlockProps) {
           })}
         </ul>
       )}
+    </section>
+  );
+}
+
+/** The totals a document states, as read-only values with the marks of the proposal; a total the lines do not add up to says so in a sentence. */
+function StatedTotalsBlock({ stated, currency }: { stated: NonNullable<AmountBlockProps['stated']>; currency: string }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const id = useId();
+  return (
+    <section className={styles['stated']} aria-labelledby={`${id}-title`} data-testid="stated-totals">
+      <h3 id={`${id}-title`} className={styles['statedTitle']}>
+        {t('amounts.stated.title')}
+      </h3>
+      <p className="hint">{t('amounts.stated.lead')}</p>
+      {!stated.hasLines && <p className="hint">{t('amounts.stated.noLines')}</p>}
+      <dl className={styles['statedList']}>
+        {(['net', 'tax', 'gross'] as const).map((key) => {
+          const value = stated.totals[key];
+          if (value === undefined) return null;
+          const mark = stated.marks[key];
+          const differs = stated.differs[key];
+          const describedBy = [mark !== undefined ? `${id}-${key}-mark` : undefined, differs !== undefined ? `${id}-${key}-differs` : undefined].filter((entry) => entry !== undefined).join(' ');
+          return (
+            <div key={key} data-testid={`stated-${key}`}>
+              <dt id={`${id}-${key}-label`}>{t(`amounts.${key}`)}</dt>
+              <dd className="num" {...(describedBy !== '' && { 'aria-describedby': describedBy })} data-testid={`stated-${key}-value`}>
+                {i18n.money(value, currency)}
+              </dd>
+              {mark !== undefined && (
+                <dd id={`${id}-${key}-mark`} className={styles['totalMark']}>
+                  {mark}
+                </dd>
+              )}
+              {differs !== undefined && (
+                <dd id={`${id}-${key}-differs`} className={styles['warn']} data-testid={`stated-${key}-differs`}>
+                  {differs}
+                </dd>
+              )}
+            </div>
+          );
+        })}
+      </dl>
     </section>
   );
 }

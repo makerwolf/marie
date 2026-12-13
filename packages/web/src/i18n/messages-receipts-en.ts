@@ -109,6 +109,8 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'extraction.problem.buyer_not_organization': 'The buyer VAT id in the file differs from your VAT id. Check that the document is meant for you.',
   'extraction.specification': 'Profile named by the file (BT-24): {specification}',
   'extraction.problem.lines_not_taken': 'The lines were not taken over. Enter them by hand.',
+  'extraction.problem.lines_no_breakdown': 'The model found no tax breakdown, and the totals did not give a line either. Enter the lines by hand.',
+  'extraction.problem.lines_breakdown_failed': 'The model found a tax breakdown, but its arithmetic did not pass. The lines were not taken over; enter them by hand.',
 
   // --- note and marks of a model run (ADR-0030)
   'extraction.problem.nothing_found': 'The model found no value on the document.',
@@ -139,6 +141,7 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'extraction.mark.check': 'Please check',
   'extraction.mark.doubt': 'Uncertain',
   'extraction.reason.kind_sign_mismatch': 'The amount is negative, but the kind of document is not a credit note.',
+  'extraction.reason.derived_from_totals': 'The line was calculated from the totals of the document (tax = gross minus net), not found as a line in it.',
   'extraction.reason.arithmetic_failed': 'The sums do not add up.',
   'extraction.reason.format_invalid': 'The spelling is not valid (structure or check digit).',
   'extraction.reason.date_order_broken': 'The due date is before the invoice date.',
@@ -374,6 +377,9 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'amounts.net': 'Net',
   'amounts.tax': 'Tax',
   'amounts.gross': 'Gross',
+  'amounts.stated.title': 'According to the document',
+  'amounts.stated.lead': 'The reading found these amounts in the document. They are for comparison only: the totals above come from the lines.',
+  'amounts.stated.noLines': 'There is no line yet. Enter lines that add up to these amounts.',
   'amounts.totals.hint': 'The totals are always the sums of the lines: they are not entered.',
   'amounts.override.toggle': 'The printed total differs',
   'amounts.override.hint': 'Only if the total on the receipt does not match the lines. It is then stored as the content of the receipt; the booking follows the lines.',

@@ -247,3 +247,39 @@
     grid-template-columns: 1fr;
   }
 }
+
+/* The totals a document states: read-only, for comparing with the lines. */
+.stated {
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+}
+
+.statedTitle {
+  margin: 0;
+  font-size: var(--text-base);
+}
+
+.statedList {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3) var(--space-6);
+  margin: var(--space-2) 0 0;
+}
+
+.statedList > div {
+  display: flex;
+  flex-direction: column;
+  max-width: 18rem;
+}
+
+.statedList dt {
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.statedList dd {
+  margin: 0;
+}

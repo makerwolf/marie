@@ -108,6 +108,8 @@ export const receiptsDe = {
   'extraction.problem.buyer_not_organization': 'Die UID des Empfängers in der Datei weicht von Ihrer UID ab. Prüfen Sie, ob der Beleg für Sie bestimmt ist.',
   'extraction.specification': 'Profil laut Datei (BT-24): {specification}',
   'extraction.problem.lines_not_taken': 'Die Zeilen wurden nicht übernommen. Erfassen Sie sie von Hand.',
+  'extraction.problem.lines_no_breakdown': 'Das Modell hat keine Steueraufteilung gefunden, und aus den Summen ließ sich keine Zeile bilden. Erfassen Sie die Zeilen von Hand.',
+  'extraction.problem.lines_breakdown_failed': 'Das Modell hat eine Steueraufteilung gefunden, aber ihre Rechnung ging nicht auf. Die Zeilen wurden nicht übernommen; erfassen Sie sie von Hand.',
 
   // --- note and marks of a model run (ADR-0030)
   'extraction.problem.nothing_found': 'Das Modell hat keinen Wert im Dokument gefunden.',
@@ -138,6 +140,7 @@ export const receiptsDe = {
   'extraction.mark.check': 'Bitte prüfen',
   'extraction.mark.doubt': 'Unsicher',
   'extraction.reason.kind_sign_mismatch': 'Der Betrag ist negativ, die Art des Belegs ist aber keine Gutschrift.',
+  'extraction.reason.derived_from_totals': 'Die Zeile wurde aus den Summen des Dokuments berechnet (Steuer = Brutto minus Netto), nicht als Zeile darin gefunden.',
   'extraction.reason.arithmetic_failed': 'Die Summen gehen nicht auf.',
   'extraction.reason.format_invalid': 'Die Schreibweise ist nicht gültig (Aufbau oder Prüfziffer).',
   'extraction.reason.date_order_broken': 'Das Fälligkeitsdatum liegt vor dem Belegdatum.',
@@ -379,6 +382,9 @@ export const receiptsDe = {
   'amounts.net': 'Netto',
   'amounts.tax': 'Steuer',
   'amounts.gross': 'Brutto',
+  'amounts.stated.title': 'Laut Dokument',
+  'amounts.stated.lead': 'Diese Beträge hat das Auslesen im Dokument gefunden. Sie sind nur zum Vergleichen: die Summen oben kommen aus den Zeilen.',
+  'amounts.stated.noLines': 'Es gibt noch keine Zeile. Erfassen Sie die Zeilen so, dass sie diese Beträge ergeben.',
   'amounts.totals.hint': 'Die Summen sind immer die Summen der Zeilen: Sie werden nicht eingegeben.',
   'amounts.override.toggle': 'Gedruckte Summe weicht ab',
   'amounts.override.hint': 'Nur wenn die Summe auf dem Beleg nicht zu den Zeilen passt. Sie wird dann als Beleginhalt gespeichert; die Buchung folgt den Zeilen.',

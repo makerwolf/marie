@@ -7,6 +7,7 @@ import { createAppQueryClient } from '../../app/App';
 import { mockApi, ok, sessionView, signedInRoutes } from '../../test/mockApi';
 import { renderIn } from '../../test/render';
 import type { ReceiptDetail } from './receiptModel';
+import { fieldsToLookAt, type ModelRun } from './extractionModel';
 import { ReviewFields } from './ReviewFields';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -133,8 +134,12 @@ describe('marks of a model proposal on the review fields', () => {
   it('marks the lines and the totals', () => {
     show(receipt());
     expect(screen.getByTestId('lines-mark')).toHaveTextContent('Die Summen gehen nicht auf.');
-    expect(within(screen.getByTestId('totals')).getAllByTestId('field-mark')).toHaveLength(1);
-    expect(within(screen.getByTestId('totals')).getByTestId('field-mark')).toHaveTextContent('Unsicher');
+    // the mark of a total stands on the total the document states, not on the sums of the lines
+    expect(within(screen.getByTestId('totals')).queryByTestId('field-mark')).not.toBeInTheDocument();
+    const stated = screen.getByTestId('stated-totals');
+    expect(within(stated).getAllByTestId('field-mark')).toHaveLength(1);
+    expect(within(screen.getByTestId('stated-gross')).getByTestId('field-mark')).toHaveTextContent('Unsicher');
+    expect(screen.queryByTestId('stated-net')).not.toBeInTheDocument(); // the run proposed no net total
   });
 
   it('goes away when the person edits the field and comes back when they restore the text', async () => {
@@ -148,12 +153,12 @@ describe('marks of a model proposal on the review fields', () => {
     expect(screen.getByText('Im Dokument gefunden')).toBeInTheDocument();
   });
 
-  it('a changed amount takes the marks of the lines and of the totals away, not those of the header', async () => {
+  it('a changed amount takes the mark of the lines away, not those of the stated totals or of the header', async () => {
     show(receipt());
     const printed = screen.getAllByLabelText(/Betrag laut Beleg/u)[0] as HTMLElement;
     await userEvent.type(printed, '1');
     expect(screen.queryByTestId('lines-mark')).not.toBeInTheDocument();
-    expect(within(screen.getByTestId('totals')).queryByTestId('field-mark')).not.toBeInTheDocument();
+    expect(within(screen.getByTestId('stated-gross')).getByTestId('field-mark')).toHaveTextContent('Unsicher');
     expect(markOf('Lieferant')).toHaveTextContent('Im Dokument gefunden');
   });
 
@@ -175,6 +180,78 @@ describe('marks of a model proposal on the review fields', () => {
     show(receipt({ extraction: { ...base.extraction, fields: [field('supplierName', 'check', ['no_text_layer']), field('issueDate', 'check', ['no_text_layer'])] } }));
     expect(markOf('Lieferant')).toHaveTextContent('Bitte prüfen');
     expect(markOf('Lieferant').querySelector('.mark-reason')).toBeNull();
+  });
+
+  describe('the totals the document states (ADR-0057 section 1)', () => {
+    /** The first real run: a photo, net and gross, no tax and no breakdown, no line. */
+    const realRun = (extra: Record<string, unknown> = {}) =>
+      receipt({
+        lines: [],
+        netTotal: 10_000,
+        taxTotal: null,
+        grossTotal: 12_000,
+        serviceDateFrom: '2026-03-01',
+        serviceDateTo: '2026-03-31',
+        extraction: {
+          ...(receipt() as unknown as { extraction: object }).extraction,
+          problems: [{ code: 'lines_no_breakdown', message: 'x' }],
+          fields: ['kind', 'supplierName', 'documentNumber', 'currency', 'issueDate', 'servicePeriod', 'netTotal', 'grossTotal'].map((name) => field(name, 'check', ['no_text_layer'])),
+        },
+        ...extra,
+      });
+
+    it('shows the read amounts, with their marks, when there is no line', () => {
+      show(realRun());
+      const stated = screen.getByTestId('stated-totals');
+      expect(within(stated).getByRole('heading', { name: 'Laut Dokument' })).toBeInTheDocument();
+      expect(screen.getByTestId('stated-net-value')).toHaveTextContent('100,00');
+      expect(screen.getByTestId('stated-gross-value')).toHaveTextContent('120,00');
+      expect(screen.queryByTestId('stated-tax')).not.toBeInTheDocument();
+      expect(within(screen.getByTestId('stated-net')).getByTestId('field-mark')).toHaveTextContent('Bitte prüfen');
+      expect(screen.getByTestId('stated-net-value').getAttribute('aria-describedby')).toMatch(/-net-mark/u);
+      expect(within(stated).getByText(/noch keine Zeile/u)).toBeInTheDocument();
+    });
+
+    it('draws as many marks as the note counts, the service period once', () => {
+      const detail = realRun();
+      show(detail);
+      const drawn = screen.getAllByTestId('field-mark').length;
+      const look = fieldsToLookAt((detail as unknown as { extraction: ModelRun }).extraction);
+      expect(look).toBe(8);
+      // the service period stands on two inputs and has the same mark on both
+      expect(drawn - 1).toBe(look);
+    });
+
+    it('says in one sentence where the lines add up to something else, with the server check', () => {
+      const detail = receipt({
+        lines: [{ position: 0, description: '20 %', accountId: null, taxCodeKey: null, net: 9_000, tax: 1800, rateBpSnapshot: null, asset: null, importedAsset: false }],
+        checks: [{ code: 'gross_total_differs', severity: 'warning', message: 'x' }],
+      });
+      show(detail);
+      expect(screen.getByTestId('stated-gross-differs')).toHaveTextContent('Die gedruckte Bruttosumme weicht von den Zeilen ab.');
+      // said once: not again among the hints of the block
+      expect(screen.getAllByText('Die gedruckte Bruttosumme weicht von den Zeilen ab.')).toHaveLength(1);
+    });
+
+    it('shows the totals of a structured e-invoice only where they differ from the lines', () => {
+      const structured = { method: 'structured', syntax: 'cii', specification: null, container: 'xml', problems: [], createdAt: '' };
+      const { unmount } = show(receipt({ extraction: structured }));
+      expect(screen.queryByTestId('stated-totals')).not.toBeInTheDocument();
+      unmount();
+      show(receipt({ extraction: structured, lines: [], checks: [] }));
+      expect(screen.getByTestId('stated-gross-value')).toHaveTextContent('120,00');
+      expect(screen.queryByTestId('field-mark')).not.toBeInTheDocument();
+    });
+
+    it('shows nothing for a receipt nobody read', () => {
+      show(receipt({ extraction: null }));
+      expect(screen.queryByTestId('stated-totals')).not.toBeInTheDocument();
+    });
+
+    it('speaks English', () => {
+      show(realRun(), { locale: 'en' });
+      expect(screen.getByRole('heading', { name: 'According to the document' })).toBeInTheDocument();
+    });
   });
 
   it('speaks English', () => {

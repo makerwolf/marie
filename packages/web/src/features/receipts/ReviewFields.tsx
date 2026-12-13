@@ -11,7 +11,7 @@ import { DateField } from '../../ui/DateField';
 import { Dialog } from '../../ui/Dialog';
 import { TextField } from '../../ui/Field';
 import { AmountBlock } from './AmountBlock';
-import { marksOf, type FieldName, type Marks } from './extractionModel';
+import { marksOf, statedTotalsOf, type FieldName, type Marks } from './extractionModel';
 import { FieldMark } from './FieldMark';
 import styles from './Review.module.css';
 import { KINDS_BY_DIRECTION, frozenReason, type ReceiptDetail } from './receiptModel';
@@ -135,14 +135,15 @@ export function ReviewFields({
       case 'netTotal':
       case 'taxTotal':
       case 'grossTotal':
-        // The totals are shown as the sums of the lines: they stand for the proposal only while there are lines and none was changed.
-        return receipt.lines.length > 0 && linesSame;
+        // The marks of the totals stand on the totals the document states (ADR-0057), not on the sums of the lines: they stay while the server says unchanged.
+        return true;
       default:
         return false;
     }
   };
   const marks: Marks = readOnly ? {} : marksOf(receipt.extraction, untouched);
   const markOf = (name: FieldName): ReactNode => (marks[name] === undefined ? undefined : <FieldMark info={marks[name]} />);
+  const statedTotals = statedTotalsOf(receipt);
 
   // --- the server's calculation -------------------------------------------------------------------------------------
   const on = referenceDate(form.header, today);
@@ -171,9 +172,20 @@ export function ReviewFields({
   const checks = useMemo(() => checksByField(dirty ? [] : receipt.checks), [dirty, receipt.checks]);
   const errors: Record<string, string> = { ...Object.fromEntries(Object.entries(externalErrors ?? {}).map(([field, code]) => [field, i18n.has(`error.domain.${code}`) ? i18n.t(`error.domain.${code}` as 'error.domain.asset_on_credit_note') : code])), ...serverErrors };
   const warnings: Record<string, string> = {};
+  // A total the lines do not add up to is said beside the stated total, where the document's value stands; elsewhere in the amount block.
+  const statedDiffers: { net?: string; tax?: string; gross?: string } = {};
+  const saidBesideStated = new Set<Check>();
+  for (const check of checks['amounts'] ?? []) {
+    const key = check.code === 'net_total_differs' ? 'net' : check.code === 'tax_total_differs' ? 'tax' : check.code === 'gross_total_differs' ? 'gross' : undefined;
+    if (key !== undefined && statedTotals?.[key] !== undefined) {
+      statedDiffers[key] = checkMessage(i18n, check);
+      saidBesideStated.add(check);
+    }
+  }
   for (const [field, list] of Object.entries(checks)) {
     for (const check of list) {
       const text = checkMessage(i18n, check);
+      if (saidBesideStated.has(check)) continue;
       // Only what blocks "ready" is an error, and only once the person asked for it; the rest are hints.
       if (check.severity === 'error' && (showMissing || receipt.status === 'ready' || receipt.status === 'needs_review')) errors[field] ??= text;
       else if (check.severity === 'warning') warnings[field] ??= text;
@@ -341,7 +353,17 @@ export function ReviewFields({
           }
           errors={errors}
           warnings={warnings}
-          marks={{ lines: markOf('lines'), netTotal: markOf('netTotal'), taxTotal: markOf('taxTotal'), grossTotal: markOf('grossTotal') }}
+          marks={{ lines: markOf('lines') }}
+          stated={
+            statedTotals === null
+              ? undefined
+              : {
+                  totals: statedTotals,
+                  marks: { net: statedTotals.net === undefined ? undefined : markOf('netTotal'), tax: statedTotals.tax === undefined ? undefined : markOf('taxTotal'), gross: statedTotals.gross === undefined ? undefined : markOf('grossTotal') },
+                  differs: statedDiffers,
+                  hasLines: receipt.lines.length > 0,
+                }
+          }
         />
         {offersStatedTax && (
           <TextField

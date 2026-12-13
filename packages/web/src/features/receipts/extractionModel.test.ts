@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LOWERING_REASONS, marksOf, tellingReason, type ModelRun } from './extractionModel';
+import { fieldsToLookAt, LOWERING_REASONS, marksOf, marksToLookAt, statedTotalsOf, tellingReason, type FieldName, type ModelRun } from './extractionModel';
 
 const run = (fields: ModelRun['fields'], outcome: ModelRun['outcome'] = 'applied'): ModelRun => ({ method: 'model', outcome, provider: 'ollama', model: 'm', modelDigest: null, pipelineVersion: 'p', durationMs: 1, problems: [], fields, createdAt: '' });
 const f = (name: ModelRun['fields'][number]['name'], level: ModelRun['fields'][number]['level'], reasons: string[] = [], unchanged = true): ModelRun['fields'][number] => ({ name, confidence: 0.4, level, reasons, unchanged });
@@ -39,5 +39,65 @@ describe('marksOf', () => {
     expect(marksOf({ method: 'structured', syntax: 'cii', specification: null, container: 'xml', problems: [], createdAt: '' }, () => true)).toEqual({});
     expect(marksOf(run([f('supplierName', 'check')], 'not_applied'), () => true)).toEqual({});
     expect(marksOf(run([], 'failed'), () => true)).toEqual({});
+  });
+});
+
+const ALL_FIELDS: Record<FieldName, true> = {
+  kind: true,
+  supplierName: true,
+  supplierVatId: true,
+  documentNumber: true,
+  issueDate: true,
+  servicePeriod: true,
+  dueDate: true,
+  currency: true,
+  netTotal: true,
+  taxTotal: true,
+  grossTotal: true,
+  iban: true,
+  paymentReference: true,
+  lines: true,
+};
+
+describe('the count of the note and the marks of the page', () => {
+  it('count one mark per field name, walking every name', () => {
+    for (const name of Object.keys(ALL_FIELDS) as FieldName[]) {
+      const one = run([f(name, 'check', ['no_text_layer'])]);
+      expect(Object.keys(marksOf(one, () => true))).toEqual([name]);
+      expect(fieldsToLookAt(one)).toBe(1);
+    }
+  });
+
+  it('count the same for all fields together, and leave out quiet and changed fields', () => {
+    const all = run((Object.keys(ALL_FIELDS) as FieldName[]).map((name) => f(name, 'check')));
+    expect(fieldsToLookAt(all)).toBe(Object.keys(ALL_FIELDS).length);
+    expect(fieldsToLookAt(all)).toBe(marksToLookAt(marksOf(all, () => true)));
+    expect(fieldsToLookAt(run([f('supplierName', 'supported'), f('issueDate', 'doubt', [], false), f('dueDate', 'doubt')]))).toBe(1);
+  });
+
+  it('says what is read for the first real run: eight fields, none of them quiet', () => {
+    const names: FieldName[] = ['kind', 'supplierName', 'documentNumber', 'currency', 'issueDate', 'servicePeriod', 'netTotal', 'grossTotal'];
+    expect(fieldsToLookAt(run(names.map((name) => f(name, 'check', ['no_text_layer']))))).toBe(8);
+  });
+});
+
+describe('statedTotalsOf', () => {
+  const line = { net: 100, tax: 20 };
+  const receipt = (extraction: unknown, lines: { net: number; tax: number }[], totals: [number | null, number | null, number | null]) =>
+    ({ extraction, lines, netTotal: totals[0], taxTotal: totals[1], grossTotal: totals[2] }) as unknown as Parameters<typeof statedTotalsOf>[0];
+
+  it('takes the totals of a model run that are among its unchanged fields', () => {
+    const extraction = run([f('netTotal', 'check'), f('grossTotal', 'check'), f('taxTotal', 'check', [], false)]);
+    expect(statedTotalsOf(receipt(extraction, [], [100, 20, 120]))).toEqual({ net: 100, gross: 120 });
+    expect(statedTotalsOf(receipt(run([f('supplierName', 'check')]), [], [100, 20, 120]))).toBeNull();
+    expect(statedTotalsOf(receipt(run([f('netTotal', 'check')], 'not_applied'), [], [100, null, null]))).toBeNull();
+    expect(statedTotalsOf(receipt(null, [], [100, 20, 120]))).toBeNull();
+  });
+
+  it('takes the totals of a structured run only when they stand without lines or differ from them', () => {
+    const structured = { method: 'structured', syntax: 'cii', specification: null, container: 'xml', problems: [], createdAt: '' };
+    expect(statedTotalsOf(receipt(structured, [line], [100, 20, 120]))).toBeNull();
+    expect(statedTotalsOf(receipt(structured, [line], [100, 25, 125]))).toEqual({ tax: 25, gross: 125 });
+    expect(statedTotalsOf(receipt(structured, [], [100, 20, 120]))).toEqual({ net: 100, tax: 20, gross: 120 });
   });
 });
