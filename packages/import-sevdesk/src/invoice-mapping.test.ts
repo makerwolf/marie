@@ -210,7 +210,7 @@ describe('the candidates, before any mapping', () => {
         { date: '2026-04-20', amount: 7000, transactionId: '403', checkAccountId: '201' },
       ],
     });
-    expect(paid?.lines).toEqual([{ description: 'Quux Beratung', quantityMilli: 1000, unit: 'piece', unitPrice: 10000, discountBp: null, discountAmount: null, net: 10000, tax: 2000, rateBp: 2000, partSourceId: null }]);
+    expect(paid?.lines).toEqual([{ name: 'Quux Beratung', description: null, quantityMilli: 1000, unit: 'piece', unitPrice: 10000, discountBp: null, discountAmount: null, net: 10000, tax: 2000, rateBp: 2000, partSourceId: null }]);
     // a document dated before the boundary and unpaid belongs to the first open year
     expect(plan.openInvoiceCandidates.find((c) => c.sourceId === '8019')).toMatchObject({ planYear: 2026, invoiceDate: '2025-12-20', hold: null });
   });
@@ -218,9 +218,9 @@ describe('the candidates, before any mapping', () => {
   it('read quantity, unit, unit price and discount of a position when they give its net, and plan the position as quantity 1 at its net when they do not', () => {
     const lines = plan.openInvoiceCandidates.find((c) => c.sourceId === '8010')?.lines;
     expect(lines).toEqual([
-      { description: 'Quux Beratung\nWaldo Leistung Marke Fred', quantityMilli: 1500, unit: 'hour', unitPrice: 10000, discountBp: 1000, discountAmount: null, net: 13500, tax: 1350, rateBp: 1000, partSourceId: null },
-      { description: 'Quux Beratung', quantityMilli: 2000, unit: 'piece', unitPrice: 2500, discountBp: null, discountAmount: null, net: 5000, tax: 1000, rateBp: 2000, partSourceId: null },
-      { description: 'Quux Beratung', quantityMilli: 1000, unit: 'piece', unitPrice: 2500, discountBp: null, discountAmount: null, net: 2500, tax: 500, rateBp: 2000, partSourceId: null },
+      { name: 'Quux Beratung', description: 'Waldo Leistung Marke Fred', quantityMilli: 1500, unit: 'hour', unitPrice: 10000, discountBp: 1000, discountAmount: null, net: 13500, tax: 1350, rateBp: 1000, partSourceId: null },
+      { name: 'Quux Beratung', description: null, quantityMilli: 2000, unit: 'piece', unitPrice: 2500, discountBp: null, discountAmount: null, net: 5000, tax: 1000, rateBp: 2000, partSourceId: null },
+      { name: 'Quux Beratung', description: null, quantityMilli: 1000, unit: 'piece', unitPrice: 2500, discountBp: null, discountAmount: null, net: 2500, tax: 500, rateBp: 2000, partSourceId: null },
     ]);
     const candidate = plan.openInvoiceCandidates.find((c) => c.sourceId === '8010');
     expect(candidate).toMatchObject({ detailsDiffer: 1, unitAssumed: true });

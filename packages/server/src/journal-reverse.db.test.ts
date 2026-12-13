@@ -71,7 +71,7 @@ describe.skipIf(!databaseTestsEnabled)('journal.reverse and journal.reverse_prev
     return post(draft['id']);
   };
   const invoice = async (net = 1000_00) => {
-    const draft = await run('invoice.draft.create', { contactId: contact, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: net }] });
+    const draft = await run('invoice.draft.create', { contactId: contact, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: net }] });
     return run('invoice.issue', { id: draft['id'] });
   };
   const pay = async (invoiceId: string, amount: number, paymentDate = '2026-06-03') => {
@@ -230,10 +230,10 @@ describe.skipIf(!databaseTestsEnabled)('journal.reverse and journal.reverse_prev
   });
 
   it('the payment of an advance invoice that a final invoice settles', async () => {
-    const advanceDraft = await run('invoice.draft.create', { contactId: contact, kind: 'advance', issueDate: '2026-05-02', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ description: 'Anzahlung', unitPrice: 1000_00 }] });
+    const advanceDraft = await run('invoice.draft.create', { contactId: contact, kind: 'advance', issueDate: '2026-05-02', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ name: 'Anzahlung', unitPrice: 1000_00 }] });
     const advance = await run('invoice.issue', { id: advanceDraft['id'] });
     const paymentEntry = await pay(advance['id'], 1200_00, '2026-05-10');
-    const finalDraft = await run('invoice.draft.create', { contactId: contact, kind: 'final', advanceInvoiceIds: [advance['id']], issueDate: '2026-06-15', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ description: 'Fotoshooting', unitPrice: 2000_00 }] });
+    const finalDraft = await run('invoice.draft.create', { contactId: contact, kind: 'final', advanceInvoiceIds: [advance['id']], issueDate: '2026-06-15', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ name: 'Fotoshooting', unitPrice: 2000_00 }] });
     await run('invoice.issue', { id: finalDraft['id'] });
     expect(await status('document', advance['id'])).toBe('settled');
     const out = await blocked(paymentEntry);

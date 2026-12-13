@@ -1,0 +1,27 @@
+{
+  "name": "@marie/richtext",
+  "version": "0.0.0",
+  "private": true,
+  "license": "EUPL-1.2",
+  "type": "module",
+  "description": "MARIE's own small rich-text structure (ADR-0054): blocks of runs with bold, italic, underline, size and colour; its schema, normal form and plain-text forms",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./plain": {
+      "types": "./dist/plain.d.ts",
+      "default": "./dist/plain.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "dependencies": {
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "vitest": "^5.1.1"
+  }
+}

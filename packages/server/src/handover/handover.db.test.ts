@@ -147,7 +147,7 @@ describe.skipIf(!databaseTestsEnabled)('the handover package through HTTP', () =
     await capture(a, 'R-2025-9', 'Alt Lieferant', '2025-11-01', 10_00, fees, '2025-11-02');
     receiptOpen = (await capture(a, 'R-2026-7', 'Offen GmbH', '2026-12-01', 24_00, fees, null)).id;
     const contact = (await run(a, 'contact.create', { name: 'Beispiel Handels GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321' }))['contact'].id as string;
-    const issue = async (date: string, net: number) => run(a, 'invoice.issue', { id: (await run(a, 'invoice.draft.create', { contactId: contact, issueDate: date, serviceFrom: date, serviceTo: date, lines: [{ description: 'Fotoshooting', unitPrice: net }] }))['id'] });
+    const issue = async (date: string, net: number) => run(a, 'invoice.issue', { id: (await run(a, 'invoice.draft.create', { contactId: contact, issueDate: date, serviceFrom: date, serviceTo: date, lines: [{ name: 'Fotoshooting', unitPrice: net }] }))['id'] });
     const paid = await issue('2026-05-10', 1000_00);
     invoicePaid = paid['id'];
     const payment = await run(a, 'invoice.record_payment', { id: invoicePaid, paymentDate: '2026-06-03', amount: 400_00, account: 'bank' });

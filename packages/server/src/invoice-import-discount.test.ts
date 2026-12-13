@@ -12,7 +12,7 @@ describe('invoice.import_issued with a discount on the whole document (in memory
   let incomeId: string;
   let nextSource = 1;
   const importer = { ...user, scopes: new Set([...user.scopes, 'import:write']) };
-  const line = (net: number) => ({ description: 'Leistung', quantityMilli: 1000, unit: 'piece', unitPrice: net, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net, tax: Math.round(net / 5) });
+  const line = (net: number) => ({ name: 'Leistung', quantityMilli: 1000, unit: 'piece', unitPrice: net, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net, tax: Math.round(net / 5) });
   const input = (number: string, extra: Record<string, unknown> = {}) => ({
     sourceSystem: 'sevdesk',
     sourceKind: 'invoice',

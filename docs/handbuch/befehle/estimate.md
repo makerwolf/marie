@@ -135,7 +135,32 @@ Eingabe:
     openAmount: number;
     lines: {
       position: number;
-      description: string;
+      name: string;
+      description: {
+        blocks: ({
+          type: "paragraph";
+          runs: {
+            text: string;
+            bold?: true;
+            italic?: true;
+            underline?: true;
+            size?: "small" | "large";
+            color?: string;
+          }[];
+        } | {
+          type: "bulletList" | "numberedList";
+          items: {
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          }[];
+        })[];
+      } | null;
       quantity: string;
       quantityMilli: number;
       unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -324,7 +349,32 @@ Eingabe:
     openAmount: number;
     lines: {
       position: number;
-      description: string;
+      name: string;
+      description: {
+        blocks: ({
+          type: "paragraph";
+          runs: {
+            text: string;
+            bold?: true;
+            italic?: true;
+            underline?: true;
+            size?: "small" | "large";
+            color?: string;
+          }[];
+        } | {
+          type: "bulletList" | "numberedList";
+          items: {
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          }[];
+        })[];
+      } | null;
       quantity: string;
       quantityMilli: number;
       unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -451,7 +501,32 @@ Eingabe:
   }) | null;
   layoutRef?: (string | "marie_standard") | null;
   lines?: {
-    description: string;
+    name: string;
+    description?: (string | {
+      blocks: ({
+        type: "paragraph";
+        runs: {
+          text: string;
+          bold?: true;
+          italic?: true;
+          underline?: true;
+          size?: "small" | "large";
+          color?: string;
+        }[];
+      } | {
+        type: "bulletList" | "numberedList";
+        items: {
+          runs: {
+            text: string;
+            bold?: true;
+            italic?: true;
+            underline?: true;
+            size?: "small" | "large";
+            color?: string;
+          }[];
+        }[];
+      })[];
+    }) | null;
     quantity?: string;
     unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
     unitPrice: number;
@@ -561,7 +636,32 @@ Eingabe:
   openAmount: number;
   lines: {
     position: number;
-    description: string;
+    name: string;
+    description: {
+      blocks: ({
+        type: "paragraph";
+        runs: {
+          text: string;
+          bold?: true;
+          italic?: true;
+          underline?: true;
+          size?: "small" | "large";
+          color?: string;
+        }[];
+      } | {
+        type: "bulletList" | "numberedList";
+        items: {
+          runs: {
+            text: string;
+            bold?: true;
+            italic?: true;
+            underline?: true;
+            size?: "small" | "large";
+            color?: string;
+          }[];
+        }[];
+      })[];
+    } | null;
     quantity: string;
     quantityMilli: number;
     unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -714,7 +814,32 @@ Eingabe:
   layoutRef?: (string | "marie_standard") | null;
   id: string;
   lines?: {
-    description: string;
+    name: string;
+    description?: (string | {
+      blocks: ({
+        type: "paragraph";
+        runs: {
+          text: string;
+          bold?: true;
+          italic?: true;
+          underline?: true;
+          size?: "small" | "large";
+          color?: string;
+        }[];
+      } | {
+        type: "bulletList" | "numberedList";
+        items: {
+          runs: {
+            text: string;
+            bold?: true;
+            italic?: true;
+            underline?: true;
+            size?: "small" | "large";
+            color?: string;
+          }[];
+        }[];
+      })[];
+    }) | null;
     quantity?: string;
     unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
     unitPrice: number;
@@ -824,7 +949,32 @@ Eingabe:
   openAmount: number;
   lines: {
     position: number;
-    description: string;
+    name: string;
+    description: {
+      blocks: ({
+        type: "paragraph";
+        runs: {
+          text: string;
+          bold?: true;
+          italic?: true;
+          underline?: true;
+          size?: "small" | "large";
+          color?: string;
+        }[];
+      } | {
+        type: "bulletList" | "numberedList";
+        items: {
+          runs: {
+            text: string;
+            bold?: true;
+            italic?: true;
+            underline?: true;
+            size?: "small" | "large";
+            color?: string;
+          }[];
+        }[];
+      })[];
+    } | null;
     quantity: string;
     quantityMilli: number;
     unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -1036,7 +1186,32 @@ Eingabe:
   openAmount: number;
   lines: {
     position: number;
-    description: string;
+    name: string;
+    description: {
+      blocks: ({
+        type: "paragraph";
+        runs: {
+          text: string;
+          bold?: true;
+          italic?: true;
+          underline?: true;
+          size?: "small" | "large";
+          color?: string;
+        }[];
+      } | {
+        type: "bulletList" | "numberedList";
+        items: {
+          runs: {
+            text: string;
+            bold?: true;
+            italic?: true;
+            underline?: true;
+            size?: "small" | "large";
+            color?: string;
+          }[];
+        }[];
+      })[];
+    } | null;
     quantity: string;
     quantityMilli: number;
     unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -1284,7 +1459,32 @@ Eingabe:
     openAmount: number;
     lines: {
       position: number;
-      description: string;
+      name: string;
+      description: {
+        blocks: ({
+          type: "paragraph";
+          runs: {
+            text: string;
+            bold?: true;
+            italic?: true;
+            underline?: true;
+            size?: "small" | "large";
+            color?: string;
+          }[];
+        } | {
+          type: "bulletList" | "numberedList";
+          items: {
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          }[];
+        })[];
+      } | null;
       quantity: string;
       quantityMilli: number;
       unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -1438,7 +1638,32 @@ Eingabe:
   footerText: string | null;
   status: "issued" | "accepted" | "declined";
   lines: {
-    description: string;
+    name: string;
+    description?: (string | {
+      blocks: ({
+        type: "paragraph";
+        runs: {
+          text: string;
+          bold?: true;
+          italic?: true;
+          underline?: true;
+          size?: "small" | "large";
+          color?: string;
+        }[];
+      } | {
+        type: "bulletList" | "numberedList";
+        items: {
+          runs: {
+            text: string;
+            bold?: true;
+            italic?: true;
+            underline?: true;
+            size?: "small" | "large";
+            color?: string;
+          }[];
+        }[];
+      })[];
+    }) | null;
     quantityMilli: number;
     unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
     unitPrice: number;
@@ -1625,7 +1850,32 @@ Eingabe:
   openAmount: number;
   lines: {
     position: number;
-    description: string;
+    name: string;
+    description: {
+      blocks: ({
+        type: "paragraph";
+        runs: {
+          text: string;
+          bold?: true;
+          italic?: true;
+          underline?: true;
+          size?: "small" | "large";
+          color?: string;
+        }[];
+      } | {
+        type: "bulletList" | "numberedList";
+        items: {
+          runs: {
+            text: string;
+            bold?: true;
+            italic?: true;
+            underline?: true;
+            size?: "small" | "large";
+            color?: string;
+          }[];
+        }[];
+      })[];
+    } | null;
     quantity: string;
     quantityMilli: number;
     unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -1976,7 +2226,32 @@ Eingabe:
   openAmount: number;
   lines: {
     position: number;
-    description: string;
+    name: string;
+    description: {
+      blocks: ({
+        type: "paragraph";
+        runs: {
+          text: string;
+          bold?: true;
+          italic?: true;
+          underline?: true;
+          size?: "small" | "large";
+          color?: string;
+        }[];
+      } | {
+        type: "bulletList" | "numberedList";
+        items: {
+          runs: {
+            text: string;
+            bold?: true;
+            italic?: true;
+            underline?: true;
+            size?: "small" | "large";
+            color?: string;
+          }[];
+        }[];
+      })[];
+    } | null;
     quantity: string;
     quantityMilli: number;
     unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";

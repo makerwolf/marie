@@ -61,7 +61,7 @@ describe.skipIf(!databaseTestsEnabled)('overview.get on PostgreSQL', () => {
     return { org, contact };
   };
   const issued = async (org: Org, contactId: string, net: number, issueDate: string) => {
-    const draft = await run(org, 'invoice.draft.create', { contactId, issueDate, serviceFrom: issueDate, serviceTo: issueDate, lines: [{ description: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: net }] });
+    const draft = await run(org, 'invoice.draft.create', { contactId, issueDate, serviceFrom: issueDate, serviceTo: issueDate, lines: [{ name: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: net }] });
     return run(org, 'invoice.issue', { id: draft['id'] });
   };
   const pay = async (org: Org, invoiceId: string, amount: number, paymentDate: string) => {

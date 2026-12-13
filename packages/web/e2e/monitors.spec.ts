@@ -42,7 +42,7 @@ test.afterAll(async () => {
 });
 
 async function issue(description: string, euro: number, supplyDate: string): Promise<void> {
-  const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: customerId, issueDate: supplyDate, serviceFrom: supplyDate, dueDate: supplyDate, lines: [{ description, unitPrice: euro * 100 }] });
+  const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: customerId, issueDate: supplyDate, serviceFrom: supplyDate, dueDate: supplyDate, lines: [{ name: description, unitPrice: euro * 100 }] });
   const check = await owner.command<{ issues: { id: string; severity: string }[] }>('invoice.validate', { id: draft.id });
   await owner.command('invoice.issue', { id: draft.id, acknowledgedWarnings: check.issues.filter((entry) => entry.severity === 'warning').map((entry) => entry.id) });
 }

@@ -1,7 +1,7 @@
 import { isoToInput } from '../../lib/dateInput';
 import { minorToInput } from '../../lib/moneyInput';
 import type { Locale } from '../../i18n';
-import { blankRow, discountFieldOf, type Doc, type DiscountMode, type Kind, type Row } from './model';
+import { blankRow, discountFieldOf, restoreRows, type Doc, type DiscountMode, type Kind, type Row } from './model';
 
 export type SaveState = 'saved' | 'dirty' | 'saving' | 'error' | 'invalid';
 
@@ -71,8 +71,7 @@ const rowsKey = (invoiceId: string): string => `marie.invoice.rows.${invoiceId}`
 
 export function readSessionRows(invoiceId: string): Row[] {
   try {
-    const parsed: unknown = JSON.parse(globalThis.sessionStorage.getItem(rowsKey(invoiceId)) ?? '[]');
-    return Array.isArray(parsed) ? (parsed as Row[]).filter((row) => typeof row === 'object' && row !== null && typeof row.description === 'string').map((row) => ({ ...row, itemId: typeof row.itemId === 'string' ? row.itemId : '', key: blankRow().key })) : [];
+    return restoreRows(JSON.parse(globalThis.sessionStorage.getItem(rowsKey(invoiceId)) ?? '[]'));
   } catch {
     return [];
   }

@@ -96,7 +96,7 @@ describe.skipIf(!databaseTestsEnabled)('a settlement on PostgreSQL', () => {
   const view = async (id: string) => (await run('bank_transaction.get', { id }))['transaction'] as Record<string, any>;
   /** An issued invoice; the gross is net plus 20 % (1000.00 net: 1200.00). */
   async function issued(net: number) {
-    const draft = await run('invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: net }] });
+    const draft = await run('invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: net }] });
     return run('invoice.issue', { id: draft['id'] });
   }
   /** A ready receipt with a gross of net plus 20 %. */

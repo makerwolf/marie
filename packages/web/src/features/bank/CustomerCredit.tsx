@@ -65,7 +65,7 @@ export function CustomerCredit({ transaction }: { transaction: Transaction }) {
         noSupplyTimeAgreed: true,
         priceMode: 'gross',
         ...(language !== undefined && { language }),
-        lines: [{ description: DESCRIPTION[language ?? 'de-AT'], unitPrice: rest, ...(accountId !== '' && { accountId }), ...(taxCodeKey !== '' && { taxCodeKey }) }],
+        lines: [{ name: DESCRIPTION[language ?? 'de-AT'], unitPrice: rest, ...(accountId !== '' && { accountId }), ...(taxCodeKey !== '' && { taxCodeKey }) }],
       });
     },
     onSuccess: (created) => {

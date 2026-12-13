@@ -351,7 +351,7 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
   it('gives the next invoice MARIE issues a number after the old ones, and it can be issued like any other', async () => {
     expect((await rows(`SELECT next_value::int AS next_value FROM number_sequence WHERE organization_id = $1 AND scope = 'invoice'`, [org.id]))[0]?.next_value).toBeGreaterThanOrEqual(7);
     const customer = (await run(org, 'contact.create', { name: 'Neukunde GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321' }))['contact'];
-    const draft = await run(org, 'invoice.draft.create', { contactId: customer['id'], issueDate: '2026-12-07', serviceFrom: '2026-12-05', serviceTo: '2026-12-05', lines: [{ description: 'Fotoshooting', unitPrice: 50000 }] });
+    const draft = await run(org, 'invoice.draft.create', { contactId: customer['id'], issueDate: '2026-12-07', serviceFrom: '2026-12-05', serviceTo: '2026-12-05', lines: [{ name: 'Fotoshooting', unitPrice: 50000 }] });
     const validation = await run(org, 'invoice.validate', { id: draft['id'] });
     const issued = await run(org, 'invoice.issue', { id: draft['id'], acknowledgedWarnings: (validation['issues'] as Array<{ id: string; severity: string }>).filter((issue) => issue.severity === 'warning').map((issue) => issue.id) });
     expect(issued['number']).toBe('RE-2026-0007');
@@ -378,7 +378,7 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
       currency: 'EUR',
       headerText: null,
       footerText: null,
-      lines: [{ description: 'x', quantityMilli: 1000, unit: 'piece', unitPrice: 1000, discountBp: null, discountAmount: null, accountId: (await rows(`SELECT id FROM account WHERE organization_id = $1 AND template_key = 'AT:ea.revenue_services'`, [org.id]))[0]?.id, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 1000, tax: 200 }],
+      lines: [{ name: 'x', quantityMilli: 1000, unit: 'piece', unitPrice: 1000, discountBp: null, discountAmount: null, accountId: (await rows(`SELECT id FROM account WHERE organization_id = $1 AND template_key = 'AT:ea.revenue_services'`, [org.id]))[0]?.id, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 1000, tax: 200 }],
       totals: { net: 1000, tax: 200, gross: 1200 },
       relatesTo: '2026-12-01',
     });
@@ -442,7 +442,7 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
       currency: 'EUR',
       headerText: null,
       footerText: null,
-      lines: [{ description: 'x', quantityMilli: 1000, unit: 'piece', unitPrice: 1000, discountBp: null, discountAmount: null, accountId: (await rows(`SELECT id FROM account WHERE organization_id = $1 AND template_key = 'AT:ea.revenue_services'`, [other.id]))[0]?.id, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 1000, tax: 200 }],
+      lines: [{ name: 'x', quantityMilli: 1000, unit: 'piece', unitPrice: 1000, discountBp: null, discountAmount: null, accountId: (await rows(`SELECT id FROM account WHERE organization_id = $1 AND template_key = 'AT:ea.revenue_services'`, [other.id]))[0]?.id, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 1000, tax: 200 }],
       totals: { net: 1000, tax: 200, gross: 1200 },
       relatesTo: '2026-01-05',
     });
@@ -463,7 +463,7 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
     const category = (await rows(`SELECT id FROM account WHERE organization_id = $1 AND template_key = 'AT:ea.revenue_services'`, [other.id]))[0];
     const made = await run(other, 'invoice.import_issued', {
       sourceSystem: 'another_system', sourceKind: 'invoice', sourceId: 'x1', number: 'XY-0001', contactId: null, buyerAddress: 'Wer auch immer', issueDate: '2026-01-05', serviceFrom: '2026-01-05', serviceTo: '2026-01-05', dueDate: null, currency: 'EUR', headerText: null, footerText: null,
-      lines: [{ description: 'x', quantityMilli: 1000, unit: 'piece', unitPrice: 1000, discountBp: null, discountAmount: null, accountId: category?.id, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 1000, tax: 200 }],
+      lines: [{ name: 'x', quantityMilli: 1000, unit: 'piece', unitPrice: 1000, discountBp: null, discountAmount: null, accountId: category?.id, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 1000, tax: 200 }],
       totals: { net: 1000, tax: 200, gross: 1200 }, relatesTo: '2026-01-05',
     });
     await run(other, 'invoice.import_cancellation', { sourceSystem: 'another_system', sourceKind: 'invoice', sourceId: 'x2', invoiceId: made['id'], number: 'ST-2026-0001', issueDate: '2026-01-06' });
@@ -480,7 +480,7 @@ describe.skipIf(!databaseTestsEnabled)('the issued invoices of open years on Pos
     const category = (await rows(`SELECT id FROM account WHERE organization_id = $1 AND template_key = 'AT:ea.revenue_services'`, [other.id]))[0];
     const made = await run(other, 'invoice.import_issued', {
       sourceSystem: 'sevdesk', sourceKind: 'invoice', sourceId: '8006', number: 'RE-2026-0006', contactId: null, buyerAddress: null, issueDate: '2026-03-06', serviceFrom: '2026-03-06', serviceTo: '2026-03-06', dueDate: null, currency: 'EUR', headerText: null, footerText: null,
-      lines: [{ description: 'x', quantityMilli: 1000, unit: 'piece', unitPrice: 10000, discountBp: null, discountAmount: null, accountId: category?.id, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 10000, tax: 2000 }],
+      lines: [{ name: 'x', quantityMilli: 1000, unit: 'piece', unitPrice: 10000, discountBp: null, discountAmount: null, accountId: category?.id, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 10000, tax: 2000 }],
       totals: { net: 10000, tax: 2000, gross: 12000 }, relatesTo: '2026-03-06',
     });
     const payment = await run(other, 'invoice.record_payment', { id: made['id'], paymentDate: '2026-12-02', amount: 12000, account: 'bank' });

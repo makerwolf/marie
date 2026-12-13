@@ -57,9 +57,9 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   ids['berlin'] = await create({ kind: 'company', name: 'Berliner Beratung GmbH', addressLine1: 'Unter den Linden 1', postalCode: '10117', city: 'Berlin', country: 'DE', vatId: 'DE123456789', isCustomer: true });
   ids['paris'] = await create({ kind: 'company', name: 'Maison Dupont SARL', addressLine1: 'Rue de Rivoli 1', postalCode: '75001', city: 'Paris', country: 'FR', vatId: 'FR32123456789', isCustomer: true });
   // February 2026: two services to Berlin (1 234,56 and 100,00; the cents are cut off in the sum 1 334), goods to Paris (500,99).
-  ids['service1'] = await issue(ids['berlin'] as string, '2026-02-10', { description: 'Beratung Februar', unitPrice: 1234_56, taxCodeKey: 'AT:vat.out_of_scope.eu_b2b_service' });
-  ids['service2'] = await issue(ids['berlin'] as string, '2026-02-20', { description: 'Workshop', unitPrice: 100_00, taxCodeKey: 'AT:vat.out_of_scope.eu_b2b_service' });
-  ids['goods'] = await issue(ids['paris'] as string, '2026-02-12', { description: 'Lieferung Geräte', unitPrice: 500_99, taxCodeKey: 'AT:vat.exempt.intra_community_supply' });
+  ids['service1'] = await issue(ids['berlin'] as string, '2026-02-10', { name: 'Beratung Februar', unitPrice: 1234_56, taxCodeKey: 'AT:vat.out_of_scope.eu_b2b_service' });
+  ids['service2'] = await issue(ids['berlin'] as string, '2026-02-20', { name: 'Workshop', unitPrice: 100_00, taxCodeKey: 'AT:vat.out_of_scope.eu_b2b_service' });
+  ids['goods'] = await issue(ids['paris'] as string, '2026-02-12', { name: 'Lieferung Geräte', unitPrice: 500_99, taxCodeKey: 'AT:vat.exempt.intra_community_supply' });
 });
 
 test.afterAll(async () => {

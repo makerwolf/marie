@@ -200,7 +200,7 @@ export function invoiceCombinations(plan: ImportPlan, country: OpenYearCountry, 
     for (const line of candidate.lines) {
       const key = keyOfCandidate(candidate, line.rateBp);
       const earlier = found.get(key);
-      observe?.(key, nameOfContact(candidate.contactSourceId), line.description);
+      observe?.(key, nameOfContact(candidate.contactSourceId), line.name);
       found.set(key, {
         taxType: candidate.taxType,
         taxSetId: candidate.taxType === 'custom' ? candidate.taxSetId : null,
@@ -219,7 +219,7 @@ export function invoiceCombinations(plan: ImportPlan, country: OpenYearCountry, 
     for (const line of candidate.lines) {
       const key = estimateCombinationKey(candidate, line.rateBp);
       const earlier = found.get(key);
-      observe?.(key, nameOfContact(candidate.contactSourceId), line.description);
+      observe?.(key, nameOfContact(candidate.contactSourceId), line.name);
       found.set(key, {
         taxType: candidate.taxType,
         taxSetId: candidate.taxType === 'custom' ? candidate.taxSetId : null,

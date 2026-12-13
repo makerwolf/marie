@@ -774,7 +774,7 @@ describe('a run with the plan for the issued invoices of open years', () => {
     it('lets the next invoice MARIE issues take the number after the old ones', async () => {
       const { env } = await outcome({ sequence: { pattern: 'RE-{YYYY}-{seq:4}', reset: 'yearly', nextValue: 1 } });
       const contact = (await call(env, 'contact.create', { name: 'Neu GmbH' }))['contact'];
-      const draft = await call(env, 'invoice.draft.create', { contactId: contact['id'], issueDate: '2026-12-01', lines: [{ description: 'x', unitPrice: 1000, taxCodeKey: 'XX:out', accountId: (await call(env, 'account.list', { activeOnly: true }))['accounts'].find((account: any) => account.templateKey === 'XX:sales').id }] });
+      const draft = await call(env, 'invoice.draft.create', { contactId: contact['id'], issueDate: '2026-12-01', lines: [{ name: 'x', unitPrice: 1000, taxCodeKey: 'XX:out', accountId: (await call(env, 'account.list', { activeOnly: true }))['accounts'].find((account: any) => account.templateKey === 'XX:sales').id }] });
       const issues = (await call(env, 'invoice.validate', { id: draft['id'] }))['issues'] as Array<{ id: string }>;
       const issued = await call(env, 'invoice.issue', { id: draft['id'], acknowledgedWarnings: issues.map((issue) => issue.id) });
       expect(issued['number']).toBe('RE-2026-0011');
@@ -1393,7 +1393,7 @@ describe('an invoice dated before the range of the country, paid in an open year
     const input = (over: Record<string, unknown>) => ({
       sourceSystem: 'sevdesk', sourceKind: 'invoice', sourceId: 'x1', number: 'OLD-1', contactId: null, buyerAddress: 'Corge Kunde GmbH', issueDate: '2025-12-10', serviceFrom: '2025-12-10', serviceTo: '2025-12-10', dueDate: null, currency: 'EUR',
       headerText: null, footerText: null, totals: { net: 10000, tax: 2000, gross: 12000 }, relatesTo: '2026-06-20',
-      lines: [{ description: 'x', quantityMilli: 1000, unit: 'piece', unitPrice: 10000, discountBp: null, discountAmount: null, accountId: (accounts.find((account) => account.templateKey === 'XX:sales') as { id: string }).id, taxCodeKey: 'XX:out', rateBp: 2000, net: 10000, tax: 2000 }],
+      lines: [{ name: 'x', quantityMilli: 1000, unit: 'piece', unitPrice: 10000, discountBp: null, discountAmount: null, accountId: (accounts.find((account) => account.templateKey === 'XX:sales') as { id: string }).id, taxCodeKey: 'XX:out', rateBp: 2000, net: 10000, tax: 2000 }],
       ...over,
     });
     expect(await env.executor.execute('invoice.import_issued', input({}), context())).toMatchObject({ status: 'rejected' });

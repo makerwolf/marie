@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const guardedPackages = ['core', 'ledger', 'files', 'bank', 'receipts', 'invoicing', 'country-api'];
-const isolatedUtilityPackages = ['einvoice', 'import-sevdesk'];
+const isolatedUtilityPackages = ['einvoice', 'import-sevdesk', 'richtext'];
 
 const NODE_IO_BUILTINS = 'fs|fs/promises|net|http|https|child_process|tls|dgram|cluster|worker_threads';
 const specifierRule = (patternBody, why) => ({

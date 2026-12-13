@@ -8,5 +8,10 @@
     "src",
     "samples",
     "scripts"
+  ],
+  "references": [
+    {
+      "path": "../richtext"
+    }
   ]
 }

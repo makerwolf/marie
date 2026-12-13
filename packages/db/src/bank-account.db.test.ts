@@ -149,7 +149,7 @@ describe.skipIf(!databaseTestsEnabled)('bank accounts on PostgreSQL', () => {
         email: 'office@muster.example', iban: IBAN, bic: 'BKAUATWW', defaultPaymentDays: 14,
       });
       const contact = (await run(org, 'contact.create', { name: 'Beispiel Handels GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321' }))['contact'].id;
-      const draft = await run(org, 'invoice.draft.create', { contactId: contact, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }] });
+      const draft = await run(org, 'invoice.draft.create', { contactId: contact, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }] });
       invoiceId = (await run(org, 'invoice.issue', { id: draft['id'] }))['id'];
 
       const paid = await run(org, 'invoice.record_payment', { id: invoiceId, paymentDate: '2026-06-03', amount: 400_00, account: 'bank', bankAccountId: second?.id });

@@ -24,7 +24,7 @@ describe('items catalogue (in memory)', () => {
   const newContact = async (extra: Record<string, unknown> = {}) =>
     (await run(env, 'contact.create', { name: 'Beispiel Handels GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321', ...extra }))['contact'] as Record<string, any>;
   const draftWith = async (contactId: string, line: Record<string, unknown>) =>
-    run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: 100_00, ...line }] });
+    run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: 100_00, ...line }] });
 
   it('creates, reads, changes with the version, archives and restores an item; the agent may do it alone (risk draft)', async () => {
     const created = await newItem({ number: 'A-1', description: 'Zwei Stunden vor Ort', accountId: incomeId, taxCodeKey: 'AT:vat.standard' });
@@ -77,7 +77,7 @@ describe('items catalogue (in memory)', () => {
     const item = await newItem({ unitPriceNet: 120_00 });
     const contact = await newContact();
     const draft = await draftWith(contact['id'], { itemId: item['id'], unitPrice: 77_00 });
-    expect(draft['lines'][0]).toMatchObject({ itemId: item['id'], unitPrice: 77_00, net: 77_00, taxCodeKey: 'AT:vat.standard', description: 'Fotoshooting' });
+    expect(draft['lines'][0]).toMatchObject({ itemId: item['id'], unitPrice: 77_00, net: 77_00, taxCodeKey: 'AT:vat.standard', name: 'Fotoshooting' });
     expect(await run(env, 'item.get', { id: item['id'] })).toMatchObject({ inUse: true });
     // a line without an item has itemId null
     const plain = await draftWith(contact['id'], {});
@@ -89,8 +89,8 @@ describe('items catalogue (in memory)', () => {
     await run(env, 'item.archive', { id: item['id'] });
     const again = await run(env, 'invoice.draft.update', { id: draft['id'], serviceTo: '2026-05-04' });
     expect(again['lines'][0]['itemId']).toBe(item['id']);
-    expect(await refused(env, 'invoice.draft.create', { contactId: contact['id'], lines: [{ description: 'x', unitPrice: 1_00, itemId: item['id'] }] })).toMatchObject({ code: 'item_archived' });
-    expect(await refused(env, 'invoice.draft.create', { contactId: contact['id'], lines: [{ description: 'x', unitPrice: 1_00, itemId: crypto.randomUUID() }] })).toMatchObject({ code: 'item_not_found' });
+    expect(await refused(env, 'invoice.draft.create', { contactId: contact['id'], lines: [{ name: 'x', unitPrice: 1_00, itemId: item['id'] }] })).toMatchObject({ code: 'item_archived' });
+    expect(await refused(env, 'invoice.draft.create', { contactId: contact['id'], lines: [{ name: 'x', unitPrice: 1_00, itemId: crypto.randomUUID() }] })).toMatchObject({ code: 'item_not_found' });
     // issued, then cancelled: the cancellation document keeps the item on its lines
     const issued = await run(env, 'invoice.issue', { id: draft['id'] });
     expect(issued['lines'][0]['itemId']).toBe(item['id']);

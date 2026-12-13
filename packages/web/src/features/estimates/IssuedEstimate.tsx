@@ -16,6 +16,7 @@ import type { Doc } from '../invoices/model';
 import { Deliveries } from '../mail/Deliveries';
 import { SendAction } from '../mail/SendDialog';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
+import { LineText } from '../invoices/LineText';
 import { useIssuedPdfShown } from '../invoices/useIssuedPdfShown';
 import styles from '../invoices/Invoices.module.css';
 
@@ -192,7 +193,7 @@ export function IssuedEstimate({ doc, deliveries }: { doc: Doc; deliveries?: Com
                 <thead>
                   <tr>
                     <th scope="col">{t('invoice.view.pos')}</th>
-                    <th scope="col">{t('invoice.line.description')}</th>
+                    <th scope="col">{t('invoice.line.name')}</th>
                     <th scope="col" className="num">{t('invoice.line.quantity')}</th>
                     <th scope="col" className="num">{t('invoices.col.net')}</th>
                     <th scope="col" className="num">{t('invoice.totals.tax')}</th>
@@ -203,7 +204,9 @@ export function IssuedEstimate({ doc, deliveries }: { doc: Doc; deliveries?: Com
                   {doc.lines.map((line) => (
                     <tr key={line.position}>
                       <td>{line.position}</td>
-                      <th scope="row" style={{ whiteSpace: 'pre-line' }}>{line.description}</th>
+                      <th scope="row">
+                        <LineText name={line.name} description={line.description} />
+                      </th>
                       <td className="num">{line.quantity} {t(`invoice.unit.${line.unit}`)}</td>
                       <td className="num">{money(line.net, doc.currency)}</td>
                       <td className="num">{money(line.tax, doc.currency)} ({percentBp(line.rateBp)})</td>

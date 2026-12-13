@@ -101,7 +101,7 @@ describe.skipIf(!databaseTestsEnabled)('bank matching on PostgreSQL', () => {
     asApp(org, (c) => c.query('INSERT INTO bank_match (organization_id, transaction_id, journal_entry_id, amount) VALUES ($1, $2, $3, $4)', [org.id, transactionId, entryId, amount]));
   const countLinks = async (org: Org) => ((await rows('SELECT count(*)::int AS n FROM bank_match WHERE organization_id = $1', [org.id]))[0] as { n: number }).n;
   async function issued(org: Org, contactId: string, net: number) {
-    const draft = await run(org, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: net }] });
+    const draft = await run(org, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: net }] });
     return run(org, 'invoice.issue', { id: draft['id'] });
   }
 

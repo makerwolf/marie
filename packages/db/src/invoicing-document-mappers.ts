@@ -12,9 +12,14 @@ import {
   type NumberSequence,
   type PolicyChange,
   type ReopenEpisode,
+  splitLegacyText,
 } from '@marie/invoicing';
+import type { RichText } from '@marie/richtext';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import type { Database } from './schema.js';
+
+/** A structure as the text of a jsonb parameter (cast it with `::jsonb`); null stays SQL null. */
+export const jsonOrNull = (value: unknown): string | null => (value === null || value === undefined ? null : JSON.stringify(value));
 
 export type Db = Kysely<Database> | Transaction<Database>;
 
@@ -165,7 +170,10 @@ export interface DocumentRow {
 
 export interface LineRow {
   position: number;
-  description: string;
+  /** A line stored before ADR-0054 has no name: `description` holds its one text. */
+  name: string | null;
+  description: string | null;
+  description_rich: RichText | null;
   quantity_milli: number;
   unit: DocumentLineRecord['unit'];
   unit_price: number;
@@ -268,9 +276,18 @@ export function toRecord(row: DocumentRow): DocumentRecord {
   };
 }
 
+/** A legacy line (no name) is read out split at its first line break and keeps its text for the renderer and the e-invoice; any other as stored. */
+function lineTexts(row: LineRow): Pick<DocumentLineRecord, 'name' | 'description' | 'legacyText'> {
+  if (row.name === null) {
+    const text = row.description ?? '';
+    return { ...splitLegacyText(text), legacyText: text };
+  }
+  return { name: row.name, description: row.description_rich };
+}
+
 export const toLine = (row: LineRow): DocumentLineRecord => ({
   position: row.position,
-  description: row.description,
+  ...lineTexts(row),
   quantityMilli: row.quantity_milli,
   unit: row.unit,
   unitPrice: row.unit_price,

@@ -55,7 +55,7 @@ describe.skipIf(!databaseTestsEnabled)('the recapitulative statement on PostgreS
       contactId,
       issueDate: issue,
       ...(extra['noSupplyTimeAgreed'] === true ? {} : { serviceFrom: supply, serviceTo: supply }),
-      lines: [{ description: 'Leistung', quantity: '1', unit: 'piece', unitPrice, ...(code !== null && { taxCodeKey: code }) }],
+      lines: [{ name: 'Leistung', quantity: '1', unit: 'piece', unitPrice, ...(code !== null && { taxCodeKey: code }) }],
       ...extra,
     });
   }
@@ -136,7 +136,7 @@ describe.skipIf(!databaseTestsEnabled)('the recapitulative statement on PostgreS
 
   it('reports an invoice without the customer\'s VAT ID (imported, no contact) as a problem and refuses the file', async () => {
     const incomeId = ((await run(main, 'account.list', { activeOnly: false }))['accounts'] as Array<{ id: string; templateKey: string | null }>).find((account) => account.templateKey === 'AT:ea.revenue_services')?.id as string;
-    const line = { description: 'Leistung', quantityMilli: 1000, unit: 'piece', unitPrice: 300_00, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: 'AT:vat.out_of_scope.eu_b2b_service', rateBp: 0, net: 300_00, tax: 0 };
+    const line = { name: 'Leistung', quantityMilli: 1000, unit: 'piece', unitPrice: 300_00, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: 'AT:vat.out_of_scope.eu_b2b_service', rateBp: 0, net: 300_00, tax: 0 };
     const made = await run(main, 'invoice.import_issued', {
       sourceSystem: 'sevdesk', sourceKind: 'invoice', sourceId: 'zm-1', number: 'RE-ZM-1', contactId: null, buyerAddress: 'Unbekannt GmbH\nRue 1\n75001 Paris', issueDate: '2026-09-12', serviceFrom: '2026-09-12', serviceTo: '2026-09-12',
       dueDate: null, currency: 'EUR', headerText: null, footerText: null, lines: [line], totals: { net: 300_00, tax: 0, gross: 300_00 }, relatesTo: '2026-09-12',

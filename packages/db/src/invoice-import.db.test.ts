@@ -64,7 +64,7 @@ describe.skipIf(!databaseTestsEnabled)('invoices issued in another system on Pos
     currency: 'EUR',
     headerText: 'Vielen Dank für Ihren Auftrag.',
     footerText: null,
-    lines: [{ description: 'Fotoshooting', quantityMilli: 1000, unit: 'piece', unitPrice: 100_00, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 100_00, tax: 20_00 }],
+    lines: [{ name: 'Fotoshooting', quantityMilli: 1000, unit: 'piece', unitPrice: 100_00, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 100_00, tax: 20_00 }],
     totals: { net: 100_00, tax: 20_00, gross: 120_00 },
     relatesTo: '2026-04-02',
     pdfBase64: base64(pdf(number)),
@@ -134,7 +134,7 @@ describe.skipIf(!databaseTestsEnabled)('invoices issued in another system on Pos
     const got = (await run('invoice.get', { id: made['id'] }))['document'];
     expect(got).toMatchObject({ origin: 'import', status: 'issued', number: 'RE-2026-0042', contactId: customer, contactName: 'Beispiel Handels GmbH', buyerAddress: 'Beispiel Handels GmbH\nMusterstraße 12\n1010 Wien', embeddedXml: null, openAmount: 120_00, organizationSnapshot: null });
     expect(got['totals']).toMatchObject({ net: 100_00, tax: 20_00, gross: 120_00, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 100_00, tax: 20_00 }] });
-    expect(got['lines'][0]).toMatchObject({ description: 'Fotoshooting', net: 100_00, tax: 20_00, gross: 120_00, accountId: incomeId, rateBp: 2000 });
+    expect(got['lines'][0]).toMatchObject({ name: 'Fotoshooting', net: 100_00, tax: 20_00, gross: 120_00, accountId: incomeId, rateBp: 2000 });
     // the list and its filters keep working
     const listed = (await run('invoice.list', { search: 'RE-2026-0042' }))['documents'] as Array<Record<string, any>>;
     expect(listed.map((document) => document['id'])).toEqual([made['id']]);
@@ -162,7 +162,7 @@ describe.skipIf(!databaseTestsEnabled)('invoices issued in another system on Pos
     await expect(asApp((c) => c.query(`UPDATE document_line SET net = 1 WHERE document_id = $1`, [id]))).rejects.toThrow(/lines of an issued document/);
     await expect(asApp((c) => c.query(`UPDATE document SET status = 'paid' WHERE id = $1`, [id]))).rejects.toThrow(/follows its posted payments/);
     // a document of MARIE cannot claim to be imported later, or be issued without its sequence and snapshots
-    const draft = await run('invoice.draft.create', { contactId: customer, lines: [{ description: 'x', unitPrice: 50_00 }] });
+    const draft = await run('invoice.draft.create', { contactId: customer, lines: [{ name: 'x', unitPrice: 50_00 }] });
     await expect(asApp((c) => c.query(`UPDATE document SET origin = 'import' WHERE id = $1`, [draft['id']]))).rejects.toThrow(/origin/);
     await expect(
       asApp((c) => c.query(`UPDATE document SET status = 'issued', number = 'X-1', rendered_pdf_file_id = NULL WHERE id = $1`, [draft['id']])),
@@ -198,12 +198,12 @@ describe.skipIf(!databaseTestsEnabled)('invoices issued in another system on Pos
     await expect(insertImported('RE-2026-0050', true)).rejects.toThrow();
     // the number of an imported invoice is unique among invoices of MARIE, too: its own sequence refuses to give it out
     await run('number_sequence.set', { scope: 'invoice', pattern: 'RE-{YYYY}-{seq:4}', reset: 'yearly', nextValue: 51 });
-    const draft50 = await run('invoice.draft.create', { contactId: customer, issueDate: '2026-04-20', lines: [{ description: 'x', unitPrice: 10_00 }] });
+    const draft50 = await run('invoice.draft.create', { contactId: customer, issueDate: '2026-04-20', lines: [{ name: 'x', unitPrice: 10_00 }] });
     await run('number_sequence.set', { scope: 'invoice', pattern: 'RE-{YYYY}-{seq:4}', reset: 'yearly', nextValue: 52 });
     expect((await run('invoice.issue', { id: draft50['id'] }))['number']).toBe('RE-2026-0052');
     // a contact-less document of MARIE does not exist
     await expect(asApp((c) => c.query(`UPDATE document SET contact_id = NULL WHERE id = $1`, [draft50['id']]))).rejects.toThrow();
-    const colliding = await run('invoice.draft.create', { contactId: customer, issueDate: '2026-04-21', lines: [{ description: 'y', unitPrice: 10_00 }] });
+    const colliding = await run('invoice.draft.create', { contactId: customer, issueDate: '2026-04-21', lines: [{ name: 'y', unitPrice: 10_00 }] });
     // force the sequence onto an imported number through the table (the owner role is not the application role): the allocation refuses it
     await t.admin.query(`UPDATE number_sequence SET next_value = 50 WHERE organization_id = $1 AND scope = 'invoice'`, [org.id]);
     expect((await refused('invoice.issue', { id: colliding['id'] })).code).toBe('number_conflict');
@@ -348,7 +348,7 @@ describe.skipIf(!databaseTestsEnabled)('invoices issued in another system on Pos
     // the lines and the totals are the invoice's, negated, the way a cancellation of MARIE carries them
     const got = (await run('invoice.get', { id: made['cancellation'].id }))['document'];
     expect(got['totals']).toMatchObject({ net: -100_00, tax: -20_00, gross: -120_00, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: -100_00, tax: -20_00 }] });
-    expect(got['lines'][0]).toMatchObject({ description: 'Fotoshooting', quantityMilli: -1000, net: -100_00, tax: -20_00, gross: -120_00, accountId: incomeId });
+    expect(got['lines'][0]).toMatchObject({ name: 'Fotoshooting', quantityMilli: -1000, net: -100_00, tax: -20_00, gross: -120_00, accountId: incomeId });
     expect(got['links']).toEqual([expect.objectContaining({ relation: 'cancels', fromNumber: 'GS-2026-0001', toNumber: 'RE-2026-0100' })]);
     // the original file, byte for byte, and revision 1 without snapshots
     const file = (await run('invoice.get_file', { id: made['cancellation'].id })) as { sha256: string; contentBase64: string };
@@ -396,7 +396,7 @@ describe.skipIf(!databaseTestsEnabled)('invoices issued in another system on Pos
     const documentsBefore = (await rows(`SELECT count(*)::int AS n FROM document`))[0].n;
     const referencesBefore = (await rows(`SELECT count(*)::int AS n FROM external_reference`))[0].n;
     // an invoice issued by MARIE is cancelled with invoice.cancel
-    const own = await run('invoice.issue', { id: (await run('invoice.draft.create', { contactId: customer, issueDate: '2026-04-05', lines: [{ description: 'z', unitPrice: 10_00 }] }))['id'] });
+    const own = await run('invoice.issue', { id: (await run('invoice.draft.create', { contactId: customer, issueDate: '2026-04-05', lines: [{ name: 'z', unitPrice: 10_00 }] }))['id'] });
     expect((await refused('invoice.import_cancellation', cancellationInput(own['id'], 'GS-2026-0110'))).code).toBe('not_imported');
     // payments
     const paid = await run('invoice.import_issued', importInput('RE-2026-0103'));
@@ -466,7 +466,7 @@ describe.skipIf(!databaseTestsEnabled)('invoices issued in another system on Pos
     const another = await run('invoice.import_issued', importInput('RE-2026-0121'));
     await expect(insertImported('GS-2026-0900', null)).rejects.toThrow(/must be linked to the invoice it cancels/);
     await expect(insertImported('ST-2026-0050', another['id'])).rejects.toThrow(/document_cancellation_number_unique/);
-    const own = await run('invoice.issue', { id: (await run('invoice.draft.create', { contactId: customer, issueDate: '2026-04-06', lines: [{ description: 'q', unitPrice: 10_00 }] }))['id'] });
+    const own = await run('invoice.issue', { id: (await run('invoice.draft.create', { contactId: customer, issueDate: '2026-04-06', lines: [{ name: 'q', unitPrice: 10_00 }] }))['id'] });
     await expect(insertImported('GS-2026-0901', own['id'])).rejects.toThrow(/only cancel an invoice that was issued in another system/);
     await insertImported('GS-2026-0902', another['id']);
     expect((await documentRow(another['id'])).status).toBe('cancelled');
@@ -496,7 +496,7 @@ describe.skipIf(!databaseTestsEnabled)('invoices issued in another system on Pos
     // an ordinary import is a regular invoice; so is a document of MARIE
     const ordinary = await run('invoice.import_issued', importInput('RE-2026-0131'));
     expect((await run('invoice.get', { id: ordinary['id'] }))['document']['kind']).toBe('regular');
-    const draft = await run('invoice.draft.create', { contactId: customer, issueDate: '2026-04-07', lines: [{ description: 'm', unitPrice: 10_00 }] });
+    const draft = await run('invoice.draft.create', { contactId: customer, issueDate: '2026-04-07', lines: [{ name: 'm', unitPrice: 10_00 }] });
     expect((await run('invoice.get', { id: draft['id'] }))['document']['kind']).toBe('regular');
     // never changes once the document has a number; a value outside the three kinds is refused
     await expect(asApp((c) => c.query(`UPDATE document SET kind = 'regular' WHERE id = $1`, [made['id']]))).rejects.toThrow();

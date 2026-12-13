@@ -142,10 +142,10 @@ test('the editor uses the whole work area: the positions are a table where the f
   const long = await owner.command<{ id: string }>('invoice.draft.create', {
     contactId: ids['moser'],
     lines: [
-      { description: 'Beratung Projektphase 1 mit einer längeren Beschreibung, die umbrechen darf', quantity: '12,5', unit: 'hour', unitPrice: 12_345_678, discountBp: 1000 },
-      { description: 'Fahrt', quantity: '120', unit: 'km', unitPrice: 85 },
-      { description: 'Pauschale', unit: 'flat', unitPrice: 123_456_789 },
-      { description: 'Fachbuch', unit: 'piece', unitPrice: 5000, taxCodeKey: 'AT:vat.reduced_10' },
+      { name: 'Beratung Projektphase 1', description: 'Mit einer längeren Beschreibung, die umbrechen darf', quantity: '12,5', unit: 'hour', unitPrice: 12_345_678, discountBp: 1000 },
+      { name: 'Fahrt', quantity: '120', unit: 'km', unitPrice: 85 },
+      { name: 'Pauschale', unit: 'flat', unitPrice: 123_456_789 },
+      { name: 'Fachbuch', unit: 'piece', unitPrice: 5000, taxCodeKey: 'AT:vat.reduced_10' },
     ],
   });
   ids['long'] = long.id;
@@ -153,10 +153,10 @@ test('the editor uses the whole work area: the positions are a table where the f
   const typical = await owner.command<{ id: string }>('invoice.draft.create', {
     contactId: ids['moser'],
     lines: [
-      { description: 'Beratung Projektphase 1 mit einer längeren Beschreibung, die umbrechen darf', quantity: '12,5', unit: 'hour', unitPrice: 12_000, discountBp: 1000 },
-      { description: 'Fahrt', quantity: '120', unit: 'km', unitPrice: 85 },
-      { description: 'Pauschale', unit: 'flat', unitPrice: 1_000_000 },
-      { description: 'Fachbuch', unit: 'piece', unitPrice: 5000, taxCodeKey: 'AT:vat.reduced_10' },
+      { name: 'Beratung Projektphase 1', description: 'Mit einer längeren Beschreibung, die umbrechen darf', quantity: '12,5', unit: 'hour', unitPrice: 12_000, discountBp: 1000 },
+      { name: 'Fahrt', quantity: '120', unit: 'km', unitPrice: 85 },
+      { name: 'Pauschale', unit: 'flat', unitPrice: 1_000_000 },
+      { name: 'Fachbuch', unit: 'piece', unitPrice: 5000, taxCodeKey: 'AT:vat.reduced_10' },
     ],
   });
   ids['typical'] = typical.id;

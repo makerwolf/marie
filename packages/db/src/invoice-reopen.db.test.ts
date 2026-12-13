@@ -71,7 +71,7 @@ describe.skipIf(!databaseTestsEnabled)('reopening issued invoices on PostgreSQL'
   const contactOf = async (org: Org) =>
     (await run(org, 'contact.create', { name: 'Beispiel Handels GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321' }))['contact'].id as string;
   async function issued(org: Org, contactId: string, extra: Record<string, unknown> = {}) {
-    const draft = await run(org, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }], ...extra });
+    const draft = await run(org, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }], ...extra });
     return run(org, 'invoice.issue', { id: draft['id'] });
   }
   const contacts: Partial<Record<keyof typeof orgs, string>> = {};
@@ -127,7 +127,7 @@ describe.skipIf(!databaseTestsEnabled)('reopening issued invoices on PostgreSQL'
       const reopened = await run(org, 'invoice.reopen', { id: first['id'], reason: 'Tippfehler' });
       expect(reopened['document']).toMatchObject({ status: 'issued', reopened: true, number: '2026-0001', revision: 1 });
       expect(reopened['episode']).toMatchObject({ policy: 'until_released', state: 'open', reason: 'Tippfehler', leftMarie: { left: false } });
-      await run(org, 'invoice.draft.update', { id: first['id'], lines: [{ description: 'Fotoshooting (Studio)', unitPrice: 1100_00 }] });
+      await run(org, 'invoice.draft.update', { id: first['id'], lines: [{ name: 'Fotoshooting (Studio)', unitPrice: 1100_00 }] });
       const second = await run(org, 'invoice.issue', { id: first['id'] }, '2026-07-21T09:00:00Z');
       expect(second).toMatchObject({ status: 'issued', number: '2026-0001', revision: 2, legalNotes: [] });
       expect(second['pdfFileId']).not.toBe(first['pdfFileId']);
@@ -163,7 +163,7 @@ describe.skipIf(!databaseTestsEnabled)('reopening issued invoices on PostgreSQL'
       const grantId = (
         await rows(`INSERT INTO agent_grant (organization_id, client_id, client_name, granted_by_user_id, scopes) VALUES ($1, 'agent-1', 'Claude Code', $2, $3) RETURNING id`, [org.id, org.user, [...SCOPES]])
       )[0]?.id as string;
-      const draft = await run(org, 'invoice.draft.create', { contactId: await contactFor('main'), issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }] });
+      const draft = await run(org, 'invoice.draft.create', { contactId: await contactFor('main'), issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }] });
       // An agent's issue waits for the person's approval, then runs as the agent.
       const held = await executor.execute('invoice.issue', { id: draft['id'] }, ctx(org, undefined, agentOf(org.user, grantId)));
       if (held.status !== 'confirmation_required') throw new Error(`not held: ${JSON.stringify(held)}`);
@@ -218,7 +218,7 @@ describe.skipIf(!databaseTestsEnabled)('reopening issued invoices on PostgreSQL'
       const reopened = await run(org, 'invoice.reopen', { id: sent['id'], reason: 'Falsche Leistungsbeschreibung' }, '2026-07-22T09:00:00Z');
       expect(reopened['episode']).toMatchObject({ policy: 'with_warning', reason: 'Falsche Leistungsbeschreibung', leftMarie: { left: true, kind: 'download' } });
       expect(reopened['document']).toMatchObject({ issueDate: '2026-07-22', dueDate: '2026-08-05' });
-      await run(org, 'invoice.draft.update', { id: sent['id'], lines: [{ description: 'Fotoshooting, Studio, 2 Stunden', unitPrice: 1000_00 }] });
+      await run(org, 'invoice.draft.update', { id: sent['id'], lines: [{ name: 'Fotoshooting, Studio, 2 Stunden', unitPrice: 1000_00 }] });
       const second = await run(org, 'invoice.issue', { id: sent['id'] }, '2026-07-22T09:00:00Z');
       expect(second).toMatchObject({ revision: 2, number: sent['number'], embeddedXml: true });
       expect(second['legalNotes'][0]['texts']['de-AT']).toBe('Berichtigte Rechnung. Ersetzt die Fassung vom 10.05.2026.');

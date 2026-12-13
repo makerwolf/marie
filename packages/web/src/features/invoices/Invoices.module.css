@@ -350,6 +350,11 @@
   resize: vertical;
 }
 
+/* the description sits below the name in the same cell */
+.lineTable td.descCell textarea:global(.input) {
+  margin-top: 0.25rem;
+}
+
 .posCell {
   white-space: nowrap;
   padding-top: 0.65rem !important;

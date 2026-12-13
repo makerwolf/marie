@@ -15,7 +15,7 @@ describe('estimate.import_link (in memory, Austrian module)', () => {
   let contactId: string;
   let nextSource = 1;
   const importer = { ...user, scopes: new Set([...user.scopes, 'import:write']) };
-  const line = () => ({ description: 'Fotoshooting', quantityMilli: 1000, unit: 'piece', unitPrice: 100_00, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 100_00, tax: 20_00 });
+  const line = () => ({ name: 'Fotoshooting', quantityMilli: 1000, unit: 'piece', unitPrice: 100_00, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 100_00, tax: 20_00 });
   const importEstimate = async (number: string, status = 'issued'): Promise<string> =>
     (
       await run(
@@ -71,8 +71,8 @@ describe('estimate.import_link (in memory, Austrian module)', () => {
   it('refuses a document of MARIE, a draft and the wrong types', async () => {
     const estimateId = await importEstimate('AN-2019-0009');
     const invoiceId = await importInvoice('RE-2026-0045');
-    const ownEstimate = (await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ description: 'Fotoshooting', quantity: '2', unit: 'day', unitPrice: 500_00 }] }))['id'] as string;
-    const ownDraft = (await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ description: 'Fotoshooting', quantity: '2', unit: 'day', unitPrice: 500_00 }] }))['id'] as string;
+    const ownEstimate = (await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'Fotoshooting', quantity: '2', unit: 'day', unitPrice: 500_00 }] }))['id'] as string;
+    const ownDraft = (await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'Fotoshooting', quantity: '2', unit: 'day', unitPrice: 500_00 }] }))['id'] as string;
     expect(await refused(env, 'estimate.import_link', { estimateId: ownEstimate, invoiceId }, importer)).toMatchObject({ code: 'invalid_input' });
     expect(await refused(env, 'estimate.import_link', { estimateId, invoiceId: ownDraft }, importer)).toMatchObject({ code: 'invalid_input' });
     expect(await refused(env, 'estimate.import_link', { estimateId: invoiceId, invoiceId: estimateId }, importer)).toMatchObject({ code: 'invalid_input' });

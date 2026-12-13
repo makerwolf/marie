@@ -19,8 +19,9 @@ import {
   type OrganizationProfileFields,
   type OrganizationProfileRepository,
 } from '@marie/invoicing';
+import type { RichText } from '@marie/richtext';
 import { sql } from 'kysely';
-import { type Db, guarded, iso } from './invoicing-document-mappers.js';
+import { type Db, guarded, iso, jsonOrNull } from './invoicing-document-mappers.js';
 
 // --- organization profile ----------------------------------------------------------------------------------------
 
@@ -277,7 +278,7 @@ interface ItemRow {
   id: string;
   number: string | null;
   name: string;
-  description: string | null;
+  description: RichText | null;
   unit: ItemRecord['unit'];
   unit_price_net: number | string;
   account_id: string | null;
@@ -317,7 +318,7 @@ export class PgItemRepository implements ItemRepository {
       const row = (
         await sql<ItemRow>`
           INSERT INTO item (organization_id, number, name, description, unit, unit_price_net, account_id, tax_code_key)
-          VALUES (${this.#organizationId}, ${f.number}, ${f.name}, ${f.description}, ${f.unit}, ${f.unitPriceNet}, ${f.accountId}, ${f.taxCodeKey})
+          VALUES (${this.#organizationId}, ${f.number}, ${f.name}, ${jsonOrNull(f.description)}::jsonb, ${f.unit}, ${f.unitPriceNet}, ${f.accountId}, ${f.taxCodeKey})
           RETURNING *`.execute(this.#db)
       ).rows[0] as ItemRow;
       return toItem(row);
@@ -328,7 +329,7 @@ export class PgItemRepository implements ItemRepository {
     return guarded(async () => {
       const row = (
         await sql<ItemRow>`
-          UPDATE item SET number = ${f.number}, name = ${f.name}, description = ${f.description}, unit = ${f.unit}, unit_price_net = ${f.unitPriceNet},
+          UPDATE item SET number = ${f.number}, name = ${f.name}, description = ${jsonOrNull(f.description)}::jsonb, unit = ${f.unit}, unit_price_net = ${f.unitPriceNet},
             account_id = ${f.accountId}, tax_code_key = ${f.taxCodeKey}, version = version + 1, updated_at = now()
           WHERE organization_id = ${this.#organizationId} AND id = ${id} AND version = ${expectedVersion} RETURNING *`.execute(this.#db)
       ).rows[0];
@@ -377,7 +378,7 @@ export class PgItemRepository implements ItemRepository {
   async list(filter: ItemFilter): Promise<readonly ItemRecord[]> {
     const pattern = filter.search === undefined ? undefined : `%${filter.search.replace(/[\\%_]/g, '\\$&')}%`;
     const search =
-      pattern === undefined ? sql`` : sql`AND (unaccent(coalesce(number, '')) ILIKE unaccent(${pattern}) OR unaccent(name) ILIKE unaccent(${pattern}) OR unaccent(coalesce(description, '')) ILIKE unaccent(${pattern}))`;
+      pattern === undefined ? sql`` : sql`AND (unaccent(coalesce(number, '')) ILIKE unaccent(${pattern}) OR unaccent(name) ILIKE unaccent(${pattern}) OR unaccent(coalesce(rich_text_search_text(description), '')) ILIKE unaccent(${pattern}))`;
     const archived = filter.includeArchived ? sql`` : sql`AND archived_at IS NULL`;
     const after = filter.after === undefined ? sql`` : sql`AND (lower(name), id) > (lower(${filter.after.name}), ${filter.after.id}::uuid)`;
     const rows = (

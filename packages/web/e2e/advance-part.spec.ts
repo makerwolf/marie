@@ -26,7 +26,7 @@ async function saved(target: Page): Promise<void> {
 
 async function addLine(target: Page, index: number, description: string, price: string): Promise<void> {
   await target.getByTestId('add-line').click();
-  await target.locator(`#line-${index}-description`).fill(description);
+  await target.locator(`#line-${index}-name`).fill(description);
   await target.locator(`#line-${index}-price`).fill(price);
 }
 
@@ -95,7 +95,7 @@ test.afterAll(async () => {
 });
 
 test('an advance invoice of 1.200,00 is issued and paid in full; an ordinary invoice of a customer without advance invoices has no section', async () => {
-  const created = await owner.command<{ id: string }>('invoice.draft.create', { contactId: ids['moser'], kind: 'advance', noSupplyTimeAgreed: true, lines: [{ description: 'Anzahlung Projekt', unitPrice: 100_000 }] });
+  const created = await owner.command<{ id: string }>('invoice.draft.create', { contactId: ids['moser'], kind: 'advance', noSupplyTimeAgreed: true, lines: [{ name: 'Anzahlung Projekt', unitPrice: 100_000 }] });
   ids['advance'] = created.id;
   const check = await owner.command<{ issues: { id: string; severity: string }[] }>('invoice.validate', { id: created.id });
   const issued = await owner.command<{ number: string }>('invoice.issue', { id: created.id, acknowledgedWarnings: check.issues.filter((issue) => issue.severity === 'warning').map((issue) => issue.id) });
@@ -104,7 +104,7 @@ test('an advance invoice of 1.200,00 is issued and paid in full; an ordinary inv
   await owner.command('journal.post', { id: recorded.entry.id });
   // Another customer has no advance invoice: no section.
   const other = await owner.command<{ contact: { id: string } }>('contact.create', { kind: 'company', isBusiness: true, name: 'Kunde Ohne Anzahlung GmbH', addressLine1: 'Gasse 1', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU11111111', isCustomer: true });
-  const draftOther = await owner.command<{ id: string }>('invoice.draft.create', { contactId: other.contact.id, lines: [{ description: 'Leistung', unitPrice: 10_000 }] });
+  const draftOther = await owner.command<{ id: string }>('invoice.draft.create', { contactId: other.contact.id, lines: [{ name: 'Leistung', unitPrice: 10_000 }] });
   await page.goto(`/invoices/${draftOther.id}`);
   await expect(page.getByRole('group', { name: 'Art des Dokuments' })).toBeVisible();
   await saved(page);

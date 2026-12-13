@@ -5,6 +5,7 @@
  * an invoice follows its payments the way the database triggers make it follow the journal: through `entryState`.
  */
 import { searchAmountOf } from '@marie/core';
+import { richTextToPlain } from '@marie/richtext';
 import { InvoicingError } from './errors.js';
 import type { DocumentLayoutRepository } from './layouts.js';
 import { createInMemoryLayouts } from './memory-layouts.js';
@@ -238,7 +239,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       const needle = filter.search === undefined ? undefined : fold(filter.search);
       return [...itemRows.values()]
         .filter((item) => filter.includeArchived || item.archivedAt === null)
-        .filter((item) => needle === undefined || [item.number ?? '', item.name, item.description ?? ''].some((text) => fold(text).includes(needle)))
+        .filter((item) => needle === undefined || [item.number ?? '', item.name, richTextToPlain(item.description)].some((text) => fold(text).includes(needle)))
         .sort((a, b) => (a.name === b.name ? (a.id < b.id ? -1 : 1) : a.name < b.name ? -1 : 1))
         .filter((item) => filter.after === undefined || item.name > filter.after.name || (item.name === filter.after.name && item.id > filter.after.id))
         .slice(0, filter.limit);
@@ -537,7 +538,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         if (filter.ids !== undefined && !filter.ids.includes(record.id)) continue;
         if (words.length > 0) {
           const contactName = record.contactSnapshot?.name ?? (record.contactId === null ? undefined : contactRows.get(record.contactId)?.name) ?? '';
-          const texts = [record.number ?? '', contactName, record.buyerAddress ?? '', ...stored.lines.map((line) => line.description)].map(fold);
+          const texts = [record.number ?? '', contactName, record.buyerAddress ?? '', ...stored.lines.flatMap((line) => [line.name, richTextToPlain(line.description), line.legacyText ?? ''])].map(fold);
           if (!words.every((word) => (searchAmountOf(word) !== undefined && Math.abs(record.grossTotal) === searchAmountOf(word)) || texts.some((text) => text.includes(word)))) continue;
         }
         matches.push({ summary: { ...record, status, revision: stored.revisions.length, settledBy: settledByOf(stored), deductions: deductionsOf(stored), deductedBy: record.kind === 'advance' ? deductedByOf(record.id) : [], paidAmount: paidOf(payments) }, sortDate });

@@ -38,7 +38,31 @@ Eingabe:
   item: {
     number: string | null;
     name: string;
-    description: string | null;
+    description: {
+      blocks: ({
+        type: "paragraph";
+        runs: {
+          text: string;
+          bold?: true;
+          italic?: true;
+          underline?: true;
+          size?: "small" | "large";
+          color?: string;
+        }[];
+      } | {
+        type: "bulletList" | "numberedList";
+        items: {
+          runs: {
+            text: string;
+            bold?: true;
+            italic?: true;
+            underline?: true;
+            size?: "small" | "large";
+            color?: string;
+          }[];
+        }[];
+      })[];
+    } | null;
     unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
     unitPriceNet: number;
     accountId: string | null;
@@ -68,7 +92,31 @@ Eingabe:
 {
   number?: string | null;
   name: string;
-  description?: string | null;
+  description?: (string | {
+    blocks: ({
+      type: "paragraph";
+      runs: {
+        text: string;
+        bold?: true;
+        italic?: true;
+        underline?: true;
+        size?: "small" | "large";
+        color?: string;
+      }[];
+    } | {
+      type: "bulletList" | "numberedList";
+      items: {
+        runs: {
+          text: string;
+          bold?: true;
+          italic?: true;
+          underline?: true;
+          size?: "small" | "large";
+          color?: string;
+        }[];
+      }[];
+    })[];
+  }) | null;
   unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
   unitPriceNet: number;
   accountId?: string | null;
@@ -83,7 +131,31 @@ Eingabe:
   item: {
     number: string | null;
     name: string;
-    description: string | null;
+    description: {
+      blocks: ({
+        type: "paragraph";
+        runs: {
+          text: string;
+          bold?: true;
+          italic?: true;
+          underline?: true;
+          size?: "small" | "large";
+          color?: string;
+        }[];
+      } | {
+        type: "bulletList" | "numberedList";
+        items: {
+          runs: {
+            text: string;
+            bold?: true;
+            italic?: true;
+            underline?: true;
+            size?: "small" | "large";
+            color?: string;
+          }[];
+        }[];
+      })[];
+    } | null;
     unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
     unitPriceNet: number;
     accountId: string | null;
@@ -148,7 +220,31 @@ Eingabe:
   item: {
     number: string | null;
     name: string;
-    description: string | null;
+    description: {
+      blocks: ({
+        type: "paragraph";
+        runs: {
+          text: string;
+          bold?: true;
+          italic?: true;
+          underline?: true;
+          size?: "small" | "large";
+          color?: string;
+        }[];
+      } | {
+        type: "bulletList" | "numberedList";
+        items: {
+          runs: {
+            text: string;
+            bold?: true;
+            italic?: true;
+            underline?: true;
+            size?: "small" | "large";
+            color?: string;
+          }[];
+        }[];
+      })[];
+    } | null;
     unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
     unitPriceNet: number;
     accountId: string | null;
@@ -185,7 +281,31 @@ Eingabe:
   sourceFingerprint?: string;
   number: string | null;
   name: string;
-  description: string | null;
+  description: (string | {
+    blocks: ({
+      type: "paragraph";
+      runs: {
+        text: string;
+        bold?: true;
+        italic?: true;
+        underline?: true;
+        size?: "small" | "large";
+        color?: string;
+      }[];
+    } | {
+      type: "bulletList" | "numberedList";
+      items: {
+        runs: {
+          text: string;
+          bold?: true;
+          italic?: true;
+          underline?: true;
+          size?: "small" | "large";
+          color?: string;
+        }[];
+      }[];
+    })[];
+  }) | null;
   unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
   unitPriceNet: number;
   archived: boolean;
@@ -199,7 +319,31 @@ Eingabe:
   item: {
     number: string | null;
     name: string;
-    description: string | null;
+    description: {
+      blocks: ({
+        type: "paragraph";
+        runs: {
+          text: string;
+          bold?: true;
+          italic?: true;
+          underline?: true;
+          size?: "small" | "large";
+          color?: string;
+        }[];
+      } | {
+        type: "bulletList" | "numberedList";
+        items: {
+          runs: {
+            text: string;
+            bold?: true;
+            italic?: true;
+            underline?: true;
+            size?: "small" | "large";
+            color?: string;
+          }[];
+        }[];
+      })[];
+    } | null;
     unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
     unitPriceNet: number;
     accountId: string | null;
@@ -246,7 +390,31 @@ Eingabe:
   items: {
     number: string | null;
     name: string;
-    description: string | null;
+    description: {
+      blocks: ({
+        type: "paragraph";
+        runs: {
+          text: string;
+          bold?: true;
+          italic?: true;
+          underline?: true;
+          size?: "small" | "large";
+          color?: string;
+        }[];
+      } | {
+        type: "bulletList" | "numberedList";
+        items: {
+          runs: {
+            text: string;
+            bold?: true;
+            italic?: true;
+            underline?: true;
+            size?: "small" | "large";
+            color?: string;
+          }[];
+        }[];
+      })[];
+    } | null;
     unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
     unitPriceNet: number;
     accountId: string | null;
@@ -289,7 +457,31 @@ Eingabe:
   item: {
     number: string | null;
     name: string;
-    description: string | null;
+    description: {
+      blocks: ({
+        type: "paragraph";
+        runs: {
+          text: string;
+          bold?: true;
+          italic?: true;
+          underline?: true;
+          size?: "small" | "large";
+          color?: string;
+        }[];
+      } | {
+        type: "bulletList" | "numberedList";
+        items: {
+          runs: {
+            text: string;
+            bold?: true;
+            italic?: true;
+            underline?: true;
+            size?: "small" | "large";
+            color?: string;
+          }[];
+        }[];
+      })[];
+    } | null;
     unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
     unitPriceNet: number;
     accountId: string | null;
@@ -319,7 +511,31 @@ Eingabe:
 {
   number?: string | null;
   name: string;
-  description?: string | null;
+  description?: (string | {
+    blocks: ({
+      type: "paragraph";
+      runs: {
+        text: string;
+        bold?: true;
+        italic?: true;
+        underline?: true;
+        size?: "small" | "large";
+        color?: string;
+      }[];
+    } | {
+      type: "bulletList" | "numberedList";
+      items: {
+        runs: {
+          text: string;
+          bold?: true;
+          italic?: true;
+          underline?: true;
+          size?: "small" | "large";
+          color?: string;
+        }[];
+      }[];
+    })[];
+  }) | null;
   unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
   unitPriceNet: number;
   accountId?: string | null;
@@ -336,7 +552,31 @@ Eingabe:
   item: {
     number: string | null;
     name: string;
-    description: string | null;
+    description: {
+      blocks: ({
+        type: "paragraph";
+        runs: {
+          text: string;
+          bold?: true;
+          italic?: true;
+          underline?: true;
+          size?: "small" | "large";
+          color?: string;
+        }[];
+      } | {
+        type: "bulletList" | "numberedList";
+        items: {
+          runs: {
+            text: string;
+            bold?: true;
+            italic?: true;
+            underline?: true;
+            size?: "small" | "large";
+            color?: string;
+          }[];
+        }[];
+      })[];
+    } | null;
     unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
     unitPriceNet: number;
     accountId: string | null;

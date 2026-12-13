@@ -296,7 +296,7 @@ test('a document kind gets its own columns, and an invoice draft chooses its lay
 
   // An invoice draft: the choice is saved with it and stands after a reload.
   const customer = await owner.command<{ contact: { id: string } }>('contact.create', { kind: 'company', isBusiness: true, name: 'Kundin Layout GmbH', addressLine1: 'Ringstraße 5', postalCode: '4020', city: 'Linz', country: 'AT', vatId: 'ATU99999999', isCustomer: true });
-  const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: customer.contact.id, lines: [{ description: 'Beratung', unitPrice: 10_000 }] });
+  const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: customer.contact.id, lines: [{ name: 'Beratung', unitPrice: 10_000 }] });
   await page.goto(`/invoices/${draft.id}`);
   const select = page.getByLabel('Layout', { exact: true });
   await expect(select).toBeVisible();

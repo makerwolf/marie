@@ -54,7 +54,7 @@ test('a book with work: figures, counts and the links to the lists', async () =>
   });
   const customer = await owner.command<{ contact: { id: string } }>('contact.create', { kind: 'company', name: 'Beispiel Kunde GmbH', addressLine1: 'Musterweg 1', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU99999999', isCustomer: true });
   const issue = async (description: string, unitPrice: number, issueDate: string): Promise<string> => {
-    const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: customer.contact.id, issueDate, serviceFrom: issueDate, dueDate: `${YEAR}-01-24`, lines: [{ description, unitPrice }] });
+    const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: customer.contact.id, issueDate, serviceFrom: issueDate, dueDate: `${YEAR}-01-24`, lines: [{ name: description, unitPrice }] });
     const check = await owner.command<{ issues: { id: string; severity: string }[] }>('invoice.validate', { id: draft.id });
     await owner.command('invoice.issue', { id: draft.id, acknowledgedWarnings: check.issues.filter((entry) => entry.severity === 'warning').map((entry) => entry.id) });
     return draft.id;

@@ -70,7 +70,7 @@ describe.skipIf(!databaseTestsEnabled)('a send cut by the deadline on PostgreSQL
   });
 
   it('fails with mail_failed at the deadline and records nothing', async () => {
-    const invoice = await run('invoice.issue', { id: (await run('invoice.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }] }))['id'] });
+    const invoice = await run('invoice.issue', { id: (await run('invoice.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }] }))['id'] });
     const started = Date.now();
     const failed = await exec('document.send', { id: invoice['id'], to: ['einkauf@beispiel.example'] });
     expect(Date.now() - started).toBeLessThan(5000);

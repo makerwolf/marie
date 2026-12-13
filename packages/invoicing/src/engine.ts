@@ -16,6 +16,7 @@ import {
 } from '@marie/country-api';
 import { FILE_STORE, FileError, sha256Hex } from '@marie/files';
 import { LEDGER_STORE, TAX_PROFILE_STORE, organizationOf, type Account, type OrganizationInfo, type TaxProfilePeriod } from '@marie/ledger';
+import { clipLineName } from '@marie/richtext';
 import type { z } from 'zod';
 import { leftByRate, receivedByRate } from './deductions.js';
 import { InvoicingError } from './errors.js';
@@ -39,7 +40,7 @@ import {
 import { effectiveLayoutOf } from './layout-choice.js';
 import { buyerParty, factsOf, sellerParty, type DocumentView } from './snapshot.js';
 import { computeDocumentAmounts, discountOf, type DocumentDiscountInput, type LineInput, type PriceMode } from './totals.js';
-import { documentOutput, lineInput, parseQuantity, quantityString, totalsOutput, type issueOutput } from './schemas.js';
+import { LINE_NAME_MAX, documentOutput, lineInput, parseQuantity, quantityString, totalsOutput, type issueOutput } from './schemas.js';
 
 export type LineInputData = z.output<typeof lineInput>;
 export type DocumentOutput = z.output<typeof documentOutput>;
@@ -223,7 +224,8 @@ export async function materializeLines(
     const amounts = totals.lines[index] as (typeof totals.lines)[number];
     return {
       position: index + 1,
-      description: line.input.description,
+      name: line.input.name,
+      description: line.input.description ?? null,
       quantityMilli: line.quantityMilli,
       unit: line.input.unit,
       unitPrice: line.input.unitPrice,
@@ -251,8 +253,11 @@ export function assertDiscountAllowed(discount: DocumentDiscountInput | null, ki
 
 /** The line inputs that would recreate a stored draft line (used to recompute when the header changes). */
 export function inputOfLine(line: DocumentLineRecord): LineInputData {
+  // A legacy line whose first line is above 300 characters: cut at a word end, the rest starts the description (ADR-0054 section 8).
+  const clipped = line.name.length > LINE_NAME_MAX ? clipLineName(line.name) : undefined;
   return {
-    description: line.description,
+    name: clipped === undefined ? line.name : clipped.name,
+    description: clipped === undefined || clipped.overflow === '' ? line.description : { blocks: [{ type: 'paragraph', runs: [{ text: clipped.overflow }] }, ...(line.description?.blocks ?? [])] },
     quantity: quantityString(line.quantityMilli),
     unit: line.unit,
     unitPrice: line.unitPrice,
@@ -482,7 +487,7 @@ export async function toDocumentOutput(context: HandlerContext, document: Docume
     totals: document.totals,
     paidAmount: paid,
     openAmount: open,
-    lines: (detail.lines ?? []).map((line) => ({ ...line, itemId: line.itemId ?? null, quantity: quantityString(line.quantityMilli) })),
+    lines: (detail.lines ?? []).map(({ legacyText: _legacyText, ...line }) => ({ ...line, itemId: line.itemId ?? null, quantity: quantityString(line.quantityMilli) })),
     organizationSnapshot: document.organizationSnapshot,
     contactSnapshot: document.contactSnapshot,
     taxProfileSnapshot: document.taxProfileSnapshot,

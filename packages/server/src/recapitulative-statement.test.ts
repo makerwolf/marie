@@ -37,7 +37,7 @@ describe('the recapitulative statement (in memory, Austrian module)', () => {
       contactId,
       issueDate: issue,
       ...(extra['noSupplyTimeAgreed'] === true ? {} : { serviceFrom: supply, serviceTo: supply }),
-      lines: [{ description: 'Leistung', quantity: '1', unit: 'piece', unitPrice, ...(code !== null && { taxCodeKey: code }) }],
+      lines: [{ name: 'Leistung', quantity: '1', unit: 'piece', unitPrice, ...(code !== null && { taxCodeKey: code }) }],
       ...extra,
     });
     return draft;
@@ -46,7 +46,7 @@ describe('the recapitulative statement (in memory, Austrian module)', () => {
   const LATE = ['AT:invoice.late_intra_community_invoice@issueDate', 'AT:invoice.late_eu_invoice@issueDate'];
   const issued = async (contactId: string, code: string | null, unitPrice: number, supply: string, issue = supply) => run(env, 'invoice.issue', { id: (await invoice(contactId, code, unitPrice, supply, issue))['id'], acknowledgedWarnings: LATE });
   async function imported(unitNet: number, supply: string, extra: Record<string, unknown> = {}) {
-    const line = { description: 'Leistung', quantityMilli: 1000, unit: 'piece', unitPrice: unitNet, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: SERVICE, rateBp: 0, net: unitNet, tax: 0 };
+    const line = { name: 'Leistung', quantityMilli: 1000, unit: 'piece', unitPrice: unitNet, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: SERVICE, rateBp: 0, net: unitNet, tax: 0 };
     return run(
       env,
       'invoice.import_issued',

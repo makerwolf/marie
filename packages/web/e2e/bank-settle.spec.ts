@@ -75,7 +75,7 @@ const noSideways = async (target: Page): Promise<void> => {
 };
 
 async function issueInvoice(contactId: string, description: string, unitPrice: number, issueDate = '2026-03-01'): Promise<{ id: string; number: string }> {
-  const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId, issueDate, serviceFrom: issueDate, dueDate: '2026-04-30', lines: [{ description, unitPrice }] });
+  const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId, issueDate, serviceFrom: issueDate, dueDate: '2026-04-30', lines: [{ name: description, unitPrice }] });
   const check = await owner.command<{ issues: { id: string; severity: string }[] }>('invoice.validate', { id: draft.id });
   await owner.command('invoice.issue', { id: draft.id, acknowledgedWarnings: check.issues.filter((issue) => issue.severity === 'warning').map((issue) => issue.id) });
   const stored = await owner.command<{ document: { number: string } }>('invoice.get', { id: draft.id });

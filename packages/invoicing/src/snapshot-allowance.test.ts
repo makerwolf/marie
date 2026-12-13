@@ -3,7 +3,8 @@ import { en16931Of, type PrintInput } from './snapshot.js';
 
 const line = (position: number, net: number, documentDiscountNet: number) => ({
   position,
-  description: `Position ${position}`,
+  name: `Position ${position}`,
+  description: null,
   quantityMilli: 1000,
   unit: 'piece',
   unitPriceNet: net + documentDiscountNet,

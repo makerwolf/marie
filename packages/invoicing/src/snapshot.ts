@@ -17,6 +17,7 @@ import {
   type PrintableSeller,
   type VatCategory,
 } from '@marie/einvoice';
+import { richTextToPlain } from '@marie/richtext';
 import { UNIT_CODES } from './repository.js';
 import { discountOf, type DocumentDiscountInput } from './totals.js';
 import type {
@@ -143,7 +144,8 @@ function codeOf(codes: readonly TaxCode[], key: string): TaxCode | undefined {
 /** The document as the country rules read it. `codes` are the tax codes valid on the date of supply. */
 export function factsOf(view: DocumentView, seller: InvoiceParty, buyer: InvoiceParty, codes: readonly TaxCode[]): InvoiceFacts {
   const lines = view.lines.map((line): InvoiceLineFacts => ({
-    description: line.description,
+    // the country rules read the name of the line (ADR-0054 section 10)
+    description: line.name,
     quantityMilli: line.quantityMilli,
     taxCodeKey: line.taxCodeKey,
     rateBp: line.rateBp,
@@ -259,6 +261,27 @@ export function printableSellerOf(organization: PrintInput['organization'], loca
   };
 }
 
+/** The one stored text of a legacy line (ADR-0054), undefined for a line of the new model. */
+const legacyOf = (line: DocumentLineRecord): string | undefined => (line.legacyText === undefined || line.legacyText === null ? undefined : line.legacyText);
+
+/** The text of a line as the PDF draws it today: a legacy line as stored, otherwise the name and the plain text of the description below it. */
+function printedText(line: DocumentLineRecord): string {
+  const legacy = legacyOf(line);
+  if (legacy !== undefined) return legacy;
+  const plain = richTextToPlain(line.description);
+  return plain === '' ? line.name : `${line.name}\n${plain}`;
+}
+
+/** BT-153 and BT-154: a legacy line is split at its first line break as it always was; any other has its name and the plain text of its description. */
+function e16931TextOf(line: DocumentLineRecord): { readonly name: string; readonly description?: string } {
+  const legacy = legacyOf(line);
+  if (legacy !== undefined) {
+    return { name: legacy.split('\n')[0] as string, ...(legacy.includes('\n') && { description: legacy.split('\n').slice(1).join('\n') }) };
+  }
+  const plain = richTextToPlain(line.description);
+  return { name: line.name, ...(plain !== '' && { description: plain }) };
+}
+
 export function printableOf(input: PrintInput): PrintableInvoice {
   const { view, organization, contact, labels } = input;
   const locale = view.language;
@@ -270,7 +293,9 @@ export function printableOf(input: PrintInput): PrintableInvoice {
       : undefined;
     return {
       position: line.position,
-      description: line.description,
+      // What the renderer draws for now: a legacy line its one text as stored, any other the name and below it the description as plain text (slice 2 draws the structure).
+      description: printedText(line),
+      ...(legacyOf(line) === undefined && { name: line.name, richDescription: line.description }),
       quantityMilli: line.quantityMilli,
       unitLabel: labels[`unit.${line.unit}`] ?? line.unit,
       unitPrice: line.unitPrice,
@@ -370,8 +395,7 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
     const sign = cancellation ? -1 : 1;
     invoiceLines.push({
       id: String(line.position),
-      name: line.description.split('\n')[0] as string,
-      ...(line.description.includes('\n') && { description: line.description.split('\n').slice(1).join('\n') }),
+      ...e16931TextOf(line),
       quantityMilli: sign * line.quantityMilli,
       unitCode: UNIT_CODES[line.unit],
       unitPrice: line.unitPriceNet,

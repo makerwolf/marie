@@ -252,6 +252,7 @@ export async function beginOpenInvoices(plan: ImportPlan, ports: OpenPartPorts, 
           headerText: invoice.headerText,
           footerText: invoice.footerText,
           lines: invoice.lines.map((line) => ({
+            name: line.name,
             description: line.description,
             quantityMilli: line.quantityMilli,
             unit: line.unit,

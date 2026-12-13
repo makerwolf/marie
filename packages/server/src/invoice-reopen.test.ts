@@ -18,7 +18,7 @@ describe('reopening issued invoices (in memory)', () => {
     contactId = ((await run(env, 'contact.create', { name: 'Beispiel Handels GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321' }))['contact'] as { id: string }).id;
   }
   const draft = (extra: Record<string, unknown> = {}) =>
-    run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }], ...extra });
+    run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }], ...extra });
   const issued = async () => run(env, 'invoice.issue', { id: (await draft())['id'] });
   const get = async (id: string) => run(env, 'invoice.get', { id });
   /** A view inside the application: the web app's viewer. It does not take the file out of MARIE. */
@@ -51,7 +51,7 @@ describe('reopening issued invoices (in memory)', () => {
     expect((await get(first['id']))['reopen']).toMatchObject({ allowed: false, reasonCode: 'already_reopened' });
 
     // the draft commands work on it; the number is consumed
-    const edited = await run(env, 'invoice.draft.update', { id: first['id'], lines: [{ description: 'Fotoshooting (Studio)', unitPrice: 1100_00 }] });
+    const edited = await run(env, 'invoice.draft.update', { id: first['id'], lines: [{ name: 'Fotoshooting (Studio)', unitPrice: 1100_00 }] });
     expect(edited).toMatchObject({ status: 'issued', reopened: true, number: first['number'], totals: { gross: 1320_00 } });
     expect(await run(env, 'invoice.validate', { id: first['id'] })).toMatchObject({ canIssue: true, numberToBe: first['number'] });
     expect(Buffer.from(decodeBase64((await run(env, 'invoice.preview', { id: first['id'] }))['contentBase64'], 10_000_000)).toString('latin1').startsWith('%PDF-1.7')).toBe(true);
@@ -105,7 +105,7 @@ describe('reopening issued invoices (in memory)', () => {
     expect(reopened['episode']).toMatchObject({ policy: 'with_warning', reason: 'Falsche Leistungsbeschreibung', leftMarie: { left: true, kind: 'download' } });
     // the released version is replaced: the issue date defaults to the day of the reopening
     expect(reopened['document']).toMatchObject({ issueDate: '2026-06-03', dueDate: '2026-06-17' });
-    await run(env, 'invoice.draft.update', { id: first['id'], lines: [{ description: 'Fotoshooting, Studio, 2 Stunden', unitPrice: 1000_00 }] });
+    await run(env, 'invoice.draft.update', { id: first['id'], lines: [{ name: 'Fotoshooting, Studio, 2 Stunden', unitPrice: 1000_00 }] });
     const checked = await run(env, 'invoice.validate', { id: first['id'] });
     expect(checked['requiredNotes'].map((n: any) => n.key)).toEqual(['AT:invoice_note.replaces_earlier_version']);
 
@@ -141,10 +141,10 @@ describe('reopening issued invoices (in memory)', () => {
   it('reopen.cancel puts the revision back unchanged: same file, no new revision, the episode kept', async () => {
     const first = await issued();
     await run(env, 'invoice.reopen', { id: first['id'] });
-    await run(env, 'invoice.draft.update', { id: first['id'], lines: [{ description: 'Geändert', unitPrice: 5_00 }], headerText: 'x' });
+    await run(env, 'invoice.draft.update', { id: first['id'], lines: [{ name: 'Geändert', unitPrice: 5_00 }], headerText: 'x' });
     const restored = await run(env, 'invoice.reopen.cancel', { id: first['id'] });
     expect(restored['document']).toMatchObject({ status: 'issued', number: first['number'], revision: 1, pdfFileId: first['pdfFileId'], contentHash: first['contentHash'], headerText: null });
-    expect(restored['document']['lines'][0]).toMatchObject({ description: 'Fotoshooting', net: 1000_00 });
+    expect(restored['document']['lines'][0]).toMatchObject({ name: 'Fotoshooting', net: 1000_00 });
     expect(restored['episode']).toMatchObject({ state: 'cancelled', revision: 1 });
     const state = await get(first['id']);
     expect(state['revisions']).toHaveLength(1);

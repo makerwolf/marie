@@ -7,7 +7,7 @@
  */
 import { createHash } from 'node:crypto';
 import { cleanText, compareIds, flag, idOf, parseMinorUnits, scalarText } from './decimal.js';
-import { clipText, multilineText, unitResolver, type OpenInvoiceUnit } from './open-invoices.js';
+import { clipText, lineTextsOf, multilineText, unitResolver, type OpenInvoiceUnit } from './open-invoices.js';
 import type { Problems } from './reasons.js';
 
 type Row = Record<string, unknown>;
@@ -92,12 +92,13 @@ export function planItems(rows: { readonly parts: readonly unknown[]; readonly u
         number = null;
       } else numbers.add(number);
     }
-    const text = multilineText(row['text']);
-    if ([...name].length > 200 || (text !== null && [...text].length > 2000) || [...(rawNumber ?? '')].length > 50) problems.add('field_truncated', 'item');
+    // the name is one line of at most 300 characters; what does not fit starts the description (ADR-0054)
+    const texts = lineTextsOf(name, multilineText(row['text']), name);
+    if (texts.truncated || [...(rawNumber ?? '')].length > 50) problems.add('field_truncated', 'item');
     const fields = {
       number,
-      name: clipText(name, 200) as string,
-      description: clipText(text, 2000),
+      name: texts.name,
+      description: texts.description,
       unit: unit ?? 'piece',
       unitPriceNet: price,
       archived: scalarText(row['status']) !== '100',
