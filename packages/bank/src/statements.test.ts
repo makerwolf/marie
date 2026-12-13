@@ -638,12 +638,13 @@ describe('the seam and the old system format (in memory)', () => {
     expect((await run(env, 'bank_statement.list', {}))['statements']).toHaveLength(0);
   });
 
+  // About 2 s on a developer machine, 6 to 7 s on a GitHub runner: it checks the size limit, not the speed.
   it('a large file of tens of thousands of rows imports within the size limit', async () => {
     await setSeam('2030-01-01');
     const rows = Array.from({ length: 30_000 }, (_, i): Old => ({ id: String(1000 + i), date: `2025-0${(i % 9) + 1}-1${i % 9}`, amount: ((i % 2 === 0 ? 1 : -1) * (i + 1)) / 100, text: `Zahlung ${i}` }));
     const out = await importOld(rows);
     expect(out['counts']).toMatchObject({ added: 30_000, duplicates: 0, skippedAfterSeam: 0 });
-  });
+  }, 20_000);
 
   it('skips bank file entries on or before the seam and counts them; the balance check still covers the whole file', async () => {
     await setSeam('2025-01-15');
