@@ -204,11 +204,13 @@ Built:
   to 6.1, as XML or as the attachment of a PDF
   ([ADR-0029](adr/0029-structured-e-invoices-as-receipts.md),
   [notes](spikes/0036-e-invoice-reader-notes.md))
-- Extraction by a local model through Ollama, turned on by a setting of the
-  installation and run as a job after the capture; a mark per field in
-  three levels with the reason in words
+- Extraction by a local model through Ollama, run as a job after the
+  capture; a mark per field in three levels with the reason in words
   ([ADR-0030](adr/0030-model-extraction-and-confidence-on-review.md),
-  [notes](spikes/0037-model-extraction-notes.md))
+  [notes](spikes/0037-model-extraction-notes.md)); set up per
+  organization on the page "Einstellungen, Belegerkennung", with a hint
+  where it is missing
+  ([ADR-0056](adr/0056-extraction-set-up-in-the-web-app.md))
 - Receipts in a foreign currency without tax on the document, with stored
   exchange rates ([ADR-0026](adr/0026-foreign-currency.md),
   [notes](spikes/0034-foreign-currency-receipts-notes.md))
@@ -225,8 +227,7 @@ Built:
   ([ADR-0044](adr/0044-recurring-receipts-made-in-marie.md), slice 1)
 
 Open:
-- OCR for scans; a cloud provider; the choice of the provider per
-  organization
+- OCR for scans; a cloud provider
 - A first run of the extraction through the server with a real model
 - Calibrated confidence, the place of a value on the document, duplicate
   detection by supplier and number

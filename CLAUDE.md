@@ -1037,7 +1037,28 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   receipts were seen in screenshots (not dark mode, not English); the
   sentences were not read by the owner.
 
+- Belegerkennung set up in the web app (ADR-0056, built 2026-12-13,
+  migration 0091, limits in its "As built"): the variables
+  `MARIE_EXTRACTION`, `MARIE_OLLAMA_MODEL`, `MARIE_OLLAMA_URL` are no
+  longer read (the server warns at start); never run against a real
+  Ollama or in the Docker image; `extraction_settings.check` needs no
+  approval for an agent that holds the scope; several organizations of
+  different owners on one installation can each point the server into
+  the operator's network; a receipt with a failed run is not in the inbox
+  offer; no page was seen by eye, on a phone, in dark mode or in English;
+  the sentences were not read by the owner. The older item "Model
+  extraction (ADR-0030)" holds except where it speaks of the provider as
+  a setting of the installation.
+
 ## Waiting for the owner
+
+- Belegerkennung (ADR-0056): `pnpm db:migrate` (migration 0091), `pnpm
+  web:build`, restart the server; follow the hint above "Belege" to
+  "Einstellungen, Belegerkennung", check `http://127.0.0.1:11434`, choose
+  a model, save, and let the receipts in the inbox be read; look at the
+  marks on one receipt with a text layer and one photo; read the
+  sentences. This is also the first run of the extraction through the
+  server with a real model.
 
 - One toolbar for search and filters (ADR-0055): `pnpm web:build`,
   restart the server (no migration); look at "Belege", "Rechnungen",
@@ -1209,8 +1230,6 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   docs/spikes/0033-deployment-notes.md).
 - Compare `private/import-totals.csv` with the sevdesk figures before any
   real import.
-- Try the extraction once through the server and the review page
-  (`MARIE_EXTRACTION=ollama`, `MARIE_OLLAMA_MODEL`).
 - Send the tax-advisor questions (Q-48 and the priority-A ones first).
 - Before the first real import: look at the deviations
   `closed_year_vat_payment_as_expense` and Q-66; read EStR Rz 744 to 762

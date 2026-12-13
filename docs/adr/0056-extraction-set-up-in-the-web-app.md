@@ -1,6 +1,6 @@
 # ADR-0056: Extraction is set up in the web app, per organization
 
-- Status: Accepted (2026-12-13)
+- Status: Accepted (2026-12-13), built 2026-12-13
 - Decided by: the owner, in a question round on 2026-12-13 (he uploaded a
   test receipt, found no extraction on its page and no place to turn it
   on; "we want to do without `.env`")
@@ -132,6 +132,32 @@ says.
 Not in this slice: a step in the guided start (the hint above the
 receipt list is the entry), the extraction state in the receipt list, a
 cloud provider, OCR, suggestions for category and tax code.
+
+## As built (2026-12-13)
+
+Migration 0091 (`extraction_setting`); commands `extraction_settings.get`,
+`.check`, `.set` and `receipt.extract_inbox`; scope
+`extraction_settings:write` for the role owner; page
+`/settings/extraction`; the hints in `ExtractionHint.tsx`.
+
+- The check has a sixth reason, `busy`: the slots for calls to other
+  servers are all taken.
+- `extraction_settings.check` has the risk `read`: a holder of the scope,
+  an agent too, can ask a private address for its list of models without
+  an approval. No document is sent by it.
+- A probe holds a database connection for up to 5 s.
+- `inboxWaiting` and the inbox offer leave out a receipt with a failed
+  run; it is read again from its own page.
+- The inbox offer shows whenever extraction is on and receipts wait, not
+  only right after saving; it queues at most 200 per click.
+- The link to the settings from a failed run covers "not reachable" and
+  "cannot be used", not a timeout or another provider error.
+- A run that failed before an extractor existed stores the pipeline
+  version `unread`.
+- Tested against the mock Ollama only (unit, database and one e2e);
+  never against a real Ollama, never in the Docker image. No page was
+  seen by eye, on a phone, in dark mode or in English; the sentences
+  were not read by the owner.
 
 ## Alternatives considered
 
