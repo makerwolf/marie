@@ -571,7 +571,9 @@ export type ReceiptErrorCode =
   | 'asset_on_income_receipt'
   | 'private_share_on_income'
   | 'private_share_on_asset'
-  | 'direction_not_for_series';
+  | 'direction_not_for_series'
+  | 'replace_required'
+  | 'series_receipt';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
 export class ReceiptError extends DomainError<ReceiptErrorCode> {

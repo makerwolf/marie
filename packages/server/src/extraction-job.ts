@@ -328,6 +328,7 @@ export class ExtractionJob implements ExtractionPort {
           durationMs: Math.round(performance.now() - started),
           result: outcome,
           ...(assignFailed && { assignFailed: true }),
+          ...(request.replaces !== undefined && { replaces: request.replaces }),
         },
         { actor: { type: 'user', id: request.userId, scopes: SCOPES }, channel: 'job', organizationId: request.organizationId, now: clock() },
       );

@@ -157,8 +157,8 @@ describe('receipt.capture with a local model', () => {
     expect(extractEvent?.output).not.toHaveProperty('paymentHints');
     await job.idle();
     expect(await run(env, 'receipt.get', { id })).toMatchObject({ status: 'needs_review', supplierName: 'Zwirbel & Nimmer Bürobedarf GmbH', extraction: { method: 'model', outcome: 'applied' } });
-    // only the newest run counts
-    await expect(refused(env, 'receipt.extract', { id })).resolves.toMatchObject({ code: 'wrong_status' });
+    // a receipt in needs_review is read again only with `replace`
+    await expect(refused(env, 'receipt.extract', { id })).resolves.toMatchObject({ code: 'replace_required' });
   });
 
   it('leaves a receipt alone that a person changed while the model was working', async () => {
@@ -234,7 +234,7 @@ describe('receipt.capture with a local model', () => {
     const { job, env } = await withModel({ chat: answerFor('de-invoice-1') });
     const hybrid = await renderHybridInvoice(domesticStandard, { labels: labelsDeAt, createdAt: new Date('2026-11-25T12:00:00Z'), producer: 'test' });
     const structured = await capture(env, hybrid, 'rechnung.pdf');
-    expect(await refused(env, 'receipt.extract', { id: structured['receipt'].id })).toMatchObject({ code: 'wrong_status' });
+    expect(await refused(env, 'receipt.extract', { id: structured['receipt'].id })).toMatchObject({ code: 'structured_run' });
     await job.idle();
   });
 
