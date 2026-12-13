@@ -1,8 +1,10 @@
+import { useId, useState, type ReactNode } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { callCommand } from '../../api/client';
 import { useI18n } from '../../i18n';
 import { Link } from '@tanstack/react-router';
 import { Alert, ErrorNotice } from '../../ui/Alert';
+import { Dialog } from '../../ui/Dialog';
 import { ExtractionHintBox } from '../extraction/ExtractionHint';
 import { allWithoutTextLayer, fieldsToLookAt, modelReadable, type LineState, type ModelRun } from './extractionModel';
 import type { ReceiptDetail } from './receiptModel';
@@ -56,6 +58,8 @@ export function ExtractionNote({
   canWrite = false,
   canSetUp = false,
   historyAgrees,
+  inSeries = false,
+  unsaved = false,
 }: {
   extraction: Extraction | null;
   /** Whether a model is on and a job is reading this receipt now; absent: nothing is said about a model that is not there. */
@@ -69,6 +73,10 @@ export function ExtractionNote({
   canSetUp?: boolean;
   /** The positions of lines whose category the supplier history proposes too: their quiet history mark stands, and the note does not count them. */
   historyAgrees?: ReadonlySet<number> | undefined;
+  /** The receipt belongs to a receipt series: a model does not read it again. */
+  inSeries?: boolean;
+  /** The form holds input that is not saved: reading again waits until it is saved or discarded. */
+  unsaved?: boolean;
 }) {
   const { t } = useI18n();
   if (state?.jobRunning === true) {
@@ -79,7 +87,19 @@ export function ExtractionNote({
     );
   }
   const canAsk = canWrite && state?.providerOn === true && status === 'inbox' && receiptId !== undefined && modelReadable(mimeType);
+  // A second reading (`receipt.extract` with `replace`): a receipt in review, read before or filled by hand, never a series receipt or a structured e-invoice.
+  const canAskAgain =
+    canWrite && state?.providerOn === true && status === 'needs_review' && receiptId !== undefined && modelReadable(mimeType) && !inSeries && (extraction === null || extraction.method === 'model');
+  const again = canAskAgain && receiptId !== undefined ? <ReadAgain receiptId={receiptId} unsaved={unsaved} /> : null;
   if (extraction === null) {
+    if (again !== null) {
+      return (
+        <Alert kind="info" title={t('extraction.idle.title')} live={false}>
+          <span>{t('extraction.idle.body', { model: state?.model ?? '' })}</span>
+          {again}
+        </Alert>
+      );
+    }
     // Nothing was decided about receipt recognition: a receipt in the inbox that no model will read says where to set it up (ADR-0056, section 4).
     if (canSetUp && state?.setting === 'undecided' && status === 'inbox') return <ExtractionHintBox title={t('extraction.idle.title')} />;
     if (!canAsk) return null;
@@ -90,7 +110,7 @@ export function ExtractionNote({
       </Alert>
     );
   }
-  if (extraction.method === 'model') return <ModelNote run={extraction} canAsk={canAsk} receiptId={receiptId} canSetUp={canSetUp} historyAgrees={historyAgrees} />;
+  if (extraction.method === 'model') return <ModelNote run={extraction} canAsk={canAsk} again={again} receiptId={receiptId} canSetUp={canSetUp} historyAgrees={historyAgrees} />;
   const version = extraction.syntax === 'ebinterface' ? versionLabel(extraction.specification) : undefined;
   const syntax = version === undefined ? t(`extraction.syntax.${extraction.syntax}`) : t('extraction.syntax.ebinterfaceVersion', { version });
   return (
@@ -122,7 +142,7 @@ function ProblemList({ problems }: { problems: Extraction['problems'] }) {
 }
 
 /** The note of a run of a local model (ADR-0030 section 7): who read it, that every value is a proposal, how many fields ask for a look. */
-function ModelNote({ run, canAsk, receiptId, canSetUp, historyAgrees }: { run: ModelRun; canAsk: boolean; receiptId: string | undefined; canSetUp: boolean; historyAgrees: ReadonlySet<number> | undefined }) {
+function ModelNote({ run, canAsk, again, receiptId, canSetUp, historyAgrees }: { run: ModelRun; canAsk: boolean; again: ReactNode; receiptId: string | undefined; canSetUp: boolean; historyAgrees: ReadonlySet<number> | undefined }) {
   const { t } = useI18n();
   if (run.outcome === 'failed') {
     return (
@@ -137,6 +157,7 @@ function ModelNote({ run, canAsk, receiptId, canSetUp, historyAgrees }: { run: M
           </p>
         )}
         {canAsk && receiptId !== undefined && <ExtractButton receiptId={receiptId} label={t('extraction.retry')} />}
+        {again}
       </Alert>
     );
   }
@@ -153,7 +174,67 @@ function ModelNote({ run, canAsk, receiptId, canSetUp, historyAgrees }: { run: M
       )}
       {applied && allWithoutTextLayer(run) && <span data-testid="extraction-no-text">{t('extraction.model.noText')}</span>}
       <ProblemList problems={run.problems} />
+      {again}
     </Alert>
+  );
+}
+
+/**
+ * Reading a receipt in review once more: a confirmation first, because the new run overwrites what the model reads, also what a person changed, and
+ * replaces the lines. While the form holds unsaved input the button is disabled and says why (the new values would meet input that is not saved).
+ */
+function ReadAgain({ receiptId, unsaved }: { receiptId: string; unsaved: boolean }) {
+  const { t } = useI18n();
+  const client = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const titleId = useId();
+  const whyId = useId();
+  const ask = useMutation({
+    mutationFn: () => callCommand('receipt.extract', { id: receiptId, replace: true }),
+    onSuccess: async (updated) => {
+      setOpen(false);
+      client.setQueryData(['command', 'receipt.get', { id: receiptId }], updated);
+      await client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
+    },
+  });
+  return (
+    <>
+      <p>
+        <button
+          type="button"
+          className="btn btn-sm"
+          disabled={unsaved}
+          aria-describedby={unsaved ? whyId : undefined}
+          onClick={() => {
+            ask.reset();
+            setOpen(true);
+          }}
+          data-testid="extract-again"
+        >
+          {t('extraction.again')}
+        </button>
+      </p>
+      {unsaved && (
+        <p id={whyId} className="muted" data-testid="extract-again-why">
+          {t('extraction.again.unsaved')}
+        </p>
+      )}
+      <Dialog open={open} onClose={() => setOpen(false)} labelledBy={titleId}>
+        <div className="stack">
+          <h2 id={titleId}>{t('extraction.again.title')}</h2>
+          <p>{t('extraction.again.body')}</p>
+          {ask.error !== null && <ErrorNotice error={ask.error} />}
+          <div className="cluster">
+            <button type="button" className="btn btn-primary" disabled={ask.isPending} onClick={() => ask.mutate()} data-testid="extract-again-confirm">
+              {t('extraction.again.confirm')}
+            </button>
+            <button type="button" className="btn" onClick={() => setOpen(false)}>
+              {t('common.cancel')}
+            </button>
+          </div>
+        </div>
+      </Dialog>
+    </>
   );
 }
 

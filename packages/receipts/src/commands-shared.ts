@@ -370,6 +370,11 @@ export interface ExtractionRequest {
   /** The address of Ollama and the tag of the model, from the setting of the organization when the read was asked for. */
   readonly url: string;
   readonly model: string;
+  /**
+   * Set when the run replaces the proposal of a receipt that was read before (`receipt.extract` with `replace`): the state of the receipt when it was asked
+   * for (`receiptStateOf`). The run is applied only while the receipt still has this state and is in `needs_review`.
+   */
+  readonly replaces?: string;
 }
 
 export interface ReceiptCommandOptions {

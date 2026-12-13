@@ -136,6 +136,7 @@ Hintergründe: [ADR-0056](../adr/0056-extraction-set-up-in-the-web-app.md),
 | Das Modell liest gerade | **Das Dokument wird gelesen**; es kann einige Minuten dauern, die Seite aktualisiert sich von selbst |
 | Gelesen | **Von einem lokalen Modell gelesen**, mit Modellname, dem Satz „Jeder Wert ist ein Vorschlag“ und der Zahl der Felder, die Sie prüfen sollten (**Bitte prüfen Sie # Felder.** oder **Kein Feld ist besonders gekennzeichnet.**) |
 | Fehlgeschlagen | **Das Modell konnte das Dokument nicht lesen**, mit Grund und **Noch einmal versuchen** |
+| Der Beleg liegt in der **Prüfung** (gelesen oder von Hand ausgefüllt), ein Modell ist an | In jedem der Kästen darüber (auch ohne Lauf und nach einem Fehlschlag) der Knopf **Noch einmal lesen lassen**, siehe unten |
 | Beleg wurde währenddessen geändert | Die Werte wurden nicht übernommen (**Der Beleg wurde geändert, während das Modell las.**) |
 | Dokument ohne Text (Scan, Foto) | **Das Dokument hat keinen lesbaren Text. Die Werte konnten nicht gegengeprüft werden.** (einmal im Kasten, nicht bei jedem Feld) |
 
@@ -145,6 +146,29 @@ einem Fehler geantwortet, oder die Antwort war nicht brauchbar; auch **Die gespe
 werden** und **Das Modell hat keinen Wert im Dokument gefunden**. Den Knopf zum Anstoßen sehen nur Personen, die
 Belege ändern dürfen, und nur bei Belegen im **Eingang**. Liegt der Fehler beim Modell selbst (nicht erreichbar, nicht
 verwendbar), sieht die Inhaberin oder der Inhaber im Kasten den Link **Einstellungen der Belegerkennung**.
+
+### Einen Beleg noch einmal lesen lassen
+
+Ein Beleg in der **Prüfung** lässt sich ein weiteres Mal lesen: wenn der Auftrag an das Modell besser geworden ist, ein
+erster Lauf nur die Hälfte gefunden hat oder Sie ein besseres Modell gewählt haben. Der Knopf **Noch einmal lesen
+lassen** steht im Hinweiskasten, wenn
+
+- der Beleg in der **Prüfung** liegt (ein bereit gemeldeter Beleg geht zuerst, wie sonst, zurück in die Prüfung),
+- ein Modell eingeschaltet ist und die Datei ein PDF, JPEG oder PNG ist,
+- der Beleg nicht aus einer strukturierten E-Rechnung gelesen wurde und zu keiner Belegserie gehört,
+- Sie Belege ändern dürfen.
+
+Der Knopf fragt nach: **Beleg noch einmal lesen lassen?** – „Das Modell liest das Dokument neu. Was es liest, ersetzt
+die Werte und die Zeilen dieses Belegs, auch die, die Sie geändert haben. Was es nicht liest, bleibt stehen.“ Mit
+**Lesen lassen** beginnt der Lauf, mit **Abbrechen** bleibt alles, wie es ist. Hat das Formular ungespeicherte
+Eingaben, ist der Knopf gesperrt („Speichern oder verwerfen Sie zuerst Ihre Änderungen.“).
+
+Was der neue Lauf tut: Jeder Kopfwert, den er liest, überschreibt den Wert des Belegs; ein Wert, den er nicht liest,
+bleibt stehen. Die Zeilen des Belegs (mit Kategorie, Steuercode, Privatanteil und Anlagewahl) werden durch die Zeilen
+des Laufs ersetzt, aber nur, wenn der Lauf mindestens eine Zeile vorschlägt; ohne Zeilen bleiben die vorhandenen. Der
+Beleg bleibt in der **Prüfung**. Schlägt der Lauf fehl, ändert sich nichts am Beleg, der Fehlschlag steht im Kasten.
+Ändern Sie den Beleg oder ändert sich sein Zustand, während das Modell liest, werden die Werte nicht übernommen. Die
+Marken und die Zahl im Kasten gehören immer zum neuesten Lauf; frühere Läufe bleiben gespeichert.
 
 ### Die Marken an den Feldern
 
@@ -227,6 +251,11 @@ Befehle (Details in [befehle/receipt.md](befehle/receipt.md)):
 - `receipt.capture` legt die Datei ab und liest dabei eine strukturierte E-Rechnung; ein Modelllauf startet danach.
 - `receipt.extract` stößt das Lesen durch das Modell für einen Beleg im Eingang an (Wiederholung nach Fehlschlag
   oder Beleg, der vor dem Einschalten kam). Er kehrt sofort zurück; `receipt.get` zeigt `extractionState`.
+  Ein Beleg in der **Prüfung** wird nur mit `replace: true` gelesen (sonst `replace_required`): der neue Lauf
+  überschreibt die Kopfwerte, die er liest, und ersetzt die Zeilen, wenn er welche vorschlägt (Näheres oben im Abschnitt
+  „Einen Beleg noch einmal lesen lassen“). Nicht für bereite, gebuchte, abgelehnte oder importierte Belege
+  (`wrong_status`), nicht für Belege aus einer E-Rechnung (`structured_run`) oder einer Serie (`series_receipt`).
+  Hat sich der Beleg währenddessen geändert, bleibt der Lauf gespeichert und wird nicht übernommen (`not_applied`).
 - `receipt.get` zeigt eine Zusammenfassung des Laufs (Methode, Format, Probleme, je Feld Name, Stufe und Gründe),
   nicht den gelesenen Inhalt. Die Zahl je Feld ist ein Regelwert, keine Wahrscheinlichkeit.
 - `receipt.get_file` liefert die Originaldatei (Bereich `files:read`).
@@ -239,7 +268,7 @@ Befehle (Details in [befehle/receipt.md](befehle/receipt.md)):
 - Die inhaltlichen Vorschläge gibt es für Belege, die das Modell liest; eine strukturierte E-Rechnung bekommt keine, und
   eine eigene Zeile je Artikel (statt je Steuersatz) und Fahrzeuge gehören nicht dazu. Die Zeile aus den Summen hat keinen Text, wenn die Steuer kein ganzer
   Prozentsatz der Basis ist; mit nur dem Brutto entsteht keine Zeile. Speichern Sie Zeilen mit anderen Summen, ersetzt die Summe der Zeilen
-  die vorgeschlagenen Summen, und **Laut Dokument** verschwindet. Kein erneutes Lesen eines früher abgelegten Belegs; die
+  die vorgeschlagenen Summen, und **Laut Dokument** verschwindet. Ein früher abgelegter Beleg wird nur auf Wunsch noch einmal gelesen (siehe oben); die
   E-Rechnung wird auch im Import aus dem alten System nicht gelesen.
 - Die Pfade der CII-Dateien sind gegen Muster und MARIEs eigenen Schreiber geprüft, nicht gegen das Schema;
   ebInterface kennt keine Steuerkategorie in Version 4. MARIE ist kein Validator. Mit einer E-Rechnung eines echten

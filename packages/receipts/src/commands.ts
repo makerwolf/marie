@@ -73,6 +73,7 @@ import {
   kindFitsDirection,
   type FileSource,
   type NewReceiptLine,
+  type ReceiptDetail,
   type ReceiptDirection,
   type ReceiptPatch,
 } from './repository.js';
@@ -97,6 +98,16 @@ export async function markReceiptReady(context: HandlerContext, receiptId: strin
     throw new ReceiptError('not_ready', `The receipt cannot be marked ready: ${errors.map((check) => check.message).join(' ')}`);
   }
   await repository(context).setStatus(receiptId, { status: 'ready', reviewedBy: { type: context.actor.type, id: context.actor.id }, rejectedReason: null });
+}
+
+/**
+ * The state of a receipt as a short hash: its header, payment hints, status and lines, never the run or the files. A second reading
+ * (`receipt.extract` with `replace`) remembers it when it is asked for and is applied only while the receipt still has it, so a change made while
+ * the model read (also a change back) is never written over. The value is a hash of document content: it is not output and not audited.
+ */
+function receiptStateOf(receipt: ReceiptDetail): string {
+  const { files: _files, entries: _entries, extraction: _extraction, reviewedAt: _reviewedAt, ...rest } = receipt;
+  return sha256Hex(new TextEncoder().encode(JSON.stringify(rest)));
 }
 
 export function registerReceiptCommands(registry: CommandRegistry, countries: CountryRegistry, options: ReceiptCommandOptions = {}): void {
@@ -301,29 +312,59 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
     defineCommand({
       name: 'receipt.extract',
       description:
-        'Ask the local model of the organization to read the document of a receipt that is still in the inbox (a retry after a failed run, or a receipt captured before the model was turned on). For all receipts that wait, see receipt.extract_inbox. ' +
-        'The command returns at once; a job reads the document in the background (minutes at most) and then moves the receipt to needs_review with the values as a proposal, ' +
-        'or stores a failed run. Poll receipt.get: extractionState.jobRunning is true meanwhile. Refused: no_provider (the organization has not turned a model on: extractionState.setting is not ollama), wrong_status ' +
-        '(the receipt is not in the inbox), structured_run (its values were read from a structured e-invoice: the model is never used for those), job_running (a job is working for this receipt already).',
-      input: z.object({ id }),
+        'Ask the local model of the organization to read the document of a receipt: one in the inbox (a retry after a failed run, or a receipt captured before the model was turned on), ' +
+        'or, with replace: true, one in needs_review that was read before or filled by hand (the prompt got better, a first run failed half, a better model was chosen). For all receipts that wait in the inbox, see receipt.extract_inbox. ' +
+        'The command returns at once; a job reads the document in the background (minutes at most), then stores the run. Poll receipt.get: extractionState.jobRunning is true meanwhile. ' +
+        'What replace does: every header value the new run reads OVERWRITES the value of the receipt, also one a person changed; a value the run does not read stays as it is. ' +
+        'The lines of the receipt (with their categories, tax codes, private shares and asset choices) are REPLACED by the lines the run proposes, but only if the run proposes at least one; a run without lines leaves the lines alone. ' +
+        'The receipt stays in needs_review. A failed run changes nothing on the receipt and is stored as a failed run; if the receipt was changed or left needs_review while the model read, the run is stored and not applied (outcome not_applied). ' +
+        'Earlier runs stay stored; receipt.get shows the newest one. For a receipt in the inbox replace changes nothing. ' +
+        'Refused: no_provider (the organization has not turned a model on: extractionState.setting is not ollama), replace_required (the receipt is in needs_review and replace was not given: reading again overwrites what a person entered), ' +
+        'wrong_status (the receipt is neither in the inbox nor in needs_review: a ready receipt goes back to review first with receipt.update, a booked, rejected or imported one is not read), ' +
+        'structured_run (its values were read from a structured e-invoice: the model is never used for those), series_receipt (the receipt belongs to a receipt series), file_not_found (no file), ' +
+        'invalid_input (the file is not a PDF, JPEG or PNG), job_running (a job is working for this receipt already).',
+      input: z.object({
+        id,
+        /** Needed for a receipt in `needs_review`: the new run overwrites its values and replaces its lines. */
+        replace: z.boolean().optional(),
+      }),
       output: receiptWithStateOutput,
       scope: 'receipts:write',
       risk: 'draft',
       inverse: 'receipt.reject',
       auditOutput: (output) => redactReceiptForAudit(output),
-      handler: async ({ id: receiptId }, context) => {
+      handler: async ({ id: receiptId, replace }, context) => {
         const reading = await readingSetting(context, extraction);
         if (extraction === undefined || reading === undefined) throw new ReceiptError('no_provider', 'Reading documents with a model is not turned on for this organization (extraction_settings.get says its state).');
         const receipt = await requireReceipt(context, receiptId);
-        if (receipt.status !== 'inbox') throw new ReceiptError('wrong_status', `The receipt is ${receipt.status}; only a receipt in the inbox can be read by a model.`);
+        if (receipt.status !== 'inbox' && receipt.status !== 'needs_review') {
+          throw new ReceiptError('wrong_status', `The receipt is ${receipt.status}; only a receipt in the inbox or in needs_review can be read by a model.`);
+        }
         if (receipt.extraction?.method === 'structured') throw new ReceiptError('structured_run', 'The values of this receipt were read from a structured e-invoice; a model is not used for it.');
+        if (receipt.series !== null) throw new ReceiptError('series_receipt', 'This receipt belongs to a receipt series; a model does not read it.');
+        const again = receipt.status === 'needs_review';
+        if (again && replace !== true) {
+          throw new ReceiptError(
+            'replace_required',
+            'This receipt was read or filled in already. Reading it again overwrites the header values the model reads and replaces the lines (if the model proposes any), also what a person entered; give replace: true to do that.',
+          );
+        }
         const file = receipt.files[0];
         if (file === undefined) throw new ReceiptError('file_not_found', 'The receipt has no file.');
         if (!MODEL_READABLE.test(file.mimeType)) throw new ReceiptError('invalid_input', `A model reads PDF, JPEG and PNG documents, not ${file.mimeType}.`);
         const userId = personOf(context);
         if (userId === undefined) throw new ReceiptError('invalid_input', 'The model reads as a person; this caller acts for none.');
         if (!extraction.reserve(context.organizationId, receiptId)) throw new ReceiptError('job_running', 'A job is reading this receipt already.');
-        const request = { organizationId: context.organizationId, receiptId, fileId: file.id, storageKey: file.storageKey, mimeType: file.mimeType, userId, ...reading };
+        const request = {
+          organizationId: context.organizationId,
+          receiptId,
+          fileId: file.id,
+          storageKey: file.storageKey,
+          mimeType: file.mimeType,
+          userId,
+          ...reading,
+          ...(again && { replaces: receiptStateOf(receipt) }),
+        };
         context.tx.get(COMMIT_HOOKS).add(
           () => extraction.start(request),
           () => extraction.release(context.organizationId, receiptId),
@@ -351,6 +392,8 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         durationMs: z.int().min(0).max(86_400_000),
         /** The assigning step of the job failed or timed out: the run is stored without categories and says so (`categories_not_assigned`). */
         assignFailed: z.boolean().optional(),
+        /** The state of the receipt when a second reading was asked for (`receipt.extract` with `replace`); absent for a first reading. Never audited. */
+        replaces: z.string().min(1).max(100).optional(),
         result: z.discriminatedUnion('status', [
           z.object({
             status: z.literal('read'),
@@ -377,6 +420,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         durationMs: input.durationMs,
         status: input.result.status,
         ...(input.assignFailed === true && { assignFailed: true }),
+        ...(input.replaces !== undefined && { replace: true }),
         ...(input.result.status === 'failed' && { failure: input.result.failure }),
         ...(input.result.status === 'read' && { fieldsGiven: Object.entries(input.result.prediction.fields).filter(([, field]) => field?.value != null).map(([name]) => name) }),
       }),
@@ -409,14 +453,23 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           });
         }
         const problemsOfRun = input.assignFailed === true ? [...proposal.problems, problemOf('categories_not_assigned')] : proposal.problems;
-        const open = receipt.status === 'inbox' && receipt.journalEntryId === null;
+        // A first reading applies to a receipt in the inbox; a second one (`replaces`) to one in needs_review that is still in the state it had when it was asked for.
+        const open =
+          input.replaces === undefined
+            ? receipt.status === 'inbox' && receipt.journalEntryId === null
+            : receipt.status === 'needs_review' && receipt.journalEntryId === null && receipt.series === null && receiptStateOf(receipt) === input.replaces;
         if (!open) {
           await repo.addModelRun({ ...run, outcome: 'not_applied', problems: [...problemsOfRun, problemOf('not_applied')], fields: proposal.fields });
           return { outcome: 'not_applied' as const, fieldsStored: proposal.fields.length };
         }
-        if (Object.values(proposal.patch).some((value) => value !== undefined)) await repo.updateHeader(input.receiptId, proposal.patch);
+        let patch: ReceiptPatch = proposal.patch;
+        // The tax stated in the base currency belongs to a document in a foreign currency (as receipt.update): a read that turns the currency into the base currency drops it.
+        if (input.replaces !== undefined && patch.currency != null && receipt.statedTaxBase !== null && patch.currency === (await organizationOf(context)).baseCurrency) {
+          patch = { ...patch, statedTaxBase: null };
+        }
+        if (Object.values(patch).some((value) => value !== undefined)) await repo.updateHeader(input.receiptId, patch);
         if (proposal.lines.length > 0) await repo.replaceLines(input.receiptId, proposal.lines);
-        await repo.setStatus(input.receiptId, { status: 'needs_review', reviewedBy: null, rejectedReason: null });
+        if (input.replaces === undefined) await repo.setStatus(input.receiptId, { status: 'needs_review', reviewedBy: null, rejectedReason: null });
         await repo.addModelRun({ ...run, outcome: 'applied', problems: problemsOfRun, fields: proposal.fields });
         if (proposal.patch.issueDate !== undefined && proposal.patch.issueDate !== null) {
           const organization = await organizationOf(context);

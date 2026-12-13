@@ -152,15 +152,16 @@ describe('ExtractionNote, run of a local model', () => {
     expect(api.callsTo('POST /api/commands/receipt.extract')[0]?.body).toEqual({ id: 'r-1' });
   });
 
-  it('offers no retry when no model is on, the receipt left the inbox, or the person may not write', () => {
+  it('offers no retry when no model is on, the receipt is past review, or the person may not write', () => {
     for (const props of [
       { state: { ...idle, providerOn: false }, status: 'inbox' as const, canWrite: true },
-      { state: idle, status: 'needs_review' as const, canWrite: true },
+      { state: idle, status: 'ready' as const, canWrite: true },
       { state: idle, status: 'inbox' as const, canWrite: false },
     ]) {
       const { unmount } = renderIn(<ExtractionNote extraction={model({ outcome: 'failed', fields: [] })} receiptId="r-1" mimeType="application/pdf" {...props} />);
       expect(screen.getByText('Das Modell konnte das Dokument nicht lesen')).toBeInTheDocument();
       expect(screen.queryByTestId('extract')).not.toBeInTheDocument();
+      expect(screen.queryByTestId('extract-again')).not.toBeInTheDocument();
       unmount();
     }
   });
@@ -175,7 +176,7 @@ describe('ExtractionNote, run of a local model', () => {
     const cases = [
       { state: idle, status: 'inbox' as const, mimeType: 'application/xml' },
       { state: { ...idle, providerOn: false }, status: 'inbox' as const, mimeType: 'application/pdf' },
-      { state: idle, status: 'needs_review' as const, mimeType: 'application/pdf' },
+      { state: idle, status: 'ready' as const, mimeType: 'application/pdf' },
     ];
     for (const props of cases) {
       const { container, unmount } = renderIn(<ExtractionNote extraction={null} receiptId="r-1" canWrite {...props} />);
@@ -195,5 +196,80 @@ describe('ExtractionNote, run of a local model', () => {
     renderIn(<ExtractionNote extraction={model()} />, { locale: 'en' });
     expect(screen.getByText('Read by a local model')).toBeInTheDocument();
     expect(screen.getByTestId('extraction-look')).toHaveTextContent('2 fields ask for a look.');
+  });
+});
+
+describe('ExtractionNote, reading a receipt in review once more', () => {
+  const props = { state: idle, receiptId: 'r-1', status: 'needs_review' as const, mimeType: 'application/pdf', canWrite: true };
+  const button = () => screen.queryByRole('button', { name: 'Noch einmal lesen lassen' });
+
+  it('is offered after an applied run, a run that was not applied, a failed run and where no run exists yet', () => {
+    for (const extraction of [model(), model({ outcome: 'not_applied' }), model({ outcome: 'failed', fields: [] }), null]) {
+      const { unmount } = renderIn(<ExtractionNote extraction={extraction} {...props} />);
+      expect(button()).toBeEnabled();
+      unmount();
+    }
+  });
+
+  it('is not offered for a structured e-invoice, a receipt of a series, an unreadable file, no model, no right to write or a receipt outside review', () => {
+    const cases: [Record<string, unknown>, unknown][] = [
+      [{}, run],
+      [{ inSeries: true }, model()],
+      [{ mimeType: 'application/xml' }, model()],
+      [{ state: { ...idle, providerOn: false } }, model()],
+      [{ canWrite: false }, model()],
+      [{ status: 'ready' }, model()],
+      [{ status: 'booked' }, model()],
+      [{ status: 'rejected' }, model()],
+      [{ status: 'inbox' }, model()],
+    ];
+    for (const [change, extraction] of cases) {
+      const { unmount } = renderIn(<ExtractionNote extraction={extraction as never} {...props} {...change} />);
+      expect(button()).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
+  it('asks for a confirmation that says what the new run replaces, and asks with replace only after it', async () => {
+    const api = mockApi({ 'POST /api/commands/receipt.extract': () => ok({ id: 'r-1', extractionState: { ...idle, jobRunning: true } }), 'POST /api/commands/receipt.list': () => ok({ receipts: [] }) });
+    renderIn(<ExtractionNote extraction={model()} {...props} />);
+    await userEvent.click(button()!);
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('heading', { name: 'Beleg noch einmal lesen lassen?' })).toBeInTheDocument();
+    expect(within(dialog).getByText(/Das Modell liest das Dokument neu\. Was es liest, ersetzt die Werte und die Zeilen dieses Belegs, auch die, die Sie geändert haben\. Was es nicht liest, bleibt stehen\./u)).toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/receipt.extract')).toHaveLength(0);
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Lesen lassen' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/receipt.extract')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/receipt.extract')[0]?.body).toEqual({ id: 'r-1', replace: true });
+  });
+
+  it('asks nothing when the person cancels', async () => {
+    const api = mockApi({ 'POST /api/commands/receipt.extract': () => ok({ id: 'r-1' }) });
+    renderIn(<ExtractionNote extraction={model()} {...props} />);
+    await userEvent.click(button()!);
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Abbrechen' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Beleg noch einmal lesen lassen?' })).not.toBeInTheDocument());
+    expect(api.callsTo('POST /api/commands/receipt.extract')).toHaveLength(0);
+  });
+
+  it('is disabled with unsaved input and says why', () => {
+    renderIn(<ExtractionNote extraction={model()} {...props} unsaved />);
+    expect(button()).toBeDisabled();
+    expect(button()).toHaveAccessibleDescription('Speichern oder verwerfen Sie zuerst Ihre Änderungen.');
+  });
+
+  it('shows the running state instead of the button while a job reads', () => {
+    renderIn(<ExtractionNote extraction={model()} {...props} state={{ ...idle, jobRunning: true }} />);
+    expect(screen.getByRole('status')).toHaveTextContent('Das Dokument wird gelesen');
+    expect(button()).not.toBeInTheDocument();
+  });
+
+  it('speaks English', async () => {
+    renderIn(<ExtractionNote extraction={model()} {...props} />, { locale: 'en' });
+    await userEvent.click(screen.getByRole('button', { name: 'Have it read again' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByRole('heading', { name: 'Have the receipt read again?' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Have it read' })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
   });
 });

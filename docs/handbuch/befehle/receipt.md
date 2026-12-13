@@ -646,7 +646,7 @@ Eingabe:
 
 ## receipt.extract
 
-Ask the local model of the organization to read the document of a receipt that is still in the inbox (a retry after a failed run, or a receipt captured before the model was turned on). For all receipts that wait, see receipt.extract_inbox. The command returns at once; a job reads the document in the background (minutes at most) and then moves the receipt to needs_review with the values as a proposal, or stores a failed run. Poll receipt.get: extractionState.jobRunning is true meanwhile. Refused: no_provider (the organization has not turned a model on: extractionState.setting is not ollama), wrong_status (the receipt is not in the inbox), structured_run (its values were read from a structured e-invoice: the model is never used for those), job_running (a job is working for this receipt already).
+Ask the local model of the organization to read the document of a receipt: one in the inbox (a retry after a failed run, or a receipt captured before the model was turned on), or, with replace: true, one in needs_review that was read before or filled by hand (the prompt got better, a first run failed half, a better model was chosen). For all receipts that wait in the inbox, see receipt.extract_inbox. The command returns at once; a job reads the document in the background (minutes at most), then stores the run. Poll receipt.get: extractionState.jobRunning is true meanwhile. What replace does: every header value the new run reads OVERWRITES the value of the receipt, also one a person changed; a value the run does not read stays as it is. The lines of the receipt (with their categories, tax codes, private shares and asset choices) are REPLACED by the lines the run proposes, but only if the run proposes at least one; a run without lines leaves the lines alone. The receipt stays in needs_review. A failed run changes nothing on the receipt and is stored as a failed run; if the receipt was changed or left needs_review while the model read, the run is stored and not applied (outcome not_applied). Earlier runs stay stored; receipt.get shows the newest one. For a receipt in the inbox replace changes nothing. Refused: no_provider (the organization has not turned a model on: extractionState.setting is not ollama), replace_required (the receipt is in needs_review and replace was not given: reading again overwrites what a person entered), wrong_status (the receipt is neither in the inbox nor in needs_review: a ready receipt goes back to review first with receipt.update, a booked, rejected or imported one is not read), structured_run (its values were read from a structured e-invoice: the model is never used for those), series_receipt (the receipt belongs to a receipt series), file_not_found (no file), invalid_input (the file is not a PDF, JPEG or PNG), job_running (a job is working for this receipt already).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -657,6 +657,7 @@ Eingabe:
 ```ts
 {
   id: string;
+  replace?: boolean;
 }
 ```
 
