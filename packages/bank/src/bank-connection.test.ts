@@ -134,6 +134,16 @@ describe('connecting a bank account (ADR-0032, slice 2a)', () => {
     }
   });
 
+  it('lets the provider drop the flow whose redirect address was refused', async () => {
+    const dropped: string[] = [];
+    const base = fakeConnection([{ kind: 'redirect', flow: FLOW, url: 'javascript:alert(1)' }]);
+    const env = setup({ connectionFor: () => ({ ...base.connection, dropFlow: (flow: string) => void dropped.push(flow) }) });
+    const bankAccount = await env.addAccount();
+    await run(env, 'bank_connection.search_banks', { term: 'Beispiel' });
+    await run(env, 'bank_connection.start', startInput(bankAccount.id));
+    expect(dropped).toEqual([FLOW]);
+  });
+
   it('starts with the return url of the server, and binds the account when the bank confirms', async () => {
     const env = setup({}, [redirect, connected([account('XX00OTHER'), account('FR14 2004 1010 0505 0001 3m02 606')])]);
     const bankAccount = await env.addAccount();
