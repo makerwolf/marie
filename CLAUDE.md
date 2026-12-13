@@ -1030,7 +1030,18 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   HTML was seen; not seen by the owner, on a phone or in dark mode; the
   sentences were not read by the owner.
 
+- One toolbar over every list (ADR-0055, built 2026-12-13, limits in
+  its "As built"): the access log keeps its own form under the toolbar;
+  view switches (state, status, role, archived) are no chips; the panel
+  starts closed for an amount from the address; only invoices and
+  receipts were seen in screenshots (not dark mode, not English); the
+  sentences were not read by the owner.
+
 ## Waiting for the owner
+
+- One toolbar for search and filters (ADR-0055): `pnpm web:build`,
+  restart the server (no migration); look at "Belege", "Rechnungen",
+  "Bank" and "Kontakte", open "Filter", set an amount and remove its chip.
 
 - Name and description of a line (ADR-0054): `pnpm db:migrate`
   (migration 0090), `pnpm web:build`, restart the server; write an
