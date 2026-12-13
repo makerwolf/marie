@@ -144,6 +144,27 @@ describe('handover tables', () => {
     expect(open[2]).toEqual(['Beleg', 'R-9', '2026-12-20', '', 'Lieferant', 'Ausgabe', 'bereit', 'EUR', '24,00', '0,00', '24,00', '0,00']);
   });
 
+  it('gives the header and every row of a table the same number of columns, and the deducted amount sits under its header in the invoices', () => {
+    const base = { baseCurrency: 'EUR', locale: 'de' as const, paths };
+    const receipts = parse(receiptsCsv([receipt(), receipt({ id: 'r2', currency: 'USD', paidBase: 4600 })], base));
+    const invoices = parse(invoicesCsv([invoice({ deducted: 5000 }), invoice({ id: 'd3', currency: 'USD', deducted: 700 })], base));
+    const open = parse(
+      openItemsCsv(
+        [{ id: 'r1', number: 'R-9', issueDate: '2026-12-20', dueDate: null, supplierName: 'L', direction: 'expense', status: 'ready', currency: 'EUR', gross: 2400 }],
+        [{ id: 'd2', number: 'RE-2', type: 'invoice', status: 'partly_paid', issueDate: '2026-05-10', dueDate: null, contactName: 'K', currency: 'EUR', gross: 120000, paid: 50000, deducted: 0 }],
+        'de',
+      ),
+    );
+    const journal = parse(journalCsv({ entries: [entry({ id: 'e1', sequenceNo: 1, lines: [line(1, 'a1', 1000), line(2, 'a2', -1000)] })], accounts, receipts: [receipt()], invoices: [], paths, locale: 'de' }));
+    for (const table of [receipts, invoices, open, journal, parse(accountsCsv(accounts, 'de'))]) {
+      for (const row of table) expect(row).toHaveLength(table[0]?.length as number);
+    }
+    expect(receipts[0]?.at(-1)).toBe('Dateien');
+    expect(invoices[0]?.at(-1)).toBe('Abgezogen');
+    expect(invoices[1]?.at(-1)).toBe('50,00');
+    expect(invoices[2]?.at(-1)).toBe('');
+  });
+
   it('writes every table of an organization that has nothing with its header row', () => {
     const tables = [
       journalCsv({ entries: [], accounts: [], receipts: [], invoices: [], paths: { receipt: new Map(), invoice: new Map() }, locale: 'de' }),
