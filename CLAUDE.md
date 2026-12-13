@@ -1011,6 +1011,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 ## Waiting for the owner
 
+- Foreign-currency receipts in settlements (ADR-0025 "As built
+  (2026-12-13)"): `pnpm web:build`, restart the server; on the bank page
+  explain the Payoneer credit of 2025-05-07 with "Mit mehreren Teilen
+  erklären" (the USD receipt with "Betrag auf dem Konto" and its counter
+  part), or let a new import run apply it.
+
 - Review fixes (2026-12-12): after the merge `pnpm db:migrate`
   (migrations 0084 to 0089), `pnpm web:build`, restart the server; look
   at one invoice preview with the own logo and download one
