@@ -40,7 +40,7 @@ Mit den Pfeiltasten (auf, ab, `Pos1`, `Ende`) bewegen Sie sich zwischen den Zeil
 ### Nach Zeitraum und Betrag filtern
 
 Über der Liste steht eine Zeile (ADR-0053, ADR-0055): links, wo es eine Suche gibt, das Suchfeld mit der Lupe, dann der **Zeitraum** (dieser und letzter Monat, dieses und letztes Quartal, dieses und letztes
-Jahr, ein bestimmter Monat oder ein Quartal, **Alle** oder **Benutzerdefiniert** mit **Von** und **Bis**) und die Schaltfläche **Filter**, auf der die Zahl der gesetzten Filter steht („Filter · 2“). Sie öffnet ein Feld mit
+Jahr, ein bestimmter Monat oder ein Quartal, **Alle Zeiträume** oder **Benutzerdefiniert** mit **Von** und **Bis**) und die Schaltfläche **Filter**, auf der die Zahl der gesetzten Filter steht („Filter · 2“). Sie öffnet ein Feld mit
 allem Weiteren: dem Datum, nach dem der Zeitraum zählt, der Richtung, dem **Betrag** (**Betrag von** und **Betrag bis**, ohne Vorzeichen, in Euro und Cent; für einen genauen Betrag tragen Sie ihn in beide Felder ein)
 und den Filtern der Seite selbst (hier **Mit offener Rückfrage**). Eine Eingabe gilt, sobald Sie das Feld verlassen; das Feld schließt mit **Fertig**, mit `Esc` (der Fokus geht zurück auf die Schaltfläche)
 oder mit einem Klick daneben. Jeder gesetzte Filter erscheint darunter als Kennzeichen mit ×, auch die Filter der Seite; **Alle Filter entfernen** nimmt sie zusammen weg. Die Filter stehen in der Adresse der Seite,

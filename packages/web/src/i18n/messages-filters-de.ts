@@ -3,7 +3,7 @@ export const filtersDe = {
   'filters.bar.label': 'Filter',
   'filters.date.by': 'nach {date}',
   'filters.period.label': 'Zeitraum',
-  'filters.period.all': 'Alle',
+  'filters.period.all': 'Alle Zeiträume',
   'filters.period.thisMonth': 'Dieser Monat',
   'filters.period.lastMonth': 'Letzter Monat',
   'filters.period.thisQuarter': 'Dieses Quartal',

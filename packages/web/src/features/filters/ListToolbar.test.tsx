@@ -37,7 +37,7 @@ describe('the toolbar', () => {
     await user.selectOptions(screen.getByLabelText('Zeitraum'), 'Dieses Quartal');
     expect(current().period).toEqual({ kind: 'preset', preset: 'thisQuarter' });
     expect(within(screen.getByTestId('list-filter-chips')).getByText('Dieses Quartal')).toBeInTheDocument();
-    await user.selectOptions(screen.getByLabelText('Zeitraum'), 'Alle');
+    await user.selectOptions(screen.getByLabelText('Zeitraum'), 'Alle Zeiträume');
     expect(current().period).toEqual({ kind: 'all' });
   });
 
@@ -259,8 +259,8 @@ describe('the chips', () => {
   it('removes the period chip back to the list\'s default period', async () => {
     const user = userEvent.setup();
     renderIn(<Harness initial={{ ...SET, period: { kind: 'all' } }} options={{ ...OPTIONS, defaultPeriod: PERIOD_THIS_YEAR }} />);
-    expect(screen.getByRole('button', { name: 'Filter entfernen: Alle' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Filter entfernen: Alle' }));
+    expect(screen.getByRole('button', { name: 'Filter entfernen: Alle Zeiträume' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Filter entfernen: Alle Zeiträume' }));
     expect(current().period).toEqual(PERIOD_THIS_YEAR);
   });
 

@@ -31,7 +31,7 @@ Die Buchungen stehen nach Buchungsdatum geordnet, die späteste zuerst, je 25 mi
 
 Der Filter **Anzeigen** hat **Alle**, **Gebucht** und **Entwurf**. Darüber steht die Zeile mit der Schaltfläche **Filter** (ADR-0055); der Filter **Anzeigen** sitzt rechts in ihr. Sie hat den **Zeitraum**
 (dieser oder letzter Monat, dieses oder letztes Quartal oder Jahr, ein bestimmter Monat oder ein bestimmtes
-Quartal, **Alle**, **Benutzerdefiniert**; es zählt das **Buchungsdatum** der Buchung) und hinter **Filter** den
+Quartal, **Alle Zeiträume**, **Benutzerdefiniert**; es zählt das **Buchungsdatum** der Buchung) und hinter **Filter** den
 **Betrag von** und **Betrag bis** sowie **Mit offener Rückfrage**. Der Betrag ist die Soll-Summe der Buchung, ohne Vorzeichen, beide Grenzen gelten
 mit; eine Buchung in einer Fremdwährung wird in ihrer Währung verglichen, ohne Umrechnung (die Seite sagt das).
 Eine Richtung gibt es hier nicht: Eine Buchung hat Soll und Haben. Zeitraum und Betrag stehen in der Adresse und

@@ -2,7 +2,7 @@ export const filtersEn = {
   'filters.bar.label': 'Filters',
   'filters.date.by': 'by {date}',
   'filters.period.label': 'Period',
-  'filters.period.all': 'All',
+  'filters.period.all': 'All dates',
   'filters.period.thisMonth': 'This month',
   'filters.period.lastMonth': 'Last month',
   'filters.period.thisQuarter': 'This quarter',

@@ -194,7 +194,7 @@ Import steht dort. Das Protokoll lässt sich weder abschalten noch ändern und i
 Eigentümer gedacht (andere Rollen sehen den Hinweis, dass ihre Rolle kein Recht dazu hat).
 
 Filter: **Worauf** (Rechnungen und Belege, nur Rechnungen, nur Belege, nur wiederkehrende Belege, nur Kontoauszüge), **Art des Zugriffs**, **Wer** (alle oder
-**Ich**), **Agent**, mit **Filter anwenden** und **Zurücksetzen**. Der **Zeitraum** (der Zeitpunkt des Zugriffs) ist die Zeile darüber (nur mit dem Zeitraum, ohne Schaltfläche **Filter**): dieser oder letzter Monat, Quartal oder Jahr, ein bestimmter Monat oder ein bestimmtes Quartal, **Alle** oder **Benutzerdefiniert**. Er steht in der Adresse und wirkt sofort, ohne **Filter anwenden**; **Zurücksetzen** nimmt ihn mit weg. Ein Tag zählt von 0 Uhr bis 24 Uhr in der Zeit Ihres Browsers. Spalten:
+**Ich**), **Agent**, mit **Filter anwenden** und **Zurücksetzen**. Der **Zeitraum** (der Zeitpunkt des Zugriffs) ist die Zeile darüber (nur mit dem Zeitraum, ohne Schaltfläche **Filter**): dieser oder letzter Monat, Quartal oder Jahr, ein bestimmter Monat oder ein bestimmtes Quartal, **Alle Zeiträume** oder **Benutzerdefiniert**. Er steht in der Adresse und wirkt sofort, ohne **Filter anwenden**; **Zurücksetzen** nimmt ihn mit weg. Ein Tag zählt von 0 Uhr bis 24 Uhr in der Zeit Ihres Browsers. Spalten:
 **Wann**, **Wer**, **Was**, **Art**, **Weg** (in der App, Programmierschnittstelle, Agent, E-Mail,
 Hintergrundauftrag). **Ältere Einträge laden** blättert.
 

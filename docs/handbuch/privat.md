@@ -11,7 +11,7 @@ Belege, Rechnungen, Import); hier sehen Sie das Ergebnis, ein Jahr nach dem ande
   Zeitraum dieses Kalenderjahres (das laufende Jahr als **Dieses Jahr**, ein anderes als **Benutzerdefiniert** von
   1. Jänner bis 31. Dezember).
 - Oben steht die Zeile mit dem Zeitraum und der Schaltfläche **Filter** (ADR-0055) und ersetzt die Jahreswahl: **Zeitraum** (dieser oder letzter Monat, Quartal oder Jahr,
-  ein bestimmter Monat oder ein bestimmtes Quartal, **Alle**, **Benutzerdefiniert**; ein Zeitraum darf über mehrere
+  ein bestimmter Monat oder ein bestimmtes Quartal, **Alle Zeiträume**, **Benutzerdefiniert**; ein Zeitraum darf über mehrere
   Jahre reichen), hinter **Filter** die **Richtung** (**Einlage** oder **Entnahme**; Einkommensteuer zählt als Entnahme) und der
   **Betrag von** und **Betrag bis** (ohne Vorzeichen, beide Grenzen gelten mit). Es zählt
   der Tag der Buchung. Abgeschlossene, aus einem anderen System übernommene Jahre sind eingeschlossen.
