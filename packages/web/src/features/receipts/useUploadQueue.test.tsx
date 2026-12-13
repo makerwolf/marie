@@ -34,6 +34,19 @@ describe('the upload queue', () => {
     expect(settled).toHaveBeenCalledTimes(4);
   });
 
+  it('sends the hint given when the files were added with every one of them, trimmed, and none when it is empty', async () => {
+    const seen: string[] = [];
+    const uploader: Uploader = async (upload, options) => {
+      seen.push(`${upload.name}:${options.extractionHint ?? '-'}`);
+      return captured(`r-${upload.name}`);
+    };
+    const { result } = renderHook(() => useUploadQueue(undefined, uploader));
+    act(() => result.current.add([file('a.pdf'), file('b.pdf')], 'expense', '  Tankrechnung Firmenauto '));
+    act(() => result.current.add([file('c.pdf')], 'expense', '   '));
+    await waitFor(() => expect(result.current.busy).toBe(false));
+    expect(seen).toEqual(['a.pdf:Tankrechnung Firmenauto', 'b.pdf:Tankrechnung Firmenauto', 'c.pdf:-']);
+  });
+
   it('uploads each file with the direction chosen when it was added', async () => {
     const seen: string[] = [];
     const uploader: Uploader = async (upload, { direction }) => {

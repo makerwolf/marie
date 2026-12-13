@@ -88,6 +88,19 @@ describe('the review form', () => {
     expect('input' in changed && changed.input.paymentHints).toEqual({ alreadyPaid: true, note: 'n', iban: 'DE89370400440532013000' });
   });
 
+  it('the hint for the receipt recognition: read from the receipt, sent trimmed, empty clears it', () => {
+    const options = { currency: 'EUR', accountName: () => undefined };
+    const form = formFromReceipt({ ...RECEIPT, extractionHint: 'Tankrechnung' } as unknown as ReceiptDetail, format);
+    expect(form.header.extractionHint).toBe('Tankrechnung');
+    const same = toUpdateInput('r-1', form, derived(), options);
+    expect('input' in same && same.input.extractionHint).toBe('Tankrechnung');
+    const changed = toUpdateInput('r-1', { ...form, header: { ...form.header, extractionHint: '  Hosting ' } }, derived(), options);
+    expect('input' in changed && changed.input.extractionHint).toBe('Hosting');
+    const cleared = toUpdateInput('r-1', { ...form, header: { ...form.header, extractionHint: '  ' } }, derived(), options);
+    expect('input' in cleared && cleared.input.extractionHint).toBeNull();
+    expect(formFromReceipt({ ...RECEIPT } as unknown as ReceiptDetail, format).header.extractionHint).toBe('');
+  });
+
   it('the tax stated in the base currency: read and sent only when the form offers it, empty clears it, a text that is no amount stops saving', () => {
     const form = formFromReceipt({ ...RECEIPT, statedTaxBase: 1600 } as unknown as ReceiptDetail, format);
     expect(form.header.statedTax).toBe('16,00');

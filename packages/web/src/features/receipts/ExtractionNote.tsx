@@ -5,6 +5,7 @@ import { useI18n } from '../../i18n';
 import { Link } from '@tanstack/react-router';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
+import { ExtractionHintField } from './ExtractionHintField';
 import { ExtractionHintBox } from '../extraction/ExtractionHint';
 import { allWithoutTextLayer, fieldsToLookAt, modelReadable, type LineState, type ModelRun } from './extractionModel';
 import type { ReceiptDetail } from './receiptModel';
@@ -60,6 +61,7 @@ export function ExtractionNote({
   historyAgrees,
   inSeries = false,
   unsaved = false,
+  extractionHint = null,
 }: {
   extraction: Extraction | null;
   /** Whether a model is on and a job is reading this receipt now; absent: nothing is said about a model that is not there. */
@@ -77,6 +79,8 @@ export function ExtractionNote({
   inSeries?: boolean;
   /** The form holds input that is not saved: reading again waits until it is saved or discarded. */
   unsaved?: boolean;
+  /** The hint stored on the receipt: the dialog of a second reading starts with it. */
+  extractionHint?: string | null | undefined;
 }) {
   const { t } = useI18n();
   if (state?.jobRunning === true) {
@@ -90,7 +94,7 @@ export function ExtractionNote({
   // A second reading (`receipt.extract` with `replace`): a receipt in review, read before or filled by hand, never a series receipt or a structured e-invoice.
   const canAskAgain =
     canWrite && state?.providerOn === true && status === 'needs_review' && receiptId !== undefined && modelReadable(mimeType) && !inSeries && (extraction === null || extraction.method === 'model');
-  const again = canAskAgain && receiptId !== undefined ? <ReadAgain receiptId={receiptId} unsaved={unsaved} /> : null;
+  const again = canAskAgain && receiptId !== undefined ? <ReadAgain receiptId={receiptId} unsaved={unsaved} storedHint={extractionHint ?? ''} /> : null;
   if (extraction === null) {
     if (again !== null) {
       return (
@@ -183,14 +187,16 @@ function ModelNote({ run, canAsk, again, receiptId, canSetUp, historyAgrees }: {
  * Reading a receipt in review once more: a confirmation first, because the new run overwrites what the model reads, also what a person changed, and
  * replaces the lines. While the form holds unsaved input the button is disabled and says why (the new values would meet input that is not saved).
  */
-function ReadAgain({ receiptId, unsaved }: { receiptId: string; unsaved: boolean }) {
+function ReadAgain({ receiptId, unsaved, storedHint }: { receiptId: string; unsaved: boolean; storedHint: string }) {
   const { t } = useI18n();
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
   const titleId = useId();
   const whyId = useId();
+  // The field starts with what is stored; confirming saves it when it changed (`receipt.extract` takes it and stores it before the reading starts), empty clears it.
+  const [hint, setHint] = useState(storedHint);
   const ask = useMutation({
-    mutationFn: () => callCommand('receipt.extract', { id: receiptId, replace: true }),
+    mutationFn: () => callCommand('receipt.extract', { id: receiptId, replace: true, ...(hint.trim() !== storedHint.trim() && { extractionHint: hint.trim() === '' ? null : hint.trim() }) }),
     onSuccess: async (updated) => {
       setOpen(false);
       client.setQueryData(['command', 'receipt.get', { id: receiptId }], updated);
@@ -207,6 +213,7 @@ function ReadAgain({ receiptId, unsaved }: { receiptId: string; unsaved: boolean
           aria-describedby={unsaved ? whyId : undefined}
           onClick={() => {
             ask.reset();
+            setHint(storedHint);
             setOpen(true);
           }}
           data-testid="extract-again"
@@ -223,6 +230,7 @@ function ReadAgain({ receiptId, unsaved }: { receiptId: string; unsaved: boolean
         <div className="stack">
           <h2 id={titleId}>{t('extraction.again.title')}</h2>
           <p>{t('extraction.again.body')}</p>
+          <ExtractionHintField value={hint} onChange={setHint} label={t('extraction.again.hint.label')} help={t('extraction.again.hint.help')} testId="extract-again-hint" />
           {ask.error !== null && <ErrorNotice error={ask.error} />}
           <div className="cluster">
             <button type="button" className="btn btn-primary" disabled={ask.isPending} onClick={() => ask.mutate()} data-testid="extract-again-confirm">

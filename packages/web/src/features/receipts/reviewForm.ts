@@ -78,6 +78,8 @@ export interface HeaderForm {
   readonly paymentReference: string;
   /** The tax the document states in the base currency, as typed (a foreign-currency income receipt only, ADR-0045 section 6). */
   readonly statedTax: string;
+  /** What the person says the document is, for the Belegerkennung (at most 200 characters); not booked. */
+  readonly extractionHint: string;
 }
 
 export interface OverrideForm {
@@ -154,6 +156,7 @@ export function formFromReceipt(receipt: ReceiptDetail, format: Formatter): Revi
       dueDate: isoToInput(receipt.dueDate),
       iban: receipt.paymentHints.iban ?? '',
       paymentReference: receipt.paymentHints.reference ?? '',
+      extractionHint: receipt.extractionHint ?? '',
       statedTax: typeof receipt.statedTaxBase === 'number' ? (format.baseAmount ?? format.amount)(receipt.statedTaxBase) : '',
     },
     lines: lines.length > 0 ? lines : [emptyLine()],
@@ -290,6 +293,7 @@ export function toUpdateInput(
     taxTotal: lines.length === 0 || totals === null ? null : totals.tax,
     grossTotal: lines.length === 0 || totals === null ? null : totals.gross,
     ...(statedTaxBase !== undefined && { statedTaxBase }),
+    extractionHint: orNull(form.header.extractionHint),
     lines,
     ...(hintsChanged && { paymentHints: { ...otherHints, ...(iban !== null && { iban }), ...(paymentReference !== null && { reference: paymentReference }) } }),
   };

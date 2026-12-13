@@ -485,10 +485,19 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     if (direction !== null && !(RECEIPT_DIRECTIONS as readonly string[]).includes(direction)) {
       throw new HttpError(400, 'invalid_input', `Invalid receipt direction: ${direction}.`);
     }
+    // What the person says the document is: a header, never the query string (the address is logged). Percent-encoded UTF-8, at most 200 characters.
+    let extractionHint = '';
+    try {
+      extractionHint = decodeURIComponent(String(req.headers['x-marie-extraction-hint'] ?? '')).trim();
+    } catch {
+      throw new HttpError(400, 'invalid_input', 'X-Marie-Extraction-Hint must be percent-encoded UTF-8.');
+    }
+    if (extractionHint.length > 200) throw new HttpError(400, 'invalid_input', 'X-Marie-Extraction-Hint must have at most 200 characters.');
     // The limit is enforced while the body streams in; a larger Content-Length is refused before reading anything.
     const bytes = await readBody(req, options.maxFileBytes);
     if (bytes.length === 0) throw new HttpError(400, 'empty_file', 'The file is empty.');
     const input: Record<string, unknown> = { fileName, contentBase64: bytes.toString('base64'), source: 'upload' };
+    if (extractionHint !== '') input['extractionHint'] = extractionHint;
     if (kind !== null) input['kind'] = kind;
     if (direction !== null) input['direction'] = direction;
     let result;

@@ -349,9 +349,9 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
  * The note of the run, counting the marks the fields draw: a category proposed from the content that the supplier history proposes too carries the quiet history
  * mark instead and is not counted (ADR-0057 section 6). Asks the same question as the fields (one request).
  */
-export function NoteWithHistory({ receipt, ...rest }: { receipt: ReceiptDetail } & Omit<ComponentProps<typeof ExtractionNote>, 'extraction' | 'receiptId' | 'historyAgrees' | 'inSeries'>) {
+export function NoteWithHistory({ receipt, ...rest }: { receipt: ReceiptDetail } & Omit<ComponentProps<typeof ExtractionNote>, 'extraction' | 'receiptId' | 'historyAgrees' | 'inSeries' | 'extractionHint'>) {
   const run = receipt.extraction;
   const proposals = useLineProposals(receipt.id, receipt.series === null && run !== null && run.method === 'model' && run.fields.some((field) => field.name === 'lineCategories'));
   const agrees = useMemo(() => historyAgreementOf(receipt.lines, proposals.data), [receipt.lines, proposals.data]);
-  return <ExtractionNote extraction={run} receiptId={receipt.id} historyAgrees={agrees} inSeries={receipt.series !== null && receipt.series !== undefined} {...rest} />;
+  return <ExtractionNote extraction={run} receiptId={receipt.id} historyAgrees={agrees} inSeries={receipt.series !== null && receipt.series !== undefined} extractionHint={receipt.extractionHint} {...rest} />;
 }

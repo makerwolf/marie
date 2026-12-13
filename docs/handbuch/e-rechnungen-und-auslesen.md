@@ -238,6 +238,26 @@ passt: Steht auf dem Beleg „Diesel“, kommt die Zeile mit der Beschreibung �
   „Die Kategorien konnten nicht aus dem Inhalt des Belegs vorgeschlagen werden; die Zeilen haben keine.“ Ein Vorschlag
   steht nur in Feldern, die Sie noch nicht gesetzt haben.
 
+### Ein Hinweis von Ihnen
+
+Sie können der Belegerkennung in einem Satz sagen, was für ein Beleg das ist, zum Beispiel „Tankrechnung Firmenauto“
+oder „Hosting für die Website“ (höchstens 200 Zeichen, freiwillig). Der Hinweis hilft nur beim **Zuordnen**: Der zweite
+Aufruf bekommt ihn als Angabe von Ihnen zu diesem Beleg, deutlich als Text und nicht als Anweisung abgesetzt; das Lesen
+des Bildes kennt ihn nicht. Hat das Modell zu einem Steuersatz keine Worte gelesen, dient der Hinweis als Text dieser
+Zeile, sodass die Zuordnung trotzdem läuft. Er wird nicht gebucht und ist nicht die Beschreibung einer Zeile.
+
+- Beim **Hochladen** auf der Seite **Belege** steht das Feld **Was ist das für ein Beleg?** über der Liste. Sein Text gilt
+  für alle Dateien dieses einen Hochladens und ist danach wieder leer.
+- Auf der Seite eines Belegs heißt das Feld **Hinweis für die Belegerkennung**. Ihn zu ändern liest den Beleg nicht
+  neu; wirksam wird er beim nächsten Lauf. Sie speichern ihn wie die anderen Felder der Seite.
+- Im Dialog **Beleg noch einmal lesen lassen?** steht das Feld mit dem gespeicherten Hinweis; **Lesen lassen** speichert
+  einen geänderten (oder geleerten) Hinweis und startet dann den Lauf.
+- Für einen Beleg aus einer strukturierten E-Rechnung und für einen Beleg einer Belegserie, die kein Modell liest, gibt
+  es das Feld nicht.
+
+Der Hinweis geht nur an das lokale Modell Ihrer Firma; er steht nicht im Protokoll des Servers und im Prüfprotokoll nur
+als „war vorhanden“.
+
 Die Beschreibung („was gekauft wurde“) steht nirgends im Protokoll des Servers und nicht im Prüfprotokoll; sie gehört
 nur zur Zeile des Belegs.
 
@@ -256,6 +276,11 @@ Befehle (Details in [befehle/receipt.md](befehle/receipt.md)):
   „Einen Beleg noch einmal lesen lassen“). Nicht für bereite, gebuchte, abgelehnte oder importierte Belege
   (`wrong_status`), nicht für Belege aus einer E-Rechnung (`structured_run`) oder einer Serie (`series_receipt`).
   Hat sich der Beleg währenddessen geändert, bleibt der Lauf gespeichert und wird nicht übernommen (`not_applied`).
+- `receipt.capture` und `receipt.update` nehmen `extractionHint` (Hinweis für die Belegerkennung, höchstens 200 Zeichen,
+  leer oder `null` löscht ihn); `receipt.extract` nimmt ihn ebenfalls und speichert ihn vor dem Lauf. Allein den Hinweis
+  mit `receipt.update` zu ändern lässt den Status des Belegs unverändert. `receipt.update` verweigert ihn für Belege aus
+  einer E-Rechnung (`structured_run`) und einer Serie (`series_receipt`); `receipt.capture` lässt ihn bei einer
+  E-Rechnung weg.
 - `receipt.get` zeigt eine Zusammenfassung des Laufs (Methode, Format, Probleme, je Feld Name, Stufe und Gründe),
   nicht den gelesenen Inhalt. Die Zahl je Feld ist ein Regelwert, keine Wahrscheinlichkeit.
 - `receipt.get_file` liefert die Originaldatei (Bereich `files:read`).
