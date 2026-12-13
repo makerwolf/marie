@@ -22,24 +22,24 @@ function open(path: string, periods: unknown[]) {
 }
 
 describe('the lists behind a VAT period (ADR-0053)', () => {
-  it('links to the booked receipts and the paid invoices of the month by their payment date under cash-basis VAT', async () => {
+  it('links to the booked receipts and the invoices of the month by their payment date under cash-basis VAT', async () => {
     open('/vat/month/2026/3', [PERIOD]);
     const receipts = await screen.findByRole('link', { name: 'Belege dieses Zeitraums' });
     expect(receipts.getAttribute('href')).toBe('/receipts?status=booked&period=2026-03&date=payment');
-    expect(screen.getByRole('link', { name: 'Rechnungen dieses Zeitraums' }).getAttribute('href')).toBe('/invoices?tab=paid&period=2026-03&date=payment');
+    expect(screen.getByRole('link', { name: 'Rechnungen dieses Zeitraums' }).getAttribute('href')).toBe('/invoices?tab=all&period=2026-03&date=payment');
   });
 
   it('uses the supply date under accrual-basis VAT and a named quarter', async () => {
     open('/vat/quarter/2026/1', [{ ...PERIOD, vatBasis: 'accrual' }]);
     const receipts = await screen.findByRole('link', { name: 'Belege dieses Zeitraums' });
     expect(receipts.getAttribute('href')).toBe('/receipts?status=booked&period=2026-Q1&date=supply');
-    expect(screen.getByRole('link', { name: 'Rechnungen dieses Zeitraums' }).getAttribute('href')).toBe('/invoices?period=2026-Q1&date=supply');
+    expect(screen.getByRole('link', { name: 'Rechnungen dieses Zeitraums' }).getAttribute('href')).toBe('/invoices?tab=all&period=2026-Q1&date=supply');
   });
 
   it('leaves the second date out when the profile changes inside the period', async () => {
     open('/vat/month/2026/3', [{ ...PERIOD, validTo: '2026-03-16' }, { ...PERIOD, id: 'p-2', validFrom: '2026-03-16', vatBasis: 'accrual' }]);
     const receipts = await screen.findByRole('link', { name: 'Belege dieses Zeitraums' });
     expect(receipts.getAttribute('href')).toBe('/receipts?status=booked&period=2026-03');
-    expect(screen.getByRole('link', { name: 'Rechnungen dieses Zeitraums' }).getAttribute('href')).toBe('/invoices?period=2026-03');
+    expect(screen.getByRole('link', { name: 'Rechnungen dieses Zeitraums' }).getAttribute('href')).toBe('/invoices?tab=all&period=2026-03');
   });
 });

@@ -12,11 +12,14 @@ import { filterParams, useRouteFilterChange } from '../filters/useRouteFilters';
 import { todayIso } from '../../i18n/format';
 import styles from './Invoices.module.css';
 
-export const INVOICE_TABS = ['draft', 'issued', 'partly_paid', 'paid', 'settled', 'cancelled', 'overdue'] as const;
+export const INVOICE_TABS = ['draft', 'issued', 'partly_paid', 'paid', 'settled', 'cancelled', 'overdue', 'all'] as const;
 export type InvoiceTab = (typeof INVOICE_TABS)[number];
 export const isInvoiceTab = (value: unknown): value is InvoiceTab => typeof value === 'string' && (INVOICE_TABS as readonly string[]).includes(value);
 export type InvoiceKindFilter = 'advance' | 'final' | 'regular';
 export const isInvoiceKind = (value: unknown): value is InvoiceKindFilter => value === 'advance' || value === 'final' || value === 'regular';
+
+/** The status label of a row on the tab "Alle", where the tab no longer says it; the classes are those of the invoice page. */
+const statusClass = (status: string): string => (status === 'paid' || status === 'settled' ? 'status-posted' : status === 'cancelled' ? 'status-r-rejected' : status === 'partly_paid' ? 'status-v-prepared' : 'status-draft');
 
 type Row = CommandOutput<'invoice.list'>['documents'][number];
 
@@ -50,7 +53,7 @@ export function InvoiceList({ tab, search, kind, filters }: { tab: InvoiceTab; s
     queryKey: ['command', 'invoice.list', 'pages', tab, searched, kind ?? 'all', params, ids ?? null],
     placeholderData: keepPreviousData,
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) => callCommand('invoice.list', { status: tab, type: 'invoice', limit: 100, ...params, ...(kind !== undefined && { kind }), ...(searched !== '' && { search: searched }), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+    queryFn: ({ pageParam, signal }) => callCommand('invoice.list', { ...(tab !== 'all' && { status: tab }), type: 'invoice', limit: 100, ...params, ...(kind !== undefined && { kind }), ...(searched !== '' && { search: searched }), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 10_000,
   });
@@ -193,6 +196,12 @@ export function InvoiceList({ tab, search, kind, filters }: { tab: InvoiceTab; s
                         {(row.kind === 'advance' || row.kind === 'final') && (
                           <span className={styles['kindMarker']} data-testid="kind-marker" data-kind={row.kind}>
                             {t(`invoice.kind.${row.kind}`)}
+                          </span>
+                        )}
+                        {tab === 'all' && (
+                          <span className={`status ${statusClass(row.status)}`} data-testid="status-marker" data-status={row.status}>
+                            {' '}
+                            {t(`invoices.state.${row.status}`)}
                           </span>
                         )}
                         {row.overdue && <span className="status status-r-rejected"> {t('invoices.state.overdue')}</span>}
