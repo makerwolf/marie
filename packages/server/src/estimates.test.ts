@@ -23,7 +23,7 @@ describe('estimate commands (in memory, Austrian module, real renderer)', () => 
   const newContact = async (extra: Record<string, unknown> = {}) =>
     (await run(env, 'contact.create', { name: 'Beispiel Handels GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321', ...extra }))['contact'] as Record<string, any>;
   const estimate = async (contactId: string, extra: Record<string, unknown> = {}, now?: string) =>
-    run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ description: 'Fotoshooting', quantity: '2', unit: 'day', unitPrice: 500_00 }], ...extra }, user, now);
+    run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'Fotoshooting', quantity: '2', unit: 'day', unitPrice: 500_00 }], ...extra }, user, now);
   const issued = async (contactId: string, extra: Record<string, unknown> = {}) => run(env, 'estimate.issue', { id: (await estimate(contactId, extra))['id'] });
 
   beforeEach(async () => {
@@ -122,7 +122,7 @@ describe('estimate commands (in memory, Austrian module, real renderer)', () => 
 
     it('lets an agent prepare the estimate but holds the issue for a human', async () => {
       const contact = await newContact();
-      const draft = await run(env, 'estimate.draft.create', { contactId: contact['id'], lines: [{ description: 'Fotoshooting', unitPrice: 100_00 }] }, agent);
+      const draft = await run(env, 'estimate.draft.create', { contactId: contact['id'], lines: [{ name: 'Fotoshooting', unitPrice: 100_00 }] }, agent);
       const held = await env.executor.execute('estimate.issue', { id: draft['id'] }, { actor: agent, channel: 'mcp', organizationId: '00000000-0000-7000-8000-000000000001', now: new Date('2026-05-20T10:00:00Z') });
       expect(held.status).toBe('confirmation_required');
       expect(JSON.stringify(held)).toContain('AN-2026-0001');
@@ -130,7 +130,7 @@ describe('estimate commands (in memory, Austrian module, real renderer)', () => 
 
     it('carries the currency of the estimate in the preview of its issue (wouldIssue), as the preview of an invoice does', async () => {
       const contact = await newContact();
-      const draft = await run(env, 'estimate.draft.create', { contactId: contact['id'], lines: [{ description: 'Fotoshooting', unitPrice: 100_00 }] }, agent);
+      const draft = await run(env, 'estimate.draft.create', { contactId: contact['id'], lines: [{ name: 'Fotoshooting', unitPrice: 100_00 }] }, agent);
       const held = await env.executor.execute('estimate.issue', { id: draft['id'] }, { actor: agent, channel: 'mcp', organizationId: '00000000-0000-7000-8000-000000000001', now: new Date('2026-05-20T10:00:00Z') });
       expect(held.status).toBe('confirmation_required');
       expect((held as { preview: any }).preview.wouldIssue).toMatchObject({ documentId: draft['id'], currency: 'EUR', numberToBe: 'AN-2026-0001' });
@@ -170,7 +170,7 @@ describe('estimate commands (in memory, Austrian module, real renderer)', () => 
       const sent = await issued(contact['id'], { headerText: 'Angebot', footerText: 'Danke', paymentTerms: '50 % Anzahlung', priceMode: 'net' });
       const converted = await run(env, 'estimate.convert', { id: sent['id'], issueDate: '2026-06-01' });
       expect(converted['invoice']).toMatchObject({ type: 'invoice', status: 'draft', number: null, issueDate: '2026-06-01', serviceFrom: '2026-06-01', serviceTo: '2026-06-01', dueDate: '2026-07-01', validUntil: null, headerText: 'Angebot', footerText: 'Danke', paymentTerms: '50 % Anzahlung', contactId: contact['id'] });
-      expect(converted['invoice']['lines'][0]).toMatchObject({ description: 'Fotoshooting', quantity: '2', accountId: incomeId, taxCodeKey: 'AT:vat.standard', net: 1000_00 });
+      expect(converted['invoice']['lines'][0]).toMatchObject({ name: 'Fotoshooting', quantity: '2', accountId: incomeId, taxCodeKey: 'AT:vat.standard', net: 1000_00 });
       expect(converted['invoice']['links']).toEqual([{ fromDocumentId: sent['id'], toDocumentId: converted['invoice']['id'], relation: 'converted_to', fromNumber: 'AN-2026-0001', toNumber: null }]);
       expect(converted['estimate']).toMatchObject({ status: 'accepted' });
       // the invoice draft is an ordinary invoice draft; issuing it works, and its number does not touch the estimate series
@@ -199,7 +199,7 @@ describe('estimate commands (in memory, Austrian module, real renderer)', () => 
       await run(env, 'estimate.mark', { id: sent['id'], status: 'declined' });
       const copy = await run(env, 'estimate.duplicate', { id: sent['id'] }, user, '2026-07-01T10:00:00Z');
       expect(copy).toMatchObject({ type: 'estimate', status: 'draft', number: null, issueDate: '2026-07-01', validUntil: '2026-07-11', headerText: 'Angebot', serviceFrom: '2026-07-01', serviceTo: '2026-07-01' });
-      expect(copy['lines'][0]).toMatchObject({ description: 'Fotoshooting', quantity: '2', net: 1000_00 });
+      expect(copy['lines'][0]).toMatchObject({ name: 'Fotoshooting', quantity: '2', net: 1000_00 });
       const unlimited = await estimate(contact['id'], { validUntil: null });
       expect((await run(env, 'estimate.duplicate', { id: unlimited['id'] }))['validUntil']).toBeNull();
     });
@@ -210,7 +210,7 @@ describe('estimate commands (in memory, Austrian module, real renderer)', () => 
       const contact = await newContact();
       const sent = await issued(contact['id']);
       const draft = await estimate(contact['id']);
-      const invoice = await run(env, 'invoice.draft.create', { contactId: contact['id'], lines: [{ description: 'x', unitPrice: 100_00 }] });
+      const invoice = await run(env, 'invoice.draft.create', { contactId: contact['id'], lines: [{ name: 'x', unitPrice: 100_00 }] });
       for (const name of ['invoice.get', 'invoice.validate', 'invoice.preview']) {
         const refusal = await refused(env, name, { id: draft['id'] });
         expect(refusal, name).toMatchObject({ code: 'not_found' });
@@ -231,7 +231,7 @@ describe('estimate commands (in memory, Austrian module, real renderer)', () => 
     it('lists estimates and invoices apart', async () => {
       const contact = await newContact();
       const sent = await issued(contact['id']);
-      const invoice = await run(env, 'invoice.issue', { id: (await run(env, 'invoice.draft.create', { contactId: contact['id'], lines: [{ description: 'x', unitPrice: 100_00 }] }))['id'] });
+      const invoice = await run(env, 'invoice.issue', { id: (await run(env, 'invoice.draft.create', { contactId: contact['id'], lines: [{ name: 'x', unitPrice: 100_00 }] }))['id'] });
       const ids = (out: Record<string, any>) => (out['documents'] as Array<Record<string, any>>).map((d) => d['id']);
       expect(ids(await run(env, 'invoice.list', {}))).toEqual([invoice['id']]);
       expect(ids(await run(env, 'estimate.list', {}))).toEqual([sent['id']]);
@@ -240,8 +240,8 @@ describe('estimate commands (in memory, Austrian module, real renderer)', () => 
   });
   describe('a discount on the whole document (ADR-0037)', () => {
     const lines = [
-      { description: 'Fotoshooting', unitPrice: 1000_00 },
-      { description: 'Buch', unitPrice: 500_00, taxCodeKey: 'AT:vat.reduced_10' },
+      { name: 'Fotoshooting', unitPrice: 1000_00 },
+      { name: 'Buch', unitPrice: 500_00, taxCodeKey: 'AT:vat.reduced_10' },
     ];
 
     it('carries the discount through issuing, converting and duplicating', async () => {

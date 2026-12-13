@@ -87,7 +87,7 @@ describe.skipIf(!databaseTestsEnabled)('advance and final invoices on PostgreSQL
   }
 
   const advanceDraft = (contactId: string, unitPrice: number, extra: Record<string, unknown> = {}) =>
-    run('invoice.draft.create', { contactId, kind: 'advance', issueDate: '2026-05-02', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ description: 'Anzahlung Fotoshooting', unitPrice, ...((extra['line'] as object | undefined) ?? {}) }], ...Object.fromEntries(Object.entries(extra).filter(([key]) => key !== 'line')) });
+    run('invoice.draft.create', { contactId, kind: 'advance', issueDate: '2026-05-02', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ name: 'Anzahlung Fotoshooting', unitPrice, ...((extra['line'] as object | undefined) ?? {}) }], ...Object.fromEntries(Object.entries(extra).filter(([key]) => key !== 'line')) });
   const issueAdvance = async (contactId: string, unitPrice: number, extra: Record<string, unknown> = {}) => run('invoice.issue', { id: (await advanceDraft(contactId, unitPrice, extra))['id'] });
   async function pay(invoiceId: string, amount: number, paymentDate: string) {
     const payment = await run('invoice.record_payment', { id: invoiceId, paymentDate, amount, account: 'bank' });
@@ -98,7 +98,7 @@ describe.skipIf(!databaseTestsEnabled)('advance and final invoices on PostgreSQL
     run('invoice.draft.create', { contactId, kind: 'final', advanceInvoiceIds, issueDate: '2026-06-15', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines, ...extra });
   const issueFinal = async (contactId: string, advanceInvoiceIds: string[], lines: Array<Record<string, unknown>>, acknowledgedWarnings: string[] = []) =>
     run('invoice.issue', { id: (await finalDraft(contactId, advanceInvoiceIds, lines))['id'], acknowledgedWarnings });
-  const supply = (unitPrice: number, extra: Record<string, unknown> = {}) => ({ description: 'Fotoshooting', unitPrice, ...extra });
+  const supply = (unitPrice: number, extra: Record<string, unknown> = {}) => ({ name: 'Fotoshooting', unitPrice, ...extra });
   const lineSums = async (documentId: string) => {
     const found = await rows(
       `SELECT l.position, l.net::int AS net, l.tax::int AS tax,
@@ -433,7 +433,7 @@ describe.skipIf(!databaseTestsEnabled)('advance and final invoices on PostgreSQL
       currency: 'EUR',
       headerText: null,
       footerText: null,
-      lines: [{ description: 'Anzahlung', quantityMilli: 1000, unit: 'piece', unitPrice: 500_00, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 500_00, tax: 100_00 }],
+      lines: [{ name: 'Anzahlung', quantityMilli: 1000, unit: 'piece', unitPrice: 500_00, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 500_00, tax: 100_00 }],
       totals: { net: 500_00, tax: 100_00, gross: 600_00 },
       relatesTo: '2026-04-02',
       importedAs: 'advance_invoice',

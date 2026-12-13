@@ -4,12 +4,12 @@ import styles from '../../ui/Combobox.module.css';
 import { matchItems, type Item } from './model';
 
 /**
- * The description of a line, which also finds items: typing narrows the active items of the catalogue by number, name and
- * text; arrow keys move, Enter chooses the highlighted one, Escape closes. Free text stays possible: with no match the
- * list is not shown and Enter is a line break as before. Enter chooses only an option that is shown; while the items are
+ * The name of a line (one line, ADR-0054), which also finds items: typing narrows the active items of the catalogue by number, name and
+ * text of the description; arrow keys move, Enter chooses the highlighted one, Escape closes. Free text stays possible: with no match the
+ * list is not shown and Enter does nothing (the name is one line). Enter chooses only an option that is shown; while the items are
  * still loading the list says so and Enter keeps the text. Tab leaves without choosing. Alt+arrows are left to the row.
  */
-export function ItemDescriptionField({
+export function ItemNameField({
   id,
   value,
   onChange,
@@ -36,8 +36,7 @@ export function ItemDescriptionField({
   const listId = useId();
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const query = value.split('\n')[0] ?? '';
-  const results = useMemo(() => matchItems(items, query), [items, query]);
+  const results = useMemo(() => matchItems(items, value), [items, value]);
   // A list with nothing to say stays closed: a person with no catalogue sees no change.
   const shown = open && !disabled && (loading || results.length > 0);
   const current = results.length === 0 ? -1 : Math.min(active, results.length - 1);
@@ -47,7 +46,7 @@ export function ItemDescriptionField({
     if (item !== undefined) onChoose(item);
     setOpen(false);
   };
-  const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>): void => {
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
     if (event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === 'ArrowDown' && !event.shiftKey) {
       if (!open) {
@@ -63,9 +62,10 @@ export function ItemDescriptionField({
     } else if (event.key === 'ArrowUp' && shown) {
       event.preventDefault();
       setActive(Math.max(current - 1, 0));
-    } else if (event.key === 'Enter' && !event.shiftKey && shown) {
+    } else if (event.key === 'Enter') {
+      // one line: Enter never adds a line break, and chooses the highlighted option while the list is shown
       event.preventDefault();
-      if (current >= 0) choose(results[current]);
+      if (shown && current >= 0) choose(results[current]);
     } else if (event.key === 'Escape' && shown) {
       event.preventDefault();
       event.stopPropagation();
@@ -75,10 +75,12 @@ export function ItemDescriptionField({
 
   return (
     <div className={styles['wrap']}>
-      <textarea
+      <input
         id={id}
         className="input"
-        rows={Math.min(Math.max(value.split('\n').length, 1), 6)}
+        type="text"
+        autoComplete="off"
+        maxLength={300}
         value={value}
         disabled={disabled}
         aria-invalid={invalid ? true : undefined}

@@ -4,6 +4,7 @@ import { ApiError } from '../../api/errors';
 import { callCommand, type CommandInput } from '../../api/client';
 import { commandQuery, useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
+import { descriptionDraftOf, descriptionPayload } from '../../lib/descriptionText';
 import { minorToInput, parseMoneyText } from '../../lib/moneyInput';
 import { ErrorNotice } from '../../ui/Alert';
 import { Field, TextField } from '../../ui/Field';
@@ -16,7 +17,10 @@ type Input = CommandInput<'item.create'>;
 interface FormState {
   number: string;
   name: string;
+  /** The plain text of the description as the person edits it; the stored structure goes back unchanged while it is as loaded (ADR-0054). */
   description: string;
+  descriptionBase: string;
+  descriptionRich: Item['description'];
   unit: Item['unit'];
   price: string;
   accountId: string;
@@ -26,10 +30,13 @@ interface FormState {
 const blank = (text: string): string | null => (text.trim() === '' ? null : text.trim());
 
 function initialState(item: Item | undefined, locale: string): FormState {
+  const description = descriptionDraftOf(item?.description);
   return {
     number: item?.number ?? '',
     name: item?.name ?? '',
-    description: item?.description ?? '',
+    description: description.text,
+    descriptionBase: description.base,
+    descriptionRich: description.rich,
     unit: item?.unit ?? 'piece',
     price: item === undefined ? '' : minorToInput(item.unitPriceNet, locale),
     accountId: item?.accountId ?? '',
@@ -64,7 +71,7 @@ export function ItemForm({ item, onSaved, onCancel, onReload }: { item?: Item | 
       const input: Input = {
         number: blank(state.number),
         name: state.name.trim(),
-        description: blank(state.description),
+        description: descriptionPayload({ text: state.description, base: state.descriptionBase, rich: state.descriptionRich }),
         unit: state.unit,
         unitPriceNet: parsed.minor,
         accountId: state.accountId === '' ? null : state.accountId,
@@ -100,10 +107,10 @@ export function ItemForm({ item, onSaved, onCancel, onReload }: { item?: Item | 
           </button>
         </div>
       )}
-      <TextField label={t('item.name')} value={state.name} onChange={(event) => set('name', event.target.value)} error={nameError} required autoComplete="off" maxLength={200} />
+      <TextField label={t('item.name')} value={state.name} onChange={(event) => set('name', event.target.value)} error={nameError} required autoComplete="off" maxLength={300} />
       <TextField label={t('item.number')} value={state.number} onChange={(event) => set('number', event.target.value)} hint={t('item.number.hint')} autoComplete="off" maxLength={50} />
       <Field label={t('item.description')} hint={t('item.description.hint')}>
-        {(aria) => <textarea className="input" rows={3} {...aria} value={state.description} onChange={(event) => set('description', event.target.value)} maxLength={2000} />}
+        {(aria) => <textarea className="input" rows={3} {...aria} value={state.description} onChange={(event) => set('description', event.target.value)} maxLength={4000} />}
       </Field>
       <div className="cluster">
         <Field label={t('item.unit')}>

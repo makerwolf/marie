@@ -28,6 +28,9 @@
     },
     {
       "path": "../receipts"
+    },
+    {
+      "path": "../richtext"
     }
   ]
 }

@@ -38,7 +38,7 @@ describe.skipIf(!databaseTestsEnabled)('invoice refunds on PostgreSQL', () => {
   const status = async (id: string) => (await t.admin.query(`SELECT status FROM document WHERE id = $1`, [id])).rows[0]?.status as string;
 
   async function paidInvoice(amount = 1000_00) {
-    const draft = await run('invoice.draft.create', { contactId: customer, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: amount }] });
+    const draft = await run('invoice.draft.create', { contactId: customer, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: amount }] });
     const invoice = await run('invoice.issue', { id: draft['id'] });
     const payment = await run('invoice.record_payment', { id: invoice['id'], paymentDate: '2026-06-03', amount: invoice['totals'].gross, account: 'bank' });
     await run('journal.post', { id: payment['entry'].id });
@@ -122,7 +122,7 @@ describe.skipIf(!databaseTestsEnabled)('invoice refunds on PostgreSQL', () => {
   });
 
   it('the database refuses a negative row on an unpaid invoice', async () => {
-    const unpaid = await run('invoice.issue', { id: (await run('invoice.draft.create', { contactId: customer, lines: [{ description: 'x', unitPrice: 100_00 }] }))['id'] });
+    const unpaid = await run('invoice.issue', { id: (await run('invoice.draft.create', { contactId: customer, lines: [{ name: 'x', unitPrice: 100_00 }] }))['id'] });
     const { invoice } = await paidInvoice();
     const payment = await refund(invoice['id'], 100_00);
     expect(payment['payment'].amount).toBe(-100_00);
@@ -176,7 +176,7 @@ describe.skipIf(!databaseTestsEnabled)('invoice refunds on PostgreSQL', () => {
       currency: 'EUR',
       headerText: null,
       footerText: null,
-      lines: [{ description: 'Altjahr', quantityMilli: 1000, unit: 'piece', unitPrice: 100_00, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 100_00, tax: 20_00 }],
+      lines: [{ name: 'Altjahr', quantityMilli: 1000, unit: 'piece', unitPrice: 100_00, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 100_00, tax: 20_00 }],
       totals: { net: 100_00, tax: 20_00, gross: 120_00 },
       relatesTo: '2024-06-15',
     });

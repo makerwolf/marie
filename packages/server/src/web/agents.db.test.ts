@@ -428,7 +428,7 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
         await client.callTool({ name: 'contact.create', arguments: { name: 'Client SARL', addressLine1: '1 Rue Exemple', postalCode: '75001', city: 'Paris', country: 'FR', vatId: 'FR12345678901' } }),
       )['contact'];
       const drafted = structured(
-        await client.callTool({ name: 'invoice.draft.create', arguments: { contactId: contact.id, issueDate: '2026-04-10', serviceFrom: '2026-04-08', serviceTo: '2026-04-08', lines: [{ description: 'Reportage', unitPrice: 950_00 }] } }),
+        await client.callTool({ name: 'invoice.draft.create', arguments: { contactId: contact.id, issueDate: '2026-04-10', serviceFrom: '2026-04-08', serviceTo: '2026-04-08', lines: [{ name: 'Reportage', unitPrice: 950_00 }] } }),
       );
       expect(drafted).toMatchObject({ status: 'draft', number: null });
       // the agent may look at the draft as a PDF
@@ -461,7 +461,7 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       const api = new Api(app.origin);
       await signIn(api, owner);
       const created = (await api.command('contact.create', { name: 'Beispiel Handels GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321' })).json.contact;
-      const draft = (await api.command('invoice.draft.create', { contactId: created.id, issueDate: '2026-04-11', serviceFrom: '2026-04-09', serviceTo: '2026-04-09', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }] })).json;
+      const draft = (await api.command('invoice.draft.create', { contactId: created.id, issueDate: '2026-04-11', serviceFrom: '2026-04-09', serviceTo: '2026-04-09', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }] })).json;
       expect(draft).toMatchObject({ status: 'draft', totals: { net: 1000_00, tax: 200_00, gross: 1200_00 } });
 
       const fetchBytes = (path: string) => fetch(app.origin + path, { headers: { cookie: api.cookie as string, 'x-forwarded-for': api.address } });
@@ -505,7 +505,7 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       await signIn(api, owner);
       const customer = (await api.command('contact.create', { name: 'Reopen GmbH', addressLine1: 'Ring 1', postalCode: '4020', city: 'Linz', country: 'AT', vatId: 'ATU87654321' })).json.contact;
       const issueOne = async () => {
-        const draft = (await api.command('invoice.draft.create', { contactId: customer.id, issueDate: '2026-04-12', serviceFrom: '2026-04-10', serviceTo: '2026-04-10', lines: [{ description: 'Porträt', unitPrice: 500_00 }] })).json;
+        const draft = (await api.command('invoice.draft.create', { contactId: customer.id, issueDate: '2026-04-12', serviceFrom: '2026-04-10', serviceTo: '2026-04-10', lines: [{ name: 'Porträt', unitPrice: 500_00 }] })).json;
         return (await api.command('invoice.issue', { id: draft.id })).json;
       };
       const read = (path: string) => fetch(app.origin + path, { headers: { cookie: api.cookie as string, 'x-forwarded-for': api.address } });

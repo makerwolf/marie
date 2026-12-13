@@ -44,13 +44,13 @@ async function saved(target: Page): Promise<void> {
 
 async function addLine(target: Page, index: number, description: string, price: string): Promise<void> {
   await target.getByTestId('add-line').click();
-  await target.locator(`#line-${index}-description`).fill(description);
+  await target.locator(`#line-${index}-name`).fill(description);
   await target.locator(`#line-${index}-price`).fill(price);
 }
 
 /** An invoice draft for the customer through the commands, any kind, with one position. */
 async function draft(kind: 'advance' | 'final', description: string, unitPrice: number, extra: Record<string, unknown> = {}): Promise<string> {
-  const created = await owner.command<{ id: string }>('invoice.draft.create', { contactId: ids['moser'], kind, lines: [{ description, unitPrice }], ...extra });
+  const created = await owner.command<{ id: string }>('invoice.draft.create', { contactId: ids['moser'], kind, lines: [{ name: description, unitPrice }], ...extra });
   return created.id;
 }
 
@@ -308,7 +308,7 @@ test('keyboard only: the kind by arrow keys, the expected time of supply, choosi
   numbers['advanceKeys'] = await issueDraft(advanceDraft);
   await pay(advanceDraft, 24_000);
   ids['advanceKeys'] = advanceDraft;
-  const target = await owner.command<{ id: string }>('invoice.draft.create', { contactId: ids['moser'], lines: [{ description: 'Tastatur komplett', unitPrice: 100_000 }] });
+  const target = await owner.command<{ id: string }>('invoice.draft.create', { contactId: ids['moser'], lines: [{ name: 'Tastatur komplett', unitPrice: 100_000 }] });
   ids['keys'] = target.id;
   await page.goto(`/invoices/${target.id}`);
   const kinds = page.getByRole('group', { name: 'Art des Dokuments' });

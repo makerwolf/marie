@@ -296,7 +296,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
       return next;
     });
     touch();
-    window.setTimeout(() => document.getElementById(`line-${to}-description`)?.focus(), 0);
+    window.setTimeout(() => document.getElementById(`line-${to}-name`)?.focus(), 0);
   };
 
   // `p` shows or hides the preview (not while typing, not in a dialog).
@@ -467,7 +467,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
             return next;
           });
           touch();
-          window.setTimeout(() => document.getElementById(`line-${index + 1}-description`)?.focus(), 0);
+          window.setTimeout(() => document.getElementById(`line-${index + 1}-name`)?.focus(), 0);
         }}
         onRemoveRow={(index) => {
           setRows((current) => current.filter((_, position) => position !== index));
@@ -476,7 +476,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
         onAddRow={() => {
           setRows((current) => [...current, blankRow()]);
           touch();
-          window.setTimeout(() => document.getElementById(`line-${rows.length}-description`)?.focus(), 0);
+          window.setTimeout(() => document.getElementById(`line-${rows.length}-name`)?.focus(), 0);
         }}
         onDragStart={setDragFrom}
         onDropRow={(index) => {

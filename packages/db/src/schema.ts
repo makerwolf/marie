@@ -3,6 +3,7 @@
  * with the SQL; the integration tests fail when they drift. bigint columns are
  * read as safe integers (see `connection.ts`), dates as `YYYY-MM-DD` strings.
  */
+import type { RichText } from '@marie/richtext';
 import type { ColumnType, Generated } from 'kysely';
 
 type Created = Generated<Date>;
@@ -850,7 +851,7 @@ export interface ItemTable {
   organization_id: string;
   number: string | null;
   name: string;
-  description: string | null;
+  description: RichText | null;
   unit: 'piece' | 'hour' | 'day' | 'month' | 'flat' | 'km' | 'set';
   unit_price_net: number;
   account_id: string | null;
@@ -929,7 +930,10 @@ export interface DocumentLineTable {
   organization_id: string;
   document_id: string;
   position: number;
-  description: string;
+  /** Legacy lines (before migration 0090): the one text, with no `name`. */
+  description: string | null;
+  name: string | null;
+  description_rich: RichText | null;
   quantity_milli: number;
   unit: 'piece' | 'hour' | 'day' | 'month' | 'flat' | 'km' | 'set';
   unit_price: number;

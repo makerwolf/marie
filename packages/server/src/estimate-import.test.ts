@@ -28,7 +28,7 @@ describe('estimate.import_issued (in memory, Austrian module)', () => {
     headerText: null,
     footerText: null,
     status: 'issued',
-    lines: [{ description: 'Fotoshooting', quantityMilli: 1000, unit: 'piece', unitPrice: 100_00, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 100_00, tax: 20_00 }],
+    lines: [{ name: 'Fotoshooting', quantityMilli: 1000, unit: 'piece', unitPrice: 100_00, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 100_00, tax: 20_00 }],
     totals: { net: 100_00, tax: 20_00, gross: 120_00 },
     rateDate: '2026-05-01',
     pdfBase64: Buffer.from(pdf('x')).toString('base64'),

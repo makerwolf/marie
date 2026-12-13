@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "049cad2591a597e8";
+export const GENERATED_COMMANDS_VERSION = "a601a34f86cc346c";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -3181,7 +3181,32 @@ export interface CommandTypes {
         openAmount: number;
         lines: {
           position: number;
-          description: string;
+          name: string;
+          description: {
+            blocks: ({
+              type: "paragraph";
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            } | {
+              type: "bulletList" | "numberedList";
+              items: {
+                runs: {
+                  text: string;
+                  bold?: true;
+                  italic?: true;
+                  underline?: true;
+                  size?: "small" | "large";
+                  color?: string;
+                }[];
+              }[];
+            })[];
+          } | null;
           quantity: string;
           quantityMilli: number;
           unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -3370,7 +3395,32 @@ export interface CommandTypes {
         openAmount: number;
         lines: {
           position: number;
-          description: string;
+          name: string;
+          description: {
+            blocks: ({
+              type: "paragraph";
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            } | {
+              type: "bulletList" | "numberedList";
+              items: {
+                runs: {
+                  text: string;
+                  bold?: true;
+                  italic?: true;
+                  underline?: true;
+                  size?: "small" | "large";
+                  color?: string;
+                }[];
+              }[];
+            })[];
+          } | null;
           quantity: string;
           quantityMilli: number;
           unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -3485,7 +3535,32 @@ export interface CommandTypes {
       }) | null;
       layoutRef?: (string | "marie_standard") | null;
       lines?: {
-        description: string;
+        name: string;
+        description?: (string | {
+          blocks: ({
+            type: "paragraph";
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          } | {
+            type: "bulletList" | "numberedList";
+            items: {
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            }[];
+          })[];
+        }) | null;
         quantity?: string;
         unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
         unitPrice: number;
@@ -3590,7 +3665,32 @@ export interface CommandTypes {
       openAmount: number;
       lines: {
         position: number;
-        description: string;
+        name: string;
+        description: {
+          blocks: ({
+            type: "paragraph";
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          } | {
+            type: "bulletList" | "numberedList";
+            items: {
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            }[];
+          })[];
+        } | null;
         quantity: string;
         quantityMilli: number;
         unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -3714,7 +3814,32 @@ export interface CommandTypes {
       layoutRef?: (string | "marie_standard") | null;
       id: string;
       lines?: {
-        description: string;
+        name: string;
+        description?: (string | {
+          blocks: ({
+            type: "paragraph";
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          } | {
+            type: "bulletList" | "numberedList";
+            items: {
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            }[];
+          })[];
+        }) | null;
         quantity?: string;
         unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
         unitPrice: number;
@@ -3819,7 +3944,32 @@ export interface CommandTypes {
       openAmount: number;
       lines: {
         position: number;
-        description: string;
+        name: string;
+        description: {
+          blocks: ({
+            type: "paragraph";
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          } | {
+            type: "bulletList" | "numberedList";
+            items: {
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            }[];
+          })[];
+        } | null;
         quantity: string;
         quantityMilli: number;
         unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -4014,7 +4164,32 @@ export interface CommandTypes {
       openAmount: number;
       lines: {
         position: number;
-        description: string;
+        name: string;
+        description: {
+          blocks: ({
+            type: "paragraph";
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          } | {
+            type: "bulletList" | "numberedList";
+            items: {
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            }[];
+          })[];
+        } | null;
         quantity: string;
         quantityMilli: number;
         unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -4228,7 +4403,32 @@ export interface CommandTypes {
         openAmount: number;
         lines: {
           position: number;
-          description: string;
+          name: string;
+          description: {
+            blocks: ({
+              type: "paragraph";
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            } | {
+              type: "bulletList" | "numberedList";
+              items: {
+                runs: {
+                  text: string;
+                  bold?: true;
+                  italic?: true;
+                  underline?: true;
+                  size?: "small" | "large";
+                  color?: string;
+                }[];
+              }[];
+            })[];
+          } | null;
           quantity: string;
           quantityMilli: number;
           unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -4370,7 +4570,32 @@ export interface CommandTypes {
       footerText: string | null;
       status: "issued" | "accepted" | "declined";
       lines: {
-        description: string;
+        name: string;
+        description?: (string | {
+          blocks: ({
+            type: "paragraph";
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          } | {
+            type: "bulletList" | "numberedList";
+            items: {
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            }[];
+          })[];
+        }) | null;
         quantityMilli: number;
         unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
         unitPrice: number;
@@ -4518,7 +4743,32 @@ export interface CommandTypes {
       openAmount: number;
       lines: {
         position: number;
-        description: string;
+        name: string;
+        description: {
+          blocks: ({
+            type: "paragraph";
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          } | {
+            type: "bulletList" | "numberedList";
+            items: {
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            }[];
+          })[];
+        } | null;
         quantity: string;
         quantityMilli: number;
         unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -4833,7 +5083,32 @@ export interface CommandTypes {
       openAmount: number;
       lines: {
         position: number;
-        description: string;
+        name: string;
+        description: {
+          blocks: ({
+            type: "paragraph";
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          } | {
+            type: "bulletList" | "numberedList";
+            items: {
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            }[];
+          })[];
+        } | null;
         quantity: string;
         quantityMilli: number;
         unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -6540,7 +6815,32 @@ export interface CommandTypes {
         openAmount: number;
         lines: {
           position: number;
-          description: string;
+          name: string;
+          description: {
+            blocks: ({
+              type: "paragraph";
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            } | {
+              type: "bulletList" | "numberedList";
+              items: {
+                runs: {
+                  text: string;
+                  bold?: true;
+                  italic?: true;
+                  underline?: true;
+                  size?: "small" | "large";
+                  color?: string;
+                }[];
+              }[];
+            })[];
+          } | null;
           quantity: string;
           quantityMilli: number;
           unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -6729,7 +7029,32 @@ export interface CommandTypes {
         openAmount: number;
         lines: {
           position: number;
-          description: string;
+          name: string;
+          description: {
+            blocks: ({
+              type: "paragraph";
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            } | {
+              type: "bulletList" | "numberedList";
+              items: {
+                runs: {
+                  text: string;
+                  bold?: true;
+                  italic?: true;
+                  underline?: true;
+                  size?: "small" | "large";
+                  color?: string;
+                }[];
+              }[];
+            })[];
+          } | null;
           quantity: string;
           quantityMilli: number;
           unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -6860,7 +7185,32 @@ export interface CommandTypes {
         amount?: number;
       }[];
       lines?: {
-        description: string;
+        name: string;
+        description?: (string | {
+          blocks: ({
+            type: "paragraph";
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          } | {
+            type: "bulletList" | "numberedList";
+            items: {
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            }[];
+          })[];
+        }) | null;
         quantity?: string;
         unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
         unitPrice: number;
@@ -6965,7 +7315,32 @@ export interface CommandTypes {
       openAmount: number;
       lines: {
         position: number;
-        description: string;
+        name: string;
+        description: {
+          blocks: ({
+            type: "paragraph";
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          } | {
+            type: "bulletList" | "numberedList";
+            items: {
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            }[];
+          })[];
+        } | null;
         quantity: string;
         quantityMilli: number;
         unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -7105,7 +7480,32 @@ export interface CommandTypes {
       }[];
       id: string;
       lines?: {
-        description: string;
+        name: string;
+        description?: (string | {
+          blocks: ({
+            type: "paragraph";
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          } | {
+            type: "bulletList" | "numberedList";
+            items: {
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            }[];
+          })[];
+        }) | null;
         quantity?: string;
         unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
         unitPrice: number;
@@ -7210,7 +7610,32 @@ export interface CommandTypes {
       openAmount: number;
       lines: {
         position: number;
-        description: string;
+        name: string;
+        description: {
+          blocks: ({
+            type: "paragraph";
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          } | {
+            type: "bulletList" | "numberedList";
+            items: {
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            }[];
+          })[];
+        } | null;
         quantity: string;
         quantityMilli: number;
         unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -7442,7 +7867,32 @@ export interface CommandTypes {
         openAmount: number;
         lines: {
           position: number;
-          description: string;
+          name: string;
+          description: {
+            blocks: ({
+              type: "paragraph";
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            } | {
+              type: "bulletList" | "numberedList";
+              items: {
+                runs: {
+                  text: string;
+                  bold?: true;
+                  italic?: true;
+                  underline?: true;
+                  size?: "small" | "large";
+                  color?: string;
+                }[];
+              }[];
+            })[];
+          } | null;
           quantity: string;
           quantityMilli: number;
           unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -7822,7 +8272,32 @@ export interface CommandTypes {
         openAmount: number;
         lines: {
           position: number;
-          description: string;
+          name: string;
+          description: {
+            blocks: ({
+              type: "paragraph";
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            } | {
+              type: "bulletList" | "numberedList";
+              items: {
+                runs: {
+                  text: string;
+                  bold?: true;
+                  italic?: true;
+                  underline?: true;
+                  size?: "small" | "large";
+                  color?: string;
+                }[];
+              }[];
+            })[];
+          } | null;
           quantity: string;
           quantityMilli: number;
           unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -8011,7 +8486,32 @@ export interface CommandTypes {
         openAmount: number;
         lines: {
           position: number;
-          description: string;
+          name: string;
+          description: {
+            blocks: ({
+              type: "paragraph";
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            } | {
+              type: "bulletList" | "numberedList";
+              items: {
+                runs: {
+                  text: string;
+                  bold?: true;
+                  italic?: true;
+                  underline?: true;
+                  size?: "small" | "large";
+                  color?: string;
+                }[];
+              }[];
+            })[];
+          } | null;
           quantity: string;
           quantityMilli: number;
           unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -8128,7 +8628,32 @@ export interface CommandTypes {
       headerText: string | null;
       footerText: string | null;
       lines: {
-        description: string;
+        name: string;
+        description?: (string | {
+          blocks: ({
+            type: "paragraph";
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          } | {
+            type: "bulletList" | "numberedList";
+            items: {
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            }[];
+          })[];
+        }) | null;
         quantityMilli: number;
         unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
         unitPrice: number;
@@ -8265,7 +8790,32 @@ export interface CommandTypes {
       openAmount: number;
       lines: {
         position: number;
-        description: string;
+        name: string;
+        description: {
+          blocks: ({
+            type: "paragraph";
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          } | {
+            type: "bulletList" | "numberedList";
+            items: {
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            }[];
+          })[];
+        } | null;
         quantity: string;
         quantityMilli: number;
         unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -8603,7 +9153,32 @@ export interface CommandTypes {
         openAmount: number;
         lines: {
           position: number;
-          description: string;
+          name: string;
+          description: {
+            blocks: ({
+              type: "paragraph";
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            } | {
+              type: "bulletList" | "numberedList";
+              items: {
+                runs: {
+                  text: string;
+                  bold?: true;
+                  italic?: true;
+                  underline?: true;
+                  size?: "small" | "large";
+                  color?: string;
+                }[];
+              }[];
+            })[];
+          } | null;
           quantity: string;
           quantityMilli: number;
           unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -8861,7 +9436,32 @@ export interface CommandTypes {
         openAmount: number;
         lines: {
           position: number;
-          description: string;
+          name: string;
+          description: {
+            blocks: ({
+              type: "paragraph";
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            } | {
+              type: "bulletList" | "numberedList";
+              items: {
+                runs: {
+                  text: string;
+                  bold?: true;
+                  italic?: true;
+                  underline?: true;
+                  size?: "small" | "large";
+                  color?: string;
+                }[];
+              }[];
+            })[];
+          } | null;
           quantity: string;
           quantityMilli: number;
           unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -9112,7 +9712,32 @@ export interface CommandTypes {
         openAmount: number;
         lines: {
           position: number;
-          description: string;
+          name: string;
+          description: {
+            blocks: ({
+              type: "paragraph";
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            } | {
+              type: "bulletList" | "numberedList";
+              items: {
+                runs: {
+                  text: string;
+                  bold?: true;
+                  italic?: true;
+                  underline?: true;
+                  size?: "small" | "large";
+                  color?: string;
+                }[];
+              }[];
+            })[];
+          } | null;
           quantity: string;
           quantityMilli: number;
           unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -9333,7 +9958,32 @@ export interface CommandTypes {
         openAmount: number;
         lines: {
           position: number;
-          description: string;
+          name: string;
+          description: {
+            blocks: ({
+              type: "paragraph";
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            } | {
+              type: "bulletList" | "numberedList";
+              items: {
+                runs: {
+                  text: string;
+                  bold?: true;
+                  italic?: true;
+                  underline?: true;
+                  size?: "small" | "large";
+                  color?: string;
+                }[];
+              }[];
+            })[];
+          } | null;
           quantity: string;
           quantityMilli: number;
           unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
@@ -9567,7 +10217,31 @@ export interface CommandTypes {
       item: {
         number: string | null;
         name: string;
-        description: string | null;
+        description: {
+          blocks: ({
+            type: "paragraph";
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          } | {
+            type: "bulletList" | "numberedList";
+            items: {
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            }[];
+          })[];
+        } | null;
         unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
         unitPriceNet: number;
         accountId: string | null;
@@ -9585,7 +10259,31 @@ export interface CommandTypes {
     input: {
       number?: string | null;
       name: string;
-      description?: string | null;
+      description?: (string | {
+        blocks: ({
+          type: "paragraph";
+          runs: {
+            text: string;
+            bold?: true;
+            italic?: true;
+            underline?: true;
+            size?: "small" | "large";
+            color?: string;
+          }[];
+        } | {
+          type: "bulletList" | "numberedList";
+          items: {
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          }[];
+        })[];
+      }) | null;
       unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
       unitPriceNet: number;
       accountId?: string | null;
@@ -9595,7 +10293,31 @@ export interface CommandTypes {
       item: {
         number: string | null;
         name: string;
-        description: string | null;
+        description: {
+          blocks: ({
+            type: "paragraph";
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          } | {
+            type: "bulletList" | "numberedList";
+            items: {
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            }[];
+          })[];
+        } | null;
         unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
         unitPriceNet: number;
         accountId: string | null;
@@ -9626,7 +10348,31 @@ export interface CommandTypes {
       item: {
         number: string | null;
         name: string;
-        description: string | null;
+        description: {
+          blocks: ({
+            type: "paragraph";
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          } | {
+            type: "bulletList" | "numberedList";
+            items: {
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            }[];
+          })[];
+        } | null;
         unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
         unitPriceNet: number;
         accountId: string | null;
@@ -9651,7 +10397,31 @@ export interface CommandTypes {
       sourceFingerprint?: string;
       number: string | null;
       name: string;
-      description: string | null;
+      description: (string | {
+        blocks: ({
+          type: "paragraph";
+          runs: {
+            text: string;
+            bold?: true;
+            italic?: true;
+            underline?: true;
+            size?: "small" | "large";
+            color?: string;
+          }[];
+        } | {
+          type: "bulletList" | "numberedList";
+          items: {
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          }[];
+        })[];
+      }) | null;
       unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
       unitPriceNet: number;
       archived: boolean;
@@ -9660,7 +10430,31 @@ export interface CommandTypes {
       item: {
         number: string | null;
         name: string;
-        description: string | null;
+        description: {
+          blocks: ({
+            type: "paragraph";
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          } | {
+            type: "bulletList" | "numberedList";
+            items: {
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            }[];
+          })[];
+        } | null;
         unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
         unitPriceNet: number;
         accountId: string | null;
@@ -9690,7 +10484,31 @@ export interface CommandTypes {
       items: {
         number: string | null;
         name: string;
-        description: string | null;
+        description: {
+          blocks: ({
+            type: "paragraph";
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          } | {
+            type: "bulletList" | "numberedList";
+            items: {
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            }[];
+          })[];
+        } | null;
         unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
         unitPriceNet: number;
         accountId: string | null;
@@ -9716,7 +10534,31 @@ export interface CommandTypes {
       item: {
         number: string | null;
         name: string;
-        description: string | null;
+        description: {
+          blocks: ({
+            type: "paragraph";
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          } | {
+            type: "bulletList" | "numberedList";
+            items: {
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            }[];
+          })[];
+        } | null;
         unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
         unitPriceNet: number;
         accountId: string | null;
@@ -9734,7 +10576,31 @@ export interface CommandTypes {
     input: {
       number?: string | null;
       name: string;
-      description?: string | null;
+      description?: (string | {
+        blocks: ({
+          type: "paragraph";
+          runs: {
+            text: string;
+            bold?: true;
+            italic?: true;
+            underline?: true;
+            size?: "small" | "large";
+            color?: string;
+          }[];
+        } | {
+          type: "bulletList" | "numberedList";
+          items: {
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          }[];
+        })[];
+      }) | null;
       unit?: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
       unitPriceNet: number;
       accountId?: string | null;
@@ -9746,7 +10612,31 @@ export interface CommandTypes {
       item: {
         number: string | null;
         name: string;
-        description: string | null;
+        description: {
+          blocks: ({
+            type: "paragraph";
+            runs: {
+              text: string;
+              bold?: true;
+              italic?: true;
+              underline?: true;
+              size?: "small" | "large";
+              color?: string;
+            }[];
+          } | {
+            type: "bulletList" | "numberedList";
+            items: {
+              runs: {
+                text: string;
+                bold?: true;
+                italic?: true;
+                underline?: true;
+                size?: "small" | "large";
+                color?: string;
+              }[];
+            }[];
+          })[];
+        } | null;
         unit: "piece" | "hour" | "day" | "month" | "flat" | "km" | "set";
         unitPriceNet: number;
         accountId: string | null;

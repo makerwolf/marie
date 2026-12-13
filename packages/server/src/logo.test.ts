@@ -12,7 +12,7 @@ describe('company logo (in memory, real renderer)', () => {
   const store = (bytes: Uint8Array, fileName = 'logo.png') => run(env, 'organization_logo.store', { fileName, contentBase64: encodeBase64(bytes) });
   const draft = async () => {
     const contact = ((await run(env, 'contact.create', { name: 'Beispiel Handels GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321' }))['contact'] as { id: string }).id;
-    return run(env, 'invoice.draft.create', { contactId: contact, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: 1000_00 }] });
+    return run(env, 'invoice.draft.create', { contactId: contact, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: 1000_00 }] });
   };
 
   beforeEach(async () => {

@@ -65,7 +65,7 @@ describe.skipIf(!databaseTestsEnabled)('invoicing on PostgreSQL with the Austria
   const contact = async (org: Org, extra: Record<string, unknown> = {}) =>
     (await run(org, 'contact.create', { name: 'Beispiel Handels GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321', ...extra }))['contact'].id as string;
   const draft = (org: Org, contactId: string, extra: Record<string, unknown> = {}) =>
-    run(org, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }], ...extra });
+    run(org, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }], ...extra });
   const issue = (org: Org, id: string, extra: Record<string, unknown> = {}) => run(org, 'invoice.issue', { id, ...extra });
 
   beforeAll(async () => {
@@ -144,7 +144,7 @@ describe.skipIf(!databaseTestsEnabled)('invoicing on PostgreSQL with the Austria
       const org = orgs.main;
       const names = async (search: string) => ((await run(org, 'invoice.list', { search }))['documents'] as Array<Record<string, any>>).map((d) => d['number']);
       expect(await names('2026-0001')).toEqual(['2026-0001']);
-      const lineText = ((await run(org, 'invoice.get', { id: first['id'] }))['document']['lines'][0]['description'] as string).toUpperCase();
+      const lineText = ((await run(org, 'invoice.get', { id: first['id'] }))['document']['lines'][0]['name'] as string).toUpperCase();
       expect(await names(lineText)).toContain('2026-0001');
       expect(await names(`${lineText} no-such-word`)).toEqual([]);
       expect(await names('%')).toEqual([]);
@@ -154,7 +154,7 @@ describe.skipIf(!databaseTestsEnabled)('invoicing on PostgreSQL with the Austria
     it('searches ignore accents: "Muller" finds "Müller", "cafe" finds "Café"', async () => {
       const org = orgs.main;
       const mueller = await contact(org, { name: 'Müller Kaffeehaus GmbH', vatId: null });
-      await draft(org, mueller, { lines: [{ description: 'Café Lieferung', unitPrice: 10_00 }] });
+      await draft(org, mueller, { lines: [{ name: 'Café Lieferung', unitPrice: 10_00 }] });
       const contactNames = async (search: string) => ((await run(org, 'contact.list', { search }))['contacts'] as Array<Record<string, any>>).map((c) => c['name']);
       expect(await contactNames('Muller')).toEqual(['Müller Kaffeehaus GmbH']);
       expect(await contactNames('müller')).toEqual(['Müller Kaffeehaus GmbH']);
@@ -312,7 +312,7 @@ describe.skipIf(!databaseTestsEnabled)('invoicing on PostgreSQL with the Austria
     it('a small business: the exemption note, no tax, books under the exemption code', async () => {
       const org = orgs.small;
       const client = await contact(org, { vatId: null });
-      const out = await draft(org, client, { issueDate: '2026-05-10', lines: [{ description: 'Hochzeitsreportage', unitPrice: 900_00 }] });
+      const out = await draft(org, client, { issueDate: '2026-05-10', lines: [{ name: 'Hochzeitsreportage', unitPrice: 900_00 }] });
       expect(out['lines'][0]).toMatchObject({ taxCodeKey: 'AT:vat.exempt.small_business', tax: 0 });
       const issued = await issue(org, out['id']);
       expect(issued['legalNotes'][0]['key']).toBe('AT:invoice_note.small_business');

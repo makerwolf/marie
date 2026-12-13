@@ -29,6 +29,7 @@ import { type Doc } from './model';
 import { useLayoutChoices } from '../layouts/LayoutChoice';
 import { Deliveries } from '../mail/Deliveries';
 import { SendAction } from '../mail/SendDialog';
+import { LineText } from './LineText';
 import { ReopenAction, ReopenWhy, useDownloadHint, type Detail } from './reopen';
 import { RevisionHistory } from './RevisionHistory';
 import { useIssuedPdfShown } from './useIssuedPdfShown';
@@ -356,7 +357,8 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
         ...(doc.footerText !== null && { footerText: doc.footerText }),
         ...(doc.paymentTerms !== null && { paymentTerms: doc.paymentTerms }),
         lines: doc.lines.map((line) => ({
-          description: line.description,
+          name: line.name,
+          ...(line.description !== null && { description: line.description }),
           quantity: line.quantity,
           unit: line.unit,
           unitPrice: line.unitPrice,
@@ -562,7 +564,7 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
                 <thead>
                   <tr>
                     <th scope="col">{t('invoice.view.pos')}</th>
-                    <th scope="col">{t('invoice.line.description')}</th>
+                    <th scope="col">{t('invoice.line.name')}</th>
                     <th scope="col" className="num">{t('invoice.line.quantity')}</th>
                     <th scope="col" className="num">{t('invoices.col.net')}</th>
                     <th scope="col" className="num">{t('invoice.totals.tax')}</th>
@@ -573,7 +575,9 @@ export function IssuedInvoice({ doc, detail }: { doc: Doc; detail: Detail }) {
                   {doc.lines.map((line) => (
                     <tr key={line.position}>
                       <td>{line.position}</td>
-                      <th scope="row" style={{ whiteSpace: 'pre-line' }}>{line.description}</th>
+                      <th scope="row">
+                        <LineText name={line.name} description={line.description} />
+                      </th>
                       <td className="num">{line.quantity} {t(`invoice.unit.${line.unit}`)}</td>
                       <td className="num">{money(line.net, doc.currency)}</td>
                       <td className="num">{money(line.tax, doc.currency)} ({percentBp(line.rateBp)})</td>

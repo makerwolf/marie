@@ -37,7 +37,7 @@ describe.skipIf(!databaseTestsEnabled)('the measures of the threshold monitors o
   const accountId = async (templateKey: string) => (await rows(`SELECT id FROM account WHERE organization_id = $1 AND template_key = $2`, [org.id, templateKey]))[0]?.id as string;
 
   async function invoice(net: number, supply: string, extra: Record<string, unknown> = {}) {
-    const draft = await run('invoice.draft.create', { contactId: customer, issueDate: supply, serviceFrom: supply, serviceTo: supply, lines: [{ description: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: net * 100 }], ...extra });
+    const draft = await run('invoice.draft.create', { contactId: customer, issueDate: supply, serviceFrom: supply, serviceTo: supply, lines: [{ name: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: net * 100 }], ...extra });
     return run('invoice.issue', { id: draft['id'] });
   }
   async function pay(id: string, amount: number, paymentDate: string, account: 'bank' | 'cash' = 'bank') {
@@ -105,7 +105,7 @@ describe.skipIf(!databaseTestsEnabled)('the measures of the threshold monitors o
     const cancelled = await invoice(30_000, '2027-03-10');
     await run('invoice.cancel', { id: cancelled['id'] });
     // a draft counts for nothing
-    await run('invoice.draft.create', { contactId: customer, issueDate: '2027-04-01', serviceFrom: '2027-04-01', serviceTo: '2027-04-01', lines: [{ description: 'Entwurf', unitPrice: 99_999_00 }] });
+    await run('invoice.draft.create', { contactId: customer, issueDate: '2027-04-01', serviceFrom: '2027-04-01', serviceTo: '2027-04-01', lines: [{ name: 'Entwurf', unitPrice: 99_999_00 }] });
     const found = (await measures()).documents;
     expect(found.rows).toEqual([
       { year: 2026, month: 12, accountId: services, taxCodeKey: 'AT:vat.standard', net: 8000_00, gross: 9600_00 },
@@ -116,9 +116,9 @@ describe.skipIf(!databaseTestsEnabled)('the measures of the threshold monitors o
 
   it('counts an advance invoice when it is issued and a final invoice with what it adds', async () => {
     const before = sum((await measures()).documents.rows, 'net');
-    const advance = await run('invoice.issue', { id: (await run('invoice.draft.create', { contactId: customer, kind: 'advance', issueDate: '2027-05-10', noSupplyTimeAgreed: true, lines: [{ description: 'Anzahlung', unitPrice: 1000_00 }] }))['id'] });
+    const advance = await run('invoice.issue', { id: (await run('invoice.draft.create', { contactId: customer, kind: 'advance', issueDate: '2027-05-10', noSupplyTimeAgreed: true, lines: [{ name: 'Anzahlung', unitPrice: 1000_00 }] }))['id'] });
     await pay(advance['id'], 1200_00, '2027-05-12');
-    const final = await run('invoice.draft.create', { contactId: customer, kind: 'final', advanceInvoiceIds: [advance['id']], issueDate: '2027-06-30', serviceFrom: '2027-06-01', serviceTo: '2027-06-30', lines: [{ description: 'Gesamtleistung', unitPrice: 3000_00 }] });
+    const final = await run('invoice.draft.create', { contactId: customer, kind: 'final', advanceInvoiceIds: [advance['id']], issueDate: '2027-06-30', serviceFrom: '2027-06-01', serviceTo: '2027-06-30', lines: [{ name: 'Gesamtleistung', unitPrice: 3000_00 }] });
     await run('invoice.issue', { id: final['id'] });
     const found = (await measures()).documents.rows;
     expect(sum(found, 'net') - before).toBe(3000_00);

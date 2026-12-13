@@ -7,6 +7,7 @@
  * Names of fields of the export that are assumed (not verified against a real account) are listed in the spike notes.
  * Nothing here holds a statement of law.
  */
+import { clipLineName } from '@marie/richtext';
 import type { Amounts } from './allocate.js';
 import { calendarDate, cleanText, compareIds, flag, idOf, parseBasisPoints, parseMinorUnits, scalarText } from './decimal.js';
 import type { PlannedOpenPayment } from './plan.js';
@@ -40,7 +41,10 @@ export type OpenInvoiceHold = Extract<
 >;
 
 export interface OpenInvoiceLine {
-  readonly description: string;
+  /** One line, at most 300 characters (ADR-0054); what did not fit starts the description. */
+  readonly name: string;
+  /** Plain text, at most 4000 characters, no formatting (the HTML of the old system is not translated yet); null: none. */
+  readonly description: string | null;
   /** Thousandths: 1500 is 1.5. */
   readonly quantityMilli: number;
   readonly unit: OpenInvoiceUnit;
@@ -184,6 +188,24 @@ export function multilineText(value: unknown): string | null {
   return lines.length === 0 ? null : lines.join('\n');
 }
 
+/** The longest description of a line or an item (ADR-0054). */
+export const DESCRIPTION_MAX = 4000;
+
+/**
+ * What the old system calls name and text as MARIE's name and description (ADR-0054, section 8 and 9). The name is the first line of `head`; a first line above
+ * 300 characters is cut at a word end and the rest goes to the start of the description, followed by the other lines of `head` and by `body`. No HTML is translated yet:
+ * the text is taken as it is. A description above 4000 characters is cut and `truncated` says so.
+ */
+export function lineTextsOf(head: string | null, body: string | null, fallbackName: string): { readonly name: string; readonly description: string | null; readonly truncated: boolean } {
+  // a position with a text only: the text's first line is the name
+  const [first = '', ...restOfHead] = (head ?? body ?? '').split('\n');
+  const rest = head === null ? null : body;
+  const { name, overflow } = clipLineName(first);
+  const whole = [overflow, ...restOfHead, rest ?? ''].filter((part) => part !== '').join('\n');
+  const truncated = [...whole].length > DESCRIPTION_MAX;
+  return { name: name === '' ? fallbackName : name, description: clipText(whole === '' ? null : whole, DESCRIPTION_MAX), truncated };
+}
+
 export const clipText = (text: string | null, max: number): string | null => (text === null ? null : [...text].slice(0, max).join(''));
 
 /** The address block as printed on the invoice: the block text of the export, else its parts. */
@@ -243,11 +265,9 @@ export function buildInvoiceLines(positions: readonly InvoiceLineInput[], unitOf
   let truncated = false;
   const lines = ordered.map((position, index): OpenInvoiceLine => {
     const { row, amounts } = position;
-    const head = multilineText(row['name']);
-    const body = multilineText(row['text']);
-    const whole = [head, body].filter((part) => part !== null).join('\n');
-    if ([...whole].length > 2000) truncated = true;
-    const description = clipText(whole === '' ? null : whole, 2000) ?? `Position ${index + 1}`;
+    const texts = lineTextsOf(multilineText(row['name']), multilineText(row['text']), `Position ${index + 1}`);
+    if (texts.truncated) truncated = true;
+    const { name, description } = texts;
     const unit = unitOf(row);
     if (unit === null) unitAssumed = true;
     const partSourceId = idOf(row['part']);
@@ -274,11 +294,11 @@ export function buildInvoiceLines(positions: readonly InvoiceLineInput[], unitOf
       const base = lineBase(quantityMilli, unitPrice);
       const discount = discountBp !== null ? Math.round((base * discountBp) / 10_000) : (discountAmount ?? 0);
       if (base - discount === amounts.net) {
-        return { description, quantityMilli, unit: unit ?? 'piece', unitPrice, discountBp, discountAmount, net: amounts.net, tax: amounts.tax, rateBp: position.rateBp, partSourceId };
+        return { name, description, quantityMilli, unit: unit ?? 'piece', unitPrice, discountBp, discountAmount, net: amounts.net, tax: amounts.tax, rateBp: position.rateBp, partSourceId };
       }
     }
     differ += 1;
-    return { description, quantityMilli: 1000, unit: unit ?? 'piece', unitPrice: amounts.net, discountBp: null, discountAmount: null, net: amounts.net, tax: amounts.tax, rateBp: position.rateBp, partSourceId };
+    return { name, description, quantityMilli: 1000, unit: unit ?? 'piece', unitPrice: amounts.net, discountBp: null, discountAmount: null, net: amounts.net, tax: amounts.tax, rateBp: position.rateBp, partSourceId };
   });
   return { lines, differ, unitAssumed, negative, truncated };
 }

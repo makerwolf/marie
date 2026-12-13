@@ -60,7 +60,7 @@ describe.skipIf(!databaseTestsEnabled)('settlement preview and documents on Post
     return (listed.find((x) => x.bankReference === reference) as { id: string }).id;
   }
   async function issued(net: number) {
-    const draft = await run('invoice.draft.create', { contactId: contact, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: net }] });
+    const draft = await run('invoice.draft.create', { contactId: contact, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: net }] });
     return run('invoice.issue', { id: draft['id'] });
   }
   async function readyReceipt(net: number, documentNumber: string): Promise<string> {

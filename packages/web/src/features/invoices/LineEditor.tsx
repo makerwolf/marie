@@ -1,7 +1,7 @@
 import { useId, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { useI18n } from '../../i18n';
 import { localized } from '../contacts/model';
-import { ItemDescriptionField } from '../items/ItemDescriptionField';
+import { ItemNameField } from '../items/ItemNameField';
 import { rowPatchFromItem, type Item } from '../items/model';
 import { UNITS, type DocLine, type Row, type RowProblem, type Suggestion } from './model';
 import { RowMenu } from './RowMenu';
@@ -127,26 +127,39 @@ export function LineEditor({
         </span>
         <span className="visually-hidden">{t('invoice.line.title', { number })}</span>
       </td>
-      <td className={styles['descCell']} data-label={t('invoice.line.description')}>
-        <label className="visually-hidden" htmlFor={`${base}-description`}>
-          {t('invoice.line.description')}
+      <td className={styles['descCell']} data-label={t('invoice.line.name')}>
+        <label className="visually-hidden" htmlFor={`${base}-name`}>
+          {t('invoice.line.name')}
         </label>
-        <ItemDescriptionField
-          id={`${base}-description`}
-          value={row.description}
+        <ItemNameField
+          id={`${base}-name`}
+          value={row.name}
           disabled={disabled}
-          invalid={has('description')}
-          describedBy={has('description') ? errorId : undefined}
-          onChange={(description) => onChange({ description })}
+          invalid={has('name')}
+          describedBy={has('name') ? errorId : undefined}
+          onChange={(name) => onChange({ name })}
           onChoose={chooseItem}
           items={items}
           loading={itemsLoading}
         />
-        {has('description') && (
+        {has('name') && (
           <div className="field-error" id={errorId}>
-            {t('invoice.line.description.missing')}
+            {t('invoice.line.name.missing')}
           </div>
         )}
+        <label className="visually-hidden" htmlFor={`${base}-description`}>
+          {t('invoice.line.description')}
+        </label>
+        <textarea
+          id={`${base}-description`}
+          className="input"
+          rows={Math.min(Math.max(row.description.split('\n').length, 1), 6)}
+          placeholder={t('invoice.line.description.placeholder')}
+          value={row.description}
+          disabled={disabled}
+          maxLength={4000}
+          onChange={(event) => onChange({ description: event.target.value })}
+        />
       </td>
       <td data-label={t('invoice.line.quantity')} className={styles['numCell']}>
         <label className="visually-hidden" htmlFor={`${base}-quantity`}>

@@ -11,11 +11,12 @@
  */
 import { defineCommand, type CommandRegistry, type CountryRegistry } from '@marie/core';
 import { IMPORT_STORE } from '@marie/ledger';
+import { richTextInput } from '@marie/richtext';
 import { z } from 'zod';
 import { InvoicingError } from './errors.js';
 import { createContactRecord } from './commands-master.js';
 import { CONTACT_STORE, ITEM_STORE } from './repository.js';
-import { contactFieldsInput, contactOutput, hintOutput, id, itemOutput } from './schemas.js';
+import { contactFieldsInput, contactOutput, hintOutput, id, itemOutput, lineName } from './schemas.js';
 
 const name = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, 'lower case letters, digits and "_"');
 
@@ -39,8 +40,9 @@ export function registerItemImportCommands(registry: CommandRegistry): void {
         sourceNumber: z.string().min(1).max(100).optional(),
         sourceFingerprint: z.string().regex(/^[0-9a-f]{64}$/, '64 lower-case hex digits').optional(),
         number: z.string().trim().min(1).max(50).nullable(),
-        name: z.string().trim().min(1).max(200),
-        description: z.string().trim().min(1).max(2000).nullable(),
+        name: lineName,
+        /** The description: the structure or a plain string (ADR-0054). */
+        description: richTextInput,
         unit: z.enum(['piece', 'hour', 'day', 'month', 'flat', 'km', 'set']),
         unitPriceNet: z.int().min(0),
         archived: z.boolean(),

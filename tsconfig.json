@@ -5,6 +5,9 @@
       "path": "packages/country-api"
     },
     {
+      "path": "packages/richtext"
+    },
+    {
       "path": "packages/shared-ui"
     },
     {

@@ -21,7 +21,7 @@ describe('a regular invoice deducts advance invoices in parts (in memory, Austri
   /** An issued advance invoice of `net` Euro (20 %) of which `paid` (gross, minor units) was received and posted. */
   async function advance(net: number, paid: number): Promise<string> {
     const issued = await run(env, 'invoice.issue', {
-      id: (await run(env, 'invoice.draft.create', { contactId: customerId, kind: 'advance', issueDate: '2026-05-10', noSupplyTimeAgreed: true, lines: [{ description: 'Anzahlung', unitPrice: net * 100 }] }))['id'],
+      id: (await run(env, 'invoice.draft.create', { contactId: customerId, kind: 'advance', issueDate: '2026-05-10', noSupplyTimeAgreed: true, lines: [{ name: 'Anzahlung', unitPrice: net * 100 }] }))['id'],
     });
     if (paid > 0) await pay(issued['id'], paid);
     return issued['id'];
@@ -31,7 +31,7 @@ describe('a regular invoice deducts advance invoices in parts (in memory, Austri
     await run(env, 'journal.post', { id: payment['entry'].id });
   }
   const regular = (net: number, extra: Record<string, unknown> = {}) =>
-    run(env, 'invoice.draft.create', { contactId: customerId, issueDate: '2026-06-10', serviceFrom: '2026-06-01', serviceTo: '2026-06-01', lines: [{ description: 'Leistung', unitPrice: net * 100 }], ...extra });
+    run(env, 'invoice.draft.create', { contactId: customerId, issueDate: '2026-06-10', serviceFrom: '2026-06-01', serviceTo: '2026-06-01', lines: [{ name: 'Leistung', unitPrice: net * 100 }], ...extra });
   const get = async (id: string) => run(env, 'invoice.get', { id });
   const doc = async (id: string) => (await get(id))['document'] as Record<string, any>;
 
@@ -101,7 +101,7 @@ describe('a regular invoice deducts advance invoices in parts (in memory, Austri
   it('a final invoice deducts what is left of each advance invoice and settles it', async () => {
     const a = await advance(1000, 1200_00);
     await run(env, 'invoice.issue', { id: (await regular(400, { advanceDeductions: [{ advanceInvoiceId: a, amount: 300_00 }] }))['id'] });
-    const final = await run(env, 'invoice.draft.create', { contactId: customerId, kind: 'final', advanceInvoiceIds: [a], issueDate: '2026-07-01', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ description: 'Gesamtleistung', unitPrice: 2000_00 }] });
+    const final = await run(env, 'invoice.draft.create', { contactId: customerId, kind: 'final', advanceInvoiceIds: [a], issueDate: '2026-07-01', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ name: 'Gesamtleistung', unitPrice: 2000_00 }] });
     expect((await get(final['id']))['advancePlan']).toMatchObject({ deductedAmount: 900_00, amountDue: 1500_00, problems: [] });
     const issued = await run(env, 'invoice.issue', { id: final['id'] });
     expect(issued).toMatchObject({ deductedAmount: 900_00, openAmount: 1500_00 });
@@ -112,16 +112,16 @@ describe('a regular invoice deducts advance invoices in parts (in memory, Austri
 
   it('a draft names advanceDeductions or advanceInvoiceIds, not both; not with a discount; not on an advance invoice', async () => {
     const a = await advance(1000, 1200_00);
-    expect(await refused(env, 'invoice.draft.create', { contactId: customerId, kind: 'final', advanceInvoiceIds: [a], advanceDeductions: [{ advanceInvoiceId: a }], lines: [{ description: 'x', unitPrice: 100_00 }] })).toMatchObject({ code: 'invalid_input' });
-    expect(await refused(env, 'invoice.draft.create', { contactId: customerId, advanceInvoiceIds: [a], advanceDeductions: [{ advanceInvoiceId: a }], lines: [{ description: 'x', unitPrice: 100_00 }] })).toMatchObject({ code: 'invalid_input' });
-    expect(await refused(env, 'invoice.draft.create', { contactId: customerId, advanceDeductions: [{ advanceInvoiceId: a }], discount: { percentBp: 1000 }, lines: [{ description: 'x', unitPrice: 100_00 }] })).toMatchObject({ code: 'document_discount_not_allowed' });
+    expect(await refused(env, 'invoice.draft.create', { contactId: customerId, kind: 'final', advanceInvoiceIds: [a], advanceDeductions: [{ advanceInvoiceId: a }], lines: [{ name: 'x', unitPrice: 100_00 }] })).toMatchObject({ code: 'invalid_input' });
+    expect(await refused(env, 'invoice.draft.create', { contactId: customerId, advanceInvoiceIds: [a], advanceDeductions: [{ advanceInvoiceId: a }], lines: [{ name: 'x', unitPrice: 100_00 }] })).toMatchObject({ code: 'invalid_input' });
+    expect(await refused(env, 'invoice.draft.create', { contactId: customerId, advanceDeductions: [{ advanceInvoiceId: a }], discount: { percentBp: 1000 }, lines: [{ name: 'x', unitPrice: 100_00 }] })).toMatchObject({ code: 'document_discount_not_allowed' });
     const plain = await regular(100, { advanceDeductions: [{ advanceInvoiceId: a }] });
     expect(await refused(env, 'invoice.draft.update', { id: plain['id'], discount: { percentBp: 1000 } })).toMatchObject({ code: 'document_discount_not_allowed' });
     expect(await refused(env, 'invoice.draft.update', { id: plain['id'], advanceInvoiceIds: [a] })).toMatchObject({ code: 'invalid_input' });
-    expect(await refused(env, 'invoice.draft.create', { contactId: customerId, kind: 'advance', noSupplyTimeAgreed: true, advanceDeductions: [{ advanceInvoiceId: a }], lines: [{ description: 'x', unitPrice: 100_00 }] })).toMatchObject({ code: 'invalid_input' });
+    expect(await refused(env, 'invoice.draft.create', { contactId: customerId, kind: 'advance', noSupplyTimeAgreed: true, advanceDeductions: [{ advanceInvoiceId: a }], lines: [{ name: 'x', unitPrice: 100_00 }] })).toMatchObject({ code: 'invalid_input' });
     // another contact's advance invoice is refused
     const other = ((await run(env, 'contact.create', { name: 'Andere GmbH', addressLine1: 'Weg 1', postalCode: '1010', city: 'Wien', country: 'AT' }))['contact'] as { id: string }).id;
-    expect(await refused(env, 'invoice.draft.create', { contactId: other, advanceDeductions: [{ advanceInvoiceId: a }], lines: [{ description: 'x', unitPrice: 100_00 }] })).toMatchObject({ code: 'advance_invoice_invalid' });
+    expect(await refused(env, 'invoice.draft.create', { contactId: other, advanceDeductions: [{ advanceInvoiceId: a }], lines: [{ name: 'x', unitPrice: 100_00 }] })).toMatchObject({ code: 'advance_invoice_invalid' });
   });
 
   it('while an invoice deducts, the advance invoice is neither cancelled nor reopened, and a refund is limited to what is left', async () => {
@@ -173,7 +173,7 @@ describe('a regular invoice deducts advance invoices in parts (in memory, Austri
   it('only the tax codes and rates the invoice has lines of are taken from when an amount is given', async () => {
     // an advance invoice with two rates: 10 % reduced and 20 % standard, both received in full
     const issued = await run(env, 'invoice.issue', {
-      id: (await run(env, 'invoice.draft.create', { contactId: customerId, kind: 'advance', issueDate: '2026-05-10', noSupplyTimeAgreed: true, lines: [{ description: 'Standard', unitPrice: 100_00 }, { description: 'Ermäßigt', unitPrice: 100_00, taxCodeKey: 'AT:vat.reduced_10' }] }))['id'],
+      id: (await run(env, 'invoice.draft.create', { contactId: customerId, kind: 'advance', issueDate: '2026-05-10', noSupplyTimeAgreed: true, lines: [{ name: 'Standard', unitPrice: 100_00 }, { name: 'Ermäßigt', unitPrice: 100_00, taxCodeKey: 'AT:vat.reduced_10' }] }))['id'],
     });
     await pay(issued['id'], 120_00 + 110_00);
     // an invoice with a line at 20 % only takes the 20 % share, whichever amount within it

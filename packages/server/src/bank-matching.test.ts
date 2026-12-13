@@ -36,7 +36,7 @@ describe('bank matching (in memory, Austrian module)', () => {
 
   /** An issued invoice of one line: net, 20 % VAT. */
   async function issued(net: number, extra: Record<string, unknown> = {}, forContact = contactId) {
-    const draft = await run(env, 'invoice.draft.create', { contactId: forContact, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: net }], ...extra });
+    const draft = await run(env, 'invoice.draft.create', { contactId: forContact, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: net }], ...extra });
     return run(env, 'invoice.issue', { id: draft['id'] });
   }
   const view = async (id: string, actor: Actor = user) => (await run(env, 'bank_transaction.get', { id }, actor))['transaction'] as Record<string, any>;
@@ -97,12 +97,12 @@ describe('bank matching (in memory, Austrian module)', () => {
   describe('an invoice paid by a transaction: the state follows the entry', () => {
     it('a transaction that names the number of a settled advance invoice is suggested for the final invoice; the advance invoice itself takes nothing more (ADR-0023)', async () => {
       const advance = await run(env, 'invoice.issue', {
-        id: (await run(env, 'invoice.draft.create', { contactId, kind: 'advance', issueDate: '2026-05-10', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ description: 'Anzahlung', quantity: '1', unit: 'piece', unitPrice: 500_00 }] }))['id'],
+        id: (await run(env, 'invoice.draft.create', { contactId, kind: 'advance', issueDate: '2026-05-10', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ name: 'Anzahlung', quantity: '1', unit: 'piece', unitPrice: 500_00 }] }))['id'],
       });
       const first = await one({ amount: 600_00, bookingDate: '2026-05-12', remittance: `Anzahlung ${advance['number']}` });
       await post((await match(first.id, { invoiceId: advance['id'] }))['entry'].id);
       const final = await run(env, 'invoice.issue', {
-        id: (await run(env, 'invoice.draft.create', { contactId, kind: 'final', advanceInvoiceIds: [advance['id']], issueDate: '2026-06-15', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ description: 'Fotoshooting', quantity: '1', unit: 'piece', unitPrice: 1500_00 }] }))['id'],
+        id: (await run(env, 'invoice.draft.create', { contactId, kind: 'final', advanceInvoiceIds: [advance['id']], issueDate: '2026-06-15', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ name: 'Fotoshooting', quantity: '1', unit: 'piece', unitPrice: 1500_00 }] }))['id'],
       });
       expect(final).toMatchObject({ amountDue: 1200_00, openAmount: 1200_00 });
       expect((await run(env, 'invoice.get', { id: advance['id'] }))['document']).toMatchObject({ status: 'settled', openAmount: 0 });
@@ -226,7 +226,7 @@ describe('bank matching (in memory, Austrian module)', () => {
       await match(covered.id, { invoiceId: invoice['id'] });
       expect(await failing('bank_transaction.match', { id: covered.id, target: { invoiceId: invoice['id'] } })).toMatchObject({ code: 'transaction_covered' });
 
-      const draft = await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'x', unitPrice: 100_00 }] });
+      const draft = await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'x', unitPrice: 100_00 }] });
       const other = await one({ amount: 120_00, bookingDate: '2026-05-21' });
       expect(await failing('bank_transaction.match', { id: other.id, target: { invoiceId: draft['id'] } })).toMatchObject({ code: 'wrong_status' });
 
@@ -825,7 +825,7 @@ describe('bank matching (in memory, Austrian module)', () => {
         currency: 'EUR',
         headerText: null,
         footerText: null,
-        lines: [{ description: 'Altjahr', quantityMilli: 1000, unit: 'piece', unitPrice: 100_00, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 100_00, tax: 20_00 }],
+        lines: [{ name: 'Altjahr', quantityMilli: 1000, unit: 'piece', unitPrice: 100_00, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 100_00, tax: 20_00 }],
         totals: { net: 100_00, tax: 20_00, gross: 120_00 },
         relatesTo: '2024-06-15',
       }, importer);

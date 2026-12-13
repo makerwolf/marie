@@ -141,8 +141,8 @@ describe.skipIf(!databaseTestsEnabled)('items catalogue on PostgreSQL', () => {
     const org = orgs.main;
     const item = await newItem(org, { name: 'Verwendet', number: 'V-1' });
     const draft = await draftWith(org, [
-      { description: 'Mit Artikel', unitPrice: 50_00, itemId: item['id'] },
-      { description: 'Ohne Artikel', unitPrice: 10_00 },
+      { name: 'Mit Artikel', unitPrice: 50_00, itemId: item['id'] },
+      { name: 'Ohne Artikel', unitPrice: 10_00 },
     ]);
     expect(draft['lines'].map((line: { itemId: string | null }) => line.itemId)).toEqual([item['id'], null]);
     expect(await run(org, 'item.get', { id: item['id'] })).toMatchObject({ inUse: true });
@@ -154,8 +154,8 @@ describe.skipIf(!databaseTestsEnabled)('items catalogue on PostgreSQL', () => {
     // an archived item stays on a draft that is changed, and cannot go on a new line
     const moved = await run(org, 'invoice.draft.update', { id: draft['id'], serviceTo: '2026-05-03' });
     expect(moved['lines'][0]['itemId']).toBe(item['id']);
-    expect(await refused(org, 'invoice.draft.create', { contactId, lines: [{ description: 'x', unitPrice: 1_00, itemId: item['id'] }] })).toMatchObject({ code: 'item_archived' });
-    expect(await refused(org, 'invoice.draft.create', { contactId, lines: [{ description: 'x', unitPrice: 1_00, itemId: orgs.other.id }] })).toMatchObject({ code: 'item_not_found' });
+    expect(await refused(org, 'invoice.draft.create', { contactId, lines: [{ name: 'x', unitPrice: 1_00, itemId: item['id'] }] })).toMatchObject({ code: 'item_archived' });
+    expect(await refused(org, 'invoice.draft.create', { contactId, lines: [{ name: 'x', unitPrice: 1_00, itemId: orgs.other.id }] })).toMatchObject({ code: 'item_not_found' });
     // issue: the revision carries the item, the revision of an invoice without items is unchanged
     const issued = await run(org, 'invoice.issue', { id: draft['id'] });
     expect(issued['lines'].map((line: { itemId: string | null }) => line.itemId)).toEqual([item['id'], null]);
@@ -164,12 +164,12 @@ describe.skipIf(!databaseTestsEnabled)('items catalogue on PostgreSQL', () => {
     expect('item_id' in revision.lines[1]).toBe(false);
     // reopen, change the second line, restore the issued revision by cancelling the episode: the item comes back with the lines
     await run(org, 'invoice.reopen', { id: draft['id'], reason: 'Tippfehler' });
-    await run(org, 'invoice.draft.update', { id: draft['id'], lines: [{ description: 'Nur noch eine', unitPrice: 5_00 }] });
+    await run(org, 'invoice.draft.update', { id: draft['id'], lines: [{ name: 'Nur noch eine', unitPrice: 5_00 }] });
     const restored = await run(org, 'invoice.reopen.cancel', { id: draft['id'] });
     expect(restored['document']['lines'].map((line: { itemId: string | null }) => line.itemId)).toEqual([item['id'], null]);
     // reopen and issue again with the item kept
     await run(org, 'invoice.reopen', { id: draft['id'], reason: 'noch einmal' });
-    await run(org, 'invoice.draft.update', { id: draft['id'], lines: [{ description: 'Mit Artikel', unitPrice: 55_00, itemId: item['id'] }, { description: 'Ohne Artikel', unitPrice: 10_00 }] });
+    await run(org, 'invoice.draft.update', { id: draft['id'], lines: [{ name: 'Mit Artikel', unitPrice: 55_00, itemId: item['id'] }, { name: 'Ohne Artikel', unitPrice: 10_00 }] });
     const again = await run(org, 'invoice.issue', { id: draft['id'] });
     expect(again).toMatchObject({ revision: 2 });
     expect(again['lines'][0]['itemId']).toBe(item['id']);

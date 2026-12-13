@@ -26,6 +26,7 @@ export * from './reopen.js';
 export * from './deductions.js';
 export * from './errors.js';
 export * from './layouts.js';
+export * from './line-text.js';
 export * from './mail.js';
 export * from './mail-templates.js';
 export * from './memory.js';

@@ -24,9 +24,9 @@ describe('sending documents by e-mail (in memory)', () => {
   const newContact = async (extra: Record<string, unknown> = {}) =>
     ((await run(env, 'contact.create', { name: 'Beispiel Handels GmbH', email: 'einkauf@beispiel.example', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321', ...extra }))['contact'] as { id: string }).id;
   const issuedInvoice = async (extra: Record<string, unknown> = {}) =>
-    run(env, 'invoice.issue', { id: (await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }], ...extra }))['id'] });
+    run(env, 'invoice.issue', { id: (await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }], ...extra }))['id'] });
   const issuedEstimate = async (extra: Record<string, unknown> = {}) =>
-    run(env, 'estimate.issue', { id: (await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }], ...extra }))['id'] });
+    run(env, 'estimate.issue', { id: (await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }], ...extra }))['id'] });
   const configure = (extra: Record<string, unknown> = {}) => run(env, 'mail_settings.set', { ...SETTINGS, ...extra });
   const CONSENT = 'einvoice_consent_missing@contact';
 
@@ -223,9 +223,9 @@ describe('sending documents by e-mail (in memory)', () => {
     });
 
     it('refuses a draft and a reopened invoice, and a send without mail settings', async () => {
-      const draft = await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ description: 'x', unitPrice: 100_00 }] });
+      const draft = await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'x', unitPrice: 100_00 }] });
       expect(await refused(env, 'document.send', { id: draft['id'], to: ['a@example.com'] })).toMatchObject({ code: 'wrong_status' });
-      const estimateDraft = await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ description: 'x', unitPrice: 100_00 }] });
+      const estimateDraft = await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'x', unitPrice: 100_00 }] });
       expect(await refused(env, 'document.send.defaults', { id: estimateDraft['id'] })).toMatchObject({ code: 'wrong_status' });
 
       const invoice = await issuedInvoice();

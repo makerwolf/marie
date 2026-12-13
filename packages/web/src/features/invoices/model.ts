@@ -5,6 +5,7 @@
  */
 import type { CommandInput, CommandOutput } from '../../api/client';
 import type { Locale } from '../../i18n';
+import { descriptionDraftOf, descriptionPayload } from '../../lib/descriptionText';
 import { basisPointsToInput, isQuantityText, minorToInput, parseMoneyText, parsePercentText } from '../../lib/moneyInput';
 
 export type Doc = CommandOutput<'invoice.get'>['document'];
@@ -26,7 +27,14 @@ export type DiscountMode = 'none' | 'percent' | 'amount';
 /** One line as the person edits it: texts, not numbers. `key` is the identity of the row on the screen (it survives reordering). */
 export interface Row {
   readonly key: string;
+  /** The name of the line: one line (ADR-0054). */
+  name: string;
+  /** The plain text of the description, as the person edits it. */
   description: string;
+  /** The plain text of the stored description when the row was loaded; the stored structure goes back unchanged while `description` equals it. */
+  descriptionBase: string;
+  /** The stored formatted description (an agent may have written marks the plain text cannot show). */
+  descriptionRich: DocLine['description'];
   quantity: string;
   unit: Unit;
   /** Net or gross, as the price mode of the draft says. */
@@ -45,14 +53,44 @@ let counter = 0;
 export const newKey = (): string => `row-${(counter += 1)}`;
 
 export function blankRow(): Row {
-  return { key: newKey(), description: '', quantity: '1', unit: 'piece', price: '', discountMode: 'none', discount: '', accountId: '', taxCodeKey: '', itemId: '' };
+  return { key: newKey(), name: '', description: '', descriptionBase: '', descriptionRich: null, quantity: '1', unit: 'piece', price: '', discountMode: 'none', discount: '', accountId: '', taxCodeKey: '', itemId: '' };
+}
+
+/**
+ * Rows kept in the browser session (unfinished lines), as they come back. A row kept before ADR-0054 has one text: its first line is the name, the rest the description.
+ * Whatever is not readable is dropped.
+ */
+export function restoreRows(parsed: unknown): Row[] {
+  if (!Array.isArray(parsed)) return [];
+  const rows: Row[] = [];
+  for (const entry of parsed as unknown[]) {
+    if (typeof entry !== 'object' || entry === null) continue;
+    const row = entry as Partial<Row> & { description?: unknown };
+    if (typeof row.description !== 'string') continue;
+    const hasName = typeof row.name === 'string';
+    const [first = '', ...rest] = row.description.split('\n');
+    rows.push({
+      ...(row as Row),
+      key: newKey(),
+      name: hasName ? (row.name as string) : first,
+      description: hasName ? row.description : rest.join('\n'),
+      descriptionBase: typeof row.descriptionBase === 'string' ? row.descriptionBase : '',
+      descriptionRich: row.descriptionRich ?? null,
+      itemId: typeof row.itemId === 'string' ? row.itemId : '',
+    });
+  }
+  return rows;
 }
 
 /** A stored line as an editable row. A tax code or account the person never chose stays automatic only if it equals the default. */
 export function rowFromLine(line: DocLine, locale: Locale, defaults: { taxCodeKey: string | undefined; accountId: string | undefined }): Row {
+  const draft = descriptionDraftOf(line.description);
   return {
     key: newKey(),
-    description: line.description,
+    name: line.name,
+    description: draft.text,
+    descriptionBase: draft.base,
+    descriptionRich: draft.rich,
     // The server's quantity has a dot; German readers see a comma (both are read back).
     quantity: locale.startsWith('de') ? line.quantity.replace('.', ',') : line.quantity,
     unit: line.unit,
@@ -84,7 +122,7 @@ export function readDocumentDiscount(mode: DiscountMode, text: string): Document
   return parsed.ok ? { percentBp: parsed.basisPoints } : undefined;
 }
 
-export type RowProblem = 'description' | 'quantity' | 'price' | 'priceAmbiguous' | 'discount' | 'taxCode';
+export type RowProblem = 'name' | 'quantity' | 'price' | 'priceAmbiguous' | 'discount' | 'taxCode';
 
 export interface ReadRow {
   /** What goes to the server; undefined while the row cannot be saved. */
@@ -97,8 +135,8 @@ export interface ReadRow {
 /** Reads one row: which fields are unreadable (they are marked), and the command's line when all are fine. */
 export function readRow(row: Row, suggestionDefault: string | undefined): ReadRow {
   const problems: RowProblem[] = [];
-  const blank = row.description.trim() === '' && row.price.trim() === '' && row.taxCodeKey === '' && row.discount.trim() === '' && row.accountId === '';
-  if (row.description.trim() === '') problems.push('description');
+  const blank = row.name.trim() === '' && row.description.trim() === '' && row.price.trim() === '' && row.taxCodeKey === '' && row.discount.trim() === '' && row.accountId === '';
+  if (row.name.trim() === '') problems.push('name');
   if (!isQuantityText(row.quantity)) problems.push('quantity');
   // An empty price is zero: a free item, or one whose price comes later; the validation of the server says what it thinks.
   const price = row.price.trim() === '' ? ({ ok: true, minor: 0 } as const) : parseMoneyText(row.price);
@@ -117,11 +155,14 @@ export function readRow(row: Row, suggestionDefault: string | undefined): ReadRo
   }
   if (row.taxCodeKey === '' && suggestionDefault === undefined) problems.push('taxCode');
   if (problems.length > 0 || !price.ok) return { input: undefined, problems, blank };
+  // A description left as loaded goes back as the stored structure; an edited one as the new text; none is left out.
+  const description = descriptionPayload({ text: row.description, base: row.descriptionBase, rich: row.descriptionRich });
   return {
     blank,
     problems,
     input: {
-      description: row.description.trim(),
+      name: row.name.trim(),
+      ...(description !== null && { description }),
       quantity: row.quantity.trim().replace(',', '.'),
       unit: row.unit,
       unitPrice: price.minor,
@@ -142,7 +183,7 @@ export function issueText(issue: Pick<Issue, 'message'>, locale: Locale): string
  * Where a validation issue belongs: a field of the draft (the editor focuses it), the organization's own data (Meine Firma),
  * or the contact. `path` is the server's own: `issueDate`, `service`, `lines[1].description`, `buyer.vatId`, `seller.address`.
  */
-export type IssueTarget = { readonly kind: 'field'; readonly id: string } | { readonly kind: 'line'; readonly index: number; readonly field: 'description' | 'taxCode' } | { readonly kind: 'company' } | { readonly kind: 'contact' } | { readonly kind: 'none' };
+export type IssueTarget = { readonly kind: 'field'; readonly id: string } | { readonly kind: 'line'; readonly index: number; readonly field: 'name' | 'taxCode' } | { readonly kind: 'company' } | { readonly kind: 'contact' } | { readonly kind: 'none' };
 
 export function issueTarget(path: string): IssueTarget {
   if (path === 'issueDate') return { kind: 'field', id: 'invoice-issueDate' };
@@ -154,7 +195,7 @@ export function issueTarget(path: string): IssueTarget {
   if (path.startsWith('seller.') || path === 'organization') return { kind: 'company' };
   if (path.startsWith('buyer.')) return { kind: 'contact' };
   const line = /^lines\[(\d+)\]\.(\w+)/u.exec(path);
-  if (line !== null) return { kind: 'line', index: Number(line[1]), field: line[2] === 'tax' || line[2] === 'taxCode' ? 'taxCode' : 'description' };
+  if (line !== null) return { kind: 'line', index: Number(line[1]), field: line[2] === 'tax' || line[2] === 'taxCode' ? 'taxCode' : 'name' };
   if (path.startsWith('taxCode:')) return { kind: 'line', index: -1, field: 'taxCode' };
   return { kind: 'none' };
 }

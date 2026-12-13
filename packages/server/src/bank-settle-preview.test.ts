@@ -30,7 +30,7 @@ describe('settlement preview and documents (in memory, Austrian module)', () => 
   }
   /** An issued invoice of one line: net, 20 % VAT. */
   async function issued(net: number) {
-    const draft = await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: net }] });
+    const draft = await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: net }] });
     return run(env, 'invoice.issue', { id: draft['id'] });
   }
   /** A ready expense receipt, net plus 20 % VAT. */

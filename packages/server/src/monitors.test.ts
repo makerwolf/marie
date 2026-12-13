@@ -26,7 +26,7 @@ describe('monitor.list and the monitors of the overview (in memory, Austrian mod
   const fact = (entry: Record<string, any>, key: string) => (entry['facts'] as Array<{ key: string; value: unknown }>).find((candidate) => candidate.key === key)?.value;
 
   async function invoice(net: number, supply: string, extra: Record<string, unknown> = {}) {
-    const draft = await run(env, 'invoice.draft.create', { contactId: customerId, issueDate: supply, serviceFrom: supply, serviceTo: supply, lines: [{ description: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: net * 100 }], ...extra });
+    const draft = await run(env, 'invoice.draft.create', { contactId: customerId, issueDate: supply, serviceFrom: supply, serviceTo: supply, lines: [{ name: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: net * 100 }], ...extra });
     return run(env, 'invoice.issue', { id: draft['id'] });
   }
   async function pay(id: string, amount: number, paymentDate: string, account: 'bank' | 'cash' = 'bank') {
@@ -65,9 +65,9 @@ describe('monitor.list and the monitors of the overview (in memory, Austrian mod
       const cancelled = await invoice(30_000, '2027-03-10');
       await run(env, 'invoice.cancel', { id: cancelled['id'] });
       // An advance invoice of 1 000 (paid), a final invoice of 3 000 that deducts it: together 3 000, not 4 000.
-      const advance = await run(env, 'invoice.issue', { id: (await run(env, 'invoice.draft.create', { contactId: customerId, kind: 'advance', issueDate: '2027-05-10', noSupplyTimeAgreed: true, lines: [{ description: 'Anzahlung', unitPrice: 1000_00 }] }))['id'] });
+      const advance = await run(env, 'invoice.issue', { id: (await run(env, 'invoice.draft.create', { contactId: customerId, kind: 'advance', issueDate: '2027-05-10', noSupplyTimeAgreed: true, lines: [{ name: 'Anzahlung', unitPrice: 1000_00 }] }))['id'] });
       await pay(advance['id'], 1200_00, '2027-05-12');
-      const final = await run(env, 'invoice.draft.create', { contactId: customerId, kind: 'final', advanceInvoiceIds: [advance['id']], issueDate: '2027-06-30', serviceFrom: '2027-06-01', serviceTo: '2027-06-30', lines: [{ description: 'Gesamtleistung', unitPrice: 3000_00 }] });
+      const final = await run(env, 'invoice.draft.create', { contactId: customerId, kind: 'final', advanceInvoiceIds: [advance['id']], issueDate: '2027-06-30', serviceFrom: '2027-06-01', serviceTo: '2027-06-30', lines: [{ name: 'Gesamtleistung', unitPrice: 3000_00 }] });
       await run(env, 'invoice.issue', { id: final['id'] });
       // An income receipt of 5 000 net (supply April), ready.
       const capture = await run(env, 'receipt.capture', { fileName: 'scan.pdf', contentBase64: encodeBase64(samplePdf('income')), direction: 'income' });

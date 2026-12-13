@@ -3,6 +3,7 @@
  * transaction (migration 0011); `memory.ts` implements them for fast tests. Amounts are integer minor units.
  */
 import { storeKey } from '@marie/core';
+import type { RichText } from '@marie/richtext';
 import type { InvoiceNote, IsoDate, LocalizedText, TaxCategory } from '@marie/country-api';
 import type { DocumentDiscountInput, PriceMode, RateTotal } from './totals.js';
 import type { SequenceReset } from './numbering.js';
@@ -181,7 +182,8 @@ export interface ItemFields {
   /** The person's own number or article code; unique within the organization when set. */
   readonly number: string | null;
   readonly name: string;
-  readonly description: string | null;
+  /** The formatted description (ADR-0054); null: none. */
+  readonly description: RichText | null;
   readonly unit: Unit;
   /** Net price per unit in minor units of the base currency. */
   readonly unitPriceNet: number;
@@ -225,7 +227,15 @@ export interface ItemRepository {
 
 export interface DocumentLineRecord {
   readonly position: number;
-  readonly description: string;
+  /** One line, at most 300 characters (a legacy line: the first line of its text, whatever its length). */
+  readonly name: string;
+  /** The formatted description (ADR-0054); null: none. A legacy line: the rest of its text as unformatted paragraphs. */
+  readonly description: RichText | null;
+  /**
+   * Only on a LEGACY line (issued, or a draft stored, before migration 0090): the one text it was stored with. `name` and `description` are its split at the
+   * first line break; the text itself is what the PDF draws and the e-invoice splits, exactly as before. A line the person or an agent edits has none.
+   */
+  readonly legacyText?: string | null | undefined;
   readonly quantityMilli: number;
   readonly unit: Unit;
   /** As entered, net or gross according to the document's price mode. */

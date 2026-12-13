@@ -55,7 +55,7 @@ describe.skipIf(!databaseTestsEnabled)('the link of an estimate of another syste
     headerText: 'Gerne bieten wir Ihnen an:',
     footerText: null,
     status: 'issued',
-    lines: [{ description: 'Fotoshooting', quantityMilli: 1000, unit: 'piece', unitPrice: 100_00, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 100_00, tax: 20_00 }],
+    lines: [{ name: 'Fotoshooting', quantityMilli: 1000, unit: 'piece', unitPrice: 100_00, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 100_00, tax: 20_00 }],
     totals: { net: 100_00, tax: 20_00, gross: 120_00 },
     rateDate: '2026-07-01',
     pdfBase64: base64(pdf(number)),
@@ -117,9 +117,9 @@ describe.skipIf(!databaseTestsEnabled)('the link of an estimate of another syste
   it('refuses a document of MARIE, a draft and the wrong types, in the command and in the database', async () => {
     const estimateId = (await run('estimate.import_issued', importInput('AN-2019-0103')))['id'] as string;
     const invoiceId = await importInvoice('RE-2026-0103');
-    const ownDraft = (await run('estimate.draft.create', { contactId: customer, issueDate: '2026-07-10', lines: [{ description: 'Fotoshooting', unitPrice: 100_00 }] }))['id'] as string;
+    const ownDraft = (await run('estimate.draft.create', { contactId: customer, issueDate: '2026-07-10', lines: [{ name: 'Fotoshooting', unitPrice: 100_00 }] }))['id'] as string;
     const ownIssued = (await run('estimate.issue', { id: ownDraft }))['id'] as string;
-    const ownInvoice = (await run('invoice.draft.create', { contactId: customer, issueDate: '2026-07-10', lines: [{ description: 'Fotoshooting', unitPrice: 100_00 }] }))['id'] as string;
+    const ownInvoice = (await run('invoice.draft.create', { contactId: customer, issueDate: '2026-07-10', lines: [{ name: 'Fotoshooting', unitPrice: 100_00 }] }))['id'] as string;
     expect((await refused('estimate.import_link', { estimateId: ownIssued, invoiceId })).code).toBe('invalid_input');
     expect((await refused('estimate.import_link', { estimateId, invoiceId: ownInvoice })).code).toBe('invalid_input');
     expect((await refused('estimate.import_link', { estimateId: invoiceId, invoiceId: estimateId })).code).toBe('invalid_input');
@@ -139,7 +139,7 @@ describe.skipIf(!databaseTestsEnabled)('the link of an estimate of another syste
   });
 
   it('keeps the conversion of MARIE: an issued estimate of MARIE is converted to an invoice draft, and the link goes with the draft', async () => {
-    const draft = (await run('estimate.draft.create', { contactId: customer, issueDate: '2026-07-10', lines: [{ description: 'Fotoshooting', unitPrice: 100_00 }] }))['id'] as string;
+    const draft = (await run('estimate.draft.create', { contactId: customer, issueDate: '2026-07-10', lines: [{ name: 'Fotoshooting', unitPrice: 100_00 }] }))['id'] as string;
     const issued = (await run('estimate.issue', { id: draft }))['id'] as string;
     const converted = await run('estimate.convert', { id: issued });
     expect(await linkRows(issued)).toHaveLength(1);

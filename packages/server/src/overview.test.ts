@@ -25,7 +25,7 @@ describe('overview.get (in memory, Austrian module)', () => {
   const overview = (input: Record<string, unknown> = { on: '2026-05-20' }, actor: Actor = user) => run(env, 'overview.get', input, actor);
 
   async function issued(net: number, issueDate: string) {
-    const draft = await run(env, 'invoice.draft.create', { contactId, issueDate, serviceFrom: issueDate, serviceTo: issueDate, lines: [{ description: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: net }] });
+    const draft = await run(env, 'invoice.draft.create', { contactId, issueDate, serviceFrom: issueDate, serviceTo: issueDate, lines: [{ name: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: net }] });
     return run(env, 'invoice.issue', { id: draft['id'] });
   }
   async function pay(invoiceId: string, amount: number, paymentDate: string) {
@@ -135,7 +135,7 @@ describe('overview.get (in memory, Austrian module)', () => {
     const partly = await issued(1000_00, '2026-04-01'); // gross 1200, due 15 April, 300 paid
     await pay(partly['id'], 300_00, '2026-04-05');
     await issued(200_00, '2026-05-15'); // gross 240, due 29 May: open, not overdue
-    await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-16', serviceFrom: '2026-05-16', serviceTo: '2026-05-16', lines: [{ description: 'Entwurf', quantity: '1', unit: 'day', unitPrice: 999_00 }] });
+    await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-16', serviceFrom: '2026-05-16', serviceTo: '2026-05-16', lines: [{ name: 'Entwurf', quantity: '1', unit: 'day', unitPrice: 999_00 }] });
     expect(overdue['status']).toBe('issued');
 
     expect((await overview())['invoices']).toEqual({ openCount: 3, openAmount: 600_00 + 900_00 + 240_00, overdueCount: 2, overdueAmount: 600_00 + 900_00, otherCurrencies: 0 });

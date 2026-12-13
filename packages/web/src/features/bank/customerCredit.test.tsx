@@ -80,7 +80,7 @@ describe('"Guthaben des Kunden" on the bank page', () => {
       noSupplyTimeAgreed: true,
       priceMode: 'gross',
       language: 'en',
-      lines: [{ description: 'Credit from overpayment', unitPrice: 5000, accountId: 'a-inc', taxCodeKey: 'AT:vat.reduced_10' }],
+      lines: [{ name: 'Credit from overpayment', unitPrice: 5000, accountId: 'a-inc', taxCodeKey: 'AT:vat.reduced_10' }],
     });
     await waitFor(() => expect(api.callsTo('POST /api/commands/invoice.get').some((call) => call.body.id === 'inv-9')).toBe(true));
   });
@@ -106,7 +106,7 @@ describe('"Guthaben des Kunden" on the bank page', () => {
     expect(confirm).toBeEnabled();
     await user.click(confirm);
     await waitFor(() => expect(created).toHaveLength(1));
-    expect(created[0]).toEqual({ contactId: 'c-2', kind: 'advance', noSupplyTimeAgreed: true, priceMode: 'gross', lines: [{ description: 'Guthaben aus Überzahlung', unitPrice: 17_000 }] });
+    expect(created[0]).toEqual({ contactId: 'c-2', kind: 'advance', noSupplyTimeAgreed: true, priceMode: 'gross', lines: [{ name: 'Guthaben aus Überzahlung', unitPrice: 17_000 }] });
   });
 
   it('is not offered on a debit or when nothing is left', async () => {

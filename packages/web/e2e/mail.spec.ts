@@ -33,7 +33,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
     bankAccountHolder: 'Muster Beratung GmbH', iban: 'AT611904300234573201', bic: 'BKAUATWW', companyRegisterNumber: 'FN 123456 a', invoiceFooterText: null, defaultPaymentDays: 14, defaultIncomeAccountId: null,
   });
   const customer = await owner.command<{ contact: { id: string } }>('contact.create', { kind: 'company', name: 'Kundin Moser GmbH', email: 'moser@kunde.example', addressLine1: 'Ringstraße 5', postalCode: '4020', city: 'Linz', country: 'AT', vatId: 'ATU99999999', isCustomer: true });
-  const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: customer.contact.id, lines: [{ description: 'Beratung', unitPrice: 10_000 }] });
+  const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: customer.contact.id, lines: [{ name: 'Beratung', unitPrice: 10_000 }] });
   const check = await owner.command<{ issues: { id: string; severity: string }[] }>('invoice.validate', { id: draft.id });
   await owner.command('invoice.issue', { id: draft.id, acknowledgedWarnings: check.issues.filter((issue) => issue.severity === 'warning').map((issue) => issue.id) });
   invoiceId = draft.id;
