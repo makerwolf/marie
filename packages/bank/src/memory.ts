@@ -21,6 +21,7 @@ import {
   type TransactionState,
   originOfDocuments,
 } from './repository.js';
+import { bankSearchTerms } from './search-terms.js';
 import { counts, deriveState } from './state.js';
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
@@ -238,8 +239,7 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
   }
 
   async listTransactions(filter: BankTransactionFilter): Promise<readonly BankTransactionRecord[]> {
-    const text = filter.text === undefined ? undefined : fold(filter.text.trim());
-    const ibanText = filter.text === undefined ? undefined : fold(filter.text.replace(/\s+/g, ''));
+    const terms = bankSearchTerms(filter.text).map((term) => ({ amount: term.amount, text: fold(term.text), ibanText: fold(term.text.replace(/\s+/g, '')) }));
     await this.#pruneGone();
     const states = new Map<string, TransactionState>();
     for (const t of this.#transactions) states.set(t.id, (await this.#derive(t, filter.startDates)).state);
@@ -251,11 +251,16 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
         if (filter.from !== undefined && t.bookingDate < filter.from) return false;
         if (filter.to !== undefined && t.bookingDate > filter.to) return false;
         if (filter.ids !== undefined && !filter.ids.includes(t.id)) return false;
-        if (text !== undefined && text !== '') {
+        if (filter.direction === 'in' && t.amount <= 0) return false;
+        if (filter.direction === 'out' && t.amount >= 0) return false;
+        if (filter.amountFrom !== undefined && Math.abs(t.amount) < filter.amountFrom) return false;
+        if (filter.amountTo !== undefined && Math.abs(t.amount) > filter.amountTo) return false;
+        for (const term of terms) {
           const hit =
-            fold(t.counterpartyName ?? '').includes(text) ||
-            fold(t.remittance ?? '').includes(text) ||
-            (fold(t.counterpartyIban ?? '').includes(ibanText ?? text));
+            (term.amount !== undefined && Math.abs(t.amount) === term.amount) ||
+            fold(t.counterpartyName ?? '').includes(term.text) ||
+            fold(t.remittance ?? '').includes(term.text) ||
+            fold(t.counterpartyIban ?? '').includes(term.ibanText);
           if (!hit) return false;
         }
         return true;

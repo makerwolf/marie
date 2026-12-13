@@ -237,6 +237,11 @@ export interface BankTransactionFilter {
   readonly to?: string | undefined;
   /** Case-insensitive; matches counterparty name, remittance and counterparty IBAN (spaces in the text do not matter for the IBAN). */
   readonly text?: string | undefined;
+  /** `in`: amount above 0, `out`: below 0. */
+  readonly direction?: 'in' | 'out' | undefined;
+  /** The amount without its sign, minor units, both inclusive. */
+  readonly amountFrom?: number | undefined;
+  readonly amountTo?: number | undefined;
   /** Only these transactions (at most 500; the filter "with an open inquiry"). */
   readonly ids?: readonly string[] | undefined;
   readonly limit: number;
