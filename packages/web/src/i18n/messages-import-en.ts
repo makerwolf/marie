@@ -276,6 +276,7 @@ export const importEn: Record<keyof typeof importDe, string> = {
   'import.reason.estimate_type_not_imported': 'An order that is not an estimate (order confirmation, delivery note or unknown type) is not imported.',
   'import.reason.estimate_after_cutover': 'An estimate is dated on or after the cut-over date and is not imported.',
   'import.reason.estimate_link_invoice_not_imported': 'An invoice of the old system was made from an imported estimate but is not imported itself (closed year, held back or not planned). The estimate is not linked to it.',
+  'import.reason.position_text_formatting_dropped': 'The text of a position (invoice or estimate) or of an item held formatting that MARIE does not store (a link, an image, a table, a font or anything else). Bold, italic, underline, size, colour, paragraphs and lists come over; the rest is left out or stays as plain text.',
   'import.reason.estimate_optional_left_out': 'A position of an estimate is optional in the old system and not part of its totals. It is left out.',
   'import.reason.estimate_status_unknown': 'An estimate has a status the old system does not know. It is not imported.',
   'import.reason.estimate_date_unusable': 'An estimate has no date or an implausible one. It is not imported.',

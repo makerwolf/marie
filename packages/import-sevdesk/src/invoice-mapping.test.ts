@@ -218,7 +218,7 @@ describe('the candidates, before any mapping', () => {
   it('read quantity, unit, unit price and discount of a position when they give its net, and plan the position as quantity 1 at its net when they do not', () => {
     const lines = plan.openInvoiceCandidates.find((c) => c.sourceId === '8010')?.lines;
     expect(lines).toEqual([
-      { name: 'Quux Beratung', description: 'Waldo Leistung Marke Fred', quantityMilli: 1500, unit: 'hour', unitPrice: 10000, discountBp: 1000, discountAmount: null, net: 13500, tax: 1350, rateBp: 1000, partSourceId: null },
+      { name: 'Quux Beratung', description: { blocks: [{ type: 'paragraph', runs: [{ text: 'Waldo Leistung Marke Fred' }] }] }, quantityMilli: 1500, unit: 'hour', unitPrice: 10000, discountBp: 1000, discountAmount: null, net: 13500, tax: 1350, rateBp: 1000, partSourceId: null },
       { name: 'Quux Beratung', description: null, quantityMilli: 2000, unit: 'piece', unitPrice: 2500, discountBp: null, discountAmount: null, net: 5000, tax: 1000, rateBp: 2000, partSourceId: null },
       { name: 'Quux Beratung', description: null, quantityMilli: 1000, unit: 'piece', unitPrice: 2500, discountBp: null, discountAmount: null, net: 2500, tax: 500, rateBp: 2000, partSourceId: null },
     ]);
