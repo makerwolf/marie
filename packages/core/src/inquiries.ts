@@ -86,6 +86,9 @@ export interface InquiryListFilter {
   readonly mine?: boolean | undefined;
   /** Keeps what waits for this side: not done, something sent, and the newest sent post is the other side's. */
   readonly waitingFor?: InquirySide | undefined;
+  /** Only inquiries whose last activity lies at or after / before this instant (ISO datetime with offset; `to` exclusive). */
+  readonly from?: string | undefined;
+  readonly to?: string | undefined;
   readonly limit: number;
   /** An `activityAt` of an earlier page. */
   readonly before?: string | undefined;
@@ -342,6 +345,8 @@ export class InMemoryInquiryStore implements InquiryStore {
       .filter((summary) => filter.mine !== true || summary.askedBy === viewerUserId)
       .filter((summary) => filter.waitingFor === undefined || waitsFor(summary, filter.waitingFor))
       .filter((summary) => filter.subject === undefined || (summary.subject?.kind === filter.subject.kind && (filter.subject.id === undefined || summary.subject.id === filter.subject.id)))
+      .filter((summary) => filter.from === undefined || Date.parse(summary.activityAt) >= Date.parse(filter.from))
+      .filter((summary) => filter.to === undefined || Date.parse(summary.activityAt) < Date.parse(filter.to))
       .filter((summary) => filter.before === undefined || summary.activityAt < filter.before || (summary.activityAt === filter.before && filter.beforeId !== undefined && summary.id < filter.beforeId))
       .sort((a, b) => b.activityAt.localeCompare(a.activityAt) || b.id.localeCompare(a.id))
       .slice(0, filter.limit);

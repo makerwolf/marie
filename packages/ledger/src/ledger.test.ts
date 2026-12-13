@@ -145,6 +145,21 @@ describe('ledger commands (in memory)', () => {
     expect(await exec('audit.verify', {})).toEqual({ intact: true, eventCount: 5, firstBrokenSeq: null });
   });
 
+  it('journal.list keeps entries by debit total, before paging', async () => {
+    for (const amount of [500, 1000, 1000, 2500]) {
+      const draft = await exec('journal.draft.create', { ...draftInput(), lines: [{ accountId: bank, amount, currency: 'EUR' }, { accountId: sales, amount: -amount, currency: 'EUR' }] });
+      await exec('journal.post', { id: draft['id'] });
+    }
+    const totals = async (input: Record<string, unknown>) => ((await exec('journal.list', input))['entries'] as Array<{ debitTotals: Array<{ amount: number }> }>).map((entry) => entry.debitTotals[0]?.amount);
+    expect(await totals({ amountFrom: 1000, amountTo: 1000 })).toEqual([1000, 1000]);
+    expect(await totals({ amountFrom: 1000 })).toEqual([1000, 1000, 2500]);
+    expect(await totals({ amountTo: 999 })).toEqual([500]);
+    const first = await exec('journal.list', { amountFrom: 1000, limit: 2 });
+    expect(first['entries']).toHaveLength(2);
+    const second = await exec('journal.list', { amountFrom: 1000, limit: 2, afterId: first['nextAfterId'] });
+    expect((second['entries'] as Array<{ debitTotals: Array<{ amount: number }> }>).map((entry) => entry.debitTotals[0]?.amount)).toEqual([2500]);
+  });
+
   it('discards drafts but not posted entries, and archives accounts', async () => {
     const draft = await exec('journal.draft.create', draftInput());
     expect(await exec('journal.draft.discard', { id: draft['id'] })).toEqual({ id: draft['id'] });
