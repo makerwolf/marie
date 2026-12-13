@@ -11,7 +11,9 @@ double-entry bookkeeping. One flow from quote to tax office:
 Estimates → Invoices → Receipts → Accounting → Money
 ```
 
-Read backwards, the initials spell the name: **MARIE**.
+Read backwards, the initials spell the name: **MARIE**. And as MARIE comes
+from Austria, the name fits twice: in colloquial Austrian German, money is
+called "die Marie".
 
 Austria first, then Germany and Switzerland, then the rest of Europe. AI
 agents operate MARIE through an MCP server that uses the same commands as

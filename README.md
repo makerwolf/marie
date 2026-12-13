@@ -14,7 +14,9 @@ Estimates → Invoices → Receipts → Accounting → Money
 
 Vom Angebot (Estimate) über Rechnung (Invoice), Beleg (Receipt) und
 Buchhaltung (Accounting) bis zum Geld (Money). Von hinten gelesen ergeben
-die Anfangsbuchstaben den Namen: **MARIE**.
+die Anfangsbuchstaben den Namen: **MARIE**. Und weil MARIE aus Österreich
+kommt, passt der Name doppelt: Umgangssprachlich heißt das Geld hier
+„die Marie“.
 
 Zuerst Österreich, danach Deutschland und die Schweiz, dann der Rest
 Europas. KI-Agenten bedienen MARIE über einen MCP-Server, der dieselben
