@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "049cad2591a597e8";
+export const GENERATED_COMMANDS_VERSION = "76ad4e5ccd5fd544";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -12200,7 +12200,7 @@ export interface CommandTypes {
       retentionExpired: boolean;
     };
   };
-  /** List receipts, oldest first (order newest: newest first), optionally by status and by direction (expense or income), or only the given ids (at most 500). Page with afterId. Each receipt carries its direction and the type and name of its original file (fileMimeType, fileName; no bytes). */
+  /** List receipts, optionally by status, by direction (expense or income), by a period and by an amount, or only the given ids (at most 500). The list is sorted by the chosen date (dateField, default issue), then by order of entry. order oldest (default): the oldest date first, receipts without the date last; order newest: the exact reverse, receipts without the date first (they are unfinished work). Page with afterId (the nextAfterId of the page before); an afterId that the filter does not show gives an empty page. dateField issue is the document date; payment is the date of the entry the receipt is booked with (a receipt not booked, imported or with only a booking draft has none); supply is the supply date as booking takes it (end of the supply period, else the document date). from and to are calendar days, both inclusive, either may be left out; a receipt without the chosen date drops out of a period. amountFrom and amountTo are minor units, both inclusive, compared with the gross total without its sign (a credit note counts by its absolute amount) in the receipt's own currency, without conversion; a receipt without a gross total drops out. missing date lists instead the receipts that lack the chosen date (with dateField payment: those not booked yet, status inbox, needs_review or ready), missing amount those without a gross total; every other filter holds, the period (missing date) or the amount filter (missing amount) is not applied. withoutDate counts, when from or to is set, the receipts that pass every other filter but lack the date; withoutAmount, when amountFrom or amountTo is set, those that pass every other filter but lack the gross total; a receipt that lacks both counts in neither, and both are 0 with missing set. Each receipt carries its direction and the type and name of its original file (fileMimeType, fileName; no bytes). */
   "receipt.list": {
     input: {
       status?: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
@@ -12209,6 +12209,12 @@ export interface CommandTypes {
       limit?: number;
       afterId?: string;
       order?: "oldest" | "newest";
+      from?: string;
+      to?: string;
+      dateField?: "issue" | "payment" | "supply";
+      amountFrom?: number;
+      amountTo?: number;
+      missing?: "date" | "amount";
     };
     output: {
       receipts: {
@@ -12261,6 +12267,8 @@ export interface CommandTypes {
         fileName: string | null;
       }[];
       nextAfterId: string | null;
+      withoutDate: number;
+      withoutAmount: number;
     };
   };
   /** Declare the entered data complete and consistent: the receipt becomes ready to book, and who said so is recorded. An income receipt also needs income categories and tax codes of the output direction, no asset, and the base currency. Refused with the list of problems when something needed for booking is missing. Warnings (sums that differ by more than one minor unit per line) do not stop it. */

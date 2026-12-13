@@ -24,7 +24,9 @@ import {
   type NewReceiptLine,
   type ReceiptDetail,
   type ReceiptEntryRef,
+  type ReceiptDateField,
   type ReceiptFilter,
+  type ReceiptFilterCounts,
   type ReceiptFxSnapshot,
   type ReceiptPatch,
   type ReceiptRecord,
@@ -303,17 +305,73 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     return counts;
   }
 
-  async list(filter: ReceiptFilter): Promise<readonly ReceiptRecord[]> {
+  /** The date of a receipt for a date field; null when it has none. A payment date is the date of the posted entry the receipt is booked with. */
+  async #dateOf(stored: Stored, field: ReceiptDateField): Promise<string | null> {
+    const record = stored.record;
+    if (field === 'issue') return record.issueDate;
+    if (field === 'supply') return record.serviceDateTo ?? record.issueDate;
+    if (this.#ledger === undefined || record.status !== 'booked' || record.journalEntryId === null) return null;
+    return (await this.#ledger.getEntry(record.journalEntryId))?.entryDate ?? null;
+  }
+
+  /** The receipts that pass the filter, in the order of the list, each with its date for the field (null: none). */
+  async #selected(filter: ReceiptFilter, apply: { readonly period: boolean; readonly amount: boolean; readonly lacksDate: boolean; readonly lacksAmount: boolean }) {
     for (const stored of this.#receipts) await this.#sync(stored);
-    const ordered = filter.order === 'newest' ? [...this.#receipts].reverse() : this.#receipts;
-    const start = filter.afterId === undefined ? 0 : ordered.findIndex((candidate) => candidate.record.id === filter.afterId) + 1;
-    return ordered
-      .slice(start)
-      .filter((stored) => filter.status === undefined || stored.record.status === filter.status)
-      .filter((stored) => filter.direction === undefined || stored.record.direction === filter.direction)
-      .filter((stored) => filter.ids === undefined || filter.ids.includes(stored.record.id))
-      .slice(0, filter.limit)
-      .map((stored) => ({ ...stored.record }));
+    const field = filter.dateField ?? 'issue';
+    const chosen: Array<{ stored: Stored; index: number; date: string | null }> = [];
+    for (const [index, stored] of this.#receipts.entries()) {
+      const record = stored.record;
+      if (filter.status !== undefined && record.status !== filter.status) continue;
+      if (filter.direction !== undefined && record.direction !== filter.direction) continue;
+      if (filter.ids !== undefined && !filter.ids.includes(record.id)) continue;
+      const date = await this.#dateOf(stored, field);
+      if (apply.period && (filter.from !== undefined || filter.to !== undefined)) {
+        if (date === null || (filter.from !== undefined && date < filter.from) || (filter.to !== undefined && date > filter.to)) continue;
+      }
+      if (apply.amount && (filter.amountFrom !== undefined || filter.amountTo !== undefined)) {
+        const gross = record.grossTotal === null ? null : Math.abs(record.grossTotal);
+        if (gross === null || (filter.amountFrom !== undefined && gross < filter.amountFrom) || (filter.amountTo !== undefined && gross > filter.amountTo)) continue;
+      }
+      // A receipt that is not booked yet "lacks" its payment date; a rejected, duplicate or imported one has none and does not count.
+      if (apply.lacksDate && !(date === null && (field !== 'payment' || ['inbox', 'needs_review', 'ready'].includes(record.status)))) continue;
+      if (apply.lacksAmount && record.grossTotal !== null) continue;
+      chosen.push({ stored, index, date });
+    }
+    return chosen;
+  }
+
+  async list(filter: ReceiptFilter): Promise<readonly ReceiptRecord[]> {
+    const newest = filter.order === 'newest';
+    const chosen = await this.#selected(filter, { period: filter.missing !== 'date', amount: filter.missing !== 'amount', lacksDate: filter.missing === 'date', lacksAmount: filter.missing === 'amount' });
+    // Oldest: date ascending, none last; newest the exact reverse. Ties by order of entry in the same direction.
+    const compare = (a: (typeof chosen)[number], b: (typeof chosen)[number]) => {
+      if (filter.dateField !== undefined && a.date !== b.date) {
+        if (a.date === null) return 1;
+        if (b.date === null) return -1;
+        return a.date < b.date ? -1 : 1;
+      }
+      return a.index - b.index;
+    };
+    const ordered = chosen.sort((a, b) => (newest ? compare(b, a) : compare(a, b)));
+    let start = 0;
+    if (filter.afterId !== undefined) {
+      // With a date field the cursor is looked up under the same filter; without one it is any receipt.
+      const at = filter.dateField === undefined ? this.#receipts.findIndex((candidate) => candidate.record.id === filter.afterId) : ordered.findIndex((candidate) => candidate.stored.record.id === filter.afterId);
+      if (at < 0) return [];
+      if (filter.dateField === undefined) {
+        return ordered.filter((candidate) => (newest ? candidate.index < at : candidate.index > at)).slice(0, filter.limit).map((candidate) => ({ ...candidate.stored.record }));
+      }
+      start = at + 1;
+    }
+    return ordered.slice(start, start + filter.limit).map((candidate) => ({ ...candidate.stored.record }));
+  }
+
+  async countFiltered(filter: ReceiptFilter): Promise<ReceiptFilterCounts> {
+    const hasPeriod = filter.from !== undefined || filter.to !== undefined;
+    const hasAmount = filter.amountFrom !== undefined || filter.amountTo !== undefined;
+    const withoutDate = hasPeriod ? (await this.#selected(filter, { period: false, amount: true, lacksDate: true, lacksAmount: false })).length : 0;
+    const withoutAmount = hasAmount ? (await this.#selected(filter, { period: true, amount: false, lacksDate: false, lacksAmount: true })).length : 0;
+    return { withoutDate, withoutAmount };
   }
 
   async updateHeader(id: string, patch: ReceiptPatch): Promise<void> {

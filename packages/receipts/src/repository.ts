@@ -508,6 +508,28 @@ export interface ReceiptFilter {
   readonly afterId?: string | undefined;
   /** `oldest` (default) or `newest` first; the cursor pages in the same direction. */
   readonly order?: 'oldest' | 'newest' | undefined;
+  /**
+   * The date the list sorts by and the period filters on (ADR-0053). Left out, the list pages by id alone (callers inside the server).
+   * Ties on the date are broken by id in the same direction; a receipt without the date comes first when `newest`, last when `oldest`.
+   */
+  readonly dateField?: ReceiptDateField | undefined;
+  /** The period, calendar days, both inclusive; needs `dateField`. A receipt without the date drops out. */
+  readonly from?: string | undefined;
+  readonly to?: string | undefined;
+  /** Gross total without its sign, minor units, both inclusive. A receipt without a gross total drops out. */
+  readonly amountFrom?: number | undefined;
+  readonly amountTo?: number | undefined;
+  /** Instead of the normal result: the receipts that lack the date (`date`, the period is not applied) or the amount (`amount`, the amount filter is not applied). */
+  readonly missing?: 'date' | 'amount' | undefined;
+}
+
+/** `issue`: the document date; `payment`: the date of the entry the receipt is booked with; `supply`: the supply date as booking takes it. */
+export type ReceiptDateField = 'issue' | 'payment' | 'supply';
+
+/** How many receipts pass every other filter but lack the date (`withoutDate`, with a period) or the amount (`withoutAmount`, with an amount filter). */
+export interface ReceiptFilterCounts {
+  readonly withoutDate: number;
+  readonly withoutAmount: number;
 }
 
 export type ReceiptErrorCode =
@@ -599,6 +621,8 @@ export interface ReceiptRepository {
   countByStatus(): Promise<Readonly<Partial<Record<ReceiptStatus, number>>>>;
   /** Without lines and entries, oldest first unless the filter says otherwise. */
   list(filter: ReceiptFilter): Promise<readonly ReceiptRecord[]>;
+  /** The counts that go with a period and an amount filter (`from`, `to`, `amountFrom`, `amountTo`, `dateField` of the filter; paging and `missing` are ignored). */
+  countFiltered(filter: ReceiptFilter): Promise<ReceiptFilterCounts>;
   /** Changes header fields of a receipt that is not frozen (booked or with a booking draft). */
   updateHeader(id: string, patch: ReceiptPatch): Promise<void>;
   /** Replaces all lines of a receipt that is not frozen. */

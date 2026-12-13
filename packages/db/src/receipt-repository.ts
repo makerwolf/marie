@@ -25,7 +25,9 @@ import {
   type PaymentHints,
   type ReceiptDetail,
   type ReceiptEntryRef,
+  type ReceiptDateField,
   type ReceiptFilter,
+  type ReceiptFilterCounts,
   type ReceiptFxSnapshot,
   type ReceiptDirection,
   type ReceiptKind,
@@ -38,7 +40,7 @@ import {
   type IncomeReceiptTurnover,
 } from '@marie/receipts';
 import { parseSafeInteger } from './connection.js';
-import { sql, type Kysely, type Selectable, type Updateable } from 'kysely';
+import { sql, type Kysely, type RawBuilder, type Selectable, type Updateable } from 'kysely';
 import type { Database, FileTable, ReceiptLineTable, ReceiptSeriesTable, ReceiptSeriesVersionLineTable, ReceiptSeriesVersionTable, ReceiptTable } from './schema.js';
 
 type FileRow = Selectable<FileTable>;
@@ -449,16 +451,84 @@ export class PgReceiptRepository implements ReceiptRepository {
     return Object.fromEntries(rows.map((row) => [row.status, Number(row.n)]));
   }
 
+  /** The date of a receipt for a date field, as SQL. A payment date is the date of the entry the receipt is booked with (status `booked` only: a draft entry is no payment). */
+  #dateSql(field: ReceiptDateField): RawBuilder<string | null> {
+    if (field === 'issue') return sql`receipt.issue_date`;
+    if (field === 'supply') return sql`coalesce(receipt.service_date_to, receipt.issue_date)`;
+    return sql`(SELECT e.entry_date FROM journal_entry e WHERE e.id = receipt.journal_entry_id AND receipt.status = 'booked')`;
+  }
+
+  /** The conditions of a filter: status, direction and ids always; the period, the amount and the "lacks" conditions as asked. */
+  #conditions(filter: ReceiptFilter, apply: { readonly period: boolean; readonly amount: boolean; readonly lacksDate: boolean; readonly lacksAmount: boolean }): Array<RawBuilder<boolean>> {
+    const conditions: Array<RawBuilder<boolean>> = [];
+    if (filter.status !== undefined) conditions.push(sql<boolean>`receipt.status = ${filter.status}`);
+    if (filter.direction !== undefined) conditions.push(sql<boolean>`receipt.direction = ${filter.direction}`);
+    if (filter.ids !== undefined) conditions.push(filter.ids.length === 0 ? sql<boolean>`false` : sql<boolean>`receipt.id IN (${sql.join(filter.ids.map((id) => sql`${id}::uuid`))})`);
+    const field = filter.dateField ?? 'issue';
+    const date = this.#dateSql(field);
+    if (apply.period) {
+      if (filter.from !== undefined) conditions.push(sql<boolean>`${date} >= ${filter.from}::date`);
+      if (filter.to !== undefined) conditions.push(sql<boolean>`${date} <= ${filter.to}::date`);
+    }
+    if (apply.amount) {
+      if (filter.amountFrom !== undefined) conditions.push(sql<boolean>`abs(receipt.gross_total) >= ${filter.amountFrom}`);
+      if (filter.amountTo !== undefined) conditions.push(sql<boolean>`abs(receipt.gross_total) <= ${filter.amountTo}`);
+    }
+    // A receipt that is not booked yet "lacks" its payment date; a rejected, duplicate or imported one has none and does not count.
+    if (apply.lacksDate) conditions.push(field === 'payment' ? sql<boolean>`(${date} IS NULL AND receipt.status IN ('inbox', 'needs_review', 'ready'))` : sql<boolean>`${date} IS NULL`);
+    if (apply.lacksAmount) conditions.push(sql<boolean>`receipt.gross_total IS NULL`);
+    return conditions;
+  }
+
   async list(filter: ReceiptFilter): Promise<readonly ReceiptRecord[]> {
     const newest = filter.order === 'newest';
-    let query = this.#db.selectFrom('receipt').selectAll().orderBy('id', newest ? 'desc' : 'asc').limit(filter.limit);
-    if (filter.status !== undefined) query = query.where('status', '=', filter.status);
-    if (filter.direction !== undefined) query = query.where('direction', '=', filter.direction);
-    if (filter.ids !== undefined) query = filter.ids.length === 0 ? query.where(sql<boolean>`false`) : query.where('id', 'in', [...filter.ids]);
-    if (filter.afterId !== undefined) query = query.where('id', newest ? '<' : '>', filter.afterId);
-    const rows = await query.execute();
+    const conditions = this.#conditions(filter, { period: filter.missing !== 'date', amount: filter.missing !== 'amount', lacksDate: filter.missing === 'date', lacksAmount: filter.missing === 'amount' });
+    let query = this.#db.selectFrom('receipt').selectAll();
+    if (conditions.length > 0) query = query.where((eb) => eb.and(conditions));
+    if (filter.dateField === undefined) {
+      if (filter.afterId !== undefined) query = query.where('id', newest ? '<' : '>', filter.afterId);
+      query = query.orderBy('id', newest ? 'desc' : 'asc');
+    } else {
+      const date = this.#dateSql(filter.dateField);
+      if (filter.afterId !== undefined) {
+        // The sort key of the cursor row, under the same filter; a row the filter does not show is no cursor.
+        const cursor = await this.#db
+          .selectFrom('receipt')
+          .select(sql<string | null>`${date}::text`.as('date'))
+          .where('id', '=', filter.afterId)
+          .$if(conditions.length > 0, (qb) => qb.where((eb) => eb.and(conditions)))
+          .executeTakeFirst();
+        if (cursor === undefined) return [];
+        const after = cursor.date === null
+          ? newest
+            ? sql<boolean>`((${date} IS NULL AND receipt.id < ${filter.afterId}::uuid) OR ${date} IS NOT NULL)`
+            : sql<boolean>`(${date} IS NULL AND receipt.id > ${filter.afterId}::uuid)`
+          : newest
+            ? sql<boolean>`(${date} < ${cursor.date}::date OR (${date} = ${cursor.date}::date AND receipt.id < ${filter.afterId}::uuid))`
+            : sql<boolean>`(${date} > ${cursor.date}::date OR (${date} = ${cursor.date}::date AND receipt.id > ${filter.afterId}::uuid) OR ${date} IS NULL)`;
+        query = query.where(after);
+      }
+      // Newest: no date first (unfinished work), then the latest; oldest the exact reverse.
+      query = query.orderBy(date, newest ? sql`DESC NULLS FIRST` : sql`ASC NULLS LAST`).orderBy('id', newest ? 'desc' : 'asc');
+    }
+    const rows = await query.limit(filter.limit).execute();
     const refs = await this.#seriesRefs(rows.flatMap((row) => (row.series_id === null ? [] : [row.series_id])));
     return rows.map((row) => toRecord(row, row.series_id === null ? null : (refs.get(row.series_id) ?? null)));
+  }
+
+  async countFiltered(filter: ReceiptFilter): Promise<ReceiptFilterCounts> {
+    const hasPeriod = filter.from !== undefined || filter.to !== undefined;
+    const hasAmount = filter.amountFrom !== undefined || filter.amountTo !== undefined;
+    const count = async (apply: { period: boolean; amount: boolean; lacksDate: boolean; lacksAmount: boolean }) => {
+      const conditions = this.#conditions(filter, apply);
+      let query = this.#db.selectFrom('receipt').select(sql<string>`count(*)`.as('n'));
+      if (conditions.length > 0) query = query.where((eb) => eb.and(conditions));
+      return parseSafeInteger((await query.executeTakeFirstOrThrow()).n);
+    };
+    return {
+      withoutDate: hasPeriod ? await count({ period: false, amount: true, lacksDate: true, lacksAmount: false }) : 0,
+      withoutAmount: hasAmount ? await count({ period: true, amount: false, lacksDate: false, lacksAmount: true }) : 0,
+    };
   }
 
   async #seriesRefs(ids: readonly string[]): Promise<Map<string, ReceiptSeriesRef>> {
