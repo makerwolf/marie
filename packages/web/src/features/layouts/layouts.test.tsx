@@ -200,6 +200,17 @@ describe('the layout editor', () => {
     expect(body.layout.type).toMatchObject({ baseFont: 'lora', accentColor: '#336699' });
   });
 
+  it('offers "the name of a line in bold" and sends the setting with the layout', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes());
+    renderApp('/settings/layouts/l-1');
+    await screen.findByTestId('layout-panel');
+    const box = screen.getByLabelText('Name einer Position fett drucken');
+    expect(box).not.toBeChecked();
+    await user.click(box);
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.type).toMatchObject({ nameBold: true }), { timeout: 3000 });
+  });
+
   it('shows problems in words, keeps the last page and refuses "Übernehmen"', async () => {
     const user = userEvent.setup();
     let calls = 0;

@@ -11,6 +11,8 @@ import { computeTotals, formatAmount, formatQuantity, formatRate, type Invoice, 
 const require = createRequire(import.meta.url);
 export const FONT_REGULAR = require.resolve('@fontsource/inter/files/inter-latin-400-normal.woff');
 export const FONT_BOLD = require.resolve('@fontsource/inter/files/inter-latin-700-normal.woff');
+export const FONT_ITALIC = require.resolve('@fontsource/inter/files/inter-latin-400-italic.woff');
+export const FONT_BOLD_ITALIC = require.resolve('@fontsource/inter/files/inter-latin-700-italic.woff');
 
 /** The file name the Factur-X specification prescribes for the embedded XML. */
 export const XML_FILE_NAME = 'factur-x.xml';

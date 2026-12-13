@@ -184,3 +184,15 @@ describe('contrastOnWhite', () => {
     expect(contrastOnWhite('red')).toBeUndefined();
   });
 });
+
+describe('nameBold (ADR-0054)', () => {
+  it('is optional: a layout stored before has no key and stays valid', () => {
+    expect(codes(MARIE_STANDARD_LAYOUT)).toEqual([]);
+    expect(codes({ ...MARIE_STANDARD_LAYOUT, type: { ...MARIE_STANDARD_LAYOUT.type, nameBold: true } })).toEqual([]);
+    expect(codes({ ...MARIE_STANDARD_LAYOUT, type: { ...MARIE_STANDARD_LAYOUT.type, nameBold: false } })).toEqual([]);
+  });
+
+  it('refuses a value that is no flag', () => {
+    expect(codes({ ...MARIE_STANDARD_LAYOUT, type: { ...MARIE_STANDARD_LAYOUT.type, nameBold: 'yes' } })).toEqual(['unknown_value:type.nameBold']);
+  });
+});

@@ -56,6 +56,8 @@ export interface DocumentLayoutV1 {
     readonly baseSizePt: number;
     /** `#rrggbb`: rules under headings, the title, the field of the amount due. Must be readable on white paper. */
     readonly accentColor: string;
+    /** ADR-0054: the name of a line is printed bold (a line of the new model; a legacy line is drawn as before). Absent: regular. */
+    readonly nameBold?: boolean | undefined;
   };
   readonly letterhead: {
     /** The logo, or the name of the business when the layout has no logo. */
