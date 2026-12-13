@@ -113,3 +113,29 @@ several layouts, one of them the standard. An issued document keeps the look
 of the day it was issued.
 _Avoid_: template, Vorlage (taken by receipt series, items and the chart of
 accounts), design, theme
+
+## Dates of a business event
+
+**Document date** (Belegdatum, on an invoice Rechnungsdatum):
+The date printed on a receipt or invoice. Every list of business events
+filters by it unless the person chooses another date.
+_Avoid_: date (alone), issue date in German texts, Erfassungsdatum (when it
+was entered)
+
+**Payment date** (Zahlungsdatum):
+The day money for a receipt or an invoice moved. A document paid in parts
+has several. Under cash-basis VAT it decides the VAT period.
+_Avoid_: paid date, value date (Valuta, the bank's interest date)
+
+**Supply date** (Leistungsdatum):
+The day the goods or the service were supplied; for a supply period, its last
+day; without either, the document date. Under accrual-basis VAT it decides
+the VAT period.
+_Avoid_: delivery date, service date
+
+**Period** (Zeitraum):
+The span of days a list is narrowed to: a month, a quarter, a calendar year,
+or days the person chose, open at one end if they like. Each list has its
+own; a period chosen on one list does not follow the person to another.
+_Avoid_: date range, Arbeitszeitraum, VAT period (Voranmeldungszeitraum, the
+period of a return)
