@@ -1,3 +1,4 @@
+import type { ListFilterOptions } from '../filters/listFilters';
 import type { CommandOutput } from '../../api/client';
 
 export type ReceiptListItem = CommandOutput<'receipt.list'>['receipts'][number];
@@ -21,6 +22,9 @@ export const DIRECTION_FILTERS: readonly DirectionFilter[] = ['all', 'expense', 
 export function isDirectionFilter(value: unknown): value is DirectionFilter {
   return typeof value === 'string' && (DIRECTION_FILTERS as readonly string[]).includes(value);
 }
+
+/** What the receipt list's filters know (ADR-0053): the document date, both second dates, expense or income, amount, and the records that dropped out. */
+export const RECEIPT_FILTER_OPTIONS: ListFilterOptions = { dateFields: ['payment', 'supply'], directions: ['expense', 'income'], amount: true, missing: true };
 
 /** The kinds a receipt of a direction can have (ADR-0045 section 2); the server refuses any other pair. */
 export const KINDS_BY_DIRECTION: Record<ReceiptDirection, readonly ReceiptDetail['kind'][]> = {

@@ -553,6 +553,7 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'receipts.filter.all': 'All',
   'receipts.filter.expense': 'Expenses',
   'receipts.filter.income': 'Income',
+  'receipts.filter.dateLabel': 'Document date',
   'review.direction': 'Expense or income',
   'review.direction.to.income': 'Treat as income',
   'review.direction.to.expense': 'Treat as expense',

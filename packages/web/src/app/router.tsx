@@ -16,8 +16,8 @@ import { commandQuery, sessionQuery, useSessionUpdater } from '../api/hooks';
 import { AgentsPage } from '../features/agents/AgentsPage';
 import { ContactsPage, NewContactPage } from '../features/contacts/ContactsPage';
 import { ItemsPage, NewItemPage } from '../features/items/ItemsPage';
-import { EstimateList, isEstimateTab, type EstimateTab } from '../features/estimates/EstimateList';
-import { InvoiceList, isInvoiceKind, isInvoiceTab, type InvoiceKindFilter, type InvoiceTab } from '../features/invoices/InvoiceList';
+import { ESTIMATE_FILTER_OPTIONS, EstimateList, isEstimateTab, type EstimateTab } from '../features/estimates/EstimateList';
+import { INVOICE_FILTER_OPTIONS, InvoiceList, isInvoiceKind, isInvoiceTab, type InvoiceKindFilter, type InvoiceTab } from '../features/invoices/InvoiceList';
 import { ApprovalsPage, type ApprovalsTab } from '../features/approvals/ApprovalsPage';
 import type { InquiryFilter } from '../features/inquiries/InquiriesPage';
 import { InvitationPage } from '../features/auth/InvitationPage';
@@ -35,7 +35,8 @@ import { isImportStep, type ImportStep } from '../features/import/importModel';
 import { OverviewPage } from '../features/overview/OverviewPage';
 import { isBankView, isTxFilter, type BankView, type TxFilter } from '../features/bank/bankModel';
 import { isKeyBackTarget, type KeyBackTarget } from '../features/bank/connectionModel';
-import { isDirectionFilter, isInboxStatus, type DirectionFilter, type InboxStatus } from '../features/receipts/receiptModel';
+import { isInboxStatus, RECEIPT_FILTER_OPTIONS, type InboxStatus } from '../features/receipts/receiptModel';
+import { listFiltersToSearch, parseListFilters, type ListFilterSearch } from '../features/filters/listFilters';
 import { ReceiptList } from '../features/receipts/ReceiptList';
 import { VatOverview } from '../features/vat/VatOverview';
 import { VatPeriod } from '../features/vat/VatPeriod';
@@ -230,14 +231,15 @@ const indexRoute = createRoute({ getParentRoute: () => appRoute, path: '/', comp
 const receiptsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'receipts',
-  // `direction` is the filter of the list; "all" is the default and stays out of the address.
-  validateSearch: (search: Record<string, unknown>): { status?: InboxStatus; direction?: Exclude<DirectionFilter, 'all'> } => ({
+  // The filters of the list (ADR-0053) stand next to the tab: period, date, direction (`dir`), amount, `missing`. The direction
+  // was `direction` before the bar; an old link with it still works.
+  validateSearch: (search: Record<string, unknown>): { status?: InboxStatus } & ListFilterSearch => ({
     ...(isInboxStatus(search['status']) && { status: search['status'] }),
-    ...(isDirectionFilter(search['direction']) && search['direction'] !== 'all' && { direction: search['direction'] }),
+    ...listFiltersToSearch(parseListFilters({ ...search, dir: search['dir'] ?? search['direction'] }, RECEIPT_FILTER_OPTIONS), RECEIPT_FILTER_OPTIONS),
   }),
   component: function ReceiptsRoute() {
-    const { status, direction } = receiptsRoute.useSearch();
-    return <ReceiptList status={status ?? 'inbox'} direction={direction ?? 'all'} />;
+    const search = receiptsRoute.useSearch();
+    return <ReceiptList status={search.status ?? 'inbox'} filters={parseListFilters(search, RECEIPT_FILTER_OPTIONS)} />;
   },
 });
 const SeriesPage = lazyRouteComponent(() => import('../features/receipts/SeriesPage'), 'SeriesPage');
@@ -270,14 +272,15 @@ const BankConnectionReturn = lazyRouteComponent(() => import('../features/bank/B
 const invoicesRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'invoices',
-  validateSearch: (search: Record<string, unknown>): { tab?: InvoiceTab; q?: string; kind?: InvoiceKindFilter } => ({
+  validateSearch: (search: Record<string, unknown>): { tab?: InvoiceTab; q?: string; kind?: InvoiceKindFilter } & ListFilterSearch => ({
     ...(isInvoiceTab(search['tab']) && search['tab'] !== 'issued' && { tab: search['tab'] }),
     ...(isInvoiceKind(search['kind']) && { kind: search['kind'] }),
     ...(typeof search['q'] === 'string' && search['q'] !== '' && { q: search['q'] }),
+    ...listFiltersToSearch(parseListFilters(search, INVOICE_FILTER_OPTIONS), INVOICE_FILTER_OPTIONS),
   }),
   component: function InvoicesRoute() {
-    const { tab, q, kind } = invoicesRoute.useSearch();
-    return <InvoiceList tab={tab ?? 'issued'} search={q ?? ''} kind={kind} />;
+    const search = invoicesRoute.useSearch();
+    return <InvoiceList tab={search.tab ?? 'issued'} search={search.q ?? ''} kind={search.kind} filters={parseListFilters(search, INVOICE_FILTER_OPTIONS)} />;
   },
 });
 const newInvoiceRoute = createRoute({
@@ -303,13 +306,14 @@ const invoiceRoute = createRoute({
 const estimatesRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'estimates',
-  validateSearch: (search: Record<string, unknown>): { tab?: EstimateTab; q?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { tab?: EstimateTab; q?: string } & ListFilterSearch => ({
     ...(isEstimateTab(search['tab']) && search['tab'] !== 'issued' && { tab: search['tab'] }),
     ...(typeof search['q'] === 'string' && search['q'] !== '' && { q: search['q'] }),
+    ...listFiltersToSearch(parseListFilters(search, ESTIMATE_FILTER_OPTIONS), ESTIMATE_FILTER_OPTIONS),
   }),
   component: function EstimatesRoute() {
-    const { tab, q } = estimatesRoute.useSearch();
-    return <EstimateList tab={tab ?? 'issued'} search={q ?? ''} />;
+    const search = estimatesRoute.useSearch();
+    return <EstimateList tab={search.tab ?? 'issued'} search={search.q ?? ''} filters={parseListFilters(search, ESTIMATE_FILTER_OPTIONS)} />;
   },
 });
 const newEstimateRoute = createRoute({

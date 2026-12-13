@@ -56,6 +56,9 @@ vom BMF veröffentlicht, steht ein Hinweis, dass die Kennzahlen der letzten ver�
   Zeitraum der festgehaltene Stand. Die Tabelle **Zeilen der Meldung** hat die Kennzahl (**Kz**), die
   **Bezeichnung** und den **Betrag**. Die Bezeichnungen sind eine inoffizielle Übersetzung; maßgeblich ist das
   Formular.
+- **Belege dieses Zeitraums** und **Rechnungen dieses Zeitraums** (unter der Überschrift): Links zu den Listen, gefiltert nach diesem Zeitraum und nach dem Datum, das nach Ihrem
+  Steuerprofil entscheidet (Zahlungsdatum bei Ist-Besteuerung, Leistungsdatum bei Soll-Besteuerung; ändert sich das Profil mitten im Zeitraum, gilt das eigene Datum der Liste
+  ohne zweites Datum). Die Belege öffnen im Reiter **Gebucht**; die Rechnungen bei Ist-Besteuerung im Reiter **Bezahlt**, sonst im Reiter **Offen** (die Reiter der Rechnungsliste sind Stände, einen Reiter für alle gibt es nicht; wechseln Sie den Reiter, der Zeitraum bleibt).
 - **Buchungen ansehen**: Zu jeder Zeile mit Beiträgen klappt eine Liste auf (**Buchungen hinter Kz …**) mit
   Buchung (Link zum **Journal**), **Steuerzeitpunkt**, **Beschreibung**, **Konto**, **Steuercode** und **Betrag von**
   (**Umsatzsteuer** oder **Vorsteuer**, **Bemessung** oder **Steuer**). Von der Buchung kommen Sie zum Beleg.

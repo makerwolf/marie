@@ -11,6 +11,7 @@ import { PageHeader } from '../../ui/PageHeader';
 import { InquiryPanel } from '../inquiries/InquiryPanel';
 import { useAccounts } from '../journal/shared';
 import { useTaxCodeNames } from '../journal/taxNames';
+import { PeriodListLinks } from './PeriodListLinks';
 import { VatActions } from './VatActions';
 import styles from './Vat.module.css';
 import { VatState, commandPeriod, lineWording, periodName, periodRange, type Computed, type Filing, type FilingSummary, type PeriodRef, type State } from './vatModel';
@@ -436,6 +437,7 @@ function ExternalPeriod({ period, filing, range, notice, onNotice }: { period: P
         </Link>
       </div>
       <PageHeader title={name} titleSuffix={t('vat.title')} lead={t('vat.dates', { from: date(range.from), to: date(range.to) })} />
+      <PeriodListLinks period={period} />
       <div className="stack-lg">
         <div className={styles['head']}>
           <VatState state="external" submittedOn={filing.submittedOn} />
@@ -530,6 +532,7 @@ export function VatPeriod({ period }: { period: PeriodRef }) {
         </Link>
       </div>
       <PageHeader title={name} titleSuffix={t('vat.title')} lead={range === undefined ? undefined : t('vat.dates', { from: date(range.from), to: date(range.to) })} />
+      <PeriodListLinks period={period} />
       {compute.isError && (
         <div className="stack">
           <ErrorNotice error={compute.error} />
