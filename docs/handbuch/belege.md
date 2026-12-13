@@ -164,6 +164,17 @@ auf dem Beleg die UID-Nummer oder der Name des Lieferanten steht.
 - Waren die früheren Belege nicht einig, steht über den Zeilen: „Frühere Belege von … hatten verschiedene
   Kategorien.“ Ein Beleg einer Serie bekommt keinen Vorschlag; dort entscheidet die Vorlage.
 
+#### Vorschlag aus dem Inhalt des Belegs
+
+Liest ein lokales Modell den Beleg ([e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md)), schlägt es auch vor,
+**was gekauft wurde**, und MARIE ordnet das einer **Kategorie** zu: Eine Zeile „Diesel“ kommt mit der Kategorie
+„Kfz-Kosten“ und deren üblichem **Steuercode** an. Die Kategorie trägt den Hinweis **Aus dem Inhalt des Belegs
+vorgeschlagen, bitte prüfen**, ein Steuercode aus der Kategorie den Hinweis **Aus der Kategorie vorgeschlagen, bitte
+prüfen**; beide zählen im Kasten oben (**Bitte prüfen Sie # Felder.**). Haben frühere Belege desselben Lieferanten
+dieselbe Kategorie, steht statt des Inhaltshinweises der ruhige **Wie bei früheren Belegen dieses Lieferanten**. Die
+Hinweise verschwinden, sobald Sie das Feld ändern. Der Vorschlag aus dem Inhalt kommt vor dem aus früheren Belegen;
+dieser füllt nur, was dem Inhalt nach leer blieb.
+
 ### Speichern, bereit, buchen
 
 Unter den Feldern stehen die Aktionen:

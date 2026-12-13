@@ -212,6 +212,72 @@
    "alsoOk": [
     "other_expenses"
    ]
+  },
+  {
+   "subject": "Kilometergeld Kundenbesuch",
+   "expect": "travel"
+  },
+  {
+   "subject": "Leasingrate Drucker",
+   "expect": "rent_leasing"
+  },
+  {
+   "subject": "SVS Beitrag 4. Quartal",
+   "expect": "own_social_insurance"
+  },
+  {
+   "subject": "Säumniszuschlag Umsatzsteuer",
+   "expect": "tax_office_charges"
+  },
+  {
+   "subject": "Website Relaunch, Webdesign",
+   "expect": "advertising",
+   "alsoOk": [
+    "external_services",
+    "software_subscriptions"
+   ]
+  },
+  {
+   "subject": "Kaffee und Gebäck für die Besprechung",
+   "expect": "hospitality",
+   "alsoOk": [
+    "goods_materials",
+    "other_expenses"
+   ]
+  },
+  {
+   "subject": "Servicepauschale Wartungsvertrag Kopierer",
+   "expect": "repairs"
+  },
+  {
+   "subject": "Mietwagen",
+   "expect": "travel",
+   "alsoOk": [
+    "vehicle_costs"
+   ]
+  },
+  {
+   "subject": "Zinsen Betriebskredit",
+   "expect": "interest"
+  },
+  {
+   "subject": "Notar Gebühr",
+   "expect": "professional_services"
+  },
+  {
+   "subject": "Heizkosten Büro",
+   "expect": "utilities"
+  },
+  {
+   "subject": "Steuerberater Rückfrage",
+   "expect": "professional_services"
+  },
+  {
+   "subject": "Gutschein",
+   "expect": null,
+   "alsoOk": [
+    "other_expenses"
+   ]
   }
  ]
 }
