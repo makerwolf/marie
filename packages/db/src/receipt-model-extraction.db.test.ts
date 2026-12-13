@@ -210,7 +210,48 @@ describe.skipIf(!databaseTestsEnabled)('model runs on PostgreSQL', () => {
     expect(await refusal('main', 'receipt.extract', { id: receipt['id'] })).toContain('job_running');
     reserved.clear();
     await run_('main', 'receipt.update', { id: receipt['id'], supplierName: 'X' });
-    expect(await refusal('main', 'receipt.extract', { id: receipt['id'] })).toContain('wrong_status');
+    expect(await refusal('main', 'receipt.extract', { id: receipt['id'] })).toContain('replace_required');
+    await run_('main', 'receipt.reject', { id: receipt['id'], reason: 'x' });
+    expect(await refusal('main', 'receipt.extract', { id: receipt['id'], replace: true })).toContain('wrong_status');
+  });
+
+  it('reads again with replace: two runs stay stored, the newest decides the marks, a change meanwhile is not overwritten', async () => {
+    const receipt = (await capture('main', 'nine'))['receipt'];
+    await store('main', receipt, { status: 'read', prediction });
+    await run_('main', 'receipt.update', { id: receipt['id'], supplierName: 'By hand', lines: [{ description: 'Mine', net: 5_00, tax: 1_00 }] });
+    // the new run reads another supplier, no document number and no line
+    const second = { fields: { supplierName: { value: 'Neu GmbH', confidence: 0.9, reasons: ['grounded'] }, gross: { value: 9_99, confidence: 0.9, reasons: ['arithmetic_ok'] } } };
+    const asked = await run_('main', 'receipt.extract', { id: receipt['id'], replace: true });
+    expect(asked['extractionState']).toMatchObject({ jobRunning: true });
+    const request = started.at(-1) as ExtractionRequest;
+    expect(request).toMatchObject({ receiptId: receipt['id'], replaces: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    const storeAgain = async (replaces: string | undefined, result: unknown) => {
+      const stored = await run_('main', 'receipt.store_extraction', { receiptId: receipt['id'], fileId: receipt['files'][0].id, ...run, ...(replaces !== undefined && { replaces }), result }, 'job');
+      reserved.delete(`${orgs.main.id}/${receipt['id']}`);
+      return stored;
+    };
+    expect(await storeAgain(request.replaces, { status: 'read', prediction: second })).toEqual({ outcome: 'applied', fieldsStored: 2 });
+    const got = await run_('main', 'receipt.get', { id: receipt['id'] });
+    expect(got).toMatchObject({ status: 'needs_review', supplierName: 'Neu GmbH', documentNumber: 'RE-77', grossTotal: 9_99 });
+    expect(got['lines']).toEqual([expect.objectContaining({ description: 'Mine', net: 5_00 })]);
+    expect((got['extraction'].fields as { name: string; unchanged: boolean }[]).map((field) => [field.name, field.unchanged])).toEqual([['supplierName', true], ['grossTotal', true]]);
+    const runs = (await t.admin.query(`SELECT outcome FROM extraction_run WHERE receipt_id = $1 ORDER BY id`, [receipt['id']])).rows;
+    expect(runs).toEqual([{ outcome: 'applied' }, { outcome: 'applied' }]);
+
+    // changed while the model read: stored, not applied
+    await run_('main', 'receipt.extract', { id: receipt['id'], replace: true });
+    const request2 = started.at(-1) as ExtractionRequest;
+    await run_('main', 'receipt.update', { id: receipt['id'], documentNumber: 'RE-79' });
+    expect(await storeAgain(request2.replaces, { status: 'read', prediction })).toMatchObject({ outcome: 'not_applied' });
+    expect(await run_('main', 'receipt.get', { id: receipt['id'] })).toMatchObject({ supplierName: 'Neu GmbH', documentNumber: 'RE-79', extraction: { outcome: 'not_applied' } });
+    expect((await t.admin.query(`SELECT count(*)::int AS n FROM extraction_run WHERE receipt_id = $1`, [receipt['id']])).rows[0].n).toBe(3);
+
+    // a second reading is never applied to a receipt that is no longer in needs_review
+    await run_('main', 'receipt.extract', { id: receipt['id'], replace: true });
+    const request3 = started.at(-1) as ExtractionRequest;
+    await run_('main', 'receipt.reject', { id: receipt['id'], reason: 'x' });
+    expect(await storeAgain(request3.replaces, { status: 'read', prediction })).toMatchObject({ outcome: 'not_applied' });
+    expect(await run_('main', 'receipt.get', { id: receipt['id'] })).toMatchObject({ status: 'rejected', supplierName: 'Neu GmbH' });
   });
 
   it('keeps the rows: no change, no deletion', async () => {
