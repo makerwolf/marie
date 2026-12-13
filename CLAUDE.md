@@ -25,6 +25,8 @@ practice allows is designed in, also when the owner's data has none.
 
 - Repository (code, docs, commits): English. The handbook under
   `docs/handbuch/` is German (the owner's decision, 2026-12-09).
+- `README.md` is German, `README.en.md` its English twin (2026-12-13):
+  a change of one changes the other.
 - Conversation with the owner: German.
 - Application: German (Austria) first, English complete.
 
