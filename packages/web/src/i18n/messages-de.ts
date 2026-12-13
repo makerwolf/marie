@@ -241,6 +241,7 @@ export const de = {
   'journal.caption': 'Buchungen',
   'journal.filter.label': 'Anzeigen',
   'journal.filter.all': 'Alle',
+  'journal.filter.entryDate': 'Buchungsdatum',
   'journal.col.date': 'Datum',
   'journal.col.number': 'Nr.',
   'journal.col.description': 'Beschreibung',

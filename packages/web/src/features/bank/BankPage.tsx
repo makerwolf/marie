@@ -3,10 +3,11 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { commandQuery, useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
+import { LIST_FILTER_KEYS, listFiltersToSearch, parseListFilters, type ListFilterSearch, type ListFilters } from '../filters';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
-import { BANK_VIEWS, coveredPeriod, latestImportWarnings, pickAccount, type BankAccount, type BankView, type TxFilter } from './bankModel';
+import { BANK_FILTER_OPTIONS, BANK_VIEWS, coveredPeriod, latestImportWarnings, pickAccount, type BankAccount, type BankView, type TxFilter } from './bankModel';
 import { useBankAccounts } from './bankQueries';
 import { isBatchOfXml } from './batchModel';
 import { BankConnectionPanel } from './BankConnection';
@@ -18,7 +19,7 @@ import { TransactionDetail } from './TransactionDetail';
 import { TransactionList } from './TransactionList';
 import styles from './Bank.module.css';
 
-export interface BankSearch {
+export interface BankSearch extends ListFilterSearch {
   account?: string;
   view?: BankView;
   state?: TxFilter;
@@ -397,7 +398,10 @@ export function BankPage({ search }: { search: BankSearch }) {
                 bankAccountId={account.id}
                 filter={filter}
                 search={search.q ?? ''}
+                filters={parseListFilters({ ...search }, BANK_FILTER_OPTIONS)}
+                currency={account.currency}
                 selectedId={search.tx}
+                onFilters={(next: ListFilters) => update({ ...Object.fromEntries(LIST_FILTER_KEYS.map((key) => [key, null])), ...listFiltersToSearch(next), tx: null } as Parameters<typeof update>[0])}
                 onFilter={(next) => update({ state: next === 'open' ? null : next, tx: null })}
                 onSearch={(text) => update({ q: text === '' ? null : text }, { replace: true })}
               />

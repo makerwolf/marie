@@ -9,21 +9,16 @@ import { useI18n } from '../../i18n';
 import { todayIso } from '../../i18n/format';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
+import { AmountFields } from '../filters/ListFilterBar';
+import { FilteredEmpty, ListFilterChips, emptyListFilters, type ListFilterBarOptions, type ListFilters } from '../filters';
 import { MarkOf, OpenInquiryFilter, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
-import { useAssetClassName } from './assetModel';
+import { ASSET_FILTER_OPTIONS, useAssetClassName, yearChoices } from './assetModel';
 import { PostDepreciationDialog, assetsToPost } from './PostDepreciationDialog';
 import { TakeOverCandidates } from './TakeOverCandidates';
 import { TakeOverDialog } from './TakeOverDialog';
 import styles from './Assets.module.css';
 
 export type RegisterAsset = CommandOutput<'asset.list'>['assets'][number];
-
-/** The years offered: the current one and the five before, and the year asked for if it lies outside. */
-export function yearChoices(selected: number, thisYear: number): number[] {
-  const years = Array.from({ length: 7 }, (_, index) => thisYear + 1 - index);
-  if (!years.includes(selected)) years.push(selected);
-  return years.sort((a, b) => b - a);
-}
 
 /** The register of the year as a file: PDF or CSV in the language of the screen (ADR-0028 section 5). The server draws it; the browser saves it. */
 export function ExportButtons({ year }: { year: number }) {
@@ -91,15 +86,17 @@ export function StateMark({ state }: { state: RegisterAsset['state'] }) {
  * depreciation of the year and the remaining value at its end. The depreciation is either posted (linked to its entry) or still planned: each is marked.
  * From 1 December of the year, with the right to post, the depreciation of the year can be posted from here.
  */
-export function AssetRegister({ year }: { year: number }) {
+export function AssetRegister({ year, filters = emptyListFilters(), onFilters = () => undefined }: { year: number; filters?: ListFilters; onFilters?: (next: ListFilters) => void }) {
   const i18n = useI18n();
-  const { t, money, date } = i18n;
+  const { t, money, date, locale } = i18n;
+  const amountSet = filters.amountFrom !== undefined || filters.amountTo !== undefined;
   const navigate = useNavigate();
   const yearId = useId();
   const { baseCurrency } = useSession().organization;
+  const barOptions: ListFilterBarOptions = { ...ASSET_FILTER_OPTIONS, dateLabel: t('assets.col.acquired'), currency: baseCurrency };
   const className = useAssetClassName();
-  const list = useCommandQuery('asset.list', { year, includeDrafts: true }, { staleTime: 0 });
-  const go = (next: number): void => void navigate({ to: '/assets', search: { year: next } });
+  const list = useCommandQuery('asset.list', { year, includeDrafts: true, ...(filters.amountFrom !== undefined && { amountFrom: filters.amountFrom }), ...(filters.amountTo !== undefined && { amountTo: filters.amountTo }) }, { staleTime: 0 });
+  const go = (next: number): void => void navigate({ to: '/assets', search: ((previous: Record<string, unknown>) => ({ ...previous, year: next })) as never });
   const years = yearChoices(year, new Date().getFullYear());
   // The register of a year comes whole, so "with an open inquiry" drops the other rows here; the server names the ids (up to 500).
   const [withInquiry, setWithInquiry] = useState(false);
@@ -155,6 +152,10 @@ export function AssetRegister({ year }: { year: number }) {
           </button>
         )}
       </div>
+      <section className="stack-sm" aria-label={t('assets.filter.label')} data-testid="asset-filters">
+        <AmountFields value={filters} onChange={onFilters} locale={locale} />
+        <ListFilterChips value={filters} onChange={onFilters} options={barOptions} />
+      </section>
       {proposals.data !== undefined && canPost && carryOverDate === null && (
         <p className="hint" data-testid="take-over-unavailable">
           {t('asset.takeOver.unavailable')}
@@ -185,7 +186,9 @@ export function AssetRegister({ year }: { year: number }) {
           <p className="hint" data-testid="assets-planned-note">
             {t('assets.note.planned')}
           </p>
-          {assets.length === 0 ? (
+          {assets.length === 0 && amountSet && !withInquiry ? (
+            <FilteredEmpty onClear={() => onFilters(emptyListFilters())} />
+          ) : assets.length === 0 ? (
             <p className="muted" data-testid="assets-empty">
               {registered.length > 0 ? t('inq.filter.none') : t('assets.empty', { year: String(year) })}
             </p>
@@ -267,6 +270,7 @@ export function AssetRegister({ year }: { year: number }) {
                   <tr className={styles['sum']} data-testid="asset-totals">
                     <th scope="row" colSpan={5}>
                       {t('assets.totals')}
+                      {amountSet && <span data-testid="asset-totals-filtered"> ({t('assets.filtered')})</span>}
                     </th>
                     <td className="num">{money(list.data.totals.cost, baseCurrency)}</td>
                     <td />

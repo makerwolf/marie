@@ -29,3 +29,6 @@ export function invalidateInquiries(client: QueryClient): Promise<unknown> {
 /** A member whose access is in force now. */
 export const inForce = (member: { readonly endedAt: string | null; readonly expiresAt: string | null }, now: Date = new Date()): boolean =>
   member.endedAt === null && (member.expiresAt === null || new Date(member.expiresAt) > now);
+
+/** Inquiries are narrowed by the time of their last activity only (ADR-0053); no amount, no direction. */
+export const INQUIRY_FILTER_OPTIONS: import('../filters').ListFilterOptions = {};

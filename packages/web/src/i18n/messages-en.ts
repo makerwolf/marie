@@ -240,6 +240,7 @@ export const en: Record<keyof typeof de, string> = {
   'journal.caption': 'Bookings',
   'journal.filter.label': 'Show',
   'journal.filter.all': 'All',
+  'journal.filter.entryDate': 'Entry date',
   'journal.col.date': 'Date',
   'journal.col.number': 'No.',
   'journal.col.description': 'Description',

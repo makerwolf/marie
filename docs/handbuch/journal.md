@@ -29,7 +29,14 @@ Die Buchungen stehen nach Buchungsdatum geordnet, die späteste zuerst, je 25 mi
 | **Storno** | Eine Gegenbuchung, die eine gebuchte Buchung spiegelt. |
 | **Storniert** | Eine gebuchte Buchung, die eine Gegenbuchung aufgehoben hat. Sie bleibt stehen. |
 
-Der Filter **Anzeigen** hat **Alle**, **Gebucht** und **Entwurf**. Ohne Buchungen erklärt die Seite die Wege, auf
+Der Filter **Anzeigen** hat **Alle**, **Gebucht** und **Entwurf**. Darüber steht die Filterleiste: **Zeitraum**
+(dieser oder letzter Monat, dieses oder letztes Quartal oder Jahr, ein bestimmter Monat oder ein bestimmtes
+Quartal, **Alle**, **Benutzerdefiniert**; es zählt das **Buchungsdatum** der Buchung) und unter **Weitere Filter** der
+**Betrag von** und **Betrag bis**. Der Betrag ist die Soll-Summe der Buchung, ohne Vorzeichen, beide Grenzen gelten
+mit; eine Buchung in einer Fremdwährung wird in ihrer Währung verglichen, ohne Umrechnung (die Leiste sagt das).
+Eine Richtung gibt es hier nicht: Eine Buchung hat Soll und Haben. Zeitraum und Betrag stehen in der Adresse und
+gelten zusammen mit dem Status; jeder gesetzte Filter ist ein Chip mit „×“, **Alle Filter entfernen** nimmt alle weg.
+Bleibt die Liste wegen der Filter leer, sagt sie das, statt die Wege zu den ersten Buchungen zu erklären. Ohne Buchungen erklärt die Seite die Wege, auf
 denen Buchungen entstehen: einen Beleg buchen, die Freigabe eines Agenten, den Import früherer Jahre.
 
 ## Eine Buchung ansehen

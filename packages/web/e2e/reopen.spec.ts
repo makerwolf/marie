@@ -359,16 +359,20 @@ test('the access log page: every access with who, what, how and by which channel
   await page.getByLabel('Wer', { exact: true }).selectOption('me');
   await page.getByTestId('access-apply').click();
   await expect(table.locator('tbody tr').first()).toBeVisible();
-  const tomorrow = new Date(Date.now() + 86_400_000 * 2).toISOString().slice(0, 10);
-  await page.getByLabel('Von').fill(tomorrow);
-  await page.getByTestId('access-apply').click();
-  await expect(page.getByTestId('access-empty')).toBeVisible();
-  await page.getByLabel('Von').fill(new Date().toISOString().slice(0, 10));
-  await page.getByTestId('access-apply').click();
+  const dotted = (iso: string): string => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
+  const inTwoDays = new Date(Date.now() + 86_400_000 * 2).toISOString().slice(0, 10);
+  await page.getByLabel('Zeitraum', { exact: true }).selectOption('custom');
+  await page.getByLabel('Zeitraum von').fill(dotted(inTwoDays));
+  await page.getByLabel('Zeitraum von').press('Enter');
+  await expect(page).toHaveURL(/period=custom/u);
+  await expect(page.getByTestId('filtered-empty')).toBeVisible();
+  await page.getByLabel('Zeitraum von').fill(dotted(new Date().toISOString().slice(0, 10)));
+  await page.getByLabel('Zeitraum von').press('Enter');
   await expect(table.locator('tbody tr').first()).toBeVisible();
   // The agent that will be connected later reads nothing yet: its filter value cannot match.
   await page.getByRole('button', { name: 'Zurücksetzen' }).click();
   await expect(table.locator('tbody tr').first()).toBeVisible();
+  await expect(page).not.toHaveURL(/period=/u);
   await expect(page.getByTestId('access-more')).toHaveCount(0);
 });
 

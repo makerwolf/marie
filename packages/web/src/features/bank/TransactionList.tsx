@@ -5,33 +5,61 @@ import { callCommand } from '../../api/client';
 import { commandQuery } from '../../api/hooks';
 import { useRefreshBank } from './bankQueries';
 import { useI18n } from '../../i18n';
+import { todayIso } from '../../i18n/format';
 import { ErrorNotice } from '../../ui/Alert';
+import { FilteredEmpty, ListFilterBar, ListFilterChips, activeFilterCount, emptyListFilters, periodRange, type ListFilterBarOptions, type ListFilters } from '../filters';
 import { MarkOf, OpenInquiryFilter, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
 import { useDebounced } from '../receipts/useDebounced';
-import { TX_FILTERS, counterpartyOf, type TxFilter } from './bankModel';
+import { BANK_FILTER_OPTIONS, TX_FILTERS, counterpartyOf, type TxFilter } from './bankModel';
 import { SignedAmount, StateBadge } from './parts';
 import { SeriesProposalsBlock } from './SeriesProposals';
 import styles from './Bank.module.css';
 
 const PAGE_SIZE = 25;
 
+/** The filters as the command takes them: booking date, direction, amount (days inclusive, minor units without sign). */
+function bankFilterInput(filters: ListFilters) {
+  const { from, to } = periodRange(filters.period, todayIso());
+  return {
+    ...(from !== undefined && { from }),
+    ...(to !== undefined && { to }),
+    ...(filters.direction !== undefined && { direction: filters.direction as 'in' | 'out' }),
+    ...(filters.amountFrom !== undefined && { amountFrom: filters.amountFrom }),
+    ...(filters.amountTo !== undefined && { amountTo: filters.amountTo }),
+  };
+}
+
 /** The transactions of one bank account in one state, newest first, with a search over name, text and IBAN and paging. */
 export function TransactionList({
   bankAccountId,
   filter,
   search,
+  filters,
+  currency,
   selectedId,
   onFilter,
+  onFilters,
   onSearch,
 }: {
   bankAccountId: string;
   filter: TxFilter;
   search: string;
+  filters: ListFilters;
+  currency: string;
   selectedId: string | undefined;
   onFilter: (filter: TxFilter) => void;
+  onFilters: (filters: ListFilters) => void;
   onSearch: (text: string) => void;
 }) {
   const { t, date } = useI18n();
+  const barOptions: ListFilterBarOptions = {
+    ...BANK_FILTER_OPTIONS,
+    dateLabel: t('bankTx.filter.dateLabel'),
+    directionLabels: { in: t('bankTx.filter.in'), out: t('bankTx.filter.out') },
+    directionName: t('bankTx.filter.direction'),
+    currency,
+  };
+  const filtered = activeFilterCount(filters, barOptions) > 0;
   const [text, setText] = useState(search);
   const debounced = useDebounced(text.trim(), 300);
   useEffect(() => {
@@ -46,10 +74,10 @@ export function TransactionList({
   const ids = withInquiry ? open.data?.ids : undefined;
   const query = useInfiniteQuery({
     enabled: !withInquiry || ids !== undefined,
-    queryKey: ['command', 'bank_transaction.list', 'pages', bankAccountId, filter, search, ids ?? null],
+    queryKey: ['command', 'bank_transaction.list', 'pages', bankAccountId, filter, search, filters, ids ?? null],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
-      callCommand('bank_transaction.list', { bankAccountId, order: 'newest', limit: PAGE_SIZE, ...(filter !== 'all' && { state: filter }), ...(search !== '' && { text: search }), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+      callCommand('bank_transaction.list', { bankAccountId, order: 'newest', limit: PAGE_SIZE, ...(filter !== 'all' && { state: filter }), ...(search !== '' && { text: search }), ...bankFilterInput(filters), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 10_000,
   });
@@ -87,6 +115,8 @@ export function TransactionList({
 
   return (
     <div className="stack">
+      <ListFilterBar value={filters} onChange={onFilters} options={barOptions} />
+      <ListFilterChips value={filters} onChange={onFilters} options={barOptions} />
       <div className={styles['filters']}>
         <div className="field">
           <label htmlFor="bank-state">{t('bankTx.filter.state')}</label>
@@ -126,7 +156,8 @@ export function TransactionList({
           {t('common.loading')}
         </p>
       )}
-      {query.data !== undefined && transactions.length === 0 && (
+      {query.data !== undefined && transactions.length === 0 && filtered && <FilteredEmpty onClear={() => onFilters(emptyListFilters())} />}
+      {query.data !== undefined && transactions.length === 0 && !filtered && (
         <section className="card stack" aria-labelledby="bank-tx-empty" data-testid="bank-tx-empty">
           <h2 id="bank-tx-empty" className="h3">
             {search !== '' ? t('bankTx.empty.search') : t(`bankTx.empty.${filter}.title`)}
