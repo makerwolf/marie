@@ -265,9 +265,18 @@ export function proposeFromHistory(lines: readonly ProposalLineInput[], history:
   return { supplierReceipts: history.length, mixed, lines: proposed };
 }
 
-function taxCodeFor(line: ProposalLineInput, accountId: string, history: readonly SupplierHistoryReceipt[], environment: ProposalEnvironment): string | null {
+/** Where a proposed tax code comes from: the code earlier lines of the supplier had, or the default code of the category. */
+export type TaxCodeSource = 'history' | 'category_default';
+
+/** The tax code of a line with a category and where it came from (ADR-0057 section 5); `null` and no source when nothing fits. Never at 0 %. */
+export function proposeTaxCode(
+  line: ProposalLineInput,
+  accountId: string,
+  history: readonly SupplierHistoryReceipt[],
+  environment: ProposalEnvironment,
+): { readonly taxCodeKey: string | null; readonly source: TaxCodeSource | null } {
   // at 0 % a code cannot be told from the rate: reverse charge, a small business and an exempt supply look alike
-  if (line.tax === 0 || rateInterval(line) === null) return null;
+  if (line.tax === 0 || rateInterval(line) === null) return { taxCodeKey: null, source: null };
   const codes = new Set<string>();
   for (const earlier of history) {
     for (const candidate of earlier.lines) {
@@ -276,10 +285,14 @@ function taxCodeFor(line: ProposalLineInput, accountId: string, history: readonl
   }
   if (codes.size === 1) {
     const [code] = [...codes];
-    if (code !== undefined && environment.taxCodeRate(code) !== undefined) return code;
+    if (code !== undefined && environment.taxCodeRate(code) !== undefined) return { taxCodeKey: code, source: 'history' };
   }
   const fallback = environment.defaultTaxCodeOf(accountId);
-  if (fallback === null) return null;
+  if (fallback === null) return { taxCodeKey: null, source: null };
   const rate = environment.taxCodeRate(fallback);
-  return rate !== undefined && rate !== 0 && rateFits(rate, line) ? fallback : null;
+  return rate !== undefined && rate !== 0 && rateFits(rate, line) ? { taxCodeKey: fallback, source: 'category_default' } : { taxCodeKey: null, source: null };
+}
+
+function taxCodeFor(line: ProposalLineInput, accountId: string, history: readonly SupplierHistoryReceipt[], environment: ProposalEnvironment): string | null {
+  return proposeTaxCode(line, accountId, history, environment).taxCodeKey;
 }

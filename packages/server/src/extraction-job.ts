@@ -13,7 +13,7 @@
  */
 import type { CommandExecutor } from '@marie/core';
 import type { FileStore } from '@marie/files';
-import type { ExtractionPort, ExtractionRequest, ModelFailureCode, ProbeFailure, ProbeResult } from '@marie/receipts';
+import { lineSubjectsOf, type ExtractionPort, type ExtractionRequest, type ModelFailureCode, type ProbeFailure, type ProbeResult } from '@marie/receipts';
 import type { Prediction } from '@marie/extraction';
 import { ExternalCallError, ExternalCallGate, externalCalls } from './external-calls.js';
 import { isolatedPdf } from './pdf-isolation.js';
@@ -23,6 +23,10 @@ export interface JobExtractor {
   /** The version string of prompt, schema and post-processing; stored with every run. */
   readonly version: string;
   extract(file: { readonly bytes: Uint8Array; readonly mimeType: string }): Promise<Prediction>;
+  /** The second step (ADR-0057 section 3): one candidate id or null per subject. Absent: no assigning (a test extractor). */
+  assign?(subjects: readonly (string | null)[], candidates: readonly { readonly id: string; readonly name: string; readonly examples?: string | null }[]): Promise<(string | null)[]>;
+  /** The version of the assigning step; stored with the pipeline version of a run that went through it. */
+  readonly assignVersion?: string;
   describe?(): Readonly<Record<string, unknown>>;
 }
 
@@ -259,19 +263,50 @@ export class ExtractionJob implements ExtractionPort {
     return run;
   }
 
+  /** The candidates of the receipt's organization and direction (a read command, run as the person), then one call of the model. */
+  async #assign(extractor: JobExtractor, subjects: readonly (string | null)[], request: ExtractionRequest): Promise<(string | null)[]> {
+    const executor = this.#executor;
+    if (executor === undefined || extractor.assign === undefined) throw new Error('no assigning');
+    const clock = this.#options.clock ?? (() => new Date());
+    const candidates = await executor.execute(
+      'receipt.category_candidates',
+      { receiptId: request.receiptId },
+      { actor: { type: 'user', id: request.userId, scopes: SCOPES }, channel: 'job', organizationId: request.organizationId, now: clock() },
+    );
+    if (candidates.status !== 'executed') throw new Error('candidates refused');
+    const list = (candidates.output as { categories: { id: string; name: string; examples: string | null }[] }).categories;
+    if (list.length === 0) return subjects.map(() => null);
+    return extractor.assign(subjects, list);
+  }
+
   async #process(request: ExtractionRequest): Promise<void> {
     const executor = this.#executor;
     const files = this.#files;
     if (executor === undefined || files === undefined) throw new Error('The extraction job has no executor.');
     const started = performance.now();
-    let result: { status: 'read'; prediction: Prediction } | { status: 'failed'; failure: ModelFailureCode };
+    let result: { status: 'read'; prediction: Prediction; categories?: (string | null)[] } | { status: 'failed'; failure: ModelFailureCode };
+    let assignTried = false;
+    let assignFailed = false;
     let extractor: JobExtractor | undefined;
     try {
       const bytes = await files.read(request.organizationId, request.storageKey).catch(() => undefined);
       if (bytes === undefined) result = { status: 'failed', failure: 'file_unreadable' };
       else {
         extractor = await this.#extractorFor(request.url, request.model);
-        result = { status: 'read', prediction: await extractor.extract({ bytes, mimeType: request.mimeType }) };
+        const prediction = await extractor.extract({ bytes, mimeType: request.mimeType });
+        result = { status: 'read', prediction };
+        // The second step (ADR-0057 section 3): what was bought to a category of the organization. It never fails the run: the receipt is stored without categories.
+        const subjects = lineSubjectsOf(prediction);
+        if (extractor.assign !== undefined && subjects.some((subject) => subject !== null)) {
+          assignTried = true;
+          try {
+            const categories = await this.#assign(extractor, subjects, request);
+            if (categories.some((category) => category !== null)) result.categories = categories;
+          } catch {
+            // the code only: an error of the provider can quote the document
+            assignFailed = true;
+          }
+        }
       }
     } catch (error) {
       result = { status: 'failed', failure: classifyFailure(error) };
@@ -289,9 +324,10 @@ export class ExtractionJob implements ExtractionPort {
           provider: 'ollama',
           model: request.model,
           modelDigest: digest,
-          pipelineVersion: extractor?.version ?? UNREAD_PIPELINE,
+          pipelineVersion: extractor === undefined ? UNREAD_PIPELINE : assignTried ? `${extractor.version}-assign${extractor.assignVersion ?? '0'}` : extractor.version,
           durationMs: Math.round(performance.now() - started),
           result: outcome,
+          ...(assignFailed && { assignFailed: true }),
         },
         { actor: { type: 'user', id: request.userId, scopes: SCOPES }, channel: 'job', organizationId: request.organizationId, now: clock() },
       );

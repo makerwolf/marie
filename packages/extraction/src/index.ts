@@ -7,3 +7,4 @@ export { pdfPageCount, renderPdfPage } from './ollama-vision/render.js';
 export { OllamaError, OllamaRefusal, OllamaTimeout, withDefaultTag } from './ollama-vision/client.js';
 export { inProcessPdf, readPdfText, type PdfProcessor, type PdfTextEvidence } from './ollama-vision/pdf-port.js';
 export { renderPdf, type RenderOptions, type RenderedPages } from './ollama-vision/render.js';
+export { assignCategories, ASSIGN_VERSION, ASSIGN_TIMEOUT_MS, type AssignCandidate } from './ollama-vision/assign.js';

@@ -197,6 +197,8 @@ describe('receipt commands (in memory, toy country)', () => {
       'receipt.get': ['receipts:read', 'read'],
       // ADR-0057: proposals from the supplier history, nothing stored
       'receipt.line_proposals': ['receipts:read', 'read'],
+      // ADR-0057 section 3: the categories a model may choose from (job channel only)
+      'receipt.category_candidates': ['receipts:read', 'read'],
       // pure arithmetic for the review screen: changes nothing
       'receipt.derive_amounts': ['receipts:read', 'read'],
       'receipt.get_file': ['files:read', 'read'],

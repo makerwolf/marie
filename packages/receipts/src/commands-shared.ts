@@ -4,7 +4,7 @@ import { IMPORT_STORE, LEDGER_STORE, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import { checkReceipt, type CheckContext, type ReceiptCheck } from './checks.js';
 import { EXTRACTION_SETTING_STORE, viewOf, type ProbeResult } from './extraction-setting.js';
-import { FIELD_LEVELS, fieldLevel, fieldUnchanged, type ModelPrediction } from './extraction.js';
+import { FIELD_LEVELS, fieldLevel, fieldUnchanged, heldLinePositions, type ModelPrediction } from './extraction.js';
 import {
   EXTRACTION_FIELD_NAMES,
   EXTRACTION_OUTCOMES,
@@ -211,6 +211,8 @@ export const extractionFieldOutput = z.object({
   reasons: z.array(z.string()),
   /** The receipt still holds the value the model proposed for this field (not changed by a person since). The value itself is never output. */
   unchanged: z.boolean(),
+  /** `lineCategories` and `lineTaxCodes` only: the lines (by position, from 1) that still hold what the run proposed, with the code of where it came from (`assigned_from_subject`, `from_history`, `category_default`). The values themselves are never output. */
+  held: z.array(z.object({ position: z.int(), reason: z.string() })).optional(),
 });
 
 export const modelExtractionOutput = z.object({
@@ -245,6 +247,7 @@ export function toExtractionOutput(detail: ReceiptDetail): z.output<typeof extra
       level: fieldLevel(field.confidence, field.reasons),
       reasons: [...field.reasons],
       unchanged: fieldUnchanged(detail, field),
+      ...(field.name === 'lineCategories' || field.name === 'lineTaxCodes' ? { held: heldLinePositions(detail, field) } : {}),
     })),
   };
 }
@@ -322,10 +325,12 @@ export const predictionInput = z.object({
     net: predicted(minorUnits).optional(),
     tax: predicted(minorUnits).optional(),
     gross: predicted(minorUnits).optional(),
-    taxBreakdown: predicted(z.array(z.object({ rateBp: z.int().min(0).max(10_000), base: minorUnits, tax: minorUnits })).max(50)).optional(),
+    taxBreakdown: predicted(z.array(z.object({ rateBp: z.int().min(0).max(10_000), base: minorUnits, tax: minorUnits, subject: z.string().min(1).max(300).optional() })).max(50)).optional(),
     iban: predicted(z.string().max(200)).optional(),
     paymentReference: predicted(z.string().max(1000)).optional(),
     documentKind: predicted(kind).optional(),
+    /** What was bought, for the whole document (ADR-0057 section 3). Document content. */
+    subject: predicted(z.string().min(1).max(300)).optional(),
   }),
 }) satisfies z.ZodType<ModelPrediction>;
 

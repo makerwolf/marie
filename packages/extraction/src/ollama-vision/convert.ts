@@ -5,6 +5,7 @@
  */
 import type { DocumentKind, ServicePeriod, TaxLine } from '../schema.js';
 import type { Intermediate } from './spec.js';
+import { SUBJECT_MAX } from '../schema.js';
 import { ibanChecksumValid, normaliseCurrency, normaliseIban, normaliseVatId, parseAmount, parseDate, parseRateBp, vatIdShapeValid } from './parse.js';
 
 /** `undefined`: not stated (unparseable); `null`: the document does not have it. */
@@ -23,6 +24,8 @@ export interface ConvertedValues {
   taxBreakdown?: TaxLine[] | null;
   iban?: string | null;
   paymentReference?: string | null;
+  /** What was bought, for the whole document; null when it does not say. */
+  subject?: string | null;
   documentKind: DocumentKind;
 }
 
@@ -40,6 +43,16 @@ const clean = (s: string): string | null => {
   const t = s.normalize('NFKC').replace(/\s+/g, ' ').trim();
   return t === '' || /^(?:null|n\/a|none|-+|—)$/i.test(t) ? null : t;
 };
+
+/** A subject as the document says it: whitespace folded, cut to the allowed length at a word where one is near; null when empty. */
+export function subjectOf(input: string | undefined): string | null {
+  const t = clean(input ?? '');
+  if (t === null) return null;
+  if (t.length <= SUBJECT_MAX) return t;
+  const cut = t.slice(0, SUBJECT_MAX);
+  const space = cut.lastIndexOf(' ');
+  return (space >= SUBJECT_MAX - 20 ? cut.slice(0, space) : cut).trim();
+}
 
 export function convert(raw: Intermediate): Converted {
   const issues: string[] = [];
@@ -121,6 +134,8 @@ export function convert(raw: Intermediate): Converted {
   amount('tax', raw.taxTotal);
   amount('gross', raw.grossTotal);
 
+  values.subject = subjectOf(raw.subject);
+
   const breakdown: TaxLine[] = [];
   let breakdownOk = true;
   for (const [index, line] of raw.taxLines.entries()) {
@@ -130,7 +145,10 @@ export function convert(raw: Intermediate): Converted {
     if (rateBp === null || base === null || tax === null) {
       issues.push(`taxBreakdown[${index}]: not parseable`);
       breakdownOk = false;
-    } else breakdown.push({ rateBp, base, tax });
+    } else {
+      const subject = subjectOf(line.subject);
+      breakdown.push({ rateBp, base, tax, ...(subject !== null && { subject }) });
+    }
   }
   if (breakdownOk) values.taxBreakdown = breakdown;
 

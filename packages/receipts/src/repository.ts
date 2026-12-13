@@ -333,6 +333,8 @@ export const EXTRACTION_FIELD_NAMES = [
   'iban',
   'paymentReference',
   'lines',
+  'lineCategories',
+  'lineTaxCodes',
 ] as const;
 export type ExtractionFieldName = (typeof EXTRACTION_FIELD_NAMES)[number];
 
