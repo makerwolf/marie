@@ -1,28 +1,40 @@
 /**
- * The description of a line or an item is formatted text (ADR-0054). Until the editor can show the formatting, a person edits its plain text. What they did not touch
- * must survive a save: formatting written by an agent stays, because the stored structure is sent back as it is while the text is unchanged. Only a changed text goes
- * to the server as a string (a paragraph per line).
+ * The description of a line or an item is formatted text (ADR-0054): MARIE's structure, edited by the rich-text field. What the person did not touch goes back
+ * to the server as it was loaded. Plain text helpers for places that only list or search a description.
  */
-import { richTextToPlain, type RichText } from '@marie/richtext/plain';
+import { normalizeRichText, richTextFromPlain, richTextLength, richTextToPlain, RICH_TEXT_MAX_CHARS, type RichText } from '@marie/richtext/plain';
 
-export interface DescriptionDraft<T> {
-  /** What the person sees and edits. */
-  readonly text: string;
-  /** The plain text of the stored structure when it was loaded. */
-  readonly base: string;
-  /** The stored structure. */
-  readonly rich: T | null;
-}
+type Mutable<T> = { -readonly [K in keyof T]: T[K] extends readonly (infer U)[] ? Mutable<U>[] : T[K] extends object ? Mutable<T[K]> : T[K] };
+
+/** The structure as the command API types it (plain JSON, mutable); `RichText` of the package is the read-only twin. */
+export type Description = Mutable<RichText>;
 
 export const plainOf = (rich: RichText | null | undefined): string => richTextToPlain(rich);
 
-export function descriptionDraftOf<T extends RichText>(rich: T | null | undefined): DescriptionDraft<T> {
-  const text = plainOf(rich);
-  return { text, base: text, rich: rich ?? null };
+/** Two descriptions say the same (compared in normal form; none and an empty text are the same). */
+export function sameRichText(a: RichText | null | undefined, b: RichText | null | undefined): boolean {
+  const key = (value: RichText | null | undefined): string => (value === null || value === undefined ? '' : JSON.stringify(normalizeRichText(value)));
+  return key(a) === key(b);
 }
 
-/** The description to send: the stored structure while the text is as loaded, else the new text; `null` for none. */
-export function descriptionPayload<T>(draft: DescriptionDraft<T>): T | string | null {
-  if (draft.text === draft.base) return draft.rich;
-  return draft.text.trim() === '' ? null : draft.text;
+/** The structure in normal form, `null` for none. */
+export function cleanDescription(rich: RichText | null | undefined): Description | null {
+  if (rich === null || rich === undefined) return null;
+  const clean = normalizeRichText(rich);
+  return clean.blocks.length === 0 ? null : (clean as Description);
+}
+
+/** More characters than the server takes (4000 of text). */
+export const descriptionTooLong = (rich: RichText | null | undefined): boolean => rich !== null && rich !== undefined && richTextLength(rich) > RICH_TEXT_MAX_CHARS;
+
+/** A description kept in the browser session: the structure, or (before the editor) a plain text with the structure it came from. Whatever is not readable is none. */
+export function restoreDescription(entry: { description?: unknown; descriptionBase?: unknown; descriptionRich?: unknown }, text: string): Description | null {
+  const value = entry.description;
+  if (typeof value === 'object' && value !== null && Array.isArray((value as { blocks?: unknown }).blocks)) return value as Description;
+  if (typeof value === 'string') {
+    const rich = entry.descriptionRich;
+    if (typeof rich === 'object' && rich !== null && Array.isArray((rich as { blocks?: unknown }).blocks) && entry.descriptionBase === text) return rich as Description;
+    return cleanDescription(richTextFromPlain(text));
+  }
+  return null;
 }

@@ -154,9 +154,9 @@ test('a draft: several rates and a discount, the server computes, the validation
   await warning.getByRole('checkbox', { name: 'Zur Kenntnis genommen' }).check();
   await expect(page.getByTestId('open-issue')).toBeEnabled();
   // The positions scroll under the sticky page header and the sticky bar; a half-covered row fails the
-  // target-size check. Put the middle of the table into the middle of the window (the rows are taller since the name and the description are two fields), clear of both.
+  // target-size check. Put the middle of the table into the middle of the window (the rows are taller since the name and the description are two fields, and the description has a toolbar), clear of both.
   await captureScreen(page, '75-invoice-editor', {
-    settle: () => page.locator('tr[data-line-index="2"]').evaluate((element) => element.scrollIntoView({ block: 'center' })),
+    settle: () => page.locator('tr[data-line-index="1"]').evaluate((element) => element.scrollIntoView({ block: 'center' })),
   });
 });
 

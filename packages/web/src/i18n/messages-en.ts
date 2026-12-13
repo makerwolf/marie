@@ -3,6 +3,7 @@ import { receiptsEn } from './messages-receipts-en';
 import { agentsEn } from './messages-agents-en';
 import { estimatesEn } from './messages-estimates-en';
 import { itemsEn } from './messages-items-en';
+import { richtextEn } from './messages-richtext-en';
 import { invoicesEn } from './messages-invoices-en';
 import { mailEn } from './messages-mail-en';
 import { reopenEn } from './messages-reopen-en';
@@ -58,6 +59,7 @@ export const en: Record<keyof typeof de, string> = {
   ...invoicesEn,
   ...estimatesEn,
   ...itemsEn,
+  ...richtextEn,
   ...reopenEn,
   ...advanceEn,
   ...importEn,
