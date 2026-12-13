@@ -8,8 +8,10 @@ Open-source bookkeeping for freelancers and sole proprietors who do not need
 double-entry bookkeeping. One flow from quote to tax office:
 
 ```
-Estimate → Invoice → Receipt → Accounting → Money
+Estimates → Invoices → Receipts → Accounting → Money
 ```
+
+Read backwards, the initials spell the name: **MARIE**.
 
 Austria first, then Germany and Switzerland, then the rest of Europe. AI
 agents operate MARIE through an MCP server that uses the same commands as
