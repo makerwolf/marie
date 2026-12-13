@@ -9,9 +9,8 @@ import { useI18n } from '../../i18n';
 import { todayIso } from '../../i18n/format';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
-import { AmountFields } from '../filters/ListFilterBar';
-import { FilteredEmpty, ListFilterChips, emptyListFilters, type ListFilterBarOptions, type ListFilters } from '../filters';
-import { MarkOf, OpenInquiryFilter, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
+import { FilteredEmpty, ListToolbar, emptyListFilters, type ListFilterBarOptions, type ListFilters } from '../filters';
+import { MarkOf, useInquiryMarks, useOpenInquiryExtra, useOpenInquiryIds } from '../inquiries/marks';
 import { ASSET_FILTER_OPTIONS, useAssetClassName, yearChoices } from './assetModel';
 import { PostDepreciationDialog, assetsToPost } from './PostDepreciationDialog';
 import { TakeOverCandidates } from './TakeOverCandidates';
@@ -88,7 +87,7 @@ export function StateMark({ state }: { state: RegisterAsset['state'] }) {
  */
 export function AssetRegister({ year, filters = emptyListFilters(), onFilters = () => undefined }: { year: number; filters?: ListFilters; onFilters?: (next: ListFilters) => void }) {
   const i18n = useI18n();
-  const { t, money, date, locale } = i18n;
+  const { t, money, date } = i18n;
   const amountSet = filters.amountFrom !== undefined || filters.amountTo !== undefined;
   const navigate = useNavigate();
   const yearId = useId();
@@ -101,6 +100,7 @@ export function AssetRegister({ year, filters = emptyListFilters(), onFilters = 
   // The register of a year comes whole, so "with an open inquiry" drops the other rows here; the server names the ids (up to 500).
   const [withInquiry, setWithInquiry] = useState(false);
   const openInquiries = useOpenInquiryIds('asset', withInquiry);
+  const inquiryFilter = useOpenInquiryExtra(withInquiry, setWithInquiry, openInquiries.data?.capped === true);
   const withOpen = new Set(openInquiries.data?.ids ?? []);
   const registered = list.data?.assets ?? [];
   const assets = withInquiry ? registered.filter((asset) => withOpen.has(asset.id)) : registered;
@@ -118,44 +118,47 @@ export function AssetRegister({ year, filters = emptyListFilters(), onFilters = 
   return (
     <>
       <PageHeader title={t('assets.title')} lead={t('assets.lead')} />
-      <div className={styles['toolbar']}>
-        <div className="cluster">
-          <button type="button" className="btn btn-sm" onClick={() => go(year - 1)} aria-label={t('assets.year.prev')}>
-            ‹
-          </button>
-          <div className="field">
-            <label htmlFor={yearId} className="visually-hidden">
-              {t('assets.year')}
-            </label>
-            <select id={yearId} className="select" value={year} onChange={(event) => go(Number(event.target.value))}>
-              {years.map((value) => (
-                <option key={value} value={value}>
-                  {value}
-                </option>
-              ))}
-            </select>
+      <ListToolbar
+        filters={{ value: filters, onChange: onFilters, options: barOptions, period: false }}
+        extras={[inquiryFilter]}
+        primary={
+          <div className="cluster">
+            <button type="button" className="btn btn-sm" onClick={() => go(year - 1)} aria-label={t('assets.year.prev')}>
+              ‹
+            </button>
+            <div className="field">
+              <label htmlFor={yearId} className="visually-hidden">
+                {t('assets.year')}
+              </label>
+              <select id={yearId} className="select" value={year} onChange={(event) => go(Number(event.target.value))}>
+                {years.map((value) => (
+                  <option key={value} value={value}>
+                    {value}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <button type="button" className="btn btn-sm" onClick={() => go(year + 1)} aria-label={t('assets.year.next')}>
+              ›
+            </button>
           </div>
-          <button type="button" className="btn btn-sm" onClick={() => go(year + 1)} aria-label={t('assets.year.next')}>
-            ›
-          </button>
-        </div>
-        {list.data !== undefined && registered.some((asset) => asset.state === 'active') && <ExportButtons year={year} />}
-        <OpenInquiryFilter checked={withInquiry} onChange={setWithInquiry} capped={openInquiries.data?.capped === true} />
-        {proposals.data !== undefined && canPost && carryOverDate !== null && (
-          <button type="button" className="btn" onClick={() => setTakingOver(true)} data-testid="take-over-asset">
-            {t('asset.takeOver.button')}
-          </button>
-        )}
-        {list.data !== undefined && canPost && open.length > 0 && reached && (
-          <button type="button" className="btn btn-primary" onClick={() => setPosting(true)} data-testid="post-depreciation">
-            {t('assets.post.button', { year: String(year) })}
-          </button>
-        )}
-      </div>
-      <section className="stack-sm" aria-label={t('assets.filter.label')} data-testid="asset-filters">
-        <AmountFields value={filters} onChange={onFilters} locale={locale} />
-        <ListFilterChips value={filters} onChange={onFilters} options={barOptions} />
-      </section>
+        }
+        views={
+          <>
+            {list.data !== undefined && registered.some((asset) => asset.state === 'active') && <ExportButtons year={year} />}
+            {proposals.data !== undefined && canPost && carryOverDate !== null && (
+              <button type="button" className="btn" onClick={() => setTakingOver(true)} data-testid="take-over-asset">
+                {t('asset.takeOver.button')}
+              </button>
+            )}
+            {list.data !== undefined && canPost && open.length > 0 && reached && (
+              <button type="button" className="btn btn-primary" onClick={() => setPosting(true)} data-testid="post-depreciation">
+                {t('assets.post.button', { year: String(year) })}
+              </button>
+            )}
+          </>
+        }
+      />
       {proposals.data !== undefined && canPost && carryOverDate === null && (
         <p className="hint" data-testid="take-over-unavailable">
           {t('asset.takeOver.unavailable')}

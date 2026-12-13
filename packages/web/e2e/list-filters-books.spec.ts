@@ -5,7 +5,7 @@
  */
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
-import { expect, expectAccessible, expectNoForeignRequests, openApp, test } from './fixtures.ts';
+import { expect, expectAccessible, expectNoForeignRequests, openApp, openFilterPanel, test } from './fixtures.ts';
 import { makePdf } from './files.ts';
 import { startHarness, type Harness } from './harness.ts';
 
@@ -73,12 +73,12 @@ test('the bank list narrows by direction and an amount span, shows chips, and th
   const rows = page.locator('[data-bank-row]');
   await expect(rows).toHaveCount(4);
 
+  await openFilterPanel(page);
   await page.getByLabel('Richtung').selectOption('out');
   await expect(page).toHaveURL(/dir=out/u);
   await expect(rows).toHaveCount(3);
   await expect(rows.filter({ hasText: 'Kunde Eins' })).toHaveCount(0);
 
-  await page.getByRole('button', { name: 'Weitere Filter' }).click();
   await page.getByLabel('Betrag von').fill('40');
   await page.getByLabel('Betrag bis').fill('500');
   await page.getByLabel('Betrag bis').press('Enter');

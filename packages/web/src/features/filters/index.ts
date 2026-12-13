@@ -1,4 +1,5 @@
-export { ListFilterBar, type ListFilterBarProps } from './ListFilterBar';
+export { ListToolbar, type ListToolbarProps, type ToolbarSearch } from './ListToolbar';
+export type { ExtraFilter } from './extraFilter';
 export { DroppedNotice, FilterCurrencyNote, FilteredEmpty, ListFilterChips } from './ListFilterChips';
 export type { ListFilterBarOptions } from './barOptions';
 export {

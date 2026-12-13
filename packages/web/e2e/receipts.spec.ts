@@ -5,7 +5,7 @@
  */
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
-import { captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, test } from './fixtures.ts';
+import { captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, openFilterPanel, test } from './fixtures.ts';
 import { makeCiiXml, makePdf, makePng } from './files.ts';
 import { startHarness, type Harness } from './harness.ts';
 
@@ -593,6 +593,7 @@ test('income receipt: uploaded as Einnahme, marked and filtered in the list, rev
   // The list: the income row carries a mark; the filter keeps it in the address.
   await page.getByRole('tab', { name: 'Eingang' }).click();
   await expect(page.getByTestId('income-mark')).toHaveCount(1);
+  await openFilterPanel(page);
   await page.getByLabel('Anzeigen', { exact: true }).selectOption('income');
   await expect(page).toHaveURL(/dir=income/u);
   await expect(page.locator('[data-receipt-row]')).toHaveCount(1);

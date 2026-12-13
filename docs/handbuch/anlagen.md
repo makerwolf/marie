@@ -53,7 +53,7 @@ markiert**): Sie aktivieren ihn wie einen neuen Einkauf oder buchen ihn als geri
 
 Oben wählen Sie das **Jahr** (Auswahl der letzten Jahre, Pfeile **Vorjahr** und **Folgejahr**). Das Verzeichnis
 bleibt ein Jahreswerk und hat keinen Zeitraum; es lässt sich nur nach den Anschaffungskosten eingrenzen: **Betrag
-von** und **Betrag bis** (ohne Vorzeichen, beide Grenzen gelten mit) stehen direkt über der Tabelle, gesetzte Grenzen
+von** und **Betrag bis** (ohne Vorzeichen, beide Grenzen gelten mit) stehen hinter der Schaltfläche **Filter** über der Tabelle, gesetzte Grenzen
 als Chip mit „×“. Die Summenzeile gilt dann für die gezeigten Anlagen und trägt den Zusatz **(gefiltert)**. Der Betrag
 steht in der Adresse (`min`, `max`) zusammen mit dem Jahr. Die Tabelle **Anlagen
 im Jahr <Jahr>** zeigt je Anlage:

@@ -104,7 +104,7 @@ Beides hält nichts auf:
 
 Oben stehen **Allgemeine Rückfrage** (eine Frage zu keiner Sache) und **Jetzt benachrichtigen**. Die Liste
 zeigt das Neueste zuerst, mit Stand, Sache, den ersten Zeilen und der Marke für Ungelesenes. Die
-Über den Reitern steht die Filterleiste mit dem **Zeitraum** der letzten Aktivität (dieser oder letzter Monat, Quartal oder Jahr, ein bestimmter Monat oder ein bestimmtes Quartal, **Alle**, **Benutzerdefiniert**); Betrag und Richtung gibt es hier nicht. Der Zeitraum steht in der Adresse, bleibt beim Wechsel des Reiters erhalten und gilt zusammen mit dem Reiter; ein Tag zählt von 0 Uhr bis 24 Uhr in der Zeit Ihres Browsers.
+Unter den Reitern steht die Zeile mit dem **Zeitraum** der letzten Aktivität (dieser oder letzter Monat, Quartal oder Jahr, ein bestimmter Monat oder ein bestimmtes Quartal, **Alle Zeiträume**, **Benutzerdefiniert**); Betrag und Richtung gibt es hier nicht. Der Zeitraum steht in der Adresse, bleibt beim Wechsel des Reiters erhalten und gilt zusammen mit dem Reiter; ein Tag zählt von 0 Uhr bis 24 Uhr in der Zeit Ihres Browsers.
 
 Reiter:
 

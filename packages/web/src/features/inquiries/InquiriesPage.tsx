@@ -6,7 +6,7 @@ import { useCommandQuery, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
-import { FilteredEmpty, ListFilterBar, ListFilterChips, activeFilterCount, emptyListFilters, instantRangeOf, periodRange, type ListFilterBarOptions, type ListFilters } from '../filters';
+import { FilteredEmpty, ListToolbar, activeFilterCount, emptyListFilters, instantRangeOf, periodRange, type ListFilterBarOptions, type ListFilters } from '../filters';
 import { todayIso } from '../../i18n/format';
 import { AskDialog } from './AskDialog';
 import { InquiryRow } from './InquiryRow';
@@ -127,8 +127,7 @@ export function InquiriesPage({ filter, filters = emptyListFilters(), onFilters 
             </Link>
           ))}
         </div>
-        <ListFilterBar value={filters} onChange={onFilters} options={barOptions} />
-        <ListFilterChips value={filters} onChange={onFilters} options={barOptions} />
+        <ListToolbar filters={{ value: filters, onChange: onFilters, options: barOptions }} />
         <div id="inquiries-panel" role="tabpanel" aria-labelledby={`inquiries-tab-${filter}`} className="stack">
           {query.isError && query.data === undefined ? (
             <ErrorNotice error={query.error} />

@@ -36,10 +36,10 @@ Rechnung zeigt zusätzlich ein Kennzeichen in ihrer Zeile. Spalten: **Nummer**, 
 **Brutto**, **Offen**. Unter der Tabelle steht **Offen in dieser Ansicht**, die Summe der angezeigten offenen
 Beträge. Weitere Bedienung:
 
-- **Suchen** (Platzhalter „Nummer, Kunde oder Betrag“; ein Wort wie „49,90“ findet auch die Rechnung über diesen Betrag) und der Filter **Art** (**Alle**, **Rechnung**,
-  **Anzahlungsrechnung**, **Schlussrechnung**). Eine gewöhnliche Rechnung kann auch einen Teil einer Anzahlung abziehen
+- **Suchen** (das Feld mit der Lupe, Platzhalter „Nummer, Kunde oder Betrag“; ein Wort wie „49,90“ findet auch die Rechnung über diesen Betrag) und hinter der Schaltfläche **Filter** die Auswahl **Art** (**Alle**, **Rechnung**,
+  **Anzahlungsrechnung**, **Schlussrechnung**; gesetzt steht sie als Kennzeichen „Art: …“ unter der Zeile). Eine gewöhnliche Rechnung kann auch einen Teil einer Anzahlung abziehen
   (Abschnitt **Anzahlung abziehen**, siehe [Anzahlungs- und Schlussrechnungen](anzahlungs-und-schlussrechnungen.md)).
-- Die Filterleiste über der Tabelle grenzt nach **Rechnungsdatum** und **Betrag** (brutto) ein. Neben dem Zeitraum bietet sie das zweite Datum an, das die Umsatzsteuer entscheidet:
+- Die Zeile über der Tabelle (ADR-0055) grenzt nach **Rechnungsdatum** und **Betrag** (brutto) ein. Neben dem Zeitraum bietet sie das zweite Datum an, das die Umsatzsteuer entscheidet:
   das **Zahlungsdatum** (Rechnungen mit einer Zahlung im Zeitraum) oder das **Leistungsdatum**. Die Liste ist nach dem gewählten Datum geordnet, die neueste oben.
   Aufbau und Bedienung der Leiste: [Belege, Nach Zeitraum und Betrag filtern](belege.md). Die Filter stehen in der Adresse und gelten zusammen mit dem Reiter, der Suche und dem Filter **Art**.
 - **Weitere laden** holt die nächsten Zeilen.

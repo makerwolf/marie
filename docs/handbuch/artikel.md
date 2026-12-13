@@ -20,7 +20,7 @@ den Aktionen.
 
 | Bedienelement | Wirkung |
 |---|---|
-| **Suchen** | Sucht in Nummer, Bezeichnung und Text der Beschreibung. |
+| **Suchen** (Feld mit Lupe) | Sucht in Nummer, Bezeichnung und Text der Beschreibung. |
 | **Anzeigen**: **Aktive**, **Archivierte** | Zeigt entweder die aktiven oder die archivierten Artikel, nie beide zugleich. |
 | **Archivieren** / **Wiederherstellen** | Pro Zeile: nimmt den Artikel aus dem Angebot oder holt ihn zurück. |
 | **Mehr anzeigen** | Lädt die nächsten 50. |

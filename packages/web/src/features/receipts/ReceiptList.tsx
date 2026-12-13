@@ -7,8 +7,8 @@ import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
-import { MarkOf, OpenInquiryFilter, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
-import { DroppedNotice, FilterCurrencyNote, FilteredEmpty, ListFilterBar, ListFilterChips, activeFilterCount, emptyListFilters, listFiltersToSearch, periodRange, useVatDateChoices, type ListFilterBarOptions, type ListFilters, type SecondDate } from '../filters';
+import { MarkOf, useInquiryMarks, useOpenInquiryExtra, useOpenInquiryIds } from '../inquiries/marks';
+import { DroppedNotice, FilterCurrencyNote, FilteredEmpty, ListToolbar, activeFilterCount, emptyListFilters, listFiltersToSearch, periodRange, useVatDateChoices, type ListFilterBarOptions, type ListFilters, type SecondDate } from '../filters';
 import { filterParams, useRouteFilterChange } from '../filters/useRouteFilters';
 import { todayIso } from '../../i18n/format';
 import { DirectionChoice } from './DirectionChoice';
@@ -201,6 +201,7 @@ export function ReceiptList({ status, filters }: { status: InboxStatus; filters:
   const [dragging, setDragging] = useState(false);
   // What the next files are uploaded as; the choice stays until the person changes it.
   const [withInquiry, setWithInquiry] = useState(false);
+  const inquiryFilter = useOpenInquiryExtra(withInquiry, setWithInquiry);
   const [uploadDirection, setUploadDirection] = useState<ReceiptDirection>('expense');
   const queue = useUploadQueue(() => {
     void client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
@@ -311,11 +312,7 @@ export function ReceiptList({ status, filters }: { status: InboxStatus; filters:
             </Link>
           ))}
         </div>
-        <ListFilterBar value={filters} onChange={changeFilters} options={barOptions} secondDates={offered} />
-        <ListFilterChips value={filters} onChange={changeFilters} options={barOptions} />
-        <div className={styles['filter']}>
-          <OpenInquiryFilter checked={withInquiry} onChange={setWithInquiry} />
-        </div>
+        <ListToolbar filters={{ value: filters, onChange: changeFilters, options: barOptions, secondDates: offered }} extras={[inquiryFilter]} />
         <div id="receipts-panel" role="tabpanel" aria-labelledby={`receipts-tab-${status}`}>
           <Items status={status} filters={filters} offered={offered} withInquiry={withInquiry} onChange={changeFilters} />
         </div>

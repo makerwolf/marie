@@ -33,16 +33,17 @@ Jede Zeile der Liste zeigt die Art der Datei (PDF, PNG, JPEG, XML), den Lieferan
 Dateinamen), die Belegnummer, das Datum und den Bruttobetrag. Was noch fehlt, steht als Merkzettel daneben:
 **Lieferant fehlt**, **Datum fehlt**, **Betrag fehlt**. Ein Beleg einer wiederkehrenden Serie trägt die Marke
 **Wiederkehrend**, ein Einnahmebeleg die Marke **Einnahme** (Ausgaben tragen keine Marke; bei einem Einnahmebeleg
-steht statt **Lieferant fehlt** **Aussteller fehlt**). Die Liste ist nach dem Belegdatum geordnet, die neuesten oben; Belege ohne Belegdatum stehen zuerst, denn sie sind unfertige Arbeit. In der Filterleiste wählt **Anzeigen** zwischen **Alle**,
+steht statt **Lieferant fehlt** **Aussteller fehlt**). Die Liste ist nach dem Belegdatum geordnet, die neuesten oben; Belege ohne Belegdatum stehen zuerst, denn sie sind unfertige Arbeit. Hinter **Filter** wählt **Anzeigen** zwischen **Alle**,
 **Ausgaben** und **Einnahmen**. Unter der Liste steht die Zahl der angezeigten Belege; **Weitere laden** holt die nächsten.
 Mit den Pfeiltasten (auf, ab, `Pos1`, `Ende`) bewegen Sie sich zwischen den Zeilen, `Enter` öffnet den Beleg.
 
 ### Nach Zeitraum und Betrag filtern
 
-Über der Liste steht die Filterleiste (ADR-0053): **Zeitraum** (dieser und letzter Monat, dieses und letztes Quartal, dieses und letztes
-Jahr, ein bestimmter Monat oder ein Quartal, **Alle** oder **Benutzerdefiniert** mit **Von** und **Bis**) und hinter **Weitere Filter** der
-**Betrag** (**Betrag von** und **Betrag bis**, ohne Vorzeichen, in Euro und Cent; für einen genauen Betrag tragen Sie ihn in beide Felder ein).
-Jeder gesetzte Filter erscheint als Kennzeichen mit ×; **Alle Filter entfernen** nimmt sie zusammen weg. Die Filter stehen in der Adresse der Seite,
+Über der Liste steht eine Zeile (ADR-0053, ADR-0055): links, wo es eine Suche gibt, das Suchfeld mit der Lupe, dann der **Zeitraum** (dieser und letzter Monat, dieses und letztes Quartal, dieses und letztes
+Jahr, ein bestimmter Monat oder ein Quartal, **Alle Zeiträume** oder **Benutzerdefiniert** mit **Von** und **Bis**) und die Schaltfläche **Filter**, auf der die Zahl der gesetzten Filter steht („Filter · 2“). Sie öffnet ein Feld mit
+allem Weiteren: dem Datum, nach dem der Zeitraum zählt, der Richtung, dem **Betrag** (**Betrag von** und **Betrag bis**, ohne Vorzeichen, in Euro und Cent; für einen genauen Betrag tragen Sie ihn in beide Felder ein)
+und den Filtern der Seite selbst (hier **Mit offener Rückfrage**). Eine Eingabe gilt, sobald Sie das Feld verlassen; das Feld schließt mit **Fertig**, mit `Esc` (der Fokus geht zurück auf die Schaltfläche)
+oder mit einem Klick daneben. Jeder gesetzte Filter erscheint darunter als Kennzeichen mit ×, auch die Filter der Seite; **Alle Filter entfernen** nimmt sie zusammen weg. Die Filter stehen in der Adresse der Seite,
 bleiben beim Wechsel der Reiter und beim Suchen und gelten zusammen mit ihnen. Ein Betrag in anderer Währung wird in dieser Währung verglichen, ohne Umrechnung
 (die Seite sagt es). Bleibt die Liste durch die Filter leer, steht das da, mit der Möglichkeit, die Filter zu entfernen.
 

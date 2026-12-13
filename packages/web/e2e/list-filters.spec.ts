@@ -4,7 +4,7 @@
  */
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
-import { expect, expectAccessible, expectNoForeignRequests, openApp, test } from './fixtures.ts';
+import { captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, openFilterPanel, test } from './fixtures.ts';
 import { makePdf } from './files.ts';
 import { startHarness, type Harness } from './harness.ts';
 
@@ -68,13 +68,14 @@ test('receipts: "Dieser Monat" and an amount narrow the list, the chips take the
   await expect(page.getByTestId('list-filter-chips')).toContainText('Dieser Monat');
   await expectAccessible(page, 'receipts with a period');
 
-  await page.getByRole('button', { name: 'Weitere Filter' }).click();
+  await openFilterPanel(page);
   await page.getByLabel('Betrag von').fill('500,00');
   await page.getByLabel('Betrag von').press('Enter');
   await expect(page).toHaveURL(/min=50000/u);
   await expect(page.locator('[data-receipt-row]')).toHaveCount(1);
   await expect(page.locator('[data-receipt-row]')).toContainText('Toner Berger');
   await expectAccessible(page, 'receipts with a period and an amount');
+  await captureScreen(page, '139-receipts-filter-panel');
 
   // The tab link keeps the filters.
   await expect(page.getByRole('tab', { name: 'Bereit' })).toHaveAttribute('href', /period=this-month.*min=50000|min=50000.*period=this-month/u);
@@ -91,6 +92,7 @@ test('receipts: "Dieser Monat" and an amount narrow the list, the chips take the
 
 test('receipts: the direction choice sits in the bar and stays in the address', async () => {
   await page.goto('/receipts?status=booked');
+  await openFilterPanel(page);
   await page.getByLabel('Anzeigen', { exact: true }).selectOption('income');
   await expect(page).toHaveURL(/dir=income/u);
   await expect(page.getByTestId('filtered-empty')).toBeVisible();

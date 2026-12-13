@@ -65,7 +65,7 @@ describe('the words of a period', () => {
     expect(periodLabel({ kind: 'month', year: 2026, month: 1 }, german)).toBe('Jänner 2026');
     expect(periodLabel({ kind: 'quarter', year: 2026, quarter: 1 }, german)).toBe('Q1 2026');
     expect(periodLabel(preset('thisYear'), german)).toBe('Dieses Jahr');
-    expect(periodLabel(PERIOD_ALL, german)).toBe('Alle');
+    expect(periodLabel(PERIOD_ALL, german)).toBe('Alle Zeiträume');
     expect(periodLabel({ kind: 'custom', from: '2026-03-01', to: '2026-03-15' }, german)).toBe('01.03.2026 bis 15.03.2026');
     expect(periodLabel({ kind: 'custom', from: '2026-03-01' }, german)).toBe('ab 01.03.2026');
     expect(periodLabel({ kind: 'custom', to: '2026-03-15' }, german)).toBe('bis 15.03.2026');

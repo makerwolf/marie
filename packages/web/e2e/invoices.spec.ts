@@ -9,7 +9,7 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { connectAgent, type Agent } from './agent.ts';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
-import { captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, test } from './fixtures.ts';
+import { captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, openFilterPanel, test } from './fixtures.ts';
 import { startHarness, type Harness } from './harness.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 240_000 });
@@ -461,6 +461,9 @@ test('phone: the list, the editor with its two tabs, and the issued invoice fit 
   await expect(page.getByTestId('invoice-table')).toBeVisible();
   expect(await noOverflow(page)).toBe(true);
   await captureScreen(page, 'phone-87-invoice-list');
+  await openFilterPanel(page);
+  expect(await noOverflow(page)).toBe(true);
+  await captureScreen(page, 'phone-87-invoice-list-filters');
 
   const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: ids['huber'], lines: [{ name: 'Telefon', unitPrice: 5000 }] });
   await page.goto(`/invoices/${draft.id}`);

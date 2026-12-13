@@ -327,9 +327,12 @@ test('the main path with the keyboard only: to the transaction, to "Zuordnen", t
   await expect(page.locator('[data-bank-row]').first()).toBeVisible();
   // Into the list, down to the credit of the CSV file, open it.
   await tabsTo(page, (name) => name === 'Suche');
-  // the filter "Mit offener Rückfrage" stands between the search and the list
+  // the period, the button "Filter" and the state choice stand between the search and the list
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('checkbox', { name: 'Mit offener Rückfrage' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('filter-button')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('bank-state')).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.locator('[data-bank-row]:focus')).toHaveCount(1);
   for (let step = 0; step < 6; step += 1) {
