@@ -150,7 +150,7 @@ describe('the page of an invoice and of a receipt in a settlement', () => {
       id: 'r-1', origin: 'capture', kind: 'invoice', direction: 'expense', status: 'booked', supplierName: 'Papier Müller', supplierVatId: null, documentNumber: 'ER-9', issueDate: '2026-05-03', serviceDateFrom: null, serviceDateTo: null,
       dueDate: null, currency: 'EUR', netTotal: 1_000, taxTotal: 200, grossTotal: 1_200, paymentHints: {}, rejectedReason: null, reviewedAt: null, reviewedBy: null, createdAt: '2026-05-04T10:00:00Z',
       createdBy: { type: 'user', id: 'u-1' }, journalEntryId: 'e-1', fx: null, files: [], entries: [{ id: 'e-1', entryDate: '2026-05-20', status: 'posted', sequenceNo: 4, reversesEntryId: null }], checks: [], lines: [], extraction: null,
-      extractionState: { providerOn: false, provider: null, model: null, jobRunning: false },
+      extractionState: { providerOn: false, provider: null, model: null, setting: 'undecided' as const, jobRunning: false },
     };
     mockApi(
       routes(DOCUMENTS, {

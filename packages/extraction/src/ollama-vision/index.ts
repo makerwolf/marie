@@ -13,6 +13,7 @@ import { DEFAULT_RENDER, prepareImage, type RenderedPages } from './render.js';
 import { extractorVersion, INTERMEDIATE_JSON_SCHEMA, IntermediateSchema, POSTPROCESS_VERSION, PROMPT_VERSION, PROMPTS, SCHEMA_VERSION, userPrompt } from './spec.js';
 
 export { DEFAULT_OLLAMA_URL } from './client.js';
+export { OllamaClient, hasRemoteMarker, isPrivateAddress } from './client.js';
 
 export interface OllamaVisionOptions {
   readonly model: string;

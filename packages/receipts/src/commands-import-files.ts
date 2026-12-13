@@ -337,7 +337,7 @@ export function registerReceiptImportAndFileCommands(
         'The confidence is a rule value from 0 to 1, computed from checks of the document (found in its text, role on the page, arithmetic, format): it is NOT a probability ' +
         'and must not be reported as one. The level (supported, check, doubt) is derived from it and is what a person sees; reasons are codes of the checks. ' +
         'unchanged is true while the receipt still holds the value the model proposed. A proposed value is never part of the output. ' +
-        'extractionState says whether a model is on (providerOn) and whether a job is reading this receipt now (jobRunning).',
+        'extractionState says whether a model is on for the organization (providerOn; setting is undecided, off or ollama) and whether a job is reading this receipt now (jobRunning).',
       input: z.object({ id }),
       output: receiptWithStateOutput,
       scope: 'receipts:read',

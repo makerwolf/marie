@@ -45,7 +45,7 @@ const receipt = (id: string, supplierName: string) => ({
   checks: [],
   lines: [],
   extraction: null,
-  extractionState: { providerOn: false, provider: null, model: null, jobRunning: false },
+  extractionState: { providerOn: false, provider: null, model: null, setting: 'undecided' as const, jobRunning: false },
 });
 
 const inquiry = (overrides: Record<string, unknown> = {}) => ({

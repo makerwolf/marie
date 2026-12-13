@@ -31,10 +31,12 @@ import {
 import { LEDGER_STORE, LedgerError, assetRulesOf, checkAssetChoice, entryOutput, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import { bookReceipt } from './commands-booking.js';
+import { registerExtractionSettingsCommands } from './commands-extraction-settings.js';
 import { registerReceiptImportAndFileCommands } from './commands-import-files.js';
 import { registerReceiptSeriesCommands } from './commands-series.js';
 import {
   MODEL_READABLE,
+  readingSetting,
   type ReceiptCommandOptions,
   assertEditable,
   assertKindFits,
@@ -113,7 +115,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         'not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). ' +
         'If the file is or contains a structured e-invoice (CII/ZUGFeRD/Factur-X, UBL, ebInterface; XML, or a PDF with an attached XML), its values ' +
         'are proposed: the receipt then starts in needs_review with header, payment hints and one line per VAT breakdown row (no category, no tax code), ' +
-        'and the result says where they came from (extraction). Otherwise, when a local model is on (extractionState.providerOn), a job reads the document in the background after this command: the receipt stays in the inbox until the job ends (extractionState.jobRunning), then it is in needs_review with the values the model read as a proposal, each with a level (see receipt.get), or it has a failed run and stays in the inbox. Without a model nothing is extracted: enter the values with receipt.update. Nothing is ever ready or booked by capture.',
+        'and the result says where they came from (extraction). Otherwise, when the organization turned a local model on (extractionState.providerOn; its setting says extractionState.setting, see extraction_settings.get), a job reads the document in the background after this command: the receipt stays in the inbox until the job ends (extractionState.jobRunning), then it is in needs_review with the values the model read as a proposal, each with a level (see receipt.get), or it has a failed run and stays in the inbox. Without a model nothing is extracted: enter the values with receipt.update. Nothing is ever ready or booked by capture.',
       input: z.object({
         /** Metadata only: shortened and cleaned, never used as a path. */
         fileName: z.string().min(1).max(1000),
@@ -222,10 +224,11 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         let asking = false;
         const file = receipt.files[0];
         const userId = personOf(context);
-        if (!duplicate && proposal === undefined && extraction?.provider() !== undefined && MODEL_READABLE.test(mimeType) && file !== undefined && userId !== undefined) {
+        const reading = !duplicate && proposal === undefined && MODEL_READABLE.test(mimeType) && file !== undefined && userId !== undefined ? await readingSetting(context, extraction) : undefined;
+        if (extraction !== undefined && reading !== undefined && file !== undefined && userId !== undefined) {
           if (extraction.reserve(context.organizationId, receipt.id)) {
             asking = true;
-            const request = { organizationId: context.organizationId, receiptId: receipt.id, fileId: file.id, storageKey: file.storageKey, mimeType, userId };
+            const request = { organizationId: context.organizationId, receiptId: receipt.id, fileId: file.id, storageKey: file.storageKey, mimeType, userId, ...reading };
             context.tx.get(COMMIT_HOOKS).add(
               () => extraction.start(request),
               () => extraction.release(context.organizationId, receipt.id),
@@ -296,9 +299,9 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
     defineCommand({
       name: 'receipt.extract',
       description:
-        'Ask a local model to read the document of a receipt that is still in the inbox (a retry after a failed run, or a receipt captured before the model was turned on). ' +
+        'Ask the local model of the organization to read the document of a receipt that is still in the inbox (a retry after a failed run, or a receipt captured before the model was turned on). For all receipts that wait, see receipt.extract_inbox. ' +
         'The command returns at once; a job reads the document in the background (minutes at most) and then moves the receipt to needs_review with the values as a proposal, ' +
-        'or stores a failed run. Poll receipt.get: extractionState.jobRunning is true meanwhile. Refused: no_provider (no model is on in this installation), wrong_status ' +
+        'or stores a failed run. Poll receipt.get: extractionState.jobRunning is true meanwhile. Refused: no_provider (the organization has not turned a model on: extractionState.setting is not ollama), wrong_status ' +
         '(the receipt is not in the inbox), structured_run (its values were read from a structured e-invoice: the model is never used for those), job_running (a job is working for this receipt already).',
       input: z.object({ id }),
       output: receiptWithStateOutput,
@@ -307,7 +310,8 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       inverse: 'receipt.reject',
       auditOutput: (output) => redactReceiptForAudit(output),
       handler: async ({ id: receiptId }, context) => {
-        if (extraction === undefined || extraction.provider() === undefined) throw new ReceiptError('no_provider', 'No extraction provider is on in this installation.');
+        const reading = await readingSetting(context, extraction);
+        if (extraction === undefined || reading === undefined) throw new ReceiptError('no_provider', 'Reading documents with a model is not turned on for this organization (extraction_settings.get says its state).');
         const receipt = await requireReceipt(context, receiptId);
         if (receipt.status !== 'inbox') throw new ReceiptError('wrong_status', `The receipt is ${receipt.status}; only a receipt in the inbox can be read by a model.`);
         if (receipt.extraction?.method === 'structured') throw new ReceiptError('structured_run', 'The values of this receipt were read from a structured e-invoice; a model is not used for it.');
@@ -317,7 +321,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         const userId = personOf(context);
         if (userId === undefined) throw new ReceiptError('invalid_input', 'The model reads as a person; this caller acts for none.');
         if (!extraction.reserve(context.organizationId, receiptId)) throw new ReceiptError('job_running', 'A job is reading this receipt already.');
-        const request = { organizationId: context.organizationId, receiptId, fileId: file.id, storageKey: file.storageKey, mimeType: file.mimeType, userId };
+        const request = { organizationId: context.organizationId, receiptId, fileId: file.id, storageKey: file.storageKey, mimeType: file.mimeType, userId, ...reading };
         context.tx.get(COMMIT_HOOKS).add(
           () => extraction.start(request),
           () => extraction.release(context.organizationId, receiptId),
@@ -622,4 +626,5 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
 
   registerReceiptImportAndFileCommands(registry, countries, maxFileBytes, extraction);
   registerReceiptSeriesCommands(registry, countries, maxFileBytes);
+  registerExtractionSettingsCommands(registry, extraction);
 }

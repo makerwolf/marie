@@ -18,7 +18,7 @@ import type { AddressInfo } from 'node:net';
 import { bankConnectionOptions, type BankFetchSetup } from '../bank-connection.js';
 import { createCommandRegistry } from '../commands.js';
 import type { ExternalCallGate } from '../external-calls.js';
-import type { ExtractionJob } from '../extraction-job.js';
+import { ExtractionJob } from '../extraction-job.js';
 import { ImportDraftService } from '../import-draft-service.js';
 import { ImportFetchJob, type ImportFetchJobOptions } from '../import-fetch-job.js';
 import { ImportRunJob } from '../import-run-job.js';
@@ -76,7 +76,7 @@ export interface WebServerOptions {
   readonly importFetchTesting?: Pick<ImportFetchJobOptions, 'fetch' | 'delayMs' | 'sleep'>;
   /** Where exchange rates come from when none is stored (the ECB reference rates); absent: no fetching, rates are entered by hand (ADR-0026). */
   readonly fxRateSource?: FxRateSource;
-  /** The job that reads documents with a local model (ADR-0030; `startExtraction`); absent: no provider is on. */
+  /** The job that reads documents with a local model (ADR-0030, ADR-0056); absent: no organization can read documents with a model. */
   readonly extraction?: ExtractionJob;
   /** The factory of the provider of the automatic bank fetch for the key of an organization (ADR-0032; `startBankFetch`, or a fake in tests); absent: the fetch is off. */
   readonly bankFetch?: BankFetchSetup;
@@ -123,13 +123,15 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
   const importDrafts = options.importDirectory === undefined ? undefined : new ImportDraftService({ root: options.importDirectory });
   const importRun = importDrafts === undefined ? undefined : new ImportRunJob({ importDraft: importDrafts, log, clock });
   const importFetch = importDrafts === undefined ? undefined : new ImportFetchJob({ importDraft: importDrafts, log, clock, ...options.importFetchTesting });
+  // Extraction is set up per organization (ADR-0056): the commands always exist, the job reads for an organization only when its setting says ollama.
+  const extraction = options.extraction ?? new ExtractionJob({ log });
   // The return address of a bank connection is built from the origin the server is reached at; the port is known after it listens.
   let reachedAt = options.publicOrigin ?? '';
-  const { countries, registry } = createCommandRegistry({ maxFileBytes, publicBaseUrl: () => reachedAt, ...(options.bankFetch !== undefined && { bankConnection: bankConnectionOptions(options.bankFetch, options.secrets, () => reachedAt, options.bankFetchGate) }),...(options.importFetchTesting?.fetch !== undefined && { companyFetch: { fetch: options.importFetchTesting.fetch } }), mail: createMail(options.secrets, { captureDirectory: options.mailCaptureDirectory, allowPrivateAddresses: options.mailAllowPrivateAddresses }), ...(importDrafts !== undefined && { importDraft: importDrafts }), ...(importRun !== undefined && { importRun }), ...(importFetch !== undefined && { importFetch }), ...(options.extraction !== undefined && { extraction: options.extraction }) });
+  const { countries, registry } = createCommandRegistry({ maxFileBytes, publicBaseUrl: () => reachedAt, ...(options.bankFetch !== undefined && { bankConnection: bankConnectionOptions(options.bankFetch, options.secrets, () => reachedAt, options.bankFetchGate) }),...(options.importFetchTesting?.fetch !== undefined && { companyFetch: { fetch: options.importFetchTesting.fetch } }), mail: createMail(options.secrets, { captureDirectory: options.mailCaptureDirectory, allowPrivateAddresses: options.mailAllowPrivateAddresses }), ...(importDrafts !== undefined && { importDraft: importDrafts }), ...(importRun !== undefined && { importRun }), ...(importFetch !== undefined && { importFetch }), extraction });
   const unitOfWork = new PgUnitOfWork(options.db, [[FILE_STORE, options.fileStore], ...(options.fxRateSource === undefined ? [] : [[FX_RATE_SOURCE, options.fxRateSource] as const])]);
   const executor = new CommandExecutor({ registry, unitOfWork });
   importRun?.attach(executor);
-  options.extraction?.attach({ executor, files: options.fileStore });
+  extraction.attach({ executor, files: options.fileStore });
   // partial directories of a fetch that a dead process left (nothing is fetching yet, so every one of them is dead)
   importFetch?.cleanupPartials().then(
     (removed) => removed > 0 && log(`[import] removed ${removed} partial fetch director${removed === 1 ? 'y' : 'ies'} left by an earlier process`),
@@ -305,7 +307,7 @@ export async function startWebServer(options: WebServerOptions): Promise<WebServ
       await mcp.close();
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
-      await Promise.allSettled([options.extraction?.stop(), importFetch?.stop(), importRun?.stop()]);
+      await Promise.allSettled([extraction.stop(), importFetch?.stop(), importRun?.stop()]);
     },
   };
 }

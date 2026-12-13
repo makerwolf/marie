@@ -187,6 +187,8 @@ describe('receipt commands (in memory, toy country)', () => {
       'receipt.book': ['receipts:write', 'draft'],
       // ADR-0030: a retry of the model; and the command through which the job stores a run (refused on every channel but `job`)
       'receipt.extract': ['receipts:write', 'draft'],
+      // ADR-0056: every receipt that waits in the inbox
+      'receipt.extract_inbox': ['receipts:write', 'draft'],
       'receipt.store_extraction': ['receipts:write', 'draft'],
       // an import is not undone and an agent never does it alone
       'receipt.import': ['import:write', 'irreversible'],

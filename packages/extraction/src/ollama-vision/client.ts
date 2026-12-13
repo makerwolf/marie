@@ -230,21 +230,25 @@ export class OllamaClient {
     }
   }
 
-  async version(): Promise<string> {
-    const r = await this.json<{ version?: string }>('GET', '/api/version', undefined, 10_000);
+  async version(timeoutMs = 10_000): Promise<string> {
+    const r = await this.json<{ version?: string }>('GET', '/api/version', undefined, timeoutMs);
     return r.version ?? 'unknown';
   }
 
-  async tags(): Promise<TagEntry[]> {
-    const r = await this.json<{ models?: TagEntry[] }>('GET', '/api/tags', undefined, 10_000);
+  async tags(timeoutMs = 10_000): Promise<TagEntry[]> {
+    const r = await this.json<{ models?: TagEntry[] }>('GET', '/api/tags', undefined, timeoutMs);
     return r.models ?? [];
   }
 
-  async show(model: string): Promise<ShowResponse | null> {
-    const res = await this.send('POST', '/api/show', { model }, 15_000);
+  async show(model: string, timeoutMs = 15_000): Promise<ShowResponse | null> {
+    const res = await this.send('POST', '/api/show', { model }, timeoutMs);
     if (res.status === 404) return null;
     if (res.status !== 200) throw new OllamaError(`Ollama /api/show answered ${res.status}: ${errorText(res.body)}`);
-    return JSON.parse(res.body) as ShowResponse;
+    try {
+      return JSON.parse(res.body) as ShowResponse;
+    } catch {
+      throw new OllamaError('Ollama /api/show did not answer with JSON');
+    }
   }
 
   /** One streamed chat call; the deadline covers the whole call. */
@@ -298,7 +302,7 @@ export interface VerifiedModel {
   readonly capabilities: readonly string[];
 }
 
-const hasRemoteMarker = (x: { remote_host?: unknown; remote_model?: unknown }): boolean =>
+export const hasRemoteMarker = (x: { remote_host?: unknown; remote_model?: unknown }): boolean =>
   (typeof x.remote_host === 'string' && x.remote_host !== '') || (typeof x.remote_model === 'string' && x.remote_model !== '');
 
 /** `qwen3-vl` means `qwen3-vl:latest`. */

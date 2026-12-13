@@ -18,9 +18,9 @@ import { BankFetchSchedule } from './bank-fetch-schedule.js';
 import { InquiryMailSchedule } from './inquiry-mail-schedule.js';
 import { EcbFxRateSource } from './ecb-rates.js';
 import { externalCalls } from './external-calls.js';
-import { startExtraction } from './extraction-job.js';
+import { ExtractionJob } from './extraction-job.js';
 import { stopPdfIsolation } from './pdf-isolation.js';
-import { ConfigError, readServeConfig } from './web/config.js';
+import { ConfigError, ignoredExtractionVariables, readServeConfig } from './web/config.js';
 import { SecretBox, SecretBoxError } from './web/secret-box.js';
 import { startWebServer } from './web/server.js';
 
@@ -52,7 +52,7 @@ try {
   fail(`The file directory ${settings.fileDirectory} cannot be used: ${error instanceof Error ? error.message : String(error)}`);
 }
 
-const extraction = await startExtraction(settings.extraction, { log: (line) => console.log(line) });
+const extraction = new ExtractionJob({ log: (line) => console.log(line) });
 const bankFetch = startBankFetch(settings.bankFetch);
 const pool = createPool(settings.databaseUrl, { max: 10, applicationName: 'marie-server' });
 const db = createDatabase(pool);
@@ -69,7 +69,7 @@ const app = await startWebServer({
   ...(settings.mailCaptureDirectory !== undefined && { mailCaptureDirectory: settings.mailCaptureDirectory }),
   mailAllowPrivateAddresses: settings.mailAllowPrivateAddresses,
   ...(settings.importDirectory !== undefined && { importDirectory: settings.importDirectory }),
-  ...(extraction.job !== undefined && { extraction: extraction.job }),
+  extraction,
   ...(bankFetch.setup !== undefined && { bankFetch: bankFetch.setup }),
   ...(settings.fxFetch && { fxRateSource: new EcbFxRateSource({ gate: externalCalls, log: (line) => console.warn(line) }) }),
   agents: {
@@ -102,7 +102,11 @@ console.log(`Receipt files: ${settings.fileDirectory} (limit ${Math.floor(settin
 if (settings.mailCaptureDirectory !== undefined) console.warn(`WARNING: MARIE_MAIL_CAPTURE_DIR is set: mails are written to ${settings.mailCaptureDirectory} and not sent.`);
 if (settings.mailAllowPrivateAddresses) console.warn('Mail: private/local SMTP addresses are allowed (MARIE_MAIL_ALLOW_PRIVATE_ADDRESSES=1).');
 console.log(settings.fxFetch ? 'Exchange rates: fetched from the ECB reference rates when needed (MARIE_FX_FETCH=off switches this off)' : 'Exchange rates: fetching is off (MARIE_FX_FETCH=off); enter them with fx_rate.set');
-(extraction.warning ? console.warn : console.log)(extraction.warning ? `WARNING: ${extraction.line}` : extraction.line);
+console.log('Extraction: set up per organization in the web app (Einstellungen, Belegerkennung); nothing is read until an organization turns it on');
+const ignoredExtraction = ignoredExtractionVariables(process.env);
+if (ignoredExtraction.length > 0) {
+  console.warn(`WARNING: ${ignoredExtraction.join(', ')} ${ignoredExtraction.length === 1 ? 'is' : 'are'} set and no longer read: extraction is set up per organization in the web app (Einstellungen, Belegerkennung).`);
+}
 (bankFetch.warning ? console.warn : console.log)(bankFetch.warning ? `WARNING: ${bankFetch.line}` : bankFetch.line);
 if (bankFetch.ignoredVariables.length > 0) {
   console.warn(`WARNING: ${bankFetch.ignoredVariables.join(', ')} ${bankFetch.ignoredVariables.length === 1 ? 'is' : 'are'} set and ignored: the YAXI key is entered per organization under settings (bank fetch).`);

@@ -127,7 +127,7 @@ const RECEIPT = {
   series: null,
   lines: [{ description: 'Büromiete', accountId: 'a-exp', taxCodeKey: 'AT:vat.standard', net: 100_000, tax: 20_000, importedAsset: false, asset: null }],
   extraction: null,
-  extractionState: { providerOn: false, provider: null, model: null, jobRunning: false },
+  extractionState: { providerOn: false, provider: null, model: null, setting: 'undecided' as const, jobRunning: false },
 };
 
 describe('the interval in words', () => {

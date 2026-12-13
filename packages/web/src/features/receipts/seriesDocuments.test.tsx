@@ -54,7 +54,7 @@ const RECEIPT = {
   series: null,
   lines: [{ description: 'Büromiete', accountId: 'a-exp', taxCodeKey: 'AT:vat.standard', net: 100_000, tax: 20_000, importedAsset: false, asset: null }],
   extraction: null,
-  extractionState: { providerOn: false, provider: null, model: null, jobRunning: false },
+  extractionState: { providerOn: false, provider: null, model: null, setting: 'undecided' as const, jobRunning: false },
 };
 
 const SERIES_ROW = { id: 's-2', name: 'Büromiete', supplierName: 'Hausverwaltung Berger', description: null, intervalMonths: 1, startDate: '2026-10-01', endDate: null, origin: 'manual', kind: 'per_period', firstPeriod: '2026-10-01', createdAt: '2026-11-01T10:00:00.000Z', receiptCount: 3, versionCount: 1, running: true };

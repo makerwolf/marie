@@ -62,7 +62,7 @@ function receipt(overrides: Record<string, unknown> = {}): ReceiptDetail {
       createdAt: '2026-12-02T10:00:00Z',
     },
     checks: [],
-    extractionState: { providerOn: true, provider: 'ollama', model: 'qwen-vision:7b', jobRunning: false },
+    extractionState: { providerOn: true, provider: 'ollama', model: 'qwen-vision:7b', setting: 'ollama' as const, jobRunning: false },
     ...overrides,
   } as unknown as ReceiptDetail;
 }
