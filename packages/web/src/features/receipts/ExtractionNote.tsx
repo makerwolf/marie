@@ -1,7 +1,9 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { callCommand } from '../../api/client';
 import { useI18n } from '../../i18n';
+import { Link } from '@tanstack/react-router';
 import { Alert, ErrorNotice } from '../../ui/Alert';
+import { ExtractionHintBox } from '../extraction/ExtractionHint';
 import { allWithoutTextLayer, fieldsToLookAt, modelReadable, type ModelRun } from './extractionModel';
 import type { ReceiptDetail } from './receiptModel';
 
@@ -30,6 +32,9 @@ const PROBLEM_KEYS = {
   extraction_error: 'extraction.problem.extraction_error',
 } as const;
 
+/** Reasons of a failed run that lie with the provider, not with the document: the owner may want to look at the setting. */
+const PROVIDER_PROBLEMS: ReadonlySet<string> = new Set(['provider_unreachable', 'provider_refused']);
+
 const isKnownProblem = (code: string): code is keyof typeof PROBLEM_KEYS => Object.hasOwn(PROBLEM_KEYS, code);
 
 /** ebInterface names its version `6p1`; a person reads 6.1. */
@@ -46,6 +51,7 @@ export function ExtractionNote({
   status,
   mimeType,
   canWrite = false,
+  canSetUp = false,
 }: {
   extraction: Extraction | null;
   /** Whether a model is on and a job is reading this receipt now; absent: nothing is said about a model that is not there. */
@@ -55,6 +61,8 @@ export function ExtractionNote({
   mimeType?: string | null | undefined;
   /** The person may change receipts: only then the note offers to read the document. */
   canWrite?: boolean;
+  /** The person may change the receipt recognition setting (ADR-0056): only then the note hints at it and links to it. */
+  canSetUp?: boolean;
 }) {
   const { t } = useI18n();
   if (state?.jobRunning === true) {
@@ -66,6 +74,8 @@ export function ExtractionNote({
   }
   const canAsk = canWrite && state?.providerOn === true && status === 'inbox' && receiptId !== undefined && modelReadable(mimeType);
   if (extraction === null) {
+    // Nothing was decided about receipt recognition: a receipt in the inbox that no model will read says where to set it up (ADR-0056, section 4).
+    if (canSetUp && state?.setting === 'undecided' && status === 'inbox') return <ExtractionHintBox title={t('extraction.idle.title')} />;
     if (!canAsk) return null;
     return (
       <Alert kind="info" title={t('extraction.idle.title')} live={false}>
@@ -74,7 +84,7 @@ export function ExtractionNote({
       </Alert>
     );
   }
-  if (extraction.method === 'model') return <ModelNote run={extraction} canAsk={canAsk} receiptId={receiptId} />;
+  if (extraction.method === 'model') return <ModelNote run={extraction} canAsk={canAsk} receiptId={receiptId} canSetUp={canSetUp} />;
   const version = extraction.syntax === 'ebinterface' ? versionLabel(extraction.specification) : undefined;
   const syntax = version === undefined ? t(`extraction.syntax.${extraction.syntax}`) : t('extraction.syntax.ebinterfaceVersion', { version });
   return (
@@ -106,13 +116,20 @@ function ProblemList({ problems }: { problems: Extraction['problems'] }) {
 }
 
 /** The note of a run of a local model (ADR-0030 section 7): who read it, that every value is a proposal, how many fields ask for a look. */
-function ModelNote({ run, canAsk, receiptId }: { run: ModelRun; canAsk: boolean; receiptId: string | undefined }) {
+function ModelNote({ run, canAsk, receiptId, canSetUp }: { run: ModelRun; canAsk: boolean; receiptId: string | undefined; canSetUp: boolean }) {
   const { t } = useI18n();
   if (run.outcome === 'failed') {
     return (
       <Alert kind="warn" title={t('extraction.failed.title')} live={false}>
         <span data-testid="extraction-from">{t('extraction.failed.body', { model: run.model })}</span>
         <ProblemList problems={run.problems} />
+        {canSetUp && run.problems.some((problem) => PROVIDER_PROBLEMS.has(problem.code)) && (
+          <p>
+            <Link to="/settings/extraction" data-testid="extraction-settings-link">
+              {t('extractionSetup.failedLink')}
+            </Link>
+          </p>
+        )}
         {canAsk && receiptId !== undefined && <ExtractButton receiptId={receiptId} label={t('extraction.retry')} />}
       </Alert>
     );

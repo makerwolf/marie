@@ -610,6 +610,26 @@ function BackupLink() {
   );
 }
 
+/** "Belegerkennung": whether a local model reads receipts (ADR-0056); everyone who reads receipts sees the state, the owner changes it. */
+function ExtractionLink() {
+  const { t } = useI18n();
+  const canRead = useCan('receipts:read');
+  if (!canRead) return null;
+  return (
+    <section className="card stack-sm" aria-labelledby="settings-extraction">
+      <h2 id="settings-extraction" className="h3">
+        {t('extractionSetup.title')}
+      </h2>
+      <p className="muted">{t('extractionSetup.settingsLead')}</p>
+      <p>
+        <Link to="/settings/extraction" className="btn" data-testid="extraction-link">
+          {t('extractionSetup.open')}
+        </Link>
+      </p>
+    </section>
+  );
+}
+
 function AccessLogLink() {
   const { t } = useI18n();
   // Only the owner reads the file access log (ADR-0048, section 3).
@@ -648,6 +668,7 @@ export function SettingsPage() {
         <OpeningBalancesLink />
         <ImportLink />
         <SetupListLink />
+        <ExtractionLink />
         <BackupLink />
         <AccessLogLink />
         <ProfileSection />
