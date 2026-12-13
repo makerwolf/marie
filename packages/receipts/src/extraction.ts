@@ -60,13 +60,16 @@ export interface ModelProposal {
   readonly kind: ReceiptKind;
   /** One entry per value that was proposed, as the receipt holds it afterwards; the values are document content. */
   readonly fields: readonly StoredExtractionField[];
-  /** Problems this step adds to the run (`lines_not_taken`, `nothing_found`). */
+  /** Problems this step adds to the run (`lines_no_breakdown`, `lines_breakdown_failed`, `nothing_found`). */
   readonly problems: readonly ModelProblem[];
 }
 
 /** The texts of the problems a run can carry. Fixed text, never a quotation of the document or of an error of the provider. */
 export const MODEL_PROBLEM_TEXTS = {
+  /** Written by runs before 2026-12-13; a new run says which of the next two it was. */
   lines_not_taken: 'The tax breakdown is missing or its arithmetic did not pass; no lines were taken.',
+  lines_no_breakdown: 'The model gave no tax breakdown, and the totals did not give a line either; no lines were taken.',
+  lines_breakdown_failed: 'The model gave a tax breakdown, but its arithmetic did not pass; no lines were taken.',
   nothing_found: 'The model found no value on the document.',
   not_applied: 'The receipt was changed while the model was reading the document; its values were kept as a run and not applied.',
   provider_unreachable: 'The provider could not be reached.',
@@ -90,6 +93,33 @@ const cut = (value: string | null | undefined, max: number): string | undefined 
 };
 
 const rateText = (rateBp: number): string => `${Number((rateBp / 100).toFixed(2))} %`;
+
+/**
+ * One line from the totals when the tax breakdown gave none (ADR-0057 section 1). Needs net and gross, both read, with the same sign (after
+ * the turning of a credit note) and a gross that is not smaller than the net in amount; the tax is their difference, and a tax total that
+ * was read must equal it within one cent. Net without gross, gross without net, and a tax total that disagrees give no line: a stored line
+ * holds net and tax, and with gross alone the tax would have to be invented (a rate is not read from a total). The description is the rate
+ * only when the tax is a whole percent of the net within one cent; otherwise it stays empty.
+ */
+function lineFromTotals(
+  net: PredictedField<number> | undefined,
+  tax: PredictedField<number> | undefined,
+  gross: PredictedField<number> | undefined,
+  turn: (value: number) => number,
+): { net: number; tax: number; rateBp: number | null; confidence: number | null; reasons: string[] } | undefined {
+  if (net?.value == null || gross?.value == null) return undefined;
+  const n = turn(net.value) + 0;
+  const g = turn(gross.value) + 0;
+  if (n === 0 || g === 0 || Math.sign(n) !== Math.sign(g) || Math.abs(g) < Math.abs(n)) return undefined;
+  const difference = g - n;
+  if (tax?.value != null && Math.abs(turn(tax.value) - difference) > 1) return undefined;
+  const percent = Math.round((difference * 100) / n);
+  const rateBp = percent >= 0 && Math.abs(difference - Math.round((n * percent) / 100)) <= 1 ? percent * 100 : null;
+  const used = [net, gross, ...(tax?.value != null ? [tax] : [])];
+  const confidences = used.map((field) => field.confidence ?? null);
+  const reasons = [...new Set(used.flatMap((field) => field.reasons ?? []))];
+  return { net: n, tax: difference + 0, rateBp, confidence: confidences.some((c) => c === null) ? null : Math.min(...(confidences as number[])), reasons };
+}
 
 /**
  * Values of a prediction as a proposal for a receipt in the inbox (ADR-0030 section 4). A value the extractor did not give is left out; a
@@ -177,7 +207,19 @@ export function proposeFromPrediction(prediction: ModelPrediction, currentKind: 
   if (lines.length > 0) {
     add('lines', breakdown, rows.filter((row) => row.base !== 0).map((row) => ({ rateBp: row.rateBp, net: turn(row.base) + 0, tax: turn(row.tax) + 0 })));
   } else {
-    problems.push(problemOf('lines_not_taken'));
+    const derived = lineFromTotals(f.net, f.tax, f.gross, turn);
+    if (derived !== undefined) {
+      lines.push({ // A line needs a description (1 to 300 characters): a dash stands where no whole rate follows from the totals.
+      description: derived.rateBp === null ? '–' : rateText(derived.rateBp), accountId: null, taxCodeKey: null, net: derived.net, tax: derived.tax, asset: null });
+      fields.push({
+        name: 'lines',
+        value: [{ rateBp: derived.rateBp, net: derived.net, tax: derived.tax }],
+        confidence: derived.confidence,
+        reasons: ['derived_from_totals', ...derived.reasons],
+      });
+    } else {
+      problems.push(problemOf(rows.length > 0 ? 'lines_breakdown_failed' : 'lines_no_breakdown'));
+    }
   }
   if (fields.length === 0) problems.push(problemOf('nothing_found'));
 
@@ -207,6 +249,8 @@ const OTHER_NEGATIVE_REASONS: ReadonlySet<string> = new Set(['not_grounded', 'ar
  */
 export function fieldLevel(confidence: number | null, reasons: readonly string[]): FieldLevel {
   if (confidence === null) return 'check';
+  // A line made from the totals is a calculation, not a reading: never quiet, whatever the totals it rests on were worth.
+  if (reasons.includes('derived_from_totals') && confidence >= SUPPORTED_AT) return 'check';
   if (confidence >= SUPPORTED_AT) return 'supported';
   const negative = reasons.some((reason) => OTHER_NEGATIVE_REASONS.has(reason));
   if (confidence >= DOUBT_BELOW) return reasons.includes('kind_keyword') && !negative ? 'supported' : 'check';

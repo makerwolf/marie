@@ -68,7 +68,7 @@ describe('proposeFromPrediction', () => {
     for (const reasons of [['grounded'], ['arithmetic_failed'], ['arithmetic_ok', 'arithmetic_failed']]) {
       const proposal = proposeFromPrediction({ fields: { net: { value: 100_00 }, taxBreakdown: { value: [{ rateBp: 2000, base: 100_00, tax: 20_00 }], confidence: 0.3, reasons } } }, 'invoice');
       expect(proposal.lines).toEqual([]);
-      expect(proposal.problems.map((problem) => problem.code)).toEqual(['lines_not_taken']);
+      expect(proposal.problems.map((problem) => problem.code)).toEqual(['lines_breakdown_failed']);
       expect(proposal.fields.map((field) => field.name)).toEqual(['netTotal']);
     }
   });
@@ -76,7 +76,7 @@ describe('proposeFromPrediction', () => {
   it('says when nothing was found', () => {
     const proposal = proposeFromPrediction({ fields: {} }, 'invoice');
     expect(proposal.patch).toEqual({});
-    expect(proposal.problems.map((problem) => problem.code)).toEqual(['lines_not_taken', 'nothing_found']);
+    expect(proposal.problems.map((problem) => problem.code)).toEqual(['lines_no_breakdown', 'nothing_found']);
   });
 
   it('turns the negative amounts of a credit note into the positive amounts credited', () => {
@@ -109,6 +109,70 @@ describe('proposeFromPrediction', () => {
     const proposal = proposeFromPrediction({ fields: { supplierName: { value: 'x'.repeat(500) }, paymentReference: { value: 'r'.repeat(300) } } }, 'invoice');
     expect(proposal.patch.supplierName).toHaveLength(300);
     expect(proposal.patch.paymentHints?.reference).toHaveLength(140);
+  });
+});
+
+describe('a line from the totals (ADR-0057 section 1)', () => {
+  const read = (fields: ModelPrediction['fields'], kind: 'invoice' | 'credit_note' = 'invoice') => proposeFromPrediction({ fields: { documentKind: { value: kind }, ...fields } }, 'invoice');
+  const linesField = (proposal: ReturnType<typeof read>) => proposal.fields.find((field) => field.name === 'lines');
+
+  it('makes one line from net and gross, with the rate as its text when it is a whole percent', () => {
+    const proposal = read({ net: { value: 100_00, confidence: 0.95, reasons: ['grounded'] }, gross: { value: 120_00, confidence: 0.7, reasons: ['no_text_layer'] } });
+    expect(proposal.lines).toEqual([{ description: '20 %', accountId: null, taxCodeKey: null, net: 100_00, tax: 20_00, asset: null }]);
+    expect(proposal.problems).toEqual([]);
+    expect(linesField(proposal)).toMatchObject({ value: [{ rateBp: 2000, net: 100_00, tax: 20_00 }], confidence: 0.7 });
+    expect(linesField(proposal)?.reasons).toEqual(['derived_from_totals', 'grounded', 'no_text_layer']);
+  });
+
+  it('takes a consistent tax total along, within one cent, and refuses an inconsistent one', () => {
+    expect(read({ net: { value: 100_00 }, tax: { value: 20_01 }, gross: { value: 120_00 } }).lines).toHaveLength(1);
+    const proposal = read({ net: { value: 100_00 }, tax: { value: 19_00 }, gross: { value: 120_00 } });
+    expect(proposal.lines).toEqual([]);
+    expect(proposal.problems.map((problem) => problem.code)).toEqual(['lines_no_breakdown']);
+  });
+
+  it('leaves the text empty when the tax is no whole percent of the net', () => {
+    const proposal = read({ net: { value: 100_00 }, gross: { value: 119_87 } });
+    expect(proposal.lines[0]).toMatchObject({ description: '–', net: 100_00, tax: 19_87 });
+    expect(linesField(proposal)?.value).toEqual([{ rateBp: null, net: 100_00, tax: 19_87 }]);
+  });
+
+  it('proposes no line from gross alone, from net alone, or when the gross is smaller than the net', () => {
+    for (const fields of [{ gross: { value: 120_00 } }, { net: { value: 100_00 } }, { net: { value: 100_00 }, gross: { value: 90_00 } }, { net: { value: 100_00 }, gross: { value: -120_00 } }]) {
+      const proposal = read(fields);
+      expect(proposal.lines).toEqual([]);
+      expect(linesField(proposal)).toBeUndefined();
+      expect(proposal.problems.map((problem) => problem.code)).toContain('lines_no_breakdown');
+    }
+  });
+
+  it('turns a credit note and proposes positive amounts', () => {
+    const proposal = read({ net: { value: -100_00 }, gross: { value: -120_00 } }, 'credit_note');
+    expect(proposal.lines[0]).toMatchObject({ net: 100_00, tax: 20_00 });
+  });
+
+  it('takes net equal to gross as a line without tax, only because both were read', () => {
+    const proposal = read({ net: { value: 50_00 }, gross: { value: 50_00 } });
+    expect(proposal.lines[0]).toMatchObject({ description: '0 %', net: 50_00, tax: 0 });
+  });
+
+  it('prefers a breakdown that passed, and a failed one still allows the line of the totals', () => {
+    const passed = read({ net: { value: 100_00 }, gross: { value: 120_00 }, taxBreakdown: { value: [{ rateBp: 2000, base: 100_00, tax: 20_00 }], reasons: ['arithmetic_ok'] } });
+    expect(linesField(passed)?.reasons).not.toContain('derived_from_totals');
+    const failed = read({ net: { value: 100_00 }, gross: { value: 120_00 }, taxBreakdown: { value: [{ rateBp: 1000, base: 100_00, tax: 20_00 }], reasons: ['arithmetic_failed'] } });
+    expect(linesField(failed)?.reasons[0]).toBe('derived_from_totals');
+    expect(failed.problems).toEqual([]);
+  });
+
+  it('says why there is no line: no breakdown, or a breakdown whose arithmetic did not pass', () => {
+    expect(read({ net: { value: 100_00 } }).problems.map((problem) => problem.code)).toEqual(['lines_no_breakdown']);
+    expect(read({ taxBreakdown: { value: [{ rateBp: 2000, base: 100_00, tax: 20_00 }], reasons: ['arithmetic_failed'] } }).problems.map((problem) => problem.code)).toEqual(['lines_breakdown_failed']);
+  });
+
+  it('is never supported, and doubt when the totals are', () => {
+    expect(fieldLevel(0.97, ['derived_from_totals', 'grounded'])).toBe('check');
+    expect(fieldLevel(null, ['derived_from_totals'])).toBe('check');
+    expect(fieldLevel(0.3, ['derived_from_totals', 'not_grounded'])).toBe('doubt');
   });
 });
 

@@ -149,7 +149,13 @@ verwendbar), sieht die Inhaberin oder der Inhaber im Kasten den Link **Einstellu
 ### Die Marken an den Feldern
 
 Das Modell trägt Kopfangaben und, wenn die Rechnung aufgeht, je eine Zeile je Steuersatz (ohne Kategorie und
-Steuercode) ein. Neben einem vorgeschlagenen Feld steht eine Marke mit Wort und Zeichen, nie nur eine Farbe. Eine
+Steuercode) ein. Hat es keine Steueraufteilung gefunden, aber Netto und Brutto, bildet MARIE **eine** Zeile daraus:
+Netto ist die Basis, die Steuer ist Brutto minus Netto. Das geschieht nur, wenn beide Beträge gelesen wurden, dasselbe
+Vorzeichen haben und eine gelesene Steuersumme zu dieser Differenz passt (auf einen Cent genau). Steht die Steuer als
+ganzer Prozentsatz zur Basis, nennt die Zeile ihn (zum Beispiel **20 %**), sonst bleibt der Text leer. Nur mit dem
+Brutto ohne Netto entsteht keine Zeile: Die Steuer müsste erfunden werden. Eine solche Zeile trägt nie die ruhige
+Marke, sondern **Bitte prüfen** mit dem Satz „Die Zeile wurde aus den Summen des Dokuments berechnet (Steuer = Brutto
+minus Netto), nicht als Zeile darin gefunden.“ Neben einem vorgeschlagenen Feld steht eine Marke mit Wort und Zeichen, nie nur eine Farbe. Eine
 Zahl zeigt die Seite nicht.
 
 | Marke | Bedeutung |
@@ -165,6 +171,22 @@ das Dokument nennt Steuersätze, aber keine Steuerübersicht; im Dokument steht 
 das Vorzeichen wurde aus der Art abgeleitet. Die Marke gehört zum vorgeschlagenen Wert: Sobald Sie das Feld ändern,
 verschwindet sie. Schreiben Sie den Vorschlag zurück, kommt sie wieder. Läuft ein Lesevorgang noch, während Sie
 schon tippen, überschreibt er Ihre Eingaben nicht.
+
+**Laut Dokument.** Unter den Beträgen steht, auch wenn es keine Zeile gibt, ein Kasten **Laut Dokument** mit den
+Summen (Netto, Steuer, Brutto), die das Lesen im Dokument gefunden hat, soweit sie gefunden wurden. Sie sind nur zum
+Vergleichen; die Summen darüber bleiben die der Zeilen. Die Marken der Summen stehen an diesen Werten und bleiben, solange
+der Beleg den vorgeschlagenen Wert noch hält. Ergeben die Zeilen etwas anderes als eine Summe des Dokuments, steht
+daneben der Satz der Prüfung, zum Beispiel **Die gedruckte Bruttosumme weicht von den Zeilen ab.** Bei einer
+strukturierten E-Rechnung zeigt der Kasten die Summen nur, wenn es keine Zeile gibt oder die Zeilen nicht zu ihnen
+passen.
+
+**Warum keine Zeilen.** Entsteht keine Zeile, sagt der Kasten oben den Grund: **Das Modell hat keine Steueraufteilung
+gefunden, und aus den Summen ließ sich keine Zeile bilden** oder **Das Modell hat eine Steueraufteilung gefunden, aber
+ihre Rechnung ging nicht auf**. In beiden Fällen erfassen Sie die Zeilen von Hand. Läufe aus der Zeit davor sagen noch
+**Die Zeilen wurden nicht übernommen**.
+
+Die Zahl der Felder im Kasten (**Bitte prüfen Sie # Felder.**) ist die Zahl der Marken, die die Seite zeigt; der
+Leistungszeitraum zählt einmal, obwohl seine Marke an zwei Feldern steht.
 
 Die Schwellen sind Konstanten und nicht kalibriert: Sie steuern nur den Wortlaut der Marken. Eine Marke ist eine
 Prüfhilfe, keine Wahrscheinlichkeit.
@@ -185,7 +207,9 @@ Befehle (Details in [befehle/receipt.md](befehle/receipt.md)):
 - Eine reine XML-Rechnung hat keine lesbare Ansicht; ein eigener Befehl dafür fehlt noch.
 - Die Empfängerprüfung kennt keinen Zustand „bestätigt“, wirkt nur im Hinweis der Prüfseite und trifft keinen
   Beleg, der vor dem 2. Dezember 2026 hochgeladen wurde oder zu einer Zeit ohne UID der Firma.
-- Keine Vorschläge für Kategorie und Steuercode. Kein erneutes Lesen eines früher abgelegten Belegs; die
+- Keine Vorschläge für Kategorie und Steuercode. Die Zeile aus den Summen hat keinen Text, wenn die Steuer kein ganzer
+  Prozentsatz der Basis ist; mit nur dem Brutto entsteht keine Zeile. Speichern Sie Zeilen mit anderen Summen, ersetzt die Summe der Zeilen
+  die vorgeschlagenen Summen, und **Laut Dokument** verschwindet. Kein erneutes Lesen eines früher abgelegten Belegs; die
   E-Rechnung wird auch im Import aus dem alten System nicht gelesen.
 - Die Pfade der CII-Dateien sind gegen Muster und MARIEs eigenen Schreiber geprüft, nicht gegen das Schema;
   ebInterface kennt keine Steuerkategorie in Version 4. MARIE ist kein Validator. Mit einer E-Rechnung eines echten

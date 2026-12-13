@@ -123,6 +123,18 @@ describe('ExtractionNote, run of a local model', () => {
     expect(list.getByText('Das Modell hat keinen Wert im Dokument gefunden.')).toBeInTheDocument();
   });
 
+  it('says why there are no lines: no breakdown, or a breakdown whose arithmetic did not pass', () => {
+    renderIn(<ExtractionNote extraction={model({ problems: [{ code: 'lines_no_breakdown', message: 'x' }, { code: 'lines_breakdown_failed', message: 'y' }] })} />);
+    const list = within(screen.getByTestId('extraction-problems'));
+    expect(list.getByText(/keine Steueraufteilung gefunden, und aus den Summen ließ sich keine Zeile bilden/u)).toBeInTheDocument();
+    expect(list.getByText(/Steueraufteilung gefunden, aber ihre Rechnung ging nicht auf/u)).toBeInTheDocument();
+  });
+
+  it('counts the marks the page draws: the service period once, the totals with their fields', () => {
+    renderIn(<ExtractionNote extraction={model({ fields: [field('servicePeriod', 'check'), field('netTotal', 'check'), field('grossTotal', 'check')] })} />);
+    expect(screen.getByTestId('extraction-look')).toHaveAttribute('data-count', '3');
+  });
+
   it('a run that was not applied says that nothing went into the receipt and gives no count', () => {
     renderIn(<ExtractionNote extraction={model({ outcome: 'not_applied', problems: [{ code: 'not_applied', message: 'z' }] })} />);
     expect(screen.getByTestId('extraction-from')).toHaveTextContent('Es wurde nichts in den Beleg übernommen.');
