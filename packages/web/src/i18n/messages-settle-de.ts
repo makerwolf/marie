@@ -7,7 +7,6 @@ export const settleDe = {
   'settle.how': 'Jeder Teil wird brutto gebucht, als wäre er allein bezahlt worden: die Rechnung mit ihrer Umsatzsteuer, der Beleg mit seiner Vorsteuer. Nur das Bankkonto zeigt den Unterschied. Die ganze Buchung wird später auch nur gemeinsam storniert.',
   'settle.limits.title': 'Was nicht geht',
   'settle.limit.receipt': 'Ein Beleg wird immer ganz gebucht, nicht in Teilen.',
-  'settle.limit.foreign': 'Ein Beleg in Fremdwährung kann kein Teil sein. Ordnen Sie ihn der Bewegung allein zu.',
   'settle.limit.discount': 'Ein Skonto ist keine Verrechnung.',
   'settle.noRights': 'Für eine Verrechnung brauchen Sie die Rechte, Bankbewegungen, Belege und Buchungen zu bearbeiten.',
 
@@ -19,6 +18,9 @@ export const settleDe = {
   'settle.income': 'Einnahme',
   'settle.amount': 'Betrag',
   'settle.amount.label': 'Betrag für {name}',
+  'settle.bankAmount': 'Betrag auf dem Konto ({currency})',
+  'settle.bankAmount.label': 'Betrag auf dem Konto für {name}',
+  'settle.bankAmount.hint': 'Was das Bankkonto für den ganzen Beleg zahlt oder erhält; der Beleg lautet auf {currency}.',
   'settle.openOnInvoice': 'Offen auf der Rechnung: {amount}',
   'settle.receipt.whole': 'Wird ganz gebucht: {amount}',
   'settle.remove': 'Entfernen',
@@ -91,7 +93,7 @@ export const settleDe = {
   'settle.add.more': '{count} weitere Treffer werden nicht angezeigt. Grenzen Sie die Suche ein.',
   'settle.add.openInvoice': 'Offen: {amount}',
   'settle.add.receiptGross': 'Brutto: {amount}',
-  'settle.add.foreign': 'In {currency}: ein Beleg in Fremdwährung kann kein Teil sein.',
+  'settle.add.foreign': 'In {currency}: Sie geben ein, was das Konto dafür zahlt oder erhält.',
   'settle.added': '{count, plural, one {# Teil hinzugefügt.} other {# Teile hinzugefügt.}}',
   'settle.removed': 'Teil entfernt.',
 

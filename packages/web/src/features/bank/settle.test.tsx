@@ -169,6 +169,26 @@ describe('the settlement editor on the bank page', () => {
     expect(within(editor).getByTestId('settle-announce')).toHaveTextContent('Teil entfernt.');
   });
 
+  it('a receipt in a foreign currency needs the amount of the bank account, and it is sent as amount', async () => {
+    const dollar = { ...RECEIPT, currency: 'USD', direction: 'income', grossTotal: 5_500 };
+    const api = mockApi(routes({ 'POST /api/commands/receipt.list': () => ok({ receipts: [dollar], nextAfterId: null }) }));
+    const user = userEvent.setup();
+    const editor = await openEditor(user);
+    await user.type(within(editor).getByRole('searchbox', { name: 'Suchen' }), 'Papier');
+    await addHit(user, editor, ['Beleg ER-9']);
+    await user.clear(within(editor).getByRole('searchbox', { name: 'Suchen' }));
+    await addHit(user, editor, ['Rechnung RE-1']);
+    const row = (await within(editor).findAllByTestId('settle-part'))[0]!;
+    const field = within(row).getByRole('textbox', { name: 'Betrag auf dem Konto für ER-9 Papier Müller' });
+    expect(within(row).getByText('Betrag auf dem Konto (EUR)')).toBeInTheDocument();
+    // required: nothing is asked of the server for the receipt until it is typed
+    expect(within(row).getByTestId('settle-part-problem')).toHaveTextContent('Geben Sie einen Betrag ein.');
+    expect(api.callsTo('POST /api/commands/bank_transaction.settle_preview').every((call) => call.body.parts.every((part: Record<string, unknown>) => !('receiptId' in part)))).toBe(true);
+    await user.type(field, '50,00');
+    await waitFor(() => expect(api.callsTo('POST /api/commands/bank_transaction.settle_preview').at(-1)?.body).toEqual({ id: 'tx-1', parts: [{ receiptId: 'r-1', amount: 5_000 }, { invoiceId: 'inv-1', amount: 30_000 }] }));
+    expect(within(row).queryByTestId('settle-part-problem')).toBeNull();
+  });
+
   it('a fee without a document needs a category and a tax code, and is sent with the lines the server calculated', async () => {
     const api = mockApi(routes({ 'POST /api/commands/bank_transaction.list': () => ok({ transactions: [transaction({ amount: 29_400, openAmount: 29_400 })], nextAfterId: null, accounts: [] }), 'POST /api/commands/bank_transaction.get': () => ok({ transaction: transaction({ amount: 29_400, openAmount: 29_400 }) }) }));
     api.on('POST /api/commands/bank_transaction.settle_preview', (call) => ok(previewOf(call.body, 29_400)));

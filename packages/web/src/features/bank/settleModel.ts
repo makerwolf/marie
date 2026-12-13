@@ -37,6 +37,9 @@ export interface ReceiptPart {
   readonly gross: number | null;
   readonly currency: string;
   readonly direction: 'expense' | 'income';
+  /** A receipt in another currency than the bank account: what the bank account pays or receives for the whole document, as typed (required). */
+  readonly foreign: boolean;
+  readonly amountText: string;
 }
 
 /** A movement without a document, booked to a category (a fee). `direction` is the way the money moves on the bank account. */
@@ -78,7 +81,7 @@ export function invoicePart(row: InvoiceRow, locale: string): InvoicePart {
 }
 
 export function receiptPart(row: ReceiptRow, baseCurrency: string): ReceiptPart {
-  return { key: newKey(), kind: 'receipt', receiptId: row.id, number: row.documentNumber, name: row.supplierName ?? '', gross: row.grossTotal, currency: row.currency ?? baseCurrency, direction: row.direction };
+  return { key: newKey(), kind: 'receipt', receiptId: row.id, number: row.documentNumber, name: row.supplierName ?? '', gross: row.grossTotal, currency: row.currency ?? baseCurrency, direction: row.direction, foreign: (row.currency ?? baseCurrency) !== baseCurrency, amountText: '' };
 }
 
 /** A fee goes against the direction of the transaction: money out of a payout, money in beside a payment made. */
@@ -170,7 +173,11 @@ export function derivedByKey(keys: readonly string[], derived: Derived | undefin
 }
 
 export function localProblem(part: DraftPart, derived: ReadonlyMap<string, DerivedLine>, derivedCurrent: boolean): LocalProblem | undefined {
-  if (part.kind === 'receipt') return undefined;
+  if (part.kind === 'receipt') {
+    if (!part.foreign) return undefined;
+    const read = readAmountText(part.amountText);
+    return 'problem' in read ? read.problem : undefined;
+  }
   if (part.kind === 'invoice') {
     const read = readAmountText(part.amountText);
     return 'problem' in read ? read.problem : undefined;
@@ -209,7 +216,10 @@ export function requestOf(parts: readonly DraftPart[], derived: ReadonlyMap<stri
       const read = readAmountText(part.amountText);
       sent.push({ invoiceId: part.invoiceId, amount: 'minor' in read ? read.minor : 0 });
     } else if (part.kind === 'receipt') {
-      sent.push({ receiptId: part.receiptId });
+      if (part.foreign) {
+        const read = readAmountText(part.amountText);
+        sent.push({ receiptId: part.receiptId, amount: 'minor' in read ? read.minor : 0 });
+      } else sent.push({ receiptId: part.receiptId });
     } else {
       const line = derived.get(part.key) as DerivedLine;
       const gross = line.gross as number;

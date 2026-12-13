@@ -26,6 +26,7 @@ import {
   type Derived,
   type DraftPart,
   type InvoicePart,
+  type ReceiptPart,
   type LocalProblem,
   type MovementPart,
   type PreviewPart,
@@ -67,7 +68,7 @@ interface RowProps {
   local: LocalProblem | undefined;
   accounts: readonly { id: string; name: string; kind: string; defaultTaxCode: string | null }[];
   taxCodes: readonly TaxCodeInfo[];
-  onChange: (key: string, change: Partial<InvoicePart> | Partial<MovementPart>) => void;
+  onChange: (key: string, change: Partial<InvoicePart> | Partial<ReceiptPart> | Partial<MovementPart>) => void;
   onRemove: (key: string) => void;
   register: (key: string, element: HTMLElement | null) => void;
 }
@@ -112,6 +113,25 @@ function PartRow({ part, movementNumber, transaction, preview, local, accounts, 
 
         {part.kind === 'receipt' && <p className="muted">{t('settle.receipt.whole', { amount: part.gross === null ? '–' : money(part.gross, part.currency) })}</p>}
 
+        {part.kind === 'receipt' && part.foreign && (
+          <div className="field">
+            <label htmlFor={`${id}-amount`}>{t('settle.bankAmount', { currency: transaction.currency })}</label>
+            <input
+              id={`${id}-amount`}
+              ref={(element) => register(part.key, element)}
+              className={`input ${styles['settleAmount']}`}
+              inputMode="decimal"
+              autoComplete="off"
+              value={part.amountText}
+              aria-label={t('settle.bankAmount.label', { name })}
+              onChange={(event) => onChange(part.key, { amountText: event.target.value })}
+              {...(problemMessage !== undefined && !calculating && { 'aria-invalid': true })}
+              {...(describedBy !== undefined && { 'aria-describedby': describedBy })}
+            />
+            <div className="hint">{t('settle.bankAmount.hint', { currency: part.currency })}</div>
+          </div>
+        )}
+
         {part.kind === 'movement' && (
           <MovementFields part={part} id={id} accounts={accounts} taxCodes={taxCodes} describedBy={describedBy} invalid={problemMessage !== undefined && !calculating} onChange={(change) => onChange(part.key, change)} register={register} name={name} />
         )}
@@ -126,7 +146,7 @@ function PartRow({ part, movementNumber, transaction, preview, local, accounts, 
       <button
         type="button"
         className="btn btn-quiet btn-sm"
-        ref={part.kind === 'receipt' ? (element) => register(part.key, element) : undefined}
+        ref={part.kind === 'receipt' && !part.foreign ? (element) => register(part.key, element) : undefined}
         aria-label={t('settle.remove.label', { name })}
         onClick={() => onRemove(part.key)}
         data-testid="settle-remove"
@@ -330,7 +350,7 @@ export function SettleEditor({ transaction, onSettled, onClose, initialParts }: 
     setAnnouncement(t('settle.removed'));
     setParts(removePart(parts, key));
   };
-  const change = (key: string, patch: Partial<InvoicePart> | Partial<MovementPart>): void => setParts((current) => changePart(current, key, patch));
+  const change = (key: string, patch: Partial<InvoicePart> | Partial<ReceiptPart> | Partial<MovementPart>): void => setParts((current) => changePart(current, key, patch));
   const register = (key: string, element: HTMLElement | null): void => {
     if (element === null) targets.current.delete(key);
     else targets.current.set(key, element);
@@ -354,7 +374,7 @@ export function SettleEditor({ transaction, onSettled, onClose, initialParts }: 
       <Alert kind="info" live={false}>
         <span data-testid="settle-how">{t('settle.how')}</span>
         <small>
-          <strong>{t('settle.limits.title')}:</strong> {t('settle.limit.receipt')} {t('settle.limit.foreign')} {t('settle.limit.discount')}
+          <strong>{t('settle.limits.title')}:</strong> {t('settle.limit.receipt')} {t('settle.limit.discount')}
         </small>
       </Alert>
 
