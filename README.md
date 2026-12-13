@@ -27,6 +27,7 @@ Befehle benutzt wie die Oberfläche.
 - [Für wen MARIE gedacht ist](#für-wen-marie-gedacht-ist)
 - [Was MARIE heute kann](#was-marie-heute-kann)
 - [Was noch fehlt](#was-noch-fehlt)
+- [Alpha: Rückmeldungen willkommen](#alpha-rückmeldungen-willkommen)
 - [Ausprobieren](#ausprobieren)
 - [Dokumentation](#dokumentation)
 - [Entwicklung](#entwicklung)
@@ -124,6 +125,27 @@ Entscheidungen sammeln [OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) und die
 [Fragen an die Steuerberatung](docs/TAX_ADVISOR_QUESTIONS.md). Jede
 Handbuchseite nennt unter **Grenzen**, was in ihrem Bereich bekannt nicht
 geht.
+
+## Alpha: Rückmeldungen willkommen
+
+MARIE ist eine Alpha-Version. Sie ist noch nicht ausreichend getestet, um
+damit die echte Buchhaltung eines Unternehmens zu führen: Es kann Fehler
+geben, die Buchungen, Rechnungen oder Steuerzahlen betreffen, und
+Datenformate können sich bis zur ersten stabilen Version noch ändern.
+Bitte nur mit Testdaten oder parallel zur bisherigen Buchhaltung
+ausprobieren und Sicherungen anlegen.
+
+Jede Rückmeldung hilft: was unklar ist, was fehlt, was falsch rechnet oder
+anders aussieht als erwartet.
+
+- **Fehler und Wünsche** als [Issue](https://github.com/makerwolf/marie/issues)
+  melden, am besten mit den Schritten, die zum Fehler führen, und ohne
+  echte Belege oder persönliche Daten.
+- **Pull Requests** sind willkommen; wie man beiträgt, steht in
+  [CONTRIBUTING.md](CONTRIBUTING.md) (englisch).
+- Fachliche Hinweise zum österreichischen Steuerrecht bitte mit Quelle;
+  die offenen Fragen stehen in den
+  [Fragen an die Steuerberatung](docs/TAX_ADVISOR_QUESTIONS.md).
 
 ## Ausprobieren
 

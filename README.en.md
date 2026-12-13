@@ -28,6 +28,7 @@ documents are English.
 - [Who MARIE is for](#who-marie-is-for)
 - [What MARIE does today](#what-marie-does-today)
 - [What is missing](#what-is-missing)
+- [Alpha: feedback welcome](#alpha-feedback-welcome)
 - [Trying it](#trying-it)
 - [Documentation](#documentation)
 - [Development](#development)
@@ -121,6 +122,25 @@ what is open and what is deliberately left out is in the
 [OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) and the
 [questions for a tax advisor](docs/TAX_ADVISOR_QUESTIONS.md). Every handbook
 page lists what is known not to work in its area under **Grenzen**.
+
+## Alpha: feedback welcome
+
+MARIE is an alpha version. It has not been tested enough to keep the real
+books of a business with it: there may be faults that affect entries,
+invoices or tax figures, and data formats may still change before the
+first stable version. Please try it with dummy data or alongside your
+current bookkeeping, and make backups.
+
+Every piece of feedback helps: what is unclear, what is missing, what
+computes wrongly or looks different from what you expected.
+
+- Report **bugs and wishes** as an [issue](https://github.com/makerwolf/marie/issues),
+  ideally with the steps that lead to the fault and without real receipts
+  or personal data.
+- **Pull requests** are welcome; how to contribute is in
+  [CONTRIBUTING.md](CONTRIBUTING.md).
+- Notes on Austrian tax law please with a source; the open questions are
+  in the [questions for a tax advisor](docs/TAX_ADVISOR_QUESTIONS.md).
 
 ## Trying it
 
