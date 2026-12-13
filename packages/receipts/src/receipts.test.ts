@@ -1309,3 +1309,150 @@ describe('private share of a receipt line (ADR-0051, slice 3)', () => {
     expect(await refused(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank' })).toMatchObject({ code: 'missing_system_account' });
   });
 });
+
+describe('receipt.list by date and amount (ADR-0053)', () => {
+  let env: Env;
+  let costId = '';
+
+  beforeEach(async () => {
+    env = setup();
+    for (const [key, kind, systemRole] of [
+      ['cost', 'expense', undefined],
+      ['bank', 'asset', 'bank'],
+      ['vat_input', 'asset', 'vat_input'],
+      ['vat_payable', 'liability', 'vat_payable'],
+    ] as const) {
+      const account = await env.ledger.createAccount({ key, name: key, kind, ...(systemRole !== undefined && { systemRole }) });
+      if (key === 'cost') costId = account.id;
+    }
+    await run(env, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'XX:standard', vatBasis: 'cash', vatFilingFrequency: 'quarterly', profitVatTreatment: 'net' });
+  });
+
+  /** A receipt in review (or ready, when it has a gross total and a line) with the given header values. */
+  async function make(salt: string, extra: Record<string, unknown> = {}, ready = false) {
+    const receiptId = (await capture(env, samplePdf(salt)))['receipt'].id as string;
+    await run(env, 'receipt.update', { id: receiptId, supplierName: salt, currency: 'EUR', ...extra });
+    if (ready) await run(env, 'receipt.mark_ready', { id: receiptId });
+    return receiptId;
+  }
+  const line = (gross: number) => ({ lines: [{ description: 'x', accountId: costId, taxCodeKey: 'XX:vat.std', net: gross - Math.round(gross / 11), tax: Math.round(gross / 11) }], netTotal: gross - Math.round(gross / 11), taxTotal: Math.round(gross / 11), grossTotal: gross });
+  const ids = async (input: Record<string, unknown>) => ((await run(env, 'receipt.list', input))['receipts'] as Array<{ id: string }>).map((receipt) => receipt.id);
+  const listed = (input: Record<string, unknown>) => run(env, 'receipt.list', input);
+
+  it('sorts by the document date, then by id, without a date last (oldest) or first (newest)', async () => {
+    const a = await make('a', { issueDate: '2026-03-10' });
+    const b = await make('b');
+    const c = await make('c', { issueDate: '2026-03-10' });
+    const d = await make('d', { issueDate: '2026-01-05' });
+    const e = await make('e');
+    expect(await ids({})).toEqual([d, a, c, b, e]);
+    expect(await ids({ order: 'newest' })).toEqual([e, b, c, a, d]);
+  });
+
+  it('pages through equal and missing dates in both orders without loss or repeat', async () => {
+    const all = [
+      await make('1', { issueDate: '2026-03-10' }),
+      await make('2'),
+      await make('3', { issueDate: '2026-03-10' }),
+      await make('4', { issueDate: '2026-03-11' }),
+      await make('5'),
+      await make('6', { issueDate: '2026-03-10' }),
+      await make('7', { issueDate: '2026-03-12' }),
+    ];
+    for (const order of ['oldest', 'newest'] as const) {
+      const whole = await ids({ order });
+      expect(whole).toHaveLength(all.length);
+      for (const limit of [1, 2, 3]) {
+        const paged: string[] = [];
+        let afterId: string | null = null;
+        for (let guard = 0; guard < 20; guard += 1) {
+          const page: Record<string, any> = await listed({ order, limit, ...(afterId !== null && { afterId }) });
+          paged.push(...page['receipts'].map((receipt: { id: string }) => receipt.id));
+          afterId = page['nextAfterId'];
+          if (afterId === null) break;
+        }
+        expect(paged).toEqual(whole);
+      }
+    }
+    expect(await ids({ afterId: '00000000-0000-7000-8000-00000000dead' })).toEqual([]);
+  });
+
+  it('filters by a period of the document date, both ends inclusive, and counts those without it', async () => {
+    const a = await make('a', { issueDate: '2026-03-01' });
+    const b = await make('b', { issueDate: '2026-03-31' });
+    await make('c', { issueDate: '2026-04-01' });
+    await make('d', { issueDate: '2026-02-28' });
+    const noDate = await make('e');
+    const page = await listed({ from: '2026-03-01', to: '2026-03-31' });
+    expect(page['receipts'].map((receipt: { id: string }) => receipt.id)).toEqual([a, b]);
+    expect(page).toMatchObject({ withoutDate: 1, withoutAmount: 0 });
+    expect(await ids({ from: '2026-03-31' })).toEqual([b, expect.any(String)]);
+    expect(await ids({ to: '2026-02-28' })).toHaveLength(1);
+    const missing = await listed({ from: '2026-03-01', to: '2026-03-31', missing: 'date' });
+    expect(missing['receipts'].map((receipt: { id: string }) => receipt.id)).toEqual([noDate]);
+    expect(missing).toMatchObject({ withoutDate: 0, withoutAmount: 0 });
+    expect(await listed({})).toMatchObject({ withoutDate: 0 });
+  });
+
+  it('filters by the supply date: the end of the supply period, else the document date', async () => {
+    const period = await make('p', { issueDate: '2026-05-02', serviceDateFrom: '2026-03-01', serviceDateTo: '2026-03-31' });
+    const plain = await make('q', { issueDate: '2026-03-15' });
+    await make('r', { issueDate: '2026-04-10' });
+    const none = await make('s');
+    const page = await listed({ dateField: 'supply', from: '2026-03-01', to: '2026-03-31' });
+    expect(page['receipts'].map((receipt: { id: string }) => receipt.id)).toEqual([plain, period]);
+    expect(page['withoutDate']).toBe(1);
+    expect(await ids({ dateField: 'supply', from: '2026-03-01', to: '2026-03-31', missing: 'date' })).toEqual([none]);
+  });
+
+  it('filters by the payment date, the date of the posted entry; the ones not booked yet are missing', async () => {
+    const early = await make('early', { issueDate: '2026-02-01', ...line(110_00) }, true);
+    const later = await make('later', { issueDate: '2026-02-01', ...line(220_00) }, true);
+    const drafted = await make('drafted', { issueDate: '2026-02-01', ...line(330_00) }, true);
+    const review = await make('review', { issueDate: '2026-02-01' });
+    const inbox = (await capture(env, samplePdf('inbox')))['receipt'].id as string;
+    const rejected = await make('rej', { issueDate: '2026-02-01' });
+    await run(env, 'receipt.reject', { id: rejected, reason: 'no' });
+    await run(env, 'journal.post', { id: (await run(env, 'receipt.book', { id: early, paymentDate: '2026-03-15', paymentAccount: 'bank' }))['entry'].id });
+    await run(env, 'journal.post', { id: (await run(env, 'receipt.book', { id: later, paymentDate: '2026-04-02', paymentAccount: 'bank' }))['entry'].id });
+    await run(env, 'receipt.book', { id: drafted, paymentDate: '2026-03-20', paymentAccount: 'bank' });
+
+    const march = await listed({ dateField: 'payment', from: '2026-03-01', to: '2026-03-31' });
+    expect(march['receipts'].map((receipt: { id: string }) => receipt.id)).toEqual([early]);
+    // not booked yet: review, inbox and the receipt with only a draft entry; not the rejected one
+    expect(march['withoutDate']).toBe(3);
+    expect(new Set(await ids({ dateField: 'payment', from: '2026-03-01', missing: 'date' }))).toEqual(new Set([review, inbox, drafted]));
+    const newest = await ids({ dateField: 'payment', order: 'newest' });
+    expect(newest.slice(-2)).toEqual([later, early]);
+    expect((await ids({ dateField: 'payment' })).slice(0, 2)).toEqual([early, later]);
+  });
+
+  it('filters by the amount without its sign, counts and lists the receipts without an amount', async () => {
+    const small = await make('small', { issueDate: '2026-03-10', ...line(49_90) }, true);
+    // a credit note whose file carries negative amounts keeps them (it stays in review)
+    const credit = await make('credit', { issueDate: '2026-03-11', kind: 'credit_note', grossTotal: -60_00 });
+    await make('big', { issueDate: '2026-03-12', ...line(1000_00) }, true);
+    const blank = await make('blank', { issueDate: '2026-03-13' });
+    const blankDate = await make('blankdate');
+    const page = await listed({ amountFrom: 40_00, amountTo: 100_00 });
+    expect(page['receipts'].map((receipt: { id: string }) => receipt.id)).toEqual([small, credit]);
+    expect(page).toMatchObject({ withoutAmount: 2, withoutDate: 0 });
+    expect(await ids({ amountFrom: 49_90, amountTo: 49_90 })).toEqual([small]);
+    expect(await ids({ amountFrom: 60_00, amountTo: 60_00 })).toEqual([credit]);
+    expect(new Set(await ids({ amountTo: 100_00, missing: 'amount' }))).toEqual(new Set([blank, blankDate]));
+    // with a period too: the one without a date and without an amount counts in neither number
+    const both = await listed({ from: '2026-03-01', to: '2026-03-31', amountFrom: 40_00 });
+    expect(both['receipts']).toHaveLength(3);
+    expect(both).toMatchObject({ withoutAmount: 1, withoutDate: 0 });
+    expect((await listed({ from: '2026-03-01', to: '2026-03-31', amountFrom: 40_00, missing: 'amount' }))['receipts'].map((receipt: { id: string }) => receipt.id)).toEqual([blank]);
+    const dateless = await listed({ from: '2026-03-01', amountFrom: 40_00, missing: 'date' });
+    expect(dateless['receipts'].map((receipt: { id: string }) => receipt.id)).toEqual([]);
+  });
+
+  it('keeps status and direction filters together with the others', async () => {
+    const a = await make('a', { issueDate: '2026-03-10', ...line(50_00) }, true);
+    await make('b', { issueDate: '2026-03-10', ...line(50_00) });
+    expect(await ids({ status: 'ready', from: '2026-03-01', amountFrom: 50_00 })).toEqual([a]);
+    expect((await listed({ status: 'ready', direction: 'income', from: '2026-03-01' }))['receipts']).toEqual([]);
+  });
+});
