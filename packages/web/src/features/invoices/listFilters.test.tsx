@@ -20,6 +20,26 @@ const routes = (list: (body: any) => unknown, overrides: Record<string, Handler>
 const page = (documents: unknown[]) => ({ documents, nextAfterId: null });
 
 describe('the invoice list filters (ADR-0053)', () => {
+  it('the tab "Alle" sends no status and names the state of each row', async () => {
+    const bodies: any[] = [];
+    mockApi(routes((body) => (bodies.push(body), page([doc('1'), doc('2', { status: 'paid', openAmount: 0 }), doc('3', { status: 'draft', number: null })]))));
+    renderApp('/invoices?tab=all');
+    const table = await screen.findByTestId('invoice-table');
+    expect(bodies[0]).not.toHaveProperty('status');
+    const markers = within(table).getAllByTestId('status-marker').map((el) => el.getAttribute('data-status'));
+    expect(markers).toEqual(['issued', 'paid', 'draft']);
+    expect(screen.getAllByRole('tab').at(-1)?.textContent).toBe('Alle');
+  });
+
+  it('a state tab sends its status and shows no state label', async () => {
+    const bodies: any[] = [];
+    mockApi(routes((body) => (bodies.push(body), page([doc('1')]))));
+    renderApp('/invoices');
+    await screen.findByTestId('invoice-table');
+    expect(bodies[0]).toMatchObject({ status: 'issued' });
+    expect(screen.queryByTestId('status-marker')).not.toBeInTheDocument();
+  });
+
   it('sends period, second date and amount from the address next to tab and search', async () => {
     const api = mockApi(routes(() => page([doc('1')])));
     renderApp('/invoices?tab=paid&q=Muster&period=2026-Q1&date=payment&min=5000');

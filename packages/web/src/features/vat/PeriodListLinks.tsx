@@ -9,7 +9,7 @@ import { periodRange, type PeriodRef } from './vatModel';
  * filtered by the period and the date that decides it under the tax profile: the payment date under cash-basis VAT, the supply
  * date under accrual-basis VAT. A profile that changes inside the period leaves both open: the links then use each list's own
  * date and no second one. The receipts link goes to the tab of booked receipts (the ones that are in the return), the invoices
- * link to "Bezahlt" under the payment date and to the open ones otherwise (the tabs of the list are states, there is no tab for all).
+ * link to the tab "Alle" under both bases (under the payment date only paid invoices match anyway; under accrual-basis VAT the paid ones belong to the period too).
  */
 export function PeriodListLinks({ period }: { period: PeriodRef }) {
   const { t } = useI18n();
@@ -24,7 +24,7 @@ export function PeriodListLinks({ period }: { period: PeriodRef }) {
       <Link to="/receipts" search={{ status: 'booked', ...search }} data-testid="vat-receipts-link">
         {t('vat.listLinks.receipts')}
       </Link>
-      <Link to="/invoices" search={{ ...(dateField === 'payment' && { tab: 'paid' as const }), ...search }} data-testid="vat-invoices-link">
+      <Link to="/invoices" search={{ tab: 'all' as const, ...search }} data-testid="vat-invoices-link">
         {t('vat.listLinks.invoices')}
       </Link>
     </nav>

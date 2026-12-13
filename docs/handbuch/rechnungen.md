@@ -18,7 +18,7 @@ Buchung erst mit der Zahlung, nicht mit dem Ausstellen.
 
 ## Die Liste
 
-Reiter nach Stand:
+Reiter nach Stand (geöffnet wird **Offen**; der letzte Reiter **Alle** zeigt alles zusammen):
 
 | Reiter | Inhalt |
 |---|---|
@@ -29,6 +29,7 @@ Reiter nach Stand:
 | **Abgerechnet** | Anzahlungsrechnungen, die eine Schlussrechnung abgerechnet hat |
 | **Storniert** | durch einen Stornobeleg aufgehoben |
 | **Überfällig** | ausgestellt oder teilweise bezahlt, **Fällig** liegt vor heute |
+| **Alle** | jede Rechnung, Entwürfe eingeschlossen; jede Zeile nennt ihren Stand |
 
 „Überfällig“ ist kein gespeicherter Stand, sondern ergibt sich aus Fälligkeit und heutigem Tag; eine überfällige
 Rechnung zeigt zusätzlich ein Kennzeichen in ihrer Zeile. Spalten: **Nummer**, **Kunde**, **Datum**, **Fällig**,
