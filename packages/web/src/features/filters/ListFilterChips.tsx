@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../../i18n';
 import type { ListFilterBarOptions } from './barOptions';
+import type { ExtraFilter } from './extraFilter';
 import { activeFilterCount, defaultPeriodOf, periodIsSet, type ListFilters, type MissingKind } from './listFilters';
 import { periodLabel } from './period';
 import styles from './ListFilterBar.module.css';
@@ -25,13 +26,30 @@ function withoutFilter(value: ListFilters, key: ChipKey, options: ListFilterBarO
  * ("40,00 bis 50,00 €", "ab 1.000,00 €", "genau 49,90 €") and the records without date or amount. With two or more, "Alle
  * Filter entfernen" joins them. Each is a button with the words of what it removes; after a removal the focus goes on to the next chip.
  */
-export function ListFilterChips({ value, onChange, options }: { value: ListFilters; onChange: (next: ListFilters) => void; options: ListFilterBarOptions }) {
+export function ListFilterChips({
+  value,
+  onChange,
+  options,
+  extras = [],
+  onClearAll,
+}: {
+  value?: ListFilters | undefined;
+  onChange?: ((next: ListFilters) => void) | undefined;
+  options?: ListFilterBarOptions | undefined;
+  /** The page's own filters (ADR-0055): each one that is set (`chip`) is a chip too. */
+  extras?: readonly ExtraFilter[];
+  /** Replaces "remove all" when the page must take its own filters out together with these in one step (one navigation). */
+  onClearAll?: (() => void) | undefined;
+}) {
   const i18n = useI18n();
   const { t, money, amount } = i18n;
-  const currency = options.currency ?? 'EUR';
+  const filters: ListFilters = value ?? { period: { kind: 'all' } };
+  const opts: ListFilterBarOptions = options ?? { dateLabel: '' };
+  const change = onChange ?? (() => undefined);
+  const currency = opts.currency ?? 'EUR';
   const wrap = useRef<HTMLDivElement>(null);
   const [removed, setRemoved] = useState(false);
-  const count = activeFilterCount(value, options);
+  const count = activeFilterCount(filters, opts) + extras.filter((extra) => extra.chip !== undefined).length;
   // A removed chip takes the focus with it: it goes to the first chip left, or to the strip itself.
   useEffect(() => {
     if (!removed) return;
@@ -40,13 +58,13 @@ export function ListFilterChips({ value, onChange, options }: { value: ListFilte
     (next ?? wrap.current)?.focus();
   }, [removed, count]);
 
-  const chips: { key: ChipKey; text: string }[] = [];
-  if (periodIsSet(value, options)) {
-    const label = periodLabel(value.period, i18n);
-    chips.push({ key: 'period', text: value.dateField === undefined ? label : t('filters.chips.dateNote', { filter: label, date: t(`filters.date.${value.dateField}`) }) });
+  const chips: { key: string; text: string }[] = [];
+  if (value !== undefined && periodIsSet(filters, opts)) {
+    const label = periodLabel(filters.period, i18n);
+    chips.push({ key: 'period', text: filters.dateField === undefined ? label : t('filters.chips.dateNote', { filter: label, date: t(`filters.date.${filters.dateField}`) }) });
   }
-  if (value.direction !== undefined) chips.push({ key: 'direction', text: options.directionLabels?.[value.direction] ?? value.direction });
-  const { amountFrom: low, amountTo: high } = value;
+  if (filters.direction !== undefined) chips.push({ key: 'direction', text: opts.directionLabels?.[filters.direction] ?? filters.direction });
+  const { amountFrom: low, amountTo: high } = filters;
   if (low !== undefined || high !== undefined) {
     const first = (minor: number): string => (i18n.locale === 'de-AT' ? amount(minor, currency) : money(minor, currency));
     const text =
@@ -59,11 +77,13 @@ export function ListFilterChips({ value, onChange, options }: { value: ListFilte
           : t('filters.chip.amount.max', { amount: money(high as number, currency) });
     chips.push({ key: 'amount', text });
   }
-  if (value.missing !== undefined) chips.push({ key: 'missing', text: missingText(value.missing, value, options, t) });
+  if (filters.missing !== undefined) chips.push({ key: 'missing', text: missingText(filters.missing, filters, opts, t) });
+  for (const extra of extras) if (extra.chip !== undefined) chips.push({ key: `extra:${extra.key}`, text: extra.chip });
 
-  const remove = (key: ChipKey): void => {
+  const remove = (key: string): void => {
     setRemoved(true);
-    onChange(withoutFilter(value, key, options));
+    if (key.startsWith('extra:')) extras.find((extra) => `extra:${extra.key}` === key)?.onRemove();
+    else change(withoutFilter(filters, key as ChipKey, opts));
   };
   return (
     <div ref={wrap} className={styles['chipsWrap']} tabIndex={-1} data-testid="list-filter-chips">
@@ -85,7 +105,12 @@ export function ListFilterChips({ value, onChange, options }: { value: ListFilte
           className="btn btn-quiet btn-sm"
           onClick={() => {
             setRemoved(true);
-            onChange({ period: defaultPeriodOf(options) });
+            if (onClearAll !== undefined) {
+              onClearAll();
+              return;
+            }
+            change({ period: defaultPeriodOf(opts) });
+            for (const extra of extras) if (extra.chip !== undefined) extra.onRemove();
           }}
         >
           {t('filters.chips.removeAll')}

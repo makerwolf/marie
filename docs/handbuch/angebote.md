@@ -23,7 +23,7 @@ Die Liste zeigt die Angebote nach Stand, jeweils ein Reiter:
 | **Abgelaufen** | offen, aber das Datum bei **Gültig bis** liegt vor heute |
 
 Spalten: **Nummer**, **Kunde**, **Datum**, **Gültig bis**, **Brutto**. Das Feld **Suchen** (Platzhalter
-„Nummer, Kunde oder Betrag“) sucht in Nummer, Kunde und Betrag („49,90“ findet auch das Angebot über diesen Betrag). Die Filterleiste grenzt nach **Angebotsdatum** und **Betrag** (brutto) ein
+„Nummer, Kunde oder Betrag“) sucht in Nummer, Kunde und Betrag („49,90“ findet auch das Angebot über diesen Betrag). Die Zeile aus Suche, Zeitraum und **Filter** grenzt nach **Angebotsdatum** und **Betrag** (brutto) ein
 (Bedienung: [Belege, Nach Zeitraum und Betrag filtern](belege.md)); die Filter stehen in der Adresse, bleiben beim Wechsel der Reiter und gelten zusammen mit der Suche.
 Die Liste ist nach dem Angebotsdatum geordnet, das neueste oben. **Weitere laden** holt die nächsten Zeilen. Ein offenes
 Angebot, dessen Gültigkeit vorbei ist, trägt den Zusatz „abgelaufen“. „Abgelaufen“ wird nicht gespeichert,

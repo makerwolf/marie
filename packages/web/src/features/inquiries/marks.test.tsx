@@ -107,6 +107,7 @@ describe('marks and the filter "Mit offener Rückfrage" in the receipt list', ()
     const user = userEvent.setup();
     renderApp('/receipts');
     await screen.findByText('Alpha GmbH');
+    await user.click(screen.getByRole('button', { name: /^Filter/u }));
     await user.click(screen.getByRole('checkbox', { name: 'Mit offener Rückfrage' }));
     await waitFor(() => expect(screen.queryByText('Alpha GmbH')).not.toBeInTheDocument());
     expect(screen.getByText('Beta GmbH')).toBeInTheDocument();

@@ -7,7 +7,7 @@
  */
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
-import { captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, test } from './fixtures.ts';
+import { captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, openFilterPanel, test } from './fixtures.ts';
 import { startHarness, type Harness } from './harness.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 240_000 });
@@ -282,6 +282,7 @@ test('the list: the kind in the row, the filter by kind, the tab for settled adv
   await expect(rowOf(numbers['final'] as string).getByTestId('kind-marker')).toHaveText('Schlussrechnung');
   await captureScreen(page, '126-invoice-list-kinds');
 
+  await openFilterPanel(page);
   await page.getByRole('combobox', { name: 'Art' }).selectOption('final');
   await expect(page).toHaveURL(/kind=final/u);
   await expect(table.getByRole('row')).toHaveCount(2);
@@ -289,6 +290,7 @@ test('the list: the kind in the row, the filter by kind, the tab for settled adv
 
   await page.getByRole('tab', { name: 'Abgerechnet' }).click();
   await expect(page.getByText('Keine abgerechneten Anzahlungsrechnungen')).toBeVisible();
+  await openFilterPanel(page);
   await page.getByRole('combobox', { name: 'Art' }).selectOption('advance');
   await expect(rowOf(numbers['advance'] as string).getByTestId('kind-marker')).toHaveText('Anzahlungsrechnung');
   await expect(table.getByRole('row')).toHaveCount(2);
@@ -298,6 +300,7 @@ test('the list: the kind in the row, the filter by kind, the tab for settled adv
   await page.getByRole('tab', { name: 'Offen' }).click();
   await expect(page.getByTestId('invoice-table')).toContainText(numbers['advanceNone'] as string);
   await expect(page.getByTestId('invoice-table')).not.toContainText(numbers['advance'] as string);
+  await openFilterPanel(page);
   await page.getByRole('combobox', { name: 'Art' }).selectOption('');
   await expect(page).not.toHaveURL(/kind=/u);
 });

@@ -219,12 +219,6 @@
   margin-inline-start: var(--space-2);
 }
 
-.filter {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-}
-
 @media (max-width: 48rem) {
   .directionOptions {
     grid-template-columns: minmax(0, 1fr);

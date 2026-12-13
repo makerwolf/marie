@@ -4,6 +4,7 @@ import { callCommand } from '../../api/client';
 import { useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Icon } from '../../ui/Icon';
+import type { ExtraFilter } from '../filters';
 import styles from './Inquiries.module.css';
 import type { InquirySubjectKind } from './inquiryModel';
 
@@ -88,4 +89,17 @@ export function OpenInquiryFilter({ checked, onChange, capped = false }: { check
       )}
     </div>
   );
+}
+
+/** The choice "Mit offener Rückfrage" as a filter of the list toolbar (ADR-0055); undefined without `inquiries:read`. */
+export function useOpenInquiryExtra(checked: boolean, onChange: (value: boolean) => void, capped = false): ExtraFilter | undefined {
+  const { t } = useI18n();
+  const can = useCanReadInquiries();
+  if (!can) return undefined;
+  return {
+    key: 'open-inquiry',
+    control: <OpenInquiryFilter checked={checked} onChange={onChange} capped={capped} />,
+    chip: checked ? t('inq.filter.open') : undefined,
+    onRemove: () => onChange(false),
+  };
 }

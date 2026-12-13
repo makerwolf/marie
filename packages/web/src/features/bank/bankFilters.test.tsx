@@ -29,6 +29,7 @@ const listCalls = (api: ReturnType<typeof mockApi>) => api.callsTo('POST /api/co
 
 describe('the filters of the bank list', () => {
   it('sends the period, the direction and the amount together with state and search', async () => {
+    const user = userEvent.setup();
     const api = mockApi(routes());
     renderApp('/bank?state=all&q=Erika&period=2026-03&dir=out&min=4000&max=5000');
     await screen.findByTestId('bank-tx-list');
@@ -36,6 +37,8 @@ describe('the filters of the bank list', () => {
     expect(listCalls(api)[0]).not.toHaveProperty('state');
     const chips = within(screen.getByTestId('list-filter-chips'));
     expect(chips.getByText('Ausgang')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Filter · 2' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^Filter( ·|$)/u }));
     expect(screen.getByLabelText('Richtung')).toHaveValue('out');
     expect(screen.getByRole('option', { name: 'Eingang' })).toBeInTheDocument();
   });

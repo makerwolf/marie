@@ -4,8 +4,8 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { renderIn } from '../../test/render';
 import type { ListFilterBarOptions } from './barOptions';
-import { ListFilterBar } from './ListFilterBar';
 import { DroppedNotice, FilteredEmpty, FilterCurrencyNote, ListFilterChips } from './ListFilterChips';
+import { ListToolbar } from './ListToolbar';
 import type { ListFilters, SecondDate } from './listFilters';
 import { PERIOD_THIS_YEAR } from './period';
 
@@ -23,15 +23,14 @@ function Harness({ initial = { period: { kind: 'all' } }, options = OPTIONS, sec
   const [value, setValue] = useState<ListFilters>(initial);
   return (
     <>
-      <ListFilterBar value={value} onChange={setValue} options={options} secondDates={secondDates} today={TODAY} />
-      <ListFilterChips value={value} onChange={setValue} options={options} />
+      <ListToolbar filters={{ value, onChange: setValue, options, secondDates, today: TODAY }} />
       <output data-testid="value">{JSON.stringify(value)}</output>
     </>
   );
 }
 const current = (): ListFilters => JSON.parse(screen.getByTestId('value').textContent ?? '{}') as ListFilters;
 
-describe('the filter bar', () => {
+describe('the toolbar', () => {
   it('chooses a relative period, and "Alle" again', async () => {
     const user = userEvent.setup();
     renderIn(<Harness />);
@@ -128,11 +127,11 @@ describe('the filter bar', () => {
   });
 });
 
-describe('the amount behind "Weitere Filter"', () => {
+describe('the amount behind "Filter"', () => {
   async function open() {
     const user = userEvent.setup();
     const view = renderIn(<Harness />);
-    const more = screen.getByRole('button', { name: 'Weitere Filter' });
+    const more = screen.getByRole('button', { name: 'Filter' });
     expect(more).toHaveAttribute('aria-expanded', 'false');
     expect(screen.getByLabelText('Betrag von', { selector: 'input' })).not.toBeVisible();
     await user.click(more);
@@ -187,15 +186,58 @@ describe('the amount behind "Weitere Filter"', () => {
     expect(current().amountTo).toBeUndefined();
   });
 
-  it('opens by itself for an amount in the URL and shows it in the fields', () => {
+  it('stays closed for an amount in the URL, counts it on the button and shows it in the fields', async () => {
+    const user = userEvent.setup();
     renderIn(<Harness initial={{ period: { kind: 'all' }, amountFrom: 4000 }} />);
-    expect(screen.getByRole('button', { name: 'Weitere Filter' })).toHaveAttribute('aria-expanded', 'true');
+    const button = screen.getByRole('button', { name: 'Filter · 1' });
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    await user.click(button);
     expect(screen.getByLabelText('Betrag von')).toHaveValue('40,00');
   });
 
-  it('is not there for a list without an amount', () => {
-    renderIn(<Harness options={{ ...OPTIONS, amount: false }} />);
-    expect(screen.queryByRole('button', { name: 'Weitere Filter' })).not.toBeInTheDocument();
+  it('closes with Escape and gives the focus back to the button, and stays open while a field is left', async () => {
+    const user = userEvent.setup();
+    renderIn(<Harness />);
+    const button = screen.getByRole('button', { name: 'Filter' });
+    await user.click(button);
+    await user.click(screen.getByLabelText('Betrag von'));
+    await user.tab();
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+    await user.click(screen.getByLabelText('Betrag von'));
+    await user.keyboard('{Escape}');
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    expect(button).toHaveFocus();
+    await user.click(button);
+    await user.click(screen.getByRole('button', { name: 'Fertig' }));
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+    await user.click(button);
+    await user.click(document.body);
+    expect(button).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  it('has no button for a list with nothing for the panel', () => {
+    renderIn(<Harness options={{ dateLabel: 'Belegdatum' }} />);
+    expect(screen.queryByRole('button', { name: /^Filter/u })).not.toBeInTheDocument();
+  });
+});
+
+describe('the search and the page\'s own filters', () => {
+  it('has a search field with a hidden label, a clear button and a chip for each own filter', async () => {
+    const user = userEvent.setup();
+    const removed = vi.fn();
+    const typed = vi.fn();
+    renderIn(
+      <ListToolbar
+        search={{ id: 's', label: 'Suchen', placeholder: 'Nummer', value: 'abc', onChange: typed }}
+        extras={[{ key: 'kind', control: <label>Art<input type="checkbox" /></label>, chip: 'Art: Anzahlung', onRemove: removed }]}
+      />,
+    );
+    expect(screen.getByRole('searchbox', { name: 'Suchen' })).toHaveValue('abc');
+    await user.click(screen.getByRole('button', { name: 'Suche löschen' }));
+    expect(typed).toHaveBeenCalledWith('');
+    expect(screen.getByRole('button', { name: 'Filter · 1' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Filter entfernen: Art: Anzahlung' }));
+    expect(removed).toHaveBeenCalledOnce();
   });
 });
 

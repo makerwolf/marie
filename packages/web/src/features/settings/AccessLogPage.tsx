@@ -7,7 +7,7 @@ import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { grantState } from '../agents/AgentsPage';
-import { FilteredEmpty, ListFilterBar, ListFilterChips, emptyListFilters, instantRangeOf, periodIsSet, periodRange, type ListFilterBarOptions, type ListFilters } from '../filters';
+import { FilteredEmpty, ListToolbar, emptyListFilters, instantRangeOf, periodIsSet, periodRange, type ListFilterBarOptions, type ListFilters } from '../filters';
 import { todayIso } from '../../i18n/format';
 import { useActorLabel } from '../invoices/reopen';
 import { ACCESS_LOG_FILTER_OPTIONS } from './accessLogModel';
@@ -99,8 +99,7 @@ export function AccessLogPage({ period = emptyListFilters(), onPeriod = () => un
         </Alert>
       ) : (
         <div className="stack">
-          <ListFilterBar value={period} onChange={onPeriod} options={barOptions} />
-          <ListFilterChips value={period} onChange={onPeriod} options={barOptions} />
+          <ListToolbar filters={{ value: period, onChange: onPeriod, options: barOptions }} />
           <form
             className="card stack"
             aria-label={t('accessLog.filters')}

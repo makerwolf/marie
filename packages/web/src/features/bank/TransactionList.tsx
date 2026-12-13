@@ -7,8 +7,8 @@ import { useRefreshBank } from './bankQueries';
 import { useI18n } from '../../i18n';
 import { todayIso } from '../../i18n/format';
 import { ErrorNotice } from '../../ui/Alert';
-import { FilteredEmpty, ListFilterBar, ListFilterChips, activeFilterCount, emptyListFilters, periodRange, type ListFilterBarOptions, type ListFilters } from '../filters';
-import { MarkOf, OpenInquiryFilter, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
+import { FilteredEmpty, ListToolbar, activeFilterCount, emptyListFilters, periodRange, type ListFilterBarOptions, type ListFilters } from '../filters';
+import { MarkOf, useOpenInquiryExtra, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
 import { useDebounced } from '../receipts/useDebounced';
 import { BANK_FILTER_OPTIONS, TX_FILTERS, counterpartyOf, type TxFilter } from './bankModel';
 import { SignedAmount, StateBadge } from './parts';
@@ -69,8 +69,9 @@ export function TransactionList({
   }, [debounced]);
 
   const [withInquiry, setWithInquiry] = useState(false);
-  // "With an open inquiry": the server names the ids (up to 500); the list command then loads exactly those.
   const open = useOpenInquiryIds('bank_transaction', withInquiry);
+  const inquiryFilter = useOpenInquiryExtra(withInquiry, setWithInquiry, open.data?.capped === true);
+  // "With an open inquiry": the server names the ids (up to 500); the list command then loads exactly those.
   const ids = withInquiry ? open.data?.ids : undefined;
   const query = useInfiniteQuery({
     enabled: !withInquiry || ids !== undefined,
@@ -115,25 +116,23 @@ export function TransactionList({
 
   return (
     <div className="stack">
-      <ListFilterBar value={filters} onChange={onFilters} options={barOptions} />
-      <ListFilterChips value={filters} onChange={onFilters} options={barOptions} />
-      <div className={styles['filters']}>
-        <div className="field">
-          <label htmlFor="bank-state">{t('bankTx.filter.state')}</label>
-          <select id="bank-state" className="select" value={filter} onChange={(event) => onFilter(event.target.value as TxFilter)} data-testid="bank-state">
-            {TX_FILTERS.map((value) => (
-              <option key={value} value={value}>
-                {value === 'all' ? t('bankTx.filter.all') : t(`bankTx.state.${value}`)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="bank-search">{t('bankTx.search')}</label>
-          <input id="bank-search" className="input" type="search" autoComplete="off" value={text} onChange={(event) => setText(event.target.value)} placeholder={t('bankTx.search.placeholder')} />
-        </div>
-        <OpenInquiryFilter checked={withInquiry} onChange={setWithInquiry} capped={open.data?.capped === true} />
-      </div>
+      <ListToolbar
+        search={{ id: 'bank-search', label: t('bankTx.search'), placeholder: t('bankTx.search.placeholder'), value: text, onChange: setText }}
+        filters={{ value: filters, onChange: onFilters, options: barOptions }}
+        extras={[inquiryFilter]}
+        views={
+          <div className="field">
+            <label htmlFor="bank-state">{t('bankTx.filter.state')}</label>
+            <select id="bank-state" className="select" value={filter} onChange={(event) => onFilter(event.target.value as TxFilter)} data-testid="bank-state">
+              {TX_FILTERS.map((value) => (
+                <option key={value} value={value}>
+                  {value === 'all' ? t('bankTx.filter.all') : t(`bankTx.state.${value}`)}
+                </option>
+              ))}
+            </select>
+          </div>
+        }
+      />
       {open.isError && <ErrorNotice error={open.error} />}
       {query.isError && <ErrorNotice error={query.error} />}
       {bulk.error !== null && <ErrorNotice error={bulk.error} />}

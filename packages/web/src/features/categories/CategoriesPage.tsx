@@ -7,6 +7,7 @@ import { basisPointsToInput, parsePercentText } from '../../lib/moneyInput';
 import { ErrorNotice } from '../../ui/Alert';
 import { TextField } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
+import { ListToolbar } from '../filters';
 import { categoryChoices, categoryName } from '../yearEnd/yearEndModel';
 import { useRefreshReport } from '../yearEnd/useRefreshReport';
 import { archivedSummary, categoriesOf, filterCategories, isOwn, type CategoryAccount, type ShareDraft } from './categoriesModel';
@@ -257,22 +258,23 @@ export function CategoriesPage() {
             <h2 id="categories-list-title" className="h3">
               {t('categories.list')}
             </h2>
-            <div className={styles['filters']}>
-              <div className="field">
-                <label htmlFor={searchId}>{t('categories.search')}</label>
-                <input id={searchId} className="input" type="search" value={query} autoComplete="off" spellCheck={false} onChange={(event) => setQuery(event.target.value)} />
-              </div>
-              <label className={styles['check']}>
-                <input type="checkbox" checked={onlyWithDefault} onChange={(event) => setOnlyWithDefault(event.target.checked)} />
-                <span>{t('categories.onlyWithDefault')}</span>
-              </label>
-              {archived.archived > 0 && (
-                <label className={styles['check']}>
-                  <input type="checkbox" role="switch" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} />
-                  <span>{t('categories.showArchived')}</span>
-                </label>
-              )}
-            </div>
+            <ListToolbar
+              search={{ id: searchId, label: t('categories.search'), placeholder: t('categories.search'), value: query, onChange: setQuery }}
+              views={
+                <>
+                  <label className={styles['check']}>
+                    <input type="checkbox" checked={onlyWithDefault} onChange={(event) => setOnlyWithDefault(event.target.checked)} />
+                    <span>{t('categories.onlyWithDefault')}</span>
+                  </label>
+                  {archived.archived > 0 && (
+                    <label className={styles['check']}>
+                      <input type="checkbox" role="switch" checked={showArchived} onChange={(event) => setShowArchived(event.target.checked)} />
+                      <span>{t('categories.showArchived')}</span>
+                    </label>
+                  )}
+                </>
+              }
+            />
             {archived.archived > 0 && (
               <p className="hint" data-testid="categories-archived-count">
                 {t('categories.archivedCount', { count: archived.archived, withDefault: archived.archivedWithDefault })}

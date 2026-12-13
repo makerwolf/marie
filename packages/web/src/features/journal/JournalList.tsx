@@ -5,8 +5,8 @@ import { callCommand } from '../../api/client';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
-import { MarkOf, OpenInquiryFilter, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
-import { FilterCurrencyNote, FilteredEmpty, ListFilterBar, ListFilterChips, activeFilterCount, emptyListFilters, periodRange, type ListFilterBarOptions, type ListFilters } from '../filters';
+import { MarkOf, useInquiryMarks, useOpenInquiryExtra, useOpenInquiryIds } from '../inquiries/marks';
+import { FilterCurrencyNote, FilteredEmpty, ListToolbar, activeFilterCount, emptyListFilters, periodRange, type ListFilterBarOptions, type ListFilters } from '../filters';
 import { todayIso } from '../../i18n/format';
 import { JOURNAL_FILTER_OPTIONS } from './journalFilters';
 import styles from './Journal.module.css';
@@ -105,6 +105,7 @@ export function JournalList({
   const [withInquiry, setWithInquiry] = useState(false);
   // "With an open inquiry": the server names the ids (up to 500); the list command then loads exactly those.
   const open = useOpenInquiryIds('journal_entry', withInquiry);
+  const inquiryFilter = useOpenInquiryExtra(withInquiry, setWithInquiry, open.data?.capped === true);
   const ids = withInquiry ? open.data?.ids : undefined;
   const query = useInfiniteQuery({
     enabled: !withInquiry || ids !== undefined,
@@ -121,19 +122,20 @@ export function JournalList({
   return (
     <>
       <PageHeader title={t('journal.title')} lead={t('journal.lead')} />
-      <div className={styles['toolbar']}>
-        <div className="field">
-          <label htmlFor={filterId}>{t('journal.filter.label')}</label>
-          <select id={filterId} className="select" value={status} onChange={(event) => setStatus(event.target.value as StatusFilter)}>
-            <option value="all">{t('journal.filter.all')}</option>
-            <option value="posted">{t('journal.status.posted')}</option>
-            <option value="draft">{t('journal.status.draft')}</option>
-          </select>
-        </div>
-        <OpenInquiryFilter checked={withInquiry} onChange={setWithInquiry} capped={open.data?.capped === true} />
-      </div>
-      <ListFilterBar value={filters} onChange={onFilters} options={barOptions} />
-      <ListFilterChips value={filters} onChange={onFilters} options={barOptions} />
+      <ListToolbar
+        filters={{ value: filters, onChange: onFilters, options: barOptions }}
+        extras={[inquiryFilter]}
+        views={
+          <div className="field">
+            <label htmlFor={filterId}>{t('journal.filter.label')}</label>
+            <select id={filterId} className="select" value={status} onChange={(event) => setStatus(event.target.value as StatusFilter)}>
+              <option value="all">{t('journal.filter.all')}</option>
+              <option value="posted">{t('journal.status.posted')}</option>
+              <option value="draft">{t('journal.status.draft')}</option>
+            </select>
+          </div>
+        }
+      />
       {filters.amountFrom !== undefined || filters.amountTo !== undefined ? (
         entries.some((entry) => entry.debitTotals.some((total) => total.currency !== 'EUR')) && <FilterCurrencyNote />
       ) : null}

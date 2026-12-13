@@ -1,0 +1,150 @@
+/* The one toolbar over a list (ADR-0055): an unframed row, the panel behind "Filter", the chips below. */
+.toolbar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.search {
+  position: relative;
+  flex: 1 1 18rem;
+  min-width: 12rem;
+}
+
+.searchIcon {
+  position: absolute;
+  top: 50%;
+  left: var(--space-3);
+  display: inline-flex;
+  color: var(--text-muted);
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.search > .searchInput {
+  width: 100%;
+  padding-left: calc(var(--space-3) + 1.5rem);
+  padding-right: 2.5rem;
+}
+
+/* The own clear button replaces the browsers' different ones. */
+.searchInput::-webkit-search-cancel-button {
+  display: none;
+  appearance: none;
+}
+
+.searchClear {
+  position: absolute;
+  top: 50%;
+  right: var(--space-1);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2rem;
+  min-height: 2rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-md);
+  line-height: 1;
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+
+.searchClear:hover {
+  background: var(--surface-sunken);
+}
+
+.period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: var(--space-3);
+}
+
+.period :global(.field),
+.panel :global(.field) {
+  margin: 0;
+}
+
+.filterButton {
+  white-space: nowrap;
+}
+
+.views {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+.panelWrap {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.panelWrap[hidden] {
+  display: none;
+}
+
+.panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3) var(--space-4);
+}
+
+.extra {
+  flex: 1 1 12rem;
+  max-width: 16rem;
+}
+
+.panelHint {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+.panelFoot {
+  display: flex;
+  justify-content: flex-end;
+}
+
+@media (max-width: 40rem) {
+  .search {
+    flex: 1 1 100%;
+  }
+
+  .period {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .period > :global(.field) {
+    flex: 1 1 100%;
+  }
+
+  .extra {
+    flex: 1 1 100%;
+    max-width: none;
+  }
+
+  .views {
+    flex: 1 1 100%;
+    margin-left: 0;
+  }
+}

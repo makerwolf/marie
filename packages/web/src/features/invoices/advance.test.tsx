@@ -366,6 +366,7 @@ describe('the invoice list and the kinds', () => {
     renderApp('/invoices');
     await waitFor(() => expect(bodies.length).toBeGreaterThan(0));
     expect(bodies[0]).not.toHaveProperty('kind');
+    await user.click(await screen.findByRole('button', { name: /^Filter/u }));
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Art' }), 'Schlussrechnung');
     await waitFor(() => expect(bodies.at(-1)).toMatchObject({ kind: 'final', status: 'issued' }));
     const tab = screen.getByRole('tab', { name: 'Abgerechnet' });

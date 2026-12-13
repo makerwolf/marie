@@ -6,8 +6,8 @@ import { useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
-import { MarkOf, OpenInquiryFilter, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
-import { FilterCurrencyNote, FilteredEmpty, ListFilterBar, ListFilterChips, activeFilterCount, emptyListFilters, listFiltersToSearch, periodRange, useVatDateChoices, type ListFilterBarOptions, type ListFilterOptions, type ListFilters } from '../filters';
+import { MarkOf, useInquiryMarks, useOpenInquiryExtra, useOpenInquiryIds } from '../inquiries/marks';
+import { FilterCurrencyNote, FilteredEmpty, ListToolbar, activeFilterCount, emptyListFilters, listFiltersToSearch, periodRange, useVatDateChoices, type ExtraFilter, type ListFilterBarOptions, type ListFilterOptions, type ListFilters } from '../filters';
 import { filterParams, useRouteFilterChange } from '../filters/useRouteFilters';
 import { todayIso } from '../../i18n/format';
 import styles from './Invoices.module.css';
@@ -45,6 +45,28 @@ export function InvoiceList({ tab, search, kind, filters }: { tab: InvoiceTab; s
     return () => clearTimeout(timer);
   }, [query]);
   const [withInquiry, setWithInquiry] = useState(false);
+  const inquiryFilter = useOpenInquiryExtra(withInquiry, setWithInquiry);
+  const toKind = (next: InvoiceKindFilter | undefined): void => {
+    void navigate({ to: '/invoices', search: { ...(tab !== 'issued' && { tab }), ...(query.trim() !== '' && { q: query.trim() }), ...(next !== undefined && { kind: next }), ...filterSearch } });
+  };
+  const kindFilter: ExtraFilter = {
+    key: 'kind',
+    control: (
+      <div className="field">
+        <label htmlFor="invoice-kind">{t('invoice.kind.filter')}</label>
+        <select id="invoice-kind" className="select" value={kind ?? ''} onChange={(event) => toKind(isInvoiceKind(event.target.value) ? event.target.value : undefined)}>
+          <option value="">{t('invoice.kind.filter.all')}</option>
+          {(['regular', 'advance', 'final'] as const).map((value) => (
+            <option key={value} value={value}>
+              {t(`invoice.kind.${value}`)}
+            </option>
+          ))}
+        </select>
+      </div>
+    ),
+    chip: kind === undefined ? undefined : t('filters.chip.kind', { kind: t(`invoice.kind.${kind}`) }),
+    onRemove: () => toKind(undefined),
+  };
   // "With an open inquiry": the server names the ids (up to 500); the list command then loads exactly those.
   const open = useOpenInquiryIds('invoice', withInquiry);
   const ids = withInquiry ? open.data?.ids : undefined;
@@ -118,34 +140,12 @@ export function InvoiceList({ tab, search, kind, filters }: { tab: InvoiceTab; s
           ))}
         </div>
         <div id="invoices-panel" role="tabpanel" aria-labelledby={`invoices-tab-${tab}`} className="stack">
-          <div className={styles['listFilters']}>
-            <div className="field">
-              <label htmlFor="invoice-search">{t('invoices.search')}</label>
-              <input id="invoice-search" className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('invoices.search.placeholder')} autoComplete="off" />
-            </div>
-            <div className="field">
-              <label htmlFor="invoice-kind">{t('invoice.kind.filter')}</label>
-              <select
-                id="invoice-kind"
-                className="select"
-                value={kind ?? ''}
-                onChange={(event) => {
-                  const next = event.target.value;
-                  void navigate({ to: '/invoices', search: { ...(tab !== 'issued' && { tab }), ...(query.trim() !== '' && { q: query.trim() }), ...(isInvoiceKind(next) && { kind: next }), ...filterSearch } });
-                }}
-              >
-                <option value="">{t('invoice.kind.filter.all')}</option>
-                {(['regular', 'advance', 'final'] as const).map((value) => (
-                  <option key={value} value={value}>
-                    {t(`invoice.kind.${value}`)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <OpenInquiryFilter checked={withInquiry} onChange={setWithInquiry} />
-          </div>
-          <ListFilterBar value={filters} onChange={changeFilters} options={barOptions} secondDates={offered} />
-          <ListFilterChips value={filters} onChange={changeFilters} options={barOptions} />
+          <ListToolbar
+            search={{ id: 'invoice-search', label: t('invoices.search'), placeholder: t('invoices.search.placeholder'), value: query, onChange: setQuery }}
+            filters={{ value: filters, onChange: changeFilters, options: barOptions, secondDates: offered }}
+            extras={[kindFilter, inquiryFilter]}
+            onClearAll={() => void navigate({ to: '/invoices', search: { ...(tab !== 'issued' && { tab }), ...(query.trim() !== '' && { q: query.trim() }) } }).then(() => setWithInquiry(false))}
+          />
           {(filters.amountFrom !== undefined || filters.amountTo !== undefined) && rows.some((row) => row.currency !== 'EUR') && <FilterCurrencyNote />}
           {open.isError && <ErrorNotice error={open.error} />}
           {list.isError && <ErrorNotice error={list.error} />}

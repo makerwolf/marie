@@ -5,7 +5,7 @@ import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { todayIso } from '../../i18n/format';
-import { FilteredEmpty, ListFilterBar, ListFilterChips, activeFilterCount, emptyListFilters, periodLabel, periodRange, type ListFilterBarOptions, type ListFilters } from '../filters';
+import { FilteredEmpty, ListToolbar, activeFilterCount, emptyListFilters, periodLabel, periodRange, type ListFilterBarOptions, type ListFilters } from '../filters';
 import styles from './Private.module.css';
 import { COLUMNS, PRIVATE_FILTER_OPTIONS, displayRows, monthTotals, privateCsv, privateFileName, type DisplayRow, type PerCurrency, type PrivateKind } from './privateModel';
 
@@ -97,15 +97,16 @@ export function PrivatePage({ filters, onFilters }: { filters: ListFilters; onFi
   return (
     <>
       <PageHeader title={t('private.title')} lead={t('private.lead')} />
-      <ListFilterBar value={filters} onChange={onFilters} options={barOptions} />
-      <ListFilterChips value={filters} onChange={onFilters} options={barOptions} />
-      <div className={styles['toolbar']}>
-        {list.data !== undefined && rows.length > 0 && (
-          <button type="button" className="btn btn-sm" onClick={exportCsv} data-testid="private-csv">
-            {t('private.csv')}
-          </button>
-        )}
-      </div>
+      <ListToolbar
+        filters={{ value: filters, onChange: onFilters, options: barOptions }}
+        views={
+          list.data !== undefined && rows.length > 0 ? (
+            <button type="button" className="btn btn-sm" onClick={exportCsv} data-testid="private-csv">
+              {t('private.csv')}
+            </button>
+          ) : undefined
+        }
+      />
       {list.isError && <ErrorNotice error={list.error} />}
       {list.isPending && (
         <p role="status" className="muted">

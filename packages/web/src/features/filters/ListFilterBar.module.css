@@ -1,20 +1,4 @@
-/* The filter bar of a list (ADR-0053): period, date, direction and, behind "Weitere Filter", the amount. */
-.bar {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-3);
-  padding: var(--space-3) var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-}
-
-.row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-start;
-  gap: var(--space-3) var(--space-4);
-}
+/* The fields and chips of the list toolbar (ADR-0053, ADR-0055); the layout of the toolbar itself is ListToolbar.module.css. */
 
 .item {
   flex: 0 1 12rem;
@@ -32,28 +16,9 @@
   flex: 1 1 10rem;
 }
 
-.more {
-  align-self: flex-end;
-}
-
-.panelWrap {
-  padding-top: var(--space-3);
-  border-top: 1px solid var(--line);
-}
-
-.panelWrap[hidden] {
-  display: none;
-}
-
-.panel {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-3) var(--space-4);
-}
-
-.panel .item {
-  flex: 1 1 12rem;
-  max-width: 16rem;
+/* "Betrag von" and "bis" are items of the panel's own flow. */
+.amountGroup {
+  display: contents;
 }
 
 .panelHint {
@@ -146,13 +111,8 @@
 
 @media (max-width: 40rem) {
   .item,
-  .dates > .item,
-  .panel .item {
+  .dates > .item {
     flex: 1 1 100%;
     max-width: none;
-  }
-
-  .more {
-    align-self: stretch;
   }
 }

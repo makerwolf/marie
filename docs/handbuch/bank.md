@@ -129,20 +129,19 @@ laden**. Eine Zeile zeigt Datum, Gegenpartei, Verwendungszweck, Stand und den Be
 | **Beiseitegelegt** | Von Ihnen mit einer Begründung aus der Arbeit genommen. |
 | **Vor Startdatum** | Liegt vor dem Startdatum des Bankkontos und gilt nicht als offen. |
 
-Filter: **Stand** (die fünf Stände oder **Alle**) und **Suche** (Name, Verwendungszweck oder IBAN). Dazu kommt die
-Filterleiste über der Liste:
+Über der Liste steht eine Zeile (ADR-0055) mit der **Suche** (Name, Verwendungszweck oder IBAN), dem **Zeitraum**, der Schaltfläche **Filter** und rechts der Auswahl **Stand** (die fünf Stände oder **Alle**). Der Zeitraum steht in der Zeile selbst, Richtung und Betrag hinter **Filter**:
 
 - **Zeitraum**: dieser oder letzter Monat, dieses oder letztes Quartal, dieses oder letztes Jahr, ein bestimmter
   Monat oder ein bestimmtes Quartal, **Alle** oder **Benutzerdefiniert** (Von und Bis, eines davon darf leer
   bleiben). Es zählt das **Buchungsdatum** der Bank, nicht die Valuta. Die Liste öffnet bei **Alle**.
-- **Richtung**: **Eingang** oder **Ausgang**. Ein Eingang ist nicht in jedem Fall eine Einnahme (eine private
+- **Richtung** (hinter **Filter**): **Eingang** oder **Ausgang**. Ein Eingang ist nicht in jedem Fall eine Einnahme (eine private
   Einlage oder eine Überweisung zwischen Konten kommt auch herein), deshalb heißt es nicht „Einnahme“.
-- **Weitere Filter**, **Betrag von** und **Betrag bis**: ohne Vorzeichen, beide Grenzen gelten mit; für einen genauen
+- **Betrag von** und **Betrag bis** (hinter **Filter**): ohne Vorzeichen, beide Grenzen gelten mit; für einen genauen
   Betrag tragen Sie ihn in beide Felder ein (zum Beispiel 49,90). Eine Ausgabe von 49,90 € zeigt sich also auch bei
   „40 bis 50“.
 
 Zeitraum, Richtung und Betrag gelten zusammen mit Stand und Suche; sie stehen in der Adresse (`period`, `dir`,
-`min`, `max`), jedes Bankkonto-Fenster hat seine eigenen. Jeder gesetzte Filter steht als Chip mit „×“ über der Liste,
+`min`, `max`), jedes Bankkonto-Fenster hat seine eigenen. Jeder gesetzte Filter steht als Chip mit „×“ unter der Zeile, auf der Schaltfläche **Filter** steht ihre Zahl,
 **Alle Filter entfernen** nimmt alle weg. Bleibt die Liste wegen der Filter leer, sagt sie das und bietet dasselbe an
 (statt „Nichts offen“). Über der Liste stehen die Vorschläge für private Zahlungen und wiederkehrende Belege (siehe unten).
 

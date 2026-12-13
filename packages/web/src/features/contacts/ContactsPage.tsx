@@ -6,6 +6,7 @@ import { commandQuery, useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
+import { ListToolbar } from '../filters';
 import { useDebounced } from '../receipts/useDebounced';
 import { ContactForm } from './ContactForm';
 import { countryName, type Contact } from './model';
@@ -59,27 +60,28 @@ export function ContactsPage() {
         }
       />
       <div className="stack">
-        <div className="cluster">
-          <div className="field">
-            <label htmlFor="contact-search">{t('contacts.search')}</label>
-            <input id="contact-search" className="input" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('contacts.search.placeholder')} autoComplete="off" />
-          </div>
-          <fieldset>
-            <legend>{t('contacts.filter')}</legend>
-            <div className="cluster">
-              {(['all', 'customer', 'supplier'] as const).map((value) => (
-                <label key={value} className="choice">
-                  <input type="radio" name="contact-role" checked={role === value} onChange={() => setRole(value)} />
-                  <span>{t(`contacts.filter.${value}`)}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-          <label className="check">
-            <input type="checkbox" checked={archived} onChange={(event) => setArchived(event.target.checked)} />
-            <span>{t('contacts.showArchived')}</span>
-          </label>
-        </div>
+        <ListToolbar
+          search={{ id: 'contact-search', label: t('contacts.search'), placeholder: t('contacts.search.placeholder'), value: search, onChange: setSearch }}
+          views={
+            <>
+              <fieldset>
+                <legend>{t('contacts.filter')}</legend>
+                <div className="cluster">
+                  {(['all', 'customer', 'supplier'] as const).map((value) => (
+                    <label key={value} className="choice">
+                      <input type="radio" name="contact-role" checked={role === value} onChange={() => setRole(value)} />
+                      <span>{t(`contacts.filter.${value}`)}</span>
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+              <label className="check">
+                <input type="checkbox" checked={archived} onChange={(event) => setArchived(event.target.checked)} />
+                <span>{t('contacts.showArchived')}</span>
+              </label>
+            </>
+          }
+        />
         {query.isError && <ErrorNotice error={query.error} />}
         {archive.error !== null && <ErrorNotice error={archive.error} />}
         {query.data === undefined && !query.isError ? (

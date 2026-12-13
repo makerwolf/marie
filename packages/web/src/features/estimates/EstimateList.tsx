@@ -6,8 +6,8 @@ import { useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
-import { MarkOf, OpenInquiryFilter, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
-import { FilterCurrencyNote, FilteredEmpty, ListFilterBar, ListFilterChips, activeFilterCount, emptyListFilters, listFiltersToSearch, periodRange, useVatDateChoices, type ListFilterBarOptions, type ListFilterOptions, type ListFilters } from '../filters';
+import { MarkOf, useInquiryMarks, useOpenInquiryExtra, useOpenInquiryIds } from '../inquiries/marks';
+import { FilterCurrencyNote, FilteredEmpty, ListToolbar, activeFilterCount, emptyListFilters, listFiltersToSearch, periodRange, useVatDateChoices, type ListFilterBarOptions, type ListFilterOptions, type ListFilters } from '../filters';
 import { filterParams, useRouteFilterChange } from '../filters/useRouteFilters';
 import { todayIso } from '../../i18n/format';
 import styles from '../invoices/Invoices.module.css';
@@ -39,6 +39,7 @@ export function EstimateList({ tab, search, filters }: { tab: EstimateTab; searc
     return () => clearTimeout(timer);
   }, [query]);
   const [withInquiry, setWithInquiry] = useState(false);
+  const inquiryFilter = useOpenInquiryExtra(withInquiry, setWithInquiry);
   // "With an open inquiry": the server names the ids (up to 500); the list command then loads exactly those.
   const open = useOpenInquiryIds('estimate', withInquiry);
   const ids = withInquiry ? open.data?.ids : undefined;
@@ -108,14 +109,12 @@ export function EstimateList({ tab, search, filters }: { tab: EstimateTab; searc
           ))}
         </div>
         <div id="estimates-panel" role="tabpanel" aria-labelledby={`estimates-tab-${tab}`} className="stack">
-          <div className="field">
-            <label htmlFor="estimate-search">{t('estimates.search')}</label>
-            <input id="estimate-search" className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('estimates.search.placeholder')} autoComplete="off" />
-          </div>
-          <ListFilterBar value={filters} onChange={changeFilters} options={barOptions} />
-          <ListFilterChips value={filters} onChange={changeFilters} options={barOptions} />
+          <ListToolbar
+            search={{ id: 'estimate-search', label: t('estimates.search'), placeholder: t('estimates.search.placeholder'), value: query, onChange: setQuery }}
+            filters={{ value: filters, onChange: changeFilters, options: barOptions }}
+            extras={[inquiryFilter]}
+          />
           {(filters.amountFrom !== undefined || filters.amountTo !== undefined) && rows.some((row) => row.currency !== 'EUR') && <FilterCurrencyNote />}
-          <OpenInquiryFilter checked={withInquiry} onChange={setWithInquiry} />
           {open.isError && <ErrorNotice error={open.error} />}
           {list.isError && <ErrorNotice error={list.error} />}
           {withInquiry && open.data?.capped === true && (

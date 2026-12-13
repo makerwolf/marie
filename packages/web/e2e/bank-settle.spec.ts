@@ -165,7 +165,10 @@ test('case 1, keyboard only: three invoices in one sum, the amount of one change
   await expect(page.locator('[data-bank-row]').first()).toBeVisible();
   await tabsTo(page, (name) => name === 'Suche');
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('checkbox', { name: 'Mit offener Rückfrage' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('filter-button')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('bank-state')).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.locator('[data-bank-row]:focus')).toHaveCount(1);
   for (let step = 0; step < 6; step += 1) {

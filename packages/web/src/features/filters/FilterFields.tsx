@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useId, useState, type KeyboardEvent } from 'react';
 import { useI18n, type Locale } from '../../i18n';
 import { todayIso } from '../../i18n/format';
 import { isoToInput, parseDateText } from '../../lib/dateInput';
@@ -10,21 +10,12 @@ import { PERIOD_PRESETS, isValidYear, periodNarrows, periodRange, periodsEqual, 
 import styles from './ListFilterBar.module.css';
 
 /**
- * The bar over a list (ADR-0053, sections 2, 3 and 10): the period, the date it counts by (only when the tax profile offers a
- * second one), the direction, and behind "Weitere Filter" the amount. The period is one select, on a phone too: the six
- * relative choices, "Alle", a particular month or quarter (a year and a month or quarter choice appear) and "Benutzerdefiniert"
- * (two date fields, either may stay empty). Typed values (dates, amounts) are taken over when the field is left or Enter is
- * pressed, never half-typed; a reading the bar refuses is said at the field and changes nothing. The value is what the URL holds.
+ * The fields of the list toolbar (ADR-0053, ADR-0055): the period (one select, on a phone too: the six relative choices,
+ * "Alle", a particular month or quarter and "Benutzerdefiniert" with two date fields, either may stay empty) and, for the panel
+ * under "Filter", the date it counts by, the direction and the amount. Typed values (dates, amounts) are taken over when the
+ * field is left or Enter is pressed, never half-typed; a reading that is refused is said at the field and changes nothing.
+ * The value is what the URL holds.
  */
-export interface ListFilterBarProps {
-  readonly value: ListFilters;
-  readonly onChange: (next: ListFilters) => void;
-  readonly options: ListFilterBarOptions;
-  /** The second dates the period offers, from `useVatDateChoices`; undefined while not known (the bar keeps what the URL says). */
-  readonly secondDates?: readonly SecondDate[] | undefined;
-  /** Today, for the relative choices and the years offered; the clock when left out. */
-  readonly today?: IsoDate;
-}
 
 type Choice = 'all' | (typeof PERIOD_PRESETS)[number] | 'month' | 'quarter' | 'custom';
 const choiceOf = (period: Period): Choice => (period.kind === 'preset' ? period.preset : period.kind);
@@ -34,23 +25,17 @@ function intlTag(locale: Locale): string {
   return locale === 'de-AT' ? 'de-AT' : 'en-GB';
 }
 
-const without = <T extends object, K extends keyof T>(source: T, key: K): Omit<T, K> => {
+export const without = <T extends object, K extends keyof T>(source: T, key: K): Omit<T, K> => {
   const copy: Partial<T> = { ...source };
   delete copy[key];
   return copy as Omit<T, K>;
 };
 
-export function ListFilterBar({ value, onChange, options, secondDates, today }: ListFilterBarProps) {
+/** The period: one select, the year and month or quarter beside it when one is picked, two day fields for "Benutzerdefiniert". Labels are for screen readers only; the placeholder-less selects say what they are by their first word. */
+export function PeriodFields({ value, onChange, today }: { value: ListFilters; onChange: (next: ListFilters) => void; today?: IsoDate | undefined }) {
   const { t, locale } = useI18n();
-  const ids = { period: useId(), date: useId(), direction: useId(), year: useId(), unit: useId(), panel: useId() };
+  const ids = { period: useId(), year: useId(), unit: useId() };
   const now = today ?? todayIso();
-  const [moreOpen, setMoreOpen] = useState(value.amountFrom !== undefined || value.amountTo !== undefined);
-  // An amount arriving from outside (a link, the back button) opens its panel; closing it is the person's.
-  const amountSet = value.amountFrom !== undefined || value.amountTo !== undefined;
-  useEffect(() => {
-    if (amountSet) setMoreOpen(true);
-  }, [amountSet]);
-
   const choice = choiceOf(value.period);
   const choose = (next: Choice): void => {
     if (next === choice) return;
@@ -65,17 +50,6 @@ export function ListFilterBar({ value, onChange, options, secondDates, today }: 
     else period = { kind: 'preset', preset: next };
     onChange({ ...value, period });
   };
-
-  // A second date the period no longer offers (the profile changed inside the days chosen) falls away.
-  const latest = useRef({ value, onChange });
-  latest.current = { value, onChange };
-  useEffect(() => {
-    const current = latest.current.value;
-    if (secondDates !== undefined && current.dateField !== undefined && !secondDates.includes(current.dateField)) latest.current.onChange(without(current, 'dateField'));
-  }, [secondDates, value.dateField]);
-
-  const dateChoices = (secondDates ?? (value.dateField === undefined ? [] : [value.dateField])).filter((date) => options.dateFields === undefined || options.dateFields.includes(date));
-  const directions = options.directions ?? [];
   const monthName = (month: number): string => new Intl.DateTimeFormat(intlTag(locale), { month: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2000, month - 1, 1)));
   const nowYear = Number(now.slice(0, 4));
   const yearOptions = (selected: number | undefined): number[] => {
@@ -83,116 +57,127 @@ export function ListFilterBar({ value, onChange, options, secondDates, today }: 
     return selected !== undefined && isValidYear(selected) && !years.includes(selected) ? [...years, selected].sort((a, b) => b - a) : years;
   };
   const named = value.period.kind === 'month' || value.period.kind === 'quarter' ? value.period : undefined;
-
   return (
-    <section className={styles['bar']} aria-label={t('filters.bar.label')} data-testid="list-filter-bar">
-      <div className={styles['row']}>
+    <>
+      <div className={`field ${styles['item']}`}>
+        <label htmlFor={ids.period} className="visually-hidden">
+          {t('filters.period.label')}
+        </label>
+        <select id={ids.period} className="select" value={choice} onChange={(event) => choose(event.target.value as Choice)}>
+          <option value="all">{t('filters.period.all')}</option>
+          {PERIOD_PRESETS.map((preset) => (
+            <option key={preset} value={preset}>
+              {t(`filters.period.${preset}`)}
+            </option>
+          ))}
+          <option value="month">{t('filters.period.pickMonth')}</option>
+          <option value="quarter">{t('filters.period.pickQuarter')}</option>
+          <option value="custom">{t('filters.period.custom')}</option>
+        </select>
+      </div>
+      {named !== undefined && (
+        <>
+          <div className={`field ${styles['item']}`}>
+            <label htmlFor={ids.year} className="visually-hidden">
+              {t('filters.period.year')}
+            </label>
+            <select id={ids.year} className="select" value={named.year} onChange={(event) => onChange({ ...value, period: { ...named, year: Number(event.target.value) } })}>
+              {yearOptions(named.year).map((year) => (
+                <option key={year} value={year}>
+                  {year}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className={`field ${styles['item']}`}>
+            <label htmlFor={ids.unit} className="visually-hidden">
+              {t(named.kind === 'month' ? 'filters.period.month' : 'filters.period.quarter')}
+            </label>
+            <select
+              id={ids.unit}
+              className="select"
+              value={named.kind === 'month' ? named.month : named.quarter}
+              onChange={(event) => {
+                const number = Number(event.target.value);
+                onChange({ ...value, period: named.kind === 'month' ? { ...named, month: number } : { ...named, quarter: number } });
+              }}
+            >
+              {(named.kind === 'month' ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [1, 2, 3, 4]).map((number) => (
+                <option key={number} value={number}>
+                  {named.kind === 'month' ? monthName(number) : t('filters.period.quarterOption', { quarter: number })}
+                </option>
+              ))}
+            </select>
+          </div>
+        </>
+      )}
+      {value.period.kind === 'custom' && <CustomDays value={value} onChange={onChange} />}
+    </>
+  );
+}
+
+/** What the panel under "Filter" holds of the built-in filters: the date the period counts by, the direction and the amount. */
+export function PanelFields({ value, onChange, options, secondDates }: { value: ListFilters; onChange: (next: ListFilters) => void; options: ListFilterBarOptions; secondDates?: readonly SecondDate[] | undefined }) {
+  const { t, locale } = useI18n();
+  const ids = { date: useId(), direction: useId() };
+  const dateChoices = panelDateChoices(value, options, secondDates);
+  const directions = options.directions ?? [];
+  return (
+    <>
+      {dateChoices.length === 0 && periodNarrows(value.period) && (
+        <p className={`muted ${styles['panelHint']}`} data-testid="filter-date-name">
+          {t('filters.date.by', { date: options.dateLabel })}
+        </p>
+      )}
+      {dateChoices.length > 0 && (
         <div className={`field ${styles['item']}`}>
-          <label htmlFor={ids.period}>{t('filters.period.label')}</label>
-          <select id={ids.period} className="select" value={choice} onChange={(event) => choose(event.target.value as Choice)}>
-            <option value="all">{t('filters.period.all')}</option>
-            {PERIOD_PRESETS.map((preset) => (
-              <option key={preset} value={preset}>
-                {t(`filters.period.${preset}`)}
+          <label htmlFor={ids.date}>{t('filters.date.label')}</label>
+          <select
+            id={ids.date}
+            className="select"
+            value={value.dateField ?? ''}
+            onChange={(event) => onChange(event.target.value === '' ? without(value, 'dateField') : { ...value, dateField: event.target.value as SecondDate })}
+          >
+            <option value="">{options.dateLabel}</option>
+            {dateChoices.map((date) => (
+              <option key={date} value={date}>
+                {t(`filters.date.${date}`)}
               </option>
             ))}
-            <option value="month">{t('filters.period.pickMonth')}</option>
-            <option value="quarter">{t('filters.period.pickQuarter')}</option>
-            <option value="custom">{t('filters.period.custom')}</option>
           </select>
         </div>
-        {named !== undefined && (
-          <>
-            <div className={`field ${styles['item']}`}>
-              <label htmlFor={ids.year}>{t('filters.period.year')}</label>
-              <select
-                id={ids.year}
-                className="select"
-                value={named.year}
-                onChange={(event) => onChange({ ...value, period: { ...named, year: Number(event.target.value) } })}
-              >
-                {yearOptions(named.year).map((year) => (
-                  <option key={year} value={year}>
-                    {year}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className={`field ${styles['item']}`}>
-              <label htmlFor={ids.unit}>{t(named.kind === 'month' ? 'filters.period.month' : 'filters.period.quarter')}</label>
-              <select
-                id={ids.unit}
-                className="select"
-                value={named.kind === 'month' ? named.month : named.quarter}
-                onChange={(event) => {
-                  const number = Number(event.target.value);
-                  onChange({ ...value, period: named.kind === 'month' ? { ...named, month: number } : { ...named, quarter: number } });
-                }}
-              >
-                {(named.kind === 'month' ? [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12] : [1, 2, 3, 4]).map((number) => (
-                  <option key={number} value={number}>
-                    {named.kind === 'month' ? monthName(number) : t('filters.period.quarterOption', { quarter: number })}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </>
-        )}
-        {value.period.kind === 'custom' && <CustomDays value={value} onChange={onChange} />}
-        {dateChoices.length === 0 && periodNarrows(value.period) && (
-          <p className={`muted ${styles['item']}`} data-testid="filter-date-name">
-            {t('filters.date.by', { date: options.dateLabel })}
-          </p>
-        )}
-        {dateChoices.length > 0 && (
-          <div className={`field ${styles['item']}`}>
-            <label htmlFor={ids.date}>{t('filters.date.label')}</label>
-            <select
-              id={ids.date}
-              className="select"
-              value={value.dateField ?? ''}
-              onChange={(event) => onChange(event.target.value === '' ? without(value, 'dateField') : { ...value, dateField: event.target.value as SecondDate })}
-            >
-              <option value="">{options.dateLabel}</option>
-              {dateChoices.map((date) => (
-                <option key={date} value={date}>
-                  {t(`filters.date.${date}`)}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-        {directions.length > 0 && (
-          <div className={`field ${styles['item']}`}>
-            <label htmlFor={ids.direction}>{options.directionName ?? t('filters.direction.label')}</label>
-            <select
-              id={ids.direction}
-              className="select"
-              value={value.direction ?? ''}
-              onChange={(event) => onChange(event.target.value === '' ? without(value, 'direction') : { ...value, direction: event.target.value })}
-            >
-              <option value="">{options.allDirectionsLabel ?? t('filters.direction.all')}</option>
-              {directions.map((direction) => (
-                <option key={direction} value={direction}>
-                  {options.directionLabels?.[direction] ?? direction}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-        {options.amount === true && (
-          <button type="button" className={`btn btn-sm ${styles['more']}`} aria-expanded={moreOpen} aria-controls={ids.panel} onClick={() => setMoreOpen((open) => !open)}>
-            {t('filters.more')}
-          </button>
-        )}
-      </div>
-      {options.amount === true && (
-        <div id={ids.panel} className={styles['panelWrap']} hidden={!moreOpen}>
-          <AmountFields value={value} onChange={onChange} locale={locale} />
+      )}
+      {directions.length > 0 && (
+        <div className={`field ${styles['item']}`}>
+          <label htmlFor={ids.direction}>{options.directionName ?? t('filters.direction.label')}</label>
+          <select
+            id={ids.direction}
+            className="select"
+            value={value.direction ?? ''}
+            onChange={(event) => onChange(event.target.value === '' ? without(value, 'direction') : { ...value, direction: event.target.value })}
+          >
+            <option value="">{options.allDirectionsLabel ?? t('filters.direction.all')}</option>
+            {directions.map((direction) => (
+              <option key={direction} value={direction}>
+                {options.directionLabels?.[direction] ?? direction}
+              </option>
+            ))}
+          </select>
         </div>
       )}
-    </section>
+      {options.amount === true && <AmountFields value={value} onChange={onChange} locale={locale} />}
+    </>
   );
+}
+
+/** The second dates the panel offers: the period's say (undefined = not known yet, the URL's choice stands), cut to what the list can filter by. */
+export function panelDateChoices(value: ListFilters, options: ListFilterBarOptions, secondDates: readonly SecondDate[] | undefined): readonly SecondDate[] {
+  return (secondDates ?? (value.dateField === undefined ? [] : [value.dateField])).filter((date) => options.dateFields === undefined || options.dateFields.includes(date));
+}
+
+/** Does the panel hold any built-in field for this list? */
+export function hasPanelFields(value: ListFilters, options: ListFilterBarOptions, secondDates: readonly SecondDate[] | undefined): boolean {
+  return panelDateChoices(value, options, secondDates).length > 0 || (options.directions ?? []).length > 0 || options.amount === true;
 }
 
 /** Two date fields, either may stay empty. A start after the end is said at the end and changes nothing. */
@@ -307,7 +292,7 @@ export function AmountFields({ value, onChange, locale }: { value: ListFilters; 
     </div>
   );
   return (
-    <div className={styles['panel']} onBlur={commit} onKeyDown={onKeyDown}>
+    <div className={styles['amountGroup']} onBlur={commit} onKeyDown={onKeyDown}>
       {field(ids.from, t('filters.amount.from'), fromText, setFromText, fromError, true)}
       {field(ids.to, t('filters.amount.to'), toText, setToText, toError, false)}
       <p className={`hint ${styles['panelHint']}`} id={`${ids.from}-hint`}>
