@@ -139,6 +139,31 @@ wie er auf dem Beleg steht.
 Je Zeile gibt es auch den Schalter **Als Anlage aktivieren** für Anschaffungen, die abgeschrieben werden
 ([anlagen.md](anlagen.md)) und, bei Ausgaben, den Schalter **Privatanteil** (siehe unten).
 
+#### Vorschlag aus früheren Belegen dieses Lieferanten
+
+Hat MARIE von demselben Lieferanten schon gebuchte Belege der gleichen Richtung (Ausgabe oder Einnahme; auch
+übernommene), schlägt es **Kategorie** und **Steuercode** der Zeilen vor. Dafür braucht es kein Modell; es genügt, dass
+auf dem Beleg die UID-Nummer oder der Name des Lieferanten steht.
+
+- **Derselbe Lieferant** ist, wer dieselbe UID-Nummer hat (Leerzeichen und Groß- und Kleinschreibung zählen nicht);
+  ohne UID-Nummer auf dem Beleg entscheidet der Name ohne Groß- und Kleinschreibung, Akzente und Rechtsform am Ende
+  („Muster GmbH“ und „MUSTER“ sind derselbe). Ähnlich klingende Namen zählen nicht.
+- Gelesen werden die letzten fünf gebuchten Belege nach Belegdatum. Die Kategorie wird vorgeschlagen, wenn sich die
+  früheren Belege einig sind: bei einem oder zwei alle, bei drei und mehr mindestens drei, darunter der neueste.
+  Verglichen wird die Zeile mit demselben Steuersatz, sonst die größte Zeile des früheren Belegs. Eine Kategorie, die
+  inzwischen archiviert ist, wird nicht vorgeschlagen.
+- Der **Steuercode** ist der, den frühere Zeilen mit dieser Kategorie und diesem Satz hatten, wenn sie sich einig
+  sind; sonst der übliche Code der Kategorie, wenn sein Satz zur Zeile passt. Bei einer Zeile ohne Steuer (0 %)
+  schlägt MARIE nie einen Code vor, und aus dem Satz allein leitet es keinen ab.
+- Die Vorschläge stehen nur in **leeren** Feldern und nie über einem Wert, den Sie oder das Auslesen gesetzt haben.
+  Jedes vorgeschlagene Feld trägt den Hinweis **Wie bei früheren Belegen dieses Lieferanten**; er verschwindet, sobald
+  Sie das Feld ändern. Eine vorgeschlagene Kategorie bringt ihren Privatanteil mit, wie eine gewählte.
+- Die Vorschläge sind noch nicht gespeichert. **Speichern** und **Als bereit markieren** speichern sie wie Ihre eigenen
+  Eingaben. Eine Seite, die nur Vorschläge enthält, fragt beim Verlassen nicht nach ungespeicherten Änderungen; die
+  Vorschläge kommen beim nächsten Öffnen wieder.
+- Waren die früheren Belege nicht einig, steht über den Zeilen: „Frühere Belege von … hatten verschiedene
+  Kategorien.“ Ein Beleg einer Serie bekommt keinen Vorschlag; dort entscheidet die Vorlage.
+
 ### Speichern, bereit, buchen
 
 Unter den Feldern stehen die Aktionen:
@@ -361,6 +386,7 @@ Befehle der Belege (Details in [befehle/receipt.md](befehle/receipt.md)):
 - `receipt.get_file` liefert die Originaldatei; braucht den eigenen Bereich `files:read`.
 - `receipt.update` ändert Kopfangaben und ersetzt alle Zeilen.
 - `receipt.derive_amounts` rechnet den Betragsblock, ohne etwas zu ändern.
+- `receipt.line_proposals` schlägt Kategorie und Steuercode der Zeilen aus den früheren Belegen des Lieferanten vor; es speichert nichts, übernommen wird mit `receipt.update`.
 - `receipt.mark_ready`, `receipt.reject`, `receipt.reopen` führen die Stände.
 - `receipt.book` legt den Buchungsentwurf an; gebucht wird mit `journal.post`.
 - `receipt.attach_file` fügt einem Beleg ohne Datei das Dokument hinzu.
@@ -373,6 +399,7 @@ Befehle der Belege (Details in [befehle/receipt.md](befehle/receipt.md)):
 - Die Beschreibung einer Zeile lässt sich nicht bearbeiten; sie folgt der Kategorie.
 - Ein Beleg wird immer ganz gebucht, nicht in Teilbeträgen. Der Privatanteil ist die Ausnahme: Er teilt eine Zeile in den betrieblichen und den privaten Teil.
 - Privatanteil: je Belegzeile, mit Vorgabe je Kategorie (nur beim Wählen der Kategorie, nie rückwirkend); nicht für Serienbelege, den Import und Bankbuchungen ohne Beleg; nicht zusammen mit einer Anlage; nicht auf Einnahmen; die Seiten wurden nicht auf einem echten Telefon angesehen.
+- Vorschlag aus früheren Belegen: nur Kategorie und Steuercode; die Vorschläge werden einmal beim Öffnen eingetragen (nicht erneut, wenn Sie ein Feld leeren) und der Hinweis ist nach dem Neuladen der Seite weg; höchstens 300 Belege mit ähnlichem Namen werden durchsucht; die Seite wurde nicht auf einem Telefon angesehen.
 - Mehrere Belege auf einmal buchen oder Massenaktionen gibt es nicht; auch keine Zähler auf den Reitern.
 - Der Stand **Doppelt** wird von keinem Befehl gesetzt; Duplikate erkennt MARIE nur an identischen Dateien.
 - Ein gebuchter Beleg wird nur über das Stornieren seiner Buchung wieder änderbar ([journal.md](journal.md)); in
