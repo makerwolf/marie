@@ -148,16 +148,6 @@ export function LineEditor({
             {t('invoice.line.name.missing')}
           </div>
         )}
-        <RichTextField
-          id={`${base}-description`}
-          label={t('invoice.line.description')}
-          hideLabel
-          compact
-          placeholder={t('invoice.line.description.placeholder')}
-          value={row.description}
-          disabled={disabled}
-          onChange={(description) => onChange({ description })}
-        />
       </td>
       <td data-label={t('invoice.line.quantity')} className={styles['numCell']}>
         <label className="visually-hidden" htmlFor={`${base}-quantity`}>
@@ -271,6 +261,21 @@ export function LineEditor({
             ]}
           />
         </div>
+      </td>
+    </tr>
+    <tr className={styles['descRow']} data-description-index={index} data-dragging={dragging} {...dragProps}>
+      <td className={styles['descSpacer']} aria-hidden="true" />
+      <td colSpan={8} className={styles['descFieldCell']}>
+        <RichTextField
+          id={`${base}-description`}
+          label={t('invoice.line.description')}
+          hideLabel
+          compact
+          placeholder={t('invoice.line.description.placeholder')}
+          value={row.description}
+          disabled={disabled}
+          onChange={(description) => onChange({ description })}
+        />
       </td>
     </tr>
     {detailsOpen && (

@@ -350,9 +350,22 @@
   resize: vertical;
 }
 
-/* the description sits below the name in the same cell */
-.lineTable td.descCell textarea:global(.input) {
-  margin-top: 0.25rem;
+/* The formatted description is a row of its own below the line, over the width of the row: the line and it read as one position (no separator between them). */
+.lineTable tr.lineRow td {
+  border-bottom: 0;
+}
+
+.lineTable tr.descRow td {
+  padding-top: 0;
+  padding-bottom: var(--space-2);
+}
+
+.lineTable tr.descRow td.descFieldCell {
+  padding-left: 0.4rem;
+}
+
+.lineTable tr.descRow :global(.field) {
+  margin: 0;
 }
 
 .posCell {
@@ -699,6 +712,26 @@
     content: none;
   }
 
+  .lineTable tr.lineRow {
+    border-bottom: 0;
+    padding-bottom: var(--space-2);
+  }
+
+  .lineTable tr.descRow {
+    display: block;
+    padding: 0 0 var(--space-2);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .lineTable tr.descRow td {
+    display: block;
+    padding: 0;
+  }
+
+  .lineTable tr.descRow td.descSpacer {
+    display: none;
+  }
+
   .lineTable tr.detailsRow {
     display: block;
     border-bottom: 1px solid var(--line);
@@ -729,10 +762,19 @@
       'price tax'
       'disc disc'
       'amount amount';
-    padding: var(--space-3);
+    padding: var(--space-3) var(--space-3) var(--space-2);
+    margin-bottom: 0;
+    border: 1px solid var(--line);
+    border-bottom: 0;
+    border-radius: var(--radius) var(--radius) 0 0;
+  }
+
+  .lineTable tr.descRow {
+    padding: 0 var(--space-3) var(--space-3);
     margin-bottom: var(--space-3);
     border: 1px solid var(--line);
-    border-radius: var(--radius);
+    border-top: 0;
+    border-radius: 0 0 var(--radius) var(--radius);
   }
 
   .amountCell > div {

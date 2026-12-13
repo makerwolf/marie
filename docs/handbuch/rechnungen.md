@@ -96,7 +96,7 @@ zeigt eine geänderte Erlöskategorie.
 In der Bezeichnung können Sie einen Artikel aus dem Katalog wählen ([Artikel](artikel.md)); Bezeichnung,
 Beschreibung, Einheit, Preis und Steuer werden übernommen.
 
-Die **Beschreibung** ist ein längerer Text unter der Bezeichnung, bis 4 000 Zeichen. Sie können ihn gestalten:
+Die **Beschreibung** ist ein längerer Text in einer eigenen Zeile unter der Position, über die ganze Breite der Zeile, bis 4 000 Zeichen. Sie können ihn gestalten:
 **Fett** (`Strg+B`), **Kursiv** (`Strg+I`), **Unterstrichen** (`Strg+U`), drei Schriftgrößen, eine Farbe,
 Aufzählungen und nummerierte Listen. Die Knöpfe dafür erscheinen, sobald Sie im Feld stehen; `Tab` verlässt das
 Feld. Links, eigene Schriftarten, Tabellen und Bilder gibt es nicht; aus anderen Programmen eingefügter Text
