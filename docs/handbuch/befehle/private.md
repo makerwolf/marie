@@ -10,7 +10,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Privat](../privat.md). Zur√
 
 ## private.list
 
-The private money of one year (by entry date): every posted line on the private account or an account below it, with its kind (withdrawal, deposit, income_tax with its purpose, or paid_receipt for a receipt or invoice payment paid privately, with a link to the document, or private_share for the private part of a receipt line, booked with the receipt, also with a link), plus totals per month and per kind. Amounts are signed as in the ledger (positive: went to the owner, negative: came from the owner; a refund of income tax is negative); the rows add up to the movement of the private account.
+The private money of a calendar year (year) or a span (from/to, entry dates, inclusive; neither: every row): every posted line on the private account or an account below it, with its kind (withdrawal, deposit, income_tax with its purpose, or paid_receipt for a receipt or invoice payment paid privately, with a link to the document, or private_share for the private part of a receipt line, booked with the receipt, also with a link), plus totals per month and per kind. Amounts are signed as in the ledger (positive: went to the owner, negative: came from the owner; a refund of income tax is negative); the rows add up to the movement of the private account. direction (deposit | withdrawal) and amountFrom/amountTo (minor units, inclusive, without sign) narrow the rows; byKind and byMonth (with the year of each month) are the totals of the rows returned. year together with from or to is refused (invalid_input).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -20,7 +20,18 @@ Eingabe:
 
 ```ts
 {
-  year: number;
+  /** A calendar year; not together with from or to. Without year, from and to every row is returned. */
+  year?: number;
+  /** First entry date, inclusive. */
+  from?: string;
+  /** Last entry date, inclusive. */
+  to?: string;
+  /** deposit: the row came from the owner (negative amount); withdrawal: it went to the owner (positive amount, income tax included). */
+  direction?: "deposit" | "withdrawal";
+  /** Minor units, inclusive, compared with the amount of the row without its sign (own currency). */
+  amountFrom?: number;
+  /** Minor units, inclusive, compared with the amount of the row without its sign (own currency). */
+  amountTo?: number;
 }
 ```
 
@@ -28,7 +39,9 @@ Eingabe:
 
 ```ts
 {
-  year: number;
+  year: number | null;
+  from: string | null;
+  to: string | null;
   rows: {
     entryId: string;
     entryDate: string;
@@ -48,6 +61,7 @@ Eingabe:
     amount: number;
   }[];
   byMonth: {
+    year: number;
     month: number;
     kind: "withdrawal" | "deposit" | "income_tax" | "paid_receipt" | "private_share";
     currency: string;

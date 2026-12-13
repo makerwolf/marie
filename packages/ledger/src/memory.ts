@@ -242,6 +242,13 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     return result;
   }
 
+  #debitInRange(entry: { readonly lines: readonly { readonly amount: number; readonly currency: string }[] }, filter: EntryFilter): boolean {
+    if (filter.amountFrom === undefined && filter.amountTo === undefined) return true;
+    const totals = new Map<string, number>();
+    for (const line of entry.lines) if (line.amount > 0) totals.set(line.currency, (totals.get(line.currency) ?? 0) + line.amount);
+    return [...totals.values()].some((total) => (filter.amountFrom === undefined || total >= filter.amountFrom) && (filter.amountTo === undefined || total <= filter.amountTo));
+  }
+
   async listEntries(filter: EntryFilter): Promise<readonly JournalEntrySummary[]> {
     const ordered =
       filter.order === 'date'
@@ -259,7 +266,8 @@ export class InMemoryLedgerRepository implements LedgerRepository {
           (filter.to === undefined || entry.entryDate <= filter.to) &&
           (filter.sourceType === undefined || entry.sourceType === filter.sourceType) &&
           (filter.sourceId === undefined || entry.sourceId === filter.sourceId) &&
-          (filter.ids === undefined || filter.ids.includes(entry.id)),
+          (filter.ids === undefined || filter.ids.includes(entry.id)) &&
+          this.#debitInRange(entry, filter),
       )
       .slice(0, filter.limit)
       .map((entry) => {

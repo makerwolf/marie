@@ -341,10 +341,10 @@ export function registerInquiryCommands(registry: CommandRegistry, options: Inqu
     defineCommand({
       name: 'inquiry.list',
       description:
-        'The inquiries of the organization, newest activity first. state: open (waits for an answer of the other side), answered (the other side wrote last) or done. subject filters by kind and optionally id; ' +
+        'The inquiries of the organization, newest activity first. from/to (ISO datetimes with offset; from inclusive, to exclusive) keep those whose last activity (activityAt) lies in that span. state: open (waits for an answer of the other side), answered (the other side wrote last) or done. subject filters by kind and optionally id; ' +
         'mine keeps those you asked; waitingFor me keeps those that wait for your side (not done, and the newest sent post is the other side\'s). Each has its subject with a short label (the number of an invoice or estimate, supplier and number of a receipt, the description of an entry, the name of a bank transaction\'s counterparty, the designation of an asset, form and period of a VAT return; read now), ' +
         'who asked, the first lines of the first post, the number of sent posts, the time and side of the newest one, and unread (posts of others you have not seen). Page with before = nextBefore and beforeId = nextBeforeId (the id breaks ties between rows with the same time).',
-      input: z.object({ state: state.optional(), subject: z.object({ kind, id: id.optional() }).optional(), mine: z.boolean().optional(), waitingFor: z.literal('me').optional(), limit: z.int().min(1).max(200).default(50), before: z.iso.datetime({ offset: true }).optional(), beforeId: id.optional() }),
+      input: z.object({ state: state.optional(), subject: z.object({ kind, id: id.optional() }).optional(), mine: z.boolean().optional(), waitingFor: z.literal('me').optional(), limit: z.int().min(1).max(200).default(50), from: z.iso.datetime({ offset: true }).optional().describe('Only inquiries whose last activity is at or after this instant.'), to: z.iso.datetime({ offset: true }).optional().describe('Only inquiries whose last activity is before this instant (exclusive).'), before: z.iso.datetime({ offset: true }).optional(), beforeId: id.optional() }),
       output: z.object({ inquiries: z.array(summaryOutput), nextBefore: z.string().nullable(), nextBeforeId: id.nullable() }),
       scope: 'inquiries:read',
       risk: 'read',

@@ -204,6 +204,9 @@ export interface EntryFilter {
   readonly sourceId?: string;
   /** Only these entries (at most 500; the filter "with an open inquiry"). */
   readonly ids?: readonly string[];
+  /** Only entries whose debit total (in any one currency) lies in this range, minor units, both inclusive. */
+  readonly amountFrom?: number;
+  readonly amountTo?: number;
 }
 
 /** What posted entries moved on one account in one currency: the signed sum of the lines (debit positive). */

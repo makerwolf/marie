@@ -316,6 +316,32 @@ describe.skipIf(!databaseTestsEnabled)('journal integrity in PostgreSQL', () => 
       expect(await run((repo) => repo.listEntries({ limit: 200, ids: [] }))).toEqual([]);
     });
 
+    it('filters by the debit total of the entry before paging (amountFrom, amountTo)', async () => {
+      const all = await run((repo) => repo.listEntries({ limit: 500, order: 'date' }));
+      const totals = await run((repo) => repo.debitTotals(all.map((entry) => entry.id)));
+      const sums = all.map((entry) => (totals.get(entry.id) ?? []).map((total) => total.amount));
+      const amounts = [...new Set(sums.flat())].sort((a, b) => a - b);
+      expect(amounts.length).toBeGreaterThan(1);
+      const low = amounts[0] as number;
+      const high = amounts.at(-1) as number;
+      const wanted = (from: number, to: number) => all.filter((_entry, index) => (sums[index] ?? []).some((sum) => sum >= from && sum <= to)).map((entry) => entry.id);
+      // both bounds inclusive; an exact amount is from = to
+      expect((await run((repo) => repo.listEntries({ limit: 500, order: 'date', amountFrom: low, amountTo: low }))).map((entry) => entry.id)).toEqual(wanted(low, low));
+      expect((await run((repo) => repo.listEntries({ limit: 500, order: 'date', amountFrom: high }))).map((entry) => entry.id)).toEqual(wanted(high, Number.MAX_SAFE_INTEGER));
+      expect((await run((repo) => repo.listEntries({ limit: 500, order: 'date', amountTo: high - 1 }))).map((entry) => entry.id)).toEqual(wanted(0, high - 1));
+      // the filter runs before the limit and the cursor: pages of the filtered list
+      const expected = wanted(low, high - 1);
+      const paged: string[] = [];
+      let cursor: string | undefined;
+      for (;;) {
+        const page = await run((repo) => repo.listEntries({ limit: 2, order: 'date', amountFrom: low, amountTo: high - 1, ...(cursor !== undefined && { afterId: cursor }) }));
+        paged.push(...page.map((entry) => entry.id));
+        if (page.length < 2) break;
+        cursor = page.at(-1)?.id;
+      }
+      expect(paged).toEqual(expected);
+    });
+
     it('pages newest first with the same cursor, and gives the debit totals of many entries in one query', async () => {
       const oldest = await run((repo) => repo.listEntries({ limit: 200 }));
       const newest = await run((repo) => repo.listEntries({ limit: 200, order: 'newest' }));
