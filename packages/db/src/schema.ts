@@ -851,7 +851,7 @@ export interface ItemTable {
   organization_id: string;
   number: string | null;
   name: string;
-  description: RichText | null;
+  description: unknown;
   unit: 'piece' | 'hour' | 'day' | 'month' | 'flat' | 'km' | 'set';
   unit_price_net: number;
   account_id: string | null;
@@ -933,7 +933,7 @@ export interface DocumentLineTable {
   /** Legacy lines (before migration 0090): the one text, with no `name`. */
   description: string | null;
   name: string | null;
-  description_rich: RichText | null;
+  description_rich: unknown;
   quantity_milli: number;
   unit: 'piece' | 'hour' | 'day' | 'month' | 'flat' | 'km' | 'set';
   unit_price: number;
