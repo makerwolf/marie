@@ -73,7 +73,7 @@ export function AssignSeries({ receiptId }: { receiptId: string }) {
               <label htmlFor={selectId}>{t('assign.series')}</label>
               <select
                 id={selectId}
-                className="input"
+                className="select"
                 value={seriesId}
                 onChange={(event) => {
                   setSeriesId(event.target.value);
