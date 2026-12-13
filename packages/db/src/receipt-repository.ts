@@ -123,6 +123,7 @@ function toRecord(row: ReceiptRow, series: ReceiptSeriesRef | null): ReceiptReco
     taxTotal: row.tax_total,
     grossTotal: row.gross_total,
     statedTaxBase: row.stated_tax_base,
+    extractionHint: row.extraction_hint,
     paymentHints: (row.payment_hints ?? {}) as PaymentHints,
     rejectedReason: row.rejected_reason,
     reviewedAt: row.reviewed_at === null ? null : row.reviewed_at.toISOString(),
@@ -196,6 +197,7 @@ const COLUMN: Record<keyof Omit<ReceiptPatch, 'paymentHints'>, keyof Updateable<
   taxTotal: 'tax_total',
   grossTotal: 'gross_total',
   statedTaxBase: 'stated_tax_base',
+  extractionHint: 'extraction_hint',
 };
 
 /**

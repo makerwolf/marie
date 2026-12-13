@@ -60,7 +60,7 @@ function parseModelJson(content: string): unknown {
 export interface OllamaVisionExtractor extends Extractor {
   prepare(): Promise<void>;
   /** The second step (ADR-0057 section 3): one candidate id or null per subject; one text-only call. Throws what the client throws. */
-  assign(subjects: readonly (string | null)[], candidates: readonly AssignCandidate[]): Promise<(string | null)[]>;
+  assign(subjects: readonly (string | null)[], candidates: readonly AssignCandidate[], hint?: string | null): Promise<(string | null)[]>;
   /** The version of the assigning step; part of what a stored run was made with. */
   readonly assignVersion: string;
   describe(): Record<string, unknown>;
@@ -98,10 +98,10 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
     location: 'local',
     assignVersion: ASSIGN_VERSION,
 
-    async assign(subjects, candidates) {
+    async assign(subjects, candidates, hint) {
       const model = await verified();
       verifiedModel = model;
-      return assignCategories(client, model, subjects, candidates, { seed, keepAlive });
+      return assignCategories(client, model, subjects, candidates, { seed, keepAlive, hint: hint ?? null });
     },
 
     async prepare() {

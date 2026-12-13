@@ -24,7 +24,7 @@ export interface JobExtractor {
   readonly version: string;
   extract(file: { readonly bytes: Uint8Array; readonly mimeType: string }): Promise<Prediction>;
   /** The second step (ADR-0057 section 3): one candidate id or null per subject. Absent: no assigning (a test extractor). */
-  assign?(subjects: readonly (string | null)[], candidates: readonly { readonly id: string; readonly name: string; readonly examples?: string | null }[]): Promise<(string | null)[]>;
+  assign?(subjects: readonly (string | null)[], candidates: readonly { readonly id: string; readonly name: string; readonly examples?: string | null }[], hint?: string | null): Promise<(string | null)[]>;
   /** The version of the assigning step; stored with the pipeline version of a run that went through it. */
   readonly assignVersion?: string;
   describe?(): Readonly<Record<string, unknown>>;
@@ -264,7 +264,8 @@ export class ExtractionJob implements ExtractionPort {
   }
 
   /** The candidates of the receipt's organization and direction (a read command, run as the person), then one call of the model. */
-  async #assign(extractor: JobExtractor, subjects: readonly (string | null)[], request: ExtractionRequest): Promise<(string | null)[]> {
+  /** `tried` is false when there was nothing to ask (no subject read and no hint of the person): no call of the model was made. */
+  async #assign(extractor: JobExtractor, subjects: readonly (string | null)[], request: ExtractionRequest): Promise<{ tried: boolean; categories: (string | null)[] }> {
     const executor = this.#executor;
     if (executor === undefined || extractor.assign === undefined) throw new Error('no assigning');
     const clock = this.#options.clock ?? (() => new Date());
@@ -274,9 +275,12 @@ export class ExtractionJob implements ExtractionPort {
       { actor: { type: 'user', id: request.userId, scopes: SCOPES }, channel: 'job', organizationId: request.organizationId, now: clock() },
     );
     if (candidates.status !== 'executed') throw new Error('candidates refused');
-    const list = (candidates.output as { categories: { id: string; name: string; examples: string | null }[] }).categories;
-    if (list.length === 0) return subjects.map(() => null);
-    return extractor.assign(subjects, list);
+    const output = candidates.output as { categories: { id: string; name: string; examples: string | null }[]; extractionHint: string | null };
+    const list = output.categories;
+    const hint = output.extractionHint === null || output.extractionHint.trim() === '' ? null : output.extractionHint;
+    // the hint of the person is the subject of a row the model read none for, so a receipt with a hint is assigned even then
+    if (list.length === 0 || (hint === null && subjects.every((subject) => subject === null))) return { tried: false, categories: subjects.map(() => null) };
+    return { tried: true, categories: await extractor.assign(subjects, list, hint) };
   }
 
   async #process(request: ExtractionRequest): Promise<void> {
@@ -297,13 +301,15 @@ export class ExtractionJob implements ExtractionPort {
         result = { status: 'read', prediction };
         // The second step (ADR-0057 section 3): what was bought to a category of the organization. It never fails the run: the receipt is stored without categories.
         const subjects = lineSubjectsOf(prediction);
-        if (extractor.assign !== undefined && subjects.some((subject) => subject !== null)) {
-          assignTried = true;
+        if (extractor.assign !== undefined && subjects.length > 0) {
           try {
-            const categories = await this.#assign(extractor, subjects, request);
+            const assigned = await this.#assign(extractor, subjects, request);
+            assignTried = assigned.tried;
+            const categories = assigned.categories;
             if (categories.some((category) => category !== null)) result.categories = categories;
           } catch {
             // the code only: an error of the provider can quote the document
+            assignTried = true;
             assignFailed = true;
           }
         }

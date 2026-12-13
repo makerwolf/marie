@@ -349,6 +349,8 @@ export interface ReceiptTable {
   tax_total: number | null;
   gross_total: number | null;
   stated_tax_base: number | null;
+  /** The person's hint for the assigning step of the model reading (0093); at most 200 characters. */
+  extraction_hint: string | null;
   payment_hints: ColumnType<unknown, string, string>;
   rejected_reason: string | null;
   reviewed_at: Date | null;
