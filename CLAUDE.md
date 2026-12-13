@@ -48,7 +48,11 @@ practice allows is designed in, also when the owner's data has none.
 - Commit with `git commit -s`. Merge a finished, checked feature branch into
   local `main` without asking and report afterwards:
   `git merge --no-ff --signoff -m "…"` (`-s` on merge means strategy).
-- There is no remote. Never push or publish without being asked.
+- The remote `origin` is the private GitHub repository `makerwolf/marie`
+  (since 2026-12-13). Never push or publish without being asked; push only
+  `main` and release tags, never agent branches.
+- Releases: versions `YEAR.MONTH.N` (CONTRIBUTING.md, "Versions and
+  releases"); the first is `v2026.12.0-alpha.1`.
 - Never `git add -A` blindly.
 
 ## Data and safety rules of the owner
