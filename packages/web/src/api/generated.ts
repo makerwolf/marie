@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "049cad2591a597e8";
+export const GENERATED_COMMANDS_VERSION = "39c8a08a95a8a01f";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -4614,13 +4614,15 @@ export interface CommandTypes {
       createdAt: string;
     };
   };
-  /** List estimates, newest first, with totals per row. Filter by status (draft, issued, accepted, declined, or expired = issued and past validUntil), contact and estimate date range. `search` (words, all must match, case-insensitive) finds an estimate by its number, the contact name or the text of any line. `ids` (at most 500) keeps only those estimates. `issued` includes the expired ones (they carry expired: true). Page with afterId. */
+  /** List estimates, newest first by estimate date (then id), with totals per row. Filter by status (draft, issued, accepted, declined, or expired = issued and past validUntil), contact, estimate date range (`from`, `to`, days, inclusive) and gross amount range (`amountFrom`, `amountTo`, minor units, inclusive, compared without sign in the estimate's own currency). `search` (words, all must match, case-insensitive) finds an estimate by its number, the contact name or the text of any line; a word that reads as an amount (49,90 or 1.234,56) also matches an estimate whose gross total is that amount. `ids` (at most 500) keeps only those estimates. `issued` includes the expired ones (they carry expired: true). Page with afterId (the next page continues after that estimate in the order date descending, id descending). */
   "estimate.list": {
     input: {
       status?: "draft" | "issued" | "accepted" | "declined" | "expired";
       contactId?: string;
       from?: string;
       to?: string;
+      amountFrom?: number;
+      amountTo?: number;
       search?: string;
       ids?: string[];
       limit?: number;
@@ -8361,7 +8363,7 @@ export interface CommandTypes {
       createdAt: string;
     };
   };
-  /** List invoices and cancellation documents (estimates have estimate.list), newest first, with totals and open amount per row. Filter by status (draft, issued, partly_paid, paid, cancelled, settled = an advance invoice that a final invoice settled, or overdue = unpaid and past the due date), kind (regular, advance, final), contact and issue period. `ids` (at most 500) keeps only those documents. A row shows its kind; an advance invoice the final invoice that settled it (`settledBy`); a final invoice its deductions and the amount due. `search` (words, all must match, case-insensitive) finds a document by its number, the contact name or the text of any line. Page with afterId. */
+  /** List invoices and cancellation documents (estimates have estimate.list), newest first by the chosen date (then id), with totals and open amount per row. Filter by status (draft, issued, partly_paid, paid, cancelled, settled = an advance invoice that a final invoice settled, or overdue = unpaid and past the due date), kind (regular, advance, final), contact, a period and a gross amount range. `from` and `to` (days, both inclusive) apply to the date `dateField` names: `issue` (default), `supply` (end of the supply period) or `payment` (the date of a posted payment: the document shows when one falls in the period, sorted by the latest inside it; without a period it sorts by its latest payment, unpaid ones have no date and come first, and with a period unpaid ones drop out). `amountFrom` and `amountTo` (minor units, inclusive) compare the gross total without sign, in the own currency of the document. `ids` (at most 500) keeps only those documents. A row shows its kind; an advance invoice the final invoice that settled it (`settledBy`); a final invoice its deductions and the amount due. `search` (words, all must match, case-insensitive) finds a document by its number, the contact name or the text of any line; a word that reads as an amount (49,90 or 1.234,56) also matches a document whose gross total without sign is that amount. Page with afterId (the next page continues after that document in the order date descending, id descending). */
   "invoice.list": {
     input: {
       status?: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "settled" | "overdue";
@@ -8370,6 +8372,9 @@ export interface CommandTypes {
       contactId?: string;
       from?: string;
       to?: string;
+      dateField?: "issue" | "payment" | "supply";
+      amountFrom?: number;
+      amountTo?: number;
       search?: string;
       ids?: string[];
       limit?: number;
