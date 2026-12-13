@@ -135,6 +135,16 @@ the line; the line can then differ, and a later change of the item changes no
 document.
 _Avoid_: product, part, template
 
+## Receipts
+
+**Extraction** (Belegerkennung):
+A model reads the values of a receipt's document and fills them in as
+proposed values, each with a mark that says how well the document supports
+it. A person confirms every value; extraction never books. An organization
+has decided for it, against it, or not yet.
+_Avoid_: OCR (reading text from an image, a part at most), Auslesen as a
+name (the pages keep the verb "lesen"), AI, recognition
+
 ## Dates of a business event
 
 **Document date** (Belegdatum, on an invoice Rechnungsdatum):
