@@ -63,7 +63,7 @@ const probeOutput = z.discriminatedUnion('status', [
 
 const MESSAGES: Readonly<Record<(typeof PROBE_FAILURES)[number], string>> = {
   address_not_allowed: 'This address is not allowed. Use http:// with this machine (127.0.0.1, localhost) or a machine in your own network (a private address, or a name that resolves to one), without a user name or password.',
-  unreachable: 'Nothing answered at this address. Is Ollama running there? Inside Docker, 127.0.0.1 is the container itself, not the machine it runs on.',
+  unreachable: 'Nothing answered at this address. Is Ollama running there? Inside Docker, 127.0.0.1 is the container itself, not the machine it runs on: use http://host.docker.internal:11434 with Docker Desktop, or the address of the machine in your network on a Linux server (Ollama must listen on it, OLLAMA_HOST=0.0.0.0).',
   timeout: 'The address did not answer in time.',
   provider_error: 'The address answered, but not like Ollama.',
   no_vision_model: 'Ollama answered, but has no model here that can read images. Install one yourself (ollama pull); MARIE never downloads models.',

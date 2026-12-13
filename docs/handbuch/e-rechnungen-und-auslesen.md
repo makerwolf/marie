@@ -101,7 +101,7 @@ ohne etwas zu ändern. Schlägt eine Prüfung fehl, sagt die Seite, was zu tun i
 | Meldung der Prüfung | Was Sie tun |
 |---|---|
 | Adresse nicht erlaubt | Adresse mit `http://` für diesen Rechner oder einen Rechner im eigenen Netz, ohne Benutzername und Passwort |
-| Unter der Adresse antwortet nichts | Läuft Ollama dort? Adresse und Port prüfen. Läuft MARIE in Docker, ist `127.0.0.1` der Container selbst: die Adresse des Rechners eintragen, auf dem Ollama läuft |
+| Unter der Adresse antwortet nichts | Läuft Ollama dort? Adresse und Port prüfen. Läuft MARIE in Docker, ist `127.0.0.1` der Container selbst: die Adresse des Rechners eintragen, auf dem Ollama läuft. Mit Docker Desktop (Mac, Windows) ist das `http://host.docker.internal:11434`; auf einem Linux-Server die Adresse des Rechners im eigenen Netz, und Ollama muss dort auf dieser Adresse erreichbar sein (`OLLAMA_HOST=0.0.0.0`) |
 | Nicht rechtzeitig geantwortet | Prüfen, ob der Rechner an ist und Ollama läuft, dann noch einmal |
 | Antwortet nicht wie Ollama | Adresse und Port prüfen |
 | Kein Modell, das Bilder lesen kann | Ein solches Modell selbst mit Ollama installieren; MARIE lädt keine Modelle herunter |
