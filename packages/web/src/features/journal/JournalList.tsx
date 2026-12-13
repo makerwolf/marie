@@ -6,11 +6,26 @@ import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { MarkOf, OpenInquiryFilter, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
+import { FilterCurrencyNote, FilteredEmpty, ListFilterBar, ListFilterChips, activeFilterCount, emptyListFilters, periodRange, type ListFilterBarOptions, type ListFilters } from '../filters';
+import { todayIso } from '../../i18n/format';
+import { JOURNAL_FILTER_OPTIONS } from './journalFilters';
 import styles from './Journal.module.css';
 import { StatusBadge, type EntrySummary } from './shared';
 
 const PAGE_SIZE = 25;
 type StatusFilter = 'all' | 'posted' | 'draft';
+
+
+/** The filters as the command takes them (days inclusive, minor units without sign). */
+function journalFilterInput(filters: ListFilters) {
+  const { from, to } = periodRange(filters.period, todayIso());
+  return {
+    ...(from !== undefined && { from }),
+    ...(to !== undefined && { to }),
+    ...(filters.amountFrom !== undefined && { amountFrom: filters.amountFrom }),
+    ...(filters.amountTo !== undefined && { amountTo: filters.amountTo }),
+  };
+}
 
 /** The amount of an entry is the sum of its debit lines, per currency: the list command carries it, no request per row. */
 function EntryAmount({ entry }: { entry: EntrySummary }) {
@@ -77,8 +92,14 @@ function EmptyState({ filtered }: { filtered: boolean }) {
   );
 }
 
-export function JournalList({ initialStatus = 'all' }: { initialStatus?: StatusFilter } = {}) {
+export function JournalList({
+  initialStatus = 'all',
+  filters = emptyListFilters(),
+  onFilters = () => undefined,
+}: { initialStatus?: StatusFilter; filters?: ListFilters; onFilters?: (next: ListFilters) => void } = {}) {
   const { t } = useI18n();
+  const barOptions: ListFilterBarOptions = { ...JOURNAL_FILTER_OPTIONS, dateLabel: t('journal.filter.entryDate') };
+  const filtered = activeFilterCount(filters, barOptions) > 0;
   const [status, setStatus] = useState<StatusFilter>(initialStatus);
   const filterId = useId();
   const [withInquiry, setWithInquiry] = useState(false);
@@ -87,10 +108,10 @@ export function JournalList({ initialStatus = 'all' }: { initialStatus?: StatusF
   const ids = withInquiry ? open.data?.ids : undefined;
   const query = useInfiniteQuery({
     enabled: !withInquiry || ids !== undefined,
-    queryKey: ['command', 'journal.list', 'pages', status, ids ?? null],
+    queryKey: ['command', 'journal.list', 'pages', status, filters, ids ?? null],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
-      callCommand('journal.list', { limit: PAGE_SIZE, order: 'date', ...(status !== 'all' && { status }), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+      callCommand('journal.list', { limit: PAGE_SIZE, order: 'date', ...(status !== 'all' && { status }), ...journalFilterInput(filters), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 30_000,
   });
@@ -111,6 +132,11 @@ export function JournalList({ initialStatus = 'all' }: { initialStatus?: StatusF
         </div>
         <OpenInquiryFilter checked={withInquiry} onChange={setWithInquiry} capped={open.data?.capped === true} />
       </div>
+      <ListFilterBar value={filters} onChange={onFilters} options={barOptions} />
+      <ListFilterChips value={filters} onChange={onFilters} options={barOptions} />
+      {filters.amountFrom !== undefined || filters.amountTo !== undefined ? (
+        entries.some((entry) => entry.debitTotals.some((total) => total.currency !== 'EUR')) && <FilterCurrencyNote />
+      ) : null}
       {open.isError && <ErrorNotice error={open.error} />}
       {query.isError && <ErrorNotice error={query.error} />}
       {query.isPending && !(withInquiry && ids === undefined && open.isError) && (
@@ -118,7 +144,8 @@ export function JournalList({ initialStatus = 'all' }: { initialStatus?: StatusF
           {t('common.loading')}
         </p>
       )}
-      {query.isSuccess && entries.length === 0 && <EmptyState filtered={status !== 'all'} />}
+      {query.isSuccess && entries.length === 0 && filtered && <FilteredEmpty onClear={() => onFilters(emptyListFilters())} />}
+      {query.isSuccess && entries.length === 0 && !filtered && <EmptyState filtered={status !== 'all'} />}
       {entries.length > 0 && (
         <div className="stack">
           <div className="table-wrap" role="region" tabIndex={0} aria-label={t('journal.caption')}>

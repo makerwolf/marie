@@ -35,6 +35,7 @@ import { yearEndDe } from './messages-yearEnd-de';
 import { privateShareDe } from './messages-privateShare-de';
 import { zmDe } from './messages-zm-de';
 import { settleDe } from './messages-settle-de';
+import { filtersDe } from './messages-filters-de';
 
 export const de = {
   ...receiptsDe,
@@ -67,6 +68,7 @@ export const de = {
   ...assetsDe,
   ...journalDe,
   ...settleDe,
+  ...filtersDe,
   ...mailDe,
   // --- common
   'common.close': 'Schließen',
@@ -239,6 +241,7 @@ export const de = {
   'journal.caption': 'Buchungen',
   'journal.filter.label': 'Anzeigen',
   'journal.filter.all': 'Alle',
+  'journal.filter.entryDate': 'Buchungsdatum',
   'journal.col.date': 'Datum',
   'journal.col.number': 'Nr.',
   'journal.col.description': 'Beschreibung',

@@ -590,15 +590,24 @@ export interface DocumentFilter {
   readonly contactId?: string | undefined;
   /** Only unpaid or partly paid documents whose due date is before this day. */
   readonly overdueOn?: IsoDate | undefined;
-  /** Issue date range, both inclusive. */
+  /** Date range, both inclusive, on the day `dateField` names (default: the issue date). */
   readonly from?: IsoDate | undefined;
   readonly to?: IsoDate | undefined;
+  /**
+   * Which date `from`, `to` and the order use (ADR-0053): `issue` (default), `supply` (the end of the supply period) or `payment` (the date of the posted
+   * payments: with a period the document shows when one falls in it and sorts by the latest inside it; without a period it sorts by its latest payment
+   * and an unpaid document has no date and comes first).
+   */
+  readonly dateField?: 'issue' | 'payment' | 'supply' | undefined;
+  /** Gross total without sign, in minor units of the document's own currency, both inclusive. */
+  readonly amountFrom?: number | undefined;
+  readonly amountTo?: number | undefined;
   /** Words separated by blanks; every word must be found, case-insensitively, in the number, the contact name or the description of any line. */
   readonly search?: string | undefined;
   /** Only these documents (at most 500; the filter "with an open inquiry"). */
   readonly ids?: readonly string[] | undefined;
   readonly limit: number;
-  /** Keyset cursor: only documents older than this one (newest first). */
+  /** Keyset cursor on (sort date, id): only documents after this one in the order "date descending, id descending". An unknown id gives an empty page. */
   readonly afterId?: string | undefined;
 }
 

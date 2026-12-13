@@ -204,6 +204,10 @@ export const bankEn: Record<keyof typeof bankDe, string> = {
 
   // --- list of transactions
   'bankTx.list': 'Bank transactions',
+  'bankTx.filter.dateLabel': 'Booking date',
+  'bankTx.filter.direction': 'Direction',
+  'bankTx.filter.in': 'Incoming',
+  'bankTx.filter.out': 'Outgoing',
   'bankTx.filter.state': 'State',
   'bankTx.filter.all': 'All',
   'bankTx.state.open': 'Open',

@@ -167,7 +167,8 @@ describe('the build output', () => {
       expect(found, `${needle} must not be in the first file`).not.toContain(entry);
     }
     // A budget with some room (it was 628 kB before the split); a screen or library that creeps back in shows up here.
-    expect(entryText.length).toBeLessThan(620_000);
+    // 660 kB since 2026-12-13: the list filter bar (ADR-0053) is shared by the lists of the first file.
+    expect(entryText.length).toBeLessThan(660_000);
     // The preloads of index.html are the first file's own imports: they must not pull in the lazy parts either.
     for (const match of html.matchAll(/rel="modulepreload"[^>]*href="\/(assets\/[^"]+)"/gu)) {
       const text = await readFile(join(out, match[1] as string), 'utf8');

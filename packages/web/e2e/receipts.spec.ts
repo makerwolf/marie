@@ -593,14 +593,14 @@ test('income receipt: uploaded as Einnahme, marked and filtered in the list, rev
   // The list: the income row carries a mark; the filter keeps it in the address.
   await page.getByRole('tab', { name: 'Eingang' }).click();
   await expect(page.getByTestId('income-mark')).toHaveCount(1);
-  await page.getByTestId('direction-filter').selectOption('income');
-  await expect(page).toHaveURL(/direction=income/u);
+  await page.getByLabel('Anzeigen', { exact: true }).selectOption('income');
+  await expect(page).toHaveURL(/dir=income/u);
   await expect(page.locator('[data-receipt-row]')).toHaveCount(1);
-  await page.getByTestId('direction-filter').selectOption('expense');
-  await expect(page).toHaveURL(/direction=expense/u);
+  await page.getByLabel('Anzeigen', { exact: true }).selectOption('expense');
+  await expect(page).toHaveURL(/dir=expense/u);
   await expect(page.getByTestId('income-mark')).toHaveCount(0);
-  await page.getByTestId('direction-filter').selectOption('all');
-  await expect(page).not.toHaveURL(/direction=/u);
+  await page.getByLabel('Anzeigen', { exact: true }).selectOption('');
+  await expect(page).not.toHaveURL(/dir=/u);
 
   // Review: the kinds, the issuer, income categories, 20 % from the output codes.
   await page.getByRole('tab', { name: 'Eingang' }).click();

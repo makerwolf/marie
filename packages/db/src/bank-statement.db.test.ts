@@ -118,6 +118,18 @@ describe.skipIf(!databaseTestsEnabled)('bank statements on PostgreSQL', () => {
       expect(await ids({ text: 'rechnung 1' })).toEqual(['P-1']);
       expect(await ids({ text: 'xx11 fake' })).toEqual(['P-1', 'P-2']);
       expect(await ids({ text: '100%_' })).toEqual([]);
+      expect(await ids({ direction: 'in' })).toEqual(['P-1']);
+      expect(await ids({ direction: 'out' })).toEqual(['P-2']);
+      expect(await ids({ amountFrom: 5000, amountTo: 7000 })).toEqual(['P-2']); // a debit of -62,50 shows without its sign
+      expect(await ids({ amountFrom: 6250, amountTo: 6250 })).toEqual(['P-2']);
+      expect(await ids({ amountFrom: 10000 })).toEqual(['P-1']);
+      expect(await ids({ amountTo: 6249 })).toEqual([]);
+      expect(await ids({ text: '62,50' })).toEqual(['P-2']);
+      expect(await ids({ text: '200' })).toEqual(['P-1']);
+      expect(await ids({ text: 'papier 62,50' })).toEqual(['P-2']);
+      expect(await ids({ text: 'rechnung 62,50' })).toEqual([]);
+      expect(await ids({ text: '62,50', state: 'open', from: '2026-01-15', direction: 'out' })).toEqual(['P-2']);
+      expect(await ids({ text: '62,50', direction: 'in' })).toEqual([]);
       const page = await run(orgs.main, 'bank_transaction.list', { order: 'oldest', limit: 1 });
       expect(page['nextAfterId']).toBe(page['transactions'][0].id);
       expect(await ids({ limit: 1, afterId: page['nextAfterId'] })).toEqual(['P-2']);

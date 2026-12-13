@@ -1,5 +1,6 @@
 /** Types and small helpers of the bank screens. No arithmetic on money here: the server's numbers are shown as they are. */
 import type { CommandInput, CommandOutput } from '../../api/client';
+import type { ListFilterOptions } from '../filters';
 
 export type BankAccount = CommandOutput<'bank_account.list'>['bankAccounts'][number];
 export type Statement = CommandOutput<'bank_statement.list'>['statements'][number];
@@ -22,6 +23,9 @@ export const TX_STATES = ['open', 'drafted', 'matched', 'ignored', 'before_start
 export type TxState = (typeof TX_STATES)[number];
 export const TX_FILTERS = ['open', 'drafted', 'matched', 'ignored', 'before_start', 'all'] as const;
 export type TxFilter = (typeof TX_FILTERS)[number];
+/** What the bank list can be narrowed by (ADR-0053): the booking date, incoming or outgoing, the amount. */
+export const BANK_FILTER_OPTIONS: ListFilterOptions = { directions: ['in', 'out'], amount: true };
+
 export const isTxFilter = (value: unknown): value is TxFilter => typeof value === 'string' && (TX_FILTERS as readonly string[]).includes(value);
 
 export const BANK_VIEWS = ['transactions', 'statements'] as const;

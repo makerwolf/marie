@@ -306,13 +306,15 @@ export function registerLedgerCommands(registry: CommandRegistry, countries?: Co
     defineCommand({
       name: 'journal.list',
       description:
-        'List journal entries without lines, oldest first (order newest: newest first by creation; order date: newest entry date first, equal dates newest first). `ids` (at most 500) keeps only those entries. Page with afterId. Each entry carries what it is worth ' +
+        'List journal entries without lines, oldest first (order newest: newest first by creation; order date: newest entry date first, equal dates newest first). `ids` (at most 500) keeps only those entries. `amountFrom`/`amountTo` (minor units, inclusive) keep entries whose debit total in any one currency lies in the range (filtered before paging). Page with afterId. Each entry carries what it is worth ' +
         '(debitTotals: the sum of its debit lines per currency) and the record it was made from (sourceId, a receipt id for sourceType receipt).',
       input: z.object({
         status: entryStatus.optional(),
         from: isoDate.optional(),
         to: isoDate.optional(),
         ids: z.array(id).max(500).optional(),
+        amountFrom: z.int().min(0).optional().describe('Minor units, inclusive: only entries whose debit total (in any one currency) is at least this.'),
+        amountTo: z.int().min(0).optional().describe('Minor units, inclusive: only entries whose debit total (in any one currency) is at most this.'),
         limit: z.int().min(1).max(200).default(50),
         afterId: id.optional(),
         order: z.enum(['oldest', 'newest', 'date']).default('oldest'),
@@ -327,6 +329,8 @@ export function registerLedgerCommands(registry: CommandRegistry, countries?: Co
           ...(input.from !== undefined && { from: input.from }),
           ...(input.to !== undefined && { to: input.to }),
           ...(input.ids !== undefined && { ids: input.ids }),
+          ...(input.amountFrom !== undefined && { amountFrom: input.amountFrom }),
+          ...(input.amountTo !== undefined && { amountTo: input.amountTo }),
           ...(input.afterId !== undefined && { afterId: input.afterId }),
           order: input.order,
         });

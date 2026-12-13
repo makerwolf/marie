@@ -33,9 +33,28 @@ Jede Zeile der Liste zeigt die Art der Datei (PDF, PNG, JPEG, XML), den Lieferan
 Dateinamen), die Belegnummer, das Datum und den Bruttobetrag. Was noch fehlt, steht als Merkzettel daneben:
 **Lieferant fehlt**, **Datum fehlt**, **Betrag fehlt**. Ein Beleg einer wiederkehrenden Serie trägt die Marke
 **Wiederkehrend**, ein Einnahmebeleg die Marke **Einnahme** (Ausgaben tragen keine Marke; bei einem Einnahmebeleg
-steht statt **Lieferant fehlt** **Aussteller fehlt**). Über der Liste wählt **Anzeigen** zwischen **Alle**,
-**Ausgaben** und **Einnahmen**; die Wahl steht in der Adresse der Seite und bleibt beim Wechsel der Reiter. Unter der Liste steht die Zahl der angezeigten Belege; **Weitere laden** holt die nächsten.
+steht statt **Lieferant fehlt** **Aussteller fehlt**). Die Liste ist nach dem Belegdatum geordnet, die neuesten oben; Belege ohne Belegdatum stehen zuerst, denn sie sind unfertige Arbeit. In der Filterleiste wählt **Anzeigen** zwischen **Alle**,
+**Ausgaben** und **Einnahmen**. Unter der Liste steht die Zahl der angezeigten Belege; **Weitere laden** holt die nächsten.
 Mit den Pfeiltasten (auf, ab, `Pos1`, `Ende`) bewegen Sie sich zwischen den Zeilen, `Enter` öffnet den Beleg.
+
+### Nach Zeitraum und Betrag filtern
+
+Über der Liste steht die Filterleiste (ADR-0053): **Zeitraum** (dieser und letzter Monat, dieses und letztes Quartal, dieses und letztes
+Jahr, ein bestimmter Monat oder ein Quartal, **Alle** oder **Benutzerdefiniert** mit **Von** und **Bis**) und hinter **Weitere Filter** der
+**Betrag** (**Betrag von** und **Betrag bis**, ohne Vorzeichen, in Euro und Cent; für einen genauen Betrag tragen Sie ihn in beide Felder ein).
+Jeder gesetzte Filter erscheint als Kennzeichen mit ×; **Alle Filter entfernen** nimmt sie zusammen weg. Die Filter stehen in der Adresse der Seite,
+bleiben beim Wechsel der Reiter und beim Suchen und gelten zusammen mit ihnen. Ein Betrag in anderer Währung wird in dieser Währung verglichen, ohne Umrechnung
+(die Seite sagt es). Bleibt die Liste durch die Filter leer, steht das da, mit der Möglichkeit, die Filter zu entfernen.
+
+Der Zeitraum zählt nach dem **Belegdatum**. Bietet das Steuerprofil für den gewählten Zeitraum ein zweites Datum an, wählen Sie es neben dem
+Zeitraum: das **Zahlungsdatum** bei Ist-Besteuerung (der Beleg erscheint, wenn seine Buchung im Zeitraum liegt) oder das **Leistungsdatum** bei
+Soll-Besteuerung. So sehen Sie, was in die Umsatzsteuervoranmeldung dieses Zeitraums gehört. Die Zeile zeigt unter dem Leistungsdatum dieses Datum; das
+Zahlungsdatum steht nicht in der Zeile, es gehört zur Buchung.
+
+Belege, die der Zeitraum oder der Betrag ausschließt, weil ihnen das Datum oder der Betrag fehlt, zählt die Seite: „3 Belege ohne Belegdatum,
+anzeigen“ und „2 Belege ohne Betrag, anzeigen“. **anzeigen** zeigt genau diese Belege (ein Kennzeichen nimmt es wieder zurück). Unter dem
+Zahlungsdatum heißt es „4 Belege noch nicht bezahlt erfasst“: Belege, die noch nicht gebucht sind. Die Wahl **Ausgaben** oder **Einnahmen** steht jetzt als `dir` in der Adresse (ältere
+Adressen mit `direction` gelten weiter).
 
 Ist ein Reiter leer, erklärt die Seite, was dort stehen würde. Unter den Reitern führt **Wiederkehrende Belege**
 zu den Serien ([wiederkehrende-belege.md](wiederkehrende-belege.md)).
@@ -337,7 +356,7 @@ Befehle der Belege (Details in [befehle/receipt.md](befehle/receipt.md)):
 
 - `receipt.capture` legt eine Datei als Beleg im Eingang ab (erkennt gleiche Dateien, liest E-Rechnungen); `direction`
   sagt, ob es eine Ausgabe oder eine Einnahme ist.
-- `receipt.list` (auch nach Richtung gefiltert) und `receipt.get` listen und lesen Belege (ohne Dateiinhalt).
+- `receipt.list` (nach Stand, Richtung, Zeitraum `from` und `to` mit `dateField` `issue`, `payment` oder `supply`, Betrag `amountFrom` und `amountTo`, und `missing` für die ausgeschlossenen Belege; `order: newest` ordnet nach dem gewählten Datum; die Antwort zählt `withoutDate` und `withoutAmount`) und `receipt.get` listen und lesen Belege (ohne Dateiinhalt).
 - `receipt.get_file` liefert die Originaldatei; braucht den eigenen Bereich `files:read`.
 - `receipt.update` ändert Kopfangaben und ersetzt alle Zeilen.
 - `receipt.derive_amounts` rechnet den Betragsblock, ohne etwas zu ändern.

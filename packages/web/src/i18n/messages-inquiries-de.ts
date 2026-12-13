@@ -2,6 +2,7 @@
 export const inquiriesDe = {
   'nav.inquiries': 'Rückfragen',
   'inq.badge': '{count, plural, one {# Rückfrage mit neuen Beiträgen} other {# Rückfragen mit neuen Beiträgen}}',
+  'inq.filter.dateLabel': 'Letzte Aktivität',
   'inq.title': 'Rückfragen',
   'inq.lead': 'Fragen und Antworten zwischen Unternehmen und Steuerberatung, zu einer bestimmten Sache der Buchhaltung oder allgemein. Eine Rückfrage hält nichts auf.',
   'inq.side.organization': 'Unternehmen',
