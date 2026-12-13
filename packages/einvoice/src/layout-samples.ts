@@ -3,6 +3,7 @@
  * organization so that a person sees their own letterhead and footer on a page of every shape that matters. Deterministic: the
  * same input gives the same bytes. The caller resolves the words (`labels`) and the seller as it does for a real document.
  */
+import { richTextToPlain, type RichText } from '@marie/richtext';
 import type { DocumentKind } from './layout.js';
 import type { IsoDate } from './model.js';
 import type { PrintableAdvanceFinal, PrintableInvoice, PrintableLine, PrintableRateTotal, PrintableSeller, PrintLabels } from './printable.js';
@@ -41,6 +42,8 @@ const addDays = (date: IsoDate, days: number): IsoDate => {
 
 interface SampleLine {
   readonly description: string;
+  /** A formatted description below the name (ADR-0054), so the preview shows one. */
+  readonly details?: RichText;
   readonly quantityMilli: number;
   readonly unit: string;
   readonly unitPrice: number;
@@ -48,11 +51,33 @@ interface SampleLine {
 
 const SHORT_LINES: Record<SampleLanguage, readonly SampleLine[]> = {
   'de-AT': [
-    { description: 'Beratung und Konzeption', quantityMilli: 6_500, unit: 'hour', unitPrice: 9_500 },
+    {
+      description: 'Beratung und Konzeption',
+      details: {
+        blocks: [
+          { type: 'paragraph', runs: [{ text: 'Workshop vor Ort, ' }, { text: 'Auswertung', bold: true }, { text: ' und ' }, { text: 'schriftliches Konzept', italic: true }] },
+          { type: 'bulletList', items: [{ runs: [{ text: 'Zwei Termine zu je drei Stunden' }] }, { runs: [{ text: 'Unterlagen als PDF' }] }] },
+        ],
+      },
+      quantityMilli: 6_500,
+      unit: 'hour',
+      unitPrice: 9_500,
+    },
     { description: 'Pauschale für Reisekosten', quantityMilli: 1_000, unit: 'flat', unitPrice: 12_000 },
   ],
   en: [
-    { description: 'Consulting and concept', quantityMilli: 6_500, unit: 'hour', unitPrice: 9_500 },
+    {
+      description: 'Consulting and concept',
+      details: {
+        blocks: [
+          { type: 'paragraph', runs: [{ text: 'Workshop on site, ' }, { text: 'evaluation', bold: true }, { text: ' and ' }, { text: 'written concept', italic: true }] },
+          { type: 'bulletList', items: [{ runs: [{ text: 'Two sessions of three hours each' }] }, { runs: [{ text: 'Documents as PDF' }] }] },
+        ],
+      },
+      quantityMilli: 6_500,
+      unit: 'hour',
+      unitPrice: 9_500,
+    },
     { description: 'Flat rate for travel costs', quantityMilli: 1_000, unit: 'flat', unitPrice: 12_000 },
   ],
 };
@@ -83,7 +108,10 @@ export function layoutSampleInvoice(input: LayoutSampleInput): PrintableInvoice 
   const sourceLines = sample === 'several_pages' ? MANY_LINES(language) : SHORT_LINES[language];
   const lines: PrintableLine[] = sourceLines.map((line, index) => ({
     position: index + 1,
-    description: line.description,
+    // Lines of the new model: the name, and for the first short line a formatted description; `description` is their plain form.
+    description: line.details === undefined ? line.description : `${line.description}\n${richTextToPlain(line.details)}`,
+    name: line.description,
+    richDescription: line.details ?? null,
     quantityMilli: line.quantityMilli,
     unitLabel: labels[`unit.${line.unit}`] ?? line.unit,
     unitPrice: line.unitPrice,
