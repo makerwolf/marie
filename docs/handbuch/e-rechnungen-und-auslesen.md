@@ -208,7 +208,7 @@ Befehle (Details in [befehle/receipt.md](befehle/receipt.md)):
 - Die Empfängerprüfung kennt keinen Zustand „bestätigt“, wirkt nur im Hinweis der Prüfseite und trifft keinen
   Beleg, der vor dem 2. Dezember 2026 hochgeladen wurde oder zu einer Zeit ohne UID der Firma.
 - Keine Vorschläge für Kategorie und Steuercode. Die Zeile aus den Summen hat keinen Text, wenn die Steuer kein ganzer
-  Prozentsatz der Basis ist; mit nur dem Brutto entsteht keine Zeile. Speichern Sie die Zeilen, ersetzt die Summe der Zeilen
+  Prozentsatz der Basis ist; mit nur dem Brutto entsteht keine Zeile. Speichern Sie Zeilen mit anderen Summen, ersetzt die Summe der Zeilen
   die vorgeschlagenen Summen, und **Laut Dokument** verschwindet. Kein erneutes Lesen eines früher abgelegten Belegs; die
   E-Rechnung wird auch im Import aus dem alten System nicht gelesen.
 - Die Pfade der CII-Dateien sind gegen Muster und MARIEs eigenen Schreiber geprüft, nicht gegen das Schema;
