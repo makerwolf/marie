@@ -37,11 +37,12 @@ describe.skipIf(!databaseTestsEnabled)('model runs on PostgreSQL', () => {
   const started: ExtractionRequest[] = [];
   const reserved = new Set<string>();
   const port: ExtractionPort = {
-    provider: () => ({ provider: 'ollama', model: 'vision-test:8b' }),
     isBusy: (org, id) => reserved.has(`${org}/${id}`),
     reserve: (org, id) => (reserved.has(`${org}/${id}`) ? false : (reserved.add(`${org}/${id}`), true)),
     release: (org, id) => void reserved.delete(`${org}/${id}`),
     start: (request) => void started.push(request),
+    probe: async () => ({ status: 'failed', reason: 'unreachable', onThisMachine: true }),
+    drop: () => undefined,
   };
   const ctx = (key: 'main' | 'other', channel: CommandContext['channel'] = 'api'): CommandContext => ({
     actor: { type: 'user', id: orgs[key].user, scopes: SCOPES } satisfies Actor,
@@ -73,6 +74,13 @@ describe.skipIf(!databaseTestsEnabled)('model runs on PostgreSQL', () => {
       const created = await createOrganization(t.db, { name: key, country: 'AT', baseCurrency: 'EUR', ownerEmail: `${key}@example.test`, ownerName: key });
       orgs[key] = { id: created.organizationId, user: created.ownerUserId };
     }
+    // the setting of the main organization (ADR-0056); the other one has none and reads nothing
+    await inOrganization(
+      t.app,
+      orgs.main.id,
+      (client) => client.query(`INSERT INTO extraction_setting (organization_id, state, url, model) VALUES ($1, 'ollama', 'http://127.0.0.1:11434', 'vision-test:8b')`, [orgs.main.id]),
+      { type: 'user', id: orgs.main.user },
+    );
     const countries = new CountryRegistry();
     countries.register(austria);
     const registry = new CommandRegistry();
@@ -86,8 +94,8 @@ describe.skipIf(!databaseTestsEnabled)('model runs on PostgreSQL', () => {
   it('asks for the job after the commit and keeps the receipt in the inbox until a run is stored', async () => {
     const captured = await capture('main', 'one');
     const receipt = captured['receipt'];
-    expect(receipt).toMatchObject({ status: 'inbox', extraction: null, extractionState: { providerOn: true, provider: 'ollama', model: 'vision-test:8b', jobRunning: true } });
-    expect(started.at(-1)).toMatchObject({ organizationId: orgs.main.id, receiptId: receipt['id'], fileId: receipt['files'][0].id, userId: orgs.main.user, mimeType: 'application/pdf' });
+    expect(receipt).toMatchObject({ status: 'inbox', extraction: null, extractionState: { providerOn: true, provider: 'ollama', model: 'vision-test:8b', setting: 'ollama', jobRunning: true } });
+    expect(started.at(-1)).toMatchObject({ url: 'http://127.0.0.1:11434', model: 'vision-test:8b', organizationId: orgs.main.id, receiptId: receipt['id'], fileId: receipt['files'][0].id, userId: orgs.main.user, mimeType: 'application/pdf' });
   });
 
   it('stores the run and its fields, proposes the values and marks each field', async () => {

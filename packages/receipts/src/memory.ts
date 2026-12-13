@@ -37,6 +37,7 @@ import {
   type ReceiptLineRecord,
   type IncomeReceiptTurnover,
   type IncomeReceiptTurnoverRow,
+  type WaitingReceipt,
 } from './repository.js';
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
@@ -296,6 +297,17 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       }
     }
     return { rows: [...sums.values()].sort((a, b) => a.year - b.year || a.month - b.month || ((a.accountId ?? '') < (b.accountId ?? '') ? -1 : 1) || ((a.taxCodeKey ?? '') < (b.taxCodeKey ?? '') ? -1 : 1)), foreignCurrencyDocuments };
+  }
+
+  async listWaitingForModel(mimeTypes: readonly string[], limit: number): Promise<{ readonly total: number; readonly items: readonly WaitingReceipt[] }> {
+    const waiting: WaitingReceipt[] = [];
+    for (const stored of this.#receipts) {
+      await this.#sync(stored);
+      const file = stored.fileIds[0] === undefined ? undefined : this.#files.get(stored.fileIds[0]);
+      if (stored.record.status !== 'inbox' || stored.extraction !== null || file === undefined || !mimeTypes.includes(file.mimeType)) continue;
+      waiting.push({ receiptId: stored.record.id, fileId: file.id, storageKey: file.storageKey, mimeType: file.mimeType });
+    }
+    return { total: waiting.length, items: waiting.slice(0, limit) };
   }
 
   async countByStatus(): Promise<Readonly<Partial<Record<ReceiptStatus, number>>>> {

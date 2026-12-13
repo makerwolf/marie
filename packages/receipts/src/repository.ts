@@ -544,6 +544,15 @@ export type ReceiptErrorCode =
   | 'invalid_input'
   | 'file_changed'
   | 'no_provider'
+  | 'extraction_address_not_allowed'
+  | 'extraction_unreachable'
+  | 'extraction_timeout'
+  | 'extraction_provider_error'
+  | 'extraction_no_vision_model'
+  | 'extraction_busy'
+  | 'extraction_model_unavailable'
+  | 'extraction_trust_needed'
+  | 'extraction_not_set_up'
   | 'structured_run'
   | 'job_running'
   | 'job_only'
@@ -587,6 +596,14 @@ export interface IncomeReceiptTurnover {
   readonly foreignCurrencyDocuments: number;
 }
 
+/** A receipt in the inbox with the file a model could read. */
+export interface WaitingReceipt {
+  readonly receiptId: string;
+  readonly fileId: string;
+  readonly storageKey: string;
+  readonly mimeType: string;
+}
+
 export interface ReceiptRepository {
   /** The receipt a file with these bytes belongs to, with that file; undefined if the bytes are new to the organization. */
   findByContent(sha256: string): Promise<ReceiptDetail | undefined>;
@@ -617,6 +634,11 @@ export interface ReceiptRepository {
    * document date; a receipt without either is left out), per account and tax code, in `currency` (a receipt without a currency counts as in it). One aggregate query.
    */
   incomeTurnoverByMonth(range: { readonly from: string; readonly to: string }, currency: string): Promise<IncomeReceiptTurnover>;
+  /**
+   * The receipts in the inbox whose original file has one of `mimeTypes` and that have no extraction run yet (neither a structured nor a model
+   * run), oldest first: what "read the receipts that wait" would read (ADR-0056). `total` counts all of them, `items` holds at most `limit`.
+   */
+  listWaitingForModel(mimeTypes: readonly string[], limit: number): Promise<{ readonly total: number; readonly items: readonly WaitingReceipt[] }>;
   /** How many receipts are in each status (a status without receipts is absent). One aggregate query. */
   countByStatus(): Promise<Readonly<Partial<Record<ReceiptStatus, number>>>>;
   /** Without lines and entries, oldest first unless the filter says otherwise. */

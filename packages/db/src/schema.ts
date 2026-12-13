@@ -658,6 +658,17 @@ export interface BankFetchKeyTable {
   set_by_actor_id: Derived<string>;
 }
 
+export interface ExtractionSettingTable {
+  organization_id: string;
+  state: 'off' | 'ollama';
+  url: string | null;
+  model: string | null;
+  trusted_network: Generated<boolean>;
+  updated_at: Derived<Date>;
+  updated_by_actor_type: Derived<string>;
+  updated_by_actor_id: Derived<string>;
+}
+
 export interface OrganizationSetupTable {
   organization_id: string;
   origin: 'sevdesk' | 'new' | null;
@@ -1257,6 +1268,7 @@ export interface Database {
   bank_connection: BankConnectionTable;
   bank_fetch_key: BankFetchKeyTable;
   organization_setup: OrganizationSetupTable;
+  extraction_setting: ExtractionSettingTable;
   bank_statement: BankStatementTable;
   bank_transaction: BankTransactionTable;
   bank_match: BankMatchTable;

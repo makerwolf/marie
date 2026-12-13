@@ -30,6 +30,7 @@ import {
   type ReceiptFilterCounts,
   type ReceiptFxSnapshot,
   type ReceiptDirection,
+  type WaitingReceipt,
   type ReceiptKind,
   type ReceiptLineRecord,
   type ReceiptPatch,
@@ -444,6 +445,20 @@ export class PgReceiptRepository implements ReceiptRepository {
       rows: rows.map((row) => ({ year: row.year, month: row.month, accountId: row.account_id, taxCodeKey: row.tax_code, net: parseSafeInteger(row.net), gross: parseSafeInteger(row.gross) })),
       foreignCurrencyDocuments: parseSafeInteger(foreign[0]?.n ?? '0'),
     };
+  }
+
+  async listWaitingForModel(mimeTypes: readonly string[], limit: number): Promise<{ readonly total: number; readonly items: readonly WaitingReceipt[] }> {
+    if (mimeTypes.length === 0) return { total: 0, items: [] };
+    const waiting = this.#db
+      .selectFrom('receipt as r')
+      .innerJoin('receipt_file as rf', (join) => join.onRef('rf.receipt_id', '=', 'r.id').onRef('rf.organization_id', '=', 'r.organization_id').on('rf.position', '=', 1))
+      .innerJoin('file as f', (join) => join.onRef('f.id', '=', 'rf.file_id').onRef('f.organization_id', '=', 'rf.organization_id'))
+      .where('r.status', '=', 'inbox')
+      .where('f.mime_type', 'in', [...mimeTypes])
+      .where((eb) => eb.not(eb.exists(eb.selectFrom('extraction_run as x').select('x.id').whereRef('x.receipt_id', '=', 'r.id').whereRef('x.organization_id', '=', 'r.organization_id'))));
+    const total = await waiting.select(sql<string>`count(*)`.as('n')).executeTakeFirstOrThrow();
+    const rows = await waiting.select(['r.id as receipt_id', 'f.id as file_id', 'f.storage_key', 'f.mime_type']).orderBy('r.id').limit(limit).execute();
+    return { total: Number(total.n), items: rows.map((row) => ({ receiptId: row.receipt_id, fileId: row.file_id, storageKey: row.storage_key, mimeType: row.mime_type })) };
   }
 
   async countByStatus(): Promise<Readonly<Partial<Record<ReceiptStatus, number>>>> {
