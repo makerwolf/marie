@@ -280,7 +280,7 @@ function assignCategories(lines: NewReceiptLine[], assignment: LineAssignment, f
   });
   if (categories.length === 0) return;
   fields.push({ name: 'lineCategories', value: categories, confidence: null, reasons: ['assigned_from_subject'] });
-  if (codes.length > 0) fields.push({ name: 'lineTaxCodes', value: codes, confidence: null, reasons: [...new Set(codes.map((code) => code.source))] });
+  if (codes.length > 0) fields.push({ name: 'lineTaxCodes', value: codes, confidence: null, reasons: [...new Set(codes.map((code) => (code.source === 'history' ? 'from_history' : 'category_default')))] });
 }
 
 // --- what the page says about a value (section 6) ---
@@ -356,7 +356,7 @@ export function heldLinePositions(receipt: ReceiptDetail, field: StoredExtractio
     const line = receipt.lines.find((candidate) => candidate.position === entry.position);
     if (line === undefined) continue;
     if (field.name === 'lineCategories' && line.accountId === entry.accountId) held.push({ position: entry.position, reason: 'assigned_from_subject' });
-    if (field.name === 'lineTaxCodes' && line.taxCodeKey === entry.taxCodeKey) held.push({ position: entry.position, reason: typeof entry.source === 'string' ? entry.source : 'category_default' });
+    if (field.name === 'lineTaxCodes' && line.taxCodeKey === entry.taxCodeKey) held.push({ position: entry.position, reason: entry.source === 'history' ? 'from_history' : 'category_default' });
   }
   return held;
 }
