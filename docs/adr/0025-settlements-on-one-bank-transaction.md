@@ -268,6 +268,27 @@ fee is added by hand); no proposal for a pay-out whose remittance names no
 numbers; the number search finds a number inside a longer one (as the
 single suggestion does); the texts were not read by the owner.
 
+## As built (2026-12-13): foreign-currency receipts
+
+A receipt in another currency than the bank account (ADR-0026, ADR-0045
+slice 3) can be a part of `bank_transaction.settle` and its preview. The
+receipt part takes `amount` (positive minor units of the bank account: what
+the account pays or receives for the whole document), and optionally
+`vatRate` and `vatRateSource: 'import'`, exactly as `bank_transaction.match`
+does, and plans through the same `planReceiptBooking` call (`baseAmount`,
+`vatRate`, `vatRateSource`). The amount is required: there is no "what is
+left" default because the other parts share the transaction (`amount_mismatch`
+at the part, also in the preview). A receipt in the bank's currency still
+refuses `amount` and the rate. The sevdesk import passes the bank amount and,
+for `as_booked`, the old rate of the voucher to the part; a voucher paid in
+cash stays out (settlements are bank only). The web editor shows a required
+field "Betrag auf dem Konto" at the row of such a receipt.
+
+Limits: an invoice in a foreign currency is still refused as a part; the
+amount is never proposed; the entry of such a part follows the rules of a
+single match (the tax is converted, not the stated one, Q-72 e); not tried
+with the real export, a real payout statement or on a phone.
+
 ## Alternatives considered
 
 - **A clearing account.** Invoice and expense are booked against an account

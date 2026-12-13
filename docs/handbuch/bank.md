@@ -296,7 +296,10 @@ So gehen Sie vor:
    Treffer auswählen" auch viele auf einmal), und wählen Sie "Ausgewählte hinzufügen". Die Suche zeigt offene Rechnungen
    und bereite Belege beider Richtungen.
 3. Bei einer Rechnung steht als Betrag, was offen ist. Zahlt der Kunde nur einen Teil, ändern Sie den Betrag.
-   Ein Beleg wird immer als Ganzes gebucht.
+   Ein Beleg wird immer als Ganzes gebucht. Lautet ein Beleg auf eine andere Währung als das Bankkonto (zum Beispiel
+   US-Dollar), tragen Sie unter "Betrag auf dem Konto" ein, was das Konto für den ganzen Beleg zahlt oder erhält.
+   Diesen Betrag gibt es nicht vorab: Die anderen Teile teilen sich dieselbe Bewegung. Eine Rechnung in Fremdwährung
+   kann noch kein Teil sein.
 4. Eine Gebühr ohne Beleg fügen Sie mit "Gebühr ohne Beleg hinzufügen" an: Richtung, Kategorie, Steuer und
    Bruttobetrag.
 5. Das Zahlungsdatum ist das Buchungsdatum der Bewegung; Sie können es ändern.

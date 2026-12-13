@@ -243,7 +243,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   supplier before the month of the supply (Q-06 d).
 - Foreign currency (ADR-0026, first slice built): a receipt that shows
   Austrian tax; the monthly rate of the ministry as a setting; a screen for
-  the stored rates; a foreign receipt in a settlement, in several payments
+  the stored rates; a foreign receipt in several payments
   and in the sevdesk import (expense vouchers come in since 2026-12-08,
   ADR-0041, revenue vouchers since 2026-12-10, ADR-0045; invoices still skip); matching by
   amount on the bank screen (found by its number only).
@@ -657,8 +657,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   2026-12-10, limits in its "As built"): an existing filled mapping file
   or draft lacks the income rows, so a run reports
   `account_mapping_undecided` until they are decided; no proposals for
-  income rows; a foreign-currency income receipt is not applied in a
-  settlement; the cash-box payment of a foreign income receipt is not
+  income rows; the cash-box payment of a foreign income receipt is not
   booked; the option texts of the
   select "Art" were shortened (2026-12-10) and not looked at by eye;
   never run with the real export. Tests that
@@ -673,8 +672,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   takes `expense_refund` and the voucher comes in as a supplier credit
   note. Never run with the real export; a voucher with refund and income
   lines stays open (`open_receipt_refund_mixed_lines`); nothing links the
-  credit note to the original receipt; a refund in a foreign currency is not applied in a settlement
-  (`not_supported_yet`, the receipts stay ready); the e2e only counts the three kinds, it does
+  credit note to the original receipt; a refund in a foreign currency is applied in a settlement since
+  2026-12-13 (ADR-0025 "As built (2026-12-13)", never run with the real export); the e2e only counts the three kinds, it does
   not choose the refund; the new sentences were not read by the owner. A
   filled mapping file or draft of before keeps its income rows as they
   were decided.
@@ -707,8 +706,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 - Income receipts in a foreign currency (ADR-0045 slice 3, built
   2026-12-10, migration 0073, limits in its "As built"): the entry takes
-  the converted tax, not the stated one (Q-72 e); not in a settlement or
-  in several payments; `booking.record_income` stays base currency; the
+  the converted tax, not the stated one (Q-72 e); a settlement takes it since
+  2026-12-13 (ADR-0025), not several payments; `booking.record_income` stays base currency; the
   supply-day rate rule is tested with the toy country only (the Austrian
   module refuses the accrual tax point); never tried with a real payout
   statement, a real dollar credit or fetched rates; not seen on a phone.
