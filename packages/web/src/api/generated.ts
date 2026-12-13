@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "76ad4e5ccd5fd544";
+export const GENERATED_COMMANDS_VERSION = "39c8a08a95a8a01f";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -4614,13 +4614,15 @@ export interface CommandTypes {
       createdAt: string;
     };
   };
-  /** List estimates, newest first, with totals per row. Filter by status (draft, issued, accepted, declined, or expired = issued and past validUntil), contact and estimate date range. `search` (words, all must match, case-insensitive) finds an estimate by its number, the contact name or the text of any line. `ids` (at most 500) keeps only those estimates. `issued` includes the expired ones (they carry expired: true). Page with afterId. */
+  /** List estimates, newest first by estimate date (then id), with totals per row. Filter by status (draft, issued, accepted, declined, or expired = issued and past validUntil), contact, estimate date range (`from`, `to`, days, inclusive) and gross amount range (`amountFrom`, `amountTo`, minor units, inclusive, compared without sign in the estimate's own currency). `search` (words, all must match, case-insensitive) finds an estimate by its number, the contact name or the text of any line; a word that reads as an amount (49,90 or 1.234,56) also matches an estimate whose gross total is that amount. `ids` (at most 500) keeps only those estimates. `issued` includes the expired ones (they carry expired: true). Page with afterId (the next page continues after that estimate in the order date descending, id descending). */
   "estimate.list": {
     input: {
       status?: "draft" | "issued" | "accepted" | "declined" | "expired";
       contactId?: string;
       from?: string;
       to?: string;
+      amountFrom?: number;
+      amountTo?: number;
       search?: string;
       ids?: string[];
       limit?: number;
@@ -8361,7 +8363,7 @@ export interface CommandTypes {
       createdAt: string;
     };
   };
-  /** List invoices and cancellation documents (estimates have estimate.list), newest first, with totals and open amount per row. Filter by status (draft, issued, partly_paid, paid, cancelled, settled = an advance invoice that a final invoice settled, or overdue = unpaid and past the due date), kind (regular, advance, final), contact and issue period. `ids` (at most 500) keeps only those documents. A row shows its kind; an advance invoice the final invoice that settled it (`settledBy`); a final invoice its deductions and the amount due. `search` (words, all must match, case-insensitive) finds a document by its number, the contact name or the text of any line. Page with afterId. */
+  /** List invoices and cancellation documents (estimates have estimate.list), newest first by the chosen date (then id), with totals and open amount per row. Filter by status (draft, issued, partly_paid, paid, cancelled, settled = an advance invoice that a final invoice settled, or overdue = unpaid and past the due date), kind (regular, advance, final), contact, a period and a gross amount range. `from` and `to` (days, both inclusive) apply to the date `dateField` names: `issue` (default), `supply` (end of the supply period) or `payment` (the date of a posted payment: the document shows when one falls in the period, sorted by the latest inside it; without a period it sorts by its latest payment, unpaid ones have no date and come first, and with a period unpaid ones drop out). `amountFrom` and `amountTo` (minor units, inclusive) compare the gross total without sign, in the own currency of the document. `ids` (at most 500) keeps only those documents. A row shows its kind; an advance invoice the final invoice that settled it (`settledBy`); a final invoice its deductions and the amount due. `search` (words, all must match, case-insensitive) finds a document by its number, the contact name or the text of any line; a word that reads as an amount (49,90 or 1.234,56) also matches a document whose gross total without sign is that amount. Page with afterId (the next page continues after that document in the order date descending, id descending). */
   "invoice.list": {
     input: {
       status?: "draft" | "issued" | "partly_paid" | "paid" | "cancelled" | "settled" | "overdue";
@@ -8370,6 +8372,9 @@ export interface CommandTypes {
       contactId?: string;
       from?: string;
       to?: string;
+      dateField?: "issue" | "payment" | "supply";
+      amountFrom?: number;
+      amountTo?: number;
       search?: string;
       ids?: string[];
       limit?: number;
@@ -12200,7 +12205,7 @@ export interface CommandTypes {
       retentionExpired: boolean;
     };
   };
-  /** List receipts, optionally by status, by direction (expense or income), by a period and by an amount, or only the given ids (at most 500). The list is sorted by the chosen date (dateField, default issue), then by order of entry. order oldest (default): the oldest date first, receipts without the date last; order newest: the exact reverse, receipts without the date first (they are unfinished work). Page with afterId (the nextAfterId of the page before); an afterId that the filter does not show gives an empty page. dateField issue is the document date; payment is the date of the entry the receipt is booked with (a receipt not booked, imported or with only a booking draft has none); supply is the supply date as booking takes it (end of the supply period, else the document date). from and to are calendar days, both inclusive, either may be left out; a receipt without the chosen date drops out of a period. amountFrom and amountTo are minor units, both inclusive, compared with the gross total without its sign (a credit note counts by its absolute amount) in the receipt's own currency, without conversion; a receipt without a gross total drops out. missing date lists instead the receipts that lack the chosen date (with dateField payment: those not booked yet, status inbox, needs_review or ready), missing amount those without a gross total; every other filter holds, the period (missing date) or the amount filter (missing amount) is not applied. withoutDate counts, when from or to is set, the receipts that pass every other filter but lack the date; withoutAmount, when amountFrom or amountTo is set, those that pass every other filter but lack the gross total; a receipt that lacks both counts in neither, and both are 0 with missing set. Each receipt carries its direction and the type and name of its original file (fileMimeType, fileName; no bytes). */
+  /** List receipts, oldest first (order newest: newest first), optionally by status and by direction (expense or income), or only the given ids (at most 500). Page with afterId. Each receipt carries its direction and the type and name of its original file (fileMimeType, fileName; no bytes). */
   "receipt.list": {
     input: {
       status?: "inbox" | "needs_review" | "ready" | "booked" | "duplicate" | "rejected" | "imported";
@@ -12209,12 +12214,6 @@ export interface CommandTypes {
       limit?: number;
       afterId?: string;
       order?: "oldest" | "newest";
-      from?: string;
-      to?: string;
-      dateField?: "issue" | "payment" | "supply";
-      amountFrom?: number;
-      amountTo?: number;
-      missing?: "date" | "amount";
     };
     output: {
       receipts: {
@@ -12267,8 +12266,6 @@ export interface CommandTypes {
         fileName: string | null;
       }[];
       nextAfterId: string | null;
-      withoutDate: number;
-      withoutAmount: number;
     };
   };
   /** Declare the entered data complete and consistent: the receipt becomes ready to book, and who said so is recorded. An income receipt also needs income categories and tax codes of the output direction, no asset, and the base currency. Refused with the list of problems when something needed for booking is missing. Warnings (sums that differ by more than one minor unit per line) do not stop it. */

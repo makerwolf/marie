@@ -4,6 +4,7 @@
  * numbers are consecutive), but have no transactions: a failing command can leave earlier writes behind. The status of
  * an invoice follows its payments the way the database triggers make it follow the journal: through `entryState`.
  */
+import { searchAmountOf } from '@marie/core';
 import { InvoicingError } from './errors.js';
 import type { DocumentLayoutRepository } from './layouts.js';
 import { createInMemoryLayouts } from './memory-layouts.js';
@@ -503,10 +504,10 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
     },
 
     async list(filter) {
-      const rows: DocumentSummary[] = [];
       const words = fold(filter.search ?? '').split(/\s+/u).filter(Boolean);
-      const sorted = [...documentRows.values()].sort((a, b) => (a.record.id < b.record.id ? 1 : -1));
-      for (const stored of sorted) {
+      const dateField = filter.dateField ?? 'issue';
+      const matches: Array<{ summary: DocumentSummary; sortDate: string | null }> = [];
+      for (const stored of documentRows.values()) {
         const payments = await paymentsOf(stored);
         const status = await statusOf(stored, payments);
         const { record } = stored;
@@ -518,19 +519,41 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         if (filter.types !== undefined && !filter.types.includes(record.type)) continue;
         if (filter.expiredOn !== undefined && !(record.type === 'estimate' && status === 'issued' && record.validUntil !== null && record.validUntil < filter.expiredOn)) continue;
         if (filter.contactId !== undefined && record.contactId !== filter.contactId) continue;
-        if (filter.from !== undefined && record.issueDate < filter.from) continue;
-        if (filter.to !== undefined && record.issueDate > filter.to) continue;
+        // The date of the order and of the period (ADR-0053); `payment`: the latest posted payment, inside the period when there is one.
+        let sortDate: string | null;
+        if (dateField === 'issue') sortDate = record.issueDate;
+        else if (dateField === 'supply') sortDate = record.serviceTo;
+        else {
+          const days = payments.filter((payment) => payment.state === 'posted' && (filter.from === undefined || payment.paymentDate >= filter.from) && (filter.to === undefined || payment.paymentDate <= filter.to)).map((payment) => payment.paymentDate);
+          sortDate = days.length === 0 ? null : days.reduce((latest, day) => (day > latest ? day : latest));
+        }
+        if (filter.from !== undefined || filter.to !== undefined) {
+          if (sortDate === null) continue;
+          if (filter.from !== undefined && sortDate < filter.from) continue;
+          if (filter.to !== undefined && sortDate > filter.to) continue;
+        }
+        if (filter.amountFrom !== undefined && Math.abs(record.grossTotal) < filter.amountFrom) continue;
+        if (filter.amountTo !== undefined && Math.abs(record.grossTotal) > filter.amountTo) continue;
         if (filter.ids !== undefined && !filter.ids.includes(record.id)) continue;
-        if (filter.afterId !== undefined && record.id >= filter.afterId) continue;
         if (words.length > 0) {
           const contactName = record.contactSnapshot?.name ?? (record.contactId === null ? undefined : contactRows.get(record.contactId)?.name) ?? '';
           const texts = [record.number ?? '', contactName, record.buyerAddress ?? '', ...stored.lines.map((line) => line.description)].map(fold);
-          if (!words.every((word) => texts.some((text) => text.includes(word)))) continue;
+          if (!words.every((word) => (searchAmountOf(word) !== undefined && Math.abs(record.grossTotal) === searchAmountOf(word)) || texts.some((text) => text.includes(word)))) continue;
         }
-        rows.push({ ...record, status, revision: stored.revisions.length, settledBy: settledByOf(stored), deductions: deductionsOf(stored), deductedBy: record.kind === 'advance' ? deductedByOf(record.id) : [], paidAmount: paidOf(payments) });
-        if (rows.length === filter.limit) break;
+        matches.push({ summary: { ...record, status, revision: stored.revisions.length, settledBy: settledByOf(stored), deductions: deductionsOf(stored), deductedBy: record.kind === 'advance' ? deductedByOf(record.id) : [], paidAmount: paidOf(payments) }, sortDate });
       }
-      return rows;
+      // Newest first by (sort date, id); a document without a date comes first.
+      matches.sort((a, b) => {
+        if (a.sortDate !== b.sortDate) return a.sortDate === null ? -1 : b.sortDate === null ? 1 : a.sortDate < b.sortDate ? 1 : -1;
+        return a.summary.id < b.summary.id ? 1 : a.summary.id > b.summary.id ? -1 : 0;
+      });
+      let start = 0;
+      if (filter.afterId !== undefined) {
+        const index = matches.findIndex((match) => match.summary.id === filter.afterId);
+        if (index < 0) return [];
+        start = index + 1;
+      }
+      return matches.slice(start, start + filter.limit).map((match) => match.summary);
     },
 
     async ensureSequence(scope, defaults: { pattern: string; reset: SequenceReset }) {

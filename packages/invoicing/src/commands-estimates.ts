@@ -297,13 +297,15 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
     defineCommand({
       name: 'estimate.list',
       description:
-        'List estimates, newest first, with totals per row. Filter by status (draft, issued, accepted, declined, or expired = issued and past validUntil), contact and estimate date range. `search` (words, all must match, case-insensitive) finds an estimate by its number, the contact name or the text of any line. ' +
-        '`ids` (at most 500) keeps only those estimates. `issued` includes the expired ones (they carry expired: true). Page with afterId.',
+        'List estimates, newest first by estimate date (then id), with totals per row. Filter by status (draft, issued, accepted, declined, or expired = issued and past validUntil), contact, estimate date range (`from`, `to`, days, inclusive) and gross amount range (`amountFrom`, `amountTo`, minor units, inclusive, compared without sign in the estimate\'s own currency). `search` (words, all must match, case-insensitive) finds an estimate by its number, the contact name or the text of any line; a word that reads as an amount (49,90 or 1.234,56) also matches an estimate whose gross total is that amount. ' +
+        '`ids` (at most 500) keeps only those estimates. `issued` includes the expired ones (they carry expired: true). Page with afterId (the next page continues after that estimate in the order date descending, id descending).',
       input: z.object({
         status: z.enum(['draft', 'issued', 'accepted', 'declined', 'expired']).optional(),
         contactId: id.optional(),
         from: isoDate.optional(),
         to: isoDate.optional(),
+        amountFrom: z.int().min(0).optional(),
+        amountTo: z.int().min(0).optional(),
         search: z.string().trim().min(1).max(200).optional(),
         ids: z.array(id).max(500).optional(),
         limit: z.int().min(1).max(200).default(50),
@@ -321,6 +323,8 @@ export function registerEstimateCommands(registry: CommandRegistry, countries: C
           contactId: input.contactId,
           from: input.from,
           to: input.to,
+          amountFrom: input.amountFrom,
+          amountTo: input.amountTo,
           search: input.search,
           ids: input.ids,
           limit: input.limit,
