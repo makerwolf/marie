@@ -157,8 +157,7 @@ export function registerBankFetchCommands(registry: CommandRegistry, countries: 
         const lockKey = `${context.organizationId}:${account.id}`;
         if (running.has(lockKey)) throw new BankError('bank_fetch_running', FETCH_RUNNING_MESSAGE);
         running.add(lockKey);
-        // Lets go once only: after an error the catch below frees the place before the rollback hook runs, and the hook must not free the place
-        // of a fetch that took it meanwhile.
+        // Lets go once only, so a second call can never free the place of a fetch that took it meanwhile.
         let released = false;
         const release = (): void => {
           if (released) return;
@@ -175,14 +174,11 @@ export function registerBankFetchCommands(registry: CommandRegistry, countries: 
             release();
           }
         }
+        // Every unit of work (`CommitHookList` in the in-memory and the PostgreSQL one) runs the commit hooks after a commit and the rollback hooks
+        // when the work or the commit fails, so the lock is never left. It is not freed here on an error: the database has not rolled back yet,
+        // and a second fetch would read the old connection data.
         hooks.add(release, release);
-        try {
-          return await fetchOne(on, context, account);
-        } catch (error) {
-          // A hook runs on the rollback the executor makes for this error; if the scope never gets there the lock must not stay for good.
-          release();
-          throw error;
-        }
+        return await fetchOne(on, context, account);
       },
     }),
   );

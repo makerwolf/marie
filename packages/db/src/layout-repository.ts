@@ -157,7 +157,14 @@ export class PgDocumentLayoutRepository implements DocumentLayoutRepository {
   }
 
   async isLogo(fileId: string): Promise<boolean> {
-    const row = (await sql`SELECT 1 FROM document_layout_version WHERE organization_id = ${this.#organizationId} AND logo_file_id = ${fileId} LIMIT 1`.execute(this.#db)).rows[0];
+    // Only a file in the logo marker table counts, like the profile's own check: a layout version cannot make an arbitrary stored file public as a logo.
+    const row = (
+      await sql`
+        SELECT 1 FROM document_layout_version v
+        WHERE v.organization_id = ${this.#organizationId} AND v.logo_file_id = ${fileId}
+          AND EXISTS (SELECT 1 FROM organization_logo_file l WHERE l.organization_id = v.organization_id AND l.file_id = v.logo_file_id)
+        LIMIT 1`.execute(this.#db)
+    ).rows[0];
     return row !== undefined;
   }
 }

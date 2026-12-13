@@ -5,8 +5,12 @@ import { writeChunk } from './stream-write.js';
 
 class FakeResponse extends EventEmitter {
   destroyed = false;
+  closed = false;
+  writableEnded = false;
+  destroyOnWrite = false;
   full = false;
   write(): boolean {
+    if (this.destroyOnWrite) this.destroyed = true;
     return !this.full;
   }
 }
@@ -63,6 +67,28 @@ describe('writeChunk', () => {
     const before = counts(res);
     const pending = writeChunk(asWritable(res), new Uint8Array(1));
     res.emit('error', new Error('boom'));
+    expect(await pending).toBe(false);
+    expect(counts(res)).toEqual(before);
+  });
+
+  it('reports a response that is closed or ended before the write, and one the write itself destroyed', async () => {
+    const closed = new FakeResponse();
+    closed.closed = true;
+    expect(await writeChunk(asWritable(closed), new Uint8Array(1))).toBe(false);
+    const ended = new FakeResponse();
+    ended.writableEnded = true;
+    expect(await writeChunk(asWritable(ended), new Uint8Array(1))).toBe(false);
+    const broken = new FakeResponse();
+    broken.destroyOnWrite = true;
+    expect(await writeChunk(asWritable(broken), new Uint8Array(1))).toBe(false);
+  });
+
+  it('gives false for a close during the pause even when the stream was not marked destroyed, and cleans up', async () => {
+    const res = new FakeResponse();
+    res.full = true;
+    const before = counts(res);
+    const pending = writeChunk(asWritable(res), new Uint8Array(1));
+    res.emit('close');
     expect(await pending).toBe(false);
     expect(counts(res)).toEqual(before);
   });

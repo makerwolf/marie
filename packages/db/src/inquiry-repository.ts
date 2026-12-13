@@ -1,7 +1,6 @@
 import {
   inquiryState,
   subjectKey,
-  waitsFor,
   type InquiryDetail,
   type InquiryListFilter,
   type InquiryPost,

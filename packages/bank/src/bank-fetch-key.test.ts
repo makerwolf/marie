@@ -117,6 +117,16 @@ describe('the YAXI key of an organization (ADR-0032, section 1)', () => {
     expect(kept).toHaveLength(0);
   });
 
+  it('hands the gate\'s signal to the check call, so a deadline can stop it', async () => {
+    let seen: AbortSignal | undefined;
+    const env = setup(() => undefined, {
+      external: { run: (call) => call(new AbortController().signal) },
+      connectionFor: () => ({ searchBanks: async (_term: string, signal?: AbortSignal) => ((seen = signal), []) }) as never,
+    });
+    await env.run('bank_fetch_key.set', { keyId: 'key-1', secret: SECRET });
+    expect(seen).toBeInstanceOf(AbortSignal);
+  });
+
   it('makes one check call through the gate and stores nothing when the provider refuses', async () => {
     const env = setup(() => {
       throw new Error(`the key ${SECRET} is wrong`);
