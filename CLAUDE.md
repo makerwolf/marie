@@ -1063,7 +1063,21 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   with a real model; the assigning prompt says "expense category" for an
   income receipt too.
 
+- Reading a receipt again and the hint of the person (ADR-0057 "Reading
+  again, and a hint of the person", built 2026-12-14, migration 0093):
+  reading again replaces also what the person changed (the dialog says
+  so); a run whose receipt changed meanwhile ends as `not_applied`; the
+  first reading from the inbox has no hint field; the hint was never run
+  against a real model and its effect is not measured; no e2e; nothing
+  seen by eye or on a phone; the sentences were not read by the owner.
+
 ## Waiting for the owner
+
+- Reading again and the hint (ADR-0057): `pnpm db:migrate` (migration
+  0093), `pnpm web:build`, restart the server; the installation on port
+  3950: `deploy/marie update`. Upload a receipt with "Was ist das für
+  ein Beleg?" filled in and look at the proposed category; on a receipt
+  in review use "Noch einmal lesen lassen" with a changed hint.
 
 - Proposals on the review page (ADR-0057): `pnpm db:migrate` (migration
   0092), `pnpm web:build`, restart the server; the installation on port

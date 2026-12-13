@@ -197,6 +197,46 @@ Results: [spike 0044](../spikes/0044-subject-assigning-results/README.md).
 - Never run through the server with a real model; nothing was seen by
   eye or on a phone; the sentences were not read by the owner.
 
+## Reading again, and a hint of the person (2026-12-13, built 2026-12-14)
+
+Two additions the owner asked for after the first real runs.
+
+**Reading again.** A receipt in review can be read once more by the
+model ("Noch einmal lesen lassen", `receipt.extract` with
+`replace: true`). What the model reads replaces the values and lines of
+the receipt, also those the person changed; what it does not read stays.
+The result is applied only if the receipt is still in the state it had
+when the run started (a hash of its state), otherwise the run ends as
+`not_applied`. Not for a structured e-invoice and not for a receipt of a
+series.
+
+**The hint.** The person can say in one line what the receipt is
+("Tankrechnung Firmenauto"): `extractionHint` on the receipt, at most
+200 characters (migration 0093).
+
+- It goes to the assigning step only, as context for all subjects of the
+  receipt, marked as data. The reading of the image does not see it: a
+  hint must not change what is read from the document.
+- Where the model read no subject for a row, the hint is the subject, so
+  assigning runs also then.
+- It is entered at upload (one field for all files of that upload), on
+  the review page, and in the dialog of reading again (prefilled). An
+  agent passes it at `receipt.capture`. A change of the hint alone
+  starts no reading and keeps the status.
+- It is no line description and no part of the booking. The audit log
+  holds only that there was one. It goes to the configured local model
+  only.
+- Not for structured e-invoices (capture ignores it, a change is
+  refused) and receipts of a series.
+
+Limits as built: the upload sends the hint in a request header
+(percent-encoded), not in the address; the button for the first reading
+of a receipt in the inbox has no field for it; no test of the refusal
+on a series receipt; the assigning with a hint was never run against a
+real model, so whether it improves the categories is not measured;
+no e2e test of either addition; nothing was seen by eye, on a phone, in
+dark mode or in English; the sentences were not read by the owner.
+
 ## Order of building
 
 1. Section 1 (lines from the totals, stated totals, the count).
