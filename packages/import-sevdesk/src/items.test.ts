@@ -24,11 +24,22 @@ describe('parts as items', () => {
       b.part({ id: 2, number: null, status: '50', price: 100, unit: 1 });
     });
     expect(plan.items).toEqual([
-      expect.objectContaining({ sourceId: '1', number: 'A-1', name: 'Zork Beratung', description: 'Eine Zeile\nZweite Zeile', unit: 'hour', unitPriceNet: 12345, archived: false }),
+      expect.objectContaining({ sourceId: '1', number: 'A-1', name: 'Zork Beratung', description: { blocks: [{ type: 'paragraph', runs: [{ text: 'Eine Zeile' }] }, { type: 'paragraph', runs: [{ text: 'Zweite Zeile' }] }] }, unit: 'hour', unitPriceNet: 12345, archived: false }),
       expect.objectContaining({ sourceId: '2', number: null, unit: 'piece', unitPriceNet: 100, archived: true }),
     ]);
     expect(plan.items.every((item) => /^[0-9a-f]{64}$/.test(item.fingerprint))).toBe(true);
     expect(count(plan, 'item_unit_assumed')).toBe(0);
+  });
+
+  it('translates the HTML of the text and counts the items that lost formatting', () => {
+    const plan = planOf((b) => {
+      b.part({ id: 1, text: '<p>Mit <i>Stil</i></p>', price: 100 });
+      b.part({ id: 2, text: '<p>Mit <a href="https://example.org">Link</a></p>', price: 100 });
+      b.part({ id: 3, text: '<script>alert(1)</script>Text', price: 100 });
+    });
+    expect(plan.items[0]?.description).toEqual({ blocks: [{ type: 'paragraph', runs: [{ text: 'Mit ' }, { text: 'Stil', italic: true }] }] });
+    expect(JSON.stringify(plan.items)).not.toMatch(/href|alert|<p>/);
+    expect(count(plan, 'position_text_formatting_dropped')).toBe(1);
   });
 
   it('takes the price when there is no net price, and zero when there is neither', () => {

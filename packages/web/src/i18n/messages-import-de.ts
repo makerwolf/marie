@@ -274,6 +274,7 @@ export const importDe = {
   'import.reason.estimate_type_not_imported': 'Ein Auftrag, der kein Angebot ist (Auftragsbestätigung, Lieferschein oder unbekannter Typ), wird nicht übernommen.',
   'import.reason.estimate_after_cutover': 'Ein Angebot liegt am oder nach dem Umstiegsdatum und wird nicht übernommen.',
   'import.reason.estimate_link_invoice_not_imported': 'Eine Rechnung des alten Systems ist aus einem übernommenen Angebot entstanden, wird aber selbst nicht übernommen (abgeschlossenes Jahr, zurückgestellt oder nicht geplant). Das Angebot wird nicht mit ihr verknüpft.',
+  'import.reason.position_text_formatting_dropped': 'Der Text einer Position (Rechnung oder Angebot) oder eines Artikels enthielt Formatierung, die MARIE nicht speichert (einen Link, ein Bild, eine Tabelle, eine Schriftart oder anderes). Fett, kursiv, unterstrichen, Größe, Farbe, Absätze und Listen kommen über, der Rest entfällt oder bleibt als reiner Text.',
   'import.reason.estimate_optional_left_out': 'Eine Position eines Angebots ist im alten System optional und nicht in den Summen enthalten. Sie wird weggelassen.',
   'import.reason.estimate_status_unknown': 'Ein Angebot hat einen Status, den das alte System nicht kennt. Es wird nicht übernommen.',
   'import.reason.estimate_date_unusable': 'Ein Angebot hat kein Datum oder ein unplausibles. Es wird nicht übernommen.',

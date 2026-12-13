@@ -2208,3 +2208,36 @@ describe('a discount on the whole invoice and a rounding cent in the totals (ADR
     expect(plan.problems.find((problem) => problem.reason === 'estimate_sums_rounding_cent')?.count).toBe(1);
   });
 });
+
+describe('HTML in the text of a position (ADR-0054 section 9)', () => {
+  const HTML_TEXT = '<p>Zwei <b>Stunden</b></p><ul><li>eins</li></ul>';
+  const LOSSY_TEXT = '<p>Siehe <a href="https://example.org">Link</a></p><img src="x.png">';
+
+  it('translates the text of invoice and estimate positions into the structure and counts the positions that lost something', () => {
+    const plan = planOf(
+      exportOf((b) => {
+        b.invoice({ id: 8101, date: '2026-05-01', status: '200', number: 'RE-2026-0101', positions: [{ rate: 20, net: 10000, text: HTML_TEXT }, { rate: 20, net: 5000, text: LOSSY_TEXT }, { rate: 20, net: 2000, text: LOSSY_TEXT }] });
+        b.estimate({ id: 9101, date: '2026-02-01', status: '200', number: 'AN-2026-0101', positions: [{ rate: 20, net: 10000, text: HTML_TEXT }, { rate: 20, net: 5000, text: LOSSY_TEXT }] });
+      }),
+    );
+    const invoice = plan.openInvoiceCandidates.find((candidate) => candidate.sourceId === '8101');
+    expect(invoice?.lines[0]?.description).toEqual({
+      blocks: [
+        { type: 'paragraph', runs: [{ text: 'Zwei ' }, { text: 'Stunden', bold: true }] },
+        { type: 'bulletList', items: [{ runs: [{ text: 'eins' }] }] },
+      ],
+    });
+    expect(JSON.stringify(invoice?.lines)).not.toMatch(/href|<a|<img|<p>/);
+    expect(invoice?.textDropped).toBe(2);
+    expect(plan.estimates.find((estimate) => estimate.number === 'AN-2026-0101')?.lines[0]?.description).toMatchObject({ blocks: [{ type: 'paragraph' }, { type: 'bulletList' }] });
+    // two positions of the invoice and one of the estimate
+    const reasons = plan.problems.filter((problem) => problem.reason === 'position_text_formatting_dropped');
+    expect(reasons).toHaveLength(1);
+    expect(reasons[0]).toMatchObject({ kind: 'position', count: 3 });
+  });
+
+  it('counts nothing when the formatting is all taken over', () => {
+    const plan = planOf(exportOf((b) => b.invoice({ id: 8101, date: '2026-05-01', status: '200', number: 'RE-2026-0101', positions: [{ rate: 20, net: 10000, text: HTML_TEXT }] })));
+    expect(plan.problems.some((problem) => problem.reason === 'position_text_formatting_dropped')).toBe(false);
+  });
+});

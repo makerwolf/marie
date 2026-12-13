@@ -1990,6 +1990,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
         relatesTo,
         truncated: tooLong(headerText, 2000) || tooLong(footerText, 2000) || tooLong(addressBlock, 1000) || tooLong(number, 100) || lines.truncated,
         detailsDiffer: lines.differ,
+        textDropped: lines.textDropped,
         unitAssumed: lines.unitAssumed,
         payments: openPayments,
         hold: invoiceHoldOf(invoiceType, cancelledInvoices.has(id), numberText, invoiceTotal.gross, lines.negative, partlyBefore, payments.infos, valid.length, prepared.discount !== null),
