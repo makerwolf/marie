@@ -5,7 +5,8 @@ import { Icon } from '../../ui/Icon';
 import styles from './Amounts.module.css';
 import { emptyLine, type Derived, type LineForm, type OverrideForm } from './reviewForm';
 import { AssetFields, type AssetRules } from './AssetFields';
-import { HistoryMark } from './FieldMark';
+import { ContentMark, HistoryMark } from './FieldMark';
+import type { LineMark } from './extractionModel';
 import { PrivateShareFields } from './PrivateShareFields';
 import { categoryDefaultOf, type CategoryDefault } from './privateShareModel';
 import type { StatedTotals } from './extractionModel';
@@ -62,6 +63,11 @@ export interface AmountBlockProps {
    * mark of the history. The values are in the form already; this only says where they came from.
    */
   readonly proposed?: ReadonlyMap<string, { readonly accountId?: string | undefined; readonly taxCodeKey?: string | undefined }> | undefined;
+  /**
+   * The marks of a model's proposal per line, by the key of the line (ADR-0057 section 6): the category from the content of the document, the tax code from the category's
+   * default, or the quiet history mark that stands instead. The history values just filled in (`proposed`) win over these.
+   */
+  readonly lineMarks?: ReadonlyMap<string, LineMark> | undefined;
   /** One sentence that earlier receipts of the supplier disagreed on the category, shown above the lines. */
   readonly historyNote?: string | undefined;
   /** No "printed totals differ" section (a booking without a document has no printed totals). */
@@ -197,8 +203,8 @@ export function AmountBlock(props: AmountBlockProps) {
             privateShare={props.privateShare === true}
             accountName={props.accounts.find((account) => account.id === line.accountId)?.name ?? null}
             categoryDefault={categoryDefaultOf(props.accounts.find((account) => account.id === line.accountId))}
-            proposedAccount={line.accountId !== null && props.proposed?.get(line.key)?.accountId === line.accountId}
-            proposedCode={line.taxCodeKey !== null && props.proposed?.get(line.key)?.taxCodeKey === line.taxCodeKey}
+            accountMark={line.accountId !== null && props.proposed?.get(line.key)?.accountId === line.accountId ? 'history' : line.accountId === null ? undefined : props.lineMarks?.get(line.key)?.account}
+            codeMark={line.taxCodeKey !== null && props.proposed?.get(line.key)?.taxCodeKey === line.taxCodeKey ? 'history' : line.taxCodeKey === null ? undefined : props.lineMarks?.get(line.key)?.code}
           />
         ))}
       </ol>
@@ -363,8 +369,8 @@ function LineEditor({
   privateShare,
   accountName,
   categoryDefault,
-  proposedAccount,
-  proposedCode,
+  accountMark,
+  codeMark,
 }: {
   index: number;
   line: LineForm;
@@ -389,9 +395,9 @@ function LineEditor({
   privateShare: boolean;
   accountName: string | null;
   categoryDefault: CategoryDefault | null;
-  /** The category / the tax code is the one the supplier history proposed and nobody changed. */
-  proposedAccount: boolean;
-  proposedCode: boolean;
+  /** The category / the tax code is a proposal nobody changed: from the supplier history (quiet), from the content of the document, or from the category's default. */
+  accountMark: 'history' | 'content' | undefined;
+  codeMark: 'history' | 'category' | undefined;
 }) {
   const i18n = useI18n();
   const { t } = i18n;
@@ -434,13 +440,14 @@ function LineEditor({
             disabled={disabled}
             placeholder={t('amounts.category.placeholder')}
             error={error('account')}
-            {...(proposedAccount && { describedBy: `${id}-account-mark` })}
+            {...(accountMark !== undefined && { describedBy: `${id}-account-mark` })}
           />
-          {proposedAccount && <HistoryMark id={`${id}-account-mark`} />}
+          {accountMark === 'history' && <HistoryMark id={`${id}-account-mark`} />}
+          {accountMark === 'content' && <ContentMark id={`${id}-account-mark`} source="content" />}
         </div>
         <div className="field">
           <label htmlFor={`${id}-code`}>{t('amounts.taxCode')}</label>
-          <select id={`${id}-code`} className="select" value={line.taxCodeKey ?? ''} disabled={disabled} {...(proposedCode && { 'aria-describedby': `${id}-code-mark` })} onChange={(event) => onCode(event.target.value === '' ? null : event.target.value)} {...(error('taxCode') !== undefined && { 'aria-invalid': true })}>
+          <select id={`${id}-code`} className="select" value={line.taxCodeKey ?? ''} disabled={disabled} {...(codeMark !== undefined && { 'aria-describedby': `${id}-code-mark` })} onChange={(event) => onCode(event.target.value === '' ? null : event.target.value)} {...(error('taxCode') !== undefined && { 'aria-invalid': true })}>
             <option value="">{t('amounts.taxCode.none')}</option>
             {line.taxCodeKey !== null && !taxCodes.some((code) => code.key === line.taxCodeKey) && <option value={line.taxCodeKey}>{line.taxCodeKey}</option>}
             {taxCodes.map((code) => (
@@ -449,7 +456,8 @@ function LineEditor({
               </option>
             ))}
           </select>
-          {proposedCode && <HistoryMark id={`${id}-code-mark`} />}
+          {codeMark === 'history' && <HistoryMark id={`${id}-code-mark`} />}
+          {codeMark === 'category' && <ContentMark id={`${id}-code-mark`} source="category" />}
           {error('taxCode') !== undefined && <div className="field-error">{error('taxCode')}</div>}
           {warning('taxCode') !== undefined && <div className={styles['warn']}>{warning('taxCode')}</div>}
           {taxCodes.find((code) => code.key === line.taxCodeKey)?.noInputDeduction === true && (

@@ -1,0 +1,283 @@
+{
+ "description": "Subjects of receipts (ADR-0057 section 3) with the category of the Austrian template that a person would choose (template key without prefix), or null where none fits. alsoOk lists other answers that count as right. Synthetic: invented texts, no real receipt.",
+ "items": [
+  {
+   "subject": "Diesel",
+   "expect": "vehicle_costs"
+  },
+  {
+   "subject": "Super bleifrei 95",
+   "expect": "vehicle_costs"
+  },
+  {
+   "subject": "Vignette 10 Tage",
+   "expect": "vehicle_costs"
+  },
+  {
+   "subject": "Autowäsche",
+   "expect": "vehicle_costs",
+   "alsoOk": [
+    "repairs"
+   ]
+  },
+  {
+   "subject": "Druckerpapier A4, 500 Blatt",
+   "expect": "office_supplies"
+  },
+  {
+   "subject": "Kugelschreiber 10er Pack",
+   "expect": "office_supplies"
+  },
+  {
+   "subject": "Toner schwarz",
+   "expect": "office_supplies"
+  },
+  {
+   "subject": "Hosting Dezember",
+   "expect": "software_subscriptions"
+  },
+  {
+   "subject": "Domain marie-app.at, 1 Jahr",
+   "expect": "software_subscriptions"
+  },
+  {
+   "subject": "Cloud-Speicher 2 TB",
+   "expect": "software_subscriptions"
+  },
+  {
+   "subject": "Adobe Creative Cloud Abo",
+   "expect": "software_subscriptions",
+   "alsoOk": [
+    "license_fees"
+   ]
+  },
+  {
+   "subject": "Bahnticket Wien - Salzburg",
+   "expect": "travel"
+  },
+  {
+   "subject": "Hotel, 2 Nächte",
+   "expect": "travel"
+  },
+  {
+   "subject": "Flug Wien - Berlin",
+   "expect": "travel"
+  },
+  {
+   "subject": "Fachbuch Steuerrecht",
+   "expect": "books_media"
+  },
+  {
+   "subject": "Zeitschriftenabo Fachmagazin",
+   "expect": "books_media"
+  },
+  {
+   "subject": "Steuerberatung Jahresabschluss",
+   "expect": "professional_services"
+  },
+  {
+   "subject": "Rechtsanwalt, Vertragsprüfung",
+   "expect": "professional_services"
+  },
+  {
+   "subject": "Handyrechnung November",
+   "expect": "telecom"
+  },
+  {
+   "subject": "Internet 100 Mbit/s",
+   "expect": "telecom"
+  },
+  {
+   "subject": "Büromiete Dezember",
+   "expect": "rent_leasing"
+  },
+  {
+   "subject": "Coworking Space, Monatsmiete",
+   "expect": "rent_leasing"
+  },
+  {
+   "subject": "Strom Betriebsstätte",
+   "expect": "utilities"
+  },
+  {
+   "subject": "Reinigung Büro",
+   "expect": "utilities"
+  },
+  {
+   "subject": "Google Ads Kampagne",
+   "expect": "advertising"
+  },
+  {
+   "subject": "Flyer, 500 Stück",
+   "expect": "advertising"
+  },
+  {
+   "subject": "Visitenkarten",
+   "expect": "advertising",
+   "alsoOk": [
+    "office_supplies"
+   ]
+  },
+  {
+   "subject": "Briefmarken",
+   "expect": "postage"
+  },
+  {
+   "subject": "Paketversand DHL",
+   "expect": "postage"
+  },
+  {
+   "subject": "Bewirtung Kunde, Restaurant",
+   "expect": "hospitality"
+  },
+  {
+   "subject": "Betriebshaftpflichtversicherung",
+   "expect": "insurance"
+  },
+  {
+   "subject": "Kontoführung 4. Quartal",
+   "expect": "bank_fees"
+  },
+  {
+   "subject": "Seminar Excel für Fortgeschrittene",
+   "expect": "training"
+  },
+  {
+   "subject": "Konferenzticket",
+   "expect": "training"
+  },
+  {
+   "subject": "Wirtschaftskammer Grundumlage",
+   "expect": "memberships"
+  },
+  {
+   "subject": "Laptop Reparatur",
+   "expect": "repairs"
+  },
+  {
+   "subject": "Monitor 27 Zoll",
+   "expect": "low_value_assets",
+   "alsoOk": [
+    "office_supplies"
+   ]
+  },
+  {
+   "subject": "Ladestrom E-Auto",
+   "expect": "vehicle_costs_zero_emission"
+  },
+  {
+   "subject": "Nutzungsrechte Schriftart für Logo",
+   "expect": "license_fees"
+  },
+  {
+   "subject": "Taxi to the airport",
+   "expect": "travel"
+  },
+  {
+   "subject": "Web hosting, monthly",
+   "expect": "software_subscriptions"
+  },
+  {
+   "subject": "Office chair",
+   "expect": "low_value_assets"
+  },
+  {
+   "subject": "Legal fees",
+   "expect": "professional_services"
+  },
+  {
+   "subject": "Spende Tierheim",
+   "expect": null,
+   "alsoOk": [
+    "other_expenses"
+   ]
+  },
+  {
+   "subject": "Diverses",
+   "expect": null,
+   "alsoOk": [
+    "other_expenses"
+   ]
+  },
+  {
+   "subject": "Artikel 4711",
+   "expect": null,
+   "alsoOk": [
+    "other_expenses"
+   ]
+  },
+  {
+   "subject": "Geschenkgutschein privat",
+   "expect": null,
+   "alsoOk": [
+    "other_expenses"
+   ]
+  },
+  {
+   "subject": "Kilometergeld Kundenbesuch",
+   "expect": "travel"
+  },
+  {
+   "subject": "Leasingrate Drucker",
+   "expect": "rent_leasing"
+  },
+  {
+   "subject": "SVS Beitrag 4. Quartal",
+   "expect": "own_social_insurance"
+  },
+  {
+   "subject": "Säumniszuschlag Umsatzsteuer",
+   "expect": "tax_office_charges"
+  },
+  {
+   "subject": "Website Relaunch, Webdesign",
+   "expect": "advertising",
+   "alsoOk": [
+    "external_services",
+    "software_subscriptions"
+   ]
+  },
+  {
+   "subject": "Kaffee und Gebäck für die Besprechung",
+   "expect": "hospitality",
+   "alsoOk": [
+    "goods_materials",
+    "other_expenses"
+   ]
+  },
+  {
+   "subject": "Servicepauschale Wartungsvertrag Kopierer",
+   "expect": "repairs"
+  },
+  {
+   "subject": "Mietwagen",
+   "expect": "travel",
+   "alsoOk": [
+    "vehicle_costs"
+   ]
+  },
+  {
+   "subject": "Zinsen Betriebskredit",
+   "expect": "interest"
+  },
+  {
+   "subject": "Notar Gebühr",
+   "expect": "professional_services"
+  },
+  {
+   "subject": "Heizkosten Büro",
+   "expect": "utilities"
+  },
+  {
+   "subject": "Steuerberater Rückfrage",
+   "expect": "professional_services"
+  },
+  {
+   "subject": "Gutschein",
+   "expect": null,
+   "alsoOk": [
+    "other_expenses"
+   ]
+  }
+ ]
+}

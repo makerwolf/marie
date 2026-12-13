@@ -33,7 +33,8 @@ import { z } from 'zod';
 import { bookReceipt } from './commands-booking.js';
 import { registerExtractionSettingsCommands } from './commands-extraction-settings.js';
 import { registerReceiptImportAndFileCommands } from './commands-import-files.js';
-import { registerReceiptProposalCommands } from './commands-proposals.js';
+import { proposalEnvironmentOf, registerReceiptProposalCommands, taxCodeRatesOf } from './commands-proposals.js';
+import { supplierKeyOf } from './supplier-history.js';
 import { registerReceiptSeriesCommands } from './commands-series.js';
 import {
   MODEL_READABLE,
@@ -348,8 +349,15 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         modelDigest: z.string().min(1).max(200).nullable(),
         pipelineVersion: z.string().min(1).max(100),
         durationMs: z.int().min(0).max(86_400_000),
+        /** The assigning step of the job failed or timed out: the run is stored without categories and says so (`categories_not_assigned`). */
+        assignFailed: z.boolean().optional(),
         result: z.discriminatedUnion('status', [
-          z.object({ status: z.literal('read'), prediction: predictionInput }),
+          z.object({
+            status: z.literal('read'),
+            prediction: predictionInput,
+            /** The category the assigning step chose for each proposed line, in order (null: none); checked again by this command. */
+            categories: z.array(id.nullable()).max(50).optional(),
+          }),
           z.object({ status: z.literal('failed'), failure: z.enum(MODEL_FAILURE_CODES) }),
         ]),
       }),
@@ -368,6 +376,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         pipelineVersion: input.pipelineVersion,
         durationMs: input.durationMs,
         status: input.result.status,
+        ...(input.assignFailed === true && { assignFailed: true }),
         ...(input.result.status === 'failed' && { failure: input.result.failure }),
         ...(input.result.status === 'read' && { fieldsGiven: Object.entries(input.result.prediction.fields).filter(([, field]) => field?.value != null).map(([name]) => name) }),
       }),
@@ -383,16 +392,32 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           await repo.addModelRun({ ...run, outcome: 'failed', problems: [problemOf(input.result.failure)], fields: [] });
           return { outcome: 'failed' as const, fieldsStored: 0 };
         }
-        const proposal = proposeFromPrediction(input.result.prediction, receipt.kind, receipt.direction);
+        let proposal = proposeFromPrediction(input.result.prediction, receipt.kind, receipt.direction);
+        const assigned = input.result.categories;
+        if (assigned !== undefined && assigned.some((category) => category !== null) && proposal.lines.length > 0) {
+          // The categories are checked here, against the books of this organization (active, of the receipt's direction), and the tax codes follow the rules of
+          // the supplier history (ADR-0057 section 5): what earlier receipts of the supplier had, else the default code of the category, never at 0 %.
+          const accounts = new Map((await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false })).map((account) => [account.id, account]));
+          const on = proposal.patch.serviceDateTo ?? proposal.patch.issueDate ?? receipt.serviceDateTo ?? receipt.issueDate ?? today(context);
+          const rates = await taxCodeRatesOf(context, countries, receipt.direction, on);
+          const supplier = supplierKeyOf({ supplierName: proposal.patch.supplierName ?? receipt.supplierName, supplierVatId: proposal.patch.supplierVatId ?? receipt.supplierVatId });
+          const history = supplier === null ? [] : await repo.supplierHistory({ direction: receipt.direction, excludeReceiptId: receipt.id, supplier });
+          proposal = proposeFromPrediction(input.result.prediction, receipt.kind, receipt.direction, {
+            categories: assigned,
+            environment: proposalEnvironmentOf(accounts, receipt.direction, rates),
+            history,
+          });
+        }
+        const problemsOfRun = input.assignFailed === true ? [...proposal.problems, problemOf('categories_not_assigned')] : proposal.problems;
         const open = receipt.status === 'inbox' && receipt.journalEntryId === null;
         if (!open) {
-          await repo.addModelRun({ ...run, outcome: 'not_applied', problems: [...proposal.problems, problemOf('not_applied')], fields: proposal.fields });
+          await repo.addModelRun({ ...run, outcome: 'not_applied', problems: [...problemsOfRun, problemOf('not_applied')], fields: proposal.fields });
           return { outcome: 'not_applied' as const, fieldsStored: proposal.fields.length };
         }
         if (Object.values(proposal.patch).some((value) => value !== undefined)) await repo.updateHeader(input.receiptId, proposal.patch);
         if (proposal.lines.length > 0) await repo.replaceLines(input.receiptId, proposal.lines);
         await repo.setStatus(input.receiptId, { status: 'needs_review', reviewedBy: null, rejectedReason: null });
-        await repo.addModelRun({ ...run, outcome: 'applied', problems: proposal.problems, fields: proposal.fields });
+        await repo.addModelRun({ ...run, outcome: 'applied', problems: problemsOfRun, fields: proposal.fields });
         if (proposal.patch.issueDate !== undefined && proposal.patch.issueDate !== null) {
           const organization = await organizationOf(context);
           await repo.extendRetention(input.receiptId, retainUntilSafe(countries, organization.country, proposal.patch.issueDate, today(context)));

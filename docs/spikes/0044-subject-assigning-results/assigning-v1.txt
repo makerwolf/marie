@@ -1,0 +1,8 @@
+assigning benchmark: gemma4:12b (c7597fc90b86aff6965317f37dd5465402284e26382d9b4bf2dfe3ef1491f4b6), assign version 1, 30 candidates, 3 subjects per call, 2026-12-13T22:28:19.937Z
+
+accuracy:                    100.0 % (60/60)
+with a category expected:    right 55/55, none 0, wrong 0
+without a category expected: right 5/5
+calls: 20, failed: 0
+
+no misses

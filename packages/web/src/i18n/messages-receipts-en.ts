@@ -113,6 +113,7 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'extraction.problem.lines_breakdown_failed': 'The model found a tax breakdown, but its arithmetic did not pass. The lines were not taken over; enter them by hand.',
 
   // --- note and marks of a model run (ADR-0030)
+  'extraction.problem.categories_not_assigned': 'The categories could not be proposed from what the document says was bought; the lines have none.',
   'extraction.problem.nothing_found': 'The model found no value on the document.',
   'extraction.problem.not_applied': 'The receipt was changed while the model was reading. Its values were not taken over.',
   'extraction.problem.provider_unreachable': 'The model could not be reached.',
@@ -139,6 +140,8 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'extraction.mark.prefix': 'Proposal of the model: ',
   'extraction.mark.supported': 'Found in the document',
   'extraction.mark.check': 'Please check',
+  'extraction.mark.content': 'Proposed from what the document says was bought, please check',
+  'extraction.mark.category': 'Proposed from the category, please check',
   'extraction.mark.doubt': 'Uncertain',
   'extraction.reason.kind_sign_mismatch': 'The amount is negative, but the kind of document is not a credit note.',
   'extraction.reason.derived_from_totals': 'The line was calculated from the totals of the document (tax = gross minus net), not found as a line in it.',

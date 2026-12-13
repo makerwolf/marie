@@ -148,8 +148,9 @@ verwendbar), sieht die Inhaberin oder der Inhaber im Kasten den Link **Einstellu
 
 ### Die Marken an den Feldern
 
-Das Modell trägt Kopfangaben und, wenn die Rechnung aufgeht, je eine Zeile je Steuersatz (ohne Kategorie und
-Steuercode) ein. Hat es keine Steueraufteilung gefunden, aber Netto und Brutto, bildet MARIE **eine** Zeile daraus:
+Das Modell trägt Kopfangaben und, wenn die Rechnung aufgeht, je eine Zeile je Steuersatz ein. Dazu liest es, **was
+gekauft wurde**: je Steuersatz einige Worte aus dem Dokument (zum Beispiel „Diesel“); sie werden die Beschreibung der
+Zeile (siehe unten, „Was das Modell inhaltlich vorschlägt“). Hat es keine Steueraufteilung gefunden, aber Netto und Brutto, bildet MARIE **eine** Zeile daraus:
 Netto ist die Basis, die Steuer ist Brutto minus Netto. Das geschieht nur, wenn beide Beträge gelesen wurden, dasselbe
 Vorzeichen haben und eine gelesene Steuersumme zu dieser Differenz passt (auf einen Cent genau). Steht die Steuer als
 ganzer Prozentsatz zur Basis, nennt die Zeile ihn (zum Beispiel **20 %**), sonst bleibt der Text leer. Nur mit dem
@@ -186,7 +187,35 @@ ihre Rechnung ging nicht auf**. In beiden Fällen erfassen Sie die Zeilen von Ha
 **Die Zeilen wurden nicht übernommen**.
 
 Die Zahl der Felder im Kasten (**Bitte prüfen Sie # Felder.**) ist die Zahl der Marken, die die Seite zeigt; der
-Leistungszeitraum zählt einmal, obwohl seine Marke an zwei Feldern steht.
+Leistungszeitraum zählt einmal, obwohl seine Marke an zwei Feldern steht. Die Kategorie und der Steuercode jeder
+Zeile zählen je Zeile einzeln, solange eine Marke an ihnen steht; die ruhige Marke „Wie bei früheren Belegen dieses
+Lieferanten“ zählt nicht.
+
+### Was das Modell inhaltlich vorschlägt
+
+Hat das Modell gelesen, **was gekauft wurde**, schlägt MARIE für jede Zeile eine **Kategorie** vor, die zum Inhalt
+passt: Steht auf dem Beleg „Diesel“, kommt die Zeile mit der Beschreibung „Diesel“, der Kategorie „Kfz-Kosten“ und deren
+üblichem Steuercode an. Der Reihe nach:
+
+- **Lesen.** Je Steuersatz und für das ganze Dokument liest das Modell einige Worte aus dem Beleg, höchstens 80 Zeichen.
+  Findet es keine, bleibt die Beschreibung der Zeile wie bisher der Steuersatz.
+- **Zuordnen.** Ein zweiter, kurzer Aufruf desselben lokalen Modells bekommt nur diese Worte (kein Bild, keinen
+  Lieferanten, keine Beträge) und die Kategorien Ihrer Firma für Ausgaben oder Einnahmen, mit ihren Beispielen. Es
+  wählt je Zeile eine Kategorie oder keine. Systemkonten und Kategorien ohne Beispieltext werden nicht angeboten.
+  MARIE prüft die Antwort noch einmal gegen die Kategorien, die der Beleg wirklich haben darf, bevor sie gespeichert wird.
+- **Steuercode.** Er folgt den Regeln des Abschnitts über frühere Belege ([belege.md](belege.md)): zuerst, was frühere
+  Zeilen dieses Lieferanten mit dieser Kategorie und diesem Satz hatten, sonst der übliche Code der Kategorie, wenn
+  sein Satz zur Zeile passt, sonst keiner. Bei 0 % schlägt MARIE nie einen Code vor.
+- **Marken.** Die Kategorie trägt den Hinweis **Aus dem Inhalt des Belegs vorgeschlagen, bitte prüfen**, der Steuercode
+  **Aus der Kategorie vorgeschlagen, bitte prüfen** (wenn er der übliche Code der Kategorie ist). Sind frühere Belege
+  desselben Lieferanten zur selben Kategorie gekommen, steht stattdessen die ruhige Marke **Wie bei früheren Belegen
+  dieses Lieferanten**. Ändern Sie ein Feld, verschwindet seine Marke.
+- **Wenn es nicht klappt.** Antwortet das Modell zu spät oder unbrauchbar, bleibt der Lauf gültig; der Kasten sagt
+  „Die Kategorien konnten nicht aus dem Inhalt des Belegs vorgeschlagen werden; die Zeilen haben keine.“ Ein Vorschlag
+  steht nur in Feldern, die Sie noch nicht gesetzt haben.
+
+Die Beschreibung („was gekauft wurde“) steht nirgends im Protokoll des Servers und nicht im Prüfprotokoll; sie gehört
+nur zur Zeile des Belegs.
 
 Die Schwellen sind Konstanten und nicht kalibriert: Sie steuern nur den Wortlaut der Marken. Eine Marke ist eine
 Prüfhilfe, keine Wahrscheinlichkeit.
@@ -207,7 +236,8 @@ Befehle (Details in [befehle/receipt.md](befehle/receipt.md)):
 - Eine reine XML-Rechnung hat keine lesbare Ansicht; ein eigener Befehl dafür fehlt noch.
 - Die Empfängerprüfung kennt keinen Zustand „bestätigt“, wirkt nur im Hinweis der Prüfseite und trifft keinen
   Beleg, der vor dem 2. Dezember 2026 hochgeladen wurde oder zu einer Zeit ohne UID der Firma.
-- Keine Vorschläge für Kategorie und Steuercode. Die Zeile aus den Summen hat keinen Text, wenn die Steuer kein ganzer
+- Die inhaltlichen Vorschläge gibt es für Belege, die das Modell liest; eine strukturierte E-Rechnung bekommt keine, und
+  eine eigene Zeile je Artikel (statt je Steuersatz) und Fahrzeuge gehören nicht dazu. Die Zeile aus den Summen hat keinen Text, wenn die Steuer kein ganzer
   Prozentsatz der Basis ist; mit nur dem Brutto entsteht keine Zeile. Speichern Sie Zeilen mit anderen Summen, ersetzt die Summe der Zeilen
   die vorgeschlagenen Summen, und **Laut Dokument** verschwindet. Kein erneutes Lesen eines früher abgelegten Belegs; die
   E-Rechnung wird auch im Import aus dem alten System nicht gelesen.

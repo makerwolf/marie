@@ -112,6 +112,7 @@ export const receiptsDe = {
   'extraction.problem.lines_breakdown_failed': 'Das Modell hat eine Steueraufteilung gefunden, aber ihre Rechnung ging nicht auf. Die Zeilen wurden nicht übernommen; erfassen Sie sie von Hand.',
 
   // --- note and marks of a model run (ADR-0030)
+  'extraction.problem.categories_not_assigned': 'Die Kategorien konnten nicht aus dem Inhalt des Belegs vorgeschlagen werden; die Zeilen haben keine.',
   'extraction.problem.nothing_found': 'Das Modell hat keinen Wert im Dokument gefunden.',
   'extraction.problem.not_applied': 'Der Beleg wurde geändert, während das Modell las. Seine Werte wurden nicht übernommen.',
   'extraction.problem.provider_unreachable': 'Das Modell war nicht erreichbar.',
@@ -138,6 +139,8 @@ export const receiptsDe = {
   'extraction.mark.prefix': 'Vorschlag des Modells: ',
   'extraction.mark.supported': 'Im Dokument gefunden',
   'extraction.mark.check': 'Bitte prüfen',
+  'extraction.mark.content': 'Aus dem Inhalt des Belegs vorgeschlagen, bitte prüfen',
+  'extraction.mark.category': 'Aus der Kategorie vorgeschlagen, bitte prüfen',
   'extraction.mark.doubt': 'Unsicher',
   'extraction.reason.kind_sign_mismatch': 'Der Betrag ist negativ, die Art des Belegs ist aber keine Gutschrift.',
   'extraction.reason.derived_from_totals': 'Die Zeile wurde aus den Summen des Dokuments berechnet (Steuer = Brutto minus Netto), nicht als Zeile darin gefunden.',

@@ -8,6 +8,8 @@ export interface MockOptions {
   show?: Record<string, unknown> | 404;
   /** Content of the streamed chat answer, or a function for full control. */
   chat?: string | ((body: Record<string, unknown>, res: ServerResponse) => void);
+  /** What the text-only chat call (no image in any message: the assigning step) answers; falls back to `chat` when absent. */
+  assign?: MockOptions['chat'];
   doneReason?: string;
 }
 
@@ -48,7 +50,9 @@ export async function startMockOllama(options: MockOptions = {}): Promise<MockOl
       case '/api/show':
         return options.show === 404 ? json(404, { error: 'model not found' }) : json(200, options.show ?? VISION_MODEL.show);
       case '/api/chat': {
-        const chat = options.chat ?? '{}';
+        const messages = Array.isArray(body?.['messages']) ? (body['messages'] as { images?: unknown }[]) : [];
+        const textOnly = messages.length > 0 && messages.every((message) => message.images === undefined);
+        const chat = (textOnly ? options.assign : undefined) ?? options.chat ?? '{}';
         if (typeof chat === 'function') return chat(body ?? {}, res);
         res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
         const half = Math.floor(chat.length / 2);

@@ -14,6 +14,7 @@ import type {
   StoredExtractionField,
 } from './repository.js';
 import { kindFitsDirection } from './repository.js';
+import { proposeTaxCode, type ProposalEnvironment, type SupplierHistoryReceipt, type TaxCodeSource } from './supplier-history.js';
 
 /** A predicted value with an optional rule value in [0, 1] and the codes behind it. `value: null`: the document does not have it. */
 export interface PredictedField<T> {
@@ -26,6 +27,8 @@ export interface PredictedTaxLine {
   readonly rateBp: number;
   readonly base: number;
   readonly tax: number;
+  /** What was bought at this rate, as the document says it (ADR-0057 section 3). Document content. */
+  readonly subject?: string | undefined;
 }
 
 /** The part of a prediction the receipts package needs. A field that is absent means "no statement". Amounts are minor units. */
@@ -45,7 +48,23 @@ export interface ModelPrediction {
     readonly iban?: PredictedField<string> | undefined;
     readonly paymentReference?: PredictedField<string> | undefined;
     readonly documentKind?: PredictedField<ReceiptKind> | undefined;
+    /** What was bought on the document as a whole; used for the line made from the totals. */
+    readonly subject?: PredictedField<string> | undefined;
   };
+}
+
+/** The longest description a line holds. */
+const DESCRIPTION_MAX = 300;
+
+/**
+ * What the run assigned to the proposed lines (ADR-0057 section 3 and 5), and what is needed to check it again: the category of each proposed
+ * line (null: none), the categories that may be used, the tax codes with their rates, and the earlier receipts of the supplier.
+ */
+export interface LineAssignment {
+  /** One entry per proposed line, in order; shorter lists mean null for the rest. */
+  readonly categories: readonly (string | null)[];
+  readonly environment: ProposalEnvironment;
+  readonly history: readonly SupplierHistoryReceipt[];
 }
 
 export interface ModelProblem {
@@ -62,6 +81,8 @@ export interface ModelProposal {
   readonly fields: readonly StoredExtractionField[];
   /** Problems this step adds to the run (`lines_no_breakdown`, `lines_breakdown_failed`, `nothing_found`). */
   readonly problems: readonly ModelProblem[];
+  /** The subject of each proposed line, in order (null: the document did not say). Document content: for the assigning step, never stored by itself. */
+  readonly subjects: readonly (string | null)[];
 }
 
 /** The texts of the problems a run can carry. Fixed text, never a quotation of the document or of an error of the provider. */
@@ -71,6 +92,7 @@ export const MODEL_PROBLEM_TEXTS = {
   lines_no_breakdown: 'The model gave no tax breakdown, and the totals did not give a line either; no lines were taken.',
   lines_breakdown_failed: 'The model gave a tax breakdown, but its arithmetic did not pass; no lines were taken.',
   nothing_found: 'The model found no value on the document.',
+  categories_not_assigned: 'The categories could not be proposed from what the document says was bought; the lines have none.',
   not_applied: 'The receipt was changed while the model was reading the document; its values were kept as a run and not applied.',
   provider_unreachable: 'The provider could not be reached.',
   timeout: 'The provider did not answer in time.',
@@ -127,7 +149,7 @@ function lineFromTotals(
  * the extractor's own arithmetic check of the breakdown passed (`arithmetic_ok` among its reasons, no `arithmetic_failed`).
  * A credit note carries positive amounts, as `receipt.update` wants them: the extractor's negative amounts are turned.
  */
-export function proposeFromPrediction(prediction: ModelPrediction, currentKind: ReceiptKind, direction: ReceiptDirection = 'expense'): ModelProposal {
+export function proposeFromPrediction(prediction: ModelPrediction, currentKind: ReceiptKind, direction: ReceiptDirection = 'expense', assignment?: LineAssignment): ModelProposal {
   const f = prediction.fields;
   const fields: StoredExtractionField[] = [];
   const meta = (field: PredictedField<unknown> | undefined): { confidence: number | null; reasons: string[] } => ({
@@ -194,6 +216,7 @@ export function proposeFromPrediction(prediction: ModelPrediction, currentKind: 
 
   const problems: ModelProblem[] = [];
   const lines: NewReceiptLine[] = [];
+  const subjects: (string | null)[] = [];
   const breakdown = f.taxBreakdown;
   const rows = breakdown?.value ?? [];
   const reasons = breakdown?.reasons ?? [];
@@ -201,7 +224,9 @@ export function proposeFromPrediction(prediction: ModelPrediction, currentKind: 
   if (breakdown !== undefined && rows.length > 0 && arithmeticPassed) {
     for (const row of rows) {
       if (row.base === 0) continue;
-      lines.push({ description: rateText(row.rateBp), accountId: null, taxCodeKey: null, net: turn(row.base) + 0, tax: turn(row.tax) + 0, asset: null });
+      const subject = cut(row.subject, DESCRIPTION_MAX) ?? null;
+      subjects.push(subject);
+      lines.push({ description: subject ?? rateText(row.rateBp), accountId: null, taxCodeKey: null, net: turn(row.base) + 0, tax: turn(row.tax) + 0, asset: null });
     }
   }
   if (lines.length > 0) {
@@ -209,8 +234,10 @@ export function proposeFromPrediction(prediction: ModelPrediction, currentKind: 
   } else {
     const derived = lineFromTotals(f.net, f.tax, f.gross, turn);
     if (derived !== undefined) {
+      const subject = cut(f.subject?.value, DESCRIPTION_MAX) ?? null;
+      subjects.push(subject);
       lines.push({ // A line needs a description (1 to 300 characters): a dash stands where no whole rate follows from the totals.
-      description: derived.rateBp === null ? '–' : rateText(derived.rateBp), accountId: null, taxCodeKey: null, net: derived.net, tax: derived.tax, asset: null });
+      description: subject ?? (derived.rateBp === null ? '–' : rateText(derived.rateBp)), accountId: null, taxCodeKey: null, net: derived.net, tax: derived.tax, asset: null });
       fields.push({
         name: 'lines',
         value: [{ rateBp: derived.rateBp, net: derived.net, tax: derived.tax }],
@@ -221,9 +248,39 @@ export function proposeFromPrediction(prediction: ModelPrediction, currentKind: 
       problems.push(problemOf(rows.length > 0 ? 'lines_breakdown_failed' : 'lines_no_breakdown'));
     }
   }
+  if (assignment !== undefined) assignCategories(lines, assignment, fields);
   if (fields.length === 0) problems.push(problemOf('nothing_found'));
 
-  return { patch, lines, kind, fields, problems };
+  return { patch, lines, kind, fields, problems, subjects };
+}
+
+/** The content of the line subject of a prediction, for the assigning step: one entry per line the prediction proposes (null: no subject). */
+export function lineSubjectsOf(prediction: ModelPrediction): (string | null)[] {
+  return [...proposeFromPrediction(prediction, 'invoice').subjects];
+}
+
+/**
+ * Category and tax code of the proposed lines from what the run assigned (ADR-0057 sections 3 and 5). Each category is checked again here
+ * (`environment.categoryUsable`: active, of the receipt's direction): what does not hold is dropped, the line stays without. The tax code:
+ * what earlier receipts of the supplier had with this category and rate when they agree, else the default code of the category when its rate
+ * fits the line, else none; never at 0 %. Two fields record it: `lineCategories` and `lineTaxCodes`, a value per line position. Both are
+ * `check` on the page, never quiet (a model chose the category, from words).
+ */
+function assignCategories(lines: NewReceiptLine[], assignment: LineAssignment, fields: StoredExtractionField[]): void {
+  const categories: { position: number; accountId: string }[] = [];
+  const codes: { position: number; taxCodeKey: string; source: TaxCodeSource }[] = [];
+  lines.forEach((line, position) => {
+    const accountId = assignment.categories[position] ?? null;
+    if (accountId === null || !assignment.environment.categoryUsable(accountId)) return;
+    const code = proposeTaxCode({ position: position + 1, net: line.net, tax: line.tax }, accountId, assignment.history, assignment.environment);
+    lines[position] = { ...line, accountId, taxCodeKey: code.taxCodeKey };
+    // positions are the stored ones: from 1
+    categories.push({ position: position + 1, accountId });
+    if (code.taxCodeKey !== null && code.source !== null) codes.push({ position: position + 1, taxCodeKey: code.taxCodeKey, source: code.source });
+  });
+  if (categories.length === 0) return;
+  fields.push({ name: 'lineCategories', value: categories, confidence: null, reasons: ['assigned_from_subject'] });
+  if (codes.length > 0) fields.push({ name: 'lineTaxCodes', value: codes, confidence: null, reasons: [...new Set(codes.map((code) => (code.source === 'history' ? 'from_history' : 'category_default')))] });
 }
 
 // --- what the page says about a value (section 6) ---
@@ -280,6 +337,9 @@ function currentValue(receipt: ReceiptDetail, name: ExtractionFieldName): unknow
       return receipt.paymentHints.iban ?? null;
     case 'paymentReference':
       return receipt.paymentHints.reference ?? null;
+    case 'lineCategories':
+    case 'lineTaxCodes':
+      return null; // compared per line, by `heldLinePositions`
     case 'lines':
       return receipt.lines.map((line) => ({ net: line.net, tax: line.tax }));
     default:
@@ -287,8 +347,26 @@ function currentValue(receipt: ReceiptDetail, name: ExtractionFieldName): unknow
   }
 }
 
-/** Whether the receipt still holds the value the run proposed for this field. */
+/** The positions of the lines that still hold what a run proposed for `lineCategories` / `lineTaxCodes`, each with its reason code. */
+export function heldLinePositions(receipt: ReceiptDetail, field: StoredExtractionField): { readonly position: number; readonly reason: string }[] {
+  if ((field.name !== 'lineCategories' && field.name !== 'lineTaxCodes') || !Array.isArray(field.value)) return [];
+  const held: { position: number; reason: string }[] = [];
+  for (const entry of field.value as readonly { position?: unknown; accountId?: unknown; taxCodeKey?: unknown; source?: unknown }[]) {
+    if (typeof entry.position !== 'number') continue;
+    const line = receipt.lines.find((candidate) => candidate.position === entry.position);
+    if (line === undefined) continue;
+    if (field.name === 'lineCategories' && line.accountId === entry.accountId) held.push({ position: entry.position, reason: 'assigned_from_subject' });
+    if (field.name === 'lineTaxCodes' && line.taxCodeKey === entry.taxCodeKey) held.push({ position: entry.position, reason: entry.source === 'history' ? 'from_history' : 'category_default' });
+  }
+  return held;
+}
+
+/**
+ * Whether the receipt still holds the value the run proposed for this field. For the two fields per line it is whether any line does
+ * (`heldLinePositions` says which).
+ */
 export function fieldUnchanged(receipt: ReceiptDetail, field: StoredExtractionField): boolean {
+  if (field.name === 'lineCategories' || field.name === 'lineTaxCodes') return heldLinePositions(receipt, field).length > 0;
   const proposed =
     field.name === 'lines' && Array.isArray(field.value)
       ? (field.value as readonly { net: number; tax: number }[]).map((row) => ({ net: row.net, tax: row.tax }))

@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "4104c32dc9a90b6b";
+export const GENERATED_COMMANDS_VERSION = "86f67487eacf0e74";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -12361,11 +12361,15 @@ export interface CommandTypes {
           message: string;
         }[];
         fields: {
-          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
           confidence: number | null;
           level: "supported" | "check" | "doubt";
           reasons: string[];
           unchanged: boolean;
+          held?: {
+            position: number;
+            reason: string;
+          }[];
         }[];
         createdAt: string;
       }) | null;
@@ -12511,11 +12515,15 @@ export interface CommandTypes {
             message: string;
           }[];
           fields: {
-            name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+            name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
             confidence: number | null;
             level: "supported" | "check" | "doubt";
             reasons: string[];
             unchanged: boolean;
+            held?: {
+              position: number;
+              reason: string;
+            }[];
           }[];
           createdAt: string;
         }) | null;
@@ -12694,11 +12702,15 @@ export interface CommandTypes {
             message: string;
           }[];
           fields: {
-            name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+            name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
             confidence: number | null;
             level: "supported" | "check" | "doubt";
             reasons: string[];
             unchanged: boolean;
+            held?: {
+              position: number;
+              reason: string;
+            }[];
           }[];
           createdAt: string;
         }) | null;
@@ -12898,11 +12910,15 @@ export interface CommandTypes {
           message: string;
         }[];
         fields: {
-          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
           confidence: number | null;
           level: "supported" | "check" | "doubt";
           reasons: string[];
           unchanged: boolean;
+          held?: {
+            position: number;
+            reason: string;
+          }[];
         }[];
         createdAt: string;
       }) | null;
@@ -13043,11 +13059,15 @@ export interface CommandTypes {
           message: string;
         }[];
         fields: {
-          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
           confidence: number | null;
           level: "supported" | "check" | "doubt";
           reasons: string[];
           unchanged: boolean;
+          held?: {
+            position: number;
+            reason: string;
+          }[];
         }[];
         createdAt: string;
       }) | null;
@@ -13388,11 +13408,15 @@ export interface CommandTypes {
           message: string;
         }[];
         fields: {
-          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
           confidence: number | null;
           level: "supported" | "check" | "doubt";
           reasons: string[];
           unchanged: boolean;
+          held?: {
+            position: number;
+            reason: string;
+          }[];
         }[];
         createdAt: string;
       }) | null;
@@ -13526,11 +13550,15 @@ export interface CommandTypes {
           message: string;
         }[];
         fields: {
-          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
           confidence: number | null;
           level: "supported" | "check" | "doubt";
           reasons: string[];
           unchanged: boolean;
+          held?: {
+            position: number;
+            reason: string;
+          }[];
         }[];
         createdAt: string;
       }) | null;
@@ -13663,11 +13691,15 @@ export interface CommandTypes {
           message: string;
         }[];
         fields: {
-          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
           confidence: number | null;
           level: "supported" | "check" | "doubt";
           reasons: string[];
           unchanged: boolean;
+          held?: {
+            position: number;
+            reason: string;
+          }[];
         }[];
         createdAt: string;
       }) | null;
@@ -13836,11 +13868,15 @@ export interface CommandTypes {
           message: string;
         }[];
         fields: {
-          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
           confidence: number | null;
           level: "supported" | "check" | "doubt";
           reasons: string[];
           unchanged: boolean;
+          held?: {
+            position: number;
+            reason: string;
+          }[];
         }[];
         createdAt: string;
       }) | null;
@@ -13976,11 +14012,15 @@ export interface CommandTypes {
             message: string;
           }[];
           fields: {
-            name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+            name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
             confidence: number | null;
             level: "supported" | "check" | "doubt";
             reasons: string[];
             unchanged: boolean;
+            held?: {
+              position: number;
+              reason: string;
+            }[];
           }[];
           createdAt: string;
         }) | null;
@@ -14241,11 +14281,15 @@ export interface CommandTypes {
             message: string;
           }[];
           fields: {
-            name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+            name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
             confidence: number | null;
             level: "supported" | "check" | "doubt";
             reasons: string[];
             unchanged: boolean;
+            held?: {
+              position: number;
+              reason: string;
+            }[];
           }[];
           createdAt: string;
         }) | null;

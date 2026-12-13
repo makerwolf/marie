@@ -151,11 +151,15 @@ Eingabe:
       message: string;
     }[];
     fields: {
-      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
       confidence: number | null;
       level: "supported" | "check" | "doubt";
       reasons: string[];
       unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
     }[];
     createdAt: string;
   }) | null;
@@ -318,11 +322,15 @@ Eingabe:
         message: string;
       }[];
       fields: {
-        name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+        name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
         confidence: number | null;
         level: "supported" | "check" | "doubt";
         reasons: string[];
         unchanged: boolean;
+        held?: {
+          position: number;
+          reason: string;
+        }[];
       }[];
       createdAt: string;
     }) | null;
@@ -518,11 +526,15 @@ Eingabe:
         message: string;
       }[];
       fields: {
-        name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+        name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
         confidence: number | null;
         level: "supported" | "check" | "doubt";
         reasons: string[];
         unchanged: boolean;
+        held?: {
+          position: number;
+          reason: string;
+        }[];
       }[];
       createdAt: string;
     }) | null;
@@ -756,11 +768,15 @@ Eingabe:
       message: string;
     }[];
     fields: {
-      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
       confidence: number | null;
       level: "supported" | "check" | "doubt";
       reasons: string[];
       unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
     }[];
     createdAt: string;
   }) | null;
@@ -935,11 +951,15 @@ Eingabe:
       message: string;
     }[];
     fields: {
-      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
       confidence: number | null;
       level: "supported" | "check" | "doubt";
       reasons: string[];
       unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
     }[];
     createdAt: string;
   }) | null;
@@ -1382,11 +1402,15 @@ Eingabe:
       message: string;
     }[];
     fields: {
-      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
       confidence: number | null;
       level: "supported" | "check" | "doubt";
       reasons: string[];
       unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
     }[];
     createdAt: string;
   }) | null;
@@ -1537,11 +1561,15 @@ Eingabe:
       message: string;
     }[];
     fields: {
-      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
       confidence: number | null;
       level: "supported" | "check" | "doubt";
       reasons: string[];
       unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
     }[];
     createdAt: string;
   }) | null;
@@ -1691,11 +1719,15 @@ Eingabe:
       message: string;
     }[];
     fields: {
-      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
       confidence: number | null;
       level: "supported" | "check" | "doubt";
       reasons: string[];
       unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
     }[];
     createdAt: string;
   }) | null;
@@ -1881,11 +1913,15 @@ Eingabe:
       message: string;
     }[];
     fields: {
-      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
       confidence: number | null;
       level: "supported" | "check" | "doubt";
       reasons: string[];
       unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
     }[];
     createdAt: string;
   }) | null;
