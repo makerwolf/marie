@@ -103,9 +103,11 @@ Built:
   ([DEPLOYMENT.md](DEPLOYMENT.md), [notes](spikes/0033-deployment-notes.md))
 
 Open:
-- A period filter on every list of business events
+- A period, amount and direction filter on the lists
   ([ADR-0053](adr/0053-period-filter-for-lists.md)): presets and own days
-  in the URL, payment or supply date as a second choice, order by date
+  in the URL, payment or supply date as a second choice, order by date;
+  amount from–to without sign, incoming/outgoing on bank and "Privat",
+  an amount in the search
 - Passkeys
 - More than one person per organization and the tax advisor access
   ([ADR-0048](adr/0048-tax-advisor-access.md)): invitations and the two

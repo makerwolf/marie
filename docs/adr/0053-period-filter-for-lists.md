@@ -1,12 +1,14 @@
-# ADR-0053: A period filter for every list of business events
+# ADR-0053: A period, amount and direction filter for lists
 
 - Status: Accepted (2026-12-13); not built
-- Decided by: the owner (2026-12-13, nineteen questions in three rounds),
-  written by the main session
+- Decided by: the owner (2026-12-13, nineteen questions in three rounds;
+  amount and direction, sections 8 to 12, seventeen questions in three
+  more rounds the same day), written by the main session
 - Date: 2026-12-13
 
-Terms: **document date**, **payment date**, **supply date** and **period**
-as in [CONTEXT.md](../../CONTEXT.md) ("Dates of a business event").
+Terms: **document date**, **payment date**, **supply date**, **period** and
+**direction** as in [CONTEXT.md](../../CONTEXT.md) ("Dates of a business
+event").
 
 ## Context
 
@@ -117,6 +119,79 @@ The page of a VAT period links to "Belege dieses Zeitraums" and
 "Rechnungen dieses Zeitraums": the list, filtered by that period and the
 date of section 3 that decides it.
 
+### 8. Amount: which lists and which amount
+
+Context read on 2026-12-13: no list filters or searches by amount today.
+Free-text search exists on invoices and estimates (`search`) and bank
+(`text`), in the server; receipts, journal and "Privat" have none.
+
+An amount filter is one model for two uses, finding ("the 49,90") and
+working through ("every receipt above 1 000"): from and to, either may
+stay empty, both inclusive, to the cent; an exact amount is from = to. No
+tolerance: who wants slack enters a span. The field reads what the other
+amount fields read (`parseMoneyText`); "1.234" without a comma is refused
+as ambiguous there too; negative input is refused.
+
+The lists and their one amount, the one the row shows: receipts gross,
+invoices gross (in the tab "Offen" too: a filter that means something else
+per tab surprises), estimates gross, bank the transaction amount, journal
+the debit total of the entry, "Privat" the amount of the row, the asset
+register the acquisition cost (it has no period, but "assets above 1 000"
+is its most useful filter). Inquiries and the access log have no amount.
+
+The filter compares the amount **without its sign**: a debit of −49,90
+shows for "40 to 50". The direction (section 9) chooses the sign.
+
+A foreign-currency row is compared in its own currency, as shown, without
+conversion (invoices carry no base amount, receipts only once booked).
+With an amount set and such rows in the list, the bar says "Beträge in der
+Währung des Belegs".
+
+A record without the amount (a receipt in review without a gross total)
+drops out, and the list says how many and offers to show them ("2 Belege
+ohne Betrag, anzeigen"), as in section 4.
+
+### 9. Direction
+
+Receipts keep their choice expense / income (built). Bank gets incoming /
+outgoing, "Privat" deposit / withdrawal (income tax is a withdrawal).
+Invoices and estimates have none (always income; credit notes and
+cancellations are the existing filter "Art"), nor the journal (an entry has
+debit and credit, not a direction) or the asset register. A bank
+transaction is "Eingang", not "Einnahme": a private deposit or a transfer
+comes in too.
+
+### 10. The bar, extended
+
+The direction stands visible next to the period; the amount stands behind
+"Weitere Filter". Every filter that is set (a period other than "Alle", a
+direction other than "Alle", an amount) shows as a chip with "×"; with two
+or more, "Alle Filter entfernen" joins them. A list left empty by its
+filters says so and offers the same, instead of "Keine Einträge". On a
+phone all of them are in the one filter area. Amount and direction are in
+the URL, each list its own, as the period.
+
+"Privat" shows the totals of the rows shown, marked "gefiltert" when an
+amount or a direction is set.
+
+### 11. Amount in the search
+
+On invoices, estimates and bank, a search word that reads as an amount
+("49,90", "1.234,56", "120") matches a row when its amount (section 8,
+without sign) is equal **or** its text contains the word as today; every
+word must still match. "Müller 49,90" finds the invoice to Müller over
+49,90; nothing the search finds today drops out. "1.234" without a comma
+stays text only. Receipts, journal and "Privat" get no free-text search
+now (open below).
+
+### 12. Agents
+
+The server filters, on every list including "Privat" and the asset
+register, so that paging and agents see what the page sees: `amountFrom`
+and `amountTo` (minor units, without sign, both inclusive) on the commands
+of section 8; `direction` on `bank_transaction.list` (`in` | `out`) and
+`private.list` (`deposit` | `withdrawal`), as `receipt.list` has it.
+
 ## Consequences
 
 - `receipt.list` and `invoice.list` must reach the payment date across
@@ -126,3 +201,9 @@ date of section 3 that decides it.
   the profiles of the period.
 - Reordering by date changes the cursor of three commands; an agent that
   stored an `afterId` cursor across a release may get another page.
+- The amount filter compares absolute values: `bank_transaction.list`
+  and `private.list` filter on `abs(amount)`, the journal on its debit
+  total; an index is not planned (the lists of a sole proprietor are
+  small).
+- Open: a free-text search on receipts (supplier, number, with an amount
+  as in section 11), journal and "Privat".

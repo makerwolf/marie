@@ -139,3 +139,12 @@ or days the person chose, open at one end if they like. Each list has its
 own; a period chosen on one list does not follow the person to another.
 _Avoid_: date range, Arbeitszeitraum, VAT period (Voranmeldungszeitraum, the
 period of a return)
+
+**Direction** (Richtung):
+Which way a record goes. A receipt is an *expense* (Ausgabe) or an *income*
+(Einnahme); a bank transaction is *incoming* (Eingang) or *outgoing*
+(Ausgang); private money is a *deposit* (Einlage) or a *withdrawal*
+(Entnahme). An incoming bank transaction is not an income: a private deposit
+or a transfer between own accounts comes in too.
+_Avoid_: Einnahme/Ausgabe for bank transactions, credit/debit in German texts,
+sign
