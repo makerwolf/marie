@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { CommandOutput } from '../../api/client';
 import { commandQuery, useCan } from '../../api/hooks';
-import { descriptionDraftOf, plainOf } from '../../lib/descriptionText';
+import { plainOf } from '../../lib/descriptionText';
 import { minorToInput } from '../../lib/moneyInput';
 
 export type Item = CommandOutput<'item.list'>['items'][number];
@@ -34,9 +34,7 @@ export function grossFromNet(net: number, rateBp: number): number {
 export interface ItemRowPatch {
   /** The item's name and description go into the line as two texts (ADR-0054); the description keeps its structure. */
   name: string;
-  description: string;
-  descriptionBase: string;
-  descriptionRich: Item['description'];
+  description: Item['description'];
   unit: Item['unit'];
   price?: string;
   accountId?: string;
@@ -51,12 +49,9 @@ export interface ItemRowPatch {
  */
 export function rowPatchFromItem(item: Item, options: { priceMode: 'net' | 'gross'; rateBp: number | undefined; locale: string; taxCodeOffered: boolean }): ItemRowPatch {
   const price = options.priceMode === 'gross' ? (options.rateBp === undefined ? undefined : grossFromNet(item.unitPriceNet, options.rateBp)) : item.unitPriceNet;
-  const description = descriptionDraftOf(item.description);
   return {
     name: item.name,
-    description: description.text,
-    descriptionBase: description.base,
-    descriptionRich: description.rich,
+    description: item.description,
     unit: item.unit,
     ...(price !== undefined && { price: minorToInput(price, options.locale) }),
     ...(item.accountId !== null && { accountId: item.accountId }),

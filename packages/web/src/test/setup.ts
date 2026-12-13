@@ -22,3 +22,10 @@ if (typeof HTMLDialogElement !== 'undefined') {
 if (typeof window !== "undefined") window.scrollTo = () => undefined;
 
 globalThis.requestAnimationFrame ??= (callback: FrameRequestCallback) => setTimeout(() => callback(Date.now()), 0) as unknown as number;
+
+// jsdom has no layout: ProseMirror (the rich-text field) asks the document which element lies at a point and for the rectangles of a range.
+if (typeof document !== 'undefined') document.elementFromPoint ??= () => null;
+if (typeof Range !== 'undefined') {
+  Range.prototype.getClientRects ??= () => ({ length: 0, item: () => null, [Symbol.iterator]: [][Symbol.iterator] }) as unknown as DOMRectList;
+  Range.prototype.getBoundingClientRect ??= () => new DOMRect(0, 0, 0, 0);
+}

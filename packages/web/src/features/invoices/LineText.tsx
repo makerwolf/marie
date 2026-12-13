@@ -1,16 +1,15 @@
 import type { RichText } from '@marie/richtext/plain';
-import { plainOf } from '../../lib/descriptionText';
+import { RichTextView } from '../../ui/richtext/RichTextView';
 
-/** What a line says on a page that only shows it: the name, and below it the plain text of the description (ADR-0054; the formatting is shown in the PDF). */
+/** What a line says on a page that only shows it: the name, and below it the formatted description (built from the structure with React elements, never as HTML). */
 export function LineText({ name, description }: { name: string; description: RichText | null }) {
-  const text = plainOf(description);
   return (
     <>
       <span>{name}</span>
-      {text !== '' && (
-        <span className="muted" style={{ display: 'block', whiteSpace: 'pre-line', fontWeight: 'normal' }}>
-          {text}
-        </span>
+      {description !== null && (
+        <div className="muted">
+          <RichTextView text={description} />
+        </div>
       )}
     </>
   );

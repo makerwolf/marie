@@ -35,12 +35,12 @@ describe('item helpers', () => {
     expect(grossFromNet(3333, 2000)).toBe(4000);
     expect(grossFromNet(1, 2000)).toBe(1);
     const patch = rowPatchFromItem(ITEM(), { priceMode: 'net', rateBp: 2000, locale: 'de-AT', taxCodeOffered: false });
-    expect(patch).toMatchObject({ name: 'Beratung', description: 'Strategie und Umsetzung', descriptionBase: 'Strategie und Umsetzung', descriptionRich: PARA });
-    expect(rowPatchFromItem(ITEM({ description: null }), { priceMode: 'net', rateBp: 2000, locale: 'de-AT', taxCodeOffered: false })).toMatchObject({ name: 'Beratung', description: '', descriptionRich: null });
+    expect(patch).toMatchObject({ name: 'Beratung', description: PARA });
+    expect(rowPatchFromItem(ITEM({ description: null }), { priceMode: 'net', rateBp: 2000, locale: 'de-AT', taxCodeOffered: false })).toMatchObject({ name: 'Beratung', description: null });
   });
 
   it('builds the row values: net as it is, gross with the rate, and no price when a gross document has no rate yet', () => {
-    expect(rowPatchFromItem(ITEM(), { priceMode: 'net', rateBp: 2000, locale: 'de-AT', taxCodeOffered: false })).toEqual({ name: 'Beratung', description: 'Strategie und Umsetzung', descriptionBase: 'Strategie und Umsetzung', descriptionRich: PARA, unit: 'hour', price: '120,00', accountId: 'a-inc', itemId: 'i-1' });
+    expect(rowPatchFromItem(ITEM(), { priceMode: 'net', rateBp: 2000, locale: 'de-AT', taxCodeOffered: false })).toEqual({ name: 'Beratung', description: PARA, unit: 'hour', price: '120,00', accountId: 'a-inc', itemId: 'i-1' });
     expect(rowPatchFromItem(ITEM(), { priceMode: 'gross', rateBp: 2000, locale: 'de-AT', taxCodeOffered: false }).price).toBe('144,00');
     expect(rowPatchFromItem(ITEM(), { priceMode: 'gross', rateBp: undefined, locale: 'de-AT', taxCodeOffered: false })).not.toHaveProperty('price');
     expect(rowPatchFromItem(ITEM({ taxCodeKey: 'AT:vat.standard' }), { priceMode: 'net', rateBp: 2000, locale: 'en', taxCodeOffered: true })).toMatchObject({ taxCodeKey: 'AT:vat.standard', price: '120.00' });
@@ -204,7 +204,7 @@ describe('choosing an item in the description of a line', () => {
     await user.keyboard('{ArrowDown}{Enter}');
     expect(screen.queryByRole('listbox')).not.toBeInTheDocument();
     const patch = changes.at(-1);
-    expect(patch).toEqual({ name: 'Beratung vor Ort', description: '', descriptionBase: '', descriptionRich: null, unit: 'hour', price: '150,00', accountId: 'a-inc', itemId: 'i-2' });
+    expect(patch).toEqual({ name: 'Beratung vor Ort', description: null, unit: 'hour', price: '150,00', accountId: 'a-inc', itemId: 'i-2' });
     expect(changes.at(-2)).toEqual({ name: 'Berar' });
   });
 
@@ -213,7 +213,7 @@ describe('choosing an item in the description of a line', () => {
     const { changes } = lineWithItems({ priceMode: 'gross' });
     await user.type(screen.getByLabelText('Bezeichnung'), 'x');
     await user.keyboard('{Backspace}{Enter}');
-    expect(changes.at(-1)).toEqual({ name: 'Beratung', description: 'Strategie und Umsetzung', descriptionBase: 'Strategie und Umsetzung', descriptionRich: PARA, unit: 'hour', price: '144,00', accountId: 'a-inc', itemId: 'i-1' });
+    expect(changes.at(-1)).toEqual({ name: 'Beratung', description: PARA, unit: 'hour', price: '144,00', accountId: 'a-inc', itemId: 'i-1' });
   });
 
   it('stays out of the way of free text: no match, no list, and Enter changes nothing', async () => {
