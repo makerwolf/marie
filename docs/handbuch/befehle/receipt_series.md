@@ -168,6 +168,7 @@ Eingabe:
       providerOn: boolean;
       provider: string | null;
       model: string | null;
+      setting: "undecided" | "off" | "ollama";
       jobRunning: boolean;
     };
   };
@@ -466,6 +467,7 @@ Eingabe:
       providerOn: boolean;
       provider: string | null;
       model: string | null;
+      setting: "undecided" | "off" | "ollama";
       jobRunning: boolean;
     };
   };

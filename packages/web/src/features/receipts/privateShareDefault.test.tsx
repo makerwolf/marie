@@ -44,7 +44,7 @@ function receipt(lines = [line()]): ReceiptDetail {
     entries: [],
     extraction: null,
     checks: [],
-    extractionState: { providerOn: false, provider: null, model: null, jobRunning: false },
+    extractionState: { providerOn: false, provider: null, model: null, setting: 'undecided' as const, jobRunning: false },
   } as unknown as ReceiptDetail;
 }
 

@@ -13,7 +13,7 @@ const receipt = (status: string, entries: unknown[]) => ({
   id: 'r-1', origin: 'capture', kind: 'invoice', direction: 'expense', status, supplierName: 'Zwirbel GmbH', supplierVatId: null, documentNumber: null, issueDate: null, serviceDateFrom: null, serviceDateTo: null,
   dueDate: null, currency: null, netTotal: null, taxTotal: null, grossTotal: null, paymentHints: {}, rejectedReason: null, reviewedAt: null, reviewedBy: null, createdAt: '2026-12-02T10:00:00Z',
   createdBy: { type: 'user', id: 'u-1' }, journalEntryId: null, fx: null, files: [], entries, checks: [], lines: [], extraction: null,
-  extractionState: { providerOn: false, provider: null, model: null, jobRunning: false },
+  extractionState: { providerOn: false, provider: null, model: null, setting: 'undecided' as const, jobRunning: false },
 });
 
 const routesFor = (detail: unknown) =>

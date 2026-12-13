@@ -88,7 +88,7 @@ const model = (overrides: Record<string, unknown> = {}) =>
     createdAt: '2026-12-02T10:00:00Z',
     ...overrides,
   }) as never;
-const idle = { providerOn: true, provider: 'ollama', model: 'qwen-vision:7b', jobRunning: false };
+const idle = { providerOn: true, provider: 'ollama', model: 'qwen-vision:7b', setting: 'ollama' as const, jobRunning: false };
 
 describe('ExtractionNote, run of a local model', () => {
   it('names the model, says every value is a proposal and counts the fields that ask for a look and still hold the proposed value', () => {

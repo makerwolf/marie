@@ -9,7 +9,7 @@ afterEach(() => {
   globalThis.localStorage.clear();
 });
 
-const state = (jobRunning: boolean) => ({ providerOn: true, provider: 'ollama', model: 'qwen-vision:7b', jobRunning });
+const state = (jobRunning: boolean) => ({ providerOn: true, provider: 'ollama', model: 'qwen-vision:7b', setting: 'ollama' as const, jobRunning });
 
 const base = {
   id: 'r-1',

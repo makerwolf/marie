@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 265 Befehle in 46 Gruppen.
+Stand: 269 Befehle in 47 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -40,6 +40,7 @@ Stand: 265 Befehle in 46 Gruppen.
 | [`contact.*`](contact.md) | 6 | [Kontakte](../kontakte.md) |
 | [`document.*`](document.md) | 2 | [Versand per E-Mail](../versand-per-e-mail.md) |
 | [`estimate.*`](estimate.md) | 13 | [Angebote](../angebote.md) |
+| [`extraction_settings.*`](extraction_settings.md) | 3 | – |
 | [`file_access.*`](file_access.md) | 1 | [Einstellungen](../einstellungen.md) |
 | [`fiscal_year.*`](fiscal_year.md) | 3 | [Journal und Kontenplan](../journal.md) |
 | [`fx_rate.*`](fx_rate.md) | 3 | [Fremdwährung](../fremdwaehrung.md) |
@@ -63,7 +64,7 @@ Stand: 265 Befehle in 46 Gruppen.
 | [`overview.*`](overview.md) | 1 | [Übersicht](../uebersicht.md) |
 | [`private.*`](private.md) | 1 | [Privat](../privat.md) |
 | [`recapitulative_statement.*`](recapitulative_statement.md) | 3 | – |
-| [`receipt.*`](receipt.md) | 14 | [Belege](../belege.md) |
+| [`receipt.*`](receipt.md) | 15 | [Belege](../belege.md) |
 | [`receipt_series.*`](receipt_series.md) | 12 | [Wiederkehrende Belege](../wiederkehrende-belege.md) |
 | [`setup.*`](setup.md) | 3 | [Erste Schritte](../erste-schritte.md) |
 | [`tax_account.*`](tax_account.md) | 1 | [Steuerkonto](../steuerkonto.md) |
@@ -92,6 +93,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `estimates:issue` | 1 | ja | ja | – | – |
 | `estimates:read` | 4 | ja | ja | ja | ja |
 | `estimates:write` | 5 | ja | ja | – | – |
+| `extraction_settings:write` | 2 | ja | – | – | – |
 | `file_access:read` | 1 | ja | – | – | – |
 | `files:read` | 3 | ja | ja | ja | ja |
 | `filings:write` | 7 | ja | ja | – | ja |
@@ -112,8 +114,8 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `mail_settings:write` | 2 | ja | – | – | – |
 | `members:read` | 2 | ja | – | – | – |
 | `members:write` | 5 | ja | – | – | – |
-| `receipts:read` | 6 | ja | ja | ja | ja |
-| `receipts:write` | 14 | ja | ja | – | ja |
+| `receipts:read` | 7 | ja | ja | ja | ja |
+| `receipts:write` | 15 | ja | ja | – | ja |
 | `setup:write` | 2 | ja | ja | – | – |
 
 ## Alle Befehle
@@ -203,6 +205,9 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`estimate.list`](estimate.md#estimatelist) | `estimates:read` | `read` |
 | [`estimate.mark`](estimate.md#estimatemark) | `estimates:write` | `draft` |
 | [`estimate.preview`](estimate.md#estimatepreview) | `estimates:read` | `read` |
+| [`extraction_settings.check`](extraction_settings.md#extraction_settingscheck) | `extraction_settings:write` | `read` |
+| [`extraction_settings.get`](extraction_settings.md#extraction_settingsget) | `receipts:read` | `read` |
+| [`extraction_settings.set`](extraction_settings.md#extraction_settingsset) | `extraction_settings:write` | `irreversible` |
 | [`file_access.list`](file_access.md#file_accesslist) | `file_access:read` | `read` |
 | [`fiscal_year.close`](fiscal_year.md#fiscal_yearclose) | `ledger:post` | `irreversible` |
 | [`fiscal_year.close_check`](fiscal_year.md#fiscal_yearclose_check) | `ledger:read` | `read` |
@@ -352,6 +357,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`receipt.capture`](receipt.md#receiptcapture) | `receipts:write` | `draft` |
 | [`receipt.derive_amounts`](receipt.md#receiptderive_amounts) | `receipts:read` | `read` |
 | [`receipt.extract`](receipt.md#receiptextract) | `receipts:write` | `draft` |
+| [`receipt.extract_inbox`](receipt.md#receiptextract_inbox) | `receipts:write` | `draft` |
 | [`receipt.get`](receipt.md#receiptget) | `receipts:read` | `read` |
 | [`receipt.get_file`](receipt.md#receiptget_file) | `files:read` | `read` |
 | [`receipt.import`](receipt.md#receiptimport) | `import:write` | `irreversible` |

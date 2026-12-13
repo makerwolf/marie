@@ -536,7 +536,7 @@ test('model proposal: the note and the marks on the fields (the answer of receip
       ],
       createdAt: '2026-12-02T10:00:00.000Z',
     };
-    body['extractionState'] = { providerOn: true, provider: 'ollama', model: 'qwen-vision:7b', jobRunning: false };
+    body['extractionState'] = { providerOn: true, provider: 'ollama', model: 'qwen-vision:7b', setting: 'ollama' as const, jobRunning: false };
     await route.fulfill({ response, json: body });
   });
   await page.getByTestId('uploads').getByRole('link', { name: 'Beleg öffnen' }).click();

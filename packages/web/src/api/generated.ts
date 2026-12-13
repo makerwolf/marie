@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "36b2f879096693ca";
+export const GENERATED_COMMANDS_VERSION = "1847cac50af61fd7";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -5224,6 +5224,60 @@ export interface CommandTypes {
       sha256: string;
       size: number;
       contentBase64: string;
+    };
+  };
+  /** Ask the Ollama at an address which models it has that are local and can read images (owner only). Without url the stored address is asked and storedModelUsable says whether the stored model is still among them. Changes nothing. The answer is ok (onThisMachine, models) or failed with a reason: address_not_allowed, unreachable, timeout, provider_error, no_vision_model or busy (too many calls to other servers; try again). The call waits for the answer for a few seconds at most. It sends no document: it only asks Ollama for its list of models. */
+  "extraction_settings.check": {
+    input: {
+      url?: string;
+    };
+    output: {
+      status: "ok";
+      onThisMachine: boolean;
+      models: {
+        name: string;
+      }[];
+      storedModelUsable: boolean | null;
+    } | {
+      status: "failed";
+      reason: "address_not_allowed" | "unreachable" | "timeout" | "provider_error" | "no_vision_model" | "busy";
+      onThisMachine: boolean;
+      storedModelUsable: null;
+    };
+  };
+  /** Read how this organization reads documents with a model: state (undecided: nothing chosen yet; off: chosen to work without; ollama: an address and the tag of a vision model), url, model, onThisMachine (a loopback address: documents do not leave this machine), trustedNetwork (the statement that a machine of the own network is trusted) and inboxWaiting (receipts in the inbox with a document a model can read and no run yet: what receipt.extract_inbox would read). Reads no document and calls no provider. */
+  "extraction_settings.get": {
+    input: Record<string, unknown>;
+    output: {
+      state: "undecided" | "off" | "ollama";
+      url: string | null;
+      model: string | null;
+      trustedNetwork: boolean;
+      onThisMachine: boolean;
+      inboxWaiting: number;
+    };
+  };
+  /** Set how this organization reads documents (owner only; an agent needs a person's approval, which names old and new state, address and model). state off: work without a model; nothing is read. state ollama: give url (http://host:port of an Ollama on this machine or in your own network), model (a tag that extraction_settings.check listed) and, for an address that is not this machine, trustedNetwork true: your statement that the machine is yours and the network trusted (the pages of a document travel there unencrypted and Ollama has no sign-in). The command runs the check itself and stores nothing unless the address is allowed, Ollama answers there and the model is installed, local and reads images. Refused with: extraction_address_not_allowed, extraction_unreachable, extraction_timeout, extraction_provider_error, extraction_no_vision_model, extraction_busy, extraction_model_unavailable (the model is not among the models that read images), extraction_trust_needed, invalid_input, no_provider. A change drops the reads of this organization that still wait (their receipts stay in the inbox); the document being read is finished. Nothing is read by this command: see receipt.extract_inbox. */
+  "extraction_settings.set": {
+    input: {
+      state: "off" | "ollama";
+      url?: string;
+      model?: string;
+      trustedNetwork?: boolean;
+    };
+    output: {
+      previous: {
+        state: "undecided" | "off" | "ollama";
+        url: string | null;
+        model: string | null;
+        trustedNetwork: boolean;
+      };
+      current: {
+        state: "undecided" | "off" | "ollama";
+        url: string | null;
+        model: string | null;
+        trustedNetwork: boolean;
+      };
     };
   };
   /** The file access log, newest first: who read the content of which file, when, on which channel. Filter by document, receipt, kind, subject, person (actorId), agent grant (grantId) and period. Page with beforeId. Reading the log is not itself logged. */
@@ -12329,6 +12383,7 @@ export interface CommandTypes {
         providerOn: boolean;
         provider: string | null;
         model: string | null;
+        setting: "undecided" | "off" | "ollama";
         jobRunning: boolean;
       };
     };
@@ -12478,6 +12533,7 @@ export interface CommandTypes {
           providerOn: boolean;
           provider: string | null;
           model: string | null;
+          setting: "undecided" | "off" | "ollama";
           jobRunning: boolean;
         };
       };
@@ -12521,7 +12577,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** Store an incoming document (PDF, JPEG, PNG or XML, base64) as a receipt in the inbox. direction says what the document is about: expense (default) is a document about money paid out (an invoice, a till receipt, a credit note of a supplier); income is a document of another party about money received (a payout statement, a credit note in place of an invoice, a grant notice). The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other (default other). Reading the document never changes the direction. The type of the file is decided from the content, not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). If the file is or contains a structured e-invoice (CII/ZUGFeRD/Factur-X, UBL, ebInterface; XML, or a PDF with an attached XML), its values are proposed: the receipt then starts in needs_review with header, payment hints and one line per VAT breakdown row (no category, no tax code), and the result says where they came from (extraction). Otherwise, when a local model is on (extractionState.providerOn), a job reads the document in the background after this command: the receipt stays in the inbox until the job ends (extractionState.jobRunning), then it is in needs_review with the values the model read as a proposal, each with a level (see receipt.get), or it has a failed run and stays in the inbox. Without a model nothing is extracted: enter the values with receipt.update. Nothing is ever ready or booked by capture. */
+  /** Store an incoming document (PDF, JPEG, PNG or XML, base64) as a receipt in the inbox. direction says what the document is about: expense (default) is a document about money paid out (an invoice, a till receipt, a credit note of a supplier); income is a document of another party about money received (a payout statement, a credit note in place of an invoice, a grant notice). The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other (default other). Reading the document never changes the direction. The type of the file is decided from the content, not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). If the file is or contains a structured e-invoice (CII/ZUGFeRD/Factur-X, UBL, ebInterface; XML, or a PDF with an attached XML), its values are proposed: the receipt then starts in needs_review with header, payment hints and one line per VAT breakdown row (no category, no tax code), and the result says where they came from (extraction). Otherwise, when the organization turned a local model on (extractionState.providerOn; its setting says extractionState.setting, see extraction_settings.get), a job reads the document in the background after this command: the receipt stays in the inbox until the job ends (extractionState.jobRunning), then it is in needs_review with the values the model read as a proposal, each with a level (see receipt.get), or it has a failed run and stays in the inbox. Without a model nothing is extracted: enter the values with receipt.update. Nothing is ever ready or booked by capture. */
   "receipt.capture": {
     input: {
       fileName: string;
@@ -12660,6 +12716,7 @@ export interface CommandTypes {
           providerOn: boolean;
           provider: string | null;
           model: string | null;
+          setting: "undecided" | "off" | "ollama";
           jobRunning: boolean;
         };
       };
@@ -12731,7 +12788,7 @@ export interface CommandTypes {
       ok: boolean;
     };
   };
-  /** Ask a local model to read the document of a receipt that is still in the inbox (a retry after a failed run, or a receipt captured before the model was turned on). The command returns at once; a job reads the document in the background (minutes at most) and then moves the receipt to needs_review with the values as a proposal, or stores a failed run. Poll receipt.get: extractionState.jobRunning is true meanwhile. Refused: no_provider (no model is on in this installation), wrong_status (the receipt is not in the inbox), structured_run (its values were read from a structured e-invoice: the model is never used for those), job_running (a job is working for this receipt already). */
+  /** Ask the local model of the organization to read the document of a receipt that is still in the inbox (a retry after a failed run, or a receipt captured before the model was turned on). For all receipts that wait, see receipt.extract_inbox. The command returns at once; a job reads the document in the background (minutes at most) and then moves the receipt to needs_review with the values as a proposal, or stores a failed run. Poll receipt.get: extractionState.jobRunning is true meanwhile. Refused: no_provider (the organization has not turned a model on: extractionState.setting is not ollama), wrong_status (the receipt is not in the inbox), structured_run (its values were read from a structured e-invoice: the model is never used for those), job_running (a job is working for this receipt already). */
   "receipt.extract": {
     input: {
       id: string;
@@ -12863,11 +12920,20 @@ export interface CommandTypes {
         providerOn: boolean;
         provider: string | null;
         model: string | null;
+        setting: "undecided" | "off" | "ollama";
         jobRunning: boolean;
       };
     };
   };
-  /** Get one receipt with its file metadata (not the bytes), lines, checks and the entries that carry it (the booking, and its reversal if any). extraction says what read values out of the file: a structured e-invoice (method structured), or a local model (method model: provider, model, pipelineVersion, durationMs, outcome applied / not_applied / failed, problems, and per proposed field its name, confidence, level, reasons and unchanged). The confidence is a rule value from 0 to 1, computed from checks of the document (found in its text, role on the page, arithmetic, format): it is NOT a probability and must not be reported as one. The level (supported, check, doubt) is derived from it and is what a person sees; reasons are codes of the checks. unchanged is true while the receipt still holds the value the model proposed. A proposed value is never part of the output. extractionState says whether a model is on (providerOn) and whether a job is reading this receipt now (jobRunning). */
+  /** Ask the organization's local model to read every receipt that waits in the inbox (a document a model can read and no run yet; at most 200 per call). The command returns at once; the job reads them one after the other in the background (seconds to minutes each) and moves each to needs_review with a proposal, or stores a failed run. queued: how many were queued now; left: how many more wait beyond the limit of this call (call again). Receipts a job is reading already are not counted. Refused: no_provider (the organization has not turned a model on). */
+  "receipt.extract_inbox": {
+    input: Record<string, unknown>;
+    output: {
+      queued: number;
+      left: number;
+    };
+  };
+  /** Get one receipt with its file metadata (not the bytes), lines, checks and the entries that carry it (the booking, and its reversal if any). extraction says what read values out of the file: a structured e-invoice (method structured), or a local model (method model: provider, model, pipelineVersion, durationMs, outcome applied / not_applied / failed, problems, and per proposed field its name, confidence, level, reasons and unchanged). The confidence is a rule value from 0 to 1, computed from checks of the document (found in its text, role on the page, arithmetic, format): it is NOT a probability and must not be reported as one. The level (supported, check, doubt) is derived from it and is what a person sees; reasons are codes of the checks. unchanged is true while the receipt still holds the value the model proposed. A proposed value is never part of the output. extractionState says whether a model is on for the organization (providerOn; setting is undecided, off or ollama) and whether a job is reading this receipt now (jobRunning). */
   "receipt.get": {
     input: {
       id: string;
@@ -12999,6 +13065,7 @@ export interface CommandTypes {
         providerOn: boolean;
         provider: string | null;
         model: string | null;
+        setting: "undecided" | "off" | "ollama";
         jobRunning: boolean;
       };
     };
@@ -13327,6 +13394,7 @@ export interface CommandTypes {
         providerOn: boolean;
         provider: string | null;
         model: string | null;
+        setting: "undecided" | "off" | "ollama";
         jobRunning: boolean;
       };
     };
@@ -13464,6 +13532,7 @@ export interface CommandTypes {
         providerOn: boolean;
         provider: string | null;
         model: string | null;
+        setting: "undecided" | "off" | "ollama";
         jobRunning: boolean;
       };
     };
@@ -13600,6 +13669,7 @@ export interface CommandTypes {
         providerOn: boolean;
         provider: string | null;
         model: string | null;
+        setting: "undecided" | "off" | "ollama";
         jobRunning: boolean;
       };
     };
@@ -13772,6 +13842,7 @@ export interface CommandTypes {
         providerOn: boolean;
         provider: string | null;
         model: string | null;
+        setting: "undecided" | "off" | "ollama";
         jobRunning: boolean;
       };
     };
@@ -13911,6 +13982,7 @@ export interface CommandTypes {
           providerOn: boolean;
           provider: string | null;
           model: string | null;
+          setting: "undecided" | "off" | "ollama";
           jobRunning: boolean;
         };
       };
@@ -14175,6 +14247,7 @@ export interface CommandTypes {
           providerOn: boolean;
           provider: string | null;
           model: string | null;
+          setting: "undecided" | "off" | "ollama";
           jobRunning: boolean;
         };
       };
@@ -15720,6 +15793,9 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "estimate.list": { scope: "estimates:read", risk: "read", inverse: null },
   "estimate.mark": { scope: "estimates:write", risk: "draft", inverse: "estimate.mark" },
   "estimate.preview": { scope: "estimates:read", risk: "read", inverse: null },
+  "extraction_settings.check": { scope: "extraction_settings:write", risk: "read", inverse: null },
+  "extraction_settings.get": { scope: "receipts:read", risk: "read", inverse: null },
+  "extraction_settings.set": { scope: "extraction_settings:write", risk: "irreversible", inverse: null },
   "file_access.list": { scope: "file_access:read", risk: "read", inverse: null },
   "fiscal_year.close": { scope: "ledger:post", risk: "irreversible", inverse: null },
   "fiscal_year.close_check": { scope: "ledger:read", risk: "read", inverse: null },
@@ -15857,6 +15933,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "receipt.capture": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
   "receipt.derive_amounts": { scope: "receipts:read", risk: "read", inverse: null },
   "receipt.extract": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
+  "receipt.extract_inbox": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
   "receipt.get": { scope: "receipts:read", risk: "read", inverse: null },
   "receipt.get_file": { scope: "files:read", risk: "read", inverse: null },
   "receipt.import": { scope: "import:write", risk: "irreversible", inverse: null },

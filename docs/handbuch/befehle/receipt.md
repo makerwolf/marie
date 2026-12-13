@@ -11,6 +11,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Belege](../belege.md). Zur√
 | [`receipt.capture`](#receiptcapture) | `receipts:write` | `draft` |
 | [`receipt.derive_amounts`](#receiptderive_amounts) | `receipts:read` | `read` |
 | [`receipt.extract`](#receiptextract) | `receipts:write` | `draft` |
+| [`receipt.extract_inbox`](#receiptextract_inbox) | `receipts:write` | `draft` |
 | [`receipt.get`](#receiptget) | `receipts:read` | `read` |
 | [`receipt.get_file`](#receiptget_file) | `files:read` | `read` |
 | [`receipt.import`](#receiptimport) | `import:write` | `irreversible` |
@@ -171,6 +172,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
+    setting: "undecided" | "off" | "ollama";
     jobRunning: boolean;
   };
 }
@@ -337,6 +339,7 @@ Eingabe:
       providerOn: boolean;
       provider: string | null;
       model: string | null;
+      setting: "undecided" | "off" | "ollama";
       jobRunning: boolean;
     };
   };
@@ -385,7 +388,7 @@ Eingabe:
 
 ## receipt.capture
 
-Store an incoming document (PDF, JPEG, PNG or XML, base64) as a receipt in the inbox. direction says what the document is about: expense (default) is a document about money paid out (an invoice, a till receipt, a credit note of a supplier); income is a document of another party about money received (a payout statement, a credit note in place of an invoice, a grant notice). The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other (default other). Reading the document never changes the direction. The type of the file is decided from the content, not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). If the file is or contains a structured e-invoice (CII/ZUGFeRD/Factur-X, UBL, ebInterface; XML, or a PDF with an attached XML), its values are proposed: the receipt then starts in needs_review with header, payment hints and one line per VAT breakdown row (no category, no tax code), and the result says where they came from (extraction). Otherwise, when a local model is on (extractionState.providerOn), a job reads the document in the background after this command: the receipt stays in the inbox until the job ends (extractionState.jobRunning), then it is in needs_review with the values the model read as a proposal, each with a level (see receipt.get), or it has a failed run and stays in the inbox. Without a model nothing is extracted: enter the values with receipt.update. Nothing is ever ready or booked by capture.
+Store an incoming document (PDF, JPEG, PNG or XML, base64) as a receipt in the inbox. direction says what the document is about: expense (default) is a document about money paid out (an invoice, a till receipt, a credit note of a supplier); income is a document of another party about money received (a payout statement, a credit note in place of an invoice, a grant notice). The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other (default other). Reading the document never changes the direction. The type of the file is decided from the content, not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). If the file is or contains a structured e-invoice (CII/ZUGFeRD/Factur-X, UBL, ebInterface; XML, or a PDF with an attached XML), its values are proposed: the receipt then starts in needs_review with header, payment hints and one line per VAT breakdown row (no category, no tax code), and the result says where they came from (extraction). Otherwise, when the organization turned a local model on (extractionState.providerOn; its setting says extractionState.setting, see extraction_settings.get), a job reads the document in the background after this command: the receipt stays in the inbox until the job ends (extractionState.jobRunning), then it is in needs_review with the values the model read as a proposal, each with a level (see receipt.get), or it has a failed run and stays in the inbox. Without a model nothing is extracted: enter the values with receipt.update. Nothing is ever ready or booked by capture.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -536,6 +539,7 @@ Eingabe:
       providerOn: boolean;
       provider: string | null;
       model: string | null;
+      setting: "undecided" | "off" | "ollama";
       jobRunning: boolean;
     };
   };
@@ -629,7 +633,7 @@ Eingabe:
 
 ## receipt.extract
 
-Ask a local model to read the document of a receipt that is still in the inbox (a retry after a failed run, or a receipt captured before the model was turned on). The command returns at once; a job reads the document in the background (minutes at most) and then moves the receipt to needs_review with the values as a proposal, or stores a failed run. Poll receipt.get: extractionState.jobRunning is true meanwhile. Refused: no_provider (no model is on in this installation), wrong_status (the receipt is not in the inbox), structured_run (its values were read from a structured e-invoice: the model is never used for those), job_running (a job is working for this receipt already).
+Ask the local model of the organization to read the document of a receipt that is still in the inbox (a retry after a failed run, or a receipt captured before the model was turned on). For all receipts that wait, see receipt.extract_inbox. The command returns at once; a job reads the document in the background (minutes at most) and then moves the receipt to needs_review with the values as a proposal, or stores a failed run. Poll receipt.get: extractionState.jobRunning is true meanwhile. Refused: no_provider (the organization has not turned a model on: extractionState.setting is not ollama), wrong_status (the receipt is not in the inbox), structured_run (its values were read from a structured e-invoice: the model is never used for those), job_running (a job is working for this receipt already).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -773,6 +777,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
+    setting: "undecided" | "off" | "ollama";
     jobRunning: boolean;
   };
 }
@@ -780,9 +785,34 @@ Eingabe:
 
 </details>
 
+## receipt.extract_inbox
+
+Ask the organization's local model to read every receipt that waits in the inbox (a document a model can read and no run yet; at most 200 per call). The command returns at once; the job reads them one after the other in the background (seconds to minutes each) and moves each to needs_review with a proposal, or stores a failed run. queued: how many were queued now; left: how many more wait beyond the limit of this call (call again). Receipts a job is reading already are not counted. Refused: no_provider (the organization has not turned a model on).
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `receipts:write` | `draft` (Entwurf) | [`receipt.reject`](#receiptreject) |
+
+Eingabe:
+
+```ts
+Record<string, unknown>
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  queued: number;
+  left: number;
+}
+```
+
+</details>
+
 ## receipt.get
 
-Get one receipt with its file metadata (not the bytes), lines, checks and the entries that carry it (the booking, and its reversal if any). extraction says what read values out of the file: a structured e-invoice (method structured), or a local model (method model: provider, model, pipelineVersion, durationMs, outcome applied / not_applied / failed, problems, and per proposed field its name, confidence, level, reasons and unchanged). The confidence is a rule value from 0 to 1, computed from checks of the document (found in its text, role on the page, arithmetic, format): it is NOT a probability and must not be reported as one. The level (supported, check, doubt) is derived from it and is what a person sees; reasons are codes of the checks. unchanged is true while the receipt still holds the value the model proposed. A proposed value is never part of the output. extractionState says whether a model is on (providerOn) and whether a job is reading this receipt now (jobRunning).
+Get one receipt with its file metadata (not the bytes), lines, checks and the entries that carry it (the booking, and its reversal if any). extraction says what read values out of the file: a structured e-invoice (method structured), or a local model (method model: provider, model, pipelineVersion, durationMs, outcome applied / not_applied / failed, problems, and per proposed field its name, confidence, level, reasons and unchanged). The confidence is a rule value from 0 to 1, computed from checks of the document (found in its text, role on the page, arithmetic, format): it is NOT a probability and must not be reported as one. The level (supported, check, doubt) is derived from it and is what a person sees; reasons are codes of the checks. unchanged is true while the receipt still holds the value the model proposed. A proposed value is never part of the output. extractionState says whether a model is on for the organization (providerOn; setting is undecided, off or ollama) and whether a job is reading this receipt now (jobRunning).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -926,6 +956,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
+    setting: "undecided" | "off" | "ollama";
     jobRunning: boolean;
   };
 }
@@ -1339,6 +1370,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
+    setting: "undecided" | "off" | "ollama";
     jobRunning: boolean;
   };
 }
@@ -1493,6 +1525,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
+    setting: "undecided" | "off" | "ollama";
     jobRunning: boolean;
   };
 }
@@ -1646,6 +1679,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
+    setting: "undecided" | "off" | "ollama";
     jobRunning: boolean;
   };
 }
@@ -1835,6 +1869,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
+    setting: "undecided" | "off" | "ollama";
     jobRunning: boolean;
   };
 }
