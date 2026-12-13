@@ -3,7 +3,6 @@
  * with the SQL; the integration tests fail when they drift. bigint columns are
  * read as safe integers (see `connection.ts`), dates as `YYYY-MM-DD` strings.
  */
-import type { RichText } from '@marie/richtext';
 import type { ColumnType, Generated } from 'kysely';
 
 type Created = Generated<Date>;
