@@ -81,7 +81,12 @@ every profile the list can show what goes into the return of that period.
 - **Payment date**: a record shows when any of its payments falls in the
   period (cash basis: each payment counts in its own period). Showing the
   amount paid in the period was rejected for now: it turns the list into
-  a report.
+  a report. A receipt of the old system (status `imported`) has no link
+  to an entry; its payments are the posted entries that carry it on a line
+  (`journal_line.receipt_id`) and are neither reversed nor a reversal. It is
+  dated by the latest one inside the period, without a period by the latest
+  one; without such an entry it has no payment date and is not counted as
+  "not booked yet".
 - **Supply date**: the date booking takes (`commands-booking.ts`): the
   supply date, else the last day of the supply period, else the document
   date. Filter and booking give the same answer.

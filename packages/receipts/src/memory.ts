@@ -305,12 +305,30 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     return counts;
   }
 
-  /** The date of a receipt for a date field; null when it has none. A payment date is the date of the posted entry the receipt is booked with. */
-  async #dateOf(stored: Stored, field: ReceiptDateField): Promise<string | null> {
+  /**
+   * The date of a receipt for a date field; null when it has none. A payment date of a booked receipt is the date of the entry it is booked with. An
+   * imported receipt has no entry link: its payment dates are the dates of the posted entries that carry it on a line and are not reversed and no
+   * reversal themselves; with a period the latest one inside it, else the latest one.
+   */
+  async #dateOf(stored: Stored, field: ReceiptDateField, filter: ReceiptFilter): Promise<string | null> {
     const record = stored.record;
     if (field === 'issue') return record.issueDate;
     if (field === 'supply') return record.serviceDateTo ?? record.issueDate;
-    if (this.#ledger === undefined || record.status !== 'booked' || record.journalEntryId === null) return null;
+    if (this.#ledger === undefined) return null;
+    if (record.status === 'imported') {
+      const summaries = await this.#ledger.listEntries({ limit: Number.MAX_SAFE_INTEGER });
+      const reversed = new Set(summaries.filter((other) => other.status === 'posted' && other.reversesEntryId !== null).map((other) => other.reversesEntryId));
+      let latest: string | null = null;
+      for (const summary of summaries) {
+        if (summary.status !== 'posted' || summary.reversesEntryId !== null || reversed.has(summary.id)) continue;
+        const entry = await this.#ledger.getEntry(summary.id);
+        if (entry === undefined || !entry.lines.some((line) => line.receiptId === record.id)) continue;
+        if ((filter.from !== undefined && entry.entryDate < filter.from) || (filter.to !== undefined && entry.entryDate > filter.to)) continue;
+        if (latest === null || entry.entryDate > latest) latest = entry.entryDate;
+      }
+      return latest;
+    }
+    if (record.status !== 'booked' || record.journalEntryId === null) return null;
     return (await this.#ledger.getEntry(record.journalEntryId))?.entryDate ?? null;
   }
 
@@ -324,7 +342,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       if (filter.status !== undefined && record.status !== filter.status) continue;
       if (filter.direction !== undefined && record.direction !== filter.direction) continue;
       if (filter.ids !== undefined && !filter.ids.includes(record.id)) continue;
-      const date = await this.#dateOf(stored, field);
+      const date = await this.#dateOf(stored, field, filter);
       if (apply.period && (filter.from !== undefined || filter.to !== undefined)) {
         if (date === null || (filter.from !== undefined && date < filter.from) || (filter.to !== undefined && date > filter.to)) continue;
       }

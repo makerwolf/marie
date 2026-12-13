@@ -451,11 +451,23 @@ export class PgReceiptRepository implements ReceiptRepository {
     return Object.fromEntries(rows.map((row) => [row.status, Number(row.n)]));
   }
 
-  /** The date of a receipt for a date field, as SQL. A payment date is the date of the entry the receipt is booked with (status `booked` only: a draft entry is no payment). */
-  #dateSql(field: ReceiptDateField): RawBuilder<string | null> {
+  /**
+   * The date of a receipt for a date field, as SQL. A payment date of a `booked` receipt is the date of the entry it is booked with. An `imported` receipt
+   * (journal_entry_id NULL) is carried by its entries on `journal_line.receipt_id`: its payment dates are the dates of the posted entries that are not
+   * reversed and no reversal themselves; with a period the latest one inside it, else the latest one (as the invoices do, ADR-0053).
+   */
+  #dateSql(field: ReceiptDateField, filter: ReceiptFilter): RawBuilder<string | null> {
     if (field === 'issue') return sql`receipt.issue_date`;
     if (field === 'supply') return sql`coalesce(receipt.service_date_to, receipt.issue_date)`;
-    return sql`(SELECT e.entry_date FROM journal_entry e WHERE e.id = receipt.journal_entry_id AND receipt.status = 'booked')`;
+    const range = sql`${filter.from === undefined ? sql`` : sql`AND e.entry_date >= ${filter.from}::date`} ${filter.to === undefined ? sql`` : sql`AND e.entry_date <= ${filter.to}::date`}`;
+    return sql`(CASE receipt.status
+      WHEN 'booked' THEN (SELECT e.entry_date FROM journal_entry e WHERE e.id = receipt.journal_entry_id)
+      WHEN 'imported' THEN (SELECT max(e.entry_date) FROM journal_entry e
+        WHERE e.organization_id = receipt.organization_id AND e.status = 'posted' AND e.reverses_entry_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM journal_entry rv WHERE rv.organization_id = e.organization_id AND rv.reverses_entry_id = e.id AND rv.status = 'posted')
+          AND EXISTS (SELECT 1 FROM journal_line l WHERE l.organization_id = e.organization_id AND l.entry_id = e.id AND l.receipt_id = receipt.id)
+          ${range})
+      END)`;
   }
 
   /** The conditions of a filter: status, direction and ids always; the period, the amount and the "lacks" conditions as asked. */
@@ -465,7 +477,7 @@ export class PgReceiptRepository implements ReceiptRepository {
     if (filter.direction !== undefined) conditions.push(sql<boolean>`receipt.direction = ${filter.direction}`);
     if (filter.ids !== undefined) conditions.push(filter.ids.length === 0 ? sql<boolean>`false` : sql<boolean>`receipt.id IN (${sql.join(filter.ids.map((id) => sql`${id}::uuid`))})`);
     const field = filter.dateField ?? 'issue';
-    const date = this.#dateSql(field);
+    const date = this.#dateSql(field, filter);
     if (apply.period) {
       if (filter.from !== undefined) conditions.push(sql<boolean>`${date} >= ${filter.from}::date`);
       if (filter.to !== undefined) conditions.push(sql<boolean>`${date} <= ${filter.to}::date`);
@@ -489,7 +501,7 @@ export class PgReceiptRepository implements ReceiptRepository {
       if (filter.afterId !== undefined) query = query.where('id', newest ? '<' : '>', filter.afterId);
       query = query.orderBy('id', newest ? 'desc' : 'asc');
     } else {
-      const date = this.#dateSql(filter.dateField);
+      const date = this.#dateSql(filter.dateField, filter);
       if (filter.afterId !== undefined) {
         // The sort key of the cursor row, under the same filter; a row the filter does not show is no cursor.
         const cursor = await this.#db

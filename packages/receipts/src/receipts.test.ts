@@ -1427,6 +1427,46 @@ describe('receipt.list by date and amount (ADR-0053)', () => {
     expect((await ids({ dateField: 'payment' })).slice(0, 2)).toEqual([early, later]);
   });
 
+  it('dates an imported receipt by the posted entries that carry it (not reversed, no reversal); the latest inside the period; none: no date, not missing', async () => {
+    const bankId = (await env.ledger.listAccounts({ activeOnly: false })).find((account) => account.key === 'bank')?.id as string;
+    let n = 0;
+    const imported = async () => {
+      n += 1;
+      return (await run(env, 'receipt.import', { sourceSystem: 'othersystem', sourceKind: 'voucher', sourceId: `imp-${n}`, kind: 'invoice', supplierName: `Old ${n}`, supplierVatId: null, documentNumber: `O-${n}`, issueDate: '2025-01-10', dueDate: null, currency: 'EUR', netTotal: 100_00, taxTotal: 0, grossTotal: 100_00, paymentHints: {}, lines: [{ description: 'x', accountId: costId, net: 100_00, tax: 0, rateBp: 0 }], relatesTo: '2025-01-10' }))['id'] as string;
+    };
+    const pay = async (receiptId: string, date: string) => {
+      const draft = await env.ledger.createDraft({ entryDate: date, description: 'Imported payment', sourceType: 'import', lines: [{ accountId: costId, amount: 100_00, currency: 'EUR', receiptId }, { accountId: bankId, amount: -100_00, currency: 'EUR' }] });
+      await env.ledger.postEntry(draft.id);
+      return draft.id;
+    };
+    const two = await imported();
+    await pay(two, '2025-03-05');
+    await pay(two, '2025-04-20');
+    const none = await imported();
+    const reversedOnly = await imported();
+    await env.ledger.reverseEntry(await pay(reversedOnly, '2025-03-07'), {});
+    const other = await imported();
+    await pay(other, '2025-04-01');
+    const base = { dateField: 'payment', status: 'imported' };
+    expect(await ids({ ...base, from: '2025-03-01', to: '2025-03-31' })).toEqual([two]);
+    expect(await ids({ ...base, from: '2025-04-01', to: '2025-04-30' })).toEqual([other, two]);
+    expect(await ids({ ...base, from: '2025-05-01' })).toEqual([]);
+    // the latest date inside the period decides the order
+    expect(await ids({ ...base, from: '2025-03-01', to: '2025-04-30', order: 'newest' })).toEqual([two, other]);
+    expect(await ids({ ...base, from: '2025-03-01', to: '2025-03-31', order: 'newest' })).toEqual([two]);
+    // without a period: no date (the reversed one, the one without an entry) first when newest, then the latest date
+    expect(await ids({ ...base, order: 'newest' })).toEqual([reversedOnly, none, two, other]);
+    expect(await ids({ ...base })).toEqual([other, two, none, reversedOnly]);
+    // paging
+    expect(await ids({ ...base, from: '2025-03-01', to: '2025-04-30', limit: 1 })).toEqual([other]);
+    expect(await ids({ ...base, from: '2025-03-01', to: '2025-04-30', limit: 1, afterId: other })).toEqual([two]);
+    expect(await ids({ ...base, from: '2025-03-01', to: '2025-04-30', limit: 1, afterId: two })).toEqual([]);
+    // an imported receipt is not "not booked yet"
+    const page = await listed({ dateField: 'payment', from: '2025-03-01', to: '2025-03-31' });
+    expect(page['withoutDate']).toBe(0);
+    expect(await ids({ dateField: 'payment', from: '2025-03-01', missing: 'date' })).toEqual([]);
+  });
+
   it('filters by the amount without its sign, counts and lists the receipts without an amount', async () => {
     const small = await make('small', { issueDate: '2026-03-10', ...line(49_90) }, true);
     // a credit note whose file carries negative amounts keeps them (it stays in review)
