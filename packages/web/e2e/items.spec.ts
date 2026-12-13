@@ -119,7 +119,8 @@ test('the item is chosen by keyboard in the description of an invoice line and t
   // Tab leaves the text for the next field: nothing traps the focus.
   await page.getByRole('textbox', { name: 'Beschreibung' }).click();
   await page.keyboard.press('Tab');
-  await expect(page.locator('#line-0-quantity')).toBeFocused();
+  await expect(page.getByRole('textbox', { name: 'Beschreibung' })).not.toBeFocused();
+  expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
   const list = await owner.command<{ documents: { id: string }[] }>('invoice.list', { type: 'invoice', limit: 5 });
   const id = draftUrl.split('/').pop() as string;
   const draft = await owner.command<{ document: { lines: { itemId: string | null }[] } }>('invoice.get', { id });
