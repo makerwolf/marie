@@ -419,7 +419,15 @@ const settlePart = z.union([
       rateByPaymentDate: z.literal(true).optional().describe('As for bank_transaction.match: for an invoice imported from another system.'),
     })
     .strict(),
-  z.object({ receiptId: id, rateByPaymentDate: z.literal(true).optional().describe('As for bank_transaction.match: for a receipt imported from another system.') }).strict(),
+  z
+    .object({
+      receiptId: id,
+      rateByPaymentDate: z.literal(true).optional().describe('As for bank_transaction.match: for a receipt imported from another system.'),
+      amount: positive.optional().describe('Only for a receipt in a foreign currency, and then required: the amount of the bank account (positive minor units) that this part pays or receives for the whole document, tax included. Refused for a receipt in the currency of the bank account, which is booked whole.'),
+      vatRate: z.string().optional().describe('Only for a receipt in a foreign currency: the rate for the tax base (units of the receipt currency for 1 unit of the base currency, up to 8 decimals), instead of the rate looked up for the day of the supply; stored as a manual rate unless vatRateSource says otherwise.'),
+      vatRateSource: z.literal('import').optional().describe('With vatRate: the rate is the one another system used, kept with the source import. Refused unless the receipt came from an import.'),
+    })
+    .strict(),
   z
     .object({
       booking: bookingSpecSchema,
@@ -551,10 +559,14 @@ async function planSettlement(
       return { kind: 'invoice', planned, entryDate: planned.plan.result.entryDate, lines: planned.plan.result.lines.map((line) => ({ ...line, documentId: part.invoiceId })), warnings: [...planned.plan.warnings] };
     }
     if ('receiptId' in part) {
-      if (await isForeignReceipt(context, part.receiptId, bankAccount.currency)) {
-        throw new BankError('not_supported_yet', 'A receipt in a foreign currency cannot be part of a settlement yet; match it to the transaction on its own with bank_transaction.match.');
+      const foreign = await isForeignReceipt(context, part.receiptId, bankAccount.currency);
+      if (!foreign && (part.amount !== undefined || part.vatRate !== undefined || part.vatRateSource !== undefined)) {
+        throw new BankError('amount_mismatch', 'A receipt in the currency of the bank account is booked whole; leave out the amount and the rate.');
       }
-      const planned = await planReceiptBooking(context, countries, { id: part.receiptId, paymentDate, paymentAccount: 'bank', bankAccountId: bankAccount.id, ...(part.rateByPaymentDate === true && { rateByPaymentDate: true }) });
+      if (foreign && part.amount === undefined) {
+        throw new BankError('amount_mismatch', 'A receipt in a foreign currency needs the amount of the bank account that this part pays or receives for the whole document; the other parts share the transaction, so there is no default.');
+      }
+      const planned = await planReceiptBooking(context, countries, { id: part.receiptId, paymentDate, paymentAccount: 'bank', bankAccountId: bankAccount.id, ...(part.rateByPaymentDate === true && { rateByPaymentDate: true }), ...(foreign && part.amount !== undefined && { baseAmount: part.amount }), ...(part.vatRate !== undefined && { vatRate: part.vatRate }), ...(part.vatRateSource !== undefined && { vatRateSource: part.vatRateSource }) });
       return { kind: 'receipt', planned, entryDate: planned.plan.result.entryDate, lines: planned.plan.result.lines.map((line) => ({ ...line, receiptId: part.receiptId })), warnings: [...planned.plan.warnings] };
     }
     const movement = await planMovement(context, countries, open, part.booking, part.amount, paymentDate, undefined, true);
@@ -918,7 +930,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
       description:
         'Explain one bank transaction by several parts, which may go in both directions, as ONE draft journal entry linked by ONE link (ADR-0025): ' +
         'an invoice paid in full while the payer kept back a fee, an invoice set off against an expense receipt, several invoices paid in one sum, a fee deducted without a document. ' +
-        'parts (at least two): {invoiceId, amount?} money received for an issued invoice (default: what is open of it), as invoice.record_payment; {receiptId} a ready, unbooked receipt (an income receipt too: it moves money received), booked whole, as receipt.book; ' +
+        'parts (at least two): {invoiceId, amount?} money received for an issued invoice (default: what is open of it), as invoice.record_payment; {receiptId, amount?, vatRate?, vatRateSource?} a ready, unbooked receipt (an income receipt too: it moves money received), booked whole, as receipt.book; a receipt in a foreign currency (see bank_transaction.match) needs amount: what the bank account pays or receives for the whole document (there is no default, the other parts share the transaction), and refuses it otherwise; ' +
         '{booking, amount} a movement without a document, shaped like the booking of bank_transaction.book (category, private, transfer to cash or to a bank account, tax_office), with its own signed amount (money out is negative). ' +
         'Each part is booked as if it had been paid alone on the payment date on the bank account of the transaction (gross, with its tax); only the bank account shows the difference. ' +
         'What all parts move on the bank account together must have the direction of the transaction and must not exceed what is left of it; a single part may go the other way. A document appears once. ' +

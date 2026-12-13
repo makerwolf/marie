@@ -397,7 +397,7 @@ describe('bank matching (in memory, Austrian module)', () => {
       expect((await run(env, 'invoice.get', { id: invoice['id'] }))['document']).toMatchObject({ status: 'paid' });
     });
 
-    it('in a foreign currency (slice 3): found by its number, matched to a credit with the amount that arrived, refused for a debit and in a settlement', async () => {
+    it('in a foreign currency (slice 3): found by its number, matched to a credit with the amount that arrived, refused for a debit, and part of a settlement with its amount', async () => {
       const receiptId = await readyIncomeReceipt({ currency: 'USD' });
       const credit = await one({ amount: 96_00, bookingDate: '2026-05-12', remittance: 'GS-2026-5' });
       const suggested = (await run(env, 'bank_transaction.suggest', { id: credit.id }))['suggestions'];
@@ -412,11 +412,25 @@ describe('bank matching (in memory, Austrian module)', () => {
       expect(matched['transaction']).toMatchObject({ state: 'drafted', matchedAmount: 96_00, openAmount: 0 });
       expect(await run(env, 'receipt.get', { id: receiptId })).toMatchObject({ journalEntryId: matched['entry'].id, fx: { vatRate: '1.25000000', paidBase: 96_00 } });
 
-      // a settlement does not take a receipt in another currency than the bank account
+      // a settlement takes it with the amount of the bank account (no default), and not without
       const other = await readyIncomeReceipt({ currency: 'USD' });
       const invoice = await issued(100_00);
       const second = await one({ amount: 216_00, bookingDate: '2026-05-13' });
-      expect(await failing('bank_transaction.settle', { id: second.id, parts: [{ invoiceId: invoice['id'] }, { receiptId: other }] })).toMatchObject({ code: 'not_supported_yet' });
+      expect(await failing('bank_transaction.settle', { id: second.id, parts: [{ invoiceId: invoice['id'] }, { receiptId: other }] })).toMatchObject({ code: 'amount_mismatch' });
+      const previewed = await run(env, 'bank_transaction.settle_preview', { id: second.id, parts: [{ invoiceId: invoice['id'] }, { receiptId: other }] });
+      expect(previewed['canSettle']).toBe(false);
+      expect(previewed['parts'][1]).toMatchObject({ kind: 'receipt', bankAmount: null, problem: { code: 'amount_mismatch' } });
+      const settled = await run(env, 'bank_transaction.settle', { id: second.id, parts: [{ invoiceId: invoice['id'] }, { receiptId: other, amount: 96_00, vatRate: '1.25' }] });
+      expect(settled['transaction']).toMatchObject({ state: 'drafted', matchedAmount: 216_00, openAmount: 0 });
+      const bankLines = settled['entry'].lines.filter((line: { accountId: string }) => line.accountId === main.ledgerAccountId);
+      expect(bankLines.map((line: { amount: number }) => line.amount).reduce((sum: number, amount: number) => sum + amount, 0)).toBe(216_00);
+      expect(settled['entry'].lines.reduce((sum: number, line: { amount: number }) => sum + line.amount, 0)).toBe(0);
+      expect(await run(env, 'receipt.get', { id: other })).toMatchObject({ journalEntryId: settled['entry'].id, fx: { vatRate: '1.25000000', paidBase: 96_00 } });
+
+      // a receipt in the currency of the bank account takes no amount and no rate
+      const plain = await readyIncomeReceipt();
+      const third = await one({ amount: 120_00, bookingDate: '2026-05-14' });
+      expect(await failing('bank_transaction.settle', { id: third.id, parts: [{ receiptId: plain, amount: 120_00 }, { booking: { kind: 'private' }, amount: -1_00 }] })).toMatchObject({ code: 'amount_mismatch' });
     });
   });
 

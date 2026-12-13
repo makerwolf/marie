@@ -7,7 +7,7 @@
  *     payments were left unbooked by the one-by-one booking. Settlements that cannot be applied (a part is not planned) were flagged by
  *     the plan and are never tried here, with `bank_transaction.match` or otherwise.
  *  2. What an earlier run left is read from the documents: every part free (receipt ready and not booked, invoice without that payment)
- *     is applied with ONE `bank_transaction.settle` on the stored transaction `sevdesk:<id>` (parts `{receiptId}` and `{invoiceId, amount}`,
+ *     is applied with ONE `bank_transaction.settle` on the stored transaction `sevdesk:<id>` (parts `{receiptId}` (a voucher in a foreign currency with `amount`, the bank's amount, and the old rate when kept) and `{invoiceId, amount}`,
  *     the payment date, `rateByPaymentDate` where the plan says so), and the entry is posted; every part on one draft entry: the entry is
  *     posted; every part on one posted entry: already there, nothing is written; anything else (a receipt booked alone, an invoice paid
  *     some other way, a payment a person reversed, a receipt in review): skipped and counted, never forced.
@@ -40,6 +40,7 @@ export async function applySettlements(plan: ImportPlan, ports: OpenPartPorts, c
   const planned = plan.settlements.filter((settlement) => settlement.status === 'planned');
   if (planned.length === 0) return undefined;
   const { problems } = context;
+  const receipts = new Map(plan.openReceipts.map((receipt) => [receipt.sourceId, receipt]));
   const years = new Map<number, { applied: number; existing: number; skipped: number; refused: Record<string, number> }>();
   for (const settlement of planned) if (!years.has(settlement.year)) years.set(settlement.year, { applied: 0, existing: 0, skipped: 0, refused: {} });
   const bankLedgerOf = new Map<string, string>(
@@ -121,11 +122,17 @@ export async function applySettlements(plan: ImportPlan, ports: OpenPartPorts, c
       settled = await ports.call('bank_transaction.settle', {
         id: transactionId,
         paymentDate: settlement.paymentDate,
-        parts: settlement.parts.map((part, index) =>
-          part.kind === 'receipt'
-            ? { receiptId: ids[index], ...(part.rateFromSource && { rateByPaymentDate: true }) }
-            : { invoiceId: ids[index], amount: part.amount, ...(part.rateFromSource && { rateByPaymentDate: true }) },
-        ),
+        parts: settlement.parts.map((part, index) => {
+          if (part.kind !== 'receipt') return { invoiceId: ids[index], amount: part.amount, ...(part.rateFromSource && { rateByPaymentDate: true }) };
+          // A voucher in a foreign currency is given what the old system paid for it (ADR-0041, as for a single match in runner-open); `as_booked`
+          // also keeps the rate of the old system.
+          const foreign = receipts.get(part.sourceId)?.foreignConversion;
+          return {
+            receiptId: ids[index],
+            ...(part.rateFromSource && { rateByPaymentDate: true }),
+            ...(foreign !== undefined && { amount: part.amount, ...(foreign.choice === 'as_booked' && foreign.rate !== null && { vatRate: foreign.rate, vatRateSource: 'import' as const }) }),
+          };
+        }),
       });
     } catch (error) {
       if (!(error instanceof Refused)) throw error;
