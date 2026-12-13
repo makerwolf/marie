@@ -247,7 +247,7 @@ export function readAmount(text: string): Reading {
 const minorOf = (reading: Reading): number | undefined => (reading.state === 'ok' ? reading.minor : undefined);
 
 /** "Betrag von" and "bis", both ends inclusive; an exact amount is the same in both. */
-function AmountFields({ value, onChange, locale }: { value: ListFilters; onChange: (next: ListFilters) => void; locale: Locale }) {
+export function AmountFields({ value, onChange, locale }: { value: ListFilters; onChange: (next: ListFilters) => void; locale: Locale }) {
   const { t } = useI18n();
   const ids = { from: useId(), to: useId() };
   const [fromText, setFromText] = useState(value.amountFrom === undefined ? '' : minorToInput(value.amountFrom, locale));

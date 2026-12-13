@@ -15,7 +15,7 @@ Buchung, zunächst als Entwurf. Gebucht wird erst, wenn Sie den Entwurf buchen.
 - Die Bankkonten selbst legen Sie unter **Einstellungen**, Abschnitt **Bankkonten** an
   (`/settings/bank-accounts`).
 - Adresse: `/bank`. Der gewählte Reiter, das Bankkonto, der Filter, die Suche und die geöffnete Bewegung stehen
-  in der Adresse, ein Lesezeichen führt also genau dorthin zurück.
+  in der Adresse, ein Lesezeichen führt also genau dorthin zurück; ebenso Zeitraum, Richtung und Betrag.
 
 Ohne Bankkonto zeigt die Seite **Noch kein Bankkonto** mit der Schaltfläche **Bankkonto anlegen**. Wer nur
 lesen darf (ohne `bank:write`), sieht Listen und Bewegungen, aber keine Schaltflächen zum Hochladen, Zuordnen,
@@ -129,8 +129,22 @@ laden**. Eine Zeile zeigt Datum, Gegenpartei, Verwendungszweck, Stand und den Be
 | **Beiseitegelegt** | Von Ihnen mit einer Begründung aus der Arbeit genommen. |
 | **Vor Startdatum** | Liegt vor dem Startdatum des Bankkontos und gilt nicht als offen. |
 
-Filter: **Stand** (die fünf Stände oder **Alle**) und **Suche** (Name, Verwendungszweck oder IBAN). Über der Liste
-stehen die Vorschläge für private Zahlungen und wiederkehrende Belege (siehe unten).
+Filter: **Stand** (die fünf Stände oder **Alle**) und **Suche** (Name, Verwendungszweck oder IBAN). Dazu kommt die
+Filterleiste über der Liste:
+
+- **Zeitraum**: dieser oder letzter Monat, dieses oder letztes Quartal, dieses oder letztes Jahr, ein bestimmter
+  Monat oder ein bestimmtes Quartal, **Alle** oder **Benutzerdefiniert** (Von und Bis, eines davon darf leer
+  bleiben). Es zählt das **Buchungsdatum** der Bank, nicht die Valuta. Die Liste öffnet bei **Alle**.
+- **Richtung**: **Eingang** oder **Ausgang**. Ein Eingang ist nicht in jedem Fall eine Einnahme (eine private
+  Einlage oder eine Überweisung zwischen Konten kommt auch herein), deshalb heißt es nicht „Einnahme“.
+- **Weitere Filter**, **Betrag von** und **Betrag bis**: ohne Vorzeichen, beide Grenzen gelten mit; für einen genauen
+  Betrag tragen Sie ihn in beide Felder ein (zum Beispiel 49,90). Eine Ausgabe von 49,90 € zeigt sich also auch bei
+  „40 bis 50“.
+
+Zeitraum, Richtung und Betrag gelten zusammen mit Stand und Suche; sie stehen in der Adresse (`period`, `dir`,
+`min`, `max`), jedes Bankkonto-Fenster hat seine eigenen. Jeder gesetzte Filter steht als Chip mit „×“ über der Liste,
+**Alle Filter entfernen** nimmt alle weg. Bleibt die Liste wegen der Filter leer, sagt sie das und bietet dasselbe an
+(statt „Nichts offen“). Über der Liste stehen die Vorschläge für private Zahlungen und wiederkehrende Belege (siehe unten).
 
 Eine Bewegung öffnet sich auf breiten Bildschirmen als Seitenfenster neben der Liste, auf schmalen als eigene
 Seite (**Zurück zur Liste**). Sie zeigt **Angaben der Bank** (Betrag, Buchungsdatum, Valuta, Gegenpartei, IBAN,

@@ -202,6 +202,10 @@ export const bankDe = {
 
   // --- list of transactions
   'bankTx.list': 'Bankbewegungen',
+  'bankTx.filter.dateLabel': 'Buchungsdatum',
+  'bankTx.filter.direction': 'Richtung',
+  'bankTx.filter.in': 'Eingang',
+  'bankTx.filter.out': 'Ausgang',
   'bankTx.filter.state': 'Stand',
   'bankTx.filter.all': 'Alle',
   'bankTx.state.open': 'Offen',

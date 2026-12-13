@@ -28,6 +28,8 @@ export const assetsDe = {
   'check.asset_on_credit_note': 'Zeile {line}: Eine Gutschrift kann nicht als Anlage aktiviert werden.',
 
   // --- register
+  'assets.filter.label': 'Nach Anschaffungskosten filtern',
+  'assets.filtered': 'gefiltert',
   'assets.title': 'Anlageverzeichnis',
   'assets.lead': 'Die abnutzbaren Anlagegüter mit Anschaffung, Kosten, Lieferant, Nutzungsdauer, Abschreibung und Restwert (§ 7 Abs 3 EStG).',
   'assets.year': 'Jahr',

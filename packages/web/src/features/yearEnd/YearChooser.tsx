@@ -1,6 +1,6 @@
 import { useId } from 'react';
 import { useI18n } from '../../i18n';
-import { yearChoices } from '../assets/AssetRegister';
+import { yearChoices } from '../assets/assetModel';
 
 /** The choice of a year on the pages of the year-end: one step back, the list, one step on. */
 export function YearChooser({ year, onChange }: { year: number; onChange: (year: number) => void }) {

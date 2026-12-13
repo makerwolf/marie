@@ -1,9 +1,9 @@
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mockApi, ok, signedInRoutes, type Handler } from '../../test/mockApi';
 import { renderApp } from '../../test/render';
-import { displayRows, shown } from './privateModel';
+import { displayRows, monthTotals, privateFileName, shown } from './privateModel';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -24,11 +24,11 @@ const LIST = {
   ],
   byKind: [],
   byMonth: [
-    { month: 1, kind: 'withdrawal', currency: 'EUR', amount: 50_000 },
-    { month: 2, kind: 'deposit', currency: 'EUR', amount: -20_000 },
-    { month: 3, kind: 'income_tax', currency: 'EUR', amount: 61_000 },
-    { month: 3, kind: 'paid_receipt', currency: 'EUR', amount: -12_000 },
-    { month: 3, kind: 'private_share', currency: 'EUR', amount: 2_400 },
+    { year: 2026, month: 1, kind: 'withdrawal', currency: 'EUR', amount: 50_000 },
+    { year: 2026, month: 2, kind: 'deposit', currency: 'EUR', amount: -20_000 },
+    { year: 2026, month: 3, kind: 'income_tax', currency: 'EUR', amount: 61_000 },
+    { year: 2026, month: 3, kind: 'paid_receipt', currency: 'EUR', amount: -12_000 },
+    { year: 2026, month: 3, kind: 'private_share', currency: 'EUR', amount: 2_400 },
   ],
 };
 
@@ -58,7 +58,7 @@ describe('the page Privat', () => {
     const nav = await screen.findByRole('navigation', { name: 'Hauptnavigation' });
     expect(within(nav).getByRole('link', { name: 'Privat' })).toBeInTheDocument();
     await screen.findAllByTestId('private-row');
-    expect(api.callsTo('POST /api/commands/private.list')[0]?.body).toEqual({ year: 2026 });
+    expect(api.callsTo('POST /api/commands/private.list')[0]?.body).toEqual({ from: '2026-01-01', to: '2026-12-31' });
   });
 
   it('puts every movement into the column of its kind, a refund as a negative amount, and links a receipt paid privately', async () => {
@@ -131,10 +131,79 @@ describe('the page Privat', () => {
     click.mockRestore();
   });
 
-  it('says so when the year holds nothing', async () => {
-    mockApi(routes({ 'POST /api/commands/private.list': () => ok({ year: 2025, rows: [], byKind: [], byMonth: [] }) }));
-    renderApp('/private?year=2025');
-    expect(await screen.findByTestId('private-empty')).toHaveTextContent('2025');
+  it('says so when the default period holds nothing', async () => {
+    mockApi(routes({ 'POST /api/commands/private.list': () => ok({ year: null, from: '2026-01-01', to: '2026-12-31', rows: [], byKind: [], byMonth: [] }) }));
+    renderApp('/private');
+    expect(await screen.findByTestId('private-empty')).toHaveTextContent('Dieses Jahr');
     expect(screen.queryByTestId('private-csv')).not.toBeInTheDocument();
+  });
+
+  it('still opens an old link with a year: as that year\'s days, with the filter shown', async () => {
+    const api = mockApi(routes({ 'POST /api/commands/private.list': () => ok({ year: null, from: '2025-01-01', to: '2025-12-31', rows: [], byKind: [], byMonth: [] }) }));
+    const view = renderApp('/private?year=2025');
+    expect(await screen.findByTestId('filtered-empty')).toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/private.list')[0]?.body).toEqual({ from: '2025-01-01', to: '2025-12-31' });
+    expect(view.history.location.search).toContain('period=custom');
+  });
+});
+
+describe('the filters of Privat', () => {
+  it('sends direction and amount with the period and marks the totals as filtered', async () => {
+    const api = mockApi(routes());
+    renderApp('/private?period=all&dir=deposit&min=1000&max=5000');
+    await screen.findAllByTestId('private-row');
+    expect(api.callsTo('POST /api/commands/private.list')[0]?.body).toEqual({ direction: 'deposit', amountFrom: 1000, amountTo: 5000 });
+    expect(await screen.findByTestId('private-filtered')).toHaveTextContent('gefiltert');
+    const chips = within(screen.getByTestId('list-filter-chips'));
+    expect(chips.getByText('Einlage')).toBeInTheDocument();
+  });
+
+  it('does not mark the totals when only the period is set', async () => {
+    mockApi(routes());
+    renderApp('/private?period=all');
+    await screen.findAllByTestId('private-row');
+    expect(screen.queryByTestId('private-filtered')).not.toBeInTheDocument();
+  });
+
+  it('takes a chip away from the address and keeps the others', async () => {
+    const user = userEvent.setup();
+    mockApi(routes());
+    const view = renderApp('/private?period=all&dir=deposit&min=1000');
+    await screen.findAllByTestId('private-row');
+    await user.click(screen.getByRole('button', { name: 'Filter entfernen: Einlage' }));
+    await waitFor(() => expect(view.history.location.search).not.toContain('dir='));
+    expect(view.history.location.search).toContain('min=1000');
+    expect(view.history.location.search).toContain('period=all');
+  });
+
+  it('shows the filtered empty state with the way out', async () => {
+    const user = userEvent.setup();
+    mockApi(routes({ 'POST /api/commands/private.list': () => ok({ year: null, from: null, to: null, rows: [], byKind: [], byMonth: [] }) }));
+    const view = renderApp('/private?period=all&dir=withdrawal');
+    await user.click(await screen.findByRole('button', { name: 'Alle Filter entfernen' }));
+    await waitFor(() => expect(view.history.location.search).not.toContain('dir='));
+  });
+
+  it('copes with a period over two years: the months carry their year and the file is named by the days', async () => {
+    const list = {
+      year: null,
+      from: '2025-11-01',
+      to: '2026-02-28',
+      rows: [row({ entryDate: '2025-12-05' }), row({ entryId: 'e-2', entryDate: '2026-01-05' })],
+      byKind: [],
+      byMonth: [
+        { year: 2025, month: 12, kind: 'withdrawal', currency: 'EUR', amount: 50_000 },
+        { year: 2026, month: 1, kind: 'withdrawal', currency: 'EUR', amount: 50_000 },
+      ],
+    };
+    mockApi(routes({ 'POST /api/commands/private.list': () => ok(list) }));
+    renderApp('/private?period=custom&from=2025-11-01&to=2026-02-28');
+    const months = await screen.findAllByTestId('private-month');
+    expect(months.map((month) => within(month).getByRole('rowheader').textContent)).toEqual(['Dezember 2025', 'Jänner 2026']);
+    expect(within(screen.getByTestId('private-totals')).getAllByRole('cell')[0]).toHaveTextContent(/1.000,00/u);
+    expect(monthTotals(list as Parameters<typeof monthTotals>[0]).months.map((month) => month.year)).toEqual([2025, 2026]);
+    expect(privateFileName({ from: '2025-11-01', to: '2026-02-28' })).toBe('privat-2025-11-01_2026-02-28.csv');
+    expect(privateFileName({ from: '2026-01-01', to: '2026-12-31' })).toBe('privat-2026.csv');
+    expect(privateFileName({})).toBe('privat-alle.csv');
   });
 });
