@@ -16,7 +16,9 @@ RUN mkdir /manifests && cp package.json pnpm-lock.yaml pnpm-workspace.yaml /mani
 RUN for d in packages/*/dist packages/db/migrations packages/shared-ui/tokens.css; do mkdir -p "/out/$(dirname "$d")" && cp -r "$d" "/out/$d"; done
 
 FROM base AS runtime
-ENV NODE_ENV=production
+# The release version (root package.json), passed by deploy/marie; the handover package names it.
+ARG MARIE_VERSION=
+ENV NODE_ENV=production MARIE_VERSION=$MARIE_VERSION
 COPY --from=build /manifests ./
 RUN pnpm install --prod --frozen-lockfile --filter "@marie/server..." && rm -rf /pnpm/store /root/.cache
 # Compiled output of every workspace package, the SQL migrations and the web build.
