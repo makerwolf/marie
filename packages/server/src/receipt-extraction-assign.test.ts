@@ -131,6 +131,56 @@ describe('the extraction job assigns a category from the subject', () => {
     expect(receipt['extraction'].problems).toEqual([]);
   });
 
+  describe('the hint of the person (ADR-0057, assigning step only)', () => {
+    const userOf = (request: { body?: Record<string, unknown> }): string => ((request.body?.['messages'] ?? []) as { role: string; content: string }[]).find((message) => message.role === 'user')?.content ?? '';
+    const captureWith = (env: ReturnType<typeof setup>, hint: string) => run(env, 'receipt.capture', { fileName: 'scan.pdf', contentBase64: encodeBase64(pdf('de-invoice-1')), extractionHint: hint });
+
+    it('is in the assigning prompt as data and not in the reading prompt, and the pipeline version names assign 2', async () => {
+      const { mock, job, env } = await withModel({ chat: reading('Diesel'), assign: chooses('Kfz-Kosten') });
+      const captured = await captureWith(env, 'Tankrechnung Firmenauto');
+      await job.idle();
+      const [read, assign] = chats(mock);
+      expect(userOf(read as never)).not.toContain('Tankrechnung Firmenauto');
+      expect(JSON.stringify(read?.body)).not.toContain('Tankrechnung Firmenauto');
+      expect(userOf(assign as never)).toContain('The person says about this receipt');
+      expect(userOf(assign as never)).toContain('"Tankrechnung Firmenauto"');
+      expect(userOf(assign as never)).toContain('["Diesel"]');
+      const receipt = await run(env, 'receipt.get', { id: captured['receipt'].id });
+      expect(receipt['extraction'].pipelineVersion).toMatch(/-assign2$/);
+      expect(receipt['extractionHint']).toBe('Tankrechnung Firmenauto');
+      expect(JSON.stringify(env.audit.events(ORG))).not.toContain('Tankrechnung');
+    });
+
+    it('serves as the subject of a row the model read none for, so assigning still runs', async () => {
+      const { mock, job, env } = await withModel({ chat: reading(''), assign: chooses('Kfz-Kosten') });
+      const captured = await captureWith(env, 'Tankrechnung Firmenauto');
+      await job.idle();
+      expect(chats(mock)).toHaveLength(2);
+      expect(userOf(chats(mock)[1] as never)).toContain('["Tankrechnung Firmenauto"]');
+      const receipt = await run(env, 'receipt.get', { id: captured['receipt'].id });
+      const vehicle = await accountOf(env, 'AT:ea.vehicle_costs');
+      expect(receipt['lines'][0]).toMatchObject({ accountId: vehicle['id'] });
+    });
+
+    it('is stored by a second reading before the run starts, and an empty one clears it', async () => {
+      const { mock, job, env } = await withModel({ chat: reading('Diesel'), assign: chooses('Kfz-Kosten') });
+      const captured = await capture(env);
+      await job.idle();
+      const id = captured['receipt'].id;
+      await run(env, 'receipt.extract', { id, replace: true, extractionHint: ' Hosting ' });
+      await job.idle();
+      expect(await run(env, 'receipt.get', { id })).toMatchObject({ extractionHint: 'Hosting' });
+      expect(userOf(chats(mock).at(-1) as never)).toContain('"Hosting"');
+      await run(env, 'receipt.extract', { id, replace: true });
+      await job.idle();
+      expect(await run(env, 'receipt.get', { id })).toMatchObject({ extractionHint: 'Hosting' });
+      await run(env, 'receipt.extract', { id, replace: true, extractionHint: null });
+      await job.idle();
+      expect(await run(env, 'receipt.get', { id })).toMatchObject({ extractionHint: null });
+      expect(userOf(chats(mock).at(-1) as never)).not.toContain('The person says');
+    });
+  });
+
   it('is not offered to any channel but the job', async () => {
     const { env } = await withModel({ chat: reading('Diesel') });
     const result = await env.executor.execute('receipt.category_candidates', { receiptId: '00000000-0000-4000-8000-000000000000' }, { actor: { type: 'user', id: 'u', scopes: new Set(['receipts:read']) }, channel: 'api', organizationId: 'x', now: new Date() } as never);

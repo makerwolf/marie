@@ -843,6 +843,53 @@ describe('receipt.capture with a structured e-invoice (ADR-0029)', () => {
     }
   });
 
+  describe('the hint of the person for the model reading', () => {
+    it('is stored trimmed by capture, empty is none, 201 characters are refused, and the audit log keeps only that there was one', async () => {
+      const env = setup();
+      const first = await capture(env, samplePdf('hint-1'), { extractionHint: '  Tankrechnung Firmenauto  ' });
+      expect(first['receipt']['extractionHint']).toBe('Tankrechnung Firmenauto');
+      expect((await run(env, 'receipt.get', { id: first['receipt']['id'] }))['extractionHint']).toBe('Tankrechnung Firmenauto');
+      expect((await capture(env, samplePdf('hint-2'), { extractionHint: '   ' }))['receipt']['extractionHint']).toBeNull();
+      expect((await capture(env, samplePdf('hint-3')))['receipt']['extractionHint']).toBeNull();
+      expect((await capture(env, samplePdf('hint-4'), { extractionHint: 'x'.repeat(200) }))['receipt']['extractionHint']).toHaveLength(200);
+      await refused(env, 'receipt.capture', { fileName: 'a.pdf', contentBase64: encodeBase64(samplePdf('hint-5')), extractionHint: 'x'.repeat(201) });
+      const events = env.audit.events(ORG).filter((event) => event.command === 'receipt.capture');
+      expect(JSON.stringify(events)).not.toContain('Tankrechnung');
+    });
+
+    it('is changed by update without a new status and without any reading; null clears it', async () => {
+      const env = setup();
+      const receipt = (await capture(env, samplePdf('hint-6')))['receipt'];
+      expect(receipt['status']).toBe('inbox');
+      const set = await run(env, 'receipt.update', { id: receipt['id'], extractionHint: ' Hosting für die Website ' });
+      expect(set).toMatchObject({ extractionHint: 'Hosting für die Website', status: 'inbox' });
+      await run(env, 'receipt.update', { id: receipt['id'], supplierName: 'A' });
+      const ready = await run(env, 'receipt.get', { id: receipt['id'] });
+      expect(ready['status']).toBe('needs_review');
+      expect(ready['extractionHint']).toBe('Hosting für die Website');
+      expect((await run(env, 'receipt.update', { id: receipt['id'], extractionHint: null }))['extractionHint']).toBeNull();
+      expect((await run(env, 'receipt.update', { id: receipt['id'], extractionHint: '  ' }))['extractionHint']).toBeNull();
+      await refused(env, 'receipt.update', { id: receipt['id'], extractionHint: 'x'.repeat(201) });
+    });
+
+    it('is ignored at capture and refused at update for a structured e-invoice (no model reads it)', async () => {
+      const env = setup({ readStructured: async () => found });
+      const receipt = (await capture(env, samplePdf('hint-7'), { extractionHint: 'Hosting' }))['receipt'];
+      expect(receipt['extractionHint']).toBeNull();
+      const result = await refused(env, 'receipt.update', { id: receipt['id'], extractionHint: 'Hosting' });
+      expect(JSON.stringify(result)).toContain('structured_run');
+      expect((await run(env, 'receipt.update', { id: receipt['id'], extractionHint: null }))['extractionHint']).toBeNull();
+    });
+
+    it('is given back to the job by receipt.category_candidates, which the audit log keeps as a flag', async () => {
+      const env = setup();
+      const receipt = (await capture(env, samplePdf('hint-8'), { extractionHint: 'Tankrechnung' }))['receipt'];
+      const out = await env.executor.execute('receipt.category_candidates', { receiptId: receipt['id'] }, context(user, 'job'));
+      expect(out).toMatchObject({ status: 'executed', output: { extractionHint: 'Tankrechnung' } });
+      expect(JSON.stringify(env.audit.events(ORG).filter((event) => event.command === 'receipt.category_candidates'))).not.toContain('Tankrechnung');
+    });
+  });
+
   it('falls back to capture date retention when issueDate triggers OutsideKnowledgeError', async () => {
     const ledger = new InMemoryLedgerRepository();
     const receipts = new InMemoryReceiptRepository(ledger);
