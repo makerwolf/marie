@@ -377,6 +377,16 @@ describe.skipIf(!databaseTestsEnabled)('members and invitations (migration 0075)
       await expect(asApp((client) => client.query(`UPDATE invitation SET revoked_at = $2 WHERE id = $1`, [record.id, at(6)]))).rejects.toThrow(/invitation_frozen/u);
     });
 
+    it('does not let an accepted invitation be revoked or a revoked one be accepted', async () => {
+      const person = await signInUser('exclusive@example.test');
+      const accepted = (await invite('accepted-first@example.test', 'advisor_reads')).record;
+      await t.admin.query(`UPDATE invitation SET accepted_at = $2, accepted_user_id = $3 WHERE id = $1`, [accepted.id, at(5), person.userId]);
+      await expect(t.admin.query(`UPDATE invitation SET revoked_at = $2 WHERE id = $1`, [accepted.id, at(6)])).rejects.toThrow(/invitation_frozen/u);
+      const revoked = (await invite('revoked-first@example.test', 'advisor_reads')).record;
+      await t.admin.query(`UPDATE invitation SET revoked_at = $2 WHERE id = $1`, [revoked.id, at(5)]);
+      await expect(t.admin.query(`UPDATE invitation SET accepted_at = $2, accepted_user_id = $3 WHERE id = $1`, [revoked.id, at(6), person.userId])).rejects.toThrow(/invitation_frozen/u);
+    });
+
     it('refuses the activity mark of a membership of another organization', async () => {
       const stranger = await signInUser('mark-stranger@example.test');
       const own = (await t.admin.query(`SELECT id FROM membership WHERE organization_id = $1 AND user_id = $2`, [stranger.organizationId, stranger.userId])).rows[0].id as string;

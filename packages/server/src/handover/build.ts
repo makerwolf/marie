@@ -208,7 +208,7 @@ export function receiptsCsv(receipts: readonly HandoverReceipt[], input: ThingsI
       pick(locale, 'Status', 'Status'), pick(locale, 'Bezahlt am', 'Paid on'), pick(locale, 'Netto', 'Net'), pick(locale, 'Steuer', 'Tax'), pick(locale, 'Brutto', 'Gross'),
       pick(locale, 'Währung', 'Currency'), pick(locale, 'Ursprungswährung', 'Original currency'), pick(locale, 'Ursprungsbetrag netto', 'Original net'),
       pick(locale, 'Ursprungsbetrag Steuer', 'Original tax'), pick(locale, 'Ursprungsbetrag brutto', 'Original gross'),
-      pick(locale, 'Buchungsnummern', 'Entry numbers'), pick(locale, 'Dateien', 'Files'), pick(locale, 'Abgezogen', 'Deducted'),
+      pick(locale, 'Buchungsnummern', 'Entry numbers'), pick(locale, 'Dateien', 'Files'),
     ],
   ];
   for (const receipt of receipts) {
@@ -244,7 +244,7 @@ export function invoicesCsv(invoices: readonly HandoverInvoice[], input: ThingsI
       pick(locale, 'Bezahlt am', 'Paid on'), pick(locale, 'Netto', 'Net'), pick(locale, 'Steuer', 'Tax'), pick(locale, 'Brutto', 'Gross'), pick(locale, 'Bezahlt', 'Paid'),
       pick(locale, 'Währung', 'Currency'), pick(locale, 'Ursprungswährung', 'Original currency'), pick(locale, 'Ursprungsbetrag netto', 'Original net'),
       pick(locale, 'Ursprungsbetrag Steuer', 'Original tax'), pick(locale, 'Ursprungsbetrag brutto', 'Original gross'),
-      pick(locale, 'Buchungsnummern', 'Entry numbers'), pick(locale, 'Dateien', 'Files'),
+      pick(locale, 'Buchungsnummern', 'Entry numbers'), pick(locale, 'Dateien', 'Files'), pick(locale, 'Abgezogen', 'Deducted'),
     ],
   ];
   for (const invoice of invoices) {
@@ -267,7 +267,9 @@ export function invoicesCsv(invoices: readonly HandoverInvoice[], input: ThingsI
       foreign ? amount(invoice.gross, locale) : '',
       invoice.entryNumbers.join(' | '),
       (input.paths.invoice.get(invoice.id) ?? []).join(' | '),
-      amount(invoice.deducted, locale),
+      // What is deducted is counted in the document's own currency (it reduces the gross), so like the
+      // other base columns it stays blank for a foreign invoice.
+      foreign ? '' : amount(invoice.deducted, locale),
     ]);
   }
   return renderCsv(rows);

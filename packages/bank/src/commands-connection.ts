@@ -185,6 +185,8 @@ export function registerBankConnectionCommands(registry: CommandRegistry, option
       case 'redirect':
         // The address goes to the person's browser: only a safe one is passed on (the adapter checks too; this is the second line).
         if (!isSafeRedirectUrl(step.url)) {
+          // The provider's own flow state would otherwise stay in the adapter for good.
+          on.connection.dropFlow?.(step.flow);
           flows.delete(key);
           return failed('provider_error');
         }

@@ -78,7 +78,7 @@ export function registerBankFetchKeyCommands(registry: CommandRegistry, options?
         try {
           const connection = (options.checkConnectionFor ?? options.connectionFor)({ keyId: input.keyId, secret: input.secret, organizationId: context.organizationId });
           // One call that needs the key and costs nothing at a bank: a search for banks.
-          await options.external.run(() => connection.searchBanks('Bank'));
+          await options.external.run((signal) => connection.searchBanks('Bank', signal));
         } catch (error) {
           // The text of an error of the provider is not passed on: it may quote what was sent.
           if (isGateError(error)) {

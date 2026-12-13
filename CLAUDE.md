@@ -996,10 +996,24 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   backup key organization, the paging of filings in the reversal
   preview, the lock of `setDeleted`, the uuid joins, `sendDraft`.
 
+- Second reading of the review fixes (built 2026-12-13, migration 0089;
+  the findings file is local,
+  `.claude/handover/review-findings-2026-12-13.md`): the logo check
+  walks the whole PNG and inflates its data with a limit, at storing
+  and at every render (about 20 ms for a 16-megapixel logo, in the
+  server process; a cache by file hash is not built); a 16-bit RGBA
+  logo near the pixel limit is refused; PNG checksums are not checked
+  (png-js does not either); a JPEG with marker C8 or CC before its
+  frame is refused. The column "Abgezogen" of the handover invoice list
+  is empty for an invoice in a foreign currency (the amount is in the
+  document's currency and the list has no original column for it).
+  Without a test: `isLogo` of the layout repository, the fetch lock
+  that now waits for the rollback hook.
+
 ## Waiting for the owner
 
 - Review fixes (2026-12-12): after the merge `pnpm db:migrate`
-  (migrations 0084 to 0088), `pnpm web:build`, restart the server; look
+  (migrations 0084 to 0089), `pnpm web:build`, restart the server; look
   at one invoice preview with the own logo and download one
   "Übergabepaket". Decide: a tax point in a closed year, locks on
   documents and `account.reports_as` of a closed year, whether
