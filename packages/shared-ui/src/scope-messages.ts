@@ -61,6 +61,10 @@ const SCOPES: Readonly<Record<string, Wording>> = {
     'de-AT': { title: 'Rückfragen stellen und beantworten', text: 'Rückfragen stellen und Beiträge schreiben. Ein Agent schreibt nur Entwürfe, die Sie selbst absenden.' },
     en: { title: 'Ask and answer inquiries', text: 'Ask inquiries and write posts. An agent writes drafts only, which you send yourself.' },
   },
+  'extraction_settings:write': {
+    'de-AT': { title: 'Belegerkennung einrichten', text: 'Die Adresse der Ollama-Installation prüfen (sie wird nach ihren Modellen gefragt, es wird kein Dokument gesendet) und festlegen, ob und mit welchem Modell Belege gelesen werden. Die Adresse bestimmt, wohin Ihre Dokumente geschickt werden: jede Änderung wartet auf Ihre Freigabe.' },
+    en: { title: 'Set up document reading', text: 'Check the address of the Ollama installation (it is asked for its models, no document is sent) and decide whether and with which model documents are read. The address decides where your documents are sent: each change waits for your approval.' },
+  },
   'members:read': {
     'de-AT': { title: 'Mitglieder und Einladungen ansehen', text: 'Wer in der Organisation mitarbeitet, mit Rolle und Enddatum, und welche Einladungen offen sind.' },
     en: { title: 'View members and invitations', text: 'See who works in the organization, with role and end date, and which invitations are open.' },

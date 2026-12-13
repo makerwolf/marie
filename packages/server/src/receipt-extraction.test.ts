@@ -13,9 +13,8 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { ServerResponse } from 'node:http';
 import { afterEach, describe, expect, it } from 'vitest';
-import { ExtractionJob, classifyFailure, startExtraction } from './extraction-job.js';
+import { ExtractionJob, classifyFailure } from './extraction-job.js';
 import { ORG, refused, run, setup } from './invoicing-setup.js';
-import { readExtractionSetting } from './web/config.js';
 
 const SYNTHETIC = join(import.meta.dirname, '..', '..', 'bench', 'fixtures', 'synthetic');
 const pdf = (name: string) => readFileSync(join(SYNTHETIC, 'documents', `${name}.pdf`));
@@ -64,12 +63,10 @@ describe('receipt.capture with a local model', () => {
     mocks.push(mock);
     const lines: string[] = [];
     const job = new ExtractionJob({
-      provider: 'ollama',
-      model: 'vision-test:8b',
-      extractor: createOllamaVision({ model: 'vision-test:8b', baseUrl: mock.url, timeoutMs: 5000 }),
+      extractorFor: (url, model) => createOllamaVision({ model, baseUrl: url, timeoutMs: 5000 }),
       log: (line) => lines.push(line),
     });
-    return { mock, config, job, lines, env: setup({ extraction: job }) };
+    return { mock, config, job, lines, env: setup({ extraction: job, extractionSetting: { url: mock.url, model: 'vision-test:8b' } }) };
   }
   const chats = (mock: MockOllama) => mock.requests.filter((request) => request.path === '/api/chat');
   const capture = (env: ReturnType<typeof setup>, bytes: Uint8Array, name = 'scan.pdf') => run(env, 'receipt.capture', { fileName: name, contentBase64: encodeBase64(bytes) });
@@ -79,7 +76,7 @@ describe('receipt.capture with a local model', () => {
     const { mock, job, lines, env } = await withModel({ chat: answerFor('de-invoice-1') });
     const captured = await capture(env, pdf('de-invoice-1'));
     // the command did not wait for the model
-    expect(captured['receipt']).toMatchObject({ status: 'inbox', extraction: null, extractionState: { providerOn: true, provider: 'ollama', model: 'vision-test:8b', jobRunning: true } });
+    expect(captured['receipt']).toMatchObject({ status: 'inbox', extraction: null, extractionState: { providerOn: true, provider: 'ollama', model: 'vision-test:8b', setting: 'ollama', jobRunning: true } });
     expect(await run(env, 'receipt.get', { id: captured['receipt'].id })).toMatchObject({ extractionState: { jobRunning: true } });
     await job.idle();
 
@@ -230,7 +227,7 @@ describe('receipt.capture with a local model', () => {
   it('refuses receipt.extract without a provider, and is refused by the receipt that a structured run or a person has', async () => {
     const plain = setup();
     const captured = await capture(plain, samplePdf('plain'));
-    expect(captured['receipt']).toMatchObject({ status: 'inbox', extractionState: { providerOn: false, provider: null, model: null, jobRunning: false } });
+    expect(captured['receipt']).toMatchObject({ status: 'inbox', extractionState: { providerOn: false, provider: null, model: null, setting: 'undecided', jobRunning: false } });
     expect(await refused(plain, 'receipt.extract', { id: captured['receipt'].id })).toMatchObject({ code: 'no_provider' });
     expect((await run(plain, 'receipt.get', { id: captured['receipt'].id }))['extractionState']).toMatchObject({ providerOn: false });
 
@@ -250,46 +247,7 @@ describe('receipt.capture with a local model', () => {
   });
 });
 
-describe('the settings of the provider', () => {
-  it('is off unless MARIE_EXTRACTION says ollama', () => {
-    expect(readExtractionSetting({})).toEqual({ state: 'off' });
-    expect(readExtractionSetting({ MARIE_EXTRACTION: 'off', MARIE_OLLAMA_MODEL: 'x' })).toEqual({ state: 'off' });
-    expect(readExtractionSetting({ MARIE_EXTRACTION: '' })).toEqual({ state: 'off' });
-  });
-
-  it('needs a model, has no default one and takes the address as given', () => {
-    expect(readExtractionSetting({ MARIE_EXTRACTION: 'ollama' })).toMatchObject({ state: 'invalid', reason: expect.stringContaining('MARIE_OLLAMA_MODEL') });
-    expect(readExtractionSetting({ MARIE_EXTRACTION: 'ollama', MARIE_OLLAMA_MODEL: 'qwen:7b' })).toEqual({ state: 'ollama', model: 'qwen:7b', url: undefined });
-    expect(readExtractionSetting({ MARIE_EXTRACTION: 'Ollama', MARIE_OLLAMA_MODEL: 'qwen:7b', MARIE_OLLAMA_URL: 'http://127.0.0.1:1234' })).toEqual({ state: 'ollama', model: 'qwen:7b', url: 'http://127.0.0.1:1234' });
-    expect(readExtractionSetting({ MARIE_EXTRACTION: 'openai' })).toMatchObject({ state: 'invalid' });
-  });
-
-  it('leaves the provider off, with the reason, for a setting that the extractor refuses', async () => {
-    expect(await startExtraction({ state: 'off' })).toMatchObject({ job: undefined, warning: false });
-    expect(await startExtraction({ state: 'invalid', reason: 'nope' })).toMatchObject({ job: undefined, warning: true, line: expect.stringContaining('nope') });
-    const remote = await startExtraction({ state: 'ollama', model: 'qwen:7b', url: 'http://93.184.216.34:11434' });
-    expect(remote.job).toBeUndefined();
-    expect(remote.warning).toBe(true);
-    const cloud = await startExtraction({ state: 'ollama', model: 'gpt-oss:120b-cloud', url: undefined });
-    expect(cloud.job).toBeUndefined();
-    const ok = await startExtraction({ state: 'ollama', model: 'qwen:7b', url: 'http://127.0.0.1:1234' });
-    expect(ok.job?.provider()).toEqual({ provider: 'ollama', model: 'qwen:7b' });
-    expect(ok.line).toContain('qwen:7b');
-  });
-
-  it('accepts an Ollama in the local network and says so at start', async () => {
-    const lan = await startExtraction({ state: 'ollama', model: 'qwen:7b', url: 'http://192.168.1.20:11434' });
-    expect(lan.job?.provider()).toEqual({ provider: 'ollama', model: 'qwen:7b' });
-    expect(lan.warning).toBe(false);
-    expect(lan.line).toContain('http://192.168.1.20:11434');
-    expect(lan.line).toContain('not on this machine');
-    expect(lan.line).toContain('plain HTTP');
-    const local = await startExtraction({ state: 'ollama', model: 'qwen:7b', url: 'http://localhost:11434' });
-    expect(local.line).toContain('local only');
-    const outside = await startExtraction({ state: 'ollama', model: 'qwen:7b', url: 'http://8.8.8.8:11434' });
-    expect(outside.job).toBeUndefined();
-  });
-
+describe('the job', () => {
   it('names the failure by a code, never by the text of the error', () => {
     const named = (name: string, message: string) => Object.assign(new Error(message), { name });
     expect(classifyFailure(named('OllamaTimeout', 'no complete answer'))).toBe('timeout');
@@ -308,24 +266,22 @@ describe('the settings of the provider', () => {
     });
     let started = false;
     const job = new ExtractionJob({
-      provider: 'ollama',
-      model: 'test:1b',
-      extractor: {
+      extractorFor: () => ({
         version: '1',
         extract: async () => {
           started = true;
           await extractDone;
           return { fields: {} } as never;
         },
-      },
+      }),
     });
     const env = setup();
     job.attach({ executor: env.executor, files: env.files });
     const blob = await env.files.put(ORG, samplePdf('drain'));
     expect(job.reserve(ORG, '00000000-0000-7000-8000-000000000001')).toBe(true);
     expect(job.reserve(ORG, '00000000-0000-7000-8000-000000000002')).toBe(true);
-    job.start({ organizationId: ORG, receiptId: '00000000-0000-7000-8000-000000000001', fileId: 'f1', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1' });
-    job.start({ organizationId: ORG, receiptId: '00000000-0000-7000-8000-000000000002', fileId: 'f2', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1' });
+    job.start({ organizationId: ORG, receiptId: '00000000-0000-7000-8000-000000000001', fileId: 'f1', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', url: 'http://127.0.0.1:11434', model: 'test:1b' });
+    job.start({ organizationId: ORG, receiptId: '00000000-0000-7000-8000-000000000002', fileId: 'f2', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', url: 'http://127.0.0.1:11434', model: 'test:1b' });
     while (!started) await new Promise((r) => setTimeout(r, 5));
 
     let stopped = false;

@@ -10,9 +10,9 @@ import { z } from 'zod';
 /**
  * Scopes only owners get, whatever a member may do otherwise: the file access log says who read which document and
  * a member must not be able to read what is written about their own reads. The mail server settings hold the
- * credentials of the organization's mail account, the bank fetch key the secret of its YAXI account.
+ * credentials of the organization's mail account, the bank fetch key the secret of its YAXI account, and the extraction setting decides where the organization's documents are sent (ADR-0056).
  */
-export const OWNER_ONLY_SCOPES: ReadonlySet<string> = new Set(['file_access:read', 'mail_settings:read', 'mail_settings:write', 'bank_fetch_key:read', 'bank_fetch_key:write', 'members:read', 'members:write']);
+export const OWNER_ONLY_SCOPES: ReadonlySet<string> = new Set(['file_access:read', 'mail_settings:read', 'mail_settings:write', 'bank_fetch_key:read', 'bank_fetch_key:write', 'members:read', 'members:write', 'extraction_settings:write']);
 
 /**
  * What a tax advisor who books holds on top of what an advisor who reads holds (ADR-0048 section 3): bookkeeping, nothing that issues, sends or

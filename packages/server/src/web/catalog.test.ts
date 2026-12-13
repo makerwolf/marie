@@ -50,14 +50,14 @@ describe('roles to scopes', () => {
     expect([...books].filter((scope) => !reads.has(scope)).sort()).toEqual(['bank:write', 'contacts:write', 'filings:write', 'ledger:post', 'ledger:write', 'receipts:write']);
     expect([...reads].every((scope) => books.has(scope))).toBe(true);
     // the scopes that were split off, and everything else the advisor must not hold, are out
-    for (const scope of ['bank_connections:write', 'setup:write', 'invoices:write', 'invoices:issue', 'estimates:write', 'estimates:issue', 'documents:send', 'items:write', 'import:write', 'members:read', 'members:write', 'mail_settings:write', 'bank_fetch_key:write', 'file_access:read']) {
+    for (const scope of ['bank_connections:write', 'setup:write', 'invoices:write', 'invoices:issue', 'estimates:write', 'estimates:issue', 'documents:send', 'items:write', 'import:write', 'members:read', 'members:write', 'mail_settings:write', 'bank_fetch_key:write', 'file_access:read', 'extraction_settings:write']) {
       expect(books.has(scope), scope).toBe(false);
     }
   });
 
   it('keeps every writing command of the advisor who books out of the namespaces of invoicing, estimates, documents, the organization, the bank connection, the import and members', () => {
     const books = scopes.get('advisor_books') as Set<string>;
-    const forbidden = ['invoice.draft', 'invoice.issue', 'estimate', 'document', 'organization_profile', 'organization_logo', 'mail_settings', 'bank_connection', 'bank_fetch_key', 'import', 'import_draft', 'member', 'invoice_policy', 'number_sequence'];
+    const forbidden = ['invoice.draft', 'invoice.issue', 'estimate', 'document', 'organization_profile', 'organization_logo', 'mail_settings', 'bank_connection', 'bank_fetch_key', 'extraction_settings', 'import', 'import_draft', 'member', 'invoice_policy', 'number_sequence'];
     const writing = registry.list().filter((command) => books.has(command.scope) && command.risk !== 'read');
     expect(writing.length).toBeGreaterThan(20);
     for (const command of writing) {
@@ -76,11 +76,16 @@ describe('roles to scopes', () => {
     expect(member.has('bank_connections:write')).toBe(true);
     expect(member.has('setup:write')).toBe(true);
     expect(member.has('members:write')).toBe(false);
+    // the extraction setting decides where documents are sent: the owner only (ADR-0056), and an agent may hold the scope (it is not human-only)
+    expect(member.has('extraction_settings:write')).toBe(false);
+    expect((scopes.get('owner') as Set<string>).has('extraction_settings:write')).toBe(true);
+    expect(HUMAN_ONLY_SCOPES.has('extraction_settings:write')).toBe(false);
+    expect(registry.get('extraction_settings.set')?.risk).toBe('irreversible');
     for (const role of ['advisor_reads', 'advisor_books'] as const) expect((scopes.get(role) as Set<string>).has('bank_connections:write'), role).toBe(false);
   });
 
-  it('finds no scope that mixes reads and writes in the registry, except the bank connection (its search is a read that advisors must not reach)', () => {
-    expect(mixed).toEqual(['bank_connections:write']);
+  it('finds no scope that mixes reads and writes in the registry, except the bank connection (its search is a read that advisors must not reach) and the extraction settings (the check of an address is a read, owner only)', () => {
+    expect(mixed).toEqual(['bank_connections:write', 'extraction_settings:write']);
   });
 
   it('would leave out a mixed scope and report it', () => {
@@ -95,7 +100,7 @@ describe('roles to scopes', () => {
       handler: () => ({}),
     });
     const result = roleScopes(copy);
-    expect(result.mixed).toEqual(['bank_connections:write', 'ledger:write']);
+    expect(result.mixed).toEqual(['bank_connections:write', 'extraction_settings:write', 'ledger:write']);
     expect(result.scopes.get('advisor_reads')?.has('ledger:write')).toBe(false);
   });
 });

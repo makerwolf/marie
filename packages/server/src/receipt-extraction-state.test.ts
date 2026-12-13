@@ -20,11 +20,11 @@ describe('extractionState in the answer of the commands that change a receipt', 
 
   it('is in the answer of update, mark_ready, reject, reopen and book, with the provider on and off', async () => {
     mock = await startMockOllama({ ...VISION_MODEL, chat: '{}' });
-    const job = new ExtractionJob({ provider: 'ollama', model: 'vision-test:8b', extractor: createOllamaVision({ model: 'vision-test:8b', baseUrl: mock.url, timeoutMs: 5000 }), log: () => undefined });
-    const on = { providerOn: true, provider: 'ollama', model: 'vision-test:8b', jobRunning: false };
-    const off = { providerOn: false, provider: null, model: null, jobRunning: false };
+    const job = new ExtractionJob({ extractorFor: (url, model) => createOllamaVision({ model, baseUrl: url, timeoutMs: 5000 }), log: () => undefined });
+    const on = { providerOn: true, provider: 'ollama', model: 'vision-test:8b', setting: 'ollama', jobRunning: false };
+    const off = { providerOn: false, provider: null, model: null, setting: 'undecided', jobRunning: false };
 
-    for (const [env, state] of [[setup({ extraction: job }), on], [setup(), off]] as const) {
+    for (const [env, state] of [[setup({ extraction: job, extractionSetting: { url: mock.url, model: 'vision-test:8b' } }), on], [setup(), off]] as const) {
       await run(env, 'chart.install_template', { locale: 'de-AT', accounts: austria.chart.template('AT:standard', '2026-03-15'), systemAccounts: austria.chart.systemAccounts('AT:standard') });
       await run(env, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
       await run(env, 'organization_profile.set', PROFILE);
