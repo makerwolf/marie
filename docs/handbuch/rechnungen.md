@@ -35,9 +35,12 @@ Rechnung zeigt zusätzlich ein Kennzeichen in ihrer Zeile. Spalten: **Nummer**, 
 **Brutto**, **Offen**. Unter der Tabelle steht **Offen in dieser Ansicht**, die Summe der angezeigten offenen
 Beträge. Weitere Bedienung:
 
-- **Suchen** (Platzhalter „Nummer oder Kunde“) und der Filter **Art** (**Alle**, **Rechnung**,
+- **Suchen** (Platzhalter „Nummer, Kunde oder Betrag“; ein Wort wie „49,90“ findet auch die Rechnung über diesen Betrag) und der Filter **Art** (**Alle**, **Rechnung**,
   **Anzahlungsrechnung**, **Schlussrechnung**). Eine gewöhnliche Rechnung kann auch einen Teil einer Anzahlung abziehen
   (Abschnitt **Anzahlung abziehen**, siehe [Anzahlungs- und Schlussrechnungen](anzahlungs-und-schlussrechnungen.md)).
+- Die Filterleiste über der Tabelle grenzt nach **Rechnungsdatum** und **Betrag** (brutto) ein. Neben dem Zeitraum bietet sie das zweite Datum an, das die Umsatzsteuer entscheidet:
+  das **Zahlungsdatum** (Rechnungen mit einer Zahlung im Zeitraum) oder das **Leistungsdatum**. Die Liste ist nach dem gewählten Datum geordnet, die neueste oben.
+  Aufbau und Bedienung der Leiste: [Belege, Nach Zeitraum und Betrag filtern](belege.md). Die Filter stehen in der Adresse und gelten zusammen mit dem Reiter, der Suche und dem Filter **Art**.
 - **Weitere laden** holt die nächsten Zeilen.
 - Zeilen tragen Marker: „Wieder geöffnet“, „Fassung 2“ (bei mehreren Fassungen) und „übernommen“ (aus dem alten
   System).
@@ -278,7 +281,7 @@ Rechte: `invoices:read`, `invoices:write`, `invoices:issue`, `ledger:write` (Zah
 - `invoice.issue`: ausstellen (Risiko `irreversible`; nötig: Freigabe einer Person, Hinweise mit ihrer Kennung in
   `acknowledgedWarnings`).
 - `invoice.get`, `invoice.list`, `invoice.history`, `invoice.find_by_number`, `invoice.find_cancellation_by_number`:
-  lesen und suchen. `invoice.get_file` liefert das PDF; jeder Abruf steht im Zugriffsprotokoll.
+  lesen und suchen (`invoice.list` auch nach Zeitraum `from`/`to` mit `dateField`, nach Betrag `amountFrom`/`amountTo`; die Suche liest ein Wort wie „49,90“ auch als Betrag). `invoice.get_file` liefert das PDF; jeder Abruf steht im Zugriffsprotokoll.
 - `invoice.record_payment`, `invoice.record_refund`: Zahlung und Rückzahlung als Buchungsentwurf; gebucht wird im
   Journal.
 - `invoice.cancel`: Stornobeleg ausstellen (Risiko `irreversible`).
