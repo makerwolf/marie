@@ -11,7 +11,7 @@ import { DateField } from '../../ui/DateField';
 import { Dialog } from '../../ui/Dialog';
 import { TextField } from '../../ui/Field';
 import { AmountBlock, privateShareAfterCategoryOf } from './AmountBlock';
-import { marksOf, statedTotalsOf, type FieldName, type Marks } from './extractionModel';
+import { historyAgreementOf, lineMarksOf, marksOf, statedTotalsOf, type FieldName, type LineMark, type LineState, type Marks } from './extractionModel';
 import { FieldMark } from './FieldMark';
 import styles from './Review.module.css';
 import { KINDS_BY_DIRECTION, frozenReason, type ReceiptDetail } from './receiptModel';
@@ -31,6 +31,7 @@ import {
 } from './reviewForm';
 import { useTaxCodes } from './taxCodes';
 import { useDebounced } from './useDebounced';
+import { useLineProposals } from './useLineProposals';
 
 /** The text of a server check in the current language; a check this app has no sentence for shows the server's own. */
 export function checkMessage(i18n: Translator, check: Check): string {
@@ -116,6 +117,8 @@ export function ReviewFields({
     if (dirty) setSaved(false);
   }, [dirty]);
 
+  const proposals = useLineProposals(receipt.id, !readOnly && receipt.series === null);
+
   // --- the marks of a model's proposal (ADR-0030): only while the receipt holds the proposed value and the person has not changed it here
   const reference = useMemo(() => formFromReceipt(receipt, { amount: (minor) => i18n.amount(minor, storedCurrency), baseAmount: (minor) => i18n.amount(minor, baseCurrency), percentBp: (bp) => i18n.percentBp(bp) }), [receipt, i18n, storedCurrency, baseCurrency]);
   const untouched = (name: FieldName): boolean => {
@@ -148,7 +151,30 @@ export function ReviewFields({
         return false;
     }
   };
-  const marks: Marks = readOnly ? {} : marksOf(receipt.extraction, untouched);
+  // The marks of the lines (ADR-0057 section 6): a category from the content of the document stands until the person changes it; the quiet mark of the supplier history
+  // stands instead when the history proposes the same category. Both the marks and the note's count come from `marksOf` and `lineMarksOf` with this state.
+  const historyAgreement = useMemo(() => historyAgreementOf(receipt.lines, proposals.data), [receipt.lines, proposals.data]);
+  const lineState: LineState = {
+    untouched: (position, field) => {
+      const index = receipt.lines.findIndex((line) => line.position === position);
+      const now = form.lines[index];
+      const was = reference.lines[index];
+      if (now === undefined || was === undefined) return false;
+      return field === 'lineCategories' ? now.accountId === was.accountId : now.taxCodeKey === was.taxCodeKey;
+    },
+    historyAgrees: (position) => historyAgreement.has(position),
+  };
+  const marks: Marks = readOnly ? {} : marksOf(receipt.extraction, untouched, lineState);
+  const lineMarkByKey = useMemo(() => {
+    const byKey = new Map<string, LineMark>();
+    if (readOnly) return byKey;
+    for (const [position, mark] of lineMarksOf(receipt.extraction, lineState)) {
+      const line = form.lines[receipt.lines.findIndex((candidate) => candidate.position === position)];
+      if (line !== undefined) byKey.set(line.key, mark);
+    }
+    return byKey;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- lineState is rebuilt every render from the form and the history agreement
+  }, [readOnly, receipt.extraction, receipt.lines, form.lines, reference.lines, historyAgreement]);
   const markOf = (name: FieldName): ReactNode => (marks[name] === undefined ? undefined : <FieldMark info={marks[name]} />);
   const statedTotals = statedTotalsOf(receipt);
 
@@ -177,7 +203,6 @@ export function ReviewFields({
   const accounts = useMemo(() => (accountsQuery.data?.accounts ?? []).filter((account) => account.kind === (income ? 'income' : 'expense')).map((account) => ({ id: account.id, key: account.key, name: account.name, defaultTaxCode: account.defaultTaxCode, defaultPrivateShareBp: account.defaultPrivateShareBp, defaultPrivateShareNote: account.defaultPrivateShareNote })), [accountsQuery.data, income]);
 
   // --- proposals from the supplier history (ADR-0057 sections 4 to 6): into empty fields only, once, never over a value
-  const proposals = useQuery({ ...commandQuery('receipt.line_proposals', { receiptId: receipt.id }, 0), enabled: !readOnly && receipt.series === null, retry: false, refetchOnWindowFocus: false });
   const applied = useRef(false);
   const formIsStored = signature(form) === baseline;
   useEffect(() => {
@@ -415,6 +440,7 @@ export function ReviewFields({
           warnings={warnings}
           marks={{ lines: markOf('lines') }}
           proposed={readOnly ? undefined : proposed}
+          lineMarks={lineMarkByKey}
           historyNote={historyNote}
           stated={
             statedTotals === null

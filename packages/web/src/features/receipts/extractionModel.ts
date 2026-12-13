@@ -55,36 +55,107 @@ export function allWithoutTextLayer(run: ModelRun): boolean {
 export interface FieldMarkInfo {
   readonly level: FieldLevel;
   readonly reason: LoweringReason | 'unconfirmed' | undefined;
+  /**
+   * Where a proposal for a line comes from (ADR-0057 section 6): `content` (the category from what the document says was bought) and
+   * `category` (the tax code from the default of the category). Absent for a value read from the document.
+   */
+  readonly source?: 'content' | 'category' | undefined;
+  /** How many lines carry this mark (the two line fields have one mark per line, and each counts). Absent: one. */
+  readonly lines?: number | undefined;
 }
 
 export type Marks = Partial<Record<FieldName, FieldMarkInfo>>;
+
+/** The two fields of a run that are proposed per line. */
+const LINE_FIELDS = ['lineCategories', 'lineTaxCodes'] as const;
+const isLineField = (name: FieldName): name is (typeof LINE_FIELDS)[number] => name === 'lineCategories' || name === 'lineTaxCodes';
+
+/** What the page knows about its lines that the run cannot: whether the person changed a line's category or code, and what the supplier history proposes. */
+export interface LineState {
+  /** The form still holds, for the line at this stored position (from 1), what the receipt holds. */
+  readonly untouched: (position: number, field: 'lineCategories' | 'lineTaxCodes') => boolean;
+  /** The supplier history proposes this very category for the line (`receipt.line_proposals`): its quiet mark stands instead of the content mark. */
+  readonly historyAgrees: (position: number) => boolean;
+}
+
+const UNTOUCHED: LineState = { untouched: () => true, historyAgrees: () => false };
+
+/** The marks of one line: of its category and of its tax code. `history` is the quiet mark of the supplier history. */
+export interface LineMark {
+  readonly account?: 'content' | 'history' | undefined;
+  readonly code?: 'category' | 'history' | undefined;
+}
+
+/**
+ * The marks of the lines by stored position. A category from the content is marked "content" while the line holds it, and "history" instead
+ * when the history proposes the same category. The tax code with it says where it came from: the history (quiet) or the category's default;
+ * it is marked only while the line still holds the category that was proposed with it. The one source of what the page draws and the note counts.
+ */
+export function lineMarksOf(extraction: Extraction | null, state: LineState = UNTOUCHED): ReadonlyMap<number, LineMark> {
+  const result = new Map<number, LineMark>();
+  if (extraction === null || extraction.method !== 'model' || extraction.outcome !== 'applied') return result;
+  const categories = extraction.fields.find((field) => field.name === 'lineCategories');
+  const codes = extraction.fields.find((field) => field.name === 'lineTaxCodes');
+  const held = new Set<number>();
+  for (const entry of categories?.held ?? []) {
+    if (!state.untouched(entry.position, 'lineCategories')) continue;
+    held.add(entry.position);
+    result.set(entry.position, { account: state.historyAgrees(entry.position) ? 'history' : 'content' });
+  }
+  for (const entry of codes?.held ?? []) {
+    if (!held.has(entry.position) || !state.untouched(entry.position, 'lineTaxCodes')) continue;
+    result.set(entry.position, { ...result.get(entry.position), code: entry.reason === 'from_history' ? 'history' : 'category' });
+  }
+  return result;
+}
+
+/** The positions of lines whose category the history proposes too: the stored category equals the proposed one. */
+export function historyAgreementOf(
+  lines: readonly { readonly position: number; readonly accountId: string | null }[],
+  proposals: { readonly lines: readonly { readonly position: number; readonly accountId: string | null }[] } | undefined,
+): ReadonlySet<number> {
+  const agreed = new Set<number>();
+  for (const proposal of proposals?.lines ?? []) {
+    if (proposal.accountId !== null && lines.some((line) => line.position === proposal.position && line.accountId === proposal.accountId)) agreed.add(proposal.position);
+  }
+  return agreed;
+}
 
 /**
  * The marks of a receipt: one per proposed field that the server still reports as `unchanged` and that `untouched` says the person
  * has not changed in the form (the mark comes back when they restore the text). A run that was not applied has no marks.
  */
-export function marksOf(extraction: Extraction | null, untouched: (name: FieldName) => boolean): Marks {
+export function marksOf(extraction: Extraction | null, untouched: (name: FieldName) => boolean, lineState: LineState = UNTOUCHED): Marks {
   if (extraction === null || extraction.method !== 'model' || extraction.outcome !== 'applied') return {};
   const noTextLayerSaidOnce = allWithoutTextLayer(extraction);
   const marks: Marks = {};
   for (const field of extraction.fields) {
+    if (isLineField(field.name)) continue; // per line, below
     if (!field.unchanged || !untouched(field.name)) continue;
     marks[field.name] = { level: field.level, reason: tellingReason(field, { noTextLayerSaidOnce }) };
   }
+  // The two line fields: a mark per line that still holds the proposal and for which no quiet history mark stands. Each such mark is one field to look at.
+  const lineMarks = [...lineMarksOf(extraction, lineState).values()];
+  const content = lineMarks.filter((mark) => mark.account === 'content').length;
+  const category = lineMarks.filter((mark) => mark.code === 'category').length;
+  if (content > 0) marks.lineCategories = { level: 'check', reason: undefined, source: 'content', lines: content };
+  if (category > 0) marks.lineTaxCodes = { level: 'check', reason: undefined, source: 'category', lines: category };
   return marks;
 }
 
 /** How many of the marks ask for a look (`check`, `doubt`); `supported` is quiet. A field with a mark on two inputs (`servicePeriod`) counts once. */
 export function marksToLookAt(marks: Marks): number {
-  return Object.values(marks).filter((mark) => mark.level !== 'supported').length;
+  return Object.values(marks)
+    .filter((mark) => mark.level !== 'supported')
+    .reduce((sum, mark) => sum + (mark.lines ?? 1), 0);
 }
 
 /**
  * The fields of a run that still hold the proposed value and ask for a look. The note stands outside the form and cannot know what the
  * person typed since, so it counts the marks the page draws for a receipt nobody has edited: the same `marksOf`, never a count of its own.
  */
-export function fieldsToLookAt(run: ModelRun): number {
-  return marksToLookAt(marksOf(run, () => true));
+export function fieldsToLookAt(run: ModelRun, lineState?: LineState): number {
+  return marksToLookAt(marksOf(run, () => true, lineState));
 }
 
 export type StatedTotals = { readonly net?: number; readonly tax?: number; readonly gross?: number };

@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useBlocker, useNavigate } from '@tanstack/react-router';
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react';
 import { callCommand } from '../../api/client';
 import { commandQuery, useCan, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
@@ -12,6 +12,8 @@ import { AssignSeries } from './AssignSeries';
 import { AttachDocument } from './AttachDocument';
 import { BookDialog } from './BookDialog';
 import { ExtractionNote } from './ExtractionNote';
+import { historyAgreementOf } from './extractionModel';
+import { useLineProposals } from './useLineProposals';
 import { FxBlock } from './FxBlock';
 import { ImportedNote } from './ImportedNote';
 import { frozenReason, type ReceiptDetail } from './receiptModel';
@@ -307,7 +309,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
               <span>{t('review.readonly')}</span>
             </Alert>
           )}
-          <ExtractionNote extraction={data.extraction} state={data.extractionState} receiptId={data.id} status={data.status} mimeType={file?.mimeType} canWrite={canWrite} canSetUp={canSetUpExtraction} />
+          <NoteWithHistory receipt={data} state={data.extractionState} status={data.status} mimeType={file?.mimeType} canWrite={canWrite} canSetUp={canSetUpExtraction} />
           <ReviewFields key={`${data.id}:${data.direction}:${data.series?.id ?? "none"}:${formRun ?? runKey}`} receipt={data} locked={!canWrite} onDirtyChange={setDirty} onApi={setApi} onBook={openBook} externalErrors={bookRefusals} />
           <InquiryPanel subject={{ kind: 'receipt', id: data.id }} />
         </div>
@@ -341,4 +343,15 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
       </Dialog>
     </div>
   );
+}
+
+/**
+ * The note of the run, counting the marks the fields draw: a category proposed from the content that the supplier history proposes too carries the quiet history
+ * mark instead and is not counted (ADR-0057 section 6). Asks the same question as the fields (one request).
+ */
+export function NoteWithHistory({ receipt, ...rest }: { receipt: ReceiptDetail } & Omit<ComponentProps<typeof ExtractionNote>, 'extraction' | 'receiptId' | 'historyAgrees'>) {
+  const run = receipt.extraction;
+  const proposals = useLineProposals(receipt.id, receipt.series === null && run !== null && run.method === 'model' && run.fields.some((field) => field.name === 'lineCategories'));
+  const agrees = useMemo(() => historyAgreementOf(receipt.lines, proposals.data), [receipt.lines, proposals.data]);
+  return <ExtractionNote extraction={run} receiptId={receipt.id} historyAgrees={agrees} {...rest} />;
 }

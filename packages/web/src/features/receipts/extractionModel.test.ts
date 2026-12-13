@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fieldsToLookAt, LOWERING_REASONS, marksOf, marksToLookAt, statedTotalsOf, tellingReason, type FieldName, type ModelRun } from './extractionModel';
+import { fieldsToLookAt, historyAgreementOf, LOWERING_REASONS, lineMarksOf, marksOf, marksToLookAt, statedTotalsOf, tellingReason, type FieldName, type LineState, type ModelRun } from './extractionModel';
 
 const run = (fields: ModelRun['fields'], outcome: ModelRun['outcome'] = 'applied'): ModelRun => ({ method: 'model', outcome, provider: 'ollama', model: 'm', modelDigest: null, pipelineVersion: 'p', durationMs: 1, problems: [], fields, createdAt: '' });
 const f = (name: ModelRun['fields'][number]['name'], level: ModelRun['fields'][number]['level'], reasons: string[] = [], unchanged = true): ModelRun['fields'][number] => ({ name, confidence: 0.4, level, reasons, unchanged });
@@ -57,11 +57,13 @@ const ALL_FIELDS: Record<FieldName, true> = {
   iban: true,
   paymentReference: true,
   lines: true,
+  lineCategories: true,
+  lineTaxCodes: true,
 };
 
 describe('the count of the note and the marks of the page', () => {
   it('count one mark per field name, walking every name', () => {
-    for (const name of Object.keys(ALL_FIELDS) as FieldName[]) {
+    for (const name of (Object.keys(ALL_FIELDS) as FieldName[]).filter((name) => name !== 'lineCategories' && name !== 'lineTaxCodes')) {
       const one = run([f(name, 'check', ['no_text_layer'])]);
       expect(Object.keys(marksOf(one, () => true))).toEqual([name]);
       expect(fieldsToLookAt(one)).toBe(1);
@@ -69,8 +71,9 @@ describe('the count of the note and the marks of the page', () => {
   });
 
   it('count the same for all fields together, and leave out quiet and changed fields', () => {
-    const all = run((Object.keys(ALL_FIELDS) as FieldName[]).map((name) => f(name, 'check')));
-    expect(fieldsToLookAt(all)).toBe(Object.keys(ALL_FIELDS).length);
+    const names = (Object.keys(ALL_FIELDS) as FieldName[]).filter((name) => name !== 'lineCategories' && name !== 'lineTaxCodes');
+    const all = run(names.map((name) => f(name, 'check')));
+    expect(fieldsToLookAt(all)).toBe(names.length);
     expect(fieldsToLookAt(all)).toBe(marksToLookAt(marksOf(all, () => true)));
     expect(fieldsToLookAt(run([f('supplierName', 'supported'), f('issueDate', 'doubt', [], false), f('dueDate', 'doubt')]))).toBe(1);
   });
@@ -99,5 +102,67 @@ describe('statedTotalsOf', () => {
     expect(statedTotalsOf(receipt(structured, [line], [100, 20, 120]))).toBeNull();
     expect(statedTotalsOf(receipt(structured, [line], [100, 25, 125]))).toEqual({ tax: 25, gross: 125 });
     expect(statedTotalsOf(receipt(structured, [], [100, 20, 120]))).toEqual({ net: 100, tax: 20, gross: 120 });
+  });
+});
+
+describe('the marks of the lines (ADR-0057 section 6)', () => {
+  const held = (name: 'lineCategories' | 'lineTaxCodes', entries: { position: number; reason: string }[]): ModelRun['fields'][number] => ({ ...f(name, 'check'), confidence: null, unchanged: entries.length > 0, held: entries });
+  const content = (positions: number[]) => held('lineCategories', positions.map((position) => ({ position, reason: 'assigned_from_subject' })));
+  const state = (change: Partial<LineState> = {}): LineState => ({ untouched: () => true, historyAgrees: () => false, ...change });
+
+  it('marks a category from the content on each line that holds it, and the note counts each', () => {
+    const one = run([content([1, 2])]);
+    expect([...lineMarksOf(one).entries()]).toEqual([[1, { account: 'content' }], [2, { account: 'content' }]]);
+    expect(marksOf(one, () => true).lineCategories).toEqual({ level: 'check', reason: undefined, source: 'content', lines: 2 });
+    expect(fieldsToLookAt(one)).toBe(2);
+  });
+
+  it('lets the quiet history mark stand where the history proposes the same category, and counts only the rest', () => {
+    const one = run([content([1, 2])]);
+    const agrees = state({ historyAgrees: (position) => position === 1 });
+    expect(lineMarksOf(one, agrees).get(1)).toEqual({ account: 'history' });
+    expect(lineMarksOf(one, agrees).get(2)).toEqual({ account: 'content' });
+    expect(fieldsToLookAt(one, agrees)).toBe(1);
+    // all lines agree: no content mark and nothing to count
+    const all = state({ historyAgrees: () => true });
+    expect(marksOf(one, () => true, all).lineCategories).toBeUndefined();
+    expect(fieldsToLookAt(one, all)).toBe(0);
+  });
+
+  it('takes the mark away from a line the person changed, and keeps the others', () => {
+    const one = run([content([1, 2])]);
+    const changed = state({ untouched: (position) => position !== 1 });
+    expect([...lineMarksOf(one, changed).keys()]).toEqual([2]);
+    expect(fieldsToLookAt(one, changed)).toBe(1);
+  });
+
+  it('marks a tax code from the default of the category (counted) and one from the history (quiet, not counted)', () => {
+    const one = run([content([1, 2]), held('lineTaxCodes', [{ position: 1, reason: 'category_default' }, { position: 2, reason: 'from_history' }])]);
+    expect(lineMarksOf(one).get(1)).toEqual({ account: 'content', code: 'category' });
+    expect(lineMarksOf(one).get(2)).toEqual({ account: 'content', code: 'history' });
+    const marks = marksOf(one, () => true);
+    expect(marks.lineTaxCodes).toEqual({ level: 'check', reason: undefined, source: 'category', lines: 1 });
+    expect(marksToLookAt(marks)).toBe(3); // two categories, one code from the category
+    expect(fieldsToLookAt(one)).toBe(3);
+  });
+
+  it('marks no tax code on a line whose category the person changed', () => {
+    const one = run([content([1]), held('lineTaxCodes', [{ position: 1, reason: 'category_default' }])]);
+    const changed = state({ untouched: (_position, field) => field !== 'lineCategories' });
+    expect(lineMarksOf(one, changed).size).toBe(0);
+    expect(fieldsToLookAt(one, changed)).toBe(0);
+  });
+
+  it('has no marks for a run that was not applied or when nothing is held', () => {
+    expect(lineMarksOf(run([content([1])], 'not_applied')).size).toBe(0);
+    expect(lineMarksOf(run([content([])])).size).toBe(0);
+    expect(lineMarksOf(null).size).toBe(0);
+  });
+
+  it('finds the lines whose stored category the history proposes too', () => {
+    const lines = [{ position: 1, accountId: 'a' }, { position: 2, accountId: 'b' }, { position: 3, accountId: null }];
+    const proposals = { lines: [{ position: 1, accountId: 'a' }, { position: 2, accountId: 'c' }, { position: 3, accountId: 'a' }] };
+    expect([...historyAgreementOf(lines, proposals)]).toEqual([1]);
+    expect(historyAgreementOf(lines, undefined).size).toBe(0);
   });
 });

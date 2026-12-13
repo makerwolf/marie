@@ -4,7 +4,7 @@ import { useI18n } from '../../i18n';
 import { Link } from '@tanstack/react-router';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { ExtractionHintBox } from '../extraction/ExtractionHint';
-import { allWithoutTextLayer, fieldsToLookAt, modelReadable, type ModelRun } from './extractionModel';
+import { allWithoutTextLayer, fieldsToLookAt, modelReadable, type LineState, type ModelRun } from './extractionModel';
 import type { ReceiptDetail } from './receiptModel';
 
 type Extraction = NonNullable<ReceiptDetail['extraction']>;
@@ -24,6 +24,7 @@ const PROBLEM_KEYS = {
   lines_breakdown_failed: 'extraction.problem.lines_breakdown_failed',
   buyer_not_organization: 'extraction.problem.buyer_not_organization',
   nothing_found: 'extraction.problem.nothing_found',
+  categories_not_assigned: 'extraction.problem.categories_not_assigned',
   not_applied: 'extraction.problem.not_applied',
   provider_unreachable: 'extraction.problem.provider_unreachable',
   timeout: 'extraction.problem.timeout',
@@ -54,6 +55,7 @@ export function ExtractionNote({
   mimeType,
   canWrite = false,
   canSetUp = false,
+  historyAgrees,
 }: {
   extraction: Extraction | null;
   /** Whether a model is on and a job is reading this receipt now; absent: nothing is said about a model that is not there. */
@@ -65,6 +67,8 @@ export function ExtractionNote({
   canWrite?: boolean;
   /** The person may change the receipt recognition setting (ADR-0056): only then the note hints at it and links to it. */
   canSetUp?: boolean;
+  /** The positions of lines whose category the supplier history proposes too: their quiet history mark stands, and the note does not count them. */
+  historyAgrees?: ReadonlySet<number> | undefined;
 }) {
   const { t } = useI18n();
   if (state?.jobRunning === true) {
@@ -86,7 +90,7 @@ export function ExtractionNote({
       </Alert>
     );
   }
-  if (extraction.method === 'model') return <ModelNote run={extraction} canAsk={canAsk} receiptId={receiptId} canSetUp={canSetUp} />;
+  if (extraction.method === 'model') return <ModelNote run={extraction} canAsk={canAsk} receiptId={receiptId} canSetUp={canSetUp} historyAgrees={historyAgrees} />;
   const version = extraction.syntax === 'ebinterface' ? versionLabel(extraction.specification) : undefined;
   const syntax = version === undefined ? t(`extraction.syntax.${extraction.syntax}`) : t('extraction.syntax.ebinterfaceVersion', { version });
   return (
@@ -118,7 +122,7 @@ function ProblemList({ problems }: { problems: Extraction['problems'] }) {
 }
 
 /** The note of a run of a local model (ADR-0030 section 7): who read it, that every value is a proposal, how many fields ask for a look. */
-function ModelNote({ run, canAsk, receiptId, canSetUp }: { run: ModelRun; canAsk: boolean; receiptId: string | undefined; canSetUp: boolean }) {
+function ModelNote({ run, canAsk, receiptId, canSetUp, historyAgrees }: { run: ModelRun; canAsk: boolean; receiptId: string | undefined; canSetUp: boolean; historyAgrees: ReadonlySet<number> | undefined }) {
   const { t } = useI18n();
   if (run.outcome === 'failed') {
     return (
@@ -137,7 +141,8 @@ function ModelNote({ run, canAsk, receiptId, canSetUp }: { run: ModelRun; canAsk
     );
   }
   const applied = run.outcome === 'applied';
-  const look = fieldsToLookAt(run);
+  const lineState: LineState | undefined = historyAgrees === undefined ? undefined : { untouched: () => true, historyAgrees: (position) => historyAgrees.has(position) };
+  const look = fieldsToLookAt(run, lineState);
   return (
     <Alert kind="info" title={t('extraction.model.title')} live={false}>
       <span data-testid="extraction-from">{applied ? t('extraction.model.body', { model: run.model }) : t('extraction.model.notApplied', { model: run.model })}</span>
