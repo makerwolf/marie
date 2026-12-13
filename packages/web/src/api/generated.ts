@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "1847cac50af61fd7";
+export const GENERATED_COMMANDS_VERSION = "4104c32dc9a90b6b";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -13191,6 +13191,22 @@ export interface CommandTypes {
       retentionExpired: boolean;
     };
   };
+  /** Proposals for the category (accountId) and the tax code (taxCodeKey) of the lines of a receipt, from the SUPPLIER HISTORY: the booked and imported receipts of the same supplier and direction (the last five; the same supplier is the VAT id, or without one the name without case, accents and legal form). The category is proposed when the earlier receipts agree (one or two: all; three or more: at least three and the newest among them), per line by the line of the same rate, else the largest. The tax code is the one earlier lines with that category and rate had, else the default code of the category when its rate fits the line; never for a line without tax. These are proposals only: NOTHING IS STORED, the receipt is not changed. Apply them with receipt.update if you agree; a field of a line that already holds a value should keep it. The lines are those stored on the receipt, matched by position; accountId and taxCodeKey are null where nothing is proposed. source is null (and lines empty) for a receipt of a receipt series (its template decides), for a receipt without supplier VAT id and name, and when no earlier receipt of the supplier counts; mixed says that earlier receipts of the supplier had different categories. Read-only. */
+  "receipt.line_proposals": {
+    input: {
+      receiptId: string;
+    };
+    output: {
+      source: "history" | null;
+      supplierReceipts: number;
+      mixed: boolean;
+      lines: {
+        position: number;
+        accountId: string | null;
+        taxCodeKey: string | null;
+      }[];
+    };
+  };
   /** List receipts, optionally by status, by direction (expense or income), by a period and by an amount, or only the given ids (at most 500). The list is sorted by the chosen date (dateField, default issue), then by order of entry. order oldest (default): the oldest date first, receipts without the date last; order newest: the exact reverse, receipts without the date first (they are unfinished work). Page with afterId (the nextAfterId of the page before); an afterId that the filter does not show gives an empty page. dateField issue is the document date; payment is the date of the entry the receipt is booked with; an imported receipt (old system) has one payment date per posted entry that carries it and is neither reversed nor a reversal, and with a period it shows when any of them lies in it and is dated by the latest one inside it, else by the latest one (a receipt not booked, with only a booking draft, or imported without such an entry has none); supply is the supply date as booking takes it (end of the supply period, else the document date). from and to are calendar days, both inclusive, either may be left out; a receipt without the chosen date drops out of a period. amountFrom and amountTo are minor units, both inclusive, compared with the gross total without its sign (a credit note counts by its absolute amount) in the receipt's own currency, without conversion; a receipt without a gross total drops out. missing date lists instead the receipts that lack the chosen date (with dateField payment: those not booked yet, status inbox, needs_review or ready), missing amount those without a gross total; every other filter holds, the period (missing date) or the amount filter (missing amount) is not applied. withoutDate counts, when from or to is set, the receipts that pass every other filter but lack the date; withoutAmount, when amountFrom or amountTo is set, those that pass every other filter but lack the gross total; a receipt that lacks both counts in neither, and both are 0 with missing set. Each receipt carries its direction and the type and name of its original file (fileMimeType, fileName; no bytes). */
   "receipt.list": {
     input: {
@@ -15938,6 +15954,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "receipt.get_file": { scope: "files:read", risk: "read", inverse: null },
   "receipt.import": { scope: "import:write", risk: "irreversible", inverse: null },
   "receipt.import_open": { scope: "import:write", risk: "irreversible", inverse: null },
+  "receipt.line_proposals": { scope: "receipts:read", risk: "read", inverse: null },
   "receipt.list": { scope: "receipts:read", risk: "read", inverse: null },
   "receipt.mark_ready": { scope: "receipts:write", risk: "draft", inverse: "receipt.update" },
   "receipt.reject": { scope: "receipts:write", risk: "draft", inverse: "receipt.reopen" },

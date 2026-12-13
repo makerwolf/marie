@@ -5,6 +5,7 @@ import { Icon } from '../../ui/Icon';
 import styles from './Amounts.module.css';
 import { emptyLine, type Derived, type LineForm, type OverrideForm } from './reviewForm';
 import { AssetFields, type AssetRules } from './AssetFields';
+import { HistoryMark } from './FieldMark';
 import { PrivateShareFields } from './PrivateShareFields';
 import { categoryDefaultOf, type CategoryDefault } from './privateShareModel';
 import type { StatedTotals } from './extractionModel';
@@ -56,8 +57,35 @@ export interface AmountBlockProps {
     readonly differs: { readonly net?: string; readonly tax?: string; readonly gross?: string };
     readonly hasLines: boolean;
   } | undefined;
+  /**
+   * Values the supplier history proposed (ADR-0057 section 6), by the key of the line: while a field still holds the proposed value, it carries the
+   * mark of the history. The values are in the form already; this only says where they came from.
+   */
+  readonly proposed?: ReadonlyMap<string, { readonly accountId?: string | undefined; readonly taxCodeKey?: string | undefined }> | undefined;
+  /** One sentence that earlier receipts of the supplier disagreed on the category, shown above the lines. */
+  readonly historyNote?: string | undefined;
   /** No "printed totals differ" section (a booking without a document has no printed totals). */
   readonly hideOverride?: boolean;
+}
+
+/**
+ * The private share a line has after its category changed (ADR-0051, default per category): the default of the new category fills a line
+ * without a share or with one that an earlier default filled and nobody edited; a share the person typed stays. Never on an asset line.
+ * A category proposed from the supplier history counts as a chosen one.
+ */
+export function privateShareAfterCategoryOf(
+  i18n: Pick<Translator, 'percentBp'>,
+  enabled: boolean,
+  line: LineForm,
+  account: { readonly defaultPrivateShareBp?: number | null | undefined; readonly defaultPrivateShareNote?: string | null | undefined } | undefined,
+  accountId: string | null,
+): Partial<LineForm> {
+  if (!enabled || line.asset !== null) return {};
+  const untouched = line.privateShare === null || line.privateShare.fromDefault !== undefined;
+  if (!untouched) return {};
+  const bp = account?.defaultPrivateShareBp ?? null;
+  if (account === undefined || accountId === null || bp === null) return line.privateShare === null ? {} : { privateShare: null };
+  return { privateShare: { percent: i18n.percentBp(bp).replace(/\s*%/u, ''), note: account.defaultPrivateShareNote ?? '', fromDefault: accountId } };
 }
 
 function rateText(i18n: Translator, bp: number | null): string {
@@ -109,18 +137,8 @@ export function AmountBlock(props: AmountBlockProps) {
     }
   };
 
-  /**
-   * The private share a line has after its category changed (ADR-0051, default per category): the default of the new category fills a line
-   * without a share or with one that an earlier default filled and nobody edited; a share the person typed stays. Never on an asset line.
-   */
-  const privateShareAfterCategory = (line: LineForm, account: AmountBlockProps['accounts'][number] | undefined, accountId: string | null): Partial<LineForm> => {
-    if (props.privateShare !== true || line.asset !== null) return {};
-    const untouched = line.privateShare === null || line.privateShare.fromDefault !== undefined;
-    if (!untouched) return {};
-    const bp = account?.defaultPrivateShareBp ?? null;
-    if (account === undefined || accountId === null || bp === null) return line.privateShare === null ? {} : { privateShare: null };
-    return { privateShare: { percent: i18n.percentBp(bp).replace(/\s*%/u, ''), note: account.defaultPrivateShareNote ?? '', fromDefault: accountId } };
-  };
+  const privateShareAfterCategory = (line: LineForm, account: AmountBlockProps['accounts'][number] | undefined, accountId: string | null): Partial<LineForm> =>
+    privateShareAfterCategoryOf(i18n, props.privateShare === true, line, account, accountId);
 
   const chooseRate = (index: number, bp: number): void => {
     const line = lines[index] as LineForm;
@@ -142,6 +160,11 @@ export function AmountBlock(props: AmountBlockProps) {
       </div>
       {props.errors['amounts'] !== undefined && <p className="field-error">{props.errors['amounts']}</p>}
       {props.warnings['amounts'] !== undefined && <p className={styles['warn']}>{props.warnings['amounts']}</p>}
+      {props.historyNote !== undefined && (
+        <p className="hint" data-testid="history-mixed">
+          {props.historyNote}
+        </p>
+      )}
       {props.marks?.lines !== undefined && (
         <div id="amounts-lines-mark" data-testid="lines-mark">
           {props.marks.lines}
@@ -174,6 +197,8 @@ export function AmountBlock(props: AmountBlockProps) {
             privateShare={props.privateShare === true}
             accountName={props.accounts.find((account) => account.id === line.accountId)?.name ?? null}
             categoryDefault={categoryDefaultOf(props.accounts.find((account) => account.id === line.accountId))}
+            proposedAccount={line.accountId !== null && props.proposed?.get(line.key)?.accountId === line.accountId}
+            proposedCode={line.taxCodeKey !== null && props.proposed?.get(line.key)?.taxCodeKey === line.taxCodeKey}
           />
         ))}
       </ol>
@@ -338,6 +363,8 @@ function LineEditor({
   privateShare,
   accountName,
   categoryDefault,
+  proposedAccount,
+  proposedCode,
 }: {
   index: number;
   line: LineForm;
@@ -362,6 +389,9 @@ function LineEditor({
   privateShare: boolean;
   accountName: string | null;
   categoryDefault: CategoryDefault | null;
+  /** The category / the tax code is the one the supplier history proposed and nobody changed. */
+  proposedAccount: boolean;
+  proposedCode: boolean;
 }) {
   const i18n = useI18n();
   const { t } = i18n;
@@ -394,19 +424,23 @@ function LineEditor({
       </div>
 
       <div className={styles['lineGrid']}>
-        <Combobox
-          label={t('amounts.category')}
-          options={accountOptions}
-          loading={accountsLoading}
-          value={line.accountId}
-          onChange={onAccount}
-          disabled={disabled}
-          placeholder={t('amounts.category.placeholder')}
-          error={error('account')}
-        />
+        <div>
+          <Combobox
+            label={t('amounts.category')}
+            options={accountOptions}
+            loading={accountsLoading}
+            value={line.accountId}
+            onChange={onAccount}
+            disabled={disabled}
+            placeholder={t('amounts.category.placeholder')}
+            error={error('account')}
+            {...(proposedAccount && { describedBy: `${id}-account-mark` })}
+          />
+          {proposedAccount && <HistoryMark id={`${id}-account-mark`} />}
+        </div>
         <div className="field">
           <label htmlFor={`${id}-code`}>{t('amounts.taxCode')}</label>
-          <select id={`${id}-code`} className="select" value={line.taxCodeKey ?? ''} disabled={disabled} onChange={(event) => onCode(event.target.value === '' ? null : event.target.value)} {...(error('taxCode') !== undefined && { 'aria-invalid': true })}>
+          <select id={`${id}-code`} className="select" value={line.taxCodeKey ?? ''} disabled={disabled} {...(proposedCode && { 'aria-describedby': `${id}-code-mark` })} onChange={(event) => onCode(event.target.value === '' ? null : event.target.value)} {...(error('taxCode') !== undefined && { 'aria-invalid': true })}>
             <option value="">{t('amounts.taxCode.none')}</option>
             {line.taxCodeKey !== null && !taxCodes.some((code) => code.key === line.taxCodeKey) && <option value={line.taxCodeKey}>{line.taxCodeKey}</option>}
             {taxCodes.map((code) => (
@@ -415,6 +449,7 @@ function LineEditor({
               </option>
             ))}
           </select>
+          {proposedCode && <HistoryMark id={`${id}-code-mark`} />}
           {error('taxCode') !== undefined && <div className="field-error">{error('taxCode')}</div>}
           {warning('taxCode') !== undefined && <div className={styles['warn']}>{warning('taxCode')}</div>}
           {taxCodes.find((code) => code.key === line.taxCodeKey)?.noInputDeduction === true && (

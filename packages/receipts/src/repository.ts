@@ -5,6 +5,7 @@
  */
 import { DomainError, storeKey } from '@marie/core';
 import type { AssetChoice } from '@marie/ledger';
+import type { SupplierHistoryReceipt, SupplierKey } from './supplier-history.js';
 
 export const RECEIPT_STATUSES = ['inbox', 'needs_review', 'ready', 'booked', 'duplicate', 'rejected', 'imported'] as const;
 export type ReceiptStatus = (typeof RECEIPT_STATUSES)[number];
@@ -639,6 +640,12 @@ export interface ReceiptRepository {
    * run), oldest first: what "read the receipts that wait" would read (ADR-0056). `total` counts all of them, `items` holds at most `limit`.
    */
   listWaitingForModel(mimeTypes: readonly string[], limit: number): Promise<{ readonly total: number; readonly items: readonly WaitingReceipt[] }>;
+  /**
+   * The earlier receipts of the same supplier that count for proposals (ADR-0057 section 4): status booked or imported, the given direction, not
+   * `excludeReceiptId`; same supplier by `sameSupplier` (a cheap prefilter in the database, the exact comparison in TypeScript); the newest
+   * `HISTORY_RECEIPTS` by document date, then creation, newest first, each with its lines.
+   */
+  supplierHistory(input: { readonly direction: ReceiptDirection; readonly excludeReceiptId: string; readonly supplier: SupplierKey }): Promise<readonly SupplierHistoryReceipt[]>;
   /** How many receipts are in each status (a status without receipts is absent). One aggregate query. */
   countByStatus(): Promise<Readonly<Partial<Record<ReceiptStatus, number>>>>;
   /** Without lines and entries, oldest first unless the filter says otherwise. */

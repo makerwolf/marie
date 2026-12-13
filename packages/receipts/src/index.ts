@@ -9,3 +9,4 @@ export * from './repository.js';
 export * from './series-hints.js';
 export * from './series-periods.js';
 export * from './structured.js';
+export * from './supplier-history.js';

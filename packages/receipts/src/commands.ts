@@ -33,6 +33,7 @@ import { z } from 'zod';
 import { bookReceipt } from './commands-booking.js';
 import { registerExtractionSettingsCommands } from './commands-extraction-settings.js';
 import { registerReceiptImportAndFileCommands } from './commands-import-files.js';
+import { registerReceiptProposalCommands } from './commands-proposals.js';
 import { registerReceiptSeriesCommands } from './commands-series.js';
 import {
   MODEL_READABLE,
@@ -626,5 +627,6 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
 
   registerReceiptImportAndFileCommands(registry, countries, maxFileBytes, extraction);
   registerReceiptSeriesCommands(registry, countries, maxFileBytes);
+  registerReceiptProposalCommands(registry, countries);
   registerExtractionSettingsCommands(registry, extraction);
 }
