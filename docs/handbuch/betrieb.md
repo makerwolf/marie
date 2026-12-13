@@ -151,7 +151,7 @@ In der Entwicklung nach einem Schlüsselwechsel `pnpm secrets:reseal` ausführen
 
 Gesetzt werden sie in `deploy/.env` (Docker) beziehungsweise `.env` (Entwicklung, Vorlage `.env.example`).
 In der Docker-Installation reicht `deploy/compose.yaml` nur eine feste Auswahl durch (Schlüssel,
-Adresse, Sitzungen, PDF-Grenze, Auslesen, Bankabruf-Umgebung, Mail, Agenten); was dort nicht
+Adresse, Sitzungen, PDF-Grenze, Bankabruf-Umgebung, Mail, Agenten); was dort nicht
 steht (zum Beispiel `MARIE_FX_FETCH`), gilt nur bei einem Start ohne Docker.
 
 ### Schlüssel und Datenbank
@@ -195,20 +195,21 @@ steht (zum Beispiel `MARIE_FX_FETCH`), gilt nur bei einem Start ohne Docker.
 | `MARIE_PDF_MEMORY_MB` | Speichergrenze für den abgetrennten PDF-Prozess (64 bis 8192). Ein größeres PDF zählt beim Erfassen als "keine E-Rechnung" und scheitert beim Auslesen | 512 |
 | `MARIE_MEMORY_LIMIT` | nur Docker/Compose: Grenze für den ganzen Container (ein geschätzter Wert) | 2g |
 
-### Import, Kurse, Auslesen, Bank, Mail
+### Import, Kurse, Bank, Mail
 
 | Variable | Bedeutung | Standard |
 |---|---|---|
 | `MARIE_IMPORT_DIR` | Ordner mit den Exporten des alten Systems; ohne ihn werden die Importbefehle abgelehnt. Im Docker-Volume `/data/import` gesetzt. Der Ordner enthält das ganze Konto des alten Systems im Klartext: nur für den Eigentümer lesbar halten | nicht gesetzt |
 | `MARIE_FX_FETCH` | `off`: nie die Referenzkurse der EZB abrufen, Kurse dann von Hand eintragen (nur für Organisationen in Euro) | an |
-| `MARIE_EXTRACTION` | `ollama` schaltet das Auslesen durch ein eigenes Modell ein | aus |
-| `MARIE_OLLAMA_MODEL` | Name des installierten Vision-Modells; es gibt keinen Standard | leer |
-| `MARIE_OLLAMA_URL` | Adresse von Ollama (lokal, lokales Netz oder Tailscale-Bereich, unverschlüsseltes HTTP) | `http://127.0.0.1:11434` |
 | `MARIE_YAXI_ENVIRONMENT` | `production` oder `integration` (Demo-Banken) für den Bankabruf | production |
 | `MARIE_MAIL_ALLOW_PRIVATE_ADDRESSES` | `1` erlaubt SMTP-Ziele in privaten Netzen | aus |
 | `MARIE_MAIL_CAPTURE_DIR` | nur für Tests: Mails als `.eml` in diesen Ordner schreiben statt senden. Nie in der Produktion setzen | nicht gesetzt |
 
 Die Schlüssel für YAXI trägt eine Person im Programm ein, nicht hier (siehe [bankabruf.md](bankabruf.md)).
+Die Belegerkennung (Auslesen durch ein lokales Modell) richtet die Inhaberin oder der Inhaber im Programm ein, unter
+**Einstellungen, Belegerkennung** ([e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md)). Die früheren Variablen
+`MARIE_EXTRACTION`, `MARIE_OLLAMA_MODEL` und `MARIE_OLLAMA_URL` werden nicht mehr gelesen; der Start sagt es einmal,
+wenn eine noch gesetzt ist.
 Die Variablen `MARIE_BANK_FETCH`, `MARIE_YAXI_KEY_ID` und `MARIE_YAXI_SECRET` der ersten Fassung
 werden ignoriert; der Start warnt, wenn eine noch gesetzt ist.
 
