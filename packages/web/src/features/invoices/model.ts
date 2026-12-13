@@ -5,7 +5,7 @@
  */
 import type { CommandInput, CommandOutput } from '../../api/client';
 import type { Locale } from '../../i18n';
-import { descriptionDraftOf, descriptionPayload } from '../../lib/descriptionText';
+import { cleanDescription, descriptionTooLong, restoreDescription } from '../../lib/descriptionText';
 import { basisPointsToInput, isQuantityText, minorToInput, parseMoneyText, parsePercentText } from '../../lib/moneyInput';
 
 export type Doc = CommandOutput<'invoice.get'>['document'];
@@ -29,12 +29,8 @@ export interface Row {
   readonly key: string;
   /** The name of the line: one line (ADR-0054). */
   name: string;
-  /** The plain text of the description, as the person edits it. */
-  description: string;
-  /** The plain text of the stored description when the row was loaded; the stored structure goes back unchanged while `description` equals it. */
-  descriptionBase: string;
-  /** The stored formatted description (an agent may have written marks the plain text cannot show). */
-  descriptionRich: DocLine['description'];
+  /** The formatted description (ADR-0054): MARIE's structure, `null` for none. The editor reports a change only when the person made one. */
+  description: DocLine['description'];
   quantity: string;
   unit: Unit;
   /** Net or gross, as the price mode of the draft says. */
@@ -53,7 +49,7 @@ let counter = 0;
 export const newKey = (): string => `row-${(counter += 1)}`;
 
 export function blankRow(): Row {
-  return { key: newKey(), name: '', description: '', descriptionBase: '', descriptionRich: null, quantity: '1', unit: 'piece', price: '', discountMode: 'none', discount: '', accountId: '', taxCodeKey: '', itemId: '' };
+  return { key: newKey(), name: '', description: null, quantity: '1', unit: 'piece', price: '', discountMode: 'none', discount: '', accountId: '', taxCodeKey: '', itemId: '' };
 }
 
 /**
@@ -65,17 +61,15 @@ export function restoreRows(parsed: unknown): Row[] {
   const rows: Row[] = [];
   for (const entry of parsed as unknown[]) {
     if (typeof entry !== 'object' || entry === null) continue;
-    const row = entry as Partial<Row> & { description?: unknown };
-    if (typeof row.description !== 'string') continue;
+    const row = entry as Omit<Partial<Row>, 'description'> & { description?: unknown };
+    if (typeof row.description !== 'string' && typeof row.description !== 'object') continue;
     const hasName = typeof row.name === 'string';
-    const [first = '', ...rest] = row.description.split('\n');
+    const [first = '', ...rest] = typeof row.description === 'string' ? row.description.split('\n') : [];
     rows.push({
       ...(row as Row),
       key: newKey(),
       name: hasName ? (row.name as string) : first,
-      description: hasName ? row.description : rest.join('\n'),
-      descriptionBase: typeof row.descriptionBase === 'string' ? row.descriptionBase : '',
-      descriptionRich: row.descriptionRich ?? null,
+      description: restoreDescription(entry as { description?: unknown; descriptionBase?: unknown; descriptionRich?: unknown }, hasName ? String(row.description) : rest.join('\n')),
       itemId: typeof row.itemId === 'string' ? row.itemId : '',
     });
   }
@@ -84,13 +78,10 @@ export function restoreRows(parsed: unknown): Row[] {
 
 /** A stored line as an editable row. A tax code or account the person never chose stays automatic only if it equals the default. */
 export function rowFromLine(line: DocLine, locale: Locale, defaults: { taxCodeKey: string | undefined; accountId: string | undefined }): Row {
-  const draft = descriptionDraftOf(line.description);
   return {
     key: newKey(),
     name: line.name,
-    description: draft.text,
-    descriptionBase: draft.base,
-    descriptionRich: draft.rich,
+    description: line.description,
     // The server's quantity has a dot; German readers see a comma (both are read back).
     quantity: locale.startsWith('de') ? line.quantity.replace('.', ',') : line.quantity,
     unit: line.unit,
@@ -122,7 +113,7 @@ export function readDocumentDiscount(mode: DiscountMode, text: string): Document
   return parsed.ok ? { percentBp: parsed.basisPoints } : undefined;
 }
 
-export type RowProblem = 'name' | 'quantity' | 'price' | 'priceAmbiguous' | 'discount' | 'taxCode';
+export type RowProblem = 'name' | 'descriptionTooLong' | 'quantity' | 'price' | 'priceAmbiguous' | 'discount' | 'taxCode';
 
 export interface ReadRow {
   /** What goes to the server; undefined while the row cannot be saved. */
@@ -135,8 +126,9 @@ export interface ReadRow {
 /** Reads one row: which fields are unreadable (they are marked), and the command's line when all are fine. */
 export function readRow(row: Row, suggestionDefault: string | undefined): ReadRow {
   const problems: RowProblem[] = [];
-  const blank = row.name.trim() === '' && row.description.trim() === '' && row.price.trim() === '' && row.taxCodeKey === '' && row.discount.trim() === '' && row.accountId === '';
+  const blank = row.name.trim() === '' && cleanDescription(row.description) === null && row.price.trim() === '' && row.taxCodeKey === '' && row.discount.trim() === '' && row.accountId === '';
   if (row.name.trim() === '') problems.push('name');
+  if (descriptionTooLong(row.description)) problems.push('descriptionTooLong');
   if (!isQuantityText(row.quantity)) problems.push('quantity');
   // An empty price is zero: a free item, or one whose price comes later; the validation of the server says what it thinks.
   const price = row.price.trim() === '' ? ({ ok: true, minor: 0 } as const) : parseMoneyText(row.price);
@@ -155,8 +147,8 @@ export function readRow(row: Row, suggestionDefault: string | undefined): ReadRo
   }
   if (row.taxCodeKey === '' && suggestionDefault === undefined) problems.push('taxCode');
   if (problems.length > 0 || !price.ok) return { input: undefined, problems, blank };
-  // A description left as loaded goes back as the stored structure; an edited one as the new text; none is left out.
-  const description = descriptionPayload({ text: row.description, base: row.descriptionBase, rich: row.descriptionRich });
+  // The structure goes back as it is; none is left out.
+  const description = cleanDescription(row.description);
   return {
     blank,
     problems,

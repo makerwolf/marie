@@ -13,6 +13,10 @@
     "./plain": {
       "types": "./dist/plain.d.ts",
       "default": "./dist/plain.js"
+    },
+    "./html": {
+      "types": "./dist/html.d.ts",
+      "default": "./dist/html.js"
     }
   },
   "files": [

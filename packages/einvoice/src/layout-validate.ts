@@ -121,9 +121,10 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   number(page, 'marginMm', 'page.marginMm', LAYOUT_RANGES.marginMm.min, LAYOUT_RANGES.marginMm.max);
 
   const type = bag(input, 'type', 'type');
-  onlyKeys(type, 'type', ['baseFont', 'headingFont', 'baseSizePt', 'accentColor']);
+  onlyKeys(type, 'type', ['baseFont', 'headingFont', 'baseSizePt', 'accentColor', 'nameBold']);
   oneOf(type, 'baseFont', 'type.baseFont', LAYOUT_FONT_IDS);
   if (type.headingFont !== undefined) oneOf(type, 'headingFont', 'type.headingFont', LAYOUT_FONT_IDS);
+  if (type.nameBold !== undefined) flag(type, 'nameBold', 'type.nameBold');
   number(type, 'baseSizePt', 'type.baseSizePt', LAYOUT_RANGES.baseSizePt.min, LAYOUT_RANGES.baseSizePt.max);
   const contrast = typeof type.accentColor === 'string' ? contrastOnWhite(type.accentColor) : undefined;
   if (contrast === undefined) add('unknown_value', 'type.accentColor');

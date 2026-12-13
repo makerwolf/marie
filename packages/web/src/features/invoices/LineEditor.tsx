@@ -1,6 +1,7 @@
 import { useId, useState, type DragEvent, type KeyboardEvent } from 'react';
 import { useI18n } from '../../i18n';
 import { localized } from '../contacts/model';
+import { RichTextField } from '../../ui/richtext/RichTextField';
 import { ItemNameField } from '../items/ItemNameField';
 import { rowPatchFromItem, type Item } from '../items/model';
 import { UNITS, type DocLine, type Row, type RowProblem, type Suggestion } from './model';
@@ -147,18 +148,15 @@ export function LineEditor({
             {t('invoice.line.name.missing')}
           </div>
         )}
-        <label className="visually-hidden" htmlFor={`${base}-description`}>
-          {t('invoice.line.description')}
-        </label>
-        <textarea
+        <RichTextField
           id={`${base}-description`}
-          className="input"
-          rows={Math.min(Math.max(row.description.split('\n').length, 1), 6)}
+          label={t('invoice.line.description')}
+          hideLabel
+          compact
           placeholder={t('invoice.line.description.placeholder')}
           value={row.description}
           disabled={disabled}
-          maxLength={4000}
-          onChange={(event) => onChange({ description: event.target.value })}
+          onChange={(description) => onChange({ description })}
         />
       </td>
       <td data-label={t('invoice.line.quantity')} className={styles['numCell']}>

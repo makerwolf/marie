@@ -1,6 +1,6 @@
 # ADR-0054: A line has a name and a formatted description
 
-- Status: Accepted (2026-12-13); not built
+- Status: Accepted (2026-12-13); built 2026-12-13 in four slices (see "As built")
 - Decided by: the owner (2026-12-13, eighteen questions in two rounds; the
   second round was accepted as recommended), written by the main session
 - Date: 2026-12-13
@@ -159,6 +159,51 @@ input methods are a long source of faults.
   invoices, estimates and items change.
 - A new dependency in the web app; its licence goes through the licence
   check.
+
+## As built (2026-12-13)
+
+Four slices: model and storage (migration 0090, package `@marie/richtext`),
+PDF, editor, sevdesk HTML. Names: `document_line.name`,
+`document_line.description_rich` (jsonb), `document_line.description`
+holds the one text of a legacy line only; `item.description` is jsonb.
+A command takes `name` and an optional `description`; a call that sends
+only the old `description` is refused.
+
+Chosen while building:
+
+- The structure: at most 4000 characters of text, 200 blocks and list
+  entries together, 32 KB serialised. Lists are flat.
+- PDF sizes: normal 9 pt, small 7.5 pt, large 11 pt, times the layout's
+  scale. The discount text stands below the description. The layout
+  setting is `type.nameBold`.
+- Import: a font size below 13 px is small, from 18 px large. The reason
+  `position_text_formatting_dropped` counts positions and items.
+- Editor: Tiptap 3.35.2, loaded on demand; pasted sizes below 12 px are
+  small, above 16 px large (not the import's thresholds).
+
+Limits:
+
+- A legacy line is read out split (first line, rest), but PDF and
+  e-invoice use its stored text; a first line above 300 characters is cut
+  only when the line is entered again. Cancellation copies of legacy
+  lines stay legacy.
+- The editor offers a fixed palette and a free colour, not the layout's
+  colours. Pasted text goes through the editor's own reduction, not
+  through `richTextFromHtml`; a colour survives an outside paste only
+  from hex or rgb values. The server's refusal of a too long description
+  is not shown at the field (the browser checks 4000 characters, not the
+  32 KB or the 200 blocks). No undo buttons. The toolbar of a line shows
+  only while the focus is in the field.
+- PDF: no hyphenation; a glyph the font lacks is not checked; no contrast
+  check of a description's colour.
+- Import: no real sevdesk HTML was seen; strikethrough and formatting in a
+  `name` are lost without a count; documents that fall out are not
+  counted; `<pre>` white space collapses; a planned item of an earlier
+  plan shows as changed once.
+- `rich_text_search_text` joins runs with blanks: a word that is split
+  over two runs (half bold) is not found whole.
+- Not seen by the owner; the editor not on a real phone or in dark mode
+  by eye; the new sentences were not read by the owner.
 
 ## Open
 

@@ -7,7 +7,7 @@
  */
 import { LAYOUT_FONTS } from './fonts.js';
 import { MARIE_STANDARD_LAYOUT, type DocumentLayout, type FreeFrame, type FreePoint, type HorizontalPlace, type TableColumn } from './layout.js';
-import { FONT_BOLD, FONT_REGULAR } from './pdf.js';
+import { FONT_BOLD, FONT_BOLD_ITALIC, FONT_ITALIC, FONT_REGULAR } from './pdf.js';
 
 export const MM = 72 / 25.4;
 export const PAGE_WIDTH = 595.28;
@@ -70,6 +70,9 @@ export const freeFrameBox = (frame: FreeFrame): FreeFrameBox => ({
 export interface FontFiles {
   readonly regular: string;
   readonly bold: string;
+  /** The faces of the formatted description of a line (ADR-0054). */
+  readonly italic: string;
+  readonly boldItalic: string;
   /** The font of the title and of headings; absent: the bold of the base font. */
   readonly heading?: string | undefined;
 }
@@ -92,6 +95,8 @@ export interface PageMetrics {
   /** Scale of the sizes and vertical distances of the flowing part: base size / 9. */
   readonly s: number;
   readonly fontFiles: FontFiles;
+  /** ADR-0054: the name of a line is printed bold. */
+  readonly nameBold: boolean;
   readonly accent: string;
   readonly left: number;
   readonly right: number;
@@ -186,8 +191,8 @@ export function pageMetrics(layout: DocumentLayout | undefined): PageMetrics {
   const base = layout === undefined ? undefined : LAYOUT_FONTS[source.type.baseFont].files;
   const fontFiles: FontFiles =
     base === undefined
-      ? { regular: FONT_REGULAR, bold: FONT_BOLD }
-      : { regular: base.regular, bold: base.bold, ...(source.type.headingFont !== undefined && { heading: LAYOUT_FONTS[source.type.headingFont].files.bold }) };
+      ? { regular: FONT_REGULAR, bold: FONT_BOLD, italic: FONT_ITALIC, boldItalic: FONT_BOLD_ITALIC }
+      : { regular: base.regular, bold: base.bold, italic: base.italic, boldItalic: base.boldItalic, ...(source.type.headingFont !== undefined && { heading: LAYOUT_FONTS[source.type.headingFont].files.bold }) };
 
   // Address field (DIN 5008). Form A stands 18 mm higher than form B. It does not follow the page margin: the envelope window does not move.
   const formA = source.addressField.form === 'A';
@@ -217,6 +222,7 @@ export function pageMetrics(layout: DocumentLayout | undefined): PageMetrics {
   return {
     s,
     fontFiles,
+    nameBold: source.type.nameBold === true,
     accent: source.type.accentColor,
     left,
     right,

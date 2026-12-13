@@ -304,6 +304,11 @@ Built:
   fills the line and that the line may change; a category for the work
   room at home (E 1a line 9275)
 
+- A line and an item have a name and a formatted description
+  ([ADR-0054](adr/0054-name-and-formatted-description-of-a-line.md),
+  built 2026-12-13): bold, italic, underline, three sizes, colour and
+  lists in an own stored structure; drawn in the PDF, plain text in the
+  e-invoice; the sevdesk import translates the old system's HTML.
 - A period, amount and direction filter on the lists
   ([ADR-0053](adr/0053-period-filter-for-lists.md), built 2026-12-13):
   one filter bar on receipts, invoices, estimates, bank, journal,

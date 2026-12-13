@@ -83,6 +83,8 @@ export interface EstimateCandidate {
   readonly truncated: boolean;
   /** Positions whose quantity, price or discount do not give their net: flagged if the estimate is planned. */
   readonly detailsDiffer: number;
+  /** Positions whose text held HTML that MARIE's structure cannot keep (`position_text_formatting_dropped`). */
+  readonly textDropped: number;
   readonly unitAssumed: boolean;
   /** Positions marked optional, left out of the lines. */
   readonly optionalLeftOut: number;
@@ -335,6 +337,7 @@ export function scanEstimates(input: EstimateScanInput): EstimateScan {
     let totals: Amounts = { net: 0, tax: 0, gross: 0 };
     let optionalLeftOut = 0;
     let detailsDiffer = 0;
+    let textDropped = 0;
     let truncated = false;
     let hold: EstimateHold | null = null;
 
@@ -370,6 +373,7 @@ export function scanEstimates(input: EstimateScanInput): EstimateScan {
         const built = buildInvoiceLines(positions, input.unitOf);
         lines = built.lines;
         detailsDiffer = built.differ;
+        textDropped = built.textDropped;
         unitAssumed = built.unitAssumed;
         truncated = built.truncated;
       }
@@ -410,6 +414,7 @@ export function scanEstimates(input: EstimateScanInput): EstimateScan {
       roundingCent,
       truncated: truncated || tooLong(headerText, 2000) || tooLong(footerText, 2000) || tooLong(addressBlock, 1000) || tooLong(number, 100),
       detailsDiffer,
+      textDropped,
       unitAssumed,
       optionalLeftOut,
       hold,
@@ -499,6 +504,7 @@ export function planEstimates(
     if (candidate.fileProblem !== null) problems.add(candidate.fileProblem, 'file');
     if (candidate.truncated) problems.add('field_truncated', 'estimate');
     problems.add('estimate_line_details_differ', 'position', candidate.detailsDiffer);
+    problems.add('position_text_formatting_dropped', 'position', candidate.textDropped);
     problems.add('estimate_optional_left_out', 'position', candidate.optionalLeftOut);
     if (candidate.unitAssumed) problems.add('estimate_unit_assumed', 'estimate');
   }

@@ -20,7 +20,7 @@ export interface FreeFrame extends FreePoint {
 export interface Layout {
   readonly schemaVersion: 1;
   readonly page: { readonly marginMm: number };
-  readonly type: { readonly baseFont: string; readonly headingFont?: string | undefined; readonly baseSizePt: number; readonly accentColor: string };
+  readonly type: { readonly baseFont: string; readonly headingFont?: string | undefined; readonly baseSizePt: number; readonly accentColor: string; readonly nameBold?: boolean | undefined };
   readonly letterhead: {
     readonly logo: { readonly place: Place; readonly widthMm: number; readonly heightMm: number; readonly free?: FreePoint };
     readonly contact: { readonly visible: boolean; readonly place: Place; readonly free?: FreeFrame };

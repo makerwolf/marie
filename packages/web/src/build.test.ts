@@ -50,6 +50,8 @@ const NOT_A_REQUEST: readonly RegExp[] = [
   /^https?:\/\/www\.w3\.org\//u,
   /^https:\/\/react\.dev\/errors\//u,
   /^http:\/\/localhost$/u,
+  // ProseMirror (the rich-text field): a documentation link inside an error message.
+  /^https:\/\/prosemirror\.net\/docs\//u,
   // pdf.js: XML namespaces of the XFA and XMP formats it can read, a licence header, examples and a template inside its
   // link-checking code. It requests none of them: it is given the bytes, and draws pages onto a canvas.
   /^https?:\/\/(www\.xfa\.org|ns\.adobe\.com|www\.apache\.org\/licenses|example\.com|foo\.bar)(\/|$)/u,

@@ -558,6 +558,7 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
     if (candidate.fileProblem !== null) problems.add(candidate.fileProblem, 'file');
     if (candidate.truncated) problems.add('field_truncated', 'invoice');
     problems.add('open_invoice_line_details_differ', 'position', candidate.detailsDiffer);
+    problems.add('position_text_formatting_dropped', 'position', candidate.textDropped);
     if (candidate.unitAssumed) problems.add('open_invoice_unit_assumed', 'invoice');
   }
 

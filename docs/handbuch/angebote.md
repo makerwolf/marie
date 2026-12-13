@@ -41,7 +41,7 @@ sondern aus dem Datum **Gültig bis** und dem heutigen Tag errechnet; ein Angebo
    Feld leer; das Angebot gilt dann ohne zeitliche Grenze. Das Datum darf nicht vor dem Angebotsdatum liegen.
 4. Unter **Positionen** wählen Sie, ob Sie Preise **Netto (ohne Umsatzsteuer)** oder **Brutto (mit
    Umsatzsteuer)** eingeben, und fügen Positionen mit **Position hinzufügen** hinzu. Die Positionen arbeiten
-   wie bei der Rechnung: Beschreibung, Menge, Einheit, Einzelpreis, Rabatt, Steuer, Erlöskategorie. Einzelheiten
+   wie bei der Rechnung: Bezeichnung, Beschreibung, Menge, Einheit, Einzelpreis, Rabatt, Steuer, Erlöskategorie. Einzelheiten
    stehen in [Rechnungen](rechnungen.md).
 5. Unten stehen **Schlusstext** und **Zahlungsbedingungen** und, wenn Sie eigene Layouts haben, die Wahl **Layout**
    (**Standard (Name)**, **MARIE Standard** oder eines Ihrer Layouts; siehe [Layouts](layouts.md)). Alles wird automatisch gespeichert; die Leiste
@@ -56,7 +56,7 @@ Rechnung später tragen müsste (etwa der Kleinunternehmer-Hinweis), druckt MARI
 
 ### Artikel aus dem Katalog
 
-In der Beschreibung einer Position können Sie einen Artikel aus dem Katalog wählen (Auswahl **Artikel**).
+In der Bezeichnung einer Position können Sie einen Artikel aus dem Katalog wählen (Auswahl **Artikel**).
 Den Katalog pflegen Sie unter [Artikel](artikel.md).
 
 ### Rabatt auf das ganze Dokument
