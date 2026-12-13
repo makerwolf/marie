@@ -1,7 +1,7 @@
 # ADR-0057: Proposals for the lines of a receipt: amounts from the totals, category and tax code
 
-- Status: Accepted (2026-12-13); section 1 is being built, sections 2 to 5
-  are not built
+- Status: Accepted (2026-12-13); section 1 built 2026-12-13, sections 2 to
+  6 are not built
 - Decided by: the owner, in two question rounds on 2026-12-13 after the
   first receipt read by a real model ("auf dem Beleg steht zum Beispiel
   Diesel, daraus wissen wir, dass es KFZ ist")
@@ -120,6 +120,28 @@ ADR-0030: those speak about the document, this one about the books. A
 proposal from the content alone says "Aus dem Inhalt des Belegs
 vorgeschlagen, bitte prüfen". When content and history agree, the quiet
 mark stands. A mark disappears when the person changes the field.
+
+## As built (2026-12-13, section 1)
+
+- A line from the totals needs net and gross, both read, with the same
+  sign and a gross not smaller than the net; a read tax total must agree
+  within one cent. Its description is the rate when a whole percent
+  follows from the totals, otherwise a dash. Its reason is
+  `derived_from_totals` and it is never "Im Dokument gefunden".
+- **Gross alone gives no line**: a stored line holds net and tax, and a
+  rate is not read from a total. The stated gross is shown instead.
+- The problems `lines_no_breakdown` and `lines_breakdown_failed` replace
+  `lines_not_taken` (kept for stored runs). A breakdown that failed can
+  still be replaced by the line from the totals.
+- "Laut Dokument" shows the totals of a model run while they are
+  unchanged, and those of an e-invoice only when there are no lines or
+  the lines differ. After lines with other sums are saved, the block is
+  gone.
+- The note counts the marks of the stored receipt: while a person edits
+  a field its mark goes and the count stays until saving.
+- A receipt read before this change is not read again (only a receipt in
+  the inbox is). Seen in tests only, not by eye or on a phone; the
+  sentences were not read by the owner.
 
 ## Order of building
 
