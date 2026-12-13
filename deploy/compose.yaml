@@ -55,6 +55,8 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile
+      args:
+        MARIE_VERSION: ${MARIE_VERSION:-}
     command: ["node", "packages/db/dist/cli.js", "migrate"]
     environment:
       MARIE_DATABASE_OWNER_URL: postgres://marie_owner:${MARIE_DB_OWNER_PASSWORD}@postgres:5432/marie
