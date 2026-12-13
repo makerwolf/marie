@@ -24,6 +24,7 @@ nur, wenn Ihre Rolle den Bereich sehen darf.
 | **Bankkonten** | `/settings/bank-accounts` | unten, [bank.md](bank.md) |
 | **Fahrzeuge** | `/settings/vehicles` | unten |
 | **Kategorien** | `/settings/categories` | unten |
+| **Belegerkennung** | `/settings/extraction` (Stand für alle, ändern nur Inhaber) | [e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md) |
 | **Eröffnungssalden** | `/settings/opening-balances` | [eroeffnung.md](eroeffnung.md) |
 | **Import aus dem alten System** | `/settings/import` | [import-sevdesk.md](import-sevdesk.md) |
 | **Einrichtung** | nur wenn die Einrichtungsliste ausgeblendet ist | [erste-schritte.md](erste-schritte.md) |

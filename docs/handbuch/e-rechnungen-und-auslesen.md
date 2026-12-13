@@ -60,25 +60,71 @@ werden, und bietet **Datei herunterladen**.
 
 ## Auslesen durch ein lokales Modell
 
-Ist ein Modell eingeschaltet, liest es Dokumente, die keine strukturierte E-Rechnung sind (PDF, JPEG, PNG). Das
-geschieht nach dem Hochladen im Hintergrund; das Hochladen wartet nicht darauf.
+Ist die **Belegerkennung** eingeschaltet, liest ein Modell Dokumente, die keine strukturierte E-Rechnung sind (PDF,
+JPEG, PNG). Das geschieht nach dem Hochladen im Hintergrund; das Hochladen wartet nicht darauf.
 
-### Einschalten
+### Einrichten: Einstellungen, Belegerkennung
 
-Das Auslesen ist aus, solange der Betreiber es nicht einschaltet. Es ist eine Einstellung der Installation, nicht
-der Firma, und kein Knopf in der Weboberfläche:
+Die Belegerkennung ist eine Einstellung Ihrer Firma, kein Knopf des Betreibers und keine Zeile in einer Datei. Sie
+finden sie unter **Einstellungen, Belegerkennung** (`/settings/extraction`). Jede Person, die Belege lesen darf, sieht
+dort den Stand; ändern kann ihn nur die Inhaberin oder der Inhaber der Firma (alle anderen lesen einen Satz, dass die
+Inhaberin oder der Inhaber das einrichtet). Es gibt drei Stände:
 
-| Einstellung | Bedeutung |
+| Stand | Bedeutung |
 |---|---|
-| `MARIE_EXTRACTION=ollama` | Schaltet das Auslesen ein. Ohne die Zeile (oder mit `off`) bleibt alles wie beschrieben ohne Modell. |
-| `MARIE_OLLAMA_MODEL` | Name des Modells, das Bilder lesen kann. Es gibt keinen Vorgabewert; das Modell muss bei Ollama installiert sein. |
-| `MARIE_OLLAMA_URL` | Adresse von Ollama; Vorgabe `http://127.0.0.1:11434`. |
+| **Noch nicht entschieden** | Nichts wurde gewählt. MARIE liest keine Belege und weist die Inhaberin oder den Inhaber darauf hin (siehe unten). |
+| **Aus** | Sie haben gewählt, ohne Belegerkennung zu arbeiten. MARIE liest keine Belege und weist nicht mehr darauf hin. |
+| **Ein** | Ein lokales Modell (Ollama) liest Belege. Die Seite zeigt Adresse und Modell. |
 
-Erlaubt sind der eigene Rechner, Adressen im eigenen Netz (10.x, 172.16 bis 172.31, 192.168.x), der Bereich
-100.64.0.0/10 (zum Beispiel Tailscale) oder ein Name, der auf eine solche Adresse zeigt. Öffentliche Adressen
-werden abgelehnt. Die Verbindung ist unverschlüsseltes HTTP; nutzen Sie sie nur in einem Netz, dem Sie vertrauen.
-Ollama hat keine eigene Anmeldung. Eine falsche Einstellung meldet der Server beim Start und lässt das Auslesen aus.
-Wo die Einstellungen stehen und wie Sie sie ändern, steht in [betrieb.md](betrieb.md); die Hintergründe in
+So richten Sie die Belegerkennung ein:
+
+1. Wählen Sie **Mit einem lokalen Modell (Ollama)** oder **Ohne Belegerkennung arbeiten**.
+2. Tragen Sie bei Ollama die Adresse ein (Vorgabe `http://127.0.0.1:11434`, also dieser Rechner) und klicken Sie
+   **Verbindung prüfen**. MARIE fragt Ollama dort nach seinen Modellen und schickt dabei kein Dokument.
+3. Wählen Sie aus der Liste ein Modell. Angeboten werden nur Modelle, die bei Ollama lokal installiert sind und Bilder
+   lesen können; ein Feld zum Eintippen gibt es nicht. Ändern Sie nach der Prüfung die Adresse, verschwindet die
+   Liste, und Sie prüfen neu.
+4. Klicken Sie **Speichern**. Gespeichert wird nur, was die Prüfung bestanden hat.
+
+Erlaubt sind der eigene Rechner (`127.0.0.1`, `localhost`), Adressen im eigenen Netz (10.x, 172.16 bis 172.31,
+192.168.x), der Bereich 100.64.0.0/10 (zum Beispiel Tailscale) oder ein Name, der auf eine solche Adresse zeigt.
+Öffentliche Adressen, Adressen mit Benutzername und Passwort und verschlüsseltes HTTPS werden nicht angenommen.
+
+- **Dieser Rechner:** Die Seite sagt, dass die Belege ihn nicht verlassen.
+- **Ein anderer Rechner im Netz:** Die Seiten eines Belegs gehen unverschlüsselt dorthin, und Ollama hat keine
+  Anmeldung, jedes Gerät in diesem Netz kann es benutzen. Darum verlangt die Seite den Haken **Das ist mein Rechner in
+  einem Netz, dem ich vertraue**; ohne ihn wird nicht gespeichert.
+
+Öffnen Sie die Seite bei eingeschalteter Belegerkennung, prüft MARIE die gespeicherte Adresse und zeigt das Ergebnis,
+ohne etwas zu ändern. Schlägt eine Prüfung fehl, sagt die Seite, was zu tun ist:
+
+| Meldung der Prüfung | Was Sie tun |
+|---|---|
+| Adresse nicht erlaubt | Adresse mit `http://` für diesen Rechner oder einen Rechner im eigenen Netz, ohne Benutzername und Passwort |
+| Unter der Adresse antwortet nichts | Läuft Ollama dort? Adresse und Port prüfen. Läuft MARIE in Docker, ist `127.0.0.1` der Container selbst: die Adresse des Rechners eintragen, auf dem Ollama läuft |
+| Nicht rechtzeitig geantwortet | Prüfen, ob der Rechner an ist und Ollama läuft, dann noch einmal |
+| Antwortet nicht wie Ollama | Adresse und Port prüfen |
+| Kein Modell, das Bilder lesen kann | Ein solches Modell selbst mit Ollama installieren; MARIE lädt keine Modelle herunter |
+| Zu viele Aufrufe anderer Server | Eine Minute warten und noch einmal prüfen |
+
+Nach dem Speichern bei **Ein** bietet die Seite an, die Belege zu lesen, die schon im Eingang liegen
+(**N Belege im Eingang lesen lassen**). Gelesen wird erst nach Ihrem Klick, einer nach dem anderen; die Seite sagt,
+wie viele vorgemerkt wurden und ob noch weitere warten (dann klicken Sie später noch einmal). Ändern Sie die
+Einstellung, werden die noch wartenden Lesevorgänge verworfen; die Belege bleiben im Eingang.
+
+### Der Hinweis, solange nichts entschieden ist
+
+Nur die Inhaberin oder der Inhaber sieht, solange der Stand **Noch nicht entschieden** ist, einen Hinweis
+(**Belegerkennung ist nicht eingerichtet**):
+
+- über der Belegliste, beim Hochladen;
+- auf der Seite eines Belegs im **Eingang**, dort, wo sonst **Das Dokument wurde noch nicht gelesen** steht (nicht bei
+  einem Beleg aus einer strukturierten E-Rechnung).
+
+Der Link **Einrichten** führt zur Seite oben; der Knopf **Ohne Erkennung arbeiten** speichert **Aus**, und der Hinweis
+verschwindet. Andere Personen sehen ihn nicht.
+
+Hintergründe: [ADR-0056](../adr/0056-extraction-set-up-in-the-web-app.md),
 [ADR-0030](../adr/0030-model-extraction-and-confidence-on-review.md) und [AI.md](../AI.md).
 
 ### Was die Seite zeigt
@@ -86,6 +132,7 @@ Wo die Einstellungen stehen und wie Sie sie ändern, steht in [betrieb.md](betri
 | Lage | Hinweiskasten |
 |---|---|
 | Ein Modell ist an, der Beleg liegt im **Eingang** und wurde noch nicht gelesen | **Das Dokument wurde noch nicht gelesen**, Knopf **Dokument lesen lassen** |
+| Nichts entschieden, der Beleg liegt im **Eingang** (nur für die Inhaberin oder den Inhaber) | **Das Dokument wurde noch nicht gelesen** mit dem Hinweis auf die Belegerkennung, **Einrichten** und **Ohne Erkennung arbeiten** |
 | Das Modell liest gerade | **Das Dokument wird gelesen**; es kann einige Minuten dauern, die Seite aktualisiert sich von selbst |
 | Gelesen | **Von einem lokalen Modell gelesen**, mit Modellname, dem Satz „Jeder Wert ist ein Vorschlag“ und der Zahl der Felder, die Sie prüfen sollten (**Bitte prüfen Sie # Felder.** oder **Kein Feld ist besonders gekennzeichnet.**) |
 | Fehlgeschlagen | **Das Modell konnte das Dokument nicht lesen**, mit Grund und **Noch einmal versuchen** |
@@ -96,7 +143,8 @@ Gründe eines Fehlschlags in Worten: das Modell war nicht erreichbar, hat nicht 
 verwendet werden (nicht lokal installiert, läuft nicht auf diesem Rechner oder kann keine Bilder lesen), hat mit
 einem Fehler geantwortet, oder die Antwort war nicht brauchbar; auch **Die gespeicherte Datei konnte nicht gelesen
 werden** und **Das Modell hat keinen Wert im Dokument gefunden**. Den Knopf zum Anstoßen sehen nur Personen, die
-Belege ändern dürfen, und nur bei Belegen im **Eingang**.
+Belege ändern dürfen, und nur bei Belegen im **Eingang**. Liegt der Fehler beim Modell selbst (nicht erreichbar, nicht
+verwendbar), sieht die Inhaberin oder der Inhaber im Kasten den Link **Einstellungen der Belegerkennung**.
 
 ### Die Marken an den Feldern
 

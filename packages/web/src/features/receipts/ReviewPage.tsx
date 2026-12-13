@@ -83,6 +83,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
   const navigate = useNavigate();
   const canWrite = useCan('receipts:write');
   const canFiles = useCan('files:read');
+  const canSetUpExtraction = useCan('extraction_settings:write');
   const session = useSession();
   // While a job reads the document (ADR-0030) the page asks again every few seconds, until the job is over.
   const receipt = useQuery({
@@ -306,7 +307,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
               <span>{t('review.readonly')}</span>
             </Alert>
           )}
-          <ExtractionNote extraction={data.extraction} state={data.extractionState} receiptId={data.id} status={data.status} mimeType={file?.mimeType} canWrite={canWrite} />
+          <ExtractionNote extraction={data.extraction} state={data.extractionState} receiptId={data.id} status={data.status} mimeType={file?.mimeType} canWrite={canWrite} canSetUp={canSetUpExtraction} />
           <ReviewFields key={`${data.id}:${data.direction}:${data.series?.id ?? "none"}:${formRun ?? runKey}`} receipt={data} locked={!canWrite} onDirtyChange={setDirty} onApi={setApi} onBook={openBook} externalErrors={bookRefusals} />
           <InquiryPanel subject={{ kind: 'receipt', id: data.id }} />
         </div>

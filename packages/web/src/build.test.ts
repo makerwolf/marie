@@ -50,6 +50,8 @@ const NOT_A_REQUEST: readonly RegExp[] = [
   /^https?:\/\/www\.w3\.org\//u,
   /^https:\/\/react\.dev\/errors\//u,
   /^http:\/\/localhost$/u,
+  // The page Belegerkennung: the default address of Ollama on this machine, shown as text and used as the field's start value (ADR-0056).
+  /^http:\/\/127\.0\.0\.1:11434$/u,
   // ProseMirror (the rich-text field): a documentation link inside an error message.
   /^https:\/\/prosemirror\.net\/docs\//u,
   // pdf.js: XML namespaces of the XFA and XMP formats it can read, a licence header, examples and a template inside its

@@ -11,6 +11,7 @@ import { MarkOf, useInquiryMarks, useOpenInquiryExtra, useOpenInquiryIds } from 
 import { DroppedNotice, FilterCurrencyNote, FilteredEmpty, ListToolbar, activeFilterCount, emptyListFilters, listFiltersToSearch, periodRange, useVatDateChoices, type ListFilterBarOptions, type ListFilters, type SecondDate } from '../filters';
 import { filterParams, useRouteFilterChange } from '../filters/useRouteFilters';
 import { todayIso } from '../../i18n/format';
+import { ExtractionListHint } from '../extraction/ExtractionHint';
 import { DirectionChoice } from './DirectionChoice';
 import { INBOX_STATUSES, RECEIPT_FILTER_OPTIONS, fileMarkOf, missingOf, type InboxStatus, type ReceiptDirection, type ReceiptListItem } from './receiptModel';
 import styles from './Receipts.module.css';
@@ -293,6 +294,7 @@ export function ReceiptList({ status, filters }: { status: InboxStatus; filters:
       )}
       <div className="stack">
         {canWrite && <DirectionChoice value={uploadDirection} onChange={setUploadDirection} />}
+        <ExtractionListHint />
         <UploadPanel items={queue.items} onDismiss={queue.dismiss} onClear={queue.clearFinished} />
         <div role="tablist" aria-label={t('receipts.tabs')} className={styles['tabs']} onKeyDown={onTabKey}>
           {INBOX_STATUSES.map((value) => (
