@@ -145,6 +145,17 @@ has decided for it, against it, or not yet.
 _Avoid_: OCR (reading text from an image, a part at most), Auslesen as a
 name (the pages keep the verb "lesen"), AI, recognition
 
+**Subject** (Gegenstand):
+What was bought or sold, in a few words as the document says it ("Diesel",
+"Hosting Dezember"). A proposed category follows from the subject before it
+follows from the supplier.
+_Avoid_: item (an item is an entry of the catalogue), position text
+
+**Supplier history** (Lieferantengeschichte):
+The categories and tax codes of the booked receipts of the same supplier, by
+VAT id or by name; a source of proposed values that needs no model.
+_Avoid_: learning, memory, rule
+
 ## Dates of a business event
 
 **Document date** (Belegdatum, on an invoice Rechnungsdatum):
