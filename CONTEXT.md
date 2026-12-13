@@ -114,6 +114,27 @@ of the day it was issued.
 _Avoid_: template, Vorlage (taken by receipt series, items and the chart of
 accounts), design, theme
 
+**Line** (Position):
+One supply on an outgoing document: what it is, how much of it, at what
+price and under which tax code.
+_Avoid_: Beleg (an incoming document), row, entry
+
+**Name** (Bezeichnung):
+The short, single-line text that says what a line or an item is.
+_Avoid_: title, Beschreibung (the longer text below it)
+
+**Description** (Beschreibung):
+The longer, formatted text below the name of a line or an item that says
+more about the supply. It is optional. In an e-invoice it is plain text.
+_Avoid_: note, details, text
+
+**Item** (Artikel):
+A supply the organization sells again and again, kept with its name,
+description, unit and price. Choosing an item for a line copies these into
+the line; the line can then differ, and a later change of the item changes no
+document.
+_Avoid_: product, part, template
+
 ## Dates of a business event
 
 **Document date** (Belegdatum, on an invoice Rechnungsdatum):

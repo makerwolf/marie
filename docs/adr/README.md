@@ -67,6 +67,7 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 | [0042](0042-draft-vouchers-come-in-as-receipts-in-review.md) | Draft vouchers of the old system come in as receipts in review | Accepted, built |
 | [0043](0043-receipt-series-for-recurring-vouchers.md) | Recurring vouchers of the old system become receipt series | Accepted, built |
 | [0044](0044-recurring-receipts-made-in-marie.md) | Recurring receipts made in MARIE | Accepted, slices 1 to 5 built |
+| [0054](0054-name-and-formatted-description-of-a-line.md) | A line and an item have a name and a formatted description: an own stored structure (no HTML), bold, italic, underline, three sizes, colour and lists; plain text in the e-invoice; issued documents stay as they are | Accepted, not built |
 | [0053](0053-period-filter-for-lists.md) | A period, amount and direction filter for lists: presets and own days in the URL, the date that decides the VAT period as a second choice, order by the chosen date; amount from–to without sign, incoming/outgoing on bank and "Privat", an amount in the search | Accepted, not built |
 | [0052](0052-settings-page-for-categories.md) | A settings page for categories: the default private share per expense category and the place of an own category in the annual report, in one list | Accepted, built |
 | [0045](0045-income-receipts.md) | Income receipts: a receipt has a direction | Accepted, all four slices built |
