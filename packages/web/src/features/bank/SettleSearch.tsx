@@ -136,7 +136,7 @@ export function SettleSearch({ transaction, taken, onAdd, inputRef }: { transact
                         {hit.amount !== null && (hit.kind === 'invoice' ? t('settle.add.openInvoice', { amount: money(hit.amount, hit.currency) }) : t('settle.add.receiptGross', { amount: money(hit.amount, hit.currency) }))}
                         {hit.date !== null && ` · ${date(hit.date)}`}
                       </span>
-                      {hit.foreign && <span className="hint">{t('settle.add.foreign', { currency: hit.currency })}</span>}
+                      {hit.foreign && <span className="hint">{t(hit.kind === 'invoice' ? 'settle.add.foreignInvoice' : 'settle.add.foreign', { currency: hit.currency })}</span>}
                     </span>
                   </label>
                 </li>

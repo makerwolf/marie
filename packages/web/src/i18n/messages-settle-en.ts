@@ -90,6 +90,7 @@ export const settleEn: Record<keyof typeof settleDe, string> = {
   'settle.add.openInvoice': 'Open: {amount}',
   'settle.add.receiptGross': 'Gross: {amount}',
   'settle.add.foreign': 'In {currency}: you enter what the bank account pays or receives for it.',
+  'settle.add.foreignInvoice': 'In {currency}: an invoice in a foreign currency cannot be a part.',
   'settle.added': '{count, plural, one {# part added.} other {# parts added.}}',
   'settle.removed': 'Part removed.',
   'settle.doc.title': 'Settlement',

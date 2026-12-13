@@ -94,6 +94,7 @@ export const settleDe = {
   'settle.add.openInvoice': 'Offen: {amount}',
   'settle.add.receiptGross': 'Brutto: {amount}',
   'settle.add.foreign': 'In {currency}: Sie geben ein, was das Konto dafür zahlt oder erhält.',
+  'settle.add.foreignInvoice': 'In {currency}: eine Rechnung in Fremdwährung kann kein Teil sein.',
   'settle.added': '{count, plural, one {# Teil hinzugefügt.} other {# Teile hinzugefügt.}}',
   'settle.removed': 'Teil entfernt.',
 
