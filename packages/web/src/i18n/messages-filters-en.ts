@@ -1,5 +1,6 @@
 export const filtersEn = {
   'filters.bar.label': 'Filters',
+  'filters.date.by': 'by {date}',
   'filters.period.label': 'Period',
   'filters.period.all': 'All',
   'filters.period.thisMonth': 'This month',

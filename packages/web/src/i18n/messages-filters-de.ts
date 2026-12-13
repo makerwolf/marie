@@ -1,6 +1,7 @@
 /** The filter bar of the lists (ADR-0053): period, date, direction, amount; German (Austria), formal "Sie". */
 export const filtersDe = {
   'filters.bar.label': 'Filter',
+  'filters.date.by': 'nach {date}',
   'filters.period.label': 'Zeitraum',
   'filters.period.all': 'Alle',
   'filters.period.thisMonth': 'Dieser Monat',

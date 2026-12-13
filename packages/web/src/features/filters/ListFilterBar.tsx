@@ -6,7 +6,7 @@ import { minorToInput, parseMoneyText } from '../../lib/moneyInput';
 import { DateField } from '../../ui/DateField';
 import type { ListFilterBarOptions } from './barOptions';
 import type { ListFilters, SecondDate } from './listFilters';
-import { PERIOD_PRESETS, isValidYear, periodRange, periodsEqual, type IsoDate, type Period } from './period';
+import { PERIOD_PRESETS, isValidYear, periodNarrows, periodRange, periodsEqual, type IsoDate, type Period } from './period';
 import styles from './ListFilterBar.module.css';
 
 /**
@@ -139,6 +139,11 @@ export function ListFilterBar({ value, onChange, options, secondDates, today }: 
           </>
         )}
         {value.period.kind === 'custom' && <CustomDays value={value} onChange={onChange} />}
+        {dateChoices.length === 0 && periodNarrows(value.period) && (
+          <p className={`muted ${styles['item']}`} data-testid="filter-date-name">
+            {t('filters.date.by', { date: options.dateLabel })}
+          </p>
+        )}
         {dateChoices.length > 0 && (
           <div className={`field ${styles['item']}`}>
             <label htmlFor={ids.date}>{t('filters.date.label')}</label>
