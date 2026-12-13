@@ -1,8 +1,7 @@
 # ADR-0057: Proposals for the lines of a receipt: amounts from the totals, category and tax code
 
-- Status: Accepted (2026-12-13); section 1 and the supplier history
-  (sections 4 to 6) built 2026-12-13; the subject and assigning (section
-  3) are not built
+- Status: Accepted (2026-12-13), built 2026-12-13 except assigning for
+  e-invoices
 - Decided by: the owner, in two question rounds on 2026-12-13 after the
   first receipt read by a real model ("auf dem Beleg steht zum Beispiel
   Diesel, daraus wissen wir, dass es KFZ ist")
@@ -168,6 +167,35 @@ of a series, and "Speichern" and "Als bereit markieren" store them.
 - The `imported` case has no database test. Nothing was seen by eye, on a
   phone, in dark mode or in English; the sentences were not read by the
   owner.
+
+## As built (2026-12-13, the subject and assigning)
+
+Migration 0092 (two more field names of a run). Pipeline
+`prompt3-schema2-post2`, with `-assign1` when assigning was tried.
+Results: [spike 0044](../spikes/0044-subject-assigning-results/README.md).
+
+- A proposal from the content is stored with the run (fields
+  `lineCategories`, `lineTaxCodes`), unlike one from the history: its
+  mark stays after a reload until the person changes the field.
+- The model answers with a number of the list or 0 for none; nothing
+  else is accepted. Candidates are the active categories of the
+  receipt's direction, without system accounts and without template
+  accounts that have no examples; at most 80, and 20 subjects per call.
+- A failed assignment never fails a run (`categories_not_assigned`).
+- **Not built: assigning for a structured e-invoice** (section 3 wants
+  it); such a receipt gets proposals from the history only.
+- Measured with `gemma4:12b` only: the 20 synthetic documents (weighted
+  93.8 % as with the prompt before; no field worse) and 60 invented
+  subjects against the 30 expense categories of the Austrian template
+  (60 of 60, with accepted neighbours for some). Real subjects, income
+  categories and own categories without examples were not measured, and
+  the private set was not run again.
+- The prompt of assigning speaks of an expense category for an income
+  receipt too.
+- The subject of the document as a whole is used for the line from the
+  totals only; several things at one rate give one subject.
+- Never run through the server with a real model; nothing was seen by
+  eye or on a phone; the sentences were not read by the owner.
 
 ## Order of building
 

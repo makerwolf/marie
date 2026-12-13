@@ -1056,14 +1056,21 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   before is not read again; the mark of a history proposal is gone after
   a reload; imported closed years give no history (archived categories);
   nothing was seen by eye or on a phone; the sentences were not read by
-  the owner. Not built: the subject of a line read by the model (changes
-  the prompt, the benchmark runs again) and assigning it to a category.
+  the owner. The subject and assigning (built 2026-12-13, migration
+  0092, third "As built"): not for structured e-invoices; measured with
+  `gemma4:12b` on synthetic documents and invented subjects only, the
+  private set was not run with prompt 3; never run through the server
+  with a real model; the assigning prompt says "expense category" for an
+  income receipt too.
 
 ## Waiting for the owner
 
-- Proposals on the review page (ADR-0057): `pnpm web:build`, restart the
-  server (no migration); the installation on port 3950: `deploy/marie
-  update`. Upload the photo receipt again and look at the line, at "Laut
+- Proposals on the review page (ADR-0057): `pnpm db:migrate` (migration
+  0092), `pnpm web:build`, restart the server; the installation on port
+  3950: `deploy/marie update`. Upload a fuel receipt: the line should
+  read "Diesel" with "Kfz-Kosten" and its tax code proposed. Run the
+  benchmark over the private set once with the new prompt and compare
+  with the run of 2026-12-02. Upload the photo receipt again and look at the line, at "Laut
   Dokument" and at the count in the note; book two receipts of one
   supplier and open a third: category and tax code should stand there
   with "Wie bei früheren Belegen dieses Lieferanten".
