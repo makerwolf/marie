@@ -81,12 +81,14 @@ export function registerReceiptProposalCommands(registry: CommandRegistry, count
         'For the extraction job of the server only (channel job): the categories a model may choose from when it assigns what was bought to a category (ADR-0057 section 3): ' +
         'the active accounts of the receipt\'s direction (expense accounts for an expense receipt, income accounts for an income receipt) that are no system accounts, with the name ' +
         'and, for an account of the country template, its plain-language examples. A template account without examples (depreciation, book value of a disposed asset) is left out. ' +
-        'Holds no content of the receipt; the answer is the same for every receipt of the organization and direction.',
+        'Holds no content of the document; the categories are the same for every receipt of the organization and direction. It also returns the person\'s hint of the receipt (extractionHint, null when none), which the assigning step uses as context.',
       input: z.object({ receiptId: id }),
-      output: z.object({ categories: z.array(z.object({ id, name: z.string(), examples: z.string().nullable() })) }),
+      output: z.object({ categories: z.array(z.object({ id, name: z.string(), examples: z.string().nullable() })), extractionHint: z.string().nullable() }),
       scope: 'receipts:read',
       risk: 'read',
       channels: ['job'],
+      // The hint is the person's text about the document: the audit log keeps that there was one.
+      auditOutput: (output) => ({ categoryCount: output.categories.length, hasExtractionHint: output.extractionHint !== null }),
       handler: async ({ receiptId }, context) => {
         const receipt = await requireReceipt(context, receiptId);
         const organization = await organizationOf(context);
@@ -110,7 +112,7 @@ export function registerReceiptProposalCommands(registry: CommandRegistry, count
         const categories = accounts
           .filter((account) => account.templateKey === null || examples.has(account.templateKey))
           .map((account) => ({ id: account.id, name: account.name, examples: account.templateKey === null ? null : (examples.get(account.templateKey) ?? null) }));
-        return { categories };
+        return { categories, extractionHint: receipt.extractionHint };
       },
     }),
   );

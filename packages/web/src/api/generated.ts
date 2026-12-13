@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "589c9e1c907a2da0";
+export const GENERATED_COMMANDS_VERSION = "04b49bb0449ca9fe";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -12274,6 +12274,7 @@ export interface CommandTypes {
       taxTotal: number | null;
       grossTotal: number | null;
       statedTaxBase: number | null;
+      extractionHint: string | null;
       paymentHints: {
         iban?: string;
         reference?: string;
@@ -12428,6 +12429,7 @@ export interface CommandTypes {
         taxTotal: number | null;
         grossTotal: number | null;
         statedTaxBase: number | null;
+        extractionHint: string | null;
         paymentHints: {
           iban?: string;
           reference?: string;
@@ -12593,6 +12595,7 @@ export interface CommandTypes {
       source?: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
       direction?: "expense" | "income";
       kind?: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+      extractionHint?: string;
     };
     output: {
       created: boolean;
@@ -12615,6 +12618,7 @@ export interface CommandTypes {
         taxTotal: number | null;
         grossTotal: number | null;
         statedTaxBase: number | null;
+        extractionHint: string | null;
         paymentHints: {
           iban?: string;
           reference?: string;
@@ -12800,11 +12804,12 @@ export interface CommandTypes {
       ok: boolean;
     };
   };
-  /** Ask the local model of the organization to read the document of a receipt: one in the inbox (a retry after a failed run, or a receipt captured before the model was turned on), or, with replace: true, one in needs_review that was read before or filled by hand (the prompt got better, a first run failed half, a better model was chosen). For all receipts that wait in the inbox, see receipt.extract_inbox. The command returns at once; a job reads the document in the background (minutes at most), then stores the run. Poll receipt.get: extractionState.jobRunning is true meanwhile. What replace does: every header value the new run reads OVERWRITES the value of the receipt, also one a person changed; a value the run does not read stays as it is. The lines of the receipt (with their categories, tax codes, private shares and asset choices) are REPLACED by the lines the run proposes, but only if the run proposes at least one; a run without lines leaves the lines alone. The receipt stays in needs_review. A failed run changes nothing on the receipt and is stored as a failed run; if the receipt was changed or left needs_review while the model read, the run is stored and not applied (outcome not_applied). Earlier runs stay stored; receipt.get shows the newest one. For a receipt in the inbox replace changes nothing. Refused: no_provider (the organization has not turned a model on: extractionState.setting is not ollama), replace_required (the receipt is in needs_review and replace was not given: reading again overwrites what a person entered), wrong_status (the receipt is neither in the inbox nor in needs_review: a ready receipt goes back to review first with receipt.update, a booked, rejected or imported one is not read), structured_run (its values were read from a structured e-invoice: the model is never used for those), series_receipt (the receipt belongs to a receipt series), file_not_found (no file), invalid_input (the file is not a PDF, JPEG or PNG), job_running (a job is working for this receipt already). */
+  /** Ask the local model of the organization to read the document of a receipt: one in the inbox (a retry after a failed run, or a receipt captured before the model was turned on), or, with replace: true, one in needs_review that was read before or filled by hand (the prompt got better, a first run failed half, a better model was chosen). For all receipts that wait in the inbox, see receipt.extract_inbox. The command returns at once; a job reads the document in the background (minutes at most), then stores the run. Poll receipt.get: extractionState.jobRunning is true meanwhile. What replace does: every header value the new run reads OVERWRITES the value of the receipt, also one a person changed; a value the run does not read stays as it is. The lines of the receipt (with their categories, tax codes, private shares and asset choices) are REPLACED by the lines the run proposes, but only if the run proposes at least one; a run without lines leaves the lines alone. The receipt stays in needs_review. A failed run changes nothing on the receipt and is stored as a failed run; if the receipt was changed or left needs_review while the model read, the run is stored and not applied (outcome not_applied). Earlier runs stay stored; receipt.get shows the newest one. For a receipt in the inbox replace changes nothing. extractionHint (optional, at most 200 characters) is stored on the receipt first and used by the assigning step; null or empty clears it, absent keeps it. Refused: no_provider (the organization has not turned a model on: extractionState.setting is not ollama), replace_required (the receipt is in needs_review and replace was not given: reading again overwrites what a person entered), wrong_status (the receipt is neither in the inbox nor in needs_review: a ready receipt goes back to review first with receipt.update, a booked, rejected or imported one is not read), structured_run (its values were read from a structured e-invoice: the model is never used for those), series_receipt (the receipt belongs to a receipt series), file_not_found (no file), invalid_input (the file is not a PDF, JPEG or PNG), job_running (a job is working for this receipt already). */
   "receipt.extract": {
     input: {
       id: string;
       replace?: boolean;
+      extractionHint?: string | null;
     };
     output: {
       id: string;
@@ -12824,6 +12829,7 @@ export interface CommandTypes {
       taxTotal: number | null;
       grossTotal: number | null;
       statedTaxBase: number | null;
+      extractionHint: string | null;
       paymentHints: {
         iban?: string;
         reference?: string;
@@ -12973,6 +12979,7 @@ export interface CommandTypes {
       taxTotal: number | null;
       grossTotal: number | null;
       statedTaxBase: number | null;
+      extractionHint: string | null;
       paymentHints: {
         iban?: string;
         reference?: string;
@@ -13263,6 +13270,7 @@ export interface CommandTypes {
         taxTotal: number | null;
         grossTotal: number | null;
         statedTaxBase: number | null;
+        extractionHint: string | null;
         paymentHints: {
           iban?: string;
           reference?: string;
@@ -13322,6 +13330,7 @@ export interface CommandTypes {
       taxTotal: number | null;
       grossTotal: number | null;
       statedTaxBase: number | null;
+      extractionHint: string | null;
       paymentHints: {
         iban?: string;
         reference?: string;
@@ -13464,6 +13473,7 @@ export interface CommandTypes {
       taxTotal: number | null;
       grossTotal: number | null;
       statedTaxBase: number | null;
+      extractionHint: string | null;
       paymentHints: {
         iban?: string;
         reference?: string;
@@ -13605,6 +13615,7 @@ export interface CommandTypes {
       taxTotal: number | null;
       grossTotal: number | null;
       statedTaxBase: number | null;
+      extractionHint: string | null;
       paymentHints: {
         iban?: string;
         reference?: string;
@@ -13723,7 +13734,7 @@ export interface CommandTypes {
       };
     };
   };
-  /** Enter or correct the data of a receipt by hand: header fields (null clears one) and, if given, all lines (replacing the earlier ones). Moves a ready receipt back to needs_review. Not possible once the receipt has a booking draft or is booked. direction (expense or income) can be changed while the receipt is not booked: the lines keep description, net and tax, lose their category and tax code (and any asset choice), the kind becomes the default of the new direction unless the call gives one that fits, and the receipt goes back to needs_review. The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other. A line of an income receipt needs an income category and a tax code of the output direction. A receipt of a series stays an expense (direction_not_for_series). statedTaxBase: the tax the document states in the base currency (minor units), only for a receipt in a foreign currency (invalid_input otherwise); it is cleared when the currency changes to the base currency. Booking an income receipt warns (stated_tax_differs) when the tax of MARIE's own conversion differs from it and books its own amount; an expense receipt ignores it. */
+  /** Enter or correct the data of a receipt by hand: header fields (null clears one) and, if given, all lines (replacing the earlier ones). Moves a ready receipt back to needs_review. Not possible once the receipt has a booking draft or is booked. direction (expense or income) can be changed while the receipt is not booked: the lines keep description, net and tax, lose their category and tax code (and any asset choice), the kind becomes the default of the new direction unless the call gives one that fits, and the receipt goes back to needs_review. The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other. A line of an income receipt needs an income category and a tax code of the output direction. A receipt of a series stays an expense (direction_not_for_series). statedTaxBase: the tax the document states in the base currency (minor units), only for a receipt in a foreign currency (invalid_input otherwise); it is cleared when the currency changes to the base currency. Booking an income receipt warns (stated_tax_differs) when the tax of MARIE's own conversion differs from it and books its own amount; an expense receipt ignores it. extractionHint: what the document is, in the person's words (at most 200 characters, null or empty clears it); the assigning step of a model reading uses it. It is not booked and changing only it does not move the receipt out of its status or start a reading; it is refused (series_receipt, structured_run) for a receipt of a series or one read from a structured e-invoice, which no model reads. */
   "receipt.update": {
     input: {
       id: string;
@@ -13741,6 +13752,7 @@ export interface CommandTypes {
       taxTotal?: number | null;
       grossTotal?: number | null;
       statedTaxBase?: number | null;
+      extractionHint?: string | null;
       paymentHints?: {
         iban?: string;
         reference?: string;
@@ -13782,6 +13794,7 @@ export interface CommandTypes {
       taxTotal: number | null;
       grossTotal: number | null;
       statedTaxBase: number | null;
+      extractionHint: string | null;
       paymentHints: {
         iban?: string;
         reference?: string;
@@ -13926,6 +13939,7 @@ export interface CommandTypes {
         taxTotal: number | null;
         grossTotal: number | null;
         statedTaxBase: number | null;
+        extractionHint: string | null;
         paymentHints: {
           iban?: string;
           reference?: string;
@@ -14195,6 +14209,7 @@ export interface CommandTypes {
         taxTotal: number | null;
         grossTotal: number | null;
         statedTaxBase: number | null;
+        extractionHint: string | null;
         paymentHints: {
           iban?: string;
           reference?: string;

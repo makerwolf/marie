@@ -30,6 +30,10 @@ export const id = z.uuid();
 export const isoDate = z.iso.date();
 export const currency = z.string().regex(/^[A-Z]{3}$/, 'ISO 4217 code, upper case');
 export const minorUnits = z.int();
+/** The hint of the person for the model reading (trimmed, at most 200 characters; empty counts as none, see `hintOf`). */
+export const extractionHintInput = z.string().trim().max(200);
+/** Empty (after trimming) is none. */
+export const hintOf = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim());
 export const actorOutput = z.object({ type: z.string(), id: z.string() });
 
 export const status = z.enum(RECEIPT_STATUSES);
@@ -123,6 +127,8 @@ export const receiptOutput = z.object({
    * Booking an income receipt warns when MARIE's own conversion gives another amount and books its own; an expense receipt ignores it.
    */
   statedTaxBase: minorUnits.nullable(),
+  /** What the person says this document is (at most 200 characters), for the assigning step of the model reading only; never booked, never a line text. */
+  extractionHint: z.string().nullable(),
   paymentHints,
   rejectedReason: z.string().nullable(),
   reviewedAt: z.string().nullable(),

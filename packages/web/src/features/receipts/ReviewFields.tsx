@@ -96,6 +96,8 @@ export function ReviewFields({
   const rejected = receipt.status === 'rejected';
   // `frozen` covers a receipt imported as booked (status imported); a receipt of an open year has origin import and is ordinary
   const readOnly = locked || frozen !== undefined || rejected;
+  // The hint is for a model reading: not for a receipt of a series or one read from a structured e-invoice, which no model reads.
+  const offersHint = !readOnly && (receipt.series === null || receipt.series === undefined) && receipt.extraction?.method !== 'structured';
 
   const baseCurrency = session.organization.baseCurrency;
   const [form, setForm] = useState<ReviewForm>(() => formFromReceipt(receipt, { amount: (minor) => i18n.amount(minor, currency), baseAmount: (minor) => i18n.amount(minor, baseCurrency), percentBp: (bp) => i18n.percentBp(bp) }));
@@ -410,6 +412,7 @@ export function ReviewFields({
             <DateField label={t('review.serviceTo')} mark={markOf('servicePeriod')} text={header.serviceTo} onTextChange={(text) => setHeader({ serviceTo: text })} error={fieldError('serviceTo')} readOnly={readOnly} hint={t('review.serviceTo.hint')} name="serviceTo" />
           </div>
           <DateField label={t('review.dueDate')} mark={markOf('dueDate')} text={header.dueDate} onTextChange={(text) => setHeader({ dueDate: text })} error={fieldError('dueDate')} readOnly={readOnly} name="dueDate" />
+          {offersHint && <TextField label={t('review.extractionHint')} hint={t('review.extractionHint.help')} value={header.extractionHint} onChange={(event) => setHeader({ extractionHint: event.target.value })} maxLength={200} autoComplete="off" name="extractionHint" data-testid="extraction-hint" />}
           <TextField label={t('review.iban')} mark={markOf('iban')} value={header.iban} onChange={(event) => setHeader({ iban: event.target.value })} error={fieldError('iban')} autoComplete="off" spellCheck={false} name="iban" />
           <TextField label={t('review.paymentReference')} mark={markOf('paymentReference')} value={header.paymentReference} onChange={(event) => setHeader({ paymentReference: event.target.value })} error={fieldError('paymentReference')} autoComplete="off" name="paymentReference" />
         </div>

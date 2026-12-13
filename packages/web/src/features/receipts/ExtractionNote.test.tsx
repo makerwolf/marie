@@ -243,6 +243,32 @@ describe('ExtractionNote, reading a receipt in review once more', () => {
     expect(api.callsTo('POST /api/commands/receipt.extract')[0]?.body).toEqual({ id: 'r-1', replace: true });
   });
 
+  it('shows the stored hint in the dialog and saves a changed or cleared one with the reading; an unchanged one is not sent', async () => {
+    const api = mockApi({ 'POST /api/commands/receipt.extract': () => ok({ id: 'r-1', extractionState: { ...idle, jobRunning: true } }), 'POST /api/commands/receipt.list': () => ok({ receipts: [] }) });
+    renderIn(<ExtractionNote extraction={model()} {...props} extractionHint="Tankrechnung" />);
+    await userEvent.click(button()!);
+    let field = within(await screen.findByRole('dialog')).getByLabelText('Hinweis für die Belegerkennung (freiwillig)');
+    expect(field).toHaveValue('Tankrechnung');
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Lesen lassen' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/receipt.extract')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/receipt.extract')[0]?.body).toEqual({ id: 'r-1', replace: true });
+
+    await userEvent.click(button()!);
+    field = within(await screen.findByRole('dialog')).getByLabelText('Hinweis für die Belegerkennung (freiwillig)');
+    await userEvent.clear(field);
+    await userEvent.type(field, '  Hosting  ');
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Lesen lassen' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/receipt.extract')).toHaveLength(2));
+    expect(api.callsTo('POST /api/commands/receipt.extract')[1]?.body).toEqual({ id: 'r-1', replace: true, extractionHint: 'Hosting' });
+
+    await userEvent.click(button()!);
+    field = within(await screen.findByRole('dialog')).getByLabelText('Hinweis für die Belegerkennung (freiwillig)');
+    await userEvent.clear(field);
+    await userEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Lesen lassen' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/receipt.extract')).toHaveLength(3));
+    expect(api.callsTo('POST /api/commands/receipt.extract')[2]?.body).toEqual({ id: 'r-1', replace: true, extractionHint: null });
+  });
+
   it('asks nothing when the person cancels', async () => {
     const api = mockApi({ 'POST /api/commands/receipt.extract': () => ok({ id: 'r-1' }) });
     renderIn(<ExtractionNote extraction={model()} {...props} />);

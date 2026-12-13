@@ -55,7 +55,7 @@ export interface UploadOptions {
  * Sends one file as the raw request body with `XMLHttpRequest` (the only way to see the progress of a request body). Resolves
  * with the parsed answer; rejects with an `ApiError` the way `callCommand` does, so the same messages apply.
  */
-function postFile<T>(url: string, file: File, options: UploadOptions): Promise<T> {
+function postFile<T>(url: string, file: File, options: UploadOptions & { headers?: Record<string, string> }): Promise<T> {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest();
     request.open('POST', url);
@@ -64,6 +64,7 @@ function postFile<T>(url: string, file: File, options: UploadOptions): Promise<T
     request.setRequestHeader('X-Marie-File-Name', encodeURIComponent(file.name));
     request.setRequestHeader('Content-Type', 'application/octet-stream');
     request.setRequestHeader('Accept', 'application/json');
+    for (const [name, value] of Object.entries(options.headers ?? {})) request.setRequestHeader(name, value);
     request.upload.onprogress = (event) => {
       if (event.lengthComputable) options.onProgress?.(event.loaded / event.total);
     };
@@ -94,10 +95,12 @@ function postFile<T>(url: string, file: File, options: UploadOptions): Promise<T
  * Uploads one receipt file. Resolves with the capture result (`created: false` and `duplicateOf` when the bytes were there
  * already).
  */
-export function uploadReceipt(file: File, options: UploadOptions & { kind?: ReceiptKind; direction?: ReceiptDirection } = {}): Promise<CaptureResult> {
+export function uploadReceipt(file: File, options: UploadOptions & { kind?: ReceiptKind; direction?: ReceiptDirection; extractionHint?: string } = {}): Promise<CaptureResult> {
   const parts = [...(options.kind === undefined ? [] : [`kind=${options.kind}`]), ...(options.direction === undefined ? [] : [`direction=${options.direction}`])];
   const query = parts.length === 0 ? '' : `?${parts.join('&')}`;
-  return postFile<CaptureResult>(`/api/files/receipts${query}`, file, options);
+  // The hint travels in a header, not in the address (which is logged); the server reads it percent-decoded.
+  const hint = options.extractionHint?.trim() ?? '';
+  return postFile<CaptureResult>(`/api/files/receipts${query}`, file, hint === '' ? options : { ...options, headers: { 'X-Marie-Extraction-Hint': encodeURIComponent(hint) } });
 }
 
 export type StatementUploadResult = CommandOutput<'bank_statement.upload'>;

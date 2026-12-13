@@ -13,6 +13,7 @@ import { filterParams, useRouteFilterChange } from '../filters/useRouteFilters';
 import { todayIso } from '../../i18n/format';
 import { ExtractionListHint } from '../extraction/ExtractionHint';
 import { DirectionChoice } from './DirectionChoice';
+import { ExtractionHintField } from './ExtractionHintField';
 import { INBOX_STATUSES, RECEIPT_FILTER_OPTIONS, fileMarkOf, missingOf, type InboxStatus, type ReceiptDirection, type ReceiptListItem } from './receiptModel';
 import styles from './Receipts.module.css';
 import seriesStyles from './Series.module.css';
@@ -204,6 +205,8 @@ export function ReceiptList({ status, filters }: { status: InboxStatus; filters:
   const [withInquiry, setWithInquiry] = useState(false);
   const inquiryFilter = useOpenInquiryExtra(withInquiry, setWithInquiry);
   const [uploadDirection, setUploadDirection] = useState<ReceiptDirection>('expense');
+  // What the person says about the documents of the next upload (Belegerkennung): it goes with every file of that upload and is emptied after it.
+  const [uploadHint, setUploadHint] = useState('');
   const queue = useUploadQueue(() => {
     void client.invalidateQueries({ queryKey: ['command', 'receipt.list'] });
   });
@@ -230,7 +233,8 @@ export function ReceiptList({ status, filters }: { status: InboxStatus; filters:
       event.preventDefault();
       depth = 0;
       setDragging(false);
-      queue.add(Array.from(event.dataTransfer?.files ?? []), uploadDirection);
+      queue.add(Array.from(event.dataTransfer?.files ?? []), uploadDirection, uploadHintRef.current);
+      setUploadHint('');
     };
     document.addEventListener('dragenter', enter);
     document.addEventListener('dragover', over);
@@ -243,6 +247,8 @@ export function ReceiptList({ status, filters }: { status: InboxStatus; filters:
       document.removeEventListener('drop', drop);
     };
   }, [canWrite, queue.add, uploadDirection]);
+  const uploadHintRef = useRef(uploadHint);
+  uploadHintRef.current = uploadHint;
 
   // Tabs: arrows move between them and open the tab (automatic activation: the list is only a query away).
   const onTabKey = (event: KeyboardEvent<HTMLDivElement>): void => {
@@ -275,7 +281,8 @@ export function ReceiptList({ status, filters }: { status: InboxStatus; filters:
                 aria-hidden="true"
                 data-testid="file-input"
                 onChange={(event) => {
-                  queue.add(Array.from(event.target.files ?? []), uploadDirection);
+                  queue.add(Array.from(event.target.files ?? []), uploadDirection, uploadHint);
+                  setUploadHint('');
                   event.target.value = '';
                 }}
               />
@@ -294,6 +301,7 @@ export function ReceiptList({ status, filters }: { status: InboxStatus; filters:
       )}
       <div className="stack">
         {canWrite && <DirectionChoice value={uploadDirection} onChange={setUploadDirection} />}
+        {canWrite && <ExtractionHintField value={uploadHint} onChange={setUploadHint} label={t('receipts.hint.upload.label')} help={t('receipts.hint.upload.help')} testId="upload-hint" />}
         <ExtractionListHint />
         <UploadPanel items={queue.items} onDismiss={queue.dismiss} onClear={queue.clearFinished} />
         <div role="tablist" aria-label={t('receipts.tabs')} className={styles['tabs']} onKeyDown={onTabKey}>

@@ -168,7 +168,7 @@ export function firstPeriodForInterval(issueDate: string | null, intervalMonths:
 
 export function deriveInputOf(lines: readonly LineForm[], on: string, currency: string): DeriveInput {
   const form: ReviewForm = {
-    header: { kind: 'invoice', supplierName: '', supplierVatId: '', documentNumber: '', issueDate: '', serviceFrom: '', serviceTo: '', dueDate: '', iban: '', paymentReference: '', statedTax: '' },
+    header: { kind: 'invoice', supplierName: '', supplierVatId: '', documentNumber: '', issueDate: '', serviceFrom: '', serviceTo: '', dueDate: '', iban: '', paymentReference: '', statedTax: '', extractionHint: '' },
     lines,
     override: { open: false, net: '', tax: '', gross: '' },
   };

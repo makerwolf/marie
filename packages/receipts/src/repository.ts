@@ -145,6 +145,8 @@ export interface ReceiptRecord {
    * currency. Booking an income receipt compares it with the tax its own conversion gives; an expense receipt ignores it.
    */
   readonly statedTaxBase: number | null;
+  /** What the person says the document is, for the assigning step of the model reading (at most 200 characters); never booked, never a line text. Null: nothing said. */
+  readonly extractionHint: string | null;
   readonly paymentHints: PaymentHints;
   readonly rejectedReason: string | null;
   readonly reviewedAt: string | null;
@@ -435,6 +437,7 @@ export interface ReceiptPatch {
   readonly taxTotal?: number | null | undefined;
   readonly grossTotal?: number | null | undefined;
   readonly statedTaxBase?: number | null | undefined;
+  readonly extractionHint?: string | null | undefined;
   readonly paymentHints?: PaymentHints | undefined;
 }
 

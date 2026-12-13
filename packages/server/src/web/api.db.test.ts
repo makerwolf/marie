@@ -1056,6 +1056,18 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
       expect(again.json()).toMatchObject({ created: false, duplicateOf: receiptId });
       const asDraft = await client.upload(Buffer.from(samplePng(5)), 'till.png', '?kind=till_receipt');
       expect(asDraft.json().receipt.kind).toBe('till_receipt');
+
+      // the hint of the person travels in a header (percent-encoded), never in the address; the audit log keeps only that there was one
+      const hinted = await client.raw('POST', '/api/files/receipts', {
+        headers: { origin: client.origin, 'sec-fetch-site': 'same-origin', 'x-marie-request': '1', 'content-type': 'application/octet-stream', 'x-marie-file-name': 'h.pdf', 'x-marie-extraction-hint': encodeURIComponent(' Tankrechnung Firmenauto Ä ') },
+        body: Buffer.from(samplePdf('hinted')),
+      });
+      expect([hinted.status, hinted.json().receipt.extractionHint]).toEqual([201, 'Tankrechnung Firmenauto Ä']);
+      const tooLong = await client.raw('POST', '/api/files/receipts', {
+        headers: { origin: client.origin, 'sec-fetch-site': 'same-origin', 'x-marie-request': '1', 'content-type': 'application/octet-stream', 'x-marie-file-name': 'h2.pdf', 'x-marie-extraction-hint': 'x'.repeat(201) },
+        body: Buffer.from(samplePdf('hinted2')),
+      });
+      expect([tooLong.status, tooLong.json().error.reason]).toEqual([400, 'invalid_input']);
     });
 
     it('refuses what it should: nobody signed in, a form, an empty or hostile file, and too many bytes', async () => {

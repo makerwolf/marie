@@ -59,6 +59,7 @@ Eingabe:
     taxTotal: number | null;
     grossTotal: number | null;
     statedTaxBase: number | null;
+    extractionHint: string | null;
     paymentHints: {
       iban?: string;
       reference?: string;
@@ -362,6 +363,7 @@ Eingabe:
     taxTotal: number | null;
     grossTotal: number | null;
     statedTaxBase: number | null;
+    extractionHint: string | null;
     paymentHints: {
       iban?: string;
       reference?: string;
