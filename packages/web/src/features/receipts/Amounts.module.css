@@ -46,18 +46,33 @@
   gap: var(--space-3);
 }
 
+/* Each field spans four rows (label, input, the note "berechnet", an error) that it shares with the others through a
+   subgrid, so the inputs stand on one line also when one label wraps and another does not. */
 .amountRow {
   display: grid;
   grid-template-columns: minmax(7rem, 1.3fr) auto minmax(5rem, 0.8fr) minmax(6rem, 1fr);
-  gap: var(--space-3);
-  align-items: start;
+  column-gap: var(--space-3);
+  row-gap: var(--space-1);
+}
+
+.amountRow > :global(.field) {
+  display: grid;
+  grid-row: 1 / span 4;
+  grid-template-rows: subgrid;
+  align-content: start;
+}
+
+.amountRow > :global(.field) > label {
+  align-self: end;
 }
 
 /* Brutto | Netto: two options joined, the chosen one filled and marked, not only coloured. */
 .mode {
   display: flex;
+  grid-row: 2;
+  align-self: start;
   border: 0;
-  margin: 1.65rem 0 0;
+  margin: 0;
   padding: 0;
 }
 
@@ -102,9 +117,10 @@
   z-index: 2;
 }
 
-/* The side of the linked pair that is calculated: italic and sunken, and named. */
+/* The side of the linked pair that is calculated: italic with a dashed border, and named below the field (in the label it
+   wrapped in the narrow column and pushed the field down). The sunken surface is near black in dark mode, so not here. */
 .derived {
-  background: var(--surface-sunken);
+  border-style: dashed;
   font-style: italic;
 }
 
@@ -236,10 +252,16 @@
 
   .amountRow {
     grid-template-columns: 1fr 1fr;
+    row-gap: var(--space-3);
+  }
+
+  .amountRow > :global(.field) {
+    display: flex;
+    grid-row: auto;
   }
 
   .mode {
-    margin-top: 0;
+    grid-row: auto;
     grid-column: 1 / -1;
   }
 

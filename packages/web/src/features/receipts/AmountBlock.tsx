@@ -503,7 +503,7 @@ function LineEditor({
 
         <div className="field">
           <label htmlFor={`${id}-rate`}>
-            {t('amounts.rate')} {!line.rateTyped && shownRate !== '' && <span className={styles['calc']}>{t('amounts.calculated')}</span>}
+            {t('amounts.rate')}
           </label>
           <input
             id={`${id}-rate`}
@@ -514,8 +514,14 @@ function LineEditor({
             value={shownRate}
             disabled={disabled}
             onChange={(event) => onChange({ rate: event.target.value, rateTyped: true, taxTyped: false, tax: '' })}
-            {...(rateError !== undefined && { 'aria-invalid': true, 'aria-describedby': `${id}-rate-error` })}
+            {...(describedByOf([!line.rateTyped && shownRate !== '' && `${id}-rate-calc`, rateError !== undefined && `${id}-rate-error`]))}
+            {...(rateError !== undefined && { 'aria-invalid': true })}
           />
+          {!line.rateTyped && shownRate !== '' && (
+            <div className={styles['calc']} id={`${id}-rate-calc`}>
+              {t('amounts.calculated')}
+            </div>
+          )}
           {rateError !== undefined && (
             <div className="field-error" id={`${id}-rate-error`}>
               {rateError}
@@ -525,7 +531,7 @@ function LineEditor({
 
         <div className="field">
           <label htmlFor={`${id}-tax`}>
-            {t('amounts.taxAmount')} {!line.taxTyped && shownTax !== '' && <span className={styles['calc']}>{t('amounts.calculated')}</span>}
+            {t('amounts.taxAmount')}
           </label>
           <input
             id={`${id}-tax`}
@@ -536,8 +542,14 @@ function LineEditor({
             value={shownTax}
             disabled={disabled}
             onChange={(event) => onChange({ tax: event.target.value, taxTyped: true, rateTyped: false, rate: '' })}
-            {...(taxError !== undefined && { 'aria-invalid': true, 'aria-describedby': `${id}-tax-error` })}
+            {...(describedByOf([!line.taxTyped && shownTax !== '' && `${id}-tax-calc`, taxError !== undefined && `${id}-tax-error`]))}
+            {...(taxError !== undefined && { 'aria-invalid': true })}
           />
+          {!line.taxTyped && shownTax !== '' && (
+            <div className={styles['calc']} id={`${id}-tax-calc`}>
+              {t('amounts.calculated')}
+            </div>
+          )}
           {taxError !== undefined && (
             <div className="field-error" id={`${id}-tax-error`}>
               {taxError}
@@ -583,4 +595,10 @@ function LineEditor({
       </p>
     </li>
   );
+}
+
+/** `aria-describedby` from the ids that apply, or nothing. */
+function describedByOf(ids: readonly (string | false)[]): { 'aria-describedby'?: string } {
+  const present = ids.filter((value): value is string => value !== false);
+  return present.length === 0 ? {} : { 'aria-describedby': present.join(' ') };
 }
