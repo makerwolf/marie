@@ -1,7 +1,8 @@
 # ADR-0057: Proposals for the lines of a receipt: amounts from the totals, category and tax code
 
-- Status: Accepted (2026-12-13); section 1 built 2026-12-13, sections 2 to
-  6 are not built
+- Status: Accepted (2026-12-13); section 1 and the supplier history
+  (sections 4 to 6) built 2026-12-13; the subject and assigning (section
+  3) are not built
 - Decided by: the owner, in two question rounds on 2026-12-13 after the
   first receipt read by a real model ("auf dem Beleg steht zum Beispiel
   Diesel, daraus wissen wir, dass es KFZ ist")
@@ -142,6 +143,31 @@ mark stands. A mark disappears when the person changes the field.
 - A receipt read before this change is not read again (only a receipt in
   the inbox is). Seen in tests only, not by eye or on a phone; the
   sentences were not read by the owner.
+
+## As built (2026-12-13, the supplier history)
+
+`receipt.line_proposals` (read, `receipts:read`) computes the proposals
+when asked; nothing is stored. The review page fills them into empty
+category and tax code fields of a receipt that can be edited and is not
+of a series, and "Speichern" and "Als bereit markieren" store them.
+
+- The mark is gone after a reload: the values are stored then, and a
+  stored line does not say that its value came from a proposal.
+- Earlier receipts count in the status `booked` or `imported`. The
+  categories of imported closed years are imported accounts, mostly
+  archived, and an archived category is not proposed: after a move from
+  another system the history starts with the open years.
+- Different earlier tax codes, or one that is no longer valid, fall to
+  the category's default code when its rate fits.
+- The database looks at the newest 300 candidates by the first word of
+  the name or the VAT id; the exact comparison is in code.
+- Rates are compared with a cent of tolerance; lines with tiny amounts
+  are ambiguous.
+- An agent gets the proposals from the command and applies them with
+  `receipt.update`.
+- The `imported` case has no database test. Nothing was seen by eye, on a
+  phone, in dark mode or in English; the sentences were not read by the
+  owner.
 
 ## Order of building
 

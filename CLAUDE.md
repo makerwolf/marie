@@ -1050,7 +1050,23 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   extraction (ADR-0030)" holds except where it speaks of the provider as
   a setting of the installation.
 
+- Proposals for the lines of a receipt (ADR-0057; section 1 and the
+  supplier history built 2026-12-13, limits in its two "As built"): a
+  receipt with only a gross amount read gets no line; a receipt read
+  before is not read again; the mark of a history proposal is gone after
+  a reload; imported closed years give no history (archived categories);
+  nothing was seen by eye or on a phone; the sentences were not read by
+  the owner. Not built: the subject of a line read by the model (changes
+  the prompt, the benchmark runs again) and assigning it to a category.
+
 ## Waiting for the owner
+
+- Proposals on the review page (ADR-0057): `pnpm web:build`, restart the
+  server (no migration); the installation on port 3950: `deploy/marie
+  update`. Upload the photo receipt again and look at the line, at "Laut
+  Dokument" and at the count in the note; book two receipts of one
+  supplier and open a third: category and tax code should stand there
+  with "Wie bei früheren Belegen dieses Lieferanten".
 
 - Belegerkennung (ADR-0056): `pnpm db:migrate` (migration 0091), `pnpm
   web:build`, restart the server; follow the hint above "Belege" to
