@@ -36,7 +36,7 @@ export async function documentListScenario(run: Run): Promise<void> {
   const mueller = await contact('Müller GmbH');
   const huber = await contact('Huber KG');
   const issue = async (contactId: string, issueDate: string, serviceTo: string, net: number, description = 'Fotoshooting') => {
-    const draft = await run('invoice.draft.create', { contactId, issueDate, serviceFrom: serviceTo, serviceTo, lines: [{ description, unitPrice: net }] });
+    const draft = await run('invoice.draft.create', { contactId, issueDate, serviceFrom: serviceTo, serviceTo, lines: [{ name: description, unitPrice: net }] });
     return (await run('invoice.issue', { id: draft['id'] }))['id'] as string;
   };
   const pay = async (id: string, paymentDate: string, amount: number) => {
@@ -136,7 +136,7 @@ export async function documentListScenario(run: Run): Promise<void> {
 
   // estimates: the same order and paging, the amount range and the amount word
   const estimate = async (contactId: string, issueDate: string, net: number) =>
-    (await run('estimate.draft.create', { contactId, issueDate, lines: [{ description: 'Angebot Fotoshooting', quantity: '1', unit: 'day', unitPrice: net }] }))['id'] as string;
+    (await run('estimate.draft.create', { contactId, issueDate, lines: [{ name: 'Angebot Fotoshooting', quantity: '1', unit: 'day', unitPrice: net }] }))['id'] as string;
   const e1 = await estimate(mueller, '2026-05-10', 41_58); // 49,90
   const e2 = await estimate(huber, '2026-05-10', 100_00);
   const e3 = await estimate(mueller, '2026-03-01', 100_00);

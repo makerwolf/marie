@@ -106,7 +106,7 @@ test('invoices: an amount in the search finds the invoice; a period narrows it',
   });
   const customer = await owner.command<{ contact: { id: string } }>('contact.create', { kind: 'company', name: 'Beispiel Kunde GmbH', addressLine1: 'Musterweg 1', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU99999999', isCustomer: true });
   for (const [price, issueDate] of [[10_000, TODAY], [25_000, LONG_AGO]] as const) {
-    const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: customer.contact.id, issueDate, serviceFrom: issueDate, dueDate: issueDate, lines: [{ description: 'Beratung', unitPrice: price }] });
+    const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: customer.contact.id, issueDate, serviceFrom: issueDate, dueDate: issueDate, lines: [{ name: 'Beratung', unitPrice: price }] });
     const check = await owner.command<{ issues: { id: string; severity: string }[] }>('invoice.validate', { id: draft.id });
     await owner.command('invoice.issue', { id: draft.id, acknowledgedWarnings: check.issues.filter((entry) => entry.severity === 'warning').map((entry) => entry.id) });
   }
