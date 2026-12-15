@@ -42,13 +42,11 @@ export const layoutsDe = {
   'layouts.save.name': 'Speichern',
 
   'layouts.editor.title': 'Layout {name}',
-  'layouts.editor.lead': 'Rechts stellen Sie ein, links sehen Sie das echte Dokument, so wie MARIE es zeichnet. Die Vorschau zeigt erfundene Empfänger und Positionen mit Ihren Firmendaten.',
   'layouts.editor.loading': 'Das Layout wird geladen …',
   'layouts.editor.builtIn': 'Dieses Layout ist mitgeliefert und lässt sich nicht ändern. Legen Sie eine Kopie an, um ein eigenes Layout zu gestalten.',
   'layouts.editor.makeCopy': 'Kopie anlegen',
   'layouts.editor.copyName': '{name} (Kopie)',
   'layouts.editor.readOnly': 'Sie dürfen dieses Layout ansehen, aber nicht ändern.',
-  'layouts.editor.isStandard': 'Dies ist das Standard-Layout.',
   'layouts.editor.apply': 'Übernehmen',
   'layouts.editor.discard': 'Verwerfen',
   'layouts.editor.saved': 'Als Version {n} gespeichert.',

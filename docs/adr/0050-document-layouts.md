@@ -686,3 +686,7 @@ only) or with a screen reader; the panel scrolls its open section to the top by 
 preview); the selection of an element with two frames (Anschriftfeld, Zahlung) highlights both when it comes from the heading; the
 panel is a plain list of disclosures, not a landmark per section; a drag selects before it moves, so a drag of a frame always opens its
 section.
+
+Changed on 2026-12-16 after the owner's first look: what stood above the preview took a fifth of the window. The lead sentence is gone, the
+note "Dies ist das Standard-Layout" is the mark "Standard" beside the title, the toolbar is one row (from 100 rem its
+labels stand beside their fields), and the state of the preview stands in the title row, so the page no longer moves when it comes and goes.

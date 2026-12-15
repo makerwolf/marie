@@ -218,12 +218,18 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
   const state = preview.checking ? t('layouts.editor.checking') : dirty ? t('layouts.editor.dirty') : savedNo !== undefined ? t('layouts.editor.saved', { n: savedNo }) : t('layouts.editor.unchanged');
   const sampleChoices = options.samples.map((id) => ({ id, label: i18n.has(`layouts.sample.${id}`) ? t(`layouts.sample.${id}` as MessageKey) : id }));
 
+  // Beside the panes it stands in the header row, so that the page in the preview does not move when the sentence comes and goes.
+  const previewState = (
+    <p className={`hint ${styles['previewState']}`} role="status" data-testid="layout-preview-state">
+      {preview.checking ? t('layouts.preview.updating') : errors.length > 0 && preview.bytes !== undefined ? t('layouts.preview.stale') : preview.bytes === undefined ? t('layouts.preview.none') : ''}
+    </p>
+  );
+
   return (
     <div className={styles['page']} data-wide={wide ? 'true' : undefined}>
-      <PageHeader title={t('layouts.editor.title', { name: detail.name })} lead={t('layouts.editor.lead')} actions={back} compact />
+      <PageHeader title={t('layouts.editor.title', { name: detail.name })} mark={<>{detail.isStandard && <span className="status status-posted">{t('layouts.standard')}</span>}{wide && previewState}</>} actions={back} compact />
       <LeaveGuard dirty={dirty} />
       <div className={styles['notes']}>
-        {detail.isStandard && <Alert kind="info" live={false}>{t('layouts.editor.isStandard')}</Alert>}
         {detail.builtIn && (
           <Alert kind="info" live={false}>
             <span>{t('layouts.editor.builtIn')}</span>
@@ -327,9 +333,7 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
               </div>
             )}
           </div>
-          <p className="hint" role="status" data-testid="layout-preview-state">
-            {preview.checking ? t('layouts.preview.updating') : errors.length > 0 && preview.bytes !== undefined ? t('layouts.preview.stale') : preview.bytes === undefined ? t('layouts.preview.none') : ''}
-          </p>
+          {!wide && previewState}
           {preview.error !== undefined && <ErrorNotice error={preview.error} />}
           <div
             className={styles['viewer']}
