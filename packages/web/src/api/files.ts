@@ -110,14 +110,17 @@ export function uploadBankStatement(file: File, bankAccountId: string, options: 
   return postFile<StatementUploadResult>(`/api/files/bank-statements?bankAccountId=${encodeURIComponent(bankAccountId)}`, file, options);
 }
 
-/** Stores an image as the company logo (the server checks type, size and colour model). Resolves with the id of the stored file. */
-export async function uploadLogo(file: File): Promise<string> {
+/**
+ * Stores an image as the company logo, or with `purpose: 'letter_paper'` as the letter paper of a layout (a larger limit; the server checks type, size and
+ * colour model either way), or with `purpose: 'font'` a TTF or OTF file for `font.create` (ADR-0050 slice 6). Resolves with the id of the stored file.
+ */
+export async function uploadLogo(file: File, purpose: 'logo' | 'letter_paper' | 'font' = 'logo'): Promise<string> {
   let response: Response;
   try {
     response = await fetch('/api/files/logo', {
       method: 'POST',
       credentials: 'same-origin',
-      headers: { 'X-Marie-Request': '1', 'X-Marie-File-Name': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream', Accept: 'application/json' },
+      headers: { 'X-Marie-Request': '1', 'X-Marie-File-Name': encodeURIComponent(file.name), 'Content-Type': 'application/octet-stream', Accept: 'application/json', ...(purpose !== 'logo' && { 'X-Marie-File-Purpose': purpose }) },
       body: file,
     });
   } catch (error) {
@@ -135,4 +138,36 @@ export async function uploadLogo(file: File): Promise<string> {
     throw error;
   }
   return (body as { fileId: string }).fileId;
+}
+
+export type LayoutImportResult = CommandOutput<'layout.import'>;
+
+/**
+ * Makes a layout from a layout file (ADR-0050 slice 6): the file is the raw request body (up to 25 MB), the optional name goes in a header. A file MARIE
+ * refuses as a whole rejects with an `ApiError`; a layout with problems resolves with `created: false` and the problems.
+ */
+export async function importLayoutFile(file: File, name?: string): Promise<LayoutImportResult> {
+  let response: Response;
+  try {
+    response = await fetch('/api/layouts/import', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'X-Marie-Request': '1', 'Content-Type': 'application/octet-stream', Accept: 'application/json', ...(name !== undefined && name.trim() !== '' && { 'X-Marie-Layout-Name': encodeURIComponent(name.trim()) }) },
+      body: file,
+    });
+  } catch (error) {
+    throw new NetworkError({ cause: error });
+  }
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    body = undefined;
+  }
+  if (!response.ok) {
+    const error = new ApiError(response.status, parseErrorBody(body, response.status, response.headers.get('Retry-After')));
+    if (response.status === 401 && error.reason === 'unauthenticated') notifyUnauthenticated();
+    throw error;
+  }
+  return body as LayoutImportResult;
 }

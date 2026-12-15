@@ -1,7 +1,7 @@
 import { deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { InvoicingError } from './errors.js';
-import { checkLogoPixels, imagePixelSize, jpegFrame } from './logo-image.js';
+import { checkImagePixels, checkLogoPixels, imagePixelSize, jpegFrame } from './logo-image.js';
 
 // CRCs are not checked by the code under test (nor by png-js), so the chunks carry zeros.
 const chunk = (type: string, data: Buffer): Buffer => {
@@ -87,5 +87,18 @@ describe('logo image check', () => {
     refuses(jpeg(10, 10, segment(0xc8)), 'image/jpeg');
     // a Huffman table (0xC4) in front is skipped and the real frame is read
     expect(jpegFrame(jpeg(10, 10, segment(0xc4)))).toMatchObject({ width: 10, height: 10 });
+  });
+});
+
+describe('letter paper image check', () => {
+  it('lets a page through that is too large for a logo, and has a limit of its own', () => {
+    // A4 at 400 dpi
+    expect(() => checkImagePixels(png(3307, 4677), 'image/png', 'letter_paper')).not.toThrow();
+    expect(() => checkImagePixels(png(3307, 4677), 'image/png', 'logo')).toThrow(InvoicingError);
+    expect(() => checkImagePixels(jpeg(6000, 5000), 'image/jpeg', 'letter_paper')).toThrow(expect.objectContaining({ code: 'letter_paper_too_large' }));
+  });
+
+  it('refuses compressed data that inflates to more than the header says', () => {
+    expect(() => checkImagePixels(png(40, 20, { idat: deflateSync(Buffer.alloc(5_000_000)) }), 'image/png', 'letter_paper')).toThrow(InvoicingError);
   });
 });

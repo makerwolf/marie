@@ -3,7 +3,7 @@
  * typed into stored lines with amounts, checking a document (the country rules plus MARIE's own technical checks),
  * and turning a stored document into command output.
  */
-import { checkLogoPixels } from './logo-image.js';
+import { checkImagePixels, type ImagePurpose } from './logo-image.js';
 import type { CountryRegistry, HandlerContext } from '@marie/core';
 import {
   OutsideKnowledgeError,
@@ -515,15 +515,25 @@ async function logoBytes(context: HandlerContext, fileId: string): Promise<{ rea
   return { bytes, mimeType: file.mimeType, sha256: file.sha256 };
 }
 
-/** The logo a document is rendered with: the one a profile (or a frozen organization snapshot) names. Old snapshots have no field: no logo. */
-export async function logoOf(context: HandlerContext, logoFileId: string | null | undefined): Promise<RenderInput['logo']> {
-  if (logoFileId === null || logoFileId === undefined) return undefined;
-  const logo = await logoBytes(context, logoFileId);
-  if (logo === undefined) return undefined;
-  // A logo stored before the size check existed must not inflate to a huge image in the server process either.
-  checkLogoPixels(logo.bytes, logo.mimeType);
-  return { bytes: logo.bytes, mimeType: logo.mimeType };
+/** The bytes of a stored file that is no image to draw (a font), or an image of which only the header is read: no pixel check. */
+export async function storedFileOf(context: HandlerContext, fileId: string | null | undefined): Promise<RenderInput['logo']> {
+  if (fileId === null || fileId === undefined) return undefined;
+  const file = await logoBytes(context, fileId);
+  return file === undefined ? undefined : { bytes: file.bytes, mimeType: file.mimeType };
 }
+
+/** An image to draw. One stored before the size check existed must not inflate to a huge image in the server process either. */
+async function imageOf(context: HandlerContext, fileId: string | null | undefined, purpose: ImagePurpose): Promise<RenderInput['logo']> {
+  const image = await storedFileOf(context, fileId);
+  if (image !== undefined) checkImagePixels(image.bytes, image.mimeType, purpose);
+  return image;
+}
+
+/** The logo a document is rendered with: the one a profile (or a frozen organization snapshot) names. Old snapshots have no field: no logo. Further images of a layout too. */
+export const logoOf = (context: HandlerContext, logoFileId: string | null | undefined): Promise<RenderInput['logo']> => imageOf(context, logoFileId, 'logo');
+
+/** The letter paper of a layout: it fills the page and may have more pixels than a logo. */
+export const letterPaperOf = (context: HandlerContext, fileId: string | null | undefined): Promise<RenderInput['logo']> => imageOf(context, fileId, 'letter_paper');
 
 /** For the endpoint that shows a logo: only a file that some version of the profile names as logo; undefined for anything else. Writes no file access log row. */
 export async function readLogo(context: HandlerContext, fileId: string): Promise<{ readonly bytes: Uint8Array; readonly mimeType: string; readonly sha256: string } | undefined> {

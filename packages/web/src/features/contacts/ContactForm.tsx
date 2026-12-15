@@ -7,6 +7,7 @@ import { readStored, writeStored } from '../../lib/storage';
 import { ErrorNotice } from '../../ui/Alert';
 import { DateField } from '../../ui/DateField';
 import { Field, TextField } from '../../ui/Field';
+import { MARIE_STANDARD, useLayoutChoices } from '../layouts/LayoutChoice';
 import { IdentifierHint } from './IdentifierHint';
 import { COUNTRIES, countryName, type Contact } from './model';
 
@@ -28,6 +29,8 @@ interface FormState {
   phone: string;
   paymentDays: string;
   language: '' | 'de-AT' | 'en';
+  /** The default layout: '' (the standard), `marie_standard` or a layout id. */
+  layoutRef: string;
   isCustomer: boolean;
   isSupplier: boolean;
   consent: boolean;
@@ -61,6 +64,7 @@ function initialState(contact: Contact | undefined, defaults: { isCustomer: bool
     phone: contact?.phone ?? '',
     paymentDays: contact?.defaultPaymentDays === null || contact?.defaultPaymentDays === undefined ? '' : String(contact.defaultPaymentDays),
     language: contact?.defaultLanguage ?? '',
+    layoutRef: contact?.defaultLayoutRef ?? '',
     isCustomer: contact?.isCustomer ?? defaults.isCustomer,
     isSupplier: contact?.isSupplier ?? defaults.isSupplier,
     consent: contact?.eInvoiceConsent ?? false,
@@ -98,6 +102,9 @@ export function ContactForm({
   const [showMissing, setShowMissing] = useState(false);
   const set = <K extends keyof FormState>(key: K, value: FormState[K]): void => setState((current) => ({ ...current, [key]: value }));
   const consent = parseDateText(state.consentDate);
+  const layoutChoices = useLayoutChoices();
+  // a layout that was deleted meanwhile is not sent back (the server would refuse it); the standard stays shown with a hint
+  const layoutGone = state.layoutRef !== '' && layoutChoices.loaded && !layoutChoices.exists(state.layoutRef);
 
   const save = useMutation({
     mutationFn: async (): Promise<Contact> => {
@@ -118,6 +125,7 @@ export function ContactForm({
         isSupplier: state.isSupplier,
         defaultPaymentDays: days,
         defaultLanguage: state.language === '' ? null : state.language,
+        defaultLayoutRef: state.layoutRef === '' || layoutGone ? null : state.layoutRef,
         eInvoiceConsent: state.consent,
         eInvoiceConsentDate: state.consent && consent.ok ? consent.iso : null,
         notes: blank(state.notes),
@@ -236,6 +244,23 @@ export function ContactForm({
           </select>
         )}
       </Field>
+      {layoutChoices.loaded && layoutChoices.hasOwn && (
+        <Field label={t('contact.layout.label')} hint={layoutGone ? t('contact.layout.gone') : t('contact.layout.hint')}>
+          {(aria) => (
+            <select className="select" data-testid="contact-form-layout" {...aria} value={layoutGone ? '' : state.layoutRef} onChange={(event) => set('layoutRef', event.target.value)}>
+              <option value="">{t('contact.layout.standard', { name: layoutChoices.standardName ?? '' })}</option>
+              {layoutChoices.layouts.map((layout) => {
+                const key = layout.builtIn ? (layout.key ?? MARIE_STANDARD) : (layout.id ?? '');
+                return (
+                  <option key={key} value={key}>
+                    {layout.name}
+                  </option>
+                );
+              })}
+            </select>
+          )}
+        </Field>
+      )}
       <label className="check">
         <input type="checkbox" checked={state.consent} onChange={(event) => set('consent', event.target.checked)} />
         <span>

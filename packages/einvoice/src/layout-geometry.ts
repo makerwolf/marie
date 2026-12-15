@@ -7,15 +7,17 @@ import { FOOTER_TOP_STD, MM, PAGE_WIDTH_MM, layoutAreas, leftEdgeMm, pageMetrics
 import { FOOTER_FIELDS, type DocumentLayout, type RequiredSellerStatement } from './layout.js';
 
 export interface GeometryElement {
-  /** `logo`, `contact`, `footerColumn.<index>`. */
+  /** `logo`, `contact`, `footerColumn.<index>`, `extra.<id>`, `infoBlock` (only when it is free). */
   readonly id: string;
   /** The path of the element in the layout, where a problem about it points. */
   readonly path: string;
-  readonly area: 'letterhead' | 'footer';
+  readonly area: 'letterhead' | 'footer' | 'infoBlock';
   readonly free: boolean;
   readonly rect: RectMm;
   /** The required statements of the business this element is the only one to print. */
   readonly carries: readonly RequiredSellerStatement[];
+  /** The element prints what the law asks for on every document (the number, the dates): nothing may cover it. */
+  readonly required?: boolean;
 }
 
 /** A placed contact block has six lines at most (three of address, phone, e-mail, web) of 8 pt with 1.5 pt between: about 24 mm. */
@@ -41,7 +43,8 @@ export function layoutElements(layout: DocumentLayout, context: GeometryContext)
 
   const { logo, contact } = layout.letterhead;
   const logoCarries: RequiredSellerStatement[] = !context.hasLogo && required.has('name') && !nameElsewhere ? ['name'] : [];
-  const logoHeight = context.hasLogo ? logo.heightMm : NAME_HEIGHT_MM;
+  const nameHeight = NAME_HEIGHT_MM * Math.max(1, m.scale.businessName);
+  const logoHeight = context.hasLogo ? logo.heightMm : nameHeight;
   if (logo.free !== undefined) {
     elements.push({ id: 'logo', path: 'letterhead.logo.free', area: 'letterhead', free: true, rect: { xMm: leftEdgeMm(logo.free, logo.widthMm), yMm: logo.free.yMm, widthMm: logo.widthMm, heightMm: logoHeight }, carries: logoCarries });
   } else if (context.hasLogo) {
@@ -49,22 +52,27 @@ export function layoutElements(layout: DocumentLayout, context: GeometryContext)
     elements.push({ id: 'logo', path: 'letterhead.logo', area: 'letterhead', free: false, rect: { xMm: x, yMm: 36 / MM, widthMm: logo.widthMm, heightMm: logo.heightMm }, carries: [] });
   } else {
     const at = m.letterhead.nameBox(logo.place);
-    elements.push({ id: 'logo', path: 'letterhead.logo', area: 'letterhead', free: false, rect: { xMm: at.x / MM, yMm: 36 / MM, widthMm: 250 / MM, heightMm: NAME_HEIGHT_MM }, carries: logoCarries });
+    elements.push({ id: 'logo', path: 'letterhead.logo', area: 'letterhead', free: false, rect: { xMm: at.x / MM, yMm: 36 / MM, widthMm: 250 / MM, heightMm: nameHeight }, carries: logoCarries });
   }
   if (contact.visible) {
     const carries: RequiredSellerStatement[] = required.has('address') && !addressElsewhere ? ['address'] : [];
     if (contact.free !== undefined) {
       elements.push({ id: 'contact', path: 'letterhead.contact.free', area: 'letterhead', free: true, rect: { xMm: leftEdgeMm(contact.free, contact.free.widthMm), yMm: contact.free.yMm, widthMm: contact.free.widthMm, heightMm: contact.free.maxHeightMm }, carries });
     } else {
-      elements.push({ id: 'contact', path: 'letterhead.contact', area: 'letterhead', free: false, rect: { xMm: m.letterhead.contact.x / MM, yMm: 36 / MM, widthMm: m.letterhead.contact.width / MM, heightMm: CONTACT_NOMINAL_HEIGHT_MM }, carries });
+      elements.push({ id: 'contact', path: 'letterhead.contact', area: 'letterhead', free: false, rect: { xMm: m.letterhead.contact.x / MM, yMm: 36 / MM, widthMm: m.letterhead.contact.width / MM, heightMm: CONTACT_NOMINAL_HEIGHT_MM * Math.max(1, m.scale.contact) }, carries });
     }
+  }
+
+  const info = layout.infoBlock?.free;
+  if (info !== undefined) {
+    elements.push({ id: 'infoBlock', path: 'infoBlock.free', area: 'infoBlock', free: true, rect: { xMm: leftEdgeMm(info, info.widthMm), yMm: info.yMm, widthMm: info.widthMm, heightMm: info.maxHeightMm }, carries: [], required: true });
   }
 
   // Footer columns. A placed column keeps the x of its slot among all columns and stands at the top of the standard footer; its height is its
   // number of items at 7 pt with 1.5 pt between (the business may lack a field, so this is the most it needs, wrapping aside).
   const count = layout.footer.columns.length;
   const slotWidth = (m.width - 6 * (count - 1)) / count;
-  const s = layout.type.baseSizePt / 9;
+  const s = m.scale.footer;
   layout.footer.columns.forEach((column, index) => {
     const frame = layout.footer.columnFrames?.[index] ?? null;
     const carries: RequiredSellerStatement[] = [];
@@ -82,6 +90,11 @@ export function layoutElements(layout: DocumentLayout, context: GeometryContext)
       const heightPt = Math.max(1, column.length) * (7 * s + 1.5 * s) * 1.2;
       elements.push({ id: `footerColumn.${index}`, path: `footer.columns.${index}`, area: 'footer', free: false, rect: { xMm: (m.left + index * (slotWidth + 6)) / MM, yMm: FOOTER_TOP_STD / MM, widthMm: slotWidth / MM, heightMm: heightPt / MM }, carries });
     }
+  });
+  // Free text fields and images in the letterhead or the footer (ADR-0050 slice 6): always a free frame; they carry no statement the country asks for.
+  (layout.extras ?? []).forEach((extra, index) => {
+    if (extra.area === 'bodyEnd') return;
+    elements.push({ id: `extra.${extra.id}`, path: `extras.${index}`, area: extra.area, free: true, rect: { xMm: leftEdgeMm(extra, extra.widthMm), yMm: extra.yMm, widthMm: extra.widthMm, heightMm: extra.maxHeightMm }, carries: [] });
   });
   return elements;
 }

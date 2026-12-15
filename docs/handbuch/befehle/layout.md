@@ -8,7 +8,9 @@ Zurück zur [Übersicht aller Befehle](README.md).
 |---|---|---|
 | [`layout.create`](#layoutcreate) | `invoices:write` | `draft` |
 | [`layout.delete`](#layoutdelete) | `invoices:write` | `draft` |
+| [`layout.export`](#layoutexport) | `invoices:read` | `read` |
 | [`layout.get`](#layoutget) | `invoices:read` | `read` |
+| [`layout.import`](#layoutimport) | `invoices:write` | `draft` |
 | [`layout.list`](#layoutlist) | `invoices:read` | `read` |
 | [`layout.options`](#layoutoptions) | `invoices:read` | `read` |
 | [`layout.preview`](#layoutpreview) | `invoices:read` | `read` |
@@ -19,7 +21,7 @@ Zurück zur [Übersicht aller Befehle](README.md).
 
 ## layout.create
 
-Make a new layout as a copy of another one: `copyFrom` is an id or `marie_standard` (the default). It becomes version 1 and is not the standard until layout.set_standard. A copy of the built-in layout takes the logo of the organization profile; a copy of an own layout takes that layout's logo.
+Make a new layout as a copy of another one: `copyFrom` is an id or `marie_standard` (the default). It becomes version 1 and is not the standard until layout.set_standard. A copy of the built-in layout takes the logo of the organization profile; a copy of an own layout takes that layout's logo, letter paper and extra images.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -45,6 +47,11 @@ Eingabe:
   versionNo: number | null;
   isStandard: boolean;
   logoFileId: string | null;
+  letterPaperFileId: string | null;
+  letterPaperFollowingFileId: string | null;
+  extraImageFileIds: {
+    [key: string]: string;
+  };
 }
 ```
 
@@ -78,7 +85,39 @@ Eingabe:
   versionNo: number | null;
   isStandard: boolean;
   logoFileId: string | null;
+  letterPaperFileId: string | null;
+  letterPaperFollowingFileId: string | null;
+  extraImageFileIds: {
+    [key: string]: string;
+  };
   deleted: boolean;
+}
+```
+
+</details>
+
+## layout.export
+
+Export a layout as a file to pass on (the current version of an own layout, or `marie_standard`, which takes the logo of the organization profile): `fileName` (`&lt;layout name&gt;.marie-layout.json`) and `contentBase64`, one UTF-8 JSON file with the layout data and its images (logo, letter paper, further images) as base64 with their sha256. No data of the organization is in it (no ids, no profile, no contact). **Own fonts are not put into the file** (passing a font file on is a matter of its licence): the file names them, and whoever imports it uses an own font of the same name or Inter instead. The file is read by layout.import, here or in another organization or installation.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `invoices:read` | `read` (liest nur) | – |
+
+Eingabe:
+
+```ts
+{
+  id: string | "marie_standard";
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  fileName: string;
+  contentBase64: string;
 }
 ```
 
@@ -111,6 +150,11 @@ Eingabe:
   versionNo: number | null;
   isStandard: boolean;
   logoFileId: string | null;
+  letterPaperFileId: string | null;
+  letterPaperFollowingFileId: string | null;
+  extraImageFileIds: {
+    [key: string]: string;
+  };
   layout: {
     [key: string]: unknown;
   };
@@ -121,6 +165,54 @@ Eingabe:
       type: string;
       id: string;
     };
+  }[];
+}
+```
+
+</details>
+
+## layout.import
+
+Make a new layout from a layout file (`contentBase64`: the bytes of a file made by layout.export, at most 25 MB; `name`: optional, else the name in the file; a name that is taken gets " (2)", " (3)" ...). The file is untrusted: it must be of the format `marie-layout` version 1 (`layout_file_unsupported` otherwise) with the expected shape (`layout_file_invalid`, also for a damaged or changed image: the checksum is checked); every image goes through the same checks as an upload of its purpose (type by content, size, pixels). The layout is checked as layout.update checks it, with THIS organization's statements, own fonts and images. With errors nothing is created and nothing is stored: `{ created: false, problems }`. Otherwise `created: true`, the new layout (version 1, never the standard, never an existing one overwritten) and the warnings in `problems`. Own fonts are not in a file: where the organization has an own font of exactly the named name it is used, else the layout takes Inter and `replacedFonts` lists the names.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `invoices:write` | `draft` (Entwurf) | [`layout.delete`](#layoutdelete) |
+
+Eingabe:
+
+```ts
+{
+  contentBase64: string;
+  name?: string;
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  created: boolean;
+  layout: {
+    builtIn: boolean;
+    key: string | null;
+    id: string | null;
+    name: string;
+    versionNo: number | null;
+    isStandard: boolean;
+    logoFileId: string | null;
+    letterPaperFileId: string | null;
+    letterPaperFollowingFileId: string | null;
+    extraImageFileIds: {
+      [key: string]: string;
+    };
+  } | null;
+  replacedFonts: string[];
+  problems: {
+    severity: "error" | "warning";
+    code: string;
+    path: string;
+    subject?: string;
   }[];
 }
 ```
@@ -153,6 +245,11 @@ Record<string, unknown>
     versionNo: number | null;
     isStandard: boolean;
     logoFileId: string | null;
+    letterPaperFileId: string | null;
+    letterPaperFollowingFileId: string | null;
+    extraImageFileIds: {
+      [key: string]: string;
+    };
   }[];
 }
 ```
@@ -161,7 +258,7 @@ Record<string, unknown>
 
 ## layout.options
 
-What a layout editor offers: the fonts (id, label, kind, scripts, tabular figures), the ranges the check enforces (margin, base size, logo size, footer columns, items and text length, minimum contrast of the accent colour, the free positions and the smallest frame), the areas free elements may use per form of the address field, the locked and the optional table columns, the footer fields, the sample documents of layout.preview, the kinds of document (`documentKinds`: a layout may change the table columns per kind in `deviations`) and the statements of the business the organization's country asks for on the first page (`requiredSellerStatements`).
+What a layout editor offers: the fonts (id, label, kind, scripts, tabular figures, styles; the own fonts of the organization come after the shipped ones as `own:&lt;uuid&gt;`, see font.list), the ranges the check enforces (margin, base size, logo size, footer columns, items and text length, minimum contrast of the accent colour, the free positions and the smallest frame, the further elements: count, text length, size at the end of the body), the areas free elements may use per form of the address field, the locked and the optional table columns, the footer fields, the sample documents of layout.preview, the kinds of document (`documentKinds`: a layout may change the table columns per kind in `deviations`) and the statements of the business the organization's country asks for on the first page (`requiredSellerStatements`).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -180,9 +277,10 @@ Record<string, unknown>
   fonts: {
     id: string;
     label: string;
-    kind: "sans" | "serif" | "condensed" | "mono";
+    kind: "sans" | "serif" | "condensed" | "mono" | "own";
     scripts: string[];
     tabularFigures: boolean;
+    styles: string[];
   }[];
   ranges: {
     marginMm: {
@@ -194,6 +292,10 @@ Record<string, unknown>
       max: number;
     };
     logoWidthMm: {
+      min: number;
+      max: number;
+    };
+    extraTextSizePt: {
       min: number;
       max: number;
     };
@@ -228,7 +330,30 @@ Record<string, unknown>
       min: number;
       max: number;
     };
+    extrasMax: number;
+    extraTextLength: {
+      min: number;
+      max: number;
+    };
+    extraBodyWidthMm: {
+      min: number;
+      max: number;
+    };
+    extraBodyMaxHeightMm: {
+      min: number;
+      max: number;
+    };
+    extraSpaceAboveMm: {
+      min: number;
+      max: number;
+    };
   };
+  blockSizes: {
+    block: string;
+    standardPt: number;
+    min: number;
+    max: number;
+  }[];
   areas: {
     A: {
       letterhead: {
@@ -243,6 +368,12 @@ Record<string, unknown>
         widthMm: number;
         heightMm: number;
       };
+      infoBlock: {
+        xMm: number;
+        yMm: number;
+        widthMm: number;
+        heightMm: number;
+      };
     };
     B: {
       letterhead: {
@@ -252,6 +383,12 @@ Record<string, unknown>
         heightMm: number;
       };
       footer: {
+        xMm: number;
+        yMm: number;
+        widthMm: number;
+        heightMm: number;
+      };
+      infoBlock: {
         xMm: number;
         yMm: number;
         widthMm: number;
@@ -272,7 +409,7 @@ Record<string, unknown>
 
 ## layout.preview
 
-Draw a sample document with a layout that is not saved: give the layout data (as layout.get shows it), optionally a logo (`logoFileId`: a file stored with organization_logo.store; null: no logo; left out: the profile's logo) and a `sample` (short, several_pages, discount_advance, payment_code, long_recipient, estimate; default short) in `language` de or en (default de). `documentKind` (invoice, estimate, cancellation, advance, final) draws the sample as that kind of document with its title, so that the layout's deviation for it shows. The layout is checked as layout.update checks it. `problems` lists all of them with their `severity`: with an error there is no page (`contentBase64` is null, `frames` is empty, the page size is null and `pageCount` is 0); warnings (`elements_overlap`, `content_overflows`: lines of a free frame that did not fit) come with the page. Without errors `contentBase64` is the PDF, drawn with the organization's own data and invented recipient and lines, marked as a draft. `frames` says where the renderer drew each element (logo, contact, returnAddress, addressField, infoBlock, table, paymentCode, footer, footerColumn), in millimetres from the top-left corner of the page, with its page number from 1 (`table`, `footer` and `footerColumn` once per page); `logo` has `kind` logo or name. A free `contact` or `footerColumn` reports its frame, with `overflow: true` when lines were cut. `areas` is the room of free elements (letterhead, footer) for the layout's address field form, null when that is not valid. Nothing is stored.
+Draw a sample document with a layout that is not saved: give the layout data (as layout.get shows it), optionally a logo (`logoFileId`: a file stored with organization_logo.store; null: no logo; left out: the profile's logo) and a `sample` (short, several_pages, discount_advance, payment_code, long_recipient, estimate; default short) in `language` de or en (default de). `documentKind` (invoice, estimate, cancellation, advance, final) draws the sample as that kind of document with its title, so that the layout's deviation for it shows. The layout is checked as layout.update checks it. `problems` lists all of them with their `severity`: with an error there is no page (`contentBase64` is null, `frames` is empty, the page size is null and `pageCount` is 0); warnings (`elements_overlap`, `content_overflows`: lines of a free frame or of a text extra that did not fit; `content_grows`: the information block needed more room than its frame and became higher, nothing is left out) come with the page. Without errors `contentBase64` is the PDF, drawn with the organization's own data and invented recipient and lines, marked as a draft. `frames` says where the renderer drew each element (logo, contact, returnAddress, addressField, infoBlock, table, paymentCode, footer, footerColumn), in millimetres from the top-left corner of the page, with its page number from 1 (`table`, `footer` and `footerColumn` once per page); `logo` has `kind` logo or name. A free `contact` or `footerColumn` reports its frame, with `overflow: true` when lines were cut. A further element is the frame `extra` with its `id` and `kind` (`text` or `image`); one at the end of the body reports what it took. `areas` is the room of free elements (letterhead, footer) for the layout's address field form, null when that is not valid. Nothing is stored.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -286,6 +423,11 @@ Eingabe:
     [key: string]: unknown;
   };
   logoFileId?: string | null;
+  letterPaperFileId?: string | null;
+  letterPaperFollowingFileId?: string | null;
+  extraImageFileIds?: {
+    [key: string]: string;
+  };
   sample?: "short" | "several_pages" | "discount_advance" | "payment_code" | "long_recipient" | "estimate";
   language?: "de" | "en";
   documentKind?: "invoice" | "estimate" | "cancellation" | "advance" | "final";
@@ -315,12 +457,19 @@ Eingabe:
       widthMm: number;
       heightMm: number;
     };
+    infoBlock: {
+      xMm: number;
+      yMm: number;
+      widthMm: number;
+      heightMm: number;
+    };
   } | null;
   contentBase64: string | null;
   frames: {
     element: string;
     index?: number;
-    kind?: "logo" | "name";
+    kind?: "logo" | "name" | "text" | "image";
+    id?: string;
     page: number;
     xMm: number;
     yMm: number;
@@ -331,6 +480,7 @@ Eingabe:
   pageWidthMm: number | null;
   pageHeightMm: number | null;
   pageCount: number;
+  letterPaper: boolean;
 }
 ```
 
@@ -364,6 +514,11 @@ Eingabe:
   versionNo: number | null;
   isStandard: boolean;
   logoFileId: string | null;
+  letterPaperFileId: string | null;
+  letterPaperFollowingFileId: string | null;
+  extraImageFileIds: {
+    [key: string]: string;
+  };
 }
 ```
 
@@ -398,6 +553,11 @@ Eingabe:
   versionNo: number | null;
   isStandard: boolean;
   logoFileId: string | null;
+  letterPaperFileId: string | null;
+  letterPaperFollowingFileId: string | null;
+  extraImageFileIds: {
+    [key: string]: string;
+  };
 }
 ```
 
@@ -431,6 +591,11 @@ Eingabe:
     versionNo: number | null;
     isStandard: boolean;
     logoFileId: string | null;
+    letterPaperFileId: string | null;
+    letterPaperFollowingFileId: string | null;
+    extraImageFileIds: {
+      [key: string]: string;
+    };
   }[];
 }
 ```
@@ -439,7 +604,7 @@ Eingabe:
 
 ## layout.update
 
-Save a new version of a layout: give the whole layout (as layout.get shows it), the version you read (`expectedVersion`, required) and, to change the logo, `logoFileId` (a file stored with organization_logo.store; null takes the logo away; left out keeps it). The layout is checked: a problem refuses it with `layout_invalid` and lists the problems (code, path) in the message, for example a statement of the business the country asks for on the first page that the footer leaves out. A newer version refuses with `layout_version_conflict`. The built-in layout cannot be changed (`layout_built_in`). Documents already issued keep the layout they were issued with.
+Save a new version of a layout: give the whole layout (as layout.get shows it), the version you read (`expectedVersion`, required) and, to change the logo, `logoFileId` (a file stored with organization_logo.store; null takes the logo away; left out keeps it). `letterPaperFileId` and `letterPaperFollowingFileId` do the same for the letter paper (Briefpapier: a full-page PNG or JPEG stored with organization_logo.store, purpose letter_paper; the pages after the first use it, an image of their own or none as the layout's `letterPaper.followingPages` says). While a letter paper is set the logo, the contact block and the footer are not printed and `letterPaper.statesSeller` is the person's statement that the paper carries the seller's statements. The layout is checked: a problem refuses it with `layout_invalid` and lists the problems (code, path) in the message, for example a statement of the business the country asks for on the first page that the footer leaves out. A newer version refuses with `layout_version_conflict`. `layout.type.sizes.&lt;block&gt;` gives a block a type size of its own in points (layout.options `blockSizes`); `layout.infoBlock` sets the block with the number and the dates: `arrangement` (`above`, `beside`) and a free frame `free`. Further elements: `layout.extras` (at most 12) are free text fields and images in the letterhead, the footer or at the end of the body (see layout.options for the ranges); the image file of an image extra is `extraImageFileIds[&lt;extra id&gt;]` (the whole map replaces the one of the version; left out keeps it; entries of an id that is no image extra of the layout are dropped; an image extra without a file is refused with `extra_image_missing`). The built-in layout cannot be changed (`layout_built_in`). Documents already issued keep the layout they were issued with.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -454,6 +619,11 @@ Eingabe:
     [key: string]: unknown;
   };
   logoFileId?: string | null;
+  letterPaperFileId?: string | null;
+  letterPaperFollowingFileId?: string | null;
+  extraImageFileIds?: {
+    [key: string]: string;
+  };
   expectedVersion: number;
 }
 ```
@@ -469,6 +639,11 @@ Eingabe:
   versionNo: number | null;
   isStandard: boolean;
   logoFileId: string | null;
+  letterPaperFileId: string | null;
+  letterPaperFollowingFileId: string | null;
+  extraImageFileIds: {
+    [key: string]: string;
+  };
 }
 ```
 

@@ -2,7 +2,7 @@ import { fireEvent, screen } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { renderIn } from '../../test/render';
 import { LayoutFrames, type FramesProps } from './LayoutFrames';
-import type { FreeFrame, Layout, PageFrame, Working } from './model';
+import type { Extra, FreeFrame, Layout, PageFrame, Working } from './model';
 
 // jsdom has no PointerEvent; a mouse event with the same fields is enough for the coordinates and the modifier.
 beforeAll(() => {
@@ -29,7 +29,7 @@ const LAYOUT: Layout = {
   footer: { columns: [[{ field: 'name' }], [{ field: 'phone' }], [{ field: 'vatId' }]], onEveryPage: true, pageNumbers: true },
   followingPages: { logo: false },
 };
-const WORKING: Working = { layout: LAYOUT, logoFileId: null };
+const WORKING: Working = { layout: LAYOUT, logoFileId: null, letterPaperFileId: null, letterPaperFollowingFileId: null, extraImageFileIds: {} };
 const OPTIONS = {
   fonts: [],
   ranges: {
@@ -48,9 +48,13 @@ const OPTIONS = {
     frameMaxHeightMm: { min: 5, max: 60 },
   },
   areas: {
-    A: { letterhead: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 27 }, footer: { xMm: 0, yMm: 252, widthMm: 210, heightMm: 45 } },
-    B: { letterhead: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 45 }, footer: { xMm: 0, yMm: 252, widthMm: 210, heightMm: 45 } },
+    A: { letterhead: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 27 }, footer: { xMm: 0, yMm: 252, widthMm: 210, heightMm: 45 }, infoBlock: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 160 } },
+    B: { letterhead: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 45 }, footer: { xMm: 0, yMm: 252, widthMm: 210, heightMm: 45 }, infoBlock: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 160 } },
   },
+  blockSizes: [
+    { block: 'infoBlock', standardPt: 9, min: 6, max: 14 },
+    { block: 'title', standardPt: 16, min: 9, max: 32 },
+  ],
   lockedTableColumns: [],
   optionalTableColumns: [],
   footerFields: [],
@@ -117,6 +121,20 @@ describe('frames over the page', () => {
     expect(small.tagName).toBe('DIV');
     expect(small).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByTestId('frame-logo').tagName).toBe('BUTTON');
+  });
+
+  it('takes the block with the number and the dates to a free position with a plain drag, and resizes it at its corner', () => {
+    const info: PageFrame = { element: 'infoBlock', page: 1, xMm: 125, yMm: 51, widthMm: 65, heightMm: 40 };
+    const { onChange, onJump } = setup({ frames: [...FRAMES, info] });
+    drag(screen.getByTestId('frame-infoBlock'), { x: 300, y: 150 }, { x: 300, y: 170 });
+    release();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0]?.[0].layout.infoBlock).toEqual({ free: { anchor: 'right', xMm: 20, yMm: 61, widthMm: 65, maxHeightMm: 40.5 } });
+    const corner = screen.getByTestId('frame-infoBlock').parentElement!.querySelector('[data-testid^="frame-free"]') as HTMLElement;
+    drag(corner, { x: 380, y: 182 }, { x: 380, y: 142 });
+    release();
+    expect(onChange.mock.calls.at(-1)?.[0].layout.infoBlock.free).toMatchObject({ yMm: 51, widthMm: 65, maxHeightMm: 20.5 });
+    expect(onJump).not.toHaveBeenCalled();
   });
 
   it('jumps to the group of the element on a click', () => {
@@ -273,7 +291,7 @@ describe('the live state of a resize', () => {
   });
 });
 
-const withLayout = (change: (layout: Layout) => Layout): Working => ({ layout: change(LAYOUT), logoFileId: null });
+const withLayout = (change: (layout: Layout) => Layout): Working => ({ layout: change(LAYOUT), logoFileId: null, letterPaperFileId: null, letterPaperFollowingFileId: null, extraImageFileIds: {} });
 const freeLogo = (anchor: 'left' | 'right', xMm: number, yMm: number): Working => withLayout((layout) => ({ ...layout, letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, free: { anchor, xMm, yMm } } } }));
 const FREE_CONTACT: FreeFrame = { anchor: 'right', xMm: 20, yMm: 10, widthMm: 60, maxHeightMm: 25 };
 const lastOf = (onChange: ReturnType<typeof vi.fn>): [Working, boolean] => onChange.mock.calls.at(-1) as [Working, boolean];
@@ -403,5 +421,66 @@ describe('free positions', () => {
     const footer = lastOf(onChange)[0].layout.footer;
     expect(footer.columns[2]).toEqual([{ field: 'name' }]);
     expect(footer.columnFrames).toEqual([frame, null, null]);
+  });
+});
+
+describe('further elements (extras)', () => {
+  const slogan: Extra = { id: 'e1', area: 'letterhead', kind: 'text', anchor: 'left', xMm: 90, yMm: 8, widthMm: 30, maxHeightMm: 12, text: 'Hallo' };
+  const seal: Extra = { id: 'e2', area: 'bodyEnd', kind: 'image', place: 'right', widthMm: 40, maxHeightMm: 25, spaceAboveMm: 6 };
+  const withExtras = (...extras: Extra[]): Working => ({ ...WORKING, layout: { ...LAYOUT, extras } });
+  const extraFrames: PageFrame[] = [
+    ...FRAMES,
+    { element: 'extra', id: 'e1', kind: 'text', page: 1, xMm: 90, yMm: 8, widthMm: 30, heightMm: 12 },
+    { element: 'extra', id: 'e2', kind: 'image', page: 1, xMm: 150, yMm: 150, widthMm: 40, heightMm: 25 },
+  ];
+
+  it('shows a frame per extra, named by its number, and a click jumps to its card', () => {
+    const { onJump } = setup({ frames: extraFrames, working: withExtras(slogan, seal) });
+    fireEvent.click(screen.getByRole('button', { name: 'Zusätzliches Element 1: zu den Einstellungen springen' }));
+    expect(onJump).toHaveBeenLastCalledWith('layout-extra-e1');
+    fireEvent.click(screen.getByTestId('frame-extra-e2'));
+    expect(onJump).toHaveBeenLastCalledWith('layout-extra-e2');
+  });
+
+  it('drags a letterhead extra like a free element, inside its area, relative to its anchor', () => {
+    const { onChange } = setup({ frames: extraFrames, working: withExtras(slogan, seal) });
+    // 2 px per mm: 41 px right is 20.5 mm, 11 px down is 5.5 mm.
+    drag(screen.getByTestId('frame-extra-e1'), { x: 200, y: 30 }, { x: 241, y: 41 });
+    expect(screen.getAllByTestId('layout-zone')).toHaveLength(1);
+    release();
+    const next = lastOf(onChange)[0].layout.extras;
+    expect(next?.[0]).toMatchObject({ id: 'e1', anchor: 'left', xMm: 110.5, yMm: 13.5, widthMm: 30, maxHeightMm: 12 });
+    expect(next?.[1]).toEqual(seal);
+  });
+
+  it('keeps a dragged extra inside the letterhead area', () => {
+    const { onChange } = setup({ frames: extraFrames, working: withExtras(slogan) });
+    drag(screen.getByTestId('frame-extra-e1'), { x: 200, y: 30 }, { x: 5000, y: 5000 });
+    release();
+    // 45 mm high letterhead, 12 mm frame: y at most 33; 210 mm wide, 30 mm frame: x at most 180.
+    expect(lastOf(onChange)[0].layout.extras?.[0]).toMatchObject({ xMm: 180, yMm: 33 });
+  });
+
+  it('resizes a letterhead extra at its corner and moves it with the arrow keys', () => {
+    const { onChange } = setup({ frames: extraFrames, working: withExtras(slogan) });
+    const handle = screen.getByTestId('frame-free-resize');
+    drag(handle, { x: 240, y: 40 }, { x: 260, y: 50 });
+    release();
+    expect(lastOf(onChange)[0].layout.extras?.[0]).toMatchObject({ widthMm: 40, maxHeightMm: 17 });
+    const button = screen.getByTestId('frame-extra-e1');
+    button.focus();
+    fireEvent.keyDown(button, { key: 'ArrowRight' });
+    expect(lastOf(onChange)[0].layout.extras?.[0]).toMatchObject({ xMm: 90.5 });
+  });
+
+  it('does not drag an extra at the end of the body', () => {
+    const { onChange, onJump } = setup({ frames: extraFrames, working: withExtras(seal) });
+    drag(screen.getByTestId('frame-extra-e2'), { x: 300, y: 300 }, { x: 340, y: 330 });
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('frame-free-resize')).not.toBeInTheDocument();
+    // a plain click still jumps
+    fireEvent.click(screen.getByTestId('frame-extra-e2'));
+    expect(onJump).toHaveBeenCalledWith('layout-extra-e2');
   });
 });

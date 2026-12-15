@@ -6,10 +6,12 @@
  */
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { FILE_STORE, FileError, base64Length, decodeBase64, sanitizeFileName, sha256Hex, sniffMimeType } from '@marie/files';
+import { MAX_FONT_FILE_BYTES } from '@marie/einvoice';
 import { LEDGER_STORE, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import { InvoicingError } from './errors.js';
-import { LOGO_TYPES, MAX_LOGO_BYTES, checkLogoPixels, jpegFrame } from './logo-image.js';
+import { requireLayoutRef } from './layout-choice.js';
+import { LOGO_TYPES, MAX_LETTER_PAPER_BYTES, MAX_LOGO_BYTES, checkImagePixels, jpegFrame, type ImagePurpose } from './logo-image.js';
 import { formatNumber, parsePattern } from './numbering.js';
 import {
   CONTACT_STORE,
@@ -26,34 +28,69 @@ export { readLogo } from './engine.js';
 
 export type Hint = z.output<typeof hintOutput>;
 
-export { MAX_LOGO_BYTES, LOGO_TYPES, checkLogoPixels, imagePixelSize } from './logo-image.js';
+export { MAX_LETTER_PAPER_BYTES, MAX_LETTER_PAPER_PIXELS, MAX_LOGO_BYTES, LOGO_TYPES, checkImagePixels, checkLogoPixels, imagePixelSize } from './logo-image.js';
 
 /**
  * A file that may become a logo: one that `organization_logo.store` marked as a logo of this organization (a receipt's image is not one,
  * although it may be the same bytes), a PNG or JPEG, within the size limit. The profile and the layouts share this check.
  */
-export async function requireLogoFile(context: HandlerContext, fileId: string | null): Promise<void> {
+export async function requireLogoFile(context: HandlerContext, fileId: string | null, field = 'logoFileId', purpose: ImagePurpose = 'logo'): Promise<void> {
   if (fileId === null) return;
+  const what = purpose === 'letter_paper' ? 'letter paper' : 'logo';
+  const limit = purpose === 'letter_paper' ? MAX_LETTER_PAPER_BYTES : MAX_LOGO_BYTES;
   const logo = await context.tx.get(ORGANIZATION_PROFILE_STORE).logoFile(fileId);
-  if (logo === undefined) throw new InvoicingError('file_not_found', 'logoFileId is not a stored logo of this organization. Store the image with organization_logo.store first.');
-  if (!LOGO_TYPES.has(logo.mimeType)) throw new InvoicingError('unsupported_logo', 'The logo must be a PNG or JPEG image.');
-  if (logo.size > MAX_LOGO_BYTES) throw new InvoicingError('unsupported_logo', `The logo is ${logo.size} bytes; the limit is ${MAX_LOGO_BYTES} bytes (1 MB).`);
+  if (logo === undefined) throw new InvoicingError('file_not_found', `${field} is not a stored logo of this organization. Store the image with organization_logo.store first.`);
+  if (!LOGO_TYPES.has(logo.mimeType)) throw new InvoicingError('unsupported_logo', `The ${what} (${field}) must be a PNG or JPEG image.`);
+  if (logo.size > limit) throw new InvoicingError('unsupported_logo', `The ${what} is ${logo.size} bytes; the limit is ${limit} bytes (${limit / 1024 / 1024} MB).`);
 }
 
 /** The type of a logo, decided from its bytes: PNG or JPEG only, and no JPEG in CMYK (browsers and PDF viewers disagree on its colours). */
-export function checkLogoBytes(bytes: Uint8Array): 'image/png' | 'image/jpeg' {
+export function checkLogoBytes(bytes: Uint8Array, purpose: ImagePurpose = 'logo'): 'image/png' | 'image/jpeg' {
+  const paper = purpose === 'letter_paper';
+  const what = paper ? 'letter paper' : 'logo';
+  const limit = paper ? MAX_LETTER_PAPER_BYTES : MAX_LOGO_BYTES;
   if (bytes.length === 0) throw new FileError('empty_file', 'The file is empty.');
-  if (bytes.length > MAX_LOGO_BYTES) throw new FileError('file_too_large', `The logo is ${bytes.length} bytes; the limit is ${MAX_LOGO_BYTES} bytes (1 MB).`);
+  if (bytes.length > limit) throw new FileError('file_too_large', `The ${what} is ${bytes.length} bytes; the limit is ${limit} bytes (${limit / 1024 / 1024} MB).`);
   const mime = sniffMimeType(bytes);
-  if (mime !== 'image/png' && mime !== 'image/jpeg') throw new FileError('unsupported_file_type', 'A logo must be a PNG or JPEG image; the content of this file is neither.');
+  if (mime !== 'image/png' && mime !== 'image/jpeg') throw new FileError('unsupported_file_type', `A ${what} must be a PNG or JPEG image; the content of this file is neither (a PDF letter paper is not supported).`);
   if (mime === 'image/jpeg') {
     const components = jpegFrame(bytes)?.components;
     if (components !== 1 && components !== 3) {
       throw new InvoicingError('unsupported_logo', 'This JPEG cannot be used as a logo (CMYK or damaged). Save it as an RGB or grayscale JPEG or as a PNG.');
     }
   }
-  checkLogoPixels(bytes, mime);
+  checkImagePixels(bytes, mime, purpose);
   return mime;
+}
+
+/**
+ * The type of a font file, from its first bytes: TrueType or OpenType with outlines (`font/ttf`, `font/otf`). Only the container is told here; whether the font can be
+ * used (static, embeddable, has the characters) is read by `font.create`, which names the style that fails.
+ */
+export function checkFontBytes(bytes: Uint8Array): 'font/ttf' | 'font/otf' {
+  if (bytes.length === 0) throw new FileError('empty_file', 'The file is empty.');
+  if (bytes.length > MAX_FONT_FILE_BYTES) throw new FileError('file_too_large', `The font file is ${bytes.length} bytes; the limit is ${MAX_FONT_FILE_BYTES} bytes (${MAX_FONT_FILE_BYTES / 1024 / 1024} MB).`);
+  const tag = String.fromCharCode(bytes[0] ?? 0, bytes[1] ?? 0, bytes[2] ?? 0, bytes[3] ?? 0);
+  if (tag === 'OTTO') return 'font/otf';
+  if (tag === 'true' || tag === 'ttcf' || (bytes[0] === 0 && bytes[1] === 1 && bytes[2] === 0 && bytes[3] === 0)) return 'font/ttf';
+  throw new FileError('unsupported_file_type', 'A font must be a TrueType or OpenType file (.ttf or .otf); the content of this file is neither.');
+}
+
+/**
+ * Writes the checked bytes of an image or font as a stored file of the organization (`organization_logo.store` and `layout.import` do it) and returns the file id.
+ * The caller has checked the bytes (`checkLogoBytes`, `checkFontBytes`); the mime type is the one that check returned.
+ */
+export async function storeLogoFile(context: HandlerContext, countries: CountryRegistry, bytes: Uint8Array, mimeType: string, fileName: string): Promise<string> {
+  const organization = await organizationOf(context);
+  const blob = await context.tx.get(FILE_STORE).put(context.organizationId, bytes);
+  return context.tx.get(ORGANIZATION_PROFILE_STORE).registerLogoFile({
+    sha256: blob.sha256,
+    size: blob.size,
+    mimeType,
+    originalName: sanitizeFileName(fileName),
+    storageKey: blob.storageKey,
+    retainUntil: countries.get(organization.country).retention.retainUntil('issued_invoice', context.now.toISOString().slice(0, 10)),
+  });
 }
 
 /** Syntax hints for the identifiers of a contact or of the organization. Never a refusal. */
@@ -80,6 +117,7 @@ export const contactFields = (input: z.output<typeof contactFieldsInput>): Conta
 
 /** What `contact.create` does, for the commands that make contacts the same way (`contact.import`): the VAT ID is normalised if the module knows it, the hints say what looks wrong. */
 export async function createContactRecord(context: HandlerContext, countries: CountryRegistry, input: z.output<typeof contactFieldsInput>): Promise<{ contact: ContactRecord; hints: Hint[] }> {
+  await requireLayoutRef(context, input.defaultLayoutRef);
   const vatId = await normalizedVatId(context, countries, input.vatId, input.country);
   const contact = await context.tx.get(CONTACT_STORE).create(contactFields({ ...input, vatId }));
   const hints = await identifierHints(context, countries, [{ path: 'vatId', kind: 'vat_id', value: vatId, country: input.country }]);
@@ -182,8 +220,15 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
       name: 'organization_logo.store',
       description:
         'Store an image to be used as the company logo: PNG or JPEG (decided from the content), at most 1 MB, no CMYK JPEG. Returns the file id; ' +
-        'it becomes the logo of the company with organization_profile.set (logoFileId) or the logo of a layout with layout.update (logoFileId); storing it changes no profile and no layout. Printed top left on documents issued afterwards; issued documents keep the logo of their day.',
-      input: z.object({ fileName: z.string().min(1).max(1000), contentBase64: z.string().min(1).max(base64Length(MAX_LOGO_BYTES)) }),
+        'it becomes the logo of the company with organization_profile.set (logoFileId), the logo of a layout with layout.update (logoFileId) or the image of an image extra of a layout (layout.update `extraImageFileIds`, a seal or a signature as a picture; the limits of a logo); storing it changes no profile and no layout. Printed top left on documents issued afterwards; issued documents keep the logo of their day. ' +
+        'With `purpose: "letter_paper"` the image is stored as a letter paper (Briefpapier) for a layout (layout.update `letterPaperFileId` / `letterPaperFollowingFileId`): PNG or JPEG only (no PDF), at most 5 MB and 25 million pixels; ' +
+        'it is drawn over the whole page, scaled to the page width, so give it the proportions of A4 (210 x 297 mm). ' +
+        'With `purpose: "font"` the file is stored as a font file for font.create: TTF or OTF, at most 5 MB (only the type is checked here; font.create reads the font).',
+      input: z.object({
+        fileName: z.string().min(1).max(1000),
+        contentBase64: z.string().min(1).max(base64Length(MAX_LETTER_PAPER_BYTES)),
+        purpose: z.enum(['logo', 'letter_paper', 'font']).default('logo'),
+      }),
       output: z.object({ fileId: id }),
       scope: 'invoices:write',
       risk: 'draft',
@@ -194,18 +239,9 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
         return { fileName: input.fileName, size: bytes.length, sha256: sha256Hex(bytes) };
       },
       handler: async (input, context) => {
-        const bytes = decodeBase64(input.contentBase64, MAX_LOGO_BYTES);
-        const mimeType = checkLogoBytes(bytes);
-        const organization = await organizationOf(context);
-        const blob = await context.tx.get(FILE_STORE).put(context.organizationId, bytes);
-        const fileId = await context.tx.get(ORGANIZATION_PROFILE_STORE).registerLogoFile({
-          sha256: blob.sha256,
-          size: blob.size,
-          mimeType,
-          originalName: sanitizeFileName(input.fileName),
-          storageKey: blob.storageKey,
-          retainUntil: countries.get(organization.country).retention.retainUntil('issued_invoice', context.now.toISOString().slice(0, 10)),
-        });
+        const bytes = decodeBase64(input.contentBase64, input.purpose === 'letter_paper' ? MAX_LETTER_PAPER_BYTES : input.purpose === 'font' ? MAX_FONT_FILE_BYTES : MAX_LOGO_BYTES);
+        const mimeType = input.purpose === 'font' ? checkFontBytes(bytes) : checkLogoBytes(bytes, input.purpose);
+        const fileId = await storeLogoFile(context, countries, bytes, mimeType, input.fileName);
         return { fileId };
       },
     }),
@@ -274,7 +310,7 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
   registry.register(
     defineCommand({
       name: 'contact.create',
-      description: 'Create a contact (a customer, a supplier or both): a company or a person with address, VAT ID, default payment term and language, and whether the e-invoice consent is on record.',
+      description: 'Create a contact (a customer, a supplier or both): a company or a person with address, VAT ID, default payment term and language, the layout documents to it are drawn with (defaultLayoutRef: null follows the organization standard; layout_not_found for an unknown or deleted layout), and whether the e-invoice consent is on record.',
       input: contactFieldsInput,
       output: z.object({ contact: contactOutput, hints: z.array(hintOutput) }),
       scope: 'contacts:write',
@@ -299,6 +335,7 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
       handler: async ({ id: contactId, ...fields }, context) => {
         const repo = context.tx.get(CONTACT_STORE);
         if ((await repo.get(contactId)) === undefined) throw new InvoicingError('contact_not_found', `No contact ${contactId}.`);
+        await requireLayoutRef(context, fields.defaultLayoutRef);
         const vatId = await normalizedVatId(context, countries, fields.vatId, fields.country);
         const contact = await repo.update(contactId, contactFields({ ...fields, vatId }));
         const hints = await identifierHints(context, countries, [{ path: 'vatId', kind: 'vat_id', value: vatId, country: fields.country }]);

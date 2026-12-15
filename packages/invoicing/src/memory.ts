@@ -7,7 +7,8 @@
 import { searchAmountOf } from '@marie/core';
 import { richTextToPlain } from '@marie/richtext';
 import { InvoicingError } from './errors.js';
-import type { DocumentLayoutRepository } from './layouts.js';
+import type { DocumentLayoutRepository, FontRepository } from './layouts.js';
+import { createInMemoryFonts } from './memory-fonts.js';
 import { createInMemoryLayouts } from './memory-layouts.js';
 import type { DocumentDeliveryRecord, MailSettingsRecord, MailSettingsRepository } from './mail.js';
 import { formatNumber, parsePattern, yearOf, type SequenceReset } from './numbering.js';
@@ -103,6 +104,7 @@ export interface InMemoryInvoicing {
   readonly documents: DocumentRepository;
   readonly mailSettings: MailSettingsRepository;
   readonly layouts: DocumentLayoutRepository;
+  readonly fonts: FontRepository;
   /**
    * The in-memory twin of `document_payment_guard` for the step posted -> reversed (0044, 0071, 0074): what stops the reversal of the entry
    * because of an invoice payment or refund it holds, in the order of the trigger; undefined when nothing does. The server's in-memory
@@ -142,6 +144,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
   const leftOf = options.leftMarie ?? noLeft;
 
   const layouts = createInMemoryLayouts({ id, now, actor });
+  const fonts = createInMemoryFonts({ id, now, actor });
   const profiles: OrganizationProfileRepository = {
     current: async () => profileRows.at(-1),
     replace: async (fields) => {
@@ -986,5 +989,5 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
     return undefined;
   }
 
-  return { profiles, contacts, items, documents, mailSettings, layouts, paymentReversalBlocker };
+  return { profiles, contacts, items, documents, mailSettings, layouts, fonts, paymentReversalBlocker };
 }

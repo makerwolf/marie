@@ -47,6 +47,7 @@ Findet die Liste nichts, steht **Keine Kontakte gefunden**.
    |---|---|
    | **Zahlungsziel in Tagen** | Ganze Zahl von 0 bis 365, gilt für neue Rechnungen an diesen Kontakt; leer: der Wert aus [Meine Firma](einstellungen.md). |
    | **Sprache der Dokumente** | **Deutsch (Standard)**, **Deutsch** oder **Englisch**: die Sprache, in der Rechnungen an diesen Kontakt geschrieben werden. |
+   | **Layout für Belege an diesen Kontakt** | Nur sichtbar, wenn Sie mindestens ein eigenes [Layout](layouts.md) haben. **Standard (…)** folgt dem Standard-Layout Ihrer Firma; sonst **MARIE Standard** oder eines Ihrer Layouts. Neue Rechnungen und Angebote für diesen Kontakt verwenden es, solange Sie im Beleg kein anderes Layout wählen. Wurde das Layout gelöscht, gilt wieder der Standard, und die Seite weist darauf hin. |
    | **Einverständnis zu elektronischen Rechnungen liegt vor** | MARIE hält das Einverständnis nur fest; ist es gesetzt, kommt ein Datum **Einverständnis seit** dazu. |
    | **Notizen** | Freier Text, bis 2000 Zeichen. |
 

@@ -11,6 +11,17 @@ export const LOGO_TYPES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg
 /** The largest side of a logo and its largest number of pixels (a 16-megapixel RGBA image inflates to 64 MB). */
 export const MAX_LOGO_SIDE = 4096;
 export const MAX_LOGO_PIXELS = 16_000_000;
+/**
+ * The largest letter paper file (ADR-0050 slice 6). A full page at 150 to 300 dpi is 1240 x 1754 to 2480 x 3508 pixels: as a JPEG 0.3 to 3 MB, as a PNG of
+ * a mostly white letterhead 0.1 to 2 MB. 5 MB leaves room for a photographic paper; the file is read, and embedded once per document, for every page rendered.
+ */
+export const MAX_LETTER_PAPER_BYTES = 5 * 1024 * 1024;
+/** The most pixels a letter paper may have (25 million: A4 at 600 dpi is 35, at 300 dpi 8.7), as decoding takes memory in proportion, and its largest side. */
+export const MAX_LETTER_PAPER_PIXELS = 25_000_000;
+export const MAX_LETTER_PAPER_SIDE = 8192;
+
+/** What an image is used for: a logo (or a further image of a layout), or a letter paper that fills the page and may be larger. */
+export type ImagePurpose = 'logo' | 'letter_paper';
 
 /** PDFKit's list of start-of-frame markers (pdfkit/js/pdfkit.js, `MARKERS`); it takes size and channels from the first one it meets. */
 const PDFKIT_FRAME_MARKERS: ReadonlySet<number> = new Set([0xffc0, 0xffc1, 0xffc2, 0xffc3, 0xffc5, 0xffc6, 0xffc7, 0xffc8, 0xffc9, 0xffca, 0xffcb, 0xffcc, 0xffcd, 0xffce, 0xffcf]);
@@ -48,8 +59,8 @@ const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
 /** Allowed bit depths per PNG colour type, and the samples per pixel of each. */
 const PNG_DEPTHS: Readonly<Record<number, readonly number[]>> = { 0: [1, 2, 4, 8, 16], 2: [8, 16], 3: [1, 2, 4, 8], 4: [8, 16], 6: [8, 16] };
 const PNG_SAMPLES: Readonly<Record<number, number>> = { 0: 1, 2: 3, 3: 1, 4: 2, 6: 4 };
-/** The most a logo may inflate to: a 16-megapixel image of 8-bit RGBA plus its filter bytes (and a little room for interlacing). */
-const MAX_INFLATED_BYTES = 4 * MAX_LOGO_PIXELS + 64 * MAX_LOGO_SIDE;
+/** The most an image may inflate to: its largest pixel count in 8-bit RGBA plus its filter bytes (and a little room for interlacing). */
+const maxInflatedBytes = (pixels: number, side: number): number => 4 * pixels + 64 * side;
 
 interface PngFacts {
   readonly width: number;
@@ -127,19 +138,28 @@ export function imagePixelSize(bytes: Uint8Array, mime: string): { readonly widt
  * For a PNG it also inflates the data here with an output limit of what the header promises: png-js inflates with no limit, so a
  * few kilobytes of zlib could otherwise fill the server's memory. This runs when a logo is stored and at each render.
  */
-export function checkLogoPixels(bytes: Uint8Array, mime: string): void {
+export function checkImagePixels(bytes: Uint8Array, mime: string, purpose: ImagePurpose): void {
+  const paper = purpose === 'letter_paper';
+  const what = paper ? 'letter paper' : 'logo';
+  const maxSide = paper ? MAX_LETTER_PAPER_SIDE : MAX_LOGO_SIDE;
+  const maxPixels = paper ? MAX_LETTER_PAPER_PIXELS : MAX_LOGO_PIXELS;
   const size = imagePixelSize(bytes, mime);
-  if (size === undefined || size.width < 1 || size.height < 1) throw new InvoicingError('unsupported_logo', 'The size of this logo image cannot be read. Save it as a normal PNG or JPEG.');
-  if (size.width > MAX_LOGO_SIDE || size.height > MAX_LOGO_SIDE || size.width * size.height > MAX_LOGO_PIXELS) {
-    throw new InvoicingError('unsupported_logo', `The logo is ${size.width} x ${size.height} pixels; at most ${MAX_LOGO_SIDE} pixels on a side and ${MAX_LOGO_PIXELS / 1_000_000} million pixels in all are allowed. Scale it down.`);
+  if (size === undefined || size.width < 1 || size.height < 1) throw new InvoicingError('unsupported_logo', `The size of this ${what} image cannot be read. Save it as a normal PNG or JPEG.`);
+  if (size.width > maxSide || size.height > maxSide || size.width * size.height > maxPixels) {
+    throw new InvoicingError(
+      paper ? 'letter_paper_too_large' : 'unsupported_logo',
+      `The ${what} is ${size.width} x ${size.height} pixels; at most ${maxSide} pixels on a side and ${maxPixels / 1_000_000} million pixels in all are allowed. ${paper ? 'A4 at 300 dpi is 2480 x 3508.' : 'Scale it down.'}`,
+    );
   }
   if (mime !== 'image/png') return;
   const png = readPng(bytes) as PngFacts;
   const expected = inflatedSize(png);
-  if (expected > MAX_INFLATED_BYTES) throw new InvoicingError('unsupported_logo', 'This logo image would take too much memory to draw. Scale it down or save it with fewer bits per pixel.');
+  if (expected > maxInflatedBytes(maxPixels, maxSide)) throw new InvoicingError('unsupported_logo', `This ${what} image would take too much memory to draw. Scale it down or save it with fewer bits per pixel.`);
   try {
     inflateSync(Buffer.concat(png.idat), { maxOutputLength: Math.max(expected, 1) });
   } catch {
-    throw new InvoicingError('unsupported_logo', 'The image data of this logo is damaged or larger than its header says. Save it again as a normal PNG.');
+    throw new InvoicingError('unsupported_logo', `The image data of this ${what} is damaged or larger than its header says. Save it again as a normal PNG.`);
   }
 }
+
+export const checkLogoPixels = (bytes: Uint8Array, mime: string): void => checkImagePixels(bytes, mime, 'logo');

@@ -1,6 +1,6 @@
 /** The company logo in memory: storing, setting and removing it, what is refused, and that an issued invoice keeps the logo of its day. */
 import { base64Length, decodeBase64, encodeBase64 } from '@marie/files';
-import { MAX_LOGO_BYTES } from '@marie/invoicing';
+import { MAX_LETTER_PAPER_BYTES } from '@marie/invoicing';
 import { sampleCmykJpeg, sampleImagePng, samplePdf } from '@marie/files/testing';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ORG, PROFILE, austria, refused, run, setup, type Env } from './invoicing-setup.js';
@@ -37,7 +37,7 @@ describe('company logo (in memory, real renderer)', () => {
   it('refuses other types, a CMYK JPEG, too many bytes, an unknown file and a logo set without being stored first', async () => {
     expect(await refused(env, 'organization_logo.store', { fileName: 'a.pdf', contentBase64: encodeBase64(samplePdf()) })).toMatchObject({ code: 'unsupported_file_type' });
     expect(await refused(env, 'organization_logo.store', { fileName: 'a.jpg', contentBase64: encodeBase64(sampleCmykJpeg()) })).toMatchObject({ code: 'unsupported_logo' });
-    expect(await refused(env, 'organization_logo.store', { fileName: 'big.png', contentBase64: encodeBase64(Buffer.concat([sampleImagePng(), Buffer.alloc(1024 * 1024)])) })).toMatchObject({ reason: 'invalid_input' });
+    expect(await refused(env, 'organization_logo.store', { fileName: 'big.png', contentBase64: encodeBase64(Buffer.concat([sampleImagePng(), Buffer.alloc(1024 * 1024)])) })).toMatchObject({ code: 'file_too_large' });
     expect(await refused(env, 'organization_profile.set', { ...PROFILE, logoFileId: '00000000-0000-7000-8000-00000000dead' })).toMatchObject({ code: 'file_not_found' });
     // a real JPEG (three components) is fine
     const rgb = Uint8Array.from([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x10, 0x00, 0x10, 0x03, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xd9]);
@@ -90,7 +90,7 @@ describe('company logo (in memory, real renderer)', () => {
 
   it('rejects oversized contentBase64 at schema validation before audit hashing', async () => {
     const before = env.audit.events(ORG).length;
-    const tooLong = 'A'.repeat(base64Length(MAX_LOGO_BYTES) + 4);
+    const tooLong = 'A'.repeat(base64Length(MAX_LETTER_PAPER_BYTES) + 4);
     await expect(refused(env, 'organization_logo.store', { fileName: 'huge.png', contentBase64: tooLong })).resolves.toMatchObject({
       status: 'rejected',
       reason: 'invalid_input',

@@ -3,6 +3,9 @@
  * preview (the PDF the server draws), a refused accent colour, applying a version and making the layout the standard; on a desktop and
  * on a phone. Its own server and database.
  */
+import { readFileSync } from 'node:fs';
+import { crc32, deflateSync } from 'node:zlib';
+import { fileURLToPath } from 'node:url';
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
 import { captureScreen, expect, expectNoForeignRequests, openApp, test } from './fixtures.ts';
@@ -36,6 +39,26 @@ test.afterAll(async () => {
 
 /** The next answer of the preview command that carries a page. */
 const nextPreview = (): Promise<unknown> => page.waitForResponse(async (response) => response.url().endsWith('/api/commands/layout.preview') && response.ok() && ((await response.json()) as { contentBase64: string | null }).contentBase64 !== null);
+
+
+/** A small PNG in the proportions of A4 with a pale band along the top and the bottom, made here (no image file in the repository). */
+function letterPaperPng(width = 210, height = 297): Buffer {
+  const chunk = (type: string, data: Buffer): Buffer => {
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data]);
+    const checksum = Buffer.alloc(4);
+    checksum.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, checksum]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header[8] = 8;
+  header[9] = 2;
+  const rows = Array.from({ length: height }, (_, y) => Buffer.concat([Buffer.from([0]), Buffer.from(Array.from({ length: width * 3 }, (_, i) => (y < height * 0.1 || y > height * 0.92 ? [0xd0, 0xe0, 0xf4][i % 3]! : 0xff)))]));
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))]);
+}
 
 test('the list shows MARIE Standard as the standard; a new layout is a copy and opens in the editor with a real preview', async () => {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -257,6 +280,167 @@ test('free position: the logo switched to it from where it stands, set by the fi
   await expect(y).toHaveValue(String(newY));
 });
 
+test('the block with the number and the dates: dragged below the address field, made low and wide, with a type size of its own; a click on the title leads to its size', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const preview = page.getByTestId('layout-preview');
+  const panel = page.getByTestId('layout-panel');
+  const info = preview.getByTestId('frame-infoBlock');
+  await expect(page.getByTestId('layout-preview-state')).toHaveText('', { timeout: 15_000 });
+  await info.scrollIntoViewIfNeeded();
+  const canvas = (await preview.locator('canvas').boundingBox())!;
+  const mm = canvas.width / 210;
+
+  // A plain drag takes the block to a free position: one change on release.
+  const box = (await info.boundingBox())!;
+  const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const dropped = nextPreview();
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x, from.y + 8 * mm, { steps: 8 });
+  await page.mouse.up();
+  await dropped;
+  await expect(panel.getByTestId('position-Belegdaten').getByRole('radio', { name: 'Freie Position' })).toBeChecked();
+
+  // Low and wide below the address field: the statements stand side by side, and the server has nothing to say against it.
+  await panel.getByLabel('Belegdaten: Bezugsseite').selectOption('left');
+  await panel.getByLabel('Belegdaten: Abstand vom Seitenrand (mm)').fill('20');
+  await panel.getByLabel('Belegdaten: Breite (mm)').fill('170');
+  // Beside the window it would lie over it: refused, in words.
+  await expect(page.getByTestId('layout-problems')).toContainText('kein Platz für die Belegdaten', { timeout: 15_000 });
+  const strip = nextPreview();
+  await panel.getByLabel('Belegdaten: Abstand von oben (mm)').fill('92');
+  await panel.getByLabel('Belegdaten: größte Höhe (mm)').fill('19');
+  await strip;
+  await expect(page.getByTestId('layout-problems')).toHaveCount(0);
+  await expect.poll(async () => Math.round(((await info.boundingBox())?.width ?? 0) / mm)).toBe(170);
+
+  // Type that is too large for the frame: the block gets higher, and the editor says so.
+  const size = panel.getByTestId('block-size-infoBlock');
+  await size.fill('14');
+  await expect(panel.getByText('weggelassen wird nichts', { exact: false }).first()).toBeVisible();
+  await expect(preview.getByTestId('frame-overflow')).toBeVisible({ timeout: 15_000 });
+  await size.fill('10');
+  await expect(preview.getByTestId('frame-overflow')).toHaveCount(0, { timeout: 15_000 });
+
+  // A click on the title leads to the sizes of the texts.
+  await preview.getByTestId('frame-title').click();
+  await expect(page.locator('#layout-g-texts')).toBeFocused();
+  const larger = nextPreview();
+  await panel.getByTestId('block-size-title').fill('24');
+  await larger;
+  await expect(page.getByTestId('layout-preview-state')).toHaveText('', { timeout: 15_000 });
+  await captureScreen(page, '92-layouts-info-block');
+  await page.getByRole('button', { name: 'Verwerfen' }).click();
+  await expect(panel.getByTestId('block-size-title')).toHaveValue('');
+});
+
+test('letter paper: an image of the page as background replaces logo, contact block and footer; the statement of the person clears the check; applied and still there after a reload', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(layoutUrl);
+  const panel = page.getByTestId('layout-panel');
+  const preview = page.getByTestId('layout-preview');
+  const group = panel.locator('section', { has: page.getByRole('heading', { level: 3, name: 'Briefpapier' }) });
+  await expect(group.getByTestId('layout-paper-none')).toBeVisible();
+  await expect(group).toContainText('kein PDF');
+  await expect(preview.getByTestId('frame-logo')).toBeVisible();
+
+  // The image of the first page: logo, contact block and footer are no longer drawn; the Austrian register number has no carrier yet.
+  await group.getByLabel('Briefpapier hochladen (PNG oder JPEG)').setInputFiles({ name: 'briefpapier.png', mimeType: 'image/png', buffer: letterPaperPng() });
+  await expect(group.getByTestId('layout-paper')).toBeVisible();
+  await expect(page.getByTestId('layout-problems')).toContainText('Mit Briefpapier druckt MARIE', { timeout: 15_000 });
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
+  await expect(panel.getByTestId('layout-paper-replaces-head')).toBeVisible();
+  await expect(panel.getByLabel('Kontaktblock (Anschrift, Telefon, E-Mail, Web) im Briefkopf zeigen')).toBeDisabled();
+
+  const stated = nextPreview();
+  await group.getByLabel(/Pflichtangaben meines Unternehmens/u).check();
+  await stated;
+  await expect(page.getByTestId('layout-problems')).toHaveCount(0);
+  await expect(page.getByTestId('layout-preview-state')).toHaveText('', { timeout: 15_000 });
+  await expect(preview.locator('canvas')).toBeVisible();
+  await expect(preview.getByTestId('frame-logo')).toHaveCount(0);
+  await expect(preview.getByTestId('frame-contact')).toHaveCount(0);
+  await expect(preview.getByTestId('frame-footerColumn')).toHaveCount(0);
+  await expect(preview.getByTestId('frame-addressField')).toBeVisible();
+  await captureScreen(page, '89-layout-letter-paper', { settle: async () => { await expect(page.getByTestId('layout-state')).toBeVisible(); } });
+
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeEnabled({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByTestId('layout-state')).toContainText('Als Version 4 gespeichert.');
+  await page.reload();
+  const again = page.getByTestId('layout-panel').locator('section', { has: page.getByRole('heading', { level: 3, name: 'Briefpapier' }) });
+  await expect(again.getByTestId('layout-paper')).toBeVisible();
+  await expect(again.getByLabel(/Pflichtangaben meines Unternehmens/u)).toBeChecked();
+  await expect(page.getByTestId('layout-preview').locator('canvas')).toBeVisible();
+  await expect(page.getByTestId('layout-preview').getByTestId('frame-logo')).toHaveCount(0);
+
+  // The own image of the following pages is offered, and taking the paper away brings logo, contact block and footer back.
+  await again.getByLabel('Folgeseiten').selectOption('own');
+  await expect(again.getByTestId('layout-paper-following-none')).toBeVisible();
+  await page.getByRole('button', { name: 'Verwerfen' }).click();
+  const removed = nextPreview();
+  await again.getByRole('button', { name: 'Briefpapier entfernen' }).click();
+  await removed;
+  await expect(page.getByTestId('layout-preview').getByTestId('frame-logo')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeEnabled({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByTestId('layout-state')).toContainText('Als Version 5 gespeichert.');
+});
+
+test('further elements: a text in the letterhead and an image at the end of the body are drawn in the real preview, applied, still there after a reload, and removed again', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(layoutUrl);
+  const panel = page.getByTestId('layout-panel');
+  const preview = page.getByTestId('layout-preview');
+  const group = panel.locator('section', { has: page.getByRole('heading', { level: 3, name: 'Zusätzliche Elemente' }) });
+  await expect(group.getByText('Noch keine zusätzlichen Elemente.')).toBeVisible();
+  await expect(preview.getByTestId('frame-logo')).toBeVisible();
+
+  // A text: starts at the end of the body, goes to the letterhead as a free frame above the business name.
+  await group.getByTestId('extras-add-text').click();
+  await group.getByLabel('Text 1: Text').fill('Mitglied der Wirtschaftskammer');
+  await group.getByLabel('Text 1: Ort').selectOption('letterhead');
+  await group.getByLabel('Text 1: Abstand von oben (mm)').fill('2');
+  await group.getByLabel('Text 1: größte Höhe (mm)').fill('8');
+  await expect(preview.getByTestId('frame-extra-e1')).toBeVisible({ timeout: 15_000 });
+
+  // An image at the end of the body: nothing to draw without a file (the server says so in words), then the file.
+  await group.getByTestId('extras-add-image').click();
+  await expect(page.getByTestId('layout-problems')).toContainText('Bilddatei', { timeout: 15_000 });
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
+  const drawn = nextPreview();
+  await group.getByLabel('Bild hochladen (PNG oder JPEG)').setInputFiles({ name: 'siegel.png', mimeType: 'image/png', buffer: letterPaperPng(80, 40) });
+  await expect(group.getByTestId('extra-image-e2')).toBeVisible();
+  await drawn;
+  await expect(page.getByTestId('layout-problems')).toHaveCount(0);
+  await expect(page.getByTestId('layout-preview-state')).toHaveText('', { timeout: 15_000 });
+  await expect(preview.getByTestId('frame-extra-e2')).toBeVisible();
+  // A click on the frame of an element jumps to its card.
+  await preview.getByTestId('frame-extra-e2').click();
+  await expect(group.getByRole('heading', { name: 'Bild 1' })).toBeFocused();
+  await captureScreen(page, '90-layout-extras', { settle: async () => { await expect(page.getByTestId('layout-state')).toBeVisible(); await expect(page.getByTestId('extra-card-e2')).toBeVisible(); } });
+
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeEnabled({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByTestId('layout-state')).toContainText('Als Version 6 gespeichert.');
+  await page.reload();
+  const again = page.getByTestId('layout-panel').locator('section', { has: page.getByRole('heading', { level: 3, name: 'Zusätzliche Elemente' }) });
+  await expect(again.getByLabel('Text 1: Text')).toHaveValue('Mitglied der Wirtschaftskammer');
+  await expect(again.getByLabel('Text 1: Ort')).toHaveValue('letterhead');
+  await expect(again.getByTestId('extra-image-e2')).toBeVisible();
+  await expect(page.getByTestId('layout-preview').locator('canvas')).toBeVisible();
+  await expect(page.getByTestId('layout-preview').getByTestId('frame-extra-e1')).toBeVisible();
+  await expect(page.getByTestId('layout-preview').getByTestId('frame-extra-e2')).toBeVisible();
+
+  // Both removed again: the layout is as before and the next version holds no file.
+  await again.getByTestId('extra-remove-e1').click();
+  await again.getByTestId('extra-remove-e2').click();
+  await expect(again.getByText('Noch keine zusätzlichen Elemente.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeEnabled({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByTestId('layout-state')).toContainText('Als Version 7 gespeichert.');
+});
+
 test('the layout becomes the standard from the list', async () => {
   await page.getByRole('link', { name: 'Zu den Layouts' }).click();
   const table = page.getByTestId('layouts-table');
@@ -309,6 +493,96 @@ test('a document kind gets its own columns, and an invoice draft chooses its lay
   await captureScreen(page, '88-invoice-layout-choice', { settle: async () => { await expect(page.getByLabel('Layout', { exact: true })).toBeVisible(); } });
 });
 
+/** A shipped static font of the einvoice package (no font file in the repository). */
+const shippedFont = (style: string): Buffer => readFileSync(fileURLToPath(new URL(`../../einvoice/node_modules/@expo-google-fonts/ibm-plex-sans-condensed/${style}/IBMPlexSansCondensed_${style}.ttf`, import.meta.url)));
+
+test('own fonts: a file that is no font is refused with its name; two font files are added, chosen in the layout, drawn in the preview and applied', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/settings/layouts');
+  const section = page.getByTestId('fonts-section');
+  await expect(section).toBeVisible();
+  const form = page.getByTestId('font-new-form');
+  await form.getByLabel('Name der Schrift').fill('Hausschrift');
+  await form.getByLabel('Normal').setInputFiles({ name: 'kein-font.ttf', mimeType: 'font/ttf', buffer: Buffer.from('this is not a font file at all') });
+  await form.getByRole('checkbox').check();
+  await form.getByRole('button', { name: 'Schrift hinzufügen' }).click();
+  await expect(form.getByRole('alert').filter({ hasText: 'kein-font.ttf' })).toBeVisible();
+
+  await form.getByLabel('Normal').setInputFiles({ name: 'Plex-Regular.ttf', mimeType: 'font/ttf', buffer: shippedFont('400Regular') });
+  await form.getByLabel('Fett', { exact: true }).setInputFiles({ name: 'Plex-Bold.ttf', mimeType: 'font/ttf', buffer: shippedFont('700Bold') });
+  await form.getByRole('button', { name: 'Schrift hinzufügen' }).click();
+  await expect(page.getByTestId('font-new-done')).toContainText('Hausschrift');
+  const row = page.getByTestId('fonts-table').locator('tbody tr').filter({ hasText: 'Hausschrift' });
+  await expect(row).toContainText('Normal, Fett');
+  await captureScreen(page, '90-layout-own-fonts', { settle: async () => { await expect(page.getByTestId('fonts-table')).toBeVisible(); } });
+
+  await page.goto(layoutUrl);
+  const panel = page.getByTestId('layout-panel');
+  await expect(panel).toBeVisible();
+  const drawn = nextPreview();
+  await panel.getByLabel('Grundschrift').selectOption({ label: 'Hausschrift' });
+  await drawn;
+  await expect(page.getByTestId('layout-problems')).toHaveCount(0);
+  await expect(panel).toContainText('gibt es keine Datei');
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeEnabled({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByTestId('layout-state')).toContainText('gespeichert');
+  await page.reload();
+  await expect(page.getByLabel('Grundschrift').locator('option:checked')).toHaveText('Hausschrift');
+
+  // The font is in use: it cannot be deleted.
+  await page.goto('/settings/layouts');
+  await page.getByRole('button', { name: 'Schrift löschen: Hausschrift' }).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('noch in');
+  await expect(dialog.getByRole('button', { name: 'Schrift löschen' })).toBeDisabled();
+  await dialog.getByRole('button', { name: 'Abbrechen' }).click();
+});
+
+test('a layout as a file: saved from the list, made again from that file, with the own font matched by name', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/settings/layouts');
+  const table = page.getByTestId('layouts-table');
+  const row = table.locator(`[data-layout="${layoutUrl.split('/').at(-1)}"]`);
+  const name = (await row.locator('th').innerText()).trim();
+  const [download] = await Promise.all([page.waitForEvent('download'), row.getByTestId('layout-export').click()]);
+  expect(download.suggestedFilename()).toBe(`${name}.marie-layout.json`);
+  const path = await download.path();
+  const content = JSON.parse(readFileSync(path, 'utf8')) as { format: string; layout: { type: { baseFont: string } }; fonts: Record<string, unknown> };
+  expect(content.format).toBe('marie-layout');
+  // The own font is named in the file, its bytes and the ids of this installation are not.
+  expect(content.layout.type.baseFont).toBe('font:Hausschrift');
+  expect(Object.keys(content.fonts)).toEqual(['font:Hausschrift']);
+  const text = readFileSync(path, 'utf8');
+  expect(text).not.toContain(layoutUrl.split('/').at(-1) as string);
+  await expect(page.getByText(/Eigene Schriften sind nicht Teil der Datei/u)).toBeVisible();
+
+  await page.getByTestId('layout-import').click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByLabel('Layout-Datei').setInputFiles(path);
+  await dialog.getByRole('button', { name: 'Layout anlegen' }).click();
+  const notice = page.getByTestId('layout-import-notice');
+  await expect(notice).toContainText(`Das Layout „${name} (2)“ wurde angelegt.`);
+  // The same installation has the font: nothing was replaced.
+  await expect(page.getByTestId('layout-import-font')).toHaveCount(0);
+  await expect(table.getByRole('row').filter({ hasText: `${name} (2)` })).toBeVisible();
+  await captureScreen(page, '91-layout-from-file', { settle: async () => { await expect(notice).toBeVisible(); } });
+  await page.getByRole('link', { name: `Layout „${name} (2)“ öffnen` }).click();
+  await expect(page.getByRole('heading', { level: 1, name: `Layout ${name} (2)` })).toBeVisible();
+  await expect(page.getByLabel('Grundschrift').locator('option:checked')).toHaveText('Hausschrift');
+
+  // A file that is no layout file is refused in words and creates nothing.
+  await page.goto('/settings/layouts');
+  await expect(table).toBeVisible();
+  const before = await table.getByRole('row').count();
+  await page.getByTestId('layout-import').click();
+  await page.getByRole('dialog').getByLabel('Layout-Datei').setInputFiles({ name: 'x.marie-layout.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"anderes"}') });
+  await page.getByRole('dialog').getByRole('button', { name: 'Layout anlegen' }).click();
+  await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Format oder eine Version');
+  await page.getByRole('dialog').getByRole('button', { name: 'Abbrechen' }).click();
+  await expect(table.getByRole('row')).toHaveCount(before);
+});
+
 test('phone width: the panel with the preview below it, nothing scrolls sideways', async () => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto(layoutUrl);
@@ -327,4 +601,25 @@ test('phone width: the panel with the preview below it, nothing scrolls sideways
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await captureScreen(page, 'phone-84-layouts-list');
   await page.setViewportSize({ width: 1280, height: 900 });
+});
+
+test('a contact has its own default layout: set on the contact page, an invoice draft for it says "Vom Kontakt"', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await owner.command('layout.create', { name: 'Für Stammkundin' });
+  const customer = await owner.command<{ contact: { id: string } }>('contact.create', { kind: 'company', isBusiness: true, name: 'Stammkundin Layout GmbH', addressLine1: 'Ringstraße 7', postalCode: '4020', city: 'Linz', country: 'AT', vatId: 'ATU99999998', isCustomer: true });
+  await page.goto(`/contacts/${customer.contact.id}`);
+  const choice = page.getByLabel('Layout für Belege an diesen Kontakt');
+  await expect(choice).toBeVisible();
+  await choice.selectOption({ label: 'Für Stammkundin' });
+  await page.getByRole('button', { name: 'Speichern' }).click();
+  await expect(page.getByRole('status').filter({ hasText: 'gespeichert' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Layout für Belege an diesen Kontakt')).toHaveValue(/^[0-9a-f-]{36}$/u);
+  await captureScreen(page, '89-contact-default-layout', { settle: async () => { await expect(page.getByTestId('contact-form-layout')).toBeVisible(); } });
+  const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: customer.contact.id, lines: [{ name: 'Beratung', unitPrice: 10_000 }] });
+  await page.goto(`/invoices/${draft.id}`);
+  const select = page.getByLabel('Layout', { exact: true });
+  await expect(select).toBeVisible();
+  await expect(select.locator('option').first()).toHaveText('Vom Kontakt (Für Stammkundin)');
+  await expect(select).toHaveValue('');
 });

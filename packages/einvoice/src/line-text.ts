@@ -68,13 +68,13 @@ interface Token {
   readonly underline: boolean;
 }
 
-const faceOf = (run: Run): FaceKey => (run.bold === true ? (run.italic === true ? 'boldItalic' : 'bold') : run.italic === true ? 'italic' : 'regular');
+export const richFaceOf = (run: Run): FaceKey => (run.bold === true ? (run.italic === true ? 'boldItalic' : 'bold') : run.italic === true ? 'italic' : 'regular');
 
 function tokensOf(runs: readonly Run[], sizes: RichTextSizes): Token[] {
   const tokens: Token[] = [];
   for (const run of runs) {
     const style = {
-      face: faceOf(run),
+      face: richFaceOf(run),
       size: run.size === 'small' ? sizes.small : run.size === 'large' ? sizes.large : sizes.normal,
       color: run.color ?? sizes.ink,
       underline: run.underline === true,

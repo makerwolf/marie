@@ -22,6 +22,8 @@ interface Props {
   /** What the draft is drawn with now (`effectiveLayout.name`): named for a reopened document. */
   effectiveName: string;
   reopened: boolean;
+  /** Where the document's layout comes from now (`effectiveLayout.source`): `contact` names the contact's default as the first option. */
+  source?: 'draft' | 'snapshot' | 'contact' | 'standard' | undefined;
   disabled: boolean;
   onChange: (ref: string | null) => void;
 }
@@ -30,13 +32,18 @@ interface Props {
  * "Layout" on the draft of an invoice or an estimate (ADR-0050 slice 5). Shown only when the organization has an own layout: without one
  * the standard is the only choice and the screen stays as it was. A layout that was deleted since shows the standard, with a hint.
  */
-export function LayoutChoice({ value, effectiveName, reopened, disabled, onChange }: Props) {
+export function LayoutChoice({ value, effectiveName, reopened, source, disabled, onChange }: Props) {
   const { t } = useI18n();
   const { loaded, layouts, hasOwn, standardName, exists } = useLayoutChoices();
   if (!loaded || !hasOwn) return null;
   const gone = value !== null && !exists(value);
   const shown = gone ? '' : (value ?? '');
-  const first = reopened ? t('layout.choice.asIssued', { name: effectiveName }) : t('layout.choice.standard', { name: standardName ?? effectiveName });
+  const first =
+    value === null && source === 'contact' && !reopened
+      ? t('layout.choice.fromContact', { name: effectiveName })
+      : reopened
+        ? t('layout.choice.asIssued', { name: effectiveName })
+        : t('layout.choice.standard', { name: standardName ?? effectiveName });
   return (
     <div className="field" data-testid="layout-choice">
       <label htmlFor="doc-layout">{t('layout.choice.label')}</label>

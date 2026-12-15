@@ -1,6 +1,6 @@
 # ADR-0050: Layouts of outgoing documents: areas with places, the version in the snapshot, the real PDF as the preview
 
-- Status: Accepted (2026-12-11); slices 1 to 5 built
+- Status: Accepted (2026-12-11); slices 1 to 5 and five parts of slice 6 built
 - Decided by: the owner (2026-12-11, 35 questions answered in one
   session), written by the main session
 - Date: 2026-12-11
@@ -525,3 +525,135 @@ Added by the main session after the review (2026-12-11): a copied invoice takes 
 today, so a copy of an ordinary invoice follows the standard like a new draft. Not built against section 6: the layout does not go along to a final
 invoice (no command drafts one from its advance invoices; the person chooses on the draft), and a deviation changes the table columns only. The owner
 has seen none of the screens; the main session saw one e2e screenshot of the estimate deviation.
+
+## As built (slice 6, letter paper, 2026-12-11)
+
+- A layout version names `letterPaperFileId` (first page) and `letterPaperFollowingFileId` (migration 0094). The data object
+  `letterPaper { followingPages: same | own | none, statesSeller }` is optional, schema version 1. The frozen layout of a document carries both ids.
+- The files are stored through `organization_logo.store` with `purpose: letter_paper`: PNG or JPEG, at most 5 MB and 25 million pixels
+  (`letter_paper_too_large`). **A PDF as letter paper is not supported** (the renderer cannot embed PDF pages); many print shops deliver one.
+- With a paper the renderer draws the image first on each page, scaled to the page width and top-aligned, and leaves out logo or name, contact
+  block, footer and the small logo of following pages. The body keeps the standard bottom. The frame report has none of those frames.
+- `checkLayout` skips the rules for logo, contact block and free positions. MARIE cannot read an image: `statesSeller` is the person's statement
+  that the paper carries the statements of the business (the main session's decision, not asked of the owner); without it only what is still
+  printed counts (the return address line for name and address). Warnings: `letter_paper_ratio` (more than 2 % from A4),
+  `letter_paper_following_missing`.
+- Editor group "Briefpapier"; the groups of letterhead and footer are fixed while a paper is set.
+- Limits: every issued PDF embeds the image again; the EXIF orientation of a JPEG is not read; no JPEG was rendered or validated as PDF/A (a
+  PNG with alpha was, with Mustang); the upload with its purpose header has no test through the HTTP route; the limit of a logo upload is now
+  checked in the command (`file_too_large`), the schema allows the 5 MB of a paper; never tried with a real letter paper.
+
+## As built (slice 6, default layout per contact, 2026-12-11)
+
+- Migration 0095: `contact.default_layout_ref` (text with the shape check of 0079, no foreign key); `contact.create`, `update` and `import`
+  refuse an unknown or deleted layout (`layout_not_found`). The sevdesk import leaves it empty.
+- Order (`resolveDocumentLayout`): the draft's own choice, the snapshot of a reopened document, the contact's layout while it exists, the
+  organization's standard. `effectiveLayout.source` names which (the order is the main session's decision).
+- The issue freezes what the preview showed. A change of the contact's layout changes its open drafts until they are issued, no issued document.
+- The contact form shows the select only when the organization has an own layout (also in the contact dialog of the invoice editor); the
+  editors of invoice and estimate say "Vom Kontakt (…)".
+- Limits: the wording in the editor follows the saved draft; `contact.import` with a layout has no test.
+
+
+## As built (slice 6, own fonts, 2026-12-11)
+
+- Table `layout_font` (migration 0096, RLS and grants as `document_layout`): a row is never changed, deleting sets `deleted_at`. The name is unique
+  among fonts that are not deleted. Commands `font.list`, `font.create`, `font.delete`; `font.delete` is refused (`font_in_use`) while the current
+  version of a layout names the font. Files (TTF or OTF, at most 5 MB each) go through `organization_logo.store` with `purpose: font`.
+- `font.create` reads each file with fontkit (now a runtime dependency of `@marie/einvoice`) and refuses, naming the style: not readable; a variable
+  font or a collection; `fsType` forbids embedding, allows bitmaps only or forbids subsetting; a character of the required set is missing (printable
+  ASCII, the German letters, Euro, paragraph and degree sign, the dashes and quotation marks MARIE prints, the no-break space).
+- **Licence.** MARIE reads the technical embedding flags of the file only. Whether the person may embed the font is their licence question:
+  `font.create` asks for `licenceConfirmed: true`, the person's own statement, stored with who and when. Nothing here was checked against a font
+  licence or by a lawyer.
+- A layout names an own font as `own:<uuid>`; an unknown or deleted one is `unknown_value`. A missing style falls back (bold italic, bold, italic,
+  regular); a missing bold is the warning `font_style_missing`.
+- At issue the frozen layout gets the file ids per style (`fonts`); the renderer is given the bytes. A document renders again with the same bytes
+  after its font was deleted (tested).
+- **Missing glyphs.** Until now a character the font lacks was drawn as the empty glyph, also with the shipped fonts (Greek in IBM Plex Sans
+  Condensed). On a page with a layout, a text run with such a character is now drawn and measured as a whole in Inter. A page without a layout is
+  unchanged (the golden hashes hold). A document issued with a layout between slice 1 and now that holds such a character would be drawn
+  differently when issued again; no installation has such a document.
+- Web: the section "Eigene Schriften" on the page "Layouts", and a group of that name in the font selects of the editor.
+- Limits: italic is drawn in the formatted description of a line only (ADR-0054, since the merge of 2026-12-15); a font cannot be changed, only replaced by a new one; the
+  fallback is per text run, not per character; four scripts are measured; not tried in the Docker image, with a bought font or with a font whose
+  flags forbid embedding (the refusals are tested with made-up table values); the page was not seen by the owner.
+
+
+## As built (slice 6, free text fields and further images, 2026-12-11)
+
+- `extras` in the layout data (optional, schema version 1): at most 12 elements, each with an id (`[A-Za-z0-9_-]{1,24}`, unique:
+  `extra_id_twice`), a kind (`text`: up to 500 characters, the same on every document, no placeholders, size smaller/normal/larger, bold, text
+  or accent colour, alignment; `image`: PNG or JPEG with the limits of a logo) and an area.
+- Areas: `letterhead` and `footer` are free frames with the rules of slice 4 (`outside_area`, `covers_required`, the warning
+  `elements_overlap`); `bodyEnd` flows after the payment block with a place (left, centre, right), width 10 to 190 mm, largest height 5 to
+  100 mm and a space above of 0 to 30 mm, is kept together and moves to the next page when it does not fit. The place for a signature or a seal
+  is `bodyEnd` (the main session's design; the ADR named the elements, not where they stand).
+- Image files: `extra_image_file_ids` on the layout version (migration 0097, jsonb, write-once, an insert trigger checks that each file is the
+  organization's), frozen into the document like the logo. `layout.update` replaces the whole map when given and drops entries that name no
+  image element. An image element without a file is the error `extra_image_missing`.
+- Cut text of an extra is the warning `content_overflows` in the preview only; issuing does not ask about it (the content is the layout's own).
+- Extras are also drawn on a letter paper. PDF/A holds with images that have alpha (Mustang, case `layout-extras-long`).
+- Editor: the group "Zusätzliche Elemente"; letterhead and footer extras are dragged like free elements, a `bodyEnd` frame only jumps to its card.
+- Limits: no order among extras, no italic; nothing in the screens or the handbook says what an image of a signature is worth in law, and
+  nothing here was checked for that; the main session saw the validation case as pages and one e2e screenshot, the owner none; the group was not
+  seen on a phone.
+
+
+## As built (slice 6, a layout as a file, 2026-12-11)
+
+- Format `marie-layout`, version 1 (`packages/invoicing/src/layout-file.ts`): one JSON file `<name>.marie-layout.json` with the layout data and
+  its images (logo, the two letter paper images, the extra images) as base64 with a SHA-256 each. No organization data: no ids, no profile, no
+  names of people (a test looks for the organization id and the layout id in the file).
+- **Own fonts are not in the file** (passing a font file on is a matter of its licence, which MARIE does not know; the main session's decision).
+  The file names a font as `font:<name>`. At import a font of the organization with exactly that name is used; otherwise the base font becomes
+  Inter, a heading font is removed, and the result names the font (`replacedFonts`). The match is by name only, not by the file's content.
+- `layout.export` (read) and `layout.import` (an ordinary write); the web app uses `GET /api/layouts/<ref>/export` and
+  `POST /api/layouts/import` (the file as the body, at most 25 MB).
+- The file is untrusted input: format and version first (`layout_file_unsupported`), a strict shape (`layout_file_invalid`), every image
+  through the check of an upload (type by content, size, pixels) and its SHA-256, the layout through `checkLayout` with the importing
+  organization's required statements, fonts and images. Everything is checked before anything is stored: a refused file leaves nothing behind.
+  With errors in the layout nothing is made and the problems are returned; warnings pass.
+- The import always makes a new layout with version 1, never the standard, never over an existing one; a taken name gets " (2)", " (3)".
+- Limits: only the current version is exported; nothing says whose the images in a file are; the import route has no test against PostgreSQL;
+  never tried between two real installations; the dialog and notices were not seen by eye.
+
+Open in slice 6: other paper sizes.
+
+## As built (type sizes per block and the information block, 2026-12-15)
+
+The owner's first look at the editor: the block with the invoice number could not be changed at all, and every block should have a type size.
+This widens section 2 (free position "in the letterhead and the footer only") and section 4 ("per element only larger/smaller").
+
+- `type.sizes.<block>` (optional, points as printed): business name, contact, return address, recipient, information block, title, text, table,
+  totals, payment, footer. A block without one follows the base size as before. Smaller type inside a block and its line distances scale with it.
+  Ranges per block in `LAYOUT_RANGES.blockSizePt`, offered by `layout.options` (`blockSizes`). A table with a size of its own above 9 pt gets
+  wider columns; a table that follows the base size keeps the old widths, because issued documents must not change.
+- `infoBlock` (optional): `arrangement` (`above`, `beside`) and a free frame. The facts fill the height of the frame and go on in further
+  columns side by side, as few as needed. **Nothing is left out**, unlike in the other free frames: these statements are required. When the most
+  columns do not hold them the block grows and the preview warns (`content_grows`); issuing a document does not ask.
+- The title still stands below the block, at the earliest where it always stood.
+- `checkLayout` refuses a free information block that overlaps another element, that lies in the envelope window, or above the window within its
+  width (it could grow into it), and one outside the upper 160 mm of the page.
+- A text extra may carry `sizePt`; the editor offers the number in place of smaller, normal and larger. A stored `size` is still read.
+- The renderer reports frames for the title, the texts, the totals and the payment details too, so a click on them leads to their size.
+- Same bytes as before for a layout without the new keys (golden test untouched), and for one that names every block's standard size.
+- Mustang: 30 cases valid, one of them (`layout-block-sizes-info-strip`) with every block at a size of its own and the facts as a strip, on a final
+  invoice of two advances.
+- Limits: a block that grows may run over a logo or a contact block that stands below it in the letterhead (the window is safe); the width of
+  the totals' columns does not follow their size; title, texts, totals and payment details have a size, but no position; the order and the choice of
+  the facts cannot be set; a document with more facts than the sample wraps differently than the preview showed; no size per document kind.
+
+## Merge with the work of 2026-12-12 to 2026-12-15 (2026-12-15)
+
+Slice 6 and the block sizes were built beside the review fixes, ADR-0054 and others, and merged afterwards. What had to be joined by hand:
+
+- The migrations of slice 6 are 0094 to 0097 (they were 0080 to 0083 on the branch and never applied anywhere else).
+- The mark of migration 0085 ("stored as a logo") holds for the letter paper, the further images and the font files too: all are stored through
+  `organization_logo.store`, and only a marked file can be named or served.
+- The pixel check of a logo (4096 a side, 16 million) is also the check of a further image. A letter paper has its own: 8192 a side, 25 million
+  pixels, the code `letter_paper_too_large`. Both inflate a PNG with the limit its header promises, when it is stored and at every render. Font
+  files pass through no image check.
+- Unknown keys are refused in `infoBlock`, `extras` and `letterPaper` as well; copying and restoring a stored layout lets them through.
+- The formatted description of a line follows the type size of the table. A description with a character its font lacks is set in Inter as a
+  whole; the italic files of an own font are drawn there.

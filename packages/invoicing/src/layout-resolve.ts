@@ -8,11 +8,13 @@
  */
 import type { HandlerContext } from '@marie/core';
 import { frameOverflows, type LayoutFrameReport } from '@marie/einvoice';
-import { logoOf } from './engine.js';
+import { letterPaperOf, logoOf } from './engine.js';
 import { InvoicingError } from './errors.js';
+import { ownFontInputs } from './layout-fonts.js';
 import type { FrozenLayout } from './layouts.js';
 import type { RenderInput } from './repository.js';
 
+export { fontFilesOf, frozenWithFonts, ownFontInputs } from './layout-fonts.js';
 export { layoutRefFromSnapshot, requireLayoutRef, resolveDocumentLayout, standardLayoutOf } from './layout-choice.js';
 
 /**
@@ -24,9 +26,29 @@ export function frozenLayoutWithProfileLogo(frozen: FrozenLayout, profileLogoFil
 }
 
 /** What the renderer is given besides the page: the layout and the logo of that layout. Without a layout, the logo is the profile's, as before. */
-export async function layoutRenderInput(context: HandlerContext, frozen: FrozenLayout | null | undefined, profileLogoFileId: string | null | undefined): Promise<Pick<RenderInput, 'layout' | 'logo'>> {
+export async function layoutRenderInput(context: HandlerContext, frozen: FrozenLayout | null | undefined, profileLogoFileId: string | null | undefined): Promise<Pick<RenderInput, 'layout' | 'logo' | 'letterPaper' | 'letterPaperFollowing' | 'extraImages' | 'ownFonts'>> {
   if (frozen === null || frozen === undefined) return { logo: await logoOf(context, profileLogoFileId) };
-  return { layout: frozen.data, logo: await logoOf(context, frozen.logoFileId) };
+  const letterPaper = await letterPaperOf(context, frozen.letterPaperFileId);
+  const letterPaperFollowing = await letterPaperOf(context, frozen.letterPaperFollowingFileId);
+  const extraImages = await extraImagesOf(context, frozen.extraImageFileIds);
+  return {
+    layout: frozen.data,
+    logo: await logoOf(context, frozen.logoFileId),
+    ...(extraImages !== undefined && { extraImages }),
+    ...(letterPaper !== undefined && { letterPaper }),
+    ...(letterPaperFollowing !== undefined && { letterPaperFollowing }),
+    ...(await ownFontInputs(context, frozen.data, frozen.fonts)),
+  };
+}
+
+/** The bytes of the image extras of a layout, by the extra's id; undefined when there are none. A file that cannot be read is left out. */
+export async function extraImagesOf(context: HandlerContext, fileIds: Readonly<Record<string, string>> | undefined): Promise<NonNullable<RenderInput['extraImages']> | undefined> {
+  const found: Record<string, NonNullable<Awaited<ReturnType<typeof logoOf>>>> = {};
+  for (const [extraId, fileId] of Object.entries(fileIds ?? {})) {
+    const image = await logoOf(context, fileId);
+    if (image !== undefined) found[extraId] = image;
+  }
+  return Object.keys(found).length === 0 ? undefined : found;
 }
 
 /** The id to pass in `acknowledgedWarnings` when the text of a document does not fit a free frame of its layout (ADR-0050 slice 4). */

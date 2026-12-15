@@ -827,9 +827,30 @@ export interface DocumentLayoutVersionTable {
   version_no: number;
   layout: unknown;
   logo_file_id: string | null;
+  letter_paper_file_id: string | null;
+  letter_paper_following_file_id: string | null;
+  extra_image_file_ids: Generated<unknown>;
   created_at: Generated<Date>;
   created_by_actor_type: Generated<string>;
   created_by_actor_id: Generated<string>;
+}
+
+export interface LayoutFontTable {
+  id: Generated<string>;
+  organization_id: string;
+  name: string;
+  regular_file_id: string;
+  bold_file_id: string | null;
+  italic_file_id: string | null;
+  bold_italic_file_id: string | null;
+  scripts: string[];
+  tabular_figures: boolean;
+  fs_type: number;
+  licence_confirmed_by_actor_type: Generated<string>;
+  licence_confirmed_by_actor_id: Generated<string>;
+  licence_confirmed_at: Generated<Date>;
+  deleted_at: Date | null;
+  created_at: Generated<Date>;
 }
 
 export interface ContactTable {
@@ -849,6 +870,7 @@ export interface ContactTable {
   is_supplier: Generated<boolean>;
   default_payment_days: number | null;
   default_language: 'de-AT' | 'en' | null;
+  default_layout_ref: string | null;
   e_invoice_consent: Generated<boolean>;
   e_invoice_consent_date: string | null;
   notes: string | null;
@@ -1252,6 +1274,7 @@ export interface Database {
   account: AccountTable;
   document_layout: DocumentLayoutTable;
   document_layout_version: DocumentLayoutVersionTable;
+  layout_font: LayoutFontTable;
   organization_logo_file: OrganizationLogoFileTable;
   contact: ContactTable;
   item: ItemTable;

@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "04b49bb0449ca9fe";
+export const GENERATED_COMMANDS_VERSION = "b55e0fabb226fdf7";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -2775,6 +2775,7 @@ export interface CommandTypes {
       isSupplier: boolean;
       defaultPaymentDays: number | null;
       defaultLanguage: ("de-AT" | "en") | null;
+      defaultLayoutRef: (string | "marie_standard") | null;
       eInvoiceConsent: boolean;
       eInvoiceConsentDate: string | null;
       notes: string | null;
@@ -2784,7 +2785,7 @@ export interface CommandTypes {
       updatedAt: string;
     };
   };
-  /** Create a contact (a customer, a supplier or both): a company or a person with address, VAT ID, default payment term and language, and whether the e-invoice consent is on record. */
+  /** Create a contact (a customer, a supplier or both): a company or a person with address, VAT ID, default payment term and language, the layout documents to it are drawn with (defaultLayoutRef: null follows the organization standard; layout_not_found for an unknown or deleted layout), and whether the e-invoice consent is on record. */
   "contact.create": {
     input: {
       kind?: "company" | "person";
@@ -2802,6 +2803,7 @@ export interface CommandTypes {
       isSupplier?: boolean;
       defaultPaymentDays?: number | null;
       defaultLanguage?: ("de-AT" | "en") | null;
+      defaultLayoutRef?: (string | "marie_standard") | null;
       eInvoiceConsent?: boolean;
       eInvoiceConsentDate?: string | null;
       notes?: string | null;
@@ -2823,6 +2825,7 @@ export interface CommandTypes {
         isSupplier: boolean;
         defaultPaymentDays: number | null;
         defaultLanguage: ("de-AT" | "en") | null;
+        defaultLayoutRef: (string | "marie_standard") | null;
         eInvoiceConsent: boolean;
         eInvoiceConsentDate: string | null;
         notes: string | null;
@@ -2862,6 +2865,7 @@ export interface CommandTypes {
         isSupplier: boolean;
         defaultPaymentDays: number | null;
         defaultLanguage: ("de-AT" | "en") | null;
+        defaultLayoutRef: (string | "marie_standard") | null;
         eInvoiceConsent: boolean;
         eInvoiceConsentDate: string | null;
         notes: string | null;
@@ -2891,6 +2895,7 @@ export interface CommandTypes {
       isSupplier?: boolean;
       defaultPaymentDays?: number | null;
       defaultLanguage?: ("de-AT" | "en") | null;
+      defaultLayoutRef?: (string | "marie_standard") | null;
       eInvoiceConsent?: boolean;
       eInvoiceConsentDate?: string | null;
       notes?: string | null;
@@ -2918,6 +2923,7 @@ export interface CommandTypes {
         isSupplier: boolean;
         defaultPaymentDays: number | null;
         defaultLanguage: ("de-AT" | "en") | null;
+        defaultLayoutRef: (string | "marie_standard") | null;
         eInvoiceConsent: boolean;
         eInvoiceConsentDate: string | null;
         notes: string | null;
@@ -2967,6 +2973,7 @@ export interface CommandTypes {
         isSupplier: boolean;
         defaultPaymentDays: number | null;
         defaultLanguage: ("de-AT" | "en") | null;
+        defaultLayoutRef: (string | "marie_standard") | null;
         eInvoiceConsent: boolean;
         eInvoiceConsentDate: string | null;
         notes: string | null;
@@ -2999,6 +3006,7 @@ export interface CommandTypes {
       isSupplier?: boolean;
       defaultPaymentDays?: number | null;
       defaultLanguage?: ("de-AT" | "en") | null;
+      defaultLayoutRef?: (string | "marie_standard") | null;
       eInvoiceConsent?: boolean;
       eInvoiceConsentDate?: string | null;
       notes?: string | null;
@@ -3021,6 +3029,7 @@ export interface CommandTypes {
         isSupplier: boolean;
         defaultPaymentDays: number | null;
         defaultLanguage: ("de-AT" | "en") | null;
+        defaultLayoutRef: (string | "marie_standard") | null;
         eInvoiceConsent: boolean;
         eInvoiceConsentDate: string | null;
         notes: string | null;
@@ -3170,6 +3179,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -3384,6 +3394,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -3654,6 +3665,7 @@ export interface CommandTypes {
         ref: string | null;
         name: string;
         versionNo: number | null;
+        source: "draft" | "snapshot" | "contact" | "standard";
       };
       totals: {
         net: number;
@@ -3933,6 +3945,7 @@ export interface CommandTypes {
         ref: string | null;
         name: string;
         versionNo: number | null;
+        source: "draft" | "snapshot" | "contact" | "standard";
       };
       totals: {
         net: number;
@@ -4153,6 +4166,7 @@ export interface CommandTypes {
         ref: string | null;
         name: string;
         versionNo: number | null;
+        source: "draft" | "snapshot" | "contact" | "standard";
       };
       totals: {
         net: number;
@@ -4392,6 +4406,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -4732,6 +4747,7 @@ export interface CommandTypes {
         ref: string | null;
         name: string;
         versionNo: number | null;
+        source: "draft" | "snapshot" | "contact" | "standard";
       };
       totals: {
         net: number;
@@ -4962,6 +4978,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -5074,6 +5091,7 @@ export interface CommandTypes {
         ref: string | null;
         name: string;
         versionNo: number | null;
+        source: "draft" | "snapshot" | "contact" | "standard";
       };
       totals: {
         net: number;
@@ -5374,6 +5392,102 @@ export interface CommandTypes {
           type: string;
           id: string;
         } | null;
+      }[];
+    };
+  };
+  /** Make an own font from stored files: the regular style (required) and optionally bold, italic and bold italic, each a file stored with organization_logo.store (purpose "font": TTF or OTF, at most 5 MB). `licenceConfirmed: true` is the person's statement that they may embed the font in the documents they send; without it the font is refused (`font_licence_not_confirmed`). MARIE reads the technical embedding flags of the files only and does not judge a licence. Each file is read and refused when it is not a readable TrueType or OpenType font (`font_unreadable`), is a variable font (`font_variable`) or a collection (`font_collection`), when its flags forbid embedding (`font_embedding_restricted`), allow bitmap embedding only (`font_bitmap_only`) or forbid subsetting (`font_no_subsetting`), or when it lacks a character every document needs (`font_characters_missing`: printable ASCII, ÄÖÜäöüß€§°–„“”’… and the no-break space). The message ends with a JSON object naming the style and the missing characters. A record is never changed: another file is another font. A style without a file is drawn with the regular file of the same font (bold italic: bold, then italic, then regular). Names are unique among the fonts that are not deleted (`font_name_taken`). */
+  "font.create": {
+    input: {
+      name: string;
+      regularFileId: string;
+      boldFileId?: string | null;
+      italicFileId?: string | null;
+      boldItalicFileId?: string | null;
+      licenceConfirmed: boolean;
+    };
+    output: {
+      id: string;
+      name: string;
+      files: {
+        regular: string;
+        bold: string | null;
+        italic: string | null;
+        boldItalic: string | null;
+      };
+      styles: ("regular" | "bold" | "italic" | "boldItalic")[];
+      scripts: string[];
+      tabularFigures: boolean;
+      fsType: number;
+      licenceConfirmedBy: {
+        type: string;
+        id: string;
+      };
+      licenceConfirmedAt: string;
+      createdAt: string;
+      usedBy: {
+        id: string;
+        name: string;
+      }[];
+    };
+  };
+  /** Delete an own font: it is marked deleted and its files are kept, so documents issued with it are drawn again with the same files. Refused (`font_in_use`) while the current version of a layout that is not deleted names it: change that layout (layout.update) first. Older versions of a layout may still name a deleted font; bringing such a version back is then refused. */
+  "font.delete": {
+    input: {
+      id: string;
+    };
+    output: {
+      id: string;
+      name: string;
+      files: {
+        regular: string;
+        bold: string | null;
+        italic: string | null;
+        boldItalic: string | null;
+      };
+      styles: ("regular" | "bold" | "italic" | "boldItalic")[];
+      scripts: string[];
+      tabularFigures: boolean;
+      fsType: number;
+      licenceConfirmedBy: {
+        type: string;
+        id: string;
+      };
+      licenceConfirmedAt: string;
+      createdAt: string;
+      usedBy: {
+        id: string;
+        name: string;
+      }[];
+      deleted: true;
+    };
+  };
+  /** The own fonts of the organization (fonts a person uploaded; the fonts MARIE ships are in layout.options): name, the stored file of each style, the styles that exist, the scripts all files cover (latin, latin-ext, greek, cyrillic), tabular figures, the embedding flags read at upload (`fsType`), who confirmed the licence statement and when, and the layouts that use the font. A layout names an own font as `own:<id>` in `type.baseFont` and `type.headingFont`. Deleted fonts are left out. */
+  "font.list": {
+    input: Record<string, unknown>;
+    output: {
+      fonts: {
+        id: string;
+        name: string;
+        files: {
+          regular: string;
+          bold: string | null;
+          italic: string | null;
+          boldItalic: string | null;
+        };
+        styles: ("regular" | "bold" | "italic" | "boldItalic")[];
+        scripts: string[];
+        tabularFigures: boolean;
+        fsType: number;
+        licenceConfirmedBy: {
+          type: string;
+          id: string;
+        };
+        licenceConfirmedAt: string;
+        createdAt: string;
+        usedBy: {
+          id: string;
+          name: string;
+        }[];
       }[];
     };
   };
@@ -6864,6 +6978,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -7078,6 +7193,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -7364,6 +7480,7 @@ export interface CommandTypes {
         ref: string | null;
         name: string;
         versionNo: number | null;
+        source: "draft" | "snapshot" | "contact" | "standard";
       };
       totals: {
         net: number;
@@ -7659,6 +7776,7 @@ export interface CommandTypes {
         ref: string | null;
         name: string;
         versionNo: number | null;
+        source: "draft" | "snapshot" | "contact" | "standard";
       };
       totals: {
         net: number;
@@ -7916,6 +8034,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -8321,6 +8440,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -8535,6 +8655,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -8839,6 +8960,7 @@ export interface CommandTypes {
         ref: string | null;
         name: string;
         versionNo: number | null;
+        source: "draft" | "snapshot" | "contact" | "standard";
       };
       totals: {
         net: number;
@@ -9072,6 +9194,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -9205,6 +9328,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -9488,6 +9612,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -9764,6 +9889,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -10010,6 +10136,7 @@ export interface CommandTypes {
           ref: string | null;
           name: string;
           versionNo: number | null;
+          source: "draft" | "snapshot" | "contact" | "standard";
         };
         totals: {
           net: number;
@@ -11077,7 +11204,7 @@ export interface CommandTypes {
       notes: "untaxed_in_filed_period"[];
     };
   };
-  /** Make a new layout as a copy of another one: `copyFrom` is an id or `marie_standard` (the default). It becomes version 1 and is not the standard until layout.set_standard. A copy of the built-in layout takes the logo of the organization profile; a copy of an own layout takes that layout's logo. */
+  /** Make a new layout as a copy of another one: `copyFrom` is an id or `marie_standard` (the default). It becomes version 1 and is not the standard until layout.set_standard. A copy of the built-in layout takes the logo of the organization profile; a copy of an own layout takes that layout's logo, letter paper and extra images. */
   "layout.create": {
     input: {
       name: string;
@@ -11091,6 +11218,11 @@ export interface CommandTypes {
       versionNo: number | null;
       isStandard: boolean;
       logoFileId: string | null;
+      letterPaperFileId: string | null;
+      letterPaperFollowingFileId: string | null;
+      extraImageFileIds: {
+        [key: string]: string;
+      };
     };
   };
   /** Delete a layout (it is kept and can be brought back with `deleted: false`; its name must then be free). The standard layout and the built-in one cannot be deleted (`layout_is_standard`, `layout_built_in`): choose another standard first. Issued documents keep their layout. */
@@ -11107,7 +11239,22 @@ export interface CommandTypes {
       versionNo: number | null;
       isStandard: boolean;
       logoFileId: string | null;
+      letterPaperFileId: string | null;
+      letterPaperFollowingFileId: string | null;
+      extraImageFileIds: {
+        [key: string]: string;
+      };
       deleted: boolean;
+    };
+  };
+  /** Export a layout as a file to pass on (the current version of an own layout, or `marie_standard`, which takes the logo of the organization profile): `fileName` (`<layout name>.marie-layout.json`) and `contentBase64`, one UTF-8 JSON file with the layout data and its images (logo, letter paper, further images) as base64 with their sha256. No data of the organization is in it (no ids, no profile, no contact). **Own fonts are not put into the file** (passing a font file on is a matter of its licence): the file names them, and whoever imports it uses an own font of the same name or Inter instead. The file is read by layout.import, here or in another organization or installation. */
+  "layout.export": {
+    input: {
+      id: string | "marie_standard";
+    };
+    output: {
+      fileName: string;
+      contentBase64: string;
     };
   };
   /** One layout with its data (`layout`, a schema version 1 object), its logo and the list of its versions, newest first. `id` is the id of an own layout or `marie_standard`. */
@@ -11123,6 +11270,11 @@ export interface CommandTypes {
       versionNo: number | null;
       isStandard: boolean;
       logoFileId: string | null;
+      letterPaperFileId: string | null;
+      letterPaperFollowingFileId: string | null;
+      extraImageFileIds: {
+        [key: string]: string;
+      };
       layout: {
         [key: string]: unknown;
       };
@@ -11133,6 +11285,37 @@ export interface CommandTypes {
           type: string;
           id: string;
         };
+      }[];
+    };
+  };
+  /** Make a new layout from a layout file (`contentBase64`: the bytes of a file made by layout.export, at most 25 MB; `name`: optional, else the name in the file; a name that is taken gets " (2)", " (3)" ...). The file is untrusted: it must be of the format `marie-layout` version 1 (`layout_file_unsupported` otherwise) with the expected shape (`layout_file_invalid`, also for a damaged or changed image: the checksum is checked); every image goes through the same checks as an upload of its purpose (type by content, size, pixels). The layout is checked as layout.update checks it, with THIS organization's statements, own fonts and images. With errors nothing is created and nothing is stored: `{ created: false, problems }`. Otherwise `created: true`, the new layout (version 1, never the standard, never an existing one overwritten) and the warnings in `problems`. Own fonts are not in a file: where the organization has an own font of exactly the named name it is used, else the layout takes Inter and `replacedFonts` lists the names. */
+  "layout.import": {
+    input: {
+      contentBase64: string;
+      name?: string;
+    };
+    output: {
+      created: boolean;
+      layout: {
+        builtIn: boolean;
+        key: string | null;
+        id: string | null;
+        name: string;
+        versionNo: number | null;
+        isStandard: boolean;
+        logoFileId: string | null;
+        letterPaperFileId: string | null;
+        letterPaperFollowingFileId: string | null;
+        extraImageFileIds: {
+          [key: string]: string;
+        };
+      } | null;
+      replacedFonts: string[];
+      problems: {
+        severity: "error" | "warning";
+        code: string;
+        path: string;
+        subject?: string;
       }[];
     };
   };
@@ -11148,19 +11331,25 @@ export interface CommandTypes {
         versionNo: number | null;
         isStandard: boolean;
         logoFileId: string | null;
+        letterPaperFileId: string | null;
+        letterPaperFollowingFileId: string | null;
+        extraImageFileIds: {
+          [key: string]: string;
+        };
       }[];
     };
   };
-  /** What a layout editor offers: the fonts (id, label, kind, scripts, tabular figures), the ranges the check enforces (margin, base size, logo size, footer columns, items and text length, minimum contrast of the accent colour, the free positions and the smallest frame), the areas free elements may use per form of the address field, the locked and the optional table columns, the footer fields, the sample documents of layout.preview, the kinds of document (`documentKinds`: a layout may change the table columns per kind in `deviations`) and the statements of the business the organization's country asks for on the first page (`requiredSellerStatements`). */
+  /** What a layout editor offers: the fonts (id, label, kind, scripts, tabular figures, styles; the own fonts of the organization come after the shipped ones as `own:<uuid>`, see font.list), the ranges the check enforces (margin, base size, logo size, footer columns, items and text length, minimum contrast of the accent colour, the free positions and the smallest frame, the further elements: count, text length, size at the end of the body), the areas free elements may use per form of the address field, the locked and the optional table columns, the footer fields, the sample documents of layout.preview, the kinds of document (`documentKinds`: a layout may change the table columns per kind in `deviations`) and the statements of the business the organization's country asks for on the first page (`requiredSellerStatements`). */
   "layout.options": {
     input: Record<string, unknown>;
     output: {
       fonts: {
         id: string;
         label: string;
-        kind: "sans" | "serif" | "condensed" | "mono";
+        kind: "sans" | "serif" | "condensed" | "mono" | "own";
         scripts: string[];
         tabularFigures: boolean;
+        styles: string[];
       }[];
       ranges: {
         marginMm: {
@@ -11172,6 +11361,10 @@ export interface CommandTypes {
           max: number;
         };
         logoWidthMm: {
+          min: number;
+          max: number;
+        };
+        extraTextSizePt: {
           min: number;
           max: number;
         };
@@ -11206,7 +11399,30 @@ export interface CommandTypes {
           min: number;
           max: number;
         };
+        extrasMax: number;
+        extraTextLength: {
+          min: number;
+          max: number;
+        };
+        extraBodyWidthMm: {
+          min: number;
+          max: number;
+        };
+        extraBodyMaxHeightMm: {
+          min: number;
+          max: number;
+        };
+        extraSpaceAboveMm: {
+          min: number;
+          max: number;
+        };
       };
+      blockSizes: {
+        block: string;
+        standardPt: number;
+        min: number;
+        max: number;
+      }[];
       areas: {
         A: {
           letterhead: {
@@ -11216,6 +11432,12 @@ export interface CommandTypes {
             heightMm: number;
           };
           footer: {
+            xMm: number;
+            yMm: number;
+            widthMm: number;
+            heightMm: number;
+          };
+          infoBlock: {
             xMm: number;
             yMm: number;
             widthMm: number;
@@ -11235,6 +11457,12 @@ export interface CommandTypes {
             widthMm: number;
             heightMm: number;
           };
+          infoBlock: {
+            xMm: number;
+            yMm: number;
+            widthMm: number;
+            heightMm: number;
+          };
         };
       };
       lockedTableColumns: string[];
@@ -11245,13 +11473,18 @@ export interface CommandTypes {
       requiredSellerStatements: string[];
     };
   };
-  /** Draw a sample document with a layout that is not saved: give the layout data (as layout.get shows it), optionally a logo (`logoFileId`: a file stored with organization_logo.store; null: no logo; left out: the profile's logo) and a `sample` (short, several_pages, discount_advance, payment_code, long_recipient, estimate; default short) in `language` de or en (default de). `documentKind` (invoice, estimate, cancellation, advance, final) draws the sample as that kind of document with its title, so that the layout's deviation for it shows. The layout is checked as layout.update checks it. `problems` lists all of them with their `severity`: with an error there is no page (`contentBase64` is null, `frames` is empty, the page size is null and `pageCount` is 0); warnings (`elements_overlap`, `content_overflows`: lines of a free frame that did not fit) come with the page. Without errors `contentBase64` is the PDF, drawn with the organization's own data and invented recipient and lines, marked as a draft. `frames` says where the renderer drew each element (logo, contact, returnAddress, addressField, infoBlock, table, paymentCode, footer, footerColumn), in millimetres from the top-left corner of the page, with its page number from 1 (`table`, `footer` and `footerColumn` once per page); `logo` has `kind` logo or name. A free `contact` or `footerColumn` reports its frame, with `overflow: true` when lines were cut. `areas` is the room of free elements (letterhead, footer) for the layout's address field form, null when that is not valid. Nothing is stored. */
+  /** Draw a sample document with a layout that is not saved: give the layout data (as layout.get shows it), optionally a logo (`logoFileId`: a file stored with organization_logo.store; null: no logo; left out: the profile's logo) and a `sample` (short, several_pages, discount_advance, payment_code, long_recipient, estimate; default short) in `language` de or en (default de). `documentKind` (invoice, estimate, cancellation, advance, final) draws the sample as that kind of document with its title, so that the layout's deviation for it shows. The layout is checked as layout.update checks it. `problems` lists all of them with their `severity`: with an error there is no page (`contentBase64` is null, `frames` is empty, the page size is null and `pageCount` is 0); warnings (`elements_overlap`, `content_overflows`: lines of a free frame or of a text extra that did not fit; `content_grows`: the information block needed more room than its frame and became higher, nothing is left out) come with the page. Without errors `contentBase64` is the PDF, drawn with the organization's own data and invented recipient and lines, marked as a draft. `frames` says where the renderer drew each element (logo, contact, returnAddress, addressField, infoBlock, table, paymentCode, footer, footerColumn), in millimetres from the top-left corner of the page, with its page number from 1 (`table`, `footer` and `footerColumn` once per page); `logo` has `kind` logo or name. A free `contact` or `footerColumn` reports its frame, with `overflow: true` when lines were cut. A further element is the frame `extra` with its `id` and `kind` (`text` or `image`); one at the end of the body reports what it took. `areas` is the room of free elements (letterhead, footer) for the layout's address field form, null when that is not valid. Nothing is stored. */
   "layout.preview": {
     input: {
       layout: {
         [key: string]: unknown;
       };
       logoFileId?: string | null;
+      letterPaperFileId?: string | null;
+      letterPaperFollowingFileId?: string | null;
+      extraImageFileIds?: {
+        [key: string]: string;
+      };
       sample?: "short" | "several_pages" | "discount_advance" | "payment_code" | "long_recipient" | "estimate";
       language?: "de" | "en";
       documentKind?: "invoice" | "estimate" | "cancellation" | "advance" | "final";
@@ -11276,12 +11509,19 @@ export interface CommandTypes {
           widthMm: number;
           heightMm: number;
         };
+        infoBlock: {
+          xMm: number;
+          yMm: number;
+          widthMm: number;
+          heightMm: number;
+        };
       } | null;
       contentBase64: string | null;
       frames: {
         element: string;
         index?: number;
-        kind?: "logo" | "name";
+        kind?: "logo" | "name" | "text" | "image";
+        id?: string;
         page: number;
         xMm: number;
         yMm: number;
@@ -11292,6 +11532,7 @@ export interface CommandTypes {
       pageWidthMm: number | null;
       pageHeightMm: number | null;
       pageCount: number;
+      letterPaper: boolean;
     };
   };
   /** Rename a layout (1 to 80 characters, not used by another layout, not the name of the built-in one). */
@@ -11308,6 +11549,11 @@ export interface CommandTypes {
       versionNo: number | null;
       isStandard: boolean;
       logoFileId: string | null;
+      letterPaperFileId: string | null;
+      letterPaperFollowingFileId: string | null;
+      extraImageFileIds: {
+        [key: string]: string;
+      };
     };
   };
   /** Bring an older version of a layout back as a new version (`versionNo` is the one to copy, `expectedVersion` the newest you read). The layout is checked again against what the country asks for now. */
@@ -11325,6 +11571,11 @@ export interface CommandTypes {
       versionNo: number | null;
       isStandard: boolean;
       logoFileId: string | null;
+      letterPaperFileId: string | null;
+      letterPaperFollowingFileId: string | null;
+      extraImageFileIds: {
+        [key: string]: string;
+      };
     };
   };
   /** Make a layout the standard: documents issued from now on use it, and so do the previews of drafts. `id` is an id or `marie_standard`. Issued documents keep their layout. */
@@ -11341,10 +11592,15 @@ export interface CommandTypes {
         versionNo: number | null;
         isStandard: boolean;
         logoFileId: string | null;
+        letterPaperFileId: string | null;
+        letterPaperFollowingFileId: string | null;
+        extraImageFileIds: {
+          [key: string]: string;
+        };
       }[];
     };
   };
-  /** Save a new version of a layout: give the whole layout (as layout.get shows it), the version you read (`expectedVersion`, required) and, to change the logo, `logoFileId` (a file stored with organization_logo.store; null takes the logo away; left out keeps it). The layout is checked: a problem refuses it with `layout_invalid` and lists the problems (code, path) in the message, for example a statement of the business the country asks for on the first page that the footer leaves out. A newer version refuses with `layout_version_conflict`. The built-in layout cannot be changed (`layout_built_in`). Documents already issued keep the layout they were issued with. */
+  /** Save a new version of a layout: give the whole layout (as layout.get shows it), the version you read (`expectedVersion`, required) and, to change the logo, `logoFileId` (a file stored with organization_logo.store; null takes the logo away; left out keeps it). `letterPaperFileId` and `letterPaperFollowingFileId` do the same for the letter paper (Briefpapier: a full-page PNG or JPEG stored with organization_logo.store, purpose letter_paper; the pages after the first use it, an image of their own or none as the layout's `letterPaper.followingPages` says). While a letter paper is set the logo, the contact block and the footer are not printed and `letterPaper.statesSeller` is the person's statement that the paper carries the seller's statements. The layout is checked: a problem refuses it with `layout_invalid` and lists the problems (code, path) in the message, for example a statement of the business the country asks for on the first page that the footer leaves out. A newer version refuses with `layout_version_conflict`. `layout.type.sizes.<block>` gives a block a type size of its own in points (layout.options `blockSizes`); `layout.infoBlock` sets the block with the number and the dates: `arrangement` (`above`, `beside`) and a free frame `free`. Further elements: `layout.extras` (at most 12) are free text fields and images in the letterhead, the footer or at the end of the body (see layout.options for the ranges); the image file of an image extra is `extraImageFileIds[<extra id>]` (the whole map replaces the one of the version; left out keeps it; entries of an id that is no image extra of the layout are dropped; an image extra without a file is refused with `extra_image_missing`). The built-in layout cannot be changed (`layout_built_in`). Documents already issued keep the layout they were issued with. */
   "layout.update": {
     input: {
       id: string | "marie_standard";
@@ -11352,6 +11608,11 @@ export interface CommandTypes {
         [key: string]: unknown;
       };
       logoFileId?: string | null;
+      letterPaperFileId?: string | null;
+      letterPaperFollowingFileId?: string | null;
+      extraImageFileIds?: {
+        [key: string]: string;
+      };
       expectedVersion: number;
     };
     output: {
@@ -11362,6 +11623,11 @@ export interface CommandTypes {
       versionNo: number | null;
       isStandard: boolean;
       logoFileId: string | null;
+      letterPaperFileId: string | null;
+      letterPaperFollowingFileId: string | null;
+      extraImageFileIds: {
+        [key: string]: string;
+      };
     };
   };
   /** The outgoing mail server settings of the organization (host, port, security, user name, sender, reply-to, copy to self). The password is never returned: passwordSet says whether one is stored. People only. */
@@ -11820,11 +12086,12 @@ export interface CommandTypes {
       reversedEntryId: string | null;
     };
   };
-  /** Store an image to be used as the company logo: PNG or JPEG (decided from the content), at most 1 MB, no CMYK JPEG. Returns the file id; it becomes the logo of the company with organization_profile.set (logoFileId) or the logo of a layout with layout.update (logoFileId); storing it changes no profile and no layout. Printed top left on documents issued afterwards; issued documents keep the logo of their day. */
+  /** Store an image to be used as the company logo: PNG or JPEG (decided from the content), at most 1 MB, no CMYK JPEG. Returns the file id; it becomes the logo of the company with organization_profile.set (logoFileId), the logo of a layout with layout.update (logoFileId) or the image of an image extra of a layout (layout.update `extraImageFileIds`, a seal or a signature as a picture; the limits of a logo); storing it changes no profile and no layout. Printed top left on documents issued afterwards; issued documents keep the logo of their day. With `purpose: "letter_paper"` the image is stored as a letter paper (Briefpapier) for a layout (layout.update `letterPaperFileId` / `letterPaperFollowingFileId`): PNG or JPEG only (no PDF), at most 5 MB and 25 million pixels; it is drawn over the whole page, scaled to the page width, so give it the proportions of A4 (210 x 297 mm). With `purpose: "font"` the file is stored as a font file for font.create: TTF or OTF, at most 5 MB (only the type is checked here; font.create reads the font). */
   "organization_logo.store": {
     input: {
       fileName: string;
       contentBase64: string;
+      purpose?: "logo" | "letter_paper" | "font";
     };
     output: {
       fileId: string;
@@ -15876,6 +16143,9 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "fiscal_year.close": { scope: "ledger:post", risk: "irreversible", inverse: null },
   "fiscal_year.close_check": { scope: "ledger:read", risk: "read", inverse: null },
   "fiscal_year.list": { scope: "ledger:read", risk: "read", inverse: null },
+  "font.create": { scope: "invoices:write", risk: "draft", inverse: "font.delete" },
+  "font.delete": { scope: "invoices:write", risk: "draft", inverse: "font.create" },
+  "font.list": { scope: "invoices:read", risk: "read", inverse: null },
   "fx_rate.find": { scope: "ledger:read", risk: "read", inverse: null },
   "fx_rate.list": { scope: "ledger:read", risk: "read", inverse: null },
   "fx_rate.set": { scope: "ledger:write", risk: "draft", inverse: "fx_rate.set" },
@@ -15971,7 +16241,9 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "journal.reverse_preview": { scope: "ledger:read", risk: "read", inverse: null },
   "layout.create": { scope: "invoices:write", risk: "draft", inverse: "layout.delete" },
   "layout.delete": { scope: "invoices:write", risk: "draft", inverse: "layout.delete" },
+  "layout.export": { scope: "invoices:read", risk: "read", inverse: null },
   "layout.get": { scope: "invoices:read", risk: "read", inverse: null },
+  "layout.import": { scope: "invoices:write", risk: "draft", inverse: "layout.delete" },
   "layout.list": { scope: "invoices:read", risk: "read", inverse: null },
   "layout.options": { scope: "invoices:read", risk: "read", inverse: null },
   "layout.preview": { scope: "invoices:read", risk: "read", inverse: null },

@@ -180,6 +180,58 @@ describe.skipIf(!databaseTestsEnabled)('document layouts on PostgreSQL', () => {
       const asApp = await inOrganization(t.app, org.id, (c) => c.query(`SELECT 1 FROM document_layout_version WHERE logo_file_id = $1`, [logo]), { type: 'user', id: org.user });
       expect(asApp.rowCount).toBe(1);
     });
+
+    it('stores the letter paper of a version in its own columns (write-once, per organization), carries it to a copy and shows the files as logos', async () => {
+      const org = orgs.a;
+      const store = async (o: Org, shade: number) =>
+        (await run(o, 'organization_logo.store', { fileName: 'paper.png', purpose: 'letter_paper', contentBase64: encodeBase64(sampleImagePng(210, 297, shade)) }))['fileId'] as string;
+      const first = await store(org, 0xee);
+      const following = await store(org, 0xcc);
+      const copy = await run(org, 'layout.create', { name: 'Mit Briefpapier' });
+      const paper: DocumentLayout = { ...MARIE_STANDARD_LAYOUT, letterPaper: { followingPages: 'own', statesSeller: true } };
+      expect(await run(org, 'layout.update', { id: copy['id'], layout: paper, letterPaperFileId: first, letterPaperFollowingFileId: following, expectedVersion: 1 })).toMatchObject({ letterPaperFileId: first, letterPaperFollowingFileId: following });
+      expect(await rows(`SELECT letter_paper_file_id, letter_paper_following_file_id FROM document_layout_version WHERE layout_id = $1 ORDER BY version_no`, [copy['id']])).toEqual([
+        { letter_paper_file_id: null, letter_paper_following_file_id: null },
+        { letter_paper_file_id: first, letter_paper_following_file_id: following },
+      ]);
+      expect(await run(org, 'layout.get', { id: copy['id'] })).toMatchObject({ letterPaperFileId: first, letterPaperFollowingFileId: following, layout: paper });
+      expect(await run(org, 'layout.create', { name: 'Kopie mit Briefpapier', copyFrom: copy['id'] })).toMatchObject({ letterPaperFileId: first, letterPaperFollowingFileId: following });
+      await expect(t.admin.query(`UPDATE document_layout_version SET letter_paper_file_id = NULL WHERE layout_id = $1`, [copy['id']])).rejects.toThrow(/layout_frozen/);
+      // the files are served like logos, and only to the organization that stored them
+      const asApp = await inOrganization(t.app, org.id, (c) => c.query(`SELECT 1 FROM document_layout_version WHERE letter_paper_file_id = $1 OR letter_paper_following_file_id = $1`, [following]), { type: 'user', id: org.user });
+      // the layout and its copy name it
+      expect(asApp.rowCount).toBe(2);
+      const own = await run(orgs.b, 'layout.create', { name: 'Fremdes Papier' });
+      expect(await refused(orgs.b, 'layout.update', { id: own['id'], layout: paper, letterPaperFileId: first, expectedVersion: 1 })).toMatchObject({ code: 'file_not_found' });
+    });
+
+    it('stores the image files of the extras of a version (migration 0097): write-once, checked against the organization, carried to a copy, served and drawn', async () => {
+      const org = orgs.a;
+      const file = (await run(org, 'organization_logo.store', { fileName: 'seal.png', contentBase64: encodeBase64(sampleImagePng(80, 40, 0x44)) }))['fileId'] as string;
+      const own = await run(org, 'layout.create', { name: 'Mit Siegel' });
+      const extras = [{ id: 'seal', area: 'bodyEnd', place: 'right', widthMm: 50, maxHeightMm: 30, spaceAboveMm: 8, kind: 'image' }];
+      const layout = { ...MARIE_STANDARD_LAYOUT, extras } as DocumentLayout;
+      expect(await run(org, 'layout.update', { id: own['id'], layout, extraImageFileIds: { seal: file }, expectedVersion: 1 })).toMatchObject({ versionNo: 2, extraImageFileIds: { seal: file } });
+      expect(await rows(`SELECT extra_image_file_ids FROM document_layout_version WHERE layout_id = $1 ORDER BY version_no`, [own['id']])).toEqual([{ extra_image_file_ids: {} }, { extra_image_file_ids: { seal: file } }]);
+      expect(await run(org, 'layout.get', { id: own['id'] })).toMatchObject({ extraImageFileIds: { seal: file } });
+      expect(await run(org, 'layout.create', { name: 'Kopie mit Siegel', copyFrom: own['id'] })).toMatchObject({ extraImageFileIds: { seal: file } });
+      await expect(t.admin.query(`UPDATE document_layout_version SET extra_image_file_ids = '{}' WHERE layout_id = $1`, [own['id']])).rejects.toThrow(/layout_frozen/);
+      // a JSON object has no foreign key: the insert trigger refuses a file that is not the organization's own, and a value that is no file
+      const foreign = (await run(orgs.b, 'organization_logo.store', { fileName: 'seal.png', contentBase64: encodeBase64(sampleImagePng(80, 40, 0x55)) }))['fileId'] as string;
+      const insert = (value: object) =>
+        t.admin.query(`INSERT INTO document_layout_version (organization_id, layout_id, version_no, layout, extra_image_file_ids) VALUES ($1, $2, 99, '{}', $3::jsonb)`, [org.id, own['id'], JSON.stringify(value)]);
+      await expect(insert({ seal: foreign })).rejects.toThrow(/layout_file_unknown/);
+      await expect(insert({ seal: 'not-a-file' })).rejects.toThrow(/layout_file_unknown/);
+      await expect(t.admin.query(`INSERT INTO document_layout_version (organization_id, layout_id, version_no, layout, extra_image_file_ids) VALUES ($1, $2, 99, '{}', '[]')`, [org.id, own['id']])).rejects.toThrow();
+      expect(await refused(orgs.b, 'layout.update', { id: (await run(orgs.b, 'layout.create', { name: 'Fremdes Siegel' }))['id'], layout, extraImageFileIds: { seal: file }, expectedVersion: 1 })).toMatchObject({ code: 'file_not_found' });
+      // the file is served like a logo (the repository's isLogo), so an issued document is drawn with it and freezes the map
+      await run(org, 'layout.set_standard', { id: own['id'] });
+      seen = [];
+      const issued = await run(org, 'invoice.issue', { id: (await draft('a'))['id'] });
+      expect((await renderingOf(issued['id']))['layout']).toMatchObject({ layoutId: own['id'], versionNo: 2, extraImageFileIds: { seal: file } });
+      expect(seen.at(-1)?.extraImages).toMatchObject({ seal: { mimeType: 'image/png' } });
+      await run(org, 'layout.set_standard', { id: 'marie_standard' });
+    });
   });
 
   describe('the layout of a document', () => {
@@ -240,6 +292,34 @@ describe.skipIf(!databaseTestsEnabled)('document layouts on PostgreSQL', () => {
       expect((await run(org, 'invoice.get', { id: converted.id }))['document']).toMatchObject({ layoutRef: own['id'], effectiveLayout: { ref: 'marie_standard' } });
       const second = (await run(org, 'estimate.convert', { id: estimate['id'] }))['invoice'];
       expect(await stored(second.id)).toBeNull();
+    });
+
+    it('stores the default layout of a contact (migration 0095), follows it for a draft and refuses a bad value', async () => {
+      const org = orgs.b;
+      const own = await run(org, 'layout.create', { name: 'Für Kunden' });
+      await run(org, 'layout.update', { id: own['id'], layout: withSize(11), expectedVersion: 1 });
+      const made = (await run(org, 'contact.create', { name: 'Mit Layout GmbH', addressLine1: 'Musterstraße 1', postalCode: '1010', city: 'Wien', country: 'AT', defaultLayoutRef: own['id'] }))['contact'];
+      const stored = async () => (await rows(`SELECT default_layout_ref FROM contact WHERE id = $1`, [made.id]))[0]?.default_layout_ref ?? null;
+      expect(made.defaultLayoutRef).toBe(own['id']);
+      expect(await stored()).toBe(own['id']);
+      expect(((await run(org, 'contact.get', { id: made.id }))['contact']).defaultLayoutRef).toBe(own['id']);
+      const created = await run(org, 'invoice.draft.create', { contactId: made.id, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }] });
+      expect(created).toMatchObject({ layoutRef: null, effectiveLayout: { ref: own['id'], name: 'Für Kunden', source: 'contact' } });
+      seen = [];
+      const issued = await run(org, 'invoice.issue', { id: created['id'] });
+      expect(seen.at(-1)?.layout).toEqual(withSize(11));
+      expect(await renderingOf(issued['id'])).toMatchObject({ layout: { layoutId: own['id'], versionNo: 2 } });
+      await run(org, 'contact.update', { id: made.id, name: 'Mit Layout GmbH', defaultLayoutRef: 'marie_standard' });
+      expect(await stored()).toBe('marie_standard');
+      await run(org, 'contact.update', { id: made.id, name: 'Mit Layout GmbH' });
+      expect(await stored()).toBeNull();
+      expect(await refused(org, 'contact.update', { id: made.id, name: 'Mit Layout GmbH', defaultLayoutRef: '00000000-0000-7000-8000-00000000dead' })).toMatchObject({ code: 'layout_not_found' });
+      await expect(t.admin.query(`UPDATE contact SET default_layout_ref = 'whatever' WHERE id = $1`, [made.id])).rejects.toThrow();
+      // a layout deleted meanwhile: the draft falls back to the standard
+      await run(org, 'contact.update', { id: made.id, name: 'Mit Layout GmbH', defaultLayoutRef: own['id'] });
+      await run(org, 'layout.delete', { id: own['id'] });
+      const after = await run(org, 'invoice.draft.create', { contactId: made.id, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'A', unitPrice: 100 }] });
+      expect(after['effectiveLayout']['source']).toBe('standard');
     });
 
     it('re-issues an invoice that has no layout in its snapshot without one, so nothing_changed still works', async () => {

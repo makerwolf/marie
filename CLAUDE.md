@@ -844,8 +844,18 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   file was read by a tax advisor; page not seen by eye, on a phone, in
   dark mode or in English.
 
-- Document layouts (ADR-0050, slices 1 to 5 built 2026-12-11, limits in
-  its "As built" sections): the editor previews sample documents only,
+- Document layouts (ADR-0050, slices 1 to 5 and letter paper, the
+  contact's layout, own fonts, extra texts and images and the layout file
+  of slice 6 built 2026-12-11; a layout file carries no own font, only
+  its name; italic
+  is drawn in the formatted description of a line only; a text with a character
+  the font lacks is set in Inter as a whole; a letter paper as PDF is
+  not supported, no JPEG paper was validated as PDF/A; limits in
+  its "As built" sections; since 2026-12-15 type sizes per block and a free
+  information block, not seen on a phone, in dark mode or in English;
+  `packages/db/src/receipts.db.test.ts` "migration 0007" hit its 5 s limit
+  once in the full run of that day and passed in the next): the
+  editor previews sample documents only,
   always with tax; no dragging on a phone; the overlap check of a free
   against a placed element uses nominal heights; a footer line that wraps
   in a free frame is dropped whole; `invoice.validate` does not report the
@@ -859,7 +869,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   each and passed alone (the e2e twice); in the full e2e run of slice 5 the
   fetch test of `import.spec.ts` failed again with one export fewer in
   the list (seven later tests of the file did not run) and the file
-  passed alone; the version list names no person; no test
+  passed alone; in the full runs after the extras of slice 6
+  `packages/db/src/mail.db.test.ts` hit its hook and test limits once
+  and the e2e "model proposal" of `receipts.spec.ts` failed its phone
+  accessibility check again; both passed in the next run; the version list names no person; no test
   uploads a logo; a draft cannot choose a layout; fonts from `@expo-google-fonts/*` (not tried in the
   Docker image); window right at 120 mm is an assumption; a document
   issued before keeps the old page and its Latin-only glyphs when
@@ -1181,14 +1194,21 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   without a document, post, and look at the entry, the invoice page and
   the reversal dialog. Q-50 goes to the tax advisor.
 
-- Document layouts (ADR-0050 slices 1 to 5): `pnpm db:migrate` (migrations
-  0078 and 0079), `pnpm web:build`, restart the server. New invoices and estimates
+- Document layouts (ADR-0050 slices 1 to 6 begun): `pnpm install`,
+  `pnpm db:migrate` (migrations 0094 to 0097), `pnpm web:build`, restart
+  the server. New invoices and estimates
   are drawn with the new Inter files (names such as "Łukasz" print now);
   look at one preview. Then "Einstellungen, Layouts": make a layout,
   change font, colour, logo place and footer, look at the six sample
   documents, drag the logo and a footer column on the page, switch the
   logo to "Freie Position" and move it, give "Angebot" its own columns,
-  "Übernehmen", choose the layout on an invoice draft,
+  drag the block with the invoice number, give blocks their own type size,
+  "Übernehmen", choose the layout on an invoice draft and on a contact,
+  upload an own font under "Eigene Schriften" and use it, add a text and
+  a signature image under "Zusätzliche Elemente", save a layout as a file
+  and make a new one from it, upload an own
+  letter paper as PNG or JPEG (and say whether the
+  checkbox for the statements of the business is the right answer),
   set it as the standard and look at a draft.
   Read the font list of ADR-0050 section 5 and strike or add.
 

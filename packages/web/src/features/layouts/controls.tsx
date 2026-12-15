@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { useI18n } from '../../i18n';
 import { Field } from '../../ui/Field';
+import { followedSize, problemAt, problemWords, withBlockSize, type Layout, type LayoutOptions, type Problem } from './model';
 import styles from './Layouts.module.css';
 
 /** A number typed in a field. What is typed stays as typed; a value that is a number goes to the layout, and the server's check says if it is in range. */
@@ -35,9 +37,56 @@ export function NumberInput({ label, value, onChange, min, max, step = 1, disabl
   );
 }
 
+/**
+ * The type size of one block. An empty field follows the base size, and shows as a placeholder what that comes to; a number is the size on paper.
+ */
+export function BlockSizeInput({ block, name, layout, options, problems, disabled, onChange }: { block: string; name: string; layout: Layout; options: LayoutOptions; problems: readonly Problem[]; disabled: boolean; onChange: (next: Layout) => void }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const value = layout.type.sizes?.[block];
+  const [text, setText] = useState(value === undefined ? '' : String(value));
+  useEffect(() => {
+    setText((current) => {
+      const typed = current.trim() === '' ? undefined : Number(current.replace(',', '.'));
+      return typed === value ? current : value === undefined ? '' : String(value);
+    });
+  }, [value]);
+  const range = options.blockSizes.find((entry) => entry.block === block);
+  if (range === undefined) return null;
+  const followed = i18n.number(followedSize(range.standardPt, layout.type.baseSizePt));
+  const problem = problemAt(problems, `type.sizes.${block}`);
+  return (
+    <Field label={t('layouts.size.label', { name })} error={problem === undefined ? undefined : problemWords(problem, i18n)} hint={value === undefined ? t('layouts.size.follows', { size: followed }) : t('layouts.size.own', { size: followed })}>
+      {(aria) => (
+        <input
+          className="input"
+          type="number"
+          inputMode="decimal"
+          step={0.5}
+          min={range.min}
+          max={range.max}
+          {...aria}
+          value={text}
+          placeholder={followed}
+          disabled={disabled}
+          data-testid={`block-size-${block}`}
+          onChange={(event) => {
+            setText(event.target.value);
+            if (event.target.value.trim() === '') return onChange(withBlockSize(layout, block, undefined));
+            const parsed = Number(event.target.value.replace(',', '.'));
+            if (Number.isFinite(parsed)) onChange(withBlockSize(layout, block, parsed));
+          }}
+        />
+      )}
+    </Field>
+  );
+}
+
 export interface Choice {
   readonly value: string;
   readonly label: string;
+  /** Choices with the same group stand together under its name (a group of options in the select). */
+  readonly group?: string;
 }
 
 export function SelectInput({ label, value, onChange, choices, disabled, error, hint }: { label: string; value: string; onChange: (value: string) => void; choices: readonly Choice[]; disabled?: boolean; error?: string | undefined; hint?: ReactNode }) {
@@ -45,10 +94,23 @@ export function SelectInput({ label, value, onChange, choices, disabled, error, 
     <Field label={label} error={error} hint={hint}>
       {(aria) => (
         <select className="select" {...aria} value={value} disabled={disabled} onChange={(event) => onChange(event.target.value)}>
-          {choices.map((choice) => (
-            <option key={choice.value} value={choice.value}>
-              {choice.label}
-            </option>
+          {choices
+            .filter((choice) => choice.group === undefined)
+            .map((choice) => (
+              <option key={choice.value} value={choice.value}>
+                {choice.label}
+              </option>
+            ))}
+          {[...new Set(choices.map((choice) => choice.group).filter((group): group is string => group !== undefined))].map((group) => (
+            <optgroup key={group} label={group}>
+              {choices
+                .filter((choice) => choice.group === group)
+                .map((choice) => (
+                  <option key={choice.value} value={choice.value}>
+                    {choice.label}
+                  </option>
+                ))}
+            </optgroup>
           ))}
         </select>
       )}

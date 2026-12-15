@@ -24,6 +24,8 @@ Version und der Status (**Standard**, **Mitgeliefert**). Genau ein Layout ist de
 | **Bearbeiten** / **Ansehen** | Öffnet den Editor. Das mitgelieferte Layout und wer nur lesen darf, sehen **Ansehen**. |
 | **Umbenennen** | Ändert den Namen. Ein Name, den schon ein anderes Layout hat, wird abgelehnt. Das mitgelieferte Layout lässt sich nicht umbenennen. |
 | **Zum Standard machen** | Macht das Layout zum Standard; **MARIE Standard** kann wieder Standard werden. |
+| **Als Datei speichern** | Lädt das Layout als Datei herunter (siehe [Ein Layout als Datei weitergeben](#ein-layout-als-datei-weitergeben)). Das geht auch, wenn Sie Layouts nur ansehen dürfen. |
+| **Layout aus Datei anlegen** (oben) | Legt aus einer solchen Datei ein neues Layout an. |
 | **Löschen** | Fragt vorher nach. Das Standard-Layout und **MARIE Standard** lassen sich nicht löschen; machen Sie zuerst ein anderes Layout zum Standard. |
 
 ## Der Editor
@@ -38,9 +40,12 @@ Die Einstellungen sind in Gruppen geordnet:
 |---|---|
 | **Seite** | **Seitenrand links und rechts (mm)** |
 | **Schrift und Farbe** | **Grundschrift**, **Schrift der Überschriften** (oder **wie die Grundschrift**), **Schriftgröße (pt)**, **Akzentfarbe** als Farbwähler und als Farbwert `#rrggbb`. Unter der Schrift steht, für welche Schriftzeichen sie Zeichen hat (Latein, Griechisch, Kyrillisch). Unter der Farbe steht der Kontrast zu weißem Papier und der verlangte Mindestwert. |
+| **Briefpapier** | Ihr eigenes Briefpapier als Bild unter dem Inhalt (siehe unten): **Briefpapier hochladen (PNG oder JPEG)**, **Briefpapier entfernen**, **Folgeseiten** (**Dasselbe Briefpapier**, **Ein eigenes Briefpapier für die Folgeseiten**, **Weißes Papier, ohne Hintergrund**) und das Kästchen **Mein Briefpapier enthält die Pflichtangaben meines Unternehmens** |
 | **Briefkopf** | **Logo hochladen** (PNG oder JPEG), **Logo entfernen**, **Platz des Logos**, **Breite** und **Höhe des Logos (mm)**, Kontaktblock zeigen und sein **Platz**; für Logo und Kontaktblock die Wahl **Platz** oder **Freie Position** |
 | **Anschriftfeld** | **Form** (A oder B), **Fenster des Umschlags** (links oder rechts), **Absenderzeile**, **Falzmarken** |
+| **Belegdaten (Nummer, Datum …)** | Der Block mit Nummer, Daten, Zahlungsziel und UID: **Platz** oder **Freie Position** mit Breite und größter Höhe, **Bezeichnung und Wert** untereinander oder nebeneinander, Schriftgröße (siehe [Belegdaten](#belegdaten)) |
 | **Positionstabelle** | (Für eine Belegart siehe unten.) Welche der Spalten **Position** und **Einheit** gezeigt werden, und die Reihenfolge der Spalten mit den Knöpfen **nach vorn** und **nach hinten**. Bezeichnung (mit der Beschreibung darunter), Menge, Einzelpreis, Steuersatz und Betrag stehen immer in der Tabelle. Unter **Schrift** legt **Bezeichnung einer Position fett drucken** fest, ob die Bezeichnung fett über der Beschreibung steht. |
+| **Titel, Texte und Summen** | Die Schriftgrößen von Titel, Texten und Hinweisen, Summen und Zahlungsangaben |
 | **Zahlen mit Code** | **Platz des Zahlungscodes** (links oder rechts). Ob der Code gedruckt wird, entscheiden Sie bei **Meine Firma** und je Rechnung. |
 | **Fußzeile** | Eine bis vier Spalten. In jeder Spalte steht eine Reihe von Einträgen: eine Angabe aus Ihren Firmendaten (zum Beispiel **UID-Nummer**, **IBAN**) oder freier Text (bis 200 Zeichen). Jeder Eintrag lässt sich mit Knöpfen nach oben, nach unten, in die Spalte davor oder danach verschieben und entfernen. Dazu **Fußzeile auf jeder Seite** und **Seitenzahlen zeigen**. Je Spalte die Wahl **Platz** oder **Freie Position**. |
 | **Folgeseiten** | **Kleines Logo im Kopf der Folgeseiten** |
@@ -50,7 +55,105 @@ liefert der Server; die Seite rechnet sie nicht selbst nach.
 
 Das **Logo** gehört zum Layout und wird erst mit **Übernehmen** gespeichert. Ein Layout ohne Logo druckt den
 Namen des Unternehmens in den Briefkopf. Das Logo bei **Meine Firma** ist das Logo von **MARIE Standard** und
-das vorgewählte eines neuen Layouts.
+das vorgewählte eines neuen Layouts. Ist ein Briefpapier gesetzt, druckt MARIE das Logo nicht.
+
+### Schriftgröße je Block
+
+Jeder Block der Seite kann eine eigene Schriftgröße in Punkt haben: Firmenname (wenn kein Logo gespeichert ist),
+Kontaktblock, Absenderzeile, Empfänger, Belegdaten, Titel, Texte und Hinweise, Tabelle, Summen, Zahlungsangaben und
+Fußzeile. Das Feld **Schriftgröße (pt)** steht in der Gruppe des Blocks; ein Klick auf den Block in der Vorschau führt
+dorthin.
+
+- Ein **leeres Feld** folgt der Schriftgröße unter **Schrift und Farbe**; im Feld steht grau, wie groß das gerade ist.
+- Eine **Zahl** ist die Größe auf dem Papier, auch wenn Sie die Grundgröße später ändern. Kleinere Schrift im selben
+  Block (zum Beispiel die Spaltentitel) und die Zeilenabstände ändern sich im Verhältnis mit.
+- Jeder Block hat Grenzen. Tabelle und Summen gehen bis 11 pt, weil ihre Spalten feste Breiten haben; der Empfänger bis
+  12 pt, damit er im Fenster des Umschlags bleibt; die Fußzeile bis 9 pt.
+
+### Belegdaten
+
+Der Block mit Rechnungsnummer, Datum, Leistungsdatum, Zahlungsziel und UID steht neben dem Anschriftfeld. Ziehen Sie ihn
+auf der Seite an eine andere Stelle oder an seiner Ecke in eine andere Größe (ohne Alt-Taste); damit hat er eine
+[freie Position](#freie-position). Alles geht auch in den Feldern, **Platz** stellt ihn zurück.
+
+- Ein **niedriger, breiter Rahmen** stellt die Angaben in Spalten nebeneinander, zum Beispiel als Streifen zwischen
+  Anschriftfeld und Titel (170 mm breit, 18 mm hoch, 92 mm von oben bei Form B; eine Spalte ist mindestens 25 mm breit, nebeneinander 45 mm).
+- Reicht der Rahmen nicht, wird der Block **höher**; weggelassen wird nichts, denn diese Angaben sind Pflicht. Die
+  Vorschau zeigt dann einen gelben Hinweis. Ein Beleg mit mehr Angaben als das Beispiel (etwa einem Leistungszeitraum)
+  braucht mehr Platz: sehen Sie sich mehrere Beispiele an.
+- Titel und Tabelle beginnen immer unter dem Block.
+- Über und im Anschriftfeld ist kein Platz für ihn, und er darf nicht unter oder über einem anderen Element liegen; ein
+  solches Layout lässt sich nicht übernehmen. Er steht höchstens bis 160 mm von oben.
+
+### Briefpapier
+
+Haben Sie gedrucktes Briefpapier (Briefkopf und Fußzeile schon aufgedruckt), legen Sie es als **Bild über die ganze
+Seite** unter den Inhalt. Das Briefpapier gehört zum Layout und wird wie das Logo erst mit **Übernehmen** gespeichert.
+
+- **Dateien**: PNG oder JPEG, höchstens 5 MB und 25 Millionen Bildpunkte; ein JPEG in CMYK wird abgelehnt. **Ein PDF
+  als Briefpapier nimmt MARIE nicht an**; speichern Sie die Seite als PNG oder JPEG (A4 mit 150 bis 300 dpi sind
+  1240 × 1754 bis 2480 × 3508 Bildpunkte).
+- **Größe**: Das Bild wird auf die Seitenbreite gezogen und oben ausgerichtet. Hat es nicht das Seitenverhältnis von A4
+  (210 × 297 mm; mehr als 2 % Abweichung), steht ein gelber Hinweis; unten kann dann etwas abgeschnitten werden oder
+  weiß bleiben.
+- **Logo, Kontaktblock und Fußzeile** druckt MARIE nicht, solange ein Briefpapier gesetzt ist: das Papier trägt sie. Die
+  Gruppen **Briefkopf** und **Fußzeile** nennen das und sind gesperrt; die Vorschau zeigt keine Rahmen dafür. Seitenzahlen,
+  Falzmarken, Absenderzeile, Anschriftfeld, Info-Block, Tabelle und Summen bleiben, wie das Layout sie einstellt. Der
+  Inhalt hält Abstand von Briefkopf- und Fußbereich, damit er nicht über den Aufdruck Ihres Papiers läuft.
+- **Folgeseiten**: dasselbe Bild, ein eigenes Bild für die Folgeseiten (mit eigenem Hochladen) oder weißes Papier. Wählen
+  Sie **Ein eigenes Briefpapier** und laden keines hoch, bleiben die Folgeseiten weiß (gelber Hinweis).
+- **Pflichtangaben**: Was auf Ihrem Papier gedruckt ist, kann MARIE nicht lesen. Mit dem Kästchen **Mein Briefpapier
+  enthält die Pflichtangaben meines Unternehmens (Name, Anschrift und was sonst verlangt ist)** bestätigen Sie, dass das
+  Papier sie trägt; ohne das Kästchen prüft MARIE nur, was noch gedruckt wird (die Absenderzeile über dem Anschriftfeld).
+  Fehlt dann eine Pflichtangabe, etwa die Firmenbuchnummer, lässt sich das Layout nicht übernehmen. Die UID-Nummer und die
+  Steuernummer druckt MARIE im Info-Block, die Bestätigung gilt für den Rest.
+- Ein ausgestellter Beleg behält sein Briefpapier, auch wenn das Layout später geändert wird; sein PDF enthält das Bild.
+
+### Eigene Schriften
+
+Unter der Liste der Layouts steht der Abschnitt **Eigene Schriften**. Dort laden Sie Schriftdateien (TTF oder OTF, je Datei höchstens 5 MB) hoch, die Sie dann im Editor bei **Grundschrift** und **Schrift der Überschriften** unter der Gruppe „Eigene Schriften“ wählen. Eine Schrift besteht aus bis zu vier Dateien: **Normal** (nötig), **Fett**, **Kursiv** und **Fett kursiv**. Fehlt ein Schnitt, nimmt MARIE den normalen derselben Schrift; fehlt „Fett“, sind Überschriften und Summen also nicht fett, und der Editor sagt das bei der Wahl der Schrift. Die beiden kursiven Dateien werden in der formatierten Beschreibung einer Position verwendet; überall sonst druckt MARIE „Normal“ und „Fett“.
+
+So legen Sie eine Schrift an: Namen eintragen (bis zu 80 Zeichen, jeder nur einmal), die Dateien wählen, das Kästchen **Ich darf diese Schrift in Dokumente einbetten, die ich versende (Lizenz der Schrift)** ankreuzen und **Schrift hinzufügen** wählen. Ohne das Kästchen legt MARIE die Schrift nicht an. MARIE liest nur die technischen Einbettungsangaben der Datei; ob Ihre Lizenz das Einbetten erlaubt, prüfen Sie selbst.
+
+MARIE prüft jede Datei und nennt bei einem Fehler die Datei und den Schnitt:
+
+- die Datei ist keine lesbare TrueType- oder OpenType-Schrift;
+- die Datei ist eine variable Schrift oder eine Schriftsammlung (TTC): MARIE braucht je Schnitt eine feste Datei;
+- die Einbettungsangaben der Datei verbieten das Einbetten, erlauben nur ein Bitmap oder verbieten, nur die benutzten Zeichen einzubetten;
+- der Datei fehlen Zeichen, die jeder Beleg braucht (die Buchstaben und Ziffern von A bis Z, Satzzeichen, Ä Ö Ü ä ö ü ß, €, §, °, Gedankenstrich, deutsche Anführungszeichen, Auslassungspunkte und das geschützte Leerzeichen).
+
+Die Liste zeigt je Schrift die Schnitte, die Schriftzeichen (Latein, Latein erweitert, Griechisch, Kyrillisch), ob die Ziffern gleich breit sind (für Zahlenspalten schöner) und in welchen Layouts sie gewählt ist. Eine Schrift löschen Sie mit **Löschen** nach einer Rückfrage; solange ein Layout sie noch wählt, geht es nicht: wählen Sie dort zuerst eine andere Schrift und übernehmen Sie das Layout. Ausgestellte Belege behalten ihre Schrift auch nach dem Löschen und sehen unverändert aus: MARIE legt die verwendeten Dateien beim Ausstellen fest. Wer Layouts nur ansehen darf, sieht die Liste, aber nicht das Formular.
+
+Kommt in einem Text ein Zeichen vor, das die gewählte Schrift nicht hat (etwa ein griechischer Buchstabe), zeichnet MARIE diesen ganzen Text in Inter, damit keine leere Stelle entsteht. Das gilt auch für die mitgelieferten Schriften.
+
+### Zusätzliche Elemente
+
+Unter **Zusätzliche Elemente** legen Sie bis zu 12 weitere Elemente an: einen **Text** (zum Beispiel einen Leitspruch
+oder eine Mitgliedschaft) oder ein **Bild** (zum Beispiel ein Siegel oder eine Unterschrift als Bild). Jedes Element
+ist eine Karte mit seinen Feldern; **Entfernen** nimmt es mit einem Klick heraus. Der Inhalt gehört zum Layout und
+ist auf jedem Beleg derselbe; Platzhalter gibt es nicht.
+
+- **Ort**: **Briefkopf** (nur erste Seite), **Fußzeile** (auf allen Seiten, die die Fußzeile haben) oder **Am Ende des
+  Belegs**. Im Briefkopf und in der Fußzeile ist das Element ein freier Rahmen wie unter [Freie Position](#freie-position)
+  (Bezugsseite, Abstände, Breite, größte Höhe); es liegt ganz im Briefkopf bzw. in der Fußzeile. Am Ende des Belegs
+  steht es nach dem letzten Teil (nach Schlusstext und Zahlungsangaben) mit **Platz** links, Mitte oder rechts, Breite,
+  größter Höhe und **Abstand nach oben** (0 bis 30 mm); es bleibt beisammen und kommt auf die nächste Seite, wenn es
+  nicht mehr auf die Seite passt.
+- **Text**: 1 bis 500 Zeichen, Zeilenumbrüche erlaubt; Schriftgröße in Punkt (5 bis 48), fett, Farbe (Textfarbe
+  oder Akzentfarbe) und Ausrichtung. Er wird in der Grundschrift des Layouts gesetzt und im Rahmen umbrochen; Zeilen,
+  die nicht in die größte Höhe passen, werden nicht gedruckt. Die Vorschau zeigt das als gelben Hinweis und der Rahmen
+  trägt die Marke **Text abgeschnitten**. Beim Ausstellen fragt MARIE dazu **nicht** nach: der Inhalt ist der Ihres
+  Layouts und in der Vorschau zu sehen.
+- **Bild**: PNG oder JPEG mit den Grenzen eines Logos (höchstens 1 MB); es wird in den Rahmen eingepasst, sein
+  Seitenverhältnis bleibt. Die Bilddatei gehört zu dieser Version des Layouts. Ein Bild ohne Datei lässt sich nicht
+  übernehmen; entfernen Sie ein Element, geht auch seine Datei aus der nächsten Version.
+- **Auf der Seite**: Die Rahmen der Elemente im Briefkopf und in der Fußzeile ziehen Sie wie freie Elemente (Ecke:
+  Größe, Pfeiltasten: 0,5 mm). Der Rahmen eines Elements am Ende des Belegs lässt sich nicht ziehen; ein Klick springt
+  bei jedem zur Karte.
+- Mit einem Briefpapier werden die Elemente weiter gedruckt (ein Text über dem Papier ist ein Anwendungsfall); ein
+  Element im Briefkopf oder in der Fußzeile darf dann auch über der Stelle des Aufdrucks stehen, MARIE sieht ihn nicht.
+- Ein Element im Briefkopf oder in der Fußzeile, das eine Pflichtangabe verdeckt, lässt sich nicht übernehmen; eines,
+  das ein anderes Element überlappt, gibt einen Hinweis.
 
 ### Abweichungen je Belegart
 
@@ -172,6 +275,38 @@ so, fragt der Ausstellen-Dialog nach: **Der Text passt nicht in einen Rahmen des
 ändern oder mit **Zur Kenntnis nehmen und ausstellen** trotzdem ausstellen; die Bestätigung steht danach wie die
 anderen bestätigten Hinweise im Beleg.
 
+### Ein Layout als Datei weitergeben
+
+**Als Datei speichern** (je Zeile der Liste) lädt eine Datei mit dem Namen `<Name des Layouts>.marie-layout.json`
+herunter: die aktuelle Version des Layouts mit ihren Bildern (Logo, Briefpapier, weitere Bilder). Bei **MARIE Standard**
+ist das Logo das Ihrer Firmendaten. Die Datei enthält keine Daten Ihres Unternehmens: keine Firmendaten, Kontakte,
+Personen und keine Kennungen aus Ihrer MARIE. **Eigene Schriften sind nicht Teil der Datei**, denn ob eine
+Schriftdatei weitergegeben werden darf, ist eine Frage ihrer Lizenz, die MARIE nicht kennt. Die Datei nennt die Schrift
+nur mit Namen und Schnitten.
+
+**Layout aus Datei anlegen** (oben) fragt nach der Datei und, wenn Sie möchten, nach einem **Namen** (leer: der
+Name aus der Datei). Das geht in derselben oder in einer anderen Firma oder MARIE-Installation:
+
+- Es entsteht immer ein **neues** Layout als Version 1. Es wird nicht zum Standard, und kein vorhandenes Layout wird
+  überschrieben. Heißt schon ein Layout so, hängt MARIE " (2)", " (3)" … an.
+- Die Datei wird wie jede fremde Datei geprüft: Format und Version, jedes Bild (der Inhalt entscheidet, nicht die
+  Angabe in der Datei; dieselben Grenzen für Größe und Bildpunkte wie beim Hochladen) und seine Prüfsumme, dann das
+  Layout selbst mit den Pflichtangaben **Ihres** Unternehmens. Gibt es Fehler, legt MARIE nichts an und speichert
+  keine Bilder; die offenen Punkte stehen im Dialog in den Worten des Editors. Hinweise (gelb) hindern das Anlegen nicht.
+- Hat Ihre Firma eine eigene Schrift mit genau dem Namen aus der Datei, verwendet das Layout sie. Sonst nimmt es
+  stattdessen **Inter** (eine Schrift der Überschriften entfällt, die Überschriften folgen dann der Grundschrift), und
+  die Meldung nach dem Anlegen sagt es: „Die Schrift „X“ gibt es hier nicht; das Layout verwendet stattdessen Inter.“
+  Laden Sie die Schrift unter **Eigene Schriften** hoch und wählen Sie sie im Layout.
+- Nach dem Anlegen steht über der Liste der Name des neuen Layouts mit einem Link zum Editor.
+
+**Das Dateiformat** (für Agenten und Werkzeuge): eine JSON-Datei in UTF-8 mit `format: "marie-layout"`,
+`formatVersion: 1`, `exportedAt`, `name`, `layout` (die Layoutdaten wie `layout.get`), `files` (`logo`,
+`letterPaper`, `letterPaperFollowing` und `extraImages` je Kennung des Elements; jede Datei ist
+`{ mimeType, contentBase64, sha256 }`) und `fonts` (je Schrift `font:<Name>` mit `name` und `styles`; im Layout steht
+`font:<Name>` statt `own:<id>`). Mehr steht nicht darin. MARIE lehnt Dateien anderer Formate oder Versionen ab
+(`layout_file_unsupported`) und solche, die nicht lesbar sind, deren Aufbau nicht stimmt oder deren Bilder nicht zur
+Prüfsumme passen (`layout_file_invalid`). Eine Datei darf bis zu 25 MB groß sein.
+
 ### Übernehmen, Verwerfen, Versionen
 
 - **Übernehmen** speichert den Stand als neue **Version**. Der Knopf ist gesperrt, solange nichts geändert ist
@@ -189,9 +324,17 @@ anderen bestätigten Hinweise im Beleg.
 ## Für Agenten
 
 `layout.list`, `layout.get`, `layout.options`, `layout.preview`, `layout.create`, `layout.update`,
-`layout.rename`, `layout.set_standard`, `layout.restore_version`, `layout.delete`. Ein Agent schreibt ohne
+`layout.rename`, `layout.set_standard`, `layout.restore_version`, `layout.delete`, `layout.export` (lesend; die Datei als `contentBase64`) und `layout.import` (legt aus einer solchen Datei ein neues Layout an; Antwort `created`, `layout`, `replacedFonts`, `problems`; bei Fehlern `created: false` und nichts angelegt). Ein Agent schreibt ohne
 Freigabe, weil jede Version zurückgeholt werden kann und kein ausgestellter Beleg berührt wird. Das Logo eines
-Layouts wird mit `organization_logo.store` abgelegt und mit `layout.update` (`logoFileId`) gesetzt.
+Layouts wird mit `organization_logo.store` abgelegt und mit `layout.update` (`logoFileId`) gesetzt; ein Briefpapier mit
+`organization_logo.store` und `purpose: "letter_paper"` und mit `layout.update` (`letterPaperFileId`,
+`letterPaperFollowingFileId`; die Einstellungen `letterPaper.followingPages` und `letterPaper.statesSeller` stehen in den
+Layoutdaten). `layout.preview` nimmt die beiden Dateien ebenfalls und meldet `letterPaper: true`. Eigene Schriften:
+`organization_logo.store` mit `purpose: "font"`, dann `font.create` (mit `licenceConfirmed`), `font.list`, `font.delete`; im Layout steht
+die Schrift als `own:<id>` (`layout.options` listet sie). Zusätzliche Elemente stehen in den Layoutdaten unter `extras`; die Datei eines Bildes
+wird mit `organization_logo.store` abgelegt und in `extraImageFileIds` (Kennung des Elements zur Datei) an `layout.update` und `layout.preview` gegeben
+(ganze Liste ersetzt die der Version, weggelassen behält sie; Einträge ohne Bildelement werden verworfen); `layout.get` gibt sie zurück, Kopie und Wiederherstellen
+übernehmen sie, `layout.options` nennt die Höchstzahl und die Bereiche.
 
 ## Grenzen
 
@@ -199,8 +342,14 @@ Layouts wird mit `organization_logo.store` abgelegt und mit `layout.update` (`lo
   Tabelle und Zahlungscode nicht. Abweichungen je Belegart gibt es nur für die Spalten der Tabelle; sichtbare Angaben im Info-Block und die Reihenfolge im Hauptteil
   sind nicht einstellbar ([ADR-0050](../adr/0050-document-layouts.md)).
 - Eine Hinweis-Meldung über abgeschnittenen Text kennt die Vorschau nur für ihre Beispieltexte.
+- Zusätzliche Elemente: höchstens 12; ein Text ist auf jedem Beleg gleich; ein Element am Ende des Belegs kann nur über Ort, Platz und Abstand gesetzt werden, nicht gezogen; kursiv gibt es nicht; die Vorschau prüft den Text nur gegen die Rahmengröße.
 - Ein Rahmen kleiner als 24 Pixel auf dem Bildschirm ist nur für die Maus; die Tastatur hat dann die Felder.
 - Die Vorschau einer Belegart ist aus erfundenen Positionen gezeichnet; sie zeigt nur, wie die Spalten stehen.
+- Ein Briefpapier als PDF wird nicht angenommen; ein Bild mit mehr als 25 Millionen Bildpunkten oder mehr als 5 MB auch
+  nicht. Die Prüfung der Pflichtangaben hängt an Ihrer Bestätigung; ob das Papier sie wirklich trägt, sieht MARIE nicht.
+  Jeder ausgestellte Beleg enthält das Bild noch einmal in seinem PDF (die Datei wird größer).
+- Eigene Schriften: variable Schriften und Sammlungen werden nicht angenommen; kursiv gibt es nur in der Beschreibung einer Position; eine Schrift lässt sich nach dem Anlegen nicht ändern (legen Sie sie neu an); MARIE prüft die Zeichen Latein, Latein erweitert, Griechisch und Kyrillisch, mehr nicht.
+- Eine Layout-Datei enthält keine eigenen Schriften; ein Layout aus einer Datei kann mit Inter statt der gewünschten Schrift entstehen. Ein Layout lässt sich nur als ganze Datei weitergeben (nicht nur seine Bilder), und ein Name-Treffer bei der Schrift gilt ohne Rücksicht auf den Inhalt der Schriftdatei.
 - Ein eben hochgeladenes Logo zeigt die Seite aus der gewählten Datei an; der Server liefert ein Logo erst aus,
   wenn eine gespeicherte Version es nennt.
 - Die Seite wurde noch nicht von Ihnen geprüft; die Schriftenliste und die Pflichtangaben stehen im ADR zur Prüfung.
@@ -210,3 +359,7 @@ Layouts wird mit `organization_logo.store` abgelegt und mit `layout.update` (`lo
 - [einstellungen.md](einstellungen.md): Meine Firma, Logo, Zahlen mit Code
 - [rechnungen.md](rechnungen.md), [angebote.md](angebote.md)
 - [ADR-0050](../adr/0050-document-layouts.md)
+
+## Layout je Kontakt
+
+Auf der Seite eines Kontakts können Sie unter **Layout für Belege an diesen Kontakt** ein eigenes Layout für alle neuen Rechnungen und Angebote an diesen Kontakt festlegen; im Beleg steht dann als erste Wahl bei **Layout** „Vom Kontakt (…)“. Die Reihenfolge: das Layout, das Sie im Beleg wählen, geht vor dem Layout, mit dem ein erneut geöffneter Beleg ausgestellt wurde, dieses vor dem Layout des Kontakts, und dieses vor dem Standard-Layout ([Kontakte](kontakte.md)).
