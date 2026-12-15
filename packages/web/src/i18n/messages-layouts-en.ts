@@ -44,13 +44,11 @@ export const layoutsEn: Record<keyof typeof layoutsDe, string> = {
   'layouts.save.name': 'Save',
 
   'layouts.editor.title': 'Layout {name}',
-  'layouts.editor.lead': 'Set things on the right; on the left you see the real document as MARIE draws it. The preview shows invented recipients and lines with your company data.',
   'layouts.editor.loading': 'Loading the layout …',
   'layouts.editor.builtIn': 'This layout is built in and cannot be changed. Make a copy to design your own layout.',
   'layouts.editor.makeCopy': 'Make a copy',
   'layouts.editor.copyName': '{name} (copy)',
   'layouts.editor.readOnly': 'You may look at this layout but not change it.',
-  'layouts.editor.isStandard': 'This is the standard layout.',
   'layouts.editor.apply': 'Apply',
   'layouts.editor.discard': 'Discard',
   'layouts.editor.saved': 'Saved as version {n}.',

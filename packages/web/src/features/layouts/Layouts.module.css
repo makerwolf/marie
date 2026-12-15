@@ -15,6 +15,11 @@
   gap: var(--space-3);
 }
 
+/* Without a note there is no second gap above the editor. */
+.notes:empty {
+  display: none;
+}
+
 .editor {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -64,7 +69,28 @@
   padding-top: var(--space-5);
 }
 
+.previewState {
+  margin: 0;
+}
+
 @media (min-width: 56rem) {
+  /* One row in every width; from 100rem the labels stand beside their fields (below). The height belongs to the preview. */
+  .toolbar {
+    flex-wrap: nowrap;
+    align-items: flex-end;
+  }
+
+  .framesSwitch {
+    flex: none;
+    justify-content: center;
+    min-height: var(--tap);
+    padding-top: 0;
+  }
+
+  .panelPane .barState {
+    flex-basis: 6rem;
+  }
+
   .page {
     height: var(--page-height);
     min-height: 36rem;
@@ -107,6 +133,16 @@
     position: static;
     flex: none;
     margin-top: var(--space-3);
+  }
+}
+
+@media (min-width: 100rem) {
+  .toolbarField {
+    flex: 0 1 22rem;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-2);
+    max-width: 22rem;
   }
 }
 
