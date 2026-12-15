@@ -1,12 +1,18 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fail, mockApi, ok, sessionView, signedInRoutes, type Call, type Handler } from '../../test/mockApi';
 import { renderApp } from '../../test/render';
 
 // The viewer draws PDFs with pdf.js, which jsdom cannot do: the test only needs to know what it was given.
 vi.mock('../receipts/viewer/DocumentViewer', () => ({
-  DocumentViewer: ({ bytes }: { bytes?: ArrayBuffer }) => <div data-testid="viewer-stub">{`bytes:${bytes?.byteLength ?? -1}`}</div>,
+  DocumentViewer: ({ bytes, overlay }: { bytes?: ArrayBuffer; overlay?: (page: { page: number; width: number; height: number }) => ReactNode }) => (
+    <div data-testid="viewer-stub">
+      {`bytes:${bytes?.byteLength ?? -1}`}
+      {overlay?.({ page: 1, width: 420, height: 594 })}
+    </div>
+  ),
 }));
 
 afterEach(() => {
@@ -77,6 +83,20 @@ const detailOf = (summary: { versionNo: number | null } & Record<string, unknown
   layout,
   versions: summary.versionNo === null ? [] : [{ versionNo: summary.versionNo, createdAt: '2026-12-11T09:00:00.000Z', createdBy: { type: 'user', id: 'u-1' }, ...{} }, ...(summary.versionNo > 1 ? [{ versionNo: 1, createdAt: '2026-12-10T09:00:00.000Z', createdBy: { type: 'user', id: 'u-1' } }] : [])],
 });
+// The panel is an accordion: a section is a button in its heading (id `layout-g-<section>`, a further element `layout-extra-<id>`).
+type User = ReturnType<typeof userEvent.setup>;
+const headingOf = (section: string): HTMLElement => {
+  const heading = document.getElementById(section.startsWith('extra:') ? `layout-extra-${section.slice(6)}` : `layout-g-${section}`);
+  if (heading === null) throw new Error(`no section ${section}`);
+  return heading;
+};
+const containerOf = (section: string): HTMLElement => headingOf(section).closest('[data-section]') as HTMLElement;
+async function openSection(user: User, section: string): Promise<HTMLElement> {
+  await screen.findByTestId('layout-panel');
+  if (headingOf(section).getAttribute('aria-expanded') !== 'true') await user.click(headingOf(section));
+  return containerOf(section);
+}
+
 // base64 of three bytes
 const PDF = (n: number) => ({ problems: [], contentBase64: btoa('x'.repeat(n)) });
 
@@ -191,6 +211,7 @@ describe('the layout editor', () => {
     renderApp('/settings/layouts/l-1');
     await screen.findByTestId('layout-panel');
     await waitFor(() => expect(screen.getByTestId('viewer-stub')).toHaveTextContent('bytes:3'));
+    await openSection(user, 'type');
     const apply = screen.getByRole('button', { name: 'Übernehmen' });
     expect(apply).toBeDisabled();
     expect(api.callsTo(`${COMMANDS}layout.preview`)[0]?.body).toMatchObject({ sample: 'short', language: 'de', logoFileId: null });
@@ -216,6 +237,7 @@ describe('the layout editor', () => {
     const api = mockApi(routes());
     renderApp('/settings/layouts/l-1');
     await screen.findByTestId('layout-panel');
+    await openSection(user, 'type');
     const box = screen.getByLabelText('Bezeichnung einer Position fett drucken');
     expect(box).not.toBeChecked();
     await user.click(box);
@@ -235,6 +257,7 @@ describe('the layout editor', () => {
     );
     renderApp('/settings/layouts/l-1');
     await waitFor(() => expect(screen.getByTestId('viewer-stub')).toHaveTextContent('bytes:5'));
+    await openSection(user, 'type');
     await user.selectOptions(screen.getByLabelText('Grundschrift'), 'lora');
     const problems = await screen.findByTestId('layout-problems', {}, { timeout: 3000 });
     expect(within(problems).getByText(/Der Name des Unternehmens muss auf dem Beleg stehen \(Pflichtangabe\): in der Fußzeile, in der Absenderzeile oder im Briefkopf\./u)).toBeInTheDocument();
@@ -279,6 +302,7 @@ describe('the layout editor', () => {
     const user = userEvent.setup();
     const api = mockApi(routes());
     renderApp('/settings/layouts/l-1');
+    await openSection(user, 'table');
     const list = await screen.findByTestId('table-columns');
     await user.click(within(list).getByRole('button', { name: 'Spalte Menge nach vorn' }));
     await user.click(within(list).getByRole('checkbox', { name: 'Spalte Einheit zeigen' }));
@@ -289,6 +313,7 @@ describe('the layout editor', () => {
     const user = userEvent.setup();
     const api = mockApi(routes());
     renderApp('/settings/layouts/l-1');
+    await openSection(user, 'footer');
     const column = await screen.findByTestId('footer-column-2');
     await user.selectOptions(within(column).getByLabelText('Angabe hinzufügen (Spalte 2)'), 'E-Mail-Adresse');
     await user.click(within(column).getByRole('button', { name: 'Freien Text hinzufügen (Spalte 2)' }));
@@ -302,6 +327,7 @@ describe('the layout editor', () => {
     const user = userEvent.setup();
     const api = mockApi(routes());
     renderApp('/settings/layouts/l-1');
+    await openSection(user, 'footer');
     const column = await screen.findByTestId('footer-column-1');
     await user.click(within(column).getByRole('button', { name: 'Spalte 1 nach rechts' }));
     await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.footer.columns).toEqual([[{ field: 'phone' }], [{ field: 'name' }, { field: 'address' }], [{ field: 'vatId' }]]), { timeout: 3000 });
@@ -311,7 +337,7 @@ describe('the layout editor', () => {
     const user = userEvent.setup();
     mockApi(routes({ [`${COMMANDS}layout.update`]: () => fail(409, 'domain_error', 'newer', { code: 'layout_version_conflict' }) }));
     renderApp('/settings/layouts/l-1');
-    await screen.findByTestId('layout-panel');
+    await openSection(user, 'type');
     await user.selectOptions(screen.getByLabelText('Grundschrift'), 'lora');
     await waitFor(() => expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeEnabled(), { timeout: 3000 });
     await user.click(screen.getByRole('button', { name: 'Verwerfen' }));
@@ -327,6 +353,7 @@ describe('the layout editor', () => {
     const user = userEvent.setup();
     const api = mockApi(routes({ [`${COMMANDS}layout.restore_version`]: () => ok({ ...OWN, versionNo: 3 }) }));
     renderApp('/settings/layouts/l-1');
+    await openSection(user, 'versions');
     const versions = await screen.findByTestId('layout-versions');
     expect(within(versions).getAllByRole('listitem')).toHaveLength(2);
     expect(within(versions).queryByRole('button', { name: 'Version 2 wiederherstellen' })).toBeNull();
@@ -339,7 +366,7 @@ describe('the layout editor', () => {
     const user = userEvent.setup();
     const api = mockApi(routes({ [`${COMMANDS}layout.create`]: () => ok({ ...OTHER, id: 'l-9', name: 'MARIE Standard (Kopie)' }) }));
     renderApp('/settings/layouts/marie_standard');
-    await screen.findByTestId('layout-panel');
+    await openSection(user, 'type');
     expect(screen.getByLabelText('Grundschrift')).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Übernehmen' })).toBeNull();
     await user.click(screen.getByRole('button', { name: 'Kopie anlegen' }));
@@ -348,11 +375,157 @@ describe('the layout editor', () => {
   });
 
   it('is read-only for a person who may not change layouts', async () => {
+    const user = userEvent.setup();
     mockApi(routes({}, ['invoices:read']));
     renderApp('/settings/layouts/l-1');
-    await screen.findByTestId('layout-panel');
+    await openSection(user, 'type');
     expect(screen.getByLabelText('Grundschrift')).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Übernehmen' })).toBeNull();
+  });
+});
+
+describe('the panes: one selection for the page and the panel', () => {
+  const FRAMES_AND_PROBLEMS = (problems: object[] = []) => ({ ...WITH_FRAMES, problems });
+  const expanded = (section: string): string | null => headingOf(section).getAttribute('aria-expanded');
+  const openOnes = (): string[] => [...document.querySelectorAll('[data-section][data-open="true"]')].map((node) => node.getAttribute('data-section') ?? '');
+
+  it('shows every section as a collapsed heading, and opens at most one at a time', async () => {
+    const user = userEvent.setup();
+    mockApi(routes());
+    renderApp('/settings/layouts/l-1');
+    await screen.findByTestId('layout-panel');
+    expect(['page', 'type', 'paper', 'following', 'logo', 'contact', 'address', 'info', 'title', 'text', 'table', 'totals', 'payment', 'footer', 'extrasAdd', 'versions'].map(expanded)).toEqual(Array(16).fill('false'));
+    // The heading is a button that names what it controls.
+    expect(headingOf('type').tagName).toBe('BUTTON');
+    expect(headingOf('type')).toHaveAttribute('aria-controls', 'layout-g-type-body');
+    await user.click(headingOf('type'));
+    expect(openOnes()).toEqual(['type']);
+    await user.click(headingOf('footer'));
+    expect(openOnes()).toEqual(['footer']);
+    await user.click(headingOf('footer'));
+    expect(openOnes()).toEqual([]);
+  });
+
+  it('keeps the order of the sections, and names the logo section after the business name while there is no logo', async () => {
+    mockApi(routes());
+    renderApp('/settings/layouts/l-1');
+    await screen.findByTestId('layout-panel');
+    const names = [...document.querySelectorAll('[data-section] > h3')].map((heading) => heading.textContent);
+    expect(names).toEqual(['Seite', 'Schrift und Farbe', 'Briefpapier', 'Folgeseiten', 'Firmenname', 'Kontaktblock', 'Anschriftfeld', 'Belegdaten (Nummer, Datum …)', 'Titel', 'Texte und Hinweise', 'Positionstabelle', 'Summen', 'Zahlung', 'Fußzeile', 'Element hinzufügen', 'Versionen']);
+  });
+
+  it('opens only the section of a frame that is clicked, and marks the frame', async () => {
+    const user = userEvent.setup();
+    mockApi(routes({ [`${COMMANDS}layout.preview`]: () => ok(WITH_FRAMES) }));
+    renderApp('/settings/layouts/l-1');
+    await user.click(await screen.findByTestId('frame-contact'));
+    expect(openOnes()).toEqual(['contact']);
+    expect(screen.getByTestId('frame-contact')).toHaveAttribute('aria-current', 'true');
+    expect(document.activeElement).toBe(headingOf('contact'));
+    // A footer column opens the whole footer and marks that column.
+    await user.click(screen.getByTestId('frame-footerColumn-1'));
+    expect(openOnes()).toEqual(['footer']);
+    expect(screen.getByTestId('footer-column-2')).toHaveAttribute('data-selected', 'true');
+    expect(screen.getByTestId('footer-column-1')).not.toHaveAttribute('data-selected');
+    expect(screen.getByTestId('frame-contact')).not.toHaveAttribute('aria-current');
+  });
+
+  it('names the logo frame of a stored logo and of the business name alike: both open the logo section', async () => {
+    const user = userEvent.setup();
+    mockApi(routes({ [`${COMMANDS}layout.preview`]: () => ok({ ...WITH_FRAMES, frames: [{ element: 'logo', kind: 'name', page: 1, xMm: 20, yMm: 12, widthMm: 60, heightMm: 10 }] }) }));
+    renderApp('/settings/layouts/l-1');
+    await user.click(await screen.findByTestId('frame-logo'));
+    expect(openOnes()).toEqual(['logo']);
+  });
+
+  it('clears the selection and closes the section with Escape and with a click on a free spot of the page', async () => {
+    const user = userEvent.setup();
+    mockApi(routes({ [`${COMMANDS}layout.preview`]: () => ok(WITH_FRAMES) }));
+    renderApp('/settings/layouts/l-1');
+    await user.click(await screen.findByTestId('frame-logo'));
+    expect(openOnes()).toEqual(['logo']);
+    await user.keyboard('{Escape}');
+    expect(openOnes()).toEqual([]);
+    expect(screen.getByTestId('frame-logo')).not.toHaveAttribute('aria-current');
+    await user.click(screen.getByTestId('frame-logo'));
+    expect(openOnes()).toEqual(['logo']);
+    // The page around the frames: a click there is a click on a free spot.
+    await user.click(screen.getByTestId('layout-preview'));
+    expect(openOnes()).toEqual([]);
+    expect(screen.getByTestId('frame-logo')).not.toHaveAttribute('aria-current');
+  });
+
+  it('selects the frame of a section that is opened by its heading, and clears it when the heading closes it', async () => {
+    const user = userEvent.setup();
+    mockApi(routes({ [`${COMMANDS}layout.preview`]: () => ok(WITH_FRAMES) }));
+    renderApp('/settings/layouts/l-1');
+    await screen.findByTestId('frame-logo');
+    await user.click(headingOf('logo'));
+    expect(screen.getByTestId('frame-logo')).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByTestId('frame-contact')).not.toHaveAttribute('aria-current');
+    await user.click(headingOf('contact'));
+    expect(screen.getByTestId('frame-logo')).not.toHaveAttribute('aria-current');
+    expect(screen.getByTestId('frame-contact')).toHaveAttribute('aria-current', 'true');
+    await user.click(headingOf('contact'));
+    expect(screen.getByTestId('frame-contact')).not.toHaveAttribute('aria-current');
+    // A section without a frame selects none.
+    await user.click(headingOf('type'));
+    expect(document.querySelector('[aria-current="true"]')).toBeNull();
+  });
+
+  it('has the panel on the right: the toolbar of the preview holds the sample, the document kind and the frames switch', async () => {
+    mockApi(routes());
+    renderApp('/settings/layouts/l-1');
+    await screen.findByTestId('layout-panel');
+    const toolbar = screen.getByTestId('layout-toolbar');
+    expect(within(toolbar).getByLabelText('Beispiel')).toBeInTheDocument();
+    expect(within(toolbar).getByLabelText('Belegart')).toBeInTheDocument();
+    expect(within(toolbar).getByLabelText('Rahmen zeigen')).toBeInTheDocument();
+    expect(within(screen.getByTestId('layout-panel')).queryByLabelText('Belegart')).toBeNull();
+    // The page is as wide as the window (the shell reads the attribute from a direct child of its main element).
+    expect(document.querySelector('[data-wide]')).not.toBeNull();
+    // The bar with the state and the buttons belongs to the panel's pane, not to its scrolling part.
+    expect(screen.getByRole('region', { name: 'Layout übernehmen oder verwerfen' }).parentElement).toBe(screen.getByTestId('layout-panel').closest('div[class*="panelPane"]'));
+  });
+
+  it('marks the heading of a collapsed section with an error or a hint, with a text for screen readers', async () => {
+    mockApi(
+      routes({
+        [`${COMMANDS}layout.preview`]: () =>
+          ok(
+            FRAMES_AND_PROBLEMS([
+              { severity: 'error', code: 'outside_area', path: 'letterhead.logo.free' },
+              { severity: 'warning', code: 'elements_overlap', path: 'footer.columns' },
+              { severity: 'warning', code: 'content_overflows', path: 'letterhead.contact.free' },
+              { severity: 'error', code: 'contrast_too_low', path: 'type.accentColor' },
+            ]),
+          ),
+      }),
+    );
+    renderApp('/settings/layouts/l-1');
+    await waitFor(() => expect(screen.getByTestId('section-mark-logo')).toBeInTheDocument(), { timeout: 3000 });
+    expect(expanded('logo')).toBe('false');
+    expect(screen.getByTestId('section-mark-logo')).toHaveAttribute('data-mark', 'error');
+    expect(screen.getByTestId('section-mark-type')).toHaveAttribute('data-mark', 'error');
+    expect(screen.getByTestId('section-mark-contact')).toHaveAttribute('data-mark', 'hint');
+    expect(screen.getByTestId('section-mark-footer')).toHaveAttribute('data-mark', 'hint');
+    expect(screen.queryByTestId('section-mark-table')).toBeNull();
+    expect(headingOf('logo')).toHaveAccessibleName('Firmenname, enthält einen Fehler');
+    expect(headingOf('footer')).toHaveAccessibleName('Fußzeile, enthält einen Hinweis');
+  });
+
+  it('opens the section of a problem from the list, takes the focus to its heading and marks its frame', async () => {
+    const user = userEvent.setup();
+    mockApi(routes({ [`${COMMANDS}layout.preview`]: () => ok(FRAMES_AND_PROBLEMS([{ severity: 'error', code: 'outside_area', path: 'letterhead.contact.free' }, { severity: 'warning', code: 'elements_overlap', path: 'footer.columns' }])) }));
+    renderApp('/settings/layouts/l-1');
+    const problems = await screen.findByTestId('layout-problems', {}, { timeout: 3000 });
+    await user.click(within(problems).getByRole('button', { name: /ganz im Briefkopf/u }));
+    expect(openOnes()).toEqual(['contact']);
+    expect(document.activeElement).toBe(headingOf('contact'));
+    expect(screen.getByTestId('frame-contact')).toHaveAttribute('aria-current', 'true');
+    // A hint opens its section as well.
+    await user.click(within(screen.getByTestId('layout-hints')).getByRole('button'));
+    expect(openOnes()).toEqual(['footer']);
   });
 });
 
@@ -363,6 +536,7 @@ describe('free positions in the panel', () => {
     renderApp('/settings/layouts/l-1');
     await screen.findByTestId('layout-panel');
     await waitFor(() => expect(screen.getByTestId('viewer-stub')).toBeInTheDocument());
+    await openSection(user, 'logo');
     expect(screen.queryByLabelText('Logo: Abstand von oben (mm)')).toBeNull();
     await user.click(within(screen.getByTestId('position-Logo')).getByRole('radio', { name: 'Freie Position' }));
     // Filled from the drawn frame: it is nearer to the right edge, so the anchor is right and x is measured from there.
@@ -381,8 +555,10 @@ describe('free positions in the panel', () => {
   });
 
   it('sets and clears the type size of a block, and an empty field follows the base size', async () => {
+    const user = userEvent.setup();
     const api = mockApi(routes());
     renderApp('/settings/layouts/l-1');
+    await openSection(user, 'title');
     const title = await screen.findByLabelText('Titel: Schriftgröße (pt)');
     expect(title).toHaveValue(null);
     expect(title).toHaveAttribute('placeholder', '16');
@@ -396,7 +572,7 @@ describe('free positions in the panel', () => {
     const user = userEvent.setup();
     const api = mockApi(routes());
     renderApp('/settings/layouts/l-1');
-    const group = (await screen.findByRole('heading', { name: 'Belegdaten (Nummer, Datum …)' })).closest('section') as HTMLElement;
+    const group = await openSection(user, 'info');
     await user.click(within(group).getByLabelText('Freie Position'));
     fireEvent.change(within(group).getByLabelText('Belegdaten: Breite (mm)'), { target: { value: '80' } });
     fireEvent.change(within(group).getByLabelText('Belegdaten: größte Höhe (mm)'), { target: { value: '30' } });
@@ -412,7 +588,9 @@ describe('free positions in the panel', () => {
     const api = mockApi(routes({ [`${COMMANDS}layout.preview`]: () => ok(WITH_FRAMES) }));
     renderApp('/settings/layouts/l-1');
     await waitFor(() => expect(screen.getByTestId('viewer-stub')).toBeInTheDocument());
+    await openSection(user, 'footer');
     await user.click(within(screen.getByTestId('position-Fußzeile, Spalte 2')).getByRole('radio', { name: 'Freie Position' }));
+    await openSection(user, 'contact');
     await user.click(within(screen.getByTestId('position-Kontaktblock')).getByRole('radio', { name: 'Freie Position' }));
     expect(screen.getByLabelText('Kontaktblock: Breite (mm)')).toHaveValue(70);
     await waitFor(
@@ -424,6 +602,7 @@ describe('free positions in the panel', () => {
       { timeout: 3000 },
     );
     // A column moved with its button takes its frame along.
+    await openSection(user, 'footer');
     await user.click(within(screen.getByTestId('footer-column-2')).getByRole('button', { name: 'Spalte 2 nach rechts' }));
     await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.footer.columnFrames?.[2]).toMatchObject({ xMm: 80 }), { timeout: 3000 });
     expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.footer.columnFrames?.[1]).toBeNull();
@@ -441,7 +620,7 @@ describe('free positions in the panel', () => {
       }),
     );
     renderApp('/settings/layouts/l-1');
-    await screen.findByTestId('layout-panel');
+    await openSection(user, 'type');
     await user.selectOptions(screen.getByLabelText('Grundschrift'), 'lora');
     const hints = await screen.findByTestId('layout-hints', {}, { timeout: 3000 });
     expect(within(hints).getByText('Zwei Elemente überlappen einander.')).toBeInTheDocument();
@@ -473,10 +652,13 @@ describe('free positions in the panel', () => {
     renderApp('/settings/layouts/l-1');
     await screen.findByTestId('layout-panel');
     const choice = screen.getByLabelText('Belegart');
+    expect(headingOf('table')).toHaveAttribute('aria-expanded', 'false');
     expect(within(choice).getAllByRole('option').map((option) => option.textContent)).toEqual(['Alle Belege (Grundlayout)', 'Rechnung', 'Angebot', 'Stornobeleg', 'Anzahlungsrechnung', 'Schlussrechnung']);
     expect(api.callsTo(`${COMMANDS}layout.preview`)[0]?.body.documentKind).toBeUndefined();
 
     await user.selectOptions(choice, 'estimate');
+    // Choosing a kind opens the table section, where its columns are.
+    expect(headingOf('table')).toHaveAttribute('aria-expanded', 'true');
     // The other groups stay, fixed, with one sentence.
     expect(screen.getByTestId('layout-kind-note')).toHaveTextContent('für alle Belege gleich');
     expect(screen.getByLabelText('Grundschrift')).toBeDisabled();
@@ -527,9 +709,10 @@ describe('the letter paper group (slice 6)', () => {
   const paperRoutes = (extra: Record<string, Handler> = {}) => routes({ [`${COMMANDS}layout.get`]: () => ok(detailOf(WITH_PAPER, { ...BASE_LAYOUT, letterPaper: { followingPages: 'same', statesSeller: false } })), ...extra });
 
   it('shows no letter paper at first, with the hint that PNG or JPEG are accepted', async () => {
+    const user = userEvent.setup();
     mockApi(routes());
     renderApp('/settings/layouts/l-1');
-    const group = (await screen.findByRole('heading', { level: 3, name: 'Briefpapier' })).closest('section') as HTMLElement;
+    const group = await openSection(user, 'paper');
     expect(within(group).getByTestId('layout-paper-none')).toBeInTheDocument();
     expect(within(group).getByText(/PNG oder JPEG \(kein PDF\)/u)).toBeInTheDocument();
     expect(within(group).queryByLabelText(/Pflichtangaben meines Unternehmens/u)).toBeNull();
@@ -542,7 +725,7 @@ describe('the letter paper group (slice 6)', () => {
     const user = userEvent.setup({ applyAccept: false });
     const api = mockApi(routes({ 'POST /api/files/logo': () => ok({ fileId: 'paper-9' }), [`${COMMANDS}layout.update`]: () => ok({ ...OWN, versionNo: 3, letterPaperFileId: 'paper-9' }) }));
     renderApp('/settings/layouts/l-1');
-    const group = (await screen.findByRole('heading', { level: 3, name: 'Briefpapier' })).closest('section') as HTMLElement;
+    const group = await openSection(user, 'paper');
     await user.upload(within(group).getByLabelText('Briefpapier hochladen (PNG oder JPEG)'), new File([new Uint8Array([1, 2, 3])], 'papier.png', { type: 'image/png' }));
     expect(await within(group).findByTestId('layout-paper')).toBeInTheDocument();
     expect(api.callsTo('POST /api/files/logo')[0]?.headers.get('X-Marie-File-Purpose')).toBe('letter_paper');
@@ -559,11 +742,13 @@ describe('the letter paper group (slice 6)', () => {
   });
 
   it('fixes logo, contact block and footer while a paper is set, and says so in both groups', async () => {
+    const user = userEvent.setup();
     mockApi(paperRoutes());
     renderApp('/settings/layouts/l-1');
-    await screen.findByTestId('layout-panel');
+    await openSection(user, 'paper');
     expect(screen.getByTestId('layout-paper')).toHaveAttribute('src', '/api/organization/logo/paper-1');
     expect(screen.getByTestId('layout-paper-replaces-head')).toHaveTextContent('Logo, Kontaktblock und Fußzeile werden nicht gedruckt');
+    expect(screen.getByTestId('layout-paper-replaces-contact')).toBeInTheDocument();
     expect(screen.getByTestId('layout-paper-replaces-footer')).toBeInTheDocument();
     expect(screen.getByLabelText('Kontaktblock (Anschrift, Telefon, E-Mail, Web) im Briefkopf zeigen')).toBeDisabled();
     expect(screen.getByLabelText('Platz des Logos')).toBeDisabled();
@@ -578,7 +763,7 @@ describe('the letter paper group (slice 6)', () => {
     const user = userEvent.setup();
     const api = mockApi(paperRoutes());
     renderApp('/settings/layouts/l-1');
-    await screen.findByTestId('layout-panel');
+    await openSection(user, 'paper');
     await user.click(screen.getByRole('button', { name: 'Briefpapier entfernen' }));
     expect(screen.getByTestId('layout-paper-none')).toBeInTheDocument();
     expect(screen.getByLabelText('Kontaktblock (Anschrift, Telefon, E-Mail, Web) im Briefkopf zeigen')).toBeEnabled();
@@ -731,7 +916,7 @@ describe('own fonts (slice 6)', () => {
       }),
     );
     renderApp('/settings/layouts/l-1');
-    await screen.findByTestId('layout-panel');
+    await openSection(user, 'type');
     const select = screen.getByLabelText('Grundschrift');
     const group = within(select).getByRole('group', { name: 'Eigene Schriften' });
     expect(within(group).getByRole('option', { name: 'Hausschrift' })).toBeInTheDocument();
@@ -744,7 +929,8 @@ describe('own fonts (slice 6)', () => {
 });
 
 describe('the group "Zusätzliche Elemente" (slice 6)', () => {
-  const groupOf = async (): Promise<HTMLElement> => (await screen.findByRole('heading', { level: 3, name: 'Zusätzliche Elemente' })).closest('section') as HTMLElement;
+  // The "add" section holds the buttons and the count; every element is a section of its own.
+  const groupOf = async (user: User): Promise<HTMLElement> => openSection(user, 'extrasAdd');
   const TEXT_EXTRA = { id: 'e1', area: 'letterhead', kind: 'text', anchor: 'left', xMm: 90, yMm: 8, widthMm: 30, maxHeightMm: 12, text: 'Beratung mit Handschlag', size: 'normal', bold: false, color: 'text', align: 'left' };
   const IMAGE_EXTRA = { id: 'e2', area: 'bodyEnd', kind: 'image', place: 'right', widthMm: 40, maxHeightMm: 25, spaceAboveMm: 6 };
   const withExtras = (extras: object[], files: Record<string, string> = {}) => routes({ [`${COMMANDS}layout.get`]: () => ok({ ...detailOf(OWN, { ...BASE_LAYOUT, extras }), extraImageFileIds: files }) });
@@ -753,16 +939,17 @@ describe('the group "Zusätzliche Elemente" (slice 6)', () => {
     const user = userEvent.setup();
     const api = mockApi(routes());
     renderApp('/settings/layouts/l-1');
-    const group = await groupOf();
+    const group = await groupOf(user);
     expect(within(group).getByText('Noch keine zusätzlichen Elemente.')).toBeInTheDocument();
     expect(within(group).getByTestId('extras-count')).toHaveTextContent('0 von 12 Elementen');
     await user.click(within(group).getByRole('button', { name: 'Text hinzufügen' }));
     await user.click(within(group).getByRole('button', { name: 'Bild hinzufügen' }));
     expect(within(group).getByTestId('extras-count')).toHaveTextContent('2 von 12 Elementen');
-    const cards = within(group).getAllByTestId(/^extra-card-/u);
+    // Every element is a section of its own, named by its number.
+    const cards = screen.getAllByTestId(/^extra-card-/u);
     expect(cards.map((card) => card.getAttribute('data-kind'))).toEqual(['text', 'image']);
-    expect(within(cards[0] as HTMLElement).getByRole('heading', { name: 'Text 1' })).toBeInTheDocument();
-    expect(within(cards[1] as HTMLElement).getByRole('heading', { name: 'Bild 1' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Text 1' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Bild 1' })).toBeInTheDocument();
     await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.extras).toHaveLength(2), { timeout: 3000 });
     expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.extras[0]).toEqual({ id: 'e1', area: 'bodyEnd', place: 'left', widthMm: 100, maxHeightMm: 20, spaceAboveMm: 6, kind: 'text', text: 'Ihr Text', size: 'normal', bold: false, color: 'text', align: 'left' });
   });
@@ -771,8 +958,9 @@ describe('the group "Zusätzliche Elemente" (slice 6)', () => {
     const user = userEvent.setup();
     const api = mockApi(routes({ [`${COMMANDS}layout.update`]: () => ok({ ...OWN, versionNo: 3 }) }));
     renderApp('/settings/layouts/l-1');
-    const group = await groupOf();
-    await user.click(within(group).getByRole('button', { name: 'Text hinzufügen' }));
+    const add = await groupOf(user);
+    await user.click(within(add).getByRole('button', { name: 'Text hinzufügen' }));
+    const group = await openSection(user, 'extra:e1');
     const text = within(group).getByLabelText('Text 1: Text');
     await user.clear(text);
     await user.type(text, 'Mitglied der Kammer');
@@ -796,14 +984,14 @@ describe('the group "Zusätzliche Elemente" (slice 6)', () => {
     const user = userEvent.setup({ applyAccept: false });
     const api = mockApi({ ...withExtras([IMAGE_EXTRA]), 'POST /api/files/logo': () => ok({ fileId: 'img-7' }) });
     renderApp('/settings/layouts/l-1');
-    const group = await groupOf();
+    const group = await openSection(user, 'extra:e2');
     await user.upload(within(group).getByLabelText('Bild hochladen (PNG oder JPEG)'), new File([new Uint8Array([1, 2, 3])], 'siegel.png', { type: 'image/png' }));
     expect(await within(group).findByTestId('extra-image-e2')).toBeInTheDocument();
     // the limits and the purpose of a logo: no purpose header
     expect(api.callsTo('POST /api/files/logo')[0]?.headers.get('X-Marie-File-Purpose')).toBeNull();
     await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body).toMatchObject({ extraImageFileIds: { e2: 'img-7' } }), { timeout: 3000 });
     await user.click(within(group).getByTestId('extra-remove-e2'));
-    expect(within(group).queryByTestId('extra-card-e2')).toBeNull();
+    expect(screen.queryByTestId('extra-card-e2')).toBeNull();
     await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.extras).toBeUndefined(), { timeout: 3000 });
     expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body).toMatchObject({ extraImageFileIds: {} });
   });
@@ -812,10 +1000,11 @@ describe('the group "Zusätzliche Elemente" (slice 6)', () => {
     const user = userEvent.setup();
     const api = mockApi(withExtras([TEXT_EXTRA, IMAGE_EXTRA], { e2: 'img-1' }));
     renderApp('/settings/layouts/l-1');
-    const group = await groupOf();
-    expect(within(group).getByTestId('extra-image-e2')).toHaveAttribute('src', '/api/organization/logo/img-1');
-    expect(within(group).getByLabelText('Text 1: Text')).toHaveValue('Beratung mit Handschlag');
-    await user.click(within(group).getByTestId('extra-remove-e1'));
+    const image = await openSection(user, 'extra:e2');
+    expect(within(image).getByTestId('extra-image-e2')).toHaveAttribute('src', '/api/organization/logo/img-1');
+    const text = await openSection(user, 'extra:e1');
+    expect(within(text).getByLabelText('Text 1: Text')).toHaveValue('Beratung mit Handschlag');
+    await user.click(within(text).getByTestId('extra-remove-e1'));
     await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.extras).toHaveLength(1), { timeout: 3000 });
     expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body).toMatchObject({ extraImageFileIds: { e2: 'img-1' } });
   });
@@ -836,17 +1025,20 @@ describe('the group "Zusätzliche Elemente" (slice 6)', () => {
       },
     );
     renderApp('/settings/layouts/l-1');
-    const group = await groupOf();
-    await waitFor(() => expect(within(within(group).getByTestId('extra-card-e2')).getByTestId('extra-problem')).toHaveTextContent('Bilddatei'), { timeout: 3000 });
-    const first = within(group).getByTestId('extra-card-e1');
+    const user = userEvent.setup();
+    await openSection(user, 'extra:e2');
+    await openSection(user, 'extra:e1');
+    await waitFor(() => expect(within(screen.getByTestId('extra-card-e2')).getByTestId('extra-problem')).toHaveTextContent('Bilddatei'), { timeout: 3000 });
+    const first = screen.getByTestId('extra-card-e1');
     expect(first).toHaveTextContent('Beim Ausstellen eines Belegs fragt MARIE dazu nicht nach');
     expect(first).toHaveTextContent('Zusätzliches Element 1: Breite');
   });
 
   it('offers no change to a person who may not change layouts', async () => {
+    const user = userEvent.setup();
     mockApi(routes({}, ['invoices:read']));
     renderApp('/settings/layouts/l-1');
-    const group = await groupOf();
+    const group = await groupOf(user);
     expect(within(group).queryByRole('button', { name: 'Text hinzufügen' })).toBeNull();
   });
 });

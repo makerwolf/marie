@@ -1,5 +1,20 @@
 /* Layouts: the list and the editor with its properties panel and the real preview. */
 
+/* The page: header and notes above, then the preview (left) and the panel (right). From 56rem the page is as high as the window. */
+.page {
+  --page-height: calc(100dvh - 3.5rem - var(--space-6) - var(--space-4));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
 .editor {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -13,6 +28,11 @@
   min-width: 0;
 }
 
+.panelPane {
+  display: flex;
+  flex-direction: column;
+}
+
 .previewPane {
   display: flex;
   flex-direction: column;
@@ -24,35 +44,174 @@
   min-height: 24rem;
 }
 
-.framesSwitch {
+.toolbar {
   display: flex;
-  align-items: center;
-  gap: var(--space-4);
   flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3) var(--space-5);
 }
 
-.sampleRow {
+.toolbarField {
+  min-width: 12rem;
   max-width: 24rem;
 }
 
+.framesSwitch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-top: var(--space-5);
+}
+
 @media (min-width: 56rem) {
+  .page {
+    height: var(--page-height);
+    min-height: 36rem;
+  }
+
   .editor {
-    grid-template-columns: minmax(20rem, 28rem) minmax(0, 1fr);
+    flex: 1 1 auto;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr) 28rem;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: 'preview panel';
+    align-items: stretch;
+  }
+
+  .panelPane {
+    grid-area: panel;
+    min-height: 0;
   }
 
   .previewPane {
-    position: sticky;
-    top: 5rem;
+    grid-area: preview;
+    min-height: 0;
+  }
+
+  .panelScroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
   }
 
   .viewer {
-    height: calc(100vh - 19rem);
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
   }
+
+  .panelPane .bar {
+    position: static;
+    flex: none;
+    margin-top: var(--space-3);
+  }
+}
+
+.accordion {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+}
+
+.kindNote {
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--line);
 }
 
 .group {
   min-width: 0;
+  border-bottom: 1px solid var(--line);
 }
+
+.group:last-child {
+  border-bottom: 0;
+}
+
+.sectionHeading {
+  margin: 0;
+}
+
+.sectionButton {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--tap);
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sectionButton:hover {
+  background: var(--surface-sunken);
+}
+
+.sectionTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.chevron {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.1s;
+}
+
+.group[data-open='true'] .chevron {
+  transform: rotate(45deg);
+}
+
+.group[data-open='true'] .sectionButton {
+  font-weight: 700;
+}
+
+.sectionBody {
+  padding: var(--space-2) var(--space-4) var(--space-4);
+}
+
+.sectionBody[hidden] {
+  display: none;
+}
+
+/* A problem in a section: a dot, with a text for screen readers next to it (red: error, yellow: hint). */
+.mark {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  border: 2px solid transparent;
+}
+
+.markError {
+  background: var(--danger, #c0392b);
+  border-color: var(--danger, #c0392b);
+}
+
+.markHint {
+  background: var(--warn-soft, #f6e7a8);
+  border-color: var(--warn, #b8860b);
+}
+
+.problemLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 
 .pair {
   display: grid;
@@ -249,13 +408,10 @@
 }
 
 /* A card of the group "Zusätzliche Elemente" (ADR-0050 slice 6). */
-.extraCard {
+.extraBody {
   display: flex;
   flex-direction: column;
   gap: var(--space-3, 0.75rem);
-  padding: var(--space-3, 0.75rem);
-  border: 1px solid var(--line, #d0d0d0);
-  border-radius: var(--radius, 6px);
 }
 
 .extraHead {

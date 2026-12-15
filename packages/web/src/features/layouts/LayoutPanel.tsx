@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useI18n, type MessageKey } from '../../i18n';
 import { Field } from '../../ui/Field';
 import { BlockSizeInput, CheckInput, Group, NumberInput, SelectInput, SignButton, type Choice } from './controls';
@@ -8,6 +8,7 @@ import { ImageControl } from './ImageControl';
 import { PositionControl } from './FreeControls';
 import { freeBoxOf, startBox, withFree, withoutFree, type Box, type Target } from './freePosition';
 import { columnName, contrastOnWhite, deviationColumns, moved, paperSettings, problemAt, problemWords, withDeviation, withInfoBlock, withPaperSettings, type FollowingPages, type Layout, type LayoutOptions, type PageFrame, type Place, type Problem, type Side, type Working } from './model';
+import type { Selection } from './sections';
 import styles from './Layouts.module.css';
 
 const HEX = /^#[0-9a-fA-F]{6}$/u;
@@ -16,7 +17,7 @@ const HEX = /^#[0-9a-fA-F]{6}$/u;
  * The properties of a layout, grouped. It edits the working copy through `onChange`; it decides nothing: ranges, fonts and the rest come
  * from `layout.options`, and what is wrong is what the server's check says (`problems`).
  */
-export function LayoutPanel({ working, options, problems, frames = [], pageWidthMm = 210, kind = '', disabled: disabledAll, onChange }: { working: Working; kind?: string; options: LayoutOptions; problems: readonly Problem[]; frames?: readonly PageFrame[]; pageWidthMm?: number; disabled: boolean; onChange: (next: Working) => void }) {
+export function LayoutPanel({ working, options, problems, frames = [], pageWidthMm = 210, kind = '', disabled: disabledAll, selection, tail, onChange }: { selection?: Selection | undefined; tail?: ReactNode; working: Working; kind?: string; options: LayoutOptions; problems: readonly Problem[]; frames?: readonly PageFrame[]; pageWidthMm?: number; disabled: boolean; onChange: (next: Working) => void }) {
   const i18n = useI18n();
   const { t } = i18n;
   const { layout } = working;
@@ -82,11 +83,11 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
           {t('layouts.kind.sameElsewhere')}
         </p>
       )}
-      <Group id="layout-g-page" title={t('layouts.group.page')}>
+      <Group section="page" title={t('layouts.group.page')}>
         <NumberInput label={t('layouts.page.margin')} value={layout.page.marginMm} min={ranges.marginMm.min} max={ranges.marginMm.max} disabled={disabled} error={err('page.marginMm')} onChange={(marginMm) => edit({ page: { marginMm } })} />
       </Group>
 
-      <Group id="layout-g-type" title={t('layouts.group.type')}>
+      <Group section="type" title={t('layouts.group.type')}>
         <SelectInput label={t('layouts.type.baseFont')} value={layout.type.baseFont} choices={fontChoices} disabled={disabled} error={err('type.baseFont')} hint={font === undefined ? undefined : fontHint(font.id)} onChange={(baseFont) => edit({ type: { ...layout.type, baseFont } })} />
         <SelectInput
           label={t('layouts.type.headingFont')}
@@ -131,7 +132,7 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
         </div>
       </Group>
 
-      <Group id="layout-g-paper" title={t('layouts.group.paper')}>
+      <Group section="paper" title={t('layouts.group.paper')}>
         <p className="muted">{t('layouts.paper.lead')}</p>
         {notesAt('letterPaper').map((note, index) => (
           <div key={index} className="field-error" data-testid="layout-paper-problem">
@@ -171,7 +172,11 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
         )}
       </Group>
 
-      <Group id="layout-g-letterhead" title={t('layouts.group.letterhead')}>
+      <Group section="following" title={t('layouts.group.following')}>
+        <CheckInput label={t('layouts.following.logo')} checked={layout.followingPages.logo} disabled={headDisabled} onChange={(logo) => edit({ followingPages: { logo } })} />
+      </Group>
+
+      <Group section="logo" title={working.logoFileId === null ? t('layouts.section.name') : t('layouts.section.logo')}>
         {paperSet && (
           <p className="hint" data-testid="layout-paper-replaces-head">
             {t('layouts.paper.replaces')}
@@ -192,13 +197,21 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
           <NumberInput label={t('layouts.letterhead.logoHeight')} value={layout.letterhead.logo.heightMm} min={ranges.logoHeightMm.min} max={ranges.logoHeightMm.max} disabled={headDisabled} error={err('letterhead.logo.heightMm')} onChange={(heightMm) => edit({ letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, heightMm } } })} />
         </div>
         {working.logoFileId === null && size('businessName', headDisabled)}
+      </Group>
+
+      <Group section="contact" title={t('layouts.section.contact')}>
+        {paperSet && (
+          <p className="hint" data-testid="layout-paper-replaces-contact">
+            {t('layouts.paper.replaces')}
+          </p>
+        )}
         <CheckInput label={t('layouts.letterhead.contactVisible')} checked={layout.letterhead.contact.visible} disabled={headDisabled} onChange={(visible) => edit({ letterhead: { ...layout.letterhead, contact: { ...layout.letterhead.contact, visible } } })} />
         <PositionControl name={t('layouts.frames.name.contact')} free={contactFree} sized disabled={headDisabled} locked={!layout.letterhead.contact.visible} ranges={ranges} pageWidthMm={pageWidthMm} notes={notesAt('letterhead.contact.free')} onSwitch={(toFree) => switchFree({ element: 'contact' }, toFree)} onChange={(box) => setFree({ element: 'contact' }, box)} />
         <SelectInput label={t('layouts.letterhead.contactPlace')} value={layout.letterhead.contact.place} choices={placeChoices} disabled={headDisabled || !layout.letterhead.contact.visible || contactFree !== undefined} error={err('letterhead.contact.place')} onChange={(place) => edit({ letterhead: { ...layout.letterhead, contact: { ...layout.letterhead.contact, place: place as Place } } })} />
         {size('contact', headDisabled || !layout.letterhead.contact.visible)}
       </Group>
 
-      <Group id="layout-g-address" title={t('layouts.group.address')}>
+      <Group section="address" title={t('layouts.group.address')}>
         <SelectInput
           label={t('layouts.address.form')}
           value={layout.addressField.form}
@@ -219,7 +232,7 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
         </div>
       </Group>
 
-      <Group id="layout-g-info" title={t('layouts.group.info')}>
+      <Group section="info" title={t('layouts.group.info')}>
         <p className="muted">{t('layouts.info.lead')}</p>
         <PositionControl name={t('layouts.frames.name.infoBlock')} free={infoFree} sized disabled={disabled} ranges={ranges} pageWidthMm={pageWidthMm} notes={notesAt('infoBlock')} onSwitch={(toFree) => switchFree({ element: 'infoBlock' }, toFree)} onChange={(box) => setFree({ element: 'infoBlock' }, box)} />
         {infoFree !== undefined && <p className="hint">{t('layouts.info.frameHint')}</p>}
@@ -233,7 +246,15 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
         {size('infoBlock')}
       </Group>
 
-      <Group id="layout-g-table" title={t('layouts.group.table')}>
+      <Group section="title" title={t('layouts.section.title')}>
+        {size('title')}
+      </Group>
+
+      <Group section="text" title={t('layouts.section.text')}>
+        {size('text')}
+      </Group>
+
+      <Group section="table" title={t('layouts.group.table')}>
         {kindMode ? (
           <>
             <p className="muted">{t('layouts.kind.tableLead', { kind: kindName })}</p>
@@ -291,22 +312,16 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
         {size('table')}
       </Group>
 
-      <Group id="layout-g-texts" title={t('layouts.group.texts')}>
-        <div className={styles['pair']}>
-          {size('title')}
-          {size('text')}
-        </div>
-        <div className={styles['pair']}>
-          {size('totals')}
-          {size('payment')}
-        </div>
+      <Group section="totals" title={t('layouts.section.totals')}>
+        {size('totals')}
       </Group>
 
-      <Group id="layout-g-payment" title={t('layouts.group.payment')}>
+      <Group section="payment" title={t('layouts.section.payment')}>
+        {size('payment')}
         <SelectInput label={t('layouts.payment.place')} value={layout.payment.scanToPayPlace} choices={sideChoices} disabled={disabled} error={err('payment.scanToPayPlace')} hint={t('layouts.payment.hint')} onChange={(scanToPayPlace) => edit({ payment: { scanToPayPlace: scanToPayPlace as Side } })} />
       </Group>
 
-      <Group id="layout-g-footer" title={t('layouts.group.footer')}>
+      <Group section="footer" title={t('layouts.group.footer')}>
         {paperSet && (
           <p className="hint" data-testid="layout-paper-replaces-footer">
             {t('layouts.paper.replaces')}
@@ -321,6 +336,7 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
           footer={layout.footer}
           options={options}
           disabled={headDisabled}
+          selectedColumn={selection?.section === 'footer' ? selection.frame?.index : undefined}
           pageWidthMm={pageWidthMm}
           freeOf={(index) => freeBoxOf(layout, { element: 'footerColumn', index })}
           notesOf={(index) => notesAt(`footer.columnFrames.${index}`)}
@@ -333,9 +349,8 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
 
       <ExtrasSection working={working} options={options} problems={problems} disabled={disabled} pageWidthMm={pageWidthMm} onChange={onChange} />
 
-      <Group id="layout-g-following" title={t('layouts.group.following')}>
-        <CheckInput label={t('layouts.following.logo')} checked={layout.followingPages.logo} disabled={headDisabled} onChange={(logo) => edit({ followingPages: { logo } })} />
-      </Group>
+      {tail}
+
     </div>
   );
 }

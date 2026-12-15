@@ -2,25 +2,10 @@ import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../../i18n';
 import { FREE_STEP_BIG_MM, FREE_STEP_MM, clampResize, columnTargetIndex, frameToBox, freeLeftMm, moveFree, nearestPlace, placeLeftMm, pxToMm, reordered, mmToPx, resizeFree, type Box } from './frameGeometry';
 import { areaOf, freeBoxOf, startBox, targetOf, withFree } from './freePosition';
-import { extraHeadingId, extrasOf, withColumns, type Layout, type LayoutOptions, type PageFrame, type Place, type Side, type Working } from './model';
+import { extrasOf, withColumns, type Layout, type LayoutOptions, type PageFrame, type Place, type Side, type Working } from './model';
+import { frameRefOf, frameSelected, isFrameElement, type FrameRef, type Selection } from './sections';
 import styles from './LayoutFrames.module.css';
 
-/** The ids of the panel's group headings (`Group` in controls.tsx) that an element belongs to. */
-const GROUP_OF: Readonly<Record<string, string>> = {
-  logo: 'layout-g-letterhead',
-  contact: 'layout-g-letterhead',
-  returnAddress: 'layout-g-address',
-  addressField: 'layout-g-address',
-  infoBlock: 'layout-g-info',
-  title: 'layout-g-texts',
-  text: 'layout-g-texts',
-  totals: 'layout-g-texts',
-  payment: 'layout-g-texts',
-  table: 'layout-g-table',
-  paymentCode: 'layout-g-payment',
-  footerColumn: 'layout-g-footer',
-  extra: 'layout-g-extras',
-};
 const LOCKED = new Set(['returnAddress', 'addressField']);
 const MOVABLE = new Set(['logo', 'contact', 'paymentCode', 'footerColumn', 'infoBlock']);
 /** Elements without places to choose from: a drag (or a handle) takes them to a free position at once, without the Alt key. */
@@ -42,11 +27,14 @@ export interface FramesProps {
   readonly pageMm: { readonly width: number; readonly height: number };
   readonly working: Working;
   readonly options: LayoutOptions;
-  /** No dragging (a layout that cannot be changed): the frames still jump to the settings. */
+  /** No dragging (a layout that cannot be changed): the frames can still be chosen. */
   readonly disabled: boolean;
   /** `live` is true for the steps of a resize that is still going on (the preview follows at once), false for a finished change or a cancel. */
   readonly onChange: (next: Working, live: boolean) => void;
-  readonly onJump: (groupId: string) => void;
+  /** A frame was chosen (a click, or the start of a drag): its section opens in the panel. `focus` is true for a click, which also moves the focus to the heading. */
+  readonly onSelect: (frame: FrameRef, focus: boolean) => void;
+  /** What is selected now: its frames stay highlighted. */
+  readonly selection?: Selection | undefined;
 }
 
 interface Drag {
@@ -179,7 +167,7 @@ function outcomeOf(drag: Drag, props: Pick<FramesProps, 'page' | 'width' | 'heig
 
 /**
  * The frames of the elements over the shown page of the preview, placed from what the renderer reported (mm) and the size the page has
- * on the screen now. A frame shows its name when hovered or focused, a click jumps to its group in the panel, and what can be moved is
+ * on the screen now. A frame shows its name when hovered or focused, a click selects it and opens its section in the panel, and what can be moved is
  * dragged with the pointer: the change is made once, on release (a logo resize also follows the pointer, throttled). Escape cancels.
  * Everything here is also a field in the panel, so no frame is needed to reach it with the keyboard.
  */
@@ -209,6 +197,8 @@ export function LayoutFrames(props: FramesProps) {
   const begin = (event: React.PointerEvent, frame: PageFrame, mode: 'move' | 'resize'): void => {
     if (disabled || event.button !== 0 || dragRef.current !== undefined) return;
     if (mode === 'resize') event.stopPropagation();
+    // Starting a drag selects the element too.
+    latest.current.onSelect(frameRefOf(frame), false);
     const start = latest.current.working;
     const first: Drag = { frame, mode, startX: event.clientX, startY: event.clientY, dx: 0, dy: 0, shift: event.shiftKey, alt: event.altKey, start };
     dragRef.current = first;
@@ -293,7 +283,7 @@ export function LayoutFrames(props: FramesProps) {
     current.onChange({ ...current.working, layout: withFree(current.working.layout, target, { ...box, point }) }, false);
   };
 
-  const shown = frames.filter((frame) => frame.page === page && GROUP_OF[frame.element] !== undefined);
+  const shown = frames.filter((frame) => frame.page === page && isFrameElement(frame.element));
   const outcome = drag === undefined ? undefined : outcomeOf(drag, props, drag.start);
   const style = (box: Box): React.CSSProperties => ({ left: box.x, top: box.y, width: box.w, height: box.h });
   const nameOf = (frame: PageFrame): string => {
@@ -331,7 +321,7 @@ export function LayoutFrames(props: FramesProps) {
               swallowClick.current = false;
               return;
             }
-            props.onJump(frame.element === 'extra' && frame.id !== undefined ? extraHeadingId(frame.id) : GROUP_OF[frame.element]!);
+            props.onSelect(frameRefOf(frame), true);
           },
         };
         const inner = (
@@ -356,7 +346,7 @@ export function LayoutFrames(props: FramesProps) {
         const geometry = frameToBox(frame, pageMm, { width, height });
         const small = geometry.w < MIN_TARGET_PX || geometry.h < MIN_TARGET_PX;
         return (
-          <div key={keyOf(frame)} className={`${styles['frame']} ${locked ? styles['locked'] : ''} ${dragged ? styles['dragged'] : ''} ${frame.overflow === true ? styles['overflow'] : ''}`} style={style(geometry)} data-element={frame.element} data-index={frame.index} data-id={frame.id} data-free={isFreeNow ? 'true' : undefined} data-overflow={frame.overflow === true ? 'true' : undefined}>
+          <div key={keyOf(frame)} className={`${styles['frame']} ${locked ? styles['locked'] : ''} ${dragged ? styles['dragged'] : ''} ${frame.overflow === true ? styles['overflow'] : ''}`} style={style(geometry)} data-element={frame.element} data-index={frame.index} data-id={frame.id} data-free={isFreeNow ? 'true' : undefined} data-overflow={frame.overflow === true ? 'true' : undefined} data-selected={frameSelected(props.selection, frameRefOf(frame)) ? 'true' : undefined}>
             {small && !(isFreeNow && !disabled) ? (
               // Too small to be a target of its own (WCAG 2.2, 24 px): a mark for the pointer; the keyboard has the panel.
               <div {...common} aria-hidden="true">
@@ -367,6 +357,7 @@ export function LayoutFrames(props: FramesProps) {
                 type="button"
                 {...common}
                 {...(small && { style: { minWidth: MIN_TARGET_PX, minHeight: MIN_TARGET_PX } })}
+                aria-current={frameSelected(props.selection, frameRefOf(frame)) ? 'true' : undefined}
                 aria-label={frame.overflow === true ? `${t('layouts.frames.jump', { name })} (${t(frame.element === 'infoBlock' ? 'layouts.frames.growsShort' : 'layouts.frames.overflowShort')})` : t('layouts.frames.jump', { name })}
                 onKeyDown={
                   isFreeNow && !disabled

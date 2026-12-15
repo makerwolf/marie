@@ -1,7 +1,8 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useI18n } from '../../i18n';
 import { Field } from '../../ui/Field';
 import { followedSize, problemAt, problemWords, withBlockSize, type Layout, type LayoutOptions, type Problem } from './model';
+import { bodyIdOf, headingIdOf, type Mark, type SectionId } from './sections';
 import styles from './Layouts.module.css';
 
 /** A number typed in a field. What is typed stays as typed; a value that is a number goes to the layout, and the server's check says if it is in range. */
@@ -137,14 +138,41 @@ export function SignButton({ sign, label, onClick, disabled }: { sign: string; l
   );
 }
 
-/** One group of the panel: a heading and what belongs to it. */
-export function Group({ id, title, children }: { id: string; title: string; children: ReactNode }) {
+/** What the sections of the panel share: the one that is open (at most one), how to toggle it, and the problem marks of the headings. */
+export interface AccordionState {
+  readonly open: SectionId | undefined;
+  readonly onToggle: (section: SectionId) => void;
+  readonly marks: ReadonlyMap<SectionId, Mark>;
+}
+export const AccordionContext = createContext<AccordionState>({ open: undefined, onToggle: () => undefined, marks: new Map() });
+
+/**
+ * One section of the panel: a heading with a button that opens and closes it (solo mode: the state lives in the editor, where the
+ * selection on the page is too), and what belongs to it. The body stays in the document while closed, so typed values are kept.
+ */
+export function Group({ section, title, children }: { section: SectionId; title: string; children: ReactNode }) {
+  const { t } = useI18n();
+  const { open, onToggle, marks } = useContext(AccordionContext);
+  const isOpen = open === section;
+  const mark = marks.get(section);
+  const id = headingIdOf(section);
   return (
-    <section className={`card stack ${styles['group']}`} aria-labelledby={id}>
-      <h3 id={id} className="h3" tabIndex={-1}>
-        {title}
+    <div className={styles['group']} data-section={section} data-open={isOpen ? 'true' : 'false'}>
+      <h3 className={`h3 ${styles['sectionHeading']}`}>
+        <button type="button" id={id} className={styles['sectionButton']} aria-expanded={isOpen} aria-controls={bodyIdOf(section)} onClick={() => onToggle(section)}>
+          <span className={styles['chevron']} aria-hidden="true" />
+          <span className={styles['sectionTitle']}>{title}</span>
+          {mark !== undefined && (
+            <>
+              <span className={`${styles['mark']} ${styles[mark === 'error' ? 'markError' : 'markHint']}`} aria-hidden="true" data-testid={`section-mark-${section}`} data-mark={mark} />
+              <span className="visually-hidden">{`, ${t(mark === 'error' ? 'layouts.section.markError' : 'layouts.section.markHint')}`}</span>
+            </>
+          )}
+        </button>
       </h3>
-      {children}
-    </section>
+      <div id={bodyIdOf(section)} className={styles['sectionBody']} hidden={!isOpen}>
+        <div className="stack">{children}</div>
+      </div>
+    </div>
   );
 }
