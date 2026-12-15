@@ -114,7 +114,6 @@ export const layoutsEn: Record<keyof typeof layoutsDe, string> = {
   'layouts.section.markError': 'contains an error',
   'layouts.section.markHint': 'contains a note',
   'layouts.editor.toolbar': 'Set up the preview',
-  'layouts.problems.open': 'Go to the settings: {text}',
   'layouts.frames.jump': '{name}: select and open its settings',
   'layouts.group.versions': 'Versions',
 

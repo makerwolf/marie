@@ -112,7 +112,6 @@ export const layoutsDe = {
   'layouts.section.markError': 'enthält einen Fehler',
   'layouts.section.markHint': 'enthält einen Hinweis',
   'layouts.editor.toolbar': 'Vorschau einstellen',
-  'layouts.problems.open': 'Zu den Einstellungen: {text}',
   'layouts.frames.jump': '{name}: auswählen und Einstellungen öffnen',
   'layouts.group.versions': 'Versionen',
 

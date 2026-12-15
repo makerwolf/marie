@@ -110,18 +110,6 @@
   }
 }
 
-.accordion {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-}
-
-.kindNote {
-  margin: 0;
-  padding: var(--space-3) var(--space-4);
-  border-bottom: 1px solid var(--line);
-}
-
 .group {
   min-width: 0;
   border-bottom: 1px solid var(--line);
