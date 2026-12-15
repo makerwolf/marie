@@ -449,7 +449,7 @@ ${granted.size === 0 ? '' : `<p>${escapeHtml(t('consent.reconnect'))}</p>`}
 ${csrfField(d.uid)}
 <fieldset><legend>${escapeHtml(t('consent.legend'))}</legend>
 ${rows === '' ? '' : `<button type="submit" name="decision" value="approve" class="default-submit" tabindex="-1" aria-hidden="true">${escapeHtml(t('consent.approve'))}</button>`}
-${rows === '' ? '' : `<div class="scope-tools"><button type="submit" name="decision" value="select_all">${escapeHtml(t('consent.selectAll'))}</button><button type="submit" name="decision" value="select_none">${escapeHtml(t('consent.selectNone'))}</button></div>`}
+${rows === '' ? '' : `<div class="scope-tools"><button type="submit" name="decision" value="select_all">${escapeHtml(t('consent.selectAll'))}</button><button type="submit" name="decision" value="select_none">${escapeHtml(t('consent.selectNone'))}</button>${tick === 'all' && context.catalog.some((info) => shown.has(info.scope) && allowedByRole(info.scope)) ? `<button type="submit" name="decision" value="approve" class="primary">${escapeHtml(t('consent.approve'))}</button>` : ''}</div>`}
 ${rows || `<p>${escapeHtml(t('consent.none'))}</p>`}
 </fieldset>
 <div class="actions">

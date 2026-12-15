@@ -93,7 +93,7 @@ Die Seite **Zugriff erlauben?** zeigt Ihre Organisation und Ihre Rolle darin ("D
 Organisation gebunden") und die angeforderten Berechtigungen als Kreuzfelder. Nicht angekreuzte Berechtigungen
 werden nicht erteilt; mindestens eine muss angekreuzt sein. Zu jeder gehört **Befehle anzeigen (n)** mit der
 Liste der Befehle dahinter, ihrer Stufe, und dem Hinweis, wie viele davon auf Ihre Freigabe warten. Mit **Alle auswählen** und
-**Alle abwählen** über der Liste kreuzen Sie alle Berechtigungen an, die Ihre Rolle erteilen darf, oder keine. Dann
+**Alle abwählen** über der Liste kreuzen Sie alle Berechtigungen an, die Ihre Rolle erteilen darf, oder keine. Nach **Alle auswählen** steht **Erlauben** auch gleich daneben, über der Liste. Dann
 **Erlauben** oder **Ablehnen**.
 
 - Die Berechtigungen heißen im Programm in Worten (zum Beispiel "Belege erfassen und bearbeiten", "Rechnungen
