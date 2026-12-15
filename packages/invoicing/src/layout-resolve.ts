@@ -8,7 +8,7 @@
  */
 import type { HandlerContext } from '@marie/core';
 import { frameOverflows, type LayoutFrameReport } from '@marie/einvoice';
-import { logoOf } from './engine.js';
+import { letterPaperOf, logoOf } from './engine.js';
 import { InvoicingError } from './errors.js';
 import { ownFontInputs } from './layout-fonts.js';
 import type { FrozenLayout } from './layouts.js';
@@ -28,8 +28,8 @@ export function frozenLayoutWithProfileLogo(frozen: FrozenLayout, profileLogoFil
 /** What the renderer is given besides the page: the layout and the logo of that layout. Without a layout, the logo is the profile's, as before. */
 export async function layoutRenderInput(context: HandlerContext, frozen: FrozenLayout | null | undefined, profileLogoFileId: string | null | undefined): Promise<Pick<RenderInput, 'layout' | 'logo' | 'letterPaper' | 'letterPaperFollowing' | 'extraImages' | 'ownFonts'>> {
   if (frozen === null || frozen === undefined) return { logo: await logoOf(context, profileLogoFileId) };
-  const letterPaper = await logoOf(context, frozen.letterPaperFileId);
-  const letterPaperFollowing = await logoOf(context, frozen.letterPaperFollowingFileId);
+  const letterPaper = await letterPaperOf(context, frozen.letterPaperFileId);
+  const letterPaperFollowing = await letterPaperOf(context, frozen.letterPaperFollowingFileId);
   const extraImages = await extraImagesOf(context, frozen.extraImageFileIds);
   return {
     layout: frozen.data,

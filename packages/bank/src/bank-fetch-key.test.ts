@@ -10,7 +10,7 @@ import { BANK_ACCOUNT_STORE, InMemoryBankAccountRepository } from '@marie/ledger
 const ORG = '00000000-0000-7000-8000-000000000001';
 const OTHER_ORG = '00000000-0000-7000-8000-000000000002';
 const SECRET = Buffer.from('yaxi-secret-that-must-stay-secret').toString('base64');
-const SCOPES = new Set(['bank:read', 'bank:write', 'bank_fetch_key:read', 'bank_fetch_key:write']);
+const SCOPES = new Set(['bank:read', 'bank:write', 'bank_connections:write', 'bank_fetch_key:read', 'bank_fetch_key:write']);
 const user: Actor = { type: 'user', id: 'u1', scopes: SCOPES };
 const agent: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes: SCOPES };
 const context = (actor: Actor, organizationId = ORG): CommandContext => ({ actor, channel: 'api', organizationId, now: new Date('2026-12-05T10:00:00Z') });
@@ -102,7 +102,29 @@ describe('the YAXI key of an organization (ADR-0032, section 1)', () => {
     const stored = await env.keysOf(ORG).current();
     expect(new TextDecoder().decode(stored?.secretSealed)).toContain(SECRET.slice(0, 5));
     // it was opened for the check with the organization's own associated data
-    expect(env.asked).toEqual([{ keyId: 'key-1', secret: SECRET }]);
+    expect(env.asked).toEqual([{ keyId: 'key-1', secret: SECRET, organizationId: ORG }]);
+  });
+
+  it('checks a key with an adapter that is not kept, so a failing key cannot push others out of the cache', async () => {
+    const kept: BankFetchKey[] = [];
+    const checked: BankFetchKey[] = [];
+    const env = setup(() => undefined, {
+      connectionFor: (key) => (kept.push(key), { searchBanks: async () => [] } as never),
+      checkConnectionFor: (key) => (checked.push(key), { searchBanks: async () => Promise.reject(new Error('refused')) } as never),
+    });
+    expect(await env.refused('bank_fetch_key.set', { keyId: 'key-1', secret: SECRET })).toMatchObject({ code: 'bank_fetch_key_refused' });
+    expect(checked).toHaveLength(1);
+    expect(kept).toHaveLength(0);
+  });
+
+  it('hands the gate\'s signal to the check call, so a deadline can stop it', async () => {
+    let seen: AbortSignal | undefined;
+    const env = setup(() => undefined, {
+      external: { run: (call) => call(new AbortController().signal) },
+      connectionFor: () => ({ searchBanks: async (_term: string, signal?: AbortSignal) => ((seen = signal), []) }) as never,
+    });
+    await env.run('bank_fetch_key.set', { keyId: 'key-1', secret: SECRET });
+    expect(seen).toBeInstanceOf(AbortSignal);
   });
 
   it('makes one check call through the gate and stores nothing when the provider refuses', async () => {
@@ -191,8 +213,8 @@ describe('the YAXI key of an organization (ADR-0032, section 1)', () => {
     await env.run('bank_connection.search_banks', { term: 'Bank' }, user, ORG);
     await env.run('bank_connection.search_banks', { term: 'Bank' }, user, OTHER_ORG);
     expect(env.asked).toEqual([
-      { keyId: 'key-a', secret: SECRET },
-      { keyId: 'key-b', secret: secretB },
+      { keyId: 'key-a', secret: SECRET, organizationId: ORG },
+      { keyId: 'key-b', secret: secretB, organizationId: OTHER_ORG },
     ]);
     expect(await env.run('bank_connection.list', {}, user, ORG)).toMatchObject({ available: true });
     await env.run('bank_fetch_key.remove', {}, user, OTHER_ORG);

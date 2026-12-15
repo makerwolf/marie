@@ -85,6 +85,19 @@ describe('the batch model', () => {
     );
     expect(log).toEqual(['start a.xml', 'end a.xml', 'start b.xml', 'start c.xml', 'end c.xml']);
     expect(settled).toEqual(['a.xml:true', 'b.xml:false', 'c.xml:true']);
+    // a screen that was left stops the run before the next row
+    const stopped: string[] = [];
+    let left = false;
+    await runImports(
+      rows,
+      async (entry) => {
+        stopped.push(entry.fileName);
+        left = true;
+        return entry.fileName;
+      },
+      { shouldStop: () => left },
+    );
+    expect(stopped).toEqual(['a.xml']);
   });
 });
 

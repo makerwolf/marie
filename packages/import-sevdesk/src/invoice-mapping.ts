@@ -200,7 +200,7 @@ export function invoiceCombinations(plan: ImportPlan, country: OpenYearCountry, 
     for (const line of candidate.lines) {
       const key = keyOfCandidate(candidate, line.rateBp);
       const earlier = found.get(key);
-      observe?.(key, nameOfContact(candidate.contactSourceId), line.description);
+      observe?.(key, nameOfContact(candidate.contactSourceId), line.name);
       found.set(key, {
         taxType: candidate.taxType,
         taxSetId: candidate.taxType === 'custom' ? candidate.taxSetId : null,
@@ -219,7 +219,7 @@ export function invoiceCombinations(plan: ImportPlan, country: OpenYearCountry, 
     for (const line of candidate.lines) {
       const key = estimateCombinationKey(candidate, line.rateBp);
       const earlier = found.get(key);
-      observe?.(key, nameOfContact(candidate.contactSourceId), line.description);
+      observe?.(key, nameOfContact(candidate.contactSourceId), line.name);
       found.set(key, {
         taxType: candidate.taxType,
         taxSetId: candidate.taxType === 'custom' ? candidate.taxSetId : null,
@@ -544,6 +544,7 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
       netTotal: candidate.netTotal,
       taxTotal: candidate.taxTotal,
       grossTotal: candidate.grossTotal,
+      discount: candidate.discount,
       fileName: candidate.fileName,
       relatesTo: partner !== null && partner.invoiceDate > candidate.relatesTo ? partner.invoiceDate : candidate.relatesTo,
       payments: candidate.payments,
@@ -557,6 +558,7 @@ export function applyInvoiceMapping(plan: ImportPlan, mapping: InvoiceMapping, c
     if (candidate.fileProblem !== null) problems.add(candidate.fileProblem, 'file');
     if (candidate.truncated) problems.add('field_truncated', 'invoice');
     problems.add('open_invoice_line_details_differ', 'position', candidate.detailsDiffer);
+    problems.add('position_text_formatting_dropped', 'position', candidate.textDropped);
     if (candidate.unitAssumed) problems.add('open_invoice_unit_assumed', 'invoice');
   }
 

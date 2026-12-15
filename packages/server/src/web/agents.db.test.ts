@@ -428,7 +428,7 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
         await client.callTool({ name: 'contact.create', arguments: { name: 'Client SARL', addressLine1: '1 Rue Exemple', postalCode: '75001', city: 'Paris', country: 'FR', vatId: 'FR12345678901' } }),
       )['contact'];
       const drafted = structured(
-        await client.callTool({ name: 'invoice.draft.create', arguments: { contactId: contact.id, issueDate: '2026-04-10', serviceFrom: '2026-04-08', serviceTo: '2026-04-08', lines: [{ description: 'Reportage', unitPrice: 950_00 }] } }),
+        await client.callTool({ name: 'invoice.draft.create', arguments: { contactId: contact.id, issueDate: '2026-04-10', serviceFrom: '2026-04-08', serviceTo: '2026-04-08', lines: [{ name: 'Reportage', unitPrice: 950_00 }] } }),
       );
       expect(drafted).toMatchObject({ status: 'draft', number: null });
       // the agent may look at the draft as a PDF
@@ -461,7 +461,7 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       const api = new Api(app.origin);
       await signIn(api, owner);
       const created = (await api.command('contact.create', { name: 'Beispiel Handels GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321' })).json.contact;
-      const draft = (await api.command('invoice.draft.create', { contactId: created.id, issueDate: '2026-04-11', serviceFrom: '2026-04-09', serviceTo: '2026-04-09', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }] })).json;
+      const draft = (await api.command('invoice.draft.create', { contactId: created.id, issueDate: '2026-04-11', serviceFrom: '2026-04-09', serviceTo: '2026-04-09', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }] })).json;
       expect(draft).toMatchObject({ status: 'draft', totals: { net: 1000_00, tax: 200_00, gross: 1200_00 } });
 
       const fetchBytes = (path: string) => fetch(app.origin + path, { headers: { cookie: api.cookie as string, 'x-forwarded-for': api.address } });
@@ -505,7 +505,7 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
       await signIn(api, owner);
       const customer = (await api.command('contact.create', { name: 'Reopen GmbH', addressLine1: 'Ring 1', postalCode: '4020', city: 'Linz', country: 'AT', vatId: 'ATU87654321' })).json.contact;
       const issueOne = async () => {
-        const draft = (await api.command('invoice.draft.create', { contactId: customer.id, issueDate: '2026-04-12', serviceFrom: '2026-04-10', serviceTo: '2026-04-10', lines: [{ description: 'Porträt', unitPrice: 500_00 }] })).json;
+        const draft = (await api.command('invoice.draft.create', { contactId: customer.id, issueDate: '2026-04-12', serviceFrom: '2026-04-10', serviceTo: '2026-04-10', lines: [{ name: 'Porträt', unitPrice: 500_00 }] })).json;
         return (await api.command('invoice.issue', { id: draft.id })).json;
       };
       const read = (path: string) => fetch(app.origin + path, { headers: { cookie: api.cookie as string, 'x-forwarded-for': api.address } });
@@ -922,7 +922,7 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
         const untouched = await start({}, blank);
         await untouched.stop();
         expect((await blank.admin.query<{ n: number }>(`SELECT octet_length(totp_secret) AS n FROM user_credential`)).rows[0]?.n).toBe(20);
-        expect(await resealSecrets(blank.ownerPool(), KEY)).toEqual({ totpSealed: 1, totpResealed: 0, mailResealed: 0, bankConnectionsResealed: 0, bankFetchKeysResealed: 0, backupKeysResealed: 0 });
+        expect(await resealSecrets(blank.ownerPool(), KEY)).toEqual({ totpSealed: 1, totpResealed: 0, mailResealed: 0, bankConnectionsResealed: 0, bankFetchKeysResealed: 0, backupKeysResealed: 0, invitationEnrolmentsResealed: 0 });
         const upgraded = await start({}, blank);
         cleanups.push(() => upgraded.stop());
         const stored = (await blank.admin.query<{ totp_secret: Buffer }>(`SELECT totp_secret FROM user_credential`)).rows[0]?.totp_secret as Buffer;
@@ -933,7 +933,7 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
         expect((await api.get('/api/auth/session')).status).toBe(200);
 
         // second run: nothing left to do
-        expect(await resealSecrets(blank.ownerPool(), KEY)).toEqual({ totpSealed: 0, totpResealed: 0, mailResealed: 0, bankConnectionsResealed: 0, bankFetchKeysResealed: 0, backupKeysResealed: 0 });
+        expect(await resealSecrets(blank.ownerPool(), KEY)).toEqual({ totpSealed: 0, totpResealed: 0, mailResealed: 0, bankConnectionsResealed: 0, bankFetchKeysResealed: 0, backupKeysResealed: 0, invitationEnrolmentsResealed: 0 });
       } finally {
         await blank.drop();
       }
@@ -1024,6 +1024,47 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
         await expect(resealSecrets(blank.ownerPool(), KEY)).rejects.toThrow(/not configured/u);
         const alone = await start({ secrets: new SecretBox(newBytes) }, blank);
         await alone.stop();
+      } finally {
+        await blank.drop();
+      }
+    });
+
+    it('re-seals the pending secret of an open invitation enrolment on key rotation, and the person who confirms afterwards gets a secret sealed with the current key', async () => {
+      const blank = await createTestDatabase();
+      try {
+        const first = await start({}, blank);
+        const api = new Api(first.origin);
+        const setup = await api.post('/api/setup', { setupToken: first.setupToken, email: 'inv-rot@example.test', displayName: 'Inv Rot', password: PASSWORD, organizationName: 'Inv Rot', country: 'AT' });
+        const ownerSecret = base32Decode(setup.json.totp.secret);
+        expect((await api.post('/api/setup/confirm', { setupToken: first.setupToken, code: freshCode(ownerSecret) })).status).toBe(200);
+        await signIn(api, { email: 'inv-rot@example.test', password: PASSWORD, secret: ownerSecret, userId: '', organizationId: '' });
+        const invited = await api.command('member.invite', { email: 'guest@example.test', displayName: 'Guest', role: 'advisor_reads' });
+        expect(invited.status).toBe(200);
+        const token = (invited.json.link as string).slice((invited.json.link as string).lastIndexOf('/invitation/') + '/invitation/'.length);
+        const guest = new Api(first.origin);
+        const begun = await guest.post(`/api/invitations/${token}/accept`, { password: `pw-${randomBytes(9).toString('hex')}` });
+        expect(begun.status).toBe(201);
+        const guestSecret = base32Decode(begun.json.totp.secret);
+        await first.stop();
+
+        const newBytes = randomBytes(32);
+        const rotated = new SecretBox(newBytes, [KEY_BYTES]);
+        expect((await resealSecrets(blank.ownerPool(), rotated)).invitationEnrolmentsResealed).toBe(1);
+        expect((await resealSecrets(blank.ownerPool(), rotated)).invitationEnrolmentsResealed).toBe(0);
+        const pending = (await blank.admin.query<{ pending_secret: Buffer }>(`SELECT pending_secret FROM invitation_enrolment`)).rows[0]?.pending_secret as Buffer;
+        expect(rotated.isCurrent(pending)).toBe(true);
+
+        // a key that cannot open it is refused
+        await expect(resealSecrets(blank.ownerPool(), new SecretBox(randomBytes(32)))).rejects.toThrow(/not configured|does not open/u);
+
+        // the server on the new key confirms, and stores a secret of the new key
+        const second = await start({ secrets: rotated }, blank);
+        cleanups.push(() => second.stop());
+        const done = await new Api(second.origin).post(`/api/invitations/${token}/confirm`, { code: freshCode(guestSecret) });
+        expect(done.status).toBe(200);
+        const stored = (await blank.admin.query<{ user_id: string; totp_secret: Buffer }>(`SELECT c.user_id, c.totp_secret FROM user_credential c JOIN app_user u ON u.id = c.user_id WHERE u.email = 'guest@example.test'`)).rows[0];
+        expect(new SecretBox(newBytes).isCurrent(stored?.totp_secret as Buffer)).toBe(true);
+        expect(new SecretBox(newBytes).open(stored?.totp_secret as Buffer, `user_credential:totp:${stored?.user_id}`).equals(guestSecret)).toBe(true);
       } finally {
         await blank.drop();
       }

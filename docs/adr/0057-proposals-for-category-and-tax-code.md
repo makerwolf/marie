@@ -1,0 +1,273 @@
+# ADR-0057: Proposals for the lines of a receipt: amounts from the totals, category and tax code
+
+- Status: Accepted (2026-12-13), built 2026-12-13 except assigning for
+  e-invoices
+- Decided by: the owner, in two question rounds on 2026-12-13 after the
+  first receipt read by a real model ("auf dem Beleg steht zum Beispiel
+  Diesel, daraus wissen wir, dass es KFZ ist")
+- Date: 2026-12-13
+- Builds on [ADR-0030](0030-model-extraction-and-confidence-on-review.md)
+  (which left out suggestions for category and tax code, supplier history
+  and item texts) and
+  [ADR-0056](0056-extraction-set-up-in-the-web-app.md)
+
+## Context
+
+The first real run (a photo, counts and codes only) proposed eight header
+values and no line: the model gave net and gross, but no tax breakdown,
+and a line is made from the breakdown only. The page shows the sums of
+the lines, so the two amounts that were read stayed invisible, and the
+note counted eight fields to look at where seven marks were drawn (the
+service period carries its mark on two fields, the two totals carried
+none). No receipt, read by a model or from an e-invoice, ever arrives
+with a category or a tax code: the person chooses both on every line.
+
+Read from the code: a receipt knows its supplier as text (name, VAT id),
+not as a contact. The model reads no item texts. The categories of the
+country template carry plain-language examples ("Treibstoff, Service,
+…") and a default tax code.
+
+## Decision
+
+### 1. Lines and amounts when the tax breakdown is missing
+
+- Without a usable tax breakdown, one line is proposed from the totals
+  when they agree: net and gross give the tax as their difference; a tax
+  total that was read must agree with it. The line is always marked
+  "Bitte prüfen" with the reason that it was derived from the totals.
+- The totals the document states are shown under the amounts ("Laut
+  Dokument") with their marks, also when there is no line, and the page
+  says when the lines add up to something else.
+- The note counts exactly the marks that are drawn; the service period
+  counts once.
+- A run records why no lines were taken: the model gave no tax
+  breakdown, or its arithmetic did not pass.
+
+### 2. Where a proposal for the category comes from
+
+In this order; the first that has an answer decides, and a field never
+has two sources:
+
+1. **The series.** A receipt of a receipt series takes category and tax
+   code from the template, as before (ADR-0044).
+2. **The content.** What was bought, in words, is assigned to one of the
+   organization's categories (section 3).
+3. **The history.** The category of earlier receipts of the same
+   supplier (section 4).
+4. Nothing.
+
+A proposal fills empty fields only. It never overwrites a value a person
+set, never makes a receipt `ready` and never books.
+
+### 3. From the content: two steps
+
+- **Reading.** The extractor reads, per row of the tax breakdown, a few
+  words that say what was bought ("Diesel", "Druckerpapier", "Hosting
+  Dezember"): the **subject** of the line. It becomes the description of
+  the proposed line. This changes prompt and schema, so the pipeline
+  version changes and the benchmark runs again. An e-invoice has its item
+  texts already.
+- **Assigning.** A second, short call without the image gives the model
+  the subject and the organization's active categories of the receipt's
+  direction (name and examples) and asks for one of them or none. It
+  runs for e-invoices too, when extraction is on.
+
+Reading stays the same for every organization and measurable by the
+benchmark; assigning is measured apart. One call with the category list
+in the prompt of the image was the alternative: one step, but the
+measured prompt would differ per organization.
+
+Rows of one rate hold one subject: two different things at the same
+rate fall into one line with the category of the larger one, and the
+person splits it. Item lines of their own stay out (the model read none
+in the benchmark).
+
+### 4. From the history
+
+- **The same supplier:** the VAT id when the new receipt has one;
+  otherwise the name without case, accents and a legal form at its end
+  (GmbH, AG, e.U., …). No fuzzy comparison: a missing proposal is better
+  than one from a supplier that only sounds alike.
+- **Which receipts count:** booked ones of the same direction, imported
+  ones too; not rejected ones and not those in review. The last five.
+- **Agreement:** with three or more, at least three share the category
+  and the newest is among them; with one or two, all agree. Otherwise
+  no proposal, and the page says that earlier receipts of the supplier
+  had different categories.
+- The history needs no model: it works with extraction off and for
+  e-invoices and receipts filled in by hand, as soon as supplier name or
+  VAT id are known.
+
+### 5. The tax code
+
+1. From the history: the code earlier receipts of the supplier had with
+   this category and this rate.
+2. Otherwise the default tax code of the proposed category, when it fits
+   the rate that was read.
+3. Otherwise none.
+
+At 0 % no code is ever proposed: reverse charge, a small business and an
+exempt supply cannot be told apart from the rate. A code is never
+derived from the rate alone. The vehicles of the settings (ADR-0038)
+play no part: "Diesel" leads to the vehicle category with its default
+code, and the history proposes the right one from the second receipt on.
+
+### 6. What the page says
+
+A proposal from the history carries a quiet mark of its own ("Wie bei
+früheren Belegen dieses Lieferanten"), not one of the three levels of
+ADR-0030: those speak about the document, this one about the books. A
+proposal from the content alone says "Aus dem Inhalt des Belegs
+vorgeschlagen, bitte prüfen". When content and history agree, the quiet
+mark stands. A mark disappears when the person changes the field.
+
+## As built (2026-12-13, section 1)
+
+- A line from the totals needs net and gross, both read, with the same
+  sign and a gross not smaller than the net; a read tax total must agree
+  within one cent. Its description is the rate when a whole percent
+  follows from the totals, otherwise a dash. Its reason is
+  `derived_from_totals` and it is never "Im Dokument gefunden".
+- **Gross alone gives no line**: a stored line holds net and tax, and a
+  rate is not read from a total. The stated gross is shown instead.
+- The problems `lines_no_breakdown` and `lines_breakdown_failed` replace
+  `lines_not_taken` (kept for stored runs). A breakdown that failed can
+  still be replaced by the line from the totals.
+- "Laut Dokument" shows the totals of a model run while they are
+  unchanged, and those of an e-invoice only when there are no lines or
+  the lines differ. After lines with other sums are saved, the block is
+  gone.
+- The note counts the marks of the stored receipt: while a person edits
+  a field its mark goes and the count stays until saving.
+- A receipt read before this change is not read again (only a receipt in
+  the inbox is). Seen in tests only, not by eye or on a phone; the
+  sentences were not read by the owner.
+
+## As built (2026-12-13, the supplier history)
+
+`receipt.line_proposals` (read, `receipts:read`) computes the proposals
+when asked; nothing is stored. The review page fills them into empty
+category and tax code fields of a receipt that can be edited and is not
+of a series, and "Speichern" and "Als bereit markieren" store them.
+
+- The mark is gone after a reload: the values are stored then, and a
+  stored line does not say that its value came from a proposal.
+- Earlier receipts count in the status `booked` or `imported`. The
+  categories of imported closed years are imported accounts, mostly
+  archived, and an archived category is not proposed: after a move from
+  another system the history starts with the open years.
+- Different earlier tax codes, or one that is no longer valid, fall to
+  the category's default code when its rate fits.
+- The database looks at the newest 300 candidates by the first word of
+  the name or the VAT id; the exact comparison is in code.
+- Rates are compared with a cent of tolerance; lines with tiny amounts
+  are ambiguous.
+- An agent gets the proposals from the command and applies them with
+  `receipt.update`.
+- The `imported` case has no database test. Nothing was seen by eye, on a
+  phone, in dark mode or in English; the sentences were not read by the
+  owner.
+
+## As built (2026-12-13, the subject and assigning)
+
+Migration 0092 (two more field names of a run). Pipeline
+`prompt3-schema2-post2`, with `-assign1` when assigning was tried.
+Results: [spike 0044](../spikes/0044-subject-assigning-results/README.md).
+
+- A proposal from the content is stored with the run (fields
+  `lineCategories`, `lineTaxCodes`), unlike one from the history: its
+  mark stays after a reload until the person changes the field.
+- The model answers with a number of the list or 0 for none; nothing
+  else is accepted. Candidates are the active categories of the
+  receipt's direction, without system accounts and without template
+  accounts that have no examples; at most 80, and 20 subjects per call.
+- A failed assignment never fails a run (`categories_not_assigned`).
+- **Not built: assigning for a structured e-invoice** (section 3 wants
+  it); such a receipt gets proposals from the history only.
+- Measured with `gemma4:12b` only: the 20 synthetic documents (weighted
+  93.8 % as with the prompt before; no field worse) and 60 invented
+  subjects against the 30 expense categories of the Austrian template
+  (60 of 60, with accepted neighbours for some). Real subjects, income
+  categories and own categories without examples were not measured, and
+  the private set was not run again.
+- The prompt of assigning speaks of an expense category for an income
+  receipt too.
+- The subject of the document as a whole is used for the line from the
+  totals only; several things at one rate give one subject.
+- Never run through the server with a real model; nothing was seen by
+  eye or on a phone; the sentences were not read by the owner.
+
+## Reading again, and a hint of the person (2026-12-13, built 2026-12-14)
+
+Two additions the owner asked for after the first real runs.
+
+**Reading again.** A receipt in review can be read once more by the
+model ("Noch einmal lesen lassen", `receipt.extract` with
+`replace: true`). What the model reads replaces the values and lines of
+the receipt, also those the person changed; what it does not read stays.
+The result is applied only if the receipt is still in the state it had
+when the run started (a hash of its state), otherwise the run ends as
+`not_applied`. Not for a structured e-invoice and not for a receipt of a
+series.
+
+**The hint.** The person can say in one line what the receipt is
+("Tankrechnung Firmenauto"): `extractionHint` on the receipt, at most
+200 characters (migration 0093).
+
+- It goes to the assigning step only, as context for all subjects of the
+  receipt, marked as data. The reading of the image does not see it: a
+  hint must not change what is read from the document.
+- Where the model read no subject for a row, the hint is the subject, so
+  assigning runs also then.
+- It is entered at upload (one field for all files of that upload), on
+  the review page, and in the dialog of reading again (prefilled). An
+  agent passes it at `receipt.capture`. A change of the hint alone
+  starts no reading and keeps the status.
+- It is no line description and no part of the booking. The audit log
+  holds only that there was one. It goes to the configured local model
+  only.
+- Not for structured e-invoices (capture ignores it, a change is
+  refused) and receipts of a series.
+
+Limits as built: the upload sends the hint in a request header
+(percent-encoded), not in the address; the button for the first reading
+of a receipt in the inbox has no field for it; no test of the refusal
+on a series receipt; the assigning with a hint was never run against a
+real model, so whether it improves the categories is not measured;
+no e2e test of either addition; nothing was seen by eye, on a phone, in
+dark mode or in English; the sentences were not read by the owner.
+
+## Order of building
+
+1. Section 1 (lines from the totals, stated totals, the count).
+2. The history (sections 4, 5 and 6; no model).
+3. The subject (reading; benchmark again).
+4. Assigning.
+
+## Consequences
+
+- A receipt can show a category nobody chose. Every proposal is marked
+  and stays in review.
+- The content goes before the history: a snack at the filling station is
+  not booked as fuel because fuel was bought there before.
+- A wrong default code of a category (a deductible light truck in the
+  non-deductible vehicle category) is proposed until the person corrects
+  it once.
+
+Open, to decide when the piece is built: how a proposal and its source
+are stored on a line; what an agent sees of it; whether assigning is
+measured in the benchmark with the template's categories.
+
+## Alternatives considered
+
+- **History only:** traceable and without a model, and the first
+  recommendation of the main session; but the supplier says little at a
+  filling station, a supermarket or a marketplace, and the words on the
+  receipt say it at once (the owner).
+- **A fixed word list (Diesel → vehicle):** no model, but never complete,
+  and in every language again.
+- **The tax code from the rate alone:** fills every line, but is wrong
+  for the first car receipt, a small business and a foreign invoice, and
+  a wrong tax code is the most expensive mistake on the page.
+- **Bind vehicles to receipts now:** right for the deduction, but a slice
+  of its own.

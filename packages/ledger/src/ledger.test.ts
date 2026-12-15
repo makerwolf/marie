@@ -81,7 +81,7 @@ describe('ledger commands (in memory)', () => {
   it('registers a consistent command set', () => {
     expect(s.registry.problems()).toEqual([]);
     expect(s.registry.list().map((c) => c.name)).toEqual([
-      'account.create', 'account.list', 'account.set_active', 'audit.verify', 'chart.install_template', 'journal.draft.create',
+      'account.create', 'account.list', 'account.set_active', 'account.set_private_share_default', 'audit.verify', 'chart.install_template', 'journal.draft.create',
       'journal.draft.discard', 'journal.get', 'journal.list', 'journal.post', 'journal.reverse', 'private.list',
     ]);
   });
@@ -112,6 +112,13 @@ describe('ledger commands (in memory)', () => {
     expect(await s.repository.listEntries({ limit: 10, order: 'oldest' })).toHaveLength(2);
   });
 
+  it('refuses the reversal of an entry of a closed year even when it is dated in an open year', async () => {
+    const posted = await exec('journal.post', { id: (await exec('journal.draft.create', draftInput()))['id'] });
+    await s.repository.closeFiscalYear(2026, { imported: false });
+    expect(await s.executor.execute('journal.reverse', { id: posted['id'], entryDate: '2027-02-01' }, context(user))).toMatchObject({ reason: 'domain_error', code: 'period_closed' });
+    expect(await s.repository.listEntries({ limit: 10, order: 'oldest' })).toHaveLength(1);
+  });
+
   it('a closed fiscal year leaves no draft behind and the entry stays reversible', async () => {
     const posted = await exec('journal.post', { id: (await exec('journal.draft.create', draftInput()))['id'] });
     await s.repository.closeFiscalYear(2026, { imported: false });
@@ -136,6 +143,21 @@ describe('ledger commands (in memory)', () => {
     expect((await exec('journal.list', { status: 'posted' }))['entries']).toHaveLength(2);
     expect((await exec('journal.list', { limit: 1 }))['nextAfterId']).toBe(first['id']);
     expect(await exec('audit.verify', {})).toEqual({ intact: true, eventCount: 5, firstBrokenSeq: null });
+  });
+
+  it('journal.list keeps entries by debit total, before paging', async () => {
+    for (const amount of [500, 1000, 1000, 2500]) {
+      const draft = await exec('journal.draft.create', { ...draftInput(), lines: [{ accountId: bank, amount, currency: 'EUR' }, { accountId: sales, amount: -amount, currency: 'EUR' }] });
+      await exec('journal.post', { id: draft['id'] });
+    }
+    const totals = async (input: Record<string, unknown>) => ((await exec('journal.list', input))['entries'] as Array<{ debitTotals: Array<{ amount: number }> }>).map((entry) => entry.debitTotals[0]?.amount);
+    expect(await totals({ amountFrom: 1000, amountTo: 1000 })).toEqual([1000, 1000]);
+    expect(await totals({ amountFrom: 1000 })).toEqual([1000, 1000, 2500]);
+    expect(await totals({ amountTo: 999 })).toEqual([500]);
+    const first = await exec('journal.list', { amountFrom: 1000, limit: 2 });
+    expect(first['entries']).toHaveLength(2);
+    const second = await exec('journal.list', { amountFrom: 1000, limit: 2, afterId: first['nextAfterId'] });
+    expect((second['entries'] as Array<{ debitTotals: Array<{ amount: number }> }>).map((entry) => entry.debitTotals[0]?.amount)).toEqual([2500]);
   });
 
   it('discards drafts but not posted entries, and archives accounts', async () => {

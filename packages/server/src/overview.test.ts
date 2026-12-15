@@ -25,7 +25,7 @@ describe('overview.get (in memory, Austrian module)', () => {
   const overview = (input: Record<string, unknown> = { on: '2026-05-20' }, actor: Actor = user) => run(env, 'overview.get', input, actor);
 
   async function issued(net: number, issueDate: string) {
-    const draft = await run(env, 'invoice.draft.create', { contactId, issueDate, serviceFrom: issueDate, serviceTo: issueDate, lines: [{ description: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: net }] });
+    const draft = await run(env, 'invoice.draft.create', { contactId, issueDate, serviceFrom: issueDate, serviceTo: issueDate, lines: [{ name: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: net }] });
     return run(env, 'invoice.issue', { id: draft['id'] });
   }
   async function pay(invoiceId: string, amount: number, paymentDate: string) {
@@ -69,6 +69,13 @@ describe('overview.get (in memory, Austrian module)', () => {
     expect(env.registry.problems()).toEqual([]);
     expect(env.registry.get('overview.get')).toMatchObject({ scope: 'ledger:read', risk: 'read' });
     expect(env.registry.get('overview.get')?.description).toMatch(/before the corrections of the tax return/);
+  });
+
+  it('carries the threshold monitors of the country (the same list as monitor.list), null outside the knowledge of its module', async () => {
+    const out = await overview({ on: '2026-05-20' });
+    expect((out['monitors'] as Array<{ key: string; state: string }>).map((monitor) => monitor.key)).toEqual(['AT:small_business_turnover', 'AT:vat_return_period', 'AT:cash_register', 'AT:bookkeeping']);
+    expect(out['monitors']).toEqual((await run(env, 'monitor.list', { on: '2026-05-20' }))['monitors']);
+    expect((await overview({ on: '2028-02-01' }))['monitors']).toBeNull();
   });
 
   it('an empty organization: zeros, no periods with figures', async () => {
@@ -128,7 +135,7 @@ describe('overview.get (in memory, Austrian module)', () => {
     const partly = await issued(1000_00, '2026-04-01'); // gross 1200, due 15 April, 300 paid
     await pay(partly['id'], 300_00, '2026-04-05');
     await issued(200_00, '2026-05-15'); // gross 240, due 29 May: open, not overdue
-    await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-16', serviceFrom: '2026-05-16', serviceTo: '2026-05-16', lines: [{ description: 'Entwurf', quantity: '1', unit: 'day', unitPrice: 999_00 }] });
+    await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-16', serviceFrom: '2026-05-16', serviceTo: '2026-05-16', lines: [{ name: 'Entwurf', quantity: '1', unit: 'day', unitPrice: 999_00 }] });
     expect(overdue['status']).toBe('issued');
 
     expect((await overview())['invoices']).toEqual({ openCount: 3, openAmount: 600_00 + 900_00 + 240_00, overdueCount: 2, overdueAmount: 600_00 + 900_00, otherCurrencies: 0 });
@@ -165,11 +172,22 @@ describe('overview.get (in memory, Austrian module)', () => {
     const third = rows[2] as { id: string };
     await run(env, 'bank_transaction.book', { id: third.id, booking: { kind: 'category', lines: [{ accountId: (accounts['AT:ea.bank_fees'] as Account).id, taxCodeKey: 'AT:vat.standard', net: 10_00, tax: 2_00 }] } });
 
-    expect((await overview())['todo']).toEqual({ receiptsToReview: 2, receiptsToBook: 1, bankOpen: 2, bankDrafted: 1, journalDrafts: 1, depreciationToPost: 0 });
+    expect((await overview())['todo']).toEqual({ receiptsToReview: 2, receiptsToBook: 1, bankOpen: 2, bankDrafted: 1, journalDrafts: 1, depreciationToPost: 0, yearToClose: null });
     // Posting the draft empties both counts.
     const drafts = await env.ledger.listEntries({ status: 'draft', limit: 10 });
     await post(drafts[0]?.id as string);
     expect((await overview())['todo']).toMatchObject({ bankOpen: 2, bankDrafted: 0, journalDrafts: 0 });
+  });
+
+  it('names the previous year to close from January to June while it has posted entries and is open (ADR-0051)', async () => {
+    expect((await overview({ on: '2027-02-10' }))['todo']).toMatchObject({ yearToClose: null });
+    const booked = await expense(10_00, 2_00, '2026-11-05');
+    await post((booked['entry'] as { id: string }).id);
+    expect((await overview({ on: '2027-02-10' }))['todo']).toMatchObject({ yearToClose: 2026 });
+    expect((await overview({ on: '2027-06-30' }))['todo']).toMatchObject({ yearToClose: 2026 });
+    expect((await overview({ on: '2027-07-01' }))['todo']).toMatchObject({ yearToClose: null });
+    await env.ledger.closeFiscalYear(2026, { imported: false });
+    expect((await overview({ on: '2027-02-10' }))['todo']).toMatchObject({ yearToClose: null });
   });
 
   it('leaves out the sections whose scope the caller lacks', async () => {
@@ -177,7 +195,7 @@ describe('overview.get (in memory, Austrian module)', () => {
     await run(env, 'receipt.capture', { fileName: 'scan.pdf', contentBase64: encodeBase64(samplePdf('x')) });
     const out = await overview({ on: '2026-05-20' }, ledgerOnly);
     expect(out['invoices']).toBeNull();
-    expect(out['todo']).toEqual({ receiptsToReview: null, receiptsToBook: null, bankOpen: null, bankDrafted: null, journalDrafts: 0, depreciationToPost: 0 });
+    expect(out['todo']).toEqual({ receiptsToReview: null, receiptsToBook: null, bankOpen: null, bankDrafted: null, journalDrafts: 0, depreciationToPost: 0, yearToClose: null });
     expect(out['profit']).toBeDefined();
     const bankToo: Actor = { type: 'user', id: 'u6', scopes: new Set(['ledger:read', 'bank:read']) };
     expect((await overview({ on: '2026-05-20' }, bankToo))['todo']).toMatchObject({ receiptsToReview: null, bankOpen: 0 });

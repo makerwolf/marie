@@ -7,7 +7,10 @@ import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { grantState } from '../agents/AgentsPage';
+import { FilteredEmpty, ListToolbar, emptyListFilters, instantRangeOf, periodIsSet, periodRange, type ListFilterBarOptions, type ListFilters } from '../filters';
+import { todayIso } from '../../i18n/format';
 import { useActorLabel } from '../invoices/reopen';
+import { ACCESS_LOG_FILTER_OPTIONS } from './accessLogModel';
 
 type Entry = CommandOutput<'file_access.list'>['entries'][number];
 type Kind = NonNullable<CommandInput<'file_access.list'>['kind']>;
@@ -19,16 +22,8 @@ interface Filters {
   actor: '' | 'me';
   /** The id of an agent grant, or '' for all. */
   grant: string;
-  from: string;
-  to: string;
 }
-const NO_FILTERS: Filters = { subject: '', kind: '', actor: '', grant: '', from: '', to: '' };
-
-/** Midnight at the start of a day in the browser's zone, as an instant; the end filter is the start of the next day. */
-const dayStart = (iso: string, plusDays = 0): string => {
-  const [year, month, day] = iso.split('-').map(Number) as [number, number, number];
-  return new Date(year, month - 1, day + plusDays).toISOString();
-};
+const NO_FILTERS: Filters = { subject: '', kind: '', actor: '', grant: '' };
 
 /**
  * "Zugriffsprotokoll": every read of the content of a stored file (an issued invoice or a receipt), newest first, with who,
@@ -36,8 +31,12 @@ const dayStart = (iso: string, plusDays = 0): string => {
  * kind, person, period) are the server's; the list is paged. Reading the log is not itself logged and the log cannot be turned
  * off by any setting.
  */
-export function AccessLogPage() {
+export function AccessLogPage({ period = emptyListFilters(), onPeriod = () => undefined }: { period?: ListFilters; onPeriod?: (next: ListFilters) => void } = {}) {
   const { t, dateTime } = useI18n();
+  const barOptions: ListFilterBarOptions = { ...ACCESS_LOG_FILTER_OPTIONS, dateLabel: t('accessLog.filter.dateLabel') };
+  // The period is in the address and applies at once; the other filters wait for "Filter anwenden". The time of day counts here:
+  // the days become the start of the from-day and the start of the day after the to-day, in the browser's time zone.
+  const instants = instantRangeOf(periodRange(period.period, todayIso()));
   const canRead = useCan('file_access:read');
   const session = useSession();
   const who = useActorLabel();
@@ -47,7 +46,7 @@ export function AccessLogPage() {
   const canGrants = useCan('agents:read');
   const grants = useCommandQuery('agent.list_grants', { includeRevoked: true }, { enabled: canRead && canGrants, staleTime: 60_000 });
   const list = useInfiniteQuery({
-    queryKey: ['command', 'file_access.list', 'log', filters],
+    queryKey: ['command', 'file_access.list', 'log', filters, instants],
     enabled: canRead,
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
@@ -60,8 +59,7 @@ export function AccessLogPage() {
           ...(filters.kind !== '' && { kind: filters.kind }),
           ...(filters.actor === 'me' && { actorId: session.user.id }),
           ...(filters.grant !== '' && { grantId: filters.grant }),
-          ...(filters.from !== '' && { from: dayStart(filters.from) }),
-          ...(filters.to !== '' && { to: dayStart(filters.to, 1) }),
+          ...instants,
         },
         { signal },
       ),
@@ -101,6 +99,7 @@ export function AccessLogPage() {
         </Alert>
       ) : (
         <div className="stack">
+          <ListToolbar filters={{ value: period, onChange: onPeriod, options: barOptions }} />
           <form
             className="card stack"
             aria-label={t('accessLog.filters')}
@@ -155,14 +154,6 @@ export function AccessLogPage() {
                   </select>
                 </div>
               )}
-              <div className="field">
-                <label htmlFor="al-from">{t('accessLog.filter.from')}</label>
-                <input id="al-from" className="input" type="date" value={draft.from} onChange={(event) => setDraft({ ...draft, from: event.target.value })} />
-              </div>
-              <div className="field">
-                <label htmlFor="al-to">{t('accessLog.filter.to')}</label>
-                <input id="al-to" className="input" type="date" value={draft.to} onChange={(event) => setDraft({ ...draft, to: event.target.value })} />
-              </div>
             </div>
             <div className="cluster">
               <button type="submit" className="btn btn-primary" data-testid="access-apply">
@@ -174,6 +165,7 @@ export function AccessLogPage() {
                 onClick={() => {
                   setDraft(NO_FILTERS);
                   setFilters(NO_FILTERS);
+                  onPeriod(emptyListFilters());
                 }}
               >
                 {t('accessLog.filter.reset')}
@@ -185,6 +177,8 @@ export function AccessLogPage() {
             <p role="status" className="muted">
               {t('common.loading')}
             </p>
+          ) : entries.length === 0 && periodIsSet(period) ? (
+            <FilteredEmpty onClear={() => onPeriod(emptyListFilters())} />
           ) : entries.length === 0 ? (
             <p className="muted" data-testid="access-empty">
               {t('accessLog.empty')}

@@ -6,21 +6,35 @@ import { useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
-import { MarkOf, OpenInquiryFilter, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
+import { MarkOf, useInquiryMarks, useOpenInquiryExtra, useOpenInquiryIds } from '../inquiries/marks';
+import { FilterCurrencyNote, FilteredEmpty, ListToolbar, activeFilterCount, emptyListFilters, listFiltersToSearch, periodRange, useVatDateChoices, type ExtraFilter, type ListFilterBarOptions, type ListFilterOptions, type ListFilters } from '../filters';
+import { filterParams, useRouteFilterChange } from '../filters/useRouteFilters';
+import { todayIso } from '../../i18n/format';
 import styles from './Invoices.module.css';
 
-export const INVOICE_TABS = ['draft', 'issued', 'partly_paid', 'paid', 'settled', 'cancelled', 'overdue'] as const;
+export const INVOICE_TABS = ['draft', 'issued', 'partly_paid', 'paid', 'settled', 'cancelled', 'overdue', 'all'] as const;
 export type InvoiceTab = (typeof INVOICE_TABS)[number];
 export const isInvoiceTab = (value: unknown): value is InvoiceTab => typeof value === 'string' && (INVOICE_TABS as readonly string[]).includes(value);
 export type InvoiceKindFilter = 'advance' | 'final' | 'regular';
 export const isInvoiceKind = (value: unknown): value is InvoiceKindFilter => value === 'advance' || value === 'final' || value === 'regular';
 
+/** The status label of a row on the tab "Alle", where the tab no longer says it; the classes are those of the invoice page. */
+const statusClass = (status: string): string => (status === 'paid' || status === 'settled' ? 'status-posted' : status === 'cancelled' ? 'status-r-rejected' : status === 'partly_paid' ? 'status-v-prepared' : 'status-draft');
+
 type Row = CommandOutput<'invoice.list'>['documents'][number];
 
+/** What the invoice list's filters know (ADR-0053): the invoice date, both second dates and the amount; no direction, nothing dropped. */
+export const INVOICE_FILTER_OPTIONS: ListFilterOptions = { dateFields: ['payment', 'supply'], amount: true };
+
 /** Invoices by state; "Überfällig" is a filter the server derives from the due date, not a state. */
-export function InvoiceList({ tab, search, kind }: { tab: InvoiceTab; search: string; kind?: InvoiceKindFilter | undefined }) {
+export function InvoiceList({ tab, search, kind, filters }: { tab: InvoiceTab; search: string; kind?: InvoiceKindFilter | undefined; filters: ListFilters }) {
   const { t, money, date } = useI18n();
   const navigate = useNavigate();
+  const changeFilters = useRouteFilterChange('/invoices');
+  const offered = useVatDateChoices(periodRange(filters.period, todayIso()));
+  const params = filterParams(filters, offered);
+  const filterSearch = listFiltersToSearch(filters);
+  const barOptions: ListFilterBarOptions = { ...INVOICE_FILTER_OPTIONS, dateLabel: t('invoices.filter.dateLabel') };
   const canWrite = useCan('invoices:write');
   const [query, setQuery] = useState(search);
   const body = useRef<HTMLTableSectionElement>(null);
@@ -31,15 +45,37 @@ export function InvoiceList({ tab, search, kind }: { tab: InvoiceTab; search: st
     return () => clearTimeout(timer);
   }, [query]);
   const [withInquiry, setWithInquiry] = useState(false);
+  const inquiryFilter = useOpenInquiryExtra(withInquiry, setWithInquiry);
+  const toKind = (next: InvoiceKindFilter | undefined): void => {
+    void navigate({ to: '/invoices', search: { ...(tab !== 'issued' && { tab }), ...(query.trim() !== '' && { q: query.trim() }), ...(next !== undefined && { kind: next }), ...filterSearch } });
+  };
+  const kindFilter: ExtraFilter = {
+    key: 'kind',
+    control: (
+      <div className="field">
+        <label htmlFor="invoice-kind">{t('invoice.kind.filter')}</label>
+        <select id="invoice-kind" className="select" value={kind ?? ''} onChange={(event) => toKind(isInvoiceKind(event.target.value) ? event.target.value : undefined)}>
+          <option value="">{t('invoice.kind.filter.all')}</option>
+          {(['regular', 'advance', 'final'] as const).map((value) => (
+            <option key={value} value={value}>
+              {t(`invoice.kind.${value}`)}
+            </option>
+          ))}
+        </select>
+      </div>
+    ),
+    chip: kind === undefined ? undefined : t('filters.chip.kind', { kind: t(`invoice.kind.${kind}`) }),
+    onRemove: () => toKind(undefined),
+  };
   // "With an open inquiry": the server names the ids (up to 500); the list command then loads exactly those.
   const open = useOpenInquiryIds('invoice', withInquiry);
   const ids = withInquiry ? open.data?.ids : undefined;
   const list = useInfiniteQuery({
     enabled: !withInquiry || ids !== undefined,
-    queryKey: ['command', 'invoice.list', 'pages', tab, searched, kind ?? 'all', ids ?? null],
+    queryKey: ['command', 'invoice.list', 'pages', tab, searched, kind ?? 'all', params, ids ?? null],
     placeholderData: keepPreviousData,
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) => callCommand('invoice.list', { status: tab, type: 'invoice', limit: 100, ...(kind !== undefined && { kind }), ...(searched !== '' && { search: searched }), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+    queryFn: ({ pageParam, signal }) => callCommand('invoice.list', { ...(tab !== 'all' && { status: tab }), type: 'invoice', limit: 100, ...params, ...(kind !== undefined && { kind }), ...(searched !== '' && { search: searched }), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 10_000,
   });
@@ -57,7 +93,7 @@ export function InvoiceList({ tab, search, kind }: { tab: InvoiceTab; search: st
     event.preventDefault();
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? INVOICE_TABS.length - 1 : (Math.max(current, 0) + delta + INVOICE_TABS.length) % INVOICE_TABS.length;
     const value = INVOICE_TABS[next] as InvoiceTab;
-    void navigate({ to: '/invoices', search: { ...(value !== 'issued' && { tab: value }), ...(kind !== undefined && { kind }) } }).then(() => document.getElementById(`invoices-tab-${value}`)?.focus());
+    void navigate({ to: '/invoices', search: { ...(value !== 'issued' && { tab: value }), ...(kind !== undefined && { kind }), ...(search !== '' && { q: search }), ...filterSearch } }).then(() => document.getElementById(`invoices-tab-${value}`)?.focus());
   };
 
   // Arrows move between the invoices, as in the receipt list; Enter opens (they are links).
@@ -95,7 +131,7 @@ export function InvoiceList({ tab, search, kind }: { tab: InvoiceTab; search: st
               aria-controls="invoices-panel"
               tabIndex={value === tab ? 0 : -1}
               to="/invoices"
-              search={{ ...(value !== 'issued' && { tab: value }), ...(kind !== undefined && { kind }) }}
+              search={{ ...(value !== 'issued' && { tab: value }), ...(kind !== undefined && { kind }), ...(query.trim() !== '' && { q: query.trim() }), ...filterSearch }}
               className={styles['tab']}
               data-active={value === tab}
             >
@@ -104,32 +140,13 @@ export function InvoiceList({ tab, search, kind }: { tab: InvoiceTab; search: st
           ))}
         </div>
         <div id="invoices-panel" role="tabpanel" aria-labelledby={`invoices-tab-${tab}`} className="stack">
-          <div className={styles['listFilters']}>
-            <div className="field">
-              <label htmlFor="invoice-search">{t('invoices.search')}</label>
-              <input id="invoice-search" className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('invoices.search.placeholder')} autoComplete="off" />
-            </div>
-            <div className="field">
-              <label htmlFor="invoice-kind">{t('invoice.kind.filter')}</label>
-              <select
-                id="invoice-kind"
-                className="select"
-                value={kind ?? ''}
-                onChange={(event) => {
-                  const next = event.target.value;
-                  void navigate({ to: '/invoices', search: { ...(tab !== 'issued' && { tab }), ...(query.trim() !== '' && { q: query.trim() }), ...(isInvoiceKind(next) && { kind: next }) } });
-                }}
-              >
-                <option value="">{t('invoice.kind.filter.all')}</option>
-                {(['regular', 'advance', 'final'] as const).map((value) => (
-                  <option key={value} value={value}>
-                    {t(`invoice.kind.${value}`)}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <OpenInquiryFilter checked={withInquiry} onChange={setWithInquiry} />
-          </div>
+          <ListToolbar
+            search={{ id: 'invoice-search', label: t('invoices.search'), placeholder: t('invoices.search.placeholder'), value: query, onChange: setQuery }}
+            filters={{ value: filters, onChange: changeFilters, options: barOptions, secondDates: offered }}
+            extras={[kindFilter, inquiryFilter]}
+            onClearAll={() => void navigate({ to: '/invoices', search: { ...(tab !== 'issued' && { tab }), ...(query.trim() !== '' && { q: query.trim() }) } }).then(() => setWithInquiry(false))}
+          />
+          {(filters.amountFrom !== undefined || filters.amountTo !== undefined) && rows.some((row) => row.currency !== 'EUR') && <FilterCurrencyNote />}
           {open.isError && <ErrorNotice error={open.error} />}
           {list.isError && <ErrorNotice error={list.error} />}
           {withInquiry && open.data?.capped === true && (
@@ -141,6 +158,8 @@ export function InvoiceList({ tab, search, kind }: { tab: InvoiceTab; search: st
             <p role="status" className="muted">
               {t('common.loading')}
             </p>
+          ) : rows.length === 0 && activeFilterCount(filters, INVOICE_FILTER_OPTIONS) > 0 ? (
+            <FilteredEmpty onClear={() => changeFilters(emptyListFilters())} />
           ) : rows.length === 0 ? (
             <section className="card stack" aria-labelledby="invoices-empty">
               <h2 id="invoices-empty" className="h3">
@@ -177,6 +196,12 @@ export function InvoiceList({ tab, search, kind }: { tab: InvoiceTab; search: st
                         {(row.kind === 'advance' || row.kind === 'final') && (
                           <span className={styles['kindMarker']} data-testid="kind-marker" data-kind={row.kind}>
                             {t(`invoice.kind.${row.kind}`)}
+                          </span>
+                        )}
+                        {tab === 'all' && (
+                          <span className={`status ${statusClass(row.status)}`} data-testid="status-marker" data-status={row.status}>
+                            {' '}
+                            {t(`invoices.state.${row.status}`)}
                           </span>
                         )}
                         {row.overdue && <span className="status status-r-rejected"> {t('invoices.state.overdue')}</span>}

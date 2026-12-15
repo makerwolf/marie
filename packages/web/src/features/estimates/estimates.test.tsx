@@ -13,7 +13,7 @@ afterEach(() => {
 const SCOPES = ['ledger:read', 'ledger:write', 'receipts:read', 'invoices:read', 'invoices:write', 'invoices:issue', 'contacts:read', 'contacts:write', 'estimates:read', 'estimates:write', 'estimates:issue'];
 
 const LINE = {
-  position: 1, description: 'Beratung', quantity: '1', quantityMilli: 1000, unit: 'piece', unitPrice: 5000, discountBp: null, discountAmount: null, accountId: 'a-inc', taxCodeKey: 'AT:vat.standard', rateBp: 2000,
+  position: 1, name: 'Beratung', description: null, quantity: '1', quantityMilli: 1000, unit: 'piece', unitPrice: 5000, discountBp: null, discountAmount: null, accountId: 'a-inc', taxCodeKey: 'AT:vat.standard', rateBp: 2000,
   unitPriceNet: 5000, discountNet: 0, net: 5000, tax: 1000, gross: 6000,
 };
 const TOTALS = { discountNet: 0, net: 5000, tax: 1000, gross: 6000, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 5000, tax: 1000 }] };
@@ -118,13 +118,13 @@ describe('the draft editor', () => {
     );
     renderApp('/estimates/est-1');
     await user.click(await screen.findByRole('button', { name: 'Position hinzufügen' }));
-    await user.type(screen.getByLabelText('Beschreibung'), 'Beratung');
+    await user.type(screen.getByLabelText('Bezeichnung'), 'Beratung');
     await user.type(screen.getByLabelText('Einzelpreis netto'), '50,00');
     await user.click(screen.getByTestId('clear-valid-until'));
     await waitFor(() => expect(saved.length).toBeGreaterThan(0), { timeout: 4000 });
     const last = saved[saved.length - 1];
     expect(last).toMatchObject({ id: 'est-1', contactId: 'c-1', issueDate: '2026-11-26', validUntil: null, language: 'de-AT', priceMode: 'net' });
-    expect(last.lines).toEqual([{ description: 'Beratung', quantity: '1', unit: 'piece', unitPrice: 5000 }]);
+    expect(last.lines).toEqual([{ name: 'Beratung', quantity: '1', unit: 'piece', unitPrice: 5000 }]);
     expect(last).not.toHaveProperty('dueDate');
     expect(last).not.toHaveProperty('serviceFrom');
     expect(await screen.findByTestId('save-state')).toHaveTextContent('Gespeichert');

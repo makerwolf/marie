@@ -20,7 +20,7 @@ und, mit Schreibrecht, den Aktionen. Der Name ist ein Link auf den Kontakt.
 
 | Bedienelement | Wirkung |
 |---|---|
-| **Suchen** | Sucht nach Name oder UID-Nummer; die Liste folgt dem Tippen nach einer kurzen Pause. |
+| **Suchen** (Feld mit Lupe) | Sucht nach Name oder UID-Nummer; die Liste folgt dem Tippen nach einer kurzen Pause. |
 | **Anzeigen**: **Alle**, **Kunden**, **Lieferanten** | Zeigt nur Kunden oder nur Lieferanten. |
 | **Archivierte anzeigen** | Nimmt archivierte Kontakte mit in die Liste; sie tragen den Zusatz "archiviert". |
 | **Archivieren** / **Wiederherstellen** | Pro Zeile: archiviert den Kontakt oder holt ihn zurück. |

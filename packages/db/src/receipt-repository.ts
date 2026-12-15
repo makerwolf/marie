@@ -25,9 +25,12 @@ import {
   type PaymentHints,
   type ReceiptDetail,
   type ReceiptEntryRef,
+  type ReceiptDateField,
   type ReceiptFilter,
+  type ReceiptFilterCounts,
   type ReceiptFxSnapshot,
   type ReceiptDirection,
+  type WaitingReceipt,
   type ReceiptKind,
   type ReceiptLineRecord,
   type ReceiptPatch,
@@ -35,8 +38,13 @@ import {
   type ReceiptRecord,
   type ReceiptRepository,
   type ReceiptStatus,
+  type IncomeReceiptTurnover,
+  type SupplierHistoryReceipt,
+  type SupplierKey,
+  pickHistory,
 } from '@marie/receipts';
-import { sql, type Kysely, type Selectable, type Updateable } from 'kysely';
+import { parseSafeInteger } from './connection.js';
+import { sql, type Kysely, type RawBuilder, type Selectable, type Updateable } from 'kysely';
 import type { Database, FileTable, ReceiptLineTable, ReceiptSeriesTable, ReceiptSeriesVersionLineTable, ReceiptSeriesVersionTable, ReceiptTable } from './schema.js';
 
 type FileRow = Selectable<FileTable>;
@@ -45,6 +53,9 @@ type LineRow = Selectable<ReceiptLineTable>;
 type SeriesRow = Selectable<ReceiptSeriesTable>;
 type VersionRow = Selectable<ReceiptSeriesVersionTable>;
 type VersionLineRow = Selectable<ReceiptSeriesVersionLineTable>;
+
+/** How many candidate receipts the supplier history reads before the exact comparison. */
+const SUPPLIER_HISTORY_SCAN = 300;
 
 interface PgError extends Error {
   code?: string;
@@ -112,6 +123,7 @@ function toRecord(row: ReceiptRow, series: ReceiptSeriesRef | null): ReceiptReco
     taxTotal: row.tax_total,
     grossTotal: row.gross_total,
     statedTaxBase: row.stated_tax_base,
+    extractionHint: row.extraction_hint,
     paymentHints: (row.payment_hints ?? {}) as PaymentHints,
     rejectedReason: row.rejected_reason,
     reviewedAt: row.reviewed_at === null ? null : row.reviewed_at.toISOString(),
@@ -155,6 +167,8 @@ function toLine(row: LineRow): ReceiptLineRecord {
     tax: row.tax,
     rateBpSnapshot: row.rate_bp_snapshot,
     importedAsset: row.imported_asset,
+    privateShareBp: row.private_share_bp,
+    privateShareNote: row.private_share_note,
     asset:
       row.asset_designation === null || row.asset_class === null || row.asset_in_service_date === null || row.asset_life_years === null
         ? null
@@ -183,6 +197,7 @@ const COLUMN: Record<keyof Omit<ReceiptPatch, 'paymentHints'>, keyof Updateable<
   taxTotal: 'tax_total',
   grossTotal: 'gross_total',
   statedTaxBase: 'stated_tax_base',
+  extractionHint: 'extraction_hint',
 };
 
 /**
@@ -415,21 +430,179 @@ export class PgReceiptRepository implements ReceiptRepository {
     return { ...toRecord(row, series), files: files.map(toFile), lines: lines.map(toLine), entries: refs, extraction };
   }
 
+  async incomeTurnoverByMonth(range: { readonly from: string; readonly to: string }, currency: string): Promise<IncomeReceiptTurnover> {
+    const day = sql`coalesce(r.service_date_to, r.issue_date)`;
+    const rows = (
+      await sql<{ year: number; month: number; account_id: string | null; tax_code: string | null; net: string; gross: string }>`
+        SELECT extract(year FROM ${day})::int AS year, extract(month FROM ${day})::int AS month, l.account_id, l.tax_code,
+          sum(l.net) AS net, sum(l.net + l.tax) AS gross
+        FROM receipt r
+        JOIN receipt_line l ON l.organization_id = r.organization_id AND l.receipt_id = r.id
+        WHERE r.direction = 'income' AND r.status IN ('ready', 'booked', 'imported') AND (r.currency IS NULL OR r.currency = ${currency})
+          AND ${day} >= ${range.from} AND ${day} <= ${range.to}
+        GROUP BY 1, 2, l.account_id, l.tax_code
+        ORDER BY 1, 2, l.account_id, l.tax_code`.execute(this.#db)
+    ).rows;
+    const foreign = (
+      await sql<{ n: string }>`
+        SELECT count(*) AS n FROM receipt r
+        WHERE r.direction = 'income' AND r.status IN ('ready', 'booked', 'imported') AND r.currency IS NOT NULL AND r.currency <> ${currency}
+          AND ${day} >= ${range.from} AND ${day} <= ${range.to}`.execute(this.#db)
+    ).rows;
+    return {
+      rows: rows.map((row) => ({ year: row.year, month: row.month, accountId: row.account_id, taxCodeKey: row.tax_code, net: parseSafeInteger(row.net), gross: parseSafeInteger(row.gross) })),
+      foreignCurrencyDocuments: parseSafeInteger(foreign[0]?.n ?? '0'),
+    };
+  }
+
+  async supplierHistory(input: { readonly direction: ReceiptDirection; readonly excludeReceiptId: string; readonly supplier: SupplierKey }): Promise<readonly SupplierHistoryReceipt[]> {
+    // A cheap prefilter: the VAT id without spaces and case, or the first word of the name without accents and dots. The exact comparison is
+    // `sameSupplier` in TypeScript (inside `pickHistory`), so a loose prefilter costs rows, never a wrong proposal.
+    const { vatId, name } = input.supplier;
+    const firstWord = name === null ? null : name.split(' ')[0];
+    const conditions: Array<RawBuilder<boolean>> = [];
+    if (vatId !== null) conditions.push(sql<boolean>`upper(regexp_replace(receipt.supplier_vat_id, '[\\s.\\-/]+', '', 'g')) = ${vatId}`);
+    if (firstWord !== null && firstWord !== undefined) {
+      const pattern = `%${firstWord.replace(/[\\%_]/g, '\\$&')}%`;
+      conditions.push(sql<boolean>`replace(unaccent(lower(receipt.supplier_name)), '.', '') LIKE ${pattern}`);
+    }
+    if (conditions.length === 0) return [];
+    const rows = await this.#db
+      .selectFrom('receipt')
+      .select(['id', 'issue_date', 'created_at', 'supplier_name', 'supplier_vat_id'])
+      .where('status', 'in', ['booked', 'imported'])
+      .where('direction', '=', input.direction)
+      .where('id', '<>', input.excludeReceiptId)
+      .where(sql<boolean>`(${sql.join(conditions, sql` OR `)})`)
+      .orderBy(sql`issue_date DESC NULLS LAST`)
+      .orderBy('created_at', 'desc')
+      .limit(SUPPLIER_HISTORY_SCAN)
+      .execute();
+    const candidates = rows.map((row) => ({ row, history: { id: row.id, issueDate: row.issue_date, createdAt: row.created_at.toISOString(), supplierName: row.supplier_name, supplierVatId: row.supplier_vat_id, lines: [] } }));
+    // the exact comparison first, then the lines of the few that remain
+    const chosen = pickHistory(input.supplier, candidates.map((candidate) => candidate.history));
+    if (chosen.length === 0) return [];
+    const lines = await this.#db
+      .selectFrom('receipt_line')
+      .select(['receipt_id', 'position', 'account_id', 'tax_code', 'net', 'tax'])
+      .where('receipt_id', 'in', chosen.map((receipt) => receipt.id))
+      .orderBy('position')
+      .execute();
+    return chosen.map((receipt) => ({
+      ...receipt,
+      lines: lines.filter((line) => line.receipt_id === receipt.id).map((line) => ({ position: line.position, accountId: line.account_id, taxCodeKey: line.tax_code, net: line.net, tax: line.tax })),
+    }));
+  }
+
+  async listWaitingForModel(mimeTypes: readonly string[], limit: number): Promise<{ readonly total: number; readonly items: readonly WaitingReceipt[] }> {
+    if (mimeTypes.length === 0) return { total: 0, items: [] };
+    const waiting = this.#db
+      .selectFrom('receipt as r')
+      .innerJoin('receipt_file as rf', (join) => join.onRef('rf.receipt_id', '=', 'r.id').onRef('rf.organization_id', '=', 'r.organization_id').on('rf.position', '=', 1))
+      .innerJoin('file as f', (join) => join.onRef('f.id', '=', 'rf.file_id').onRef('f.organization_id', '=', 'rf.organization_id'))
+      .where('r.status', '=', 'inbox')
+      .where('f.mime_type', 'in', [...mimeTypes])
+      .where((eb) => eb.not(eb.exists(eb.selectFrom('extraction_run as x').select('x.id').whereRef('x.receipt_id', '=', 'r.id').whereRef('x.organization_id', '=', 'r.organization_id'))));
+    const total = await waiting.select(sql<string>`count(*)`.as('n')).executeTakeFirstOrThrow();
+    const rows = await waiting.select(['r.id as receipt_id', 'f.id as file_id', 'f.storage_key', 'f.mime_type']).orderBy('r.id').limit(limit).execute();
+    return { total: Number(total.n), items: rows.map((row) => ({ receiptId: row.receipt_id, fileId: row.file_id, storageKey: row.storage_key, mimeType: row.mime_type })) };
+  }
+
   async countByStatus(): Promise<Readonly<Partial<Record<ReceiptStatus, number>>>> {
     const rows = await this.#db.selectFrom('receipt').select('status').select(sql<string>`count(*)`.as('n')).groupBy('status').execute();
     return Object.fromEntries(rows.map((row) => [row.status, Number(row.n)]));
   }
 
+  /**
+   * The date of a receipt for a date field, as SQL. A payment date of a `booked` receipt is the date of the entry it is booked with. An `imported` receipt
+   * (journal_entry_id NULL) is carried by its entries on `journal_line.receipt_id`: its payment dates are the dates of the posted entries that are not
+   * reversed and no reversal themselves; with a period the latest one inside it, else the latest one (as the invoices do, ADR-0053).
+   */
+  #dateSql(field: ReceiptDateField, filter: ReceiptFilter): RawBuilder<string | null> {
+    if (field === 'issue') return sql`receipt.issue_date`;
+    if (field === 'supply') return sql`coalesce(receipt.service_date_to, receipt.issue_date)`;
+    const range = sql`${filter.from === undefined ? sql`` : sql`AND e.entry_date >= ${filter.from}::date`} ${filter.to === undefined ? sql`` : sql`AND e.entry_date <= ${filter.to}::date`}`;
+    return sql`(CASE receipt.status
+      WHEN 'booked' THEN (SELECT e.entry_date FROM journal_entry e WHERE e.id = receipt.journal_entry_id)
+      WHEN 'imported' THEN (SELECT max(e.entry_date) FROM journal_entry e
+        WHERE e.organization_id = receipt.organization_id AND e.status = 'posted' AND e.reverses_entry_id IS NULL
+          AND NOT EXISTS (SELECT 1 FROM journal_entry rv WHERE rv.organization_id = e.organization_id AND rv.reverses_entry_id = e.id AND rv.status = 'posted')
+          AND EXISTS (SELECT 1 FROM journal_line l WHERE l.organization_id = e.organization_id AND l.entry_id = e.id AND l.receipt_id = receipt.id)
+          ${range})
+      END)`;
+  }
+
+  /** The conditions of a filter: status, direction and ids always; the period, the amount and the "lacks" conditions as asked. */
+  #conditions(filter: ReceiptFilter, apply: { readonly period: boolean; readonly amount: boolean; readonly lacksDate: boolean; readonly lacksAmount: boolean }): Array<RawBuilder<boolean>> {
+    const conditions: Array<RawBuilder<boolean>> = [];
+    if (filter.status !== undefined) conditions.push(sql<boolean>`receipt.status = ${filter.status}`);
+    if (filter.direction !== undefined) conditions.push(sql<boolean>`receipt.direction = ${filter.direction}`);
+    if (filter.ids !== undefined) conditions.push(filter.ids.length === 0 ? sql<boolean>`false` : sql<boolean>`receipt.id IN (${sql.join(filter.ids.map((id) => sql`${id}::uuid`))})`);
+    const field = filter.dateField ?? 'issue';
+    const date = this.#dateSql(field, filter);
+    if (apply.period) {
+      if (filter.from !== undefined) conditions.push(sql<boolean>`${date} >= ${filter.from}::date`);
+      if (filter.to !== undefined) conditions.push(sql<boolean>`${date} <= ${filter.to}::date`);
+    }
+    if (apply.amount) {
+      if (filter.amountFrom !== undefined) conditions.push(sql<boolean>`abs(receipt.gross_total) >= ${filter.amountFrom}`);
+      if (filter.amountTo !== undefined) conditions.push(sql<boolean>`abs(receipt.gross_total) <= ${filter.amountTo}`);
+    }
+    // A receipt that is not booked yet "lacks" its payment date; a rejected, duplicate or imported one has none and does not count.
+    if (apply.lacksDate) conditions.push(field === 'payment' ? sql<boolean>`(${date} IS NULL AND receipt.status IN ('inbox', 'needs_review', 'ready'))` : sql<boolean>`${date} IS NULL`);
+    if (apply.lacksAmount) conditions.push(sql<boolean>`receipt.gross_total IS NULL`);
+    return conditions;
+  }
+
   async list(filter: ReceiptFilter): Promise<readonly ReceiptRecord[]> {
     const newest = filter.order === 'newest';
-    let query = this.#db.selectFrom('receipt').selectAll().orderBy('id', newest ? 'desc' : 'asc').limit(filter.limit);
-    if (filter.status !== undefined) query = query.where('status', '=', filter.status);
-    if (filter.direction !== undefined) query = query.where('direction', '=', filter.direction);
-    if (filter.ids !== undefined) query = filter.ids.length === 0 ? query.where(sql<boolean>`false`) : query.where('id', 'in', [...filter.ids]);
-    if (filter.afterId !== undefined) query = query.where('id', newest ? '<' : '>', filter.afterId);
-    const rows = await query.execute();
+    const conditions = this.#conditions(filter, { period: filter.missing !== 'date', amount: filter.missing !== 'amount', lacksDate: filter.missing === 'date', lacksAmount: filter.missing === 'amount' });
+    let query = this.#db.selectFrom('receipt').selectAll();
+    if (conditions.length > 0) query = query.where((eb) => eb.and(conditions));
+    if (filter.dateField === undefined) {
+      if (filter.afterId !== undefined) query = query.where('id', newest ? '<' : '>', filter.afterId);
+      query = query.orderBy('id', newest ? 'desc' : 'asc');
+    } else {
+      const date = this.#dateSql(filter.dateField, filter);
+      if (filter.afterId !== undefined) {
+        // The sort key of the cursor row, under the same filter; a row the filter does not show is no cursor.
+        const cursor = await this.#db
+          .selectFrom('receipt')
+          .select(sql<string | null>`${date}::text`.as('date'))
+          .where('id', '=', filter.afterId)
+          .$if(conditions.length > 0, (qb) => qb.where((eb) => eb.and(conditions)))
+          .executeTakeFirst();
+        if (cursor === undefined) return [];
+        const after = cursor.date === null
+          ? newest
+            ? sql<boolean>`((${date} IS NULL AND receipt.id < ${filter.afterId}::uuid) OR ${date} IS NOT NULL)`
+            : sql<boolean>`(${date} IS NULL AND receipt.id > ${filter.afterId}::uuid)`
+          : newest
+            ? sql<boolean>`(${date} < ${cursor.date}::date OR (${date} = ${cursor.date}::date AND receipt.id < ${filter.afterId}::uuid))`
+            : sql<boolean>`(${date} > ${cursor.date}::date OR (${date} = ${cursor.date}::date AND receipt.id > ${filter.afterId}::uuid) OR ${date} IS NULL)`;
+        query = query.where(after);
+      }
+      // Newest: no date first (unfinished work), then the latest; oldest the exact reverse.
+      query = query.orderBy(date, newest ? sql`DESC NULLS FIRST` : sql`ASC NULLS LAST`).orderBy('id', newest ? 'desc' : 'asc');
+    }
+    const rows = await query.limit(filter.limit).execute();
     const refs = await this.#seriesRefs(rows.flatMap((row) => (row.series_id === null ? [] : [row.series_id])));
     return rows.map((row) => toRecord(row, row.series_id === null ? null : (refs.get(row.series_id) ?? null)));
+  }
+
+  async countFiltered(filter: ReceiptFilter): Promise<ReceiptFilterCounts> {
+    const hasPeriod = filter.from !== undefined || filter.to !== undefined;
+    const hasAmount = filter.amountFrom !== undefined || filter.amountTo !== undefined;
+    const count = async (apply: { period: boolean; amount: boolean; lacksDate: boolean; lacksAmount: boolean }) => {
+      const conditions = this.#conditions(filter, apply);
+      let query = this.#db.selectFrom('receipt').select(sql<string>`count(*)`.as('n'));
+      if (conditions.length > 0) query = query.where((eb) => eb.and(conditions));
+      return parseSafeInteger((await query.executeTakeFirstOrThrow()).n);
+    };
+    return {
+      withoutDate: hasPeriod ? await count({ period: false, amount: true, lacksDate: true, lacksAmount: false }) : 0,
+      withoutAmount: hasAmount ? await count({ period: true, amount: false, lacksDate: false, lacksAmount: true }) : 0,
+    };
   }
 
   async #seriesRefs(ids: readonly string[]): Promise<Map<string, ReceiptSeriesRef>> {
@@ -479,6 +652,8 @@ export class PgReceiptRepository implements ReceiptRepository {
             asset_life_years: line.asset?.usefulLifeYears ?? null,
             asset_supplier_address: line.asset?.supplierAddress ?? null,
             imported_asset: hints.has(index + 1),
+            private_share_bp: line.privateShareBp ?? 0,
+            private_share_note: line.privateShareNote ?? null,
           })),
         )
         .execute();

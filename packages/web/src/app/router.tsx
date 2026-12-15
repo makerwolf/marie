@@ -16,28 +16,36 @@ import { commandQuery, sessionQuery, useSessionUpdater } from '../api/hooks';
 import { AgentsPage } from '../features/agents/AgentsPage';
 import { ContactsPage, NewContactPage } from '../features/contacts/ContactsPage';
 import { ItemsPage, NewItemPage } from '../features/items/ItemsPage';
-import { EstimateList, isEstimateTab, type EstimateTab } from '../features/estimates/EstimateList';
-import { InvoiceList, isInvoiceKind, isInvoiceTab, type InvoiceKindFilter, type InvoiceTab } from '../features/invoices/InvoiceList';
+import { ESTIMATE_FILTER_OPTIONS, EstimateList, isEstimateTab, type EstimateTab } from '../features/estimates/EstimateList';
+import { INVOICE_FILTER_OPTIONS, InvoiceList, isInvoiceKind, isInvoiceTab, type InvoiceKindFilter, type InvoiceTab } from '../features/invoices/InvoiceList';
 import { ApprovalsPage, type ApprovalsTab } from '../features/approvals/ApprovalsPage';
 import type { InquiryFilter } from '../features/inquiries/InquiriesPage';
+import { INQUIRY_FILTER_OPTIONS } from '../features/inquiries/inquiryModel';
 import { InvitationPage } from '../features/auth/InvitationPage';
 import { SetupPage } from '../features/auth/Setup';
 import { SignInPage } from '../features/auth/SignIn';
-import { AssetDetail } from '../features/assets/AssetDetail';
-import { AssetRegister } from '../features/assets/AssetRegister';
-import { PrivatePage } from '../features/private/PrivatePage';
+import { ASSET_FILTER_OPTIONS } from '../features/assets/assetModel';
+import { ACCESS_LOG_FILTER_OPTIONS } from '../features/settings/accessLogModel';
+import { PRIVATE_FILTER_OPTIONS } from '../features/private/privateModel';
+import { CloseYearPage } from '../features/yearEnd/CloseYear';
+import { YearEndReport } from '../features/yearEnd/YearEndReport';
+import { defaultReportYear } from '../features/yearEnd/yearEndModel';
 import { JournalDetail } from '../features/journal/JournalDetail';
-import { JournalList } from '../features/journal/JournalList';
+import { JOURNAL_FILTER_OPTIONS } from '../features/journal/journalFilters';
 import { isImportStep, type ImportStep } from '../features/import/importModel';
 import { OverviewPage } from '../features/overview/OverviewPage';
-import { isBankView, isTxFilter, type BankView, type TxFilter } from '../features/bank/bankModel';
+import { BANK_FILTER_OPTIONS, isBankView, isTxFilter, type BankView, type TxFilter } from '../features/bank/bankModel';
 import { isKeyBackTarget, type KeyBackTarget } from '../features/bank/connectionModel';
-import { isDirectionFilter, isInboxStatus, type DirectionFilter, type InboxStatus } from '../features/receipts/receiptModel';
+import { isInboxStatus, RECEIPT_FILTER_OPTIONS, type InboxStatus } from '../features/receipts/receiptModel';
+import { listFiltersToSearch, parseListFilters, type ListFilterSearch } from '../features/filters/listFilters';
 import { ReceiptList } from '../features/receipts/ReceiptList';
 import { VatOverview } from '../features/vat/VatOverview';
 import { VatPeriod } from '../features/vat/VatPeriod';
+import { ZmOverview } from '../features/vat/ZmOverview';
+import { ZmPeriod } from '../features/vat/ZmPeriod';
 import { OrganizationStartPage } from '../features/start/OrganizationStart';
 import { startLaterIsSet } from '../features/start/startLater';
+import { useFilterNavigation } from '../features/filters/navigateFilters';
 import { useI18n } from '../i18n';
 import { ErrorNotice } from '../ui/Alert';
 import { PageHeader } from '../ui/PageHeader';
@@ -225,14 +233,15 @@ const indexRoute = createRoute({ getParentRoute: () => appRoute, path: '/', comp
 const receiptsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'receipts',
-  // `direction` is the filter of the list; "all" is the default and stays out of the address.
-  validateSearch: (search: Record<string, unknown>): { status?: InboxStatus; direction?: Exclude<DirectionFilter, 'all'> } => ({
+  // The filters of the list (ADR-0053) stand next to the tab: period, date, direction (`dir`), amount, `missing`. The direction
+  // was `direction` before the bar; an old link with it still works.
+  validateSearch: (search: Record<string, unknown>): { status?: InboxStatus } & ListFilterSearch => ({
     ...(isInboxStatus(search['status']) && { status: search['status'] }),
-    ...(isDirectionFilter(search['direction']) && search['direction'] !== 'all' && { direction: search['direction'] }),
+    ...listFiltersToSearch(parseListFilters({ ...search, dir: search['dir'] ?? search['direction'] }, RECEIPT_FILTER_OPTIONS), RECEIPT_FILTER_OPTIONS),
   }),
   component: function ReceiptsRoute() {
-    const { status, direction } = receiptsRoute.useSearch();
-    return <ReceiptList status={status ?? 'inbox'} direction={direction ?? 'all'} />;
+    const search = receiptsRoute.useSearch();
+    return <ReceiptList status={search.status ?? 'inbox'} filters={parseListFilters(search, RECEIPT_FILTER_OPTIONS)} />;
   },
 });
 const SeriesPage = lazyRouteComponent(() => import('../features/receipts/SeriesPage'), 'SeriesPage');
@@ -244,6 +253,7 @@ const AccessLogPage = lazyRouteComponent(() => import('../features/settings/Acce
 const MembersPage = lazyRouteComponent(() => import('../features/members/MembersPage'), 'MembersPage');
 const MemberActivityPage = lazyRouteComponent(() => import('../features/members/MemberActivityPage'), 'MemberActivityPage');
 const HandoverPage = lazyRouteComponent(() => import('../features/handover/HandoverPage'), 'HandoverPage');
+const ExtractionPage = lazyRouteComponent(() => import('../features/extraction/ExtractionPage'), 'ExtractionPage');
 const BackupPage = lazyRouteComponent(() => import('../features/settings/BackupPage'), 'BackupPage');
 const InvoicePage = lazyRouteComponent(() => import('../features/invoices/InvoicePage'), 'InvoicePage');
 const NewInvoicePage = lazyRouteComponent(() => import('../features/invoices/InvoicePage'), 'NewInvoicePage');
@@ -252,6 +262,7 @@ const NewEstimatePage = lazyRouteComponent(() => import('../features/estimates/E
 const ItemPage = lazyRouteComponent(() => import('../features/items/ItemPage'), 'ItemPage');
 const ContactPage = lazyRouteComponent(() => import('../features/contacts/ContactPage'), 'ContactPage');
 const VehiclesPage = lazyRouteComponent(() => import('../features/vehicles/VehiclesPage'), 'VehiclesPage');
+const CategoriesPage = lazyRouteComponent(() => import('../features/categories/CategoriesPage'), 'CategoriesPage');
 const OpeningBalancesPage = lazyRouteComponent(() => import('../features/settings/OpeningBalancesPage'), 'OpeningBalancesPage');
 const MailSettingsPage = lazyRouteComponent(() => import('../features/mail/MailSettingsPage'), 'MailSettingsPage');
 const CompanyPage = lazyRouteComponent(() => import('../features/company/CompanyPage'), 'CompanyPage');
@@ -264,14 +275,15 @@ const BankConnectionReturn = lazyRouteComponent(() => import('../features/bank/B
 const invoicesRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'invoices',
-  validateSearch: (search: Record<string, unknown>): { tab?: InvoiceTab; q?: string; kind?: InvoiceKindFilter } => ({
+  validateSearch: (search: Record<string, unknown>): { tab?: InvoiceTab; q?: string; kind?: InvoiceKindFilter } & ListFilterSearch => ({
     ...(isInvoiceTab(search['tab']) && search['tab'] !== 'issued' && { tab: search['tab'] }),
     ...(isInvoiceKind(search['kind']) && { kind: search['kind'] }),
     ...(typeof search['q'] === 'string' && search['q'] !== '' && { q: search['q'] }),
+    ...listFiltersToSearch(parseListFilters(search, INVOICE_FILTER_OPTIONS), INVOICE_FILTER_OPTIONS),
   }),
   component: function InvoicesRoute() {
-    const { tab, q, kind } = invoicesRoute.useSearch();
-    return <InvoiceList tab={tab ?? 'issued'} search={q ?? ''} kind={kind} />;
+    const search = invoicesRoute.useSearch();
+    return <InvoiceList tab={search.tab ?? 'issued'} search={search.q ?? ''} kind={search.kind} filters={parseListFilters(search, INVOICE_FILTER_OPTIONS)} />;
   },
 });
 const newInvoiceRoute = createRoute({
@@ -297,13 +309,14 @@ const invoiceRoute = createRoute({
 const estimatesRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'estimates',
-  validateSearch: (search: Record<string, unknown>): { tab?: EstimateTab; q?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { tab?: EstimateTab; q?: string } & ListFilterSearch => ({
     ...(isEstimateTab(search['tab']) && search['tab'] !== 'issued' && { tab: search['tab'] }),
     ...(typeof search['q'] === 'string' && search['q'] !== '' && { q: search['q'] }),
+    ...listFiltersToSearch(parseListFilters(search, ESTIMATE_FILTER_OPTIONS), ESTIMATE_FILTER_OPTIONS),
   }),
   component: function EstimatesRoute() {
-    const { tab, q } = estimatesRoute.useSearch();
-    return <EstimateList tab={tab ?? 'issued'} search={q ?? ''} />;
+    const search = estimatesRoute.useSearch();
+    return <EstimateList tab={search.tab ?? 'issued'} search={search.q ?? ''} filters={parseListFilters(search, ESTIMATE_FILTER_OPTIONS)} />;
   },
 });
 const newEstimateRoute = createRoute({
@@ -326,7 +339,8 @@ const estimateRoute = createRoute({
 const bankRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'bank',
-  validateSearch: (search: Record<string, unknown>): { account?: string; view?: BankView; state?: TxFilter; q?: string; tx?: string; upload?: true } => ({
+  validateSearch: (search: Record<string, unknown>): { account?: string; view?: BankView; state?: TxFilter; q?: string; tx?: string; upload?: true } & ListFilterSearch => ({
+    ...listFiltersToSearch(parseListFilters(search, BANK_FILTER_OPTIONS)),
     ...(typeof search['account'] === 'string' && search['account'] !== '' && { account: search['account'] }),
     ...(isBankView(search['view']) && search['view'] !== 'transactions' && { view: search['view'] }),
     ...(isTxFilter(search['state']) && search['state'] !== 'open' && { state: search['state'] }),
@@ -403,6 +417,7 @@ const layoutRoute = createRoute({
   },
 });
 const vehiclesRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/vehicles', component: VehiclesPage });
+const categoriesRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/categories', component: CategoriesPage });
 const openingBalancesRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/opening-balances', component: OpeningBalancesPage });
 const mailSettingsRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/mail', component: MailSettingsPage });
 const receiptRoute = createRoute({
@@ -411,7 +426,7 @@ const receiptRoute = createRoute({
   // The review page carries the document viewer (and with it pdf.js): it is its own file, fetched when a receipt is opened.
   component: function ReceiptRoute() {
     const { receiptId } = receiptRoute.useParams();
-    return <ReviewPage receiptId={receiptId} />;
+    return <ReviewPage key={receiptId} receiptId={receiptId} />;
   },
 });
 const receiptSeriesListRoute = createRoute({ getParentRoute: () => appRoute, path: 'receipts/series', component: SeriesList });
@@ -432,7 +447,7 @@ const receiptSeriesRoute = createRoute({
   component: function ReceiptSeriesRoute() {
     const { seriesId } = receiptSeriesRoute.useParams();
     const { end } = receiptSeriesRoute.useSearch();
-    return <SeriesPage seriesId={seriesId} openEnd={end === true} />;
+    return <SeriesPage key={seriesId} seriesId={seriesId} openEnd={end === true} />;
   },
 });
 const approvalsRoute = createRoute({
@@ -450,10 +465,14 @@ const InquiryView = lazyRouteComponent(() => import('../features/inquiries/Inqui
 const inquiriesRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'inquiries',
-  validateSearch: (search: Record<string, unknown>): { filter?: Exclude<InquiryFilter, 'waiting'> } => (search['filter'] === 'open' || search['filter'] === 'done' || search['filter'] === 'all' ? { filter: search['filter'] } : {}),
+  validateSearch: (search: Record<string, unknown>): { filter?: Exclude<InquiryFilter, 'waiting'> } & ListFilterSearch => ({
+    ...(search['filter'] === 'open' || search['filter'] === 'done' || search['filter'] === 'all' ? { filter: search['filter'] } : {}),
+    ...listFiltersToSearch(parseListFilters(search, INQUIRY_FILTER_OPTIONS)),
+  }),
   component: function InquiriesRoute() {
-    const { filter } = inquiriesRoute.useSearch();
-    return <InquiriesPage filter={filter ?? 'waiting'} />;
+    const search = inquiriesRoute.useSearch();
+    const onFilters = useFilterNavigation('/inquiries');
+    return <InquiriesPage filter={search.filter ?? 'waiting'} filters={parseListFilters(search, INQUIRY_FILTER_OPTIONS)} onFilters={onFilters} />;
   },
 });
 const inquiryRoute = createRoute({
@@ -461,7 +480,7 @@ const inquiryRoute = createRoute({
   path: 'inquiries/$inquiryId',
   component: function InquiryRoute() {
     const { inquiryId } = inquiryRoute.useParams();
-    return <InquiryView inquiryId={inquiryId} />;
+    return <InquiryView key={inquiryId} inquiryId={inquiryId} />;
   },
 });
 const agentsRoute = createRoute({ getParentRoute: () => appRoute, path: 'agents', component: AgentsPage });
@@ -484,16 +503,42 @@ const vatPeriodRoute = createRoute({
     const { kind, year, number } = vatPeriodRoute.useParams();
     const ok = (kind === 'month' || kind === 'quarter') && Number.isInteger(Number(year)) && Number.isInteger(Number(number)) && Number(number) >= 1 && Number(number) <= (kind === 'month' ? 12 : 4);
     if (!ok) return <NotFound />;
-    return <VatPeriod period={{ kind: kind as 'month' | 'quarter', year: Number(year), number: Number(number) }} />;
+    return <VatPeriod key={`${kind}-${year}-${number}`} period={{ kind: kind as 'month' | 'quarter', year: Number(year), number: Number(number) }} />;
   },
 });
+const zmRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'vat/zm',
+  validateSearch: (search: Record<string, unknown>): { year?: number } => ({
+    ...(Number.isInteger(Number(search['year'])) && Number(search['year']) >= 2000 && Number(search['year']) <= 2100 && { year: Number(search['year']) }),
+  }),
+  component: function ZmRoute() {
+    const { year } = zmRoute.useSearch();
+    return <ZmOverview year={year ?? new Date().getFullYear()} />;
+  },
+});
+const zmPeriodRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'vat/zm/$kind/$year/$number',
+  component: function ZmPeriodRoute() {
+    const { kind, year, number } = zmPeriodRoute.useParams();
+    const ok = (kind === 'month' || kind === 'quarter') && Number.isInteger(Number(year)) && Number.isInteger(Number(number)) && Number(number) >= 1 && Number(number) <= (kind === 'month' ? 12 : 4);
+    if (!ok) return <NotFound />;
+    return <ZmPeriod key={`${kind}-${year}-${number}`} period={{ kind: kind as 'month' | 'quarter', year: Number(year), number: Number(number) }} />;
+  },
+});
+const JournalList = lazyRouteComponent(() => import('../features/journal/JournalList'), 'JournalList');
 const journalRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'journal',
-  validateSearch: (search: Record<string, unknown>): { status?: 'draft' } => (search['status'] === 'draft' ? { status: 'draft' } : {}),
+  validateSearch: (search: Record<string, unknown>): { status?: 'draft' } & ListFilterSearch => ({
+    ...(search['status'] === 'draft' && { status: 'draft' as const }),
+    ...listFiltersToSearch(parseListFilters(search, JOURNAL_FILTER_OPTIONS)),
+  }),
   component: function JournalRoute() {
-    const { status } = journalRoute.useSearch();
-    return <JournalList initialStatus={status ?? 'all'} />;
+    const search = journalRoute.useSearch();
+    const onFilters = useFilterNavigation('/journal');
+    return <JournalList initialStatus={search.status ?? 'all'} filters={parseListFilters(search, JOURNAL_FILTER_OPTIONS)} onFilters={onFilters} />;
   },
 });
 const journalEntryRoute = createRoute({
@@ -504,22 +549,58 @@ const journalEntryRoute = createRoute({
     return <JournalDetail entryId={entryId} />;
   },
 });
+const AssetRegister = lazyRouteComponent(() => import('../features/assets/AssetRegister'), 'AssetRegister');
+const AssetDetail = lazyRouteComponent(() => import('../features/assets/AssetDetail'), 'AssetDetail');
 const assetsRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'assets',
-  validateSearch: (search: Record<string, unknown>): { year?: number } => (Number.isInteger(Number(search['year'])) && Number(search['year']) >= 2000 && Number(search['year']) <= 2100 ? { year: Number(search['year']) } : {}),
+  validateSearch: (search: Record<string, unknown>): { year?: number } & ListFilterSearch => ({
+    ...(Number.isInteger(Number(search['year'])) && Number(search['year']) >= 2000 && Number(search['year']) <= 2100 && { year: Number(search['year']) }),
+    ...listFiltersToSearch(parseListFilters(search, ASSET_FILTER_OPTIONS)),
+  }),
   component: function AssetsRoute() {
-    const { year } = assetsRoute.useSearch();
-    return <AssetRegister year={year ?? new Date().getFullYear()} />;
+    const search = assetsRoute.useSearch();
+    const onFilters = useFilterNavigation('/assets');
+    return <AssetRegister year={search.year ?? new Date().getFullYear()} filters={parseListFilters(search, ASSET_FILTER_OPTIONS)} onFilters={onFilters} />;
   },
 });
+const yearEndRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'year-end',
+  validateSearch: (search: Record<string, unknown>): { year?: number } => (Number.isInteger(Number(search['year'])) && Number(search['year']) >= 2000 && Number(search['year']) <= 2100 ? { year: Number(search['year']) } : {}),
+  component: function YearEndRoute() {
+    const { year } = yearEndRoute.useSearch();
+    return <YearEndReport year={year ?? defaultReportYear(new Date())} />;
+  },
+});
+const yearEndCloseRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'year-end/close',
+  validateSearch: (search: Record<string, unknown>): { year?: number } => (Number.isInteger(Number(search['year'])) && Number(search['year']) >= 2000 && Number(search['year']) <= 2100 ? { year: Number(search['year']) } : {}),
+  component: function YearEndCloseRoute() {
+    const { year } = yearEndCloseRoute.useSearch();
+    return <CloseYearPage year={year} />;
+  },
+});
+/**
+ * An old link `?year=2025` still works: it becomes the period of that calendar year (this year: "Dieses Jahr"; another: a custom range
+ * of its days), and `year` leaves the address. A `period` in the same address wins.
+ */
+function privateSearchOf(search: Record<string, unknown>): ListFilterSearch {
+  const year = Number(search['year']);
+  const old = search['period'] === undefined && Number.isInteger(year) && year >= 2000 && year <= 2100;
+  const source = old ? (year === new Date().getFullYear() ? { ...search, period: 'this-year' } : { ...search, period: 'custom', from: `${year}-01-01`, to: `${year}-12-31` }) : search;
+  return listFiltersToSearch(parseListFilters(source, PRIVATE_FILTER_OPTIONS), PRIVATE_FILTER_OPTIONS);
+}
+const PrivatePage = lazyRouteComponent(() => import('../features/private/PrivatePage'), 'PrivatePage');
 const privateRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'private',
-  validateSearch: (search: Record<string, unknown>): { year?: number } => (Number.isInteger(Number(search['year'])) && Number(search['year']) >= 2000 && Number(search['year']) <= 2100 ? { year: Number(search['year']) } : {}),
+  validateSearch: (search: Record<string, unknown>): ListFilterSearch => privateSearchOf(search),
   component: function PrivateRoute() {
-    const { year } = privateRoute.useSearch();
-    return <PrivatePage year={year ?? new Date().getFullYear()} />;
+    const search = privateRoute.useSearch();
+    const onFilters = useFilterNavigation('/private', PRIVATE_FILTER_OPTIONS);
+    return <PrivatePage filters={parseListFilters(search, PRIVATE_FILTER_OPTIONS)} onFilters={onFilters} />;
   },
 });
 const assetRoute = createRoute({
@@ -531,17 +612,27 @@ const assetRoute = createRoute({
   },
 });
 const settingsRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings', component: SettingsPage });
-const accessLogRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/access-log', component: AccessLogPage });
+const accessLogRoute = createRoute({
+  getParentRoute: () => appRoute,
+  path: 'settings/access-log',
+  validateSearch: (search: Record<string, unknown>): ListFilterSearch => listFiltersToSearch(parseListFilters(search, ACCESS_LOG_FILTER_OPTIONS)),
+  component: function AccessLogRoute() {
+    const search = accessLogRoute.useSearch();
+    const onPeriod = useFilterNavigation('/settings/access-log');
+    return <AccessLogPage period={parseListFilters(search, ACCESS_LOG_FILTER_OPTIONS)} onPeriod={onPeriod} />;
+  },
+});
 const membersRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/members', component: MembersPage });
 const memberActivityRoute = createRoute({
   getParentRoute: () => appRoute,
   path: 'settings/members/$memberId/activity',
   component: function MemberActivityRoute() {
     const { memberId } = memberActivityRoute.useParams();
-    return <MemberActivityPage memberId={memberId} />;
+    return <MemberActivityPage key={memberId} memberId={memberId} />;
   },
 });
 const handoverRoute = createRoute({ getParentRoute: () => appRoute, path: 'handover', component: HandoverPage });
+const extractionRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/extraction', component: ExtractionPage });
 const backupRoute = createRoute({ getParentRoute: () => appRoute, path: 'settings/backup', component: BackupPage });
 
 const routeTree = rootRoute.addChildren([
@@ -549,7 +640,7 @@ const routeTree = rootRoute.addChildren([
   setupRoute,
   invitationRoute,
   startRoute,
-  appRoute.addChildren([indexRoute, receiptsRoute, receiptSeriesListRoute, receiptSeriesNewRoute, receiptSeriesRoute, receiptRoute, bankRoute, bankConnectionReturnRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, itemsRoute, newItemRoute, itemRoute, companyRoute, layoutsRoute, layoutRoute, mailSettingsRoute, bankFetchKeyRoute, bankAccountsRoute, vehiclesRoute, openingBalancesRoute, importRoute, importAgentRoute, approvalsRoute, inquiriesRoute, inquiryRoute, agentsRoute, journalRoute, journalEntryRoute, privateRoute, assetsRoute, assetRoute, vatRoute, vatPeriodRoute, settingsRoute, accessLogRoute, membersRoute, memberActivityRoute, handoverRoute, backupRoute]),
+  appRoute.addChildren([indexRoute, receiptsRoute, receiptSeriesListRoute, receiptSeriesNewRoute, receiptSeriesRoute, receiptRoute, bankRoute, bankConnectionReturnRoute, invoicesRoute, newInvoiceRoute, invoiceRoute, estimatesRoute, newEstimateRoute, estimateRoute, contactsRoute, newContactRoute, contactRoute, itemsRoute, newItemRoute, itemRoute, companyRoute, layoutsRoute, layoutRoute, mailSettingsRoute, bankFetchKeyRoute, bankAccountsRoute, vehiclesRoute, categoriesRoute, openingBalancesRoute, importRoute, importAgentRoute, approvalsRoute, inquiriesRoute, inquiryRoute, agentsRoute, journalRoute, journalEntryRoute, privateRoute, yearEndRoute, yearEndCloseRoute, assetsRoute, assetRoute, vatRoute, vatPeriodRoute, zmRoute, zmPeriodRoute, settingsRoute, accessLogRoute, membersRoute, memberActivityRoute, handoverRoute, extractionRoute, backupRoute]),
 ]);
 
 export function createAppRouter(queryClient: QueryClient, history?: RouterHistory) {

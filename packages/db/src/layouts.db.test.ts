@@ -7,8 +7,9 @@ import { austria } from '@marie/country-at';
 import { MARIE_STANDARD_LAYOUT, renderIssuedInvoice, type DocumentLayout } from '@marie/einvoice';
 import { FILE_STORE, InMemoryFileStore, encodeBase64 } from '@marie/files';
 import { sampleImagePng } from '@marie/files/testing';
-import { registerInvoicingCommands, type RenderInput } from '@marie/invoicing';
+import { readLogo, registerInvoicingCommands, type RenderInput } from '@marie/invoicing';
 import { registerBookingCommands, registerLedgerCommands, registerTaxProfileCommands } from '@marie/ledger';
+import { createHash } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOrganization } from './bootstrap.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, type TestDatabase } from './testing.js';
@@ -35,6 +36,8 @@ const withSize = (size: number): DocumentLayout => ({ ...MARIE_STANDARD_LAYOUT, 
 describe.skipIf(!databaseTestsEnabled)('document layouts on PostgreSQL', () => {
   let t: TestDatabase;
   let executor: CommandExecutor;
+  let unitOfWork: PgUnitOfWork;
+  const fileStore = new InMemoryFileStore();
   const orgs = {} as Record<'a' | 'b', Org>;
   const contacts: Partial<Record<'a' | 'b', string>> = {};
   let seen: RenderInput[] = [];
@@ -54,7 +57,7 @@ describe.skipIf(!databaseTestsEnabled)('document layouts on PostgreSQL', () => {
   const contactOf = async (key: 'a' | 'b') =>
     (contacts[key] ??= (await run(orgs[key], 'contact.create', { name: 'Beispiel Handels GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321' }))['contact'].id as string);
   const draft = async (key: 'a' | 'b') =>
-    run(orgs[key], 'invoice.draft.create', { contactId: await contactOf(key), issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }] });
+    run(orgs[key], 'invoice.draft.create', { contactId: await contactOf(key), issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }] });
   const renderingOf = async (documentId: string) => (await rows(`SELECT rendering FROM document WHERE id = $1`, [documentId]))[0]?.rendering as Record<string, any>;
 
   beforeAll(async () => {
@@ -70,7 +73,8 @@ describe.skipIf(!databaseTestsEnabled)('document layouts on PostgreSQL', () => {
     registerTaxProfileCommands(registry, countries);
     registerBookingCommands(registry, countries);
     registerInvoicingCommands(registry, countries, { renderer: { render: (input) => (seen.push(input), renderIssuedInvoice(input)) } });
-    executor = new CommandExecutor({ registry, unitOfWork: new PgUnitOfWork(t.db, [[FILE_STORE, new InMemoryFileStore()]]) });
+    unitOfWork = new PgUnitOfWork(t.db, [[FILE_STORE, fileStore]]);
+    executor = new CommandExecutor({ registry, unitOfWork });
     for (const key of ['a', 'b'] as const) {
       const org = orgs[key];
       await run(org, 'chart.install_template', { locale: 'de-AT', accounts: austria.chart.template('AT:standard', '2026-03-15'), systemAccounts: austria.chart.systemAccounts('AT:standard') });
@@ -201,7 +205,7 @@ describe.skipIf(!databaseTestsEnabled)('document layouts on PostgreSQL', () => {
       expect(await refused(orgs.b, 'layout.update', { id: own['id'], layout: paper, letterPaperFileId: first, expectedVersion: 1 })).toMatchObject({ code: 'file_not_found' });
     });
 
-    it('stores the image files of the extras of a version (migration 0083): write-once, checked against the organization, carried to a copy, served and drawn', async () => {
+    it('stores the image files of the extras of a version (migration 0097): write-once, checked against the organization, carried to a copy, served and drawn', async () => {
       const org = orgs.a;
       const file = (await run(org, 'organization_logo.store', { fileName: 'seal.png', contentBase64: encodeBase64(sampleImagePng(80, 40, 0x44)) }))['fileId'] as string;
       const own = await run(org, 'layout.create', { name: 'Mit Siegel' });
@@ -257,7 +261,7 @@ describe.skipIf(!databaseTestsEnabled)('document layouts on PostgreSQL', () => {
       const own = await run(org, 'layout.create', { name: 'Gewählt' });
       await run(org, 'layout.update', { id: own['id'], layout: withSize(10), expectedVersion: 1 });
       const stored = async (id: string) => (await rows(`SELECT layout_ref FROM document WHERE id = $1`, [id]))[0]?.layout_ref ?? null;
-      const created = await run(org, 'invoice.draft.create', { contactId: contacts.b, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }], layoutRef: own['id'] });
+      const created = await run(org, 'invoice.draft.create', { contactId: contacts.b, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }], layoutRef: own['id'] });
       expect(await stored(created['id'])).toBe(own['id']);
       expect(created).toMatchObject({ layoutRef: own['id'], effectiveLayout: { ref: own['id'], name: 'Gewählt', versionNo: 2 } });
       // a change of another field leaves it, null and the key are stored as given
@@ -275,9 +279,9 @@ describe.skipIf(!databaseTestsEnabled)('document layouts on PostgreSQL', () => {
       expect(await stored(created['id'])).toBeNull();
       expect(issued).toMatchObject({ layoutRef: null, effectiveLayout: { ref: own['id'], versionNo: 2 } });
       // the database refuses a text that is neither the key nor an id
-      await expect(t.admin.query(`UPDATE document SET layout_ref = 'whatever' WHERE id = $1`, [(await run(org, 'estimate.draft.create', { contactId: contacts.b, issueDate: '2026-05-10', lines: [{ description: 'A', unitPrice: 100 }] }))['id']])).rejects.toThrow();
+      await expect(t.admin.query(`UPDATE document SET layout_ref = 'whatever' WHERE id = $1`, [(await run(org, 'estimate.draft.create', { contactId: contacts.b, issueDate: '2026-05-10', lines: [{ name: 'A', unitPrice: 100 }] }))['id']])).rejects.toThrow();
       // an estimate: the choice goes to its invoice draft by the snapshot; a layout deleted meanwhile is not carried
-      const estimate = await run(org, 'estimate.draft.create', { contactId: contacts.b, issueDate: '2026-05-10', lines: [{ description: 'Angebot', unitPrice: 500_00 }], layoutRef: own['id'] });
+      const estimate = await run(org, 'estimate.draft.create', { contactId: contacts.b, issueDate: '2026-05-10', lines: [{ name: 'Angebot', unitPrice: 500_00 }], layoutRef: own['id'] });
       await run(org, 'estimate.issue', { id: estimate['id'] });
       expect(await renderingOf(estimate['id'])).toMatchObject({ layout: { layoutId: own['id'], versionNo: 2 } });
       const converted = (await run(org, 'estimate.convert', { id: estimate['id'] }))['invoice'];
@@ -290,7 +294,7 @@ describe.skipIf(!databaseTestsEnabled)('document layouts on PostgreSQL', () => {
       expect(await stored(second.id)).toBeNull();
     });
 
-    it('stores the default layout of a contact (migration 0081), follows it for a draft and refuses a bad value', async () => {
+    it('stores the default layout of a contact (migration 0095), follows it for a draft and refuses a bad value', async () => {
       const org = orgs.b;
       const own = await run(org, 'layout.create', { name: 'Für Kunden' });
       await run(org, 'layout.update', { id: own['id'], layout: withSize(11), expectedVersion: 1 });
@@ -299,7 +303,7 @@ describe.skipIf(!databaseTestsEnabled)('document layouts on PostgreSQL', () => {
       expect(made.defaultLayoutRef).toBe(own['id']);
       expect(await stored()).toBe(own['id']);
       expect(((await run(org, 'contact.get', { id: made.id }))['contact']).defaultLayoutRef).toBe(own['id']);
-      const created = await run(org, 'invoice.draft.create', { contactId: made.id, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }] });
+      const created = await run(org, 'invoice.draft.create', { contactId: made.id, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }] });
       expect(created).toMatchObject({ layoutRef: null, effectiveLayout: { ref: own['id'], name: 'Für Kunden', source: 'contact' } });
       seen = [];
       const issued = await run(org, 'invoice.issue', { id: created['id'] });
@@ -314,7 +318,7 @@ describe.skipIf(!databaseTestsEnabled)('document layouts on PostgreSQL', () => {
       // a layout deleted meanwhile: the draft falls back to the standard
       await run(org, 'contact.update', { id: made.id, name: 'Mit Layout GmbH', defaultLayoutRef: own['id'] });
       await run(org, 'layout.delete', { id: own['id'] });
-      const after = await run(org, 'invoice.draft.create', { contactId: made.id, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'A', unitPrice: 100 }] });
+      const after = await run(org, 'invoice.draft.create', { contactId: made.id, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'A', unitPrice: 100 }] });
       expect(after['effectiveLayout']['source']).toBe('standard');
     });
 
@@ -335,11 +339,44 @@ describe.skipIf(!databaseTestsEnabled)('document layouts on PostgreSQL', () => {
       await run(org, 'invoice.preview', { id: issued['id'] });
       expect(seen.at(-1)?.layout).toBeUndefined();
       expect(await refused(org, 'invoice.issue', { id: issued['id'] })).toMatchObject({ code: 'nothing_changed' });
-      await run(org, 'invoice.draft.update', { id: issued['id'], lines: [{ description: 'Fotoshooting (Studio)', unitPrice: 1100_00 }] });
+      await run(org, 'invoice.draft.update', { id: issued['id'], lines: [{ name: 'Fotoshooting (Studio)', unitPrice: 1100_00 }] });
       const again = await run(org, 'invoice.issue', { id: issued['id'] });
       expect(seen.at(-1)?.layout).toBeUndefined();
       expect(again).toMatchObject({ revision: 2 });
       expect((await renderingOf(issued['id']))['layout']).toBeUndefined();
+    });
+  });
+  describe('which files are logos (review finding C-2)', () => {
+    it('refuses a stored file that was not stored as a logo, does not serve it, and accepts the same bytes once they are stored as a logo', async () => {
+      const org = orgs.b;
+      const bytes = sampleImagePng();
+      const sha = createHash('sha256').update(bytes).digest('hex');
+      // a receipt's image: a file of the organization with the same bytes, never stored through organization_logo.store
+      const receiptFile = (
+        await t.admin.query<{ id: string }>(
+          `INSERT INTO file (organization_id, sha256, size_bytes, mime_type, original_name, storage_key, source, retain_until, created_by_actor_type, created_by_actor_id)
+           VALUES ($1, $2, $3, 'image/png', 'receipt.png', $4, 'upload', '2040-01-01', 'user', 'u') RETURNING id`,
+          [org.id, sha, bytes.length, `${sha.slice(0, 2)}/${sha}`],
+        )
+      ).rows[0]!.id;
+      const readable = (fileId: string) => unitOfWork.run(ctx(org), (scope) => readLogo({ ...ctx(org), tx: scope.tx }, fileId));
+
+      const own = await run(org, 'layout.create', { name: 'Ohne Logo' });
+      expect(await refused(org, 'layout.preview', { layout: MARIE_STANDARD_LAYOUT, logoFileId: receiptFile })).toMatchObject({ code: 'file_not_found' });
+      expect(await refused(org, 'layout.update', { id: own['id'], layout: MARIE_STANDARD_LAYOUT, logoFileId: receiptFile, expectedVersion: 1 })).toMatchObject({ code: 'file_not_found' });
+      expect(await refused(org, 'organization_profile.set', { ...PROFILE, logoFileId: receiptFile })).toMatchObject({ code: 'file_not_found' });
+      expect(await readable(receiptFile)).toBeUndefined();
+      // even a layout version that names it (written around the commands) does not make it a logo
+      await t.admin.query(`INSERT INTO document_layout_version (organization_id, layout_id, version_no, layout, logo_file_id, created_by_actor_type, created_by_actor_id) VALUES ($1, $2, 2, '{}'::jsonb, $3, 'user', 'u')`, [org.id, own['id'], receiptFile]);
+      expect(await readable(receiptFile)).toBeUndefined();
+
+      // the same bytes stored as a logo are the same file, now marked
+      const stored = (await run(org, 'organization_logo.store', { fileName: 'logo.png', contentBase64: encodeBase64(bytes) }))['fileId'] as string;
+      expect(stored).toBe(receiptFile);
+      expect(await rows(`SELECT count(*)::int AS n FROM organization_logo_file WHERE organization_id = $1 AND file_id = $2`, [org.id, stored])).toEqual([{ n: 1 }]);
+      expect(await run(org, 'organization_profile.set', { ...PROFILE, logoFileId: stored })).toHaveProperty('profile');
+      expect(await readable(stored)).toMatchObject({ mimeType: 'image/png' });
+      expect((await run(org, 'layout.preview', { layout: MARIE_STANDARD_LAYOUT, logoFileId: stored }))['pageCount']).toBeGreaterThan(0);
     });
   });
 });

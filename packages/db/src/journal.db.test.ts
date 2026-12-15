@@ -185,17 +185,17 @@ describe.skipIf(!databaseTestsEnabled)('journal integrity in PostgreSQL', () => 
   });
 
   it('rejects posting into a closed fiscal period and accepts an open one', async () => {
-    await t.admin.query(`INSERT INTO fiscal_period (organization_id, year, status) VALUES ($1, 2024, 'closed'), ($1, 2026, 'open')`, [org]);
+    await t.admin.query(`INSERT INTO fiscal_period (organization_id, year, status) VALUES ($1, 2024, 'closed'), ($1, 2026, 'open'), ($1, 2035, 'open')`, [org]);
     await expect(postedEntry([[bank, 10], [sales, -10]], '2024-12-31')).rejects.toThrow(/marie:period_closed/);
     const id = await postedEntry([[bank, 10], [sales, -10]], '2026-01-15');
     const row = (await t.admin.query(`SELECT fp.year FROM journal_entry e JOIN fiscal_period fp ON fp.id = e.fiscal_period_id WHERE e.id = $1`, [id])).rows[0];
     expect(row).toEqual({ year: 2026 });
     await postedEntry([[bank, 10], [sales, -10]], '2030-01-15'); // a year without a row counts as open
     // Closing is enforced on the next posting, even for an already prepared draft.
-    const draft = await inTx((client) => writeEntry(client, [[bank, 1], [sales, -1]], { date: '2026-02-01' }));
-    await t.admin.query(`UPDATE fiscal_period SET status = 'closed' WHERE organization_id = $1 AND year = 2026`, [org]);
+    const draft = await inTx((client) => writeEntry(client, [[bank, 1], [sales, -1]], { date: '2035-02-01' }));
+    await t.admin.query(`UPDATE fiscal_period SET status = 'closed' WHERE organization_id = $1 AND year = 2035`, [org]);
     await expect(inTx((client) => client.query(`UPDATE journal_entry SET status = 'posted' WHERE id = $1`, [draft]))).rejects.toThrow(/marie:period_closed/);
-    await t.admin.query(`UPDATE fiscal_period SET status = 'open' WHERE organization_id = $1 AND year = 2026`, [org]);
+    // (a closed year stays closed since migration 0081: no reopening here; the year 2035 is closed for the rest of this file)
   });
 
   it('reverses an entry once, with a mirrored posted entry', async () => {
@@ -215,6 +215,16 @@ describe.skipIf(!databaseTestsEnabled)('journal integrity in PostgreSQL', () => 
     await expect(inTx((client) => writeEntry(client, [[bank, -5], [sales, 5]], { post: true, reverses: draft }))).rejects.toThrow(
       /marie:reversal_target_not_posted/,
     );
+  });
+
+  it('refuses the reversal of an entry of a closed year even when the reversal is dated in an open year (migration 0086)', async () => {
+    const original = await postedEntry([[bank, 90], [sales, -90]], '2040-05-01');
+    const openYear = await postedEntry([[bank, 80], [sales, -80]], '2041-05-01');
+    await t.admin.query(`INSERT INTO fiscal_period (organization_id, year, status) VALUES ($1, 2040, 'closed')`, [org]);
+    await expect(inTx((client) => writeEntry(client, [[bank, -90], [sales, 90]], { post: true, reverses: original, date: '2041-02-01' }))).rejects.toThrow(/marie:period_closed/);
+    expect((await t.admin.query(`SELECT count(*)::int AS n FROM journal_entry WHERE reverses_entry_id = $1`, [original])).rows[0]).toEqual({ n: 0 });
+    // an entry of an open year is still reversible
+    await inTx((client) => writeEntry(client, [[bank, -80], [sales, 80]], { post: true, reverses: openYear, date: '2041-06-01' }));
   });
 
   describe('repository', () => {
@@ -304,6 +314,32 @@ describe.skipIf(!databaseTestsEnabled)('journal integrity in PostgreSQL', () => 
       const two = [all[0]?.id as string, all[2]?.id as string];
       expect((await run((repo) => repo.listEntries({ limit: 200, ids: two }))).map((entry) => entry.id)).toEqual(two);
       expect(await run((repo) => repo.listEntries({ limit: 200, ids: [] }))).toEqual([]);
+    });
+
+    it('filters by the debit total of the entry before paging (amountFrom, amountTo)', async () => {
+      const all = await run((repo) => repo.listEntries({ limit: 500, order: 'date' }));
+      const totals = await run((repo) => repo.debitTotals(all.map((entry) => entry.id)));
+      const sums = all.map((entry) => (totals.get(entry.id) ?? []).map((total) => total.amount));
+      const amounts = [...new Set(sums.flat())].sort((a, b) => a - b);
+      expect(amounts.length).toBeGreaterThan(1);
+      const low = amounts[0] as number;
+      const high = amounts.at(-1) as number;
+      const wanted = (from: number, to: number) => all.filter((_entry, index) => (sums[index] ?? []).some((sum) => sum >= from && sum <= to)).map((entry) => entry.id);
+      // both bounds inclusive; an exact amount is from = to
+      expect((await run((repo) => repo.listEntries({ limit: 500, order: 'date', amountFrom: low, amountTo: low }))).map((entry) => entry.id)).toEqual(wanted(low, low));
+      expect((await run((repo) => repo.listEntries({ limit: 500, order: 'date', amountFrom: high }))).map((entry) => entry.id)).toEqual(wanted(high, Number.MAX_SAFE_INTEGER));
+      expect((await run((repo) => repo.listEntries({ limit: 500, order: 'date', amountTo: high - 1 }))).map((entry) => entry.id)).toEqual(wanted(0, high - 1));
+      // the filter runs before the limit and the cursor: pages of the filtered list
+      const expected = wanted(low, high - 1);
+      const paged: string[] = [];
+      let cursor: string | undefined;
+      for (;;) {
+        const page = await run((repo) => repo.listEntries({ limit: 2, order: 'date', amountFrom: low, amountTo: high - 1, ...(cursor !== undefined && { afterId: cursor }) }));
+        paged.push(...page.map((entry) => entry.id));
+        if (page.length < 2) break;
+        cursor = page.at(-1)?.id;
+      }
+      expect(paged).toEqual(expected);
     });
 
     it('pages newest first with the same cursor, and gives the debit totals of many entries in one query', async () => {

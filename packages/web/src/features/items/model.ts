@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import type { CommandOutput } from '../../api/client';
 import { commandQuery, useCan } from '../../api/hooks';
+import { plainOf } from '../../lib/descriptionText';
 import { minorToInput } from '../../lib/moneyInput';
 
 export type Item = CommandOutput<'item.list'>['items'][number];
@@ -19,15 +20,9 @@ export function matchItems(items: readonly Item[], text: string): readonly Item[
   const words = fold(text).split(/\s+/u).filter(Boolean);
   if (words.length === 0) return items;
   return items.filter((item) => {
-    const haystack = fold(`${item.number ?? ''} ${item.name} ${item.description ?? ''}`);
+    const haystack = fold(`${item.number ?? ''} ${item.name} ${plainOf(item.description)}`);
     return words.every((word) => haystack.includes(word));
   });
-}
-
-/** The description a line gets from an item: its name, and its text on the following lines. */
-export function lineDescription(item: Pick<Item, 'name' | 'description'>): string {
-  const text = item.description?.trim() ?? '';
-  return text === '' ? item.name : `${item.name}\n${text}`;
 }
 
 /** Net price in minor units to the gross price of a rate in basis points, rounded to the cent (half away from zero). */
@@ -37,7 +32,9 @@ export function grossFromNet(net: number, rateBp: number): number {
 }
 
 export interface ItemRowPatch {
-  description: string;
+  /** The item's name and description go into the line as two texts (ADR-0054); the description keeps its structure. */
+  name: string;
+  description: Item['description'];
   unit: Item['unit'];
   price?: string;
   accountId?: string;
@@ -53,7 +50,8 @@ export interface ItemRowPatch {
 export function rowPatchFromItem(item: Item, options: { priceMode: 'net' | 'gross'; rateBp: number | undefined; locale: string; taxCodeOffered: boolean }): ItemRowPatch {
   const price = options.priceMode === 'gross' ? (options.rateBp === undefined ? undefined : grossFromNet(item.unitPriceNet, options.rateBp)) : item.unitPriceNet;
   return {
-    description: lineDescription(item),
+    name: item.name,
+    description: item.description,
     unit: item.unit,
     ...(price !== undefined && { price: minorToInput(price, options.locale) }),
     ...(item.accountId !== null && { accountId: item.accountId }),

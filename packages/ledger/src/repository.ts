@@ -28,6 +28,18 @@ export interface Account {
   readonly parentId: string | null;
   /** True for an account that came in with an import: it keeps its original name and is archived after the import. */
   readonly imported: boolean;
+  /**
+   * The template key of a category of the country that the annual report counts this account under (ADR-0051), set by a person for an
+   * account that has no template key of its own. Null: not assigned.
+   */
+  readonly reportsAs: string | null;
+  /**
+   * The private share a receipt line gets when this expense category is chosen (ADR-0051, slice 3), in basis points (1 to 10000); null: none.
+   * A default only: a receipt line stores its own share.
+   */
+  readonly defaultPrivateShareBp: number | null;
+  /** How that share was found; only with a share. */
+  readonly defaultPrivateShareNote: string | null;
 }
 
 /** What `createAccount` takes; everything but key, name and kind has a default. */
@@ -43,6 +55,7 @@ export interface NewAccount {
   readonly parentId?: string | undefined;
   /** Only an import sets this. */
   readonly imported?: boolean | undefined;
+  readonly reportsAs?: string | undefined;
 }
 
 export interface TaxSnapshot {
@@ -62,8 +75,8 @@ export interface OriginalAmount {
   readonly currency: string;
 }
 
-/** Income tax and its ancillary charges are private; the purpose keeps them apart on the private account. */
-export type LinePurpose = 'income_tax' | 'income_tax_charges';
+/** Income tax and its ancillary charges are private; the purpose keeps them apart on the private account. `private_share`: the private part of a receipt line (ADR-0051). */
+export type LinePurpose = 'income_tax' | 'income_tax_charges' | 'private_share';
 
 export interface JournalLine {
   readonly accountId: string;
@@ -105,6 +118,10 @@ export interface FiscalYear {
   readonly status: 'open' | 'closed';
   /** The year was imported as booked and closed at once; no filings are computed for it. */
   readonly imported: boolean;
+  /** When the year was closed; null where the store does not know. */
+  readonly closedAt: string | null;
+  /** Who closed it (actor type and id, nothing resolved); null where the store does not know. */
+  readonly closedBy: { readonly type: string; readonly id: string } | null;
 }
 
 /**
@@ -137,6 +154,27 @@ export interface TaxLineRecord {
   readonly entryHasInputVat?: boolean | undefined;
 }
 
+/**
+ * Income of one month as posted by entries that no document or receipt stands behind (a booking without a document, a year imported as
+ * closed): the signed sum of the lines on income accounts, credits as positive. `gross` adds the tax the lines carry.
+ */
+export interface DirectIncomeRow {
+  readonly year: number;
+  readonly month: number;
+  readonly accountId: string;
+  /** The tax code of the line; null where the line carries none. */
+  readonly taxCode: string | null;
+  readonly net: number;
+  readonly gross: number;
+}
+
+/** Money that came into the system account `cash` in one month by entries that also book income. */
+export interface CashReceiptRow {
+  readonly year: number;
+  readonly month: number;
+  readonly amount: number;
+}
+
 export type JournalEntrySummary = Omit<JournalEntry, 'lines'>;
 
 export interface NewDraft {
@@ -166,6 +204,9 @@ export interface EntryFilter {
   readonly sourceId?: string;
   /** Only these entries (at most 500; the filter "with an open inquiry"). */
   readonly ids?: readonly string[];
+  /** Only entries whose debit total (in any one currency) lies in this range, minor units, both inclusive. */
+  readonly amountFrom?: number;
+  readonly amountTo?: number;
 }
 
 /** What posted entries moved on one account in one currency: the signed sum of the lines (debit positive). */
@@ -190,6 +231,22 @@ export interface AccountLine {
   readonly purpose: LinePurpose | null;
   readonly receiptId: string | null;
   readonly documentId: string | null;
+}
+
+/**
+ * A line on the system account `vat_payable` or `vat_input` of a posted entry. The VAT lines carry no tax fields themselves (the category lines
+ * of the entry do, `posting.ts`): `entryHasTax` tells whether any line of the entry has them, that is whether the entry is a sale or a purchase
+ * (true) rather than a payment to or a credit from the tax office (false).
+ */
+export interface VatLine extends AccountLine {
+  readonly entryHasTax: boolean;
+}
+
+/** The position after which a page of lines continues: the order is entry date, sequence number, position. */
+export interface LinePosition {
+  readonly entryDate: string;
+  readonly sequenceNo: number;
+  readonly position: number;
 }
 
 /** What an entry is worth: the sum of its debit lines per currency. */
@@ -225,6 +282,8 @@ export type LedgerErrorCode =
   | 'tax_profile_missing'
   | 'organization_missing'
   | 'year_already_closed'
+  | 'close_blocked'
+  | 'close_check_open'
   | 'import_conflict'
   | 'unknown_import_run'
   | 'unknown_import_draft'
@@ -279,6 +338,13 @@ export type LedgerErrorCode =
   | 'candidate_taken_over'
   | 'candidate_dismissed'
   | 'account_cannot_be_archived'
+  | 'account_is_system'
+  | 'account_has_template_category'
+  | 'unknown_report_category'
+  | 'report_category_kind_mismatch'
+  | 'private_share_default_not_expense'
+  | 'private_share_note_without_share'
+  | 'no_annual_report'
   | 'tax_office_charges_missing'
   | 'outside_knowledge';
 
@@ -298,6 +364,10 @@ export interface LedgerRepository {
   setAccountActive(id: string, active: boolean): Promise<Account>;
   /** Sets the default tax code of an account (null clears it). Used by a template install that adds a default to an account that has none. */
   setDefaultTaxCode(id: string, taxCode: string | null): Promise<Account>;
+  /** Sets the category the annual report counts the account under (null clears it). The command checks the key; this only stores it. */
+  setReportCategory(id: string, reportsAs: string | null): Promise<Account>;
+  /** Sets or (null) removes the default private share of an account; the command checks that the account is an expense category. */
+  setDefaultPrivateShare(id: string, share: { readonly bp: number; readonly note: string | null } | null): Promise<Account>;
 
   /** Stores a draft; every referenced account must exist and be active. */
   createDraft(input: NewDraft): Promise<JournalEntry>;
@@ -314,10 +384,34 @@ export interface LedgerRepository {
   /** The lines on the given accounts of posted entries whose entry date lies in `[from, to]`, by entry date, sequence number and position. */
   accountLines(accountIds: readonly string[], range: { readonly from: string; readonly to: string }): Promise<readonly AccountLine[]>;
   /**
+   * One page of `accountLines` (same order), `limit` lines after `after` (only those in `currency` when given), and the number of lines of the whole range. Postgres answers it with a keyset
+   * query, not an offset.
+   */
+  accountLinesPage(
+    accountIds: readonly string[],
+    range: { readonly from: string; readonly to: string },
+    page: { readonly limit: number; readonly after?: LinePosition | undefined; readonly currency?: string | undefined },
+  ): Promise<{ readonly lines: readonly AccountLine[]; readonly total: number }>;
+  /**
+   * Every line of posted entries (without the entries of source type `opening`) on the system accounts `vat_payable` and `vat_input` whose entry date
+   * lies in `[from, to]`, by entry date, sequence number and position. The annual report nets them per entry (ADR-0051).
+   */
+  vatLines(range: { readonly from: string; readonly to: string }): Promise<readonly VatLine[]>;
+  /**
    * Like `accountMovements`, but only for the system accounts `vat_payable` and `vat_input`, and without the entries of source
    * type `opening` (the VAT carried over from the old system). Used by the profit calculation under the gross treatment.
    */
   vatMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]>;
+  /**
+   * Income by month (the entry date) from posted entries whose source is neither a document nor a receipt nor a fixed asset nor an opening balance, on accounts of
+   * the kind income, in `currency`, per account and tax code. Aggregated by the store; the threshold monitors read it (ADR-0051, slice 4).
+   */
+  directIncomeByMonth(range: { readonly from: string; readonly to: string }, currency: string): Promise<readonly DirectIncomeRow[]>;
+  /**
+   * What was debited to the system account `cash` by month (the entry date) in posted entries that also have a line on an account of the kind income, in
+   * `currency`: the money received in cash. A refund in cash comes out negative. Without a `cash` account: empty.
+   */
+  cashReceiptsByMonth(range: { readonly from: string; readonly to: string }, currency: string): Promise<readonly CashReceiptRow[]>;
   /** Entry date of the earliest posted entry of this source type, or null. */
   earliestPostedEntryDate(sourceType: EntrySourceType): Promise<string | null>;
   /** How many entries have this status (one count query). */
@@ -340,7 +434,9 @@ export interface LedgerRepository {
    * that came from another system, for which no filings are computed. Closing a closed year again with the same mark
    * changes nothing; with another mark it is refused (`year_already_closed`).
    */
-  closeFiscalYear(year: number, options: { readonly imported: boolean }): Promise<FiscalYear>;
+  closeFiscalYear(year: number, options: { readonly imported: boolean; readonly closedAt?: string; readonly closedBy?: { readonly type: string; readonly id: string } }): Promise<FiscalYear>;
+  /** The calendar years (ascending) in which a posted entry is dated. */
+  postedEntryYears(): Promise<readonly number[]>;
   /** Draft to posted: assigns the gapless sequence number. */
   postEntry(id: string): Promise<JournalEntry>;
   /** Creates the mirrored entry and posts it. An entry can be reversed only once. */

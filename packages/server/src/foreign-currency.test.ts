@@ -10,6 +10,7 @@ import { samplePdf } from '@marie/files/testing';
 import type { Account, BankAccount, FxRateSource } from '@marie/ledger';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { EcbFxRateSource, parseEcbRates } from './ecb-rates.js';
+import { ExternalCallGate } from './external-calls.js';
 import { PROFILE, austria, refused, run, setup, user, type Env } from './invoicing-setup.js';
 
 const RC = 'AT:vat.reverse_charge.foreign_service';
@@ -248,14 +249,19 @@ describe('receipts in a foreign currency (in memory, Austrian module)', () => {
       expect(await failing('bank_transaction.match', { id: (t as { id: string }).id, target: { receiptId: id } })).toMatchObject({ code: 'wrong_direction' });
     });
 
-    it('is refused as a part of a settlement', async () => {
+    it('is a part of a settlement with the amount of the bank account; the amount is required and the preview says so at the part', async () => {
       const id = await usdReceipt();
-      const [t] = await seed([{ amount: -92_00, bookingDate: '2026-05-21' }]);
-      const refusal = await failing('bank_transaction.settle', {
-        id: (t as { id: string }).id,
-        parts: [{ receiptId: id }, { booking: { kind: 'private' }, amount: 1_00 }],
-      });
-      expect(refusal).toMatchObject({ code: 'not_supported_yet' });
+      const [t] = await seed([{ amount: -91_00, bookingDate: '2026-05-21' }]);
+      const tid = (t as { id: string }).id;
+      const parts = [{ receiptId: id }, { booking: { kind: 'private' }, amount: 1_00 }];
+      expect(await failing('bank_transaction.settle', { id: tid, parts })).toMatchObject({ code: 'amount_mismatch' });
+      const previewed = await run(env, 'bank_transaction.settle_preview', { id: tid, parts });
+      expect(previewed['canSettle']).toBe(false);
+      expect(previewed['parts'][0]).toMatchObject({ kind: 'receipt', problem: { code: 'amount_mismatch' } });
+      const settled = await run(env, 'bank_transaction.settle', { id: tid, parts: [{ receiptId: id, amount: 92_00 }, { booking: { kind: 'private' }, amount: 1_00 }] });
+      expect(settled['transaction']).toMatchObject({ state: 'drafted', matchedAmount: -91_00, openAmount: 0 });
+      expect(settled['entry'].lines.reduce((sum: number, line: { amount: number }) => sum + line.amount, 0)).toBe(0);
+      expect((await run(env, 'receipt.get', { id }))['fx']).toMatchObject({ paidBase: 92_00 });
     });
 
     it('is suggested by its number only, with its own currency; an equal amount alone does not make it a candidate', async () => {
@@ -338,6 +344,21 @@ describe('the ECB source', () => {
     expect(await source.ratesFor('JPY', '2026-11-24', '2026-12-01')).toEqual([{ date: '2026-11-30', rate: '173.91' }]);
     expect(await source.ratesFor('USD', '2025-01-01', '2025-01-08')).toEqual([]);
     expect(calls).toEqual(['https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist-90d.xml', 'https://www.ecb.europa.eu/stats/eurofxref/eurofxref-hist.xml']);
+  });
+
+  it('downloads a file once when several calls arrive on a cold cache, and goes through the gate', async () => {
+    let calls = 0;
+    const fake = (async () => {
+      calls += 1;
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return new Response(xml, { status: 200 });
+    }) as unknown as typeof fetch;
+    const gate = new ExternalCallGate(1);
+    const source = new EcbFxRateSource({ fetch: fake, gate, now: () => new Date('2026-12-01T10:00:00Z') });
+    const all = await Promise.all([1, 2, 3, 4].map(() => source.ratesFor('USD', '2026-11-24', '2026-12-01')));
+    expect(calls).toBe(1);
+    for (const found of all) expect(found).toHaveLength(2);
+    expect(gate.active).toBe(0);
   });
 
   it('a failing fetch yields no rates and does not throw', async () => {

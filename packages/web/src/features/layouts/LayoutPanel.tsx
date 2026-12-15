@@ -101,6 +101,7 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
           }}
         />
         <NumberInput label={t('layouts.type.baseSize')} value={layout.type.baseSizePt} step={0.5} min={ranges.baseSizePt.min} max={ranges.baseSizePt.max} disabled={disabled} error={err('type.baseSizePt')} onChange={(baseSizePt) => edit({ type: { ...layout.type, baseSizePt } })} />
+        <CheckInput label={t('layouts.type.nameBold')} checked={layout.type.nameBold === true} disabled={disabled} onChange={(nameBold) => edit({ type: { ...layout.type, nameBold } })} />
         <div className={styles['colour']}>
           <Field label={t('layouts.type.accent')}>
             {(aria) => <input type="color" className={styles['swatch']} {...aria} value={HEX.test(layout.type.accentColor) ? layout.type.accentColor.toLowerCase() : '#000000'} disabled={disabled} onChange={(event) => edit({ type: { ...layout.type, accentColor: event.target.value } })} />}

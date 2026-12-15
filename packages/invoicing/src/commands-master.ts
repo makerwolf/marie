@@ -6,11 +6,12 @@
  */
 import { defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { FILE_STORE, FileError, base64Length, decodeBase64, sanitizeFileName, sha256Hex, sniffMimeType } from '@marie/files';
-import { MAX_FONT_FILE_BYTES, imageSize } from '@marie/einvoice';
+import { MAX_FONT_FILE_BYTES } from '@marie/einvoice';
 import { LEDGER_STORE, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import { InvoicingError } from './errors.js';
 import { requireLayoutRef } from './layout-choice.js';
+import { LOGO_TYPES, MAX_LETTER_PAPER_BYTES, MAX_LOGO_BYTES, checkImagePixels, jpegFrame, type ImagePurpose } from './logo-image.js';
 import { formatNumber, parsePattern } from './numbering.js';
 import {
   CONTACT_STORE,
@@ -27,40 +28,24 @@ export { readLogo } from './engine.js';
 
 export type Hint = z.output<typeof hintOutput>;
 
-/** The largest logo file: it is stored once but read for every page that is rendered. */
-export const MAX_LOGO_BYTES = 1024 * 1024;
-/**
- * The largest letter paper file (ADR-0050 slice 6). A full page at 150 to 300 dpi is 1240 x 1754 to 2480 x 3508 pixels: as a JPEG 0.3 to 3 MB, as a PNG of
- * a mostly white letterhead 0.1 to 2 MB. 5 MB leaves room for a photographic paper; the file is read, and embedded once per document, for every page rendered.
- */
-export const MAX_LETTER_PAPER_BYTES = 5 * 1024 * 1024;
-/** The most pixels a letter paper may have (25 million: A4 at 600 dpi is 35, at 300 dpi 8.7), as decoding takes memory in proportion. */
-export const MAX_LETTER_PAPER_PIXELS = 25_000_000;
-export const LOGO_TYPES: ReadonlySet<string> = new Set(['image/png', 'image/jpeg']);
+export { MAX_LETTER_PAPER_BYTES, MAX_LETTER_PAPER_PIXELS, MAX_LOGO_BYTES, LOGO_TYPES, checkImagePixels, checkLogoPixels, imagePixelSize } from './logo-image.js';
 
-/** Number of colour components of a JPEG from its start-of-frame marker; undefined when there is none. */
-function jpegComponents(bytes: Uint8Array): number | undefined {
-  let at = 2;
-  while (at + 9 < bytes.length) {
-    if (bytes[at] !== 0xff) return undefined;
-    const marker = bytes[at + 1] as number;
-    if (marker === 0xff) {
-      at += 1;
-      continue;
-    }
-    // Start of frame (baseline, extended, progressive, ...), not the Huffman table, the JPEG extension or the arithmetic conditioning.
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) return bytes[at + 9];
-    if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) {
-      at += 2;
-      continue;
-    }
-    at += 2 + (((bytes[at + 2] as number) << 8) | (bytes[at + 3] as number));
-  }
-  return undefined;
+/**
+ * A file that may become a logo: one that `organization_logo.store` marked as a logo of this organization (a receipt's image is not one,
+ * although it may be the same bytes), a PNG or JPEG, within the size limit. The profile and the layouts share this check.
+ */
+export async function requireLogoFile(context: HandlerContext, fileId: string | null, field = 'logoFileId', purpose: ImagePurpose = 'logo'): Promise<void> {
+  if (fileId === null) return;
+  const what = purpose === 'letter_paper' ? 'letter paper' : 'logo';
+  const limit = purpose === 'letter_paper' ? MAX_LETTER_PAPER_BYTES : MAX_LOGO_BYTES;
+  const logo = await context.tx.get(ORGANIZATION_PROFILE_STORE).logoFile(fileId);
+  if (logo === undefined) throw new InvoicingError('file_not_found', `${field} is not a stored logo of this organization. Store the image with organization_logo.store first.`);
+  if (!LOGO_TYPES.has(logo.mimeType)) throw new InvoicingError('unsupported_logo', `The ${what} (${field}) must be a PNG or JPEG image.`);
+  if (logo.size > limit) throw new InvoicingError('unsupported_logo', `The ${what} is ${logo.size} bytes; the limit is ${limit} bytes (${limit / 1024 / 1024} MB).`);
 }
 
 /** The type of a logo, decided from its bytes: PNG or JPEG only, and no JPEG in CMYK (browsers and PDF viewers disagree on its colours). */
-export function checkLogoBytes(bytes: Uint8Array, purpose: 'logo' | 'letter_paper' = 'logo'): 'image/png' | 'image/jpeg' {
+export function checkLogoBytes(bytes: Uint8Array, purpose: ImagePurpose = 'logo'): 'image/png' | 'image/jpeg' {
   const paper = purpose === 'letter_paper';
   const what = paper ? 'letter paper' : 'logo';
   const limit = paper ? MAX_LETTER_PAPER_BYTES : MAX_LOGO_BYTES;
@@ -68,19 +53,13 @@ export function checkLogoBytes(bytes: Uint8Array, purpose: 'logo' | 'letter_pape
   if (bytes.length > limit) throw new FileError('file_too_large', `The ${what} is ${bytes.length} bytes; the limit is ${limit} bytes (${limit / 1024 / 1024} MB).`);
   const mime = sniffMimeType(bytes);
   if (mime !== 'image/png' && mime !== 'image/jpeg') throw new FileError('unsupported_file_type', `A ${what} must be a PNG or JPEG image; the content of this file is neither (a PDF letter paper is not supported).`);
-  if (paper) {
-    const size = imageSize(bytes);
-    if (size === undefined) throw new InvoicingError('unsupported_logo', 'This image cannot be read (damaged). Save it again as a PNG or an RGB JPEG.');
-    if (size.width * size.height > MAX_LETTER_PAPER_PIXELS) {
-      throw new InvoicingError('letter_paper_too_large', `The image has ${size.width} x ${size.height} pixels; a letter paper may have at most ${MAX_LETTER_PAPER_PIXELS / 1_000_000} million (A4 at 300 dpi is 2480 x 3508).`);
-    }
-  }
   if (mime === 'image/jpeg') {
-    const components = jpegComponents(bytes);
+    const components = jpegFrame(bytes)?.components;
     if (components !== 1 && components !== 3) {
       throw new InvoicingError('unsupported_logo', 'This JPEG cannot be used as a logo (CMYK or damaged). Save it as an RGB or grayscale JPEG or as a PNG.');
     }
   }
+  checkImagePixels(bytes, mime, purpose);
   return mime;
 }
 
@@ -295,11 +274,7 @@ export function registerMasterDataCommands(registry: CommandRegistry, countries:
           const account = accounts.find((candidate) => candidate.id === input.defaultIncomeAccountId);
           if (account === undefined || account.kind !== 'income') throw new InvoicingError('account_not_found', 'defaultIncomeAccountId must be an income account.');
         }
-        if (input.logoFileId !== null) {
-          const logo = await context.tx.get(ORGANIZATION_PROFILE_STORE).logoFile(input.logoFileId);
-          if (logo === undefined) throw new InvoicingError('file_not_found', 'logoFileId is not a stored file of this organization. Store the image with organization_logo.store first.');
-          if (!LOGO_TYPES.has(logo.mimeType)) throw new InvoicingError('unsupported_logo', 'The logo must be a PNG or JPEG image.');
-        }
+        await requireLogoFile(context, input.logoFileId);
         const profile = await context.tx.get(ORGANIZATION_PROFILE_STORE).replace({ ...input, vatId, privateIbans });
         const hints = await identifierHints(context, countries, [
           { path: 'vatId', kind: 'vat_id', value: vatId, country: input.country },

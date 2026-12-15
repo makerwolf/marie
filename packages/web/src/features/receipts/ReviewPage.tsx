@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useBlocker, useNavigate } from '@tanstack/react-router';
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react';
 import { callCommand } from '../../api/client';
 import { commandQuery, useCan, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
@@ -12,6 +12,8 @@ import { AssignSeries } from './AssignSeries';
 import { AttachDocument } from './AttachDocument';
 import { BookDialog } from './BookDialog';
 import { ExtractionNote } from './ExtractionNote';
+import { historyAgreementOf } from './extractionModel';
+import { useLineProposals } from './useLineProposals';
 import { FxBlock } from './FxBlock';
 import { ImportedNote } from './ImportedNote';
 import { frozenReason, type ReceiptDetail } from './receiptModel';
@@ -19,6 +21,7 @@ import styles from './Review.module.css';
 import { SeriesFallback, SeriesNote } from './SeriesParts';
 import { ReviewFields, type ReviewApi } from './ReviewFields';
 import { EntryLockNote } from '../journal/lock';
+import { SettlementNote } from '../journal/SettlementParts';
 import { DocumentViewer } from './viewer/DocumentViewer';
 
 /** The receipt to look at after this one: the oldest that still needs data or a look (what is half done first), else the oldest in the inbox. */
@@ -82,6 +85,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
   const navigate = useNavigate();
   const canWrite = useCan('receipts:write');
   const canFiles = useCan('files:read');
+  const canSetUpExtraction = useCan('extraction_settings:write');
   const session = useSession();
   // While a job reads the document (ADR-0030) the page asks again every few seconds, until the job is over.
   const receipt = useQuery({
@@ -96,6 +100,8 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
   const api = useRef<ReviewApi | undefined>(undefined);
   const [pane, setPane] = useState<'document' | 'fields'>('fields');
   const [bookOpen, setBookOpen] = useState(false);
+  // What the booking refused about a field of the form (the private share of a line, ADR-0051), by the code of the refusal: shown in words at that field.
+  const [bookRefusals, setBookRefusals] = useState<Record<string, string>>({});
 
   const blocker = useBlocker({ shouldBlockFn: () => dirtyRef.current, enableBeforeUnload: () => dirtyRef.current, withResolver: true });
 
@@ -116,7 +122,11 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
   const setApi = useCallback((value: ReviewApi) => {
     api.current = value;
   }, []);
-  const openBook = useCallback(() => setBookOpen(true), []);
+  const openBook = useCallback(() => {
+    setBookRefusals({});
+    setBookOpen(true);
+  }, []);
+  const bookRefused = useCallback((field: string, code: string) => setBookRefusals({ [field]: code }), []);
   const goNext = useCallback(() => {
     setBookOpen(false);
     if (next.data !== undefined && next.data !== null) void navigate({ to: '/receipts/$receiptId', params: { receiptId: next.data } });
@@ -270,6 +280,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
             <Alert kind="info" title={t(`review.frozen.${frozen}.title`)}>
               <span>{t(`review.frozen.${frozen}.body`)}</span>
               <EntryList entries={data.entries} />
+              <SettlementNote entryId={data.journalEntryId} self={{ receiptId: data.id }} />
               {frozen === 'draft' && draftEntry !== undefined && canWrite && (
                 <p>
                   <button type="button" className="btn btn-primary btn-sm" onClick={openBook} data-testid="open-draft">
@@ -298,13 +309,13 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
               <span>{t('review.readonly')}</span>
             </Alert>
           )}
-          <ExtractionNote extraction={data.extraction} state={data.extractionState} receiptId={data.id} status={data.status} mimeType={file?.mimeType} canWrite={canWrite} />
-          <ReviewFields key={`${data.id}:${data.direction}:${data.series?.id ?? "none"}:${formRun ?? runKey}`} receipt={data} locked={!canWrite} onDirtyChange={setDirty} onApi={setApi} onBook={openBook} />
+          <NoteWithHistory receipt={data} state={data.extractionState} status={data.status} mimeType={file?.mimeType} canWrite={canWrite} canSetUp={canSetUpExtraction} unsaved={dirty} />
+          <ReviewFields key={`${data.id}:${data.direction}:${data.series?.id ?? "none"}:${formRun ?? runKey}`} receipt={data} locked={!canWrite} onDirtyChange={setDirty} onApi={setApi} onBook={openBook} externalErrors={bookRefusals} />
           <InquiryPanel subject={{ kind: 'receipt', id: data.id }} />
         </div>
       </section>
 
-      <BookDialog key={data.id} open={bookOpen} onClose={() => setBookOpen(false)} receipt={data} existingDraft={draftEntry?.id} onNext={goNext} nextAvailable={next.data !== null && next.data !== undefined} />
+      <BookDialog key={data.id} onRefused={bookRefused} open={bookOpen} onClose={() => setBookOpen(false)} receipt={data} existingDraft={draftEntry?.id} onNext={goNext} nextAvailable={next.data !== null && next.data !== undefined} />
 
       <Dialog open={blocker.status === 'blocked'} onClose={() => blocker.reset?.()} labelledBy="leave-title">
         <div className="stack">
@@ -332,4 +343,15 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
       </Dialog>
     </div>
   );
+}
+
+/**
+ * The note of the run, counting the marks the fields draw: a category proposed from the content that the supplier history proposes too carries the quiet history
+ * mark instead and is not counted (ADR-0057 section 6). Asks the same question as the fields (one request).
+ */
+export function NoteWithHistory({ receipt, ...rest }: { receipt: ReceiptDetail } & Omit<ComponentProps<typeof ExtractionNote>, 'extraction' | 'receiptId' | 'historyAgrees' | 'inSeries' | 'extractionHint'>) {
+  const run = receipt.extraction;
+  const proposals = useLineProposals(receipt.id, receipt.series === null && run !== null && run.method === 'model' && run.fields.some((field) => field.name === 'lineCategories'));
+  const agrees = useMemo(() => historyAgreementOf(receipt.lines, proposals.data), [receipt.lines, proposals.data]);
+  return <ExtractionNote extraction={run} receiptId={receipt.id} historyAgrees={agrees} inSeries={receipt.series !== null && receipt.series !== undefined} extractionHint={receipt.extractionHint} {...rest} />;
 }

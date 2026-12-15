@@ -42,7 +42,13 @@ export function checkReceipt(receipt: ReceiptDetail, context: CheckContext): Rec
 
   for (const line of receipt.lines) {
     // A capitalised line goes to the asset account, not to a category.
-    if (line.accountId === null && line.asset === null) error('line_missing_account', `Line ${line.position}: no category chosen.`, line.position);
+    if (line.accountId === null && line.asset === null && line.privateShareBp !== 10000) error('line_missing_account', `Line ${line.position}: no category chosen.`, line.position);
+    if (line.privateShareBp > 0) {
+      if (income) error('private_share_on_income', `Line ${line.position}: an income receipt has no private share.`, line.position);
+      if (line.asset !== null) {
+        error('private_share_on_asset', `Line ${line.position}: the private use of a capitalised asset is not built yet; give the line either an asset choice or a private share.`, line.position);
+      }
+    }
     if (line.taxCodeKey === null) error('line_missing_tax_code', `Line ${line.position}: no tax code chosen.`, line.position);
     if (line.net === 0) error('line_zero_net', `Line ${line.position}: the net amount is zero.`, line.position);
     if (income) {

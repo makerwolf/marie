@@ -4,6 +4,8 @@
  * numbers are consecutive), but have no transactions: a failing command can leave earlier writes behind. The status of
  * an invoice follows its payments the way the database triggers make it follow the journal: through `entryState`.
  */
+import { searchAmountOf } from '@marie/core';
+import { richTextToPlain } from '@marie/richtext';
 import { InvoicingError } from './errors.js';
 import type { DocumentLayoutRepository, FontRepository } from './layouts.js';
 import { createInMemoryFonts } from './memory-fonts.js';
@@ -29,6 +31,8 @@ import type {
   DocumentStatus,
   DocumentTotals,
   DocumentSummary,
+  DocumentTurnoverRow,
+  RecapitulativeDocumentRow,
   NewDeduction,
   InvoicePolicy,
   LeftMarie,
@@ -238,7 +242,7 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       const needle = filter.search === undefined ? undefined : fold(filter.search);
       return [...itemRows.values()]
         .filter((item) => filter.includeArchived || item.archivedAt === null)
-        .filter((item) => needle === undefined || [item.number ?? '', item.name, item.description ?? ''].some((text) => fold(text).includes(needle)))
+        .filter((item) => needle === undefined || [item.number ?? '', item.name, richTextToPlain(item.description)].some((text) => fold(text).includes(needle)))
         .sort((a, b) => (a.name === b.name ? (a.id < b.id ? -1 : 1) : a.name < b.name ? -1 : 1))
         .filter((item) => filter.after === undefined || item.name > filter.after.name || (item.name === filter.after.name && item.id > filter.after.id))
         .slice(0, filter.limit);
@@ -439,11 +443,75 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
       return [...totals.values()].sort((a, b) => (a.currency < b.currency ? -1 : 1));
     },
 
+    async turnoverByMonth(range, currency) {
+      const sums = new Map<string, DocumentTurnoverRow>();
+      let foreignCurrencyDocuments = 0;
+      for (const stored of documentRows.values()) {
+        const { record } = stored;
+        if ((record.type !== 'invoice' && record.type !== 'credit_note') || record.status === 'draft' || record.status === 'cancelled') continue;
+        const day = record.kind === 'advance' ? record.issueDate : record.serviceTo;
+        if (day < range.from || day > range.to) continue;
+        if (record.currency !== currency) {
+          foreignCurrencyDocuments += 1;
+          continue;
+        }
+        const year = Number(day.slice(0, 4));
+        const month = Number(day.slice(5, 7));
+        for (const line of stored.lines) {
+          const held = stored.deductions.flatMap((row) => row.allocation).filter((share) => share.position === line.position);
+          const net = line.net - held.reduce((total, share) => total + share.net, 0);
+          const gross = line.gross - held.reduce((total, share) => total + share.net + share.tax, 0);
+          const key = `${year}|${month}|${line.accountId}|${line.taxCodeKey}`;
+          const known = sums.get(key);
+          sums.set(key, { year, month, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: (known?.net ?? 0) + net, gross: (known?.gross ?? 0) + gross });
+        }
+      }
+      return { rows: [...sums.values()].sort((a, b) => a.year - b.year || a.month - b.month || (a.accountId < b.accountId ? -1 : 1) || (a.taxCodeKey < b.taxCodeKey ? -1 : 1)), foreignCurrencyDocuments };
+    },
+
+    async recapitulativeRows(input) {
+      const result: RecapitulativeDocumentRow[] = [];
+      const within = (day: string): boolean => day >= input.from && day <= input.to;
+      for (const stored of documentRows.values()) {
+        const { record } = stored;
+        if ((record.type !== 'invoice' && record.type !== 'credit_note') || record.status === 'draft') continue;
+        const link = links.find((candidate) => candidate.relation === 'cancels' && candidate.to === record.id);
+        const cancelling = link === undefined ? undefined : documentRows.get(link.from)?.record;
+        const cancelledBy = cancelling === undefined || cancelling.status === 'draft' ? null : { documentId: cancelling.id, number: cancelling.number, issueDate: cancelling.issueDate };
+        if (!within(record.issueDate) && !within(record.serviceTo) && !(cancelledBy !== null && within(cancelledBy.issueDate))) continue;
+        const contact = record.contactId === null ? undefined : contactRows.get(record.contactId);
+        const sums = new Map<string, number>();
+        for (const line of stored.lines) {
+          if (!input.taxCodes.includes(line.taxCodeKey)) continue;
+          const held = stored.deductions.flatMap((row) => row.allocation).filter((share) => share.position === line.position);
+          sums.set(line.taxCodeKey, (sums.get(line.taxCodeKey) ?? 0) + line.net - held.reduce((total, share) => total + share.net, 0));
+        }
+        for (const [taxCodeKey, net] of sums) {
+          result.push({
+            documentId: record.id,
+            number: record.number,
+            type: record.type,
+            kind: record.kind,
+            status: record.status,
+            issueDate: record.issueDate,
+            serviceTo: record.serviceTo,
+            currency: record.currency,
+            taxCodeKey,
+            net,
+            vatId: record.contactSnapshot?.vatId ?? contact?.vatId ?? null,
+            customerName: record.contactSnapshot?.name ?? contact?.name ?? null,
+            cancelledBy,
+          });
+        }
+      }
+      return result.sort((a, b) => (a.documentId < b.documentId ? -1 : a.documentId > b.documentId ? 1 : a.taxCodeKey < b.taxCodeKey ? -1 : 1));
+    },
+
     async list(filter) {
-      const rows: DocumentSummary[] = [];
       const words = fold(filter.search ?? '').split(/\s+/u).filter(Boolean);
-      const sorted = [...documentRows.values()].sort((a, b) => (a.record.id < b.record.id ? 1 : -1));
-      for (const stored of sorted) {
+      const dateField = filter.dateField ?? 'issue';
+      const matches: Array<{ summary: DocumentSummary; sortDate: string | null }> = [];
+      for (const stored of documentRows.values()) {
         const payments = await paymentsOf(stored);
         const status = await statusOf(stored, payments);
         const { record } = stored;
@@ -455,19 +523,41 @@ export function createInMemoryInvoicing(options: MemoryOptions): InMemoryInvoici
         if (filter.types !== undefined && !filter.types.includes(record.type)) continue;
         if (filter.expiredOn !== undefined && !(record.type === 'estimate' && status === 'issued' && record.validUntil !== null && record.validUntil < filter.expiredOn)) continue;
         if (filter.contactId !== undefined && record.contactId !== filter.contactId) continue;
-        if (filter.from !== undefined && record.issueDate < filter.from) continue;
-        if (filter.to !== undefined && record.issueDate > filter.to) continue;
+        // The date of the order and of the period (ADR-0053); `payment`: the latest posted payment, inside the period when there is one.
+        let sortDate: string | null;
+        if (dateField === 'issue') sortDate = record.issueDate;
+        else if (dateField === 'supply') sortDate = record.serviceTo;
+        else {
+          const days = payments.filter((payment) => payment.state === 'posted' && (filter.from === undefined || payment.paymentDate >= filter.from) && (filter.to === undefined || payment.paymentDate <= filter.to)).map((payment) => payment.paymentDate);
+          sortDate = days.length === 0 ? null : days.reduce((latest, day) => (day > latest ? day : latest));
+        }
+        if (filter.from !== undefined || filter.to !== undefined) {
+          if (sortDate === null) continue;
+          if (filter.from !== undefined && sortDate < filter.from) continue;
+          if (filter.to !== undefined && sortDate > filter.to) continue;
+        }
+        if (filter.amountFrom !== undefined && Math.abs(record.grossTotal) < filter.amountFrom) continue;
+        if (filter.amountTo !== undefined && Math.abs(record.grossTotal) > filter.amountTo) continue;
         if (filter.ids !== undefined && !filter.ids.includes(record.id)) continue;
-        if (filter.afterId !== undefined && record.id >= filter.afterId) continue;
         if (words.length > 0) {
           const contactName = record.contactSnapshot?.name ?? (record.contactId === null ? undefined : contactRows.get(record.contactId)?.name) ?? '';
-          const texts = [record.number ?? '', contactName, record.buyerAddress ?? '', ...stored.lines.map((line) => line.description)].map(fold);
-          if (!words.every((word) => texts.some((text) => text.includes(word)))) continue;
+          const texts = [record.number ?? '', contactName, record.buyerAddress ?? '', ...stored.lines.flatMap((line) => [line.name, richTextToPlain(line.description), line.legacyText ?? ''])].map(fold);
+          if (!words.every((word) => (searchAmountOf(word) !== undefined && Math.abs(record.grossTotal) === searchAmountOf(word)) || texts.some((text) => text.includes(word)))) continue;
         }
-        rows.push({ ...record, status, revision: stored.revisions.length, settledBy: settledByOf(stored), deductions: deductionsOf(stored), deductedBy: record.kind === 'advance' ? deductedByOf(record.id) : [], paidAmount: paidOf(payments) });
-        if (rows.length === filter.limit) break;
+        matches.push({ summary: { ...record, status, revision: stored.revisions.length, settledBy: settledByOf(stored), deductions: deductionsOf(stored), deductedBy: record.kind === 'advance' ? deductedByOf(record.id) : [], paidAmount: paidOf(payments) }, sortDate });
       }
-      return rows;
+      // Newest first by (sort date, id); a document without a date comes first.
+      matches.sort((a, b) => {
+        if (a.sortDate !== b.sortDate) return a.sortDate === null ? -1 : b.sortDate === null ? 1 : a.sortDate < b.sortDate ? 1 : -1;
+        return a.summary.id < b.summary.id ? 1 : a.summary.id > b.summary.id ? -1 : 0;
+      });
+      let start = 0;
+      if (filter.afterId !== undefined) {
+        const index = matches.findIndex((match) => match.summary.id === filter.afterId);
+        if (index < 0) return [];
+        start = index + 1;
+      }
+      return matches.slice(start, start + filter.limit).map((match) => match.summary);
     },
 
     async ensureSequence(scope, defaults: { pattern: string; reset: SequenceReset }) {

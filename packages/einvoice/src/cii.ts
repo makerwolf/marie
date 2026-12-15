@@ -148,9 +148,16 @@ export function writeCii(invoice: Invoice): string {
             party('ram:BuyerTradeParty', invoice.buyer),
         ) +
         // The element itself is mandatory in the syntax; without a delivery date it is empty (BT-72 is optional).
-        (invoice.deliveryDate === undefined
-          ? '<ram:ApplicableHeaderTradeDelivery/>'
-          : el('ram:ApplicableHeaderTradeDelivery', el('ram:ActualDeliverySupplyChainEvent', el('ram:OccurrenceDateTime', date(invoice.deliveryDate))))) +
+        // BR-IC-12: with a category K line the deliver-to country (BT-80) is mandatory. Known limit: MARIE's documents
+        // have no delivery address of their own, so the buyer's country stands in; goods delivered to another country
+        // than the buyer's seat cannot be expressed. Other documents are written as before (no ShipToTradeParty).
+        (() => {
+          const shipTo = invoice.lines.some((line) => line.vatCategory === 'K')
+            ? el('ram:ShipToTradeParty', el('ram:PostalTradeAddress', text('ram:CountryID', invoice.buyer.address.countryCode)))
+            : '';
+          const event = invoice.deliveryDate === undefined ? '' : el('ram:ActualDeliverySupplyChainEvent', el('ram:OccurrenceDateTime', date(invoice.deliveryDate)));
+          return shipTo + event === '' ? '<ram:ApplicableHeaderTradeDelivery/>' : el('ram:ApplicableHeaderTradeDelivery', shipTo + event);
+        })() +
         el(
           'ram:ApplicableHeaderTradeSettlement',
           text('ram:PaymentReference', invoice.paymentReference) +

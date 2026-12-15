@@ -5,9 +5,9 @@
  * Where a value is a sum or a difference, the standard case is written so that the floating-point result is the old one
  * (a shift by 0 stays exact, a scale by 1 stays exact).
  */
-import { LAYOUT_FONTS, ownFontFace, type FontStyleFiles } from './fonts.js';
+import { LAYOUT_FONTS, ownFontFace, type FontStyle, type FontStyleFiles } from './fonts.js';
 import { BLOCK_SIZE_STANDARD_PT, MARIE_STANDARD_LAYOUT, SIZED_BLOCKS, isOwnFontRef, type InfoArrangement, type SizedBlock, type DocumentLayout, type LayoutFontId, type FreeFrame, type FreePoint, type HorizontalPlace, type TableColumn } from './layout.js';
-import { FONT_BOLD, FONT_REGULAR } from './pdf.js';
+import { FONT_BOLD, FONT_BOLD_ITALIC, FONT_ITALIC, FONT_REGULAR } from './pdf.js';
 
 export const MM = 72 / 25.4;
 export const PAGE_WIDTH = 595.28;
@@ -89,10 +89,13 @@ export type FontSource = string | Uint8Array;
 export interface FontFiles {
   readonly regular: FontSource;
   readonly bold: FontSource;
+  /** The faces of the formatted description of a line (ADR-0054). */
+  readonly italic: FontSource;
+  readonly boldItalic: FontSource;
   /** The font of the title and of headings; absent: the bold of the base font. */
   readonly heading?: FontSource | undefined;
   /** The shipped font with the widest coverage (Inter): a text run that holds a character the chosen font lacks is drawn and measured in it. Absent without a layout. */
-  readonly fallback?: { readonly regular: string; readonly bold: string } | undefined;
+  readonly fallback?: { readonly regular: string; readonly bold: string; readonly italic: string; readonly boldItalic: string } | undefined;
 }
 
 /** The files of the own fonts a layout names, by `own:<id>` (ADR-0050 slice 6): the bytes, as the renderer reads no storage. */
@@ -118,6 +121,8 @@ export interface PageMetrics {
   /** Scale of the sizes and vertical distances of a block: its own size over the standard one, or `s`. */
   readonly scale: Readonly<Record<SizedBlock, number>>;
   readonly fontFiles: FontFiles;
+  /** ADR-0054: the name of a line is printed bold. */
+  readonly nameBold: boolean;
   readonly accent: string;
   readonly left: number;
   readonly right: number;
@@ -211,10 +216,10 @@ function tableGeometry(columns: readonly TableColumn[], left: number, right: num
  * The files of a font a layout names. A shipped font is its paths; an own font is its bytes from `ownFonts`, with a missing style falling back to the regular file;
  * an own font that is not in `ownFonts` (a caller that only needs the geometry) is drawn in Inter.
  */
-function filesOf(ref: string, ownFonts: OwnFontFiles | undefined): { readonly regular: FontSource; readonly bold: FontSource } {
+function filesOf(ref: string, ownFonts: OwnFontFiles | undefined): Readonly<Record<FontStyle, FontSource>> {
   if (isOwnFontRef(ref)) {
     const own = ownFonts?.[ref];
-    return own === undefined ? LAYOUT_FONTS.inter.files : { regular: ownFontFace(own, 'regular'), bold: ownFontFace(own, 'bold') };
+    return own === undefined ? LAYOUT_FONTS.inter.files : { regular: ownFontFace(own, 'regular'), bold: ownFontFace(own, 'bold'), italic: ownFontFace(own, 'italic'), boldItalic: ownFontFace(own, 'boldItalic') };
   }
   return LAYOUT_FONTS[ref as LayoutFontId].files;
 }
@@ -228,12 +233,14 @@ export function pageMetrics(layout: DocumentLayout | undefined, ownFonts?: OwnFo
   const base = layout === undefined ? undefined : filesOf(source.type.baseFont, ownFonts);
   const fontFiles: FontFiles =
     base === undefined
-      ? { regular: FONT_REGULAR, bold: FONT_BOLD }
+      ? { regular: FONT_REGULAR, bold: FONT_BOLD, italic: FONT_ITALIC, boldItalic: FONT_BOLD_ITALIC }
       : {
           regular: base.regular,
           bold: base.bold,
+          italic: base.italic,
+          boldItalic: base.boldItalic,
           ...(source.type.headingFont !== undefined && { heading: filesOf(source.type.headingFont, ownFonts).bold }),
-          fallback: { regular: LAYOUT_FONTS.inter.files.regular, bold: LAYOUT_FONTS.inter.files.bold },
+          fallback: LAYOUT_FONTS.inter.files,
         };
 
   // Address field (DIN 5008). Form A stands 18 mm higher than form B. It does not follow the page margin: the envelope window does not move.
@@ -275,6 +282,7 @@ export function pageMetrics(layout: DocumentLayout | undefined, ownFonts?: OwnFo
     s,
     scale,
     fontFiles,
+    nameBold: source.type.nameBold === true,
     accent: source.type.accentColor,
     left,
     right,

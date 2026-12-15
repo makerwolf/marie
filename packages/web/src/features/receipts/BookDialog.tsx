@@ -17,6 +17,7 @@ import { OpenInquiryHint } from '../inquiries/OpenInquiryHint';
 import { VatRateLine, PaidSuggestion } from './BookFxRates';
 import { FxBlock } from './FxBlock';
 import { parseRateText } from './fxModel';
+import { privateShareFieldOf } from './reviewForm';
 import type { ReceiptDetail } from './receiptModel';
 
 type Entry = CommandOutput<'journal.get'>;
@@ -38,7 +39,10 @@ export function BookDialog({
   existingDraft,
   onNext,
   nextAvailable,
+  onRefused,
 }: {
+  /** The booking refused a field of the receipt (the private share of a line, by the code of the refusal): the review shows the sentence at the field. */
+  onRefused?: (field: string, code: string) => void;
   open: boolean;
   onClose: () => void;
   receipt: ReceiptDetail;
@@ -86,7 +90,7 @@ export function BookDialog({
   // The day the server takes the rate of (the same rule as `receipt.book`): the supply date, the payment date when the supply lies after it.
   // Income under cash-basis VAT (the tax profile of the payment day): the day the money was received (ADR-0045 section 6).
   const profiles = useCommandQuery('tax_profile.list', {}, { staleTime: 5 * 60_000, enabled: income && foreign });
-  const profileOnPayment = !payment.ok ? undefined : profiles.data?.periods.find((period) => period.validFrom <= payment.iso && (period.validTo === null || payment.iso <= period.validTo));
+  const profileOnPayment = !payment.ok ? undefined : profiles.data?.periods.find((period) => period.validFrom <= payment.iso && (period.validTo === null || payment.iso < period.validTo));
   const rateOnReceipt = income && profileOnPayment?.vatBasis === 'cash';
   const supplyDay = supply.ok ? supply.iso : (receipt.serviceDateTo ?? receipt.issueDate ?? undefined);
   const vatRateDay = !payment.ok ? undefined : !rateOnReceipt && supplyDay !== undefined && supplyDay <= payment.iso ? supplyDay : payment.iso;
@@ -160,6 +164,8 @@ export function BookDialog({
     onError: (error) => {
       // No stored or fetched rate for the supply day: the field for the rate is the way on.
       if (error instanceof ApiError && error.code === 'fx_rate_missing') setRateOpen(true);
+      const shareField = error instanceof ApiError ? privateShareFieldOf(error) : undefined;
+      if (shareField !== undefined && error instanceof ApiError) onRefused?.(shareField, error.code ?? '');
     },
     onSuccess: async (result) => {
       setEntry(result.entry);
@@ -372,6 +378,7 @@ export function BookDialog({
               <strong>{entry.description}</strong> · {i18n.date(entry.entryDate)} · {t(`journal.source.${entry.sourceType}`)}
             </p>
             {foreign && <FxBlock receipt={receipt} baseCurrency={baseCurrency} />}
+            <PrivateShareSummary entry={entry} />
             <EntryLines entry={entry} />
             {post.error !== null && (
               <div className="stack-sm">
@@ -408,11 +415,26 @@ export function BookDialog({
             <Alert kind="ok" title={t('book.done.lead', { number: entry.sequenceNo ?? 0 })}>
               <span>{entry.description}</span>
             </Alert>
+            <PrivateShareSummary entry={entry} />
             <EntryLines entry={entry} />
             {!nextAvailable && <p className="muted">{t('book.noNext')}</p>}
           </div>
         )}
       </div>
     </Dialog>
+  );
+}
+
+/** The private part of the receipt's lines, in one sentence above the table (ADR-0051): the rows with the purpose private_share. */
+function PrivateShareSummary({ entry }: { entry: Entry }) {
+  const { t, money } = useI18n();
+  const parts = entry.lines.filter((line) => line.purpose === 'private_share');
+  if (parts.length === 0) return null;
+  const currency = parts[0]?.currency ?? '';
+  const total = parts.reduce((sum, line) => sum + line.amount, 0);
+  return (
+    <Alert kind="info" live={false} title={t('book.privateShare.title', { amount: money(total, currency) })}>
+      <span data-testid="book-private-share">{t('book.privateShare.body')}</span>
+    </Alert>
   );
 }

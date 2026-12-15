@@ -4,7 +4,9 @@ import {
   type Account,
   type AccountLine,
   type AccountMovement,
+  type CashReceiptRow,
   type DebitTotal,
+  type DirectIncomeRow,
   type EntryFilter,
   type EntrySourceType,
   type EntryStatus,
@@ -12,11 +14,13 @@ import {
   type JournalEntry,
   type JournalEntrySummary,
   type JournalLine,
+  type LinePosition,
   type LinePurpose,
   type LedgerRepository,
   type NewAccount,
   type NewDraft,
   type TaxLineRecord,
+  type VatLine,
 } from '@marie/ledger';
 import { sql, type Kysely, type Selectable } from 'kysely';
 import { parseSafeInteger } from './connection.js';
@@ -41,6 +45,43 @@ function toAccount(row: AccountRow): Account {
     visibleInSimpleMode: row.visible_in_simple_mode,
     parentId: row.parent_id,
     imported: row.origin === 'import',
+    reportsAs: row.reports_as,
+    defaultPrivateShareBp: row.default_private_share_bp,
+    defaultPrivateShareNote: row.default_private_share_note,
+  };
+}
+
+interface AccountLineRow {
+  readonly entry_id: string;
+  readonly entry_date: string;
+  readonly description: string;
+  readonly source_type: string;
+  readonly source_id: string | null;
+  readonly sequence_no: number | null;
+  readonly position: number;
+  readonly account_id: string;
+  readonly amount: number;
+  readonly currency: string;
+  readonly purpose: string | null;
+  readonly receipt_id: string | null;
+  readonly document_id: string | null;
+}
+
+function toAccountLine(row: AccountLineRow): AccountLine {
+  return {
+    entryId: row.entry_id,
+    entryDate: row.entry_date,
+    description: row.description,
+    sourceType: row.source_type as EntrySourceType,
+    sourceId: row.source_id,
+    sequenceNo: row.sequence_no ?? 0,
+    position: row.position,
+    accountId: row.account_id,
+    amount: row.amount,
+    currency: row.currency.trim(),
+    purpose: row.purpose as LinePurpose | null,
+    receiptId: row.receipt_id,
+    documentId: row.document_id,
   };
 }
 
@@ -124,6 +165,7 @@ export class PgLedgerRepository implements LedgerRepository {
           ...(input.visibleInSimpleMode !== undefined && { visible_in_simple_mode: input.visibleInSimpleMode }),
           parent_id: input.parentId ?? null,
           ...(input.imported === true && { origin: 'import' as const }),
+          reports_as: input.reportsAs ?? null,
         })
         .returningAll()
         .executeTakeFirstOrThrow();
@@ -140,20 +182,25 @@ export class PgLedgerRepository implements LedgerRepository {
   }
 
   async listFiscalYears(): Promise<readonly FiscalYear[]> {
-    const rows = await this.#db.selectFrom('fiscal_period').select(['year', 'status', 'imported']).orderBy('year').execute();
-    return rows.map((row) => ({ year: row.year, status: row.status, imported: row.imported }));
+    const rows = await this.#db.selectFrom('fiscal_period').select(['year', 'status', 'imported', 'closed_at', 'closed_by_actor_type', 'closed_by_actor_id']).orderBy('year').execute();
+    return rows.map((row) => ({ year: row.year, status: row.status, imported: row.imported, closedAt: row.closed_at === null ? null : new Date(row.closed_at).toISOString(), closedBy: row.closed_by_actor_type === null || row.closed_by_actor_id === null ? null : { type: row.closed_by_actor_type, id: row.closed_by_actor_id } }));
+  }
+
+  async postedEntryYears(): Promise<readonly number[]> {
+    const rows = await sql<{ year: number }>`SELECT DISTINCT extract(year FROM entry_date)::int AS year FROM journal_entry WHERE status = 'posted' ORDER BY 1`.execute(this.#db);
+    return rows.rows.map((row) => row.year);
   }
 
   async lockLedger(): Promise<void> {
     await sql`SELECT ledger_lock()`.execute(this.#db);
   }
 
-  async closeFiscalYear(year: number, options: { readonly imported: boolean }): Promise<FiscalYear> {
+  async closeFiscalYear(year: number, options: { readonly imported: boolean; readonly closedAt?: string; readonly closedBy?: { readonly type: string; readonly id: string } }): Promise<FiscalYear> {
     // Takes the same lock as posting before reading fiscal_period, so no entry or concurrent close slips in.
     await this.lockLedger();
     const existing = await this.#db.selectFrom('fiscal_period').select(['id', 'year', 'status', 'imported']).where('year', '=', year).forUpdate().executeTakeFirst();
     if (existing?.status === 'closed') {
-      if (existing.imported === options.imported) return { year, status: 'closed', imported: existing.imported };
+      if (existing.imported === options.imported) return await this.#fiscalYear(year);
       throw new LedgerError('year_already_closed', `Fiscal year ${year} is closed already.`);
     }
     const values = {
@@ -172,7 +219,13 @@ export class PgLedgerRepository implements LedgerRepository {
     } catch (error) {
       throw translateDbError(error);
     }
-    return { year, status: 'closed', imported: options.imported };
+    return await this.#fiscalYear(year);
+  }
+
+  async #fiscalYear(year: number): Promise<FiscalYear> {
+    const found = (await this.listFiscalYears()).find((entry) => entry.year === year);
+    if (found === undefined) throw new LedgerError('not_found', `No fiscal year ${year}.`);
+    return found;
   }
 
   async setAccountActive(id: string, active: boolean): Promise<Account> {
@@ -183,6 +236,23 @@ export class PgLedgerRepository implements LedgerRepository {
 
   async setDefaultTaxCode(id: string, taxCode: string | null): Promise<Account> {
     const row = await this.#db.updateTable('account').set({ default_tax_code: taxCode }).where('id', '=', id).returningAll().executeTakeFirst();
+    if (row === undefined) throw new LedgerError('unknown_account', `No account ${id}.`);
+    return toAccount(row);
+  }
+
+  async setReportCategory(id: string, reportsAs: string | null): Promise<Account> {
+    const row = await this.#db.updateTable('account').set({ reports_as: reportsAs }).where('id', '=', id).returningAll().executeTakeFirst();
+    if (row === undefined) throw new LedgerError('unknown_account', `No account ${id}.`);
+    return toAccount(row);
+  }
+
+  async setDefaultPrivateShare(id: string, share: { readonly bp: number; readonly note: string | null } | null): Promise<Account> {
+    const row = await this.#db
+      .updateTable('account')
+      .set({ default_private_share_bp: share?.bp ?? null, default_private_share_note: share?.note ?? null })
+      .where('id', '=', id)
+      .returningAll()
+      .executeTakeFirst();
     if (row === undefined) throw new LedgerError('unknown_account', `No account ${id}.`);
     return toAccount(row);
   }
@@ -338,6 +408,74 @@ export class PgLedgerRepository implements LedgerRepository {
     }));
   }
 
+  async accountLinesPage(
+    accountIds: readonly string[],
+    range: { readonly from: string; readonly to: string },
+    page: { readonly limit: number; readonly after?: LinePosition | undefined; readonly currency?: string | undefined },
+  ): Promise<{ readonly lines: readonly AccountLine[]; readonly total: number }> {
+    if (accountIds.length === 0) return { lines: [], total: 0 };
+    const ids = [...accountIds];
+    const { currency } = page;
+    let counting = this.#db
+      .selectFrom('journal_line as l')
+      .innerJoin('journal_entry as e', 'e.id', 'l.entry_id')
+      .select(sql<string>`count(*)`.as('n'))
+      .where('e.status', '=', 'posted')
+      .where('l.account_id', 'in', ids)
+      .where('e.entry_date', '>=', range.from)
+      .where('e.entry_date', '<=', range.to);
+    if (currency !== undefined) counting = counting.where('l.currency', '=', currency);
+    const counted = await counting.executeTakeFirstOrThrow();
+    let query = this.#lineSelect()
+      .where('l.account_id', 'in', ids)
+      .where('e.entry_date', '>=', range.from)
+      .where('e.entry_date', '<=', range.to);
+    if (currency !== undefined) query = query.where('l.currency', '=', currency);
+    if (page.after !== undefined) {
+      const { entryDate, sequenceNo, position } = page.after;
+      query = query.where(sql<boolean>`(e.entry_date, e.sequence_no, l.position) > (${entryDate}::date, ${sequenceNo}, ${position})`);
+    }
+    const rows = await query.orderBy('e.entry_date').orderBy('e.sequence_no').orderBy('l.position').limit(page.limit).execute();
+    return { lines: rows.map(toAccountLine), total: Number(counted.n) };
+  }
+
+  async vatLines(range: { readonly from: string; readonly to: string }): Promise<readonly VatLine[]> {
+    const rows = await this.#lineSelect()
+      .innerJoin('account as a', 'a.id', 'l.account_id')
+      .select(sql<boolean>`exists (select 1 from journal_line t where t.entry_id = e.id and t.tax_code is not null)`.as('entry_has_tax'))
+      .where('e.source_type', '<>', 'opening')
+      .where('a.system_role', 'in', ['vat_payable', 'vat_input'])
+      .where('e.entry_date', '>=', range.from)
+      .where('e.entry_date', '<=', range.to)
+      .orderBy('e.entry_date')
+      .orderBy('e.sequence_no')
+      .orderBy('l.position')
+      .execute();
+    return rows.map((row) => ({ ...toAccountLine(row), entryHasTax: row.entry_has_tax }));
+  }
+
+  #lineSelect() {
+    return this.#db
+      .selectFrom('journal_line as l')
+      .innerJoin('journal_entry as e', 'e.id', 'l.entry_id')
+      .select([
+        'e.id as entry_id',
+        'e.entry_date',
+        'e.description',
+        'e.source_type',
+        'e.source_id',
+        'e.sequence_no',
+        'l.position',
+        'l.account_id',
+        'l.amount',
+        'l.currency',
+        'l.purpose',
+        'l.receipt_id',
+        'l.document_id',
+      ])
+      .where('e.status', '=', 'posted');
+  }
+
   async vatMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]> {
     let query = this.#db
       .selectFrom('journal_line as l')
@@ -354,6 +492,42 @@ export class PgLedgerRepository implements LedgerRepository {
     if (range.from !== undefined) query = query.where('e.entry_date', '>=', range.from);
     if (range.to !== undefined) query = query.where('e.entry_date', '<=', range.to);
     return (await query.execute()).map((row) => ({ accountId: row.account_id, currency: row.currency.trim(), balance: parseSafeInteger(row.balance) }));
+  }
+
+  async directIncomeByMonth(range: { readonly from: string; readonly to: string }, currency: string): Promise<readonly DirectIncomeRow[]> {
+    const rows = (
+      await sql<{ year: number; month: number; account_id: string; tax_code: string | null; net: string; gross: string }>`
+        SELECT extract(year FROM e.entry_date)::int AS year, extract(month FROM e.entry_date)::int AS month, l.account_id, l.tax_code,
+          -sum(l.amount) AS net,
+          -sum(l.amount) + sum(coalesce(l.tax_amount, 0)) AS gross
+        FROM journal_line l
+        JOIN journal_entry e ON e.organization_id = l.organization_id AND e.id = l.entry_id
+        JOIN account a ON a.organization_id = l.organization_id AND a.id = l.account_id
+        WHERE e.status = 'posted' AND e.source_type NOT IN ('document', 'receipt', 'fixed_asset', 'opening') AND a.kind = 'income'
+          AND l.currency = ${currency} AND e.entry_date >= ${range.from} AND e.entry_date <= ${range.to}
+          -- an imported entry that names a receipt or a document is counted through that receipt or document
+          AND NOT EXISTS (SELECT 1 FROM journal_line x WHERE x.organization_id = e.organization_id AND x.entry_id = e.id AND (x.receipt_id IS NOT NULL OR x.document_id IS NOT NULL))
+        GROUP BY 1, 2, l.account_id, l.tax_code
+        ORDER BY 1, 2, l.account_id, l.tax_code`.execute(this.#db)
+    ).rows;
+    return rows.map((row) => ({ year: row.year, month: row.month, accountId: row.account_id, taxCode: row.tax_code, net: parseSafeInteger(row.net), gross: parseSafeInteger(row.gross) }));
+  }
+
+  async cashReceiptsByMonth(range: { readonly from: string; readonly to: string }, currency: string): Promise<readonly CashReceiptRow[]> {
+    const rows = (
+      await sql<{ year: number; month: number; amount: string }>`
+        SELECT extract(year FROM e.entry_date)::int AS year, extract(month FROM e.entry_date)::int AS month, sum(l.amount) AS amount
+        FROM journal_line l
+        JOIN journal_entry e ON e.organization_id = l.organization_id AND e.id = l.entry_id
+        JOIN account a ON a.organization_id = l.organization_id AND a.id = l.account_id
+        WHERE e.status = 'posted' AND a.system_role = 'cash' AND l.currency = ${currency}
+          AND e.entry_date >= ${range.from} AND e.entry_date <= ${range.to}
+          AND EXISTS (SELECT 1 FROM journal_line il JOIN account ia ON ia.organization_id = il.organization_id AND ia.id = il.account_id
+                      WHERE il.organization_id = e.organization_id AND il.entry_id = e.id AND ia.kind = 'income')
+        GROUP BY 1, 2
+        ORDER BY 1, 2`.execute(this.#db)
+    ).rows;
+    return rows.map((row) => ({ year: row.year, month: row.month, amount: parseSafeInteger(row.amount) }));
   }
 
   async earliestPostedEntryDate(sourceType: EntrySourceType): Promise<string | null> {
@@ -458,6 +632,13 @@ export class PgLedgerRepository implements LedgerRepository {
     if (filter.sourceType !== undefined) query = query.where('source_type', '=', filter.sourceType);
     if (filter.sourceId !== undefined) query = query.where('source_id', '=', filter.sourceId);
     if (filter.ids !== undefined) query = filter.ids.length === 0 ? query.where(sql<boolean>`false`) : query.where('id', 'in', [...filter.ids]);
+    if (filter.amountFrom !== undefined || filter.amountTo !== undefined) {
+      const from = filter.amountFrom ?? 0;
+      const to = filter.amountTo;
+      query = query.where(
+        sql<boolean>`exists (select 1 from journal_line l where l.entry_id = journal_entry.id and l.amount > 0 group by l.currency having sum(l.amount) >= ${from}${to === undefined ? sql`` : sql` and sum(l.amount) <= ${to}`})`,
+      );
+    }
     if (filter.afterId !== undefined) {
       query = byDate
         ? query.where(sql<boolean>`(entry_date, id) < (select entry_date, id from journal_entry where id = ${filter.afterId})`)

@@ -29,6 +29,16 @@ describe.skipIf(!databaseTestsEnabled)('depreciation of the asset register on Po
   /** The clock of the commands: from 1 December the depreciation can be posted. */
   let now = new Date('2026-12-05T09:00:00Z');
 
+  /** The commands run in December; a year can be closed only once it is over (ADR-0051), so closing takes a clock after 31 December. */
+  const later = async <T,>(work: () => Promise<T>): Promise<T> => {
+    const before = now;
+    now = new Date('2027-01-10T09:00:00Z');
+    try {
+      return await work();
+    } finally {
+      now = before;
+    }
+  };
   const ctx = (org: Org): CommandContext => ({ actor: user(org.user), channel: 'api', organizationId: org.id, now });
   const run = async (org: Org, name: string, input: unknown) => {
     const result = await executor.execute(name, input, ctx(org));
@@ -237,17 +247,17 @@ describe.skipIf(!databaseTestsEnabled)('depreciation of the asset register on Po
     it('is refused while an active asset has depreciation planned and not posted, then allowed after posting; posting into the closed year is refused', async () => {
       await activeAsset(orgs.closing, { designation: 'Kamera X', net: 1_200_00, inServiceDate: '2026-03-01', life: 4 });
       await activeAsset(orgs.closing, { designation: 'Kamera Y', net: 800_00, inServiceDate: '2026-04-01', life: 4 });
-      const refusal = await refused(orgs.closing, 'fiscal_year.close', { year: 2026 });
+      const refusal = await later(() => refused(orgs.closing, 'fiscal_year.close', { year: 2026 }));
       expect(refusal).toMatchObject({ code: 'depreciation_missing' });
       expect(String(refusal['details'])).toContain('2 assets');
       expect(await rows(`SELECT count(*)::int AS n FROM fiscal_period WHERE organization_id = $1 AND status = 'closed'`, [orgs.closing.id])).toEqual([{ n: 0 }]);
       await run(orgs.closing, 'asset.post_depreciation', { year: 2026 });
-      expect(await run(orgs.closing, 'fiscal_year.close', { year: 2026 })).toMatchObject({ year: 2026, status: 'closed' });
+      expect(await later(() => run(orgs.closing, 'fiscal_year.close', { year: 2026 }))).toMatchObject({ year: 2026, status: 'closed' });
       expect(await refused(orgs.closing, 'asset.post_depreciation', { year: 2026 })).toMatchObject({ code: 'period_closed' });
     });
 
     it('a year without any planned depreciation closes as before, and an imported year is not checked', async () => {
-      expect(await run(orgs.main, 'fiscal_year.close', { year: 2020 })).toMatchObject({ year: 2020, status: 'closed' });
+      expect(await later(() => run(orgs.main, 'fiscal_year.close', { year: 2020 }))).toMatchObject({ year: 2020, status: 'closed' });
       expect(await run(orgs.main, 'fiscal_year.close', { year: 2026, imported: true })).toMatchObject({ year: 2026, status: 'closed', imported: true });
     });
   });

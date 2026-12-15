@@ -1,5 +1,5 @@
 /**
- * Own fonts on PostgreSQL (migration 0082, ADR-0050 slice 6): the record is written once and only its deletion mark is set (once), names are unique
+ * Own fonts on PostgreSQL (migration 0096, ADR-0050 slice 6): the record is written once and only its deletion mark is set (once), names are unique
  * among the fonts that are not deleted, organizations are isolated, and an invoice issued with a font names its files in the frozen layout.
  */
 import { readFileSync } from 'node:fs';
@@ -126,7 +126,7 @@ describe.skipIf(!databaseTestsEnabled)('own fonts on PostgreSQL', () => {
     await run(org, 'layout.update', { id: own['id'], layout, expectedVersion: 1 });
     await run(org, 'layout.set_standard', { id: own['id'] });
     const contact = (await run(org, 'contact.create', { name: 'Beispiel Handels GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321' }))['contact'].id as string;
-    const draft = await run(org, 'invoice.draft.create', { contactId: contact, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }] });
+    const draft = await run(org, 'invoice.draft.create', { contactId: contact, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }] });
     const issued = await run(org, 'invoice.issue', { id: draft['id'] });
     const [row] = await rows(`SELECT rendering FROM document WHERE id = $1`, [issued['id']]);
     expect(row.rendering.layout.fonts[ref]).toEqual({ regular: made['files'].regular, bold: made['files'].bold });

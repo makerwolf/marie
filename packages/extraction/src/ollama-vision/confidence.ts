@@ -621,5 +621,8 @@ export function withConfidence(converted: Converted, evidence: TextEvidence | nu
 
   const fields: Record<string, { value: unknown; confidence: number; reasons: string[] }> = {};
   for (const [name, draft] of Object.entries(drafts)) if (draft !== undefined) fields[name] = { value: draft.value, confidence: draft.confidence, reasons: draft.reasons };
-  return { fields } as Prediction;
+  // The subject of the whole document carries no confidence (ADR-0057 section 3): it is read for the proposal of a line, never shown as a value.
+  const extra: Record<string, { value: unknown }> = {};
+  if (v.subject !== undefined && v.subject !== null) extra['subject'] = { value: v.subject };
+  return { fields: { ...fields, ...extra } } as Prediction;
 }

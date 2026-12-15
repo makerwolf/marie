@@ -3,6 +3,7 @@
  * transaction (migration 0011); `memory.ts` implements them for fast tests. Amounts are integer minor units.
  */
 import { storeKey } from '@marie/core';
+import type { RichText } from '@marie/richtext';
 import type { InvoiceNote, IsoDate, LocalizedText, TaxCategory } from '@marie/country-api';
 import type { DocumentDiscountInput, PriceMode, RateTotal } from './totals.js';
 import type { SequenceReset } from './numbering.js';
@@ -183,7 +184,8 @@ export interface ItemFields {
   /** The person's own number or article code; unique within the organization when set. */
   readonly number: string | null;
   readonly name: string;
-  readonly description: string | null;
+  /** The formatted description (ADR-0054); null: none. */
+  readonly description: RichText | null;
   readonly unit: Unit;
   /** Net price per unit in minor units of the base currency. */
   readonly unitPriceNet: number;
@@ -227,7 +229,15 @@ export interface ItemRepository {
 
 export interface DocumentLineRecord {
   readonly position: number;
-  readonly description: string;
+  /** One line, at most 300 characters (a legacy line: the first line of its text, whatever its length). */
+  readonly name: string;
+  /** The formatted description (ADR-0054); null: none. A legacy line: the rest of its text as unformatted paragraphs. */
+  readonly description: RichText | null;
+  /**
+   * Only on a LEGACY line (issued, or a draft stored, before migration 0090): the one text it was stored with. `name` and `description` are its split at the
+   * first line break; the text itself is what the PDF draws and the e-invoice splits, exactly as before. A line the person or an agent edits has none.
+   */
+  readonly legacyText?: string | null | undefined;
   readonly quantityMilli: number;
   readonly unit: Unit;
   /** As entered, net or gross according to the document's price mode. */
@@ -592,15 +602,24 @@ export interface DocumentFilter {
   readonly contactId?: string | undefined;
   /** Only unpaid or partly paid documents whose due date is before this day. */
   readonly overdueOn?: IsoDate | undefined;
-  /** Issue date range, both inclusive. */
+  /** Date range, both inclusive, on the day `dateField` names (default: the issue date). */
   readonly from?: IsoDate | undefined;
   readonly to?: IsoDate | undefined;
+  /**
+   * Which date `from`, `to` and the order use (ADR-0053): `issue` (default), `supply` (the end of the supply period) or `payment` (the date of the posted
+   * payments: with a period the document shows when one falls in it and sorts by the latest inside it; without a period it sorts by its latest payment
+   * and an unpaid document has no date and comes first).
+   */
+  readonly dateField?: 'issue' | 'payment' | 'supply' | undefined;
+  /** Gross total without sign, in minor units of the document's own currency, both inclusive. */
+  readonly amountFrom?: number | undefined;
+  readonly amountTo?: number | undefined;
   /** Words separated by blanks; every word must be found, case-insensitively, in the number, the contact name or the description of any line. */
   readonly search?: string | undefined;
   /** Only these documents (at most 500; the filter "with an open inquiry"). */
   readonly ids?: readonly string[] | undefined;
   readonly limit: number;
-  /** Keyset cursor: only documents older than this one (newest first). */
+  /** Keyset cursor on (sort date, id): only documents after this one in the order "date descending, id descending". An unknown id gives an empty page. */
   readonly afterId?: string | undefined;
 }
 
@@ -701,6 +720,46 @@ export interface OpenInvoiceTotals {
   readonly overdueAmount: number;
 }
 
+/** The turnover of one month by tax code and income account, as the issued documents state it (ADR-0051, slice 4). */
+export interface DocumentTurnoverRow {
+  readonly year: number;
+  readonly month: number;
+  readonly accountId: string;
+  readonly taxCodeKey: string;
+  readonly net: number;
+  readonly gross: number;
+}
+
+export interface DocumentTurnover {
+  readonly rows: readonly DocumentTurnoverRow[];
+  /** Counted documents in another currency than the one asked for; they are not in `rows`. */
+  readonly foreignCurrencyDocuments: number;
+}
+
+/**
+ * One tax code of one issued document, as the recapitulative statement needs it (ADR-0051 slice 5): the document's dates, the customer's VAT ID
+ * (the snapshot of the issue, else the contact's current one) and the cancellation document that cancelled it, if any.
+ */
+export interface RecapitulativeDocumentRow {
+  readonly documentId: string;
+  readonly number: string | null;
+  readonly type: 'invoice' | 'credit_note';
+  readonly kind: DocumentKind;
+  /** `cancelled` for an invoice that a cancellation document cancelled. */
+  readonly status: DocumentStatus;
+  readonly issueDate: IsoDate;
+  /** The last service day. */
+  readonly serviceTo: IsoDate;
+  readonly currency: string;
+  readonly taxCodeKey: string;
+  /** Net of the lines with this tax code, after the discount on the whole document, less the share that deductions of advance invoices hold (as `turnoverByMonth`). */
+  readonly net: number;
+  readonly vatId: string | null;
+  readonly customerName: string | null;
+  /** The issued cancellation document of an invoice; null for a document that is not cancelled. */
+  readonly cancelledBy: { readonly documentId: string; readonly number: string | null; readonly issueDate: IsoDate } | null;
+}
+
 export interface DocumentRepository {
   createDraft(input: NewDraft): Promise<DocumentDetail>;
   /** Replaces the header fields (and the lines, when given) of a draft. */
@@ -713,6 +772,19 @@ export interface DocumentRepository {
    * open on them, and how many of those are overdue on `on` (due date before it). One aggregate query.
    */
   openTotals(on: IsoDate): Promise<readonly OpenInvoiceTotals[]>;
+  /**
+   * The turnover of the issued invoices (and credit notes) by month of the supply, per tax code and income account, in `currency`: the last service day (an advance
+   * invoice: the issue date). Not drafts, no estimates; a cancelled invoice and its cancellation document count for nothing. A final invoice, or a regular one that
+   * deducts, counts what it adds: its lines less the share the deductions of advance invoices hold. Amounts are the lines' net and gross (after the discount on the
+   * whole document). One aggregate query.
+   */
+  turnoverByMonth(range: { readonly from: IsoDate; readonly to: IsoDate }, currency: string): Promise<DocumentTurnover>;
+  /**
+   * The issued invoices and credit notes (not drafts; cancelled invoices included, with their cancellation document) that have a line with one of `taxCodes`
+   * and whose issue date or last service day lies in the range, or whose cancellation document was issued in it: one row per document and tax code, any currency.
+   * One aggregate query.
+   */
+  recapitulativeRows(input: { readonly taxCodes: readonly string[]; readonly from: IsoDate; readonly to: IsoDate }): Promise<readonly RecapitulativeDocumentRow[]>;
   list(filter: DocumentFilter): Promise<readonly DocumentSummary[]>;
 
   /** The sequence of a scope, created with the given defaults when the organization has none yet. */

@@ -224,7 +224,7 @@ Eingabe:
 
 ## asset.list
 
-The asset register for a calendar year: per asset the acquisition date, the cost, name and address of the supplier, the useful life, the depreciation of that year and the remaining value at the end of it, both from the straight-line plan, and what stands on the books for that year (`posted`: the entry and its amount, null until asset.post_depreciation ran), plus designation, class, date put into service and state. An asset appears from the year of its acquisition or of putting into service, whichever is first (a taken-over asset from the year of the carry-over; its `carriedOver` shows the remaining value as filed beside the one MARIE's own plan gives);  a disposed asset (asset.dispose) is listed up to and including the year of its disposal (with the disposal: date, kind, proceeds, book value) and not in later years. Assets whose booking is still a draft (includeDrafts) and void ones (includeVoid: a discarded draft, a reversed booking) are left out unless asked for. Refused with assets_not_supported where the country module has no asset rules.
+The asset register for a calendar year: per asset the acquisition date, the cost, name and address of the supplier, the useful life, the depreciation of that year and the remaining value at the end of it, both from the straight-line plan, and what stands on the books for that year (`posted`: the entry and its amount, null until asset.post_depreciation ran), plus designation, class, date put into service and state. An asset appears from the year of its acquisition or of putting into service, whichever is first (a taken-over asset from the year of the carry-over; its `carriedOver` shows the remaining value as filed beside the one MARIE's own plan gives);  a disposed asset (asset.dispose) is listed up to and including the year of its disposal (with the disposal: date, kind, proceeds, book value) and not in later years. Assets whose booking is still a draft (includeDrafts) and void ones (includeVoid: a discarded draft, a reversed booking) are left out unless asked for. `amountFrom`/`amountTo` (minor units, inclusive) keep assets whose acquisition cost lies in the range; `totals` are those of the assets returned. Refused with assets_not_supported where the country module has no asset rules.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -237,6 +237,10 @@ Eingabe:
   year: number;
   includeDrafts?: boolean;
   includeVoid?: boolean;
+  /** Minor units, inclusive: only assets whose acquisition cost is at least this. */
+  amountFrom?: number;
+  /** Minor units, inclusive: only assets whose acquisition cost is at most this. */
+  amountTo?: number;
 }
 ```
 

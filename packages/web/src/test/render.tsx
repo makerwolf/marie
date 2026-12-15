@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { createMemoryHistory, type RouterHistory } from '@tanstack/react-router';
+import { RouterProvider, createMemoryHistory, createRootRoute, createRouter, type RouterHistory } from '@tanstack/react-router';
 import { render, type RenderResult } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { App, createAppQueryClient } from '../app/App';
@@ -15,14 +15,16 @@ export function renderApp(path: string, options: { locale?: Locale } = {}): Rend
 }
 
 /** One component with the providers it needs but no router. */
-export function renderIn(ui: ReactElement, options: { locale?: Locale; client?: QueryClient } = {}): RenderResult & { client: QueryClient } {
+export function renderIn(ui: ReactElement, options: { locale?: Locale; client?: QueryClient; router?: boolean } = {}): RenderResult & { client: QueryClient } {
   const client = options.client ?? createAppQueryClient();
+  // `router`: the component holds a `Link`; a root route renders it (the router loads first, so look for things with `findBy`).
+  const content = options.router === true ? <RouterProvider router={createRouter({ routeTree: createRootRoute({ component: () => ui }), history: createMemoryHistory({ initialEntries: ['/'] }) })} /> : ui;
   return {
     client,
     ...render(
       <I18nProvider initialLocale={options.locale ?? 'de-AT'}>
         <ThemeProvider>
-          <QueryClientProvider client={client}>{ui}</QueryClientProvider>
+          <QueryClientProvider client={client}>{content}</QueryClientProvider>
         </ThemeProvider>
       </I18nProvider>,
     ),

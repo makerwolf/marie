@@ -59,6 +59,7 @@ Eingabe:
     taxTotal: number | null;
     grossTotal: number | null;
     statedTaxBase: number | null;
+    extractionHint: string | null;
     paymentHints: {
       iban?: string;
       reference?: string;
@@ -113,6 +114,8 @@ Eingabe:
         supplierAddress?: string | null;
       } | null;
       importedAsset: boolean;
+      privateShareBp: number;
+      privateShareNote: string | null;
     }[];
     entries: {
       id: string;
@@ -144,11 +147,15 @@ Eingabe:
         message: string;
       }[];
       fields: {
-        name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+        name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
         confidence: number | null;
         level: "supported" | "check" | "doubt";
         reasons: string[];
         unchanged: boolean;
+        held?: {
+          position: number;
+          reason: string;
+        }[];
       }[];
       createdAt: string;
     }) | null;
@@ -166,6 +173,7 @@ Eingabe:
       providerOn: boolean;
       provider: string | null;
       model: string | null;
+      setting: "undecided" | "off" | "ollama";
       jobRunning: boolean;
     };
   };
@@ -355,6 +363,7 @@ Eingabe:
     taxTotal: number | null;
     grossTotal: number | null;
     statedTaxBase: number | null;
+    extractionHint: string | null;
     paymentHints: {
       iban?: string;
       reference?: string;
@@ -409,6 +418,8 @@ Eingabe:
         supplierAddress?: string | null;
       } | null;
       importedAsset: boolean;
+      privateShareBp: number;
+      privateShareNote: string | null;
     }[];
     entries: {
       id: string;
@@ -440,11 +451,15 @@ Eingabe:
         message: string;
       }[];
       fields: {
-        name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+        name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
         confidence: number | null;
         level: "supported" | "check" | "doubt";
         reasons: string[];
         unchanged: boolean;
+        held?: {
+          position: number;
+          reason: string;
+        }[];
       }[];
       createdAt: string;
     }) | null;
@@ -462,6 +477,7 @@ Eingabe:
       providerOn: boolean;
       provider: string | null;
       model: string | null;
+      setting: "undecided" | "off" | "ollama";
       jobRunning: boolean;
     };
   };

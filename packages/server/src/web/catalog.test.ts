@@ -33,15 +33,13 @@ describe('roles to scopes', () => {
 
   it('gives the handover package to the owner, the member and both advisors, as a fixed addition, and to no agent', () => {
     for (const role of ['owner', 'member', 'advisor_reads', 'advisor_books'] as const) expect((scopes.get(role) as Set<string>).has('handover:export'), role).toBe(true);
-    for (const name of ['handover.preview', 'handover.record_export']) {
-      expect(registry.get(name)?.scope, name).toBe('handover:export');
-      expect(registry.get(name)?.actors, name).toEqual(['user']);
-    }
+    expect(registry.get('handover.preview')?.scope).toBe('handover:export');
+    expect(registry.get('handover.preview')?.actors).toEqual(['user']);
     expect(registry.get('handover.preview')?.risk).toBe('read');
-    // the download is audited, so the command that writes the event is not a read
-    expect(registry.get('handover.record_export')?.risk).toBe('irreversible');
+    // the audit event of a download is written by the route; no command lets a caller write it
+    expect(registry.get('handover.record_export')).toBeUndefined();
     expect(HUMAN_ONLY_SCOPES.has('handover:export')).toBe(true);
-    expect(buildCatalog(registry, new Set(['handover:export'])).commands.map((command) => command.name)).toEqual(['handover.preview', 'handover.record_export']);
+    expect(buildCatalog(registry, new Set(['handover:export'])).commands.map((command) => command.name)).toEqual(['handover.preview']);
     // an agent's list of tools never shows them
     expect(registry.listFor(new Set(['handover:export']), { actorType: 'agent' })).toEqual([]);
   });
@@ -52,14 +50,14 @@ describe('roles to scopes', () => {
     expect([...books].filter((scope) => !reads.has(scope)).sort()).toEqual(['bank:write', 'contacts:write', 'filings:write', 'ledger:post', 'ledger:write', 'receipts:write']);
     expect([...reads].every((scope) => books.has(scope))).toBe(true);
     // the scopes that were split off, and everything else the advisor must not hold, are out
-    for (const scope of ['bank_connections:write', 'setup:write', 'invoices:write', 'invoices:issue', 'estimates:write', 'estimates:issue', 'documents:send', 'items:write', 'import:write', 'members:read', 'members:write', 'mail_settings:write', 'bank_fetch_key:write', 'file_access:read']) {
+    for (const scope of ['bank_connections:write', 'setup:write', 'invoices:write', 'invoices:issue', 'estimates:write', 'estimates:issue', 'documents:send', 'items:write', 'import:write', 'members:read', 'members:write', 'mail_settings:write', 'bank_fetch_key:write', 'file_access:read', 'extraction_settings:write']) {
       expect(books.has(scope), scope).toBe(false);
     }
   });
 
   it('keeps every writing command of the advisor who books out of the namespaces of invoicing, estimates, documents, the organization, the bank connection, the import and members', () => {
     const books = scopes.get('advisor_books') as Set<string>;
-    const forbidden = ['invoice.draft', 'invoice.issue', 'estimate', 'document', 'organization_profile', 'organization_logo', 'mail_settings', 'bank_connection', 'bank_fetch_key', 'import', 'import_draft', 'member', 'invoice_policy', 'number_sequence'];
+    const forbidden = ['invoice.draft', 'invoice.issue', 'estimate', 'document', 'organization_profile', 'organization_logo', 'mail_settings', 'bank_connection', 'bank_fetch_key', 'extraction_settings', 'import', 'import_draft', 'member', 'invoice_policy', 'number_sequence'];
     const writing = registry.list().filter((command) => books.has(command.scope) && command.risk !== 'read');
     expect(writing.length).toBeGreaterThan(20);
     for (const command of writing) {
@@ -69,7 +67,8 @@ describe('roles to scopes', () => {
   });
 
   it('puts the split scopes where the design wants them: the bank connection commands and the guided start', () => {
-    for (const name of ['bank_connection.start', 'bank_connection.continue', 'bank_connection.end', 'bank_connection.renew', 'bank_connection.fetch']) {
+    // The search calls the operator's provider account: advisors must not reach it.
+    for (const name of ['bank_connection.search_banks', 'bank_connection.start', 'bank_connection.continue', 'bank_connection.end', 'bank_connection.renew', 'bank_connection.fetch']) {
       expect(registry.get(name)?.scope, name).toBe('bank_connections:write');
     }
     for (const name of ['setup.set_origin', 'setup.set_list_dismissed']) expect(registry.get(name)?.scope, name).toBe('setup:write');
@@ -77,10 +76,16 @@ describe('roles to scopes', () => {
     expect(member.has('bank_connections:write')).toBe(true);
     expect(member.has('setup:write')).toBe(true);
     expect(member.has('members:write')).toBe(false);
+    // the extraction setting decides where documents are sent: the owner only (ADR-0056), and an agent may hold the scope (it is not human-only)
+    expect(member.has('extraction_settings:write')).toBe(false);
+    expect((scopes.get('owner') as Set<string>).has('extraction_settings:write')).toBe(true);
+    expect(HUMAN_ONLY_SCOPES.has('extraction_settings:write')).toBe(false);
+    expect(registry.get('extraction_settings.set')?.risk).toBe('irreversible');
+    for (const role of ['advisor_reads', 'advisor_books'] as const) expect((scopes.get(role) as Set<string>).has('bank_connections:write'), role).toBe(false);
   });
 
-  it('finds no scope that mixes reads and writes in the registry (such a scope would be left out and listed here)', () => {
-    expect(mixed).toEqual([]);
+  it('finds no scope that mixes reads and writes in the registry, except the bank connection (its search is a read that advisors must not reach) and the extraction settings (the check of an address is a read, owner only)', () => {
+    expect(mixed).toEqual(['bank_connections:write', 'extraction_settings:write']);
   });
 
   it('would leave out a mixed scope and report it', () => {
@@ -95,7 +100,7 @@ describe('roles to scopes', () => {
       handler: () => ({}),
     });
     const result = roleScopes(copy);
-    expect(result.mixed).toEqual(['ledger:write']);
+    expect(result.mixed).toEqual(['bank_connections:write', 'extraction_settings:write', 'ledger:write']);
     expect(result.scopes.get('advisor_reads')?.has('ledger:write')).toBe(false);
   });
 });
@@ -127,7 +132,6 @@ describe('command catalog', () => {
     // besides disconnecting one's own agents, only what takes part in inquiries (the daily mail is for the system and not in the catalog)
     expect(accountant.commands.filter((command) => command.risk !== 'read').map((command) => command.name)).toEqual([
       'agent.revoke_grant',
-      'handover.record_export',
       'inquiry.ask',
       'inquiry.discard_draft',
       'inquiry.mark_read',

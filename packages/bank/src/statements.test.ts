@@ -454,6 +454,21 @@ describe('bank statement commands (in memory)', () => {
     expect((await listAll({ text: 'xx55 fake5' })).map((t) => t['id'])).toEqual([third?.['id']]);
     expect((await listAll({ text: 'honorar' })).map((t) => t['id'])).toEqual([third?.['id']]);
 
+    // direction and amount (ADR-0053): a debit shows for its amount without the sign
+    expect((await listAll({ direction: 'in' })).map((t) => t['id'])).toEqual([first?.['id'], third?.['id']]);
+    expect((await listAll({ direction: 'out' })).map((t) => t['id'])).toEqual([second?.['id']]);
+    expect((await listAll({ amountFrom: 5000, amountTo: 7000 })).map((t) => t['id'])).toEqual([second?.['id']]);
+    expect((await listAll({ amountFrom: 6250, amountTo: 6250 })).map((t) => t['id'])).toEqual([second?.['id']]);
+    expect((await listAll({ amountFrom: 10000 })).map((t) => t['id'])).toEqual([first?.['id'], third?.['id']]);
+    expect((await listAll({ amountTo: 6249 })).map((t) => t['id'])).toEqual([]);
+    expect((await listAll({ direction: 'in', amountTo: 10000 })).map((t) => t['id'])).toEqual([third?.['id']]);
+    // an amount word in the text matches the amount or the text; every word must match
+    expect((await listAll({ text: '62,50' })).map((t) => t['id'])).toEqual([second?.['id']]);
+    expect((await listAll({ text: '100' })).map((t) => t['id'])).toEqual([third?.['id']]);
+    expect((await listAll({ text: 'papier 62,50' })).map((t) => t['id'])).toEqual([second?.['id']]);
+    expect((await listAll({ text: 'honorar 62,50' })).map((t) => t['id'])).toEqual([]);
+    expect((await listAll({ text: '62,50', state: 'open', from: '2025-01-01', to: '2025-01-31' })).map((t) => t['id'])).toEqual([second?.['id']]);
+    expect((await listAll({ text: '62,50', direction: 'in' })).map((t) => t['id'])).toEqual([]);
     const listed = await run(env, 'bank_transaction.list', { order: 'newest', limit: 2 });
     expect(listed['transactions'].map((t: { id: string }) => t.id)).toEqual([third?.['id'], second?.['id']]);
     expect(listed['nextAfterId']).toBe(second?.['id']);
@@ -638,12 +653,13 @@ describe('the seam and the old system format (in memory)', () => {
     expect((await run(env, 'bank_statement.list', {}))['statements']).toHaveLength(0);
   });
 
+  // About 2 s on a developer machine, 6 to 7 s on a GitHub runner: it checks the size limit, not the speed.
   it('a large file of tens of thousands of rows imports within the size limit', async () => {
     await setSeam('2030-01-01');
     const rows = Array.from({ length: 30_000 }, (_, i): Old => ({ id: String(1000 + i), date: `2025-0${(i % 9) + 1}-1${i % 9}`, amount: ((i % 2 === 0 ? 1 : -1) * (i + 1)) / 100, text: `Zahlung ${i}` }));
     const out = await importOld(rows);
     expect(out['counts']).toMatchObject({ added: 30_000, duplicates: 0, skippedAfterSeam: 0 });
-  });
+  }, 20_000);
 
   it('skips bank file entries on or before the seam and counts them; the balance check still covers the whole file', async () => {
     await setSeam('2025-01-15');

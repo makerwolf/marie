@@ -44,7 +44,7 @@ describe.skipIf(!databaseTestsEnabled)('the payment code "Zahlen mit Code" on Po
   };
   const rows = async (sql: string, params: unknown[] = []) => (await t.admin.query(sql, params)).rows;
   const draft = (extra: Record<string, unknown> = {}) =>
-    run('invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00, taxCodeKey: 'AT:vat.standard' }], ...extra });
+    run('invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00, taxCodeKey: 'AT:vat.standard' }], ...extra });
 
   beforeAll(async () => {
     t = await createTestDatabase();

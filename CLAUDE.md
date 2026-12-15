@@ -25,6 +25,8 @@ practice allows is designed in, also when the owner's data has none.
 
 - Repository (code, docs, commits): English. The handbook under
   `docs/handbuch/` is German (the owner's decision, 2026-12-09).
+- `README.md` is German, `README.en.md` its English twin (2026-12-13):
+  a change of one changes the other.
 - Conversation with the owner: German.
 - Application: German (Austria) first, English complete.
 
@@ -48,7 +50,11 @@ practice allows is designed in, also when the owner's data has none.
 - Commit with `git commit -s`. Merge a finished, checked feature branch into
   local `main` without asking and report afterwards:
   `git merge --no-ff --signoff -m "…"` (`-s` on merge means strategy).
-- There is no remote. Never push or publish without being asked.
+- The remote `origin` is the private GitHub repository `makerwolf/marie`
+  (since 2026-12-13). Never push or publish without being asked; push only
+  `main` and release tags, never agent branches.
+- Releases: versions `YEAR.MONTH.N` (CONTRIBUTING.md, "Versions and
+  releases"); the first is `v2026.12.0-alpha.1`.
 - Never `git add -A` blindly.
 
 ## Data and safety rules of the owner
@@ -197,8 +203,21 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `packages/server/src/import-sevdesk.invoices.db.test.ts` (about 1 s alone)
   hit the 5 s limit once at a load average of 27, and once more next to a
   parallel `pnpm test:e2e` (2026-12-04; passed alone).
-- Settlements (ADR-0025; command and import built): no screen; a link to a
-  settlement entry shows one of its documents only; the import applies no
+  On 2026-12-12 (settlement screen, load average near 20) the test "a
+  large file of tens of thousands of rows imports within the size limit"
+  of `packages/bank/src/statements.test.ts` hit its 5 s limit in two full
+  `pnpm check` runs (2.2 s alone, on main as on the branch), and
+  `reopen.spec.ts` "an agent: reopening ..." found the policy not yet
+  changed once (passed alone).
+- Settlements (ADR-0025; command, import and screen built, the screen
+  2026-12-12, limits in its two "As built (2026-12-12)"): proposals of
+  a combination only for credits and of invoices only (no receipt, no
+  fee), the number search finds a number inside a longer one; a fee row on the screen is a category
+  only (the command takes private, transfer and tax office too); the
+  search shows at most 50 hits and reads the first 100 invoices per
+  status and 100 ready receipts; a foreign-currency document can be
+  added and is refused at its row; the editor keeps nothing after
+  closing or a reload; pages not looked at by eye; the import applies no
   settlement with a part payment, with a fee without a document, with
   payment links on several days or in a foreign currency.
 - sevdesk import, tax profile check before the first write (2026-12-02,
@@ -230,7 +249,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   supplier before the month of the supply (Q-06 d).
 - Foreign currency (ADR-0026, first slice built): a receipt that shows
   Austrian tax; the monthly rate of the ministry as a setting; a screen for
-  the stored rates; a foreign receipt in a settlement, in several payments
+  the stored rates; a foreign receipt in several payments
   and in the sevdesk import (expense vouchers come in since 2026-12-08,
   ADR-0041, revenue vouchers since 2026-12-10, ADR-0045; invoices still skip); matching by
   amount on the bank screen (found by its number only).
@@ -284,9 +303,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   cost with non-deductible input tax (the server decides at booking);
   amounts in the base currency only.
 - Depreciation (ADR-0028, slice 2): the e2e test of posting starts its
-  server at 2026-12-15 (`startAt` of the harness, 2026-12-06). No web screen offers `fiscal_year.close`,
-  so `depreciation_missing` reaches people only through agents and
-  approvals (`asset_has_depreciation` shows in the reversal dialog since
+  server at 2026-12-15 (`startAt` of the harness, 2026-12-06). `fiscal_year.close` has a screen since 2026-12-12 (ADR-0051 slice 2),
+  which shows `depreciation_missing` as a point of its checklist (`asset_has_depreciation` shows in the reversal dialog since
   2026-12-09). The post dialog builds its preview from `asset.list`, not from
   the server's preview (which runs only for an approval; a read-only
   command like `asset.dispose_preview` is missing).
@@ -507,9 +525,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   so), the PDF before it; a gross amount can differ by up to two cents
   from "gross before minus the amount"; the old system's discount is read
   as negative `sumDiscounts` (one estimate seen), a positive one is a
-  surcharge and stays out; invoices of open years with a discount are not
-  imported with it; the PDF was not looked at by eye, the editor not on a
+  surcharge and stays out; the PDF was not looked at by eye, the editor not on a
   real phone; received e-invoices with document allowances are not read.
+  Invoices with a discount and totals with a rounding cent come into the
+  import since 2026-12-12 (ADR-0037 "As built (2026-12-12)"): never run
+  with the real export; an advance invoice with a discount fails at the
+  command; whether sevdesk's own VAT figures used header or positions is
+  unknown; the sentences were not read by the owner.
 
 - Proposals in the import mappings (ADR-0038 slice 1, built 2026-12-06,
   limits in its "As built"): no e2e shows a proposal (harness exports use
@@ -641,8 +663,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   2026-12-10, limits in its "As built"): an existing filled mapping file
   or draft lacks the income rows, so a run reports
   `account_mapping_undecided` until they are decided; no proposals for
-  income rows; a foreign-currency income receipt is not applied in a
-  settlement; the cash-box payment of a foreign income receipt is not
+  income rows; the cash-box payment of a foreign income receipt is not
   booked; the option texts of the
   select "Art" were shortened (2026-12-10) and not looked at by eye;
   never run with the real export. Tests that
@@ -657,8 +678,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   takes `expense_refund` and the voucher comes in as a supplier credit
   note. Never run with the real export; a voucher with refund and income
   lines stays open (`open_receipt_refund_mixed_lines`); nothing links the
-  credit note to the original receipt; a refund in a foreign currency is not applied in a settlement
-  (`not_supported_yet`, the receipts stay ready); the e2e only counts the three kinds, it does
+  credit note to the original receipt; a refund in a foreign currency is applied in a settlement since
+  2026-12-13 (ADR-0025 "As built (2026-12-13)", never run with the real export); the e2e only counts the three kinds, it does
   not choose the refund; the new sentences were not read by the owner. A
   filled mapping file or draft of before keeps its income rows as they
   were decided.
@@ -691,8 +712,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 - Income receipts in a foreign currency (ADR-0045 slice 3, built
   2026-12-10, migration 0073, limits in its "As built"): the entry takes
-  the converted tax, not the stated one (Q-72 e); not in a settlement or
-  in several payments; `booking.record_income` stays base currency; the
+  the converted tax, not the stated one (Q-72 e); a settlement takes it since
+  2026-12-13 (ADR-0025), not several payments; `booking.record_income` stays base currency; the
   supply-day rate rule is tested with the toy country only (the Austrian
   module refuses the accrual tax point); never tried with a real payout
   statement, a real dollar credit or fetched rates; not seen on a phone.
@@ -813,8 +834,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   a foreign receipt the paid base gross only; no asset register for a
   year the country module does not reach (before 2025); the plan is not
   read under one snapshot; a hash mismatch in the middle of the download
-  breaks it after the audit event was written; `handover.record_export`
-  can be called without a download; at most 10 calendar years; an archive
+  breaks it after the audit event was written (the route writes the
+  event itself since 2026-12-12, `handover.record_export` is no command
+  any more); at most 10 calendar years; an archive
   above 4 GB was never tried; the year choice offers the last five
   calendar years; the cancellation rows have no unit test; whether the
   package is what an audit asks for was not checked at the source; never
@@ -826,7 +848,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   contact's layout, own fonts, extra texts and images and the layout file
   of slice 6 built 2026-12-11; a layout file carries no own font, only
   its name; italic
-  files of an own font are stored and not drawn; a text with a character
+  is drawn in the formatted description of a line only; a text with a character
   the font lacks is set in Inter as a whole; a letter paper as PDF is
   not supported, no JPEG paper was validated as PDF/A; limits in
   its "As built" sections; since 2026-12-15 type sizes per block and a free
@@ -859,10 +881,322 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `packages/einvoice/src/invoice-pdf.golden.test.ts` are never updated:
   a red golden test means old documents would change.
 
+- E 1a report (ADR-0051 slice 1, built 2026-12-12, limits in its "As
+  built"): the planned depreciation is a notice, not a line; tax owed as
+  the recipient without deduction shows as VAT received (Q-78 c); a
+  previous year without a form has no amounts per line; only 9200 has a
+  correction line; no `reportsAs` proposals for imported accounts; never
+  compared with a filed E 1a; page not seen by the owner, on a phone or
+  in English, the PDF by a test only; the German labels are the headings
+  of the E 2 notes, not the form's own wording; on a phone long words
+  of a label break in the middle. In two full e2e runs with screenshots
+  on 2026-12-12 `advance-part.spec.ts` ("an ordinary invoice deducts
+  300,00 …") failed its accessibility check once each and passed alone
+  and in the full runs without screenshots.
+
+- Closing a year (ADR-0051 slice 2, built 2026-12-12, limits in its "As
+  built"): the checklist links lead to lists, not to the single things
+  (receipts in review of all years, the bank page, the journal); a
+  receipt without a document date is not counted; who closed a year is
+  not shown; no reopening (Q-71); the sentences were not read by the
+  owner; seen in e2e screenshots only; no year with real data was
+  closed. `advance-part.spec.ts` fails its accessibility check in every
+  full e2e run with `MARIE_E2E_SCREENSHOTS=1` (four runs on 2026-12-12)
+  and passes without screenshots and alone: not looked into.
+
+- Private share of a receipt line (ADR-0051 slice 3, built 2026-12-12,
+  limits in its two "As built" sections): the default of a category
+  (migration 0083, `account.set_private_share_default`) is set on the
+  receipt review and the page "Kategorien"; it fills a line through
+  `receipt.update` when the share is left out, and lines are matched by
+  position, so reordered lines sent without the field can carry a share
+  to another line; a stored line does not say that its share came from
+  a default; the refusal for a tax code shows only after the attempt to
+  book; the tables of the page "Privat" scroll sideways on a phone; the
+  sentences were not read by the owner; refused for
+  reverse charge and intra-Community acquisitions; a foreign-currency
+  receipt only with a code without tax; not in series templates, the
+  import or bank bookings without a receipt; Q-80.
+
+- Monitors (ADR-0051 slice 4, built 2026-12-12, limits in its "As
+  built"): an advance invoice not paid in full is counted twice in part;
+  foreign-currency documents are left out; cash includes VAT and knows no
+  card payments; asset sales count (Q-79); one organization, not the
+  person; the sources stand open under every monitor and are English;
+  the sentences were not read by the owner; seen in e2e screenshots
+  only. When a limit changes by law: `packages/country-at/src/monitors.ts`
+  (the bookkeeping limit of 1 000 000 is announced).
+
+- Recapitulative statement (ADR-0051 slice 5, built 2026-12-12, limits
+  in its "As built"): nothing records a filed statement; a change of the
+  filing frequency within a year is not followed; due dates are not
+  moved off weekends; credit notes have no link to an invoice; the
+  e-invoice of a supply of goods names the buyer's country as the place
+  of delivery; the invoice editor never proposes the goods code by
+  itself; not offered to a small business (Q-82); no e2e with a problem
+  or a correction; the sentences were not read by the owner; never
+  compared with a filed statement.
+
+- Settings page "Kategorien" (ADR-0052, built 2026-12-12, web only,
+  limits in its "As built"): expense categories only; no creating,
+  renaming or archiving; no line number of the form; the member activity
+  words name no category; unsaved input of a row is lost on leaving the
+  page; not seen by eye or on a real phone; the sentences were not read
+  by the owner.
+
+- Follow-up review of 2026-12-12 (blocks 1 and 2 fixed on
+  `fix/review-2026-12-12-blocks-1-2`, migrations 0084 to 0088; the
+  findings file is local, `.claude/handover/review-findings-2026-12-12.md`):
+  the logo render still runs in the server process and
+  `layout.preview` has no cap of renders at once (a logo within the new
+  pixel limits inflates to about 64 MB); an oversized logo stored before
+  refuses rendering and issuing until a smaller one is stored; a footer
+  that is cut is reported by `layout.preview` only; the reversal of an
+  entry of a closed year is refused whatever its date (Q-71), a tax
+  point in a closed year and changes of documents, `account.reports_as`,
+  assets and tax profile periods of a closed year are not (the owner
+  decides); `cancelReopen` does not restore `scan_to_pay` (the revision
+  does not hold it); two confirmations of one invited address at once
+  were not tried in parallel; what was left of blocks 4 and 5 stands below
+  (checked read-only: C-8a part 2, the bookkeeping buffer year and
+  M-4.1 are decisions).
+- Review block 3 (built 2026-12-12, no migration): the list of EU VAT
+  id prefixes of the recapitulative statement was compared with a
+  secondary source only, and that `XI` counts for goods only was not
+  checked; the cash register monitor says "duty continues" from the
+  figures of the year before and sees no duty from earlier years; the
+  column "Abgezogen" of the handover lists is not limited to the
+  period's end; a VAT return period that straddles a change of the tax
+  profile follows the profile of its first day
+  (`unfiledVatPeriods`); an advance invoice with a document discount
+  of an open imported year falls out (`open_invoice_advance_discount`,
+  its sentences were not read by the owner); the default private share
+  in receipt series is still missing (a gap, not a fault); C-8b part 2
+  of the review did not hold.
+- Review block 4 (built 2026-12-12, no migration): a YAXI call that is
+  already running cannot be cancelled (the client libraries take no
+  signal; the deadline only stops new calls); `bank_connection.fetch`
+  still makes two provider calls in one transaction; inquiry mails are
+  still sent inside the command's transaction, now for 60 s at most (the
+  rest at the next look), and a failed send starts the cooldown too; the
+  ECB download fails with a missing rate when all three external-call
+  slots are busy; at most two handover packages (preview or download) at
+  once, a third is refused with `handover_busy` (the page shows the
+  server's sentence, not looked at); any change of a member's role
+  declines what their agents have waiting, the grants stay; an approved
+  agent action runs with the stored scopes cut to what the approving
+  person holds now (the grant's scopes are not read again against the
+  role); `bank_connection.search_banks` needs `bank_connections:write`;
+  the audit log of receipt series and of the company proposal holds ids,
+  counts and flags only from now on (older events keep what they hold);
+  `documents.get` per open invoice in `bank_transaction.suggest_settlement`
+  is not batched; the export reader refuses symlinks in every export,
+  sealed or not; the web fixes with keys (review page, series, inquiry,
+  VAT and ZM period, member activity, layout editor, bank connection)
+  have no test of their own; M-4.1 and M-4.3 of the review are untouched
+  (the owner decides).
+- Review block 5 (built 2026-12-12, no migration; the review is worked
+  through with it): not done: the untyped `sql<Row>` queries (M-11, open
+  since the review before), L-6 (style only), `'de-AT'` in
+  `commands-layouts.ts` (the document language is a closed type of
+  invoicing and einvoice) and the German CSV header and "FinanzOnline"
+  in `recapitulative-statement.ts` (L-7: where such texts live is a
+  decision). A layout with an unknown key or above 64 KB is refused on
+  create, update and preview; one stored before can be copied and
+  restored, an update of it must drop the extra keys. The backup key
+  event goes to an organization the installation owner owns (refused
+  without one); the keys are not zeroed when the audit write fails. A
+  consent that fails to record destroys a new OAuth grant, an existing
+  one keeps the scopes just saved. `stop_grace_period` is 60 s (not
+  tried in a real stack). `setStandard` of layouts is not locked (the
+  unique index answers with `layout_version_conflict`). Without a test:
+  the log redaction of the invitation token, the password length, the
+  backup key organization, the paging of filings in the reversal
+  preview, the lock of `setDeleted`, the uuid joins, `sendDraft`.
+
+- Second reading of the review fixes (built 2026-12-13, migration 0089;
+  the findings file is local,
+  `.claude/handover/review-findings-2026-12-13.md`): the logo check
+  walks the whole PNG and inflates its data with a limit, at storing
+  and at every render (about 20 ms for a 16-megapixel logo, in the
+  server process; a cache by file hash is not built); a 16-bit RGBA
+  logo near the pixel limit is refused; PNG checksums are not checked
+  (png-js does not either); a JPEG with marker C8 or CC before its
+  frame is refused. The column "Abgezogen" of the handover invoice list
+  is empty for an invoice in a foreign currency (the amount is in the
+  document's currency and the list has no original column for it).
+  Without a test: `isLogo` of the layout repository, the fetch lock
+  that now waits for the rollback hook.
+
+- List filters (ADR-0053, built 2026-12-13, limits in its "As built"):
+  no page was seen by eye, on a phone, in dark mode or in English; the
+  sentences were not read by the owner; the currency note assumes EUR;
+  no payment date column on receipts; the commands do not refuse `from`
+  after `to`; free text search on receipts, journal and "Privat" is
+  open (ADR).
+
+- Name and formatted description of a line (ADR-0054, built 2026-12-13,
+  migration 0090, limits in its "As built"): a command needs `name` on
+  every line, the old single `description` is refused; legacy lines of
+  issued documents keep their one text; the editor does not offer the
+  layout's colours and reduces pasted text by itself; no real sevdesk
+  HTML was seen; not seen by the owner, on a phone or in dark mode; the
+  sentences were not read by the owner.
+
+- One toolbar over every list (ADR-0055, built 2026-12-13, limits in
+  its "As built"): the access log keeps its own form under the toolbar;
+  view switches (state, status, role, archived) are no chips; the panel
+  starts closed for an amount from the address; only invoices and
+  receipts were seen in screenshots (not dark mode, not English); the
+  sentences were not read by the owner.
+
+- Belegerkennung set up in the web app (ADR-0056, built 2026-12-13,
+  migration 0091, limits in its "As built"): the variables
+  `MARIE_EXTRACTION`, `MARIE_OLLAMA_MODEL`, `MARIE_OLLAMA_URL` are no
+  longer read (the server warns at start); never run against a real
+  Ollama or in the Docker image; `extraction_settings.check` needs no
+  approval for an agent that holds the scope; several organizations of
+  different owners on one installation can each point the server into
+  the operator's network; a receipt with a failed run is not in the inbox
+  offer; no page was seen by eye, on a phone, in dark mode or in English;
+  the sentences were not read by the owner. The older item "Model
+  extraction (ADR-0030)" holds except where it speaks of the provider as
+  a setting of the installation.
+
+- Proposals for the lines of a receipt (ADR-0057; section 1 and the
+  supplier history built 2026-12-13, limits in its two "As built"): a
+  receipt with only a gross amount read gets no line; a receipt read
+  before is not read again; the mark of a history proposal is gone after
+  a reload; imported closed years give no history (archived categories);
+  nothing was seen by eye or on a phone; the sentences were not read by
+  the owner. The subject and assigning (built 2026-12-13, migration
+  0092, third "As built"): not for structured e-invoices; measured with
+  `gemma4:12b` on synthetic documents and invented subjects only, the
+  private set was not run with prompt 3; never run through the server
+  with a real model; the assigning prompt says "expense category" for an
+  income receipt too.
+
+- Reading a receipt again and the hint of the person (ADR-0057 "Reading
+  again, and a hint of the person", built 2026-12-14, migration 0093):
+  reading again replaces also what the person changed (the dialog says
+  so); a run whose receipt changed meanwhile ends as `not_applied`; the
+  first reading from the inbox has no hint field; the hint was never run
+  against a real model and its effect is not measured; no e2e; nothing
+  seen by eye or on a phone; the sentences were not read by the owner.
+
 ## Waiting for the owner
 
-- Document layouts (ADR-0050 slices 1 to 6 begun): `pnpm db:migrate`
-  (migrations 0078 to 0083), `pnpm web:build`, restart the server. New invoices and estimates
+- Reading again and the hint (ADR-0057): `pnpm db:migrate` (migration
+  0093), `pnpm web:build`, restart the server; the installation on port
+  3950: `deploy/marie update`. Upload a receipt with "Was ist das für
+  ein Beleg?" filled in and look at the proposed category; on a receipt
+  in review use "Noch einmal lesen lassen" with a changed hint.
+
+- Proposals on the review page (ADR-0057): `pnpm db:migrate` (migration
+  0092), `pnpm web:build`, restart the server; the installation on port
+  3950: `deploy/marie update`. Upload a fuel receipt: the line should
+  read "Diesel" with "Kfz-Kosten" and its tax code proposed. Run the
+  benchmark over the private set once with the new prompt and compare
+  with the run of 2026-12-02. Upload the photo receipt again and look at the line, at "Laut
+  Dokument" and at the count in the note; book two receipts of one
+  supplier and open a third: category and tax code should stand there
+  with "Wie bei früheren Belegen dieses Lieferanten".
+
+- Belegerkennung (ADR-0056): `pnpm db:migrate` (migration 0091), `pnpm
+  web:build`, restart the server; follow the hint above "Belege" to
+  "Einstellungen, Belegerkennung", check `http://127.0.0.1:11434`, choose
+  a model, save, and let the receipts in the inbox be read; look at the
+  marks on one receipt with a text layer and one photo; read the
+  sentences. This is also the first run of the extraction through the
+  server with a real model.
+
+- One toolbar for search and filters (ADR-0055): `pnpm web:build`,
+  restart the server (no migration); look at "Belege", "Rechnungen",
+  "Bank" and "Kontakte", open "Filter", set an amount and remove its chip.
+
+- Name and description of a line (ADR-0054): `pnpm db:migrate`
+  (migration 0090), `pnpm web:build`, restart the server; write an
+  invoice with a formatted description (bold, a list, a colour), look at
+  the preview and the PDF, open an invoice issued before (it must look as
+  it did), give an item a description and choose it in a line, switch on
+  "Bezeichnung einer Position fett drucken" in a layout. A connected
+  agent must send `name` for a line from now on.
+
+- List filters (ADR-0053): `pnpm web:build`, restart the server (no
+  migration); on "Belege" choose "Dieser Monat" and, under "Datum",
+  "Zahlungsdatum", then an amount under "Weitere Filter"; open a VAT
+  period and follow "Belege dieses Zeitraums" and "Rechnungen dieses
+  Zeitraums"; look at "Bank" (Eingang/Ausgang), "Privat" and the tab
+  "Alle" of the invoices; read the sentences.
+
+- Foreign-currency receipts in settlements (ADR-0025 "As built
+  (2026-12-13)"): `pnpm web:build`, restart the server; on the bank page
+  explain the Payoneer credit of 2025-05-07 with "Mit mehreren Teilen
+  erklären" (the USD receipt with "Betrag auf dem Konto" and its counter
+  part), or let a new import run apply it.
+
+- Review fixes (2026-12-12): after the merge `pnpm db:migrate`
+  (migrations 0084 to 0089), `pnpm web:build`, restart the server; look
+  at one invoice preview with the own logo and download one
+  "Übergabepaket". Decide: a tax point in a closed year, locks on
+  documents and `account.reports_as` of a closed year, whether
+  `advisor_books` may change bank accounts, and the buffer year of the
+  bookkeeping monitor (§ 189 UGB, tax advisor).
+  From block 3: look at "Registrierkasse" under "Grenzen im Blick" and
+  at the open items of an "Übergabepaket" with a deducted advance
+  invoice; ask the tax advisor whether VAT of a reversal or credit
+  note reduces its own E 1a line (9093/9233, C-8a part 2).
+  From block 4: nothing to migrate; on "Bank" switch between two
+  accounts while an import is open, and open two layouts one after the
+  other in "Einstellungen, Layouts" (unsaved changes must not travel).
+
+- Categories (ADR-0052): `pnpm web:build`, restart the server; open
+  "Einstellungen, Kategorien", set, change and remove a default private
+  share, then choose that category on a receipt in review; for an own
+  category choose and take back "Zählt im Jahresabschluss als".
+
+- Recapitulative statement (ADR-0051 slice 5): `pnpm web:build`, restart
+  the server; under "Umsatzsteuer, Zusammenfassende Meldung" open a
+  period with invoices to EU businesses and compare it with the
+  statement filed for it. Q-81 and Q-82 go to the tax advisor.
+
+- Monitors (ADR-0051 slice 4): `pnpm web:build`, restart the server (no
+  migration of its own; 0082 belongs to the private share), look at
+  "Grenzen im Blick" on the overview and read the sentences. Q-79 goes
+  to the tax advisor.
+
+- Private share (ADR-0051 slice 3): `pnpm db:migrate` (migration 0082),
+  `pnpm web:build`, restart the server; on the review of a telephone
+  receipt switch on "Privatanteil", book it and look at the booking
+  preview, the page "Privat" and the E 1a line; then (migration 0083)
+  "Als Vorgabe für diese Kategorie speichern" and a second receipt of
+  that category. Say whether the full-assignment alternative of § 12
+  Abs 2 Z 1 UStG is needed.
+
+- Closing a year (ADR-0051 slice 2): `pnpm db:migrate` (migration
+  0081), `pnpm web:build`, restart the server; open "Jahresabschluss,
+  Jahr abschließen" for 2025 and read the checklist and the sentences.
+  Do not close a year on the local server that you still want to book
+  in: there is no way back. Q-71 goes to the tax advisor before the
+  first real close.
+
+- E 1a report (ADR-0051 slice 1): `pnpm db:migrate` (migration 0080),
+  `pnpm web:build`, restart the server; open "Jahresabschluss", expand a
+  Kennzahl down to a booking, give an own account a category under "In
+  keiner Kennzahl", download PDF and CSV. After a real import: compare
+  an imported year with the E 1a that was filed. Q-78 goes to the tax
+  advisor.
+
+- Settlements on the bank page (ADR-0025, 2026-12-12): `pnpm web:build`,
+  restart the server, then on an open credit "Mit mehreren Teilen
+  erklären": a proposal ("Vorschlag übernehmen"), two invoices in one
+  sum, an invoice with a fee
+  without a document, post, and look at the entry, the invoice page and
+  the reversal dialog. Q-50 goes to the tax advisor.
+
+- Document layouts (ADR-0050 slices 1 to 6 begun): `pnpm install`,
+  `pnpm db:migrate` (migrations 0094 to 0097), `pnpm web:build`, restart
+  the server. New invoices and estimates
   are drawn with the new Inter files (names such as "Łukasz" print now);
   look at one preview. Then "Einstellungen, Layouts": make a layout,
   change font, colour, logo place and footer, look at the six sample
@@ -953,8 +1287,6 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   docs/spikes/0033-deployment-notes.md).
 - Compare `private/import-totals.csv` with the sevdesk figures before any
   real import.
-- Try the extraction once through the server and the review page
-  (`MARIE_EXTRACTION=ollama`, `MARIE_OLLAMA_MODEL`).
 - Send the tax-advisor questions (Q-48 and the priority-A ones first).
 - Before the first real import: look at the deviations
   `closed_year_vat_payment_as_expense` and Q-66; read EStR Rz 744 to 762

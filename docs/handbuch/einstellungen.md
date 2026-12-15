@@ -23,6 +23,8 @@ nur, wenn Ihre Rolle den Bereich sehen darf.
 | **Bankabruf** | `/settings/bank-fetch` (nur Inhaber) | [bankabruf.md](bankabruf.md) |
 | **Bankkonten** | `/settings/bank-accounts` | unten, [bank.md](bank.md) |
 | **Fahrzeuge** | `/settings/vehicles` | unten |
+| **Kategorien** | `/settings/categories` | unten |
+| **Belegerkennung** | `/settings/extraction` (Stand für alle, ändern nur Inhaber) | [e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md) |
 | **Eröffnungssalden** | `/settings/opening-balances` | [eroeffnung.md](eroeffnung.md) |
 | **Import aus dem alten System** | `/settings/import` | [import-sevdesk.md](import-sevdesk.md) |
 | **Einrichtung** | nur wenn die Einrichtungsliste ausgeblendet ist | [erste-schritte.md](erste-schritte.md) |
@@ -150,6 +152,48 @@ CO2-Ausstoß)**. Jede Zeile in der Liste hat **Ändern** und **Löschen**; Lösc
 ist damit nichts …", **Ja, löschen**). Die Seite sagt selbst, dass nichts davon von einer
 Steuerberatung geprüft wurde. Hintergrund: [ADR-0038](../adr/0038-proposals-for-the-import-mappings.md).
 
+## Kategorien
+
+Unter **Kategorien** (`/settings/categories`; auch über die Befehlspalette, `Strg+K`) stehen die Ausgabenkategorien Ihres
+Kontenplans: alle Ausgabenkonten, die keine Systemkonten sind. Einnahmenkategorien und andere Konten stehen hier nicht.
+Die Karte erscheint für alle, die das Hauptbuch lesen dürfen. Oben sagt die Seite, dass eine Vorgabe nur für künftige
+Belege gilt und keinen Beleg ändert, der schon erfasst ist.
+
+Jede Kategorie ist eine Zeile mit Name, Nummer und den Marken **Eigene** (selbst angelegt), **Importiert** und
+**Archiviert**. Eine Kurzfassung steht dabei: der Privatanteil der Vorgabe ("Privatanteil 20 %" oder "Keine Vorgabe") und
+bei einer eigenen Kategorie, als was sie im Jahresabschluss zählt ("zählt als …" oder "Nicht zugeordnet"). Mit dem Knopf
+auf dem Namen klappt die Zeile auf (Tastatur: Eingabetaste). Eine Eingabe, die Sie noch nicht gespeichert haben, bleibt
+erhalten, wenn Sie die Zeile zuklappen, solange Sie auf der Seite bleiben.
+
+Aufgeklappt zeigt eine Zeile:
+
+- den **üblichen Steuercode** der Kategorie, wenn sie einen hat, und den **abzugsfähigen Anteil**, wenn er unter 100 %
+  liegt (nur zur Ansicht; beides ändern Sie hier nicht);
+- den Abschnitt **Privatanteil**: **Privatanteil in Prozent** (zum Beispiel 20 oder 12,5; größer als 0 und höchstens 100),
+  **Wie ermittelt?** (höchstens 200 Zeichen) und **Vorgabe speichern**. Hat die Kategorie eine Vorgabe, gibt es auch
+  **Vorgabe entfernen**. Dieselbe Vorgabe setzen Sie auch auf der Prüfseite eines Belegs
+  ([belege.md](belege.md)); hier sehen Sie alle auf einmal;
+- bei einer **eigenen** Kategorie den Abschnitt **Jahresabschluss**: unter **Zählt als** wählen Sie die Kategorie des
+  Jahresabschlusses und bestätigen mit **Zuordnen**; **Zuordnung zurücknehmen** nimmt die Wahl wieder weg; ein Link führt zum
+  [Jahresabschluss](jahresabschluss.md). Eine Kategorie des Kontenplans zeigt diesen Abschnitt nicht: Sie ist ihre eigene
+  Kategorie.
+
+Über der Liste suchen Sie nach Name oder Nummer (Akzente und Groß- und Kleinschreibung zählen nicht) und schränken mit
+**Nur mit Vorgabe** ein. Archivierte Kategorien sind zunächst ausgeblendet; gibt es welche, zeigt der Schalter
+**Archivierte anzeigen** sie in derselben Liste, und die Seite sagt, wie viele archivierte Kategorien eine Vorgabe haben.
+Eine archivierte Kategorie behält ihre Vorgabe; Sie können sie setzen, ändern und entfernen. Sie wirkt wieder, sobald die
+Kategorie aktiv ist.
+
+Ändern dürfen Sie mit dem Recht, Buchungen zu erfassen (Inhaber, Mitglied, Steuerberatung mit Buchungsrecht). Ohne dieses
+Recht sehen Sie die Liste mit den Werten als Text, ohne Felder und Knöpfe. Jeder Knopf führt einen Befehl aus
+(`account.set_private_share_default`, `account.set_report_category`); nichts wird für mehrere Kategorien auf einmal
+gespeichert. Die Seite funktioniert am Telefon (die Felder stehen untereinander).
+
+Was die Seite nicht kann: Kategorien anlegen, umbenennen oder archivieren (das geht über Agenten, siehe
+[journal.md](journal.md)), die Nummer der Kennzahl im Formular zeigen (sie hängt vom Jahr ab; sie steht im
+Jahresabschluss), Einnahmenkategorien oder den üblichen Steuercode ändern. Hintergrund:
+[ADR-0052](../adr/0052-settings-page-for-categories.md).
+
 ## Bankkonten
 
 Die Seite **Bankkonten** listet die Konten, für die Sie Kontoauszüge einlesen: Geschäftskonto,
@@ -223,7 +267,7 @@ laden** holt mehr.
 Siehe [befehle/organization_profile.md](befehle/organization_profile.md),
 [befehle/number_sequence.md](befehle/number_sequence.md),
 [befehle/invoice_policy.md](befehle/invoice_policy.md), [befehle/tax_profile.md](befehle/tax_profile.md),
-[befehle/vehicle.md](befehle/vehicle.md), [befehle/bank_account.md](befehle/bank_account.md) und
+[befehle/vehicle.md](befehle/vehicle.md), [befehle/account.md](befehle/account.md), [befehle/bank_account.md](befehle/bank_account.md) und
 [befehle/file_access.md](befehle/file_access.md).
 
 ## Grenzen

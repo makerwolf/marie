@@ -1,15 +1,18 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { InvitationConflictError, PgAuthStore } from './auth-store.js';
+import { InvitationConflictError, InvitationSignInRequiredError, PgAuthStore } from './auth-store.js';
+import { createDatabase } from './connection.js';
 import { createOrganization } from './bootstrap.js';
 import { PgAuditLog } from './audit-log.js';
 import { PgMemberRepository } from './member-repository.js';
 import { bindTransaction } from './unit-of-work.js';
-import { createTestDatabase, databaseTestsEnabled, seedOrganization, type TestDatabase } from './testing.js';
+import { createTestDatabase, databaseTestsEnabled, inOrganization, seedOrganization, type TestDatabase } from './testing.js';
 
 const T0 = new Date('2026-03-01T10:00:00Z');
 const at = (seconds: number): Date => new Date(T0.getTime() + seconds * 1000);
 const DAY = 86_400;
+/** The layout of a sealed value (0x01, key id, nonce, ciphertext, tag), which the database checks. */
+const sealedLike = (tag: string): Buffer => Buffer.concat([Buffer.from([1]), Buffer.alloc(40, tag)]);
 const sha = (token: string): Buffer => createHash('sha256').update(token).digest();
 
 describe.skipIf(!databaseTestsEnabled)('members and invitations (migration 0075)', () => {
@@ -191,10 +194,10 @@ describe.skipIf(!databaseTestsEnabled)('members and invitations (migration 0075)
       expect(view).toMatchObject({ hasLogin: false, userId: null });
       const userId = '0197a0a0-0000-7000-8000-000000000001';
       expect(await store.inviteeEnrolment(hash, at(2))).toBeUndefined();
-      expect(await store.enrolInvitee(hash, at(2), userId, '$argon2id$first', Buffer.from('sealed-1'))).toBe(true);
+      expect(await store.enrolInvitee(hash, at(2), userId, '$argon2id$first', sealedLike('1'))).toBe(true);
       // choosing again replaces the earlier attempt
-      expect(await store.enrolInvitee(hash, at(3), userId, '$argon2id$second', Buffer.from('sealed-2'))).toBe(true);
-      expect(await store.inviteeEnrolment(hash, at(4))).toEqual({ userId, passwordHash: '$argon2id$second', pendingSecret: Buffer.from('sealed-2') });
+      expect(await store.enrolInvitee(hash, at(3), userId, '$argon2id$second', sealedLike('2'))).toBe(true);
+      expect(await store.inviteeEnrolment(hash, at(4))).toEqual({ userId, passwordHash: '$argon2id$second', pendingSecret: sealedLike('2') });
       // nothing exists yet
       expect(await store.loginLookup('newcomer@example.test')).toBeUndefined();
       expect(await store.memberships(userId, at(4))).toEqual([]);
@@ -205,7 +208,7 @@ describe.skipIf(!databaseTestsEnabled)('members and invitations (migration 0075)
         userId,
         userExists: false,
         passwordHash: '$argon2id$second',
-        pendingSecret: Buffer.from('sealed-2'),
+        pendingSecret: sealedLike('2'),
         step: 12345,
         recoveryHashes: ['a'.repeat(64), 'b'.repeat(64)],
       });
@@ -215,15 +218,62 @@ describe.skipIf(!databaseTestsEnabled)('members and invitations (migration 0075)
       expect(await store.remainingRecoveryCodes(userId)).toBe(2);
       // used up: no second go, no enrolment left
       expect(await store.findInvitation(hash, at(6))).toBeUndefined();
-      expect(await store.enrolInvitee(hash, at(7), userId, '$argon2id$x', Buffer.from('x'))).toBe(false);
-      expect(await store.acceptAsNewPerson({ tokenHash: hash, now: at(8), userId, userExists: true, passwordHash: 'x', pendingSecret: Buffer.from('x'), step: 1, recoveryHashes: [] })).toBeUndefined();
+      expect(await store.enrolInvitee(hash, at(7), userId, '$argon2id$x', sealedLike('x'))).toBe(false);
+      expect(await store.acceptAsNewPerson({ tokenHash: hash, now: at(8), userId, userExists: true, passwordHash: 'x', pendingSecret: sealedLike('x'), step: 1, recoveryHashes: [] })).toBeUndefined();
+    });
+
+    it('refuses to write credentials for an address with a confirmed sign-in or another user row, and then changes nothing', async () => {
+      const person = await signInUser('guarded@example.test');
+      const before = (await t.admin.query(`SELECT password_hash, totp_secret FROM user_credential WHERE user_id = $1`, [person.userId])).rows[0];
+      const { token } = await invite('guarded@example.test', 'advisor_reads');
+      const accept = (userId: string, userExists: boolean) =>
+        store.acceptAsNewPerson({ tokenHash: sha(token), now: at(5), userId, userExists, passwordHash: '$argon2id$evil', pendingSecret: sealedLike('e'), step: 7, recoveryHashes: ['c'.repeat(64)] });
+      // a random id for a confirmed address, with and without a user row of that id
+      await expect(accept('0197a0a0-0000-7000-8000-0000000000b1', false)).rejects.toBeInstanceOf(InvitationSignInRequiredError);
+      await expect(accept('0197a0a0-0000-7000-8000-0000000000b1', true)).rejects.toBeInstanceOf(InvitationSignInRequiredError);
+      // the right id, but the sign-in is confirmed already
+      await expect(accept(person.userId, true)).rejects.toBeInstanceOf(InvitationSignInRequiredError);
+      expect((await t.admin.query(`SELECT password_hash, totp_secret FROM user_credential WHERE user_id = $1`, [person.userId])).rows[0]).toEqual(before);
+      expect((await t.admin.query(`SELECT 1 FROM recovery_code WHERE user_id = $1 AND code_hash = $2`, [person.userId, 'c'.repeat(64)])).rowCount).toBe(0);
+      expect((await t.admin.query(`SELECT 1 FROM app_user WHERE email = 'guarded@example.test'`)).rowCount).toBe(1);
+      expect((await t.admin.query(`SELECT 1 FROM membership WHERE organization_id = $1 AND user_id = $2`, [org.organizationId, person.userId])).rowCount).toBe(0);
+      expect(await store.findInvitation(sha(token), at(6))).toBeDefined();
+    });
+
+    it('lets an unconfirmed user row of the address take the credentials, and refuses another id for it', async () => {
+      const { token } = await invite('halfway@example.test', 'advisor_reads');
+      const existing = (await t.admin.query<{ id: string }>(`INSERT INTO app_user (email, display_name) VALUES ('halfway@example.test', 'Half') RETURNING id`)).rows[0]?.id as string;
+      const accept = (userId: string, userExists: boolean) =>
+        store.acceptAsNewPerson({ tokenHash: sha(token), now: at(5), userId, userExists, passwordHash: '$argon2id$half', pendingSecret: sealedLike('h'), step: 9, recoveryHashes: ['d'.repeat(64)] });
+      await expect(accept('0197a0a0-0000-7000-8000-0000000000b2', false)).rejects.toBeInstanceOf(InvitationSignInRequiredError);
+      expect(await store.findInvitation(sha(token), at(6))).toBeDefined();
+      expect(await accept(existing, true)).toEqual({ organizationId: org.organizationId, role: 'advisor_reads' });
+      expect(await store.loginLookup('halfway@example.test')).toMatchObject({ userId: existing, totpConfirmed: true });
+    });
+
+    it('keeps the pending secret of an enrolment as a sealed value and lists and re-seals it for the key rotation (owner role only)', async () => {
+      const { token } = await invite('rotating@example.test', 'advisor_reads');
+      const hash = sha(token);
+      const userId = '0197a0a0-0000-7000-8000-0000000000b3';
+      await expect(store.enrolInvitee(hash, at(2), userId, '$argon2id$x', Buffer.from('plain'))).rejects.toThrow(/invitation_enrolment_pending_secret_sealed/u);
+      expect(await store.enrolInvitee(hash, at(2), userId, '$argon2id$x', sealedLike('o'))).toBe(true);
+      const owner = new PgAuthStore(createDatabase(t.ownerPool()));
+      const listed = (await owner.inviteeEnrolmentSecrets()).filter((row) => row.userId === userId);
+      expect(listed).toEqual([{ invitationId: expect.any(String), userId, pendingSecret: sealedLike('o') }]);
+      const invitationId = listed[0]?.invitationId as string;
+      expect(await owner.resealInviteeEnrolment(invitationId, sealedLike('stale'), sealedLike('n'))).toBe(false);
+      expect(await owner.resealInviteeEnrolment(invitationId, sealedLike('o'), sealedLike('n'))).toBe(true);
+      expect((await store.inviteeEnrolment(hash, at(3)))?.pendingSecret).toEqual(sealedLike('n'));
+      // the application role has no access to the bulk functions
+      await expect(store.inviteeEnrolmentSecrets()).rejects.toThrow(/permission denied/u);
+      await expect(store.resealInviteeEnrolment(invitationId, sealedLike('n'), sealedLike('o'))).rejects.toThrow(/permission denied/u);
     });
 
     it('refuses the enrolment of an address that can sign in already', async () => {
       await signInUser('known@example.test');
       const { token } = await invite('known@example.test', 'advisor_reads');
       expect((await store.findInvitation(sha(token), at(1)))?.hasLogin).toBe(true);
-      expect(await store.enrolInvitee(sha(token), at(2), '0197a0a0-0000-7000-8000-000000000002', '$argon2id$x', Buffer.from('x'))).toBe(false);
+      expect(await store.enrolInvitee(sha(token), at(2), '0197a0a0-0000-7000-8000-000000000002', '$argon2id$x', sealedLike('x'))).toBe(false);
     });
   });
 
@@ -298,6 +348,84 @@ describe.skipIf(!databaseTestsEnabled)('members and invitations (migration 0075)
       for (let i = 0; i < 101; i += 1) await audit(org.organizationId, { type: 'user', id: person.userId }, 'journal.post', 20 + i);
       const advisor = (await inOrg(org.organizationId, (repository) => repository.list())).find((m) => m.userId === person.userId)!;
       expect((await inOrg(org.organizationId, (repository) => repository.activitySummary(org.ownerUserId))).find((s) => s.membershipId === advisor.id)?.unseen).toBe(100);
+    });
+  });
+  describe('hardening of the review (migration 0088)', () => {
+    const asApp = <T>(work: (client: import('pg').PoolClient) => Promise<T>, organizationId = org.organizationId): Promise<T> =>
+      inOrganization(t.app, organizationId, work, { type: 'user', id: org.ownerUserId });
+
+    it('keeps the owner: no delete, no demotion, no move, nobody else becomes owner; the application role cannot delete a membership', async () => {
+      const person = await signInUser('hardening@example.test');
+      await t.admin.query(`INSERT INTO membership (organization_id, user_id, role) VALUES ($1, $2, 'member')`, [org.organizationId, person.userId]);
+      await expect(t.admin.query(`DELETE FROM membership WHERE organization_id = $1 AND user_id = $2`, [org.organizationId, org.ownerUserId])).rejects.toThrow(/membership_owner/u);
+      await expect(t.admin.query(`UPDATE membership SET role = 'member' WHERE organization_id = $1 AND user_id = $2`, [org.organizationId, org.ownerUserId])).rejects.toThrow(/membership_owner/u);
+      await expect(t.admin.query(`UPDATE membership SET user_id = $3 WHERE organization_id = $1 AND user_id = $2`, [org.organizationId, org.ownerUserId, person.userId])).rejects.toThrow(/membership_owner|duplicate key/u);
+      await expect(t.admin.query(`UPDATE membership SET role = 'owner' WHERE organization_id = $1 AND user_id = $2`, [org.organizationId, person.userId])).rejects.toThrow(/membership_owner/u);
+      await expect(asApp((client) => client.query(`UPDATE membership SET role = 'owner' WHERE user_id = $1`, [person.userId]))).rejects.toThrow(/membership_owner/u);
+      await expect(asApp((client) => client.query(`DELETE FROM membership WHERE user_id = $1`, [person.userId]))).rejects.toThrow(/permission denied/u);
+      // what the product does still works
+      await asApp((client) => client.query(`UPDATE membership SET role = 'advisor_books', agents_allowed = false WHERE user_id = $1`, [person.userId]));
+      await asApp((client) => client.query(`UPDATE membership SET created_at = created_at WHERE role = 'owner'`));
+    });
+
+    it('lets an invitation be accepted or revoked once, and change nothing else', async () => {
+      const { record } = await invite('frozen@example.test', 'advisor_reads');
+      await expect(asApp((client) => client.query(`UPDATE invitation SET role = 'member' WHERE id = $1`, [record.id]))).rejects.toThrow(/invitation_frozen/u);
+      await expect(asApp((client) => client.query(`UPDATE invitation SET expires_at = expires_at + interval '1 day' WHERE id = $1`, [record.id]))).rejects.toThrow(/invitation_frozen/u);
+      await asApp((client) => client.query(`UPDATE invitation SET revoked_at = $2 WHERE id = $1`, [record.id, at(5)]));
+      await expect(asApp((client) => client.query(`UPDATE invitation SET revoked_at = NULL WHERE id = $1`, [record.id]))).rejects.toThrow(/invitation_frozen/u);
+      await expect(asApp((client) => client.query(`UPDATE invitation SET revoked_at = $2 WHERE id = $1`, [record.id, at(6)]))).rejects.toThrow(/invitation_frozen/u);
+    });
+
+    it('does not let an accepted invitation be revoked or a revoked one be accepted', async () => {
+      const person = await signInUser('exclusive@example.test');
+      const accepted = (await invite('accepted-first@example.test', 'advisor_reads')).record;
+      await t.admin.query(`UPDATE invitation SET accepted_at = $2, accepted_user_id = $3 WHERE id = $1`, [accepted.id, at(5), person.userId]);
+      await expect(t.admin.query(`UPDATE invitation SET revoked_at = $2 WHERE id = $1`, [accepted.id, at(6)])).rejects.toThrow(/invitation_frozen/u);
+      const revoked = (await invite('revoked-first@example.test', 'advisor_reads')).record;
+      await t.admin.query(`UPDATE invitation SET revoked_at = $2 WHERE id = $1`, [revoked.id, at(5)]);
+      await expect(t.admin.query(`UPDATE invitation SET accepted_at = $2, accepted_user_id = $3 WHERE id = $1`, [revoked.id, at(6), person.userId])).rejects.toThrow(/invitation_frozen/u);
+    });
+
+    it('refuses the activity mark of a membership of another organization', async () => {
+      const stranger = await signInUser('mark-stranger@example.test');
+      const own = (await t.admin.query(`SELECT id FROM membership WHERE organization_id = $1 AND user_id = $2`, [stranger.organizationId, stranger.userId])).rows[0].id as string;
+      await expect(
+        t.admin.query(`INSERT INTO member_activity_seen (organization_id, viewer_user_id, membership_id, seen_seq, updated_at) VALUES ($1, $2, $3, 0, now())`, [org.organizationId, org.ownerUserId, own]),
+      ).rejects.toThrow(/member_activity_seen_membership_fk/u);
+    });
+
+    it('names pg_temp last in every SECURITY DEFINER function of the schema that sets a search_path', async () => {
+      const bad = await t.admin.query(
+        `SELECT p.oid::regprocedure::text AS fn FROM pg_proc p, unnest(p.proconfig) c
+         WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef AND c LIKE 'search_path=%' AND c NOT LIKE '%pg_temp'`,
+      );
+      expect(bad.rows).toEqual([]);
+      const unset = await t.admin.query(`SELECT p.oid::regprocedure::text AS fn FROM pg_proc p WHERE p.pronamespace = 'public'::regnamespace AND p.prosecdef AND p.proconfig IS NULL`);
+      expect(unset.rows).toEqual([]);
+    });
+
+    it('resolves an agent grant only while its person is a member who may have agents', async () => {
+      const person = await signInUser('grant@example.test');
+      await t.admin.query(`INSERT INTO membership (organization_id, user_id, role) VALUES ($1, $2, 'member')`, [org.organizationId, person.userId]);
+      const grant = (
+        await t.admin.query(
+          `INSERT INTO agent_grant (organization_id, client_id, client_name, granted_by_user_id, scopes, oidc_grant_id) VALUES ($1, 'c', 'Client', $2, '{ledger:read}', 'oidc-hardening') RETURNING id`,
+          [org.organizationId, person.userId],
+        )
+      ).rows[0].id as string;
+      const resolve = async (now: Date) => (await t.app.query(`SELECT id FROM agent_grant_resolve('oidc-hardening', $1, 60)`, [now])).rows;
+      const used = async () => (await t.admin.query(`SELECT last_used_at FROM agent_grant WHERE id = $1`, [grant])).rows[0].last_used_at as Date | null;
+      expect(await resolve(at(1))).toEqual([{ id: grant }]);
+      await t.admin.query(`UPDATE membership SET agents_allowed = false WHERE organization_id = $1 AND user_id = $2`, [org.organizationId, person.userId]);
+      await t.admin.query(`UPDATE agent_grant SET last_used_at = NULL WHERE id = $1`, [grant]);
+      expect(await resolve(at(2))).toEqual([]);
+      expect(await used()).toBeNull();
+      await t.admin.query(`UPDATE membership SET agents_allowed = true, expires_at = $3 WHERE organization_id = $1 AND user_id = $2`, [org.organizationId, person.userId, at(10)]);
+      expect(await resolve(at(5))).toEqual([{ id: grant }]);
+      expect(await resolve(at(11))).toEqual([]);
+      await t.admin.query(`UPDATE membership SET expires_at = NULL, ended_at = $3 WHERE organization_id = $1 AND user_id = $2`, [org.organizationId, person.userId, at(12)]);
+      expect(await resolve(at(13))).toEqual([]);
     });
   });
 });

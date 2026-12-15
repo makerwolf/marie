@@ -153,6 +153,8 @@ export class PgDocumentLayoutRepository implements DocumentLayoutRepository {
 
   setDeleted(id: string, deleted: boolean): Promise<LayoutRecord> {
     return guarded(async () => {
+      // Locked first, so a second delete or restore of the same layout waits for this one and reads its result.
+      await sql`SELECT 1 FROM document_layout WHERE organization_id = ${this.#organizationId} AND id = ${id} FOR UPDATE`.execute(this.#db);
       const existing = await this.get(id, { includeDeleted: true });
       if (existing === undefined) throw new InvoicingError('layout_not_found', `No layout ${id}.`);
       if (deleted && existing.isStandard) throw new InvoicingError('layout_is_standard', 'The standard layout cannot be deleted: choose another standard first.');
@@ -164,7 +166,14 @@ export class PgDocumentLayoutRepository implements DocumentLayoutRepository {
   }
 
   async isLogo(fileId: string): Promise<boolean> {
-    const row = (await sql`SELECT 1 FROM document_layout_version WHERE organization_id = ${this.#organizationId} AND (logo_file_id = ${fileId} OR letter_paper_file_id = ${fileId} OR letter_paper_following_file_id = ${fileId} OR EXISTS (SELECT 1 FROM jsonb_each_text(extra_image_file_ids) AS entry WHERE entry.value = ${fileId}::text)) LIMIT 1`.execute(this.#db)).rows[0];
+    // Only a file in the logo marker table counts, like the profile's own check: a layout version cannot make an arbitrary stored file public as a logo, a letter paper or a further image.
+    const row = (
+      await sql`
+        SELECT 1 FROM document_layout_version v
+        WHERE v.organization_id = ${this.#organizationId} AND (v.logo_file_id = ${fileId} OR v.letter_paper_file_id = ${fileId} OR v.letter_paper_following_file_id = ${fileId} OR EXISTS (SELECT 1 FROM jsonb_each_text(v.extra_image_file_ids) AS entry WHERE entry.value = ${fileId}::text))
+          AND EXISTS (SELECT 1 FROM organization_logo_file l WHERE l.organization_id = v.organization_id AND l.file_id = ${fileId})
+        LIMIT 1`.execute(this.#db)
+    ).rows[0];
     return row !== undefined;
   }
 }

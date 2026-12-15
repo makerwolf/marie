@@ -5,33 +5,61 @@ import { callCommand } from '../../api/client';
 import { commandQuery } from '../../api/hooks';
 import { useRefreshBank } from './bankQueries';
 import { useI18n } from '../../i18n';
+import { todayIso } from '../../i18n/format';
 import { ErrorNotice } from '../../ui/Alert';
-import { MarkOf, OpenInquiryFilter, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
+import { FilteredEmpty, ListToolbar, activeFilterCount, emptyListFilters, periodRange, type ListFilterBarOptions, type ListFilters } from '../filters';
+import { MarkOf, useOpenInquiryExtra, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
 import { useDebounced } from '../receipts/useDebounced';
-import { TX_FILTERS, counterpartyOf, type TxFilter } from './bankModel';
+import { BANK_FILTER_OPTIONS, TX_FILTERS, counterpartyOf, type TxFilter } from './bankModel';
 import { SignedAmount, StateBadge } from './parts';
 import { SeriesProposalsBlock } from './SeriesProposals';
 import styles from './Bank.module.css';
 
 const PAGE_SIZE = 25;
 
+/** The filters as the command takes them: booking date, direction, amount (days inclusive, minor units without sign). */
+function bankFilterInput(filters: ListFilters) {
+  const { from, to } = periodRange(filters.period, todayIso());
+  return {
+    ...(from !== undefined && { from }),
+    ...(to !== undefined && { to }),
+    ...(filters.direction !== undefined && { direction: filters.direction as 'in' | 'out' }),
+    ...(filters.amountFrom !== undefined && { amountFrom: filters.amountFrom }),
+    ...(filters.amountTo !== undefined && { amountTo: filters.amountTo }),
+  };
+}
+
 /** The transactions of one bank account in one state, newest first, with a search over name, text and IBAN and paging. */
 export function TransactionList({
   bankAccountId,
   filter,
   search,
+  filters,
+  currency,
   selectedId,
   onFilter,
+  onFilters,
   onSearch,
 }: {
   bankAccountId: string;
   filter: TxFilter;
   search: string;
+  filters: ListFilters;
+  currency: string;
   selectedId: string | undefined;
   onFilter: (filter: TxFilter) => void;
+  onFilters: (filters: ListFilters) => void;
   onSearch: (text: string) => void;
 }) {
   const { t, date } = useI18n();
+  const barOptions: ListFilterBarOptions = {
+    ...BANK_FILTER_OPTIONS,
+    dateLabel: t('bankTx.filter.dateLabel'),
+    directionLabels: { in: t('bankTx.filter.in'), out: t('bankTx.filter.out') },
+    directionName: t('bankTx.filter.direction'),
+    currency,
+  };
+  const filtered = activeFilterCount(filters, barOptions) > 0;
   const [text, setText] = useState(search);
   const debounced = useDebounced(text.trim(), 300);
   useEffect(() => {
@@ -41,15 +69,16 @@ export function TransactionList({
   }, [debounced]);
 
   const [withInquiry, setWithInquiry] = useState(false);
-  // "With an open inquiry": the server names the ids (up to 500); the list command then loads exactly those.
   const open = useOpenInquiryIds('bank_transaction', withInquiry);
+  const inquiryFilter = useOpenInquiryExtra(withInquiry, setWithInquiry, open.data?.capped === true);
+  // "With an open inquiry": the server names the ids (up to 500); the list command then loads exactly those.
   const ids = withInquiry ? open.data?.ids : undefined;
   const query = useInfiniteQuery({
     enabled: !withInquiry || ids !== undefined,
-    queryKey: ['command', 'bank_transaction.list', 'pages', bankAccountId, filter, search, ids ?? null],
+    queryKey: ['command', 'bank_transaction.list', 'pages', bankAccountId, filter, search, filters, ids ?? null],
     initialPageParam: undefined as string | undefined,
     queryFn: ({ pageParam, signal }) =>
-      callCommand('bank_transaction.list', { bankAccountId, order: 'newest', limit: PAGE_SIZE, ...(filter !== 'all' && { state: filter }), ...(search !== '' && { text: search }), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+      callCommand('bank_transaction.list', { bankAccountId, order: 'newest', limit: PAGE_SIZE, ...(filter !== 'all' && { state: filter }), ...(search !== '' && { text: search }), ...bankFilterInput(filters), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 10_000,
   });
@@ -87,23 +116,23 @@ export function TransactionList({
 
   return (
     <div className="stack">
-      <div className={styles['filters']}>
-        <div className="field">
-          <label htmlFor="bank-state">{t('bankTx.filter.state')}</label>
-          <select id="bank-state" className="select" value={filter} onChange={(event) => onFilter(event.target.value as TxFilter)} data-testid="bank-state">
-            {TX_FILTERS.map((value) => (
-              <option key={value} value={value}>
-                {value === 'all' ? t('bankTx.filter.all') : t(`bankTx.state.${value}`)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <div className="field">
-          <label htmlFor="bank-search">{t('bankTx.search')}</label>
-          <input id="bank-search" className="input" type="search" autoComplete="off" value={text} onChange={(event) => setText(event.target.value)} placeholder={t('bankTx.search.placeholder')} />
-        </div>
-        <OpenInquiryFilter checked={withInquiry} onChange={setWithInquiry} capped={open.data?.capped === true} />
-      </div>
+      <ListToolbar
+        search={{ id: 'bank-search', label: t('bankTx.search'), placeholder: t('bankTx.search.placeholder'), value: text, onChange: setText }}
+        filters={{ value: filters, onChange: onFilters, options: barOptions }}
+        extras={[inquiryFilter]}
+        views={
+          <div className="field">
+            <label htmlFor="bank-state">{t('bankTx.filter.state')}</label>
+            <select id="bank-state" className="select" value={filter} onChange={(event) => onFilter(event.target.value as TxFilter)} data-testid="bank-state">
+              {TX_FILTERS.map((value) => (
+                <option key={value} value={value}>
+                  {value === 'all' ? t('bankTx.filter.all') : t(`bankTx.state.${value}`)}
+                </option>
+              ))}
+            </select>
+          </div>
+        }
+      />
       {open.isError && <ErrorNotice error={open.error} />}
       {query.isError && <ErrorNotice error={query.error} />}
       {bulk.error !== null && <ErrorNotice error={bulk.error} />}
@@ -126,7 +155,8 @@ export function TransactionList({
           {t('common.loading')}
         </p>
       )}
-      {query.data !== undefined && transactions.length === 0 && (
+      {query.data !== undefined && transactions.length === 0 && filtered && <FilteredEmpty onClear={() => onFilters(emptyListFilters())} />}
+      {query.data !== undefined && transactions.length === 0 && !filtered && (
         <section className="card stack" aria-labelledby="bank-tx-empty" data-testid="bank-tx-empty">
           <h2 id="bank-tx-empty" className="h3">
             {search !== '' ? t('bankTx.empty.search') : t(`bankTx.empty.${filter}.title`)}

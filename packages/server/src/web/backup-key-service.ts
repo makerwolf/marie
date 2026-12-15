@@ -82,7 +82,9 @@ export class BackupKeyService {
     input: { currentPassword: string; code: string; address: string; origin: string | null },
   ): Promise<RecoverySheet> {
     if ((await this.#store.owner()) !== context.userId) throw notOwner();
-    const organization = context.organization;
+    // The event goes to an organization the person owns, not to one where they are a guest (an owner of the other
+    // organization would otherwise read it there); the active one if it is theirs.
+    const organization = context.organization?.role === 'owner' ? context.organization : context.memberships.find((m) => m.role === 'owner');
     if (organization === undefined) throw new HttpError(403, 'no_organization', 'This account belongs to no organization.');
     await this.#auth.reauthenticate(context, input);
 
@@ -95,8 +97,9 @@ export class BackupKeyService {
     } catch (error) {
       if (error instanceof NotInstallationOwnerError) throw notOwner();
       throw error;
+    } finally {
+      key.fill(0);
     }
-    key.fill(0);
 
     const stored = await this.#readKeys(context.userId);
     await this.#unitOfWork.run(
@@ -114,12 +117,14 @@ export class BackupKeyService {
         });
       },
     );
-    return {
+    const sheet = {
       createdAt: now.toISOString(),
       origin: input.origin,
       secretKey: this.#secrets.currentKeyForRecoverySheet(),
       backupKeys: stored.map((entry, index) => ({ key: entry.key.toString('base64'), fingerprint: entry.fingerprint, createdAt: entry.createdAt.toISOString(), current: index === 0 })),
     };
+    for (const entry of stored) entry.key.fill(0);
+    return sheet;
   }
 
   async #readKeys(userId: string): Promise<Array<{ key: Buffer; fingerprint: string; createdAt: Date }>> {

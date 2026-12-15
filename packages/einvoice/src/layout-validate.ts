@@ -46,7 +46,15 @@ export interface LayoutCheckContext {
     readonly ratio?: number | undefined;
     readonly followingRatio?: number | undefined;
   } | undefined;
+  /**
+   * Copying or restoring a layout that is already stored: it may carry keys that an earlier version of the check let through, and refusing it
+   * would lock the person out of their own data. Never set for data that comes from a person or an agent.
+   */
+  readonly allowUnknownKeys?: boolean;
 }
+
+/** The most a layout may measure as JSON (characters). The largest layout the tests build is a few KB; this leaves room for any real one. */
+export const MAX_LAYOUT_JSON_CHARS = 64 * 1024;
 
 /** The smallest contrast of the accent colour against white paper (WCAG 2 contrast ratio; 4.5 is its level AA for text). */
 export const MIN_ACCENT_CONTRAST = 4.5;
@@ -118,6 +126,15 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
     problems.push(subject === undefined ? { severity, code, path } : { severity, code, path, subject });
   };
   if (!isBag(input) || input.schemaVersion !== 1) return [{ severity: 'error', code: 'schema_version_unknown', path: 'schemaVersion' }];
+  // The data is stored in every version and in the audit log, so its size is bounded before anything else is looked at.
+  if (!context.allowUnknownKeys && JSON.stringify(input).length > MAX_LAYOUT_JSON_CHARS) return [{ severity: 'error', code: 'value_out_of_range', path: '' }];
+
+  /** A key the layout does not define is refused: it would be stored and logged without ever being drawn. */
+  const onlyKeys = (value: Bag, path: string, keys: readonly string[]): void => {
+    if (context.allowUnknownKeys) return;
+    for (const key of Object.keys(value)) if (!keys.includes(key)) add('unknown_value', path === '' ? key : `${path}.${key}`);
+  };
+  onlyKeys(input, '', ['schemaVersion', 'page', 'type', 'letterhead', 'addressField', 'table', 'payment', 'footer', 'followingPages', 'deviations', 'infoBlock', 'extras', 'letterPaper']);
 
   const bag = (parent: Bag, key: string, path: string): Bag => {
     const value = parent[key];
@@ -138,8 +155,9 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   };
 
   /** An optional free position (`frame`: with a width and a largest height). */
-  const freeObject = (value: unknown, path: string, frame: boolean): void => {
+  const freeObject = (value: unknown, path: string, frame: boolean, more: readonly string[] = []): void => {
     if (!isBag(value)) return add('unknown_value', path);
+    onlyKeys(value, path, [...(frame ? ['anchor', 'xMm', 'yMm', 'widthMm', 'maxHeightMm'] : ['anchor', 'xMm', 'yMm']), ...more]);
     oneOf(value, 'anchor', `${path}.anchor`, SIDES);
     number(value, 'xMm', `${path}.xMm`, LAYOUT_RANGES.freeXMm.min, LAYOUT_RANGES.freeXMm.max);
     number(value, 'yMm', `${path}.yMm`, LAYOUT_RANGES.freeYMm.min, LAYOUT_RANGES.freeYMm.max);
@@ -150,9 +168,11 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   };
 
   const page = bag(input, 'page', 'page');
+  onlyKeys(page, 'page', ['marginMm']);
   number(page, 'marginMm', 'page.marginMm', LAYOUT_RANGES.marginMm.min, LAYOUT_RANGES.marginMm.max);
 
   const type = bag(input, 'type', 'type');
+  onlyKeys(type, 'type', ['baseFont', 'headingFont', 'baseSizePt', 'accentColor', 'nameBold', 'sizes']);
   const fontRef = (key: 'baseFont' | 'headingFont'): void => {
     const path = `type.${key}`;
     const value = type[key];
@@ -164,6 +184,7 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   };
   fontRef('baseFont');
   if (type.headingFont !== undefined) fontRef('headingFont');
+  if (type.nameBold !== undefined) flag(type, 'nameBold', 'type.nameBold');
   number(type, 'baseSizePt', 'type.baseSizePt', LAYOUT_RANGES.baseSizePt.min, LAYOUT_RANGES.baseSizePt.max);
   if (type.sizes !== undefined) {
     if (!isBag(type.sizes)) add('unknown_value', 'type.sizes');
@@ -179,11 +200,14 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   else if (contrast < MIN_ACCENT_CONTRAST) add('contrast_too_low', 'type.accentColor');
 
   const letterhead = bag(input, 'letterhead', 'letterhead');
+  onlyKeys(letterhead, 'letterhead', ['logo', 'contact']);
   const logo = bag(letterhead, 'logo', 'letterhead.logo');
+  onlyKeys(logo, 'letterhead.logo', ['place', 'widthMm', 'heightMm', 'free']);
   oneOf(logo, 'place', 'letterhead.logo.place', HORIZONTAL);
   number(logo, 'widthMm', 'letterhead.logo.widthMm', LAYOUT_RANGES.logoWidthMm.min, LAYOUT_RANGES.logoWidthMm.max);
   number(logo, 'heightMm', 'letterhead.logo.heightMm', LAYOUT_RANGES.logoHeightMm.min, LAYOUT_RANGES.logoHeightMm.max);
   const contact = bag(letterhead, 'contact', 'letterhead.contact');
+  onlyKeys(contact, 'letterhead.contact', ['visible', 'place', 'free']);
   flag(contact, 'visible', 'letterhead.contact.visible');
   oneOf(contact, 'place', 'letterhead.contact.place', HORIZONTAL);
   if (logo.free !== undefined) freeObject(logo.free, 'letterhead.logo.free', false);
@@ -196,6 +220,7 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   if (!paper && logoPlaced && contactPlaced && contact.visible === true && contact.place === logo.place) add('places_collide', 'letterhead.contact.place');
 
   const addressField = bag(input, 'addressField', 'addressField');
+  onlyKeys(addressField, 'addressField', ['form', 'window', 'returnAddressLine', 'foldMarks']);
   oneOf(addressField, 'form', 'addressField.form', ['A', 'B']);
   oneOf(addressField, 'window', 'addressField.window', SIDES);
   flag(addressField, 'returnAddressLine', 'addressField.returnAddressLine');
@@ -212,6 +237,7 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   if (input.infoBlock !== undefined) {
     if (!isBag(input.infoBlock)) add('unknown_value', 'infoBlock');
     else {
+      onlyKeys(input.infoBlock, 'infoBlock', ['arrangement', 'free']);
       if (input.infoBlock.arrangement !== undefined) oneOf(input.infoBlock, 'arrangement', 'infoBlock.arrangement', INFO_ARRANGEMENTS);
       if (input.infoBlock.free !== undefined) freeObject(input.infoBlock.free, 'infoBlock.free', true);
     }
@@ -231,6 +257,7 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
     for (const column of LOCKED_TABLE_COLUMNS) if (!seen.has(column)) add('column_missing', path, column);
   };
   const table = bag(input, 'table', 'table');
+  onlyKeys(table, 'table', ['columns']);
   checkColumns(table.columns, 'table.columns');
   if (input.deviations !== undefined) {
     if (!isBag(input.deviations)) add('unknown_value', 'deviations');
@@ -238,18 +265,25 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
       for (const [kind, deviation] of Object.entries(input.deviations)) {
         if (!(DOCUMENT_KINDS as readonly string[]).includes(kind)) add('unknown_value', `deviations.${kind}`);
         else if (!isBag(deviation)) add('unknown_value', `deviations.${kind}`);
-        else if (deviation.table !== undefined) {
+        else {
+          onlyKeys(deviation, `deviations.${kind}`, ['table']);
+          if (deviation.table === undefined) continue;
           if (!isBag(deviation.table)) add('unknown_value', `deviations.${kind}.table`);
-          else checkColumns(deviation.table.columns, `deviations.${kind}.table.columns`);
+          else {
+            onlyKeys(deviation.table, `deviations.${kind}.table`, ['columns']);
+            checkColumns(deviation.table.columns, `deviations.${kind}.table.columns`);
+          }
         }
       }
     }
   }
 
   const payment = bag(input, 'payment', 'payment');
+  onlyKeys(payment, 'payment', ['scanToPayPlace']);
   oneOf(payment, 'scanToPayPlace', 'payment.scanToPayPlace', SIDES);
 
   const footer = bag(input, 'footer', 'footer');
+  onlyKeys(footer, 'footer', ['columns', 'onEveryPage', 'pageNumbers', 'columnFrames']);
   flag(footer, 'onEveryPage', 'footer.onEveryPage');
   flag(footer, 'pageNumbers', 'footer.pageNumbers');
   const footerFields = new Set<string>();
@@ -267,6 +301,7 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
       (column as unknown[]).forEach((item, itemIndex) => {
         const itemPath = `${path}.${itemIndex}`;
         if (!isBag(item)) return add('unknown_value', itemPath);
+        onlyKeys(item, itemPath, ['field', 'text']);
         if (typeof item.field === 'string' && (FOOTER_FIELDS as readonly string[]).includes(item.field) && item.text === undefined) footerFields.add(item.field);
         else if (typeof item.text === 'string' && item.field === undefined) {
           if (item.text.length < LAYOUT_RANGES.footerTextLength.min || item.text.length > LAYOUT_RANGES.footerTextLength.max) add('value_out_of_range', itemPath);
@@ -276,6 +311,7 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   }
 
   const followingPages = bag(input, 'followingPages', 'followingPages');
+  onlyKeys(followingPages, 'followingPages', ['logo']);
   flag(followingPages, 'logo', 'followingPages.logo');
 
   // Further elements (ADR-0050 slice 6).
@@ -294,8 +330,12 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
         else ids.add(extraId);
         oneOf(extra, 'kind', `${path}.kind`, ['text', 'image']);
         oneOf(extra, 'area', `${path}.area`, EXTRA_AREAS);
-        if (extra.area === 'letterhead' || extra.area === 'footer') freeObject(extra, path, true);
+        // An unknown kind is one problem, not one more for each of its settings.
+        const ofKind = extra.kind === 'image' ? [] : ['text', 'size', 'sizePt', 'bold', 'color', 'align'];
+        const ofAll = ['id', 'kind', 'area', ...ofKind];
+        if (extra.area === 'letterhead' || extra.area === 'footer') freeObject(extra, path, true, ofAll);
         else if (extra.area === 'bodyEnd') {
+          onlyKeys(extra, path, ['place', 'widthMm', 'maxHeightMm', 'spaceAboveMm', ...ofAll]);
           oneOf(extra, 'place', `${path}.place`, HORIZONTAL);
           const margin = typeof page.marginMm === 'number' && Number.isFinite(page.marginMm) ? page.marginMm : LAYOUT_RANGES.marginMm.min;
           number(extra, 'widthMm', `${path}.widthMm`, LAYOUT_RANGES.extraBodyWidthMm.min, Math.min(LAYOUT_RANGES.extraBodyWidthMm.max, PAGE_WIDTH_MM - 2 * margin));
@@ -320,6 +360,7 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   if (input.letterPaper !== undefined) {
     if (!isBag(input.letterPaper)) add('unknown_value', 'letterPaper');
     else {
+      onlyKeys(input.letterPaper, 'letterPaper', ['followingPages', 'statesSeller']);
       oneOf(input.letterPaper, 'followingPages', 'letterPaper.followingPages', ['same', 'own', 'none']);
       flag(input.letterPaper, 'statesSeller', 'letterPaper.statesSeller');
       statesSeller = input.letterPaper.statesSeller === true;

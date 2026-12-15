@@ -64,7 +64,7 @@ const toy: CountryModule = {
   },
   chart: { template: () => [], systemAccounts: () => ({}) },
   forms: { lineLabels: () => ({}), dueDate: () => undefined, versions: () => [], finalize: () => ({ lines: [], problems: [], summary: [] }), exportFile: () => { throw new Error('not needed'); } },
-  thresholds: { monitors: () => [], evaluate: () => ({ status: 'within', messageKey: 'k' }) },
+  thresholds: { monitors: () => [], evaluate: () => undefined },
   invoiceRules: NO_INVOICING.invoiceRules, identifiers: NO_INVOICING.identifiers, invoiceTexts: NO_INVOICING.invoiceTexts,
   retention: { retainUntil: (_type, relatesTo) => `${Number(relatesTo.slice(0, 4)) + 7}-12-31` },
   conformance: { fixtures: () => [] },
@@ -187,12 +187,18 @@ describe('receipt commands (in memory, toy country)', () => {
       'receipt.book': ['receipts:write', 'draft'],
       // ADR-0030: a retry of the model; and the command through which the job stores a run (refused on every channel but `job`)
       'receipt.extract': ['receipts:write', 'draft'],
+      // ADR-0056: every receipt that waits in the inbox
+      'receipt.extract_inbox': ['receipts:write', 'draft'],
       'receipt.store_extraction': ['receipts:write', 'draft'],
       // an import is not undone and an agent never does it alone
       'receipt.import': ['import:write', 'irreversible'],
       'receipt.import_open': ['import:write', 'irreversible'],
       'receipt.list': ['receipts:read', 'read'],
       'receipt.get': ['receipts:read', 'read'],
+      // ADR-0057: proposals from the supplier history, nothing stored
+      'receipt.line_proposals': ['receipts:read', 'read'],
+      // ADR-0057 section 3: the categories a model may choose from (job channel only)
+      'receipt.category_candidates': ['receipts:read', 'read'],
       // pure arithmetic for the review screen: changes nothing
       'receipt.derive_amounts': ['receipts:read', 'read'],
       'receipt.get_file': ['files:read', 'read'],
@@ -442,6 +448,82 @@ describe('receipt commands (in memory, toy country)', () => {
       const out = await book(receiptId);
       expect(out['warnings']).toEqual([expect.objectContaining({ code: 'tax_differs_from_rate' })]);
       expect(out['entry'].lines[0].tax.pointDate).toBe('2026-03-15');
+    });
+  });
+
+  describe('line_proposals: category and tax code from the supplier history (ADR-0057)', () => {
+    let travel: Account;
+    beforeEach(async () => {
+      travel = await env.ledger.createAccount({ key: 'travel', name: 'travel', kind: 'expense', defaultTaxCode: 'XX:vat.std' });
+    });
+
+    /** A booked receipt of a supplier with one line on a category. */
+    async function bookedOf(supplier: Record<string, unknown>, date: string, category: Account = accounts['cost'] as Account, taxCodeKey: string | null = 'XX:vat.std', extra: Record<string, unknown> = {}) {
+      const receiptId = await readyReceipt({ ...supplier, issueDate: date, lines: [{ description: 'x', accountId: category.id, taxCodeKey, net: 100_00, tax: 10_00 }], ...extra });
+      const { entry } = await book(receiptId);
+      await run(env, 'journal.post', { id: entry.id });
+      return receiptId;
+    }
+    /** A receipt in review with one line without category and code. */
+    async function openOf(supplier: Record<string, unknown>, extra: Record<string, unknown> = {}) {
+      const captured = await capture(env, samplePdf(`o${Math.random()}`));
+      const receiptId = captured['receipt'].id as string;
+      await run(env, 'receipt.update', { id: receiptId, issueDate: '2026-06-01', currency: 'EUR', lines: [{ description: 'y', accountId: null, taxCodeKey: null, net: 50_00, tax: 5_00 }], ...supplier, ...extra });
+      return receiptId;
+    }
+    const proposals = (receiptId: string) => run(env, 'receipt.line_proposals', { receiptId });
+    const NONE = { source: null, supplierReceipts: 0, mixed: false, lines: [] };
+
+    it('proposes category and code of an earlier booked receipt of the same VAT id, and stores nothing', async () => {
+      await bookedOf({ supplierName: 'Paper Ltd', supplierVatId: 'XX 123' }, '2026-03-10');
+      const open = await openOf({ supplierName: 'Other name', supplierVatId: 'xx123' });
+      expect(await proposals(open)).toEqual({ source: 'history', supplierReceipts: 1, mixed: false, lines: [{ position: 1, accountId: id('cost'), taxCodeKey: 'XX:vat.std' }] });
+      expect((await get(open))['lines'][0]).toMatchObject({ accountId: null, taxCodeKey: null });
+    });
+
+    it('uses the name without legal form when there is no VAT id, and counts an earlier receipt without VAT id when the new one has one', async () => {
+      await bookedOf({ supplierName: 'Paper GmbH' }, '2026-03-10');
+      expect(await proposals(await openOf({ supplierName: 'PAPER' }))).toMatchObject({ source: 'history', supplierReceipts: 1 });
+      expect(await proposals(await openOf({ supplierName: 'Paper Ges.m.b.H.', supplierVatId: 'XX999' }))).toMatchObject({ source: 'history', supplierReceipts: 1 });
+      expect(await proposals(await openOf({ supplierName: 'Papers' }))).toEqual(NONE);
+    });
+
+    it('does not count an earlier receipt with another VAT id, one in review or rejected, or one of the other direction', async () => {
+      await bookedOf({ supplierName: 'Paper Ltd', supplierVatId: 'XX111' }, '2026-03-10');
+      await readyReceipt({ supplierName: 'Paper Ltd', supplierVatId: 'XX222' }); // ready, not booked
+      const rejected = await openOf({ supplierName: 'Paper Ltd', supplierVatId: 'XX222' });
+      await run(env, 'receipt.reject', { id: rejected, reason: 'no' });
+      expect(await proposals(await openOf({ supplierName: 'Paper Ltd', supplierVatId: 'XX222' }))).toEqual(NONE);
+      const income = await openOf({ supplierName: 'Paper Ltd', supplierVatId: 'XX111' }, {});
+      await run(env, 'receipt.update', { id: income, kind: 'other', direction: 'income' });
+      expect(await proposals(income)).toEqual(NONE);
+    });
+
+    it('answers with nothing without a supplier and when no receipt counts', async () => {
+      expect(await proposals(await openOf({}))).toEqual(NONE);
+      expect(await proposals(await openOf({ supplierName: 'Nobody' }))).toEqual(NONE);
+    });
+
+    it('says mixed when the earlier receipts disagree, and proposes nothing', async () => {
+      await bookedOf({ supplierName: 'Paper Ltd' }, '2026-03-10', accounts['cost'] as Account);
+      await bookedOf({ supplierName: 'Paper Ltd' }, '2026-04-10', travel);
+      const result = await proposals(await openOf({ supplierName: 'Paper Ltd' }));
+      expect(result).toEqual({ source: 'history', supplierReceipts: 2, mixed: true, lines: [{ position: 1, accountId: null, taxCodeKey: null }] });
+    });
+
+    it('does not propose an archived category', async () => {
+      await bookedOf({ supplierName: 'Paper Ltd' }, '2026-03-10', travel);
+      await env.ledger.setAccountActive(travel.id, false);
+      expect(await proposals(await openOf({ supplierName: 'Paper Ltd' }))).toMatchObject({ source: 'history', mixed: false, lines: [{ accountId: null, taxCodeKey: null }] });
+    });
+
+    it('falls back to the default tax code of the category when the earlier codes disagree, never for a line without tax', async () => {
+      await bookedOf({ supplierName: 'Paper Ltd' }, '2026-03-10', travel, 'XX:vat.in');
+      expect((await proposals(await openOf({ supplierName: 'Paper Ltd' })))['lines'][0]).toEqual({ position: 1, accountId: travel.id, taxCodeKey: 'XX:vat.in' });
+      await bookedOf({ supplierName: 'Paper Ltd' }, '2026-04-10', travel, 'XX:vat.std');
+      expect((await proposals(await openOf({ supplierName: 'Paper Ltd' })))['lines'][0]).toEqual({ position: 1, accountId: travel.id, taxCodeKey: 'XX:vat.std' });
+      const noTax = await openOf({ supplierName: 'Paper Ltd' }, { lines: [{ description: 'y', accountId: null, taxCodeKey: null, net: 50_00, tax: 0 }] });
+      expect((await proposals(noTax))['lines'][0]).toEqual({ position: 1, accountId: travel.id, taxCodeKey: null });
     });
   });
 
@@ -759,6 +841,53 @@ describe('receipt.capture with a structured e-invoice (ADR-0029)', () => {
       expect(serialized).not.toContain('AT611904300234573201');
       expect(serialized).not.toContain('REF-SECRET');
     }
+  });
+
+  describe('the hint of the person for the model reading', () => {
+    it('is stored trimmed by capture, empty is none, 201 characters are refused, and the audit log keeps only that there was one', async () => {
+      const env = setup();
+      const first = await capture(env, samplePdf('hint-1'), { extractionHint: '  Tankrechnung Firmenauto  ' });
+      expect(first['receipt']['extractionHint']).toBe('Tankrechnung Firmenauto');
+      expect((await run(env, 'receipt.get', { id: first['receipt']['id'] }))['extractionHint']).toBe('Tankrechnung Firmenauto');
+      expect((await capture(env, samplePdf('hint-2'), { extractionHint: '   ' }))['receipt']['extractionHint']).toBeNull();
+      expect((await capture(env, samplePdf('hint-3')))['receipt']['extractionHint']).toBeNull();
+      expect((await capture(env, samplePdf('hint-4'), { extractionHint: 'x'.repeat(200) }))['receipt']['extractionHint']).toHaveLength(200);
+      await refused(env, 'receipt.capture', { fileName: 'a.pdf', contentBase64: encodeBase64(samplePdf('hint-5')), extractionHint: 'x'.repeat(201) });
+      const events = env.audit.events(ORG).filter((event) => event.command === 'receipt.capture');
+      expect(JSON.stringify(events)).not.toContain('Tankrechnung');
+    });
+
+    it('is changed by update without a new status and without any reading; null clears it', async () => {
+      const env = setup();
+      const receipt = (await capture(env, samplePdf('hint-6')))['receipt'];
+      expect(receipt['status']).toBe('inbox');
+      const set = await run(env, 'receipt.update', { id: receipt['id'], extractionHint: ' Hosting für die Website ' });
+      expect(set).toMatchObject({ extractionHint: 'Hosting für die Website', status: 'inbox' });
+      await run(env, 'receipt.update', { id: receipt['id'], supplierName: 'A' });
+      const ready = await run(env, 'receipt.get', { id: receipt['id'] });
+      expect(ready['status']).toBe('needs_review');
+      expect(ready['extractionHint']).toBe('Hosting für die Website');
+      expect((await run(env, 'receipt.update', { id: receipt['id'], extractionHint: null }))['extractionHint']).toBeNull();
+      expect((await run(env, 'receipt.update', { id: receipt['id'], extractionHint: '  ' }))['extractionHint']).toBeNull();
+      await refused(env, 'receipt.update', { id: receipt['id'], extractionHint: 'x'.repeat(201) });
+    });
+
+    it('is ignored at capture and refused at update for a structured e-invoice (no model reads it)', async () => {
+      const env = setup({ readStructured: async () => found });
+      const receipt = (await capture(env, samplePdf('hint-7'), { extractionHint: 'Hosting' }))['receipt'];
+      expect(receipt['extractionHint']).toBeNull();
+      const result = await refused(env, 'receipt.update', { id: receipt['id'], extractionHint: 'Hosting' });
+      expect(JSON.stringify(result)).toContain('structured_run');
+      expect((await run(env, 'receipt.update', { id: receipt['id'], extractionHint: null }))['extractionHint']).toBeNull();
+    });
+
+    it('is given back to the job by receipt.category_candidates, which the audit log keeps as a flag', async () => {
+      const env = setup();
+      const receipt = (await capture(env, samplePdf('hint-8'), { extractionHint: 'Tankrechnung' }))['receipt'];
+      const out = await env.executor.execute('receipt.category_candidates', { receiptId: receipt['id'] }, context(user, 'job'));
+      expect(out).toMatchObject({ status: 'executed', output: { extractionHint: 'Tankrechnung' } });
+      expect(JSON.stringify(env.audit.events(ORG).filter((event) => event.command === 'receipt.category_candidates'))).not.toContain('Tankrechnung');
+    });
   });
 
   it('falls back to capture date retention when issueDate triggers OutsideKnowledgeError', async () => {
@@ -1079,6 +1208,29 @@ describe('income receipts (ADR-0045, slice 1)', () => {
       expect(await refused(env, 'receipt_series.create', { name: 'x', kind: 'standing', intervalMonths: 1, firstPeriod: '2026-04-01', fromReceiptId: income })).toMatchObject({ code: 'direction_not_for_series' });
     });
 
+    it('keeps the supplier, VAT id, IBAN, reference, line texts and names of a series out of the audit log', async () => {
+      const secrets = ['Vermieter Huber KG', 'ATU99887766', 'AT611904300234573201', 'REF-GEHEIM-77', 'Miete Bürohaus Linzer Straße', 'Notiz fuer Herrn Huber', 'Vertrag Huber.pdf', 'Beschreibung Huber'];
+      const hints = { iban: 'AT611904300234573201', reference: 'REF-GEHEIM-77', note: 'Notiz fuer Herrn Huber' };
+      const line = { description: 'Miete Bürohaus Linzer Straße', accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 10_00 };
+      const series = await run(env, 'receipt_series.create', {
+        name: 'Vermieter Huber KG Miete',
+        description: 'Beschreibung Huber',
+        kind: 'standing',
+        intervalMonths: 1,
+        firstPeriod: '2026-04-01',
+        template: { supplierName: 'Vermieter Huber KG', supplierVatId: 'ATU99887766', currency: 'EUR', paymentHints: hints, lines: [line], file: { fileName: 'Vertrag Huber.pdf', contentBase64: encodeBase64(samplePdf('v')) } },
+      });
+      await run(env, 'receipt_series.update', { id: series['id'], name: 'Vermieter Huber KG Büro', supplierName: 'Vermieter Huber KG', endDate: '2027-12-01' });
+      const added = await run(env, 'receipt_series.set_template', { seriesId: series['id'], validFrom: '2026-09-01', supplierName: 'Vermieter Huber KG', supplierVatId: 'ATU99887766', currency: 'EUR', paymentHints: hints, lines: [line] });
+      const version = (added['versions'] as Array<{ id: string; validFrom: string }>).find((candidate) => candidate.validFrom === '2026-09-01');
+      await run(env, 'receipt_series.remove_template_version', { seriesId: series['id'], versionId: version?.id });
+      const events = env.audit.events(ORG).filter((event) => event.command.startsWith('receipt_series.'));
+      expect(events.map((event) => event.command)).toEqual(['receipt_series.create', 'receipt_series.update', 'receipt_series.set_template', 'receipt_series.remove_template_version']);
+      const stored = JSON.stringify(events.map((event) => ({ input: event.input, output: event.output })));
+      for (const secret of secrets) expect(stored).not.toContain(secret);
+      expect(stored).toContain(series['id'] as string);
+    });
+
     it('imports a revenue voucher of a closed year as an income receipt, and refuses a kind the direction does not offer', async () => {
       const base = { sourceSystem: 'sevdesk', sourceKind: 'voucher', supplierName: 'Kunde', supplierVatId: null, documentNumber: null, issueDate: '2025-05-01', dueDate: null, currency: 'EUR', netTotal: 100_00, taxTotal: 20_00, grossTotal: 120_00, paymentHints: {}, lines: [{ description: 'x', accountId: id('sales'), net: 100_00, tax: 20_00, rateBp: 2000 }], relatesTo: '2025-05-01' };
       const made = await run(env, 'receipt.import', { ...base, sourceId: 'v1', kind: 'other', direction: 'income' });
@@ -1087,5 +1239,389 @@ describe('income receipts (ADR-0045, slice 1)', () => {
       expect(await run(env, 'receipt.get', { id: plain['id'] })).toMatchObject({ direction: 'expense', kind: 'invoice' });
       expect(await refused(env, 'receipt.import', { ...base, sourceId: 'v3', kind: 'invoice', direction: 'income' })).toMatchObject({ code: 'kind_not_for_direction' });
     });
+  });
+});
+
+describe('private share of a receipt line (ADR-0051, slice 3)', () => {
+  let env: Env;
+  const accounts: Record<string, Account> = {};
+  const id = (key: string) => (accounts[key] as Account).id;
+
+  async function arrange(withPrivate = true) {
+    env = setup();
+    for (const [key, kind, systemRole] of [
+      ['cost', 'expense', undefined],
+      ['sales', 'income', undefined],
+      ['bank', 'asset', 'bank'],
+      ['vat_input', 'asset', 'vat_input'],
+      ['vat_payable', 'liability', 'vat_payable'],
+      ...(withPrivate ? ([['private', 'equity', 'private']] as const) : []),
+    ] as const) {
+      accounts[key] = await env.ledger.createAccount({ key, name: key, kind, ...(systemRole !== undefined && { systemRole }) });
+    }
+    await run(env, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'XX:standard', vatBasis: 'cash', vatFilingFrequency: 'quarterly', profitVatTreatment: 'net' });
+  }
+  beforeEach(() => arrange());
+
+  const shareLine = (extra: Record<string, unknown> = {}) => ({ description: 'Phone', accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 10_00, ...extra });
+  async function receiptWith(extra: Record<string, unknown> = {}) {
+    const receiptId = (await capture(env, samplePdf(`s${Math.random()}`)))['receipt'].id as string;
+    await run(env, 'receipt.update', { id: receiptId, supplierName: 'Telco', documentNumber: 'T-1', issueDate: '2026-03-10', currency: 'EUR', netTotal: 100_00, taxTotal: 10_00, grossTotal: 110_00, lines: [shareLine()], ...extra });
+    return receiptId;
+  }
+  const codes = async (receiptId: string) => (await run(env, 'receipt.get', { id: receiptId }))['checks'].map((check: { code: string }) => check.code);
+
+  it('stores the share and its note on the line and returns them; a line without them reads 0 and null', async () => {
+    const plain = await receiptWith();
+    expect((await run(env, 'receipt.get', { id: plain }))['lines'][0]).toMatchObject({ privateShareBp: 0, privateShareNote: null });
+    const shared = await receiptWith({ lines: [shareLine({ privateShareBp: 2000, privateShareNote: 'geschätzt' })] });
+    expect((await run(env, 'receipt.get', { id: shared }))['lines'][0]).toMatchObject({ privateShareBp: 2000, privateShareNote: 'geschätzt' });
+  });
+
+  it('refuses a note without a share, a share out of range and a note above 200 characters', async () => {
+    const receiptId = await receiptWith();
+    expect(await refused(env, 'receipt.update', { id: receiptId, lines: [shareLine({ privateShareNote: 'x' })] })).toMatchObject({ code: 'invalid_input' });
+    expect(await refused(env, 'receipt.update', { id: receiptId, lines: [shareLine({ privateShareBp: 10_001 })] })).toMatchObject({ status: 'rejected' });
+    expect(await refused(env, 'receipt.update', { id: receiptId, lines: [shareLine({ privateShareBp: 100, privateShareNote: 'x'.repeat(201) })] })).toMatchObject({ status: 'rejected' });
+  });
+
+  it('refuses a share on an income receipt and together with an asset choice', async () => {
+    const asset = { designation: 'Laptop', assetClass: 'x', inServiceDate: '2026-03-10', usefulLifeYears: 3 };
+    const receiptId = await receiptWith();
+    expect(await refused(env, 'receipt.update', { id: receiptId, lines: [shareLine({ privateShareBp: 2000, asset })] })).toMatchObject({ code: 'private_share_on_asset' });
+    const income = (await capture(env, samplePdf('inc'), { direction: 'income' }))['receipt'].id as string;
+    expect(
+      await refused(env, 'receipt.update', { id: income, lines: [{ description: 'x', accountId: id('sales'), taxCodeKey: 'XX:vat.out', net: 100_00, tax: 10_00, privateShareBp: 500 }] }),
+    ).toMatchObject({ code: 'private_share_on_income' });
+  });
+
+  it('a change of the direction without new lines drops the share', async () => {
+    const receiptId = await receiptWith({ lines: [shareLine({ privateShareBp: 2000 })] });
+    const changed = await run(env, 'receipt.update', { id: receiptId, direction: 'income' });
+    expect(changed['lines'][0]).toMatchObject({ privateShareBp: 0, privateShareNote: null });
+  });
+
+  it('a line without a category needs a share of 10000', async () => {
+    const withoutCategory = await receiptWith({ lines: [shareLine({ accountId: null, privateShareBp: 9000 })] });
+    expect(await codes(withoutCategory)).toContain('line_missing_account');
+    const allPrivate = await receiptWith({ lines: [shareLine({ accountId: null, privateShareBp: 10_000 })] });
+    expect(await codes(allPrivate)).not.toContain('line_missing_account');
+  });
+
+  it('books the split: the business part on the category, the input tax of the business part, the rest on the private account', async () => {
+    const receiptId = await receiptWith({ lines: [shareLine({ privateShareBp: 2000, privateShareNote: 'geschätzt' })] });
+    await run(env, 'receipt.mark_ready', { id: receiptId });
+    const booked = await run(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank' });
+    const lines = booked['entry'].lines as Array<{ accountId: string; amount: number; purpose?: string; tax?: { baseAmount: number; amount: number } }>;
+    expect(lines.map((line) => [line.accountId, line.amount])).toEqual([
+      [id('cost'), 80_00],
+      [id('vat_input'), 8_00],
+      [id('private'), 22_00],
+      [id('bank'), -110_00],
+    ]);
+    expect(lines[0]?.tax).toMatchObject({ baseAmount: 80_00, amount: 8_00 });
+    expect(lines[2]).toMatchObject({ purpose: 'private_share' });
+    expect(lines[2]?.tax).toBeUndefined();
+  });
+
+  it('a line that is all private books the gross on the private account and snapshots rate 0; a second line keeps its rate', async () => {
+    const receiptId = await receiptWith({
+      netTotal: 150_00,
+      taxTotal: 15_00,
+      grossTotal: 165_00,
+      lines: [shareLine({ accountId: null, net: 50_00, tax: 5_00, privateShareBp: 10_000 }), shareLine()],
+    });
+    await run(env, 'receipt.mark_ready', { id: receiptId });
+    const booked = await run(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank' });
+    const lines = booked['entry'].lines as Array<{ accountId: string; amount: number }>;
+    expect(lines.map((line) => [line.accountId, line.amount])).toEqual([
+      [id('cost'), 100_00],
+      [id('vat_input'), 10_00],
+      [id('private'), 55_00],
+      [id('bank'), -165_00],
+    ]);
+    const stored = (await run(env, 'receipt.get', { id: receiptId }))['lines'] as Array<{ rateBpSnapshot: number | null }>;
+    expect(stored.map((line) => line.rateBpSnapshot)).toEqual([0, 1000]);
+  });
+
+  describe('default private share of the category (account.set_private_share_default)', () => {
+    const setDefault = (accountKey: string, shareBp: number | null, note?: string) =>
+      run(env, 'account.set_private_share_default', { accountId: id(accountKey), shareBp, ...(note !== undefined && { note }) });
+    const lineOf = async (receiptId: string, index = 0) => (await run(env, 'receipt.get', { id: receiptId }))['lines'][index] as Record<string, unknown>;
+    const bare = (extra: Record<string, unknown> = {}) => ({ description: 'Phone', accountId: id('cost'), taxCodeKey: 'XX:vat.std', net: 100_00, tax: 10_00, ...extra });
+    const blank = async () => (await capture(env, samplePdf(`d${Math.random()}`)))['receipt'].id as string;
+
+    it('sets, reads back in account.list and removes the default; 0 removes it too', async () => {
+      expect(await setDefault('cost', 3000, 'Telefon, geschätzt')).toEqual({ accountId: id('cost'), defaultPrivateShareBp: 3000, defaultPrivateShareNote: 'Telefon, geschätzt' });
+      const listed = (await run(env, 'account.list', { activeOnly: false }))['accounts'] as Array<{ id: string; defaultPrivateShareBp: number | null; defaultPrivateShareNote: string | null }>;
+      expect(listed.find((account) => account.id === id('cost'))).toMatchObject({ defaultPrivateShareBp: 3000, defaultPrivateShareNote: 'Telefon, geschätzt' });
+      expect(await setDefault('cost', null)).toMatchObject({ defaultPrivateShareBp: null, defaultPrivateShareNote: null });
+      await setDefault('cost', 1000);
+      expect(await setDefault('cost', 0)).toMatchObject({ defaultPrivateShareBp: null });
+    });
+
+    it('refuses income, asset, liability and system accounts, a note without a share and a share out of range', async () => {
+      expect(await refused(env, 'account.set_private_share_default', { accountId: id('sales'), shareBp: 1000 })).toMatchObject({ code: 'private_share_default_not_expense' });
+      expect(await refused(env, 'account.set_private_share_default', { accountId: id('vat_payable'), shareBp: 1000 })).toMatchObject({ code: 'account_is_system' });
+      expect(await refused(env, 'account.set_private_share_default', { accountId: id('private'), shareBp: 1000 })).toMatchObject({ code: 'account_is_system' });
+      const plainAsset = await env.ledger.createAccount({ key: 'machines', name: 'Machines', kind: 'asset' });
+      expect(await refused(env, 'account.set_private_share_default', { accountId: plainAsset.id, shareBp: 1000 })).toMatchObject({ code: 'private_share_default_not_expense' });
+      expect(await refused(env, 'account.set_private_share_default', { accountId: id('cost'), shareBp: null, note: 'x' })).toMatchObject({ code: 'private_share_note_without_share' });
+      expect(await refused(env, 'account.set_private_share_default', { accountId: id('cost'), shareBp: 10_001 })).toMatchObject({ status: 'rejected' });
+    });
+
+    it('a line that leaves the share out takes the default of its category, with the note', async () => {
+      await setDefault('cost', 3000, 'geschätzt');
+      const receiptId = await blank();
+      await run(env, 'receipt.update', { id: receiptId, lines: [bare()] });
+      expect(await lineOf(receiptId)).toMatchObject({ privateShareBp: 3000, privateShareNote: 'geschätzt' });
+    });
+
+    it('an own note with the share left out replaces the note of the default', async () => {
+      await setDefault('cost', 3000, 'geschätzt');
+      const receiptId = await blank();
+      await run(env, 'receipt.update', { id: receiptId, lines: [bare({ privateShareNote: 'laut Einzelnachweis' })] });
+      expect(await lineOf(receiptId)).toMatchObject({ privateShareBp: 3000, privateShareNote: 'laut Einzelnachweis' });
+    });
+
+    it('an explicit 0 or null keeps "no share"; an explicit other share wins', async () => {
+      await setDefault('cost', 3000, 'geschätzt');
+      const receiptId = await blank();
+      await run(env, 'receipt.update', { id: receiptId, lines: [bare({ privateShareBp: 0 })] });
+      expect(await lineOf(receiptId)).toMatchObject({ privateShareBp: 0, privateShareNote: null });
+      await run(env, 'receipt.update', { id: receiptId, lines: [bare({ privateShareBp: null })] });
+      expect(await lineOf(receiptId)).toMatchObject({ privateShareBp: 0, privateShareNote: null });
+      await run(env, 'receipt.update', { id: receiptId, lines: [bare({ privateShareBp: 500 })] });
+      expect(await lineOf(receiptId)).toMatchObject({ privateShareBp: 500, privateShareNote: null });
+    });
+
+    it('a later change of the default changes no receipt line, and a line whose category stays keeps its stored share', async () => {
+      await setDefault('cost', 3000);
+      const receiptId = await blank();
+      await run(env, 'receipt.update', { id: receiptId, lines: [bare()] });
+      await setDefault('cost', 5000);
+      expect(await lineOf(receiptId)).toMatchObject({ privateShareBp: 3000 });
+      await run(env, 'receipt.update', { id: receiptId, supplierName: 'Telco', lines: [bare()] });
+      expect(await lineOf(receiptId)).toMatchObject({ privateShareBp: 3000 });
+      await run(env, 'receipt.update', { id: receiptId, lines: [bare({ accountId: null })] });
+      expect(await lineOf(receiptId)).toMatchObject({ privateShareBp: 0 });
+      await run(env, 'receipt.update', { id: receiptId, lines: [bare()] });
+      expect(await lineOf(receiptId)).toMatchObject({ privateShareBp: 5000 });
+    });
+
+    it('gives no default to an income receipt or tax owed as the recipient, and raises no error (an asset line is left out in code; the toy country has no asset rules)', async () => {
+      await setDefault('cost', 3000);
+      const receiptId = await blank();
+      await run(env, 'receipt.update', { id: receiptId, lines: [bare({ taxCodeKey: 'XX:vat.rc', tax: 0 }), bare()] });
+      expect(await lineOf(receiptId, 0)).toMatchObject({ privateShareBp: 0 });
+      expect(await lineOf(receiptId, 1)).toMatchObject({ privateShareBp: 3000 });
+      const income = (await capture(env, samplePdf('inc2'), { direction: 'income' }))['receipt'].id as string;
+      await run(env, 'receipt.update', { id: income, lines: [{ description: 'x', accountId: id('sales'), taxCodeKey: 'XX:vat.out', net: 100_00, tax: 10_00 }] });
+      expect(await lineOf(income)).toMatchObject({ privateShareBp: 0 });
+    });
+
+    it('books the stored share of the line (the default was copied onto it)', async () => {
+      await setDefault('cost', 2000);
+      const receiptId = await blank();
+      await run(env, 'receipt.update', { id: receiptId, supplierName: 'Telco', documentNumber: 'T-9', issueDate: '2026-03-10', currency: 'EUR', netTotal: 100_00, taxTotal: 10_00, grossTotal: 110_00, lines: [bare()] });
+      await setDefault('cost', null);
+      await run(env, 'receipt.mark_ready', { id: receiptId });
+      const booked = await run(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank' });
+      expect((booked['entry'].lines as Array<{ accountId: string; amount: number }>).map((line) => [line.accountId, line.amount])).toContainEqual([id('private'), 22_00]);
+    });
+  });
+
+  it('refuses to book without the private account', async () => {
+    await arrange(false);
+    const receiptId = await receiptWith({ lines: [shareLine({ privateShareBp: 2000 })] });
+    await run(env, 'receipt.mark_ready', { id: receiptId });
+    expect(await refused(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank' })).toMatchObject({ code: 'missing_system_account' });
+  });
+});
+
+describe('receipt.list by date and amount (ADR-0053)', () => {
+  let env: Env;
+  let costId = '';
+
+  beforeEach(async () => {
+    env = setup();
+    for (const [key, kind, systemRole] of [
+      ['cost', 'expense', undefined],
+      ['bank', 'asset', 'bank'],
+      ['vat_input', 'asset', 'vat_input'],
+      ['vat_payable', 'liability', 'vat_payable'],
+    ] as const) {
+      const account = await env.ledger.createAccount({ key, name: key, kind, ...(systemRole !== undefined && { systemRole }) });
+      if (key === 'cost') costId = account.id;
+    }
+    await run(env, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'XX:standard', vatBasis: 'cash', vatFilingFrequency: 'quarterly', profitVatTreatment: 'net' });
+  });
+
+  /** A receipt in review (or ready, when it has a gross total and a line) with the given header values. */
+  async function make(salt: string, extra: Record<string, unknown> = {}, ready = false) {
+    const receiptId = (await capture(env, samplePdf(salt)))['receipt'].id as string;
+    await run(env, 'receipt.update', { id: receiptId, supplierName: salt, currency: 'EUR', ...extra });
+    if (ready) await run(env, 'receipt.mark_ready', { id: receiptId });
+    return receiptId;
+  }
+  const line = (gross: number) => ({ lines: [{ description: 'x', accountId: costId, taxCodeKey: 'XX:vat.std', net: gross - Math.round(gross / 11), tax: Math.round(gross / 11) }], netTotal: gross - Math.round(gross / 11), taxTotal: Math.round(gross / 11), grossTotal: gross });
+  const ids = async (input: Record<string, unknown>) => ((await run(env, 'receipt.list', input))['receipts'] as Array<{ id: string }>).map((receipt) => receipt.id);
+  const listed = (input: Record<string, unknown>) => run(env, 'receipt.list', input);
+
+  it('sorts by the document date, then by id, without a date last (oldest) or first (newest)', async () => {
+    const a = await make('a', { issueDate: '2026-03-10' });
+    const b = await make('b');
+    const c = await make('c', { issueDate: '2026-03-10' });
+    const d = await make('d', { issueDate: '2026-01-05' });
+    const e = await make('e');
+    expect(await ids({})).toEqual([d, a, c, b, e]);
+    expect(await ids({ order: 'newest' })).toEqual([e, b, c, a, d]);
+  });
+
+  it('pages through equal and missing dates in both orders without loss or repeat', async () => {
+    const all = [
+      await make('1', { issueDate: '2026-03-10' }),
+      await make('2'),
+      await make('3', { issueDate: '2026-03-10' }),
+      await make('4', { issueDate: '2026-03-11' }),
+      await make('5'),
+      await make('6', { issueDate: '2026-03-10' }),
+      await make('7', { issueDate: '2026-03-12' }),
+    ];
+    for (const order of ['oldest', 'newest'] as const) {
+      const whole = await ids({ order });
+      expect(whole).toHaveLength(all.length);
+      for (const limit of [1, 2, 3]) {
+        const paged: string[] = [];
+        let afterId: string | null = null;
+        for (let guard = 0; guard < 20; guard += 1) {
+          const page: Record<string, any> = await listed({ order, limit, ...(afterId !== null && { afterId }) });
+          paged.push(...page['receipts'].map((receipt: { id: string }) => receipt.id));
+          afterId = page['nextAfterId'];
+          if (afterId === null) break;
+        }
+        expect(paged).toEqual(whole);
+      }
+    }
+    expect(await ids({ afterId: '00000000-0000-7000-8000-00000000dead' })).toEqual([]);
+  });
+
+  it('filters by a period of the document date, both ends inclusive, and counts those without it', async () => {
+    const a = await make('a', { issueDate: '2026-03-01' });
+    const b = await make('b', { issueDate: '2026-03-31' });
+    await make('c', { issueDate: '2026-04-01' });
+    await make('d', { issueDate: '2026-02-28' });
+    const noDate = await make('e');
+    const page = await listed({ from: '2026-03-01', to: '2026-03-31' });
+    expect(page['receipts'].map((receipt: { id: string }) => receipt.id)).toEqual([a, b]);
+    expect(page).toMatchObject({ withoutDate: 1, withoutAmount: 0 });
+    expect(await ids({ from: '2026-03-31' })).toEqual([b, expect.any(String)]);
+    expect(await ids({ to: '2026-02-28' })).toHaveLength(1);
+    const missing = await listed({ from: '2026-03-01', to: '2026-03-31', missing: 'date' });
+    expect(missing['receipts'].map((receipt: { id: string }) => receipt.id)).toEqual([noDate]);
+    expect(missing).toMatchObject({ withoutDate: 0, withoutAmount: 0 });
+    expect(await listed({})).toMatchObject({ withoutDate: 0 });
+  });
+
+  it('filters by the supply date: the end of the supply period, else the document date', async () => {
+    const period = await make('p', { issueDate: '2026-05-02', serviceDateFrom: '2026-03-01', serviceDateTo: '2026-03-31' });
+    const plain = await make('q', { issueDate: '2026-03-15' });
+    await make('r', { issueDate: '2026-04-10' });
+    const none = await make('s');
+    const page = await listed({ dateField: 'supply', from: '2026-03-01', to: '2026-03-31' });
+    expect(page['receipts'].map((receipt: { id: string }) => receipt.id)).toEqual([plain, period]);
+    expect(page['withoutDate']).toBe(1);
+    expect(await ids({ dateField: 'supply', from: '2026-03-01', to: '2026-03-31', missing: 'date' })).toEqual([none]);
+  });
+
+  it('filters by the payment date, the date of the posted entry; the ones not booked yet are missing', async () => {
+    const early = await make('early', { issueDate: '2026-02-01', ...line(110_00) }, true);
+    const later = await make('later', { issueDate: '2026-02-01', ...line(220_00) }, true);
+    const drafted = await make('drafted', { issueDate: '2026-02-01', ...line(330_00) }, true);
+    const review = await make('review', { issueDate: '2026-02-01' });
+    const inbox = (await capture(env, samplePdf('inbox')))['receipt'].id as string;
+    const rejected = await make('rej', { issueDate: '2026-02-01' });
+    await run(env, 'receipt.reject', { id: rejected, reason: 'no' });
+    await run(env, 'journal.post', { id: (await run(env, 'receipt.book', { id: early, paymentDate: '2026-03-15', paymentAccount: 'bank' }))['entry'].id });
+    await run(env, 'journal.post', { id: (await run(env, 'receipt.book', { id: later, paymentDate: '2026-04-02', paymentAccount: 'bank' }))['entry'].id });
+    await run(env, 'receipt.book', { id: drafted, paymentDate: '2026-03-20', paymentAccount: 'bank' });
+
+    const march = await listed({ dateField: 'payment', from: '2026-03-01', to: '2026-03-31' });
+    expect(march['receipts'].map((receipt: { id: string }) => receipt.id)).toEqual([early]);
+    // not booked yet: review, inbox and the receipt with only a draft entry; not the rejected one
+    expect(march['withoutDate']).toBe(3);
+    expect(new Set(await ids({ dateField: 'payment', from: '2026-03-01', missing: 'date' }))).toEqual(new Set([review, inbox, drafted]));
+    const newest = await ids({ dateField: 'payment', order: 'newest' });
+    expect(newest.slice(-2)).toEqual([later, early]);
+    expect((await ids({ dateField: 'payment' })).slice(0, 2)).toEqual([early, later]);
+  });
+
+  it('dates an imported receipt by the posted entries that carry it (not reversed, no reversal); the latest inside the period; none: no date, not missing', async () => {
+    const bankId = (await env.ledger.listAccounts({ activeOnly: false })).find((account) => account.key === 'bank')?.id as string;
+    let n = 0;
+    const imported = async () => {
+      n += 1;
+      return (await run(env, 'receipt.import', { sourceSystem: 'othersystem', sourceKind: 'voucher', sourceId: `imp-${n}`, kind: 'invoice', supplierName: `Old ${n}`, supplierVatId: null, documentNumber: `O-${n}`, issueDate: '2025-01-10', dueDate: null, currency: 'EUR', netTotal: 100_00, taxTotal: 0, grossTotal: 100_00, paymentHints: {}, lines: [{ description: 'x', accountId: costId, net: 100_00, tax: 0, rateBp: 0 }], relatesTo: '2025-01-10' }))['id'] as string;
+    };
+    const pay = async (receiptId: string, date: string) => {
+      const draft = await env.ledger.createDraft({ entryDate: date, description: 'Imported payment', sourceType: 'import', lines: [{ accountId: costId, amount: 100_00, currency: 'EUR', receiptId }, { accountId: bankId, amount: -100_00, currency: 'EUR' }] });
+      await env.ledger.postEntry(draft.id);
+      return draft.id;
+    };
+    const two = await imported();
+    await pay(two, '2025-03-05');
+    await pay(two, '2025-04-20');
+    const none = await imported();
+    const reversedOnly = await imported();
+    await env.ledger.reverseEntry(await pay(reversedOnly, '2025-03-07'), {});
+    const other = await imported();
+    await pay(other, '2025-04-01');
+    const base = { dateField: 'payment', status: 'imported' };
+    expect(await ids({ ...base, from: '2025-03-01', to: '2025-03-31' })).toEqual([two]);
+    expect(await ids({ ...base, from: '2025-04-01', to: '2025-04-30' })).toEqual([other, two]);
+    expect(await ids({ ...base, from: '2025-05-01' })).toEqual([]);
+    // the latest date inside the period decides the order
+    expect(await ids({ ...base, from: '2025-03-01', to: '2025-04-30', order: 'newest' })).toEqual([two, other]);
+    expect(await ids({ ...base, from: '2025-03-01', to: '2025-03-31', order: 'newest' })).toEqual([two]);
+    // without a period: no date (the reversed one, the one without an entry) first when newest, then the latest date
+    expect(await ids({ ...base, order: 'newest' })).toEqual([reversedOnly, none, two, other]);
+    expect(await ids({ ...base })).toEqual([other, two, none, reversedOnly]);
+    // paging
+    expect(await ids({ ...base, from: '2025-03-01', to: '2025-04-30', limit: 1 })).toEqual([other]);
+    expect(await ids({ ...base, from: '2025-03-01', to: '2025-04-30', limit: 1, afterId: other })).toEqual([two]);
+    expect(await ids({ ...base, from: '2025-03-01', to: '2025-04-30', limit: 1, afterId: two })).toEqual([]);
+    // an imported receipt is not "not booked yet"
+    const page = await listed({ dateField: 'payment', from: '2025-03-01', to: '2025-03-31' });
+    expect(page['withoutDate']).toBe(0);
+    expect(await ids({ dateField: 'payment', from: '2025-03-01', missing: 'date' })).toEqual([]);
+  });
+
+  it('filters by the amount without its sign, counts and lists the receipts without an amount', async () => {
+    const small = await make('small', { issueDate: '2026-03-10', ...line(49_90) }, true);
+    // a credit note whose file carries negative amounts keeps them (it stays in review)
+    const credit = await make('credit', { issueDate: '2026-03-11', kind: 'credit_note', grossTotal: -60_00 });
+    await make('big', { issueDate: '2026-03-12', ...line(1000_00) }, true);
+    const blank = await make('blank', { issueDate: '2026-03-13' });
+    const blankDate = await make('blankdate');
+    const page = await listed({ amountFrom: 40_00, amountTo: 100_00 });
+    expect(page['receipts'].map((receipt: { id: string }) => receipt.id)).toEqual([small, credit]);
+    expect(page).toMatchObject({ withoutAmount: 2, withoutDate: 0 });
+    expect(await ids({ amountFrom: 49_90, amountTo: 49_90 })).toEqual([small]);
+    expect(await ids({ amountFrom: 60_00, amountTo: 60_00 })).toEqual([credit]);
+    expect(new Set(await ids({ amountTo: 100_00, missing: 'amount' }))).toEqual(new Set([blank, blankDate]));
+    // with a period too: the one without a date and without an amount counts in neither number
+    const both = await listed({ from: '2026-03-01', to: '2026-03-31', amountFrom: 40_00 });
+    expect(both['receipts']).toHaveLength(3);
+    expect(both).toMatchObject({ withoutAmount: 1, withoutDate: 0 });
+    expect((await listed({ from: '2026-03-01', to: '2026-03-31', amountFrom: 40_00, missing: 'amount' }))['receipts'].map((receipt: { id: string }) => receipt.id)).toEqual([blank]);
+    const dateless = await listed({ from: '2026-03-01', amountFrom: 40_00, missing: 'date' });
+    expect(dateless['receipts'].map((receipt: { id: string }) => receipt.id)).toEqual([]);
+  });
+
+  it('keeps status and direction filters together with the others', async () => {
+    const a = await make('a', { issueDate: '2026-03-10', ...line(50_00) }, true);
+    await make('b', { issueDate: '2026-03-10', ...line(50_00) });
+    expect(await ids({ status: 'ready', from: '2026-03-01', amountFrom: 50_00 })).toEqual([a]);
+    expect((await listed({ status: 'ready', direction: 'income', from: '2026-03-01' }))['receipts']).toEqual([]);
   });
 });

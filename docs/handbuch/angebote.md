@@ -23,7 +23,9 @@ Die Liste zeigt die Angebote nach Stand, jeweils ein Reiter:
 | **Abgelaufen** | offen, aber das Datum bei **Gültig bis** liegt vor heute |
 
 Spalten: **Nummer**, **Kunde**, **Datum**, **Gültig bis**, **Brutto**. Das Feld **Suchen** (Platzhalter
-„Nummer oder Kunde“) sucht in Nummer und Kunde. **Weitere laden** holt die nächsten Zeilen. Ein offenes
+„Nummer, Kunde oder Betrag“) sucht in Nummer, Kunde und Betrag („49,90“ findet auch das Angebot über diesen Betrag). Die Zeile aus Suche, Zeitraum und **Filter** grenzt nach **Angebotsdatum** und **Betrag** (brutto) ein
+(Bedienung: [Belege, Nach Zeitraum und Betrag filtern](belege.md)); die Filter stehen in der Adresse, bleiben beim Wechsel der Reiter und gelten zusammen mit der Suche.
+Die Liste ist nach dem Angebotsdatum geordnet, das neueste oben. **Weitere laden** holt die nächsten Zeilen. Ein offenes
 Angebot, dessen Gültigkeit vorbei ist, trägt den Zusatz „abgelaufen“. „Abgelaufen“ wird nicht gespeichert,
 sondern aus dem Datum **Gültig bis** und dem heutigen Tag errechnet; ein Angebot ohne Ablaufdatum läuft nie ab.
 
@@ -39,7 +41,7 @@ sondern aus dem Datum **Gültig bis** und dem heutigen Tag errechnet; ein Angebo
    Feld leer; das Angebot gilt dann ohne zeitliche Grenze. Das Datum darf nicht vor dem Angebotsdatum liegen.
 4. Unter **Positionen** wählen Sie, ob Sie Preise **Netto (ohne Umsatzsteuer)** oder **Brutto (mit
    Umsatzsteuer)** eingeben, und fügen Positionen mit **Position hinzufügen** hinzu. Die Positionen arbeiten
-   wie bei der Rechnung: Beschreibung, Menge, Einheit, Einzelpreis, Rabatt, Steuer, Erlöskategorie. Einzelheiten
+   wie bei der Rechnung: Bezeichnung, Beschreibung, Menge, Einheit, Einzelpreis, Rabatt, Steuer, Erlöskategorie. Einzelheiten
    stehen in [Rechnungen](rechnungen.md).
 5. Unten stehen **Schlusstext** und **Zahlungsbedingungen** und, wenn Sie eigene Layouts haben, die Wahl **Layout**
    (**Standard (Name)**, **MARIE Standard** oder eines Ihrer Layouts; siehe [Layouts](layouts.md)). Alles wird automatisch gespeichert; die Leiste
@@ -54,7 +56,7 @@ Rechnung später tragen müsste (etwa der Kleinunternehmer-Hinweis), druckt MARI
 
 ### Artikel aus dem Katalog
 
-In der Beschreibung einer Position können Sie einen Artikel aus dem Katalog wählen (Auswahl **Artikel**).
+In der Bezeichnung einer Position können Sie einen Artikel aus dem Katalog wählen (Auswahl **Artikel**).
 Den Katalog pflegen Sie unter [Artikel](artikel.md).
 
 ### Rabatt auf das ganze Dokument
@@ -132,7 +134,7 @@ Referenz: [befehle/estimate.md](befehle/estimate.md).
 - `estimate.preview`: PDF des Entwurfs mit Entwurfsvermerk; nichts wird gespeichert.
 - `estimate.issue`: fertigstellen; Risiko `irreversible`, ein Agent braucht dafür die Freigabe einer Person.
 - `estimate.get`, `estimate.list`, `estimate.find_by_number`: lesen und suchen (Filter nach Stand einschließlich
-  abgelaufen, nach Kontakt und Datum). Das gespeicherte PDF liest `invoice.get_file`.
+  abgelaufen, nach Kontakt, Datum `from`/`to` und Betrag `amountFrom`/`amountTo`). Das gespeicherte PDF liest `invoice.get_file`.
 - `estimate.mark`: angenommen, abgelehnt oder wieder offen.
 - `estimate.convert`: Rechnungsentwurf aus einem Angebot.
 - `estimate.duplicate`: neuer Entwurf aus einem Angebot.

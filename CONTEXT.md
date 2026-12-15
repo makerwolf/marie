@@ -113,3 +113,80 @@ several layouts, one of them the standard. An issued document keeps the look
 of the day it was issued.
 _Avoid_: template, Vorlage (taken by receipt series, items and the chart of
 accounts), design, theme
+
+**Line** (Position):
+One supply on an outgoing document: what it is, how much of it, at what
+price and under which tax code.
+_Avoid_: Beleg (an incoming document), row, entry
+
+**Name** (Bezeichnung):
+The short, single-line text that says what a line or an item is.
+_Avoid_: title, Beschreibung (the longer text below it)
+
+**Description** (Beschreibung):
+The longer, formatted text below the name of a line or an item that says
+more about the supply. It is optional. In an e-invoice it is plain text.
+_Avoid_: note, details, text
+
+**Item** (Artikel):
+A supply the organization sells again and again, kept with its name,
+description, unit and price. Choosing an item for a line copies these into
+the line; the line can then differ, and a later change of the item changes no
+document.
+_Avoid_: product, part, template
+
+## Receipts
+
+**Extraction** (Belegerkennung):
+A model reads the values of a receipt's document and fills them in as
+proposed values, each with a mark that says how well the document supports
+it. A person confirms every value; extraction never books. An organization
+has decided for it, against it, or not yet.
+_Avoid_: OCR (reading text from an image, a part at most), Auslesen as a
+name (the pages keep the verb "lesen"), AI, recognition
+
+**Subject** (Gegenstand):
+What was bought or sold, in a few words as the document says it ("Diesel",
+"Hosting Dezember"). A proposed category follows from the subject before it
+follows from the supplier.
+_Avoid_: item (an item is an entry of the catalogue), position text
+
+**Supplier history** (Lieferantengeschichte):
+The categories and tax codes of the booked receipts of the same supplier, by
+VAT id or by name; a source of proposed values that needs no model.
+_Avoid_: learning, memory, rule
+
+## Dates of a business event
+
+**Document date** (Belegdatum, on an invoice Rechnungsdatum):
+The date printed on a receipt or invoice. Every list of business events
+filters by it unless the person chooses another date.
+_Avoid_: date (alone), issue date in German texts, Erfassungsdatum (when it
+was entered)
+
+**Payment date** (Zahlungsdatum):
+The day money for a receipt or an invoice moved. A document paid in parts
+has several. Under cash-basis VAT it decides the VAT period.
+_Avoid_: paid date, value date (Valuta, the bank's interest date)
+
+**Supply date** (Leistungsdatum):
+The day the goods or the service were supplied; for a supply period, its last
+day; without either, the document date. Under accrual-basis VAT it decides
+the VAT period.
+_Avoid_: delivery date, service date
+
+**Period** (Zeitraum):
+The span of days a list is narrowed to: a month, a quarter, a calendar year,
+or days the person chose, open at one end if they like. Each list has its
+own; a period chosen on one list does not follow the person to another.
+_Avoid_: date range, Arbeitszeitraum, VAT period (Voranmeldungszeitraum, the
+period of a return)
+
+**Direction** (Richtung):
+Which way a record goes. A receipt is an *expense* (Ausgabe) or an *income*
+(Einnahme); a bank transaction is *incoming* (Eingang) or *outgoing*
+(Ausgang); private money is a *deposit* (Einlage) or a *withdrawal*
+(Entnahme). An incoming bank transaction is not an income: a private deposit
+or a transfer between own accounts comes in too.
+_Avoid_: Einnahme/Ausgabe for bank transactions, credit/debit in German texts,
+sign

@@ -464,7 +464,7 @@ export class ExportBuilder {
     /** The number; `null`: none. Default `AN-<id>`. */
     readonly number?: string | null;
     readonly taxType?: string;
-    readonly positions: readonly { readonly rate: number; readonly net: number; readonly optional?: boolean; readonly quantity?: string; readonly price?: number; readonly discount?: string; readonly isPercentage?: boolean; readonly unit?: number; readonly part?: number }[];
+    readonly positions: readonly { readonly rate: number; readonly net: number; readonly optional?: boolean; readonly quantity?: string; readonly price?: number; readonly discount?: string; readonly isPercentage?: boolean; readonly unit?: number; readonly part?: number; readonly text?: string }[];
     /** The contact id; `null`: none. Default 33. */
     readonly contact?: number | null;
     readonly currency?: string | null;
@@ -514,6 +514,7 @@ export class ExportBuilder {
         sumTax: cents(posTax),
         sumGross: cents(p.net + posTax),
         name: 'Quux Angebot',
+        ...(p.text !== undefined && { text: p.text }),
       });
     });
     if (spec.file !== null) this.files.set(`order-${spec.id}.pdf`, spec.file ?? samplePdf(`order-${spec.id}`));

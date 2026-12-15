@@ -1,6 +1,7 @@
 /** Persons with access, invitations and the tax advisor levels (ADR-0048, slice 1). */
 export const membersEn = {
   'members.title': 'People',
+  'members.noAccess': 'You may not view the people of this organization.',
   'members.lead': 'Who works in this organization, who is invited and which tax advisor has access.',
   'members.settingsLead': 'People with access, invitations and access for the tax advisor.',
   'members.open': 'Open people',
@@ -150,6 +151,8 @@ export const membersEn = {
   'members.activity.do.tax_account.transfer': 'Booked a transfer to the tax account',
   'members.activity.do.account.create': 'Created an account',
   'members.activity.do.account.set_active': 'Showed or hid an account',
+  'members.activity.do.account.set_private_share_default': 'Set or removed the preset private share of a category',
+  'members.activity.do.account.set_report_category': 'Chose or took back the annual-report category of an account',
   'members.activity.do.chart.install_template': 'Set up the chart of accounts',
   'members.activity.do.chart.install_country_template': 'Set up the chart of accounts of the country',
   'members.activity.do.contact.create': 'Created a contact',

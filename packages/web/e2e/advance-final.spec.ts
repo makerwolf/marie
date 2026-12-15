@@ -7,7 +7,7 @@
  */
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
-import { captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, test } from './fixtures.ts';
+import { captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, openFilterPanel, test } from './fixtures.ts';
 import { startHarness, type Harness } from './harness.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 240_000 });
@@ -44,13 +44,13 @@ async function saved(target: Page): Promise<void> {
 
 async function addLine(target: Page, index: number, description: string, price: string): Promise<void> {
   await target.getByTestId('add-line').click();
-  await target.locator(`#line-${index}-description`).fill(description);
+  await target.locator(`#line-${index}-name`).fill(description);
   await target.locator(`#line-${index}-price`).fill(price);
 }
 
 /** An invoice draft for the customer through the commands, any kind, with one position. */
 async function draft(kind: 'advance' | 'final', description: string, unitPrice: number, extra: Record<string, unknown> = {}): Promise<string> {
-  const created = await owner.command<{ id: string }>('invoice.draft.create', { contactId: ids['moser'], kind, lines: [{ description, unitPrice }], ...extra });
+  const created = await owner.command<{ id: string }>('invoice.draft.create', { contactId: ids['moser'], kind, lines: [{ name: description, unitPrice }], ...extra });
   return created.id;
 }
 
@@ -282,6 +282,7 @@ test('the list: the kind in the row, the filter by kind, the tab for settled adv
   await expect(rowOf(numbers['final'] as string).getByTestId('kind-marker')).toHaveText('Schlussrechnung');
   await captureScreen(page, '126-invoice-list-kinds');
 
+  await openFilterPanel(page);
   await page.getByRole('combobox', { name: 'Art' }).selectOption('final');
   await expect(page).toHaveURL(/kind=final/u);
   await expect(table.getByRole('row')).toHaveCount(2);
@@ -289,6 +290,7 @@ test('the list: the kind in the row, the filter by kind, the tab for settled adv
 
   await page.getByRole('tab', { name: 'Abgerechnet' }).click();
   await expect(page.getByText('Keine abgerechneten Anzahlungsrechnungen')).toBeVisible();
+  await openFilterPanel(page);
   await page.getByRole('combobox', { name: 'Art' }).selectOption('advance');
   await expect(rowOf(numbers['advance'] as string).getByTestId('kind-marker')).toHaveText('Anzahlungsrechnung');
   await expect(table.getByRole('row')).toHaveCount(2);
@@ -298,6 +300,7 @@ test('the list: the kind in the row, the filter by kind, the tab for settled adv
   await page.getByRole('tab', { name: 'Offen' }).click();
   await expect(page.getByTestId('invoice-table')).toContainText(numbers['advanceNone'] as string);
   await expect(page.getByTestId('invoice-table')).not.toContainText(numbers['advance'] as string);
+  await openFilterPanel(page);
   await page.getByRole('combobox', { name: 'Art' }).selectOption('');
   await expect(page).not.toHaveURL(/kind=/u);
 });
@@ -308,7 +311,7 @@ test('keyboard only: the kind by arrow keys, the expected time of supply, choosi
   numbers['advanceKeys'] = await issueDraft(advanceDraft);
   await pay(advanceDraft, 24_000);
   ids['advanceKeys'] = advanceDraft;
-  const target = await owner.command<{ id: string }>('invoice.draft.create', { contactId: ids['moser'], lines: [{ description: 'Tastatur komplett', unitPrice: 100_000 }] });
+  const target = await owner.command<{ id: string }>('invoice.draft.create', { contactId: ids['moser'], lines: [{ name: 'Tastatur komplett', unitPrice: 100_000 }] });
   ids['keys'] = target.id;
   await page.goto(`/invoices/${target.id}`);
   const kinds = page.getByRole('group', { name: 'Art des Dokuments' });

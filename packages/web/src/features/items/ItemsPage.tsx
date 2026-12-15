@@ -6,6 +6,7 @@ import { useCan, useSession } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
+import { ListToolbar } from '../filters';
 import { useDebounced } from '../receipts/useDebounced';
 import { ItemForm } from './ItemForm';
 
@@ -55,23 +56,22 @@ export function ItemsPage() {
         }
       />
       <div className="stack">
-        <div className="cluster">
-          <div className="field">
-            <label htmlFor="item-search">{t('items.search')}</label>
-            <input id="item-search" className="input" type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={t('items.search.placeholder')} autoComplete="off" />
-          </div>
-          <fieldset>
-            <legend>{t('items.filter')}</legend>
-            <div className="cluster">
-              {(['active', 'archived'] as const).map((value) => (
-                <label key={value} className="choice">
-                  <input type="radio" name="item-state" checked={state === value} onChange={() => setState(value)} />
-                  <span>{t(`items.filter.${value}`)}</span>
-                </label>
-              ))}
-            </div>
-          </fieldset>
-        </div>
+        <ListToolbar
+          search={{ id: 'item-search', label: t('items.search'), placeholder: t('items.search.placeholder'), value: search, onChange: setSearch }}
+          views={
+            <fieldset>
+              <legend>{t('items.filter')}</legend>
+              <div className="cluster">
+                {(['active', 'archived'] as const).map((value) => (
+                  <label key={value} className="choice">
+                    <input type="radio" name="item-state" checked={state === value} onChange={() => setState(value)} />
+                    <span>{t(`items.filter.${value}`)}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          }
+        />
         {query.isError && <ErrorNotice error={query.error} />}
         {archive.error !== null && <ErrorNotice error={archive.error} />}
         {query.data === undefined && !query.isError ? (

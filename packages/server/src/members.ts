@@ -6,7 +6,7 @@
  * The audit log carries ids, roles and switches, never an e-mail address, a name or the token (the link is in no output the log keeps).
  */
 import { randomUUID } from 'node:crypto';
-import { DomainError, INVITABLE_ROLES, MEMBER_STORE, UNSEEN_COUNT_CAP, defineCommand, revokeGrantsOfUser, type CommandRegistry, type HandlerContext, type MemberRecord } from '@marie/core';
+import { DomainError, INVITABLE_ROLES, MEMBER_STORE, UNSEEN_COUNT_CAP, defineCommand, revokeGrantsOfUser, rejectPendingOfUser, type CommandRegistry, type HandlerContext, type MemberRecord } from '@marie/core';
 import { MAIL_SETTINGS_STORE, type MailSender } from '@marie/invoicing';
 import { z } from 'zod';
 import { hashToken, newToken } from './web/tokens.js';
@@ -108,6 +108,7 @@ export function registerMemberCommands(registry: CommandRegistry, options: Membe
       input: z.object({}),
       output: z.object({ members: z.array(listedMemberOutput), invitations: z.array(invitationOutput) }),
       scope: 'members:read',
+      actors: ['user'],
       risk: 'read',
       handler: async (_input, context) => {
         const store = context.tx.get(MEMBER_STORE);
@@ -136,6 +137,7 @@ export function registerMemberCommands(registry: CommandRegistry, options: Membe
       input: z.object({ memberId: id, limit: z.int().min(1).max(200).default(50), beforeSeq: z.int().min(1).optional() }),
       output: z.object({ entries: z.array(activityEntryOutput), nextBeforeSeq: z.int().nullable(), seenSeq: z.int().min(0) }),
       scope: 'members:read',
+      actors: ['user'],
       risk: 'read',
       handler: async (input, context) => {
         const store = context.tx.get(MEMBER_STORE);
@@ -161,6 +163,7 @@ export function registerMemberCommands(registry: CommandRegistry, options: Membe
       input: z.object({ memberId: id, seq: z.int().min(1) }),
       output: z.object({ memberId: id, seenSeq: z.int().min(0) }),
       scope: 'members:write',
+      actors: ['user'],
       risk: 'draft',
       // Only a mark: it is undone by nothing and needs no undoing; the command names itself like `setup.set_list_dismissed`.
       inverse: 'member.mark_activity_seen',
@@ -189,6 +192,7 @@ export function registerMemberCommands(registry: CommandRegistry, options: Membe
       }),
       output: z.object({ invitationId: id, link: z.string(), expiresAt: z.string(), mailed: z.boolean(), mailError: z.string().nullable() }),
       scope: 'members:write',
+      actors: ['user'],
       risk: 'draft',
       inverse: 'member.revoke_invitation',
       auditInput: (input) => ({ role: input.role, agentsAllowed: input.agentsAllowed ?? null, membershipExpiresAt: input.membershipExpiresAt ?? null, send: input.send }),
@@ -255,6 +259,7 @@ export function registerMemberCommands(registry: CommandRegistry, options: Membe
       input: z.object({ id }),
       output: z.object({ id, revoked: z.literal(true) }),
       scope: 'members:write',
+      actors: ['user'],
       risk: 'draft',
       inverse: 'member.invite',
       handler: async (input, context) => {
@@ -290,6 +295,7 @@ export function registerMemberCommands(registry: CommandRegistry, options: Membe
       }),
       output: memberOutput,
       scope: 'members:write',
+      actors: ['user'],
       risk: 'draft',
       inverse: 'member.update',
       auditOutput: auditMember,
@@ -305,6 +311,9 @@ export function registerMemberCommands(registry: CommandRegistry, options: Membe
         });
         if (updated === undefined) throw new DomainError('member_not_found', 'There is no member with this id.');
         if (input.agentsAllowed === false && member.agentsAllowed) await revokeGrantsOfUser(context, member.userId);
+        // A changed role changes what the agents may do (their sign-in narrows new requests); what they queued under the old
+        // role is declined, so approving it later cannot run it. The grants stay: an advisor may keep agents with fewer scopes.
+        else if (input.role !== undefined && input.role !== member.role) await rejectPendingOfUser(context, member.userId);
         return updated;
       },
     }),
@@ -319,6 +328,7 @@ export function registerMemberCommands(registry: CommandRegistry, options: Membe
       input: z.object({ id }),
       output: memberOutput,
       scope: 'members:write',
+      actors: ['user'],
       risk: 'irreversible',
       auditOutput: auditMember,
       handler: async (input, context) => {

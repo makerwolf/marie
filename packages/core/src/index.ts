@@ -4,6 +4,7 @@ export * from './commands.js';
 export * from './countries.js';
 export * from './errors.js';
 export * from './money.js';
+export * from './search-amount.js';
 export * from './unit-of-work.js';
 export * from './allocation.js';
 export * from './apportion.js';

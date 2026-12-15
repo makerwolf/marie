@@ -18,7 +18,7 @@ const DOC = (overrides: Record<string, unknown> = {}) => ({
   buyerAddress: 'Muster Handels GmbH\nBeispielgasse 3\n1010 Wien', issueDate: '2026-03-02', serviceFrom: '2026-03-01', serviceTo: '2026-03-01', dueDate: '2026-03-16', validUntil: null, currency: 'EUR', language: 'de-AT',
   priceMode: 'net', headerText: null, footerText: null, paymentTerms: null, discount: null,
   totals: { discountNet: 0, net: 10_000, tax: 2000, gross: 12_000, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 10_000, tax: 2000 }] }, paidAmount: 0, openAmount: 12_000,
-  lines: [{ position: 1, description: 'Fotoshooting', quantity: '1', quantityMilli: 1000, unit: 'piece', unitPrice: 10_000, discountBp: null, discountAmount: null, accountId: 'a-1', taxCodeKey: 'AT:vat.standard', rateBp: 2000, unitPriceNet: 10_000, discountNet: 0, net: 10_000, tax: 2000, gross: 12_000 }],
+  lines: [{ position: 1, name: 'Fotoshooting', description: null, quantity: '1', quantityMilli: 1000, unit: 'piece', unitPrice: 10_000, discountBp: null, discountAmount: null, accountId: 'a-1', taxCodeKey: 'AT:vat.standard', rateBp: 2000, unitPriceNet: 10_000, discountNet: 0, net: 10_000, tax: 2000, gross: 12_000 }],
   organizationSnapshot: null, contactSnapshot: null, taxProfileSnapshot: null, legalNotes: null, acknowledgedWarnings: null, pdfFileId: 'file-9', contentHash: 'abc', embeddedXml: null, xmlSkippedReason: null,
   issuedAt: '2026-11-30T10:00:00.000Z', payments: [], links: [], createdAt: '', ...overrides,
 });

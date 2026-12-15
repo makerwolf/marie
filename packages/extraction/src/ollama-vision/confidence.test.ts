@@ -32,9 +32,10 @@ const GOOD: Intermediate = {
   netTotal: '100,00',
   taxTotal: '20,00',
   grossTotal: '120,00',
-  taxLines: [{ rate: '20 %', base: '100,00', tax: '20,00' }],
+  taxLines: [{ rate: '20 %', base: '100,00', tax: '20,00', subject: '' }],
   iban: 'AT61 1904 3002 3457 3201',
   paymentReference: '',
+  subject: '',
 };
 
 const evidenceOf = (lines: readonly string[]) => buildEvidence(lines, layoutFromStrings(lines));
@@ -98,7 +99,7 @@ describe('confidence rules', () => {
   });
 
   it('a consistent but ungrounded set of amounts is medium at best', () => {
-    const c = conf({ ...GOOD, netTotal: '200,00', taxTotal: '40,00', grossTotal: '240,00', taxLines: [{ rate: '20 %', base: '200,00', tax: '40,00' }] });
+    const c = conf({ ...GOOD, netTotal: '200,00', taxTotal: '40,00', grossTotal: '240,00', taxLines: [{ rate: '20 %', base: '200,00', tax: '40,00', subject: '' }] });
     expect(c['gross']).toBe(0.5);
   });
 
@@ -144,7 +145,7 @@ describe('confidence rules', () => {
 
   it('a credit note printed with minus signs is read as printed', () => {
     const lines = ['Gutschrift', 'Zwirbelservice GmbH', 'Nettobetrag -450,17 €', 'Umsatzsteuer -90,03 €', 'Gesamtbetrag -540,20 €', '20 % -450,17 € -90,03 €'];
-    const raw: Intermediate = { ...GOOD, documentKind: 'credit_note', netTotal: '-450,17 €', taxTotal: '-90,03 €', grossTotal: '-540,20 €', taxLines: [{ rate: '20 %', base: '-450,17 €', tax: '-90,03 €' }] };
+    const raw: Intermediate = { ...GOOD, documentKind: 'credit_note', netTotal: '-450,17 €', taxTotal: '-90,03 €', grossTotal: '-540,20 €', taxLines: [{ rate: '20 %', base: '-450,17 €', tax: '-90,03 €', subject: '' }] };
     const converted = convert(raw);
     expect(converted.signInferred).toBe(false);
     expect(converted.values.gross).toBe(-54020);

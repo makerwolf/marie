@@ -61,7 +61,7 @@ describe.skipIf(!databaseTestsEnabled)('overview.get on PostgreSQL', () => {
     return { org, contact };
   };
   const issued = async (org: Org, contactId: string, net: number, issueDate: string) => {
-    const draft = await run(org, 'invoice.draft.create', { contactId, issueDate, serviceFrom: issueDate, serviceTo: issueDate, lines: [{ description: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: net }] });
+    const draft = await run(org, 'invoice.draft.create', { contactId, issueDate, serviceFrom: issueDate, serviceTo: issueDate, lines: [{ name: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: net }] });
     return run(org, 'invoice.issue', { id: draft['id'] });
   };
   const pay = async (org: Org, invoiceId: string, amount: number, paymentDate: string) => {
@@ -123,7 +123,7 @@ describe.skipIf(!databaseTestsEnabled)('overview.get on PostgreSQL', () => {
     // 250 output VAT less 20 input VAT; the fee of 2 is still a draft.
     expect(out['vat']['position']).toBe(230_00);
     expect(out['invoices']).toEqual({ openCount: 3, openAmount: 900_00 + 600_00 + 240_00, overdueCount: 2, overdueAmount: 900_00 + 600_00, otherCurrencies: 0 });
-    expect(out['todo']).toEqual({ receiptsToReview: 2, receiptsToBook: 1, bankOpen: 1, bankDrafted: 1, journalDrafts: 2, depreciationToPost: 0 });
+    expect(out['todo']).toEqual({ receiptsToReview: 2, receiptsToBook: 1, bankOpen: 1, bankDrafted: 1, journalDrafts: 2, depreciationToPost: 0, yearToClose: null });
     const march = out['vat']['periods'].find((period: { period: { month: number } }) => period.period.month === 3);
     expect(march).toMatchObject({ state: 'figures', dueDate: '2026-05-15', overdue: true });
   });
@@ -131,6 +131,6 @@ describe.skipIf(!databaseTestsEnabled)('overview.get on PostgreSQL', () => {
   it('leaves out what the scopes of the caller do not cover', async () => {
     const out = await run(orgs.main, 'overview.get', { on: '2026-05-20' }, { type: 'user', id: orgs.main.user, scopes: new Set(['ledger:read']) });
     expect(out['invoices']).toBeNull();
-    expect(out['todo']).toEqual({ receiptsToReview: null, receiptsToBook: null, bankOpen: null, bankDrafted: null, journalDrafts: 2, depreciationToPost: 0 });
+    expect(out['todo']).toEqual({ receiptsToReview: null, receiptsToBook: null, bankOpen: null, bankDrafted: null, journalDrafts: 2, depreciationToPost: 0, yearToClose: null });
   });
 });

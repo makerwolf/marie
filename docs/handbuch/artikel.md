@@ -15,18 +15,18 @@ ansehen, aber nicht ändern.").
 
 ## Die Liste
 
-Die Seite **Artikel** zeigt eine Tabelle mit **Nummer**, **Name**, **Einheit**, **Preis netto** und
+Die Seite **Artikel** zeigt eine Tabelle mit **Nummer**, **Bezeichnung**, **Einheit**, **Preis netto** und
 den Aktionen.
 
 | Bedienelement | Wirkung |
 |---|---|
-| **Suchen** | Sucht in Nummer, Name und Text. |
+| **Suchen** (Feld mit Lupe) | Sucht in Nummer, Bezeichnung und Text der Beschreibung. |
 | **Anzeigen**: **Aktive**, **Archivierte** | Zeigt entweder die aktiven oder die archivierten Artikel, nie beide zugleich. |
 | **Archivieren** / **Wiederherstellen** | Pro Zeile: nimmt den Artikel aus dem Angebot oder holt ihn zurück. |
 | **Mehr anzeigen** | Lädt die nächsten 50. |
 | **Neuer Artikel** | Öffnet das Formular (nur mit Schreibrecht). |
 
-Der Name ist ein Link auf die Seite des Artikels. Ist die Liste leer, sagt die Seite **Keine Artikel
+Die Bezeichnung ist ein Link auf die Seite des Artikels. Ist die Liste leer, sagt die Seite **Keine Artikel
 gefunden** beziehungsweise **Keine archivierten Artikel**.
 
 ## Artikel anlegen oder ändern
@@ -36,9 +36,9 @@ gefunden** beziehungsweise **Keine archivierten Artikel**.
 
    | Feld | Bedeutung |
    |---|---|
-   | **Name** | Pflichtfeld, bis 200 Zeichen. |
+   | **Bezeichnung** | Pflichtfeld, eine Zeile, bis 300 Zeichen. |
    | **Artikelnummer** | Optional, höchstens 50 Zeichen; jede Nummer gibt es nur einmal. |
-   | **Beschreibung** | Optional. Steht in der Position unter dem Namen. |
+   | **Beschreibung** | Optional, bis 4 000 Zeichen, gestaltbar wie in der Rechnung (fett, kursiv, unterstrichen, Größe, Farbe, Listen; siehe [Rechnungen](rechnungen.md)). Steht in der Position unter der Bezeichnung. |
    | **Einheit** | **Stück**, **Stunde**, **Tag**, **Monat**, **pauschal**, **Kilometer** oder **Satz**. Voreinstellung: **Stück**. |
    | **Preis netto** | Pflichtfeld: der Nettopreis je Einheit. In einer Rechnung mit Bruttopreisen rechnet MARIE ihn mit dem Steuersatz der Position um. |
    | **Erlöskonto** | Optional; ohne Auswahl gilt das **Standardkonto**. Nur sichtbar mit dem Recht, das Hauptbuch zu lesen. |
@@ -65,14 +65,14 @@ das Speichern ab und bietet **Aktuelle Fassung laden** an; danach wiederholen Si
 ## Artikel in einer Position wählen
 
 In einer Rechnung oder einem Angebot ([rechnungen.md](rechnungen.md), [angebote.md](angebote.md))
-sucht das Beschreibungsfeld einer Position beim Tippen in den aktiven Artikeln, nach Nummer, Name
-und Text. Unter dem Feld erscheint eine Liste.
+sucht das Feld **Bezeichnung** einer Position beim Tippen in den aktiven Artikeln, nach Nummer,
+Bezeichnung und Text der Beschreibung. Unter dem Feld erscheint eine Liste.
 
-1. Tippen Sie einen Teil der Nummer, des Namens oder des Texts.
+1. Tippen Sie einen Teil der Nummer, der Bezeichnung oder des Texts.
 2. Mit `↓` und `↑` wählen Sie einen Eintrag, `Eingabe` übernimmt ihn, `Esc` schließt die Liste,
    `Tab` verlässt das Feld, ohne etwas zu wählen. `Eingabe` wählt nur einen Eintrag, der wirklich
    angezeigt wird; solange die Artikel noch laden, sagt die Liste es und `Eingabe` behält Ihren Text.
-3. MARIE übernimmt Beschreibung (Name, dann Text), Einheit, Preis, Erlöskonto und die Verbindung zum
+3. MARIE übernimmt Bezeichnung und Beschreibung, Einheit, Preis, Erlöskonto und die Verbindung zum
    Artikel. Den bevorzugten Steuercode übernimmt es nur, wenn der Steuerrechner ihn für diese
    Position vorschlägt. Bei einer Rechnung mit Bruttopreisen rechnet MARIE den Preis mit dem Satz
    der Position um; steht noch kein Satz fest, bleibt das Preisfeld, wie es ist.
@@ -88,7 +88,8 @@ Artikel behalten, der später archiviert wurde.
 ## Artikel aus sevdesk übernehmen
 
 Beim [Import](import-sevdesk.md) wird jedes Teil ("Part") des Exports zu einem Artikel. Übernommen
-werden Nummer, Name, Text als Beschreibung, Einheit, Nettopreis und der Stand (aktiv oder
+werden Nummer, Name als Bezeichnung, Text als Beschreibung (Gestaltung aus dem alten System wird
+übersetzt; was MARIE nicht kennt, etwa Links oder Bilder, wird zu Text oder entfällt), Einheit, Nettopreis und der Stand (aktiv oder
 archiviert). Steuercode und Konto werden nicht gesetzt. Rechnungspositionen, die im alten System ein
 Teil verwenden, bekommen die Verbindung zum Artikel. Ein Artikel, den MARIE schon angelegt hat,
 bleibt unberührt; ein geändertes Teil in einem späteren Export wird gezählt, aber nicht angewendet.

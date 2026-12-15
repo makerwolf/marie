@@ -48,8 +48,13 @@ What stands between this state and the MVP, in this order:
    through the import, the installation was not tried on the real server.
 2. **The tax advisor.** The Austrian rules and form mappings are
    unreviewed; several rules in the code are marked as assumptions.
-3. **The year-end.** The E 1a figures as a report, private shares, the
-   monitors for thresholds and the recapitulative statement are not built.
+3. **The year-end**
+   ([ADR-0051](adr/0051-year-end-for-cash-basis-accounting.md), five
+   slices). Built on 2026-12-12: the E 1a figures as a report (slice 1)
+   the screen for closing a year with its checklist (slice 2) and the
+   monitors for thresholds on the overview (slice 4); the private share
+   of a receipt line (slice 3) and the recapitulative statement as a
+   list (slice 5). Open: the private use of an asset (Q-56).
 4. **What makes daily use comfortable.** OCR for scans, intake by mail and
    phone camera, supplier rules, reminders.
 
@@ -204,11 +209,13 @@ Built:
   to 6.1, as XML or as the attachment of a PDF
   ([ADR-0029](adr/0029-structured-e-invoices-as-receipts.md),
   [notes](spikes/0036-e-invoice-reader-notes.md))
-- Extraction by a local model through Ollama, turned on by a setting of the
-  installation and run as a job after the capture; a mark per field in
-  three levels with the reason in words
+- Extraction by a local model through Ollama, run as a job after the
+  capture; a mark per field in three levels with the reason in words
   ([ADR-0030](adr/0030-model-extraction-and-confidence-on-review.md),
-  [notes](spikes/0037-model-extraction-notes.md))
+  [notes](spikes/0037-model-extraction-notes.md)); set up per
+  organization on the page "Einstellungen, Belegerkennung", with a hint
+  where it is missing
+  ([ADR-0056](adr/0056-extraction-set-up-in-the-web-app.md))
 - Receipts in a foreign currency without tax on the document, with stored
   exchange rates ([ADR-0026](adr/0026-foreign-currency.md),
   [notes](spikes/0034-foreign-currency-receipts-notes.md))
@@ -225,8 +232,7 @@ Built:
   ([ADR-0044](adr/0044-recurring-receipts-made-in-marie.md), slice 1)
 
 Open:
-- OCR for scans; a cloud provider; the choice of the provider per
-  organization
+- OCR for scans; a cloud provider
 - A first run of the extraction through the server with a real model
 - Calibrated confidence, the place of a value on the document, duplicate
   detection by supplier and number
@@ -249,8 +255,14 @@ Built ([ADR-0020](adr/0020-bank-statements-and-matching.md),
   VAT, income tax and its charges; recognised by name, IBAN and the codes
   of the remittance as a proposal; set-offs on the tax account without a
   bank movement ([ADR-0035](adr/0035-payments-on-the-tax-account.md))
-- Several documents on one transaction, as a command
-  ([ADR-0025](adr/0025-settlements-on-one-bank-transaction.md))
+- Several documents on one transaction (a settlement), as a command and
+  on the bank page: several invoices in one sum, an invoice set off
+  against a receipt, a deducted fee, a pay-out less fees; a preview
+  before booking; every part shown on the transaction, the entry, the
+  invoice and the receipt; proposals of open invoices that the
+  remittance names or that sum to the amount of a customer's payment
+  (2026-12-12,
+  [ADR-0025](adr/0025-settlements-on-one-bank-transaction.md))
 
 - Optional, off by default: the fetch of booked transactions through
   the organization's own YAXI account (key entered on a settings page),
@@ -264,7 +276,6 @@ Open:
 - The account information of the tax account from FinanzOnline (field
   `ATEXT`: tax type and period per booking) to split payments exactly and
   to find set-offs (ADR-0035, next slice)
-- A screen for settlements; one transaction for several invoices
 - A real statement of the first user through the import (the parser read
   one camt.053 file of the real account on 2026-12-04)
 
@@ -280,17 +291,51 @@ Built:
 - Cash-basis posting: a paid expense or received income becomes a balanced
   entry with its VAT lines and tax point
 - Reversal instead of edit (a button and preview dialog in the web app
-  since 2026-12-09, [notes](spikes/0042-journal-reverse-notes.md)); closing
-  a fiscal year as a command
+  since 2026-12-09, [notes](spikes/0042-journal-reverse-notes.md))
 - The asset register ([ADR-0028](adr/0028-asset-register.md)):
   capitalising a receipt line, straight-line depreciation posted by year,
   low-value assets, selling and scrapping, assets taken over from the old
   system, the register as PDF and CSV
 
+- Closing a year in the web app (ADR-0051 slice 2, built 2026-12-12): a
+  checklist of what must and what should be done before (depreciation,
+  drafts, receipts, bank, VAT periods, inquiries), the close with the
+  year typed, and a lock in the database. A closed year has no way back
+  (Q-71)
+
+- The private share of an expense (ADR-0051 slice 3, built 2026-12-12):
+  a share on a receipt line splits the line at booking into the business
+  part with its input tax and the private part on the private account;
+  the page "Privat" lists it; a category can carry a default share that
+  fills the line and that the line may change; a category for the work
+  room at home (E 1a line 9275)
+
+- A line and an item have a name and a formatted description
+  ([ADR-0054](adr/0054-name-and-formatted-description-of-a-line.md),
+  built 2026-12-13): bold, italic, underline, three sizes, colour and
+  lists in an own stored structure; drawn in the PDF, plain text in the
+  e-invoice; the sevdesk import translates the old system's HTML.
+- A period, amount and direction filter on the lists
+  ([ADR-0053](adr/0053-period-filter-for-lists.md), built 2026-12-13):
+  one filter bar on receipts, invoices, estimates, bank, journal,
+  "Privat", inquiries and the access log, with presets, a named month or
+  quarter and own days in the URL; payment or supply date as a second
+  choice on receipts and invoices; order by the chosen date; amount
+  from–to without sign (also on the asset register), incoming/outgoing on
+  bank, deposit/withdrawal on "Privat", an amount in the search, and
+  links from a VAT period to its receipts and invoices
+
+- Settings page "Kategorien" (ADR-0052, built 2026-12-12): the expense
+  categories in one list, the default private share of each to set,
+  change and remove, and for an own or imported category the category it
+  counts under in the annual report, to choose, change and take back
+
 Open:
-- Private share and partly deductible expenses
-- Private withdrawal of an asset (waits for Q-56)
-- A screen for closing a year (a closed year has no way back, Q-71)
+- Creating, renaming and archiving a category in the web app; income
+  categories on the page "Kategorien"
+- A private share for reverse-charge purchases, in receipt series and in bank bookings
+  without a receipt
+- Private use and private withdrawal of an asset (waits for Q-56)
 - The review of chart, tax codes and tax points by the tax advisor
 
 Not in this phase: flat-rate schemes, goods-received book,
@@ -317,12 +362,25 @@ Built:
   import (open and closed years) and proposed in bank matching by the
   owner's private IBANs; the page "Privat" per year with CSV
 
+- The E 1a as a report (ADR-0051 slice 1, built 2026-12-12): the page
+  "Jahresabschluss" shows every Kennzahl of a year with the year before,
+  down to the single booking and its receipt or invoice; the correction
+  9280 for hospitality; the net presentation under the gross method; what
+  lands in no line, with a category an own or imported account can count
+  as; the basic allowance as a proposal; PDF and CSV. For typing into
+  FinanzOnline, nothing is transmitted. E 1a 2026 and 2027 are `assumed`
+- Monitors on the overview (ADR-0051 slice 4, built 2026-12-12): the
+  Kleinunternehmer limit, the VAT return period, the cash register and
+  bookkeeping limits, each with its figure, the distance to the limit,
+  what follows and what the figure does not know
+- The recapitulative statement (ZM) as a list for typing in (ADR-0051
+  slice 5, built 2026-12-12): per period the customer's VAT id, the kind
+  and the sum in whole Euro with the invoices behind it, problems and
+  corrections of earlier periods, CSV; the tax code for intra-Community
+  supplies of goods
+
 Open:
 - Private withdrawals from the cash box
-- The E 1a figures as a report with drill-down
-- Monitors: Kleinunternehmer threshold, UVA frequency, cash-register and
-  bookkeeping thresholds
-- The recapitulative statement (ZM) as a list for manual entry
 - A reminder before a due date; the tax number on the organization
 - The test transmission in FinanzOnline
 

@@ -87,6 +87,12 @@ Eingabe:
     visibleInSimpleMode: boolean;
     parentId: string | null;
     imported: boolean;
+    /** The private share a receipt line gets when this expense category is chosen, in basis points (account.set_private_share_default); null: none. */
+    defaultPrivateShareBp: number | null;
+    /** How that default share was found; null: no note. */
+    defaultPrivateShareNote: string | null;
+    /** The template key of a category of the country that the annual report counts this account under (account.set_report_category); null: not assigned. */
+    reportsAs: string | null;
   }[];
   existing: number;
   updated: {
@@ -102,6 +108,12 @@ Eingabe:
     visibleInSimpleMode: boolean;
     parentId: string | null;
     imported: boolean;
+    /** The private share a receipt line gets when this expense category is chosen, in basis points (account.set_private_share_default); null: none. */
+    defaultPrivateShareBp: number | null;
+    /** How that default share was found; null: no note. */
+    defaultPrivateShareNote: string | null;
+    /** The template key of a category of the country that the annual report counts this account under (account.set_report_category); null: not assigned. */
+    reportsAs: string | null;
   }[];
 }
 ```

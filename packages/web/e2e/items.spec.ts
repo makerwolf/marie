@@ -57,9 +57,15 @@ test('an item is created in the form and found in the list by its number', async
   const form = page.getByTestId('item-form');
   await form.getByRole('button', { name: 'Speichern' }).click();
   await expect(form.getByText('Bitte füllen Sie dieses Feld aus.').first()).toBeVisible();
-  await form.getByLabel(/^Name/u).fill('Workshop Projektstart');
+  await form.getByLabel(/^Bezeichnung/u).fill('Workshop Projektstart');
   await form.getByLabel('Artikelnummer').fill('WS-1');
-  await form.getByLabel('Beschreibung').fill('Ganztägig vor Ort');
+  // The editor is a chunk of its own: a person waits for it, as the test does (the field is found when its text box exists).
+  const description = form.getByRole('textbox', { name: 'Beschreibung' });
+  await description.fill('Ganztägig vor Ort');
+  await page.keyboard.press('ControlOrMeta+a');
+  await page.keyboard.press('ControlOrMeta+b');
+  await expect(form.getByRole('button', { name: 'Fett' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(description.locator('strong')).toHaveText('Ganztägig vor Ort');
   await form.getByLabel('Einheit').selectOption('day');
   await form.getByLabel(/^Preis netto/u).fill('450,00');
   await expectAccessible(page, 'items-new');
@@ -69,9 +75,9 @@ test('an item is created in the form and found in the list by its number', async
   await expect(table.getByRole('link', { name: 'Workshop Projektstart' })).toBeVisible();
   await expect(table).toContainText('WS-1');
   await expect(table).toContainText(/450,00\s€/u);
-  await page.getByPlaceholder('Nummer, Name oder Text').fill('ws-1');
+  await page.getByPlaceholder('Nummer, Bezeichnung oder Text').fill('ws-1');
   await expect(table.getByRole('link', { name: 'Workshop Projektstart' })).toBeVisible();
-  await page.getByPlaceholder('Nummer, Name oder Text').fill('gibt-es-nicht');
+  await page.getByPlaceholder('Nummer, Bezeichnung oder Text').fill('gibt-es-nicht');
   await expect(page.getByText('Keine Artikel gefunden')).toBeVisible();
   await captureScreen(page, 'items-list');
 });
@@ -85,14 +91,18 @@ test('the item is chosen by keyboard in the description of an invoice line and t
   draftUrl = page.url();
   await expect(page.getByTestId('tax-suggestion')).toContainText('Normalsteuersatz');
   await page.getByTestId('add-line').click();
-  const description = page.locator('#line-0-description');
-  await description.focus();
+  const name = page.locator('#line-0-name');
+  await name.focus();
   await page.keyboard.type('work');
   const option = page.getByRole('option', { name: /Workshop Projektstart/u });
   await expect(option).toBeVisible();
   // Enter chooses only an option that is shown: it is, so the line is filled.
   await page.keyboard.press('Enter');
-  await expect(description).toHaveValue('Workshop Projektstart\nGanztägig vor Ort');
+  await expect(name).toHaveValue('Workshop Projektstart');
+  const lineDescription = page.getByRole('textbox', { name: 'Beschreibung' });
+  await expect(lineDescription).toHaveText('Ganztägig vor Ort');
+  // The formatting of the item goes along into the line.
+  await expect(lineDescription.locator('strong')).toHaveText('Ganztägig vor Ort');
   await expect(page.locator('#line-0-unit')).toHaveValue('day');
   await expect(page.locator('#line-0-price')).toHaveValue('450,00');
   await saved(page);
@@ -102,8 +112,15 @@ test('the item is chosen by keyboard in the description of an invoice line and t
   await saved(page);
   await expect(page.getByTestId('line-result-0')).toContainText(/Netto 400,00\s€/u);
   await page.reload();
-  await expect(page.locator('#line-0-description')).toHaveValue('Workshop Projektstart\nGanztägig vor Ort');
+  await expect(page.locator('#line-0-name')).toHaveValue('Workshop Projektstart');
+  await expect(page.getByRole('textbox', { name: 'Beschreibung' })).toHaveText('Ganztägig vor Ort');
+  await expect(page.getByRole('textbox', { name: 'Beschreibung' }).locator('strong')).toHaveText('Ganztägig vor Ort');
   await expect(page.locator('#line-0-price')).toHaveValue('400,00');
+  // Tab leaves the text for the next field: nothing traps the focus.
+  await page.getByRole('textbox', { name: 'Beschreibung' }).click();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('textbox', { name: 'Beschreibung' })).not.toBeFocused();
+  expect(await page.evaluate(() => document.activeElement !== document.body)).toBe(true);
   const list = await owner.command<{ documents: { id: string }[] }>('invoice.list', { type: 'invoice', limit: 5 });
   const id = draftUrl.split('/').pop() as string;
   const draft = await owner.command<{ document: { lines: { itemId: string | null }[] } }>('invoice.get', { id });
@@ -115,7 +132,7 @@ test('the item is chosen by keyboard in the description of an invoice line and t
 test('free text stays possible, an item in use cannot be deleted, and an archived item is no longer offered until it is restored', async () => {
   await page.goto(draftUrl);
   await page.getByTestId('add-line').click();
-  await page.locator('#line-1-description').fill('Reisekosten');
+  await page.locator('#line-1-name').fill('Reisekosten');
   await expect(page.getByRole('listbox')).toHaveCount(0);
   await saved(page);
 
@@ -128,7 +145,7 @@ test('free text stays possible, an item in use cannot be deleted, and an archive
 
   await page.goto(draftUrl);
   await page.getByTestId('add-line').click();
-  await page.locator('#line-2-description').focus();
+  await page.locator('#line-2-name').focus();
   await page.keyboard.type('work');
   await expect(page.getByRole('listbox')).toHaveCount(0);
 
@@ -139,7 +156,7 @@ test('free text stays possible, an item in use cannot be deleted, and an archive
 
   await page.goto(draftUrl);
   await page.getByTestId('add-line').click();
-  await page.locator('#line-2-description').focus();
+  await page.locator('#line-2-name').focus();
   await page.keyboard.type('work');
   await expect(page.getByRole('option', { name: /Workshop Projektstart/u })).toBeVisible();
 });

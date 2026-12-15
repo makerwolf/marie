@@ -77,7 +77,7 @@ const toy: CountryModule = {
     },
     exportFile: (input) => ({ fileName: `RET-${input.period.year}.txt`, mediaType: 'text/plain', content: input.lines.map((line) => `${line.lineKey}=${line.amount}`).join(';') }),
   },
-  thresholds: { monitors: () => [], evaluate: () => ({ status: 'within', messageKey: 'k' }) },
+  thresholds: { monitors: () => [], evaluate: () => undefined },
   invoiceRules: NO_INVOICING.invoiceRules, identifiers: NO_INVOICING.identifiers, invoiceTexts: NO_INVOICING.invoiceTexts,
   retention: { retainUntil: () => '2030-12-31' },
   conformance: { fixtures: () => [] },

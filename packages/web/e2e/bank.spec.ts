@@ -78,7 +78,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   });
   const customer = await owner.command<{ contact: { id: string } }>('contact.create', { kind: 'company', name: 'Beispiel Kunde GmbH', addressLine1: 'Musterweg 1', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU99999999', isCustomer: true });
   const issue = async (description: string, unitPrice: number, issueDate: string): Promise<{ id: string; number: string }> => {
-    const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: customer.contact.id, issueDate, serviceFrom: issueDate, dueDate: '2026-04-30', lines: [{ description, unitPrice }] });
+    const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: customer.contact.id, issueDate, serviceFrom: issueDate, dueDate: '2026-04-30', lines: [{ name: description, unitPrice }] });
     const check = await owner.command<{ issues: { id: string; severity: string }[] }>('invoice.validate', { id: draft.id });
     await owner.command('invoice.issue', { id: draft.id, acknowledgedWarnings: check.issues.filter((issue) => issue.severity === 'warning').map((issue) => issue.id) });
     const stored = await owner.command<{ document: { number: string } }>('invoice.get', { id: draft.id });
@@ -327,9 +327,12 @@ test('the main path with the keyboard only: to the transaction, to "Zuordnen", t
   await expect(page.locator('[data-bank-row]').first()).toBeVisible();
   // Into the list, down to the credit of the CSV file, open it.
   await tabsTo(page, (name) => name === 'Suche');
-  // the filter "Mit offener Rückfrage" stands between the search and the list
+  // the period, the button "Filter" and the state choice stand between the search and the list
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('checkbox', { name: 'Mit offener Rückfrage' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('filter-button')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByTestId('bank-state')).toBeFocused();
   await page.keyboard.press('Tab');
   await expect(page.locator('[data-bank-row]:focus')).toHaveCount(1);
   for (let step = 0; step < 6; step += 1) {

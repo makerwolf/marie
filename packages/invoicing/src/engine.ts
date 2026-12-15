@@ -3,6 +3,7 @@
  * typed into stored lines with amounts, checking a document (the country rules plus MARIE's own technical checks),
  * and turning a stored document into command output.
  */
+import { checkImagePixels, type ImagePurpose } from './logo-image.js';
 import type { CountryRegistry, HandlerContext } from '@marie/core';
 import {
   OutsideKnowledgeError,
@@ -15,6 +16,7 @@ import {
 } from '@marie/country-api';
 import { FILE_STORE, FileError, sha256Hex } from '@marie/files';
 import { LEDGER_STORE, TAX_PROFILE_STORE, organizationOf, type Account, type OrganizationInfo, type TaxProfilePeriod } from '@marie/ledger';
+import { clipLineName } from '@marie/richtext';
 import type { z } from 'zod';
 import { leftByRate, receivedByRate } from './deductions.js';
 import { InvoicingError } from './errors.js';
@@ -38,7 +40,7 @@ import {
 import { effectiveLayoutOf } from './layout-choice.js';
 import { buyerParty, factsOf, sellerParty, type DocumentView } from './snapshot.js';
 import { computeDocumentAmounts, discountOf, type DocumentDiscountInput, type LineInput, type PriceMode } from './totals.js';
-import { documentOutput, lineInput, parseQuantity, quantityString, totalsOutput, type issueOutput } from './schemas.js';
+import { LINE_NAME_MAX, documentOutput, lineInput, parseQuantity, quantityString, totalsOutput, type issueOutput } from './schemas.js';
 
 export type LineInputData = z.output<typeof lineInput>;
 export type DocumentOutput = z.output<typeof documentOutput>;
@@ -222,7 +224,8 @@ export async function materializeLines(
     const amounts = totals.lines[index] as (typeof totals.lines)[number];
     return {
       position: index + 1,
-      description: line.input.description,
+      name: line.input.name,
+      description: line.input.description ?? null,
       quantityMilli: line.quantityMilli,
       unit: line.input.unit,
       unitPrice: line.input.unitPrice,
@@ -250,8 +253,11 @@ export function assertDiscountAllowed(discount: DocumentDiscountInput | null, ki
 
 /** The line inputs that would recreate a stored draft line (used to recompute when the header changes). */
 export function inputOfLine(line: DocumentLineRecord): LineInputData {
+  // A legacy line whose first line is above 300 characters: cut at a word end, the rest starts the description (ADR-0054 section 8).
+  const clipped = line.name.length > LINE_NAME_MAX ? clipLineName(line.name) : undefined;
   return {
-    description: line.description,
+    name: clipped === undefined ? line.name : clipped.name,
+    description: clipped === undefined || clipped.overflow === '' ? line.description : { blocks: [{ type: 'paragraph', runs: [{ text: clipped.overflow }] }, ...(line.description?.blocks ?? [])] },
     quantity: quantityString(line.quantityMilli),
     unit: line.unit,
     unitPrice: line.unitPrice,
@@ -375,12 +381,21 @@ export async function checkDocument(
     buyerHasVatId: contact.vatId !== null && contact.vatId.trim() !== '',
     kind: 'service',
   });
-  const known = new Set(resolution.suggestions.map((suggestion) => suggestion.taxCodeKey));
+  // An invoice does not say whether a line is goods or a service: a code the module verifies for either is a known one (an intra-Community supply of goods, ADR-0051 slice 5).
+  const goodsResolution = module.tax.resolve({
+    sellerScheme: environment.scheme.key,
+    supplyDate: view.serviceTo,
+    buyerCountry: contact.country ?? environment.organization.country,
+    buyerIsBusiness: contact.isBusiness,
+    buyerHasVatId: contact.vatId !== null && contact.vatId.trim() !== '',
+    kind: 'goods',
+  });
+  const known = new Set([...resolution.suggestions, ...goodsResolution.suggestions].map((suggestion) => suggestion.taxCodeKey));
   const codes = [...new Set(view.lines.map((line) => line.taxCodeKey))];
   for (const code of codes) {
     if (known.has(code)) continue;
     const path = `taxCode:${code}`;
-    if (resolution.suggestions.length === 0) {
+    if (known.size === 0) {
       issues.push(technical('warning', path, 'tax_code_without_verified_rule', `Für diesen Fall gibt es keine verifizierte Regel; der Steuercode ${code} wurde von Hand gewählt.`, `There is no verified rule for this case; tax code ${code} was chosen by hand.`));
     } else {
       issues.push(technical('warning', path, 'tax_code_differs_from_suggestion', `Der Steuercode ${code} entspricht nicht dem Vorschlag für diesen Kunden.`, `Tax code ${code} is not what is suggested for this customer.`));
@@ -472,7 +487,7 @@ export async function toDocumentOutput(context: HandlerContext, document: Docume
     totals: document.totals,
     paidAmount: paid,
     openAmount: open,
-    lines: (detail.lines ?? []).map((line) => ({ ...line, itemId: line.itemId ?? null, quantity: quantityString(line.quantityMilli) })),
+    lines: (detail.lines ?? []).map(({ legacyText: _legacyText, ...line }) => ({ ...line, itemId: line.itemId ?? null, quantity: quantityString(line.quantityMilli) })),
     organizationSnapshot: document.organizationSnapshot,
     contactSnapshot: document.contactSnapshot,
     taxProfileSnapshot: document.taxProfileSnapshot,
@@ -500,12 +515,25 @@ async function logoBytes(context: HandlerContext, fileId: string): Promise<{ rea
   return { bytes, mimeType: file.mimeType, sha256: file.sha256 };
 }
 
-/** The logo a document is rendered with: the one a profile (or a frozen organization snapshot) names. Old snapshots have no field: no logo. */
-export async function logoOf(context: HandlerContext, logoFileId: string | null | undefined): Promise<RenderInput['logo']> {
-  if (logoFileId === null || logoFileId === undefined) return undefined;
-  const logo = await logoBytes(context, logoFileId);
-  return logo === undefined ? undefined : { bytes: logo.bytes, mimeType: logo.mimeType };
+/** The bytes of a stored file that is no image to draw (a font), or an image of which only the header is read: no pixel check. */
+export async function storedFileOf(context: HandlerContext, fileId: string | null | undefined): Promise<RenderInput['logo']> {
+  if (fileId === null || fileId === undefined) return undefined;
+  const file = await logoBytes(context, fileId);
+  return file === undefined ? undefined : { bytes: file.bytes, mimeType: file.mimeType };
 }
+
+/** An image to draw. One stored before the size check existed must not inflate to a huge image in the server process either. */
+async function imageOf(context: HandlerContext, fileId: string | null | undefined, purpose: ImagePurpose): Promise<RenderInput['logo']> {
+  const image = await storedFileOf(context, fileId);
+  if (image !== undefined) checkImagePixels(image.bytes, image.mimeType, purpose);
+  return image;
+}
+
+/** The logo a document is rendered with: the one a profile (or a frozen organization snapshot) names. Old snapshots have no field: no logo. Further images of a layout too. */
+export const logoOf = (context: HandlerContext, logoFileId: string | null | undefined): Promise<RenderInput['logo']> => imageOf(context, logoFileId, 'logo');
+
+/** The letter paper of a layout: it fills the page and may have more pixels than a logo. */
+export const letterPaperOf = (context: HandlerContext, fileId: string | null | undefined): Promise<RenderInput['logo']> => imageOf(context, fileId, 'letter_paper');
 
 /** For the endpoint that shows a logo: only a file that some version of the profile names as logo; undefined for anything else. Writes no file access log row. */
 export async function readLogo(context: HandlerContext, fileId: string): Promise<{ readonly bytes: Uint8Array; readonly mimeType: string; readonly sha256: string } | undefined> {

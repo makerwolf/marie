@@ -211,4 +211,16 @@ describe.skipIf(!databaseTestsEnabled)('receipt series made in MARIE on PostgreS
     // the series of a receipt still never changes
     await expect(raw(`UPDATE receipt SET series_id = NULL WHERE id = $1`, [receiptId])).rejects.toThrow(/receipt_frozen/);
   });
+  it('refuses a receipt whose template version belongs to another series, also at insert (0088)', async () => {
+    const mine = await make({ name: 'Eigene Reihe' });
+    const theirs = await make({ name: 'Fremde Reihe' });
+    const seriesId = mine['id'] as string;
+    const foreignVersion = theirs['versions'][0].id as string;
+    await expect(
+      raw(`INSERT INTO receipt (organization_id, origin, series_id, series_period, series_version_id) VALUES ($1, 'series', $2, '2026-11-15', $3)`, [org.id, seriesId, foreignVersion]),
+    ).rejects.toThrow(/receipt_series_version_in_series_fk/);
+    await expect(
+      raw(`INSERT INTO receipt (organization_id, origin, series_id, series_period, series_version_id) VALUES ($1, 'series', $2, '2026-11-15', $3)`, [org.id, seriesId, mine['versions'][0].id]),
+    ).resolves.toBeDefined();
+  });
 });

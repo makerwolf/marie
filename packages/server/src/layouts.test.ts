@@ -19,7 +19,7 @@ describe('document layouts (in memory, real renderer)', () => {
   const spy: InvoiceRenderer = { render: async (input) => (seen.push(input), einvoiceRenderer.render(input)) };
   const layouts = async () => (await run(env, 'layout.list', {}))['layouts'] as Summary[];
   const withSize = (size: number): DocumentLayout => ({ ...MARIE_STANDARD_LAYOUT, type: { ...MARIE_STANDARD_LAYOUT.type, baseSizePt: size } });
-  const draft = () => run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }] });
+  const draft = () => run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }] });
   const rendering = async (documentId: string) => (await env.stores.documents.get(documentId))?.rendering;
   const make = async (name: string, copyFrom?: string) => (await run(env, 'layout.create', { name, ...(copyFrom !== undefined && { copyFrom }) })) as Summary;
 
@@ -198,7 +198,7 @@ describe('document layouts (in memory, real renderer)', () => {
         // the cancellation document draws the same layout and takes what its original acknowledged
         expect(await run(env, 'invoice.cancel', { id: issued['id'] })).toBeDefined();
 
-        const estimate = await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ description: 'Angebot', unitPrice: 500_00 }] });
+        const estimate = await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'Angebot', unitPrice: 500_00 }] });
         expect(await refused(env, 'estimate.issue', { id: estimate['id'] })).toMatchObject({ code: 'warnings_not_acknowledged' });
         expect(await run(env, 'estimate.issue', { id: estimate['id'], acknowledgedWarnings: ['layout_content_overflows@layout'] })).toMatchObject({ status: expect.any(String) });
       });
@@ -278,7 +278,7 @@ describe('document layouts (in memory, real renderer)', () => {
       await run(env, 'invoice.preview', { id: plain['id'] });
       expect(seen.at(-1)?.layout).toEqual(withSize(10));
 
-      const estimate = await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ description: 'Angebot', unitPrice: 500_00 }] });
+      const estimate = await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'Angebot', unitPrice: 500_00 }] });
       await run(env, 'estimate.preview', { id: estimate['id'] });
       expect(seen.at(-1)?.layout).toEqual(withSize(10));
       const issuedEstimate = await run(env, 'estimate.issue', { id: estimate['id'] });
@@ -313,7 +313,7 @@ describe('document layouts (in memory, real renderer)', () => {
       await run(env, 'layout.update', { id: own.id, layout: withSize(8), expectedVersion: 1 });
       await run(env, 'layout.set_standard', { id: 'marie_standard' });
       await run(env, 'invoice.reopen', { id: invoice['id'], reason: 'Tippfehler' });
-      await run(env, 'invoice.draft.update', { id: invoice['id'], lines: [{ description: 'Fotoshooting (Studio)', unitPrice: 1100_00 }] });
+      await run(env, 'invoice.draft.update', { id: invoice['id'], lines: [{ name: 'Fotoshooting (Studio)', unitPrice: 1100_00 }] });
       await run(env, 'invoice.preview', { id: invoice['id'] });
       expect(seen.at(-1)?.layout).toEqual(MARIE_STANDARD_LAYOUT);
       await run(env, 'invoice.issue', { id: invoice['id'] });
@@ -332,7 +332,7 @@ describe('document layouts (in memory, real renderer)', () => {
       expect(seen.at(-1)?.layout).toBeUndefined();
       // nothing changed: the page is the old page, byte for byte, so the check finds it
       expect(await refused(env, 'invoice.issue', { id: invoice['id'] })).toMatchObject({ code: 'nothing_changed' });
-      await run(env, 'invoice.draft.update', { id: invoice['id'], lines: [{ description: 'Fotoshooting (Studio)', unitPrice: 1100_00 }] });
+      await run(env, 'invoice.draft.update', { id: invoice['id'], lines: [{ name: 'Fotoshooting (Studio)', unitPrice: 1100_00 }] });
       await run(env, 'invoice.issue', { id: invoice['id'] });
       expect(seen.at(-1)?.layout).toBeUndefined();
       expect((await rendering(invoice['id']))?.layout).toBeUndefined();
@@ -341,8 +341,8 @@ describe('document layouts (in memory, real renderer)', () => {
 
   describe('the choice on the draft (slice 5)', () => {
     type Out = { id: string; layoutRef: string | null; effectiveLayout: { ref: string | null; name: string; versionNo: number | null } };
-    const estimateDraft = (extra: object = {}) => run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ description: 'Angebot', unitPrice: 500_00 }], ...extra }) as Promise<Out>;
-    const invoiceDraft = (extra: object = {}) => run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }], ...extra }) as Promise<Out>;
+    const estimateDraft = (extra: object = {}) => run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'Angebot', unitPrice: 500_00 }], ...extra }) as Promise<Out>;
+    const invoiceDraft = (extra: object = {}) => run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }], ...extra }) as Promise<Out>;
     const chosen = async (name: string, size: number): Promise<Summary> => {
       const own = await make(name);
       await run(env, 'layout.update', { id: own.id, layout: withSize(size), expectedVersion: 1 });
@@ -384,8 +384,8 @@ describe('document layouts (in memory, real renderer)', () => {
       await run(env, 'layout.delete', { id: gone.id });
       const unknown = '00000000-0000-7000-8000-00000000dead';
       for (const layoutRef of [unknown, gone.id]) {
-        expect(await refused(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ description: 'x', unitPrice: 100 }], layoutRef })).toMatchObject({ code: 'layout_not_found' });
-        expect(await refused(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ description: 'x', unitPrice: 100 }], layoutRef })).toMatchObject({ code: 'layout_not_found' });
+        expect(await refused(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'x', unitPrice: 100 }], layoutRef })).toMatchObject({ code: 'layout_not_found' });
+        expect(await refused(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'x', unitPrice: 100 }], layoutRef })).toMatchObject({ code: 'layout_not_found' });
       }
       const invoice = await invoiceDraft();
       const estimate = await estimateDraft();
@@ -470,7 +470,7 @@ describe('document layouts (in memory, real renderer)', () => {
 
   describe('a default layout per contact (slice 6)', () => {
     type Out = { id: string; layoutRef: string | null; effectiveLayout: { ref: string | null; name: string; versionNo: number | null; source: string } };
-    const invoiceDraft = (extra: object = {}) => run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }], ...extra }) as Promise<Out>;
+    const invoiceDraft = (extra: object = {}) => run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }], ...extra }) as Promise<Out>;
     const chosen = async (name: string, size: number): Promise<Summary> => {
       const own = await make(name);
       await run(env, 'layout.update', { id: own.id, layout: withSize(size), expectedVersion: 1 });
@@ -537,7 +537,7 @@ describe('document layouts (in memory, real renderer)', () => {
       const forContact = await chosen('Für Kunden', 10);
       await run(env, 'layout.set_standard', { id: standard.id });
       await contactOf({ defaultLayoutRef: forContact.id });
-      const estimate = (await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ description: 'Angebot', unitPrice: 500_00 }] })) as Out;
+      const estimate = (await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'Angebot', unitPrice: 500_00 }] })) as Out;
       expect(estimate).toMatchObject({ effectiveLayout: { ref: forContact.id, source: 'contact' } });
       await run(env, 'estimate.preview', { id: estimate.id });
       expect(seen.at(-1)?.layout).toEqual(withSize(10));
@@ -568,7 +568,7 @@ describe('document layouts (in memory, real renderer)', () => {
         { severity: 'error', code: 'column_missing', path: 'deviations.estimate.table.columns', subject: 'amount' },
       ]);
       await run(env, 'layout.set_standard', { id: own.id });
-      const estimate = await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ description: 'Angebot', unitPrice: 500_00 }] });
+      const estimate = await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'Angebot', unitPrice: 500_00 }] });
       await run(env, 'estimate.issue', { id: estimate['id'] });
       expect(await rendering(estimate['id'] as string)).toMatchObject({ layout: { layoutId: own.id, data: withDeviation } });
     });
@@ -729,7 +729,7 @@ describe('document layouts (in memory, real renderer)', () => {
       await run(env, 'invoice.cancel', { id: issued['id'], issueDate: '2026-05-12' });
       expect(seen.at(-1)?.extraImages).toMatchObject({ seal: { mimeType: 'image/png' } });
       // an estimate is issued with the cut text too
-      const estimate = await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ description: 'Angebot', unitPrice: 500_00 }] });
+      const estimate = await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'Angebot', unitPrice: 500_00 }] });
       expect(await run(env, 'estimate.issue', { id: estimate['id'] })).toMatchObject({ status: expect.any(String) });
     });
   });

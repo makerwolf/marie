@@ -49,7 +49,7 @@ test.beforeAll(async ({ browser }: { browser: Browser }) => {
   await owner.command('bank_account.create', { name: 'Girokonto', iban: OWN_IBAN, startDate: '2026-01-01' });
   const customer = await owner.command<{ contact: { id: string } }>('contact.create', { kind: 'company', name: 'Beispiel Kunde GmbH', addressLine1: 'Musterweg 1', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU99999999', isCustomer: true });
   ids['customer'] = customer.contact.id;
-  const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: customer.contact.id, issueDate: '2026-03-01', serviceFrom: '2026-03-01', dueDate: '2026-04-30', lines: [{ description: 'Beratung', unitPrice: 10_000 }] });
+  const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: customer.contact.id, issueDate: '2026-03-01', serviceFrom: '2026-03-01', dueDate: '2026-04-30', lines: [{ name: 'Beratung', unitPrice: 10_000 }] });
   const check = await owner.command<{ issues: { id: string; severity: string }[] }>('invoice.validate', { id: draft.id });
   await owner.command('invoice.issue', { id: draft.id, acknowledgedWarnings: check.issues.filter((issue) => issue.severity === 'warning').map((issue) => issue.id) });
   ids['invoice'] = draft.id;
@@ -94,7 +94,7 @@ test('"Guthaben des Kunden": the draft of an advance invoice over 50,00 for the 
   ids['advance'] = new URL(page.url()).pathname.split('/').pop() as string;
   await expect(page.getByTestId('credit-from-bank-note')).toContainText('50,00');
   await expect(page.getByRole('radio', { name: 'Anzahlungsrechnung' })).toBeChecked();
-  await expect(page.locator('#line-0-description')).toHaveValue('Guthaben aus Überzahlung');
+  await expect(page.locator('#line-0-name')).toHaveValue('Guthaben aus Überzahlung');
   await saved(page);
   const stored = await owner.command<{ document: { kind: string; contactId: string; status: string; totals: { gross: number }; expectedSupply: string | null } }>('invoice.get', { id: ids['advance'] as string });
   expect(stored.document).toMatchObject({ kind: 'advance', contactId: ids['customer'], status: 'draft', expectedSupply: 'none_agreed' });

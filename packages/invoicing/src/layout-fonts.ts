@@ -4,7 +4,7 @@
  */
 import type { HandlerContext } from '@marie/core';
 import { OWN_FONT_PREFIX, type DocumentLayout, type FontStyle, type OwnFontFiles } from '@marie/einvoice';
-import { logoOf } from './engine.js';
+import { storedFileOf } from './engine.js';
 import { FONT_STORE, type FrozenFontFiles, type FrozenLayout } from './layouts.js';
 import type { RenderInput } from './repository.js';
 
@@ -44,11 +44,11 @@ export async function ownFontInputs(context: HandlerContext, layout: unknown, fr
   for (const ref of refs) {
     const entry = files[ref];
     if (entry === undefined) continue;
-    const regular = await logoOf(context, entry.regular);
+    const regular = await storedFileOf(context, entry.regular);
     if (regular === undefined) continue;
-    const bold = await logoOf(context, entry.bold);
-    const italic = await logoOf(context, entry.italic);
-    const boldItalic = await logoOf(context, entry.boldItalic);
+    const bold = await storedFileOf(context, entry.bold);
+    const italic = await storedFileOf(context, entry.italic);
+    const boldItalic = await storedFileOf(context, entry.boldItalic);
     fonts[ref] = { regular: regular.bytes, ...(bold !== undefined && { bold: bold.bytes }), ...(italic !== undefined && { italic: italic.bytes }), ...(boldItalic !== undefined && { boldItalic: boldItalic.bytes }) };
   }
   return Object.keys(fonts).length === 0 ? {} : { ownFonts: fonts as OwnFontFiles };

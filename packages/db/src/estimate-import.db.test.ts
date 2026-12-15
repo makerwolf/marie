@@ -56,7 +56,7 @@ describe.skipIf(!databaseTestsEnabled)('estimates issued in another system on Po
     headerText: 'Gerne bieten wir Ihnen an:',
     footerText: null,
     status: 'issued',
-    lines: [{ description: 'Fotoshooting', quantityMilli: 1000, unit: 'piece', unitPrice: 100_00, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 100_00, tax: 20_00 }],
+    lines: [{ name: 'Fotoshooting', quantityMilli: 1000, unit: 'piece', unitPrice: 100_00, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 100_00, tax: 20_00 }],
     totals: { net: 100_00, tax: 20_00, gross: 120_00 },
     rateDate: '2026-07-01',
     pdfBase64: base64(pdf(number)),
@@ -160,7 +160,7 @@ describe.skipIf(!databaseTestsEnabled)('estimates issued in another system on Po
       t.admin.query(`UPDATE document SET number = 'AN-2026-0001' WHERE type = 'estimate' AND number = 'AN-2019-0014'`),
     ).rejects.toThrow(/document_estimate_number_unique|duplicate key|frozen/);
     await run('number_sequence.set', { scope: 'estimate', pattern: 'AN-{YYYY}-{seq:4}', reset: 'yearly', nextValue: 1 });
-    const draft = await run('estimate.draft.create', { contactId: customer, issueDate: '2026-07-10', lines: [{ description: 'Fotoshooting', unitPrice: 100_00 }] });
+    const draft = await run('estimate.draft.create', { contactId: customer, issueDate: '2026-07-10', lines: [{ name: 'Fotoshooting', unitPrice: 100_00 }] });
     expect((await refused('estimate.issue', { id: draft['id'] })).code).toBe('number_conflict');
     await run('number_sequence.set', { scope: 'estimate', pattern: 'AN-{YYYY}-{seq:4}', reset: 'yearly', nextValue: 2 });
     expect((await run('estimate.issue', { id: draft['id'] }))['number']).toBe('AN-2026-0002');

@@ -36,7 +36,7 @@ describe('bank matching (in memory, Austrian module)', () => {
 
   /** An issued invoice of one line: net, 20 % VAT. */
   async function issued(net: number, extra: Record<string, unknown> = {}, forContact = contactId) {
-    const draft = await run(env, 'invoice.draft.create', { contactId: forContact, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: net }], ...extra });
+    const draft = await run(env, 'invoice.draft.create', { contactId: forContact, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: net }], ...extra });
     return run(env, 'invoice.issue', { id: draft['id'] });
   }
   const view = async (id: string, actor: Actor = user) => (await run(env, 'bank_transaction.get', { id }, actor))['transaction'] as Record<string, any>;
@@ -97,12 +97,12 @@ describe('bank matching (in memory, Austrian module)', () => {
   describe('an invoice paid by a transaction: the state follows the entry', () => {
     it('a transaction that names the number of a settled advance invoice is suggested for the final invoice; the advance invoice itself takes nothing more (ADR-0023)', async () => {
       const advance = await run(env, 'invoice.issue', {
-        id: (await run(env, 'invoice.draft.create', { contactId, kind: 'advance', issueDate: '2026-05-10', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ description: 'Anzahlung', quantity: '1', unit: 'piece', unitPrice: 500_00 }] }))['id'],
+        id: (await run(env, 'invoice.draft.create', { contactId, kind: 'advance', issueDate: '2026-05-10', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ name: 'Anzahlung', quantity: '1', unit: 'piece', unitPrice: 500_00 }] }))['id'],
       });
       const first = await one({ amount: 600_00, bookingDate: '2026-05-12', remittance: `Anzahlung ${advance['number']}` });
       await post((await match(first.id, { invoiceId: advance['id'] }))['entry'].id);
       const final = await run(env, 'invoice.issue', {
-        id: (await run(env, 'invoice.draft.create', { contactId, kind: 'final', advanceInvoiceIds: [advance['id']], issueDate: '2026-06-15', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ description: 'Fotoshooting', quantity: '1', unit: 'piece', unitPrice: 1500_00 }] }))['id'],
+        id: (await run(env, 'invoice.draft.create', { contactId, kind: 'final', advanceInvoiceIds: [advance['id']], issueDate: '2026-06-15', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ name: 'Fotoshooting', quantity: '1', unit: 'piece', unitPrice: 1500_00 }] }))['id'],
       });
       expect(final).toMatchObject({ amountDue: 1200_00, openAmount: 1200_00 });
       expect((await run(env, 'invoice.get', { id: advance['id'] }))['document']).toMatchObject({ status: 'settled', openAmount: 0 });
@@ -226,7 +226,7 @@ describe('bank matching (in memory, Austrian module)', () => {
       await match(covered.id, { invoiceId: invoice['id'] });
       expect(await failing('bank_transaction.match', { id: covered.id, target: { invoiceId: invoice['id'] } })).toMatchObject({ code: 'transaction_covered' });
 
-      const draft = await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'x', unitPrice: 100_00 }] });
+      const draft = await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'x', unitPrice: 100_00 }] });
       const other = await one({ amount: 120_00, bookingDate: '2026-05-21' });
       expect(await failing('bank_transaction.match', { id: other.id, target: { invoiceId: draft['id'] } })).toMatchObject({ code: 'wrong_status' });
 
@@ -397,7 +397,7 @@ describe('bank matching (in memory, Austrian module)', () => {
       expect((await run(env, 'invoice.get', { id: invoice['id'] }))['document']).toMatchObject({ status: 'paid' });
     });
 
-    it('in a foreign currency (slice 3): found by its number, matched to a credit with the amount that arrived, refused for a debit and in a settlement', async () => {
+    it('in a foreign currency (slice 3): found by its number, matched to a credit with the amount that arrived, refused for a debit, and part of a settlement with its amount', async () => {
       const receiptId = await readyIncomeReceipt({ currency: 'USD' });
       const credit = await one({ amount: 96_00, bookingDate: '2026-05-12', remittance: 'GS-2026-5' });
       const suggested = (await run(env, 'bank_transaction.suggest', { id: credit.id }))['suggestions'];
@@ -412,11 +412,25 @@ describe('bank matching (in memory, Austrian module)', () => {
       expect(matched['transaction']).toMatchObject({ state: 'drafted', matchedAmount: 96_00, openAmount: 0 });
       expect(await run(env, 'receipt.get', { id: receiptId })).toMatchObject({ journalEntryId: matched['entry'].id, fx: { vatRate: '1.25000000', paidBase: 96_00 } });
 
-      // a settlement does not take a receipt in another currency than the bank account
+      // a settlement takes it with the amount of the bank account (no default), and not without
       const other = await readyIncomeReceipt({ currency: 'USD' });
       const invoice = await issued(100_00);
       const second = await one({ amount: 216_00, bookingDate: '2026-05-13' });
-      expect(await failing('bank_transaction.settle', { id: second.id, parts: [{ invoiceId: invoice['id'] }, { receiptId: other }] })).toMatchObject({ code: 'not_supported_yet' });
+      expect(await failing('bank_transaction.settle', { id: second.id, parts: [{ invoiceId: invoice['id'] }, { receiptId: other }] })).toMatchObject({ code: 'amount_mismatch' });
+      const previewed = await run(env, 'bank_transaction.settle_preview', { id: second.id, parts: [{ invoiceId: invoice['id'] }, { receiptId: other }] });
+      expect(previewed['canSettle']).toBe(false);
+      expect(previewed['parts'][1]).toMatchObject({ kind: 'receipt', bankAmount: null, problem: { code: 'amount_mismatch' } });
+      const settled = await run(env, 'bank_transaction.settle', { id: second.id, parts: [{ invoiceId: invoice['id'] }, { receiptId: other, amount: 96_00, vatRate: '1.25' }] });
+      expect(settled['transaction']).toMatchObject({ state: 'drafted', matchedAmount: 216_00, openAmount: 0 });
+      const bankLines = settled['entry'].lines.filter((line: { accountId: string }) => line.accountId === main.ledgerAccountId);
+      expect(bankLines.map((line: { amount: number }) => line.amount).reduce((sum: number, amount: number) => sum + amount, 0)).toBe(216_00);
+      expect(settled['entry'].lines.reduce((sum: number, line: { amount: number }) => sum + line.amount, 0)).toBe(0);
+      expect(await run(env, 'receipt.get', { id: other })).toMatchObject({ journalEntryId: settled['entry'].id, fx: { vatRate: '1.25000000', paidBase: 96_00 } });
+
+      // a receipt in the currency of the bank account takes no amount and no rate
+      const plain = await readyIncomeReceipt();
+      const third = await one({ amount: 120_00, bookingDate: '2026-05-14' });
+      expect(await failing('bank_transaction.settle', { id: third.id, parts: [{ receiptId: plain, amount: 120_00 }, { booking: { kind: 'private' }, amount: -1_00 }] })).toMatchObject({ code: 'amount_mismatch' });
     });
   });
 
@@ -811,7 +825,7 @@ describe('bank matching (in memory, Austrian module)', () => {
         currency: 'EUR',
         headerText: null,
         footerText: null,
-        lines: [{ description: 'Altjahr', quantityMilli: 1000, unit: 'piece', unitPrice: 100_00, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 100_00, tax: 20_00 }],
+        lines: [{ name: 'Altjahr', quantityMilli: 1000, unit: 'piece', unitPrice: 100_00, discountBp: null, discountAmount: null, accountId: incomeId, taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 100_00, tax: 20_00 }],
         totals: { net: 100_00, tax: 20_00, gross: 120_00 },
         relatesTo: '2024-06-15',
       }, importer);

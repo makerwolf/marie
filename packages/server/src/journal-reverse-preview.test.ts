@@ -56,7 +56,7 @@ describe('journal.reverse_preview (in memory, Austrian module)', () => {
     await post(booked['entry'].id);
     expect((await preview(booked['entry'].id))['effects']['receipts']).toEqual([{ id: receiptId, label: 'Papier Müller GmbH · ER-1' }]);
 
-    const draft = await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-10', serviceTo: '2026-05-10', lines: [{ description: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: 1000_00 }] });
+    const draft = await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-10', serviceTo: '2026-05-10', lines: [{ name: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: 1000_00 }] });
     const invoice = await run(env, 'invoice.issue', { id: draft['id'] });
     const payment = await run(env, 'invoice.record_payment', { id: invoice['id'], paymentDate: '2026-05-20', amount: 500_00, account: 'bank' });
     await post(payment['entry'].id);
@@ -74,7 +74,7 @@ describe('journal.reverse_preview (in memory, Austrian module)', () => {
 
   // The refusals of document_payment_guard for posted -> reversed; the same cases with the real triggers are in journal-reverse.db.test.ts.
   describe('invoice payments the guard of the database refuses to retire', () => {
-    const invoice = async () => run(env, 'invoice.issue', { id: (await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-10', serviceTo: '2026-05-10', lines: [{ description: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: 1000_00 }] }))['id'] });
+    const invoice = async () => run(env, 'invoice.issue', { id: (await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-10', serviceTo: '2026-05-10', lines: [{ name: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: 1000_00 }] }))['id'] });
     const pay = async (id: string, amount: number) => (await post((await run(env, 'invoice.record_payment', { id, paymentDate: '2026-05-20', amount, account: 'bank' }))['entry'].id))['id'] as string;
     const refund = async (id: string, amount: number) => (await post((await run(env, 'invoice.record_refund', { id, refundDate: '2026-05-25', amount, account: 'bank' }))['entry'].id))['id'] as string;
     const codes = (out: Record<string, any>): string[] => (out['blockers'] as Array<{ code: string }>).map((blocker) => blocker.code);
@@ -107,17 +107,17 @@ describe('journal.reverse_preview (in memory, Austrian module)', () => {
     });
 
     it('the payment of an advance invoice that a final invoice settles', async () => {
-      const advance = await run(env, 'invoice.issue', { id: (await run(env, 'invoice.draft.create', { contactId, kind: 'advance', issueDate: '2026-05-02', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ description: 'Anzahlung', unitPrice: 1000_00 }] }))['id'] });
+      const advance = await run(env, 'invoice.issue', { id: (await run(env, 'invoice.draft.create', { contactId, kind: 'advance', issueDate: '2026-05-02', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ name: 'Anzahlung', unitPrice: 1000_00 }] }))['id'] });
       const paymentEntry = await pay(advance['id'], 1200_00);
-      const finalDraft = await run(env, 'invoice.draft.create', { contactId, kind: 'final', advanceInvoiceIds: [advance['id']], issueDate: '2026-06-15', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ description: 'Fotoshooting', unitPrice: 2000_00 }] });
+      const finalDraft = await run(env, 'invoice.draft.create', { contactId, kind: 'final', advanceInvoiceIds: [advance['id']], issueDate: '2026-06-15', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ name: 'Fotoshooting', unitPrice: 2000_00 }] });
       await run(env, 'invoice.issue', { id: finalDraft['id'] });
       expect((await blocked(paymentEntry))['blockers']).toEqual([expect.objectContaining({ code: 'settled_by_final_invoice', documentId: advance['id'] })]);
     });
 
     it('the payment of an advance invoice is not reversed below what invoices deducted (advance_credit_held)', async () => {
-      const advance = await run(env, 'invoice.issue', { id: (await run(env, 'invoice.draft.create', { contactId, kind: 'advance', issueDate: '2026-05-10', noSupplyTimeAgreed: true, lines: [{ description: 'Anzahlung', unitPrice: 1000_00 }] }))['id'] });
+      const advance = await run(env, 'invoice.issue', { id: (await run(env, 'invoice.draft.create', { contactId, kind: 'advance', issueDate: '2026-05-10', noSupplyTimeAgreed: true, lines: [{ name: 'Anzahlung', unitPrice: 1000_00 }] }))['id'] });
       const paymentEntry = await pay(advance['id'], 1200_00);
-      const regular = await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-06-10', serviceFrom: '2026-06-01', serviceTo: '2026-06-01', lines: [{ description: 'Leistung', unitPrice: 400_00 }], advanceDeductions: [{ advanceInvoiceId: advance['id'], amount: 300_00 }] });
+      const regular = await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-06-10', serviceFrom: '2026-06-01', serviceTo: '2026-06-01', lines: [{ name: 'Leistung', unitPrice: 400_00 }], advanceDeductions: [{ advanceInvoiceId: advance['id'], amount: 300_00 }] });
       await run(env, 'invoice.issue', { id: regular['id'] });
       expect((await blocked(paymentEntry))['blockers']).toEqual([expect.objectContaining({ code: 'advance_credit_held', documentId: advance['id'] })]);
       await run(env, 'invoice.cancel', { id: regular['id'] });

@@ -60,25 +60,71 @@ werden, und bietet **Datei herunterladen**.
 
 ## Auslesen durch ein lokales Modell
 
-Ist ein Modell eingeschaltet, liest es Dokumente, die keine strukturierte E-Rechnung sind (PDF, JPEG, PNG). Das
-geschieht nach dem Hochladen im Hintergrund; das Hochladen wartet nicht darauf.
+Ist die **Belegerkennung** eingeschaltet, liest ein Modell Dokumente, die keine strukturierte E-Rechnung sind (PDF,
+JPEG, PNG). Das geschieht nach dem Hochladen im Hintergrund; das Hochladen wartet nicht darauf.
 
-### Einschalten
+### Einrichten: Einstellungen, Belegerkennung
 
-Das Auslesen ist aus, solange der Betreiber es nicht einschaltet. Es ist eine Einstellung der Installation, nicht
-der Firma, und kein Knopf in der Weboberfläche:
+Die Belegerkennung ist eine Einstellung Ihrer Firma, kein Knopf des Betreibers und keine Zeile in einer Datei. Sie
+finden sie unter **Einstellungen, Belegerkennung** (`/settings/extraction`). Jede Person, die Belege lesen darf, sieht
+dort den Stand; ändern kann ihn nur die Inhaberin oder der Inhaber der Firma (alle anderen lesen einen Satz, dass die
+Inhaberin oder der Inhaber das einrichtet). Es gibt drei Stände:
 
-| Einstellung | Bedeutung |
+| Stand | Bedeutung |
 |---|---|
-| `MARIE_EXTRACTION=ollama` | Schaltet das Auslesen ein. Ohne die Zeile (oder mit `off`) bleibt alles wie beschrieben ohne Modell. |
-| `MARIE_OLLAMA_MODEL` | Name des Modells, das Bilder lesen kann. Es gibt keinen Vorgabewert; das Modell muss bei Ollama installiert sein. |
-| `MARIE_OLLAMA_URL` | Adresse von Ollama; Vorgabe `http://127.0.0.1:11434`. |
+| **Noch nicht entschieden** | Nichts wurde gewählt. MARIE liest keine Belege und weist die Inhaberin oder den Inhaber darauf hin (siehe unten). |
+| **Aus** | Sie haben gewählt, ohne Belegerkennung zu arbeiten. MARIE liest keine Belege und weist nicht mehr darauf hin. |
+| **Ein** | Ein lokales Modell (Ollama) liest Belege. Die Seite zeigt Adresse und Modell. |
 
-Erlaubt sind der eigene Rechner, Adressen im eigenen Netz (10.x, 172.16 bis 172.31, 192.168.x), der Bereich
-100.64.0.0/10 (zum Beispiel Tailscale) oder ein Name, der auf eine solche Adresse zeigt. Öffentliche Adressen
-werden abgelehnt. Die Verbindung ist unverschlüsseltes HTTP; nutzen Sie sie nur in einem Netz, dem Sie vertrauen.
-Ollama hat keine eigene Anmeldung. Eine falsche Einstellung meldet der Server beim Start und lässt das Auslesen aus.
-Wo die Einstellungen stehen und wie Sie sie ändern, steht in [betrieb.md](betrieb.md); die Hintergründe in
+So richten Sie die Belegerkennung ein:
+
+1. Wählen Sie **Mit einem lokalen Modell (Ollama)** oder **Ohne Belegerkennung arbeiten**.
+2. Tragen Sie bei Ollama die Adresse ein (Vorgabe `http://127.0.0.1:11434`, also dieser Rechner) und klicken Sie
+   **Verbindung prüfen**. MARIE fragt Ollama dort nach seinen Modellen und schickt dabei kein Dokument.
+3. Wählen Sie aus der Liste ein Modell. Angeboten werden nur Modelle, die bei Ollama lokal installiert sind und Bilder
+   lesen können; ein Feld zum Eintippen gibt es nicht. Ändern Sie nach der Prüfung die Adresse, verschwindet die
+   Liste, und Sie prüfen neu.
+4. Klicken Sie **Speichern**. Gespeichert wird nur, was die Prüfung bestanden hat.
+
+Erlaubt sind der eigene Rechner (`127.0.0.1`, `localhost`), Adressen im eigenen Netz (10.x, 172.16 bis 172.31,
+192.168.x), der Bereich 100.64.0.0/10 (zum Beispiel Tailscale) oder ein Name, der auf eine solche Adresse zeigt.
+Öffentliche Adressen, Adressen mit Benutzername und Passwort und verschlüsseltes HTTPS werden nicht angenommen.
+
+- **Dieser Rechner:** Die Seite sagt, dass die Belege ihn nicht verlassen.
+- **Ein anderer Rechner im Netz:** Die Seiten eines Belegs gehen unverschlüsselt dorthin, und Ollama hat keine
+  Anmeldung, jedes Gerät in diesem Netz kann es benutzen. Darum verlangt die Seite den Haken **Das ist mein Rechner in
+  einem Netz, dem ich vertraue**; ohne ihn wird nicht gespeichert.
+
+Öffnen Sie die Seite bei eingeschalteter Belegerkennung, prüft MARIE die gespeicherte Adresse und zeigt das Ergebnis,
+ohne etwas zu ändern. Schlägt eine Prüfung fehl, sagt die Seite, was zu tun ist:
+
+| Meldung der Prüfung | Was Sie tun |
+|---|---|
+| Adresse nicht erlaubt | Adresse mit `http://` für diesen Rechner oder einen Rechner im eigenen Netz, ohne Benutzername und Passwort |
+| Unter der Adresse antwortet nichts | Läuft Ollama dort? Adresse und Port prüfen. Läuft MARIE in Docker, ist `127.0.0.1` der Container selbst: die Adresse des Rechners eintragen, auf dem Ollama läuft. Mit Docker Desktop (Mac, Windows) ist das `http://host.docker.internal:11434`; auf einem Linux-Server die Adresse des Rechners im eigenen Netz, und Ollama muss dort auf dieser Adresse erreichbar sein (`OLLAMA_HOST=0.0.0.0`) |
+| Nicht rechtzeitig geantwortet | Prüfen, ob der Rechner an ist und Ollama läuft, dann noch einmal |
+| Antwortet nicht wie Ollama | Adresse und Port prüfen |
+| Kein Modell, das Bilder lesen kann | Ein solches Modell selbst mit Ollama installieren; MARIE lädt keine Modelle herunter |
+| Zu viele Aufrufe anderer Server | Eine Minute warten und noch einmal prüfen |
+
+Nach dem Speichern bei **Ein** bietet die Seite an, die Belege zu lesen, die schon im Eingang liegen
+(**N Belege im Eingang lesen lassen**). Gelesen wird erst nach Ihrem Klick, einer nach dem anderen; die Seite sagt,
+wie viele vorgemerkt wurden und ob noch weitere warten (dann klicken Sie später noch einmal). Ändern Sie die
+Einstellung, werden die noch wartenden Lesevorgänge verworfen; die Belege bleiben im Eingang.
+
+### Der Hinweis, solange nichts entschieden ist
+
+Nur die Inhaberin oder der Inhaber sieht, solange der Stand **Noch nicht entschieden** ist, einen Hinweis
+(**Belegerkennung ist nicht eingerichtet**):
+
+- über der Belegliste, beim Hochladen;
+- auf der Seite eines Belegs im **Eingang**, dort, wo sonst **Das Dokument wurde noch nicht gelesen** steht (nicht bei
+  einem Beleg aus einer strukturierten E-Rechnung).
+
+Der Link **Einrichten** führt zur Seite oben; der Knopf **Ohne Erkennung arbeiten** speichert **Aus**, und der Hinweis
+verschwindet. Andere Personen sehen ihn nicht.
+
+Hintergründe: [ADR-0056](../adr/0056-extraction-set-up-in-the-web-app.md),
 [ADR-0030](../adr/0030-model-extraction-and-confidence-on-review.md) und [AI.md](../AI.md).
 
 ### Was die Seite zeigt
@@ -86,9 +132,11 @@ Wo die Einstellungen stehen und wie Sie sie ändern, steht in [betrieb.md](betri
 | Lage | Hinweiskasten |
 |---|---|
 | Ein Modell ist an, der Beleg liegt im **Eingang** und wurde noch nicht gelesen | **Das Dokument wurde noch nicht gelesen**, Knopf **Dokument lesen lassen** |
+| Nichts entschieden, der Beleg liegt im **Eingang** (nur für die Inhaberin oder den Inhaber) | **Das Dokument wurde noch nicht gelesen** mit dem Hinweis auf die Belegerkennung, **Einrichten** und **Ohne Erkennung arbeiten** |
 | Das Modell liest gerade | **Das Dokument wird gelesen**; es kann einige Minuten dauern, die Seite aktualisiert sich von selbst |
 | Gelesen | **Von einem lokalen Modell gelesen**, mit Modellname, dem Satz „Jeder Wert ist ein Vorschlag“ und der Zahl der Felder, die Sie prüfen sollten (**Bitte prüfen Sie # Felder.** oder **Kein Feld ist besonders gekennzeichnet.**) |
 | Fehlgeschlagen | **Das Modell konnte das Dokument nicht lesen**, mit Grund und **Noch einmal versuchen** |
+| Der Beleg liegt in der **Prüfung** (gelesen oder von Hand ausgefüllt), ein Modell ist an | In jedem der Kästen darüber (auch ohne Lauf und nach einem Fehlschlag) der Knopf **Noch einmal lesen lassen**, siehe unten |
 | Beleg wurde währenddessen geändert | Die Werte wurden nicht übernommen (**Der Beleg wurde geändert, während das Modell las.**) |
 | Dokument ohne Text (Scan, Foto) | **Das Dokument hat keinen lesbaren Text. Die Werte konnten nicht gegengeprüft werden.** (einmal im Kasten, nicht bei jedem Feld) |
 
@@ -96,12 +144,43 @@ Gründe eines Fehlschlags in Worten: das Modell war nicht erreichbar, hat nicht 
 verwendet werden (nicht lokal installiert, läuft nicht auf diesem Rechner oder kann keine Bilder lesen), hat mit
 einem Fehler geantwortet, oder die Antwort war nicht brauchbar; auch **Die gespeicherte Datei konnte nicht gelesen
 werden** und **Das Modell hat keinen Wert im Dokument gefunden**. Den Knopf zum Anstoßen sehen nur Personen, die
-Belege ändern dürfen, und nur bei Belegen im **Eingang**.
+Belege ändern dürfen, und nur bei Belegen im **Eingang**. Liegt der Fehler beim Modell selbst (nicht erreichbar, nicht
+verwendbar), sieht die Inhaberin oder der Inhaber im Kasten den Link **Einstellungen der Belegerkennung**.
+
+### Einen Beleg noch einmal lesen lassen
+
+Ein Beleg in der **Prüfung** lässt sich ein weiteres Mal lesen: wenn der Auftrag an das Modell besser geworden ist, ein
+erster Lauf nur die Hälfte gefunden hat oder Sie ein besseres Modell gewählt haben. Der Knopf **Noch einmal lesen
+lassen** steht im Hinweiskasten, wenn
+
+- der Beleg in der **Prüfung** liegt (ein bereit gemeldeter Beleg geht zuerst, wie sonst, zurück in die Prüfung),
+- ein Modell eingeschaltet ist und die Datei ein PDF, JPEG oder PNG ist,
+- der Beleg nicht aus einer strukturierten E-Rechnung gelesen wurde und zu keiner Belegserie gehört,
+- Sie Belege ändern dürfen.
+
+Der Knopf fragt nach: **Beleg noch einmal lesen lassen?** – „Das Modell liest das Dokument neu. Was es liest, ersetzt
+die Werte und die Zeilen dieses Belegs, auch die, die Sie geändert haben. Was es nicht liest, bleibt stehen.“ Mit
+**Lesen lassen** beginnt der Lauf, mit **Abbrechen** bleibt alles, wie es ist. Hat das Formular ungespeicherte
+Eingaben, ist der Knopf gesperrt („Speichern oder verwerfen Sie zuerst Ihre Änderungen.“).
+
+Was der neue Lauf tut: Jeder Kopfwert, den er liest, überschreibt den Wert des Belegs; ein Wert, den er nicht liest,
+bleibt stehen. Die Zeilen des Belegs (mit Kategorie, Steuercode, Privatanteil und Anlagewahl) werden durch die Zeilen
+des Laufs ersetzt, aber nur, wenn der Lauf mindestens eine Zeile vorschlägt; ohne Zeilen bleiben die vorhandenen. Der
+Beleg bleibt in der **Prüfung**. Schlägt der Lauf fehl, ändert sich nichts am Beleg, der Fehlschlag steht im Kasten.
+Ändern Sie den Beleg oder ändert sich sein Zustand, während das Modell liest, werden die Werte nicht übernommen. Die
+Marken und die Zahl im Kasten gehören immer zum neuesten Lauf; frühere Läufe bleiben gespeichert.
 
 ### Die Marken an den Feldern
 
-Das Modell trägt Kopfangaben und, wenn die Rechnung aufgeht, je eine Zeile je Steuersatz (ohne Kategorie und
-Steuercode) ein. Neben einem vorgeschlagenen Feld steht eine Marke mit Wort und Zeichen, nie nur eine Farbe. Eine
+Das Modell trägt Kopfangaben und, wenn die Rechnung aufgeht, je eine Zeile je Steuersatz ein. Dazu liest es, **was
+gekauft wurde**: je Steuersatz einige Worte aus dem Dokument (zum Beispiel „Diesel“); sie werden die Beschreibung der
+Zeile (siehe unten, „Was das Modell inhaltlich vorschlägt“). Hat es keine Steueraufteilung gefunden, aber Netto und Brutto, bildet MARIE **eine** Zeile daraus:
+Netto ist die Basis, die Steuer ist Brutto minus Netto. Das geschieht nur, wenn beide Beträge gelesen wurden, dasselbe
+Vorzeichen haben und eine gelesene Steuersumme zu dieser Differenz passt (auf einen Cent genau). Steht die Steuer als
+ganzer Prozentsatz zur Basis, nennt die Zeile ihn (zum Beispiel **20 %**), sonst bleibt der Text leer. Nur mit dem
+Brutto ohne Netto entsteht keine Zeile: Die Steuer müsste erfunden werden. Eine solche Zeile trägt nie die ruhige
+Marke, sondern **Bitte prüfen** mit dem Satz „Die Zeile wurde aus den Summen des Dokuments berechnet (Steuer = Brutto
+minus Netto), nicht als Zeile darin gefunden.“ Neben einem vorgeschlagenen Feld steht eine Marke mit Wort und Zeichen, nie nur eine Farbe. Eine
 Zahl zeigt die Seite nicht.
 
 | Marke | Bedeutung |
@@ -118,6 +197,70 @@ das Vorzeichen wurde aus der Art abgeleitet. Die Marke gehört zum vorgeschlagen
 verschwindet sie. Schreiben Sie den Vorschlag zurück, kommt sie wieder. Läuft ein Lesevorgang noch, während Sie
 schon tippen, überschreibt er Ihre Eingaben nicht.
 
+**Laut Dokument.** Unter den Beträgen steht, auch wenn es keine Zeile gibt, ein Kasten **Laut Dokument** mit den
+Summen (Netto, Steuer, Brutto), die das Lesen im Dokument gefunden hat, soweit sie gefunden wurden. Sie sind nur zum
+Vergleichen; die Summen darüber bleiben die der Zeilen. Die Marken der Summen stehen an diesen Werten und bleiben, solange
+der Beleg den vorgeschlagenen Wert noch hält. Ergeben die Zeilen etwas anderes als eine Summe des Dokuments, steht
+daneben der Satz der Prüfung, zum Beispiel **Die gedruckte Bruttosumme weicht von den Zeilen ab.** Bei einer
+strukturierten E-Rechnung zeigt der Kasten die Summen nur, wenn es keine Zeile gibt oder die Zeilen nicht zu ihnen
+passen.
+
+**Warum keine Zeilen.** Entsteht keine Zeile, sagt der Kasten oben den Grund: **Das Modell hat keine Steueraufteilung
+gefunden, und aus den Summen ließ sich keine Zeile bilden** oder **Das Modell hat eine Steueraufteilung gefunden, aber
+ihre Rechnung ging nicht auf**. In beiden Fällen erfassen Sie die Zeilen von Hand. Läufe aus der Zeit davor sagen noch
+**Die Zeilen wurden nicht übernommen**.
+
+Die Zahl der Felder im Kasten (**Bitte prüfen Sie # Felder.**) ist die Zahl der Marken, die die Seite zeigt; der
+Leistungszeitraum zählt einmal, obwohl seine Marke an zwei Feldern steht. Die Kategorie und der Steuercode jeder
+Zeile zählen je Zeile einzeln, solange eine Marke an ihnen steht; die ruhige Marke „Wie bei früheren Belegen dieses
+Lieferanten“ zählt nicht.
+
+### Was das Modell inhaltlich vorschlägt
+
+Hat das Modell gelesen, **was gekauft wurde**, schlägt MARIE für jede Zeile eine **Kategorie** vor, die zum Inhalt
+passt: Steht auf dem Beleg „Diesel“, kommt die Zeile mit der Beschreibung „Diesel“, der Kategorie „Kfz-Kosten“ und deren
+üblichem Steuercode an. Der Reihe nach:
+
+- **Lesen.** Je Steuersatz und für das ganze Dokument liest das Modell einige Worte aus dem Beleg, höchstens 80 Zeichen.
+  Findet es keine, bleibt die Beschreibung der Zeile wie bisher der Steuersatz.
+- **Zuordnen.** Ein zweiter, kurzer Aufruf desselben lokalen Modells bekommt nur diese Worte (kein Bild, keinen
+  Lieferanten, keine Beträge) und die Kategorien Ihrer Firma für Ausgaben oder Einnahmen, mit ihren Beispielen. Es
+  wählt je Zeile eine Kategorie oder keine. Systemkonten und Kategorien ohne Beispieltext werden nicht angeboten.
+  MARIE prüft die Antwort noch einmal gegen die Kategorien, die der Beleg wirklich haben darf, bevor sie gespeichert wird.
+- **Steuercode.** Er folgt den Regeln des Abschnitts über frühere Belege ([belege.md](belege.md)): zuerst, was frühere
+  Zeilen dieses Lieferanten mit dieser Kategorie und diesem Satz hatten, sonst der übliche Code der Kategorie, wenn
+  sein Satz zur Zeile passt, sonst keiner. Bei 0 % schlägt MARIE nie einen Code vor.
+- **Marken.** Die Kategorie trägt den Hinweis **Aus dem Inhalt des Belegs vorgeschlagen, bitte prüfen**, der Steuercode
+  **Aus der Kategorie vorgeschlagen, bitte prüfen** (wenn er der übliche Code der Kategorie ist). Sind frühere Belege
+  desselben Lieferanten zur selben Kategorie gekommen, steht stattdessen die ruhige Marke **Wie bei früheren Belegen
+  dieses Lieferanten**. Ändern Sie ein Feld, verschwindet seine Marke.
+- **Wenn es nicht klappt.** Antwortet das Modell zu spät oder unbrauchbar, bleibt der Lauf gültig; der Kasten sagt
+  „Die Kategorien konnten nicht aus dem Inhalt des Belegs vorgeschlagen werden; die Zeilen haben keine.“ Ein Vorschlag
+  steht nur in Feldern, die Sie noch nicht gesetzt haben.
+
+### Ein Hinweis von Ihnen
+
+Sie können der Belegerkennung in einem Satz sagen, was für ein Beleg das ist, zum Beispiel „Tankrechnung Firmenauto“
+oder „Hosting für die Website“ (höchstens 200 Zeichen, freiwillig). Der Hinweis hilft nur beim **Zuordnen**: Der zweite
+Aufruf bekommt ihn als Angabe von Ihnen zu diesem Beleg, deutlich als Text und nicht als Anweisung abgesetzt; das Lesen
+des Bildes kennt ihn nicht. Hat das Modell zu einem Steuersatz keine Worte gelesen, dient der Hinweis als Text dieser
+Zeile, sodass die Zuordnung trotzdem läuft. Er wird nicht gebucht und ist nicht die Beschreibung einer Zeile.
+
+- Beim **Hochladen** auf der Seite **Belege** steht das Feld **Was ist das für ein Beleg?** über der Liste. Sein Text gilt
+  für alle Dateien dieses einen Hochladens und ist danach wieder leer.
+- Auf der Seite eines Belegs heißt das Feld **Hinweis für die Belegerkennung**. Ihn zu ändern liest den Beleg nicht
+  neu; wirksam wird er beim nächsten Lauf. Sie speichern ihn wie die anderen Felder der Seite.
+- Im Dialog **Beleg noch einmal lesen lassen?** steht das Feld mit dem gespeicherten Hinweis; **Lesen lassen** speichert
+  einen geänderten (oder geleerten) Hinweis und startet dann den Lauf.
+- Für einen Beleg aus einer strukturierten E-Rechnung und für einen Beleg einer Belegserie, die kein Modell liest, gibt
+  es das Feld nicht.
+
+Der Hinweis geht nur an das lokale Modell Ihrer Firma; er steht nicht im Protokoll des Servers und im Prüfprotokoll nur
+als „war vorhanden“.
+
+Die Beschreibung („was gekauft wurde“) steht nirgends im Protokoll des Servers und nicht im Prüfprotokoll; sie gehört
+nur zur Zeile des Belegs.
+
 Die Schwellen sind Konstanten und nicht kalibriert: Sie steuern nur den Wortlaut der Marken. Eine Marke ist eine
 Prüfhilfe, keine Wahrscheinlichkeit.
 
@@ -128,6 +271,16 @@ Befehle (Details in [befehle/receipt.md](befehle/receipt.md)):
 - `receipt.capture` legt die Datei ab und liest dabei eine strukturierte E-Rechnung; ein Modelllauf startet danach.
 - `receipt.extract` stößt das Lesen durch das Modell für einen Beleg im Eingang an (Wiederholung nach Fehlschlag
   oder Beleg, der vor dem Einschalten kam). Er kehrt sofort zurück; `receipt.get` zeigt `extractionState`.
+  Ein Beleg in der **Prüfung** wird nur mit `replace: true` gelesen (sonst `replace_required`): der neue Lauf
+  überschreibt die Kopfwerte, die er liest, und ersetzt die Zeilen, wenn er welche vorschlägt (Näheres oben im Abschnitt
+  „Einen Beleg noch einmal lesen lassen“). Nicht für bereite, gebuchte, abgelehnte oder importierte Belege
+  (`wrong_status`), nicht für Belege aus einer E-Rechnung (`structured_run`) oder einer Serie (`series_receipt`).
+  Hat sich der Beleg währenddessen geändert, bleibt der Lauf gespeichert und wird nicht übernommen (`not_applied`).
+- `receipt.capture` und `receipt.update` nehmen `extractionHint` (Hinweis für die Belegerkennung, höchstens 200 Zeichen,
+  leer oder `null` löscht ihn); `receipt.extract` nimmt ihn ebenfalls und speichert ihn vor dem Lauf. Allein den Hinweis
+  mit `receipt.update` zu ändern lässt den Status des Belegs unverändert. `receipt.update` verweigert ihn für Belege aus
+  einer E-Rechnung (`structured_run`) und einer Serie (`series_receipt`); `receipt.capture` lässt ihn bei einer
+  E-Rechnung weg.
 - `receipt.get` zeigt eine Zusammenfassung des Laufs (Methode, Format, Probleme, je Feld Name, Stufe und Gründe),
   nicht den gelesenen Inhalt. Die Zahl je Feld ist ein Regelwert, keine Wahrscheinlichkeit.
 - `receipt.get_file` liefert die Originaldatei (Bereich `files:read`).
@@ -137,7 +290,10 @@ Befehle (Details in [befehle/receipt.md](befehle/receipt.md)):
 - Eine reine XML-Rechnung hat keine lesbare Ansicht; ein eigener Befehl dafür fehlt noch.
 - Die Empfängerprüfung kennt keinen Zustand „bestätigt“, wirkt nur im Hinweis der Prüfseite und trifft keinen
   Beleg, der vor dem 2. Dezember 2026 hochgeladen wurde oder zu einer Zeit ohne UID der Firma.
-- Keine Vorschläge für Kategorie und Steuercode. Kein erneutes Lesen eines früher abgelegten Belegs; die
+- Die inhaltlichen Vorschläge gibt es für Belege, die das Modell liest; eine strukturierte E-Rechnung bekommt keine, und
+  eine eigene Zeile je Artikel (statt je Steuersatz) und Fahrzeuge gehören nicht dazu. Die Zeile aus den Summen hat keinen Text, wenn die Steuer kein ganzer
+  Prozentsatz der Basis ist; mit nur dem Brutto entsteht keine Zeile. Speichern Sie Zeilen mit anderen Summen, ersetzt die Summe der Zeilen
+  die vorgeschlagenen Summen, und **Laut Dokument** verschwindet. Ein früher abgelegter Beleg wird nur auf Wunsch noch einmal gelesen (siehe oben); die
   E-Rechnung wird auch im Import aus dem alten System nicht gelesen.
 - Die Pfade der CII-Dateien sind gegen Muster und MARIEs eigenen Schreiber geprüft, nicht gegen das Schema;
   ebInterface kennt keine Steuerkategorie in Version 4. MARIE ist kein Validator. Mit einer E-Rechnung eines echten

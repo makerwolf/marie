@@ -105,6 +105,38 @@ export const euReverseCharge: Invoice = {
   ],
 };
 
+/** Intra-Community supply of goods to a business in another EU member state: category K, both VAT IDs, a delivery date, the exemption reason. */
+export const euIntraCommunitySupply: Invoice = {
+  number: '2026-0044',
+  typeCode: '380',
+  issueDate: '2026-11-25',
+  deliveryDate: '2026-11-22',
+  dueDate: '2026-12-25',
+  currency: 'EUR',
+  buyerReference: 'n/a',
+  seller,
+  buyer: {
+    name: 'Beispiel Handels GmbH',
+    address: { line1: 'Musterallee 7', postCode: '80331', city: 'München', countryCode: 'DE' },
+    vatId: 'DE123456789',
+    email: 'einkauf@beispiel-handels.example',
+  },
+  iban: 'AT61 1904 3002 3457 3201',
+  paymentReference: '2026-0044',
+  exemptionReasons: { K: 'Steuerfreie innergemeinschaftliche Lieferung gemäß Art. 6 Abs. 1 iVm Art. 7 Binnenmarktregelung (UStG Anhang).' },
+  lines: [
+    {
+      id: '1',
+      name: 'Fotodrucke, gerahmt',
+      quantityMilli: 12_000,
+      unitCode: 'C62',
+      unitPrice: 85_00,
+      vatCategory: 'K',
+      vatRate: 0,
+    },
+  ],
+};
+
 /** Invoice of a small business: no VAT, with the exemption note. */
 export const smallBusiness: Invoice = {
   number: '2026-0007',
@@ -161,4 +193,4 @@ export const cancellation: Invoice = {
   precedingInvoice: { number: domesticStandard.number, issueDate: domesticStandard.issueDate },
 };
 
-export const samples = { domesticStandard, euReverseCharge, smallBusiness, discountedWithPeriod, cancellation };
+export const samples = { domesticStandard, euReverseCharge, euIntraCommunitySupply, smallBusiness, discountedWithPeriod, cancellation };

@@ -27,6 +27,7 @@
     "@marie/invoicing": "workspace:*",
     "@marie/ledger": "workspace:*",
     "@marie/receipts": "workspace:*",
+    "@marie/richtext": "workspace:*",
     "kysely": "0.29.9",
     "pg": "8.23.1"
   },

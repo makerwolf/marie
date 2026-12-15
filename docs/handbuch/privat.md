@@ -7,14 +7,22 @@ Belege, Rechnungen, Import); hier sehen Sie das Ergebnis, ein Jahr nach dem ande
 ## Wo Sie es finden
 
 - Navigation: **Privat** (sichtbar mit dem Recht `ledger:read`); Tastatur: `g`, dann `p`. Adresse:
-  `/private?year=…`, ohne Angabe das laufende Jahr.
-- Oben wählen Sie das **Jahr** mit den Pfeilen (**Vorheriges Jahr**, **Nächstes Jahr**) oder der Liste.
-  Abgeschlossene, aus einem anderen System übernommene Jahre sind eingeschlossen.
+  `/private`, ohne Angabe gilt **Dieses Jahr**. Ein alter Link mit `?year=2025` funktioniert weiter: Er wird zum
+  Zeitraum dieses Kalenderjahres (das laufende Jahr als **Dieses Jahr**, ein anderes als **Benutzerdefiniert** von
+  1. Jänner bis 31. Dezember).
+- Oben steht die Zeile mit dem Zeitraum und der Schaltfläche **Filter** (ADR-0055) und ersetzt die Jahreswahl: **Zeitraum** (dieser oder letzter Monat, Quartal oder Jahr,
+  ein bestimmter Monat oder ein bestimmtes Quartal, **Alle Zeiträume**, **Benutzerdefiniert**; ein Zeitraum darf über mehrere
+  Jahre reichen), hinter **Filter** die **Richtung** (**Einlage** oder **Entnahme**; Einkommensteuer zählt als Entnahme) und der
+  **Betrag von** und **Betrag bis** (ohne Vorzeichen, beide Grenzen gelten mit). Es zählt
+  der Tag der Buchung. Abgeschlossene, aus einem anderen System übernommene Jahre sind eingeschlossen.
+- Jeder gesetzte Filter steht als Chip mit „×“ da, **Alle Filter entfernen** nimmt alle weg (auch einen anderen
+  Zeitraum als **Dieses Jahr**). Zeitraum, Richtung und Betrag stehen in der Adresse (`period`, `from`, `to`, `dir`,
+  `min`, `max`).
 
 ## Was die Seite zeigt
 
-Gibt es für das Jahr keine Buchung auf dem Privatkonto, steht **Für … gibt es keine Buchung auf dem Privatkonto.**
-Sonst zeigt die Seite zwei Tabellen mit denselben vier Spalten:
+Gibt es im Zeitraum keine Buchung auf dem Privatkonto, steht **Im Zeitraum „…“ gibt es keine Buchung auf dem Privatkonto.**
+Leeren Richtung, Betrag oder ein anderer Zeitraum die Liste, sagt die Seite das und bietet **Alle Filter entfernen** an. Sonst zeigt die Seite zwei Tabellen mit denselben fünf Spalten:
 
 | Spalte | Inhalt |
 |---|---|
@@ -22,8 +30,11 @@ Sonst zeigt die Seite zwei Tabellen mit denselben vier Spalten:
 | **Einlagen** | Geld kam von Ihnen ins Unternehmen. |
 | **Einkommensteuer** | Zahlungen an das Finanzamt für Einkommensteuer samt Vorauszahlungen; eine Rückerstattung steht als negativer Betrag in dieser Spalte, nicht als Einlage. Aufgeklappt zeigt die Zeile **Einkommensteuer** und **Nebengebühren** getrennt (Anspruchszinsen, Zuschläge). |
 | **Privat bezahlte Belege** | Ein Beleg (oder eine Rechnungszahlung, über Agenten), der aus privaten Mitteln bezahlt wurde (Zahlungskonto **Privat**), mit dem Link **Beleg öffnen** oder **Rechnung öffnen**. Das sind in den Büchern auch Einlagen oder Entnahmen, sie stehen aber getrennt, damit die Spalte der Einlagen echte Überweisungen enthält. |
+| **Privatanteil einer Ausgabe** | Der private Teil einer Belegzeile, den Sie beim Buchen eines Belegs eingetragen haben ([belege.md](belege.md), „Privatanteil einer Ausgabe“). Das Unternehmen hat ihn bezahlt, er ging aber zu Ihnen: Er zählt wie eine Entnahme (positiver Betrag, wie gebucht), nicht als Betriebsausgabe. Mit dem Link **Beleg öffnen**; in der CSV-Datei steht er mit der Art **Privatanteil einer Ausgabe**. |
 
-- **Summen pro Monat** (Jänner bis Dezember) mit der Zeile **Summe** für das Jahr.
+- **Summen pro Monat** mit der Zeile **Summe: …** für den Zeitraum; reicht der Zeitraum über mehrere Jahre, steht
+  bei jedem Monat sein Jahr. Sind eine Richtung oder ein Betrag gesetzt, sind es die Summen der gezeigten Zeilen,
+  und die Zeile trägt den Zusatz **(gefiltert)**.
 - **Buchungen auf dem Privatkonto**: eine Zeile pro Bewegung mit Datum und **Buchungstext**, der zur Buchung im
   **Journal** führt ([journal.md](journal.md)).
 
@@ -32,7 +43,7 @@ Unternehmen schulden. Summen gelten je Währung, es wird nicht umgerechnet. Die 
 Hat eine Buchung mehrere Zeilen auf Privatkonten, ergibt das mehrere Zeilen in der Tabelle; Einkommensteuer und
 ihre Nebengebühren in derselben Buchung stehen in einer Zeile.
 
-**Als CSV laden** speichert die Zeilen der Tabelle als Datei `privat-<Jahr>.csv` (Spalten Datum, Art, Teil,
+**Als CSV laden** speichert die gezeigten Zeilen der Tabelle als Datei `privat-<Jahr>.csv` (ein Kalenderjahr), sonst mit den Tagen des Zeitraums (`privat-2025-11-01_2026-02-28.csv`, `privat-alle.csv`) (Spalten Datum, Art, Teil,
 Buchungstext, Betrag, Währung); die Datei wird im Browser aus den Zeilen gebaut, je Buchungszeile eine Zeile.
 
 ## Woher private Buchungen kommen
@@ -62,8 +73,8 @@ Buchungstext, Betrag, Währung); die Datei wird im Browser aus den Zeilen gebaut
 
 Siehe [befehle/private.md](befehle/private.md) und [befehle/bank_transaction.md](befehle/bank_transaction.md).
 
-- `private.list`: das private Geld eines Jahres: jede gebuchte Zeile auf dem Privatkonto mit Art (Entnahme,
-  Einlage, Einkommensteuer mit Teil, privat bezahlter Beleg mit Link zum Dokument) und Summen je Monat und Art.
+- `private.list`: das private Geld eines Jahres oder eines Zeitraums (`year`, oder `from` und `to`; dazu `direction` und `amountFrom`/`amountTo`): jede gebuchte Zeile auf dem Privatkonto mit Art (Entnahme,
+  Einlage, Einkommensteuer mit Teil, privat bezahlter Beleg und Privatanteil einer Ausgabe, beide mit Link zum Dokument) und Summen je Monat und Art.
 - `bank_transaction.private_proposals`: offene Bewegungen mit einer privaten IBAN und der Vorschlag.
 - `bank_transaction.book_private_proposals`: mehrere Vorschläge auf einmal als Entwurf bestätigen.
 - `bank_transaction.book` mit der Art `private` oder `tax_office`: einzelne Bewegungen buchen.
@@ -71,7 +82,7 @@ Siehe [befehle/private.md](befehle/private.md) und [befehle/bank_transaction.md]
 
 ## Grenzen
 
-- Die Seite wurde nicht von Hand oder auf dem Telefon angesehen und hat keinen End-to-End-Test; es gibt keine
+- Die Seite wurde nicht von Hand angesehen und hat nur für den Privatanteil einen End-to-End-Test; es gibt keine
   Seitenaufteilung (ein Jahr eines Einzelunternehmers ist klein).
 - Der Vorschlag braucht die gespeicherte IBAN der Gegenseite ohne Leerzeichen in der Bewegung gleich einer der
   privaten IBANs; steht sie mit Leerzeichen, erscheint der Vorschlag nur im Seitenfenster der Bewegung. Nur offene
@@ -85,8 +96,8 @@ Siehe [befehle/private.md](befehle/private.md) und [befehle/bank_transaction.md]
   der echten Datei.
 - Import, aufgeteilte Belege: genau eine Bankzahlung; die Teile müssen auf den Cent aufgehen; der private Eintrag
   hängt mit dem Beleg nur über die gemeinsame Banktransaktion zusammen; noch nie mit dem echten Export ausgeführt.
-- Entnahmen von Waren und der private Anteil von Kosten gehören nicht dazu (der private Anteil wartet auf die
-  Antwort der Steuerberatung).
+- Entnahmen von Waren gehören nicht dazu. Der private Anteil von Kosten steht seit dem Privatanteil einer Belegzeile
+  in der eigenen Spalte; die Aufteilung wurde von keiner Steuerberatung geprüft (Q-80).
 
 ## Siehe auch
 

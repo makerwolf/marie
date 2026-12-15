@@ -148,3 +148,14 @@
 .compare {
   border-color: var(--warn);
 }
+
+.zmLink {
+  margin: 0 0 var(--space-4);
+}
+
+.listLinks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4, 1rem);
+  margin-block: var(--space-2, 0.5rem) var(--space-4, 1rem);
+}

@@ -11,9 +11,10 @@
  * remembers about problems: never a value of a record.
  */
 import { deriveRate } from '@marie/core';
+import { reconcileSums } from './sums-rounding.js';
 import { subtractAmounts, sumAmounts, takePayment, type Amounts } from './allocate.js';
 import { calendarDate, cleanText, compareIds, flag, idOf, parseBasisPoints, parseMinorUnits, scalarText } from './decimal.js';
-import { scanEstimates, type EstimateCandidate, type EstimateCounts, type PlannedEstimate } from './estimates.js';
+import { discountedPositions, scanEstimates, type EstimateCandidate, type EstimateCounts, type PlannedEstimate } from './estimates.js';
 import type { ExportData, FileCheck, ResourceName } from './export-reader.js';
 import { ESSENTIAL_RESOURCES } from './export-reader.js';
 import { invoiceCombinationKey } from './combination-key.js';
@@ -413,6 +414,8 @@ export interface PlannedOpenInvoice {
   readonly netTotal: number;
   readonly taxTotal: number;
   readonly grossTotal: number;
+  /** The discount on the whole document, net (ADR-0037): the lines are before it, the totals after it; `null`: none. */
+  readonly discount: number | null;
   /** Name of the PDF under `files/` (`invoice-<id>.pdf`), when the export has a usable one. */
   readonly fileName: string | null;
   readonly relatesTo: string;
@@ -1406,7 +1409,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     positionRows: readonly Row[] | undefined,
     hasConflictingPosition: boolean,
     bucketOf: (row: Row, rateBp: number) => string | null,
-  ): { readonly skip: ReasonCode } | { readonly date: string; readonly positions: readonly ParsedPosition[]; readonly currency: string; readonly foreignTotals: Amounts | null } {
+  ): { readonly skip: ReasonCode } | { readonly date: string; readonly positions: readonly ParsedPosition[]; readonly currency: string; readonly foreignTotals: Amounts | null; readonly discount: number | null; readonly originalPositions: readonly ParsedPosition[] } {
     const status = scalarText(row['status']);
     // a draft voucher never gets here (ADR-0042); a draft invoice is not a booking
     if (kind === 'invoice' && status === DRAFT_INVOICE) return { skip: 'document_draft' };
@@ -1425,16 +1428,47 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     if (positionRows === undefined || positionRows.length === 0) return { skip: 'document_without_positions' };
     const parsed = parsePositions(positionRows, kind, bucketOf, problems, foreignVoucher);
     if ('skip' in parsed) return { skip: parsed.skip };
-    const totals = sumAmounts(parsed.positions.map((position) => position.amounts));
-    const header = [parseMinorUnits(row['sumNet']), parseMinorUnits(row['sumTax']), parseMinorUnits(row['sumGross'])];
-    if (header.every((value) => value !== null) && (header[0] !== totals.net || header[1] !== totals.tax || header[2] !== totals.gross)) return { skip: 'sums_mismatch' };
+    let positions: readonly ParsedPosition[] = parsed.positions;
+    const originalPositions = positions;
+    const totals = sumAmounts(positions.map((position) => position.amounts));
+    const [headNet, headTax, headGross] = [parseMinorUnits(row['sumNet']), parseMinorUnits(row['sumTax']), parseMinorUnits(row['sumGross'])];
+    let discount: number | null = null;
+    let rounded = false;
+    if (headNet !== null && headTax !== null && headGross !== null) {
+      // ADR-0037: an issued invoice with a discount on the whole document: the positions less the discount give the header exactly (no rounding cent on top)
+      const sumDiscounts = kind === 'invoice' ? parseMinorUnits(row['sumDiscounts']) : null;
+      const exact = totals.net === headNet && totals.tax === headTax && totals.gross === headGross;
+      const discounted = !exact && sumDiscounts !== null && sumDiscounts < 0 ? discountedPositions(positions.map((position) => ({ net: position.amounts.net, rateBp: position.rateBp })), -sumDiscounts) : null;
+      const discountedTotals = discounted === null ? null : sumAmounts(discounted);
+      if (discounted !== null && discountedTotals !== null && discountedTotals.net === headNet && discountedTotals.tax === headTax && discountedTotals.gross === headGross) {
+        discount = -(sumDiscounts as number);
+        positions = positions.map((position, index) => ({ ...position, amounts: discounted[index] as Amounts }));
+      } else {
+        // the header wins over a rounding cent in the positions (`reconcileSums`)
+        const reconciled = reconcileSums(positions, { net: headNet, tax: headTax, gross: headGross });
+        if (reconciled === null) return { skip: 'sums_mismatch' };
+        if (reconciled.adjusted) {
+          rounded = true;
+          positions = positions.map((position, index) => ({ ...position, amounts: reconciled.amounts[index] as Amounts }));
+        }
+      }
+    }
     let foreignTotals: Amounts | null = null;
     if (foreignVoucher) {
-      foreignTotals = sumAmounts(parsed.positions.map((position) => position.foreign as Amounts));
-      const foreignHeader = [parseMinorUnits(row['sumNetForeignCurrency']), parseMinorUnits(row['sumTaxForeignCurrency']), parseMinorUnits(row['sumGrossForeignCurrency'])];
-      if (foreignHeader.every((value) => value !== null) && (foreignHeader[0] !== foreignTotals.net || foreignHeader[1] !== foreignTotals.tax || foreignHeader[2] !== foreignTotals.gross)) return { skip: 'sums_mismatch' };
+      const [fNet, fTax, fGross] = [parseMinorUnits(row['sumNetForeignCurrency']), parseMinorUnits(row['sumTaxForeignCurrency']), parseMinorUnits(row['sumGrossForeignCurrency'])];
+      if (fNet !== null && fTax !== null && fGross !== null) {
+        const reconciled = reconcileSums(positions.map((position) => ({ amounts: position.foreign as Amounts, rateBp: position.rateBp })), { net: fNet, tax: fTax, gross: fGross });
+        if (reconciled === null) return { skip: 'sums_mismatch' };
+        if (reconciled.adjusted) {
+          rounded = true;
+          positions = positions.map((position, index) => ({ ...position, foreign: reconciled.amounts[index] as Amounts }));
+        }
+      }
+      foreignTotals = sumAmounts(positions.map((position) => position.foreign as Amounts));
     }
-    return { date: checked.date, positions: parsed.positions, currency, foreignTotals };
+    if (rounded) problems.add('sums_rounding_cent', kind);
+    if (discount !== null) problems.add('invoice_document_discount', kind);
+    return { date: checked.date, positions, currency, foreignTotals, discount, originalPositions };
   }
 
   /** The header of a receipt from a voucher: texts cut to what MARIE stores (`truncated` says whether anything was cut). */
@@ -1570,6 +1604,7 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     partlyBefore: boolean,
     infos: readonly PaymentInfo[],
     validCount: number,
+    discounted: boolean,
   ): OpenInvoiceHold | null {
     if (invoiceType === 'SR') return 'open_invoice_cancellation';
     if (cancelled) return 'open_invoice_cancelled';
@@ -1578,6 +1613,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     if (number === null) return 'open_invoice_number_missing';
     if (total < 0 || negativeLine) return 'open_invoice_negative';
     if (total === 0) return 'open_invoice_zero_total';
+    // ADR-0037: no discount on the whole document of an advance invoice; the command would refuse it at the run
+    if (invoiceType === 'AR' && discounted) return 'open_invoice_advance_discount';
     if (partlyBefore) return 'open_invoice_partly_paid_before_boundary';
     const relevant = infos.filter((info) => info.date === null || info.date < cutover);
     if (relevant.some((info) => info.outcome === 'opposite')) return 'open_invoice_payment_opposite';
@@ -1912,7 +1949,8 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
     const invoiceTotal = sumAmounts(prepared.positions.map((position) => position.amounts));
     /** An issued invoice in scope for an open year (see `OpenInvoiceCandidate`), kept for the plan of open invoices. */
     const keepAsCandidate = (partlyBefore: boolean): void => {
-      const lines = buildInvoiceLines(prepared.positions, unitOf);
+      // an invoice with a discount on the whole document keeps the lines as they were before it (ADR-0037); the totals are after it
+      const lines = buildInvoiceLines(prepared.discount !== null ? prepared.originalPositions : prepared.positions, unitOf);
       const valid = payments.infos.filter((info) => info.outcome === 'open_year' && info.date !== null && info.amount !== null);
       const openPayments = valid.map((info): PlannedOpenPayment => ({ date: info.date as string, amount: info.amount as number, transactionId: info.transactionId, checkAccountId: info.checkAccountId, ...(info.excess > 0 && { excess: info.excess }) }));
       const issueDate = prepared.date;
@@ -1947,14 +1985,16 @@ export function buildPlan(data: ExportData, fileChecks: ReadonlyMap<string, File
         netTotal: invoiceTotal.net,
         taxTotal: invoiceTotal.tax,
         grossTotal: invoiceTotal.gross,
+        discount: prepared.discount,
         planYear: boundary !== null && issueDate < boundary ? Number(boundary.slice(0, 4)) : Number(issueDate.slice(0, 4)),
         relatesTo,
         truncated: tooLong(headerText, 2000) || tooLong(footerText, 2000) || tooLong(addressBlock, 1000) || tooLong(number, 100) || lines.truncated,
         detailsDiffer: lines.differ,
+        textDropped: lines.textDropped,
         unitAssumed: lines.unitAssumed,
         payments: openPayments,
-        hold: invoiceHoldOf(invoiceType, cancelledInvoices.has(id), numberText, invoiceTotal.gross, lines.negative, partlyBefore, payments.infos, valid.length),
-        holdIfNotCancelled: invoiceHoldOf(invoiceType, false, numberText, invoiceTotal.gross, lines.negative, partlyBefore, payments.infos, valid.length),
+        hold: invoiceHoldOf(invoiceType, cancelledInvoices.has(id), numberText, invoiceTotal.gross, lines.negative, partlyBefore, payments.infos, valid.length, prepared.discount !== null),
+        holdIfNotCancelled: invoiceHoldOf(invoiceType, false, numberText, invoiceTotal.gross, lines.negative, partlyBefore, payments.infos, valid.length, prepared.discount !== null),
         cancelledByCount: cancelledInvoices.get(id) ?? 0,
         paymentMarked,
         origin: originId === null ? null : { sourceId: originId, inExport: originRow !== undefined, type: originRow === undefined ? null : scalarText(originRow['invoiceType']) },

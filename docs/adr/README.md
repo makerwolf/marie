@@ -38,7 +38,7 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 | [0027](0027-carry-over-into-the-first-marie-year.md) | The carry-over into the first year MARIE keeps: opening entries, the VAT of the old time, assets taken over | Accepted |
 | [0028](0028-asset-register.md) | The asset register: capitalised purchases, straight-line depreciation by year, low-value assets, disposal | Accepted |
 | [0029](0029-structured-e-invoices-as-receipts.md) | Structured e-invoices as receipts: read from the file, proposed for review | Accepted |
-| [0030](0030-model-extraction-and-confidence-on-review.md) | Extraction by a local model, and what the review page says about each field | Accepted |
+| [0030](0030-model-extraction-and-confidence-on-review.md) | Extraction by a local model, and what the review page says about each field | Accepted; section 2 replaced by [0056](0056-extraction-set-up-in-the-web-app.md) |
 
 ## Template
 
@@ -66,10 +66,16 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 | [0041](0041-import-of-foreign-currency-vouchers.md) | Vouchers in a foreign currency come in from the old system; for open years the person chooses the conversion | Accepted, built |
 | [0042](0042-draft-vouchers-come-in-as-receipts-in-review.md) | Draft vouchers of the old system come in as receipts in review | Accepted, built |
 | [0043](0043-receipt-series-for-recurring-vouchers.md) | Recurring vouchers of the old system become receipt series | Accepted, built |
-| [0044](0044-recurring-receipts-made-in-marie.md) | Recurring receipts made in MARIE | Accepted, slices 1 to 5 built, slice 6 begun |
+| [0044](0044-recurring-receipts-made-in-marie.md) | Recurring receipts made in MARIE | Accepted, slices 1 to 5 built |
+| [0057](0057-proposals-for-category-and-tax-code.md) | Proposals for the lines of a receipt: a line from the totals when the tax breakdown is missing, the category from the subject of the document before the supplier history, the tax code from the history or the category's default, never from the rate alone | Accepted, built except assigning for e-invoices |
+| [0056](0056-extraction-set-up-in-the-web-app.md) | Extraction is set up in the web app, per organization: three states, changed by the owner, a check of the address before storing, a hint where it is missing; the variables of ADR-0030 are gone | Accepted, built |
+| [0054](0054-name-and-formatted-description-of-a-line.md) | A line and an item have a name and a formatted description: an own stored structure (no HTML), bold, italic, underline, three sizes, colour and lists; plain text in the e-invoice; issued documents stay as they are | Accepted, built |
+| [0053](0053-period-filter-for-lists.md) | A period, amount and direction filter for lists: presets and own days in the URL, the date that decides the VAT period as a second choice, order by the chosen date; amount from–to without sign, incoming/outgoing on bank and "Privat", an amount in the search | Accepted, built 2026-12-13 |
+| [0052](0052-settings-page-for-categories.md) | A settings page for categories: the default private share per expense category and the place of an own category in the annual report, in one list | Accepted, built |
 | [0045](0045-income-receipts.md) | Income receipts: a receipt has a direction | Accepted, all four slices built |
 | [0046](0046-exempt-supplies.md) | Tax codes for exempt supplies of § 6 Abs 1 UStG | Accepted, built |
 | [0047](0047-overpayment-and-customer-credit.md) | Money received beyond an invoice: the import caps the payment, any invoice deducts an advance invoice in parts, a credit is a paid advance invoice | Accepted, built |
 | [0048](0048-tax-advisor-access.md) | Tax advisor access: members by invitation, two advisor levels, inquiries as records, a handover package instead of a live interface | Accepted, slices 1 to 3 built |
 | [0049](0049-vouchers-with-two-kinds-of-lines-in-the-import.md) | The import takes a purchase with a private part (receipt and private withdrawal on one bank transaction) and a tax office payment for several taxes (one booking with parts) | Accepted, built |
-| [0050](0050-document-layouts.md) | Layouts of outgoing documents: areas with places and free position per element, required elements locked, the layout version in the snapshot, the real PDF as the editor's preview | Accepted, slices 1 and 2 built |
+| [0050](0050-document-layouts.md) | Layouts of outgoing documents: areas with places and free position per element, required elements locked, the layout version in the snapshot, the real PDF as the editor's preview | Accepted, slices 1 to 5 built, slice 6 begun |
+| [0051](0051-year-end-for-cash-basis-accounting.md) | The year-end of cash-basis accounting: the E 1a as a report, closing a year, private shares, monitors, the recapitulative statement | Accepted, slices 1 to 5 built |

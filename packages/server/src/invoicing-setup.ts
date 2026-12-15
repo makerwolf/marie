@@ -17,7 +17,7 @@ import {
   type CommandContext,
   type UnitOfWork,
 } from '@marie/core';
-import { BANK_CONNECTION_STORE, BANK_FETCH_KEY_STORE, InMemoryBankConnectionRepository, InMemoryBankFetchKeyRepository, InMemoryBankStatementRepository, BANK_STATEMENT_STORE, registerBankMatchingCommands, registerBankSeriesProposalCommands, registerBankStatementCommands, type BankLinkEnvironment } from '@marie/bank';
+import { BANK_CONNECTION_STORE, BANK_FETCH_KEY_STORE, InMemoryBankConnectionRepository, InMemoryBankFetchKeyRepository, InMemoryBankStatementRepository, BANK_STATEMENT_STORE, registerBankMatchingCommands, registerBankSeriesProposalCommands, registerBankStatementCommands, type BankLinkEnvironment, type LinkDocument } from '@marie/bank';
 import { austria } from '@marie/country-at';
 import { FILE_ACCESS_LOG, FILE_LOCATOR, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore, decodeBase64, sha256Hex } from '@marie/files';
 import { CONTACT_STORE, DOCUMENT_LAYOUT_STORE, DOCUMENT_STORE, FONT_STORE, ITEM_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE, createInMemoryInvoicing, registerInvoicingCommands, type InvoiceRenderer, type MailMessage, type MailSender, type PaymentState } from '@marie/invoicing';
@@ -49,25 +49,31 @@ import {
   InMemoryVehicleRepository,
   VEHICLE_STORE,
   registerFxRateCommands,
+  registerImportCommands,
   registerLedgerCommands,
+  registerVatReturnCommands,
   registerTaxProfileCommands,
   registerBookingCommands,
   type Account,
   type FxRateSource,
 } from '@marie/ledger';
-import { InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
+import { EXTRACTION_SETTING_STORE, InMemoryExtractionSettingRepository, InMemoryReceiptRepository, RECEIPT_STORE, registerReceiptCommands } from '@marie/receipts';
 import { einvoiceRenderer, structuredReader } from './commands.js';
 import { registerInquiryCommands } from './inquiries.js';
 import { registerMemberCommands } from './members.js';
 import type { ExtractionJob } from './extraction-job.js';
+import { registerJournalDocumentsCommands } from './journal-documents.js';
 import { registerJournalReversePreviewCommands } from './journal-reverse-preview.js';
+import { registerMonitorCommands } from './monitors.js';
+import { registerRecapitulativeStatementCommands } from './recapitulative-statement.js';
 import { registerOverviewCommands } from './overview.js';
+import { closeExtras } from './year-close-items.js';
 import { registerSetupCommands } from './setup.js';
 
 export { austria };
 
 export const ORG = '00000000-0000-7000-8000-000000000001';
-export const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'contacts:read', 'contacts:write', 'items:read', 'items:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'estimates:read', 'estimates:write', 'estimates:issue', 'bank:read', 'bank:write', 'files:read', 'documents:send', 'mail_settings:read', 'mail_settings:write', 'bank_fetch_key:read', 'bank_fetch_key:write', 'bank_connections:write', 'setup:write', 'members:read', 'members:write', 'inquiries:read', 'inquiries:write']);
+export const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'receipts:read', 'receipts:write', 'contacts:read', 'contacts:write', 'items:read', 'items:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'estimates:read', 'estimates:write', 'estimates:issue', 'bank:read', 'bank:write', 'files:read', 'documents:send', 'mail_settings:read', 'mail_settings:write', 'bank_fetch_key:read', 'bank_fetch_key:write', 'bank_connections:write', 'setup:write', 'members:read', 'members:write', 'inquiries:read', 'inquiries:write', 'extraction_settings:write']);
 /** The owner of the in-memory organization: the person `user` stands for. */
 export const OWNER_MEMBER: MemberRecord = {
   id: '00000000-0000-7000-8000-0000000000a1',
@@ -84,7 +90,7 @@ export const user: Actor = { type: 'user', id: 'u1', scopes: SCOPES };
 export const agent: Actor = { type: 'agent', id: 'a1', onBehalfOfUserId: 'u1', grantId: 'g1', scopes: new Set(['contacts:read', 'contacts:write', 'items:read', 'items:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'estimates:read', 'estimates:write', 'estimates:issue', 'ledger:write', 'files:read', 'documents:send']) };
 export const context = (actor: Actor, channel: CommandContext['channel'] = 'api', now = '2026-05-20T10:00:00Z'): CommandContext => ({ actor, channel, organizationId: ORG, now: new Date(now) });
 
-export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolean; failMail?: string; fxSource?: FxRateSource; extraction?: ExtractionJob } = {}) {
+export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolean; failMail?: string; inquiryMail?: { sendBudgetMs: number; clock: () => number }; fxSource?: FxRateSource; extraction?: ExtractionJob; /** The setting of the organization, stored before the first command (ADR-0056); absent: not decided. */ extractionSetting?: { readonly url: string; readonly model: string } | 'off' } = {}) {
   const ledger = new InMemoryLedgerRepository();
   const filings = new InMemoryFilingRepository();
   const files = new InMemoryFileStore();
@@ -131,12 +137,31 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
       const receiptId = lines.find((line) => line.receiptId !== undefined)?.receiptId;
       return receiptId === undefined ? null : { kind: 'receipt' as const, id: receiptId };
     },
+    entryDocuments: async (entryId) => {
+      const documents: LinkDocument[] = [];
+      const seen = new Set<string>();
+      for (const line of (await ledger.getEntry(entryId))?.lines ?? []) {
+        if (line.documentId !== undefined && !seen.has(line.documentId)) {
+          seen.add(line.documentId);
+          documents.push({ kind: 'invoice', id: line.documentId, number: (await stores.documents.get(line.documentId))?.number ?? null });
+        }
+        if (line.receiptId !== undefined && !seen.has(line.receiptId)) {
+          seen.add(line.receiptId);
+          const receipt = await receipts.get(line.receiptId);
+          documents.push({ kind: 'receipt', id: line.receiptId, documentNumber: receipt?.documentNumber ?? null, supplierName: receipt?.supplierName ?? null });
+        }
+      }
+      return documents;
+    },
   };
   const statements = new InMemoryBankStatementRepository(bankLinks);
   const imports = new InMemoryImportRepository();
   const members = new InMemoryMemberStore({ members: [OWNER_MEMBER], auditEvents: () => audit.events(ORG) });
   const inquiries = new InMemoryInquiryStore({ members: () => members.members });
   const fetchKeys = new InMemoryBankFetchKeyRepository();
+  const extractionSettings = new InMemoryExtractionSettingRepository();
+  if (options.extractionSetting === 'off') void extractionSettings.save({ state: 'off', url: null, model: null, trustedNetwork: false });
+  else if (options.extractionSetting !== undefined) void extractionSettings.save({ state: 'ollama', url: options.extractionSetting.url, model: options.extractionSetting.model, trustedNetwork: false });
   const connections = new InMemoryBankConnectionRepository();
   const storeEntries = [
     [LEDGER_STORE, ledger],
@@ -154,6 +179,7 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
     [ORGANIZATION_STORE, new InMemoryOrganizationRepository({ id: ORG, country: 'AT', baseCurrency: 'EUR' })],
     [ORGANIZATION_SETUP_STORE, new InMemoryOrganizationSetupRepository()],
     [BANK_FETCH_KEY_STORE, fetchKeys],
+    [EXTRACTION_SETTING_STORE, extractionSettings],
     [BANK_CONNECTION_STORE, connections],
     [ORGANIZATION_PROFILE_STORE, stores.profiles],
     [CONTACT_STORE, stores.contacts],
@@ -208,7 +234,12 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
   registerBankMatchingCommands(registry, countries);
   registerBankSeriesProposalCommands(registry, countries);
   registerOverviewCommands(registry, countries);
+  registerMonitorCommands(registry, countries);
+  registerRecapitulativeStatementCommands(registry, countries);
+  registerImportCommands(registry, countries, { closeExtras });
+  registerVatReturnCommands(registry, countries);
   registerJournalReversePreviewCommands(registry);
+  registerJournalDocumentsCommands(registry);
   registerSetupCommands(registry);
   // Mail: what would have been sent is kept here; the password is "sealed" by a stand-in that is plainly not the password.
   const mailbox: MailMessage[] = [];
@@ -220,7 +251,7 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
     },
   };
   registerMemberCommands(registry, { baseUrl: () => 'https://marie.test', mail: { sender } });
-  registerInquiryCommands(registry, { baseUrl: () => 'https://marie.test', mail: { sender } });
+  registerInquiryCommands(registry, { baseUrl: () => 'https://marie.test', mail: { sender }, ...options.inquiryMail });
   registerInvoicingCommands(registry, countries, {
     renderer: options.renderer ?? (options.failRender === true ? { render: async () => Promise.reject(new Error('the renderer broke')) } : einvoiceRenderer),
     mail: {
@@ -230,7 +261,7 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
   });
   const executor = new CommandExecutor({ registry, unitOfWork });
   options.extraction?.attach({ executor, files });
-  return { members, inquiries, ledger, filings, banks, fetchKeys, connections, imports, statements, receipts, files, accessLog, audit, mailbox, registry, stores, executor };
+  return { members, inquiries, ledger, filings, banks, fetchKeys, extractionSettings, connections, imports, statements, receipts, files, accessLog, audit, mailbox, registry, stores, executor };
 }
 export type Env = ReturnType<typeof setup>;
 

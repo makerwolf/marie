@@ -1,3 +1,6 @@
+export * from './annual-report.js';
+export * from './annual-report-export.js';
+export * from './annual-report-model.js';
 export * from './asset-register-export.js';
 export * from './assets.js';
 export * from './balance.js';
@@ -23,3 +26,4 @@ export * from './report-lines.js';
 export * from './vat-return-figures.js';
 export * from './vat-return.js';
 export * from './vehicles.js';
+export * from './year-close.js';

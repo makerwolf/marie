@@ -137,6 +137,7 @@ The first user is the project owner, a sole proprietor in Austria:
 | 17 | Foreign currency | Q-59 to Q-61 |
 | 18 | Asset register | Q-62 |
 | 19 | Tax account and the VAT treatment of the profit | Q-63 to Q-66 |
+| 23 | The year-end (ADR-0051) | Q-78 to Q-82 |
 
 ## 3. Classification and bookkeeping basics
 
@@ -2062,3 +2063,109 @@ Added 2026-12-06 with the standard table of the import mappings (ADR-0038).
   (§ 4, § 20 Abs 1 Z 1 and Z 2 lit a EStG, § 12 Abs 1 Z 1 UStG are where
   to look).
 - **Priority.** B
+
+## 23. The year-end (ADR-0051)
+
+Sources and quotes: [spike notes 0043](spikes/0043-year-end-notes.md).
+
+### Q-78 E 1a under the gross method: net presentation and the tax that is not deductible
+
+- **Question.** MARIE shows a year under the gross method in the net
+  presentation of the E 1a: income and expenses net, VAT received in
+  line 9093, VAT paid on purchases in 9233, payments to the tax office in
+  9230, credits in 9090. (a) Is that presentation right for a cash-basis
+  taxpayer who books net amounts and VAT lines? (b) Input tax that is not
+  deductible (a car, for example) is booked as part of the cost and so
+  stands in the line of the cost, not in 9233: is that acceptable? (c)
+  Tax owed as the recipient (reverse charge, acquisitions) is left out of
+  9093 and 9233 where it is deducted in the same return: right? (d)
+  Late-payment surcharges on VAT are in 9230: right?
+- **Why it matters.** The E 1a report (ADR-0051 section 1) is built that
+  way; the sum is the same either way, the lines differ.
+- **MARIE assumes.** Yes to all four.
+- **Relies on.** E 2 2025 note 24 [L] (read by the main session): "Die
+  vereinnahmte USt wird in Kennzahl 9093, die verausgabte (abzugsfähige
+  oder nicht abzugsfähige) USt in Kennzahl 9233 eingetragen. Die
+  USt-Zahllast wird in Kennzahl 9230, eine allfällige USt-Gutschrift in
+  Kennzahl 9090 eingetragen."
+- **Priority.** A (before the first E 1a is typed from MARIE)
+
+### Q-79 Which income counts for the turnover limits
+
+- **Question.** The monitors (small-business limit of § 6 Abs 1 Z 27
+  UStG, the return period of § 21 Abs 2 UStG, the cash register of
+  § 131b BAO, bookkeeping of § 189 UGB) count issued invoices and income
+  receipts by the day of the supply. (a) Income settled by a document of
+  the payer (payout statement, credit note): by which day and with which
+  amount? (b) Does the sale of a fixed asset count as an auxiliary
+  transaction for the small-business limit? (c) Are the 15 000 and
+  7 500 Euro of § 131b BAO net or gross amounts? (d) Which turnover
+  decides the return period in the first year of a business?
+- **Why it matters.** ADR-0051 section 4; the monitors say what they do
+  not know.
+- **MARIE assumes.** (a) the service date on the receipt, else its
+  document date; (b) it counts (the safe side); (c) net; (d) nothing.
+- **Relies on.** UStR Rz 995, 996, 2751 [G]; § 131b BAO [L]; (b), (c),
+  (d) not found [?].
+- **Priority.** B
+
+### Q-80 The private share of telephone, internet and similar costs: income tax and input tax
+
+- **Question.** A cost that serves the business and the household
+  (telephone, internet) is booked with a private share. MARIE splits the
+  receipt line when it is booked: the business part is the expense with
+  its input tax, the private part goes to the private account with no
+  input tax. (a) Is the split of the input tax at booking right for such
+  running costs (§ 12 Abs 2 Z 1 UStG, second alternative), or must the
+  input tax be deducted in full and the private use be taxed? (b) Is an
+  estimated share enough, and what must be kept as its proof? (c) Where
+  does the reduced expense show in the E 1a: is the line simply lower, or
+  is a correction line needed (9290)?
+- **Why it matters.** ADR-0051 section 3. Replaces the part of Q-56 that
+  concerns costs; the private use and withdrawal of an asset stay Q-56.
+- **MARIE assumes.** (a) the split; (b) an estimate the person types,
+  with a note; (c) the line is lower (E 2 note 17.3, first way).
+- **Relies on.** EStR Rz 480, 1657, 1564, 4110 [G]; § 12 Abs 2 Z 1 UStG,
+  UStR Rz 1902 [G] (a computer as the example; no Rz names telephone or
+  internet [?]).
+- **Priority.** A (before slice 3 is used with real receipts)
+
+### Q-81 The recapitulative statement: period of a service invoiced in advance, cancellations
+
+- **Question.** MARIE lists services to EU businesses for the statement
+  by the day the service was performed (the service date of the invoice,
+  else its issue date). (a) An invoice issued and paid before the
+  service: in which period is it reported? (b) A cancellation or a
+  reduction in a later period: is the earlier statement corrected or is
+  the later period reduced? (c) A recipient whose VAT id was not valid
+  on the day of the supply: what is reported?
+- **Why it matters.** ADR-0051 section 5.
+- **MARIE assumes.** (a) the period of the service date; (b) the
+  cancellation reduces the period of the original invoice, and the list
+  says that the earlier statement must be corrected; (c) nothing is
+  checked, the row is listed.
+- **Relies on.** Art 21 Abs 3, 6 to 8 UStG (Anhang Binnenmarkt) [L]:
+  services in the period they were performed, a correction within one
+  month; UStR Rz 4171 [G].
+- **Priority.** B
+
+### Q-82 Intra-Community supplies of goods: the small business, the place of delivery, the period
+
+- **Question.** (a) A small business (§ 6 Abs 1 Z 27 UStG) that sells
+  goods to a business in another member state: is that an
+  intra-Community supply (Art 6, 7 UStG) to be reported in the
+  recapitulative statement, or a supply exempt under Z 27 that is not
+  reported? (b) MARIE keeps no delivery address: is the buyer's country
+  acceptable as the country of delivery on the e-invoice, and which proof
+  of the transport must be kept (Art 7 Abs 3)? (c) Goods are reported in
+  the period of the invoice, at the latest the period of the month after
+  the supply: confirmed?
+- **Why it matters.** ADR-0051 slice 5: the tax code
+  `AT:vat.exempt.intra_community_supply` is not offered to a small
+  business, and the list follows (c).
+- **MARIE assumes.** (a) not an intra-Community supply; (b) yes, the
+  proof is outside MARIE; (c) yes.
+- **Relies on.** Art 6 Abs 1, Art 7, Art 11, Art 21 Abs 7 UStG (Anhang
+  Binnenmarkt), read at RIS on 2026-12-12 [L]; (a) not found [?].
+- **Priority.** B
+

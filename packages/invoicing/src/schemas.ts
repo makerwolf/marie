@@ -1,3 +1,4 @@
+import { richTextInput, richTextOutput } from '@marie/richtext';
 import { z } from 'zod';
 import { DOCUMENT_KINDS, EXPECTED_SUPPLY, LANGUAGES, UNITS } from './repository.js';
 
@@ -10,6 +11,14 @@ export const language = z.enum(LANGUAGES);
 export const documentLayoutRefInput = z.union([id, z.literal('marie_standard')]);
 export const country = z.string().regex(/^[A-Z]{2}$/, 'ISO 3166-1 alpha-2 code, upper case');
 const optionalText = (max: number) => z.string().trim().min(1).max(max).nullable();
+/** The name of a line or an item (ADR-0054): one line, 1 to 300 characters. */
+export const LINE_NAME_MAX = 300;
+export const lineName = z
+  .string()
+  .trim()
+  .min(1)
+  .max(LINE_NAME_MAX)
+  .refine((value) => !/[\r\n]/.test(value), { message: 'The name is one line: put further text in the description' });
 
 export const actorOutput = z.object({ type: z.string(), id: z.string() });
 /** The same with the name of a person, for display (absent for an agent or when unknown). */
@@ -85,9 +94,10 @@ export const contactOutput = contactFieldsInput.extend({
 export const itemFieldsInput = z.object({
   /** Your own article number; unique among your items. */
   number: optionalText(50).default(null),
-  name: z.string().trim().min(1).max(200),
-  /** A longer text; printed on the lines after the name when an editor copies it. */
-  description: optionalText(2000).default(null),
+  /** One line, at most 300 characters. */
+  name: lineName,
+  /** The formatted description (ADR-0054): the structure `{ blocks }` or a plain string (a paragraph per line); copied into a line with the name. Null: none. */
+  description: richTextInput.default(null),
   unit: z.enum(UNITS).default('piece'),
   /** Net price per unit in minor units of the base currency (cents). A starting value: the line may change it. */
   unitPriceNet: z.int().min(0),
@@ -98,6 +108,7 @@ export const itemFieldsInput = z.object({
 });
 
 export const itemOutput = itemFieldsInput.extend({
+  description: richTextOutput,
   id,
   archivedAt: z.string().nullable(),
   version: z.int(),
@@ -126,7 +137,10 @@ export function quantityString(milli: number): string {
 }
 
 export const lineInput = z.object({
-  description: z.string().trim().min(1).max(2000),
+  /** What the line is called, one line (1 to 300 characters). It is BT-153 of the e-invoice. */
+  name: lineName,
+  /** A longer, formatted text below the name: the structure `{ blocks }` or a plain string (a paragraph per line, no Markdown); empty: none. It is BT-154 as plain text. */
+  description: richTextInput.default(null),
   quantity: quantityText.default('1'),
   unit: z.enum(UNITS).default('piece'),
   /** Minor units per unit: net or gross according to the document's price mode. */
@@ -158,7 +172,9 @@ export const documentDiscountOutput = z.union([z.object({ percentBp: z.int() }),
 
 export const lineOutput = z.object({
   position: z.int(),
-  description: z.string(),
+  /** A line issued before ADR-0054 has one text; its first line is the name here, the rest the description. */
+  name: z.string(),
+  description: richTextOutput,
   quantity: z.string(),
   quantityMilli: z.int(),
   unit: z.enum(UNITS),

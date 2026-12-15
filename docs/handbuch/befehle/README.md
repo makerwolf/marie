@@ -8,7 +8,7 @@ Seiten werden aus der Befehlsregistrierung erzeugt (`node scripts/generate-comma
 Beschreibungen sind die englischen Texte, die auch ein Agent liest. Wie man mit den Befehlen arbeitet, steht
 unter [Agenten](../agenten.md).
 
-Stand: 258 Befehle in 44 Gruppen.
+Stand: 275 Befehle in 48 Gruppen.
 
 ## Wie ein Befehl beschrieben ist
 
@@ -25,25 +25,27 @@ Stand: 258 Befehle in 44 Gruppen.
 
 | Gruppe | Befehle | Handbuch |
 |---|---|---|
-| [`account.*`](account.md) | 3 | [Journal und Kontenplan](../journal.md) |
+| [`account.*`](account.md) | 5 | [Journal und Kontenplan](../journal.md) |
 | [`agent.*`](agent.md) | 3 | [Agenten](../agenten.md) |
+| [`annual_report.*`](annual_report.md) | 3 | – |
 | [`asset.*`](asset.md) | 13 | [Anlagen](../anlagen.md) |
 | [`audit.*`](audit.md) | 1 | [Journal und Kontenplan](../journal.md) |
 | [`bank_account.*`](bank_account.md) | 3 | [Bank](../bank.md) |
 | [`bank_connection.*`](bank_connection.md) | 7 | [Bankabruf](../bankabruf.md) |
 | [`bank_fetch_key.*`](bank_fetch_key.md) | 3 | [Bankabruf](../bankabruf.md) |
 | [`bank_statement.*`](bank_statement.md) | 5 | [Bank](../bank.md) |
-| [`bank_transaction.*`](bank_transaction.md) | 13 | [Bank](../bank.md) |
+| [`bank_transaction.*`](bank_transaction.md) | 15 | [Bank](../bank.md) |
 | [`booking.*`](booking.md) | 2 | [Journal und Kontenplan](../journal.md) |
 | [`chart.*`](chart.md) | 2 | [Journal und Kontenplan](../journal.md) |
 | [`contact.*`](contact.md) | 6 | [Kontakte](../kontakte.md) |
 | [`document.*`](document.md) | 2 | [Versand per E-Mail](../versand-per-e-mail.md) |
 | [`estimate.*`](estimate.md) | 13 | [Angebote](../angebote.md) |
+| [`extraction_settings.*`](extraction_settings.md) | 3 | – |
 | [`file_access.*`](file_access.md) | 1 | [Einstellungen](../einstellungen.md) |
-| [`fiscal_year.*`](fiscal_year.md) | 2 | [Journal und Kontenplan](../journal.md) |
+| [`fiscal_year.*`](fiscal_year.md) | 3 | [Journal und Kontenplan](../journal.md) |
 | [`font.*`](font.md) | 3 | – |
 | [`fx_rate.*`](fx_rate.md) | 3 | [Fremdwährung](../fremdwaehrung.md) |
-| [`handover.*`](handover.md) | 2 | – |
+| [`handover.*`](handover.md) | 1 | – |
 | [`identifier.*`](identifier.md) | 1 | [Kontakte](../kontakte.md) |
 | [`import.*`](import.md) | 9 | [Umstieg von sevdesk](../import-sevdesk.md) |
 | [`import_draft.*`](import_draft.md) | 27 | [Umstieg von sevdesk](../import-sevdesk.md) |
@@ -51,17 +53,19 @@ Stand: 258 Befehle in 44 Gruppen.
 | [`invoice.*`](invoice.md) | 21 | [Rechnungen](../rechnungen.md) |
 | [`invoice_policy.*`](invoice_policy.md) | 2 | [Einstellungen](../einstellungen.md) |
 | [`item.*`](item.md) | 8 | [Artikel](../artikel.md) |
-| [`journal.*`](journal.md) | 7 | [Journal und Kontenplan](../journal.md) |
+| [`journal.*`](journal.md) | 8 | [Journal und Kontenplan](../journal.md) |
 | [`layout.*`](layout.md) | 12 | – |
 | [`mail_settings.*`](mail_settings.md) | 3 | [Versand per E-Mail](../versand-per-e-mail.md) |
 | [`member.*`](member.md) | 7 | – |
+| [`monitor.*`](monitor.md) | 1 | – |
 | [`number_sequence.*`](number_sequence.md) | 3 | [Einstellungen](../einstellungen.md) |
 | [`opening.*`](opening.md) | 3 | [Eröffnung und Übernahme](../eroeffnung.md) |
 | [`organization_logo.*`](organization_logo.md) | 1 | [Einstellungen](../einstellungen.md) |
 | [`organization_profile.*`](organization_profile.md) | 2 | [Einstellungen](../einstellungen.md) |
 | [`overview.*`](overview.md) | 1 | [Übersicht](../uebersicht.md) |
 | [`private.*`](private.md) | 1 | [Privat](../privat.md) |
-| [`receipt.*`](receipt.md) | 14 | [Belege](../belege.md) |
+| [`recapitulative_statement.*`](recapitulative_statement.md) | 3 | – |
+| [`receipt.*`](receipt.md) | 16 | [Belege](../belege.md) |
 | [`receipt_series.*`](receipt_series.md) | 12 | [Wiederkehrende Belege](../wiederkehrende-belege.md) |
 | [`setup.*`](setup.md) | 3 | [Erste Schritte](../erste-schritte.md) |
 | [`tax_account.*`](tax_account.md) | 1 | [Steuerkonto](../steuerkonto.md) |
@@ -79,9 +83,9 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `agents:read` | 2 | ja | ja | ja | ja |
 | `agents:write` | 1 | ja | ja | ja | ja |
 | `audit:read` | 1 | ja | ja | ja | ja |
-| `bank:read` | 12 | ja | ja | ja | ja |
+| `bank:read` | 13 | ja | ja | ja | ja |
 | `bank:write` | 14 | ja | ja | – | ja |
-| `bank_connections:write` | 5 | ja | ja | – | – |
+| `bank_connections:write` | 6 | ja | ja | – | – |
 | `bank_fetch_key:read` | 1 | ja | – | – | – |
 | `bank_fetch_key:write` | 2 | ja | – | – | – |
 | `contacts:read` | 3 | ja | ja | ja | ja |
@@ -90,10 +94,11 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `estimates:issue` | 1 | ja | ja | – | – |
 | `estimates:read` | 4 | ja | ja | ja | ja |
 | `estimates:write` | 5 | ja | ja | – | – |
+| `extraction_settings:write` | 2 | ja | – | – | – |
 | `file_access:read` | 1 | ja | – | – | – |
 | `files:read` | 3 | ja | ja | ja | ja |
 | `filings:write` | 7 | ja | ja | – | ja |
-| `handover:export` | 2 | ja | ja | ja | ja |
+| `handover:export` | 1 | ja | ja | ja | ja |
 | `import:read` | 13 | ja | ja | ja | ja |
 | `import:write` | 30 | ja | ja | – | – |
 | `inquiries:read` | 6 | ja | ja | ja | ja |
@@ -103,15 +108,15 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | `invoices:write` | 15 | ja | ja | – | – |
 | `items:read` | 2 | ja | ja | ja | ja |
 | `items:write` | 5 | ja | ja | – | – |
-| `ledger:post` | 10 | ja | ja | – | ja |
-| `ledger:read` | 28 | ja | ja | ja | ja |
+| `ledger:post` | 12 | ja | ja | – | ja |
+| `ledger:read` | 37 | ja | ja | ja | ja |
 | `ledger:write` | 16 | ja | ja | – | ja |
 | `mail_settings:read` | 1 | ja | – | – | – |
 | `mail_settings:write` | 2 | ja | – | – | – |
 | `members:read` | 2 | ja | – | – | – |
 | `members:write` | 5 | ja | – | – | – |
-| `receipts:read` | 6 | ja | ja | ja | ja |
-| `receipts:write` | 14 | ja | ja | – | ja |
+| `receipts:read` | 8 | ja | ja | ja | ja |
+| `receipts:write` | 15 | ja | ja | – | ja |
 | `setup:write` | 2 | ja | ja | – | – |
 
 ## Alle Befehle
@@ -121,9 +126,14 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`account.create`](account.md#accountcreate) | `ledger:write` | `draft` |
 | [`account.list`](account.md#accountlist) | `ledger:read` | `read` |
 | [`account.set_active`](account.md#accountset_active) | `ledger:write` | `draft` |
+| [`account.set_private_share_default`](account.md#accountset_private_share_default) | `ledger:post` | `draft` |
+| [`account.set_report_category`](account.md#accountset_report_category) | `ledger:post` | `draft` |
 | [`agent.list_activity`](agent.md#agentlist_activity) | `agents:read` | `read` |
 | [`agent.list_grants`](agent.md#agentlist_grants) | `agents:read` | `read` |
 | [`agent.revoke_grant`](agent.md#agentrevoke_grant) | `agents:write` | `irreversible` |
+| [`annual_report.export`](annual_report.md#annual_reportexport) | `ledger:read` | `read` |
+| [`annual_report.get`](annual_report.md#annual_reportget) | `ledger:read` | `read` |
+| [`annual_report.lines`](annual_report.md#annual_reportlines) | `ledger:read` | `read` |
 | [`asset.classes`](asset.md#assetclasses) | `ledger:read` | `read` |
 | [`asset.dismiss_candidate`](asset.md#assetdismiss_candidate) | `ledger:post` | `draft` |
 | [`asset.dispose`](asset.md#assetdispose) | `ledger:post` | `book` |
@@ -146,7 +156,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`bank_connection.fetch`](bank_connection.md#bank_connectionfetch) | `bank_connections:write` | `draft` |
 | [`bank_connection.list`](bank_connection.md#bank_connectionlist) | `bank:read` | `read` |
 | [`bank_connection.renew`](bank_connection.md#bank_connectionrenew) | `bank_connections:write` | `irreversible` |
-| [`bank_connection.search_banks`](bank_connection.md#bank_connectionsearch_banks) | `bank:read` | `read` |
+| [`bank_connection.search_banks`](bank_connection.md#bank_connectionsearch_banks) | `bank_connections:write` | `read` |
 | [`bank_connection.start`](bank_connection.md#bank_connectionstart) | `bank_connections:write` | `draft` |
 | [`bank_fetch_key.get`](bank_fetch_key.md#bank_fetch_keyget) | `bank_fetch_key:read` | `read` |
 | [`bank_fetch_key.remove`](bank_fetch_key.md#bank_fetch_keyremove) | `bank_fetch_key:write` | `irreversible` |
@@ -166,7 +176,9 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`bank_transaction.private_proposals`](bank_transaction.md#bank_transactionprivate_proposals) | `bank:read` | `read` |
 | [`bank_transaction.series_proposals`](bank_transaction.md#bank_transactionseries_proposals) | `bank:read` | `read` |
 | [`bank_transaction.settle`](bank_transaction.md#bank_transactionsettle) | `bank:write` | `draft` |
+| [`bank_transaction.settle_preview`](bank_transaction.md#bank_transactionsettle_preview) | `bank:read` | `read` |
 | [`bank_transaction.suggest`](bank_transaction.md#bank_transactionsuggest) | `bank:read` | `read` |
+| [`bank_transaction.suggest_settlement`](bank_transaction.md#bank_transactionsuggest_settlement) | `bank:read` | `read` |
 | [`bank_transaction.unignore`](bank_transaction.md#bank_transactionunignore) | `bank:write` | `draft` |
 | [`bank_transaction.unmatch`](bank_transaction.md#bank_transactionunmatch) | `bank:write` | `draft` |
 | [`booking.record_expense`](booking.md#bookingrecord_expense) | `ledger:write` | `draft` |
@@ -194,8 +206,12 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`estimate.list`](estimate.md#estimatelist) | `estimates:read` | `read` |
 | [`estimate.mark`](estimate.md#estimatemark) | `estimates:write` | `draft` |
 | [`estimate.preview`](estimate.md#estimatepreview) | `estimates:read` | `read` |
+| [`extraction_settings.check`](extraction_settings.md#extraction_settingscheck) | `extraction_settings:write` | `read` |
+| [`extraction_settings.get`](extraction_settings.md#extraction_settingsget) | `receipts:read` | `read` |
+| [`extraction_settings.set`](extraction_settings.md#extraction_settingsset) | `extraction_settings:write` | `irreversible` |
 | [`file_access.list`](file_access.md#file_accesslist) | `file_access:read` | `read` |
 | [`fiscal_year.close`](fiscal_year.md#fiscal_yearclose) | `ledger:post` | `irreversible` |
+| [`fiscal_year.close_check`](fiscal_year.md#fiscal_yearclose_check) | `ledger:read` | `read` |
 | [`fiscal_year.list`](fiscal_year.md#fiscal_yearlist) | `ledger:read` | `read` |
 | [`font.create`](font.md#fontcreate) | `invoices:write` | `draft` |
 | [`font.delete`](font.md#fontdelete) | `invoices:write` | `draft` |
@@ -204,7 +220,6 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`fx_rate.list`](fx_rate.md#fx_ratelist) | `ledger:read` | `read` |
 | [`fx_rate.set`](fx_rate.md#fx_rateset) | `ledger:write` | `draft` |
 | [`handover.preview`](handover.md#handoverpreview) | `handover:export` | `read` |
-| [`handover.record_export`](handover.md#handoverrecord_export) | `handover:export` | `irreversible` |
 | [`identifier.check`](identifier.md#identifiercheck) | `contacts:read` | `read` |
 | [`import_draft.account_mapping`](import_draft.md#import_draftaccount_mapping) | `import:read` | `read` |
 | [`import_draft.account_mapping_context`](import_draft.md#import_draftaccount_mapping_context) | `import:read` | `read` |
@@ -286,6 +301,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`item.list`](item.md#itemlist) | `items:read` | `read` |
 | [`item.restore`](item.md#itemrestore) | `items:write` | `draft` |
 | [`item.update`](item.md#itemupdate) | `items:write` | `draft` |
+| [`journal.documents`](journal.md#journaldocuments) | `ledger:read` | `read` |
 | [`journal.draft.create`](journal.md#journaldraftcreate) | `ledger:write` | `draft` |
 | [`journal.draft.discard`](journal.md#journaldraftdiscard) | `ledger:write` | `draft` |
 | [`journal.get`](journal.md#journalget) | `ledger:read` | `read` |
@@ -315,6 +331,7 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`member.mark_activity_seen`](member.md#membermark_activity_seen) | `members:write` | `draft` |
 | [`member.revoke_invitation`](member.md#memberrevoke_invitation) | `members:write` | `draft` |
 | [`member.update`](member.md#memberupdate) | `members:write` | `draft` |
+| [`monitor.list`](monitor.md#monitorlist) | `ledger:read` | `read` |
 | [`number_sequence.list`](number_sequence.md#number_sequencelist) | `invoices:read` | `read` |
 | [`number_sequence.preview`](number_sequence.md#number_sequencepreview) | `invoices:read` | `read` |
 | [`number_sequence.set`](number_sequence.md#number_sequenceset) | `invoices:issue` | `irreversible` |
@@ -326,6 +343,9 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`organization_profile.set`](organization_profile.md#organization_profileset) | `invoices:write` | `irreversible` |
 | [`overview.get`](overview.md#overviewget) | `ledger:read` | `read` |
 | [`private.list`](private.md#privatelist) | `ledger:read` | `read` |
+| [`recapitulative_statement.export`](recapitulative_statement.md#recapitulative_statementexport) | `ledger:read` | `read` |
+| [`recapitulative_statement.get`](recapitulative_statement.md#recapitulative_statementget) | `ledger:read` | `read` |
+| [`recapitulative_statement.periods`](recapitulative_statement.md#recapitulative_statementperiods) | `ledger:read` | `read` |
 | [`receipt_series.assign_receipt`](receipt_series.md#receipt_seriesassign_receipt) | `receipts:write` | `irreversible` |
 | [`receipt_series.create`](receipt_series.md#receipt_seriescreate) | `receipts:write` | `irreversible` |
 | [`receipt_series.create_receipt`](receipt_series.md#receipt_seriescreate_receipt) | `receipts:write` | `draft` |
@@ -343,10 +363,12 @@ Welche Rolle welchen Scope hält (ein Agent bekommt nie mehr als die Person, die
 | [`receipt.capture`](receipt.md#receiptcapture) | `receipts:write` | `draft` |
 | [`receipt.derive_amounts`](receipt.md#receiptderive_amounts) | `receipts:read` | `read` |
 | [`receipt.extract`](receipt.md#receiptextract) | `receipts:write` | `draft` |
+| [`receipt.extract_inbox`](receipt.md#receiptextract_inbox) | `receipts:write` | `draft` |
 | [`receipt.get`](receipt.md#receiptget) | `receipts:read` | `read` |
 | [`receipt.get_file`](receipt.md#receiptget_file) | `files:read` | `read` |
 | [`receipt.import`](receipt.md#receiptimport) | `import:write` | `irreversible` |
 | [`receipt.import_open`](receipt.md#receiptimport_open) | `import:write` | `irreversible` |
+| [`receipt.line_proposals`](receipt.md#receiptline_proposals) | `receipts:read` | `read` |
 | [`receipt.list`](receipt.md#receiptlist) | `receipts:read` | `read` |
 | [`receipt.mark_ready`](receipt.md#receiptmark_ready) | `receipts:write` | `draft` |
 | [`receipt.reject`](receipt.md#receiptreject) | `receipts:write` | `draft` |

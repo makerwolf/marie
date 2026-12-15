@@ -54,7 +54,7 @@ const RECEIPT = {
   series: null,
   lines: [{ description: 'Büromiete', accountId: 'a-exp', taxCodeKey: 'AT:vat.standard', net: 100_000, tax: 20_000, importedAsset: false, asset: null }],
   extraction: null,
-  extractionState: { providerOn: false, provider: null, model: null, jobRunning: false },
+  extractionState: { providerOn: false, provider: null, model: null, setting: 'undecided' as const, jobRunning: false },
 };
 
 const SERIES_ROW = { id: 's-2', name: 'Büromiete', supplierName: 'Hausverwaltung Berger', description: null, intervalMonths: 1, startDate: '2026-10-01', endDate: null, origin: 'manual', kind: 'per_period', firstPeriod: '2026-10-01', createdAt: '2026-11-01T10:00:00.000Z', receiptCount: 3, versionCount: 1, running: true };
@@ -298,7 +298,7 @@ describe('the card on the overview', () => {
     knowledge: { country: 'AT', until: '2027-12-31', endingSoon: false },
     vat: { position: 0, periods: [] },
     invoices: null,
-    todo: { receiptsToReview: 0, receiptsToBook: 0, bankOpen: 0, bankDrafted: 0, journalDrafts: 0, depreciationToPost: 0 },
+    todo: { receiptsToReview: 0, receiptsToBook: 0, bankOpen: 0, bankDrafted: 0, journalDrafts: 0, depreciationToPost: 0, yearToClose: null },
   };
 
   it('has one line for each kind that has something, each leading to the series, and nothing when all are zero', async () => {

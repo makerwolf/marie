@@ -44,7 +44,9 @@ Closes the open point "An items catalogue" of ROADMAP section I.
    draft and issued lines store it (nullable, no foreign-key cascade). It
    is for finding documents of an item and for later evaluations; it never
    changes amounts. The description of the line is the item's name, and
-   its description on the following lines when there is one.
+   its description on the following lines when there is one. (Replaced
+   by [ADR-0054](0054-name-and-formatted-description-of-a-line.md): a
+   line has a name and a formatted description of its own.)
 6. **Archive instead of delete.** An item that is used on any line is
    archived, not deleted; an unused item can be deleted. Archived items
    are not offered in the editor and can be restored.

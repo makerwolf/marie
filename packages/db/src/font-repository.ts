@@ -37,7 +37,7 @@ const toRecord = (row: FontRow): FontRecord => ({
   createdAt: row.created_at.toISOString(),
 });
 
-/** The own fonts of one organization (migration 0082): written once, only the deletion mark is set. */
+/** The own fonts of one organization (migration 0096): written once, only the deletion mark is set. */
 export class PgFontRepository implements FontRepository {
   readonly #db: Db;
   readonly #organizationId: string;

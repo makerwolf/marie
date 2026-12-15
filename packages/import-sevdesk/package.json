@@ -23,6 +23,7 @@
     "@marie/files": "workspace:*",
     "@marie/ledger": "workspace:*",
     "@marie/receipts": "workspace:*",
+    "@marie/richtext": "workspace:*",
     "zod": "^4.6.7"
   },
   "devDependencies": {

@@ -1,4 +1,5 @@
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mockApi, ok, signedInRoutes } from '../../test/mockApi';
 import { renderApp } from '../../test/render';
@@ -9,7 +10,7 @@ afterEach(() => {
   globalThis.localStorage.clear();
 });
 
-const state = (jobRunning: boolean) => ({ providerOn: true, provider: 'ollama', model: 'qwen-vision:7b', jobRunning });
+const state = (jobRunning: boolean) => ({ providerOn: true, provider: 'ollama', model: 'qwen-vision:7b', setting: 'ollama' as const, jobRunning });
 
 const base = {
   id: 'r-1',
@@ -67,5 +68,43 @@ describe('review page while a model reads the document', () => {
     expect(screen.queryByText('Das Dokument wird gelesen')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Lieferant', { exact: true })).toHaveValue('Zwirbel GmbH');
     expect(screen.getByText('Im Dokument gefunden')).toBeInTheDocument();
+  }, 15_000);
+
+  it('reads again after a confirmation: not while the form holds unsaved input, then it shows the running state and the new values', async () => {
+    const file = { id: 'f-1', sha256: 'x', size: 3, mimeType: 'application/pdf', originalName: 'beleg.pdf', source: 'upload', retainUntil: '2034-01-01', createdAt: '2026-12-02T10:00:00Z' };
+    const run = (createdAt: string) => ({ method: 'model', outcome: 'applied', provider: 'ollama', model: 'qwen-vision:7b', modelDigest: null, pipelineVersion: 'p', durationMs: 1, problems: [], fields: [{ name: 'supplierName', confidence: 0.95, level: 'supported', reasons: [], unchanged: true }], createdAt });
+    const first = { ...base, status: 'needs_review', supplierName: 'Alt GmbH', files: [file], lines: [], extraction: run('2026-12-02T10:01:00Z'), extractionState: state(false) };
+    const running = { ...first, extractionState: state(true) };
+    const second = { ...first, supplierName: 'Neu GmbH', extraction: run('2026-12-02T10:09:00Z') };
+    let current: unknown = first;
+    let polls = 0;
+    const api = mockApi(
+      signedInRoutes({
+        'POST /api/commands/receipt.get': () => {
+          if (current === running && (polls += 1) >= 2) current = second;
+          return ok(current);
+        },
+        'POST /api/commands/receipt.extract': () => ok((current = running)),
+        'POST /api/commands/receipt.list': () => ok({ receipts: [] }),
+        'POST /api/commands/receipt.derive_amounts': () => ok({ lines: [], sums: null, totals: null, overrideDiff: { net: 0, tax: 0, gross: 0 }, overrideErrors: {}, warnings: [], ok: true }),
+        'POST /api/commands/asset.classes': () => ({ status: 422, body: { error: { reason: 'domain_error', message: 'no assets' } } }),
+      }),
+    );
+    renderApp('/receipts/r-1');
+    const field = await screen.findByLabelText('Lieferant', { exact: true });
+    expect(screen.getByRole('button', { name: 'Noch einmal lesen lassen' })).toBeEnabled();
+    await userEvent.type(field, 'x');
+    expect(screen.getByRole('button', { name: 'Noch einmal lesen lassen' })).toBeDisabled();
+    expect(screen.getByText('Speichern oder verwerfen Sie zuerst Ihre Änderungen.')).toBeInTheDocument();
+    await userEvent.clear(field);
+    await userEvent.type(field, 'Alt GmbH');
+    // the input equals the stored value again: nothing is unsaved
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Noch einmal lesen lassen' })).toBeEnabled());
+    await userEvent.click(screen.getByRole('button', { name: 'Noch einmal lesen lassen' }));
+    await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Lesen lassen' }));
+    expect(await screen.findByText('Das Dokument wird gelesen')).toBeInTheDocument();
+    expect(api.callsTo('POST /api/commands/receipt.extract')[0]?.body).toEqual({ id: 'r-1', replace: true });
+    await waitFor(() => expect(screen.getByLabelText('Lieferant', { exact: true })).toHaveValue('Neu GmbH'), { timeout: 8000 });
+    expect(screen.queryByText('Das Dokument wird gelesen')).not.toBeInTheDocument();
   }, 15_000);
 });

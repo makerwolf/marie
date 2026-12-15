@@ -109,6 +109,10 @@ const categories: readonly CategorySpec[] = [
   { key: 'postage', kind: 'expense', de: 'Porto und Versand', examples: 'z. B. Briefmarken, Pakete, Kurier', line: '9230', note: '53', tax: TAX_STANDARD },
   { key: 'repairs', kind: 'expense', de: 'Reparaturen und Wartung von Geräten', examples: 'z. B. Reparatur von Computer, Maschinen, Werkzeug; Wartungsverträge', line: '9230', note: '53', tax: TAX_STANDARD },
   { key: 'utilities', kind: 'expense', de: 'Betriebskosten, Energie und Reinigung', examples: 'z. B. Strom, Heizung, Wasser, Reinigung der Betriebsräume', line: '9230', note: '53', tax: TAX_STANDARD },
+  // Share of the costs of a work room at home (E 1a line 9275, E 2 note 41; § 20 Abs 1 Z 2 lit d EStG). MARIE does not check the conditions: the
+  // room must be the centre of the activity and used (almost) only for it (LStR Rz 324), and the input tax follows the same condition (UStR Rz 1923).
+  // The person books the share of the rent, power and heating that belongs to the room, on a receipt line or with a private share.
+  { key: 'home_office', kind: 'expense', de: 'Arbeitszimmer (anteilige Kosten)', examples: 'z. B. anteilige Miete, Strom, Heizung für ein Arbeitszimmer, das die Voraussetzungen erfüllt', line: '9275', note: '41', tax: TAX_STANDARD },
   { key: 'bank_fees', kind: 'expense', de: 'Bankspesen und Kontoführung', examples: 'z. B. Kontoführung, Kartengebühren, Gebühren von Zahlungsdiensten', line: '9230', note: '53', tax: TAX_NONE },
   // Late-payment surcharges and deferral interest on the VAT: a business expense (EStR 2000 Rz 755), read through a secondary source, not checked in Findok.
   // [uncertain] the line: the E 1a has no line of its own for it, so the balance line 9230 (E 2 note 53) is assumed.

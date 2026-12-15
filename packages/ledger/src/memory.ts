@@ -20,6 +20,8 @@ import {
   type Account,
   type AccountLine,
   type AccountMovement,
+  type CashReceiptRow,
+  type DirectIncomeRow,
   type EntrySourceType,
   type EntryStatus,
   type NewAccount,
@@ -29,6 +31,8 @@ import {
   type JournalEntry,
   type JournalEntrySummary,
   type LedgerRepository,
+  type LinePosition,
+  type VatLine,
   type NewDraft,
   type NewTaxProfilePeriod,
   type OrganizationInfo,
@@ -91,13 +95,17 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     return [...this.#years.values()].sort((a, b) => a.year - b.year);
   }
 
-  async closeFiscalYear(year: number, options: { readonly imported: boolean }): Promise<FiscalYear> {
+  async postedEntryYears(): Promise<readonly number[]> {
+    return [...new Set(this.#entries.filter((entry) => entry.status === 'posted').map((entry) => Number(entry.entryDate.slice(0, 4))))].sort((a, b) => a - b);
+  }
+
+  async closeFiscalYear(year: number, options: { readonly imported: boolean; readonly closedAt?: string; readonly closedBy?: { readonly type: string; readonly id: string } }): Promise<FiscalYear> {
     const existing = this.#years.get(year);
     if (existing?.status === 'closed') {
       if (existing.imported === options.imported) return existing;
       throw new LedgerError('year_already_closed', `Fiscal year ${year} is closed already.`);
     }
-    const closed: FiscalYear = { year, status: 'closed', imported: options.imported };
+    const closed: FiscalYear = { year, status: 'closed', imported: options.imported, closedAt: options.closedAt ?? null, closedBy: options.closedBy ?? null };
     this.#years.set(year, closed);
     return closed;
   }
@@ -128,6 +136,9 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       visibleInSimpleMode: input.visibleInSimpleMode ?? true,
       parentId: input.parentId ?? null,
       imported: input.imported ?? false,
+      reportsAs: input.reportsAs ?? null,
+      defaultPrivateShareBp: null,
+      defaultPrivateShareNote: null,
     };
     this.#accounts.push(account);
     return account;
@@ -153,6 +164,24 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     const found = this.#accounts[index];
     if (found === undefined) throw new LedgerError('unknown_account', `No account ${id}.`);
     const updated = { ...found, defaultTaxCode: taxCode };
+    this.#accounts[index] = updated;
+    return updated;
+  }
+
+  async setReportCategory(id: string, reportsAs: string | null): Promise<Account> {
+    const index = this.#accounts.findIndex((account) => account.id === id);
+    const found = this.#accounts[index];
+    if (found === undefined) throw new LedgerError('unknown_account', `No account ${id}.`);
+    const updated = { ...found, reportsAs };
+    this.#accounts[index] = updated;
+    return updated;
+  }
+
+  async setDefaultPrivateShare(id: string, share: { readonly bp: number; readonly note: string | null } | null): Promise<Account> {
+    const index = this.#accounts.findIndex((account) => account.id === id);
+    const found = this.#accounts[index];
+    if (found === undefined) throw new LedgerError('unknown_account', `No account ${id}.`);
+    const updated = { ...found, defaultPrivateShareBp: share?.bp ?? null, defaultPrivateShareNote: share?.note ?? null };
     this.#accounts[index] = updated;
     return updated;
   }
@@ -213,6 +242,13 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     return result;
   }
 
+  #debitInRange(entry: { readonly lines: readonly { readonly amount: number; readonly currency: string }[] }, filter: EntryFilter): boolean {
+    if (filter.amountFrom === undefined && filter.amountTo === undefined) return true;
+    const totals = new Map<string, number>();
+    for (const line of entry.lines) if (line.amount > 0) totals.set(line.currency, (totals.get(line.currency) ?? 0) + line.amount);
+    return [...totals.values()].some((total) => (filter.amountFrom === undefined || total >= filter.amountFrom) && (filter.amountTo === undefined || total <= filter.amountTo));
+  }
+
   async listEntries(filter: EntryFilter): Promise<readonly JournalEntrySummary[]> {
     const ordered =
       filter.order === 'date'
@@ -230,7 +266,8 @@ export class InMemoryLedgerRepository implements LedgerRepository {
           (filter.to === undefined || entry.entryDate <= filter.to) &&
           (filter.sourceType === undefined || entry.sourceType === filter.sourceType) &&
           (filter.sourceId === undefined || entry.sourceId === filter.sourceId) &&
-          (filter.ids === undefined || filter.ids.includes(entry.id)),
+          (filter.ids === undefined || filter.ids.includes(entry.id)) &&
+          this.#debitInRange(entry, filter),
       )
       .slice(0, filter.limit)
       .map((entry) => {
@@ -279,6 +316,33 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     return result.sort((a, b) => (a.entryDate === b.entryDate ? a.sequenceNo - b.sequenceNo || a.position - b.position : a.entryDate < b.entryDate ? -1 : 1));
   }
 
+  async accountLinesPage(
+    accountIds: readonly string[],
+    range: { readonly from: string; readonly to: string },
+    page: { readonly limit: number; readonly after?: LinePosition | undefined; readonly currency?: string | undefined },
+  ): Promise<{ readonly lines: readonly AccountLine[]; readonly total: number }> {
+    const all = (await this.accountLines(accountIds, range)).filter((line) => page.currency === undefined || line.currency === page.currency);
+    const after = page.after;
+    const rest =
+      after === undefined
+        ? all
+        : all.filter(
+            (line) =>
+              line.entryDate > after.entryDate ||
+              (line.entryDate === after.entryDate && (line.sequenceNo > after.sequenceNo || (line.sequenceNo === after.sequenceNo && line.position > after.position))),
+          );
+    return { lines: rest.slice(0, page.limit), total: all.length };
+  }
+
+  async vatLines(range: { readonly from: string; readonly to: string }): Promise<readonly VatLine[]> {
+    const vatIds = this.#accounts.filter((a) => a.systemRole === 'vat_payable' || a.systemRole === 'vat_input').map((a) => a.id);
+    const lines = await this.accountLines(vatIds, range);
+    const entries = new Map(this.#entries.map((entry) => [entry.id, entry]));
+    return lines
+      .filter((line) => line.sourceType !== 'opening')
+      .map((line) => ({ ...line, entryHasTax: entries.get(line.entryId)?.lines.some((candidate) => candidate.tax !== undefined) ?? false }));
+  }
+
   async vatMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]> {
     const vatIds = new Set(this.#accounts.filter((a) => a.systemRole === 'vat_payable' || a.systemRole === 'vat_input').map((a) => a.id));
     const sums = new Map<string, AccountMovement>();
@@ -293,6 +357,47 @@ export class InMemoryLedgerRepository implements LedgerRepository {
       }
     }
     return [...sums.values()];
+  }
+
+  async directIncomeByMonth(range: { readonly from: string; readonly to: string }, currency: string): Promise<readonly DirectIncomeRow[]> {
+    const incomeIds = new Set(this.#accounts.filter((a) => a.kind === 'income').map((a) => a.id));
+    const sums = new Map<string, { row: DirectIncomeRow }>();
+    for (const entry of this.#entries) {
+      if (entry.status !== 'posted' || ['document', 'receipt', 'fixed_asset', 'opening'].includes(entry.sourceType)) continue;
+      if (entry.entryDate < range.from || entry.entryDate > range.to) continue;
+      // an imported entry that names a receipt or a document is counted through that receipt or document
+      if (entry.lines.some((line) => line.receiptId !== undefined || line.documentId !== undefined)) continue;
+      for (const line of entry.lines) {
+        if (!incomeIds.has(line.accountId) || line.currency !== currency) continue;
+        const year = Number(entry.entryDate.slice(0, 4));
+        const month = Number(entry.entryDate.slice(5, 7));
+        const taxCode = line.tax?.code ?? null;
+        const key = `${year}|${month}|${line.accountId}|${taxCode ?? ''}`;
+        const known = sums.get(key)?.row;
+        // The tax is signed as on the document: a reversal negates amount and tax together, so no branch on the sign of the amount.
+        const tax = line.tax === undefined ? 0 : line.tax.amount;
+        sums.set(key, { row: { year, month, accountId: line.accountId, taxCode, net: (known?.net ?? 0) - line.amount, gross: (known?.gross ?? 0) - line.amount + tax } });
+      }
+    }
+    return [...sums.values()].map((entry) => entry.row).sort((a, b) => a.year - b.year || a.month - b.month || (a.accountId < b.accountId ? -1 : 1));
+  }
+
+  async cashReceiptsByMonth(range: { readonly from: string; readonly to: string }, currency: string): Promise<readonly CashReceiptRow[]> {
+    const cashIds = new Set(this.#accounts.filter((a) => a.systemRole === 'cash').map((a) => a.id));
+    const incomeIds = new Set(this.#accounts.filter((a) => a.kind === 'income').map((a) => a.id));
+    const sums = new Map<string, CashReceiptRow>();
+    for (const entry of this.#entries) {
+      if (entry.status !== 'posted' || entry.entryDate < range.from || entry.entryDate > range.to) continue;
+      if (!entry.lines.some((line) => incomeIds.has(line.accountId))) continue;
+      for (const line of entry.lines) {
+        if (!cashIds.has(line.accountId) || line.currency !== currency) continue;
+        const year = Number(entry.entryDate.slice(0, 4));
+        const month = Number(entry.entryDate.slice(5, 7));
+        const key = `${year}|${month}`;
+        sums.set(key, { year, month, amount: (sums.get(key)?.amount ?? 0) + line.amount });
+      }
+    }
+    return [...sums.values()].sort((a, b) => a.year - b.year || a.month - b.month);
   }
 
   async earliestPostedEntryDate(sourceType: EntrySourceType): Promise<string | null> {
@@ -375,7 +480,9 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     if (this.#entries.some((entry) => entry.reversesEntryId === id)) {
       throw new LedgerError('already_reversed', 'This entry was already reversed.');
     }
-    // Checked before the draft exists: this repository has no transaction to roll back.
+    // Checked before the draft exists: this repository has no transaction to roll back. The year of the original counts as well as the year of the
+    // reversal: its effects reach back into the original's year (the twin of the trigger of migration 0086).
+    this.#assertYearOpen(original.entryDate);
     this.#assertYearOpen(options.entryDate ?? original.entryDate);
     this.#assertNotFiled({ entryDate: options.entryDate ?? original.entryDate, lines: original.lines.map(mirror) });
     await this.#reversalGuard?.(original);

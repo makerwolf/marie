@@ -44,6 +44,19 @@ are unsure whether a rule is right, open an issue and say so.
 The reasons are in the [decision records](docs/adr/README.md). A change to
 one of these rules starts with a new decision record.
 
+## Versions and releases
+
+Versions follow the calendar: `YEAR.MONTH.N`, for example `2026.12.0`, the
+first release of December 2026; `N` counts the releases of that month from
+0. The month has no leading zero (`2027.1.0`), so the version stays valid
+semantic versioning. A pre-release adds `-alpha.N` or `-beta.N`.
+
+The version lives in the root `package.json` only (the workspace packages
+are not published and stay `0.0.0`). `deploy/marie` passes it into the image
+as `MARIE_VERSION`. A release is a signed-off commit that sets the version,
+an annotated tag `v<version>` on `main` and a GitHub release with notes from
+[CHANGELOG.md](CHANGELOG.md).
+
 ## Before you open a pull request
 
 ```bash

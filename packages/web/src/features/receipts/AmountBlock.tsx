@@ -5,6 +5,11 @@ import { Icon } from '../../ui/Icon';
 import styles from './Amounts.module.css';
 import { emptyLine, type Derived, type LineForm, type OverrideForm } from './reviewForm';
 import { AssetFields, type AssetRules } from './AssetFields';
+import { ContentMark, HistoryMark } from './FieldMark';
+import type { LineMark } from './extractionModel';
+import { PrivateShareFields } from './PrivateShareFields';
+import { categoryDefaultOf, type CategoryDefault } from './privateShareModel';
+import type { StatedTotals } from './extractionModel';
 import { chipRates, taxCodeLabel, type TaxCodeInfo } from './taxCodes';
 
 type DerivedLine = Derived['lines'][number];
@@ -21,7 +26,7 @@ export interface AmountBlockProps {
   readonly derived: Derived | undefined;
   /** The lines changed and the answer is not here yet. */
   readonly pending: boolean;
-  readonly accounts: readonly { id: string; key: string; name: string; defaultTaxCode: string | null }[];
+  readonly accounts: readonly { id: string; key: string; name: string; defaultTaxCode: string | null; defaultPrivateShareBp?: number | null; defaultPrivateShareNote?: string | null }[];
   /** The accounts are still being fetched: the category field says so and chooses nothing yet. */
   readonly accountsLoading?: boolean;
   readonly taxCodes: readonly TaxCodeInfo[];
@@ -39,10 +44,54 @@ export interface AmountBlockProps {
     /** The date put into service that a new asset starts with (the date of the receipt, as typed). */
     readonly defaultInServiceDate: string;
   } | undefined;
-  /** The marks of a model's proposal (ADR-0030) for the lines and the three totals; each is already a finished element or absent. */
-  readonly marks?: { readonly lines?: ReactNode; readonly netTotal?: ReactNode; readonly taxTotal?: ReactNode; readonly grossTotal?: ReactNode } | undefined;
+  /** The private share per line (ADR-0051): offered on expense receipts only. */
+  readonly privateShare?: boolean | undefined;
+  /** The mark of a model's proposal (ADR-0030) for the lines; already a finished element or absent. The marks of the totals stand on `stated`. */
+  readonly marks?: { readonly lines?: ReactNode } | undefined;
+  /**
+   * The totals the document states (ADR-0057 section 1), read-only: the values, their marks (finished elements), and a sentence per total
+   * that the lines do not add up to (the server's check, worded by the page). Absent: nothing was read, or nothing is held any more.
+   */
+  readonly stated?: {
+    readonly totals: StatedTotals;
+    readonly marks: { readonly net?: ReactNode; readonly tax?: ReactNode; readonly gross?: ReactNode };
+    readonly differs: { readonly net?: string; readonly tax?: string; readonly gross?: string };
+    readonly hasLines: boolean;
+  } | undefined;
+  /**
+   * Values the supplier history proposed (ADR-0057 section 6), by the key of the line: while a field still holds the proposed value, it carries the
+   * mark of the history. The values are in the form already; this only says where they came from.
+   */
+  readonly proposed?: ReadonlyMap<string, { readonly accountId?: string | undefined; readonly taxCodeKey?: string | undefined }> | undefined;
+  /**
+   * The marks of a model's proposal per line, by the key of the line (ADR-0057 section 6): the category from the content of the document, the tax code from the category's
+   * default, or the quiet history mark that stands instead. The history values just filled in (`proposed`) win over these.
+   */
+  readonly lineMarks?: ReadonlyMap<string, LineMark> | undefined;
+  /** One sentence that earlier receipts of the supplier disagreed on the category, shown above the lines. */
+  readonly historyNote?: string | undefined;
   /** No "printed totals differ" section (a booking without a document has no printed totals). */
   readonly hideOverride?: boolean;
+}
+
+/**
+ * The private share a line has after its category changed (ADR-0051, default per category): the default of the new category fills a line
+ * without a share or with one that an earlier default filled and nobody edited; a share the person typed stays. Never on an asset line.
+ * A category proposed from the supplier history counts as a chosen one.
+ */
+export function privateShareAfterCategoryOf(
+  i18n: Pick<Translator, 'percentBp'>,
+  enabled: boolean,
+  line: LineForm,
+  account: { readonly defaultPrivateShareBp?: number | null | undefined; readonly defaultPrivateShareNote?: string | null | undefined } | undefined,
+  accountId: string | null,
+): Partial<LineForm> {
+  if (!enabled || line.asset !== null) return {};
+  const untouched = line.privateShare === null || line.privateShare.fromDefault !== undefined;
+  if (!untouched) return {};
+  const bp = account?.defaultPrivateShareBp ?? null;
+  if (account === undefined || accountId === null || bp === null) return line.privateShare === null ? {} : { privateShare: null };
+  return { privateShare: { percent: i18n.percentBp(bp).replace(/\s*%/u, ''), note: account.defaultPrivateShareNote ?? '', fromDefault: accountId } };
 }
 
 function rateText(i18n: Translator, bp: number | null): string {
@@ -85,13 +134,17 @@ export function AmountBlock(props: AmountBlockProps) {
     const line = lines[index] as LineForm;
     const account = props.accounts.find((candidate) => candidate.id === accountId);
     const fallback = account?.defaultTaxCode ?? null;
+    const share = privateShareAfterCategory(line, account, accountId);
     // The category brings its usual tax code, unless one was chosen already.
     if (line.taxCodeKey === null && fallback !== null && codeByKey.has(fallback)) {
-      update(index, { accountId, taxCodeKey: fallback, ...(rateFollowsCode(line) ? withRateOf(line, codeByKey.get(fallback)) : {}) });
+      update(index, { accountId, taxCodeKey: fallback, ...share, ...(rateFollowsCode(line) ? withRateOf(line, codeByKey.get(fallback)) : {}) });
     } else {
-      update(index, { accountId });
+      update(index, { accountId, ...share });
     }
   };
+
+  const privateShareAfterCategory = (line: LineForm, account: AmountBlockProps['accounts'][number] | undefined, accountId: string | null): Partial<LineForm> =>
+    privateShareAfterCategoryOf(i18n, props.privateShare === true, line, account, accountId);
 
   const chooseRate = (index: number, bp: number): void => {
     const line = lines[index] as LineForm;
@@ -113,6 +166,11 @@ export function AmountBlock(props: AmountBlockProps) {
       </div>
       {props.errors['amounts'] !== undefined && <p className="field-error">{props.errors['amounts']}</p>}
       {props.warnings['amounts'] !== undefined && <p className={styles['warn']}>{props.warnings['amounts']}</p>}
+      {props.historyNote !== undefined && (
+        <p className="hint" data-testid="history-mixed">
+          {props.historyNote}
+        </p>
+      )}
       {props.marks?.lines !== undefined && (
         <div id="amounts-lines-mark" data-testid="lines-mark">
           {props.marks.lines}
@@ -142,6 +200,11 @@ export function AmountBlock(props: AmountBlockProps) {
             onRemove={() => props.onLines(lines.filter((_line, position) => position !== index))}
             currency={props.currency}
             assets={props.assets}
+            privateShare={props.privateShare === true}
+            accountName={props.accounts.find((account) => account.id === line.accountId)?.name ?? null}
+            categoryDefault={categoryDefaultOf(props.accounts.find((account) => account.id === line.accountId))}
+            accountMark={line.accountId !== null && props.proposed?.get(line.key)?.accountId === line.accountId ? 'history' : line.accountId === null ? undefined : props.lineMarks?.get(line.key)?.account}
+            codeMark={line.taxCodeKey !== null && props.proposed?.get(line.key)?.taxCodeKey === line.taxCodeKey ? 'history' : line.taxCodeKey === null ? undefined : props.lineMarks?.get(line.key)?.code}
           />
         ))}
       </ol>
@@ -155,28 +218,20 @@ export function AmountBlock(props: AmountBlockProps) {
 
       <dl className={styles['totals']} aria-label={t('amounts.totals')} data-testid="totals">
         <div>
-          <dt>
-            {t('amounts.net')}
-            {props.marks?.netTotal !== undefined && <span id="amounts-net-mark" className={styles['totalMark']}>{props.marks.netTotal}</span>}
-          </dt>
-          <dd className="num" data-testid="total-net" {...(props.marks?.netTotal !== undefined && { 'aria-describedby': 'amounts-net-mark' })}>{totals === null ? '–' : i18n.money(totals.net, props.currency)}</dd>
+          <dt>{t('amounts.net')}</dt>
+          <dd className="num" data-testid="total-net">{totals === null ? '–' : i18n.money(totals.net, props.currency)}</dd>
         </div>
         <div>
-          <dt>
-            {t('amounts.tax')}
-            {props.marks?.taxTotal !== undefined && <span id="amounts-tax-mark" className={styles['totalMark']}>{props.marks.taxTotal}</span>}
-          </dt>
-          <dd className="num" data-testid="total-tax" {...(props.marks?.taxTotal !== undefined && { 'aria-describedby': 'amounts-tax-mark' })}>{totals === null ? '–' : i18n.money(totals.tax, props.currency)}</dd>
+          <dt>{t('amounts.tax')}</dt>
+          <dd className="num" data-testid="total-tax">{totals === null ? '–' : i18n.money(totals.tax, props.currency)}</dd>
         </div>
         <div className={styles['grossTotal']}>
-          <dt>
-            {t('amounts.gross')}
-            {props.marks?.grossTotal !== undefined && <span id="amounts-gross-mark" className={styles['totalMark']}>{props.marks.grossTotal}</span>}
-          </dt>
-          <dd className="num" data-testid="total-gross" {...(props.marks?.grossTotal !== undefined && { 'aria-describedby': 'amounts-gross-mark' })}>{totals === null ? '–' : i18n.money(totals.gross, props.currency)}</dd>
+          <dt>{t('amounts.gross')}</dt>
+          <dd className="num" data-testid="total-gross">{totals === null ? '–' : i18n.money(totals.gross, props.currency)}</dd>
         </div>
       </dl>
       <p className="hint">{t('amounts.totals.hint')}</p>
+      {props.stated !== undefined && <StatedTotalsBlock stated={props.stated} currency={props.currency} />}
 
       {!disabled && props.hideOverride !== true && (
         <div className="stack-sm">
@@ -235,6 +290,49 @@ export function AmountBlock(props: AmountBlockProps) {
   );
 }
 
+/** The totals a document states, as read-only values with the marks of the proposal; a total the lines do not add up to says so in a sentence. */
+function StatedTotalsBlock({ stated, currency }: { stated: NonNullable<AmountBlockProps['stated']>; currency: string }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const id = useId();
+  return (
+    <section className={styles['stated']} aria-labelledby={`${id}-title`} data-testid="stated-totals">
+      <h3 id={`${id}-title`} className={styles['statedTitle']}>
+        {t('amounts.stated.title')}
+      </h3>
+      <p className="hint">{t('amounts.stated.lead')}</p>
+      {!stated.hasLines && <p className="hint">{t('amounts.stated.noLines')}</p>}
+      <dl className={styles['statedList']}>
+        {(['net', 'tax', 'gross'] as const).map((key) => {
+          const value = stated.totals[key];
+          if (value === undefined) return null;
+          const mark = stated.marks[key];
+          const differs = stated.differs[key];
+          const describedBy = [mark !== undefined ? `${id}-${key}-mark` : undefined, differs !== undefined ? `${id}-${key}-differs` : undefined].filter((entry) => entry !== undefined).join(' ');
+          return (
+            <div key={key} data-testid={`stated-${key}`}>
+              <dt id={`${id}-${key}-label`}>{t(`amounts.${key}`)}</dt>
+              <dd className="num" {...(describedBy !== '' && { 'aria-describedby': describedBy })} data-testid={`stated-${key}-value`}>
+                {i18n.money(value, currency)}
+              </dd>
+              {mark !== undefined && (
+                <dd id={`${id}-${key}-mark`} className={styles['totalMark']}>
+                  {mark}
+                </dd>
+              )}
+              {differs !== undefined && (
+                <dd id={`${id}-${key}-differs`} className={styles['warn']} data-testid={`stated-${key}-differs`}>
+                  {differs}
+                </dd>
+              )}
+            </div>
+          );
+        })}
+      </dl>
+    </section>
+  );
+}
+
 function OverrideInput({ label, value, onChange, error, note }: { label: string; value: string; onChange: (value: string) => void; error: string | undefined; note: string | undefined }) {
   const id = useId();
   return (
@@ -268,6 +366,11 @@ function LineEditor({
   onRemove,
   currency,
   assets,
+  privateShare,
+  accountName,
+  categoryDefault,
+  accountMark,
+  codeMark,
 }: {
   index: number;
   line: LineForm;
@@ -289,6 +392,12 @@ function LineEditor({
   onRemove: () => void;
   currency: string;
   assets: AmountBlockProps['assets'];
+  privateShare: boolean;
+  accountName: string | null;
+  categoryDefault: CategoryDefault | null;
+  /** The category / the tax code is a proposal nobody changed: from the supplier history (quiet), from the content of the document, or from the category's default. */
+  accountMark: 'history' | 'content' | undefined;
+  codeMark: 'history' | 'category' | undefined;
 }) {
   const i18n = useI18n();
   const { t } = i18n;
@@ -321,19 +430,24 @@ function LineEditor({
       </div>
 
       <div className={styles['lineGrid']}>
-        <Combobox
-          label={t('amounts.category')}
-          options={accountOptions}
-          loading={accountsLoading}
-          value={line.accountId}
-          onChange={onAccount}
-          disabled={disabled}
-          placeholder={t('amounts.category.placeholder')}
-          error={error('account')}
-        />
+        <div>
+          <Combobox
+            label={t('amounts.category')}
+            options={accountOptions}
+            loading={accountsLoading}
+            value={line.accountId}
+            onChange={onAccount}
+            disabled={disabled}
+            placeholder={t('amounts.category.placeholder')}
+            error={error('account')}
+            {...(accountMark !== undefined && { describedBy: `${id}-account-mark` })}
+          />
+          {accountMark === 'history' && <HistoryMark id={`${id}-account-mark`} />}
+          {accountMark === 'content' && <ContentMark id={`${id}-account-mark`} source="content" />}
+        </div>
         <div className="field">
           <label htmlFor={`${id}-code`}>{t('amounts.taxCode')}</label>
-          <select id={`${id}-code`} className="select" value={line.taxCodeKey ?? ''} disabled={disabled} onChange={(event) => onCode(event.target.value === '' ? null : event.target.value)} {...(error('taxCode') !== undefined && { 'aria-invalid': true })}>
+          <select id={`${id}-code`} className="select" value={line.taxCodeKey ?? ''} disabled={disabled} {...(codeMark !== undefined && { 'aria-describedby': `${id}-code-mark` })} onChange={(event) => onCode(event.target.value === '' ? null : event.target.value)} {...(error('taxCode') !== undefined && { 'aria-invalid': true })}>
             <option value="">{t('amounts.taxCode.none')}</option>
             {line.taxCodeKey !== null && !taxCodes.some((code) => code.key === line.taxCodeKey) && <option value={line.taxCodeKey}>{line.taxCodeKey}</option>}
             {taxCodes.map((code) => (
@@ -342,6 +456,8 @@ function LineEditor({
               </option>
             ))}
           </select>
+          {codeMark === 'history' && <HistoryMark id={`${id}-code-mark`} />}
+          {codeMark === 'category' && <ContentMark id={`${id}-code-mark`} source="category" />}
           {error('taxCode') !== undefined && <div className="field-error">{error('taxCode')}</div>}
           {warning('taxCode') !== undefined && <div className={styles['warn']}>{warning('taxCode')}</div>}
           {taxCodes.find((code) => code.key === line.taxCodeKey)?.noInputDeduction === true && (
@@ -387,7 +503,7 @@ function LineEditor({
 
         <div className="field">
           <label htmlFor={`${id}-rate`}>
-            {t('amounts.rate')} {!line.rateTyped && shownRate !== '' && <span className={styles['calc']}>{t('amounts.calculated')}</span>}
+            {t('amounts.rate')}
           </label>
           <input
             id={`${id}-rate`}
@@ -398,8 +514,14 @@ function LineEditor({
             value={shownRate}
             disabled={disabled}
             onChange={(event) => onChange({ rate: event.target.value, rateTyped: true, taxTyped: false, tax: '' })}
-            {...(rateError !== undefined && { 'aria-invalid': true, 'aria-describedby': `${id}-rate-error` })}
+            {...(describedByOf([!line.rateTyped && shownRate !== '' && `${id}-rate-calc`, rateError !== undefined && `${id}-rate-error`]))}
+            {...(rateError !== undefined && { 'aria-invalid': true })}
           />
+          {!line.rateTyped && shownRate !== '' && (
+            <div className={styles['calc']} id={`${id}-rate-calc`}>
+              {t('amounts.calculated')}
+            </div>
+          )}
           {rateError !== undefined && (
             <div className="field-error" id={`${id}-rate-error`}>
               {rateError}
@@ -409,7 +531,7 @@ function LineEditor({
 
         <div className="field">
           <label htmlFor={`${id}-tax`}>
-            {t('amounts.taxAmount')} {!line.taxTyped && shownTax !== '' && <span className={styles['calc']}>{t('amounts.calculated')}</span>}
+            {t('amounts.taxAmount')}
           </label>
           <input
             id={`${id}-tax`}
@@ -420,8 +542,14 @@ function LineEditor({
             value={shownTax}
             disabled={disabled}
             onChange={(event) => onChange({ tax: event.target.value, taxTyped: true, rateTyped: false, rate: '' })}
-            {...(taxError !== undefined && { 'aria-invalid': true, 'aria-describedby': `${id}-tax-error` })}
+            {...(describedByOf([!line.taxTyped && shownTax !== '' && `${id}-tax-calc`, taxError !== undefined && `${id}-tax-error`]))}
+            {...(taxError !== undefined && { 'aria-invalid': true })}
           />
+          {!line.taxTyped && shownTax !== '' && (
+            <div className={styles['calc']} id={`${id}-tax-calc`}>
+              {t('amounts.calculated')}
+            </div>
+          )}
           {taxError !== undefined && (
             <div className="field-error" id={`${id}-tax-error`}>
               {taxError}
@@ -456,6 +584,8 @@ function LineEditor({
         />
       )}
 
+      {privateShare && <PrivateShareFields index={index} line={line} result={result} currency={currency} disabled={disabled} error={error} onChange={onChange} accountName={accountName} categoryDefault={categoryDefault} />}
+
       <p className={styles['result']} aria-live="polite" data-testid="line-result">
         {result !== undefined && result.complete && result.net !== null && result.tax !== null && result.gross !== null
           ? t('amounts.result', { net: i18n.money(result.net, currency), tax: i18n.money(result.tax, currency), gross: i18n.money(result.gross, currency) })
@@ -465,4 +595,10 @@ function LineEditor({
       </p>
     </li>
   );
+}
+
+/** `aria-describedby` from the ids that apply, or nothing. */
+function describedByOf(ids: readonly (string | false)[]): { 'aria-describedby'?: string } {
+  const present = ids.filter((value): value is string => value !== false);
+  return present.length === 0 ? {} : { 'aria-describedby': present.join(' ') };
 }

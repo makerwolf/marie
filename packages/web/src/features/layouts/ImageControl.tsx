@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { uploadLogo } from '../../api/files';
 import { ErrorNotice } from '../../ui/Alert';
 import styles from './Layouts.module.css';
@@ -14,6 +14,17 @@ export function ImageControl({ fileId, disabled, onFileId, purpose, testId, labe
   // A file that was just uploaded is not named by any saved version yet, so the server would not show it: show the chosen file itself.
   const [local, setLocal] = useState<{ fileId: string; url: string } | undefined>(undefined);
   useEffect(() => () => (local === undefined ? undefined : URL.revokeObjectURL(local.url)), [local]);
+  // The upload ends later than the render that started it: hand the file to the working copy as it is then, not as it was.
+  const latest = useRef(onFileId);
+  latest.current = onFileId;
+  // An image element that was removed while its file was still uploading must not come back with it.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const source = fileId === null ? undefined : local?.fileId === fileId ? local.url : `/api/organization/logo/${encodeURIComponent(fileId)}`;
   return (
     <div className="stack-sm">
@@ -42,9 +53,10 @@ export function ImageControl({ fileId, disabled, onFileId, purpose, testId, labe
               setError(undefined);
               uploadLogo(file, purpose).then(
                 (id) => {
+                  if (!mounted.current) return;
                   setBusy(false);
                   setLocal({ fileId: id, url: URL.createObjectURL(file) });
-                  onFileId(id);
+                  latest.current(id);
                 },
                 (failure: unknown) => {
                   setBusy(false);

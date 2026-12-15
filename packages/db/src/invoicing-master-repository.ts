@@ -19,8 +19,9 @@ import {
   type OrganizationProfileFields,
   type OrganizationProfileRepository,
 } from '@marie/invoicing';
+import type { RichText } from '@marie/richtext';
 import { sql } from 'kysely';
-import { type Db, guarded, iso } from './invoicing-document-mappers.js';
+import { type Db, guarded, iso, jsonOrNull } from './invoicing-document-mappers.js';
 
 // --- organization profile ----------------------------------------------------------------------------------------
 
@@ -121,6 +122,8 @@ export class PgOrganizationProfileRepository implements OrganizationProfileRepos
         VALUES (${this.#organizationId}, ${file.sha256}, ${file.size}, ${file.mimeType}, ${file.originalName}, ${file.storageKey}, 'upload', ${file.retainUntil}::date)
         ON CONFLICT (organization_id, sha256) DO NOTHING`.execute(this.#db);
       const row = (await sql<{ id: string }>`SELECT id FROM file WHERE organization_id = ${this.#organizationId} AND sha256 = ${file.sha256}`.execute(this.#db)).rows[0] as { id: string };
+      // The mark says "this file was stored as a logo": the same bytes may also be a receipt, which is not one.
+      await sql`INSERT INTO organization_logo_file (organization_id, file_id) VALUES (${this.#organizationId}, ${row.id}) ON CONFLICT DO NOTHING`.execute(this.#db);
       return row.id;
     });
   }
@@ -128,7 +131,9 @@ export class PgOrganizationProfileRepository implements OrganizationProfileRepos
   async logoFile(fileId: string): Promise<LogoFile | undefined> {
     const row = (
       await sql<{ id: string; sha256: string; size_bytes: string; mime_type: string; storage_key: string }>`
-        SELECT id, sha256, size_bytes, mime_type, storage_key FROM file WHERE organization_id = ${this.#organizationId} AND id = ${fileId}`.execute(this.#db)
+        SELECT f.id, f.sha256, f.size_bytes, f.mime_type, f.storage_key FROM file f
+        JOIN organization_logo_file l ON l.organization_id = f.organization_id AND l.file_id = f.id
+        WHERE f.organization_id = ${this.#organizationId} AND f.id = ${fileId}`.execute(this.#db)
     ).rows[0];
     return row === undefined ? undefined : { id: row.id, sha256: row.sha256.trim(), size: Number(row.size_bytes), mimeType: row.mime_type, storageKey: row.storage_key };
   }
@@ -137,9 +142,9 @@ export class PgOrganizationProfileRepository implements OrganizationProfileRepos
     // A logo is also one that a layout version names, as its logo or its letter paper (ADR-0050): the endpoint that shows logos serves both.
     const row = (
       await sql`
-        SELECT 1 FROM organization_profile WHERE organization_id = ${this.#organizationId} AND logo_file_id = ${fileId}
-        UNION ALL SELECT 1 FROM document_layout_version WHERE organization_id = ${this.#organizationId} AND (logo_file_id = ${fileId} OR letter_paper_file_id = ${fileId} OR letter_paper_following_file_id = ${fileId} OR EXISTS (SELECT 1 FROM jsonb_each_text(extra_image_file_ids) AS entry WHERE entry.value = ${fileId}::text))
-        LIMIT 1`.execute(this.#db)
+        SELECT 1 WHERE EXISTS (SELECT 1 FROM organization_logo_file WHERE organization_id = ${this.#organizationId} AND file_id = ${fileId})
+          AND (EXISTS (SELECT 1 FROM organization_profile WHERE organization_id = ${this.#organizationId} AND logo_file_id = ${fileId})
+            OR EXISTS (SELECT 1 FROM document_layout_version WHERE organization_id = ${this.#organizationId} AND (logo_file_id = ${fileId} OR letter_paper_file_id = ${fileId} OR letter_paper_following_file_id = ${fileId} OR EXISTS (SELECT 1 FROM jsonb_each_text(extra_image_file_ids) AS entry WHERE entry.value = ${fileId}::text))))`.execute(this.#db)
     ).rows[0];
     return row !== undefined;
   }
@@ -275,7 +280,7 @@ interface ItemRow {
   id: string;
   number: string | null;
   name: string;
-  description: string | null;
+  description: RichText | null;
   unit: ItemRecord['unit'];
   unit_price_net: number | string;
   account_id: string | null;
@@ -315,7 +320,7 @@ export class PgItemRepository implements ItemRepository {
       const row = (
         await sql<ItemRow>`
           INSERT INTO item (organization_id, number, name, description, unit, unit_price_net, account_id, tax_code_key)
-          VALUES (${this.#organizationId}, ${f.number}, ${f.name}, ${f.description}, ${f.unit}, ${f.unitPriceNet}, ${f.accountId}, ${f.taxCodeKey})
+          VALUES (${this.#organizationId}, ${f.number}, ${f.name}, ${jsonOrNull(f.description)}::jsonb, ${f.unit}, ${f.unitPriceNet}, ${f.accountId}, ${f.taxCodeKey})
           RETURNING *`.execute(this.#db)
       ).rows[0] as ItemRow;
       return toItem(row);
@@ -326,7 +331,7 @@ export class PgItemRepository implements ItemRepository {
     return guarded(async () => {
       const row = (
         await sql<ItemRow>`
-          UPDATE item SET number = ${f.number}, name = ${f.name}, description = ${f.description}, unit = ${f.unit}, unit_price_net = ${f.unitPriceNet},
+          UPDATE item SET number = ${f.number}, name = ${f.name}, description = ${jsonOrNull(f.description)}::jsonb, unit = ${f.unit}, unit_price_net = ${f.unitPriceNet},
             account_id = ${f.accountId}, tax_code_key = ${f.taxCodeKey}, version = version + 1, updated_at = now()
           WHERE organization_id = ${this.#organizationId} AND id = ${id} AND version = ${expectedVersion} RETURNING *`.execute(this.#db)
       ).rows[0];
@@ -375,7 +380,7 @@ export class PgItemRepository implements ItemRepository {
   async list(filter: ItemFilter): Promise<readonly ItemRecord[]> {
     const pattern = filter.search === undefined ? undefined : `%${filter.search.replace(/[\\%_]/g, '\\$&')}%`;
     const search =
-      pattern === undefined ? sql`` : sql`AND (unaccent(coalesce(number, '')) ILIKE unaccent(${pattern}) OR unaccent(name) ILIKE unaccent(${pattern}) OR unaccent(coalesce(description, '')) ILIKE unaccent(${pattern}))`;
+      pattern === undefined ? sql`` : sql`AND (unaccent(coalesce(number, '')) ILIKE unaccent(${pattern}) OR unaccent(name) ILIKE unaccent(${pattern}) OR unaccent(coalesce(rich_text_search_text(description), '')) ILIKE unaccent(${pattern}))`;
     const archived = filter.includeArchived ? sql`` : sql`AND archived_at IS NULL`;
     const after = filter.after === undefined ? sql`` : sql`AND (lower(name), id) > (lower(${filter.after.name}), ${filter.after.id}::uuid)`;
     const rows = (

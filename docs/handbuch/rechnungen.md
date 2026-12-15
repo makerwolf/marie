@@ -18,7 +18,7 @@ Buchung erst mit der Zahlung, nicht mit dem Ausstellen.
 
 ## Die Liste
 
-Reiter nach Stand:
+Reiter nach Stand (geöffnet wird **Offen**; der letzte Reiter **Alle** zeigt alles zusammen):
 
 | Reiter | Inhalt |
 |---|---|
@@ -29,15 +29,19 @@ Reiter nach Stand:
 | **Abgerechnet** | Anzahlungsrechnungen, die eine Schlussrechnung abgerechnet hat |
 | **Storniert** | durch einen Stornobeleg aufgehoben |
 | **Überfällig** | ausgestellt oder teilweise bezahlt, **Fällig** liegt vor heute |
+| **Alle** | jede Rechnung, Entwürfe eingeschlossen; jede Zeile nennt ihren Stand |
 
 „Überfällig“ ist kein gespeicherter Stand, sondern ergibt sich aus Fälligkeit und heutigem Tag; eine überfällige
 Rechnung zeigt zusätzlich ein Kennzeichen in ihrer Zeile. Spalten: **Nummer**, **Kunde**, **Datum**, **Fällig**,
 **Brutto**, **Offen**. Unter der Tabelle steht **Offen in dieser Ansicht**, die Summe der angezeigten offenen
 Beträge. Weitere Bedienung:
 
-- **Suchen** (Platzhalter „Nummer oder Kunde“) und der Filter **Art** (**Alle**, **Rechnung**,
-  **Anzahlungsrechnung**, **Schlussrechnung**). Eine gewöhnliche Rechnung kann auch einen Teil einer Anzahlung abziehen
+- **Suchen** (das Feld mit der Lupe, Platzhalter „Nummer, Kunde oder Betrag“; ein Wort wie „49,90“ findet auch die Rechnung über diesen Betrag) und hinter der Schaltfläche **Filter** die Auswahl **Art** (**Alle**, **Rechnung**,
+  **Anzahlungsrechnung**, **Schlussrechnung**; gesetzt steht sie als Kennzeichen „Art: …“ unter der Zeile). Eine gewöhnliche Rechnung kann auch einen Teil einer Anzahlung abziehen
   (Abschnitt **Anzahlung abziehen**, siehe [Anzahlungs- und Schlussrechnungen](anzahlungs-und-schlussrechnungen.md)).
+- Die Zeile über der Tabelle (ADR-0055) grenzt nach **Rechnungsdatum** und **Betrag** (brutto) ein. Neben dem Zeitraum bietet sie das zweite Datum an, das die Umsatzsteuer entscheidet:
+  das **Zahlungsdatum** (Rechnungen mit einer Zahlung im Zeitraum) oder das **Leistungsdatum**. Die Liste ist nach dem gewählten Datum geordnet, die neueste oben.
+  Aufbau und Bedienung der Leiste: [Belege, Nach Zeitraum und Betrag filtern](belege.md). Die Filter stehen in der Adresse und gelten zusammen mit dem Reiter, der Suche und dem Filter **Art**.
 - **Weitere laden** holt die nächsten Zeilen.
 - Zeilen tragen Marker: „Wieder geöffnet“, „Fassung 2“ (bei mehreren Fassungen) und „übernommen“ (aus dem alten
   System).
@@ -54,7 +58,7 @@ Beträge. Weitere Bedienung:
    „Änderungen werden gleich gespeichert“ oder „Fehler beim Speichern“; bei einem Fehler bleiben Ihre Eingaben
    auf dem Bildschirm, und **Erneut versuchen** (`Strg+S`) speichert noch einmal. Beim Verlassen mit
    ungespeicherter Arbeit warnt der Browser. Positionen, die der Server noch nicht annehmen kann (zum Beispiel
-   ohne Beschreibung), bleiben markiert auf dem Bildschirm und werden gespeichert, sobald sie vollständig sind.
+   ohne Bezeichnung), bleiben markiert auf dem Bildschirm und werden gespeichert, sobald sie vollständig sind.
 4. **Entwurf verwerfen** löscht den Entwurf. Er hat noch keine Nummer, deshalb entsteht keine Lücke.
 
 ### Kopf
@@ -77,8 +81,9 @@ Rechnungen in Fremdwährung gibt es noch nicht; der Server meldet das beim Speic
 
 ### Positionen
 
-**Position hinzufügen** fügt eine Zeile an. Jede Position hat **Beschreibung** (Art und Umfang der Leistung;
-fehlt sie, meldet das der Editor), **Menge** (über null, höchstens drei Nachkommastellen), **Einheit**
+**Position hinzufügen** fügt eine Zeile an. Jede Position hat **Bezeichnung** (Art und Umfang der Leistung in
+einer Zeile, bis 300 Zeichen; fehlt sie, meldet das der Editor), darunter **Beschreibung** (freiwillig, siehe
+unten), **Menge** (über null, höchstens drei Nachkommastellen), **Einheit**
 (**Stück**, **Stunde**, **Tag**, **Monat**, **pauschal**, **Kilometer**, **Satz**), **Einzelpreis netto** oder
 **brutto**, **Rabatt** (**Kein Rabatt**, **In Prozent**, **Als Betrag**), **Steuer** und **Erlöskategorie**
 (Voreinstellung **Standard**). Bei einem Betrag wie `1.234` fragt der Editor nach, ob Tausender oder
@@ -88,8 +93,17 @@ Unter **Einzelheiten** und im Menü „…“ jeder Position stehen **Dupliziere
 verschieben Sie Positionen mit dem Griff **Zum Verschieben ziehen** oder `Alt` mit Pfeiltasten. Ein Punkt am „…“
 zeigt eine geänderte Erlöskategorie.
 
-In der Beschreibung können Sie einen Artikel aus dem Katalog wählen ([Artikel](artikel.md)); Text, Einheit,
-Preis und Steuer werden übernommen. Eine Position zeigt ihr Ergebnis: **Netto**, Steuer, **Brutto**. Die Summen
+In der Bezeichnung können Sie einen Artikel aus dem Katalog wählen ([Artikel](artikel.md)); Bezeichnung,
+Beschreibung, Einheit, Preis und Steuer werden übernommen.
+
+Die **Beschreibung** ist ein längerer Text in einer eigenen Zeile unter der Position, über die ganze Breite der Zeile, bis 4 000 Zeichen. Sie können ihn gestalten:
+**Fett** (`Strg+B`), **Kursiv** (`Strg+I`), **Unterstrichen** (`Strg+U`), drei Schriftgrößen, eine Farbe,
+Aufzählungen und nummerierte Listen. Die Knöpfe dafür erscheinen, sobald Sie im Feld stehen; `Tab` verlässt das
+Feld. Links, eigene Schriftarten, Tabellen und Bilder gibt es nicht; aus anderen Programmen eingefügter Text
+wird auf diese Gestaltung zurückgeführt. Ist eine Farbe auf weißem Papier schlecht lesbar, warnt das Feld. Im
+PDF steht die Beschreibung so gestaltet unter der Bezeichnung und darf über einen Seitenwechsel laufen. In der
+E-Rechnung (XML) steht sie als reiner Text, die Norm kennt keine Gestaltung. Eine Rechnung, die vor dieser
+Trennung ausgestellt wurde, bleibt wie sie ist; ihr Text wird erst geteilt, wenn Sie eine Position ändern. Eine Position zeigt ihr Ergebnis: **Netto**, Steuer, **Brutto**. Die Summen
 unten (**Summen**) listen je Steuersatz Netto und Steuer sowie **Summe netto**, **Umsatzsteuer** und
 **Gesamtbetrag brutto**. Sie erscheinen nach dem Speichern, denn der Server rechnet.
 
@@ -101,6 +115,16 @@ Für jede Position schlägt MARIE die Steuer aus Kunde und Leistungstag vor („
 steht dort „Dafür gibt es keine verifizierte Regel“: Sie wählen die Steuer bei jeder Position selbst; MARIE setzt
 nichts still ein. Die Hinweise, die später auf der Rechnung stehen, zeigt der Block **Hinweise, die auf der
 Rechnung stehen** in der Sprache der Rechnung.
+
+### Lieferung von Waren in ein anderes EU-Land
+
+Für die steuerfreie innergemeinschaftliche Lieferung gibt es den Steuercode „innergemeinschaftliche Lieferung“.
+Er braucht die UID Ihres Unternehmens und die UID des Kunden in einem anderen EU-Mitgliedstaat; fehlt eine, ist
+der Code nicht zulässig. Die Rechnung trägt dann den Hinweis auf die steuerfreie innergemeinschaftliche Lieferung
+(Textvorschlag von MARIE, steuerlich nicht geprüft). Der Editor schlägt diesen Code nie von selbst vor, weil MARIE
+nicht weiß, ob wirklich Waren in das andere Land gelangen; Sie wählen ihn in der Liste der Steuercodes der Position.
+Die Lieferung erscheint danach in der Zusammenfassenden Meldung
+([umsatzsteuer.md](umsatzsteuer.md)).
 
 ### Rabatt auf das ganze Dokument
 
@@ -268,7 +292,7 @@ Rechte: `invoices:read`, `invoices:write`, `invoices:issue`, `ledger:write` (Zah
 - `invoice.issue`: ausstellen (Risiko `irreversible`; nötig: Freigabe einer Person, Hinweise mit ihrer Kennung in
   `acknowledgedWarnings`).
 - `invoice.get`, `invoice.list`, `invoice.history`, `invoice.find_by_number`, `invoice.find_cancellation_by_number`:
-  lesen und suchen. `invoice.get_file` liefert das PDF; jeder Abruf steht im Zugriffsprotokoll.
+  lesen und suchen (`invoice.list` auch nach Zeitraum `from`/`to` mit `dateField`, nach Betrag `amountFrom`/`amountTo`; die Suche liest ein Wort wie „49,90“ auch als Betrag). `invoice.get_file` liefert das PDF; jeder Abruf steht im Zugriffsprotokoll.
 - `invoice.record_payment`, `invoice.record_refund`: Zahlung und Rückzahlung als Buchungsentwurf; gebucht wird im
   Journal.
 - `invoice.cancel`: Stornobeleg ausstellen (Risiko `irreversible`).

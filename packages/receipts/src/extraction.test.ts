@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { fieldLevel, fieldUnchanged, proposeFromPrediction, type ModelPrediction } from './extraction.js';
+import { fieldLevel, fieldUnchanged, heldLinePositions, lineSubjectsOf, proposeFromPrediction, type LineAssignment, type ModelPrediction } from './extraction.js';
+import type { SupplierHistoryReceipt } from './supplier-history.js';
 import type { ReceiptDetail } from './repository.js';
 
 const full: ModelPrediction = {
@@ -68,7 +69,7 @@ describe('proposeFromPrediction', () => {
     for (const reasons of [['grounded'], ['arithmetic_failed'], ['arithmetic_ok', 'arithmetic_failed']]) {
       const proposal = proposeFromPrediction({ fields: { net: { value: 100_00 }, taxBreakdown: { value: [{ rateBp: 2000, base: 100_00, tax: 20_00 }], confidence: 0.3, reasons } } }, 'invoice');
       expect(proposal.lines).toEqual([]);
-      expect(proposal.problems.map((problem) => problem.code)).toEqual(['lines_not_taken']);
+      expect(proposal.problems.map((problem) => problem.code)).toEqual(['lines_breakdown_failed']);
       expect(proposal.fields.map((field) => field.name)).toEqual(['netTotal']);
     }
   });
@@ -76,7 +77,7 @@ describe('proposeFromPrediction', () => {
   it('says when nothing was found', () => {
     const proposal = proposeFromPrediction({ fields: {} }, 'invoice');
     expect(proposal.patch).toEqual({});
-    expect(proposal.problems.map((problem) => problem.code)).toEqual(['lines_not_taken', 'nothing_found']);
+    expect(proposal.problems.map((problem) => problem.code)).toEqual(['lines_no_breakdown', 'nothing_found']);
   });
 
   it('turns the negative amounts of a credit note into the positive amounts credited', () => {
@@ -109,6 +110,70 @@ describe('proposeFromPrediction', () => {
     const proposal = proposeFromPrediction({ fields: { supplierName: { value: 'x'.repeat(500) }, paymentReference: { value: 'r'.repeat(300) } } }, 'invoice');
     expect(proposal.patch.supplierName).toHaveLength(300);
     expect(proposal.patch.paymentHints?.reference).toHaveLength(140);
+  });
+});
+
+describe('a line from the totals (ADR-0057 section 1)', () => {
+  const read = (fields: ModelPrediction['fields'], kind: 'invoice' | 'credit_note' = 'invoice') => proposeFromPrediction({ fields: { documentKind: { value: kind }, ...fields } }, 'invoice');
+  const linesField = (proposal: ReturnType<typeof read>) => proposal.fields.find((field) => field.name === 'lines');
+
+  it('makes one line from net and gross, with the rate as its text when it is a whole percent', () => {
+    const proposal = read({ net: { value: 100_00, confidence: 0.95, reasons: ['grounded'] }, gross: { value: 120_00, confidence: 0.7, reasons: ['no_text_layer'] } });
+    expect(proposal.lines).toEqual([{ description: '20 %', accountId: null, taxCodeKey: null, net: 100_00, tax: 20_00, asset: null }]);
+    expect(proposal.problems).toEqual([]);
+    expect(linesField(proposal)).toMatchObject({ value: [{ rateBp: 2000, net: 100_00, tax: 20_00 }], confidence: 0.7 });
+    expect(linesField(proposal)?.reasons).toEqual(['derived_from_totals', 'grounded', 'no_text_layer']);
+  });
+
+  it('takes a consistent tax total along, within one cent, and refuses an inconsistent one', () => {
+    expect(read({ net: { value: 100_00 }, tax: { value: 20_01 }, gross: { value: 120_00 } }).lines).toHaveLength(1);
+    const proposal = read({ net: { value: 100_00 }, tax: { value: 19_00 }, gross: { value: 120_00 } });
+    expect(proposal.lines).toEqual([]);
+    expect(proposal.problems.map((problem) => problem.code)).toEqual(['lines_no_breakdown']);
+  });
+
+  it('leaves the text empty when the tax is no whole percent of the net', () => {
+    const proposal = read({ net: { value: 100_00 }, gross: { value: 119_87 } });
+    expect(proposal.lines[0]).toMatchObject({ description: '–', net: 100_00, tax: 19_87 });
+    expect(linesField(proposal)?.value).toEqual([{ rateBp: null, net: 100_00, tax: 19_87 }]);
+  });
+
+  it('proposes no line from gross alone, from net alone, or when the gross is smaller than the net', () => {
+    for (const fields of [{ gross: { value: 120_00 } }, { net: { value: 100_00 } }, { net: { value: 100_00 }, gross: { value: 90_00 } }, { net: { value: 100_00 }, gross: { value: -120_00 } }]) {
+      const proposal = read(fields);
+      expect(proposal.lines).toEqual([]);
+      expect(linesField(proposal)).toBeUndefined();
+      expect(proposal.problems.map((problem) => problem.code)).toContain('lines_no_breakdown');
+    }
+  });
+
+  it('turns a credit note and proposes positive amounts', () => {
+    const proposal = read({ net: { value: -100_00 }, gross: { value: -120_00 } }, 'credit_note');
+    expect(proposal.lines[0]).toMatchObject({ net: 100_00, tax: 20_00 });
+  });
+
+  it('takes net equal to gross as a line without tax, only because both were read', () => {
+    const proposal = read({ net: { value: 50_00 }, gross: { value: 50_00 } });
+    expect(proposal.lines[0]).toMatchObject({ description: '0 %', net: 50_00, tax: 0 });
+  });
+
+  it('prefers a breakdown that passed, and a failed one still allows the line of the totals', () => {
+    const passed = read({ net: { value: 100_00 }, gross: { value: 120_00 }, taxBreakdown: { value: [{ rateBp: 2000, base: 100_00, tax: 20_00 }], reasons: ['arithmetic_ok'] } });
+    expect(linesField(passed)?.reasons).not.toContain('derived_from_totals');
+    const failed = read({ net: { value: 100_00 }, gross: { value: 120_00 }, taxBreakdown: { value: [{ rateBp: 1000, base: 100_00, tax: 20_00 }], reasons: ['arithmetic_failed'] } });
+    expect(linesField(failed)?.reasons[0]).toBe('derived_from_totals');
+    expect(failed.problems).toEqual([]);
+  });
+
+  it('says why there is no line: no breakdown, or a breakdown whose arithmetic did not pass', () => {
+    expect(read({ net: { value: 100_00 } }).problems.map((problem) => problem.code)).toEqual(['lines_no_breakdown']);
+    expect(read({ taxBreakdown: { value: [{ rateBp: 2000, base: 100_00, tax: 20_00 }], reasons: ['arithmetic_failed'] } }).problems.map((problem) => problem.code)).toEqual(['lines_breakdown_failed']);
+  });
+
+  it('is never supported, and doubt when the totals are', () => {
+    expect(fieldLevel(0.97, ['derived_from_totals', 'grounded'])).toBe('check');
+    expect(fieldLevel(null, ['derived_from_totals'])).toBe('check');
+    expect(fieldLevel(0.3, ['derived_from_totals', 'not_grounded'])).toBe('doubt');
   });
 });
 
@@ -182,5 +247,122 @@ describe('fieldUnchanged', () => {
     expect(fieldUnchanged(receipt, field([{ rateBp: 2000, net: 100_00, tax: 20_00 }]))).toBe(true);
     expect(fieldUnchanged(receipt, field([{ rateBp: 2000, net: 90_00, tax: 18_00 }]))).toBe(false);
     expect(fieldUnchanged(receipt, field([]))).toBe(false);
+  });
+});
+
+describe('the subject of a line and its category (ADR-0057 sections 3 and 5)', () => {
+  const diesel: ModelPrediction = {
+    fields: {
+      ...full.fields,
+      taxBreakdown: { value: [{ rateBp: 2000, base: 100_00, tax: 20_00, subject: ' Diesel ' }], confidence: 0.9, reasons: ['grounded', 'arithmetic_ok'] },
+    },
+  };
+  const rates = new Map([['AT:vat.standard', 2000], ['AT:vat.reduced', 1000], ['AT:vat.none', 0]]);
+  const accounts = new Map([
+    ['kfz', { usable: true, code: 'AT:vat.standard' as string | null }],
+    ['food', { usable: true, code: 'AT:vat.reduced' as string | null }],
+    ['wages', { usable: true, code: 'AT:vat.none' as string | null }],
+    ['bare', { usable: true, code: null as string | null }],
+    ['archived', { usable: false, code: 'AT:vat.standard' as string | null }],
+  ]);
+  const assignment = (categories: (string | null)[], history: SupplierHistoryReceipt[] = []): LineAssignment => ({
+    categories,
+    history,
+    environment: {
+      categoryUsable: (id) => accounts.get(id)?.usable === true,
+      defaultTaxCodeOf: (id) => accounts.get(id)?.code ?? null,
+      taxCodeRate: (key) => rates.get(key),
+    },
+  });
+  const earlier = (accountId: string, taxCodeKey: string, net = 50_00, tax = 10_00): SupplierHistoryReceipt => ({
+    id: 'h1', issueDate: '2026-06-01', createdAt: '2026-06-01T10:00:00Z', supplierName: 'Papier GmbH', supplierVatId: null, lines: [{ position: 1, accountId, taxCodeKey, net, tax }],
+  });
+
+  it('uses the subject as the description, cut and trimmed, and the rate text where there is none', () => {
+    expect(proposeFromPrediction(diesel, 'invoice').lines[0]?.description).toBe('Diesel');
+    expect(proposeFromPrediction(full, 'invoice').lines[0]?.description).toBe('20 %');
+    const long = { fields: { ...full.fields, taxBreakdown: { value: [{ rateBp: 2000, base: 100_00, tax: 20_00, subject: 'x'.repeat(400) }], confidence: 0.9, reasons: ['arithmetic_ok'] } } };
+    expect(proposeFromPrediction(long, 'invoice').lines[0]?.description).toHaveLength(300);
+  });
+
+  it('uses the subject of the document for the line made from the totals', () => {
+    const totals: ModelPrediction = { fields: { net: { value: 100_00, confidence: 0.9 }, gross: { value: 120_00, confidence: 0.9 }, subject: { value: 'Hosting Dezember' } } };
+    const proposal = proposeFromPrediction(totals, 'invoice');
+    expect(proposal.lines[0]?.description).toBe('Hosting Dezember');
+    expect(proposal.subjects).toEqual(['Hosting Dezember']);
+    expect(proposeFromPrediction({ fields: { net: totals.fields.net, gross: totals.fields.gross } }, 'invoice').lines[0]?.description).toBe('20 %');
+    // the subject of the document is not used where the tax breakdown gave the lines
+    expect(proposeFromPrediction({ fields: { ...diesel.fields, subject: { value: 'Something else' } } }, 'invoice').subjects).toEqual(['Diesel']);
+  });
+
+  it('lists the subjects per proposed line, null where the document does not say', () => {
+    expect(lineSubjectsOf(diesel)).toEqual(['Diesel']);
+    expect(lineSubjectsOf(full)).toEqual([null]);
+    const two: ModelPrediction = { fields: { taxBreakdown: { value: [{ rateBp: 2000, base: 100_00, tax: 20_00, subject: 'Diesel' }, { rateBp: 1000, base: 0, tax: 0 }, { rateBp: 1000, base: 50_00, tax: 5_00 }], reasons: ['arithmetic_ok'] } } };
+    expect(lineSubjectsOf(two)).toEqual(['Diesel', null]);
+  });
+
+  it('gives the line its category and the default tax code when its rate fits, and records both fields', () => {
+    const proposal = proposeFromPrediction(diesel, 'invoice', 'expense', assignment(['kfz']));
+    expect(proposal.lines[0]).toMatchObject({ description: 'Diesel', accountId: 'kfz', taxCodeKey: 'AT:vat.standard' });
+    const categories = proposal.fields.find((field) => field.name === 'lineCategories');
+    expect(categories).toMatchObject({ value: [{ position: 1, accountId: 'kfz' }], reasons: ['assigned_from_subject'] });
+    expect(proposal.fields.find((field) => field.name === 'lineTaxCodes')).toMatchObject({ value: [{ position: 1, taxCodeKey: 'AT:vat.standard', source: 'category_default' }], reasons: ['category_default'] });
+    // the subject is no stored field and appears in no field value but the description of the line
+    expect(JSON.stringify(proposal.fields)).not.toContain('Diesel');
+  });
+
+  it('takes the code earlier receipts of the supplier had with this category and rate when they agree (rule a)', () => {
+    const proposal = proposeFromPrediction(diesel, 'invoice', 'expense', assignment(['kfz'], [earlier('kfz', 'AT:vat.reduced', 50_00, 10_00)]));
+    expect(proposal.lines[0]?.taxCodeKey).toBe('AT:vat.reduced');
+    expect(proposal.fields.find((field) => field.name === 'lineTaxCodes')).toMatchObject({ reasons: ['from_history'] });
+  });
+
+  it('proposes no code when the default does not fit the rate, or the category has none (rule c)', () => {
+    const reduced = proposeFromPrediction(diesel, 'invoice', 'expense', assignment(['food']));
+    expect(reduced.lines[0]).toMatchObject({ accountId: 'food', taxCodeKey: null });
+    expect(reduced.fields.some((field) => field.name === 'lineTaxCodes')).toBe(false);
+    expect(proposeFromPrediction(diesel, 'invoice', 'expense', assignment(['bare'])).lines[0]).toMatchObject({ accountId: 'bare', taxCodeKey: null });
+  });
+
+  it('never proposes a code at 0 %, not even a default that is a zero-rate code', () => {
+    const zero: ModelPrediction = { fields: { taxBreakdown: { value: [{ rateBp: 0, base: 100_00, tax: 0, subject: 'Lohn' }], reasons: ['arithmetic_ok'] } } };
+    const proposal = proposeFromPrediction(zero, 'invoice', 'expense', assignment(['wages']));
+    expect(proposal.lines[0]).toMatchObject({ accountId: 'wages', taxCodeKey: null });
+    expect(proposal.fields.some((field) => field.name === 'lineTaxCodes')).toBe(false);
+    // and not through the history either
+    expect(proposeFromPrediction(zero, 'invoice', 'expense', assignment(['kfz'], [earlier('kfz', 'AT:vat.standard')])).lines[0]?.taxCodeKey).toBeNull();
+  });
+
+  it('drops a category that is not usable (inactive, wrong direction, unknown) and keeps the others', () => {
+    const two: ModelPrediction = { fields: { taxBreakdown: { value: [{ rateBp: 2000, base: 100_00, tax: 20_00, subject: 'Diesel' }, { rateBp: 1000, base: 50_00, tax: 5_00, subject: 'Brot' }], reasons: ['arithmetic_ok'] } } };
+    const proposal = proposeFromPrediction(two, 'invoice', 'expense', assignment(['archived', 'food']));
+    expect(proposal.lines.map((line) => line.accountId)).toEqual([null, 'food']);
+    expect(proposal.fields.find((field) => field.name === 'lineCategories')?.value).toEqual([{ position: 2, accountId: 'food' }]);
+    const nothing = proposeFromPrediction(diesel, 'invoice', 'expense', assignment(['unknown-id']));
+    expect(nothing.lines[0]).toMatchObject({ accountId: null, taxCodeKey: null });
+    expect(nothing.fields.some((field) => field.name === 'lineCategories' || field.name === 'lineTaxCodes')).toBe(false);
+    expect(proposeFromPrediction(diesel, 'invoice', 'expense', assignment([null])).lines[0]?.accountId).toBeNull();
+  });
+
+  it('is check on the page, never quiet', () => {
+    const proposal = proposeFromPrediction(diesel, 'invoice', 'expense', assignment(['kfz']));
+    for (const name of ['lineCategories', 'lineTaxCodes']) {
+      const field = proposal.fields.find((candidate) => candidate.name === name);
+      expect(fieldLevel(field?.confidence ?? null, field?.reasons ?? [])).toBe('check');
+    }
+  });
+
+  it('compares per line which proposal the receipt still holds', () => {
+    const proposal = proposeFromPrediction(diesel, 'invoice', 'expense', assignment(['kfz']));
+    const categories = proposal.fields.find((field) => field.name === 'lineCategories') as never;
+    const codes = proposal.fields.find((field) => field.name === 'lineTaxCodes') as never;
+    const receipt = (accountId: string | null, taxCodeKey: string | null) => ({ lines: [{ position: 1, accountId, taxCodeKey }] }) as unknown as ReceiptDetail;
+    expect(fieldUnchanged(receipt('kfz', 'AT:vat.standard'), categories)).toBe(true);
+    expect(heldLinePositions(receipt('kfz', 'AT:vat.standard'), codes)).toEqual([{ position: 1, reason: 'category_default' }]);
+    expect(fieldUnchanged(receipt('food', 'AT:vat.standard'), categories)).toBe(false);
+    expect(fieldUnchanged(receipt('food', 'AT:vat.standard'), codes)).toBe(true);
+    expect(fieldUnchanged(receipt('kfz', null), codes)).toBe(false);
+    expect(heldLinePositions({ lines: [] } as unknown as ReceiptDetail, categories)).toEqual([]);
   });
 });

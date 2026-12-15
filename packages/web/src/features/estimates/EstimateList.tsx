@@ -6,7 +6,10 @@ import { useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
-import { MarkOf, OpenInquiryFilter, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
+import { MarkOf, useInquiryMarks, useOpenInquiryExtra, useOpenInquiryIds } from '../inquiries/marks';
+import { FilterCurrencyNote, FilteredEmpty, ListToolbar, activeFilterCount, emptyListFilters, listFiltersToSearch, periodRange, useVatDateChoices, type ListFilterBarOptions, type ListFilterOptions, type ListFilters } from '../filters';
+import { filterParams, useRouteFilterChange } from '../filters/useRouteFilters';
+import { todayIso } from '../../i18n/format';
 import styles from '../invoices/Invoices.module.css';
 
 export const ESTIMATE_TABS = ['draft', 'issued', 'accepted', 'declined', 'expired'] as const;
@@ -15,10 +18,17 @@ export const isEstimateTab = (value: unknown): value is EstimateTab => typeof va
 
 type Row = CommandOutput<'estimate.list'>['documents'][number];
 
+/** What the estimate list's filters know (ADR-0053): the estimate date and the amount; no second date, direction or dropped records. */
+export const ESTIMATE_FILTER_OPTIONS: ListFilterOptions = { amount: true };
+
 /** Estimates by state; "Abgelaufen" is a filter the server derives from the validity, not a state. */
-export function EstimateList({ tab, search }: { tab: EstimateTab; search: string }) {
+export function EstimateList({ tab, search, filters }: { tab: EstimateTab; search: string; filters: ListFilters }) {
   const { t, money, date } = useI18n();
   const navigate = useNavigate();
+  const changeFilters = useRouteFilterChange('/estimates');
+  const params = filterParams(filters, []);
+  const filterSearch = listFiltersToSearch(filters);
+  const barOptions: ListFilterBarOptions = { ...ESTIMATE_FILTER_OPTIONS, dateLabel: t('estimates.filter.dateLabel') };
   const canWrite = useCan('estimates:write');
   const [query, setQuery] = useState(search);
   const body = useRef<HTMLTableSectionElement>(null);
@@ -29,15 +39,16 @@ export function EstimateList({ tab, search }: { tab: EstimateTab; search: string
     return () => clearTimeout(timer);
   }, [query]);
   const [withInquiry, setWithInquiry] = useState(false);
+  const inquiryFilter = useOpenInquiryExtra(withInquiry, setWithInquiry);
   // "With an open inquiry": the server names the ids (up to 500); the list command then loads exactly those.
   const open = useOpenInquiryIds('estimate', withInquiry);
   const ids = withInquiry ? open.data?.ids : undefined;
   const list = useInfiniteQuery({
     enabled: !withInquiry || ids !== undefined,
-    queryKey: ['command', 'estimate.list', 'pages', tab, searched, ids ?? null],
+    queryKey: ['command', 'estimate.list', 'pages', tab, searched, params, ids ?? null],
     placeholderData: keepPreviousData,
     initialPageParam: undefined as string | undefined,
-    queryFn: ({ pageParam, signal }) => callCommand('estimate.list', { status: tab, limit: 100, ...(searched !== '' && { search: searched }), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
+    queryFn: ({ pageParam, signal }) => callCommand('estimate.list', { status: tab, limit: 100, ...params, ...(searched !== '' && { search: searched }), ...(ids !== undefined && { ids }), ...(pageParam !== undefined && { afterId: pageParam }) }, { signal }),
     getNextPageParam: (last) => last.nextAfterId ?? undefined,
     staleTime: 10_000,
   });
@@ -52,7 +63,7 @@ export function EstimateList({ tab, search }: { tab: EstimateTab; search: string
     event.preventDefault();
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? ESTIMATE_TABS.length - 1 : (Math.max(current, 0) + delta + ESTIMATE_TABS.length) % ESTIMATE_TABS.length;
     const value = ESTIMATE_TABS[next] as EstimateTab;
-    void navigate({ to: '/estimates', search: value === 'issued' ? {} : { tab: value } }).then(() => document.getElementById(`estimates-tab-${value}`)?.focus());
+    void navigate({ to: '/estimates', search: { ...(value !== 'issued' && { tab: value }), ...(search !== '' && { q: search }), ...filterSearch } }).then(() => document.getElementById(`estimates-tab-${value}`)?.focus());
   };
 
   const onRowKey = (event: KeyboardEvent<HTMLTableSectionElement>): void => {
@@ -89,7 +100,7 @@ export function EstimateList({ tab, search }: { tab: EstimateTab; search: string
               aria-controls="estimates-panel"
               tabIndex={value === tab ? 0 : -1}
               to="/estimates"
-              search={value === 'issued' ? {} : { tab: value }}
+              search={{ ...(value !== 'issued' && { tab: value }), ...(query.trim() !== '' && { q: query.trim() }), ...filterSearch }}
               className={styles['tab']}
               data-active={value === tab}
             >
@@ -98,11 +109,12 @@ export function EstimateList({ tab, search }: { tab: EstimateTab; search: string
           ))}
         </div>
         <div id="estimates-panel" role="tabpanel" aria-labelledby={`estimates-tab-${tab}`} className="stack">
-          <div className="field">
-            <label htmlFor="estimate-search">{t('estimates.search')}</label>
-            <input id="estimate-search" className="input" type="search" value={query} onChange={(event) => setQuery(event.target.value)} placeholder={t('estimates.search.placeholder')} autoComplete="off" />
-          </div>
-          <OpenInquiryFilter checked={withInquiry} onChange={setWithInquiry} />
+          <ListToolbar
+            search={{ id: 'estimate-search', label: t('estimates.search'), placeholder: t('estimates.search.placeholder'), value: query, onChange: setQuery }}
+            filters={{ value: filters, onChange: changeFilters, options: barOptions }}
+            extras={[inquiryFilter]}
+          />
+          {(filters.amountFrom !== undefined || filters.amountTo !== undefined) && rows.some((row) => row.currency !== 'EUR') && <FilterCurrencyNote />}
           {open.isError && <ErrorNotice error={open.error} />}
           {list.isError && <ErrorNotice error={list.error} />}
           {withInquiry && open.data?.capped === true && (
@@ -114,6 +126,8 @@ export function EstimateList({ tab, search }: { tab: EstimateTab; search: string
             <p role="status" className="muted">
               {t('common.loading')}
             </p>
+          ) : rows.length === 0 && activeFilterCount(filters, ESTIMATE_FILTER_OPTIONS) > 0 ? (
+            <FilteredEmpty onClear={() => changeFilters(emptyListFilters())} />
           ) : rows.length === 0 ? (
             <section className="card stack" aria-labelledby="estimates-empty">
               <h2 id="estimates-empty" className="h3">

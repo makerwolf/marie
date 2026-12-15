@@ -31,8 +31,11 @@ import {
   type NumberSequence,
   type DocumentDeliveryRecord,
   type NewDocumentDelivery,
+  type DocumentTurnover,
+  type RecapitulativeDocumentRow,
   type OpenInvoiceTotals,
 } from '@marie/invoicing';
+import { searchAmountOf } from '@marie/core';
 import { sql } from 'kysely';
 import { parseSafeInteger } from './connection.js';
 import {
@@ -46,6 +49,7 @@ import {
   type RevisionRow,
   type SequenceRow,
   guarded,
+  jsonOrNull,
   iso,
   json,
   named,
@@ -76,10 +80,12 @@ export class PgDocumentRepository implements DocumentRepository {
 
   async #insertLines(documentId: string, lines: readonly NewDocumentLine[]): Promise<void> {
     for (const line of lines) {
+      // a legacy line (ADR-0054) is written back as it is: its one text, no name
+      const legacy = line.legacyText !== undefined && line.legacyText !== null;
       await sql`
-        INSERT INTO document_line (organization_id, document_id, position, description, quantity_milli, unit, unit_price, discount_bp, discount_amount, account_id, tax_code,
+        INSERT INTO document_line (organization_id, document_id, position, description, name, description_rich, quantity_milli, unit, unit_price, discount_bp, discount_amount, account_id, tax_code,
           tax_rate_bp, unit_price_net, discount_net, document_discount_net, net, tax, gross, item_id)
-        VALUES (${this.#organizationId}, ${documentId}, ${line.position}, ${line.description}, ${line.quantityMilli}, ${line.unit}, ${line.unitPrice}, ${line.discountBp}, ${line.discountAmount},
+        VALUES (${this.#organizationId}, ${documentId}, ${line.position}, ${legacy ? line.legacyText : null}, ${legacy ? null : line.name}, ${legacy ? null : jsonOrNull(line.description)}::jsonb, ${line.quantityMilli}, ${line.unit}, ${line.unitPrice}, ${line.discountBp}, ${line.discountAmount},
           ${line.accountId}, ${line.taxCodeKey}, ${line.rateBp}, ${line.unitPriceNet}, ${line.discountNet}, ${line.documentDiscountNet ?? 0}, ${line.net}, ${line.tax}, ${line.gross}, ${line.itemId ?? null})`.execute(this.#db);
     }
   }
@@ -228,6 +234,85 @@ export class PgDocumentRepository implements DocumentRepository {
     }));
   }
 
+  async turnoverByMonth(range: { readonly from: string; readonly to: string }, currency: string): Promise<DocumentTurnover> {
+    // The day of the supply: the last service day; an advance invoice counts when it is issued. A cancelled invoice and its cancellation document count for nothing
+    // (the cancellation document is not of the type invoice). What a deduction holds of a line (document_deduction.allocation) is not a new supply.
+    const day = sql`CASE WHEN d.kind = 'advance' THEN d.issue_date ELSE d.service_date_to END`;
+    const rows = (
+      await sql<{ year: number; month: number; account_id: string; tax_code: string; net: string; gross: string }>`
+        SELECT extract(year FROM ${day})::int AS year, extract(month FROM ${day})::int AS month, l.account_id, l.tax_code,
+          sum(l.net - coalesce(h.net, 0)) AS net, sum(l.gross - coalesce(h.gross, 0)) AS gross
+        FROM document d
+        JOIN document_line l ON l.organization_id = d.organization_id AND l.document_id = d.id
+        LEFT JOIN LATERAL (
+          SELECT sum((e ->> 'net')::bigint) AS net, sum((e ->> 'net')::bigint + (e ->> 'tax')::bigint) AS gross
+          FROM document_deduction x CROSS JOIN LATERAL jsonb_array_elements(x.allocation) e
+          WHERE x.organization_id = d.organization_id AND x.final_document_id = d.id AND (e ->> 'position')::int = l.position
+        ) h ON true
+        WHERE d.organization_id = ${this.#organizationId} AND d.type IN ('invoice', 'credit_note') AND d.status NOT IN ('draft', 'cancelled')
+          AND d.currency = ${currency} AND ${day} >= ${range.from} AND ${day} <= ${range.to}
+        GROUP BY 1, 2, l.account_id, l.tax_code
+        ORDER BY 1, 2, l.account_id, l.tax_code`.execute(this.#db)
+    ).rows;
+    const foreign = (
+      await sql<{ n: string }>`
+        SELECT count(*) AS n FROM document d
+        WHERE d.organization_id = ${this.#organizationId} AND d.type IN ('invoice', 'credit_note') AND d.status NOT IN ('draft', 'cancelled')
+          AND d.currency <> ${currency} AND ${day} >= ${range.from} AND ${day} <= ${range.to}`.execute(this.#db)
+    ).rows;
+    return {
+      rows: rows.map((row) => ({ year: row.year, month: row.month, accountId: row.account_id, taxCodeKey: row.tax_code, net: parseSafeInteger(row.net), gross: parseSafeInteger(row.gross) })),
+      foreignCurrencyDocuments: parseSafeInteger(foreign[0]?.n ?? '0'),
+    };
+  }
+
+  async recapitulativeRows(input: { readonly taxCodes: readonly string[]; readonly from: string; readonly to: string }): Promise<readonly RecapitulativeDocumentRow[]> {
+    if (input.taxCodes.length === 0) return [];
+    // One row per document and tax code. The cancellation document is the source of a 'cancels' link; a draft cancellation does not count. What a deduction holds of
+    // a line (document_deduction.allocation) is not a new supply, as in turnoverByMonth.
+    const rows = (
+      await sql<{
+        id: string; number: string | null; type: 'invoice' | 'credit_note'; kind: 'regular' | 'advance' | 'final'; status: string; issue_date: string; service_date_to: string; currency: string; tax_code: string;
+        net: string; vat_id: string | null; customer_name: string | null; cancel_id: string | null; cancel_number: string | null; cancel_issue_date: string | null;
+      }>`
+        SELECT d.id, d.number, d.type, d.kind, d.status, d.issue_date, d.service_date_to, d.currency, l.tax_code,
+          sum(l.net - coalesce(h.net, 0)) AS net,
+          coalesce(d.contact_snapshot ->> 'vatId', c.vat_id) AS vat_id, coalesce(d.contact_snapshot ->> 'name', c.name) AS customer_name,
+          x.id AS cancel_id, x.number AS cancel_number, x.issue_date AS cancel_issue_date
+        FROM document d
+        JOIN document_line l ON l.organization_id = d.organization_id AND l.document_id = d.id
+        LEFT JOIN LATERAL (
+          SELECT sum((e ->> 'net')::bigint) AS net
+          FROM document_deduction y CROSS JOIN LATERAL jsonb_array_elements(y.allocation) e
+          WHERE y.organization_id = d.organization_id AND y.final_document_id = d.id AND (e ->> 'position')::int = l.position
+        ) h ON true
+        LEFT JOIN contact c ON c.organization_id = d.organization_id AND c.id = d.contact_id
+        LEFT JOIN document_link k ON k.organization_id = d.organization_id AND k.to_document_id = d.id AND k.relation = 'cancels'
+        LEFT JOIN document x ON x.organization_id = k.organization_id AND x.id = k.from_document_id AND x.status <> 'draft'
+        WHERE d.organization_id = ${this.#organizationId} AND d.type IN ('invoice', 'credit_note') AND d.status <> 'draft'
+          AND l.tax_code = ANY(${sql.val([...input.taxCodes])}::text[])
+          AND ((d.issue_date >= ${input.from} AND d.issue_date <= ${input.to}) OR (d.service_date_to >= ${input.from} AND d.service_date_to <= ${input.to})
+            OR (x.issue_date >= ${input.from} AND x.issue_date <= ${input.to}))
+        GROUP BY d.id, c.id, x.id, l.tax_code
+        ORDER BY d.id, l.tax_code`.execute(this.#db)
+    ).rows;
+    return rows.map((row) => ({
+      documentId: row.id,
+      number: row.number,
+      type: row.type,
+      kind: row.kind,
+      status: row.status as RecapitulativeDocumentRow['status'],
+      issueDate: row.issue_date,
+      serviceTo: row.service_date_to,
+      currency: row.currency.trim(),
+      taxCodeKey: row.tax_code,
+      net: parseSafeInteger(row.net),
+      vatId: row.vat_id,
+      customerName: row.customer_name,
+      cancelledBy: row.cancel_id === null || row.cancel_issue_date === null ? null : { documentId: row.cancel_id, number: row.cancel_number, issueDate: row.cancel_issue_date },
+    }));
+  }
+
   async list(filter: DocumentFilter): Promise<readonly DocumentSummary[]> {
     // A reopened invoice is still the issued invoice for clients (see `documentStatus`).
     const status = filter.status === undefined ? sql`` : filter.status === 'issued' ? sql`AND d.status IN ('issued', 'reopened')` : sql`AND d.status = ${filter.status}`;
@@ -238,27 +323,50 @@ export class PgDocumentRepository implements DocumentRepository {
     const types = filter.types === undefined ? sql`` : sql`AND d.type = ANY(${sql.val([...filter.types])}::text[])`;
     const expired = filter.expiredOn === undefined ? sql`` : sql`AND d.type = 'estimate' AND d.status = 'issued' AND d.valid_until < ${filter.expiredOn}`;
     const contact = filter.contactId === undefined ? sql`` : sql`AND d.contact_id = ${filter.contactId}`;
-    const from = filter.from === undefined ? sql`` : sql`AND d.issue_date >= ${filter.from}`;
-    const to = filter.to === undefined ? sql`` : sql`AND d.issue_date <= ${filter.to}`;
+    // The date of the order and of the period (ADR-0053). `payment`: the latest posted payment, inside the period when there is one.
+    const dateField = filter.dateField ?? 'issue';
+    const paymentRange = sql`${filter.from === undefined ? sql`` : sql`AND p.payment_date >= ${filter.from}`} ${filter.to === undefined ? sql`` : sql`AND p.payment_date <= ${filter.to}`}`;
+    const sortDate =
+      dateField === 'issue'
+        ? sql`d.issue_date`
+        : dateField === 'supply'
+          ? sql`d.service_date_to`
+          : sql`(SELECT max(p.payment_date) FROM document_payment p WHERE p.organization_id = d.organization_id AND p.document_id = d.id AND p.state = 'posted' ${paymentRange})`;
+    const hasPeriod = filter.from !== undefined || filter.to !== undefined;
+    const period =
+      !hasPeriod ? sql`` : dateField === 'payment' ? sql`AND ${sortDate} IS NOT NULL` : sql`${filter.from === undefined ? sql`` : sql`AND ${sortDate} >= ${filter.from}`} ${filter.to === undefined ? sql`` : sql`AND ${sortDate} <= ${filter.to}`}`;
+    const amountFrom = filter.amountFrom === undefined ? sql`` : sql`AND abs(d.gross_total) >= ${filter.amountFrom}`;
+    const amountTo = filter.amountTo === undefined ? sql`` : sql`AND abs(d.gross_total) <= ${filter.amountTo}`;
     const only = filter.ids === undefined ? sql`` : sql`AND d.id = ANY(${sql.val([...filter.ids])}::uuid[])`;
-    const after = filter.afterId === undefined ? sql`` : sql`AND d.id < ${filter.afterId}::uuid`;
     // One condition per word: found in the number, the name of the contact or the description of any line (one query, no extra index).
     const search = (filter.search ?? '')
       .split(/\s+/u)
       .filter((word) => word !== '')
       .map((word) => {
         const pattern = `%${word.replace(/[\\%_]/g, '\\$&')}%`;
-        return sql`AND (unaccent(d.number) ILIKE unaccent(${pattern})
+        const amount = searchAmountOf(word);
+        return sql`AND (${amount === undefined ? sql`false` : sql`abs(d.gross_total) = ${amount}`} OR unaccent(d.number) ILIKE unaccent(${pattern})
           OR unaccent(coalesce(d.contact_snapshot->>'name', (SELECT c.name FROM contact c WHERE c.organization_id = d.organization_id AND c.id = d.contact_id))) ILIKE unaccent(${pattern})
           OR unaccent(d.buyer_address) ILIKE unaccent(${pattern})
-          OR EXISTS (SELECT 1 FROM document_line l WHERE l.organization_id = d.organization_id AND l.document_id = d.id AND unaccent(l.description) ILIKE unaccent(${pattern})))`;
+          OR EXISTS (SELECT 1 FROM document_line l WHERE l.organization_id = d.organization_id AND l.document_id = d.id AND (unaccent(coalesce(l.description, l.name || ' ' || rich_text_search_text(l.description_rich))) ILIKE unaccent(${pattern}))))`;
       });
+    const where = sql`d.organization_id = ${this.#organizationId} ${status} ${statuses} ${overdue} ${type} ${kind} ${types} ${expired} ${contact} ${period} ${amountFrom} ${amountTo} ${only} ${sql.join(search, sql` `)}`;
+    // Keyset on (sort date, id), newest first; a document without a date (unpaid, with `payment` and no period) comes first.
+    let after = sql``;
+    if (filter.afterId !== undefined) {
+      const found = (await sql<{ sort_date: string | null }>`SELECT ${sortDate}::text AS sort_date FROM document d WHERE ${where} AND d.id = ${filter.afterId}::uuid`.execute(this.#db)).rows[0];
+      if (found === undefined) return [];
+      after =
+        found.sort_date === null
+          ? sql`AND (${sortDate} IS NOT NULL OR d.id < ${filter.afterId}::uuid)`
+          : sql`AND (${sortDate} < ${found.sort_date}::date OR (${sortDate} = ${found.sort_date}::date AND d.id < ${filter.afterId}::uuid))`;
+    }
     const rows = (
       await sql<DocumentRow>`
         SELECT d.*, (SELECT max(r.revision) FROM document_revision r WHERE r.organization_id = d.organization_id AND r.document_id = d.id)::int AS revision,
           coalesce((SELECT sum(p.amount) FROM document_payment p WHERE p.organization_id = d.organization_id AND p.document_id = d.id AND p.state = 'posted'), 0)::bigint AS paid_amount
-        FROM document d WHERE d.organization_id = ${this.#organizationId} ${status} ${statuses} ${overdue} ${type} ${kind} ${types} ${expired} ${contact} ${from} ${to} ${only} ${after} ${sql.join(search, sql` `)}
-        ORDER BY d.id DESC LIMIT ${filter.limit}`.execute(this.#db)
+        FROM document d WHERE ${where} ${after}
+        ORDER BY ${sortDate} DESC NULLS FIRST, d.id DESC LIMIT ${filter.limit}`.execute(this.#db)
     ).rows;
     const records = await this.#withKindData(rows.map(toRecord));
     return records.map((record, index) => ({ ...record, paidAmount: (rows[index] as DocumentRow).paid_amount ?? 0 }));
@@ -459,8 +567,8 @@ export class PgDocumentRepository implements DocumentRepository {
       await sql<{ seq: number; entry: Record<string, unknown>; actor_name: string | null }>`
         SELECT e.seq, e.entry, COALESCE(u.display_name, g.client_name) AS actor_name
         FROM audit_event e
-          LEFT JOIN app_user u ON e.actor_type = 'user' AND u.id::text = e.actor_id
-          LEFT JOIN agent_grant g ON g.id::text = e.entry ->> 'grantId'
+          LEFT JOIN app_user u ON e.actor_type = 'user' AND u.id = CASE WHEN e.actor_id ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN e.actor_id::uuid END
+          LEFT JOIN agent_grant g ON g.id = CASE WHEN e.entry ->> 'grantId' ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN (e.entry ->> 'grantId')::uuid END
         WHERE e.organization_id = ${this.#organizationId}
           AND e.command LIKE 'invoice.%'
           AND e.command NOT IN ('invoice.preview', 'invoice.validate', 'invoice.get', 'invoice.list', 'invoice.get_file', 'invoice.tax_suggestion', 'invoice.history', 'invoice.find_by_number', 'invoice.find_cancellation_by_number')
@@ -565,9 +673,9 @@ export class PgDocumentRepository implements DocumentRepository {
         WHERE d.organization_id = ${org} AND d.id = ${documentId} AND r.organization_id = d.organization_id AND r.document_id = d.id AND r.revision = ${episode.revision}`.execute(this.#db);
       await sql`DELETE FROM document_line WHERE organization_id = ${org} AND document_id = ${documentId}`.execute(this.#db);
       await sql`
-        INSERT INTO document_line (organization_id, document_id, position, description, quantity_milli, unit, unit_price, discount_bp, discount_amount, account_id, tax_code,
+        INSERT INTO document_line (organization_id, document_id, position, description, name, description_rich, quantity_milli, unit, unit_price, discount_bp, discount_amount, account_id, tax_code,
           tax_rate_bp, unit_price_net, discount_net, document_discount_net, net, tax, gross, item_id)
-        SELECT ${org}, ${documentId}, l.position, l.description, l.quantity_milli, l.unit, l.unit_price, l.discount_bp, l.discount_amount, l.account_id, l.tax_code,
+        SELECT ${org}, ${documentId}, l.position, l.description, l.name, l.description_rich, l.quantity_milli, l.unit, l.unit_price, l.discount_bp, l.discount_amount, l.account_id, l.tax_code,
           l.tax_rate_bp, l.unit_price_net, l.discount_net, coalesce(l.document_discount_net, 0), l.net, l.tax, l.gross, l.item_id
         FROM document_revision r, jsonb_populate_recordset(NULL::document_line, r.lines) l
         WHERE r.organization_id = ${org} AND r.document_id = ${documentId} AND r.revision = ${episode.revision}`.execute(this.#db);

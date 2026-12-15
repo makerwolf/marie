@@ -36,12 +36,13 @@ import { base64Length, decodeBase64, encodeBase64, sha256Hex } from '@marie/file
 import { organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import { ownFontOptions, ownFontRef, ownFontsForCheck, ownFontRefsOf, stylesOf } from './commands-fonts.js';
-import { logoOf, profileOf, taxEnvironment } from './engine.js';
+import { letterPaperOf, logoOf, profileOf, storedFileOf, taxEnvironment } from './engine.js';
 import { ownFontInputs } from './layout-fonts.js';
 import { extraImagesOf } from './layout-resolve.js';
 import { InvoicingError } from './errors.js';
+import type { ImagePurpose } from './logo-image.js';
 import { DOCUMENT_LAYOUT_STORE, FONT_STORE, type LayoutFiles, type LayoutRecord, type LayoutVersionRecord } from './layouts.js';
-import { LOGO_TYPES, MAX_LETTER_PAPER_BYTES, MAX_LOGO_BYTES, checkLogoBytes, storeLogoFile } from './commands-master.js';
+import { MAX_LETTER_PAPER_BYTES, MAX_LOGO_BYTES, checkLogoBytes, requireLogoFile, storeLogoFile } from './commands-master.js';
 import { MAX_LAYOUT_FILE_BYTES, buildLayoutFile, embeddedBytes, freeLayoutName, layoutFileName, parseLayoutFile, resolveFonts, type ExportImage } from './layout-file.js';
 import { ORGANIZATION_PROFILE_STORE } from './repository.js';
 import { printableSellerOf } from './snapshot.js';
@@ -145,17 +146,12 @@ function requireNameFree(name: string): void {
 }
 
 export function registerLayoutCommands(registry: CommandRegistry, countries: CountryRegistry, options: InvoiceCommandOptions): void {
-  /** A logo or letter paper of a layout is a stored file of the organization, PNG or JPEG (the same checks as the profile's logo, which `organization_logo.store` made). */
-  async function requireImage(context: HandlerContext, fileId: string | null | undefined, field = 'logoFileId'): Promise<void> {
-    if (fileId === null || fileId === undefined) return;
-    const logo = await context.tx.get(ORGANIZATION_PROFILE_STORE).logoFile(fileId);
-    if (logo === undefined) throw new InvoicingError('file_not_found', `${field} is not a stored file of this organization. Store the image with organization_logo.store first.`);
-    if (!LOGO_TYPES.has(logo.mimeType)) throw new InvoicingError('unsupported_logo', `The image (${field}) must be a PNG or JPEG image.`);
-  }
+  /** An image of a layout is a file that `organization_logo.store` marked (the same check as the profile's logo); a letter paper has its own size limit. */
+  const requireImage = (context: HandlerContext, fileId: string | null | undefined, field = 'logoFileId', purpose: ImagePurpose = 'logo'): Promise<void> => requireLogoFile(context, fileId ?? null, field, purpose);
   const requireFiles = async (context: HandlerContext, files: LayoutFiles): Promise<void> => {
     await requireImage(context, files.logoFileId);
-    await requireImage(context, files.letterPaperFileId, 'letterPaperFileId');
-    await requireImage(context, files.letterPaperFollowingFileId, 'letterPaperFollowingFileId');
+    await requireImage(context, files.letterPaperFileId, 'letterPaperFileId', 'letter_paper');
+    await requireImage(context, files.letterPaperFollowingFileId, 'letterPaperFollowingFileId', 'letter_paper');
     for (const [extraId, fileId] of Object.entries(files.extraImageFileIds ?? {})) await requireImage(context, fileId, `extraImageFileIds.${extraId}`);
   };
   /** The map of the image extras without the entries of an id that is no image extra of the layout (an extra that was removed leaves no file behind on the version). */
@@ -167,7 +163,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
 
   /** Height over width of a stored image, undefined when there is none or its size cannot be read. */
   async function ratioOf(context: HandlerContext, fileId: string | null | undefined): Promise<number | undefined> {
-    const image = await logoOf(context, fileId);
+    const image = await storedFileOf(context, fileId);
     const size = image === undefined ? undefined : imageSize(image.bytes);
     return size === undefined ? undefined : size.height / size.width;
   }
@@ -185,9 +181,9 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
 
   /** The letter paper images of a layout for the renderer (none when no first-page image is set). */
   async function paperInput(context: HandlerContext, files: LayoutFiles): Promise<Pick<import('./repository.js').RenderInput, 'letterPaper' | 'letterPaperFollowing'>> {
-    const letterPaper = await logoOf(context, files.letterPaperFileId);
+    const letterPaper = await letterPaperOf(context, files.letterPaperFileId);
     if (letterPaper === undefined) return {};
-    const letterPaperFollowing = await logoOf(context, files.letterPaperFollowingFileId);
+    const letterPaperFollowing = await letterPaperOf(context, files.letterPaperFollowingFileId);
     return { letterPaper, ...(letterPaperFollowing !== undefined && { letterPaperFollowing }) };
   }
 
@@ -198,11 +194,11 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
   }
 
   /** The check of a layout against what is known of its files: whether there is a logo, the ids of the image extras and the letter paper (with the ratios of its images). */
-  async function checkWith(context: HandlerContext, layout: unknown, known: { readonly hasLogo: boolean; readonly extraImageIds: readonly string[]; readonly paper?: { readonly hasFollowing: boolean; readonly ratio?: number | undefined; readonly followingRatio?: number | undefined } | undefined }): Promise<LayoutProblem[]> {
-    return checkLayout(layout, { requiredSellerStatements: await requiredStatementsOf(context), hasLogo: known.hasLogo, extraImageIds: known.extraImageIds, ownFonts: await ownFontsForCheck(context), ...(known.paper !== undefined && { letterPaper: known.paper }) });
+  async function checkWith(context: HandlerContext, layout: unknown, known: { readonly hasLogo: boolean; readonly extraImageIds: readonly string[]; readonly paper?: { readonly hasFollowing: boolean; readonly ratio?: number | undefined; readonly followingRatio?: number | undefined } | undefined; readonly stored?: boolean }): Promise<LayoutProblem[]> {
+    return checkLayout(layout, { requiredSellerStatements: await requiredStatementsOf(context), hasLogo: known.hasLogo, extraImageIds: known.extraImageIds, ownFonts: await ownFontsForCheck(context), ...(known.paper !== undefined && { letterPaper: known.paper }), allowUnknownKeys: known.stored === true });
   }
 
-  async function problemsOf(context: HandlerContext, layout: unknown, files: LayoutFiles): Promise<LayoutProblem[]> {
+  async function problemsOf(context: HandlerContext, layout: unknown, files: LayoutFiles, stored = false): Promise<LayoutProblem[]> {
     const paper =
       files.letterPaperFileId === null || files.letterPaperFileId === undefined
         ? undefined
@@ -211,13 +207,13 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
             ratio: await ratioOf(context, files.letterPaperFileId),
             followingRatio: await ratioOf(context, files.letterPaperFollowingFileId),
           };
-    return checkWith(context, layout, { hasLogo: files.logoFileId !== null, extraImageIds: Object.keys(files.extraImageFileIds ?? {}), paper });
+    return checkWith(context, layout, { hasLogo: files.logoFileId !== null, extraImageIds: Object.keys(files.extraImageFileIds ?? {}), paper, stored });
   }
 
   /** Refuses a layout that is no valid layout or drops a statement the country asks for on the first page. The problems are in the message, as JSON. */
-  async function requireValid(context: HandlerContext, layout: unknown, files: LayoutFiles): Promise<DocumentLayout> {
+  async function requireValid(context: HandlerContext, layout: unknown, files: LayoutFiles, stored = false): Promise<DocumentLayout> {
     // Warnings do not refuse a layout; they are shown by layout.preview.
-    const problems = layoutErrors(await problemsOf(context, layout, files));
+    const problems = layoutErrors(await problemsOf(context, layout, files, stored));
     if (problems.length > 0) {
       throw new InvoicingError('layout_invalid', `The layout is refused (${problems.length} problem${problems.length === 1 ? '' : 's'}): ${JSON.stringify(problems)}`);
     }
@@ -273,7 +269,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         requireNameFree(input.name);
         const source = await resolveRef(context, input.copyFrom);
         const files = { logoFileId: source.summary.logoFileId, letterPaperFileId: source.summary.letterPaperFileId, letterPaperFollowingFileId: source.summary.letterPaperFollowingFileId, extraImageFileIds: source.summary.extraImageFileIds };
-        const layout = await requireValid(context, source.layout, files);
+        const layout = await requireValid(context, source.layout, files, true);
         return summaryOf(await context.tx.get(DOCUMENT_LAYOUT_STORE).create({ name: input.name, layout, ...files }));
       },
     }),
@@ -362,7 +358,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         const old = (await store.versions(record.id)).find((version) => version.versionNo === input.versionNo);
         if (old === undefined) throw new InvoicingError('layout_not_found', `Layout ${record.id} has no version ${input.versionNo}.`);
         const files = { logoFileId: old.logoFileId, letterPaperFileId: old.letterPaperFileId, letterPaperFollowingFileId: old.letterPaperFollowingFileId, extraImageFileIds: old.extraImageFileIds };
-        const layout = await requireValid(context, old.layout, files);
+        const layout = await requireValid(context, old.layout, files, true);
         return summaryOf(await store.addVersion(record.id, { layout, ...files }, input.expectedVersion));
       },
     }),
@@ -586,8 +582,8 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
       auditOutput: (output) => ({ fileName: output.fileName, size: output.contentBase64.length }),
       handler: async (input, context) => {
         const { summary, layout } = await resolveRef(context, input.id);
-        const image = async (fileId: string | null | undefined): Promise<ExportImage | undefined> => {
-          const found = await logoOf(context, fileId);
+        const image = async (fileId: string | null | undefined, read = logoOf): Promise<ExportImage | undefined> => {
+          const found = await read(context, fileId);
           return found === undefined ? undefined : { bytes: found.bytes, mimeType: found.mimeType };
         };
         const extraImages: Record<string, ExportImage> = {};
@@ -605,8 +601,8 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
           layout,
           exportedAt: context.now.toISOString(),
           logo: await image(summary.logoFileId),
-          letterPaper: await image(summary.letterPaperFileId),
-          letterPaperFollowing: await image(summary.letterPaperFollowingFileId),
+          letterPaper: await image(summary.letterPaperFileId, letterPaperOf),
+          letterPaperFollowing: await image(summary.letterPaperFollowingFileId, letterPaperOf),
           extraImages,
           fontNames,
         });

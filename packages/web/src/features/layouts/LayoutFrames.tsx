@@ -197,7 +197,10 @@ export function LayoutFrames(props: FramesProps) {
 
   useEffect(
     () => () => {
+      // Unmounted in the middle of a resize (the preview went away): end the live state the editor was told about.
+      const running = dragRef.current;
       cleanup.current?.();
+      if (running !== undefined && running.mode === 'resize' && liveAt.current > 0) latest.current.onChange(running.start, false);
       clearTimeout(liveTimer.current);
     },
     [],
@@ -252,7 +255,8 @@ export function LayoutFrames(props: FramesProps) {
     };
     const onUp = (): void => {
       const current = dragRef.current;
-      const wasMoved = swallowClick.current;
+      // A live step may have gone out for a movement below the click slop; the end must still reach the editor, or its preview stays "live".
+      const wasMoved = swallowClick.current || (current?.mode === 'resize' && liveAt.current > 0);
       finish();
       if (current === undefined || !wasMoved) return;
       const outcome = outcomeOf(current, latest.current, current.start);

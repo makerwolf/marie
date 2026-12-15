@@ -11,6 +11,7 @@ import {
   StoreRegistryHandle,
   defineCommand,
   registerAgentCommands,
+  rejectPendingOfUser,
   type Actor,
   type AgentGrantRecord,
   type AgentGrantStore,
@@ -94,5 +95,65 @@ describe('revoking a grant ends its pending actions', () => {
     const unit = new InMemoryUnitOfWork(new InMemoryAuditLog(), pending, () => 'id');
     const seen = await unit.run({ actor: { type: 'user', id: 'u', scopes: new Set() }, channel: 'api', organizationId: ORG, now: NOW }, async (scope) => scope.tx.get(PENDING_ACTION_STORE));
     expect(seen).toBe(pending);
+  });
+});
+
+describe('a lowered role and held agent actions', () => {
+  const build = (seen: string[][]) => {
+    const registry = new CommandRegistry();
+    registry.register(
+      defineCommand({
+        name: 'notes.post',
+        description: 'Post a note',
+        input: z.object({}),
+        output: z.object({ ok: z.boolean() }),
+        scope: 'notes:post',
+        risk: 'irreversible',
+        handler: (_input, context) => {
+          seen.push([...context.actor.scopes].sort());
+          return { ok: true };
+        },
+      }),
+    );
+    registry.register(
+      defineCommand({
+        name: 'role.lower',
+        description: 'Stand-in for member.update with a role change',
+        input: z.object({}),
+        output: z.object({ declined: z.number() }),
+        scope: 'agents:write',
+        risk: 'draft',
+        handler: async (_input, context) => ({ declined: await rejectPendingOfUser(context, 'user-1') }),
+      }),
+    );
+    const pending = new InMemoryPendingActionStore();
+    const g = { ...grant(GRANT_A), scopes: ['notes:post', 'notes:write'] };
+    const grantStore: AgentGrantStore = { list: async () => [g], get: async () => g, revoke: async () => false, activity: async () => [] };
+    const base = new InMemoryUnitOfWork(new InMemoryAuditLog(), pending, () => crypto.randomUUID());
+    const unitOfWork: UnitOfWork = {
+      run: (context, work) => base.run(context, (scope) => work({ ...scope, tx: new StoreRegistryHandle([[AGENT_GRANT_STORE, grantStore], [PENDING_ACTION_STORE, pending]]) })),
+    };
+    return { executor: new CommandExecutor({ registry, unitOfWork }), pending };
+  };
+  const agent: Actor = { type: 'agent', id: 'agent-a', onBehalfOfUserId: 'user-1', grantId: GRANT_A, scopes: new Set(['notes:post', 'notes:write']) };
+  const as = (actor: Actor): CommandContext => ({ actor, channel: 'api', organizationId: ORG, now: NOW });
+
+  it('runs an approved action with the scopes its person holds now, not the ones of the request', async () => {
+    const seen: string[][] = [];
+    const { executor } = build(seen);
+    const held = await executor.execute('notes.post', {}, as(agent));
+    if (held.status !== 'confirmation_required') throw new Error('expected a held action');
+    const lowered: Actor = { type: 'user', id: 'user-1', scopes: new Set(['notes:post']) };
+    expect(await executor.approve(held.pendingActionId, as(lowered))).toMatchObject({ status: 'executed' });
+    expect(seen).toEqual([['notes:post']]);
+  });
+
+  it('declines the held actions of a person\'s grants without revoking them', async () => {
+    const { executor, pending } = build([]);
+    const held = await executor.execute('notes.post', {}, as(agent));
+    if (held.status !== 'confirmation_required') throw new Error('expected a held action');
+    const user: Actor = { type: 'user', id: 'user-1', scopes: new Set(['agents:write', 'notes:post']) };
+    expect(await executor.execute('role.lower', {}, as(user))).toMatchObject({ status: 'executed', output: { declined: 1 } });
+    expect(pending.get(held.pendingActionId)).toMatchObject({ status: 'rejected', decidedByUserId: 'user-1' });
   });
 });

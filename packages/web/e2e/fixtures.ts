@@ -128,6 +128,12 @@ export async function captureScreen(page: Page, name: string, options: { fullPag
 }
 
 /** A request with what the API requires of a client that is not the page itself (it holds the page's session cookie). */
+/** Opens the panel behind the button "Filter" of the list toolbar (ADR-0055) if it is closed. */
+export async function openFilterPanel(page: Page): Promise<void> {
+  const button = page.getByTestId('filter-button');
+  if ((await button.getAttribute('aria-expanded')) !== 'true') await button.click();
+}
+
 export async function api<T>(context: BrowserContext, origin: string, path: string, body: unknown): Promise<T> {
   const response = await context.request.post(`${origin}${path}`, {
     headers: { 'X-Marie-Request': '1', Origin: origin, 'Sec-Fetch-Site': 'same-origin' },

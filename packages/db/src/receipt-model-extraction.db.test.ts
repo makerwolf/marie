@@ -6,6 +6,7 @@ import { CommandExecutor, CommandRegistry, CountryRegistry, type Actor, type Com
 import { austria } from '@marie/country-at';
 import { FILE_STORE, InMemoryFileStore, encodeBase64 } from '@marie/files';
 import { samplePdf } from '@marie/files/testing';
+import { registerLedgerCommands, registerTaxProfileCommands } from '@marie/ledger';
 import { registerReceiptCommands, type ExtractionPort, type ExtractionRequest } from '@marie/receipts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOrganization } from './bootstrap.js';
@@ -37,11 +38,12 @@ describe.skipIf(!databaseTestsEnabled)('model runs on PostgreSQL', () => {
   const started: ExtractionRequest[] = [];
   const reserved = new Set<string>();
   const port: ExtractionPort = {
-    provider: () => ({ provider: 'ollama', model: 'vision-test:8b' }),
     isBusy: (org, id) => reserved.has(`${org}/${id}`),
     reserve: (org, id) => (reserved.has(`${org}/${id}`) ? false : (reserved.add(`${org}/${id}`), true)),
     release: (org, id) => void reserved.delete(`${org}/${id}`),
     start: (request) => void started.push(request),
+    probe: async () => ({ status: 'failed', reason: 'unreachable', onThisMachine: true }),
+    drop: () => undefined,
   };
   const ctx = (key: 'main' | 'other', channel: CommandContext['channel'] = 'api'): CommandContext => ({
     actor: { type: 'user', id: orgs[key].user, scopes: SCOPES } satisfies Actor,
@@ -73,9 +75,18 @@ describe.skipIf(!databaseTestsEnabled)('model runs on PostgreSQL', () => {
       const created = await createOrganization(t.db, { name: key, country: 'AT', baseCurrency: 'EUR', ownerEmail: `${key}@example.test`, ownerName: key });
       orgs[key] = { id: created.organizationId, user: created.ownerUserId };
     }
+    // the setting of the main organization (ADR-0056); the other one has none and reads nothing
+    await inOrganization(
+      t.app,
+      orgs.main.id,
+      (client) => client.query(`INSERT INTO extraction_setting (organization_id, state, url, model) VALUES ($1, 'ollama', 'http://127.0.0.1:11434', 'vision-test:8b')`, [orgs.main.id]),
+      { type: 'user', id: orgs.main.user },
+    );
     const countries = new CountryRegistry();
     countries.register(austria);
     const registry = new CommandRegistry();
+    registerLedgerCommands(registry);
+    registerTaxProfileCommands(registry, countries);
     registerReceiptCommands(registry, countries, { extraction: port });
     executor = new CommandExecutor({ registry, unitOfWork: new PgUnitOfWork(t.db, [[FILE_STORE, new InMemoryFileStore()]]) });
   });
@@ -86,8 +97,8 @@ describe.skipIf(!databaseTestsEnabled)('model runs on PostgreSQL', () => {
   it('asks for the job after the commit and keeps the receipt in the inbox until a run is stored', async () => {
     const captured = await capture('main', 'one');
     const receipt = captured['receipt'];
-    expect(receipt).toMatchObject({ status: 'inbox', extraction: null, extractionState: { providerOn: true, provider: 'ollama', model: 'vision-test:8b', jobRunning: true } });
-    expect(started.at(-1)).toMatchObject({ organizationId: orgs.main.id, receiptId: receipt['id'], fileId: receipt['files'][0].id, userId: orgs.main.user, mimeType: 'application/pdf' });
+    expect(receipt).toMatchObject({ status: 'inbox', extraction: null, extractionState: { providerOn: true, provider: 'ollama', model: 'vision-test:8b', setting: 'ollama', jobRunning: true } });
+    expect(started.at(-1)).toMatchObject({ url: 'http://127.0.0.1:11434', model: 'vision-test:8b', organizationId: orgs.main.id, receiptId: receipt['id'], fileId: receipt['files'][0].id, userId: orgs.main.user, mimeType: 'application/pdf' });
   });
 
   it('stores the run and its fields, proposes the values and marks each field', async () => {
@@ -125,6 +136,37 @@ describe.skipIf(!databaseTestsEnabled)('model runs on PostgreSQL', () => {
     const audit = (await t.admin.query(`SELECT a::text AS row FROM audit_event a WHERE organization_id = $1 AND command = 'receipt.store_extraction'`, [orgs.main.id])).rows;
     expect(audit.length).toBeGreaterThan(0);
     expect(audit.map((row) => row.row).join('\n')).not.toMatch(/Papier|RE-77|AT61/);
+  });
+
+  it('proposes a category and a tax code from what the job assigned, checks the account again and keeps the two fields (ADR-0057 section 3)', async () => {
+    await run_('main', 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
+    await run_('main', 'chart.install_country_template', { vatScheme: 'AT:standard', on: '2026-01-01' });
+    const accounts = (await run_('main', 'account.list', { activeOnly: true }))['accounts'] as Record<string, any>[];
+    const vehicle = accounts.find((account) => account['templateKey'] === 'AT:ea.vehicle_costs') as Record<string, any>;
+    const income = accounts.find((account) => account['kind'] === 'income') as Record<string, any>;
+    const withSubject = { fields: { ...prediction.fields, taxBreakdown: { value: [{ rateBp: 2000, base: 100_00, tax: 20_00, subject: 'Diesel' }], confidence: 0.9, reasons: ['grounded', 'arithmetic_ok'] } } };
+
+    const receipt = (await capture('main', 'categories'))['receipt'];
+    await store('main', receipt, { status: 'read', prediction: withSubject, categories: [vehicle['id']] });
+    const got = await run_('main', 'receipt.get', { id: receipt['id'] });
+    expect(got['lines']).toEqual([expect.objectContaining({ description: 'Diesel', accountId: vehicle['id'], taxCodeKey: vehicle['defaultTaxCode'] })]);
+    const fields = Object.fromEntries((got['extraction'].fields as { name: string }[]).map((field) => [field.name, field]));
+    expect(fields['lineCategories']).toMatchObject({ level: 'check', unchanged: true, reasons: ['assigned_from_subject'], held: [{ position: 1, reason: 'assigned_from_subject' }] });
+    expect(fields['lineTaxCodes']).toMatchObject({ level: 'check', unchanged: true, held: [{ position: 1, reason: 'category_default' }] });
+    const rows = (await t.admin.query(`SELECT name, value FROM extraction_field f JOIN extraction_run r ON r.id = f.run_id WHERE r.receipt_id = $1 AND name IN ('lineCategories', 'lineTaxCodes')`, [receipt['id']])).rows;
+    expect(rows.map((row) => row.name).sort()).toEqual(['lineCategories', 'lineTaxCodes']);
+    expect(JSON.stringify(rows)).not.toContain('Diesel');
+
+    // an account of another direction is dropped
+    const second = (await capture('main', 'categories wrong direction'))['receipt'];
+    await store('main', second, { status: 'read', prediction: withSubject, categories: [income['id']] });
+    const dropped = await run_('main', 'receipt.get', { id: second['id'] });
+    expect(dropped['lines']).toEqual([expect.objectContaining({ accountId: null, taxCodeKey: null })]);
+
+    // the candidates for the job: active expense categories with their examples, for the job channel only
+    const candidates = await run_('main', 'receipt.category_candidates', { receiptId: receipt['id'] }, 'job');
+    expect((candidates['categories'] as { name: string; examples: string | null }[]).find((category) => category.name === vehicle['name'])?.examples).toMatch(/Treibstoff/u);
+    expect(await refusal('main', 'receipt.category_candidates', { receiptId: receipt['id'] })).toMatch(/channel/iu);
   });
 
   it('says that a value was changed afterwards', async () => {
@@ -168,7 +210,48 @@ describe.skipIf(!databaseTestsEnabled)('model runs on PostgreSQL', () => {
     expect(await refusal('main', 'receipt.extract', { id: receipt['id'] })).toContain('job_running');
     reserved.clear();
     await run_('main', 'receipt.update', { id: receipt['id'], supplierName: 'X' });
-    expect(await refusal('main', 'receipt.extract', { id: receipt['id'] })).toContain('wrong_status');
+    expect(await refusal('main', 'receipt.extract', { id: receipt['id'] })).toContain('replace_required');
+    await run_('main', 'receipt.reject', { id: receipt['id'], reason: 'x' });
+    expect(await refusal('main', 'receipt.extract', { id: receipt['id'], replace: true })).toContain('wrong_status');
+  });
+
+  it('reads again with replace: two runs stay stored, the newest decides the marks, a change meanwhile is not overwritten', async () => {
+    const receipt = (await capture('main', 'nine'))['receipt'];
+    await store('main', receipt, { status: 'read', prediction });
+    await run_('main', 'receipt.update', { id: receipt['id'], supplierName: 'By hand', lines: [{ description: 'Mine', net: 5_00, tax: 1_00 }] });
+    // the new run reads another supplier, no document number and no line
+    const second = { fields: { supplierName: { value: 'Neu GmbH', confidence: 0.9, reasons: ['grounded'] }, gross: { value: 9_99, confidence: 0.9, reasons: ['arithmetic_ok'] } } };
+    const asked = await run_('main', 'receipt.extract', { id: receipt['id'], replace: true });
+    expect(asked['extractionState']).toMatchObject({ jobRunning: true });
+    const request = started.at(-1) as ExtractionRequest;
+    expect(request).toMatchObject({ receiptId: receipt['id'], replaces: expect.stringMatching(/^[0-9a-f]{64}$/) });
+    const storeAgain = async (replaces: string | undefined, result: unknown) => {
+      const stored = await run_('main', 'receipt.store_extraction', { receiptId: receipt['id'], fileId: receipt['files'][0].id, ...run, ...(replaces !== undefined && { replaces }), result }, 'job');
+      reserved.delete(`${orgs.main.id}/${receipt['id']}`);
+      return stored;
+    };
+    expect(await storeAgain(request.replaces, { status: 'read', prediction: second })).toEqual({ outcome: 'applied', fieldsStored: 2 });
+    const got = await run_('main', 'receipt.get', { id: receipt['id'] });
+    expect(got).toMatchObject({ status: 'needs_review', supplierName: 'Neu GmbH', documentNumber: 'RE-77', grossTotal: 9_99 });
+    expect(got['lines']).toEqual([expect.objectContaining({ description: 'Mine', net: 5_00 })]);
+    expect((got['extraction'].fields as { name: string; unchanged: boolean }[]).map((field) => [field.name, field.unchanged])).toEqual([['supplierName', true], ['grossTotal', true]]);
+    const runs = (await t.admin.query(`SELECT outcome FROM extraction_run WHERE receipt_id = $1 ORDER BY id`, [receipt['id']])).rows;
+    expect(runs).toEqual([{ outcome: 'applied' }, { outcome: 'applied' }]);
+
+    // changed while the model read: stored, not applied
+    await run_('main', 'receipt.extract', { id: receipt['id'], replace: true });
+    const request2 = started.at(-1) as ExtractionRequest;
+    await run_('main', 'receipt.update', { id: receipt['id'], documentNumber: 'RE-79' });
+    expect(await storeAgain(request2.replaces, { status: 'read', prediction })).toMatchObject({ outcome: 'not_applied' });
+    expect(await run_('main', 'receipt.get', { id: receipt['id'] })).toMatchObject({ supplierName: 'Neu GmbH', documentNumber: 'RE-79', extraction: { outcome: 'not_applied' } });
+    expect((await t.admin.query(`SELECT count(*)::int AS n FROM extraction_run WHERE receipt_id = $1`, [receipt['id']])).rows[0].n).toBe(3);
+
+    // a second reading is never applied to a receipt that is no longer in needs_review
+    await run_('main', 'receipt.extract', { id: receipt['id'], replace: true });
+    const request3 = started.at(-1) as ExtractionRequest;
+    await run_('main', 'receipt.reject', { id: receipt['id'], reason: 'x' });
+    expect(await storeAgain(request3.replaces, { status: 'read', prediction })).toMatchObject({ outcome: 'not_applied' });
+    expect(await run_('main', 'receipt.get', { id: receipt['id'] })).toMatchObject({ status: 'rejected', supplierName: 'Neu GmbH' });
   });
 
   it('keeps the rows: no change, no deletion', async () => {

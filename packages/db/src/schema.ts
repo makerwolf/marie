@@ -184,6 +184,9 @@ export interface AccountTable {
   visible_in_simple_mode: Generated<boolean>;
   parent_id: string | null;
   origin: Generated<'native' | 'import'>;
+  reports_as: string | null;
+  default_private_share_bp: number | null;
+  default_private_share_note: string | null;
 }
 
 export interface FiscalPeriodTable {
@@ -346,6 +349,8 @@ export interface ReceiptTable {
   tax_total: number | null;
   gross_total: number | null;
   stated_tax_base: number | null;
+  /** The person's hint for the assigning step of the model reading (0093); at most 200 characters. */
+  extraction_hint: string | null;
   payment_hints: ColumnType<unknown, string, string>;
   rejected_reason: string | null;
   reviewed_at: Date | null;
@@ -518,6 +523,9 @@ export interface ReceiptLineTable {
   asset_supplier_address: string | null;
   /** The old system marked the position as an asset (0038, set by receipt.import). */
   imported_asset: Generated<boolean>;
+  /** The private share of the line (0082): basis points, 0 to 10000; the note says how it was found. */
+  private_share_bp: Generated<number>;
+  private_share_note: string | null;
 }
 
 export interface FixedAssetTable {
@@ -650,6 +658,17 @@ export interface BankFetchKeyTable {
   set_at: Derived<Date>;
   set_by_actor_type: Derived<string>;
   set_by_actor_id: Derived<string>;
+}
+
+export interface ExtractionSettingTable {
+  organization_id: string;
+  state: 'off' | 'ollama';
+  url: string | null;
+  model: string | null;
+  trusted_network: Generated<boolean>;
+  updated_at: Derived<Date>;
+  updated_by_actor_type: Derived<string>;
+  updated_by_actor_id: Derived<string>;
 }
 
 export interface OrganizationSetupTable {
@@ -795,6 +814,12 @@ export interface DocumentLayoutTable {
   created_by_actor_id: Generated<string>;
 }
 
+export interface OrganizationLogoFileTable {
+  organization_id: string;
+  file_id: string;
+  created_at: Generated<Date>;
+}
+
 export interface DocumentLayoutVersionTable {
   id: Generated<string>;
   organization_id: string;
@@ -860,7 +885,7 @@ export interface ItemTable {
   organization_id: string;
   number: string | null;
   name: string;
-  description: string | null;
+  description: unknown;
   unit: 'piece' | 'hour' | 'day' | 'month' | 'flat' | 'km' | 'set';
   unit_price_net: number;
   account_id: string | null;
@@ -939,7 +964,10 @@ export interface DocumentLineTable {
   organization_id: string;
   document_id: string;
   position: number;
-  description: string;
+  /** Legacy lines (before migration 0090): the one text, with no `name`. */
+  description: string | null;
+  name: string | null;
+  description_rich: unknown;
   quantity_milli: number;
   unit: 'piece' | 'hour' | 'day' | 'month' | 'flat' | 'km' | 'set';
   unit_price: number;
@@ -1247,6 +1275,7 @@ export interface Database {
   document_layout: DocumentLayoutTable;
   document_layout_version: DocumentLayoutVersionTable;
   layout_font: LayoutFontTable;
+  organization_logo_file: OrganizationLogoFileTable;
   contact: ContactTable;
   item: ItemTable;
   number_sequence: NumberSequenceTable;
@@ -1264,6 +1293,7 @@ export interface Database {
   bank_connection: BankConnectionTable;
   bank_fetch_key: BankFetchKeyTable;
   organization_setup: OrganizationSetupTable;
+  extraction_setting: ExtractionSettingTable;
   bank_statement: BankStatementTable;
   bank_transaction: BankTransactionTable;
   bank_match: BankMatchTable;

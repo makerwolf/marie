@@ -74,7 +74,7 @@ const toy: CountryModule = {
       throw new Error('not needed');
     },
   },
-  thresholds: { monitors: () => [], evaluate: () => ({ status: 'within', messageKey: 'k' }) },
+  thresholds: { monitors: () => [], evaluate: () => undefined },
   invoiceRules: NO_INVOICING.invoiceRules, identifiers: toyIdentifiers, invoiceTexts: NO_INVOICING.invoiceTexts,
   retention: {
     retainUntil: (_type, relatesTo) => {

@@ -96,7 +96,7 @@ const toy: CountryModule = {
       throw new Error('not needed');
     },
   },
-  thresholds: { monitors: () => [], evaluate: () => ({ status: 'within', messageKey: 'k' }) },
+  thresholds: { monitors: () => [], evaluate: () => undefined },
   invoiceRules: NO_INVOICING.invoiceRules, identifiers: toyIdentifiers, invoiceTexts: NO_INVOICING.invoiceTexts,
   retention: {
     retainUntil: (_type, relatesTo) => {
@@ -778,7 +778,7 @@ describe('a run with the plan for open years', () => {
     const applied = await applyPlan(planOf(exported), portsOf(env, exported, {
       wrap: async (name, input, run) => {
         // a person closes 2026 after the receipts are made and before they are booked
-        if (name === 'import.find_bank_transaction') await call(env, 'fiscal_year.close', { year: 2026 });
+        if (name === 'import.find_bank_transaction') expect((await env.executor.execute('fiscal_year.close', { year: 2026 }, { ...context(), now: new Date('2027-01-05T10:00:00Z') })).status).toBe('executed');
         return run();
       },
     }));
@@ -1503,6 +1503,29 @@ describe('a voucher in a foreign currency (ADR-0041)', () => {
     expect(fee).toMatchObject({ status: 'booked', currency: 'EUR', grossTotal: 100 });
   });
 
+  it('a dollar revenue voucher and the bank fee voucher on one transaction are applied with one settle: the bank amount and the old rate go with the part', async () => {
+    const env = await setup();
+    const exported = exportOf((b) => {
+      b.transaction(361, 201, '2026-09-03', { amount: 4900 });
+      b.voucher({ id: 7080, date: '2026-09-01', direction: 'D', currency: 'USD', foreignAmounts: { perEuro: 1.1 }, positions: [{ account: 102, rate: 0, net: 5000 }], file: null });
+      b.voucher({ id: 7081, date: '2026-09-02', description: 'fee', positions: [{ account: 101, rate: 0, net: 100 }], file: null });
+      b.link({ object: 'Voucher', documentId: 7080, transaction: 361, amount: 5000, date: '2026-09-03' });
+      b.link({ object: 'Voucher', documentId: 7081, transaction: 361, amount: 100, date: '2026-09-03' });
+    });
+    const plan = planOf(exported, { foreign: 'as_booked' });
+    expect(plan.settlements.map((settlement) => [settlement.transactionId, settlement.status, settlement.amount])).toEqual([['361', 'planned', 4900]]);
+    const calls: Array<{ name: string; input: any }> = [];
+    const applied = await applyPlan(plan, portsOf(env, exported, { wrap: (name, input, run) => (calls.push({ name, input }), run()) }));
+    const settle = calls.filter((entry) => entry.name === 'bank_transaction.settle');
+    expect(settle).toHaveLength(1);
+    expect(settle[0]?.input.parts).toEqual([expect.objectContaining({ amount: 5000, vatRate: '1.10000000', vatRateSource: 'import' }), { receiptId: expect.any(String) }]);
+    expect(applied.settlements).toEqual({ years: [{ year: 2026, applied: 1, existing: 0, skipped: 0, refused: {} }] });
+    const receipts = await receiptsOf(env);
+    expect(byNumber(receipts, 'RN-7080')).toMatchObject({ status: 'booked', currency: 'USD', fx: { vatRateSource: 'import', paidBase: 5000 } });
+    expect(byNumber(receipts, 'fee')).toMatchObject({ status: 'booked' });
+    const entry = await call(env, 'journal.get', { id: byNumber(receipts, 'RN-7080')['journalEntryId'] });
+    expect(entry['status']).toBe('posted');
+  });
   it('the supply day of a foreign voucher is its delivery period (end for the rate day); a Euro voucher carries none', async () => {
     const env = await setup();
     const exported = exportOf((b) => {
@@ -1985,7 +2008,7 @@ describe('foreign-currency vouchers: a review decision and the expense refund ta
     expect(transactions.find((transaction) => transaction['bankReference'] === 'sevdesk:810')).toMatchObject({ state: 'matched' });
   });
 
-  it('documents a limit: a foreign refund in a settlement with a Euro receipt is planned as a settlement, but the command refuses it (not_supported_yet); both receipts stay ready, unbooked', async () => {
+  it('a foreign refund in a settlement with a Euro receipt is applied with one settle: the refund is given its bank amount and the old rate, the Euro receipt nothing', async () => {
     const env = await setup();
     const exported = exportOf((b) => {
       // one transaction of +26.00: the refund of 50.00 (dollars) comes in, a Euro receipt of 24.00 goes out
@@ -1998,11 +2021,12 @@ describe('foreign-currency vouchers: a review decision and the expense refund ta
     const plan = planSettlements(planOf(exported, { mapping: asRefund, foreign: 'as_booked' }));
     expect(plan.settlements).toEqual([expect.objectContaining({ transactionId: '830', status: 'planned', amount: 2600, parts: [expect.objectContaining({ sourceId: '7821', planned: true }), expect.objectContaining({ sourceId: '7822', planned: true })] })]);
     const applied = await applyPlan(plan, portsOf(env, exported));
-    expect(applied.settlements).toEqual({ years: [{ year: 2026, applied: 0, existing: 0, skipped: 0, refused: { 'rejected:not_supported_yet': 1 } }] });
+    expect(applied.settlements).toEqual({ years: [{ year: 2026, applied: 1, existing: 0, skipped: 0, refused: {} }] });
     const receipts = await receiptsOf(env);
-    for (const number of ['RN-7821', 'RN-7822']) expect(byNumber(receipts, number), number).toMatchObject({ status: 'ready', entries: [] });
+    for (const number of ['RN-7821', 'RN-7822']) expect(byNumber(receipts, number), number).toMatchObject({ status: 'booked' });
+    expect(byNumber(receipts, 'RN-7821')).toMatchObject({ fx: { vatRateSource: 'import', paidBase: 5000 } });
     const bank = ((await call(env, 'bank_account.list'))['bankAccounts'] as Array<Record<string, any>>)[0] as Record<string, any>;
     const transactions = (await call(env, 'bank_transaction.list', { bankAccountId: bank['id'], limit: 200, order: 'oldest' }))['transactions'] as Array<Record<string, any>>;
-    expect(transactions.find((transaction) => transaction['bankReference'] === 'sevdesk:830')).toMatchObject({ state: 'open', links: [] });
+    expect(transactions.find((transaction) => transaction['bankReference'] === 'sevdesk:830')).toMatchObject({ state: 'matched' });
   });
 });

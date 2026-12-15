@@ -12,12 +12,14 @@ export interface UploadItem {
   readonly progress: number;
   /** What the file was uploaded as: a document about money paid out (default) or money received. */
   readonly direction: ReceiptDirection;
+  /** What the person said about these documents (Belegerkennung); empty or absent: nothing. Sent with the file, in a header. */
+  readonly extractionHint?: string;
   /** The receipt that was made, or the one that already had these bytes. */
   readonly receiptId?: string;
   readonly error?: unknown;
 }
 
-export type Uploader = (file: File, options: { onProgress: (fraction: number) => void; direction: ReceiptDirection }) => Promise<CaptureResult>;
+export type Uploader = (file: File, options: { onProgress: (fraction: number) => void; direction: ReceiptDirection; extractionHint?: string }) => Promise<CaptureResult>;
 
 /**
  * Files are uploaded one after another, each with its own progress and result: new (a receipt in the inbox), already there
@@ -28,7 +30,7 @@ export type Uploader = (file: File, options: { onProgress: (fraction: number) =>
 export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader: Uploader = (file, options) => uploadReceipt(file, options)): {
   items: readonly UploadItem[];
   /** The direction is the person's choice at the time the files are added; it holds for all of them. */
-  add: (files: readonly File[], direction?: ReceiptDirection) => void;
+  add: (files: readonly File[], direction?: ReceiptDirection, extractionHint?: string) => void;
   dismiss: (id: number) => void;
   clearFinished: () => void;
   busy: boolean;
@@ -71,7 +73,7 @@ export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader:
         }
         patch(waiting.id, { state: 'uploading', progress: 0 });
         try {
-          const result = await upload.current(file, { onProgress: (fraction) => patch(waiting.id, { progress: fraction }), direction: waiting.direction });
+          const result = await upload.current(file, { onProgress: (fraction) => patch(waiting.id, { progress: fraction }), direction: waiting.direction, ...(waiting.extractionHint !== undefined && { extractionHint: waiting.extractionHint }) });
           const duplicate = result.created === false || (result.duplicateOf ?? null) !== null;
           const receiptId = duplicate ? (result.duplicateOf ?? result.receipt.id) : result.receipt.id;
           const done: UploadItem = { ...waiting, state: duplicate ? 'duplicate' : 'new', progress: 1, receiptId };
@@ -89,12 +91,13 @@ export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader:
   }, [patch]);
 
   const add = useCallback(
-    (list: readonly File[], direction: ReceiptDirection = 'expense') => {
+    (list: readonly File[], direction: ReceiptDirection = 'expense', extractionHint?: string) => {
+      const hint = extractionHint?.trim() ?? '';
       if (list.length === 0) return;
       const added: UploadItem[] = list.map((file) => {
         const id = next.current++;
         files.current.set(id, file);
-        return { id, name: file.name, size: file.size, state: 'waiting', progress: 0, direction };
+        return { id, name: file.name, size: file.size, state: 'waiting', progress: 0, direction, ...(hint !== '' && { extractionHint: hint }) };
       });
       commit((current) => [...current, ...added]);
       void run();

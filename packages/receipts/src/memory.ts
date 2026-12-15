@@ -24,7 +24,9 @@ import {
   type NewReceiptLine,
   type ReceiptDetail,
   type ReceiptEntryRef,
+  type ReceiptDateField,
   type ReceiptFilter,
+  type ReceiptFilterCounts,
   type ReceiptFxSnapshot,
   type ReceiptPatch,
   type ReceiptRecord,
@@ -33,7 +35,11 @@ import {
   type ReceiptDirection,
   type ReceiptKind,
   type ReceiptLineRecord,
+  type IncomeReceiptTurnover,
+  type IncomeReceiptTurnoverRow,
+  type WaitingReceipt,
 } from './repository.js';
+import { pickHistory, type SupplierHistoryReceipt, type SupplierKey } from './supplier-history.js';
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
@@ -184,6 +190,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
         taxTotal: null,
         grossTotal: null,
         statedTaxBase: null,
+        extractionHint: null,
         paymentHints: {},
         rejectedReason: null,
         reviewedAt: null,
@@ -210,7 +217,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     };
     if (input.proposal !== undefined) {
       Object.assign(stored.record, Object.fromEntries(Object.entries(input.proposal.patch).filter(([, value]) => value !== undefined)));
-      stored.lines = input.proposal.lines.map((line, index) => ({ position: index + 1, ...line, rateBpSnapshot: null, importedAsset: false }));
+      stored.lines = input.proposal.lines.map((line, index) => ({ position: index + 1, ...line, rateBpSnapshot: null, importedAsset: false, privateShareBp: 0, privateShareNote: null }));
       stored.record.status = 'needs_review';
     }
     this.#receipts.push(stored);
@@ -248,6 +255,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
         taxTotal: input.taxTotal,
         grossTotal: input.grossTotal,
         statedTaxBase: null,
+        extractionHint: null,
         paymentHints: input.paymentHints,
         rejectedReason: null,
         reviewedAt: null,
@@ -260,7 +268,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       },
       fileIds: fileId === undefined ? [] : [fileId],
       extraction: null,
-      lines: input.lines.map((line, index) => ({ position: index + 1, description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey ?? null, net: line.net, tax: line.tax, rateBpSnapshot: line.rateBp, asset: null, importedAsset: line.importedAsset === true })),
+      lines: input.lines.map((line, index) => ({ position: index + 1, description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey ?? null, net: line.net, tax: line.tax, rateBpSnapshot: line.rateBp, asset: null, importedAsset: line.importedAsset === true, privateShareBp: 0, privateShareNote: null })),
     };
     this.#receipts.push(stored);
     return { receipt: await this.#detail(stored), fileShared };
@@ -271,6 +279,58 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     return stored === undefined ? undefined : this.#detail(stored);
   }
 
+  async incomeTurnoverByMonth(range: { readonly from: string; readonly to: string }, currency: string): Promise<IncomeReceiptTurnover> {
+    for (const stored of this.#receipts) await this.#sync(stored);
+    const sums = new Map<string, IncomeReceiptTurnoverRow>();
+    let foreignCurrencyDocuments = 0;
+    for (const { record, lines } of this.#receipts) {
+      if (record.direction !== 'income' || !['ready', 'booked', 'imported'].includes(record.status)) continue;
+      const day = record.serviceDateTo ?? record.issueDate;
+      if (day === null || day < range.from || day > range.to) continue;
+      if (record.currency !== null && record.currency !== currency) {
+        foreignCurrencyDocuments += 1;
+        continue;
+      }
+      const year = Number(day.slice(0, 4));
+      const month = Number(day.slice(5, 7));
+      for (const line of lines) {
+        const key = `${year}|${month}|${line.accountId ?? ''}|${line.taxCodeKey ?? ''}`;
+        const known = sums.get(key);
+        sums.set(key, { year, month, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: (known?.net ?? 0) + line.net, gross: (known?.gross ?? 0) + line.net + line.tax });
+      }
+    }
+    return { rows: [...sums.values()].sort((a, b) => a.year - b.year || a.month - b.month || ((a.accountId ?? '') < (b.accountId ?? '') ? -1 : 1) || ((a.taxCodeKey ?? '') < (b.taxCodeKey ?? '') ? -1 : 1)), foreignCurrencyDocuments };
+  }
+
+  async supplierHistory(input: { readonly direction: ReceiptDirection; readonly excludeReceiptId: string; readonly supplier: SupplierKey }): Promise<readonly SupplierHistoryReceipt[]> {
+    const candidates: SupplierHistoryReceipt[] = [];
+    for (const stored of this.#receipts) {
+      await this.#sync(stored);
+      const { record, lines } = stored;
+      if ((record.status !== 'booked' && record.status !== 'imported') || record.direction !== input.direction || record.id === input.excludeReceiptId) continue;
+      candidates.push({
+        id: record.id,
+        issueDate: record.issueDate,
+        createdAt: record.createdAt,
+        supplierName: record.supplierName,
+        supplierVatId: record.supplierVatId,
+        lines: lines.map((line) => ({ position: line.position, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax })),
+      });
+    }
+    return pickHistory(input.supplier, candidates);
+  }
+
+  async listWaitingForModel(mimeTypes: readonly string[], limit: number): Promise<{ readonly total: number; readonly items: readonly WaitingReceipt[] }> {
+    const waiting: WaitingReceipt[] = [];
+    for (const stored of this.#receipts) {
+      await this.#sync(stored);
+      const file = stored.fileIds[0] === undefined ? undefined : this.#files.get(stored.fileIds[0]);
+      if (stored.record.status !== 'inbox' || stored.extraction !== null || file === undefined || !mimeTypes.includes(file.mimeType)) continue;
+      waiting.push({ receiptId: stored.record.id, fileId: file.id, storageKey: file.storageKey, mimeType: file.mimeType });
+    }
+    return { total: waiting.length, items: waiting.slice(0, limit) };
+  }
+
   async countByStatus(): Promise<Readonly<Partial<Record<ReceiptStatus, number>>>> {
     for (const stored of this.#receipts) await this.#sync(stored);
     const counts: Partial<Record<ReceiptStatus, number>> = {};
@@ -278,17 +338,91 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     return counts;
   }
 
-  async list(filter: ReceiptFilter): Promise<readonly ReceiptRecord[]> {
+  /**
+   * The date of a receipt for a date field; null when it has none. A payment date of a booked receipt is the date of the entry it is booked with. An
+   * imported receipt has no entry link: its payment dates are the dates of the posted entries that carry it on a line and are not reversed and no
+   * reversal themselves; with a period the latest one inside it, else the latest one.
+   */
+  async #dateOf(stored: Stored, field: ReceiptDateField, filter: ReceiptFilter): Promise<string | null> {
+    const record = stored.record;
+    if (field === 'issue') return record.issueDate;
+    if (field === 'supply') return record.serviceDateTo ?? record.issueDate;
+    if (this.#ledger === undefined) return null;
+    if (record.status === 'imported') {
+      const summaries = await this.#ledger.listEntries({ limit: Number.MAX_SAFE_INTEGER });
+      const reversed = new Set(summaries.filter((other) => other.status === 'posted' && other.reversesEntryId !== null).map((other) => other.reversesEntryId));
+      let latest: string | null = null;
+      for (const summary of summaries) {
+        if (summary.status !== 'posted' || summary.reversesEntryId !== null || reversed.has(summary.id)) continue;
+        const entry = await this.#ledger.getEntry(summary.id);
+        if (entry === undefined || !entry.lines.some((line) => line.receiptId === record.id)) continue;
+        if ((filter.from !== undefined && entry.entryDate < filter.from) || (filter.to !== undefined && entry.entryDate > filter.to)) continue;
+        if (latest === null || entry.entryDate > latest) latest = entry.entryDate;
+      }
+      return latest;
+    }
+    if (record.status !== 'booked' || record.journalEntryId === null) return null;
+    return (await this.#ledger.getEntry(record.journalEntryId))?.entryDate ?? null;
+  }
+
+  /** The receipts that pass the filter, in the order of the list, each with its date for the field (null: none). */
+  async #selected(filter: ReceiptFilter, apply: { readonly period: boolean; readonly amount: boolean; readonly lacksDate: boolean; readonly lacksAmount: boolean }) {
     for (const stored of this.#receipts) await this.#sync(stored);
-    const ordered = filter.order === 'newest' ? [...this.#receipts].reverse() : this.#receipts;
-    const start = filter.afterId === undefined ? 0 : ordered.findIndex((candidate) => candidate.record.id === filter.afterId) + 1;
-    return ordered
-      .slice(start)
-      .filter((stored) => filter.status === undefined || stored.record.status === filter.status)
-      .filter((stored) => filter.direction === undefined || stored.record.direction === filter.direction)
-      .filter((stored) => filter.ids === undefined || filter.ids.includes(stored.record.id))
-      .slice(0, filter.limit)
-      .map((stored) => ({ ...stored.record }));
+    const field = filter.dateField ?? 'issue';
+    const chosen: Array<{ stored: Stored; index: number; date: string | null }> = [];
+    for (const [index, stored] of this.#receipts.entries()) {
+      const record = stored.record;
+      if (filter.status !== undefined && record.status !== filter.status) continue;
+      if (filter.direction !== undefined && record.direction !== filter.direction) continue;
+      if (filter.ids !== undefined && !filter.ids.includes(record.id)) continue;
+      const date = await this.#dateOf(stored, field, filter);
+      if (apply.period && (filter.from !== undefined || filter.to !== undefined)) {
+        if (date === null || (filter.from !== undefined && date < filter.from) || (filter.to !== undefined && date > filter.to)) continue;
+      }
+      if (apply.amount && (filter.amountFrom !== undefined || filter.amountTo !== undefined)) {
+        const gross = record.grossTotal === null ? null : Math.abs(record.grossTotal);
+        if (gross === null || (filter.amountFrom !== undefined && gross < filter.amountFrom) || (filter.amountTo !== undefined && gross > filter.amountTo)) continue;
+      }
+      // A receipt that is not booked yet "lacks" its payment date; a rejected, duplicate or imported one has none and does not count.
+      if (apply.lacksDate && !(date === null && (field !== 'payment' || ['inbox', 'needs_review', 'ready'].includes(record.status)))) continue;
+      if (apply.lacksAmount && record.grossTotal !== null) continue;
+      chosen.push({ stored, index, date });
+    }
+    return chosen;
+  }
+
+  async list(filter: ReceiptFilter): Promise<readonly ReceiptRecord[]> {
+    const newest = filter.order === 'newest';
+    const chosen = await this.#selected(filter, { period: filter.missing !== 'date', amount: filter.missing !== 'amount', lacksDate: filter.missing === 'date', lacksAmount: filter.missing === 'amount' });
+    // Oldest: date ascending, none last; newest the exact reverse. Ties by order of entry in the same direction.
+    const compare = (a: (typeof chosen)[number], b: (typeof chosen)[number]) => {
+      if (filter.dateField !== undefined && a.date !== b.date) {
+        if (a.date === null) return 1;
+        if (b.date === null) return -1;
+        return a.date < b.date ? -1 : 1;
+      }
+      return a.index - b.index;
+    };
+    const ordered = chosen.sort((a, b) => (newest ? compare(b, a) : compare(a, b)));
+    let start = 0;
+    if (filter.afterId !== undefined) {
+      // With a date field the cursor is looked up under the same filter; without one it is any receipt.
+      const at = filter.dateField === undefined ? this.#receipts.findIndex((candidate) => candidate.record.id === filter.afterId) : ordered.findIndex((candidate) => candidate.stored.record.id === filter.afterId);
+      if (at < 0) return [];
+      if (filter.dateField === undefined) {
+        return ordered.filter((candidate) => (newest ? candidate.index < at : candidate.index > at)).slice(0, filter.limit).map((candidate) => ({ ...candidate.stored.record }));
+      }
+      start = at + 1;
+    }
+    return ordered.slice(start, start + filter.limit).map((candidate) => ({ ...candidate.stored.record }));
+  }
+
+  async countFiltered(filter: ReceiptFilter): Promise<ReceiptFilterCounts> {
+    const hasPeriod = filter.from !== undefined || filter.to !== undefined;
+    const hasAmount = filter.amountFrom !== undefined || filter.amountTo !== undefined;
+    const withoutDate = hasPeriod ? (await this.#selected(filter, { period: false, amount: true, lacksDate: true, lacksAmount: false })).length : 0;
+    const withoutAmount = hasAmount ? (await this.#selected(filter, { period: true, amount: false, lacksDate: false, lacksAmount: true })).length : 0;
+    return { withoutDate, withoutAmount };
   }
 
   async updateHeader(id: string, patch: ReceiptPatch): Promise<void> {
@@ -306,7 +440,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     const stored = this.#require(await this.#find(id), id);
     this.#assertNotFrozen(stored);
     const before = stored.lines;
-    stored.lines = lines.map((line, index) => ({ position: index + 1, ...line, rateBpSnapshot: null, importedAsset: before[index]?.importedAsset === true }));
+    stored.lines = lines.map((line, index) => ({ position: index + 1, ...line, rateBpSnapshot: null, importedAsset: before[index]?.importedAsset === true, privateShareBp: line.privateShareBp ?? 0, privateShareNote: line.privateShareNote ?? null }));
   }
 
   async setStatus(
@@ -643,6 +777,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
         taxTotal: input.taxTotal,
         grossTotal: input.grossTotal,
         statedTaxBase: null,
+        extractionHint: null,
         paymentHints: input.paymentHints,
         rejectedReason: null,
         reviewedAt: null,
@@ -657,7 +792,7 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       seriesVersionId: input.versionId,
       fileIds: [],
       extraction: null,
-      lines: input.lines.map((line, index) => ({ position: index + 1, description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax, rateBpSnapshot: null, asset: null, importedAsset: false })),
+      lines: input.lines.map((line, index) => ({ position: index + 1, description: line.description, accountId: line.accountId, taxCodeKey: line.taxCodeKey, net: line.net, tax: line.tax, rateBpSnapshot: null, asset: null, importedAsset: false, privateShareBp: 0, privateShareNote: null })),
     };
     this.#receipts.push(stored);
     return this.#detail(stored);

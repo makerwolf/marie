@@ -16,6 +16,8 @@ import PDFDocument from 'pdfkit';
 import { writeCii } from './cii.js';
 import { glyphChecker } from './font-check.js';
 import { CONTINUATION_TOP, FOOTER_TOP_STD, MM, PAGE_HEIGHT, PAGE_WIDTH, freeFrameBox, pageMetrics, type FontSource, type LayoutAreas, type OwnFontFiles } from './invoice-metrics.js';
+import type { RichText } from '@marie/richtext';
+import { layoutRichText, richFaceOf, richTextSizes, type FaceKey, type TextLine, type TextMeasurer } from './line-text.js';
 import { EXTRA_TEXT_SIZE_PT, layoutForKind, type DocumentLayout, type Extra, type FooterItem } from './layout.js';
 import type { Invoice } from './model.js';
 import { XML_FILE_NAME, facturXMetadata } from './pdf.js';
@@ -163,7 +165,7 @@ export function formatDateText(iso: string, locale: string): string {
 
 const label = (labels: PrintLabels, key: string): string => labels[key] ?? key;
 
-type FontKey = 'regular' | 'bold' | 'heading';
+type FontKey = 'regular' | 'bold' | 'italic' | 'boldItalic' | 'heading';
 
 /** pdfkit takes a path or a Buffer. */
 const registrable = (source: FontSource): string | Buffer => (typeof source === 'string' ? source : Buffer.from(source));
@@ -202,11 +204,15 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     });
     created.registerFont('regular', registrable(m.fontFiles.regular));
     created.registerFont('bold', registrable(m.fontFiles.bold));
+    created.registerFont('italic', registrable(m.fontFiles.italic));
+    created.registerFont('boldItalic', registrable(m.fontFiles.boldItalic));
     if (m.fontFiles.heading !== undefined) created.registerFont('heading', registrable(m.fontFiles.heading));
     // Registering embeds nothing: the fallback is part of the file only when a run is drawn in it.
     if (m.fontFiles.fallback !== undefined) {
       created.registerFont('fallback', m.fontFiles.fallback.regular);
       created.registerFont('fallbackBold', m.fontFiles.fallback.bold);
+      created.registerFont('fallbackItalic', m.fontFiles.fallback.italic);
+      created.registerFont('fallbackBoldItalic', m.fontFiles.fallback.boldItalic);
     }
     return created;
   };
@@ -216,20 +222,23 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   // A text run that holds a character the chosen font lacks is drawn as a whole in Inter and measured with it (ADR-0050 slice 6), so the page keeps its layout.
   // Only a page with a layout has a fallback; the page of a snapshot without one is drawn as it always was.
   const coverage = new Map<string, (text: string) => boolean>();
-  const faceFor = (font: FontKey, value: string): string => {
-    const name = fontName(font);
+  const FALLBACK_NAME: Readonly<Record<FontKey, string>> = { regular: 'fallback', bold: 'fallbackBold', italic: 'fallbackItalic', boldItalic: 'fallbackBoldItalic', heading: 'fallbackBold' };
+  /** Whether the font has every character of the text (always true where there is no better font to fall back to). */
+  const coversText = (font: FontKey, value: string): boolean => {
     const fallback = m.fontFiles.fallback;
-    if (fallback === undefined) return name;
-    const source = name === 'regular' ? m.fontFiles.regular : name === 'bold' ? m.fontFiles.bold : (m.fontFiles.heading as FontSource);
+    if (fallback === undefined) return true;
+    const name = fontName(font) as FontKey;
+    const source = m.fontFiles[name] as FontSource;
     // Inter itself has no better one to fall back to.
-    if (source === fallback.regular || source === fallback.bold) return name;
+    if (Object.values(fallback).some((file) => file === source)) return true;
     let covers = coverage.get(name);
     if (covers === undefined) {
       covers = glyphChecker(() => (typeof source === 'string' ? readFileSync(source) : source));
       coverage.set(name, covers);
     }
-    return covers(value) ? name : name === 'regular' ? 'fallback' : 'fallbackBold';
+    return covers(value);
   };
+  const faceFor = (font: FontKey, value: string): string => (coversText(font, value) ? fontName(font) : FALLBACK_NAME[font]);
 
   /** Records where an element was drawn (points in, millimetres out); reads positions only, never touches the document. */
   let pageNumber = 1;
@@ -311,6 +320,8 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   const footerColumnWidth = (WIDTH - 6 * (columnCount - 1)) / columnCount;
   const FOOTER_ROW = 34;
   let footerMissing = 0;
+  /** Set when the footer was held back (see below): the height a column of the footer may use; undefined while nothing is held back. */
+  let footerColumnLimit: number | undefined;
   // With a letter paper the footer is not printed and the body keeps clear of the place it has always had.
   if (layout !== undefined && !paper) {
     // Today's room is five lines of the footer type; a column that needs more moves the footer up by the difference.
@@ -323,6 +334,13 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     // A column in a free frame does not make the footer grow.
     const tallest = Math.max(0, ...footerBlocks.filter((_, index) => m.footerFrames[index] === null).map((column) => column.reduce((sum, block) => sum + measure(block.lines.join('\n')), 0)));
     footerMissing = Math.max(0, tallest - room);
+    // The footer may not take the page from the body: at least 120 pt stay between the top of a continuation page and the bottom of the body,
+    // however much text the columns hold. What does not fit the room that is left is cut off at its edge and reported as overflowing.
+    const mostMissing = Math.max(0, m.bodyBottomStd - CONTINUATION_TOP - 120);
+    if (footerMissing > mostMissing) {
+      footerMissing = mostMissing;
+      footerColumnLimit = room + footerMissing;
+    }
   }
   const FOOTER_TOP = FOOTER_TOP_STD - footerMissing;
   const BODY_BOTTOM = m.bodyBottomStd - footerMissing;
@@ -625,13 +643,74 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     y = carried(y, 'carriedOver');
   };
 
+  // The formatted description of a line (ADR-0054): broken into lines by `layoutRichText` with the measures of this document, so a row is as tall as it is drawn.
+  // A description with a character one of its faces lacks is set in Inter as a whole, as every other text run (`faceFor`): mixed fonts inside one description would show.
+  type Faces = (face: FaceKey) => string;
+  const facesOf = (description: RichText): Faces => {
+    const runs = description.blocks.flatMap((block) => (block.type === 'paragraph' ? block.runs : [...block.items.flatMap((item) => item.runs), { text: block.type === 'bulletList' ? '•' : '0123456789.' }]));
+    const covered = runs.every((run) => coversText(richFaceOf(run), run.text.replaceAll('\n', '')));
+    return covered ? (face) => face : (face) => FALLBACK_NAME[face];
+  };
+  const fontMetrics = (name: string, size: number): { ascent: number; descent: number; gap: number } => {
+    doc.font(name).fontSize(size);
+    const font = (doc as unknown as { _font: { ascender: number; descender: number; lineGap: number } })._font;
+    return { ascent: (font.ascender / 1000) * size, descent: (-font.descender / 1000) * size, gap: (font.lineGap / 1000) * size };
+  };
+  const measurerOf = (faces: Faces): TextMeasurer => ({
+    width: (value, face, size) => doc.font(faces(face)).fontSize(size).widthOfString(value),
+    metrics: (face, size) => fontMetrics(faces(face), size),
+  });
+  const descriptionSizes = richTextSizes(k.table, INK);
+  const drawTextLine = (line: TextLine, faces: Faces, x: number, top: number): void => {
+    const baseline = top + line.ascent;
+    if (line.marker !== undefined) {
+      doc.font(faces('regular')).fontSize(line.marker.size).fillColor(INK);
+      doc.text(line.marker.text, x + line.marker.x, baseline - fontMetrics(faces('regular'), line.marker.size).ascent, { lineBreak: false });
+    }
+    for (const fragment of line.fragments) {
+      doc.font(faces(fragment.face)).fontSize(fragment.size).fillColor(fragment.color);
+      doc.text(fragment.text, x + fragment.x, baseline - fragment.ascent, { lineBreak: false });
+      if (fragment.underline) {
+        const at = baseline + fragment.size * 0.12;
+        doc.moveTo(x + fragment.x, at).lineTo(x + fragment.x + fragment.width, at).lineWidth(Math.max(0.4, fragment.size * 0.055)).strokeColor(fragment.color).stroke();
+      }
+    }
+  };
+  /** A line of the new model is drawn piece by piece when it has a description or its name is bold; any other line is drawn as before (ADR-0054 section 6). */
+  const hasDescription = (line: PrintableLine): boolean => line.richDescription !== undefined && line.richDescription !== null && line.richDescription.blocks.length > 0;
+  const isRich = (line: PrintableLine): boolean => line.name !== undefined && (m.nameBold || hasDescription(line));
+  interface Piece {
+    readonly pre: number;
+    readonly height: number;
+    readonly draw: (x: number, top: number, width: number) => void;
+  }
+  /** The pieces of a rich line below each other: the name, the description's lines, then the discount text (below the description). */
+  const piecesOf = (line: PrintableLine): Piece[] => {
+    const name = line.name ?? line.description;
+    const nameFont = m.nameBold ? 'bold' : 'regular';
+    const pieces: Piece[] = [{ pre: 0, height: height(name, descWidth, 9, nameFont, k.table), draw: (x, top, width) => void text(name, x, top, { k: k.table, font: nameFont, width }) }];
+    if (line.richDescription !== undefined && line.richDescription !== null) {
+      const faces = facesOf(line.richDescription);
+      for (const textLine of layoutRichText(line.richDescription, descWidth, descriptionSizes, measurerOf(faces))) {
+        pieces.push({ pre: textLine.pre, height: textLine.height, draw: (x, top) => drawTextLine(textLine, faces, x, top) });
+      }
+    }
+    if (line.discountText !== undefined) {
+      const discount = line.discountText;
+      pieces.push({ pre: 0, height: height(discount, descWidth, 8, 'regular', k.table), draw: (x, top, width) => void text(discount, x, top, { k: k.table, size: 8, color: GRAY, width }) });
+    }
+    return pieces;
+  };
   const rowHeight = (line: PrintableLine): number => {
     const desc = line.discountText === undefined ? line.description : `${line.description}\n${line.discountText}`;
     return Math.max(height(desc, descWidth, 9, 'regular', k.table), 11 * k.table) + 7 * k.table;
   };
+  const rowLimit = BODY_BOTTOM - 15 * k.table;
   for (const line of invoice.lines) {
-    const h = rowHeight(line);
-    if (y + h > BODY_BOTTOM - 15 * k.table) {
+    const rich = isRich(line) ? piecesOf(line) : undefined;
+    // A rich line starts where its name and the first line below it fit; the rest may go to the next page.
+    const h = rich === undefined ? rowHeight(line) : (rich[0]?.height ?? 0) + (rich[1] === undefined ? 0 : rich[1].pre + rich[1].height) + 7 * k.table;
+    if (y + Math.max(h, rich === undefined ? 0 : 11 * k.table + 7 * k.table) > rowLimit) {
       y = carried(y, 'carriedForward');
       closeTable(y);
       newPage();
@@ -643,6 +722,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
           text(String(line.position), box.x, y, { k: k.table, width: box.width });
           break;
         case 'description':
+          if (rich !== undefined) break;
           text(line.description, box.x, y, { k: k.table, width: box.width });
           if (line.discountText !== undefined) {
             const first = height(line.description, descWidth, 9, 'regular', k.table);
@@ -666,8 +746,33 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
           break;
       }
     }
-    running += line.amount;
-    y += h;
+    if (rich === undefined) {
+      running += line.amount;
+      y += h;
+    } else {
+      running += line.amount;
+      const descriptionX = table.description.x;
+      let rowTop = y;
+      let fresh = true;
+      rich.forEach((piece, index) => {
+        // After the first piece the next one must fit with the padding of the row; a page break repeats the table head. The first piece on a page is always drawn, so a
+        // description taller than a page goes on and never loops.
+        if (index > 0 && !fresh && y + piece.pre + piece.height + 7 * k.table > rowLimit) {
+          // `running` already holds this line's amount, which is on the page before: the carried amount of that page is the one before it.
+          y = carried(y, 'carriedForward');
+          closeTable(y);
+          newPage();
+          tableTop = CONTINUATION_TOP + 14 * s;
+          rowTop = y;
+          fresh = true;
+        }
+        y += fresh && index > 0 ? 0 : piece.pre;
+        piece.draw(descriptionX, y, descWidth);
+        y += piece.height;
+        fresh = false;
+      });
+      y = Math.max(y, rowTop + 11 * k.table) + 7 * k.table;
+    }
     rule(y - 3 * k.table, '#e2e2e2', 0.3);
   }
   closeTable(y);
@@ -844,11 +949,18 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
         }
         const x = LEFT + i * (footerColumnWidth + 6);
         let at = FOOTER_TOP;
+        let clipped = false;
         for (const block of blocks) {
-          const used = text(block.lines.join('\n'), x, at, { k: k.footer, size: 7, color: block.light ? LIGHT : GRAY, width: footerColumnWidth, lineGap: 1.5 });
-          at += used;
+          if (clipped) break;
+          let lines: readonly string[] = block.lines;
+          if (footerColumnLimit !== undefined) {
+            const fitted = fitLines(lines, footerColumnWidth, FOOTER_TOP + footerColumnLimit - at, 7, 1.5, 'regular', k.footer);
+            lines = fitted.lines;
+            clipped = fitted.overflow;
+          }
+          if (lines.length > 0) at += text(lines.join('\n'), x, at, { k: k.footer, size: 7, color: block.light ? LIGHT : GRAY, width: footerColumnWidth, lineGap: 1.5 });
         }
-        frame('footerColumn', x, FOOTER_TOP, footerColumnWidth, at - FOOTER_TOP, { index: i, page: index + 1 });
+        frame('footerColumn', x, FOOTER_TOP, footerColumnWidth, at - FOOTER_TOP, { index: i, page: index + 1, overflow: clipped });
         footerBottom = Math.max(footerBottom, at);
       });
       if (!footerTextInColumn && invoice.footerText !== undefined && invoice.footerText !== '') {

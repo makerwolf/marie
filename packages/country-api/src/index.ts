@@ -117,9 +117,15 @@ export interface TaxCode {
    */
   readonly forInvoices?: boolean;
   /**
+   * For an output code whose supplies belong in the recapitulative statement (ADR-0051, slice 5): which kind of line they make there.
+   * `goods`: intra-Community supply of goods; `service`: a service to a business in another member state whose recipient owes the tax;
+   * `triangular`: a triangular transaction. Absent: the supplies of the code are not reported.
+   */
+  readonly recapitulativeKind?: RecapitulativeKind;
+  /**
    * For an exempt output code: whether the turnover counts towards the small-business limit (§ 6 Abs 1 Z 27 UStG leaves some exempt
-   * turnover out). Absent: not stated. The monitor `AT:small_business_turnover` is computed nowhere yet, so nothing reads this field
-   * today; turnover from auxiliary transactions (Hilfsgeschäfte), which Z 27 also leaves out, is not modelled.
+   * turnover out). Absent: not stated (counts). The monitor `AT:small_business_turnover` reads it; turnover from auxiliary transactions
+   * (Hilfsgeschäfte), which Z 27 also leaves out, is not modelled (the monitor names it among the unknowns).
    */
   readonly countsForSmallBusinessLimit?: boolean;
   /**
@@ -141,6 +147,48 @@ export interface TaxCode {
   /** Inclusive. Absent means open-ended within the module's knowledge range. */
   readonly validUntil?: IsoDate;
   readonly source: SourceRef;
+}
+
+/** What a supply is, for the recapitulative statement: it decides the period (goods by the invoice, services by the day of performance). */
+export type RecapitulativeKind = 'goods' | 'service' | 'triangular';
+
+/** A period of the recapitulative statement: a calendar month (`number` 1 to 12) or quarter (1 to 4). */
+export interface RecapitulativePeriod {
+  readonly kind: 'month' | 'quarter';
+  readonly year: number;
+  readonly number: number;
+}
+
+/**
+ * The rules of the recapitulative statement ("Zusammenfassende Meldung", ADR-0051 slice 5) as data and pure functions. A module
+ * without it has no statement. None of the functions reads storage; the dates they take are business dates.
+ */
+export interface RecapitulativeStatementRules {
+  /** Name of the form or report by locale ("Zusammenfassende Meldung (ZM)"). */
+  readonly formName: LocalizedText;
+  /** Where the person files it by locale ("FinanzOnline"). MARIE transmits nothing. */
+  readonly portal: LocalizedText;
+  /** Whether a period without any supply is filed (false: nothing is filed for an empty period). */
+  readonly emptyPeriodFiled: boolean;
+  /** Month or quarter for a tax profile (the scheme key and the filing frequency of the VAT return). */
+  periodKind(profile: { readonly schemeKey: string; readonly vatFilingFrequency: 'monthly' | 'quarterly' | 'none' }): 'month' | 'quarter';
+  /**
+   * The period a supply is reported in. Goods: the period of the invoice's issue date, at the latest the period in which the month after
+   * the supply month ends; services: the period in which the service was performed. Throws `OutsideKnowledgeError` outside the knowledge range.
+   */
+  periodOf(input: { readonly kind: RecapitulativeKind; readonly periodKind: 'month' | 'quarter'; readonly issueDate: IsoDate; readonly supplyDate: IsoDate }): RecapitulativePeriod;
+  /** First and last day of a period. */
+  periodDates(period: RecapitulativePeriod): { readonly from: IsoDate; readonly to: IsoDate };
+  /** The amount as typed into the statement: whole currency units, the minor units cut off (not rounded), towards zero. */
+  wholeUnits(minor: MinorUnits): number;
+  /** The last day to file a period. */
+  dueDate(period: RecapitulativePeriod): IsoDate;
+  /**
+   * Whether a VAT ID with this prefix (the first two letters as written in the ID, Greece `EL`) is one a supply of this kind may be reported
+   * under: the prefix of another EU member state (not the module's own country: the module's caller excludes that). Format only.
+   */
+  isReportableVatIdPrefix(prefix: string, kind: RecapitulativeKind): boolean;
+  readonly sources: readonly SourceRef[];
 }
 
 /** On what the tax of a supply falls due: payments (`cash`) or the invoice / supply (`accrual`). */
@@ -203,21 +251,89 @@ export class NotSupportedYetError extends Error {
   }
 }
 
+/**
+ * A threshold monitor (ADR-0051, section 4): a limit of the law that a person approaches without a notice from anyone (the small-business limit,
+ * the VAT return period, the cash register, the duty to keep books). The module declares it; the core measures; the module evaluates.
+ * A monitor never changes the tax profile.
+ */
 export interface ThresholdMonitor {
   /** Stable key, e.g. `AT:small_business_turnover`. */
   readonly key: string;
-  /** What is measured, and on which date basis. */
-  readonly measure: 'turnover_by_supply_date';
-  readonly window: 'calendar_year';
-  readonly source: SourceRef;
+  /** Short names by locale; the module's first locale is required. */
+  readonly labels: Readonly<Record<string, string>>;
+  /** The keys of the VAT schemes the monitor is shown for. */
+  readonly schemes: readonly string[];
+  /** Where the limits and rules of the monitor come from. */
+  readonly sources: readonly SourceRef[];
 }
 
-export type ThresholdStatus = 'within' | 'tolerance' | 'exceeded';
+/** `ok`; `near`: from 80 % of a limit (a constant of the module); `tolerance`: above the limit, inside a tolerance the law gives; `exceeded`; `info`: no limit is at stake, the monitor only informs. */
+export type MonitorState = 'ok' | 'near' | 'tolerance' | 'exceeded' | 'info';
 
-export interface ThresholdEvaluation {
-  readonly status: ThresholdStatus;
-  /** Key of the message explaining the consequence; the text lives in the module's messages. */
+/**
+ * One month of turnover as the core measured it, in the base currency, per tax code and income category. `taxCode` and `categoryKey` are null where
+ * the booking knows none (income booked without a document, a year imported as closed). `basis` says how the date was found: `supply` (the day of the
+ * supply: issued invoices, income receipts) or `payment` (the day of the booking).
+ */
+export interface MonitorTurnoverRow {
+  readonly year: number;
+  /** 1 to 12. */
+  readonly month: number;
+  readonly taxCode: string | null;
+  /** The template key of the income account the amount sits on; null: the account has none. */
+  readonly categoryKey: string | null;
+  readonly net: MinorUnits;
+  readonly gross: MinorUnits;
+  readonly basis: 'supply' | 'payment';
+}
+
+/** Money received in cash (the system account `cash`) in one month, from income events. */
+export interface MonitorCashRow {
+  readonly year: number;
+  readonly month: number;
+  readonly amount: MinorUnits;
+}
+
+/** What the core hands a monitor: the measures of the year of `on` and the two years before, up to `on`, and the tax profile of `on`. */
+export interface MonitorInput {
+  readonly on: IsoDate;
+  readonly currency: string;
+  /** The VAT scheme and the filing frequency of the tax profile in force on `on`. */
+  readonly schemeKey: string;
+  readonly vatFilingFrequency: 'monthly' | 'quarterly' | 'none';
+  /** The calendar years among the year of `on` and the two before in which a tax profile existed. */
+  readonly taxProfileYears: readonly number[];
+  readonly turnover: readonly MonitorTurnoverRow[];
+  readonly cash: readonly MonitorCashRow[];
+  /** Documents in another currency than the base currency that the measures left out. */
+  readonly foreignCurrencyDocuments: number;
+}
+
+export type MonitorFactValue = string | number | boolean;
+
+export interface MonitorFact {
+  readonly key: string;
+  readonly value: MonitorFactValue;
+}
+
+/** What a monitor says. All amounts are minor units of `currency`. */
+export interface MonitorEvaluation {
+  readonly state: MonitorState;
+  /** The figure that is compared with the limit. */
+  readonly amount: MinorUnits;
+  readonly limit: MinorUnits;
+  /** `limit - amount`; negative above the limit. */
+  readonly distance: MinorUnits;
+  readonly currency: string;
+  /** Key of the sentence that explains the state; the text lives with the screens. */
   readonly messageKey: string;
+  /** Figures and findings behind the state. Values are amounts (minor units), counts, dates (ISO) or flags. */
+  readonly facts: readonly MonitorFact[];
+  /** Codes of what the figure does not know. */
+  readonly unknowns: readonly string[];
+  /** What follows from the state, and from when (when it is known). */
+  readonly consequence?: { readonly key: string; readonly from?: IsoDate };
+  readonly sources: readonly SourceRef[];
 }
 
 export type ChartAccountKind = 'asset' | 'liability' | 'equity' | 'income' | 'expense';
@@ -672,11 +788,79 @@ export interface SellerStatementFacts {
   readonly companyRegisterNumber: string | null;
 }
 
+/** Where a line of an annual profit form lies: the profit calculation has income, expense, correction and allowance blocks. */
+export type AnnualProfitSection = 'income' | 'expense' | 'correction' | 'allowance';
+
+/** One line of an annual profit form (Austria: E 1a), in form order. */
+export interface AnnualProfitLine {
+  /** The number or key of the line on the form, e.g. `9230`. */
+  readonly lineKey: string;
+  readonly section: AnnualProfitSection;
+  /** The wording by locale; the module's first locale is required. */
+  readonly labels: LocalizedText;
+  /** Whether the books can fill the line: a template category feeds it, or it is derived from the books (corrections, VAT presentation). A line that is not kept is shown as such and left to the person. */
+  readonly kept: boolean;
+  /** Citation of the form guide behind the line. */
+  readonly source: SourceRef;
+}
+
+/**
+ * The annual profit form of a year for a cash-basis taxpayer: the lines in form order and the few rules the report needs that are
+ * not in the chart template (which line takes what a category does not name, which line corrects which, how the VAT is presented, the
+ * basic allowance). Which line a category feeds stays `chart.template(...)[].reportLines`.
+ */
+export interface AnnualProfitForm {
+  readonly formKey: string;
+  readonly version: string;
+  /** `assumed`: no form of this year was published and the lines of `assumedFrom` are carried over. */
+  readonly status: 'published' | 'assumed';
+  readonly assumedFrom?: string;
+  readonly source: SourceRef;
+  /** The name of the online portal the figures are typed into (Austria: FinanzOnline); absent: not named. */
+  readonly filingPortal?: string;
+  readonly lines: readonly AnnualProfitLine[];
+  /** The "usual choice" for what has no line of its own, per kind (Austria: 9090 and 9230); nothing is assigned to it silently. */
+  readonly residualLines: { readonly income: string; readonly expense: string };
+  /** Template keys of the categories that feed the residual lines: the usual choice for an account that has no line (Austria: AT:ea.revenue_other, AT:ea.other_expenses). */
+  readonly residualCategories: { readonly income: string; readonly expense: string };
+  /** Lines that are mandatory fields of the form: a person sees them even when both years are 0 (Austria: 9040 and 9050, E 2 notes 18 and 19). */
+  readonly mandatoryLines: readonly string[];
+  /**
+   * The correction line for the part of a line that the law does not allow (Austria: 9280 for 9200). The report shows the line in
+   * full and raises the profit by the non-deductible share of its accounts (`deductibleBasisPoints`) in the correction line.
+   */
+  readonly nonDeductibleCorrections: readonly { readonly lineKey: string; readonly correctionLineKey: string; readonly source: SourceRef }[];
+  /**
+   * The net presentation of the VAT under the gross method (Austria: E 2 note 24): lines for the VAT received, the VAT paid on
+   * purchases, a payment to the tax office and a credit from it. Absent: the form has no such presentation.
+   */
+  readonly vatNetPresentation?: {
+    readonly received: string;
+    readonly paid: string;
+    readonly taxOfficePayment: string;
+    readonly taxOfficeCredit: string;
+    readonly source: SourceRef;
+  };
+  /** The basic allowance proposed below the profit: a share of it, at most a cap per person and year. */
+  readonly allowance?: {
+    readonly lineKey: string;
+    readonly rateBp: BasisPoints;
+    /** Minor units. */
+    readonly capAmount: MinorUnits;
+    readonly source: SourceRef;
+  };
+}
+
 export interface CountryModule {
   readonly meta: CountryMeta;
 
   readonly taxProfile: {
     schemes(): readonly VatScheme[];
+    /**
+     * Where the country's rule on changing the treatment of VAT in the profit calculation is written (a citation and, where useful, how well it was
+     * checked). The core names it in the messages that refuse such a change; without it the messages name no source.
+     */
+    readonly profitVatTreatmentRuleSource?: string;
   };
 
   readonly tax: {
@@ -760,10 +944,22 @@ export interface CountryModule {
     dueDate(formKey: string, period: ReturnPeriod): { readonly date: IsoDate; readonly source: SourceRef } | undefined;
   };
 
+  /** The recapitulative statement (Austria: ZM); absent in a module without one (ADR-0051 slice 5). */
+  readonly recapitulativeStatement?: RecapitulativeStatementRules;
+
+  /** The annual profit form of a year (the E 1a in Austria); absent in a module without one (ADR-0051). */
+  readonly annualReport?: {
+    /** The form of a calendar year, or `undefined` for a year the module does not know. Does not throw. */
+    form(year: number): AnnualProfitForm | undefined;
+  };
+
   readonly thresholds: {
     monitors(schemeKey: string): readonly ThresholdMonitor[];
-    /** `amount` is the measured figure for the monitor's window that contains `on`. */
-    evaluate(monitorKey: string, amount: MinorUnits, on: IsoDate): ThresholdEvaluation;
+    /**
+     * What the monitor says for the measures. `undefined` outside the module's knowledge range (the limits are data by date, ADR-0017). Throws
+     * for a key the module does not declare.
+     */
+    evaluate(monitorKey: string, input: MonitorInput): MonitorEvaluation | undefined;
   };
 
   readonly chart: {
@@ -917,9 +1113,8 @@ export type ConformanceFixture =
       readonly kind: 'threshold';
       readonly name: string;
       readonly monitorKey: string;
-      readonly amount: MinorUnits;
-      readonly on: IsoDate;
-      readonly expectStatus: ThresholdStatus;
+      readonly input: MonitorInput;
+      readonly expectState: MonitorState;
       readonly source: SourceRef;
     }
   | {
@@ -1194,9 +1389,9 @@ export function runConformance(module: CountryModule): ConformanceFailure[] {
           break;
         }
         case 'threshold': {
-          const actual = module.thresholds.evaluate(fixture.monitorKey, fixture.amount, fixture.on).status;
-          if (actual !== fixture.expectStatus) {
-            fail(fixture.name, `expected status ${fixture.expectStatus}, got ${actual}`);
+          const actual = module.thresholds.evaluate(fixture.monitorKey, fixture.input)?.state;
+          if (actual !== fixture.expectState) {
+            fail(fixture.name, `expected state ${fixture.expectState}, got ${actual}`);
           }
           break;
         }

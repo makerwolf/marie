@@ -2,15 +2,6 @@
 import { join, resolve } from 'node:path';
 
 /**
- * The extraction provider of this installation (ADR-0030 section 2). A wrong setting never stops the server: it is `invalid`, with the
- * reason, and the provider stays off.
- */
-export type ExtractionSetting =
-  | { readonly state: 'off' }
-  | { readonly state: 'ollama'; readonly model: string; /** Absent: the default address of Ollama on this machine (loopback). */ readonly url: string | undefined }
-  | { readonly state: 'invalid'; readonly reason: string };
-
-/**
  * The bank fetch of this installation (ADR-0032 section 1, amended 2026-12-05). The key of the YAXI account is not a setting of the installation: a person
  * enters it per organization (settings page, `bank_fetch_key.set`). What is left here is the environment of the provider. The variables of the first version
  * (`MARIE_BANK_FETCH`, `MARIE_YAXI_KEY_ID`, `MARIE_YAXI_SECRET`) are ignored; `ignoredVariables` names those that are still set (never their values).
@@ -46,8 +37,6 @@ export interface ServeConfig {
   readonly importDirectory: string | undefined;
   /** Whether the server may fetch the reference exchange rates of the ECB (ADR-0026); off with MARIE_FX_FETCH=off. */
   readonly fxFetch: boolean;
-  /** MARIE_EXTRACTION, MARIE_OLLAMA_MODEL, MARIE_OLLAMA_URL: whether a local model reads documents. Off by default. */
-  readonly extraction: ExtractionSetting;
   /** MARIE_YAXI_ENVIRONMENT: which environment of YAXI the bank fetch talks to (the key itself is entered per organization). */
   readonly bankFetch: BankFetchSetting;
 }
@@ -76,17 +65,11 @@ function flag(env: NodeJS.ProcessEnv, name: string, fallback: boolean): boolean 
   throw new ConfigError(`${name}=${raw} is not usable (use 1 or leave unset).`);
 }
 
-export function readExtractionSetting(env: NodeJS.ProcessEnv): ExtractionSetting {
-  const provider = env['MARIE_EXTRACTION']?.trim().toLowerCase();
-  if (provider === undefined || provider === '' || provider === 'off') return { state: 'off' };
-  if (provider !== 'ollama') return { state: 'invalid', reason: `MARIE_EXTRACTION=${env['MARIE_EXTRACTION']} is not known (use ollama, or leave it unset or off).` };
-  const model = env['MARIE_OLLAMA_MODEL']?.trim();
-  if (model === undefined || model === '') {
-    return { state: 'invalid', reason: 'MARIE_EXTRACTION=ollama needs MARIE_OLLAMA_MODEL, the tag of a vision model installed in Ollama (there is no default).' };
-  }
-  const url = env['MARIE_OLLAMA_URL']?.trim();
-  return { state: 'ollama', model, url: url === undefined || url === '' ? undefined : url };
-}
+/** The variables of extraction of before ADR-0056: they are no longer read, extraction is set up per organization in the web app. */
+export const IGNORED_EXTRACTION_VARIABLES = ['MARIE_EXTRACTION', 'MARIE_OLLAMA_MODEL', 'MARIE_OLLAMA_URL'] as const;
+
+/** Which of them are still set (never their values). */
+export const ignoredExtractionVariables = (env: NodeJS.ProcessEnv): string[] => IGNORED_EXTRACTION_VARIABLES.filter((name) => (env[name] ?? '').trim() !== '');
 
 /** The variables of the first version of the bank fetch, which are ignored now. */
 export const IGNORED_BANK_FETCH_VARIABLES = ['MARIE_BANK_FETCH', 'MARIE_YAXI_KEY_ID', 'MARIE_YAXI_SECRET'] as const;
@@ -133,7 +116,6 @@ export function readServeConfig(env: NodeJS.ProcessEnv, repositoryRoot: string):
     mailAllowPrivateAddresses: flag(env, 'MARIE_MAIL_ALLOW_PRIVATE_ADDRESSES', false),
     importDirectory: env['MARIE_IMPORT_DIR'] === undefined || env['MARIE_IMPORT_DIR'] === '' ? undefined : resolve(env['MARIE_IMPORT_DIR']),
     fxFetch: env['MARIE_FX_FETCH']?.toLowerCase() !== 'off',
-    extraction: readExtractionSetting(env),
     bankFetch: readBankFetchSetting(env),
     issuer: env['MARIE_TOTP_ISSUER'] === undefined || env['MARIE_TOTP_ISSUER'] === '' ? 'MARIE' : env['MARIE_TOTP_ISSUER'],
   };

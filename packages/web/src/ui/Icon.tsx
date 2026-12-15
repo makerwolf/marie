@@ -8,6 +8,7 @@ const PATHS = {
   journal: 'M5 4h14v16H5z M5 9h14 M5 14h14 M10 4v16',
   private: 'M4 8h16v11H4z M4 8l3-4h10l3 4 M15 13.5h5',
   assets: 'M4 8l8-4 8 4-8 4-8-4z M4 12l8 4 8-4 M4 16l8 4 8-4',
+  yearEnd: 'M4 6h16v14H4z M4 10h16 M8 3v4 M16 3v4 M9 15l2 2 4-4',
   vat: 'M6 18L18 6 M8 8.5a1.5 1.5 0 1 0 0-.01 M16 15.5a1.5 1.5 0 1 0 0-.01',
   bank: 'M3 9l9-5 9 5z M5 9v8 M9.5 9v8 M14.5 9v8 M19 9v8 M3 20h18 M4 17h16',
   invoice: 'M6 3h12v18H6z M9 8h6 M9 12h6 M9 16h3 M15 16h.01',
@@ -36,6 +37,7 @@ const PATHS = {
   building: 'M5 21V4h9v17 M14 9h5v12 M8 8h3 M8 12h3 M8 16h3 M5 21h14',
   arrowRight: 'M5 12h14 M13 6l6 6-6 6',
   more: 'M5 12h.01 M12 12h.01 M19 12h.01',
+  history: 'M3 12a9 9 0 1 0 3-6.7 M3 4v5h5 M12 8v4l3 2',
 } as const;
 
 export type IconName = keyof typeof PATHS;

@@ -10,7 +10,7 @@
  */
 import type { CountryRegistry } from '@marie/core';
 import { randomUUID } from 'node:crypto';
-import { InvitationConflictError, PgAuthStore, SetupClosedError, runSetup, type MembershipRecord, type ThrottlePolicy, type createDatabase } from '@marie/db';
+import { InvitationConflictError, InvitationSignInRequiredError, PgAuthStore, SetupClosedError, runSetup, type MembershipRecord, type ThrottlePolicy, type createDatabase } from '@marie/db';
 
 type Db = ReturnType<typeof createDatabase>;
 import { HttpError } from './http.js';
@@ -586,6 +586,7 @@ export class AuthService {
   /** The code of the authenticator app proves the enrolment: user, sign-in and membership are made in one transaction. */
   async invitationConfirm(input: { token: string; code: string; address: string }): Promise<{ recoveryCodes: string[]; organizationName: string }> {
     const invitation = await this.#openInvitation(input.token, input.address);
+    if (invitation.hasLogin) throw new HttpError(409, 'sign_in_required', 'This address has a sign-in already. Sign in, then accept the invitation.');
     const tokenHash = hashToken(input.token);
     const keys = [`i:${sha256Hex(input.token)}`, `c:${input.address}`];
     await this.#guard(keys);
@@ -597,20 +598,25 @@ export class AuthService {
       throw new HttpError(400, 'invalid_code', 'The code does not match. Check the clock of your device and try the next code.');
     }
     const recoveryCodes = Array.from({ length: RECOVERY_CODE_COUNT }, newRecoveryCode);
+    // An existing user row of this address (no confirmed sign-in) wins over the id the enrolment was begun with. The secret was sealed for the
+    // enrolment's id: open it and seal it again with the current key for the user that gets it.
+    const userId = invitation.userId ?? enrolment.userId;
+    const pendingSecret = this.sealTotpSecret(userId, this.#openTotp(enrolment.userId, enrolment.pendingSecret));
     try {
       const accepted = await this.store.acceptAsNewPerson({
         tokenHash,
         now: this.now(),
-        userId: enrolment.userId,
+        userId,
         userExists: invitation.userId !== null,
         passwordHash: enrolment.passwordHash,
-        pendingSecret: enrolment.pendingSecret,
+        pendingSecret,
         step,
         recoveryHashes: recoveryCodes.map(hashRecoveryCode),
       });
       if (accepted === undefined) throw this.#noInvitation();
     } catch (error) {
       if (error instanceof InvitationConflictError) throw new HttpError(409, 'invitation_conflict', 'This address already belongs to the owner of the organization.');
+      if (error instanceof InvitationSignInRequiredError) throw new HttpError(409, 'sign_in_required', 'This address has a sign-in already. Sign in, then accept the invitation.');
       throw error;
     }
     return { recoveryCodes, organizationName: invitation.organizationName };

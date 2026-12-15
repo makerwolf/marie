@@ -37,6 +37,10 @@ Zurückkehren ins Fenster neu abgefragt.
    Authenticator) und entscheiden Sie auf der Seite **Zugriff erlauben?**, was der Agent darf.
 4. Der Agent erscheint danach auf der Seite **Agenten**.
 
+Verliert ein Agent seine Verbindung (zum Beispiel nach einem Neustart von Claude Code), starten Sie die Anmeldung
+erneut. Die Seite sagt dann, dass die Anwendung schon verbunden ist; die bisherigen Berechtigungen sind angekreuzt,
+und **Zugriff erlauben** verbindet den Agenten wieder. Was Sie dort abwählen, entfällt.
+
 Wer mit dem lokalen Entwicklungsserver arbeitet, nimmt Adresse und Port von dort (im README steht der Port 3940).
 Eine Anwendung, die der Betreiber nicht eingetragen hat, wird bei der Zustimmung ausdrücklich gekennzeichnet.
 Für MCP-Programme, die den eingetragenen Client nicht benutzen können, kann der Betreiber die dynamische
@@ -88,8 +92,9 @@ Die Claude-Desktop-App startet lokale MCP-Server als Programme. Zu MARIE kommt s
 Die Seite **Zugriff erlauben?** zeigt Ihre Organisation und Ihre Rolle darin ("Die Berechtigung bleibt an diese
 Organisation gebunden") und die angeforderten Berechtigungen als Kreuzfelder. Nicht angekreuzte Berechtigungen
 werden nicht erteilt; mindestens eine muss angekreuzt sein. Zu jeder gehört **Befehle anzeigen (n)** mit der
-Liste der Befehle dahinter, ihrer Stufe, und dem Hinweis, wie viele davon auf Ihre Freigabe warten. Dann **Erlauben**
-oder **Ablehnen**.
+Liste der Befehle dahinter, ihrer Stufe, und dem Hinweis, wie viele davon auf Ihre Freigabe warten. Mit **Alle auswählen** und
+**Alle abwählen** über der Liste kreuzen Sie alle Berechtigungen an, die Ihre Rolle erteilen darf, oder keine. Nach **Alle auswählen** steht **Erlauben** auch gleich daneben, über der Liste. Dann
+**Erlauben** oder **Ablehnen**.
 
 - Die Berechtigungen heißen im Programm in Worten (zum Beispiel "Belege erfassen und bearbeiten", "Rechnungen
   ausstellen und stornieren"), technisch `bereich:stufe` wie `receipts:write`. Die Wörter stehen auf der Seite
@@ -189,7 +194,7 @@ Import steht dort. Das Protokoll lässt sich weder abschalten noch ändern und i
 Eigentümer gedacht (andere Rollen sehen den Hinweis, dass ihre Rolle kein Recht dazu hat).
 
 Filter: **Worauf** (Rechnungen und Belege, nur Rechnungen, nur Belege, nur wiederkehrende Belege, nur Kontoauszüge), **Art des Zugriffs**, **Wer** (alle oder
-**Ich**), **Agent**, **Von** und **Bis (einschließlich)**, mit **Filter anwenden** und **Zurücksetzen**. Spalten:
+**Ich**), **Agent**, mit **Filter anwenden** und **Zurücksetzen**. Der **Zeitraum** (der Zeitpunkt des Zugriffs) ist die Zeile darüber (nur mit dem Zeitraum, ohne Schaltfläche **Filter**): dieser oder letzter Monat, Quartal oder Jahr, ein bestimmter Monat oder ein bestimmtes Quartal, **Alle Zeiträume** oder **Benutzerdefiniert**. Er steht in der Adresse und wirkt sofort, ohne **Filter anwenden**; **Zurücksetzen** nimmt ihn mit weg. Ein Tag zählt von 0 Uhr bis 24 Uhr in der Zeit Ihres Browsers. Spalten:
 **Wann**, **Wer**, **Was**, **Art**, **Weg** (in der App, Programmierschnittstelle, Agent, E-Mail,
 Hintergrundauftrag). **Ältere Einträge laden** blättert.
 

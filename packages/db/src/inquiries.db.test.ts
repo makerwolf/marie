@@ -192,6 +192,22 @@ describe.skipIf(!databaseTestsEnabled)('inquiries (migration 0077)', () => {
       expect(await inOrg(b.organizationId, (store) => store.openInPeriod(b.ownerUserId, '2026-07-01', '2026-07-31', 20))).toEqual({ count: 0, inquiries: [] });
     });
 
+    it('filters the list by the time of the last activity, from inclusive and to exclusive', async () => {
+      const early = await ask('Früh', { minute: 90 });
+      const late = await ask('Spät', { minute: 95 });
+      const ids = async (filter: Record<string, string>) => (await inOrg(a.organizationId, (store) => store.list(a.ownerUserId, { limit: 200, ...filter }))).map((row) => row.id);
+      const iso = (minute: number) => at(minute).toISOString();
+      const both = await ids({ from: iso(90), to: iso(96) });
+      expect(both).toContain(early.inquiry.id);
+      expect(both).toContain(late.inquiry.id);
+      const onlyEarly = await ids({ from: iso(90), to: iso(95) });
+      expect(onlyEarly).toContain(early.inquiry.id);
+      expect(onlyEarly).not.toContain(late.inquiry.id);
+      const onlyLate = await ids({ from: iso(91) });
+      expect(onlyLate).toContain(late.inquiry.id);
+      expect(onlyLate).not.toContain(early.inquiry.id);
+    });
+
     it('filters the list by the side an inquiry waits for', async () => {
       const own = await ask('Wir fragen', { minute: 80 });
       const theirs = await ask('Sie fragen', { by: advisorId, side: 'advisor', minute: 81 });
@@ -239,6 +255,23 @@ describe.skipIf(!databaseTestsEnabled)('inquiries (migration 0077)', () => {
       expect(summaries.find((row) => row.id === fresh.inquiry.id)?.unread).toBe(1);
       expect((await inOrg(a.organizationId, (store) => store.counts(lateId, 'advisor'))).unreadInquiries).toBe(1);
       expect((await inOrg(a.organizationId, (store) => store.pendingMail(at(3002), 'advisor'))).find((row) => row.userId === lateId)?.newPosts).toBe(1);
+    });
+
+    it('counts exactly what the list shows as unread and waiting, for either side and for a viewer with drafts and marks', async () => {
+      const done = await ask('Erledigt', { minute: 4000 });
+      await inOrg(a.organizationId, (store) => store.setDone(done.inquiry.id, a.ownerUserId, at(4001)));
+      const read = await ask('Gelesen', { by: advisorId, side: 'advisor', minute: 4002 });
+      await inOrg(a.organizationId, (store) => store.markRead(a.ownerUserId, read.inquiry.id, at(4003)));
+      const onlyDraft = await ask('Nur Entwurf-Frage', { minute: 4004 });
+      await inOrg(a.organizationId, (store) => store.addPost({ inquiryId: onlyDraft.inquiry.id, authorId: advisorId, side: 'advisor', text: 'Entwurf', state: 'draft', grantId: null, now: at(4005) }));
+      for (const [viewer, side] of [[a.ownerUserId, 'organization'], [advisorId, 'advisor']] as const) {
+        const rows = await inOrg(a.organizationId, (store) => store.list(viewer, { limit: 500 }));
+        const counted = await inOrg(a.organizationId, (store) => store.counts(viewer, side));
+        expect(counted).toEqual({
+          unreadInquiries: rows.filter((row) => row.unread > 0).length,
+          waiting: rows.filter((row) => row.state !== 'done' && row.lastPostSide !== null && row.lastPostSide !== side).length,
+        });
+      }
     });
 
     it('pages rows with the same activity time by id, skipping none', async () => {

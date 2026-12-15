@@ -140,7 +140,7 @@ export function journalCsv(input: JournalInput): string {
         String(entry.sequenceNo),
         entry.entryDate,
         csvText(entry.description),
-        account?.key ?? '',
+        csvText(account?.key ?? ''),
         csvText(account?.name ?? ''),
         line.amount > 0 ? amount(line.amount, locale) : '',
         line.amount < 0 ? amount(-line.amount, locale) : '',
@@ -166,7 +166,7 @@ export function accountsCsv(accounts: readonly Account[], locale: HandoverLocale
     [pick(locale, 'Konto', 'Account'), pick(locale, 'Name', 'Name'), pick(locale, 'Art', 'Type'), pick(locale, 'Aktiv', 'Active')],
     ...[...accounts]
       .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0))
-      .map((account) => [account.key, csvText(account.name), wordOf(KIND_WORDS, account.kind, locale), account.active ? pick(locale, 'ja', 'yes') : pick(locale, 'nein', 'no')]),
+      .map((account) => [csvText(account.key), csvText(account.name), wordOf(KIND_WORDS, account.kind, locale), account.active ? pick(locale, 'ja', 'yes') : pick(locale, 'nein', 'no')]),
   ]);
 }
 
@@ -183,7 +183,7 @@ export function balancesCsv(accounts: readonly Account[], totals: readonly Hando
       pick(locale, 'Saldo zu Beginn', 'Balance at start'), pick(locale, 'Soll', 'Debit'), pick(locale, 'Haben', 'Credit'), pick(locale, 'Saldo am Ende', 'Balance at end'),
     ],
     ...rows.map(({ account, total }) => [
-      account?.key ?? '',
+      csvText(account?.key ?? ''),
       csvText(account?.name ?? ''),
       total.currency,
       amount(total.before, locale),
@@ -244,7 +244,7 @@ export function invoicesCsv(invoices: readonly HandoverInvoice[], input: ThingsI
       pick(locale, 'Bezahlt am', 'Paid on'), pick(locale, 'Netto', 'Net'), pick(locale, 'Steuer', 'Tax'), pick(locale, 'Brutto', 'Gross'), pick(locale, 'Bezahlt', 'Paid'),
       pick(locale, 'Währung', 'Currency'), pick(locale, 'Ursprungswährung', 'Original currency'), pick(locale, 'Ursprungsbetrag netto', 'Original net'),
       pick(locale, 'Ursprungsbetrag Steuer', 'Original tax'), pick(locale, 'Ursprungsbetrag brutto', 'Original gross'),
-      pick(locale, 'Buchungsnummern', 'Entry numbers'), pick(locale, 'Dateien', 'Files'),
+      pick(locale, 'Buchungsnummern', 'Entry numbers'), pick(locale, 'Dateien', 'Files'), pick(locale, 'Abgezogen', 'Deducted'),
     ],
   ];
   for (const invoice of invoices) {
@@ -267,6 +267,9 @@ export function invoicesCsv(invoices: readonly HandoverInvoice[], input: ThingsI
       foreign ? amount(invoice.gross, locale) : '',
       invoice.entryNumbers.join(' | '),
       (input.paths.invoice.get(invoice.id) ?? []).join(' | '),
+      // What is deducted is counted in the document's own currency (it reduces the gross), so like the
+      // other base columns it stays blank for a foreign invoice.
+      foreign ? '' : amount(invoice.deducted, locale),
     ]);
   }
   return renderCsv(rows);
@@ -277,7 +280,7 @@ export function openItemsCsv(receipts: readonly HandoverOpenReceipt[], invoices:
     [
       pick(locale, 'Art', 'Kind'), pick(locale, 'Nummer', 'Number'), pick(locale, 'Datum', 'Date'), pick(locale, 'Fällig am', 'Due on'), pick(locale, 'Kontakt', 'Contact'),
       pick(locale, 'Richtung', 'Direction'), pick(locale, 'Status', 'Status'), pick(locale, 'Währung', 'Currency'), pick(locale, 'Brutto', 'Gross'),
-      pick(locale, 'Bezahlt', 'Paid'), pick(locale, 'Offen', 'Open'),
+      pick(locale, 'Bezahlt', 'Paid'), pick(locale, 'Offen', 'Open'), pick(locale, 'Abgezogen', 'Deducted'),
     ],
   ];
   for (const invoice of invoices) {
@@ -292,7 +295,8 @@ export function openItemsCsv(receipts: readonly HandoverOpenReceipt[], invoices:
       invoice.currency,
       amount(invoice.gross, locale),
       amount(invoice.paid, locale),
-      amount(invoice.gross - invoice.paid, locale),
+      amount(invoice.gross - invoice.paid - invoice.deducted, locale),
+      amount(invoice.deducted, locale),
     ]);
   }
   for (const receipt of receipts) {
@@ -308,6 +312,7 @@ export function openItemsCsv(receipts: readonly HandoverOpenReceipt[], invoices:
       amount(receipt.gross, locale),
       amount(0, locale),
       amount(receipt.gross, locale),
+      amount(0, locale),
     ]);
   }
   return renderCsv(rows);
@@ -332,7 +337,7 @@ export function vatReturnsCsv(returns: readonly VatReturnData[], locale: Handove
       ret.origin === 'external' ? pick(locale, 'extern eingereicht', 'filed elsewhere') : 'MARIE',
     ];
     if (ret.lines.length === 0) rows.push([...head, '', '', '']);
-    for (const line of ret.lines) rows.push([...head, line.key, csvText(line.label), amount(line.amount, locale)]);
+    for (const line of ret.lines) rows.push([...head, csvText(line.key), csvText(line.label), amount(line.amount, locale)]);
   }
   return renderCsv(rows);
 }
@@ -360,6 +365,7 @@ export function privateCsv(input: PrivateInput): string {
     deposit: ['Einlage', 'Deposit'],
     income_tax: ['Einkommensteuer', 'Income tax'],
     paid_receipt: ['Privat bezahlter Beleg', 'Receipt paid privately'],
+    private_share: ['Privatanteil eines Belegs', 'Private share of a receipt'],
   };
   const purposes: Record<string, readonly [string, string]> = {
     income_tax: ['Einkommensteuer', 'Income tax'],

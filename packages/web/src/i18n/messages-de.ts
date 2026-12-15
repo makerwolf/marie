@@ -8,6 +8,7 @@ import { receiptsDe } from './messages-receipts-de';
 import { agentsDe } from './messages-agents-de';
 import { estimatesDe } from './messages-estimates-de';
 import { itemsDe } from './messages-items-de';
+import { richtextDe } from './messages-richtext-de';
 import { invoicesDe } from './messages-invoices-de';
 import { mailDe } from './messages-mail-de';
 import { reopenDe } from './messages-reopen-de';
@@ -16,11 +17,13 @@ import { bankDe } from './messages-bank-de';
 import { bankConnectionDe } from './messages-bank-connection-de';
 import { bankFetchKeyDe } from './messages-bank-fetch-key-de';
 import { backupDe } from './messages-backup-de';
+import { extractionSetupDe } from './messages-extractionSetup-de';
 import { membersDe } from './messages-members-de';
 import { handoverDe } from './messages-handover-de';
 import { inquiriesDe } from './messages-inquiries-de';
 import { openingDe } from './messages-opening-de';
 import { vehiclesDe } from './messages-vehicles-de';
+import { categoriesDe } from './messages-categories-de';
 import { privateDe } from './messages-private-de';
 import { overviewDe } from './messages-overview-de';
 import { advanceDe } from './messages-advance-de';
@@ -31,6 +34,11 @@ import { layoutContactDe } from './messages-layout-contact-de';
 import { layoutsDe } from './messages-layouts-de';
 import { assetsDe } from './messages-assets-de';
 import { journalDe } from './messages-journal-de';
+import { yearEndDe } from './messages-yearEnd-de';
+import { privateShareDe } from './messages-privateShare-de';
+import { zmDe } from './messages-zm-de';
+import { settleDe } from './messages-settle-de';
+import { filtersDe } from './messages-filters-de';
 
 export const de = {
   ...receiptsDe,
@@ -39,17 +47,23 @@ export const de = {
   ...bankConnectionDe,
   ...bankFetchKeyDe,
   ...backupDe,
+  ...extractionSetupDe,
   ...membersDe,
   ...handoverDe,
   ...inquiriesDe,
   ...openingDe,
   ...vehiclesDe,
+  ...categoriesDe,
   ...privateDe,
+  ...yearEndDe,
+  ...privateShareDe,
+  ...zmDe,
   ...overviewDe,
   ...agentsDe,
   ...invoicesDe,
   ...estimatesDe,
   ...itemsDe,
+  ...richtextDe,
   ...reopenDe,
   ...advanceDe,
   ...importDe,
@@ -59,6 +73,8 @@ export const de = {
   ...layoutContactDe,
   ...assetsDe,
   ...journalDe,
+  ...settleDe,
+  ...filtersDe,
   ...mailDe,
   // --- common
   'common.close': 'Schließen',
@@ -231,6 +247,7 @@ export const de = {
   'journal.caption': 'Buchungen',
   'journal.filter.label': 'Anzeigen',
   'journal.filter.all': 'Alle',
+  'journal.filter.entryDate': 'Buchungsdatum',
   'journal.col.date': 'Datum',
   'journal.col.number': 'Nr.',
   'journal.col.description': 'Beschreibung',

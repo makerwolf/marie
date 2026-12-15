@@ -20,7 +20,7 @@ import { LineEditor } from '../invoices/LineEditor';
 import { SplitView } from '../invoices/SplitView';
 import { ValidationPanel } from '../invoices/ValidationPanel';
 import { DiscountTotalsRows, DocumentDiscountField } from '../invoices/DocumentDiscount';
-import { blankRow, discountFieldOf, readDocumentDiscount, readRow, rowFromLine, type DiscountMode, type Doc, type DocLine, type IssueTarget, type Row, type Validation } from '../invoices/model';
+import { blankRow, discountFieldOf, readDocumentDiscount, readRow, restoreRows, rowFromLine, type DiscountMode, type Doc, type DocLine, type IssueTarget, type Row, type Validation } from '../invoices/model';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
 import { LayoutChoice } from '../layouts/LayoutChoice';
 import { EstimateIssueDialog } from './EstimateIssueDialog';
@@ -68,8 +68,7 @@ const rowsKey = (estimateId: string): string => `marie.estimate.rows.${estimateI
 
 function readSessionRows(estimateId: string): Row[] {
   try {
-    const parsed: unknown = JSON.parse(globalThis.sessionStorage.getItem(rowsKey(estimateId)) ?? '[]');
-    return Array.isArray(parsed) ? (parsed as Row[]).filter((row) => typeof row === 'object' && row !== null && typeof row.description === 'string').map((row) => ({ ...row, itemId: typeof row.itemId === 'string' ? row.itemId : '', key: blankRow().key })) : [];
+    return restoreRows(JSON.parse(globalThis.sessionStorage.getItem(rowsKey(estimateId)) ?? '[]'));
   } catch {
     return [];
   }
@@ -303,7 +302,7 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
       return next;
     });
     touch();
-    window.setTimeout(() => document.getElementById(`line-${to}-description`)?.focus(), 0);
+    window.setTimeout(() => document.getElementById(`line-${to}-name`)?.focus(), 0);
   };
 
   // `p` shows or hides the preview (not while typing, not in a dialog).
@@ -490,7 +489,7 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
             <thead>
               <tr>
                 <th scope="col">{t('invoice.view.pos')}</th>
-                <th scope="col">{t('invoice.line.description')}</th>
+                <th scope="col">{t('invoice.line.name')}</th>
                 <th scope="col">{t('invoice.line.quantity')}</th>
                 <th scope="col">{t('invoice.line.unit')}</th>
                 <th scope="col">{t(header.priceMode === 'net' ? 'invoice.line.price.net.head' : 'invoice.line.price.gross.head')}</th>
@@ -532,7 +531,7 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
                         return next;
                       });
                       touch();
-                      window.setTimeout(() => document.getElementById(`line-${index + 1}-description`)?.focus(), 0);
+                      window.setTimeout(() => document.getElementById(`line-${index + 1}-name`)?.focus(), 0);
                     }}
                     onRemove={() => {
                       setRows((current) => current.filter((_, position) => position !== index));
@@ -567,7 +566,7 @@ export function EstimateEditor({ doc: initial }: { doc: Doc }) {
                 onClick={() => {
                   setRows((current) => [...current, blankRow()]);
                   touch();
-                  window.setTimeout(() => document.getElementById(`line-${rows.length}-description`)?.focus(), 0);
+                  window.setTimeout(() => document.getElementById(`line-${rows.length}-name`)?.focus(), 0);
                 }}
               >
                 {t('invoice.line.add')}

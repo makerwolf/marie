@@ -1,0 +1,19 @@
+{
+  "header": "assigning benchmark: gemma4:12b (c7597fc90b86aff6965317f37dd5465402284e26382d9b4bf2dfe3ef1491f4b6), assign version 1, 30 candidates, 3 subjects per call, 2026-12-13T22:28:19.937Z",
+  "total": 60,
+  "correct": 60,
+  "accuracy": 1,
+  "withCategory": {
+    "total": 55,
+    "right": 55,
+    "none": 0,
+    "wrong": 0
+  },
+  "withoutCategory": {
+    "total": 5,
+    "right": 5
+  },
+  "misses": [],
+  "calls": 20,
+  "failedCalls": 0
+}

@@ -41,7 +41,7 @@ describe('own fonts (in memory, real renderer)', () => {
     })) as unknown as Font;
   const fonts = async () => (await run(env, 'font.list', {}))['fonts'] as Font[];
   const layoutWith = (ref: string): DocumentLayout => ({ ...MARIE_STANDARD_LAYOUT, type: { ...MARIE_STANDARD_LAYOUT.type, baseFont: ref as 'inter' } });
-  const draft = () => run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }] });
+  const draft = () => run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }] });
   const rendering = async (documentId: string) => (await env.stores.documents.get(documentId))?.rendering;
   const layoutWithFont = async (name: string, fontId: string) => {
     const own = (await run(env, 'layout.create', { name })) as { id: string };
@@ -193,7 +193,7 @@ describe('own fonts (in memory, real renderer)', () => {
       const made = await create('Hausschrift');
       const layoutId = await layoutWithFont('Eigen', made.id);
       await run(env, 'layout.set_standard', { id: layoutId });
-      const one = await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }] });
+      const one = await run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }] });
       const a = await run(env, 'invoice.preview', { id: one['id'] });
       const b = await run(env, 'invoice.preview', { id: one['id'] });
       expect(a['contentBase64']).toBe(b['contentBase64']);
@@ -205,7 +205,7 @@ describe('own fonts (in memory, real renderer)', () => {
       const layoutId = await layoutWithFont('Eigen', made.id);
       await run(env, 'layout.set_standard', { id: layoutId });
       const ref = `own:${made.id}`;
-      const estimate = await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ description: 'Angebot', unitPrice: 500_00 }] });
+      const estimate = await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'Angebot', unitPrice: 500_00 }] });
       const issuedEstimate = await run(env, 'estimate.issue', { id: estimate['id'] });
       expect((await rendering(issuedEstimate['id'] as string))?.layout?.fonts?.[ref]).toMatchObject({ regular: made.files['regular'] });
 

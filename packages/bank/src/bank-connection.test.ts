@@ -114,7 +114,7 @@ describe('connecting a bank account (ADR-0032, slice 2a)', () => {
     const env = setup();
     const byName = Object.fromEntries(env.registry.list().map((command) => [command.name, [command.scope, command.risk]]));
     expect(byName).toEqual({
-      'bank_connection.search_banks': ['bank:read', 'read'],
+      'bank_connection.search_banks': ['bank_connections:write', 'read'],
       'bank_connection.start': ['bank_connections:write', 'draft'],
       'bank_connection.renew': ['bank_connections:write', 'irreversible'],
       'bank_connection.continue': ['bank_connections:write', 'draft'],
@@ -122,6 +122,26 @@ describe('connecting a bank account (ADR-0032, slice 2a)', () => {
       'bank_connection.list': ['bank:read', 'read'],
     });
     expect(env.registry.problems()).toEqual([]);
+  });
+
+  it('does not pass on a redirect address that is not https (or http to this machine), and stores no flow for it', async () => {
+    for (const url of ['javascript:alert(1)', 'http://bank.example/login', 'data:text/html,x', 'not a url']) {
+      const env = setup({}, [{ kind: 'redirect', flow: FLOW, url }]);
+      const bankAccount = await env.addAccount();
+      await run(env, 'bank_connection.search_banks', { term: 'Beispiel' });
+      const started = await run(env, 'bank_connection.start', startInput(bankAccount.id));
+      expect(started).toMatchObject({ status: 'failed', redirectUrl: null, failure: { reason: 'provider_error' } });
+    }
+  });
+
+  it('lets the provider drop the flow whose redirect address was refused', async () => {
+    const dropped: string[] = [];
+    const base = fakeConnection([{ kind: 'redirect', flow: FLOW, url: 'javascript:alert(1)' }]);
+    const env = setup({ connectionFor: () => ({ ...base.connection, dropFlow: (flow: string) => void dropped.push(flow) }) });
+    const bankAccount = await env.addAccount();
+    await run(env, 'bank_connection.search_banks', { term: 'Beispiel' });
+    await run(env, 'bank_connection.start', startInput(bankAccount.id));
+    expect(dropped).toEqual([FLOW]);
   });
 
   it('starts with the return url of the server, and binds the account when the bank confirms', async () => {
@@ -225,7 +245,7 @@ describe('connecting a bank account (ADR-0032, slice 2a)', () => {
     const seen: Array<{ keyId: string; secret: string }> = [];
     const env = setup({ connectionFor: (key) => (seen.push(key), fakeConnection([]).connection) });
     await run(env, 'bank_connection.search_banks', { term: 'Beispiel' });
-    expect(seen).toEqual([{ keyId: 'key-1', secret: 'c2VjcmV0LWtleQ==' }]);
+    expect(seen).toEqual([{ keyId: 'key-1', secret: 'c2VjcmV0LWtleQ==', organizationId: ORG }]);
   });
 
   it('is for people only: an agent cannot search, start, continue or end', async () => {

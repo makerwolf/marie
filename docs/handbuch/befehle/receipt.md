@@ -11,10 +11,12 @@ Was diese Befehle in der Anwendung tun, steht unter [Belege](../belege.md). ZurÃ
 | [`receipt.capture`](#receiptcapture) | `receipts:write` | `draft` |
 | [`receipt.derive_amounts`](#receiptderive_amounts) | `receipts:read` | `read` |
 | [`receipt.extract`](#receiptextract) | `receipts:write` | `draft` |
+| [`receipt.extract_inbox`](#receiptextract_inbox) | `receipts:write` | `draft` |
 | [`receipt.get`](#receiptget) | `receipts:read` | `read` |
 | [`receipt.get_file`](#receiptget_file) | `files:read` | `read` |
 | [`receipt.import`](#receiptimport) | `import:write` | `irreversible` |
 | [`receipt.import_open`](#receiptimport_open) | `import:write` | `irreversible` |
+| [`receipt.line_proposals`](#receiptline_proposals) | `receipts:read` | `read` |
 | [`receipt.list`](#receiptlist) | `receipts:read` | `read` |
 | [`receipt.mark_ready`](#receiptmark_ready) | `receipts:write` | `draft` |
 | [`receipt.reject`](#receiptreject) | `receipts:write` | `draft` |
@@ -62,6 +64,7 @@ Eingabe:
   taxTotal: number | null;
   grossTotal: number | null;
   statedTaxBase: number | null;
+  extractionHint: string | null;
   paymentHints: {
     iban?: string;
     reference?: string;
@@ -116,6 +119,8 @@ Eingabe:
       supplierAddress?: string | null;
     } | null;
     importedAsset: boolean;
+    privateShareBp: number;
+    privateShareNote: string | null;
   }[];
   entries: {
     id: string;
@@ -147,11 +152,15 @@ Eingabe:
       message: string;
     }[];
     fields: {
-      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
       confidence: number | null;
       level: "supported" | "check" | "doubt";
       reasons: string[];
       unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
     }[];
     createdAt: string;
   }) | null;
@@ -169,6 +178,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
+    setting: "undecided" | "off" | "ollama";
     jobRunning: boolean;
   };
 }
@@ -226,6 +236,7 @@ Eingabe:
     taxTotal: number | null;
     grossTotal: number | null;
     statedTaxBase: number | null;
+    extractionHint: string | null;
     paymentHints: {
       iban?: string;
       reference?: string;
@@ -280,6 +291,8 @@ Eingabe:
         supplierAddress?: string | null;
       } | null;
       importedAsset: boolean;
+      privateShareBp: number;
+      privateShareNote: string | null;
     }[];
     entries: {
       id: string;
@@ -311,11 +324,15 @@ Eingabe:
         message: string;
       }[];
       fields: {
-        name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+        name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
         confidence: number | null;
         level: "supported" | "check" | "doubt";
         reasons: string[];
         unchanged: boolean;
+        held?: {
+          position: number;
+          reason: string;
+        }[];
       }[];
       createdAt: string;
     }) | null;
@@ -333,6 +350,7 @@ Eingabe:
       providerOn: boolean;
       provider: string | null;
       model: string | null;
+      setting: "undecided" | "off" | "ollama";
       jobRunning: boolean;
     };
   };
@@ -361,8 +379,8 @@ Eingabe:
       contactId?: string;
       receiptId?: string;
       documentId?: string;
-      /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges). */
-      purpose?: "income_tax" | "income_tax_charges";
+      /** Only on a line of the private account: which tax of the person it paid (income tax or its ancillary charges), or the private part of a receipt line (private_share; made by receipt.book). */
+      purpose?: "income_tax" | "income_tax_charges" | "private_share";
       original?: {
         amount: number;
         currency: string;
@@ -381,7 +399,7 @@ Eingabe:
 
 ## receipt.capture
 
-Store an incoming document (PDF, JPEG, PNG or XML, base64) as a receipt in the inbox. direction says what the document is about: expense (default) is a document about money paid out (an invoice, a till receipt, a credit note of a supplier); income is a document of another party about money received (a payout statement, a credit note in place of an invoice, a grant notice). The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other (default other). Reading the document never changes the direction. The type of the file is decided from the content, not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). If the file is or contains a structured e-invoice (CII/ZUGFeRD/Factur-X, UBL, ebInterface; XML, or a PDF with an attached XML), its values are proposed: the receipt then starts in needs_review with header, payment hints and one line per VAT breakdown row (no category, no tax code), and the result says where they came from (extraction). Otherwise, when a local model is on (extractionState.providerOn), a job reads the document in the background after this command: the receipt stays in the inbox until the job ends (extractionState.jobRunning), then it is in needs_review with the values the model read as a proposal, each with a level (see receipt.get), or it has a failed run and stays in the inbox. Without a model nothing is extracted: enter the values with receipt.update. Nothing is ever ready or booked by capture.
+Store an incoming document (PDF, JPEG, PNG or XML, base64) as a receipt in the inbox. direction says what the document is about: expense (default) is a document about money paid out (an invoice, a till receipt, a credit note of a supplier); income is a document of another party about money received (a payout statement, a credit note in place of an invoice, a grant notice). The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other (default other). Reading the document never changes the direction. The type of the file is decided from the content, not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). If the file is or contains a structured e-invoice (CII/ZUGFeRD/Factur-X, UBL, ebInterface; XML, or a PDF with an attached XML), its values are proposed: the receipt then starts in needs_review with header, payment hints and one line per VAT breakdown row (no category, no tax code), and the result says where they came from (extraction). Otherwise, when the organization turned a local model on (extractionState.providerOn; its setting says extractionState.setting, see extraction_settings.get), a job reads the document in the background after this command: the receipt stays in the inbox until the job ends (extractionState.jobRunning), then it is in needs_review with the values the model read as a proposal, each with a level (see receipt.get), or it has a failed run and stays in the inbox. Without a model nothing is extracted: enter the values with receipt.update. Nothing is ever ready or booked by capture.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -396,6 +414,7 @@ Eingabe:
   source?: "upload" | "mail" | "camera" | "watched_folder" | "mcp" | "generated" | "import";
   direction?: "expense" | "income";
   kind?: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
+  extractionHint?: string;
 }
 ```
 
@@ -423,6 +442,7 @@ Eingabe:
     taxTotal: number | null;
     grossTotal: number | null;
     statedTaxBase: number | null;
+    extractionHint: string | null;
     paymentHints: {
       iban?: string;
       reference?: string;
@@ -477,6 +497,8 @@ Eingabe:
         supplierAddress?: string | null;
       } | null;
       importedAsset: boolean;
+      privateShareBp: number;
+      privateShareNote: string | null;
     }[];
     entries: {
       id: string;
@@ -508,11 +530,15 @@ Eingabe:
         message: string;
       }[];
       fields: {
-        name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+        name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
         confidence: number | null;
         level: "supported" | "check" | "doubt";
         reasons: string[];
         unchanged: boolean;
+        held?: {
+          position: number;
+          reason: string;
+        }[];
       }[];
       createdAt: string;
     }) | null;
@@ -530,6 +556,7 @@ Eingabe:
       providerOn: boolean;
       provider: string | null;
       model: string | null;
+      setting: "undecided" | "off" | "ollama";
       jobRunning: boolean;
     };
   };
@@ -623,7 +650,7 @@ Eingabe:
 
 ## receipt.extract
 
-Ask a local model to read the document of a receipt that is still in the inbox (a retry after a failed run, or a receipt captured before the model was turned on). The command returns at once; a job reads the document in the background (minutes at most) and then moves the receipt to needs_review with the values as a proposal, or stores a failed run. Poll receipt.get: extractionState.jobRunning is true meanwhile. Refused: no_provider (no model is on in this installation), wrong_status (the receipt is not in the inbox), structured_run (its values were read from a structured e-invoice: the model is never used for those), job_running (a job is working for this receipt already).
+Ask the local model of the organization to read the document of a receipt: one in the inbox (a retry after a failed run, or a receipt captured before the model was turned on), or, with replace: true, one in needs_review that was read before or filled by hand (the prompt got better, a first run failed half, a better model was chosen). For all receipts that wait in the inbox, see receipt.extract_inbox. The command returns at once; a job reads the document in the background (minutes at most), then stores the run. Poll receipt.get: extractionState.jobRunning is true meanwhile. What replace does: every header value the new run reads OVERWRITES the value of the receipt, also one a person changed; a value the run does not read stays as it is. The lines of the receipt (with their categories, tax codes, private shares and asset choices) are REPLACED by the lines the run proposes, but only if the run proposes at least one; a run without lines leaves the lines alone. The receipt stays in needs_review. A failed run changes nothing on the receipt and is stored as a failed run; if the receipt was changed or left needs_review while the model read, the run is stored and not applied (outcome not_applied). Earlier runs stay stored; receipt.get shows the newest one. For a receipt in the inbox replace changes nothing. extractionHint (optional, at most 200 characters) is stored on the receipt first and used by the assigning step; null or empty clears it, absent keeps it. Refused: no_provider (the organization has not turned a model on: extractionState.setting is not ollama), replace_required (the receipt is in needs_review and replace was not given: reading again overwrites what a person entered), wrong_status (the receipt is neither in the inbox nor in needs_review: a ready receipt goes back to review first with receipt.update, a booked, rejected or imported one is not read), structured_run (its values were read from a structured e-invoice: the model is never used for those), series_receipt (the receipt belongs to a receipt series), file_not_found (no file), invalid_input (the file is not a PDF, JPEG or PNG), job_running (a job is working for this receipt already).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -634,6 +661,8 @@ Eingabe:
 ```ts
 {
   id: string;
+  replace?: boolean;
+  extractionHint?: string | null;
 }
 ```
 
@@ -658,6 +687,7 @@ Eingabe:
   taxTotal: number | null;
   grossTotal: number | null;
   statedTaxBase: number | null;
+  extractionHint: string | null;
   paymentHints: {
     iban?: string;
     reference?: string;
@@ -712,6 +742,8 @@ Eingabe:
       supplierAddress?: string | null;
     } | null;
     importedAsset: boolean;
+    privateShareBp: number;
+    privateShareNote: string | null;
   }[];
   entries: {
     id: string;
@@ -743,11 +775,15 @@ Eingabe:
       message: string;
     }[];
     fields: {
-      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
       confidence: number | null;
       level: "supported" | "check" | "doubt";
       reasons: string[];
       unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
     }[];
     createdAt: string;
   }) | null;
@@ -765,6 +801,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
+    setting: "undecided" | "off" | "ollama";
     jobRunning: boolean;
   };
 }
@@ -772,9 +809,34 @@ Eingabe:
 
 </details>
 
+## receipt.extract_inbox
+
+Ask the organization's local model to read every receipt that waits in the inbox (a document a model can read and no run yet; at most 200 per call). The command returns at once; the job reads them one after the other in the background (seconds to minutes each) and moves each to needs_review with a proposal, or stores a failed run. queued: how many were queued now; left: how many more wait beyond the limit of this call (call again). Receipts a job is reading already are not counted. Refused: no_provider (the organization has not turned a model on).
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `receipts:write` | `draft` (Entwurf) | [`receipt.reject`](#receiptreject) |
+
+Eingabe:
+
+```ts
+Record<string, unknown>
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  queued: number;
+  left: number;
+}
+```
+
+</details>
+
 ## receipt.get
 
-Get one receipt with its file metadata (not the bytes), lines, checks and the entries that carry it (the booking, and its reversal if any). extraction says what read values out of the file: a structured e-invoice (method structured), or a local model (method model: provider, model, pipelineVersion, durationMs, outcome applied / not_applied / failed, problems, and per proposed field its name, confidence, level, reasons and unchanged). The confidence is a rule value from 0 to 1, computed from checks of the document (found in its text, role on the page, arithmetic, format): it is NOT a probability and must not be reported as one. The level (supported, check, doubt) is derived from it and is what a person sees; reasons are codes of the checks. unchanged is true while the receipt still holds the value the model proposed. A proposed value is never part of the output. extractionState says whether a model is on (providerOn) and whether a job is reading this receipt now (jobRunning).
+Get one receipt with its file metadata (not the bytes), lines, checks and the entries that carry it (the booking, and its reversal if any). extraction says what read values out of the file: a structured e-invoice (method structured), or a local model (method model: provider, model, pipelineVersion, durationMs, outcome applied / not_applied / failed, problems, and per proposed field its name, confidence, level, reasons and unchanged). The confidence is a rule value from 0 to 1, computed from checks of the document (found in its text, role on the page, arithmetic, format): it is NOT a probability and must not be reported as one. The level (supported, check, doubt) is derived from it and is what a person sees; reasons are codes of the checks. unchanged is true while the receipt still holds the value the model proposed. A proposed value is never part of the output. extractionState says whether a model is on for the organization (providerOn; setting is undecided, off or ollama) and whether a job is reading this receipt now (jobRunning).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -809,6 +871,7 @@ Eingabe:
   taxTotal: number | null;
   grossTotal: number | null;
   statedTaxBase: number | null;
+  extractionHint: string | null;
   paymentHints: {
     iban?: string;
     reference?: string;
@@ -863,6 +926,8 @@ Eingabe:
       supplierAddress?: string | null;
     } | null;
     importedAsset: boolean;
+    privateShareBp: number;
+    privateShareNote: string | null;
   }[];
   entries: {
     id: string;
@@ -894,11 +959,15 @@ Eingabe:
       message: string;
     }[];
     fields: {
-      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
       confidence: number | null;
       level: "supported" | "check" | "doubt";
       reasons: string[];
       unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
     }[];
     createdAt: string;
   }) | null;
@@ -916,6 +985,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
+    setting: "undecided" | "off" | "ollama";
     jobRunning: boolean;
   };
 }
@@ -1095,9 +1165,42 @@ Eingabe:
 
 </details>
 
+## receipt.line_proposals
+
+Proposals for the category (accountId) and the tax code (taxCodeKey) of the lines of a receipt, from the SUPPLIER HISTORY: the booked and imported receipts of the same supplier and direction (the last five; the same supplier is the VAT id, or without one the name without case, accents and legal form). The category is proposed when the earlier receipts agree (one or two: all; three or more: at least three and the newest among them), per line by the line of the same rate, else the largest. The tax code is the one earlier lines with that category and rate had, else the default code of the category when its rate fits the line; never for a line without tax. These are proposals only: NOTHING IS STORED, the receipt is not changed. Apply them with receipt.update if you agree; a field of a line that already holds a value should keep it. The lines are those stored on the receipt, matched by position; accountId and taxCodeKey are null where nothing is proposed. source is null (and lines empty) for a receipt of a receipt series (its template decides), for a receipt without supplier VAT id and name, and when no earlier receipt of the supplier counts; mixed says that earlier receipts of the supplier had different categories. Read-only.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `receipts:read` | `read` (liest nur) | â€“ |
+
+Eingabe:
+
+```ts
+{
+  receiptId: string;
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  source: "history" | null;
+  supplierReceipts: number;
+  mixed: boolean;
+  lines: {
+    position: number;
+    accountId: string | null;
+    taxCodeKey: string | null;
+  }[];
+}
+```
+
+</details>
+
 ## receipt.list
 
-List receipts, oldest first (order newest: newest first), optionally by status and by direction (expense or income), or only the given ids (at most 500). Page with afterId. Each receipt carries its direction and the type and name of its original file (fileMimeType, fileName; no bytes).
+List receipts, optionally by status, by direction (expense or income), by a period and by an amount, or only the given ids (at most 500). The list is sorted by the chosen date (dateField, default issue), then by order of entry. order oldest (default): the oldest date first, receipts without the date last; order newest: the exact reverse, receipts without the date first (they are unfinished work). Page with afterId (the nextAfterId of the page before); an afterId that the filter does not show gives an empty page. dateField issue is the document date; payment is the date of the entry the receipt is booked with; an imported receipt (old system) has one payment date per posted entry that carries it and is neither reversed nor a reversal, and with a period it shows when any of them lies in it and is dated by the latest one inside it, else by the latest one (a receipt not booked, with only a booking draft, or imported without such an entry has none); supply is the supply date as booking takes it (end of the supply period, else the document date). from and to are calendar days, both inclusive, either may be left out; a receipt without the chosen date drops out of a period. amountFrom and amountTo are minor units, both inclusive, compared with the gross total without its sign (a credit note counts by its absolute amount) in the receipt's own currency, without conversion; a receipt without a gross total drops out. missing date lists instead the receipts that lack the chosen date (with dateField payment: those not booked yet, status inbox, needs_review or ready), missing amount those without a gross total; every other filter holds, the period (missing date) or the amount filter (missing amount) is not applied. withoutDate counts, when from or to is set, the receipts that pass every other filter but lack the date; withoutAmount, when amountFrom or amountTo is set, those that pass every other filter but lack the gross total; a receipt that lacks both counts in neither, and both are 0 with missing set. Each receipt carries its direction and the type and name of its original file (fileMimeType, fileName; no bytes).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -1113,6 +1216,12 @@ Eingabe:
   limit?: number;
   afterId?: string;
   order?: "oldest" | "newest";
+  from?: string;
+  to?: string;
+  dateField?: "issue" | "payment" | "supply";
+  amountFrom?: number;
+  amountTo?: number;
+  missing?: "date" | "amount";
 }
 ```
 
@@ -1138,6 +1247,7 @@ Eingabe:
     taxTotal: number | null;
     grossTotal: number | null;
     statedTaxBase: number | null;
+    extractionHint: string | null;
     paymentHints: {
       iban?: string;
       reference?: string;
@@ -1170,6 +1280,8 @@ Eingabe:
     fileName: string | null;
   }[];
   nextAfterId: string | null;
+  withoutDate: number;
+  withoutAmount: number;
 }
 ```
 
@@ -1212,6 +1324,7 @@ Eingabe:
   taxTotal: number | null;
   grossTotal: number | null;
   statedTaxBase: number | null;
+  extractionHint: string | null;
   paymentHints: {
     iban?: string;
     reference?: string;
@@ -1266,6 +1379,8 @@ Eingabe:
       supplierAddress?: string | null;
     } | null;
     importedAsset: boolean;
+    privateShareBp: number;
+    privateShareNote: string | null;
   }[];
   entries: {
     id: string;
@@ -1297,11 +1412,15 @@ Eingabe:
       message: string;
     }[];
     fields: {
-      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
       confidence: number | null;
       level: "supported" | "check" | "doubt";
       reasons: string[];
       unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
     }[];
     createdAt: string;
   }) | null;
@@ -1319,6 +1438,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
+    setting: "undecided" | "off" | "ollama";
     jobRunning: boolean;
   };
 }
@@ -1364,6 +1484,7 @@ Eingabe:
   taxTotal: number | null;
   grossTotal: number | null;
   statedTaxBase: number | null;
+  extractionHint: string | null;
   paymentHints: {
     iban?: string;
     reference?: string;
@@ -1418,6 +1539,8 @@ Eingabe:
       supplierAddress?: string | null;
     } | null;
     importedAsset: boolean;
+    privateShareBp: number;
+    privateShareNote: string | null;
   }[];
   entries: {
     id: string;
@@ -1449,11 +1572,15 @@ Eingabe:
       message: string;
     }[];
     fields: {
-      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
       confidence: number | null;
       level: "supported" | "check" | "doubt";
       reasons: string[];
       unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
     }[];
     createdAt: string;
   }) | null;
@@ -1471,6 +1598,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
+    setting: "undecided" | "off" | "ollama";
     jobRunning: boolean;
   };
 }
@@ -1515,6 +1643,7 @@ Eingabe:
   taxTotal: number | null;
   grossTotal: number | null;
   statedTaxBase: number | null;
+  extractionHint: string | null;
   paymentHints: {
     iban?: string;
     reference?: string;
@@ -1569,6 +1698,8 @@ Eingabe:
       supplierAddress?: string | null;
     } | null;
     importedAsset: boolean;
+    privateShareBp: number;
+    privateShareNote: string | null;
   }[];
   entries: {
     id: string;
@@ -1600,11 +1731,15 @@ Eingabe:
       message: string;
     }[];
     fields: {
-      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
       confidence: number | null;
       level: "supported" | "check" | "doubt";
       reasons: string[];
       unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
     }[];
     createdAt: string;
   }) | null;
@@ -1622,6 +1757,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
+    setting: "undecided" | "off" | "ollama";
     jobRunning: boolean;
   };
 }
@@ -1631,7 +1767,7 @@ Eingabe:
 
 ## receipt.update
 
-Enter or correct the data of a receipt by hand: header fields (null clears one) and, if given, all lines (replacing the earlier ones). Moves a ready receipt back to needs_review. Not possible once the receipt has a booking draft or is booked. direction (expense or income) can be changed while the receipt is not booked: the lines keep description, net and tax, lose their category and tax code (and any asset choice), the kind becomes the default of the new direction unless the call gives one that fits, and the receipt goes back to needs_review. The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other. A line of an income receipt needs an income category and a tax code of the output direction. A receipt of a series stays an expense (direction_not_for_series). statedTaxBase: the tax the document states in the base currency (minor units), only for a receipt in a foreign currency (invalid_input otherwise); it is cleared when the currency changes to the base currency. Booking an income receipt warns (stated_tax_differs) when the tax of MARIE's own conversion differs from it and books its own amount; an expense receipt ignores it.
+Enter or correct the data of a receipt by hand: header fields (null clears one) and, if given, all lines (replacing the earlier ones). Moves a ready receipt back to needs_review. Not possible once the receipt has a booking draft or is booked. direction (expense or income) can be changed while the receipt is not booked: the lines keep description, net and tax, lose their category and tax code (and any asset choice), the kind becomes the default of the new direction unless the call gives one that fits, and the receipt goes back to needs_review. The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other. A line of an income receipt needs an income category and a tax code of the output direction. A receipt of a series stays an expense (direction_not_for_series). statedTaxBase: the tax the document states in the base currency (minor units), only for a receipt in a foreign currency (invalid_input otherwise); it is cleared when the currency changes to the base currency. Booking an income receipt warns (stated_tax_differs) when the tax of MARIE's own conversion differs from it and books its own amount; an expense receipt ignores it. extractionHint: what the document is, in the person's words (at most 200 characters, null or empty clears it); the assigning step of a model reading uses it. It is not booked and changing only it does not move the receipt out of its status or start a reading; it is refused (series_receipt, structured_run) for a receipt of a series or one read from a structured e-invoice, which no model reads.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -1656,6 +1792,7 @@ Eingabe:
   taxTotal?: number | null;
   grossTotal?: number | null;
   statedTaxBase?: number | null;
+  extractionHint?: string | null;
   paymentHints?: {
     iban?: string;
     reference?: string;
@@ -1675,6 +1812,8 @@ Eingabe:
       usefulLifeYears: number;
       supplierAddress?: string | null;
     } | null;
+    privateShareBp?: number | null;
+    privateShareNote?: string | null;
   }[];
 }
 ```
@@ -1700,6 +1839,7 @@ Eingabe:
   taxTotal: number | null;
   grossTotal: number | null;
   statedTaxBase: number | null;
+  extractionHint: string | null;
   paymentHints: {
     iban?: string;
     reference?: string;
@@ -1754,6 +1894,8 @@ Eingabe:
       supplierAddress?: string | null;
     } | null;
     importedAsset: boolean;
+    privateShareBp: number;
+    privateShareNote: string | null;
   }[];
   entries: {
     id: string;
@@ -1785,11 +1927,15 @@ Eingabe:
       message: string;
     }[];
     fields: {
-      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines";
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
       confidence: number | null;
       level: "supported" | "check" | "doubt";
       reasons: string[];
       unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
     }[];
     createdAt: string;
   }) | null;
@@ -1807,6 +1953,7 @@ Eingabe:
     providerOn: boolean;
     provider: string | null;
     model: string | null;
+    setting: "undecided" | "off" | "ollama";
     jobRunning: boolean;
   };
 }

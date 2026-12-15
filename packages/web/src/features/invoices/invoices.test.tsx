@@ -16,7 +16,7 @@ afterEach(() => {
 });
 
 const LINE = (overrides: Partial<DocLine> = {}): DocLine => ({
-  position: 1, description: 'Beratung', quantity: '1.5', quantityMilli: 1500, unit: 'hour', unitPrice: 12_000, discountBp: 1000, discountAmount: null, accountId: 'a-inc', taxCodeKey: 'AT:vat.standard', rateBp: 2000,
+  position: 1, name: 'Beratung', description: null, quantity: '1.5', quantityMilli: 1500, unit: 'hour', unitPrice: 12_000, discountBp: 1000, discountAmount: null, accountId: 'a-inc', taxCodeKey: 'AT:vat.standard', rateBp: 2000,
   unitPriceNet: 12_000, discountNet: 1800, documentDiscountNet: 0, net: 16_200, tax: 3240, gross: 19_440, itemId: null, ...overrides,
 });
 
@@ -30,7 +30,7 @@ const SUGGESTION = (overrides: Partial<Suggestion> = {}): Suggestion => ({
   ...overrides,
 });
 
-const ROW: Row = { ...blankRow(), description: 'Beratung', quantity: '1,5', unit: 'hour', price: '120,00', discountMode: 'percent', discount: '10' };
+const ROW: Row = { ...blankRow(), name: 'Beratung', quantity: '1,5', unit: 'hour', price: '120,00', discountMode: 'percent', discount: '10' };
 
 function lineEditor(props: Partial<Parameters<typeof LineEditor>[0]> = {}) {
   const calls: Record<string, unknown[]> = { change: [], move: [], duplicate: [], remove: [] };
@@ -91,10 +91,10 @@ describe('the line editor', () => {
   });
 
   it('marks unreadable fields and says why', () => {
-    lineEditor({ problems: ['description', 'priceAmbiguous', 'quantity'] });
+    lineEditor({ problems: ['name', 'priceAmbiguous', 'quantity'] });
     expect(screen.getByText('Art und Umfang der Leistung fehlen.')).toBeInTheDocument();
     expect(screen.getByText(/Tausender oder Nachkommastellen/)).toBeInTheDocument();
-    expect(screen.getByLabelText('Beschreibung')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText('Bezeichnung')).toHaveAttribute('aria-invalid', 'true');
   });
 
   it('reports edits, and moves, duplicates and removes by buttons and by Alt+arrows', async () => {
@@ -115,7 +115,7 @@ describe('the line editor', () => {
     await user.keyboard('{ArrowDown}{ArrowDown}');
     expect(screen.getByRole('menuitem', { name: 'Position 1 entfernen' })).toHaveFocus();
     await user.keyboard('{Enter}');
-    fireEvent.keyDown(screen.getByLabelText('Beschreibung'), { key: 'ArrowDown', altKey: true });
+    fireEvent.keyDown(screen.getByLabelText('Bezeichnung'), { key: 'ArrowDown', altKey: true });
     expect(calls['move']).toEqual([1, 1]);
     expect(calls['duplicate']).toHaveLength(1);
     expect(calls['remove']).toHaveLength(1);
@@ -124,10 +124,10 @@ describe('the line editor', () => {
 
 describe('reading a row', () => {
   it('turns the typed texts into the command line, and names what cannot be read', () => {
-    expect(readRow(ROW, 'AT:vat.standard').input).toEqual({ description: 'Beratung', quantity: '1.5', unit: 'hour', unitPrice: 12_000, discountBp: 1000 });
+    expect(readRow(ROW, 'AT:vat.standard').input).toEqual({ name: 'Beratung', quantity: '1.5', unit: 'hour', unitPrice: 12_000, discountBp: 1000 });
     expect(readRow({ ...ROW, discountMode: 'amount', discount: '5,50', taxCodeKey: 'AT:vat.reduced_10', accountId: 'a-x' }, undefined).input).toMatchObject({ discountAmount: 550, taxCodeKey: 'AT:vat.reduced_10', accountId: 'a-x' });
     expect(readRow({ ...ROW, price: '1.234' }, 'AT:vat.standard').problems).toEqual(['priceAmbiguous']);
-    expect(readRow({ ...ROW, description: ' ' }, 'AT:vat.standard').problems).toEqual(['description']);
+    expect(readRow({ ...ROW, name: ' ' }, 'AT:vat.standard').problems).toEqual(['name']);
     // No suggestion and no choice: not saveable yet.
     expect(readRow(ROW, undefined)).toMatchObject({ input: undefined, problems: ['taxCode'] });
     expect(readRow(blankRow(), 'AT:vat.standard').blank).toBe(true);
@@ -135,7 +135,7 @@ describe('reading a row', () => {
 
   it('maps a validation path to the place it belongs to', () => {
     expect(issueTarget('issueDate')).toEqual({ kind: 'field', id: 'invoice-issueDate' });
-    expect(issueTarget('lines[2].description')).toEqual({ kind: 'line', index: 2, field: 'description' });
+    expect(issueTarget('lines[2].description')).toEqual({ kind: 'line', index: 2, field: 'name' });
     expect(issueTarget('lines[0].tax')).toEqual({ kind: 'line', index: 0, field: 'taxCode' });
     expect(issueTarget('buyer.vatId')).toEqual({ kind: 'contact' });
     expect(issueTarget('seller.address')).toEqual({ kind: 'company' });
@@ -173,7 +173,7 @@ describe('the validation panel', () => {
     expect(within(error).getByRole('link', { name: 'https://www.ris.bka.gv.at/x' })).toHaveAttribute('href', 'https://www.ris.bka.gv.at/x');
     expect(within(error).getByText(/Nicht von einer Steuerberatung geprüft/)).toBeInTheDocument();
     await user.click(within(error).getByRole('button', { name: 'Zur Stelle' }));
-    expect(goto).toEqual([{ kind: 'line', index: 0, field: 'description' }]);
+    expect(goto).toEqual([{ kind: 'line', index: 0, field: 'name' }]);
     // Only a warning can be acknowledged.
     expect(within(error).queryByRole('checkbox')).not.toBeInTheDocument();
     await user.click(within(items[1] as HTMLElement).getByRole('checkbox', { name: 'Zur Kenntnis genommen' }));
@@ -264,21 +264,21 @@ describe('the draft editor', () => {
       routes({
         'POST /api/commands/invoice.draft.update': (call) => {
           saved.push(call.body);
-          return ok(DRAFT({ lines: [LINE({ description: 'Beratung', unitPrice: 5000, discountBp: null, unitPriceNet: 5000, discountNet: 0, net: 5000, tax: 1000, gross: 6000, quantity: '1', quantityMilli: 1000, unit: 'piece' })], totals: { discountNet: 0, net: 5000, tax: 1000, gross: 6000, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 5000, tax: 1000 }] } }));
+          return ok(DRAFT({ lines: [LINE({ name: 'Beratung', unitPrice: 5000, discountBp: null, unitPriceNet: 5000, discountNet: 0, net: 5000, tax: 1000, gross: 6000, quantity: '1', quantityMilli: 1000, unit: 'piece' })], totals: { discountNet: 0, net: 5000, tax: 1000, gross: 6000, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 5000, tax: 1000 }] } }));
         },
       }),
     );
     const user = userEvent.setup();
     renderApp('/invoices/inv-1');
     await user.click(await screen.findByRole('button', { name: 'Position hinzufügen' }));
-    await user.type(screen.getByLabelText('Beschreibung'), 'Beratung');
+    await user.type(screen.getByLabelText('Bezeichnung'), 'Beratung');
     await user.type(screen.getByLabelText('Einzelpreis netto'), '50,00');
     // A second row that is not complete yet stays out of the save.
     await user.click(screen.getByRole('button', { name: 'Position hinzufügen' }));
     await user.type(screen.getAllByLabelText('Einzelpreis netto')[1] as HTMLElement, '7');
     await waitFor(() => expect(saved.length).toBeGreaterThan(0), { timeout: 4000 });
     const last = saved[saved.length - 1];
-    expect(last.lines).toEqual([{ description: 'Beratung', quantity: '1', unit: 'piece', unitPrice: 5000 }]);
+    expect(last.lines).toEqual([{ name: 'Beratung', quantity: '1', unit: 'piece', unitPrice: 5000 }]);
     expect(last).toMatchObject({ id: 'inv-1', contactId: 'c-1', issueDate: '2026-11-26', language: 'de-AT', priceMode: 'net' });
     expect(await screen.findByTestId('save-state')).toHaveTextContent('Gespeichert');
     // Arithmetic is the server's: its totals appear, in words and per rate.
@@ -299,7 +299,7 @@ describe('the draft editor', () => {
     expect(note).toHaveTextContent('Für Kunden außerhalb der EU gibt es keine verifizierte Regel.');
     expect(note).toHaveTextContent('Steuerberater');
     await user.click(screen.getByRole('button', { name: 'Position hinzufügen' }));
-    await user.type(screen.getByLabelText('Beschreibung'), 'Beratung');
+    await user.type(screen.getByLabelText('Bezeichnung'), 'Beratung');
     await user.type(screen.getByLabelText('Einzelpreis netto'), '10');
     expect(screen.getByLabelText('Steuer')).toHaveValue('');
     expect(await screen.findByText(/Wählen Sie die Steuer für diese Position/)).toBeInTheDocument();

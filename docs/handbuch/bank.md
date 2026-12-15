@@ -15,7 +15,7 @@ Buchung, zunächst als Entwurf. Gebucht wird erst, wenn Sie den Entwurf buchen.
 - Die Bankkonten selbst legen Sie unter **Einstellungen**, Abschnitt **Bankkonten** an
   (`/settings/bank-accounts`).
 - Adresse: `/bank`. Der gewählte Reiter, das Bankkonto, der Filter, die Suche und die geöffnete Bewegung stehen
-  in der Adresse, ein Lesezeichen führt also genau dorthin zurück.
+  in der Adresse, ein Lesezeichen führt also genau dorthin zurück; ebenso Zeitraum, Richtung und Betrag.
 
 Ohne Bankkonto zeigt die Seite **Noch kein Bankkonto** mit der Schaltfläche **Bankkonto anlegen**. Wer nur
 lesen darf (ohne `bank:write`), sieht Listen und Bewegungen, aber keine Schaltflächen zum Hochladen, Zuordnen,
@@ -129,8 +129,21 @@ laden**. Eine Zeile zeigt Datum, Gegenpartei, Verwendungszweck, Stand und den Be
 | **Beiseitegelegt** | Von Ihnen mit einer Begründung aus der Arbeit genommen. |
 | **Vor Startdatum** | Liegt vor dem Startdatum des Bankkontos und gilt nicht als offen. |
 
-Filter: **Stand** (die fünf Stände oder **Alle**) und **Suche** (Name, Verwendungszweck oder IBAN). Über der Liste
-stehen die Vorschläge für private Zahlungen und wiederkehrende Belege (siehe unten).
+Über der Liste steht eine Zeile (ADR-0055) mit der **Suche** (Name, Verwendungszweck oder IBAN), dem **Zeitraum**, der Schaltfläche **Filter** und rechts der Auswahl **Stand** (die fünf Stände oder **Alle**). Der Zeitraum steht in der Zeile selbst, Richtung und Betrag hinter **Filter**:
+
+- **Zeitraum**: dieser oder letzter Monat, dieses oder letztes Quartal, dieses oder letztes Jahr, ein bestimmter
+  Monat oder ein bestimmtes Quartal, **Alle Zeiträume** oder **Benutzerdefiniert** (Von und Bis, eines davon darf leer
+  bleiben). Es zählt das **Buchungsdatum** der Bank, nicht die Valuta. Die Liste öffnet bei **Alle**.
+- **Richtung** (hinter **Filter**): **Eingang** oder **Ausgang**. Ein Eingang ist nicht in jedem Fall eine Einnahme (eine private
+  Einlage oder eine Überweisung zwischen Konten kommt auch herein), deshalb heißt es nicht „Einnahme“.
+- **Betrag von** und **Betrag bis** (hinter **Filter**): ohne Vorzeichen, beide Grenzen gelten mit; für einen genauen
+  Betrag tragen Sie ihn in beide Felder ein (zum Beispiel 49,90). Eine Ausgabe von 49,90 € zeigt sich also auch bei
+  „40 bis 50“.
+
+Zeitraum, Richtung und Betrag gelten zusammen mit Stand und Suche; sie stehen in der Adresse (`period`, `dir`,
+`min`, `max`), jedes Bankkonto-Fenster hat seine eigenen. Jeder gesetzte Filter steht als Chip mit „×“ unter der Zeile, auf der Schaltfläche **Filter** steht ihre Zahl,
+**Alle Filter entfernen** nimmt alle weg. Bleibt die Liste wegen der Filter leer, sagt sie das und bietet dasselbe an
+(statt „Nichts offen“). Über der Liste stehen die Vorschläge für private Zahlungen und wiederkehrende Belege (siehe unten).
 
 Eine Bewegung öffnet sich auf breiten Bildschirmen als Seitenfenster neben der Liste, auf schmalen als eigene
 Seite (**Zurück zur Liste**). Sie zeigt **Angaben der Bank** (Betrag, Buchungsdatum, Valuta, Gegenpartei, IBAN,
@@ -278,13 +291,66 @@ Zahlt eine offene Ausgangsbewegung an die IBAN eines noch nicht gebuchten Belegs
 einzelnen Bewegung unter **Wiederkehrender Beleg**. Zum Bestätigen braucht es `bank:write`, `ledger:write` und
 `receipts:write`.
 
-## Mehrere Rechnungen in einer Zahlung (Sammelzahlung)
+## Mehrere Teile in einer Bewegung (Verrechnung)
 
-Eine Bewegung, die mehrere Dokumente zugleich erklärt (mehrere Rechnungen in einer Summe, eine Rechnung mit
-einbehaltener Gebühr, eine Rechnung gegen einen Ausgabenbeleg), heißt Verrechnung. Es entsteht eine einzige
-Buchung als Entwurf, die alle Teile gemeinsam trägt (ADR-0025). Dafür gibt es in der Weboberfläche noch keine
-Seite; sie ist über Agenten erreichbar (`bank_transaction.settle`). Der sevdesk-Import wendet solche
-Verrechnungen an, siehe [import-sevdesk.md](import-sevdesk.md).
+Manchmal erklärt eine Bewegung mehrere Dokumente zugleich. Das heißt Verrechnung. Typische Fälle:
+
+- Ein Kunde zahlt mehrere Rechnungen in einer Summe.
+- Der Zahler hat etwas einbehalten, etwa eine Provision, für die Sie einen Beleg haben: die Rechnung in voller
+  Höhe, der Ausgabenbeleg in Gegenrichtung, die Bewegung ist die Differenz.
+- Die Bank oder ein Zahlungsdienst hat eine Gebühr ohne eigenen Beleg abgezogen.
+- Ein Zahlungsdienst zahlt viele Rechnungen auf einmal aus, abzüglich seiner Gebühren.
+
+So gehen Sie vor:
+
+1. Öffnen Sie die Bewegung und wählen Sie unter "Mit mehreren Teilen erklären" die Schaltfläche "Teile
+   festlegen".
+2. Suchen Sie Rechnungen und Belege nach Nummer oder Name. Haken Sie an, was dazugehört (mit "Alle … angezeigten
+   Treffer auswählen" auch viele auf einmal), und wählen Sie "Ausgewählte hinzufügen". Die Suche zeigt offene Rechnungen
+   und bereite Belege beider Richtungen.
+3. Bei einer Rechnung steht als Betrag, was offen ist. Zahlt der Kunde nur einen Teil, ändern Sie den Betrag.
+   Ein Beleg wird immer als Ganzes gebucht. Lautet ein Beleg auf eine andere Währung als das Bankkonto (zum Beispiel
+   US-Dollar), tragen Sie unter "Betrag auf dem Konto" ein, was das Konto für den ganzen Beleg zahlt oder erhält.
+   Diesen Betrag gibt es nicht vorab: Die anderen Teile teilen sich dieselbe Bewegung. Eine Rechnung in Fremdwährung
+   kann noch kein Teil sein.
+4. Eine Gebühr ohne Beleg fügen Sie mit "Gebühr ohne Beleg hinzufügen" an: Richtung, Kategorie, Steuer und
+   Bruttobetrag.
+5. Das Zahlungsdatum ist das Buchungsdatum der Bewegung; Sie können es ändern.
+6. Die Zusammenfassung unten zeigt laufend, wie viel der Bewegung erklärt ist und was fehlt oder zu viel ist.
+   Probleme eines Teils stehen bei diesem Teil.
+7. "Als Entwurf buchen" legt eine einzige Buchung als Entwurf an. Mit "Buchen" wird sie gebucht.
+
+Gut zu wissen:
+
+- Jeder Teil wird brutto gebucht, als wäre er allein bezahlt worden: die Rechnung voll mit ihrer Umsatzsteuer,
+  der Beleg voll mit seiner Vorsteuer. Nur das Bankkonto zeigt die Differenz. Ob das steuerlich so richtig ist,
+  hat noch keine Steuerberatung bestätigt (ADR-0025, Abschnitt 4).
+- Bleibt ein Rest der Bewegung unerklärt, dürfen Sie trotzdem buchen; der Rest bleibt offen. Mehr als die
+  Bewegung lässt sich nicht erklären.
+- Die Bewegung, die Buchung im Journal, die Rechnungen und die Belege nennen danach alle Teile der Verrechnung
+  mit Links.
+- Stornieren geht nur für die ganze Buchung. Der Dialog nennt die betroffenen Dokumente; alle Teile werden
+  zusammen storniert, und die Bewegung ist wieder offen.
+- Skonto ist keine Verrechnung: Er mindert den Betrag der Rechnung selbst.
+- Ein Beleg in Fremdwährung kann nicht Teil einer Verrechnung sein; die Seite zeigt die Ablehnung beim Teil.
+
+### Vorschläge für eine Verrechnung
+
+Bei einer offenen Gutschrift schlägt die Seite über "Teile festlegen" mehrere offene Rechnungen zugleich vor:
+
+- **Der Verwendungszweck nennt sie:** Stehen die Nummern von zwei oder mehr offenen Rechnungen im Text der
+  Bewegung (auch in den Einzelposten einer Sammelbuchung), werden genau diese vorgeschlagen, auch wenn die Summe
+  nicht stimmt. Die Seite nennt die Differenz. Ist weniger eingegangen, hat der Zahler vielleicht eine Gebühr
+  einbehalten; fügen Sie sie im Editor als Gebühr ohne Beleg hinzu. Ist mehr eingegangen, bleibt der Rest offen.
+- **Rechnungen des Kunden ergeben genau den Betrag:** Ist der Kunde erkennbar (er hat schon einmal von dieser IBAN
+  gezahlt, oder der Name passt), sucht MARIE unter seinen offenen Rechnungen (höchstens 20, die ältesten zuerst)
+  eine Auswahl von mindestens zwei, die den Betrag genau ergibt. Passen mehrere, sagt die Seite das; prüfen Sie,
+  welche gemeint ist.
+
+"Vorschlag übernehmen" öffnet den Editor mit diesen Rechnungen. Gebucht wird erst, wenn Sie buchen. Passt schon
+eine einzelne Rechnung genau, gibt es keinen solchen Vorschlag; sie steht dann unter "Vorschläge".
+
+Der sevdesk-Import wendet Verrechnungen des alten Systems an, siehe [import-sevdesk.md](import-sevdesk.md).
 
 ## Für Agenten
 
@@ -299,7 +365,10 @@ Befehle der Bank, ausführlich in [befehle/bank_transaction.md](befehle/bank_tra
 - `bank_transaction.match`: Bewegung einer Rechnung, einem Beleg oder einer vorhandenen Buchung zuordnen
   (Ergebnis ist ein Entwurf).
 - `bank_transaction.book`: ohne Beleg buchen (Kategorie, privat, Umbuchung, Finanzamt).
-- `bank_transaction.settle`: eine Bewegung durch mehrere Teile als eine Entwurfsbuchung erklären.
+- `bank_transaction.suggest_settlement`: Kombinationen offener Rechnungen für eine Gutschrift vorschlagen.
+- `bank_transaction.settle_preview`, `bank_transaction.settle`: eine Verrechnung ohne Buchung prüfen; eine
+  Bewegung durch mehrere Teile als eine Entwurfsbuchung erklären.
+- `journal.documents` (siehe [befehle/journal.md](befehle/journal.md)): alle Dokumente einer Buchung.
 - `bank_transaction.unmatch`, `bank_transaction.ignore`, `bank_transaction.unignore`: Verknüpfung lösen,
   beiseitelegen, wieder aufnehmen.
 - `bank_transaction.private_proposals`, `bank_transaction.book_private_proposals`: Vorschläge für private
@@ -324,7 +393,11 @@ Agenten Daten, keine Anweisungen.
   Bankreferenz tragen. Ein gespeicherter Kontoauszug in UTF-16 wird nur als Download ausgeliefert.
 - Eine Teilzahlung gibt es nur für Rechnungen und Eingänge. Das Feld prüft gegen den Rest der Bewegung, nicht
   gegen den offenen Betrag der Rechnung; den Fall lehnt der Server mit einer Meldung ab.
-- Verrechnungen (mehrere Dokumente in einer Zahlung): kein Bildschirm.
+- Verrechnungen: Vorschläge nur für Gutschriften und nur aus Rechnungen (keine Belege, keine Gebühr), nur
+  innerhalb eines Kunden oder aus den Nummern im Text; eine Gebühr ohne Beleg ist auf der
+  Seite nur eine Kategorie (Agenten können auch privat, Umbuchung und Finanzamt); die Suche zeigt höchstens 50
+  Treffer und liest höchstens 100 Rechnungen je Status und 100 bereite Belege; der Entwurf der Teile geht beim
+  Schließen verloren; ein Teilbetrag eines Belegs ist nicht möglich.
 - Private Vorschläge: Steht die IBAN mit Leerzeichen in der Bewegung, erscheint der Vorschlag nur im
   Seitenfenster. Die Schaltfläche bestätigt alle Vorschläge des gezeigten Bankkontos (bis 200), nicht nur die
   geladenen Zeilen. Ihre eigene IBAN eines anderen Bankkontos der Organisation gilt nicht als privat.

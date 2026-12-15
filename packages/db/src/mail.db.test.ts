@@ -44,7 +44,7 @@ describe.skipIf(!databaseTestsEnabled)('sending documents by e-mail on PostgreSQ
   };
   const rows = async (sql: string, params: unknown[] = []) => (await t.admin.query(sql, params)).rows;
   const asApp = <T>(org: { id: string; user: string }, work: (client: import('pg').PoolClient) => Promise<T>) => inOrganization(t.app, org.id, work, { type: 'user', id: org.user });
-  const issued = async () => run('invoice.issue', { id: (await run('invoice.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }] }))['id'] });
+  const issued = async () => run('invoice.issue', { id: (await run('invoice.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }] }))['id'] });
 
   async function newOrganization(name: string) {
     const created = await createOrganization(t.db, { name, country: 'AT', baseCurrency: 'EUR', ownerEmail: `${name}@example.test`, ownerName: name });
@@ -143,12 +143,12 @@ describe.skipIf(!databaseTestsEnabled)('sending documents by e-mail on PostgreSQ
 
     it('sends an advance invoice that a final invoice has settled, as a paid or cancelled invoice can be sent again', async () => {
       const advance = await run('invoice.issue', {
-        id: (await run('invoice.draft.create', { contactId, kind: 'advance', issueDate: '2026-05-02', serviceFrom: '2026-05-15', serviceTo: '2026-05-20', lines: [{ description: 'Anzahlung Fotoshooting', unitPrice: 1000_00 }] }))['id'],
+        id: (await run('invoice.draft.create', { contactId, kind: 'advance', issueDate: '2026-05-02', serviceFrom: '2026-05-15', serviceTo: '2026-05-20', lines: [{ name: 'Anzahlung Fotoshooting', unitPrice: 1000_00 }] }))['id'],
       });
       const payment = await run('invoice.record_payment', { id: advance['id'], paymentDate: '2026-05-10', amount: 1200_00, account: 'bank' });
       await run('journal.post', { id: payment['entry'].id });
       await run('invoice.issue', {
-        id: (await run('invoice.draft.create', { contactId, kind: 'final', advanceInvoiceIds: [advance['id']], issueDate: '2026-05-20', serviceFrom: '2026-05-15', serviceTo: '2026-05-20', lines: [{ description: 'Fotoshooting', unitPrice: 3000_00 }] }))['id'],
+        id: (await run('invoice.draft.create', { contactId, kind: 'final', advanceInvoiceIds: [advance['id']], issueDate: '2026-05-20', serviceFrom: '2026-05-15', serviceTo: '2026-05-20', lines: [{ name: 'Fotoshooting', unitPrice: 3000_00 }] }))['id'],
       });
       expect((await run('invoice.get', { id: advance['id'] }))['document']).toMatchObject({ status: 'settled' });
       const before = sent.length;
@@ -180,7 +180,7 @@ describe.skipIf(!databaseTestsEnabled)('sending documents by e-mail on PostgreSQ
         asApp(orgs.main, (c) =>
           c.query(`INSERT INTO document_delivery (organization_id, document_id, revision, to_addresses, cc_addresses, subject, body, attachment_file_id, message_id) VALUES ($1, $2, 1, '["a@example.com"]', '[]', 's', 'b', $3, '<x@y>')`, [orgs.main.id, documentId, fileId]),
         );
-      const draft = await run('invoice.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ description: 'x', unitPrice: 100_00 }] });
+      const draft = await run('invoice.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'x', unitPrice: 100_00 }] });
       await expect(insert(draft['id'], invoice['pdfFileId'])).rejects.toThrow(/only an issued document can be sent/);
       const other = await issued();
       await expect(insert(other['id'], invoice['pdfFileId'])).rejects.toThrow(/PDF of that revision/);

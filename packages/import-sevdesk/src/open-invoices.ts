@@ -7,6 +7,8 @@
  * Names of fields of the export that are assumed (not verified against a real account) are listed in the spike notes.
  * Nothing here holds a statement of law.
  */
+import { clipLineName, normalizeRichText, richTextFromPlain, type Block, type ListItem, type RichText, type Run } from '@marie/richtext';
+import { clipRichText, plainTextFromHtml, richTextFromHtml } from '@marie/richtext/html';
 import type { Amounts } from './allocate.js';
 import { calendarDate, cleanText, compareIds, flag, idOf, parseBasisPoints, parseMinorUnits, scalarText } from './decimal.js';
 import type { PlannedOpenPayment } from './plan.js';
@@ -33,13 +35,17 @@ export type OpenInvoiceHold = Extract<
   | 'open_invoice_number_missing'
   | 'open_invoice_negative'
   | 'open_invoice_zero_total'
+  | 'open_invoice_advance_discount'
   | 'open_invoice_partly_paid_before_boundary'
   | 'open_invoice_payment_opposite'
   | 'open_invoice_payment_unresolved'
 >;
 
 export interface OpenInvoiceLine {
-  readonly description: string;
+  /** One line, at most 300 characters (ADR-0054); what did not fit starts the description. */
+  readonly name: string;
+  /** The formatted description (ADR-0054): the HTML of the old system translated into MARIE's structure, at most 4000 characters; null: none. */
+  readonly description: RichText | null;
   /** Thousandths: 1500 is 1.5. */
   readonly quantityMilli: number;
   readonly unit: OpenInvoiceUnit;
@@ -85,6 +91,8 @@ export interface OpenInvoiceCandidate {
   readonly netTotal: number;
   readonly taxTotal: number;
   readonly grossTotal: number;
+  /** The discount on the whole document (`sumDiscounts`), net, when the positions less it give the header sums (ADR-0037); the lines are before it and the totals after it; `null`: none. */
+  readonly discount: number | null;
   /** The open year it belongs to: the year of its date, or the first open year for a document dated before the boundary. */
   readonly planYear: number;
   /** The latest of its date and its payments. */
@@ -95,6 +103,8 @@ export interface OpenInvoiceCandidate {
   readonly truncated: boolean;
   /** Positions whose quantity, price or discount do not give their net: flagged if the invoice is planned. */
   readonly detailsDiffer: number;
+  /** Positions whose text held HTML that MARIE's structure cannot keep (links, images, tables, fonts, ...): counted as `position_text_formatting_dropped` if the invoice is planned. */
+  readonly textDropped: number;
   /** A unit was not in the export or is not one of MARIE: flagged if the invoice is planned. */
   readonly unitAssumed: boolean;
   /** The valid payments in open years, in date order. */
@@ -181,6 +191,94 @@ export function multilineText(value: unknown): string | null {
   return lines.length === 0 ? null : lines.join('\n');
 }
 
+/** The longest description of a line or an item (ADR-0054). */
+export const DESCRIPTION_MAX = 4000;
+
+const hasTags = (text: string): boolean => /<\/?[a-zA-Z!?]/.test(text);
+
+/** Lines trimmed, empty lines dropped, as `multilineText`. */
+const linesOf = (text: string): string[] =>
+  text
+    .split(/\r\n|\r|\n/u)
+    .map((line) => line.replace(/[ \t]+/gu, ' ').trim())
+    .filter((line) => line !== '');
+
+/** The runs without their first `count` characters. */
+function dropPrefix(runs: readonly Run[], count: number): Run[] {
+  const out: Run[] = [];
+  let left = count;
+  for (const run of runs) {
+    if (left >= run.text.length) {
+      left -= run.text.length;
+      continue;
+    }
+    out.push(left === 0 ? run : { ...run, text: run.text.slice(left) });
+    left = 0;
+  }
+  return out;
+}
+
+/** The first line of a text and the text without it (a paragraph, or the first entry of a list, up to its first soft line break). */
+function takeFirstLine(text: RichText): { readonly first: string; readonly rest: readonly Block[] } {
+  const [head, ...others] = text.blocks;
+  if (head === undefined) return { first: '', rest: [] };
+  const split = (runs: readonly Run[]): { first: string; remaining: Run[] } => {
+    const whole = runs.map((run) => run.text).join('');
+    const newline = whole.indexOf('\n');
+    return newline === -1 ? { first: whole, remaining: [] } : { first: whole.slice(0, newline), remaining: dropPrefix(runs, newline + 1) };
+  };
+  if (head.type === 'paragraph') {
+    const { first, remaining } = split(head.runs);
+    return { first, rest: [...(remaining.length > 0 ? [{ type: 'paragraph' as const, runs: remaining }] : []), ...others] };
+  }
+  const [item, ...items] = head.items;
+  if (item === undefined) return { first: '', rest: others };
+  const { first, remaining } = split(item.runs);
+  const left: ListItem[] = [...(remaining.length > 0 ? [{ runs: remaining }] : []), ...items];
+  return { first, rest: [...(left.length > 0 ? [{ type: head.type, items: left }] : []), ...others] };
+}
+
+export interface LineTexts {
+  readonly name: string;
+  readonly description: RichText | null;
+  /** Something of the name or the description was cut at the limits (300 characters, 4000 characters, 200 blocks). */
+  readonly truncated: boolean;
+  /** The kinds of things of the old text's HTML that MARIE's structure cannot hold (`link`, `image`, `table`, ...); empty when nothing was lost. */
+  readonly dropped: readonly string[];
+}
+
+/**
+ * What the old system calls name and text as MARIE's name and description (ADR-0054, section 8 and 9). The name is the first line of `head` (plain: tags in
+ * it are stripped to their text); a first line above 300 characters is cut at a word end and the rest goes to the start of the description, followed by the
+ * other lines of `head` and by `body`. `body` may be HTML: it is translated into the structure (`richTextFromHtml`), never kept as markup. A position
+ * with a text only takes the first line of the text as its name. A description above 4000 characters is cut and `truncated` says so.
+ */
+export function lineTextsOf(head: string | null, body: string | null, fallbackName: string): LineTexts {
+  const bodyText = body === null ? null : richTextFromHtml(body);
+  let first = '';
+  let restOfHead: string[] = [];
+  let bodyBlocks: readonly Block[] = bodyText?.text.blocks ?? [];
+  if (head !== null) {
+    [first = '', ...restOfHead] = linesOf(hasTags(head) ? plainTextFromHtml(head) : head);
+  } else if (bodyText !== null) {
+    // a position with a text only: the text's first line is the name
+    const taken = takeFirstLine(bodyText.text);
+    first = taken.first.trim();
+    bodyBlocks = taken.rest;
+    restOfHead = [];
+  }
+  const { name, overflow } = clipLineName(first);
+  const prefix = [overflow, ...restOfHead].filter((part) => part !== '').join('\n');
+  const blocks = [...(prefix === '' ? [] : richTextFromPlain(prefix).blocks), ...bodyBlocks];
+  const clipped = clipRichText(normalizeRichText({ blocks }), DESCRIPTION_MAX);
+  return {
+    name: name === '' ? fallbackName : name,
+    description: clipped.text.blocks.length === 0 ? null : clipped.text,
+    truncated: clipped.cut || (bodyText?.truncated ?? false),
+    dropped: bodyText?.dropped ?? [],
+  };
+}
+
 export const clipText = (text: string | null, max: number): string | null => (text === null ? null : [...text].slice(0, max).join(''));
 
 /** The address block as printed on the invoice: the block text of the export, else its parts. */
@@ -230,7 +328,7 @@ export interface InvoiceLineInput {
  * net amount; else the line is planned as quantity 1 at its net amount, and counted in `differ`. A negative net on a line is
  * `negative` (MARIE's unit price cannot be negative).
  */
-export function buildInvoiceLines(positions: readonly InvoiceLineInput[], unitOf: (row: Row) => OpenInvoiceUnit | null): { readonly lines: OpenInvoiceLine[]; readonly differ: number; readonly unitAssumed: boolean; readonly negative: boolean; readonly truncated: boolean } {
+export function buildInvoiceLines(positions: readonly InvoiceLineInput[], unitOf: (row: Row) => OpenInvoiceUnit | null): { readonly lines: OpenInvoiceLine[]; readonly differ: number; readonly unitAssumed: boolean; readonly negative: boolean; readonly truncated: boolean; readonly textDropped: number } {
   const ordered = [...positions];
   const numbers = ordered.map((position) => scalarText(position.row['positionNumber']));
   if (numbers.every((number) => number !== null && /^\d+$/.test(number))) ordered.sort((a, b) => compareIds(scalarText(a.row['positionNumber']) as string, scalarText(b.row['positionNumber']) as string));
@@ -238,13 +336,13 @@ export function buildInvoiceLines(positions: readonly InvoiceLineInput[], unitOf
   let unitAssumed = false;
   let negative = false;
   let truncated = false;
+  let textDropped = 0;
   const lines = ordered.map((position, index): OpenInvoiceLine => {
     const { row, amounts } = position;
-    const head = multilineText(row['name']);
-    const body = multilineText(row['text']);
-    const whole = [head, body].filter((part) => part !== null).join('\n');
-    if ([...whole].length > 2000) truncated = true;
-    const description = clipText(whole === '' ? null : whole, 2000) ?? `Position ${index + 1}`;
+    const texts = lineTextsOf(multilineText(row['name']), multilineText(row['text']), `Position ${index + 1}`);
+    if (texts.truncated) truncated = true;
+    if (texts.dropped.length > 0) textDropped += 1;
+    const { name, description } = texts;
     const unit = unitOf(row);
     if (unit === null) unitAssumed = true;
     const partSourceId = idOf(row['part']);
@@ -271,13 +369,13 @@ export function buildInvoiceLines(positions: readonly InvoiceLineInput[], unitOf
       const base = lineBase(quantityMilli, unitPrice);
       const discount = discountBp !== null ? Math.round((base * discountBp) / 10_000) : (discountAmount ?? 0);
       if (base - discount === amounts.net) {
-        return { description, quantityMilli, unit: unit ?? 'piece', unitPrice, discountBp, discountAmount, net: amounts.net, tax: amounts.tax, rateBp: position.rateBp, partSourceId };
+        return { name, description, quantityMilli, unit: unit ?? 'piece', unitPrice, discountBp, discountAmount, net: amounts.net, tax: amounts.tax, rateBp: position.rateBp, partSourceId };
       }
     }
     differ += 1;
-    return { description, quantityMilli: 1000, unit: unit ?? 'piece', unitPrice: amounts.net, discountBp: null, discountAmount: null, net: amounts.net, tax: amounts.tax, rateBp: position.rateBp, partSourceId };
+    return { name, description, quantityMilli: 1000, unit: unit ?? 'piece', unitPrice: amounts.net, discountBp: null, discountAmount: null, net: amounts.net, tax: amounts.tax, rateBp: position.rateBp, partSourceId };
   });
-  return { lines, differ, unitAssumed, negative, truncated };
+  return { lines, differ, unitAssumed, negative, truncated, textDropped };
 }
 
 /** The unit of a position through the units of the export (`undocumented_Unity.json`, by their UN/ECE code). */

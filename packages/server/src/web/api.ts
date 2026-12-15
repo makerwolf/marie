@@ -15,16 +15,17 @@ import { MAX_FONT_FILE_BYTES } from '@marie/einvoice';
 import { MAX_LAYOUT_FILE_BYTES, MAX_LETTER_PAPER_BYTES, MAX_LOGO_BYTES, readLogo } from '@marie/invoicing';
 import { newErrorRef, type CommandErrorReport } from '@marie/mcp-server';
 import { RECEIPT_DIRECTIONS, RECEIPT_KINDS } from '@marie/receipts';
-import { once } from 'node:events';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { IMPORT_DRAFT_STORE } from '@marie/ledger';
 import { checkRange } from '../handover/commands.js';
+import { handoverBusy, handoverSlots } from '../handover/limit.js';
 import { buildPlan } from '../handover/plan.js';
 import { ZipStreamWriter } from '../handover/zip.js';
 import type { ImportDraftService } from '../import-draft-service.js';
 import type { BackupKeyService } from './backup-key-service.js';
 import { AuthService, organizationView, type SignedInContext } from './auth-service.js';
 import { buildCatalog, roleScopes, type Catalog } from './catalog.js';
+import { ClientGoneError, writeChunk } from './stream-write.js';
 import { HttpError, optionalBoolean, readBody, readJson, sendJson, stringField, toHttpResult } from './http.js';
 import {
   REQUEST_HEADER,
@@ -322,9 +323,10 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     const token = info.segments[3] as string;
     const body = await readJson(req, SMALL_BODY_LIMIT);
     const password = body['password'];
+    if (typeof password === 'string' && password.length > 1024) throw new HttpError(400, 'invalid_input', 'The password is too long.');
     if (typeof password === 'string' && password !== '') {
       // A new person: the password starts the second-factor enrolment.
-      const begun = await auth.invitationBegin({ token, password: password.slice(0, 1024), address: info.address });
+      const begun = await auth.invitationBegin({ token, password, address: info.address });
       sendJson(res, 201, begun, { 'Cache-Control': 'no-store' });
       return;
     }
@@ -484,10 +486,19 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     if (direction !== null && !(RECEIPT_DIRECTIONS as readonly string[]).includes(direction)) {
       throw new HttpError(400, 'invalid_input', `Invalid receipt direction: ${direction}.`);
     }
+    // What the person says the document is: a header, never the query string (the address is logged). Percent-encoded UTF-8, at most 200 characters.
+    let extractionHint = '';
+    try {
+      extractionHint = decodeURIComponent(String(req.headers['x-marie-extraction-hint'] ?? '')).trim();
+    } catch {
+      throw new HttpError(400, 'invalid_input', 'X-Marie-Extraction-Hint must be percent-encoded UTF-8.');
+    }
+    if (extractionHint.length > 200) throw new HttpError(400, 'invalid_input', 'X-Marie-Extraction-Hint must have at most 200 characters.');
     // The limit is enforced while the body streams in; a larger Content-Length is refused before reading anything.
     const bytes = await readBody(req, options.maxFileBytes);
     if (bytes.length === 0) throw new HttpError(400, 'empty_file', 'The file is empty.');
     const input: Record<string, unknown> = { fileName, contentBase64: bytes.toString('base64'), source: 'upload' };
+    if (extractionHint !== '') input['extractionHint'] = extractionHint;
     if (kind !== null) input['kind'] = kind;
     if (direction !== null) input['direction'] = direction;
     let result;
@@ -568,8 +579,8 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
       'Cache-Control': 'private, no-store',
     });
     for await (const chunk of content.openStream()) {
-      if (res.destroyed) return;
-      if (!res.write(chunk)) await once(res, 'drain');
+      // A client that went away is not an error: stop quietly (leaving the loop closes the stream).
+      if (!(await writeChunk(res, chunk))) return;
     }
     res.end();
   });
@@ -588,56 +599,75 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
       if (error instanceof DomainError) throw new HttpError(400, error.code, error.message);
       throw error;
     }
-    const context = commandContext(signed);
-    let plan;
+    // The plan is held in memory until the last byte is sent, so only a few packages are made at once.
+    const release = handoverSlots.tryAcquire();
+    if (release === undefined) {
+      const busy = handoverBusy();
+      throw new HttpError(503, busy.code, busy.message, { headers: { 'Retry-After': '30' } });
+    }
     try {
-      plan = await unitOfWork.run(context, (scope) => buildPlan({ ...context, tx: scope.tx }, { registry: options.registry, countries: options.countries, version: process.env['MARIE_VERSION'] }, { from, to }));
-    } catch (error) {
-      if (error instanceof DomainError) throw new HttpError(409, error.code, error.message);
-      return internalError(res, 'GET /api/handover-package', error);
-    }
-    let recorded;
-    try {
-      recorded = await executor.execute('handover.record_export', { from, to, counts: plan.counts, documents: plan.documents, files: plan.entries.length }, context);
-    } catch (error) {
-      return internalError(res, 'handover.record_export', error);
-    }
-    if (recorded.status !== 'executed') {
-      const mapped = toHttpResult(recorded);
-      return sendJson(res, mapped.status, mapped.body, mapped.headers);
-    }
-    res.writeHead(200, {
-      'Content-Type': 'application/zip',
-      'Content-Disposition': contentDisposition('attachment', `${plan.locale === 'de' ? 'uebergabepaket' : 'handover-package'}_${from}_${to}.zip`),
-      'X-Content-Type-Options': 'nosniff',
-      'Cache-Control': 'private, no-store',
-    });
-    const send = async (chunk: Uint8Array): Promise<void> => {
-      if (res.destroyed) throw new Error('The client went away.');
-      if (!res.write(chunk)) {
-        await Promise.race([once(res, 'drain'), once(res, 'close')]);
-        if (res.destroyed) throw new Error('The client went away.');
+      const context = commandContext(signed);
+      let plan;
+      try {
+        plan = await unitOfWork.run(context, (scope) => buildPlan({ ...context, tx: scope.tx }, { registry: options.registry, countries: options.countries, version: process.env['MARIE_VERSION'] }, { from, to }));
+      } catch (error) {
+        if (error instanceof DomainError) throw new HttpError(409, error.code, error.message);
+        return internalError(res, 'GET /api/handover-package', error);
       }
-    };
-    try {
-      const writer = new ZipStreamWriter(send, context.now);
-      for (const entry of plan.entries) {
-        if (entry.kind === 'bytes') {
-          await writer.addBytes(entry.path, entry.bytes, entry.compress);
-          continue;
+      // The one audit event of the download, written here and not by a command (a command would be open to any caller with the scope). Same name and shape
+      // as the event the command `handover.record_export` used to write, so the member activity list shows old and new events alike.
+      try {
+        await unitOfWork.run(context, async (scope) => {
+          await scope.audit.append({
+            organizationId: context.organizationId,
+            occurredAt: context.now.toISOString(),
+            actorType: context.actor.type,
+            actorId: context.actor.id,
+            channel: context.channel,
+            command: 'handover.record_export',
+            input: { from, to, counts: plan.counts, documents: plan.documents, files: plan.entries.length },
+            output: { recorded: true },
+          });
+        });
+      } catch (error) {
+        return internalError(res, 'handover.record_export', error);
+      }
+      res.writeHead(200, {
+        'Content-Type': 'application/zip',
+        'Content-Disposition': contentDisposition('attachment', `${plan.locale === 'de' ? 'uebergabepaket' : 'handover-package'}_${from}_${to}.zip`),
+        'X-Content-Type-Options': 'nosniff',
+        'Cache-Control': 'private, no-store',
+      });
+      const send = async (chunk: Uint8Array): Promise<void> => {
+        if (!(await writeChunk(res, chunk))) throw new ClientGoneError();
+      };
+      try {
+        const writer = new ZipStreamWriter(send, context.now);
+        for (const entry of plan.entries) {
+          if (entry.kind === 'bytes') {
+            await writer.addBytes(entry.path, entry.bytes, entry.compress);
+            continue;
+          }
+          const content = await unitOfWork.run(context, (scope) => readFileStream({ ...context, tx: scope.tx }, entry.fileId, { kind: 'export' }));
+          if (content.file.sha256 !== entry.sha256) throw new Error(`The file ${entry.path} changed while the package was made.`);
+          await writer.addStream(entry.path, content.openStream());
         }
-        const content = await unitOfWork.run(context, (scope) => readFileStream({ ...context, tx: scope.tx }, entry.fileId, { kind: 'export' }));
-        if (content.file.sha256 !== entry.sha256) throw new Error(`The file ${entry.path} changed while the package was made.`);
-        await writer.addStream(entry.path, content.openStream());
+        await writer.finish();
+        res.end();
+      } catch (error) {
+        // The client went away: nothing to report, nobody to tell.
+        if (error instanceof ClientGoneError) {
+          res.destroy();
+          return;
+        }
+        // The headers are out: all that is left is to break the response, so that the client sees an incomplete download and not a short archive.
+        const failure = error instanceof Error ? error : new Error(String(error));
+        options.onCommandError?.({ command: 'GET /api/handover-package', ref: newErrorRef(), error: failure });
+        if (options.onCommandError === undefined) log(`[error] GET /api/handover-package: ${failure.name}: ${failure.message}`);
+        res.destroy(failure);
       }
-      await writer.finish();
-      res.end();
-    } catch (error) {
-      // The headers are out: all that is left is to break the response, so that the client sees an incomplete download and not a short archive.
-      const failure = error instanceof Error ? error : new Error(String(error));
-      options.onCommandError?.({ command: 'GET /api/handover-package', ref: newErrorRef(), error: failure });
-      if (options.onCommandError === undefined) log(`[error] GET /api/handover-package: ${failure.name}: ${failure.message}`);
-      res.destroy(failure);
+    } finally {
+      release();
     }
   });
 
@@ -668,7 +698,7 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
           built.plan.exceptions.some((exception) => exception.sourceKind === kind && exception.sourceId === sourceId && exception.hasFile) ||
           (kind === 'voucher' && built.plan.openCandidates.some((candidate) => candidate.sourceId === sourceId && candidate.fileName !== null)) ||
           // The document of a template of recurring vouchers that at least one voucher of the export was made from, whatever the template's own date, status or year.
-          (kind === 'voucher' && built.plan.voucherTemplates[sourceId]?.hasFile === true);
+          (kind === 'voucher' && Object.hasOwn(built.plan.voucherTemplates, sourceId) && built.plan.voucherTemplates[sourceId]?.hasFile === true);
         return listed ? { exportName: draft.exportName as string } : undefined;
       });
     } catch (error) {
@@ -912,7 +942,7 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
         for (const [name, value] of Object.entries(error.headers)) res.setHeader(name, value);
         sendJson(res, error.status, error.body());
       } else {
-        internalError(res, `${method} ${url.pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gu, ':id')}`, error);
+        internalError(res, `${method} ${url.pathname.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gu, ':id').replace(/^\/api\/invitations\/[^/]+/u, '/api/invitations/:token')}`, error);
       }
     }
     return true;

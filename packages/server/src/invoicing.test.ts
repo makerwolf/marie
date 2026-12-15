@@ -25,7 +25,7 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
   const newContact = async (extra: Record<string, unknown> = {}) =>
     (await run(env, 'contact.create', { name: 'Beispiel Handels GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321', ...extra }))['contact'] as Record<string, any>;
   const draft = async (contactId: string, extra: Record<string, unknown> = {}) =>
-    run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: 1000_00 }], ...extra });
+    run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: 1000_00 }], ...extra });
 
   beforeEach(async () => {
     env = setup();
@@ -50,7 +50,7 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
 
   it('advance and final invoices are refused for taxation by agreed consideration (outside_knowledge), at the draft already; for taxation by received payments the draft is made (ADR-0023)', async () => {
     const contact = await newContact();
-    const advance = await run(env, 'invoice.draft.create', { contactId: contact['id'], kind: 'advance', noSupplyTimeAgreed: true, lines: [{ description: 'Anzahlung', unitPrice: 100_00 }] });
+    const advance = await run(env, 'invoice.draft.create', { contactId: contact['id'], kind: 'advance', noSupplyTimeAgreed: true, lines: [{ name: 'Anzahlung', unitPrice: 100_00 }] });
     expect(advance).toMatchObject({ kind: 'advance', expectedSupply: 'none_agreed', status: 'draft', advanceInvoiceIds: [], settledBy: null, deductions: [], amountDue: 120_00 });
     // an organization taxed by agreed consideration
     env = setup();
@@ -58,23 +58,23 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
     await run(env, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'accrual', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
     await run(env, 'organization_profile.set', PROFILE);
     const other = await newContact();
-    expect(await refused(env, 'invoice.draft.create', { contactId: other['id'], kind: 'advance', noSupplyTimeAgreed: true, lines: [{ description: 'Anzahlung', unitPrice: 100_00 }] })).toMatchObject({ code: 'outside_knowledge' });
-    expect(await refused(env, 'invoice.draft.create', { contactId: other['id'], kind: 'final', lines: [{ description: 'x', unitPrice: 100_00 }] })).toMatchObject({ code: 'outside_knowledge' });
+    expect(await refused(env, 'invoice.draft.create', { contactId: other['id'], kind: 'advance', noSupplyTimeAgreed: true, lines: [{ name: 'Anzahlung', unitPrice: 100_00 }] })).toMatchObject({ code: 'outside_knowledge' });
+    expect(await refused(env, 'invoice.draft.create', { contactId: other['id'], kind: 'final', lines: [{ name: 'x', unitPrice: 100_00 }] })).toMatchObject({ code: 'outside_knowledge' });
     // a regular invoice is as before
     expect((await draft(other['id']))['kind']).toBe('regular');
   });
 
   it('an advance invoice says what it is expected to supply: the PDF has the title and the statement, a final invoice the deductions and the amount due', async () => {
     const contact = await newContact();
-    const advance = await run(env, 'invoice.issue', { id: (await run(env, 'invoice.draft.create', { contactId: contact['id'], kind: 'advance', issueDate: '2026-05-10', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ description: 'Anzahlung', unitPrice: 500_00 }] }))['id'] });
+    const advance = await run(env, 'invoice.issue', { id: (await run(env, 'invoice.draft.create', { contactId: contact['id'], kind: 'advance', issueDate: '2026-05-10', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ name: 'Anzahlung', unitPrice: 500_00 }] }))['id'] });
     expect(advance).toMatchObject({ kind: 'advance', expectedSupply: 'dated', embeddedXml: true, serviceFrom: '2026-06-01', serviceTo: '2026-06-30' });
     const payment = await run(env, 'invoice.record_payment', { id: advance['id'], paymentDate: '2026-05-12', amount: 600_00, account: 'bank' });
     await run(env, 'journal.post', { id: payment['entry'].id });
-    const final = await run(env, 'invoice.issue', { id: (await run(env, 'invoice.draft.create', { contactId: contact['id'], kind: 'final', advanceInvoiceIds: [advance['id']], issueDate: '2026-07-01', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ description: 'Fotoshooting', unitPrice: 1500_00 }] }))['id'] });
+    const final = await run(env, 'invoice.issue', { id: (await run(env, 'invoice.draft.create', { contactId: contact['id'], kind: 'final', advanceInvoiceIds: [advance['id']], issueDate: '2026-07-01', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ name: 'Fotoshooting', unitPrice: 1500_00 }] }))['id'] });
     expect(final).toMatchObject({ kind: 'final', embeddedXml: true, xmlSkippedReason: null, amountDue: 1200_00, deductedAmount: 600_00 });
     // the stored files and the previews of both kinds are PDFs; the page is fed the structured data the layout will be built from
     for (const id of [advance['id'], final['id']]) expect(decodeBase64((await run(env, 'invoice.get_file', { id }))['contentBase64'], 10_000_000).slice(0, 5)).toEqual(new TextEncoder().encode('%PDF-'));
-    const next = await run(env, 'invoice.draft.create', { contactId: contact['id'], kind: 'final', advanceInvoiceIds: [], lines: [{ description: 'x', unitPrice: 100_00 }] });
+    const next = await run(env, 'invoice.draft.create', { contactId: contact['id'], kind: 'final', advanceInvoiceIds: [], lines: [{ name: 'x', unitPrice: 100_00 }] });
     expect((await run(env, 'invoice.preview', { id: next['id'] }))['mimeType']).toBe('application/pdf');
     expect((await run(env, 'invoice.validate', { id: next['id'] }))).toMatchObject({ canIssue: false, issues: expect.arrayContaining([expect.objectContaining({ messageKey: 'final_needs_advance_invoice', severity: 'error' })]) });
   });
@@ -138,10 +138,10 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
 
     it('suggests no code for a private customer abroad and says to choose by hand; a code chosen by hand needs an acknowledgement', async () => {
       const contact = await newContact({ kind: 'person', name: 'Jean Dupont', country: 'FR', vatId: null });
-      const refusal = await refused(env, 'invoice.draft.create', { contactId: contact['id'], lines: [{ description: 'Porträt', unitPrice: 100_00 }] });
+      const refusal = await refused(env, 'invoice.draft.create', { contactId: contact['id'], lines: [{ name: 'Porträt', unitPrice: 100_00 }] });
       expect(refusal).toMatchObject({ reason: 'domain_error', code: 'tax_code_not_allowed' });
       expect(refusal.details).toContain('No verified rule');
-      const out = await draft(contact['id'], { lines: [{ description: 'Porträt', unitPrice: 100_00, taxCodeKey: 'AT:vat.standard' }] });
+      const out = await draft(contact['id'], { lines: [{ name: 'Porträt', unitPrice: 100_00, taxCodeKey: 'AT:vat.standard' }] });
       const issues = (await run(env, 'invoice.validate', { id: out['id'] }))['issues'] as Array<{ id: string; severity: string }>;
       expect(issues.some((issue) => issue.severity === 'warning' && issue.id.startsWith('tax_code_without_verified_rule'))).toBe(true);
     });
@@ -151,8 +151,8 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
       const out = await draft(contact['id'], {
         priceMode: 'gross',
         lines: [
-          { description: 'A', quantity: '1,5', unit: 'hour', unitPrice: 120_00, discountBp: 1000 },
-          { description: 'B', quantity: '2', unitPrice: 60_00, discountAmount: 5_00 },
+          { name: 'A', quantity: '1,5', unit: 'hour', unitPrice: 120_00, discountBp: 1000 },
+          { name: 'B', quantity: '2', unitPrice: 60_00, discountAmount: 5_00 },
         ],
       });
       // gross 120.00 -> net 100.00; 1.5 x 100.00 = 150.00 less 10 % = 135.00. gross 60.00 -> net 50.00; 100.00 less 4.17 (5.00 gross -> 4.17 net) = 95.83.
@@ -164,12 +164,12 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
     it('updates (the lines replace the earlier ones), refuses a bad line, and discards without touching the numbers', async () => {
       const contact = await newContact();
       const out = await draft(contact['id']);
-      const updated = await run(env, 'invoice.draft.update', { id: out['id'], lines: [{ description: 'Zwei', unitPrice: 50_00 }, { description: 'Drei', unitPrice: 25_00 }] });
+      const updated = await run(env, 'invoice.draft.update', { id: out['id'], lines: [{ name: 'Zwei', unitPrice: 50_00 }, { name: 'Drei', unitPrice: 25_00 }] });
       expect(updated['lines']).toHaveLength(2);
       expect(updated['totals']['net']).toBe(75_00);
-      expect(await refused(env, 'invoice.draft.update', { id: out['id'], lines: [{ description: 'x', unitPrice: 100, taxCodeKey: 'AT:vat.reverse_charge.foreign_service' }] })).toMatchObject({ code: 'tax_code_not_allowed' });
-      expect(await refused(env, 'invoice.draft.update', { id: out['id'], lines: [{ description: 'x', unitPrice: 100, taxCodeKey: 'AT:vat.out_of_scope.no_supply' }] })).toMatchObject({ code: 'tax_code_not_allowed' });
-      expect(await refused(env, 'invoice.draft.update', { id: out['id'], lines: [{ description: 'x', quantity: '0', unitPrice: 100 }] })).toMatchObject({ code: 'invalid_line' });
+      expect(await refused(env, 'invoice.draft.update', { id: out['id'], lines: [{ name: 'x', unitPrice: 100, taxCodeKey: 'AT:vat.reverse_charge.foreign_service' }] })).toMatchObject({ code: 'tax_code_not_allowed' });
+      expect(await refused(env, 'invoice.draft.update', { id: out['id'], lines: [{ name: 'x', unitPrice: 100, taxCodeKey: 'AT:vat.out_of_scope.no_supply' }] })).toMatchObject({ code: 'tax_code_not_allowed' });
+      expect(await refused(env, 'invoice.draft.update', { id: out['id'], lines: [{ name: 'x', quantity: '0', unitPrice: 100 }] })).toMatchObject({ code: 'invalid_line' });
       expect(await run(env, 'invoice.draft.discard', { id: out['id'] })).toEqual({ id: out['id'] });
       expect(await refused(env, 'invoice.get', { id: out['id'] })).toMatchObject({ code: 'not_found' });
     });
@@ -181,7 +181,7 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
       await run(bare, 'chart.install_template', { locale: 'de-AT', accounts: austria.chart.template('AT:standard', '2026-03-15'), systemAccounts: austria.chart.systemAccounts('AT:standard') });
       await run(bare, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
       const contact = (await run(bare, 'contact.create', { name: 'Kunde', country: 'AT', kind: 'company' }))['contact'];
-      const out = await run(bare, 'invoice.draft.create', { contactId: contact.id, issueDate: '2026-05-10', lines: [{ description: 'x', unitPrice: 1000_00 }] });
+      const out = await run(bare, 'invoice.draft.create', { contactId: contact.id, issueDate: '2026-05-10', lines: [{ name: 'x', unitPrice: 1000_00 }] });
       const checked = await run(bare, 'invoice.validate', { id: out['id'] });
       expect(checked['canIssue']).toBe(false);
       expect(checked['issues'].map((i: any) => `${i.severity} ${i.path}`)).toEqual(['error organization']);
@@ -197,7 +197,7 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
 
     it('cites the provision behind every rule of the country module', async () => {
       const contact = await newContact({ addressLine1: null, city: null, postalCode: null });
-      const out = await draft(contact['id'], { lines: [{ description: 'x', unitPrice: 1000_00 }] });
+      const out = await draft(contact['id'], { lines: [{ name: 'x', unitPrice: 1000_00 }] });
       const checked = await run(env, 'invoice.validate', { id: out['id'] });
       const issue = checked['issues'].find((i: any) => i.path === 'buyer.address');
       expect(issue.source).toMatchObject({ reviewedByTaxAdvisor: false, checkedOn: '2026-11-26' });
@@ -339,9 +339,9 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
       expect(suggestion['suggestions'].map((s: { taxCodeKey: string }) => s.taxCodeKey).filter((key: string) => key.startsWith('AT:vat.exempt.'))).toEqual([]);
       for (const key of ['AT:vat.exempt.export', 'AT:vat.exempt.export_processing', 'AT:vat.exempt.international']) {
         const out = await draft(contact['id']);
-        expect(await refused(env, 'invoice.draft.update', { id: out['id'], lines: [{ description: 'x', unitPrice: 100, taxCodeKey: key }] })).toMatchObject({ code: 'tax_code_not_allowed' });
+        expect(await refused(env, 'invoice.draft.update', { id: out['id'], lines: [{ name: 'x', unitPrice: 100, taxCodeKey: key }] })).toMatchObject({ code: 'tax_code_not_allowed' });
       }
-      const out = await draft(contact['id'], { lines: [{ description: 'Vermietung', quantity: '1', unit: 'day', unitPrice: 800_00, taxCodeKey: 'AT:vat.exempt.no_deduction_counted' }] });
+      const out = await draft(contact['id'], { lines: [{ name: 'Vermietung', quantity: '1', unit: 'day', unitPrice: 800_00, taxCodeKey: 'AT:vat.exempt.no_deduction_counted' }] });
       expect(out['lines'][0]).toMatchObject({ taxCodeKey: 'AT:vat.exempt.no_deduction_counted', rateBp: 0, tax: 0, gross: 800_00 });
       // the person chose a code that is not the suggestion: the warning says so and is acknowledged
       const issued = await run(env, 'invoice.issue', { id: out['id'], acknowledgedWarnings: ['tax_code_differs_from_suggestion@taxCode:AT:vat.exempt.no_deduction_counted'] });
@@ -392,8 +392,8 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
       const contact = await newContact();
       const out = await draft(contact['id'], {
         lines: [
-          { description: 'Reportage', unitPrice: 333_33, quantity: '3' },
-          { description: 'Nutzungsrechte', unitPrice: 77_77 },
+          { name: 'Reportage', unitPrice: 333_33, quantity: '3' },
+          { name: 'Nutzungsrechte', unitPrice: 77_77 },
         ],
       });
       return run(env, 'invoice.issue', { id: out['id'] });
@@ -560,7 +560,7 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
       const a = await newContact({ name: 'Alpha Studio' });
       const b = await newContact({ name: 'Beta KG' });
       const photo = await run(env, 'invoice.issue', { id: (await draft(a['id']))['id'] });
-      const print = await run(env, 'invoice.issue', { id: (await draft(b['id'], { lines: [{ description: 'Großformat Druck', unitPrice: 50_00 }, { description: 'Rahmen', unitPrice: 20_00 }] }))['id'] });
+      const print = await run(env, 'invoice.issue', { id: (await draft(b['id'], { lines: [{ name: 'Großformat Druck', unitPrice: 50_00 }, { name: 'Rahmen', unitPrice: 20_00 }] }))['id'] });
       const numbers = async (search: string) => ((await run(env, 'invoice.list', { search }))['documents'] as Array<Record<string, any>>).map((d) => d['number']);
       expect(await numbers('FOTOSHOOT')).toEqual([photo['number']]);
       expect(await numbers('rahmen beta')).toEqual([print['number']]);
@@ -621,7 +621,7 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
 
     it('may draft, but issuing waits for a human and shows the number to be, the recipient, the totals and the legal notes', async () => {
       const contact = await newContact({ name: 'Client SARL', addressLine1: '1 Rue Exemple', postalCode: '75001', city: 'Paris', country: 'FR', vatId: 'FR12345678901' });
-      const out = await run(env, 'invoice.draft.create', { contactId: contact['id'], issueDate: '2026-05-10', lines: [{ description: 'Reportage', unitPrice: 950_00 }] }, agent);
+      const out = await run(env, 'invoice.draft.create', { contactId: contact['id'], issueDate: '2026-05-10', lines: [{ name: 'Reportage', unitPrice: 950_00 }] }, agent);
       const held = await env.executor.execute('invoice.issue', { id: out['id'] }, context(agent, 'mcp'));
       expect(held.status).toBe('confirmation_required');
       const preview = (held as { preview: any }).preview.wouldIssue;
@@ -645,8 +645,8 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
   });
   describe('a discount on the whole document (ADR-0037)', () => {
     const lines = [
-      { description: 'Fotoshooting', unitPrice: 1000_00, taxCodeKey: 'AT:vat.standard' },
-      { description: 'Buch', unitPrice: 500_00, taxCodeKey: 'AT:vat.reduced_10' },
+      { name: 'Fotoshooting', unitPrice: 1000_00, taxCodeKey: 'AT:vat.standard' },
+      { name: 'Buch', unitPrice: 500_00, taxCodeKey: 'AT:vat.reduced_10' },
     ];
 
     it('takes a percentage off each rate, keeps the lines adding up, and survives issuing, the file and the cancellation', async () => {
@@ -669,7 +669,7 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
       const contact = await newContact();
       const net = await draft(contact['id'], { lines, discount: { amount: 100_00 } });
       expect(net).toMatchObject({ discount: { amount: 100_00 }, totals: { discountNet: 100_00, net: 1400_00 } });
-      const gross = await draft(contact['id'], { priceMode: 'gross', lines: [{ description: 'Beratung', unitPrice: 1200_00 }], discount: { amount: 120_00 } });
+      const gross = await draft(contact['id'], { priceMode: 'gross', lines: [{ name: 'Beratung', unitPrice: 1200_00 }], discount: { amount: 120_00 } });
       expect(gross).toMatchObject({ totals: { discountNet: 100_00, net: 900_00, tax: 180_00, gross: 1080_00 } });
       const changed = await run(env, 'invoice.draft.update', { id: net['id'], discount: { percentBp: 500 } });
       expect(changed).toMatchObject({ discount: { percentBp: 500 }, totals: { discountNet: 75_00 } });
@@ -682,7 +682,7 @@ describe('invoice commands (in memory, Austrian module, real renderer)', () => {
     it('refuses a discount above the lines and one on an advance invoice', async () => {
       const contact = await newContact();
       expect(await refused(env, 'invoice.draft.create', { contactId: contact['id'], lines, discount: { amount: 1501_00 } })).toMatchObject({ code: 'invalid_input' });
-      expect(await refused(env, 'invoice.draft.create', { contactId: contact['id'], kind: 'advance', noSupplyTimeAgreed: true, lines: [{ description: 'Anzahlung', unitPrice: 100_00 }], discount: { percentBp: 100 } })).toMatchObject({ code: 'document_discount_not_allowed' });
+      expect(await refused(env, 'invoice.draft.create', { contactId: contact['id'], kind: 'advance', noSupplyTimeAgreed: true, lines: [{ name: 'Anzahlung', unitPrice: 100_00 }], discount: { percentBp: 100 } })).toMatchObject({ code: 'document_discount_not_allowed' });
     });
 
     it('keeps the discount when a reopened invoice is restored', async () => {

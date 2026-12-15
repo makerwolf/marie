@@ -170,6 +170,9 @@ describe('the company proposal from the old system', () => {
       const events = env.audit.events(ORG).filter((event) => event.command === 'import_draft.fetch_company_proposal');
       expect(events).toHaveLength(1);
       expect(events[0]?.input).toEqual({ tokenGiven: true });
+      // the answer holds the company's name, IBAN and more: none of those values is in the log, only which fields came
+      expect(JSON.stringify(events[0]?.output)).not.toMatch(/Zzyzx|AT0000|@/u);
+      expect(events[0]?.output).toMatchObject({ proposedFields: expect.arrayContaining(['legalName', 'iban']) });
       expect(JSON.stringify(env.audit.events(ORG))).not.toContain('DISTINCT');
       expect(JSON.stringify(env.pending.list(ORG))).not.toContain('DISTINCT');
       expect(env.pending.list(ORG)).toEqual([]);

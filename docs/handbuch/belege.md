@@ -33,9 +33,29 @@ Jede Zeile der Liste zeigt die Art der Datei (PDF, PNG, JPEG, XML), den Lieferan
 Dateinamen), die Belegnummer, das Datum und den Bruttobetrag. Was noch fehlt, steht als Merkzettel daneben:
 **Lieferant fehlt**, **Datum fehlt**, **Betrag fehlt**. Ein Beleg einer wiederkehrenden Serie trägt die Marke
 **Wiederkehrend**, ein Einnahmebeleg die Marke **Einnahme** (Ausgaben tragen keine Marke; bei einem Einnahmebeleg
-steht statt **Lieferant fehlt** **Aussteller fehlt**). Über der Liste wählt **Anzeigen** zwischen **Alle**,
-**Ausgaben** und **Einnahmen**; die Wahl steht in der Adresse der Seite und bleibt beim Wechsel der Reiter. Unter der Liste steht die Zahl der angezeigten Belege; **Weitere laden** holt die nächsten.
+steht statt **Lieferant fehlt** **Aussteller fehlt**). Die Liste ist nach dem Belegdatum geordnet, die neuesten oben; Belege ohne Belegdatum stehen zuerst, denn sie sind unfertige Arbeit. Hinter **Filter** wählt **Anzeigen** zwischen **Alle**,
+**Ausgaben** und **Einnahmen**. Unter der Liste steht die Zahl der angezeigten Belege; **Weitere laden** holt die nächsten.
 Mit den Pfeiltasten (auf, ab, `Pos1`, `Ende`) bewegen Sie sich zwischen den Zeilen, `Enter` öffnet den Beleg.
+
+### Nach Zeitraum und Betrag filtern
+
+Über der Liste steht eine Zeile (ADR-0053, ADR-0055): links, wo es eine Suche gibt, das Suchfeld mit der Lupe, dann der **Zeitraum** (dieser und letzter Monat, dieses und letztes Quartal, dieses und letztes
+Jahr, ein bestimmter Monat oder ein Quartal, **Alle Zeiträume** oder **Benutzerdefiniert** mit **Von** und **Bis**) und die Schaltfläche **Filter**, auf der die Zahl der gesetzten Filter steht („Filter · 2“). Sie öffnet ein Feld mit
+allem Weiteren: dem Datum, nach dem der Zeitraum zählt, der Richtung, dem **Betrag** (**Betrag von** und **Betrag bis**, ohne Vorzeichen, in Euro und Cent; für einen genauen Betrag tragen Sie ihn in beide Felder ein)
+und den Filtern der Seite selbst (hier **Mit offener Rückfrage**). Eine Eingabe gilt, sobald Sie das Feld verlassen; das Feld schließt mit **Fertig**, mit `Esc` (der Fokus geht zurück auf die Schaltfläche)
+oder mit einem Klick daneben. Jeder gesetzte Filter erscheint darunter als Kennzeichen mit ×, auch die Filter der Seite; **Alle Filter entfernen** nimmt sie zusammen weg. Die Filter stehen in der Adresse der Seite,
+bleiben beim Wechsel der Reiter und beim Suchen und gelten zusammen mit ihnen. Ein Betrag in anderer Währung wird in dieser Währung verglichen, ohne Umrechnung
+(die Seite sagt es). Bleibt die Liste durch die Filter leer, steht das da, mit der Möglichkeit, die Filter zu entfernen.
+
+Der Zeitraum zählt nach dem **Belegdatum**. Bietet das Steuerprofil für den gewählten Zeitraum ein zweites Datum an, wählen Sie es neben dem
+Zeitraum: das **Zahlungsdatum** bei Ist-Besteuerung (der Beleg erscheint, wenn seine Buchung im Zeitraum liegt) oder das **Leistungsdatum** bei
+Soll-Besteuerung. So sehen Sie, was in die Umsatzsteuervoranmeldung dieses Zeitraums gehört. Die Zeile zeigt unter dem Leistungsdatum dieses Datum; das
+Zahlungsdatum steht nicht in der Zeile, es gehört zur Buchung.
+
+Belege, die der Zeitraum oder der Betrag ausschließt, weil ihnen das Datum oder der Betrag fehlt, zählt die Seite: „3 Belege ohne Belegdatum,
+anzeigen“ und „2 Belege ohne Betrag, anzeigen“. **anzeigen** zeigt genau diese Belege (ein Kennzeichen nimmt es wieder zurück). Unter dem
+Zahlungsdatum heißt es „4 Belege noch nicht bezahlt erfasst“: Belege, die noch nicht gebucht sind. Die Wahl **Ausgaben** oder **Einnahmen** steht jetzt als `dir` in der Adresse (ältere
+Adressen mit `direction` gelten weiter).
 
 Ist ein Reiter leer, erklärt die Seite, was dort stehen würde. Unter den Reitern führt **Wiederkehrende Belege**
 zu den Serien ([wiederkehrende-belege.md](wiederkehrende-belege.md)).
@@ -117,7 +137,43 @@ wie er auf dem Beleg steht.
 - Rechnet die Seite, steht **Wird berechnet …**. Alle Zahlen kommen vom Server; der Browser rechnet nicht.
 
 Je Zeile gibt es auch den Schalter **Als Anlage aktivieren** für Anschaffungen, die abgeschrieben werden
-([anlagen.md](anlagen.md)).
+([anlagen.md](anlagen.md)) und, bei Ausgaben, den Schalter **Privatanteil** (siehe unten).
+
+#### Vorschlag aus früheren Belegen dieses Lieferanten
+
+Hat MARIE von demselben Lieferanten schon gebuchte Belege der gleichen Richtung (Ausgabe oder Einnahme; auch
+übernommene), schlägt es **Kategorie** und **Steuercode** der Zeilen vor. Dafür braucht es kein Modell; es genügt, dass
+auf dem Beleg die UID-Nummer oder der Name des Lieferanten steht.
+
+- **Derselbe Lieferant** ist, wer dieselbe UID-Nummer hat (Leerzeichen und Groß- und Kleinschreibung zählen nicht);
+  ohne UID-Nummer auf dem Beleg entscheidet der Name ohne Groß- und Kleinschreibung, Akzente und Rechtsform am Ende
+  („Muster GmbH“ und „MUSTER“ sind derselbe). Ähnlich klingende Namen zählen nicht.
+- Gelesen werden die letzten fünf gebuchten Belege nach Belegdatum. Die Kategorie wird vorgeschlagen, wenn sich die
+  früheren Belege einig sind: bei einem oder zwei alle, bei drei und mehr mindestens drei, darunter der neueste.
+  Verglichen wird die Zeile mit demselben Steuersatz, sonst die größte Zeile des früheren Belegs. Eine Kategorie, die
+  inzwischen archiviert ist, wird nicht vorgeschlagen.
+- Der **Steuercode** ist der, den frühere Zeilen mit dieser Kategorie und diesem Satz hatten, wenn sie sich einig
+  sind; sonst der übliche Code der Kategorie, wenn sein Satz zur Zeile passt. Bei einer Zeile ohne Steuer (0 %)
+  schlägt MARIE nie einen Code vor, und aus dem Satz allein leitet es keinen ab.
+- Die Vorschläge stehen nur in **leeren** Feldern und nie über einem Wert, den Sie oder das Auslesen gesetzt haben.
+  Jedes vorgeschlagene Feld trägt den Hinweis **Wie bei früheren Belegen dieses Lieferanten**; er verschwindet, sobald
+  Sie das Feld ändern. Eine vorgeschlagene Kategorie bringt ihren Privatanteil mit, wie eine gewählte.
+- Die Vorschläge sind noch nicht gespeichert. **Speichern** und **Als bereit markieren** speichern sie wie Ihre eigenen
+  Eingaben. Eine Seite, die nur Vorschläge enthält, fragt beim Verlassen nicht nach ungespeicherten Änderungen; die
+  Vorschläge kommen beim nächsten Öffnen wieder.
+- Waren die früheren Belege nicht einig, steht über den Zeilen: „Frühere Belege von … hatten verschiedene
+  Kategorien.“ Ein Beleg einer Serie bekommt keinen Vorschlag; dort entscheidet die Vorlage.
+
+#### Vorschlag aus dem Inhalt des Belegs
+
+Liest ein lokales Modell den Beleg ([e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md)), schlägt es auch vor,
+**was gekauft wurde**, und MARIE ordnet das einer **Kategorie** zu: Eine Zeile „Diesel“ kommt mit der Kategorie
+„Kfz-Kosten“ und deren üblichem **Steuercode** an. Die Kategorie trägt den Hinweis **Aus dem Inhalt des Belegs
+vorgeschlagen, bitte prüfen**, ein Steuercode aus der Kategorie den Hinweis **Aus der Kategorie vorgeschlagen, bitte
+prüfen**; beide zählen im Kasten oben (**Bitte prüfen Sie # Felder.**). Haben frühere Belege desselben Lieferanten
+dieselbe Kategorie, steht statt des Inhaltshinweises der ruhige **Wie bei früheren Belegen dieses Lieferanten**. Die
+Hinweise verschwinden, sobald Sie das Feld ändern. Der Vorschlag aus dem Inhalt kommt vor dem aus früheren Belegen;
+dieser füllt nur, was dem Inhalt nach leer blieb.
 
 ### Speichern, bereit, buchen
 
@@ -141,6 +197,67 @@ Ungespeicherte Änderungen gehen nie still verloren: Beim Verlassen der Seite fr
 Ein abgelehnter Beleg zeigt die Begründung und den Knopf **Wieder öffnen**. Er geht auf **Zu prüfen** zurück
 (auf **Eingang**, wenn noch nichts eingetragen war). Ein Beleg, den eine Serie durch ein hochgeladenes Dokument
 ersetzt hat, trägt einen eigenen Satz dazu ([wiederkehrende-belege.md](wiederkehrende-belege.md)).
+
+## Privatanteil einer Ausgabe
+
+Dient eine Ausgabe dem Betrieb und dem Haushalt zugleich (typisch: Handy, Internet), tragen Sie den privaten Teil
+bei der Zeile des Belegs ein. Der private Teil ist keine Betriebsausgabe und berechtigt nicht zum
+Vorsteuerabzug. Er ist nur bei **Ausgaben** möglich, nicht bei Einnahmebelegen.
+
+**So gehen Sie vor:** Schalten Sie bei der Zeile **Privatanteil** ein (Tastatur: zur Wahl springen, Leertaste).
+Tragen Sie den **Privatanteil in Prozent** ein (zum Beispiel 20 oder 12,5; größer als 0 und höchstens 100) und,
+wenn Sie möchten, unter **Wie ermittelt?** einen kurzen Vermerk („geschätzt“, „laut Einzelverbindungsnachweis“).
+Darunter zeigt MARIE sofort, was daraus folgt, zum Beispiel **Betrieblich: netto 80,00 €, Vorsteuer 16,00 €** und
+**Privat: 24,00 € (brutto, ohne Vorsteuer)**. Das ist eine Vorschau; beim Buchen entscheidet der Server. Bei 100 %
+braucht die Zeile keine Kategorie.
+
+**Vorgabe je Kategorie:** Haben Sie bei einer Kategorie (zum Beispiel Telefon und Internet) immer etwa denselben
+Privatanteil, speichern Sie ihn als Vorgabe. Tragen Sie den Anteil bei einer Zeile ein und wählen Sie darunter
+**Als Vorgabe für diese Kategorie speichern**; der Vermerk „Wie ermittelt?“ wird mitgespeichert. Wählen Sie diese
+Kategorie später bei einer Zeile, schaltet MARIE **Privatanteil** mit Prozentsatz und Vermerk der Vorgabe ein und sagt
+dazu „Vorgabe der Kategorie“. Sie können beides auf der Zeile ändern; die Vorgabe selbst bleibt dabei unverändert.
+Haben Sie vorher schon einen Anteil eingetippt, bleibt er; hat die Kategorie eine Vorgabe und die Zeile keine oder
+eine andere, weist ein ruhiger Hinweis darauf hin, ohne etwas zu sperren. **Vorgabe entfernen** nimmt sie wieder weg.
+Jede Zeile speichert ihren eigenen Anteil: Eine spätere Änderung oder das Entfernen der Vorgabe ändert keinen Beleg,
+der schon erfasst ist. Eine Vorgabe gibt es nur für Ausgabenkategorien; für Einnahmen, Anlagen, Zeilen mit „Als Anlage
+aktivieren“ und Steuercodes ohne Privatanteil (Reverse Charge, innergemeinschaftlicher Erwerb) wird sie nicht
+angewendet. Beide Schaltflächen sind mit der Tastatur und am Telefon bedienbar und erscheinen für Personen, die
+buchen dürfen. Ein Agent, der Zeilen über `receipt.update` ohne Anteil schickt, bekommt dieselbe Vorgabe
+(`account.set_private_share_default` setzt sie; [befehle/account.md](befehle/account.md)); ein ausdrückliches 0 heißt
+„kein Anteil“. Importierte Belege und Serienbelege bekommen keine Vorgabe. Alle Vorgaben sehen und ändern Sie unter
+**Einstellungen, Kategorien** ([einstellungen.md](einstellungen.md)); die Hinweise zur Vorgabe auf der Prüfseite haben dorthin
+einen Link.
+
+**Was beim Buchen geschieht, ein Beispiel:** Eine Handyrechnung über 120,00 € brutto (100,00 € netto, 20,00 €
+Umsatzsteuer) mit 20 % Privatanteil wird in der Vorschau der Buchung geteilt:
+
+| Zeile der Buchung | Betrag |
+|---|---|
+| Kategorie (Telefon und Internet) | 80,00 € mit 16,00 € Steuer |
+| Vorsteuer | 16,00 € |
+| Privatkonto, markiert **Privatanteil** | 24,00 € |
+| Bank (bezahlt) | 120,00 € |
+
+Netto und Steuer des betrieblichen Teils werden je auf den Cent gerundet (ab 0,5 aufwärts); der private Teil ist der
+Rest des Bruttobetrags, die Teile ergeben also immer die Zahlung. In der Einnahmen-Ausgaben-Rechnung steht nur
+der betriebliche Teil (80,00 € in der Kennzahl der Kategorie), die Umsatzsteuervoranmeldung zieht nur 16,00 € Vorsteuer
+ab, und die Seite **Privat** zeigt die 24,00 € als **Privatanteil einer Ausgabe** mit dem Link zum Beleg
+([privat.md](privat.md), [jahresabschluss.md](jahresabschluss.md)). Ein gebuchter Beleg zeigt den Anteil und den Vermerk
+nur noch zum Lesen.
+
+**Was MARIE ablehnt, und warum:**
+
+- **Zusammen mit „Als Anlage aktivieren“:** Die private Nutzung einer Anlage (zum Beispiel eines Autos) lässt sich noch
+  nicht buchen. Jede der beiden Wahlen sperrt die andere und sagt den Grund dazu.
+- **Auf einer Einnahme:** Eine Einnahme hat keinen Privatanteil.
+- **Bei Reverse Charge und innergemeinschaftlichem Erwerb:** Die Steuer schulden Sie dort für die ganze Lieferung, die
+  Vorsteuer steht aber nur für den betrieblichen Teil zu. Das lehnt erst das Buchen ab; der Satz steht dann an der Zeile.
+- In einer Fremdwährung ist ein Privatanteil nur mit einem Steuercode ohne Steuer möglich.
+
+**Wichtig:** Die Höhe des Privatanteils legen Sie fest, Schätzung und Nachweis sind Ihre Sache; halten Sie
+Unterlagen bereit. Die Aufteilung der Vorsteuer und die Höhe, die das Finanzamt anerkennt, wurden von keiner Steuerberatung
+geprüft (Frage Q-80 in [TAX_ADVISOR_QUESTIONS.md](../TAX_ADVISOR_QUESTIONS.md)). Das Arbeitszimmer hat eine eigene
+Kategorie; die Bedingungen dafür prüft MARIE nicht.
 
 ## Beleg buchen
 
@@ -276,10 +393,11 @@ Befehle der Belege (Details in [befehle/receipt.md](befehle/receipt.md)):
 
 - `receipt.capture` legt eine Datei als Beleg im Eingang ab (erkennt gleiche Dateien, liest E-Rechnungen); `direction`
   sagt, ob es eine Ausgabe oder eine Einnahme ist.
-- `receipt.list` (auch nach Richtung gefiltert) und `receipt.get` listen und lesen Belege (ohne Dateiinhalt).
+- `receipt.list` (nach Stand, Richtung, Zeitraum `from` und `to` mit `dateField` `issue`, `payment` oder `supply`, Betrag `amountFrom` und `amountTo`, und `missing` für die ausgeschlossenen Belege; `order: newest` ordnet nach dem gewählten Datum; die Antwort zählt `withoutDate` und `withoutAmount`) und `receipt.get` listen und lesen Belege (ohne Dateiinhalt).
 - `receipt.get_file` liefert die Originaldatei; braucht den eigenen Bereich `files:read`.
 - `receipt.update` ändert Kopfangaben und ersetzt alle Zeilen.
 - `receipt.derive_amounts` rechnet den Betragsblock, ohne etwas zu ändern.
+- `receipt.line_proposals` schlägt Kategorie und Steuercode der Zeilen aus den früheren Belegen des Lieferanten vor; es speichert nichts, übernommen wird mit `receipt.update`.
 - `receipt.mark_ready`, `receipt.reject`, `receipt.reopen` führen die Stände.
 - `receipt.book` legt den Buchungsentwurf an; gebucht wird mit `journal.post`.
 - `receipt.attach_file` fügt einem Beleg ohne Datei das Dokument hinzu.
@@ -290,7 +408,9 @@ Befehle der Belege (Details in [befehle/receipt.md](befehle/receipt.md)):
 
 - Mehrere Dateien gehen nacheinander hoch, nicht gleichzeitig.
 - Die Beschreibung einer Zeile lässt sich nicht bearbeiten; sie folgt der Kategorie.
-- Ein Beleg wird immer ganz gebucht, nicht in Teilbeträgen.
+- Ein Beleg wird immer ganz gebucht, nicht in Teilbeträgen. Der Privatanteil ist die Ausnahme: Er teilt eine Zeile in den betrieblichen und den privaten Teil.
+- Privatanteil: je Belegzeile, mit Vorgabe je Kategorie (nur beim Wählen der Kategorie, nie rückwirkend); nicht für Serienbelege, den Import und Bankbuchungen ohne Beleg; nicht zusammen mit einer Anlage; nicht auf Einnahmen; die Seiten wurden nicht auf einem echten Telefon angesehen.
+- Vorschlag aus früheren Belegen: nur Kategorie und Steuercode; die Vorschläge werden einmal beim Öffnen eingetragen (nicht erneut, wenn Sie ein Feld leeren) und der Hinweis ist nach dem Neuladen der Seite weg; höchstens 300 Belege mit ähnlichem Namen werden durchsucht; die Seite wurde nicht auf einem Telefon angesehen.
 - Mehrere Belege auf einmal buchen oder Massenaktionen gibt es nicht; auch keine Zähler auf den Reitern.
 - Der Stand **Doppelt** wird von keinem Befehl gesetzt; Duplikate erkennt MARIE nur an identischen Dateien.
 - Ein gebuchter Beleg wird nur über das Stornieren seiner Buchung wieder änderbar ([journal.md](journal.md)); in

@@ -5,7 +5,7 @@ import { createOrganization } from './bootstrap.js';
 import { SetupClosedError, runSetup } from './setup.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, seedOrganization, type TestDatabase } from './testing.js';
 
-const BULK_SECRET_FUNCTIONS = ['auth_totp_secrets', 'auth_totp_reseal'];
+const BULK_SECRET_FUNCTIONS = ['auth_totp_secrets', 'auth_totp_reseal', 'auth_invitation_enrolment_secrets', 'auth_invitation_enrolment_reseal'];
 const CREDENTIAL_TABLES = ['user_credential', 'recovery_code', 'user_session', 'pending_sign_in', 'sign_in_throttle', 'setup_token'];
 const T0 = new Date('2026-03-01T10:00:00Z');
 const at = (seconds: number): Date => new Date(T0.getTime() + seconds * 1000);

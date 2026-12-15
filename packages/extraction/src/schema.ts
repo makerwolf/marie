@@ -25,10 +25,16 @@ export const MinorUnitsSchema = z.number().int().refine(Number.isSafeInteger, 'n
 /** Tax rate in basis points: 2000 = 20 %, 700 = 7 %, 0 = 0 %. */
 export const RateBpSchema = z.number().int().min(0).max(10_000);
 
+/** What was bought at one rate, in a few words as the document says them (ADR-0057 section 3). Document content; carries no confidence. */
+export const SUBJECT_MAX = 80;
+export const SubjectSchema = z.string().min(1).max(SUBJECT_MAX);
+
 export const TaxLineSchema = z.strictObject({
   rateBp: RateBpSchema,
   base: MinorUnitsSchema,
   tax: MinorUnitsSchema,
+  /** Absent when the document does not say. */
+  subject: SubjectSchema.optional(),
 });
 export type TaxLine = z.infer<typeof TaxLineSchema>;
 
@@ -92,6 +98,8 @@ export const PredictionSchema = z.strictObject({
     paymentReference: scored(z.string()).optional(),
     documentKind: scored(z.enum(DOCUMENT_KINDS)).optional(),
     lines: scored(z.array(LineSchema)).optional(),
+    /** What was bought, for the document as a whole: used when there is no tax breakdown (ADR-0057 section 3). No confidence is given for it. */
+    subject: scored(SubjectSchema).optional(),
   }),
 });
 export type Prediction = z.infer<typeof PredictionSchema>;

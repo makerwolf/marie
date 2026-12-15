@@ -10,8 +10,8 @@ import type { IconName } from '../ui/Icon';
 export type NavGroup = 'work' | 'records' | 'system';
 
 export interface NavItem {
-  readonly id: 'overview' | 'receipts' | 'bank' | 'invoices' | 'estimates' | 'approvals' | 'inquiries' | 'journal' | 'private' | 'assets' | 'vat' | 'contacts' | 'items' | 'agents' | 'settings';
-  readonly to: '/' | '/receipts' | '/bank' | '/invoices' | '/estimates' | '/approvals' | '/inquiries' | '/journal' | '/private' | '/assets' | '/vat' | '/contacts' | '/items' | '/agents' | '/settings';
+  readonly id: 'overview' | 'receipts' | 'bank' | 'invoices' | 'estimates' | 'approvals' | 'inquiries' | 'journal' | 'yearEnd' | 'private' | 'assets' | 'vat' | 'contacts' | 'items' | 'agents' | 'settings';
+  readonly to: '/' | '/receipts' | '/bank' | '/invoices' | '/estimates' | '/approvals' | '/inquiries' | '/journal' | '/year-end' | '/private' | '/assets' | '/vat' | '/contacts' | '/items' | '/agents' | '/settings';
   readonly label: MessageKey;
   readonly icon: IconName;
   readonly group: NavGroup;
@@ -33,6 +33,7 @@ export const NAV_ITEMS: readonly NavItem[] = [
   { id: 'inquiries', to: '/inquiries', label: 'nav.inquiries', icon: 'inquiry', group: 'work', chord: 'f', scope: 'inquiries:read' },
   { id: 'journal', to: '/journal', label: 'nav.journal', icon: 'journal', group: 'records', chord: 'j' },
   { id: 'assets', to: '/assets', label: 'nav.assets', icon: 'assets', group: 'records', chord: 'n', scope: 'ledger:read' },
+  { id: 'yearEnd', to: '/year-end', label: 'nav.yearEnd', icon: 'yearEnd', group: 'records', chord: 'y', scope: 'ledger:read' },
   { id: 'private', to: '/private', label: 'nav.private', icon: 'private', group: 'records', chord: 'p', scope: 'ledger:read' },
   { id: 'vat', to: '/vat', label: 'nav.vat', icon: 'vat', group: 'records', chord: 'v' },
   { id: 'contacts', to: '/contacts', label: 'nav.contacts', icon: 'contacts', group: 'records', chord: 'k' },

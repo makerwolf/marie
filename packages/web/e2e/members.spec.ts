@@ -8,7 +8,7 @@
  */
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
-import { expect, expectAccessible, expectNoForeignRequests, openApp, test } from './fixtures.ts';
+import { expect, expectAccessible, expectNoForeignRequests, openApp, openFilterPanel, test } from './fixtures.ts';
 import { makePng } from './files.ts';
 import { startHarness, type Harness } from './harness.ts';
 
@@ -205,6 +205,7 @@ test('the owner asks about the receipt; the advisor sees the counter, opens the 
   await ownerPage.goto('/receipts');
   const receiptRow = ownerPage.getByRole('link', { name: /beleg-der-beratung\.png/u }).first();
   await expect(receiptRow.getByTestId('inquiry-mark')).toContainText('1 offene Rückfrage');
+  await openFilterPanel(ownerPage);
   await ownerPage.getByRole('checkbox', { name: 'Mit offener Rückfrage' }).check();
   await expect(ownerPage.locator('[data-receipt-row]')).toHaveCount(1);
   await expect(ownerPage.locator('[data-receipt-row]').first()).toContainText('beleg-der-beratung.png');

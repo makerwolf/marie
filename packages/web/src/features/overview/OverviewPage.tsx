@@ -8,6 +8,7 @@ import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { VatState, periodName, periodParams, refOf } from '../vat/vatModel';
+import { MonitorsSection } from './MonitorsSection';
 import { SetupList } from './SetupList';
 import styles from './Overview.module.css';
 
@@ -25,7 +26,7 @@ function TodoRow({ count, children }: { count: number; children: ReactNode }) {
 
 function TodoSection({ todo, approvals, year }: { todo: Overview['todo']; approvals: number | undefined; year: number }) {
   const { t } = useI18n();
-  const counts = [todo.receiptsToReview, todo.receiptsToBook, todo.bankOpen, todo.bankDrafted, todo.journalDrafts, todo.depreciationToPost, approvals].filter((count): count is number => count !== null && count !== undefined);
+  const counts = [todo.receiptsToReview, todo.receiptsToBook, todo.bankOpen, todo.bankDrafted, todo.journalDrafts, todo.depreciationToPost, todo.yearToClose, approvals].filter((count): count is number => count !== null && count !== undefined);
   const nothing = counts.every((count) => count === 0);
   return (
     <section aria-labelledby="overview-todo" className="stack-sm">
@@ -78,6 +79,13 @@ function TodoSection({ todo, approvals, year }: { todo: Overview['todo']; approv
                 <TodoRow count={todo.depreciationToPost}>
                   <Link to="/assets" search={{ year }}>
                     {t('overview.todo.depreciation', { year: String(year) })}
+                  </Link>
+                </TodoRow>
+              )}
+              {todo.yearToClose !== null && (
+                <TodoRow count={1}>
+                  <Link to="/year-end/close" search={{ year: todo.yearToClose }}>
+                    {t('overview.todo.yearToClose', { year: String(todo.yearToClose) })}
                   </Link>
                 </TodoRow>
               )}
@@ -241,8 +249,9 @@ function InvoicesSection({ invoices, currency }: { invoices: NonNullable<Overvie
   );
 }
 
-function YearSection({ profit, currency }: { profit: Overview['profit']; currency: string }) {
+function YearSection({ profit, currency, year }: { profit: Overview['profit']; currency: string; year: number }) {
   const { t, money, date } = useI18n();
+  const canReadLedger = useCan('ledger:read');
   return (
     <section aria-labelledby="overview-year" className="stack-sm">
       <h2 id="overview-year">{t('overview.year.title')}</h2>
@@ -288,8 +297,13 @@ function YearSection({ profit, currency }: { profit: Overview['profit']; currenc
       </div>
       <p className="muted">{t('overview.year.hint')}</p>
       {profit.plannedDepreciation > 0 && <p className="muted">{t('overview.year.plannedHint')}</p>}
-      <p>
+      <p className="cluster">
         <Link to="/journal">{t('overview.year.link')}</Link>
+        {canReadLedger && (
+          <Link to="/year-end" search={{ year }}>
+            {t('overview.year.e1a', { year: String(year) })}
+          </Link>
+        )}
       </p>
     </section>
   );
@@ -381,8 +395,9 @@ export function OverviewPage() {
           <TodoSection todo={data.todo} approvals={approvals.data?.pendingActions.length} year={data.year} />
           <SeriesHintsSection hints={data.seriesHints} />
           <VatSection vat={data.vat} currency={data.currency} />
+          <MonitorsSection monitors={data.monitors} />
           {data.invoices !== null && <InvoicesSection invoices={data.invoices} currency={data.currency} />}
-          <YearSection profit={data.profit} currency={data.currency} />
+          <YearSection profit={data.profit} currency={data.currency} year={data.year} />
         </div>
       )}
     </>

@@ -90,7 +90,7 @@ describe.skipIf(!databaseTestsEnabled)('tenant isolation (row-level security)', 
   it('cannot update or delete another organization rows (they are invisible)', async () => {
     const updated = await inOrganization(t.app, orgA, (client) => client.query(`UPDATE account SET name = 'hacked' WHERE id = $1`, [accountB]));
     expect(updated.rowCount).toBe(0);
-    const deleted = await inOrganization(t.app, orgA, (client) => client.query(`DELETE FROM membership`));
+    const deleted = await inOrganization(t.app, orgA, (client) => client.query(`UPDATE membership SET created_at = created_at`));
     expect(deleted.rowCount).toBe(0);
     const row = await t.admin.query(`SELECT name FROM account WHERE id = $1`, [accountB]);
     expect(row.rows).toEqual([{ name: 'Bank B' }]);

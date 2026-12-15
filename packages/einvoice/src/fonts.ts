@@ -115,7 +115,7 @@ export type FontStyleFiles<T> = { readonly regular: T } & { readonly [style in E
 
 /**
  * The file a style is drawn with: a missing style falls back to the regular file of the same font; bold italic falls back to bold, then italic, then regular
- * (ADR-0050 slice 6). The renderer draws regular and bold today.
+ * (ADR-0050 slice 6). Italic and bold italic are drawn in the formatted description of a line (ADR-0054).
  */
 export function ownFontFace<T>(files: FontStyleFiles<T>, style: FontStyle): T {
   switch (style) {

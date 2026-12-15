@@ -111,7 +111,12 @@ const labelFor = (labels: Readonly<Record<string, string>> | undefined, fallback
   return own ?? fallback ?? key;
 };
 
-export async function buildPlan(context: HandlerContext, deps: PlanDeps, range: HandoverRange): Promise<HandoverPlan> {
+/**
+ * `preview` makes the plan for the preview only: the same counts, notes and file list, but no PDF is rendered and no table or README text is built
+ * (the entries then hold empty bytes), because the preview throws the content away.
+ */
+export async function buildPlan(context: HandlerContext, deps: PlanDeps, range: HandoverRange, mode: { readonly preview?: boolean } = {}): Promise<HandoverPlan> {
+  const preview = mode.preview === true;
   const reader = context.tx.get(HANDOVER_READER);
   const ledger = context.tx.get(LEDGER_STORE);
   const call = async <T>(name: string, input: unknown): Promise<T> => {
@@ -228,7 +233,9 @@ export async function buildPlan(context: HandlerContext, deps: PlanDeps, range: 
     const table = registerTable(data as never, { locale, className });
     assetYears.push({ year, header: table.header, rows: table.rows });
     assetRows += table.rows.length;
-    if (table.rows.length > 0) {
+    if (table.rows.length > 0 && preview) {
+      pdfs.push({ path: registerFileName(year, 'pdf', locale), bytes: new Uint8Array(0) });
+    } else if (table.rows.length > 0) {
       const exported = await call<ExportOutput>('asset.register_export', { year, format: 'pdf', locale });
       pdfs.push({ path: registerFileName(year, 'pdf', locale), bytes: new Uint8Array(Buffer.from(exported.contentBase64, 'base64')) });
     }
@@ -257,23 +264,23 @@ export async function buildPlan(context: HandlerContext, deps: PlanDeps, range: 
     inquiryPosts: inquiries.length,
     statements: statements.length,
   };
-  const generated: { path: string; description: string; text: string }[] = [];
-  const add = (path: string, de: string, en: string, text: string): void => {
+  const generated: { path: string; description: string; text: () => string }[] = [];
+  const add = (path: string, de: string, en: string, text: () => string): void => {
     generated.push({ path, description: locale === 'de' ? de : en, text });
   };
-  add(names.journal, 'Eine Zeile je Buchungszeile: Buchungsnummer, Datum, Konto, Soll und Haben, Steuer, Herkunft, Storno-Bezüge, wer gebucht hat, Pfade der Dokumente.', 'One row per entry line: entry number, date, account, debit and credit, tax, source, reversal links, who posted, paths of the documents.', journalCsv({ entries, accounts, receipts, invoices, paths, locale }));
-  add(names.accounts, 'Kontenplan: Konto, Name, Art, aktiv.', 'Chart of accounts: key, name, type, active.', accountsCsv(accounts, locale));
-  add(names.balances, 'Salden je Konto: zu Beginn des Zeitraums, Bewegung (Soll, Haben) und am Ende.', 'Balances per account: at the start of the period, movement (debit, credit) and at the end.', balancesCsv(accounts, totals, locale));
-  add(names.receipts, 'Belege des Zeitraums mit Beträgen, Status, Buchungsnummern und Pfaden der Dateien.', 'Receipts of the period with amounts, status, entry numbers and paths of the files.', receiptsCsv(receipts, base));
-  add(names.invoices, 'Ausgestellte Rechnungen (auch Stornos und Gutschriften) mit Beträgen, Status, Zahlungen, Buchungsnummern und Pfaden der Dateien.', 'Issued invoices (cancellations and credit notes too) with amounts, status, payments, entry numbers and paths of the files.', invoicesCsv(invoices, base));
-  add(names.openItems, 'Belege und Rechnungen, die am Ende des Zeitraums nicht vollständig bezahlt waren, mit dem offenen Betrag.', 'Receipts and invoices not fully paid at the end of the period, with what is open.', openItemsCsv(openReceipts, openInvoices, locale));
-  add(names.vat, 'Gespeicherte Umsatzsteuer-Meldungen, die den Zeitraum berühren, mit Kennzahl und Betrag je Zeile.', 'Stored VAT returns that overlap the period, with line key and amount per line.', vatReturnsCsv(vatReturns, locale));
-  add(names.assets, 'Anlageverzeichnis der Kalenderjahre, die der Zeitraum berührt (eine Zeile je Anlage und Jahr).', 'Asset register of the calendar years the period touches (one row per asset and year).', assetsCsv(assetYears, locale));
-  add(names.private, 'Privatentnahmen, Privateinlagen, Einkommensteuer und privat bezahlte Belege im Zeitraum.', 'Withdrawals, deposits, income tax and receipts paid privately in the period.', privateCsv({ rows: privateRows, entries: entryIndex, receipts: new Map(receipts.map((receipt) => [receipt.id, receiptLabel(receipt)])), invoices: new Map(invoices.map((invoice) => [invoice.id, invoice.number])), locale }));
-  add(names.inquiries, 'Gesendete Beiträge der Rückfragen zu Sachen dieses Pakets und allgemeine Rückfragen des Zeitraums.', 'Sent posts of the inquiries about things of this package and the general inquiries of the period.', inquiriesCsv(inquiries, locale));
-  add(names.documents, 'Alle Dokumentdateien mit Pfad, Art, Nummer der Sache und Buchungsnummern.', 'Every document file with path, kind, number of the thing and entry numbers.', documentsCsv(documentRows, locale));
+  add(names.journal, 'Eine Zeile je Buchungszeile: Buchungsnummer, Datum, Konto, Soll und Haben, Steuer, Herkunft, Storno-Bezüge, wer gebucht hat, Pfade der Dokumente.', 'One row per entry line: entry number, date, account, debit and credit, tax, source, reversal links, who posted, paths of the documents.', () => journalCsv({ entries, accounts, receipts, invoices, paths, locale }));
+  add(names.accounts, 'Kontenplan: Konto, Name, Art, aktiv.', 'Chart of accounts: key, name, type, active.', () => accountsCsv(accounts, locale));
+  add(names.balances, 'Salden je Konto: zu Beginn des Zeitraums, Bewegung (Soll, Haben) und am Ende.', 'Balances per account: at the start of the period, movement (debit, credit) and at the end.', () => balancesCsv(accounts, totals, locale));
+  add(names.receipts, 'Belege des Zeitraums mit Beträgen, Status, Buchungsnummern und Pfaden der Dateien.', 'Receipts of the period with amounts, status, entry numbers and paths of the files.', () => receiptsCsv(receipts, base));
+  add(names.invoices, 'Ausgestellte Rechnungen (auch Stornos und Gutschriften) mit Beträgen, Status, Zahlungen, Buchungsnummern und Pfaden der Dateien.', 'Issued invoices (cancellations and credit notes too) with amounts, status, payments, entry numbers and paths of the files.', () => invoicesCsv(invoices, base));
+  add(names.openItems, 'Belege und Rechnungen, die am Ende des Zeitraums nicht vollständig bezahlt waren, mit dem offenen Betrag.', 'Receipts and invoices not fully paid at the end of the period, with what is open.', () => openItemsCsv(openReceipts, openInvoices, locale));
+  add(names.vat, 'Gespeicherte Umsatzsteuer-Meldungen, die den Zeitraum berühren, mit Kennzahl und Betrag je Zeile.', 'Stored VAT returns that overlap the period, with line key and amount per line.', () => vatReturnsCsv(vatReturns, locale));
+  add(names.assets, 'Anlageverzeichnis der Kalenderjahre, die der Zeitraum berührt (eine Zeile je Anlage und Jahr).', 'Asset register of the calendar years the period touches (one row per asset and year).', () => assetsCsv(assetYears, locale));
+  add(names.private, 'Privatentnahmen, Privateinlagen, Einkommensteuer und privat bezahlte Belege im Zeitraum.', 'Withdrawals, deposits, income tax and receipts paid privately in the period.', () => privateCsv({ rows: privateRows, entries: entryIndex, receipts: new Map(receipts.map((receipt) => [receipt.id, receiptLabel(receipt)])), invoices: new Map(invoices.map((invoice) => [invoice.id, invoice.number])), locale }));
+  add(names.inquiries, 'Gesendete Beiträge der Rückfragen zu Sachen dieses Pakets und allgemeine Rückfragen des Zeitraums.', 'Sent posts of the inquiries about things of this package and the general inquiries of the period.', () => inquiriesCsv(inquiries, locale));
+  add(names.documents, 'Alle Dokumentdateien mit Pfad, Art, Nummer der Sache und Buchungsnummern.', 'Every document file with path, kind, number of the thing and entry numbers.', () => documentsCsv(documentRows, locale));
 
-  const asBytes = (path: string, text: string): PlanEntry => ({ kind: 'bytes', path, bytes: encoder.encode(text), compress: true });
+  const asBytes = (path: string, text: () => string): PlanEntry => ({ kind: 'bytes', path, bytes: preview ? new Uint8Array(0) : encoder.encode(text()), compress: true });
   const pdfEntries: PlanEntry[] = pdfs.map((pdf) => ({ kind: 'bytes', path: pdf.path, bytes: pdf.bytes, compress: false }));
   const documentEntries: PlanEntry[] = [...uses.values()].map((use) => ({ kind: 'stored', path: use.path, fileId: use.file.fileId, size: use.file.size, sha256: use.file.sha256 }));
   const documentBytes = documentEntries.reduce((sum, entry) => sum + (entry.kind === 'stored' ? entry.size : 0), 0);
@@ -283,7 +290,7 @@ export async function buildPlan(context: HandlerContext, deps: PlanDeps, range: 
     ...generated.map(({ path, description }) => ({ path, description })),
     ...pdfs.map((pdf) => ({ path: pdf.path, description: locale === 'de' ? 'Anlageverzeichnis des Jahres als PDF.' : 'Asset register of the year as a PDF.' })),
   ];
-  const readme = readmeText({
+  const readme = (): string => readmeText({
     locale,
     organization: organization.name,
     baseCurrency: organization.baseCurrency,
@@ -300,7 +307,7 @@ export async function buildPlan(context: HandlerContext, deps: PlanDeps, range: 
     documentFolders: names.folders,
   });
   const body: PlanEntry[] = [asBytes(readmeName(locale), readme), ...generated.map((file) => asBytes(file.path, file.text)), ...pdfEntries, ...documentEntries];
-  const contents = contentsCsv(
+  const contents = (): string => contentsCsv(
     body.map((entry) => (entry.kind === 'bytes' ? { path: entry.path, size: entry.bytes.length, sha256: sha256Of(entry.bytes) } : { path: entry.path, size: entry.size, sha256: entry.sha256 })),
     locale,
   );

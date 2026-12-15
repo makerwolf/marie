@@ -35,6 +35,7 @@ Eingabe:
     rateBp: number;
     inputDeductible: boolean;
     noInputDeduction?: boolean;
+    recapitulativeKind?: "goods" | "service" | "triangular";
     validFrom: string;
     validUntil: string | null;
     labels: {

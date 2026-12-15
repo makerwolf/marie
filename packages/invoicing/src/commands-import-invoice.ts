@@ -20,12 +20,13 @@ import { defineCommand, divideRounded, type CommandRegistry, type CountryRegistr
 import { OutsideKnowledgeError } from '@marie/country-api';
 import { DEFAULT_MAX_FILE_BYTES, FILE_STORE, base64Length, checkUpload, decodeBase64, sanitizeFileName, sha256Hex } from '@marie/files';
 import { IMPORT_STORE, LEDGER_STORE, organizationOf } from '@marie/ledger';
+import { richTextInput } from '@marie/richtext';
 import { z } from 'zod';
 import { requireContact, requireDocument, toDocumentOutput, todayOf } from './engine.js';
 import { spreadDiscountAndTax } from './totals.js';
 import { InvoicingError } from './errors.js';
 import { DOCUMENT_STORE, ITEM_STORE, UNITS, type DocumentLineRecord, type DocumentTotals, type ImportedInvoiceInput, type NewDocumentLine } from './repository.js';
-import { documentOutput, id, isoDate } from './schemas.js';
+import { documentOutput, id, isoDate, lineName } from './schemas.js';
 
 const name = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, 'lower case letters, digits and "_"');
 
@@ -61,7 +62,10 @@ export interface InvoiceImportOptions {
 }
 
 const importedLine = z.object({
-  description: z.string().min(1).max(2000),
+  /** One line, at most 300 characters (ADR-0054). */
+  name: lineName,
+  /** The structure or a plain string; empty: none. */
+  description: richTextInput.default(null),
   /** Thousandths: 1.5 is 1500. */
   quantityMilli: z.int().min(1),
   unit: z.enum(UNITS),
@@ -123,6 +127,7 @@ async function prepareImportedLines(
     if (discountNet < 0) throw new InvoicingError('invalid_line', `${at}: the net amount is more than quantity times price.`);
     return {
       position: index + 1,
+      name: line.name,
       description: line.description,
       quantityMilli: line.quantityMilli,
       unit: line.unit,
@@ -206,7 +211,13 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
         headerText: z.string().trim().min(1).max(2000).nullable(),
         footerText: z.string().trim().min(1).max(2000).nullable(),
         lines: z.array(importedLine).min(1).max(200),
+        /** What the other system shows as the totals: after the discount on the whole document, when there is one. */
         totals: z.object({ net: z.int(), tax: z.int(), gross: z.int() }),
+        /**
+         * A discount on the whole invoice, as an amount in net (ADR-0037, point 8), as for `estimate.import_issued`: the `net` of each line is then before it, MARIE spreads it
+         * and works out the tax again, and the result must give `totals` (else `validation_failed`). Refused with `importedAs: "advance_invoice"` (`document_discount_not_allowed`).
+         */
+        discount: z.object({ amount: z.int().min(1) }).strict().nullable().optional(),
         /** The date the record relates to, for the retention period: the latest of the invoice date and its payments. */
         relatesTo: isoDate,
         /** The original PDF, base64. */
@@ -256,7 +267,9 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
           throw new InvoicingError('number_conflict', 'An invoice with this number exists already. Nothing was imported.');
         }
         const module = countries.get(organization.country);
-        const { lines, totals } = await prepareImportedLines(context, module, input.lines, input.rateDate ?? input.serviceTo, input.totals);
+        const discount = input.discount ?? null;
+        if (discount !== null && input.importedAs === 'advance_invoice') throw new InvoicingError('document_discount_not_allowed', 'An advance invoice has no discount on the whole document (ADR-0037).');
+        const { lines, totals } = await prepareImportedLines(context, module, input.lines, input.rateDate ?? input.serviceTo, input.totals, discount);
 
         const stored = await storeOriginalPdf(context, module, { pdfBase64: input.pdfBase64, relatesTo: input.relatesTo, fileName: `invoice-${input.number}.pdf`, maxFileBytes });
         const { pdf, retentionBasis, retentionExpired } = stored;
@@ -276,6 +289,7 @@ export function registerInvoiceImportCommands(registry: CommandRegistry, countri
           headerText: input.headerText,
           footerText: input.footerText,
           totals,
+          discount,
           lines,
           pdf,
         });

@@ -50,6 +50,9 @@ export const vatEn: Record<keyof typeof vatDe, string> = {
   'vat.unavailable.filed_elsewhere': 'A period that contains these days was filed in another system. MARIE computes nothing for it.',
 
   'vat.back': 'VAT',
+  'vat.listLinks.label': 'Lists for this period',
+  'vat.listLinks.receipts': 'Receipts of this period',
+  'vat.listLinks.invoices': 'Invoices of this period',
   'vat.form': 'Form {form}, version {version}',
   'vat.form.assumed': 'Form {version} has not been published yet. The lines of {assumedFrom} were carried over.',
   'vat.dates': '{from} to {to}',

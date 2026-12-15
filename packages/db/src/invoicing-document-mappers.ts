@@ -12,9 +12,14 @@ import {
   type NumberSequence,
   type PolicyChange,
   type ReopenEpisode,
+  splitLegacyText,
 } from '@marie/invoicing';
+import type { RichText } from '@marie/richtext';
 import { sql, type Kysely, type Transaction } from 'kysely';
 import type { Database } from './schema.js';
+
+/** A structure as the text of a jsonb parameter (cast it with `::jsonb`); null stays SQL null. */
+export const jsonOrNull = (value: unknown): string | null => (value === null || value === undefined ? null : JSON.stringify(value));
 
 export type Db = Kysely<Database> | Transaction<Database>;
 
@@ -27,9 +32,10 @@ interface PgError extends Error {
 export function translateInvoicingDbError(error: unknown): unknown {
   if (!(error instanceof Error)) return error;
   const pg = error as PgError;
-  if (pg.code === '23505' && (pg.constraint === 'document_number_unique' || pg.constraint === 'document_invoice_number_unique' || pg.constraint === 'document_cancellation_number_unique')) {
+  if (pg.code === '23505' && (pg.constraint === 'document_number_unique' || pg.constraint === 'document_invoice_number_unique' || pg.constraint === 'document_cancellation_number_unique' || pg.constraint === 'document_estimate_number_unique')) {
     return new InvoicingError('number_conflict', 'A document with this number exists already in this series. Set the next value of the sequence above it (number_sequence.set).');
   }
+  if (pg.code === '23505' && pg.constraint === 'document_layout_one_standard') return new InvoicingError('layout_version_conflict', 'The standard layout was changed in the meantime. Read the layouts again (layout.list) and repeat the change.');
   if (pg.code === '23505' && pg.constraint === 'document_layout_name_once') return new InvoicingError('layout_name_taken', 'Another layout has this name.');
   if (pg.code === '23505' && pg.constraint === 'layout_font_name_once') return new InvoicingError('font_name_taken', 'Another font has this name.');
   if (pg.code === '23505' && pg.constraint === 'document_layout_version_layout_id_version_no_key') return new InvoicingError('layout_version_conflict', 'The layout was changed in the meantime. Read it again (layout.get) and repeat the change.');
@@ -165,7 +171,10 @@ export interface DocumentRow {
 
 export interface LineRow {
   position: number;
-  description: string;
+  /** A line stored before ADR-0054 has no name: `description` holds its one text. */
+  name: string | null;
+  description: string | null;
+  description_rich: RichText | null;
   quantity_milli: number;
   unit: DocumentLineRecord['unit'];
   unit_price: number;
@@ -268,9 +277,18 @@ export function toRecord(row: DocumentRow): DocumentRecord {
   };
 }
 
+/** A legacy line (no name) is read out split at its first line break and keeps its text for the renderer and the e-invoice; any other as stored. */
+function lineTexts(row: LineRow): Pick<DocumentLineRecord, 'name' | 'description' | 'legacyText'> {
+  if (row.name === null) {
+    const text = row.description ?? '';
+    return { ...splitLegacyText(text), legacyText: text };
+  }
+  return { name: row.name, description: row.description_rich };
+}
+
 export const toLine = (row: LineRow): DocumentLineRecord => ({
   position: row.position,
-  description: row.description,
+  ...lineTexts(row),
   quantityMilli: row.quantity_milli,
   unit: row.unit,
   unitPrice: row.unit_price,

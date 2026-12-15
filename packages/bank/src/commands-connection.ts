@@ -17,7 +17,7 @@
 import { defineCommand, type CommandRegistry, type HandlerContext } from '@marie/core';
 import { BANK_ACCOUNT_STORE, type BankAccount } from '@marie/ledger';
 import { z } from 'zod';
-import type { AccountAtBank, BankConnection, BankConnectionFailure, ConnectStep } from './connection.js';
+import { isSafeRedirectUrl, type AccountAtBank, type BankConnection, type BankConnectionFailure, type ConnectStep } from './connection.js';
 import { BANK_FETCH_KEY_STORE, resolveBankFetch, type BankFetchKey, type BankFetchKeySealer, type ResolvedBankFetch } from './fetch-key.js';
 import { BANK_CONNECTION_STORE, type BankConnectionRecord, type BankConnectionRepository, type BankProvider } from './connection-repository.js';
 import { BankError } from './repository.js';
@@ -40,9 +40,9 @@ export interface BankConnectionSealer {
   open(sealed: Uint8Array, scope: { readonly organizationId: string; readonly bankAccountId: string }): string;
 }
 
-/** Runs a call to the provider in a free slot with a deadline. Rejects with an `Error` whose `code` is `busy` or `deadline`; other errors pass through. */
+/** Runs a call to the provider in a free slot with a deadline. Rejects with an `Error` whose `code` is `busy` or `deadline`; other errors pass through. The call gets the signal that is aborted at the deadline. */
 export interface ExternalCallRunner {
-  run<T>(call: () => Promise<T>): Promise<T>;
+  run<T>(call: (signal?: AbortSignal) => Promise<T>): Promise<T>;
 }
 
 export interface BankConnectionCommandOptions {
@@ -52,6 +52,11 @@ export interface BankConnectionCommandOptions {
    * The server builds the adapter and may keep what it built; this package knows no network code.
    */
   readonly connectionFor: (key: BankFetchKey) => BankConnection;
+  /**
+   * An adapter for a key that is only being checked (`bank_fetch_key.set`): the server keeps none of it, so a key that fails does not push another
+   * organization's adapter and its running connect flow out of the memory. Without it `connectionFor` is used.
+   */
+  readonly checkConnectionFor?: (key: BankFetchKey) => BankConnection;
   /** Seals the secret of the key of an organization for storage. */
   readonly keySealer: BankFetchKeySealer;
   /** Which environment of the provider this installation talks to (a setting of the installation); shown next to the key. */
@@ -155,8 +160,15 @@ export function registerBankConnectionCommands(registry: CommandRegistry, option
     for (const [key, flow] of flows) if (now - flow.startedAt > CONNECT_FLOW_MINUTES * 60_000) flows.delete(key);
   };
 
+  /** Remembers a flow; the flow it replaces (a second start for the same account) is dropped at the provider's adapter too, so it does not wait for its timeout. */
+  function keepFlow(on: ResolvedBankFetch, key: string, flow: PendingFlow): void {
+    const old = flows.get(key);
+    if (old !== undefined && old.flow !== flow.flow) on.connection.dropFlow?.(old.flow);
+    flows.set(key, flow);
+  }
+
   /** A call to the provider through the gate. `busy`, `deadline` and an error of the provider become a failure, never an exception. */
-  async function callProvider<T>(on: ResolvedBankFetch, call: () => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; reason: ConnectFailureReason; message: string | null }> {
+  async function callProvider<T>(on: ResolvedBankFetch, call: (signal?: AbortSignal) => Promise<T>): Promise<{ ok: true; value: T } | { ok: false; reason: ConnectFailureReason; message: string | null }> {
     try {
       return { ok: true, value: await on.external.run(call) };
     } catch (error) {
@@ -171,10 +183,17 @@ export function registerBankConnectionCommands(registry: CommandRegistry, option
     const key = flowKey(context, account.id);
     switch (step.kind) {
       case 'redirect':
-        flows.set(key, { ...started, flow: step.flow });
+        // The address goes to the person's browser: only a safe one is passed on (the adapter checks too; this is the second line).
+        if (!isSafeRedirectUrl(step.url)) {
+          // The provider's own flow state would otherwise stay in the adapter for good.
+          on.connection.dropFlow?.(step.flow);
+          flows.delete(key);
+          return failed('provider_error');
+        }
+        keepFlow(on, key, { ...started, flow: step.flow });
         return { status: 'redirect', renewed: false, redirectUrl: step.url, retryAfterSeconds: null, connection: null, failure: null };
       case 'waiting':
-        flows.set(key, { ...started, flow: step.flow });
+        keepFlow(on, key, { ...started, flow: step.flow });
         return { status: 'waiting', renewed: false, redirectUrl: null, retryAfterSeconds: step.retryAfterSeconds, connection: null, failure: null };
       case 'failed':
         flows.delete(key);
@@ -255,14 +274,16 @@ export function registerBankConnectionCommands(registry: CommandRegistry, option
         banks: z.array(z.object({ id: z.string(), name: z.string(), country: z.string().nullable(), redirect: z.boolean(), beta: z.boolean() })),
         failure: failureOutput.nullable(),
       }),
-      scope: 'bank:read',
+      // The scope of starting a connection, not `bank:read`: a search is a call on the operator's account with the provider, which an advisor must not trigger.
+      scope: 'bank_connections:write',
+      // A read in this scope makes it a mixed one (`roleScopes` then leaves it out of both advisor roles as a whole, which is what is wanted here).
       risk: 'read',
       // People only: every search is a call on the operator's account with the provider, and only a person connects a bank.
       actors: ['user'],
       auditOutput: (output) => ({ banks: output.banks.length, failure: output.failure }),
       handler: async (input, context) => {
         const on = await resolveBankFetch(options, context);
-        const result = await callProvider(on, () => on.connection.searchBanks(input.term));
+        const result = await callProvider(on, (signal) => on.connection.searchBanks(input.term, signal));
         if (!result.ok) return { banks: [], failure: { reason: result.reason, message: result.message } };
         const banks = result.value.slice(0, 100);
         if (names.size > 2000) names.clear();

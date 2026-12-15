@@ -3,6 +3,7 @@
  * draft). The renderer reads nothing else: no database, no country knowledge. All words arrive resolved in `labels`
  * and `notes`; all addresses arrive as lines.
  */
+import type { RichText } from '@marie/richtext';
 import type { DocumentKind } from './layout.js';
 import type { IsoDate } from './model.js';
 
@@ -27,7 +28,15 @@ export interface PrintableSeller extends PrintableParty {
 
 export interface PrintableLine {
   readonly position: number;
+  /**
+   * The text of the line as the renderer draws it today, through its plain path: a legacy line (stored before ADR-0054) its one text, any other the name and, below it, the
+   * plain text of its description.
+   */
   readonly description: string;
+  /** ADR-0054: the name of a line of the new model, absent on a legacy line (its text is `description`). */
+  readonly name?: string | undefined;
+  /** ADR-0054: the formatted description of a line of the new model (null: none); the PDF will draw it with its marks. Absent on a legacy line. */
+  readonly richDescription?: RichText | null | undefined;
   readonly quantityMilli: number;
   /** The printed unit, already in the document's language. */
   readonly unitLabel: string;

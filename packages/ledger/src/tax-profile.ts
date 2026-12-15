@@ -99,18 +99,20 @@ export function registerTaxProfileCommands(registry: CommandRegistry, countries:
           throw new LedgerError('tax_profile_overlap', `The latest period runs until ${latest.validTo}.`);
         }
         if (latest !== undefined && treatment !== latest.profitVatTreatment) {
-          // EStR 2000 Rz 760: no change during the running business year (read at Linde and the 2009 Findok PDF; the current wording is not checked in Findok).
+          // No change during the running business year; the country module names where its rule is written.
+          const ruleSource = countries.get(organization.country).taxProfile.profitVatTreatmentRuleSource;
+          const cite = ruleSource === undefined ? '' : ` (${ruleSource})`;
           if (!input.validFrom.endsWith('-01-01')) {
             throw new LedgerError(
               'profit_vat_treatment_change_mid_year',
-              `The treatment of VAT in the profit calculation can change only between years, not during a business year (EStR Rz 760): a new period with another treatment must start on 1 January.`,
+              `The treatment of VAT in the profit calculation can change only between years, not during a business year${cite}: a new period with another treatment must start on 1 January.`,
             );
           }
-          // Between years it is allowed (Rz 760 to 762) but needs a transition correction that MARIE does not compute yet.
+          // Between years it is allowed but needs a transition correction that MARIE does not compute yet.
           if ((await context.tx.get(LEDGER_STORE).countEntries('posted')) > 0) {
             throw new LedgerError(
               'profit_vat_treatment_change_unsupported',
-              `The latest period uses the ${latest.profitVatTreatment} treatment of VAT in the profit calculation. A change between years is allowed by EStR Rz 760 to 762, but needs a transition correction that MARIE does not compute yet (source read at Linde and the 2009 Findok PDF; the current wording is not checked in Findok), so it is not supported once an entry is posted. Earlier years keep their method.`,
+              `The latest period uses the ${latest.profitVatTreatment} treatment of VAT in the profit calculation. A change between years can be allowed${cite}, but needs a transition correction that MARIE does not compute yet, so it is not supported once an entry is posted. Earlier years keep their method.`,
             );
           }
         }
@@ -203,6 +205,8 @@ export function registerTaxProfileCommands(registry: CommandRegistry, countries:
             inputDeductible: z.boolean(),
             /** An output code whose supply is exempt without input tax deduction: a screen shows a hint (ADR-0046). */
             noInputDeduction: z.boolean().optional(),
+            /** The kind of line the code's supplies make in the recapitulative statement (ADR-0051 slice 5); absent: they are not reported. */
+            recapitulativeKind: z.enum(['goods', 'service', 'triangular']).optional(),
             validFrom: isoDate,
             validUntil: isoDate.nullable(),
             /** Short names by locale, from the country module; empty when the module has none. */
@@ -226,6 +230,7 @@ export function registerTaxProfileCommands(registry: CommandRegistry, countries:
                 rateBp: code.rate,
                 inputDeductible: code.inputDeductible ?? true,
                 noInputDeduction: code.noInputDeduction ?? false,
+                ...(code.recapitulativeKind !== undefined && { recapitulativeKind: code.recapitulativeKind }),
                 validFrom: code.validFrom,
                 validUntil: code.validUntil ?? null,
                 labels: { ...code.labels },
@@ -257,11 +262,18 @@ export function registerTaxProfileCommands(registry: CommandRegistry, countries:
           throw new LedgerError('tax_profile_invalid', `"${input.vatScheme}" is not a VAT scheme of country ${organization.country}.`);
         }
         const locale = input.locale ?? module.meta.locales[0] ?? 'en';
-        const template = installTemplateInput.parse({
-          locale,
-          accounts: module.chart.template(input.vatScheme, input.on),
-          systemAccounts: module.chart.systemAccounts(input.vatScheme),
-        });
+        let template;
+        try {
+          template = installTemplateInput.parse({
+            locale,
+            accounts: module.chart.template(input.vatScheme, input.on),
+            systemAccounts: module.chart.systemAccounts(input.vatScheme),
+          });
+        } catch (error) {
+          // A date outside what the country module knows is a refusal of the request, as in the other commands, not an internal error.
+          if (error instanceof OutsideKnowledgeError) throw new LedgerError('outside_knowledge', error.message);
+          throw error;
+        }
         const result = await installTemplate(context.tx.get(LEDGER_STORE), template);
         return { created: result.created.length, existing: result.existing, updated: result.updated.length };
       },

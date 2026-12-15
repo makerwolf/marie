@@ -76,9 +76,9 @@ export function registerBankFetchKeyCommands(registry: CommandRegistry, options?
         const keys = store(context);
         if (keys === undefined) throw new BankError('bank_fetch_off', 'The automatic fetch of bank transactions is not set up in this installation.');
         try {
-          const connection = options.connectionFor({ keyId: input.keyId, secret: input.secret });
+          const connection = (options.checkConnectionFor ?? options.connectionFor)({ keyId: input.keyId, secret: input.secret, organizationId: context.organizationId });
           // One call that needs the key and costs nothing at a bank: a search for banks.
-          await options.external.run(() => connection.searchBanks('Bank'));
+          await options.external.run((signal) => connection.searchBanks('Bank', signal));
         } catch (error) {
           // The text of an error of the provider is not passed on: it may quote what was sent.
           if (isGateError(error)) {

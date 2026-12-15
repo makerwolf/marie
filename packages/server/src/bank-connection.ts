@@ -46,35 +46,46 @@ export class SecretBoxBankConnectionSealer implements BankConnectionSealer {
 
 /** Runs a call of the provider in a slot of the gate with the deadline; `busy` and `deadline` reach the command as errors with a `code`. */
 export const gatedProviderCalls = (gate: ExternalCallGate = externalCalls): ExternalCallRunner => ({
-  run: (call) => gate.run(PROVIDER_DEADLINE_MS, () => call()),
+  run: (call) => gate.run(PROVIDER_DEADLINE_MS, call),
 });
 
 /** What the server needs to build the provider of an organization: the factory for a key and the environment of the installation. */
 export interface BankFetchSetup {
   readonly connectionFor: (key: BankFetchKey) => BankConnection;
+  /** An adapter that is not kept, for checking a key before it is saved. */
+  readonly checkConnectionFor?: (key: BankFetchKey) => BankConnection;
   readonly environment: 'production' | 'integration';
 }
 
-const CACHE_LIMIT = 50;
+/** Adapters kept at most (one per organization that has a key); only a key that was saved gets a slot. */
+const CACHE_LIMIT = 500;
 
 /**
  * The adapter of YAXI for a key. An adapter keeps the state of a connect flow in its memory (between `start` and `continue`), so the same key must
- * give the same adapter: built ones are kept by key id and a hash of the secret (the secret itself is not a map key). A replaced key is a new entry.
+ * give the same adapter. One slot per organization (a hash of the secret tells whether the key is still the same; the secret itself is not kept as a
+ * key): a replaced key takes the slot over. A key without an organization is kept by key id and hash. Only keys that are stored come here.
  */
 export function yaxiConnectionFactory(environment: 'production' | 'integration', create: typeof createYaxiConnection = createYaxiConnection): (key: BankFetchKey) => BankConnection {
-  const built = new Map<string, BankConnection>();
+  const built = new Map<string, { readonly hash: string; readonly connection: BankConnection }>();
   return (key) => {
-    const id = `${key.keyId}\n${createHash('sha256').update(key.secret).digest('hex')}`;
-    const known = built.get(id);
-    if (known !== undefined) return known;
+    const hash = `${key.keyId}\n${createHash('sha256').update(key.secret).digest('hex')}`;
+    const slot = key.organizationId ?? hash;
+    const known = built.get(slot);
+    if (known !== undefined && known.hash === hash) return known.connection;
     const connection = create({ keyId: key.keyId, secret: key.secret, environment });
+    built.delete(slot);
     if (built.size >= CACHE_LIMIT) {
       const oldest = built.keys().next().value;
       if (oldest !== undefined) built.delete(oldest);
     }
-    built.set(id, connection);
+    built.set(slot, { hash, connection });
     return connection;
   };
+}
+
+/** An adapter that nothing keeps: for the one call that checks a key before it is saved (a failing key must not push others out of the cache). */
+export function yaxiCheckFactory(environment: 'production' | 'integration', create: typeof createYaxiConnection = createYaxiConnection): (key: BankFetchKey) => BankConnection {
+  return (key) => create({ keyId: key.keyId, secret: key.secret, environment });
 }
 
 /** What `createCommandRegistry` needs of the fetch: the provider factory, the sealers, the gate and where this installation can be reached. */
@@ -82,6 +93,7 @@ export function bankConnectionOptions(setup: BankFetchSetup, secrets: SecretBox,
   return {
     provider: 'yaxi',
     connectionFor: setup.connectionFor,
+    ...(setup.checkConnectionFor !== undefined && { checkConnectionFor: setup.checkConnectionFor }),
     keySealer: new SecretBoxBankFetchKeySealer(secrets),
     environment: setup.environment,
     sealer: new SecretBoxBankConnectionSealer(secrets),
@@ -104,7 +116,7 @@ export interface BankFetchStart {
 export function startBankFetch(setting: BankFetchSetting): BankFetchStart {
   if (setting.state === 'invalid') return { setup: undefined, line: `Bank fetch: off. ${setting.reason}`, warning: true, ignoredVariables: setting.ignoredVariables };
   return {
-    setup: { connectionFor: yaxiConnectionFactory(setting.environment), environment: setting.environment },
+    setup: { connectionFor: yaxiConnectionFactory(setting.environment), checkConnectionFor: yaxiCheckFactory(setting.environment), environment: setting.environment },
     line: `Bank fetch: YAXI key per organization (settings); environment ${setting.environment}`,
     warning: false,
     ignoredVariables: setting.ignoredVariables,

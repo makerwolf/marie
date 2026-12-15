@@ -3,7 +3,8 @@ import { OutsideKnowledgeError } from '@marie/country-api';
 import { IMPORT_STORE, LEDGER_STORE, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import { checkReceipt, type CheckContext, type ReceiptCheck } from './checks.js';
-import { FIELD_LEVELS, fieldLevel, fieldUnchanged, type ModelPrediction } from './extraction.js';
+import { EXTRACTION_SETTING_STORE, viewOf, type ProbeResult } from './extraction-setting.js';
+import { FIELD_LEVELS, fieldLevel, fieldUnchanged, heldLinePositions, type ModelPrediction } from './extraction.js';
 import {
   EXTRACTION_FIELD_NAMES,
   EXTRACTION_OUTCOMES,
@@ -29,6 +30,10 @@ export const id = z.uuid();
 export const isoDate = z.iso.date();
 export const currency = z.string().regex(/^[A-Z]{3}$/, 'ISO 4217 code, upper case');
 export const minorUnits = z.int();
+/** The hint of the person for the model reading (trimmed, at most 200 characters; empty counts as none, see `hintOf`). */
+export const extractionHintInput = z.string().trim().max(200);
+/** Empty (after trimming) is none. */
+export const hintOf = (value: string | null | undefined): string | null => (value === undefined || value === null || value.trim() === '' ? null : value.trim());
 export const actorOutput = z.object({ type: z.string(), id: z.string() });
 
 export const status = z.enum(RECEIPT_STATUSES);
@@ -82,6 +87,10 @@ export const lineOutput = z.object({
   asset: assetChoice.nullable(),
   /** The old system marked the position as an asset (an import; ADR-0027 section 4). Only a hint for the person: it capitalises nothing. */
   importedAsset: z.boolean(),
+  /** The private part of the line in basis points (0 to 10000), applied when the receipt is booked (ADR-0051). */
+  privateShareBp: z.int().min(0).max(10000),
+  /** How the share was found, for example "geschätzt"; null without a note. */
+  privateShareNote: z.string().nullable(),
 });
 
 export const entryRefOutput = z.object({
@@ -118,6 +127,8 @@ export const receiptOutput = z.object({
    * Booking an income receipt warns when MARIE's own conversion gives another amount and books its own; an expense receipt ignores it.
    */
   statedTaxBase: minorUnits.nullable(),
+  /** What the person says this document is (at most 200 characters), for the assigning step of the model reading only; never booked, never a line text. */
+  extractionHint: z.string().nullable(),
   paymentHints,
   rejectedReason: z.string().nullable(),
   reviewedAt: z.string().nullable(),
@@ -206,6 +217,8 @@ export const extractionFieldOutput = z.object({
   reasons: z.array(z.string()),
   /** The receipt still holds the value the model proposed for this field (not changed by a person since). The value itself is never output. */
   unchanged: z.boolean(),
+  /** `lineCategories` and `lineTaxCodes` only: the lines (by position, from 1) that still hold what the run proposed, with the code of where it came from (`assigned_from_subject`, `from_history`, `category_default`). The values themselves are never output. */
+  held: z.array(z.object({ position: z.int(), reason: z.string() })).optional(),
 });
 
 export const modelExtractionOutput = z.object({
@@ -240,6 +253,7 @@ export function toExtractionOutput(detail: ReceiptDetail): z.output<typeof extra
       level: fieldLevel(field.confidence, field.reasons),
       reasons: [...field.reasons],
       unchanged: fieldUnchanged(detail, field),
+      ...(field.name === 'lineCategories' || field.name === 'lineTaxCodes' ? { held: heldLinePositions(detail, field) } : {}),
     })),
   };
 }
@@ -257,11 +271,14 @@ export const receiptDetailOutput = receiptOutput.extend({
   importedFrom: z.object({ sourceSystem: z.string(), sourceKind: z.string() }).nullable(),
 });
 
-/** Whether a model can read documents on this installation and whether it is reading this receipt now. */
+/** Whether a model reads documents for this organization (its setting, ADR-0056) and whether it is reading this receipt now. */
 export const extractionStateOutput = z.object({
+  /** True when the organization's setting is `ollama` and this server can run a job. */
   providerOn: z.boolean(),
   provider: z.string().nullable(),
   model: z.string().nullable(),
+  /** The organization's setting: `undecided` (nothing was chosen yet), `off` (chosen) or `ollama`. */
+  setting: z.enum(['undecided', 'off', 'ollama']),
   /** A job is queued or working for this receipt. When it ends the receipt has a new run (the page asks again until then). */
   jobRunning: z.boolean(),
 });
@@ -286,6 +303,15 @@ export const lineInput = z.object({
    * be left out. Not for a credit note and not on an income receipt. Refused above the low-value limit when it is not set and the category is "low-value assets".
    */
   asset: assetChoice.nullable().default(null),
+  /**
+   * The private part of the line in basis points: 0 all business, 10000 all private. When the receipt is booked the line is split: the
+   * business part goes to the category (and only its input tax is deducted), the private part to the private account (ADR-0051). Expense receipts only;
+   * not together with an asset; a line without a category needs 10000. Left out: the line takes the default private share of its category when the
+   * category is set or changed (account.set_private_share_default) and keeps its stored share when the category stays; give 0 (or null) for "no share".
+   */
+  privateShareBp: z.int().min(0).max(10000).nullable().optional(),
+  /** How the share was found, for example "geschätzt" (at most 200 characters); only with a share above 0. Left out with a share left out: the note of the category's default. */
+  privateShareNote: z.string().min(1).max(200).nullable().optional(),
 });
 
 const reasonCode = z.string().regex(/^[a-z][a-z0-9_]{0,39}$/, 'a reason is a code, not text');
@@ -305,28 +331,37 @@ export const predictionInput = z.object({
     net: predicted(minorUnits).optional(),
     tax: predicted(minorUnits).optional(),
     gross: predicted(minorUnits).optional(),
-    taxBreakdown: predicted(z.array(z.object({ rateBp: z.int().min(0).max(10_000), base: minorUnits, tax: minorUnits })).max(50)).optional(),
+    taxBreakdown: predicted(z.array(z.object({ rateBp: z.int().min(0).max(10_000), base: minorUnits, tax: minorUnits, subject: z.string().min(1).max(300).optional() })).max(50)).optional(),
     iban: predicted(z.string().max(200)).optional(),
     paymentReference: predicted(z.string().max(1000)).optional(),
     documentKind: predicted(kind).optional(),
+    /** What was bought, for the whole document (ADR-0057 section 3). Document content. */
+    subject: predicted(z.string().min(1).max(300)).optional(),
   }),
 }) satisfies z.ZodType<ModelPrediction>;
 
 /**
- * What the commands need of the job that reads a document with a model (ADR-0030 section 3). The server owns the job: this package knows no
- * extractor and no HTTP. The queue is in memory; `reserve` takes the place of a receipt synchronously, `start` runs after the commit of the
- * command that reserved it, `release` gives the place back when that command was rolled back (the same pattern as the import run).
+ * What the commands need of the job that reads a document with a model (ADR-0030 section 3, ADR-0056). The server owns the job: this package knows no
+ * extractor and no HTTP. Which model reads, and where, is the setting of the organization (`EXTRACTION_SETTING_STORE`): a request carries the
+ * address and the model of that setting at the time it was asked for. The queue is in memory; `reserve` takes the place of a receipt
+ * synchronously, `start` runs after the commit of the command that reserved it, `release` gives the place back when that command was rolled back
+ * (the same pattern as the import run).
  */
 export interface ExtractionPort {
-  /** The provider that is on, or undefined when none is: the "no AI" mode. */
-  provider(): { readonly provider: string; readonly model: string } | undefined;
   /** A job is queued or working for this receipt. */
   isBusy(organizationId: string, receiptId: string): boolean;
-  /** Takes the place of the receipt; false when it has one already. */
+  /** Takes the place of the receipt; false when it has one already (or the job no longer takes work). */
   reserve(organizationId: string, receiptId: string): boolean;
   release(organizationId: string, receiptId: string): void;
   /** Starts the reserved job; returns at once, the work goes on in the background and ends in `receipt.store_extraction`. */
   start(request: ExtractionRequest): void;
+  /**
+   * Asks the Ollama at `url` which models it has that are local and read images. Writes nothing; gives up after a few seconds (it runs inside the
+   * transaction of a command, so it is short on purpose). Never throws for what a provider does: a refusal is a `failed` result with a code.
+   */
+  probe(url: string): Promise<ProbeResult>;
+  /** The setting of the organization changed: the requests of it that still wait are dropped and their receipts stay in the inbox. The one being read finishes. */
+  drop(organizationId: string): void;
 }
 
 export interface ExtractionRequest {
@@ -338,6 +373,14 @@ export interface ExtractionRequest {
   readonly mimeType: string;
   /** The person the job acts as: the one who captured, or the user an agent acts for. */
   readonly userId: string;
+  /** The address of Ollama and the tag of the model, from the setting of the organization when the read was asked for. */
+  readonly url: string;
+  readonly model: string;
+  /**
+   * Set when the run replaces the proposal of a receipt that was read before (`receipt.extract` with `replace`): the state of the receipt when it was asked
+   * for (`receiptStateOf`). The run is applied only while the receipt still has this state and is in `needs_review`.
+   */
+  readonly replaces?: string;
 }
 
 export interface ReceiptCommandOptions {
@@ -359,6 +402,17 @@ export interface ReceiptCommandOptions {
 
 /** Types a model can read: pages as images. An XML file without a structured invoice is not one. */
 export const MODEL_READABLE = /^(application\/pdf|image\/(jpeg|png))$/;
+export const MODEL_READABLE_TYPES: readonly string[] = ['application/pdf', 'image/jpeg', 'image/png'];
+
+/**
+ * The address and the model a document is read with: the setting of the organization when it is `ollama` and this server runs a job; otherwise
+ * undefined (no document is read by a model). Read inside the transaction of the command, so a request carries the setting of its time.
+ */
+export async function readingSetting(context: HandlerContext, extraction: ReceiptCommandOptions['extraction']): Promise<{ readonly url: string; readonly model: string } | undefined> {
+  if (extraction === undefined) return undefined;
+  const setting = await context.tx.tryGet?.(EXTRACTION_SETTING_STORE)?.current();
+  return setting?.state === 'ollama' && setting.url !== null && setting.model !== null ? { url: setting.url, model: setting.model } : undefined;
+}
 
 export function personOf(context: HandlerContext): string | undefined {
   return context.actor.type === 'user' ? context.actor.id : context.actor.onBehalfOfUserId;
@@ -403,13 +457,15 @@ export async function toDetailOutput(context: HandlerContext, detail: ReceiptDet
 
 /** The receipt with what a page needs to know about the model: is a provider on, is a job reading this receipt (`asking`: one was asked for in this command). Every command that answers with the receipt uses it. */
 export async function toDetailWithState(context: HandlerContext, extraction: ReceiptCommandOptions['extraction'], detail: ReceiptDetail, asking = false, countries?: CountryRegistry) {
-  const provider = extraction?.provider();
+  const setting = await context.tx.tryGet?.(EXTRACTION_SETTING_STORE)?.current();
+  const on = extraction !== undefined && setting?.state === 'ollama';
   return {
     ...(await toDetailOutput(context, detail, countries)),
     extractionState: {
-      providerOn: provider !== undefined,
-      provider: provider?.provider ?? null,
-      model: provider?.model ?? null,
+      providerOn: on,
+      provider: on ? 'ollama' : null,
+      model: on ? setting.model : null,
+      setting: viewOf(setting),
       jobRunning: asking || (extraction?.isBusy(context.organizationId, detail.id) ?? false),
     },
   };
@@ -483,4 +539,57 @@ export function redactReceiptForAudit(receipt: z.output<typeof receiptWithStateO
           : { method: receipt.extraction.method, outcome: receipt.extraction.outcome, provider: receipt.extraction.provider, model: receipt.extraction.model },
     extractionState: receipt.extractionState,
   };
+}
+
+/** A line of `receipt.update` after the private share was resolved: share and note are always given. */
+export type ResolvedLine = Omit<z.output<typeof lineInput>, 'privateShareBp' | 'privateShareNote'> & { readonly privateShareBp: number; readonly privateShareNote: string | null };
+
+/**
+ * Settles the private share of every line (ADR-0051, slice 3, default per category). A line that gives a share (also 0 or null) keeps what it gives.
+ * A line that leaves the share out takes the default of its category when the category is set or changed (the line at the same position had another
+ * one), keeps the stored share when the category stays, and has none otherwise. No default goes to a line of an income receipt, to an asset line or
+ * to a tax code that is refused with a share (tax owed as the recipient): those lines get none, without an error. The default is read here and
+ * stored on the line; booking reads the line only.
+ */
+export async function resolvePrivateShares(
+  context: HandlerContext,
+  countries: CountryRegistry,
+  lines: ReadonlyArray<z.output<typeof lineInput>>,
+  where: { readonly receipt: ReceiptDetail; readonly income: boolean; readonly on: string; readonly accounts: readonly { readonly id: string; readonly defaultPrivateShareBp: number | null; readonly defaultPrivateShareNote: string | null }[] },
+): Promise<ResolvedLine[]> {
+  let noShareTaxCodes: ReadonlySet<string> | undefined;
+  const refusedTaxCodes = async (): Promise<ReadonlySet<string>> => {
+    if (noShareTaxCodes !== undefined) return noShareTaxCodes;
+    const keys = new Set<string>();
+    try {
+      for (const code of countries.get((await organizationOf(context)).country).tax.codes(where.on)) {
+        if (code.category === 'reverse_charge' || code.category === 'intra_community') keys.add(code.key);
+      }
+    } catch (error) {
+      if (!(error instanceof OutsideKnowledgeError)) throw error;
+    }
+    noShareTaxCodes = keys;
+    return keys;
+  };
+  const resolved: ResolvedLine[] = [];
+  for (const [index, line] of lines.entries()) {
+    const { privateShareBp, privateShareNote, ...rest } = line;
+    if (privateShareBp !== undefined) {
+      // Explicit: null is "no share".
+      resolved.push({ ...rest, privateShareBp: privateShareBp ?? 0, privateShareNote: privateShareNote ?? null });
+      continue;
+    }
+    const before = where.receipt.lines[index];
+    const categoryStays = before !== undefined && before.accountId !== null && before.accountId === line.accountId && line.asset === null && !where.income;
+    if (categoryStays) {
+      resolved.push({ ...rest, privateShareBp: before.privateShareBp, privateShareNote: privateShareNote === undefined ? before.privateShareNote : privateShareNote });
+      continue;
+    }
+    const account = line.accountId === null ? undefined : where.accounts.find((candidate) => candidate.id === line.accountId);
+    const wanted = account?.defaultPrivateShareBp ?? null;
+    const allowed = wanted !== null && !where.income && line.asset === null && !(line.taxCodeKey !== null && (await refusedTaxCodes()).has(line.taxCodeKey));
+    if (allowed) resolved.push({ ...rest, privateShareBp: wanted, privateShareNote: privateShareNote === undefined ? (account?.defaultPrivateShareNote ?? null) : privateShareNote });
+    else resolved.push({ ...rest, privateShareBp: 0, privateShareNote: privateShareNote ?? null });
+  }
+  return resolved;
 }

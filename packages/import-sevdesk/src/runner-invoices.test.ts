@@ -96,7 +96,7 @@ const toy: CountryModule = {
       throw new Error('not needed');
     },
   },
-  thresholds: { monitors: () => [], evaluate: () => ({ status: 'within', messageKey: 'k' }) },
+  thresholds: { monitors: () => [], evaluate: () => undefined },
   invoiceRules: {
     validate: () => [],
     requiredNotes: () => [],
@@ -774,7 +774,7 @@ describe('a run with the plan for the issued invoices of open years', () => {
     it('lets the next invoice MARIE issues take the number after the old ones', async () => {
       const { env } = await outcome({ sequence: { pattern: 'RE-{YYYY}-{seq:4}', reset: 'yearly', nextValue: 1 } });
       const contact = (await call(env, 'contact.create', { name: 'Neu GmbH' }))['contact'];
-      const draft = await call(env, 'invoice.draft.create', { contactId: contact['id'], issueDate: '2026-12-01', lines: [{ description: 'x', unitPrice: 1000, taxCodeKey: 'XX:out', accountId: (await call(env, 'account.list', { activeOnly: true }))['accounts'].find((account: any) => account.templateKey === 'XX:sales').id }] });
+      const draft = await call(env, 'invoice.draft.create', { contactId: contact['id'], issueDate: '2026-12-01', lines: [{ name: 'x', unitPrice: 1000, taxCodeKey: 'XX:out', accountId: (await call(env, 'account.list', { activeOnly: true }))['accounts'].find((account: any) => account.templateKey === 'XX:sales').id }] });
       const issues = (await call(env, 'invoice.validate', { id: draft['id'] }))['issues'] as Array<{ id: string }>;
       const issued = await call(env, 'invoice.issue', { id: draft['id'], acknowledgedWarnings: issues.map((issue) => issue.id) });
       expect(issued['number']).toBe('RE-2026-0011');
@@ -870,7 +870,7 @@ describe('a run with the plan for the issued invoices of open years', () => {
     const applied = await applyPlan(planOf(exported), portsOf(env, exported, {
       wrap: async (name, _input, run) => {
         // a person closes 2026 after the invoices are made and before they are booked
-        if (name === 'import.find_bank_transaction') await call(env, 'fiscal_year.close', { year: 2026 });
+        if (name === 'import.find_bank_transaction') expect((await env.executor.execute('fiscal_year.close', { year: 2026 }, { ...context(), now: new Date('2027-01-05T10:00:00Z') })).status).toBe('executed');
         return run();
       },
     }));
@@ -967,6 +967,18 @@ describe('the parts of the export become items (ADR-0036, decision 8)', () => {
     const third = await applyPlan(planOf(changed), portsOf(env, changed));
     expect(problemsOf(third, 'item_source_changed', 'item')).toBe(1);
     expect((await itemsOf(env)).find((item) => item['id'] === edited['id'])).toMatchObject({ unitPriceNet: 1 });
+  });
+
+  it('does not report a changed contact when a part has the same source id and a different fingerprint', async () => {
+    const env = await setup();
+    const exported = exportOf((b) => {
+      b.contact({ id: 1, name: 'Zork Gleiche Nummer GmbH', customerNumber: 'KD-1', vatNumber: '' });
+      b.part({ id: 1, number: 'A-1', name: 'Zork Beratung', price: 10000 });
+    });
+    await applyPlan(planOf(exported), portsOf(env, exported));
+    const second = await applyPlan(planOf(exported), portsOf(env, exported));
+    expect(problemsOf(second, 'contact_source_changed')).toBe(0);
+    expect(problemsOf(second, 'item_source_changed')).toBe(0);
   });
 
   it('imports without parts as before (no item, no reference)', async () => {
@@ -1381,7 +1393,7 @@ describe('an invoice dated before the range of the country, paid in an open year
     const input = (over: Record<string, unknown>) => ({
       sourceSystem: 'sevdesk', sourceKind: 'invoice', sourceId: 'x1', number: 'OLD-1', contactId: null, buyerAddress: 'Corge Kunde GmbH', issueDate: '2025-12-10', serviceFrom: '2025-12-10', serviceTo: '2025-12-10', dueDate: null, currency: 'EUR',
       headerText: null, footerText: null, totals: { net: 10000, tax: 2000, gross: 12000 }, relatesTo: '2026-06-20',
-      lines: [{ description: 'x', quantityMilli: 1000, unit: 'piece', unitPrice: 10000, discountBp: null, discountAmount: null, accountId: (accounts.find((account) => account.templateKey === 'XX:sales') as { id: string }).id, taxCodeKey: 'XX:out', rateBp: 2000, net: 10000, tax: 2000 }],
+      lines: [{ name: 'x', quantityMilli: 1000, unit: 'piece', unitPrice: 10000, discountBp: null, discountAmount: null, accountId: (accounts.find((account) => account.templateKey === 'XX:sales') as { id: string }).id, taxCodeKey: 'XX:out', rateBp: 2000, net: 10000, tax: 2000 }],
       ...over,
     });
     expect(await env.executor.execute('invoice.import_issued', input({}), context())).toMatchObject({ status: 'rejected' });
@@ -2152,5 +2164,80 @@ describe('an invoice that the customer paid more than it was worth (ADR-0047 sli
     const again = await applyPlan(plan, portsOf(env, exported));
     expect(again.status).toBe('completed');
     expect(await snapshot(env)).toEqual(before);
+  });
+});
+
+describe('a discount on the whole invoice and a rounding cent in the totals (ADR-0037, 2026-12-12)', () => {
+  const discounted = (b: Parameters<NonNullable<Parameters<typeof exportOf>[0]>>[0]): void => {
+    b.invoice({
+      id: 8101,
+      date: '2026-05-20',
+      status: '200',
+      number: 'RE-2026-0101',
+      positions: [{ rate: 20, net: 45000 }, { rate: 20, net: 25000 }],
+      extra: { sumNet: '600.00', sumTax: '120.00', sumGross: '720.00', sumDiscounts: '-100.00' },
+    });
+  };
+
+  it('plans the invoice with its lines before the discount and its totals after it', () => {
+    const plan = planOf(exportOf(discounted));
+    const planned = plan.openInvoices.find((invoice) => invoice.sourceId === '8101');
+    expect(planned).toMatchObject({ discount: 10000, netTotal: 60000, taxTotal: 12000, grossTotal: 72000 });
+    expect(planned?.lines.map((line) => line.net)).toEqual([45000, 25000]);
+  });
+
+  it('makes the issued invoice with the discount: lines before it, totals after it', async () => {
+    const env = await setup();
+    const exported = exportOf(discounted);
+    const applied = await applyPlan(planOf(exported), portsOf(env, exported));
+    expect(applied.status).toBe('completed');
+    const made = byNumber(await invoicesOf(env), 'RE-2026-0101');
+    expect(made).toMatchObject({ discount: { amount: 10000 }, totals: expect.objectContaining({ discountNet: 10000, net: 60000, tax: 12000, gross: 72000 }) });
+  });
+
+  it('plans an estimate whose header has a rounding cent more than its positions, with the header sums', () => {
+    // a gross of 999 at 20 %: the position says net 833 and tax 166, the header 832 and 167
+    const exported = exportOf((b) => b.estimate({ id: 9030, date: '2026-03-15', status: '200', number: 'AN-2026-0030', positions: [{ rate: 20, net: 833 }], sums: { net: 832, tax: 167, gross: 999 } }));
+    const row = (exported.resources as Record<string, Array<Record<string, any>>>)['orderPositions']?.find((position) => position['sumNet'] === '8.33');
+    expect(row).toBeDefined();
+    Object.assign(row as object, { sumTax: '1.66', sumGross: '9.99' });
+    const plan = planOf(exported);
+    const planned = plan.estimates.find((estimate) => estimate.number === 'AN-2026-0030');
+    expect(planned).toMatchObject({ netTotal: 832, taxTotal: 167, grossTotal: 999, discount: null });
+    expect(planned?.lines.map((line) => [line.net, line.tax])).toEqual([[832, 167]]);
+    expect(plan.problems.find((problem) => problem.reason === 'estimate_sums_rounding_cent')?.count).toBe(1);
+  });
+});
+
+describe('HTML in the text of a position (ADR-0054 section 9)', () => {
+  const HTML_TEXT = '<p>Zwei <b>Stunden</b></p><ul><li>eins</li></ul>';
+  const LOSSY_TEXT = '<p>Siehe <a href="https://example.org">Link</a></p><img src="x.png">';
+
+  it('translates the text of invoice and estimate positions into the structure and counts the positions that lost something', () => {
+    const plan = planOf(
+      exportOf((b) => {
+        b.invoice({ id: 8101, date: '2026-05-01', status: '200', number: 'RE-2026-0101', positions: [{ rate: 20, net: 10000, text: HTML_TEXT }, { rate: 20, net: 5000, text: LOSSY_TEXT }, { rate: 20, net: 2000, text: LOSSY_TEXT }] });
+        b.estimate({ id: 9101, date: '2026-02-01', status: '200', number: 'AN-2026-0101', positions: [{ rate: 20, net: 10000, text: HTML_TEXT }, { rate: 20, net: 5000, text: LOSSY_TEXT }] });
+      }),
+    );
+    const invoice = plan.openInvoiceCandidates.find((candidate) => candidate.sourceId === '8101');
+    expect(invoice?.lines[0]?.description).toEqual({
+      blocks: [
+        { type: 'paragraph', runs: [{ text: 'Zwei ' }, { text: 'Stunden', bold: true }] },
+        { type: 'bulletList', items: [{ runs: [{ text: 'eins' }] }] },
+      ],
+    });
+    expect(JSON.stringify(invoice?.lines)).not.toMatch(/href|<a|<img|<p>/);
+    expect(invoice?.textDropped).toBe(2);
+    expect(plan.estimates.find((estimate) => estimate.number === 'AN-2026-0101')?.lines[0]?.description).toMatchObject({ blocks: [{ type: 'paragraph' }, { type: 'bulletList' }] });
+    // two positions of the invoice and one of the estimate
+    const reasons = plan.problems.filter((problem) => problem.reason === 'position_text_formatting_dropped');
+    expect(reasons).toHaveLength(1);
+    expect(reasons[0]).toMatchObject({ kind: 'position', count: 3 });
+  });
+
+  it('counts nothing when the formatting is all taken over', () => {
+    const plan = planOf(exportOf((b) => b.invoice({ id: 8101, date: '2026-05-01', status: '200', number: 'RE-2026-0101', positions: [{ rate: 20, net: 10000, text: HTML_TEXT }] })));
+    expect(plan.problems.some((problem) => problem.reason === 'position_text_formatting_dropped')).toBe(false);
   });
 });

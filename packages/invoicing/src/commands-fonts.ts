@@ -9,7 +9,7 @@
 import { defineCommand, type CommandRegistry, type HandlerContext } from '@marie/core';
 import { MAX_FONT_FILE_BYTES, OWN_FONT_PREFIX, checkFontFile, combineFontInfo, type FontFileInfo, type FontFileProblemCode, type FontStyle } from '@marie/einvoice';
 import { z } from 'zod';
-import { logoOf } from './engine.js';
+import { storedFileOf } from './engine.js';
 import { InvoicingError } from './errors.js';
 import { DOCUMENT_LAYOUT_STORE, FONT_STORE, type FontRecord, type FrozenFontFiles } from './layouts.js';
 import { ORGANIZATION_PROFILE_STORE } from './repository.js';
@@ -152,7 +152,7 @@ export function registerFontCommands(registry: CommandRegistry): void {
           const stored = await context.tx.get(ORGANIZATION_PROFILE_STORE).logoFile(fileId);
           if (stored === undefined) throw new InvoicingError('file_not_found', `The ${STYLE_LABEL[style]} file is not a stored file of this organization. Store the font with organization_logo.store (purpose "font") first.`);
           if (stored.size > MAX_FONT_FILE_BYTES) throw new InvoicingError('font_file_too_large', `The ${STYLE_LABEL[style]} file is larger than ${MAX_FONT_FILE_BYTES / 1024 / 1024} MB. ${JSON.stringify({ style })}`);
-          const file = await logoOf(context, fileId);
+          const file = await storedFileOf(context, fileId);
           const checked = !FONT_TYPES.has(stored.mimeType) || file === undefined ? ({ ok: false, code: 'font_unreadable' } as const) : checkFontFile(file.bytes);
           if (!checked.ok) {
             const detail = checked.missing === undefined ? '' : ` (missing: ${[...checked.missing].map((char) => `U+${(char.codePointAt(0) as number).toString(16).toUpperCase().padStart(4, '0')}`).join(', ')})`;

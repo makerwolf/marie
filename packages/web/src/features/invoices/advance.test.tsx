@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 const LINE = (overrides: Record<string, unknown> = {}) => ({
-  position: 1, description: 'Beratung', quantity: '1', quantityMilli: 1000, unit: 'piece', unitPrice: 16_200, discountBp: null, discountAmount: null, accountId: 'a-inc', taxCodeKey: 'AT:vat.standard', rateBp: 2000,
+  position: 1, name: 'Beratung', description: null, quantity: '1', quantityMilli: 1000, unit: 'piece', unitPrice: 16_200, discountBp: null, discountAmount: null, accountId: 'a-inc', taxCodeKey: 'AT:vat.standard', rateBp: 2000,
   unitPriceNet: 16_200, discountNet: 0, net: 16_200, tax: 3240, gross: 19_440, ...overrides,
 });
 const TOTALS = { discountNet: 0, net: 16_200, tax: 3240, gross: 19_440, byRate: [{ taxCodeKey: 'AT:vat.standard', rateBp: 2000, net: 16_200, tax: 3240 }] };
@@ -366,6 +366,7 @@ describe('the invoice list and the kinds', () => {
     renderApp('/invoices');
     await waitFor(() => expect(bodies.length).toBeGreaterThan(0));
     expect(bodies[0]).not.toHaveProperty('kind');
+    await user.click(await screen.findByRole('button', { name: /^Filter/u }));
     await user.selectOptions(await screen.findByRole('combobox', { name: 'Art' }), 'Schlussrechnung');
     await waitFor(() => expect(bodies.at(-1)).toMatchObject({ kind: 'final', status: 'issued' }));
     const tab = screen.getByRole('tab', { name: 'Abgerechnet' });

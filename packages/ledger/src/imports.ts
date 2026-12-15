@@ -18,10 +18,10 @@
  */
 import { defineCommand, storeKey, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { z } from 'zod';
-import { unpostedDepreciation } from './assets.js';
 import { balancedPerCurrency } from './balance.js';
 import { bankAccountOutput, createBankAccountRecord, normalizeIban } from './bank-account.js';
 import { BANK_ACCOUNT_STORE, LEDGER_STORE, LedgerError } from './repository.js';
+import { SHOULD_KEYS, closeCheckOf, closeCheckOutput, type CloseExtras } from './year-close.js';
 
 /** The tax code of every line of an imported entry. No country module has it, so no filing can pick the line up. */
 export const IMPORTED_TAX_CODE = 'imported';
@@ -138,7 +138,7 @@ function repository(context: HandlerContext) {
  * `countries` is what `fiscal_year.close` needs to look at the asset register (ADR-0028): a year is not closed while an asset
  * has depreciation planned for it that is not posted. Without it the command closes as before.
  */
-export function registerImportCommands(registry: CommandRegistry, countries?: CountryRegistry): void {
+export function registerImportCommands(registry: CommandRegistry, countries?: CountryRegistry, options: { readonly closeExtras?: CloseExtras } = {}): void {
   registry.register(
     defineCommand({
       name: 'import.start_run',
@@ -350,42 +350,91 @@ export function registerImportCommands(registry: CommandRegistry, countries?: Co
     }),
   );
 
-  const yearOutput = z.object({ year: z.int(), status: z.enum(['open', 'closed']), imported: z.boolean() });
+  const yearOutput = z.object({
+    year: z.int(),
+    status: z.enum(['open', 'closed']),
+    imported: z.boolean(),
+    /** When the year was closed; null where nothing was recorded. */
+    closedAt: z.string().nullable(),
+    /** Who closed it: actor type and id, not resolved to a name. */
+    closedBy: z.object({ type: z.string(), id: z.string() }).nullable(),
+  });
+  const closeInput = z.object({
+    year: z.int().min(1900).max(9999),
+    imported: z.boolean().default(false),
+    accepted: z.array(z.enum(SHOULD_KEYS)).max(SHOULD_KEYS.length).default([]),
+  });
+  const closeOutput = yearOutput.extend({ accepted: z.array(z.object({ key: z.enum(SHOULD_KEYS), count: z.int() })) });
+
+  registry.register(
+    defineCommand({
+      name: 'fiscal_year.close_check',
+      description:
+        'The checklist before a fiscal year is closed (ADR-0051): every item is always listed, with open false and count 0 when it is fine. Items of weight `blocks` refuse the close: ' +
+        'year_not_over (the clock of the command is on or before 31 December of the year), depreciation_missing (count: assets), earlier_year_open (count: earlier calendar years with posted entries that are not closed; detail: the earliest), ' +
+        'draft_entries (draft journal entries dated in the year). Items of weight `should` refuse the close until `fiscal_year.close` names them in `accepted`: ' +
+        'receipts_unbooked (receipts in the inbox, in review or ready with a document date in the year), bank_transactions_open (open bank transactions booked in the year), ' +
+        'vat_periods_unfiled (periods of the year, by the filing frequency of the tax profile on 31 December, with figures but no submitted return and no record of a filing elsewhere; detail lists them), ' +
+        'inquiries_open (open inquiries about a receipt, invoice, journal entry or bank transaction dated in the year; it misses assets, estimates, VAT returns and a receipt without a document date), ' +
+        'suspense_balance (the suspense account holds a balance other than 0 on 31 December; count 1), accounts_without_line (income and expense accounts with an amount in the year that feed no line of the annual form; 0 when the country has no form for the year). ' +
+        'canClose is true when no blocking item is open and the year is not closed. A closed year lists every item as fine. Read-only.',
+      input: z.object({ year: z.int().min(1900).max(9999) }),
+      output: closeCheckOutput,
+      scope: 'ledger:read',
+      risk: 'read',
+      handler: ({ year }, context) => closeCheckOf(context, countries, options.closeExtras, year),
+    }),
+  );
 
   registry.register(
     defineCommand({
       name: 'fiscal_year.close',
       description:
         'Close a fiscal year for good: nothing can be posted into it any more and it never opens again. `imported` marks a year that came from another ' +
-        'system as booked: MARIE shows it and computes no filings for it. Closing a year again with the same mark changes nothing. ' +
-        'Refused with depreciation_missing (the message names how many assets) while an active asset has depreciation planned for the year ' +
-        'and none posted: run asset.post_depreciation first. A year marked as imported is not checked.',
-      input: z.object({ year: z.int().min(1900).max(9999), imported: z.boolean().default(false) }),
-      output: yearOutput,
+        'system as booked: MARIE shows it and computes no filings for it; such a year is not checked and `accepted` does not apply. Closing a year again with the same mark changes nothing. ' +
+        'Otherwise the checklist of fiscal_year.close_check applies. Refused with depreciation_missing (the message names how many assets) when that is the only blocker: run asset.post_depreciation first; ' +
+        'with close_blocked (the message names the open blocking items) ; and with close_check_open when an item of weight `should` is open and its key is not in `accepted` (the message names them). ' +
+        'The audit log records the accepted keys with their counts. There is no way to open the year again.',
+      input: closeInput,
+      output: closeOutput,
       scope: 'ledger:post',
       risk: 'irreversible',
-      handler: async ({ year, imported }, context) => {
+      handler: async ({ year, imported, accepted }, context) => {
         const ledger = context.tx.get(LEDGER_STORE);
         await ledger.lockLedger();
-        const already = (await ledger.listFiscalYears()).some((entry) => entry.year === year && entry.status === 'closed');
-        if (!imported && !already && countries !== undefined) {
-          const open = await unpostedDepreciation(context, countries, year, `${year}-12-31`);
-          if (open.assets > 0) {
-            throw new LedgerError(
-              'depreciation_missing',
-              `Fiscal year ${year} has depreciation that is not posted for ${open.assets} asset${open.assets === 1 ? '' : 's'}; post it first (asset.post_depreciation).`,
-            );
-          }
+        const closing = { imported, closedAt: context.now.toISOString(), closedBy: { type: context.actor.type, id: context.actor.id } };
+        if (imported) return { ...(await ledger.closeFiscalYear(year, closing)), accepted: [] };
+        const already = (await ledger.listFiscalYears()).find((entry) => entry.year === year && entry.status === 'closed');
+        if (already !== undefined) return { ...(await ledger.closeFiscalYear(year, closing)), accepted: [] };
+        const check = await closeCheckOf(context, countries, options.closeExtras, year);
+        const blockers = check.items.filter((entry) => entry.weight === 'blocks' && entry.open);
+        if (blockers.length === 1 && blockers[0]?.key === 'depreciation_missing') {
+          const assets = blockers[0].count;
+          throw new LedgerError(
+            'depreciation_missing',
+            `Fiscal year ${year} has depreciation that is not posted for ${assets} asset${assets === 1 ? '' : 's'}; post it first (asset.post_depreciation).`,
+          );
         }
-        return ledger.closeFiscalYear(year, { imported });
+        if (blockers.length > 0) {
+          throw new LedgerError('close_blocked', `Fiscal year ${year} cannot be closed yet: ${blockers.map((entry) => `${entry.key} (${entry.count})`).join(', ')}.`);
+        }
+        const open = check.items.filter((entry) => entry.weight === 'should' && entry.open);
+        const unaccepted = open.filter((entry) => !(accepted as readonly string[]).includes(entry.key));
+        if (unaccepted.length > 0) {
+          throw new LedgerError('close_check_open', `Fiscal year ${year} has open items that must be accepted by name (accepted): ${unaccepted.map((entry) => `${entry.key} (${entry.count})`).join(', ')}.`);
+        }
+        const closed = await ledger.closeFiscalYear(year, closing);
+        return { ...closed, accepted: open.map((entry) => ({ key: entry.key as (typeof SHOULD_KEYS)[number], count: entry.count })) };
       },
+      // What an approval shows: the checklist as it stands (the close itself is refused when it does not fit).
+      preview: async ({ year, imported }, context) => (imported ? { year, imported } : closeCheckOf(context, countries, options.closeExtras, year)),
     }),
   );
 
   registry.register(
     defineCommand({
       name: 'fiscal_year.list',
-      description: 'List the fiscal years that have been closed or marked, with whether each was imported. A year not listed is open.',
+      description: 'List the fiscal years that have been closed or marked, with whether each was imported, when it was closed and by whom (actor type and id). A year not listed is open.',
       input: z.object({}),
       output: z.object({ years: z.array(yearOutput) }),
       scope: 'ledger:read',

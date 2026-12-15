@@ -39,7 +39,13 @@ export interface InquiryCommandOptions {
   readonly baseUrl?: () => string;
   /** The mail transport; without it nothing is mailed (the counter in the application remains). */
   readonly mail?: { readonly sender: MailSender };
+  /** How long one command may keep sending, in milliseconds (default 60 s). The rest is left for the next look. */
+  readonly sendBudgetMs?: number;
+  /** Replaces the wall clock for the budget (tests). */
+  readonly clock?: () => number;
 }
+
+const SEND_BUDGET_MS = 60_000;
 
 const id = z.uuid();
 const text = z.string().trim().min(1).max(INQUIRY_TEXT_MAX);
@@ -163,7 +169,12 @@ export function registerInquiryCommands(registry: CommandRegistry, options: Inqu
     const link = `${options.baseUrl?.() ?? ''}/inquiries`;
     let recipients = 0;
     let posts = 0;
+    // The sends run one after the other inside the transaction of the command, each up to 45 s. Without an overall limit a
+    // list of recipients would hold the connection and a slot of the external-call gate for minutes.
+    const clock = options.clock ?? Date.now;
+    const startedAt = clock();
     for (const person of pending) {
+      if (clock() - startedAt >= (options.sendBudgetMs ?? SEND_BUDGET_MS)) break;
       const body = inquiryMail({ organizationName: about.name, newPosts: person.newPosts, link, locale: about.locale });
       try {
         await options.mail.sender.send({
@@ -187,8 +198,10 @@ export function registerInquiryCommands(registry: CommandRegistry, options: Inqu
       recipients += 1;
       posts += person.newPosts;
     }
-    if (recipients === 0) return { mailed: false, reason: 'send_failed', recipients: 0, posts: 0 };
+    // The attempt counts for the cooldown also when nothing went out: otherwise a person could call again and again and
+    // keep the external-call slots busy with a mail server that does not answer.
     if (notifier !== undefined) await store.setNotified(notifier, context.now);
+    if (recipients === 0) return { mailed: false, reason: 'send_failed', recipients: 0, posts: 0 };
     return { mailed: true, reason: null, recipients, posts };
   }
 
@@ -328,10 +341,10 @@ export function registerInquiryCommands(registry: CommandRegistry, options: Inqu
     defineCommand({
       name: 'inquiry.list',
       description:
-        'The inquiries of the organization, newest activity first. state: open (waits for an answer of the other side), answered (the other side wrote last) or done. subject filters by kind and optionally id; ' +
+        'The inquiries of the organization, newest activity first. from/to (ISO datetimes with offset; from inclusive, to exclusive) keep those whose last activity (activityAt) lies in that span. state: open (waits for an answer of the other side), answered (the other side wrote last) or done. subject filters by kind and optionally id; ' +
         'mine keeps those you asked; waitingFor me keeps those that wait for your side (not done, and the newest sent post is the other side\'s). Each has its subject with a short label (the number of an invoice or estimate, supplier and number of a receipt, the description of an entry, the name of a bank transaction\'s counterparty, the designation of an asset, form and period of a VAT return; read now), ' +
         'who asked, the first lines of the first post, the number of sent posts, the time and side of the newest one, and unread (posts of others you have not seen). Page with before = nextBefore and beforeId = nextBeforeId (the id breaks ties between rows with the same time).',
-      input: z.object({ state: state.optional(), subject: z.object({ kind, id: id.optional() }).optional(), mine: z.boolean().optional(), waitingFor: z.literal('me').optional(), limit: z.int().min(1).max(200).default(50), before: z.iso.datetime({ offset: true }).optional(), beforeId: id.optional() }),
+      input: z.object({ state: state.optional(), subject: z.object({ kind, id: id.optional() }).optional(), mine: z.boolean().optional(), waitingFor: z.literal('me').optional(), limit: z.int().min(1).max(200).default(50), from: z.iso.datetime({ offset: true }).optional().describe('Only inquiries whose last activity is at or after this instant.'), to: z.iso.datetime({ offset: true }).optional().describe('Only inquiries whose last activity is before this instant (exclusive).'), before: z.iso.datetime({ offset: true }).optional(), beforeId: id.optional() }),
       output: z.object({ inquiries: z.array(summaryOutput), nextBefore: z.string().nullable(), nextBeforeId: id.nullable() }),
       scope: 'inquiries:read',
       risk: 'read',

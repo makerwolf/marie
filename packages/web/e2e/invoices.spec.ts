@@ -9,7 +9,7 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { connectAgent, type Agent } from './agent.ts';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
-import { captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, test } from './fixtures.ts';
+import { captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, openFilterPanel, test } from './fixtures.ts';
 import { startHarness, type Harness } from './harness.ts';
 
 test.describe.configure({ mode: 'serial', timeout: 240_000 });
@@ -49,7 +49,7 @@ async function saved(target: Page): Promise<void> {
 
 async function addLine(target: Page, index: number, line: { description: string; quantity?: string; unit?: string; price: string; discount?: string; taxCode?: string }): Promise<void> {
   await target.getByTestId('add-line').click();
-  await target.locator(`#line-${index}-description`).fill(line.description);
+  await target.locator(`#line-${index}-name`).fill(line.description);
   if (line.quantity !== undefined) await target.locator(`#line-${index}-quantity`).fill(line.quantity);
   if (line.unit !== undefined) await target.locator(`#line-${index}-unit`).selectOption(line.unit);
   await target.locator(`#line-${index}-price`).fill(line.price);
@@ -154,9 +154,9 @@ test('a draft: several rates and a discount, the server computes, the validation
   await warning.getByRole('checkbox', { name: 'Zur Kenntnis genommen' }).check();
   await expect(page.getByTestId('open-issue')).toBeEnabled();
   // The positions scroll under the sticky page header and the sticky bar; a half-covered row fails the
-  // target-size check. Put the end of the table into the middle of the window, clear of both.
+  // target-size check. Put the middle of the table into the middle of the window (the rows are taller since the name and the description are two fields, and the description has a toolbar), clear of both.
   await captureScreen(page, '75-invoice-editor', {
-    settle: () => page.getByTestId('add-line').evaluate((element) => element.scrollIntoView({ block: 'center' })),
+    settle: () => page.locator('tr[data-line-index="1"]').evaluate((element) => element.scrollIntoView({ block: 'center' })),
   });
 });
 
@@ -300,7 +300,7 @@ test('a cancellation is refused while payments exist, and says which steps to ta
   await expect(page.getByRole('heading', { level: 1, name: 'Rechnung bearbeiten' })).toBeVisible();
   expect(page.url().split('/').pop()).not.toBe(ids['invoice']);
   await expect(page.locator('[data-line-index]')).toHaveCount(4);
-  await expect(page.locator('#line-3-description')).toHaveValue('Projektpauschale');
+  await expect(page.locator('#line-3-name')).toHaveValue('Projektpauschale');
   await saved(page);
   await page.getByRole('button', { name: 'Entwurf verwerfen' }).first().click();
   await page.getByRole('dialog').getByRole('button', { name: 'Entwurf verwerfen' }).click();
@@ -314,7 +314,7 @@ test('a customer outside the EU: no verified rule, so the screen asks for the ta
   await expect(note).toBeVisible();
   await expect(note).toContainText('Steuerberat');
   await page.getByTestId('add-line').click();
-  await page.locator('#line-0-description').fill('Beratung');
+  await page.locator('#line-0-name').fill('Beratung');
   await page.locator('#line-0-price').fill('100,00');
   await expect(page.locator('#line-0-taxCode')).toHaveValue('');
   await expect(page.getByText(/Wählen Sie die Steuer für diese Position/u)).toBeVisible();
@@ -329,11 +329,11 @@ test('a customer outside the EU: no verified rule, so the screen asks for the ta
 
 test('the list: tabs by state, "Überfällig" from the due date, search, per row the open amount and the sum of what is open, the keyboard moves between rows', async () => {
   // An invoice that is already past its due date, through the API.
-  const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: ids['moser'], issueDate: '2026-01-10', serviceFrom: '2026-01-10', dueDate: '2026-01-24', lines: [{ description: 'Altauftrag', unitPrice: 10_000 }] });
+  const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: ids['moser'], issueDate: '2026-01-10', serviceFrom: '2026-01-10', dueDate: '2026-01-24', lines: [{ name: 'Altauftrag', unitPrice: 10_000 }] });
   const check = await owner.command<{ issues: { id: string; severity: string }[] }>('invoice.validate', { id: draft.id });
   await owner.command('invoice.issue', { id: draft.id, acknowledgedWarnings: check.issues.filter((issue) => issue.severity === 'warning').map((issue) => issue.id) });
   ids['overdue'] = draft.id;
-  const second = await owner.command<{ id: string }>('invoice.draft.create', { contactId: ids['huber'], dueDate: `${YEAR + 1}-12-31`, lines: [{ description: 'Zweitauftrag', unitPrice: 20_000 }] });
+  const second = await owner.command<{ id: string }>('invoice.draft.create', { contactId: ids['huber'], dueDate: `${YEAR + 1}-12-31`, lines: [{ name: 'Zweitauftrag', unitPrice: 20_000 }] });
   await owner.command('invoice.issue', { id: second.id, acknowledgedWarnings: [] });
 
   await page.goto('/invoices');
@@ -375,7 +375,7 @@ test('the list: tabs by state, "Überfällig" from the due date, search, per row
 
 test('an agent issues an invoice: the action waits, the preview shows number, recipient and total, the approval issues it, the activity links to the invoice', async ({ browser }) => {
   agent = await connectAgent(browser, harness, owner, ['invoices:read', 'invoices:write', 'invoices:issue', 'contacts:read']);
-  const draft = await agent.call('invoice.draft.create', { contactId: ids['huber'], lines: [{ description: 'Agentenarbeit', unitPrice: 20_000 }] });
+  const draft = await agent.call('invoice.draft.create', { contactId: ids['huber'], lines: [{ name: 'Agentenarbeit', unitPrice: 20_000 }] });
   const held = await agent.call('invoice.issue', { id: draft['id'], acknowledgedWarnings: [] });
   expect(held['status']).toBe('confirmation_required');
   ids['agentInvoice'] = draft['id'] as string;
@@ -426,18 +426,18 @@ test('keyboard only: from the navigation to a new invoice, a line, a move of the
 
   await tabsTo(page, (name) => name === 'Position hinzufügen');
   await page.keyboard.press('Enter');
-  await expect(page.locator('#line-0-description')).toBeFocused();
+  await expect(page.locator('#line-0-name')).toBeFocused();
   await page.keyboard.type('Erste Position');
   await tabsTo(page, (name) => name === 'Einzelpreis netto');
   await page.keyboard.type('12,50');
   await tabsTo(page, (name) => name === 'Position hinzufügen');
   await page.keyboard.press('Enter');
-  await expect(page.locator('#line-1-description')).toBeFocused();
+  await expect(page.locator('#line-1-name')).toBeFocused();
   await page.keyboard.type('Zweite Position');
   // Alt+arrow in a field of the line moves it; the focus stays with it.
   await page.keyboard.press('Alt+ArrowUp');
-  await expect(page.locator('#line-0-description')).toHaveValue('Zweite Position');
-  await expect(page.locator('#line-0-description')).toBeFocused();
+  await expect(page.locator('#line-0-name')).toHaveValue('Zweite Position');
+  await expect(page.locator('#line-0-name')).toBeFocused();
   await page.keyboard.press('Control+s');
   await saved(page);
   await expect(page.locator('#line-1-price')).toHaveValue('12,50');
@@ -461,8 +461,11 @@ test('phone: the list, the editor with its two tabs, and the issued invoice fit 
   await expect(page.getByTestId('invoice-table')).toBeVisible();
   expect(await noOverflow(page)).toBe(true);
   await captureScreen(page, 'phone-87-invoice-list');
+  await openFilterPanel(page);
+  expect(await noOverflow(page)).toBe(true);
+  await captureScreen(page, 'phone-87-invoice-list-filters');
 
-  const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: ids['huber'], lines: [{ description: 'Telefon', unitPrice: 5000 }] });
+  const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: ids['huber'], lines: [{ name: 'Telefon', unitPrice: 5000 }] });
   await page.goto(`/invoices/${draft.id}`);
   await expect(page.getByRole('tab', { name: 'Vorschau' })).toBeVisible();
   await expect(page.locator('#invoice-pane-preview')).toBeHidden();
@@ -487,7 +490,7 @@ test('phone: the list, the editor with its two tabs, and the issued invoice fit 
 });
 
 test('a discount on the whole invoice: shown in the field, changed to an amount and removed, the totals follow; it fits at 360 px', async () => {
-  const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: ids['huber'], lines: [{ description: 'Workshop', unitPrice: 100_00 }, { description: 'Buch', unitPrice: 50_00, taxCodeKey: 'AT:vat.reduced_10' }], discount: { percentBp: 1000 } });
+  const draft = await owner.command<{ id: string }>('invoice.draft.create', { contactId: ids['huber'], lines: [{ name: 'Workshop', unitPrice: 100_00 }, { name: 'Buch', unitPrice: 50_00, taxCodeKey: 'AT:vat.reduced_10' }], discount: { percentBp: 1000 } });
   await page.goto(`/invoices/${draft.id}`);
   await expect(page.locator('#invoice-discount-value')).toHaveValue('10');
   // 150,00 net less 10 % = 135,00; tax 18,00 + 4,50; gross 157,50

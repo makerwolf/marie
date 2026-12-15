@@ -173,7 +173,7 @@ export function registerReceiptImportAndFileCommands(
         taxTotal: minorUnits.nullable(),
         grossTotal: minorUnits.nullable(),
         paymentHints,
-        lines: z.array(lineInput.extend({ importedAsset: z.boolean().default(false) })).max(100),
+        lines: z.array(lineInput.omit({ privateShareBp: true, privateShareNote: true }).extend({ importedAsset: z.boolean().default(false) })).max(100),
         /** The date the record relates to, for the retention period: the latest of its own date and its payment. */
         relatesTo: isoDate,
         /** The supply day or period (ADR-0041: the rate day of a foreign-currency voucher); both or neither. */
@@ -279,8 +279,17 @@ export function registerReceiptImportAndFileCommands(
     defineCommand({
       name: 'receipt.list',
       description:
-        'List receipts, oldest first (order newest: newest first), optionally by status and by direction (expense or income), or only the given ids (at most 500). Page with afterId. Each receipt carries ' +
-        'its direction and the type and name of its original file (fileMimeType, fileName; no bytes).',
+        'List receipts, optionally by status, by direction (expense or income), by a period and by an amount, or only the given ids (at most 500). ' +
+        'The list is sorted by the chosen date (dateField, default issue), then by order of entry. order oldest (default): the oldest date first, receipts without the date last; ' +
+        'order newest: the exact reverse, receipts without the date first (they are unfinished work). Page with afterId (the nextAfterId of the page before); an afterId that the filter does not show gives an empty page. ' +
+        'dateField issue is the document date; payment is the date of the entry the receipt is booked with; an imported receipt (old system) has one payment date per posted entry that carries it and is neither reversed nor a reversal, and with a period it shows when any of them lies in it and is dated by the latest one inside it, else by the latest one (a receipt not booked, with only a booking draft, or imported without such an entry has none); ' +
+        'supply is the supply date as booking takes it (end of the supply period, else the document date). from and to are calendar days, both inclusive, either may be left out; ' +
+        'a receipt without the chosen date drops out of a period. amountFrom and amountTo are minor units, both inclusive, compared with the gross total without its sign (a credit note counts by its absolute amount) ' +
+        "in the receipt's own currency, without conversion; a receipt without a gross total drops out. " +
+        'missing date lists instead the receipts that lack the chosen date (with dateField payment: those not booked yet, status inbox, needs_review or ready), missing amount those without a gross total; ' +
+        'every other filter holds, the period (missing date) or the amount filter (missing amount) is not applied. ' +
+        'withoutDate counts, when from or to is set, the receipts that pass every other filter but lack the date; withoutAmount, when amountFrom or amountTo is set, those that pass every other filter but lack the gross total; ' +
+        'a receipt that lacks both counts in neither, and both are 0 with missing set. Each receipt carries its direction and the type and name of its original file (fileMimeType, fileName; no bytes).',
       input: z.object({
         status: status.optional(),
         direction: direction.optional(),
@@ -288,22 +297,32 @@ export function registerReceiptImportAndFileCommands(
         limit: z.int().min(1).max(200).default(50),
         afterId: id.optional(),
         order: z.enum(['oldest', 'newest']).default('oldest'),
+        from: isoDate.optional(),
+        to: isoDate.optional(),
+        dateField: z.enum(['issue', 'payment', 'supply']).default('issue'),
+        amountFrom: z.int().min(0).optional(),
+        amountTo: z.int().min(0).optional(),
+        missing: z.enum(['date', 'amount']).optional(),
       }),
       output: z.object({
         receipts: z.array(receiptOutput.extend({ fileMimeType: z.string().nullable(), fileName: z.string().nullable() })),
         nextAfterId: id.nullable(),
+        withoutDate: z.int().min(0),
+        withoutAmount: z.int().min(0),
       }),
       scope: 'receipts:read',
       risk: 'read',
       handler: async (input, context) => {
         const repo = repository(context);
-        const receipts = await repo.list({ limit: input.limit, status: input.status, direction: input.direction, ids: input.ids, afterId: input.afterId, order: input.order });
+        const filter = { limit: input.limit, status: input.status, direction: input.direction, ids: input.ids, afterId: input.afterId, order: input.order, dateField: input.dateField, from: input.from, to: input.to, amountFrom: input.amountFrom, amountTo: input.amountTo, missing: input.missing };
+        const receipts = await repo.list(filter);
+        const counts = input.missing === undefined ? await repo.countFiltered(filter) : { withoutDate: 0, withoutAmount: 0 };
         const listed = [];
         for (const receipt of receipts) {
           const file = await repo.getFile(receipt.id);
           listed.push({ ...toRecordOutput(receipt), fileMimeType: file?.mimeType ?? null, fileName: file?.originalName ?? null });
         }
-        return { receipts: listed, nextAfterId: receipts.length === input.limit ? (receipts.at(-1)?.id ?? null) : null };
+        return { receipts: listed, nextAfterId: receipts.length === input.limit ? (receipts.at(-1)?.id ?? null) : null, ...counts };
       },
     }),
   );
@@ -318,7 +337,7 @@ export function registerReceiptImportAndFileCommands(
         'The confidence is a rule value from 0 to 1, computed from checks of the document (found in its text, role on the page, arithmetic, format): it is NOT a probability ' +
         'and must not be reported as one. The level (supported, check, doubt) is derived from it and is what a person sees; reasons are codes of the checks. ' +
         'unchanged is true while the receipt still holds the value the model proposed. A proposed value is never part of the output. ' +
-        'extractionState says whether a model is on (providerOn) and whether a job is reading this receipt now (jobRunning).',
+        'extractionState says whether a model is on for the organization (providerOn; setting is undecided, off or ollama) and whether a job is reading this receipt now (jobRunning).',
       input: z.object({ id }),
       output: receiptWithStateOutput,
       scope: 'receipts:read',

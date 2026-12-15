@@ -3,6 +3,7 @@ import { receiptsEn } from './messages-receipts-en';
 import { agentsEn } from './messages-agents-en';
 import { estimatesEn } from './messages-estimates-en';
 import { itemsEn } from './messages-items-en';
+import { richtextEn } from './messages-richtext-en';
 import { invoicesEn } from './messages-invoices-en';
 import { mailEn } from './messages-mail-en';
 import { reopenEn } from './messages-reopen-en';
@@ -11,12 +12,17 @@ import { bankEn } from './messages-bank-en';
 import { bankConnectionEn } from './messages-bank-connection-en';
 import { bankFetchKeyEn } from './messages-bank-fetch-key-en';
 import { backupEn } from './messages-backup-en';
+import { extractionSetupEn } from './messages-extractionSetup-en';
 import { membersEn } from './messages-members-en';
 import { handoverEn } from './messages-handover-en';
 import { inquiriesEn } from './messages-inquiries-en';
 import { openingEn } from './messages-opening-en';
 import { vehiclesEn } from './messages-vehicles-en';
+import { categoriesEn } from './messages-categories-en';
 import { privateEn } from './messages-private-en';
+import { yearEndEn } from './messages-yearEnd-en';
+import { privateShareEn } from './messages-privateShare-en';
+import { zmEn } from './messages-zm-en';
 import { overviewEn } from './messages-overview-en';
 import { advanceEn } from './messages-advance-en';
 import { importEn } from './messages-import-en';
@@ -26,6 +32,8 @@ import { layoutContactEn } from './messages-layout-contact-en';
 import { layoutsEn } from './messages-layouts-en';
 import { assetsEn } from './messages-assets-en';
 import { journalEn } from './messages-journal-en';
+import { settleEn } from './messages-settle-en';
+import { filtersEn } from './messages-filters-en';
 
 /**
  * English. Typed against the German file: a key that is missing here, or one that does not exist in German, does not
@@ -38,17 +46,23 @@ export const en: Record<keyof typeof de, string> = {
   ...bankConnectionEn,
   ...bankFetchKeyEn,
   ...backupEn,
+  ...extractionSetupEn,
   ...membersEn,
   ...handoverEn,
   ...inquiriesEn,
   ...openingEn,
   ...vehiclesEn,
+  ...categoriesEn,
   ...privateEn,
+  ...yearEndEn,
+  ...privateShareEn,
+  ...zmEn,
   ...overviewEn,
   ...agentsEn,
   ...invoicesEn,
   ...estimatesEn,
   ...itemsEn,
+  ...richtextEn,
   ...reopenEn,
   ...advanceEn,
   ...importEn,
@@ -58,6 +72,8 @@ export const en: Record<keyof typeof de, string> = {
   ...layoutContactEn,
   ...assetsEn,
   ...journalEn,
+  ...settleEn,
+  ...filtersEn,
   ...mailEn,
   // --- common
   'common.close': 'Close',
@@ -230,6 +246,7 @@ export const en: Record<keyof typeof de, string> = {
   'journal.caption': 'Bookings',
   'journal.filter.label': 'Show',
   'journal.filter.all': 'All',
+  'journal.filter.entryDate': 'Entry date',
   'journal.col.date': 'Date',
   'journal.col.number': 'No.',
   'journal.col.description': 'Description',

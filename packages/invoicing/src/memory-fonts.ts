@@ -1,4 +1,4 @@
-/** The in-memory twin of the font store (migration 0082), for fast tests and the memory server. It holds the same rules as the database. */
+/** The in-memory twin of the font store (migration 0096), for fast tests and the memory server. It holds the same rules as the database. */
 import { InvoicingError } from './errors.js';
 import type { FontRecord, FontRepository } from './layouts.js';
 import type { ActorRef } from './repository.js';

@@ -83,7 +83,7 @@ export function createAgentLogin(options: AgentLoginOptions): { login: SessionLo
           userAgent: req.headers['user-agent'] ?? null,
         });
         const secure = isSecureRequest(req, options.transport);
-        return { ok: true, value: { setCookie: sessionCookie(token, { secure, maxAgeSeconds: auth.config.absoluteSeconds }) } };
+        return { ok: true, value: { setCookie: sessionCookie(token, { secure }) } };
       } catch (error) {
         return failure(error);
       }

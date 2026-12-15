@@ -30,6 +30,8 @@ label.field{display:block;margin:var(--space-3) 0;font-weight:600}
 label.field input{display:block;width:100%;margin-top:var(--space-1);min-height:var(--tap);padding:var(--space-2) var(--space-3);font:inherit;color:var(--text);background:var(--surface);border:1px solid var(--line-strong);border-radius:var(--radius)}
 fieldset{border:0;margin:var(--space-4) 0;padding:0;min-width:0}
 legend{padding:0;margin-bottom:var(--space-2);font-weight:600}
+.scope-tools{display:flex;flex-wrap:wrap;gap:var(--space-2);margin-bottom:var(--space-2)}
+.default-submit{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
 .scope{display:block;border:1px solid var(--line);border-radius:var(--radius);padding:var(--space-3);margin:var(--space-2) 0;background:var(--surface)}
 .scope-head{display:flex;gap:var(--space-3);align-items:flex-start;cursor:pointer}
 .scope-head input{margin-top:.3rem;width:1.25rem;height:1.25rem;flex:none}

@@ -124,7 +124,7 @@ A later run applies the settlements that an earlier run left unbooked.
 - A cash discount: it changes the consideration and is not a set-off
   ([ADR-0021](0021-tax-period-of-corrections.md)).
 - A screen. The matching screen gets the settlement in a later slice; until
-  then it is a command.
+  then it is a command. (Built 2026-12-12, see "As built".)
 
 ## Consequences
 
@@ -167,13 +167,127 @@ Built 2026-12-01, in two parts:
   Beyond section 5: a settlement whose payment links are dated on several
   days is not applied (`open_settlement_dates_differ`).
 
-Not built: a screen; a link to a settlement entry shows one of its documents
-as its origin; in the import, a part payment inside a settlement and a part
-without a document.
+Not built then: a screen (built 2026-12-12, below); in the import, a part
+payment inside a settlement and a part without a document.
 
 Run once against the first user's export, in a later run over an
 installation where an earlier run had left the documents unbooked: the
 settlements whose documents were all planned were applied, none was refused.
+
+## As built (2026-12-12): the screen
+
+**Server.**
+
+- `bank_transaction.settle_preview` (read, `bank:read` plus
+  `invoices:read`, `receipts:read` or `ledger:read` for the kinds of parts
+  given) takes the input of `settle` with one part or more and stores
+  nothing. `settle` and the preview share one planner (`planSettlement`
+  in `packages/bank/src/matching.ts`); `settle` throws the first problem
+  with the codes of before. The preview reports per part its effect on the
+  bank account (signed, money in positive) or its problem, and for the
+  whole `explained`, `transactionOpen`, `left`, the problems of the sum
+  (`too_few_parts`, `duplicate_document`, `settlement_dates_differ`,
+  `wrong_direction`, `amount_exceeds_remaining`, `period_filed`, ...) and
+  `canSettle`. Each part plans in a savepoint, and the whole preview in a
+  savepoint that is always rolled back: planning may create a system
+  account (fixed assets, tax-office charges) or take a row lock, and a
+  preview must leave nothing behind.
+- A link of `bank_transaction.get` and `.list` carries `documents`, every
+  invoice and receipt of its entry in line order; `invoice` and
+  `receiptId` stay the first one (an invoice before a receipt).
+- `journal.documents` (read, `ledger:read`; lists are null without their
+  read scope): the invoices with their payment on the entry, the receipts
+  booked by it, the linked bank transactions and the movements (lines of
+  no document and not on the bank account, per account). `settlement` is
+  true for more than one document, or one document and a movement; a
+  settlement of movements only is not recognised.
+
+**Web** (`packages/web/src/features/bank/SettleEditor.tsx`,
+`SettleSearch.tsx`, `settleModel.ts`; `features/journal/SettlementParts.tsx`).
+
+- On an open transaction, "Mit mehreren Teilen erklären" opens the editor
+  in place (not a dialog, so that a phone and a list of twenty parts
+  work). A search over open invoices and ready receipts of both
+  directions, with a checkbox per hit and "select all shown"; a fee
+  without a document (direction, category, tax code, gross); a payment
+  date. The amount of an invoice is editable (default what is open), a
+  receipt is whole. A sticky summary shows open, explained and the rest
+  from the preview (debounced, one call for all rows); a rest may stay
+  open (Open 3). The draft is made only when `canSettle`; posting is the
+  usual "Buchen". A short text says that each part is booked gross and
+  only the bank account shows the difference (section 4).
+- The transaction, the entry, the invoice page and the receipt page list
+  every part of a settlement with links. The reversal dialog says that
+  only the whole entry is reversed, names the documents and says that the
+  transaction is open again.
+- e2e `packages/web/e2e/bank-settle.spec.ts`: three invoices in one sum
+  (keyboard only), an invoice against an expense receipt (phone), an
+  invoice less a bank fee (posted and reversed), a pay-out of twenty
+  invoices less a fee receipt.
+
+Decided in this slice: proposals of a combination of open invoices for a
+transaction are a later slice (built the same day, below). The screen comes first, and a pay-out of a
+payment service names the service, not the customers, so a proposal by
+customer would not reach the largest case.
+
+Limits: a receipt is booked whole; a document in a foreign currency can
+be added and is refused at its row; a cash discount is no settlement
+(ADR-0021); section 4 is still an assumption (Q-50). A fee row of the
+screen is a category only; the search shows at most 50 hits and reads at
+most 100 invoices per status and 100 ready receipts; the editor keeps
+nothing after closing or a reload; `canSettle` does not look at the
+write scopes of the caller; no preview test of `settlement_dates_differ`
+and `period_filed`; the pages were not looked at by eye.
+
+## As built (2026-12-12): proposals of a combination
+
+`bank_transaction.suggest_settlement` (read, `bank:read` and
+`invoices:read`; rules in `packages/bank/src/settle-proposals.ts`, fixed,
+no model) proposes open invoices (issued or partly paid, in the currency
+of the transaction) for a credit:
+
+- `numbers`: two or more invoices whose numbers the remittance of the
+  transaction or of a batch detail names (the number search of
+  `bank_transaction.suggest`), whatever their sum, with the difference.
+- `customer`: per contact that `suggest` would recognise (IBAN of an
+  earlier payment, name equal or contained), its open invoices (at most
+  20, oldest due first), subsets of two or more that sum to exactly the
+  open amount; one depth-first search capped at 100 000 nodes
+  (`searchCut`); fewer invoices first, then older; `ambiguous` when more
+  than one fits; never invoices of two customers together.
+- At most three proposals, `numbers` first. None at all when a single
+  invoice equals the open amount (the single suggestion covers it). A
+  debit gets none.
+
+The settlement section shows the proposals above "Teile festlegen";
+"Vorschlag übernehmen" opens the editor with the invoices at what is open.
+Nothing is booked before the person books.
+
+Limits: invoices only (no receipts, no fee: a difference is named, the
+fee is added by hand); no proposal for a pay-out whose remittance names no
+numbers; the number search finds a number inside a longer one (as the
+single suggestion does); the texts were not read by the owner.
+
+## As built (2026-12-13): foreign-currency receipts
+
+A receipt in another currency than the bank account (ADR-0026, ADR-0045
+slice 3) can be a part of `bank_transaction.settle` and its preview. The
+receipt part takes `amount` (positive minor units of the bank account: what
+the account pays or receives for the whole document), and optionally
+`vatRate` and `vatRateSource: 'import'`, exactly as `bank_transaction.match`
+does, and plans through the same `planReceiptBooking` call (`baseAmount`,
+`vatRate`, `vatRateSource`). The amount is required: there is no "what is
+left" default because the other parts share the transaction (`amount_mismatch`
+at the part, also in the preview). A receipt in the bank's currency still
+refuses `amount` and the rate. The sevdesk import passes the bank amount and,
+for `as_booked`, the old rate of the voucher to the part; a voucher paid in
+cash stays out (settlements are bank only). The web editor shows a required
+field "Betrag auf dem Konto" at the row of such a receipt.
+
+Limits: an invoice in a foreign currency is still refused as a part; the
+amount is never proposed; the entry of such a part follows the rules of a
+single match (the tax is converted, not the stated one, Q-72 e); not tried
+with the real export, a real payout statement or on a phone.
 
 ## Alternatives considered
 

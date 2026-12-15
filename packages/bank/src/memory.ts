@@ -11,6 +11,7 @@ import {
   type BankTransactionFilter,
   type BankTransactionRecord,
   type LinkEntryStatus,
+  type LinkDocument,
   type LinkOrigin,
   type NewBankFile,
   type NewBankMatch,
@@ -18,7 +19,9 @@ import {
   type StatementImportResult,
   type NewBankTransaction,
   type TransactionState,
+  originOfDocuments,
 } from './repository.js';
+import { bankSearchTerms } from './search-terms.js';
 import { counts, deriveState } from './state.js';
 
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
@@ -39,6 +42,11 @@ export interface BankLinkEnvironment {
   entryMovement(entryId: string, bankAccountId: string): Promise<number>;
   /** What the entry belongs to; for an invoice also its contact. */
   entryOrigin(entryId: string): Promise<(LinkOrigin & { readonly contactId?: string | undefined }) | null>;
+  /**
+   * Every invoice and receipt the lines of the entry carry, each once, in line order. Without it the one document of `entryOrigin` is
+   * the only one (a receipt then has no number and no supplier name).
+   */
+  entryDocuments?(entryId: string): Promise<readonly LinkDocument[]>;
 }
 
 const NO_ENVIRONMENT: BankLinkEnvironment = {
@@ -71,9 +79,14 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
   async #views(transactionId: string): Promise<BankMatchView[]> {
     const views: BankMatchView[] = [];
     for (const match of this.#matches.filter((candidate) => candidate.transactionId === transactionId)) {
-      const found = await this.#environment.entryOrigin(match.entryId);
-      const origin: LinkOrigin | null = found === null ? null : found.kind === 'invoice' ? { kind: 'invoice', id: found.id, number: found.number } : { kind: 'receipt', id: found.id };
-      views.push({ ...match, entryStatus: (await this.#environment.entryStatus(match.entryId)) as LinkEntryStatus, origin });
+      let documents: readonly LinkDocument[];
+      if (this.#environment.entryDocuments !== undefined) {
+        documents = await this.#environment.entryDocuments(match.entryId);
+      } else {
+        const found = await this.#environment.entryOrigin(match.entryId);
+        documents = found === null ? [] : [found.kind === 'invoice' ? { kind: 'invoice', id: found.id, number: found.number } : { kind: 'receipt', id: found.id, documentNumber: null, supplierName: null }];
+      }
+      views.push({ ...match, entryStatus: (await this.#environment.entryStatus(match.entryId)) as LinkEntryStatus, origin: originOfDocuments(documents), documents });
     }
     return views;
   }
@@ -226,8 +239,7 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
   }
 
   async listTransactions(filter: BankTransactionFilter): Promise<readonly BankTransactionRecord[]> {
-    const text = filter.text === undefined ? undefined : fold(filter.text.trim());
-    const ibanText = filter.text === undefined ? undefined : fold(filter.text.replace(/\s+/g, ''));
+    const terms = bankSearchTerms(filter.text).map((term) => ({ amount: term.amount, text: fold(term.text), ibanText: fold(term.text.replace(/\s+/g, '')) }));
     await this.#pruneGone();
     const states = new Map<string, TransactionState>();
     for (const t of this.#transactions) states.set(t.id, (await this.#derive(t, filter.startDates)).state);
@@ -239,11 +251,16 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
         if (filter.from !== undefined && t.bookingDate < filter.from) return false;
         if (filter.to !== undefined && t.bookingDate > filter.to) return false;
         if (filter.ids !== undefined && !filter.ids.includes(t.id)) return false;
-        if (text !== undefined && text !== '') {
+        if (filter.direction === 'in' && t.amount <= 0) return false;
+        if (filter.direction === 'out' && t.amount >= 0) return false;
+        if (filter.amountFrom !== undefined && Math.abs(t.amount) < filter.amountFrom) return false;
+        if (filter.amountTo !== undefined && Math.abs(t.amount) > filter.amountTo) return false;
+        for (const term of terms) {
           const hit =
-            fold(t.counterpartyName ?? '').includes(text) ||
-            fold(t.remittance ?? '').includes(text) ||
-            (fold(t.counterpartyIban ?? '').includes(ibanText ?? text));
+            (term.amount !== undefined && Math.abs(t.amount) === term.amount) ||
+            fold(t.counterpartyName ?? '').includes(term.text) ||
+            fold(t.remittance ?? '').includes(term.text) ||
+            fold(t.counterpartyIban ?? '').includes(term.ibanText);
           if (!hit) return false;
         }
         return true;

@@ -1,0 +1,177 @@
+import { QueryClient } from '@tanstack/react-query';
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { sessionQuery } from '../../api/hooks';
+import { createAppQueryClient } from '../../app/App';
+import { ACCOUNTS, mockApi, ok, sessionView, signedInRoutes } from '../../test/mockApi';
+import { renderIn } from '../../test/render';
+import { ExtractionNote } from './ExtractionNote';
+import type { ReceiptDetail } from './receiptModel';
+import { NoteWithHistory } from './ReviewPage';
+import { ReviewFields } from './ReviewFields';
+
+afterEach(() => vi.unstubAllGlobals());
+
+const VEHICLE = '00000000-0000-7000-8000-0000000000a1';
+const OFFICE = '00000000-0000-7000-8000-0000000000a2';
+const account = (id: string, key: string, name: string, defaultTaxCode: string | null) => ({ ...ACCOUNTS[0], id, key, name, defaultTaxCode, defaultPrivateShareBp: null, defaultPrivateShareNote: null });
+const CHART = [account(VEHICLE, 'at:ea.vehicle', 'Kfz-Kosten', 'AT:vat.standard'), account(OFFICE, 'at:ea.office', 'Büromaterial', 'AT:vat.standard')];
+
+const CONTENT = 'Aus dem Inhalt des Belegs vorgeschlagen, bitte prüfen';
+const CATEGORY = 'Aus der Kategorie vorgeschlagen, bitte prüfen';
+const HISTORY = 'Wie bei früheren Belegen dieses Lieferanten';
+
+const line = (position: number, description: string, accountId: string | null, taxCodeKey: string | null) => ({ position, description, accountId, taxCodeKey, net: 10_000, tax: 2000, rateBpSnapshot: null, asset: null, importedAsset: false, privateShareBp: 0, privateShareNote: null });
+const field = (name: string, extra: Record<string, unknown> = {}) => ({ name, confidence: null, level: 'check', reasons: [], unchanged: true, ...extra });
+
+function receipt(overrides: Record<string, unknown> = {}, lines = [line(1, 'Diesel', VEHICLE, 'AT:vat.standard')]): ReceiptDetail {
+  const held = lines.map((entry) => ({ position: entry.position, reason: 'assigned_from_subject' }));
+  return {
+    id: 'r-1', status: 'needs_review', origin: 'capture', kind: 'invoice', direction: 'expense', supplierName: 'Tankstelle Muster GmbH', supplierVatId: null, documentNumber: null,
+    issueDate: '2026-03-15', serviceDateFrom: null, serviceDateTo: null, dueDate: null, currency: 'EUR', netTotal: lines.length * 10_000, taxTotal: lines.length * 2000, grossTotal: lines.length * 12_000,
+    paymentHints: {}, rejectedReason: null, reviewedAt: null, reviewedBy: null, createdAt: '2026-12-02T10:00:00Z', createdBy: { type: 'user', id: 'u-1' }, journalEntryId: null, fx: null, series: null, files: [],
+    lines, entries: [],
+    extraction: {
+      method: 'model', outcome: 'applied', provider: 'ollama', model: 'm', modelDigest: null, pipelineVersion: 'p', durationMs: 1, problems: [], createdAt: '2026-12-02T10:00:00Z',
+      fields: [field('lineCategories', { held }), field('lineTaxCodes', { held: lines.map((entry) => ({ position: entry.position, reason: 'category_default' })) })],
+    },
+    checks: [], extractionState: { providerOn: true, provider: 'ollama', model: 'm', setting: 'ollama' as const, jobRunning: false },
+    ...overrides,
+  } as unknown as ReceiptDetail;
+}
+
+const derivedFor = (count: number) => ({
+  lines: Array.from({ length: count }, () => ({ blank: false, complete: true, errors: {}, rateBp: 2000, net: 10_000, tax: 2000, gross: 12_000, snappedFromBp: null, derived: [], codeRateBp: null })),
+  sums: { net: count * 10_000, tax: count * 2000, gross: count * 12_000 }, totals: { net: count * 10_000, tax: count * 2000, gross: count * 12_000 },
+  overrideDiff: { net: 0, tax: 0, gross: 0 }, overrideErrors: {}, warnings: [], ok: true,
+});
+const NO_HISTORY = { source: null, supplierReceipts: 0, mixed: false, lines: [] };
+const sameCategory = (position: number, accountId: string) => ({ source: 'history', supplierReceipts: 3, mixed: false, lines: [{ position, accountId, taxCodeKey: 'AT:vat.standard' }] });
+
+function show(detail: ReceiptDetail, proposals: unknown = NO_HISTORY) {
+  const api = mockApi(
+    signedInRoutes({
+      'POST /api/commands/receipt.derive_amounts': () => ok(derivedFor(detail.lines.length)),
+      'POST /api/commands/asset.classes': () => ({ status: 422, body: { error: { reason: 'domain_error', message: 'no assets' } } }),
+      'POST /api/commands/account.list': () => ok({ accounts: CHART }),
+      'POST /api/commands/receipt.line_proposals': () => ok(proposals),
+    }),
+  );
+  const client: QueryClient = createAppQueryClient();
+  client.setQueryData(sessionQuery.queryKey, sessionView());
+  const view = renderIn(
+    <>
+      <NoteWithHistory receipt={detail} state={detail.extractionState} status={detail.status} canWrite />
+      <ReviewFields receipt={detail} locked={false} onDirtyChange={() => undefined} onApi={() => undefined} onBook={() => undefined} />
+    </>,
+    { client, router: true },
+  );
+  return { api, unmount: view.unmount };
+}
+const drawn = () => screen.queryAllByTestId('field-mark').length;
+const counted = () => Number(screen.getByTestId('extraction-look').getAttribute('data-count'));
+
+describe('what the content of the document proposed, on the review fields (ADR-0057 sections 3 and 6)', () => {
+  it('marks the category and the tax code of a line, in words, and the note counts exactly these marks', async () => {
+    show(receipt());
+    await waitFor(() => expect(screen.getByLabelText('Kategorie', { exact: true })).toHaveValue('Kfz-Kosten'));
+    const marks = screen.getAllByTestId('field-mark');
+    expect(marks.map((mark) => mark.textContent)).toEqual([expect.stringContaining(CONTENT), expect.stringContaining(CATEGORY)]);
+    expect(marks.every((mark) => mark.getAttribute('data-level') === 'check' && mark.querySelector('svg') !== null)).toBe(true);
+    // described by the field, so a screen reader hears it with the field
+    const described = (label: string) => document.getElementById((screen.getByLabelText(label, { exact: true }).getAttribute('aria-describedby') ?? '').split(' ')[0] ?? '');
+    expect(described('Kategorie')).toHaveTextContent(CONTENT);
+    expect(described('Steuercode')).toHaveTextContent(CATEGORY);
+    expect(screen.queryByTestId('history-mark')).not.toBeInTheDocument();
+    expect(counted()).toBe(2);
+    expect(drawn()).toBe(counted());
+  });
+
+  it('draws one mark per line and counts each', async () => {
+    show(receipt({}, [line(1, 'Diesel', VEHICLE, 'AT:vat.standard'), line(2, 'Papier', OFFICE, 'AT:vat.standard')]));
+    await waitFor(() => expect(screen.getAllByLabelText('Kategorie', { exact: true })).toHaveLength(2));
+    expect(drawn()).toBe(4);
+    expect(counted()).toBe(4);
+  });
+
+  it('lets the quiet history mark stand instead when the history proposes the same category, and the note does not count it', async () => {
+    show(receipt(), sameCategory(1, VEHICLE));
+    await waitFor(() => expect(screen.getByTestId('history-mark')).toHaveTextContent(HISTORY));
+    // the category carries the history mark; the code still comes from the category's default
+    const marks = screen.getAllByTestId('field-mark');
+    expect(marks.map((mark) => mark.textContent)).toEqual([expect.stringContaining(CATEGORY)]);
+    expect(screen.getAllByTestId('history-mark')).toHaveLength(1);
+    await waitFor(() => expect(counted()).toBe(1));
+    expect(drawn()).toBe(counted());
+  });
+
+  it('keeps the content mark when the history proposes another category', async () => {
+    show(receipt(), sameCategory(1, OFFICE));
+    await waitFor(() => expect(screen.getByLabelText('Kategorie', { exact: true })).toHaveValue('Kfz-Kosten'));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByTestId('history-mark')).not.toBeInTheDocument();
+    expect(screen.getAllByTestId('field-mark')[0]).toHaveTextContent(CONTENT);
+    expect(counted()).toBe(2);
+  });
+
+  it('takes the mark away when the person changes the category, with the mark of its code', async () => {
+    show(receipt());
+    await waitFor(() => expect(drawn()).toBe(2));
+    await userEvent.click(screen.getByLabelText('Kategorie', { exact: true }));
+    await userEvent.keyboard('Büro');
+    await userEvent.click(await screen.findByRole('option', { name: /Büromaterial/u }));
+    await waitFor(() => expect(drawn()).toBe(0));
+    expect(screen.getByLabelText('Kategorie', { exact: true })).toHaveValue('Büromaterial');
+  });
+
+  it('takes only the mark of the code away when the person changes the code', async () => {
+    show(receipt());
+    await waitFor(() => expect(drawn()).toBe(2));
+    await userEvent.selectOptions(screen.getByLabelText('Steuercode', { exact: true }), '');
+    await waitFor(() => expect(drawn()).toBe(1));
+    expect(screen.getByTestId('field-mark')).toHaveTextContent(CONTENT);
+  });
+
+  it('shows no mark on a receipt that cannot be changed, and none for a run that was not applied', async () => {
+    const base = receipt() as unknown as { extraction: object };
+    const { unmount } = show(receipt({ status: 'booked' }));
+    await screen.findAllByTestId('amount-line');
+    expect(screen.queryByTestId('field-mark')).not.toBeInTheDocument();
+    unmount();
+    show(receipt({ extraction: { ...base.extraction, outcome: 'not_applied' } }));
+    await screen.findAllByTestId('amount-line');
+    expect(screen.queryByTestId('field-mark')).not.toBeInTheDocument();
+  });
+
+  it('says in the note when the categories could not be proposed', async () => {
+    const base = receipt() as unknown as { extraction: object };
+    show(receipt({ extraction: { ...base.extraction, fields: [], problems: [{ code: 'categories_not_assigned', message: 'x' }] } }, [line(1, 'Diesel', null, null)]));
+    expect(within(await screen.findByTestId('extraction-problems')).getByText(/Die Kategorien konnten nicht aus dem Inhalt des Belegs vorgeschlagen werden/u)).toBeInTheDocument();
+  });
+
+  it('speaks English', async () => {
+    const detail = receipt();
+    mockApi(signedInRoutes({
+      'POST /api/commands/receipt.derive_amounts': () => ok(derivedFor(1)),
+      'POST /api/commands/asset.classes': () => ({ status: 422, body: { error: { reason: 'domain_error', message: 'no assets' } } }),
+      'POST /api/commands/account.list': () => ok({ accounts: CHART }),
+      'POST /api/commands/receipt.line_proposals': () => ok(NO_HISTORY),
+    }));
+    const client = createAppQueryClient();
+    client.setQueryData(sessionQuery.queryKey, sessionView());
+    renderIn(<ReviewFields receipt={detail} locked={false} onDirtyChange={() => undefined} onApi={() => undefined} onBook={() => undefined} />, { client, router: true, locale: 'en' });
+    await waitFor(() => expect(drawn()).toBe(2));
+    expect(screen.getAllByTestId('field-mark')[0]).toHaveTextContent('Proposed from what the document says was bought, please check');
+    expect(screen.getAllByTestId('field-mark')[1]).toHaveTextContent('Proposed from the category, please check');
+  });
+});
+
+// keeps the import used: the note alone, without history, counts per line too
+describe('the note on its own', () => {
+  it('counts the marks of a run for a receipt nobody has edited', () => {
+    const detail = receipt({}, [line(1, 'Diesel', VEHICLE, 'AT:vat.standard'), line(2, 'Papier', OFFICE, 'AT:vat.standard')]);
+    renderIn(<ExtractionNote extraction={detail.extraction} state={detail.extractionState} receiptId={detail.id} status={detail.status} />, { client: createAppQueryClient() });
+    expect(counted()).toBe(4);
+  });
+});

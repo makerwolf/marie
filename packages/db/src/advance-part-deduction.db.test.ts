@@ -9,10 +9,13 @@ import { renderIssuedInvoice } from '@marie/einvoice';
 import { FILE_STORE, InMemoryFileStore } from '@marie/files';
 import { registerInvoicingCommands } from '@marie/invoicing';
 import { registerBookingCommands, registerLedgerCommands, registerTaxProfileCommands, registerVatReturnCommands } from '@marie/ledger';
+import { sql } from 'kysely';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOrganization } from './bootstrap.js';
+import { PgHandoverReader } from './handover-repository.js';
+import { PgDocumentRepository } from './invoicing-repository.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, type TestDatabase } from './testing.js';
-import { PgUnitOfWork } from './unit-of-work.js';
+import { PgUnitOfWork, bindTransaction } from './unit-of-work.js';
 
 const SCOPES = new Set(['ledger:read', 'ledger:write', 'ledger:post', 'filings:write', 'contacts:read', 'contacts:write', 'invoices:read', 'invoices:write', 'invoices:issue', 'files:read', 'audit:read', 'import:write', 'bank:read', 'bank:write']);
 const PROFILE = { legalName: 'Muster Fotografie e.U.', addressLine1: 'Beispielgasse 1', postalCode: '5020', city: 'Salzburg', country: 'AT', vatId: 'ATU12345678', taxNumber: '91 123/4567', email: 'office@muster.example', iban: 'AT611904300234573201', bic: 'BKAUATWW', defaultPaymentDays: 14 };
@@ -64,13 +67,13 @@ describe.skipIf(!databaseTestsEnabled)('a regular invoice deducts advance invoic
   /** An issued advance invoice of `net` Euro at 20 % to `contactId`, of which `paid` (gross, minor units) was received and posted. */
   async function advance(net: number, paid: number, contactId = customer): Promise<string> {
     const issued = await run('invoice.issue', {
-      id: (await run('invoice.draft.create', { contactId, kind: 'advance', issueDate: '2026-05-02', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ description: 'Anzahlung Fotoshooting', unitPrice: net * 100 }] }))['id'],
+      id: (await run('invoice.draft.create', { contactId, kind: 'advance', issueDate: '2026-05-02', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ name: 'Anzahlung Fotoshooting', unitPrice: net * 100 }] }))['id'],
     });
     if (paid > 0) await pay(issued['id'], paid, '2026-05-10');
     return issued['id'];
   }
   const regularDraft = (net: number, advanceDeductions: Array<{ advanceInvoiceId: string; amount?: number }>, extra: Record<string, unknown> = {}) =>
-    run('invoice.draft.create', { contactId: customer, issueDate: '2026-06-15', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ description: 'Fotoshooting', unitPrice: net * 100 }], advanceDeductions, ...extra });
+    run('invoice.draft.create', { contactId: customer, issueDate: '2026-06-15', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ name: 'Fotoshooting', unitPrice: net * 100 }], advanceDeductions, ...extra });
   const issueRegular = async (net: number, advanceDeductions: Array<{ advanceInvoiceId: string; amount?: number }>) => run('invoice.issue', { id: (await regularDraft(net, advanceDeductions))['id'] });
 
   beforeAll(async () => {
@@ -145,7 +148,7 @@ describe.skipIf(!databaseTestsEnabled)('a regular invoice deducts advance invoic
     const second = await issueRegular(200, [{ advanceInvoiceId: a, amount: 240_00 }]);
     expect(second).toMatchObject({ deductedAmount: 240_00, openAmount: 0, status: 'paid' });
     // the final invoice deducts what is left: 600 - 240 = 360
-    const final = await run('invoice.issue', { id: (await run('invoice.draft.create', { contactId: customer, kind: 'final', advanceInvoiceIds: [a], issueDate: '2026-07-01', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ description: 'Gesamt', unitPrice: 2000_00 }] }))['id'] });
+    const final = await run('invoice.issue', { id: (await run('invoice.draft.create', { contactId: customer, kind: 'final', advanceInvoiceIds: [a], issueDate: '2026-07-01', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', lines: [{ name: 'Gesamt', unitPrice: 2000_00 }] }))['id'] });
     expect(final).toMatchObject({ deductedAmount: 360_00, openAmount: 2040_00 });
     expect(await statusOf(a)).toBe('settled');
     expect(await creditLeft(a)).toEqual([]);
@@ -234,13 +237,13 @@ describe.skipIf(!databaseTestsEnabled)('a regular invoice deducts advance invoic
           issueDate: '2026-05-02',
           serviceFrom: '2026-06-01',
           serviceTo: '2026-06-30',
-          lines: [{ description: 'Standard', unitPrice: 100_00 }, { description: 'Ermäßigt', unitPrice: 100_00, taxCodeKey: 'AT:vat.reduced_10' }],
+          lines: [{ name: 'Standard', unitPrice: 100_00 }, { name: 'Ermäßigt', unitPrice: 100_00, taxCodeKey: 'AT:vat.reduced_10' }],
         })
       )['id'],
     });
     await pay(issued['id'], 230_00, '2026-05-10');
     const both = await run('invoice.issue', {
-      id: (await run('invoice.draft.create', { contactId: customer, issueDate: '2026-06-15', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', advanceDeductions: [{ advanceInvoiceId: issued['id'], amount: 150_00 }], lines: [{ description: 'A', unitPrice: 100_00 }, { description: 'B', unitPrice: 100_00, taxCodeKey: 'AT:vat.reduced_10' }] }))['id'],
+      id: (await run('invoice.draft.create', { contactId: customer, issueDate: '2026-06-15', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', advanceDeductions: [{ advanceInvoiceId: issued['id'], amount: 150_00 }], lines: [{ name: 'A', unitPrice: 100_00 }, { name: 'B', unitPrice: 100_00, taxCodeKey: 'AT:vat.reduced_10' }] }))['id'],
     });
     // all of the 10 % row (110) and 40 of the 20 % row
     expect(both['deductions']).toEqual([
@@ -249,16 +252,16 @@ describe.skipIf(!databaseTestsEnabled)('a regular invoice deducts advance invoic
     ]);
     expect(await creditLeft(issued['id'])).toEqual([{ tax_code: 'AT:vat.standard', rate_bp: 2000, net: 66_67, tax: 13_33 }]);
     // an invoice with a line at 20 % only cannot take what is left at 10 %: nothing there to take, and 120 is more than the 80 left at 20 %
-    const only = await run('invoice.draft.create', { contactId: customer, issueDate: '2026-06-15', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', advanceDeductions: [{ advanceInvoiceId: issued['id'], amount: 120_00 }], lines: [{ description: 'A', unitPrice: 500_00 }] });
+    const only = await run('invoice.draft.create', { contactId: customer, issueDate: '2026-06-15', serviceFrom: '2026-06-01', serviceTo: '2026-06-30', advanceDeductions: [{ advanceInvoiceId: issued['id'], amount: 120_00 }], lines: [{ name: 'A', unitPrice: 500_00 }] });
     expect((await run('invoice.get', { id: only['id'] }))['advancePlan']['problems']).toEqual([expect.objectContaining({ code: 'deduction_amount_too_large' })]);
   });
 
   it('(vii) a draft that names advance invoices of another contact, with a discount, or both lists, is refused', async () => {
     const foreign = await advance(100, 120_00, other);
-    expect(await refused('invoice.draft.create', { contactId: customer, advanceDeductions: [{ advanceInvoiceId: foreign }], lines: [{ description: 'x', unitPrice: 100_00 }] })).toMatchObject({ code: 'advance_invoice_invalid' });
+    expect(await refused('invoice.draft.create', { contactId: customer, advanceDeductions: [{ advanceInvoiceId: foreign }], lines: [{ name: 'x', unitPrice: 100_00 }] })).toMatchObject({ code: 'advance_invoice_invalid' });
     const own = await advance(100, 120_00);
-    expect(await refused('invoice.draft.create', { contactId: customer, advanceDeductions: [{ advanceInvoiceId: own }], discount: { percentBp: 1000 }, lines: [{ description: 'x', unitPrice: 100_00 }] })).toMatchObject({ code: 'document_discount_not_allowed' });
-    expect(await refused('invoice.draft.create', { contactId: customer, advanceInvoiceIds: [own], advanceDeductions: [{ advanceInvoiceId: own }], lines: [{ description: 'x', unitPrice: 100_00 }] })).toMatchObject({ code: 'invalid_input' });
+    expect(await refused('invoice.draft.create', { contactId: customer, advanceDeductions: [{ advanceInvoiceId: own }], discount: { percentBp: 1000 }, lines: [{ name: 'x', unitPrice: 100_00 }] })).toMatchObject({ code: 'document_discount_not_allowed' });
+    expect(await refused('invoice.draft.create', { contactId: customer, advanceInvoiceIds: [own], advanceDeductions: [{ advanceInvoiceId: own }], lines: [{ name: 'x', unitPrice: 100_00 }] })).toMatchObject({ code: 'invalid_input' });
     // the database says the same: a draft with a discount and deductions, or a deduction list on an advance invoice
     const draft = await regularDraft(100, [{ advanceInvoiceId: own }]);
     await expect(asApp((c) => c.query(`UPDATE document SET discount_bp = 1000 WHERE id = $1`, [draft['id']]))).rejects.toThrow(/document_advance_deductions_regular|document_discount_net_stated/);
@@ -334,5 +337,82 @@ describe.skipIf(!databaseTestsEnabled)('a regular invoice deducts advance invoic
     expect(await statusOf(iid)).toBe('issued');
     expect(await creditLeft(a)).toEqual([]);
     expect(await statusOf(other700['id'])).toBe('issued');
+  });
+  it('(x) the invoice that is issued again by cancelling its reopening holds the advance invoice, so one issued at the same time cannot over-deduct it (0087)', async () => {
+    const a = await advance(1000, 1200_00);
+    const r1 = await issueRegular(700, [{ advanceInvoiceId: a, amount: 700_00 }]);
+    const r2 = await issueRegular(1000, [{ advanceInvoiceId: a, amount: 100_00 }]);
+    await run('invoice.reopen', { id: r1['id'] });
+    await run('invoice.reopen', { id: r2['id'] });
+    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    // transaction 2 issues R2 again over 800 (the link insert locks the advance invoice; R1 is reopened, so the commit check passes) and stays open
+    const client = await t.app.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query(`SELECT set_config('app.organization_id', $1, true), set_config('app.actor_type', 'user', true), set_config('app.actor_id', $2, true)`, [org.id, org.user]);
+      const file = (
+        await client.query(
+          `INSERT INTO file (organization_id, sha256, size_bytes, mime_type, original_name, storage_key, source, retain_until)
+           VALUES ($1, repeat('9', 64), 10, 'application/pdf', 'x.pdf', '99/' || repeat('9', 64), 'generated', '2033-12-31') RETURNING id`,
+          [org.id],
+        )
+      ).rows[0].id as string;
+      await client.query(`DELETE FROM document_deduction WHERE final_document_id = $1`, [r2['id']]);
+      await client.query(`DELETE FROM document_link WHERE from_document_id = $1 AND relation = 'deducts_from'`, [r2['id']]);
+      await client.query(`UPDATE document SET status = 'issued', rendered_pdf_file_id = $2, content_hash = repeat('9', 64), advance_deductions = $3::jsonb WHERE id = $1`, [r2['id'], file, JSON.stringify([{ advanceInvoiceId: a, amount: 800_00 }])]);
+      await client.query(`INSERT INTO document_link (organization_id, from_document_id, to_document_id, relation) VALUES ($1, $2, $3, 'deducts_from')`, [org.id, r2['id'], a]);
+      await client.query(
+        `INSERT INTO document_deduction (organization_id, final_document_id, advance_document_id, tax_code, rate_bp, net, tax, allocation)
+         VALUES ($1, $2, $3, 'AT:vat.standard', 2000, 66667, 13333, '[{"position":1,"net":66667,"tax":13333}]'::jsonb)`,
+        [org.id, r2['id'], a],
+      );
+      await client.query(`SET CONSTRAINTS ALL IMMEDIATE`);
+      // transaction 1: the reopening of R1 is cancelled (700 more) and its commit check runs now
+      let finished = false;
+      const tx1 = t.db
+        .transaction()
+        .execute(async (trx) => {
+          await bindTransaction(trx, org.id, actor());
+          await new PgDocumentRepository(trx, org.id).cancelReopen(r1['id']);
+          await sql`SET CONSTRAINTS ALL IMMEDIATE`.execute(trx);
+        })
+        .finally(() => (finished = true));
+      const outcome = tx1.then(() => undefined, (error: unknown) => error);
+      await sleep(700);
+      expect(finished).toBe(false); // it waits for the lock on the advance invoice
+      await client.query('COMMIT');
+      expect(String(await outcome)).toMatch(/advance_credit_held|deduction_amount|more than/);
+    } finally {
+      await client.query('ROLLBACK').catch(() => undefined);
+      client.release();
+    }
+    expect(await statusOf(r1['id'])).toBe('reopened');
+    expect(await statusOf(r2['id'])).toBe('issued');
+    expect(await creditLeft(a)).toEqual([{ tax_code: 'AT:vat.standard', rate_bp: 2000, net: 333_33, tax: 66_67 }]);
+  });
+
+  it('(xi) a deduction row inserted later for an invoice that is already issued is checked at the commit (0087)', async () => {
+    const a = await advance(1000, 1200_00);
+    const first = await issueRegular(400, [{ advanceInvoiceId: a, amount: 300_00 }]);
+    // within what the guard looks at (issued, linked) but at a tax code and rate that no line of the invoice has: only the commit check can refuse it
+    await expect(
+      asApp((c) =>
+        c.query(`INSERT INTO document_deduction (organization_id, final_document_id, advance_document_id, tax_code, rate_bp, net, tax, allocation) VALUES ($1, $2, $3, 'AT:vat.reduced_10', 1000, 100, 10, '[{"position":1,"net":100,"tax":10}]'::jsonb)`, [org.id, first['id'], a]),
+      ),
+    ).rejects.toThrow(/no line of the invoice has/);
+    expect(await rows(`SELECT count(*)::int AS n FROM document_deduction WHERE final_document_id = $1`, [first['id']])).toEqual([{ n: 1 }]);
+  });
+
+  it('(xii) the handover list of open invoices subtracts what advance invoices took off: a covered invoice is not open, a part-covered one shows the rest', async () => {
+    const a = await advance(1000, 1200_00);
+    const covered = await issueRegular(400, [{ advanceInvoiceId: a, amount: 480_00 }]);
+    const partly = await issueRegular(500, [{ advanceInvoiceId: a, amount: 300_00 }]);
+    expect(await statusOf(covered['id'])).toBe('paid');
+    const open = await t.db.transaction().execute(async (trx) => {
+      await bindTransaction(trx, org.id, actor());
+      return new PgHandoverReader(trx, org.id).openInvoices('2026-12-31');
+    });
+    expect(open.find((invoice) => invoice.id === covered['id'])).toBeUndefined();
+    expect(open.find((invoice) => invoice.id === partly['id'])).toMatchObject({ gross: 600_00, paid: 0, deducted: 300_00 });
   });
 });

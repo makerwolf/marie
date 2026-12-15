@@ -44,6 +44,15 @@
  *   positive, or a line whose share is 0, is refused. The warning `tax_differs_from_rate` compares in the document's
  *   currency. Reverse charge on income stays refused.
  *
+ * A private share (ADR-0051, `BookingLine.privateShareBp`, expenses only) splits a line when it is booked. With p the share in basis
+ * points, the business part is round(net x (10000 - p) / 10000) (half away from zero), likewise its tax; the private part is the rest of the
+ * line's gross, so the parts add up exactly. The category line carries the business part only (its tax fields too, so the VAT return deducts
+ * the business tax only and the profit report shows the business part) and one debit line per document line goes to the system account `private`
+ * with the purpose `private_share` and no tax fields. A line that is all private (10000) has no category line and no input tax. Not
+ * supported, and refused: a line with an asset choice, income, and tax owed as the recipient (reverse charge, intra-community acquisition):
+ * the tax owed is that of the whole supply while the tax fields of the category line would carry the business part only, so the VAT return
+ * and the VAT accounts would disagree.
+ *
  * Deductible means: the scheme may deduct input VAT and the tax code is
  * input-deductible. The deductibility cap of an account (`deductibleBp`, for
  * example meals) is a matter of the profit report and does not change a posting.
@@ -71,6 +80,8 @@ export interface BookingLine {
    * return sees it as before. Paid expenses only.
    */
   readonly capitalise?: boolean | undefined;
+  /** The private part of the line in basis points, 0 to 10000 (ADR-0051); default 0. Expenses only; see the policy above. */
+  readonly privateShareBp?: number | undefined;
 }
 
 export interface BookingEvent {
@@ -126,7 +137,13 @@ export interface PostingResult {
   readonly description: string;
   readonly lines: readonly JournalLine[];
   /** One per booking line, in order (they are also the first lines of `lines`): whether its input tax was deductible. */
-  readonly categories: ReadonlyArray<{ readonly inputTaxDeductible: boolean }>;
+  readonly categories: ReadonlyArray<{
+    readonly inputTaxDeductible: boolean;
+    /** Index in `lines` of the category line of this booking line; undefined when the whole line is private (no category line). */
+    readonly lineIndex: number | undefined;
+    /** Index in `lines` of the private-share line of this booking line; undefined without a private part. */
+    readonly privateLineIndex: number | undefined;
+  }>;
   readonly warnings: readonly PostingWarning[];
 }
 
@@ -144,6 +161,9 @@ export type PostingErrorCode =
   | 'scheme_does_not_charge_vat'
   | 'tax_not_allowed'
   | 'reverse_charge_on_income'
+  | 'private_share_on_income'
+  | 'private_share_not_supported_for_asset'
+  | 'private_share_not_supported_for_tax_code'
   | 'missing_system_account'
   | 'no_tax_profile'
   | 'unknown_scheme'
@@ -231,7 +251,8 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
 
   const warnings: PostingWarning[] = [];
   const categoryLines: JournalLine[] = [];
-  const categories: Array<{ inputTaxDeductible: boolean }> = [];
+  const privateLines: JournalLine[] = [];
+  const categories: Array<{ inputTaxDeductible: boolean; categoryIndex: number | undefined; privateIndex: number | undefined }> = [];
   let inputVat = 0;
   let owedVat = 0;
   let paid = 0;
@@ -245,9 +266,18 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
       throw new PostingError('inconsistent_signs', `${at}: net and tax must have the same sign.`);
     }
     if (line.capitalise === true && !expense) throw new PostingError('wrong_category_kind', `${at}: only a purchase can be capitalised.`);
+    const share = line.privateShareBp ?? 0;
+    if (!Number.isSafeInteger(share) || share < 0 || share > 10_000) {
+      throw new PostingError('invalid_amount', `${at}: the private share must be a whole number of basis points from 0 to 10000.`);
+    }
+    if (share > 0 && !expense) throw new PostingError('private_share_on_income', `${at}: income has no private share.`);
+    if (share > 0 && line.capitalise === true) {
+      throw new PostingError('private_share_not_supported_for_asset', `${at}: the private use of a capitalised asset is not supported (Q-56); a line has either an asset choice or a private share.`);
+    }
+    const allPrivate = share === 10_000;
     const account = line.capitalise === true ? role('fixed_assets') : context.accounts.find((candidate) => candidate.id === line.accountId);
-    if (account === undefined) throw new PostingError('unknown_account', `${at}: no account ${line.accountId}.`);
-    if (line.capitalise !== true && account.kind !== (expense ? 'expense' : 'income')) {
+    if (account === undefined && !allPrivate) throw new PostingError('unknown_account', `${at}: no account ${line.accountId}.`);
+    if (account !== undefined && line.capitalise !== true && account.kind !== (expense ? 'expense' : 'income')) {
       throw new PostingError('wrong_category_kind', `${at}: account ${account.key} is ${account.kind}, expected ${expense ? 'expense' : 'income'}.`);
     }
     const code = context.taxCodes.find((candidate) => candidate.key === line.taxCodeKey);
@@ -258,6 +288,12 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
       throw new PostingError('wrong_direction', `${at}: tax code ${code.key} is for ${code.direction} tax and does not fit ${expense ? 'an expense' : 'income'}.`);
     }
     const reverse = isReverse(code);
+    if (share > 0 && reverse) {
+      throw new PostingError(
+        'private_share_not_supported_for_tax_code',
+        `${at}: a private share on tax code ${code.key} is not supported: the tax owed as the recipient is that of the whole supply, the input tax only that of the business part.`,
+      );
+    }
     if (reverse && !expense) {
       throw new PostingError('reverse_charge_on_income', `${at}: tax code ${code.key} applies to purchases only.`);
     }
@@ -314,16 +350,38 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
 
     const deductible = expense && context.scheme.mayDeductInputVat && (code.inputDeductible ?? true);
     const sign = expense ? 1 : -1;
-    categoryLines.push({
-      accountId: account.id,
-      amount: sign * (expense && !deductible ? money + tax : money),
-      currency: base,
-      tax: { code: code.key, rateBp: code.rate, baseAmount: vatBase, amount: tax, pointDate: point.date },
-      ...(foreign && { original: { amount: line.net, currency: event.currency } }),
-    });
-    categories.push({ inputTaxDeductible: deductible });
+    // The business part of the line (ADR-0051): everything below works on it; the rest goes to the private account.
+    const keep = 10_000 - share;
+    const part = (amount: number): number => (share === 0 ? amount : applyBasisPoints(amount, keep));
+    const moneyB = part(money);
+    const taxB = part(tax);
+    const privateAmount = money + tax - (moneyB + taxB);
+    let categoryIndex: number | undefined;
+    let privateIndex: number | undefined;
+    const categoryAmount = sign * (expense && !deductible ? moneyB + taxB : moneyB);
+    if (categoryAmount === 0 && taxB !== 0) {
+      throw new PostingError('invalid_amount', `${at}: the business part of the line is too small to split (its tax would have no amount to hang on).`);
+    }
+    if (categoryAmount !== 0 && foreign && part(line.net) === 0) {
+      throw new PostingError('invalid_amount', `${at}: the business part of the line is too small to split: its amount in ${event.currency} would be 0 while the line still carries an amount in the ledger currency.`);
+    }
+    if (categoryAmount !== 0) {
+      categoryIndex = categoryLines.length;
+      categoryLines.push({
+        accountId: (account as Account).id,
+        amount: categoryAmount,
+        currency: base,
+        tax: { code: code.key, rateBp: code.rate, baseAmount: part(vatBase), amount: taxB, pointDate: point.date },
+        ...(foreign && { original: { amount: part(line.net), currency: event.currency } }),
+      });
+    }
+    if (privateAmount !== 0) {
+      privateIndex = privateLines.length;
+      privateLines.push({ accountId: role('private').id, amount: privateAmount, currency: base, purpose: 'private_share' });
+    }
+    categories.push({ inputTaxDeductible: deductible, categoryIndex, privateIndex });
     if (expense) {
-      if (deductible) inputVat += tax;
+      if (deductible) inputVat += taxB;
       if (reverse) owedVat += tax;
       paid += reverse ? money : money + tax;
     } else {
@@ -338,8 +396,20 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
   };
   if (inputVat !== 0) push(role('vat_input').id, inputVat);
   if (owedVat !== 0) push(role('vat_payable').id, -owedVat);
+  const privateStart = lines.length;
+  lines.push(...privateLines);
   push(paymentAccount(event).id, expense ? -paid : paid);
 
   if (!balancedPerCurrency(lines)) throw new Error('Posting policy produced an unbalanced entry; this is a bug.');
-  return { entryDate: event.paymentDate, description: event.description, lines, categories, warnings };
+  return {
+    entryDate: event.paymentDate,
+    description: event.description,
+    lines,
+    categories: categories.map((category) => ({
+      inputTaxDeductible: category.inputTaxDeductible,
+      lineIndex: category.categoryIndex,
+      privateLineIndex: category.privateIndex === undefined ? undefined : privateStart + category.privateIndex,
+    })),
+    warnings,
+  };
 }

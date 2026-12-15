@@ -528,7 +528,7 @@ has seen none of the screens; the main session saw one e2e screenshot of the est
 
 ## As built (slice 6, letter paper, 2026-12-11)
 
-- A layout version names `letterPaperFileId` (first page) and `letterPaperFollowingFileId` (migration 0080). The data object
+- A layout version names `letterPaperFileId` (first page) and `letterPaperFollowingFileId` (migration 0094). The data object
   `letterPaper { followingPages: same | own | none, statesSeller }` is optional, schema version 1. The frozen layout of a document carries both ids.
 - The files are stored through `organization_logo.store` with `purpose: letter_paper`: PNG or JPEG, at most 5 MB and 25 million pixels
   (`letter_paper_too_large`). **A PDF as letter paper is not supported** (the renderer cannot embed PDF pages); many print shops deliver one.
@@ -545,7 +545,7 @@ has seen none of the screens; the main session saw one e2e screenshot of the est
 
 ## As built (slice 6, default layout per contact, 2026-12-11)
 
-- Migration 0081: `contact.default_layout_ref` (text with the shape check of 0079, no foreign key); `contact.create`, `update` and `import`
+- Migration 0095: `contact.default_layout_ref` (text with the shape check of 0079, no foreign key); `contact.create`, `update` and `import`
   refuse an unknown or deleted layout (`layout_not_found`). The sevdesk import leaves it empty.
 - Order (`resolveDocumentLayout`): the draft's own choice, the snapshot of a reopened document, the contact's layout while it exists, the
   organization's standard. `effectiveLayout.source` names which (the order is the main session's decision).
@@ -557,7 +557,7 @@ has seen none of the screens; the main session saw one e2e screenshot of the est
 
 ## As built (slice 6, own fonts, 2026-12-11)
 
-- Table `layout_font` (migration 0082, RLS and grants as `document_layout`): a row is never changed, deleting sets `deleted_at`. The name is unique
+- Table `layout_font` (migration 0096, RLS and grants as `document_layout`): a row is never changed, deleting sets `deleted_at`. The name is unique
   among fonts that are not deleted. Commands `font.list`, `font.create`, `font.delete`; `font.delete` is refused (`font_in_use`) while the current
   version of a layout names the font. Files (TTF or OTF, at most 5 MB each) go through `organization_logo.store` with `purpose: font`.
 - `font.create` reads each file with fontkit (now a runtime dependency of `@marie/einvoice`) and refuses, naming the style: not readable; a variable
@@ -575,7 +575,7 @@ has seen none of the screens; the main session saw one e2e screenshot of the est
   unchanged (the golden hashes hold). A document issued with a layout between slice 1 and now that holds such a character would be drawn
   differently when issued again; no installation has such a document.
 - Web: the section "Eigene Schriften" on the page "Layouts", and a group of that name in the font selects of the editor.
-- Limits: italic files are stored and not drawn (the renderer sets nothing in italic yet); a font cannot be changed, only replaced by a new one; the
+- Limits: italic is drawn in the formatted description of a line only (ADR-0054, since the merge of 2026-12-15); a font cannot be changed, only replaced by a new one; the
   fallback is per text run, not per character; four scripts are measured; not tried in the Docker image, with a bought font or with a font whose
   flags forbid embedding (the refusals are tested with made-up table values); the page was not seen by the owner.
 
@@ -589,7 +589,7 @@ has seen none of the screens; the main session saw one e2e screenshot of the est
   `elements_overlap`); `bodyEnd` flows after the payment block with a place (left, centre, right), width 10 to 190 mm, largest height 5 to
   100 mm and a space above of 0 to 30 mm, is kept together and moves to the next page when it does not fit. The place for a signature or a seal
   is `bodyEnd` (the main session's design; the ADR named the elements, not where they stand).
-- Image files: `extra_image_file_ids` on the layout version (migration 0083, jsonb, write-once, an insert trigger checks that each file is the
+- Image files: `extra_image_file_ids` on the layout version (migration 0097, jsonb, write-once, an insert trigger checks that each file is the
   organization's), frozen into the document like the logo. `layout.update` replaces the whole map when given and drops entries that name no
   image element. An image element without a file is the error `extra_image_missing`.
 - Cut text of an extra is the warning `content_overflows` in the preview only; issuing does not ask about it (the content is the layout's own).
@@ -643,3 +643,17 @@ This widens section 2 (free position "in the letterhead and the footer only") an
 - Limits: a block that grows may run over a logo or a contact block that stands below it in the letterhead (the window is safe); the width of
   the totals' columns does not follow their size; title, texts, totals and payment details have a size, but no position; the order and the choice of
   the facts cannot be set; a document with more facts than the sample wraps differently than the preview showed; no size per document kind.
+
+## Merge with the work of 2026-12-12 to 2026-12-15 (2026-12-15)
+
+Slice 6 and the block sizes were built beside the review fixes, ADR-0054 and others, and merged afterwards. What had to be joined by hand:
+
+- The migrations of slice 6 are 0094 to 0097 (they were 0080 to 0083 on the branch and never applied anywhere else).
+- The mark of migration 0085 ("stored as a logo") holds for the letter paper, the further images and the font files too: all are stored through
+  `organization_logo.store`, and only a marked file can be named or served.
+- The pixel check of a logo (4096 a side, 16 million) is also the check of a further image. A letter paper has its own: 8192 a side, 25 million
+  pixels, the code `letter_paper_too_large`. Both inflate a PNG with the limit its header promises, when it is stored and at every render. Font
+  files pass through no image check.
+- Unknown keys are refused in `infoBlock`, `extras` and `letterPaper` as well; copying and restoring a stored layout lets them through.
+- The formatted description of a line follows the type size of the table. A description with a character its font lacks is set in Inter as a
+  whole; the italic files of an own font are drawn there.

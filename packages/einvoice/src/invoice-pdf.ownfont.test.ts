@@ -1,10 +1,11 @@
 /** Own fonts and the glyph fallback in the renderer (ADR-0050 slice 6). The "own" fonts are the shipped TTFs read as bytes. */
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
+import type { RichText } from '@marie/richtext';
 import { describe, expect, it } from 'vitest';
 import { domesticStandard } from '../samples/invoices.js';
 import { toPrintable } from '../samples/printable.js';
-import { LAYOUT_FONTS, MARIE_STANDARD_LAYOUT, checkLayout, renderInvoicePdf, type DocumentLayoutV1, type OwnFontFiles } from './index.js';
+import { LAYOUT_FONTS, MARIE_STANDARD_LAYOUT, checkLayout, renderInvoicePdf, type DocumentLayoutV1, type LayoutFrameReport, type OwnFontFiles } from './index.js';
 
 const options = { createdAt: new Date('2026-11-25T12:00:00Z'), producer: 'MARIE layout test' };
 const hash = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
@@ -88,5 +89,35 @@ describe('the check of a layout with an own font', () => {
   it('warns that a font without a bold file draws headings and totals in its regular file', () => {
     expect(checkLayout(own(MARIE_STANDARD_LAYOUT, 'own:other'), context)).toEqual([{ severity: 'warning', code: 'font_style_missing', path: 'type.baseFont', subject: 'bold' }]);
     expect(checkLayout({ ...own(), type: { ...own().type, headingFont: 'own:other' } }, context)).toEqual([{ severity: 'warning', code: 'font_style_missing', path: 'type.headingFont', subject: 'bold' }]);
+  });
+});
+
+describe('the formatted description of a line (ADR-0054) with the fonts of a layout', () => {
+  const withDescription = (richDescription: RichText): typeof invoice => ({ ...invoice, lines: invoice.lines.map((line, index) => (index === 0 ? { ...line, name: 'Beratung', description: 'Beratung', richDescription } : line)) });
+  const styled = (word: string): RichText => ({ blocks: [{ type: 'paragraph', runs: [{ text: `${word} ` }, { text: 'kursiv', italic: true }, { text: ' beides', bold: true, italic: true }] }] });
+  const lfiles = LAYOUT_FONTS.lora.files;
+  const loraAll: OwnFontFiles = { [OWN]: { regular: bytesOf(lfiles.regular), bold: bytesOf(lfiles.bold), italic: bytesOf(lfiles.italic), boldItalic: bytesOf(lfiles.boldItalic) } };
+
+  it('draws the italic files of an own font, and its upright ones where it has no italic', async () => {
+    expect(fontNames(await draw(withDescription(styled('Text')), own(), loraAll))).toEqual(['Lora-Bold', 'Lora-BoldItalic', 'Lora-Italic', 'Lora-Regular']);
+    expect(fontNames(await draw(withDescription(styled('Text')), own(), lora))).toEqual(['Lora-Bold', 'Lora-Regular']);
+  });
+
+  it('sets a description with a character the font lacks in Inter as a whole', async () => {
+    const names = fontNames(await draw(withDescription(styled('Αθήνα')), own(), loraAll));
+    expect(names).toEqual(expect.arrayContaining(['Inter-Regular', 'Inter-Italic', 'Inter-BoldItalic']));
+    expect(names).not.toContain('Lora-Italic');
+  });
+
+  it('follows the type size of the table', async () => {
+    const long: RichText = { blocks: Array.from({ length: 6 }, (_, index) => ({ type: 'paragraph' as const, runs: [{ text: `Absatz ${index}` }] })) };
+    const heightAt = async (table: number): Promise<number> => {
+      const report: LayoutFrameReport = { frames: [], pageWidthMm: 0, pageHeightMm: 0, pageCount: 0 };
+      // One line only: the other lines wrap earlier in larger type, which would grow the table by more.
+      const printable = withDescription(long);
+      await renderInvoicePdf({ ...printable, lines: printable.lines.slice(0, 1) }, { ...options, report, layout: { ...MARIE_STANDARD_LAYOUT, type: { ...MARIE_STANDARD_LAYOUT.type, sizes: { table } } } });
+      return report.frames.find((frame) => frame.element === 'table')?.heightMm ?? 0;
+    };
+    expect((await heightAt(11)) / (await heightAt(9))).toBeCloseTo(11 / 9, 1);
   });
 });

@@ -4,7 +4,7 @@ import { CommandRegistry, defineCommand } from '@marie/core';
 import { SignJWT, createLocalJWKSet, exportJWK, generateKeyPair, type JWK } from 'jose';
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
-import { constantTimeEqual, escapeHtml } from './interactions.js';
+import { constantTimeEqual, escapeHtml, type SessionLogin } from './interactions.js';
 import { createInMemoryAdapter } from './memory-adapter.js';
 import { scopeCatalog } from './scopes.js';
 import { createAuthorizationServer, isRequestHostAllowed } from './server.js';
@@ -192,8 +192,11 @@ describe('host validation and HTTPS cookie/HSTS hardening', () => {
     expect(isRequestHostAllowed({ headers: { host: 'marie.example', 'x-forwarded-host': 'evil.example' } }, 'marie.example', false)).toBe(true);
   });
 
-  async function startHttpAuth(issuer: string, extra: { trustProxy?: boolean; cookieKeys?: string[]; csrfKeys?: Buffer[]; adapter?: ReturnType<typeof createInMemoryAdapter>['factory'] } = {}) {
+  async function startHttpAuth(issuer: string, extra: { trustProxy?: boolean; cookieKeys?: string[]; csrfKeys?: Buffer[]; adapter?: ReturnType<typeof createInMemoryAdapter>['factory']; login?: SessionLogin } = {}) {
     const registry = new CommandRegistry();
+    for (const [name, scope, risk] of [['demo.write', 'demo:write', 'draft'], ['demo.admin', 'demo:admin', 'irreversible']] as const) {
+      registry.register(defineCommand({ name, description: name, input: z.object({}), output: z.object({}), scope, risk, handler: () => ({}) }));
+    }
     registry.register(
       defineCommand({
         name: 'demo.read',
@@ -210,7 +213,7 @@ describe('host validation and HTTPS cookie/HSTS hardening', () => {
       resource: `${new URL(issuer).origin}/mcp`,
       registry,
       staticClients: [{ clientId: 'c1', clientName: 'Test Client', redirectUris: ['http://127.0.0.1:43111/cb'] }],
-      user: { id: 'u1', displayName: 'User', password: 'secret-password' },
+      ...(extra.login === undefined ? { user: { id: 'u1', displayName: 'User', password: 'secret-password' } } : {}),
       organizationIdFor: () => 'org-1',
       ...extra,
     });
@@ -355,6 +358,244 @@ describe('host validation and HTTPS cookie/HSTS hardening', () => {
     expect(resumeRes.status).toBe(303);
     const sessionCookie = resumeRes.setCookies.find((c) => c.startsWith('_session='));
     expect(sessionCookie).toMatch(/;\s*secure\b/iu);
+  });
+
+  it('select all / select none re-render the consent page without finishing it, and never tick a scope the role may not grant', async () => {
+    const login: SessionLogin = {
+      current: async () => ({
+        userId: 'u1',
+        displayName: 'User',
+        organizationId: 'org-1',
+        organizationName: 'Org',
+        role: 'member',
+        offerableScopes: new Set(['demo:read', 'demo:write']),
+      }),
+      password: async () => ({ ok: false, status: 401, message: 'no' }),
+      secondFactor: async () => ({ ok: false, status: 401, message: 'no' }),
+      recordGrant: async () => undefined,
+    };
+    const csrfKeys = [randomBytes(32)];
+    const { baseUrl } = await startHttpAuth('http://localhost:3940/oauth', { login, csrfKeys });
+    const jar = new Map<string, string>();
+    const take = (cookies: string[]) => cookies.forEach((c) => jar.set(c.split('=')[0] as string, c.split(';')[0] as string));
+    const cookie = () => [...jar.values()].join('; ');
+    const get = async (location: string) => {
+      const target = new URL(location, 'http://localhost:3940');
+      const r = await sendHttp(`${baseUrl}${target.pathname}${target.search}`, { headers: { host: 'localhost:3940', cookie: cookie() } });
+      take(r.setCookies);
+      return r;
+    };
+    const authParams = new URLSearchParams({
+      response_type: 'code',
+      client_id: 'c1',
+      redirect_uri: 'http://127.0.0.1:43111/cb',
+      scope: 'demo:read demo:write demo:admin',
+      resource: 'http://localhost:3940/mcp',
+      state: 'st1',
+      code_challenge: pkce().challenge,
+      code_challenge_method: 'S256',
+    });
+    let r = await get(`/oauth/auth?${authParams.toString()}`);
+    for (let i = 0; i < 6 && r.status === 303; i += 1) {
+      const next = r.headers['location'] as string;
+      if (next.startsWith('http://127.0.0.1:43111')) break;
+      r = await get(next);
+    }
+    expect(r.status).toBe(200);
+    expect(r.text).toContain('value="select_all"');
+    // Enter in the form submits the first submit button: that must be "approve", not "select_all".
+    expect(r.text.indexOf('value="approve"')).toBeLessThan(r.text.indexOf('value="select_all"'));
+    const interactionPath = new URL(
+      /action="([^"]+)"/.exec(r.text)?.[1]?.replaceAll('&#x2F;', '/').replaceAll('&amp;', '&') ?? '',
+      baseUrl,
+    ).pathname;
+
+    const post = async (page: string, decision: string) => {
+      const csrf = /name="csrf" value="([^"]+)"/.exec(page)?.[1] as string;
+      const body = new URLSearchParams({ csrf, decision, scope: 'demo:read' }).toString();
+      const res = await sendHttp(`${baseUrl}${interactionPath}`, {
+        method: 'POST',
+        headers: {
+          host: 'localhost:3940',
+          origin: 'http://localhost:3940',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/x-www-form-urlencoded',
+          'content-length': String(Buffer.byteLength(body)),
+          cookie: cookie(),
+        },
+        body,
+      });
+      take(res.setCookies);
+      return res;
+    };
+    const toolsOf = (html: string) => /<div class="scope-tools">.*?<\/div>/su.exec(html)?.[0] ?? '';
+    const inputOf = (html: string, scope: string) => new RegExp(`<input[^>]*value="${scope}"[^>]*>`, 'u').exec(html)?.[0] ?? '';
+
+    // Default: only the read-only scope is ticked.
+    expect(inputOf(r.text, 'demo:read')).toContain('checked');
+    expect(inputOf(r.text, 'demo:write')).not.toContain('checked');
+    expect(toolsOf(r.text)).toContain('select_all');
+    expect(toolsOf(r.text)).not.toContain('class="primary"');
+
+    const all = await post(r.text, 'select_all');
+    expect(all.status).toBe(200);
+    expect(inputOf(all.text, 'demo:read')).toContain('checked');
+    expect(inputOf(all.text, 'demo:write')).toContain('checked');
+    expect(inputOf(all.text, 'demo:admin')).not.toContain('checked');
+    expect(inputOf(all.text, 'demo:admin')).toContain('disabled');
+    expect(toolsOf(all.text)).toContain('<button type="submit" name="decision" value="approve" class="primary">');
+
+    const none = await post(all.text, 'select_none');
+    expect(none.status).toBe(200);
+    for (const scope of ['demo:read', 'demo:write', 'demo:admin']) expect(inputOf(none.text, scope)).not.toContain('checked');
+    expect(inputOf(none.text, 'demo:admin')).toContain('disabled');
+    expect(toolsOf(none.text)).not.toContain('class="primary"');
+
+    // The interaction is still open: a missing CSRF token is still refused.
+    const noCsrf = await sendHttp(`${baseUrl}${interactionPath}`, {
+      method: 'POST',
+      headers: { host: 'localhost:3940', origin: 'http://localhost:3940', 'sec-fetch-site': 'same-origin', 'content-type': 'application/x-www-form-urlencoded', cookie: cookie() },
+      body: 'decision=select_all',
+    });
+    expect(noCsrf.status).toBeGreaterThanOrEqual(400);
+  });
+
+  it('shows the granted scopes again when a connected client authorizes once more, and gives exactly the ticked ones', async () => {
+    const recorded: string[][] = [];
+    const login: SessionLogin = {
+      current: async () => ({
+        userId: 'u1',
+        displayName: 'User',
+        organizationId: 'org-1',
+        organizationName: 'Org',
+        role: 'member',
+        offerableScopes: new Set(['demo:read', 'demo:write']),
+      }),
+      password: async () => ({ ok: false, status: 401, message: 'no' }),
+      secondFactor: async () => ({ ok: false, status: 401, message: 'no' }),
+      recordGrant: async (input) => {
+        recorded.push(input.scopes);
+      },
+    };
+    const { baseUrl } = await startHttpAuth('http://localhost:3940/oauth', { login, csrfKeys: [randomBytes(32)] });
+    const jar = new Map<string, string>();
+    const take = (cookies: string[]) => cookies.forEach((c) => jar.set(c.split('=')[0] as string, c.split(';')[0] as string));
+    const cookie = () => [...jar.values()].join('; ');
+    const get = async (location: string) => {
+      const target = new URL(location, 'http://localhost:3940');
+      const r = await sendHttp(`${baseUrl}${target.pathname}${target.search}`, { headers: { host: 'localhost:3940', cookie: cookie() } });
+      take(r.setCookies);
+      return r;
+    };
+    const inputOf = (html: string, scope: string) => new RegExp(`<input[^>]*value="${scope}"[^>]*>`, 'u').exec(html)?.[0] ?? '';
+    /** Starts an authorization and follows it to the consent page (200) or the end (the redirect with the code). */
+    const authorize = async (verifier: { challenge: string }) => {
+      const params = new URLSearchParams({
+        response_type: 'code',
+        client_id: 'c1',
+        redirect_uri: 'http://127.0.0.1:43111/cb',
+        scope: 'demo:read demo:write',
+        resource: 'http://localhost:3940/mcp',
+        state: 'st1',
+        code_challenge: verifier.challenge,
+        code_challenge_method: 'S256',
+      });
+      let r = await get(`/oauth/auth?${params.toString()}`);
+      for (let i = 0; i < 6 && r.status === 303; i += 1) {
+        const next = r.headers['location'] as string;
+        if (next.startsWith('http://127.0.0.1:43111')) break;
+        r = await get(next);
+      }
+      return r;
+    };
+    const approve = async (page: string, scopes: string[]) => {
+      const interactionPath = new URL(/action="([^"]+)"/.exec(page)?.[1]?.replaceAll('&#x2F;', '/').replaceAll('&amp;', '&') ?? '', baseUrl).pathname;
+      const csrf = /name="csrf" value="([^"]+)"/.exec(page)?.[1] as string;
+      const body = new URLSearchParams([['csrf', csrf], ['decision', 'approve'], ...scopes.map((scope) => ['scope', scope] as [string, string])]).toString();
+      const res = await sendHttp(`${baseUrl}${interactionPath}`, {
+        method: 'POST',
+        headers: {
+          host: 'localhost:3940',
+          origin: 'http://localhost:3940',
+          'sec-fetch-site': 'same-origin',
+          'content-type': 'application/x-www-form-urlencoded',
+          'content-length': String(Buffer.byteLength(body)),
+          cookie: cookie(),
+        },
+        body,
+      });
+      take(res.setCookies);
+      let r = res;
+      for (let i = 0; i < 6 && r.status === 303; i += 1) {
+        const next = r.headers['location'] as string;
+        if (next.startsWith('http://127.0.0.1:43111')) return next;
+        r = await get(next);
+      }
+      throw new Error(`no redirect with a code (status ${r.status})`);
+    };
+    const scopesOfToken = async (redirect: string, verifier: string) => {
+      const code = new URL(redirect).searchParams.get('code') ?? '';
+      const body = new URLSearchParams({
+        grant_type: 'authorization_code',
+        code,
+        code_verifier: verifier,
+        client_id: 'c1',
+        redirect_uri: 'http://127.0.0.1:43111/cb',
+        resource: 'http://localhost:3940/mcp',
+      }).toString();
+      const res = await sendHttp(`${baseUrl}/oauth/token`, {
+        method: 'POST',
+        headers: { host: 'localhost:3940', 'content-type': 'application/x-www-form-urlencoded', 'content-length': String(Buffer.byteLength(body)) },
+        body,
+      });
+      expect(res.status).toBe(200);
+      const token = (JSON.parse(res.text) as { access_token: string }).access_token;
+      const payload = JSON.parse(Buffer.from(token.split('.')[1] as string, 'base64url').toString('utf8')) as { scope: string };
+      return payload.scope.split(' ').sort();
+    };
+
+    // First connection: both scopes ticked.
+    const first = pkce();
+    const page1 = await authorize(first);
+    expect(page1.status).toBe(200);
+    expect(page1.text).not.toContain('schon verbunden');
+    expect(await scopesOfToken(await approve(page1.text, ['demo:read', 'demo:write']), first.verifier)).toEqual(['demo:read', 'demo:write']);
+
+    // Again with the same client: the page lists what is granted, ticked, and can be approved.
+    const second = pkce();
+    const page2 = await authorize(second);
+    expect(page2.status).toBe(200);
+    expect(page2.text).toContain('schon verbunden');
+    expect(page2.text).toContain('value="approve"');
+    expect(inputOf(page2.text, 'demo:read')).toContain('checked');
+    expect(inputOf(page2.text, 'demo:write')).toContain('checked');
+    expect(await scopesOfToken(await approve(page2.text, ['demo:read', 'demo:write']), second.verifier)).toEqual(['demo:read', 'demo:write']);
+
+    // A third time, one granted scope unticked: it is gone from the token, and the grant record follows.
+    const third = pkce();
+    const page3 = await authorize(third);
+    expect(page3.status).toBe(200);
+    expect(inputOf(page3.text, 'demo:write')).toContain('checked');
+    expect(await scopesOfToken(await approve(page3.text, ['demo:read']), third.verifier)).toEqual(['demo:read']);
+    expect(recorded.at(-1)).toEqual(['demo:read']);
+
+    // And the scope can be given back the next time.
+    const fourth = pkce();
+    const page4 = await authorize(fourth);
+    expect(page4.status).toBe(200);
+    expect(inputOf(page4.text, 'demo:read')).toContain('checked');
+    expect(inputOf(page4.text, 'demo:write')).not.toContain('checked');
+    expect(await scopesOfToken(await approve(page4.text, ['demo:read', 'demo:write']), fourth.verifier)).toEqual(['demo:read', 'demo:write']);
+
+    // A read-only scope the person unticked is not ticked again on the next reconnect; the granted one is.
+    const fifth = pkce();
+    const page5 = await authorize(fifth);
+    expect(await scopesOfToken(await approve(page5.text, ['demo:write']), fifth.verifier)).toEqual(['demo:write']);
+    const sixth = pkce();
+    const page6 = await authorize(sixth);
+    expect(page6.status).toBe(200);
+    expect(inputOf(page6.text, 'demo:write')).toContain('checked');
+    expect(inputOf(page6.text, 'demo:read')).not.toContain('checked');
   });
 
   it('keeps cookies without Secure and omits HSTS on http://localhost dev issuers, and supports CSRF key rotation', async () => {

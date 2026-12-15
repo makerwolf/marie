@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { callCommand } from '../../api/client';
 import { useI18n } from '../../i18n';
-import { hardNavigation } from '../../lib/navigation';
+import { hardNavigation, isSafeRedirect } from '../../lib/navigation';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { PageHeader } from '../../ui/PageHeader';
 import { useRefreshBank } from './bankQueries';
@@ -43,7 +43,8 @@ function useFinishConnection(bankAccountId: string): FlowState {
       if (step.status === 'waiting') {
         retryMs = Math.max(1, step.retryAfterSeconds ?? 2) * 1000;
         next = Date.now() - first + retryMs > RETURN_POLL_LIMIT_MS ? { kind: 'timeout' } : undefined;
-      } else if (step.status === 'redirect' && step.redirectUrl !== null) next = { kind: 'redirect', url: step.redirectUrl };
+      } else if (step.status === 'redirect' && step.redirectUrl !== null)
+        next = isSafeRedirect(step.redirectUrl) ? { kind: 'redirect', url: step.redirectUrl } : { kind: 'failed', failure: { reason: 'provider_error', message: null } };
       else if (step.status === 'connected' && step.connection !== null) next = { kind: 'connected', connection: step.connection, renewed: step.renewed };
       else next = { kind: 'failed', failure: step.failure ?? { reason: 'provider_error', message: null } };
     } catch (error) {

@@ -108,6 +108,8 @@ export interface DocumentLayoutV1 {
     readonly accentColor: string;
     /** Type sizes of single blocks in points, as printed; a block without one follows `baseSizePt`. */
     readonly sizes?: { readonly [block in SizedBlock]?: number | undefined } | undefined;
+    /** ADR-0054: the name of a line is printed bold (a line of the new model; a legacy line is drawn as before). Absent: regular. */
+    readonly nameBold?: boolean | undefined;
   };
   readonly letterhead: {
     /** The logo, or the name of the business when the layout has no logo. */

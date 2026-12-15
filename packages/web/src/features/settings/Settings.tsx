@@ -505,6 +505,26 @@ function VehiclesLink() {
   );
 }
 
+/** "Kategorien": the preset private share of an expense category and the place of an own one in the annual report (ADR-0052). */
+function CategoriesLink() {
+  const { t } = useI18n();
+  const canRead = useCan('ledger:read');
+  if (!canRead) return null;
+  return (
+    <section className="card stack-sm" aria-labelledby="settings-categories">
+      <h2 id="settings-categories" className="h3">
+        {t('categories.title')}
+      </h2>
+      <p className="muted">{t('categories.settingsLead')}</p>
+      <p>
+        <Link to="/settings/categories" className="btn" data-testid="categories-link">
+          {t('categories.open')}
+        </Link>
+      </p>
+    </section>
+  );
+}
+
 /** "Eröffnungssalden": the balances of the bank accounts and the cash box on the first day MARIE keeps. */
 function OpeningBalancesLink() {
   const { t } = useI18n();
@@ -549,7 +569,7 @@ function ImportLink() {
 function SetupListLink() {
   const { t } = useI18n();
   const client = useQueryClient();
-  const canWrite = useCan('ledger:write');
+  const canWrite = useCan('setup:write');
   const setup = useCommandQuery('setup.get', {}, { staleTime: 0, enabled: canWrite });
   const show = useMutation({
     mutationFn: () => callCommand('setup.set_list_dismissed', { dismissed: false }),
@@ -590,6 +610,26 @@ function BackupLink() {
   );
 }
 
+/** "Belegerkennung": whether a local model reads receipts (ADR-0056); everyone who reads receipts sees the state, the owner changes it. */
+function ExtractionLink() {
+  const { t } = useI18n();
+  const canRead = useCan('receipts:read');
+  if (!canRead) return null;
+  return (
+    <section className="card stack-sm" aria-labelledby="settings-extraction">
+      <h2 id="settings-extraction" className="h3">
+        {t('extractionSetup.title')}
+      </h2>
+      <p className="muted">{t('extractionSetup.settingsLead')}</p>
+      <p>
+        <Link to="/settings/extraction" className="btn" data-testid="extraction-link">
+          {t('extractionSetup.open')}
+        </Link>
+      </p>
+    </section>
+  );
+}
+
 function AccessLogLink() {
   const { t } = useI18n();
   // Only the owner reads the file access log (ADR-0048, section 3).
@@ -624,9 +664,11 @@ export function SettingsPage() {
         <BankFetchKeyLink />
         <BankAccountsLink />
         <VehiclesLink />
+        <CategoriesLink />
         <OpeningBalancesLink />
         <ImportLink />
         <SetupListLink />
+        <ExtractionLink />
         <BackupLink />
         <AccessLogLink />
         <ProfileSection />

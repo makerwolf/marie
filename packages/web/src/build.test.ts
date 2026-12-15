@@ -50,6 +50,12 @@ const NOT_A_REQUEST: readonly RegExp[] = [
   /^https?:\/\/www\.w3\.org\//u,
   /^https:\/\/react\.dev\/errors\//u,
   /^http:\/\/localhost$/u,
+  // The page Belegerkennung: the default address of Ollama on this machine, shown as text and used as the field's start value (ADR-0056).
+  /^http:\/\/127\.0\.0\.1:11434$/u,
+  // The same page: the address of the host from inside Docker Desktop, named in a sentence only.
+  /^http:\/\/host\.docker\.internal:11434$/u,
+  // ProseMirror (the rich-text field): a documentation link inside an error message.
+  /^https:\/\/prosemirror\.net\/docs\//u,
   // pdf.js: XML namespaces of the XFA and XMP formats it can read, a licence header, examples and a template inside its
   // link-checking code. It requests none of them: it is given the bytes, and draws pages onto a canvas.
   /^https?:\/\/(www\.xfa\.org|ns\.adobe\.com|www\.apache\.org\/licenses|example\.com|foo\.bar)(\/|$)/u,
@@ -167,7 +173,8 @@ describe('the build output', () => {
       expect(found, `${needle} must not be in the first file`).not.toContain(entry);
     }
     // A budget with some room (it was 628 kB before the split); a screen or library that creeps back in shows up here.
-    expect(entryText.length).toBeLessThan(620_000);
+    // 660 kB since 2026-12-13: the list filter bar (ADR-0053) is shared by the lists of the first file.
+    expect(entryText.length).toBeLessThan(660_000);
     // The preloads of index.html are the first file's own imports: they must not pull in the lazy parts either.
     for (const match of html.matchAll(/rel="modulepreload"[^>]*href="\/(assets\/[^"]+)"/gu)) {
       const text = await readFile(join(out, match[1] as string), 'utf8');

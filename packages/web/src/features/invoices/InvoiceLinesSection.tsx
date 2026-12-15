@@ -88,7 +88,7 @@ export function InvoiceLinesSection({
           <thead>
             <tr>
               <th scope="col">{t('invoice.view.pos')}</th>
-              <th scope="col">{t('invoice.line.description')}</th>
+              <th scope="col">{t('invoice.line.name')}</th>
               <th scope="col">{t('invoice.line.quantity')}</th>
               <th scope="col">{t('invoice.line.unit')}</th>
               <th scope="col">{t(priceMode === 'net' ? 'invoice.line.price.net.head' : 'invoice.line.price.gross.head')}</th>

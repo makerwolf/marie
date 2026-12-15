@@ -32,7 +32,7 @@ const OVERVIEW = {
     ],
   },
   invoices: { openCount: 3, openAmount: 174_000, overdueCount: 2, overdueAmount: 150_000, otherCurrencies: 0 },
-  todo: { receiptsToReview: 2, receiptsToBook: 0, bankOpen: 5, bankDrafted: 1, journalDrafts: 3, depreciationToPost: 0 },
+  todo: { receiptsToReview: 2, receiptsToBook: 0, bankOpen: 5, bankDrafted: 1, journalDrafts: 3, depreciationToPost: 0, yearToClose: null },
 };
 
 const routes = (overview: unknown = OVERVIEW, overrides: Record<string, Handler> = {}) =>
@@ -156,7 +156,7 @@ describe('the overview', () => {
   });
 
   it('leaves out the sections and counts the caller has no scope for', async () => {
-    mockApi(routes({ ...OVERVIEW, invoices: null, todo: { receiptsToReview: null, receiptsToBook: null, bankOpen: null, bankDrafted: null, journalDrafts: 1 } }));
+    mockApi(routes({ ...OVERVIEW, invoices: null, todo: { receiptsToReview: null, receiptsToBook: null, bankOpen: null, bankDrafted: null, journalDrafts: 1, yearToClose: null } }));
     renderApp('/');
     await screen.findByRole('region', { name: 'Umsatzsteuer' });
     expect(screen.queryByRole('region', { name: 'Offene Rechnungen' })).not.toBeInTheDocument();
@@ -185,6 +185,13 @@ describe('the overview', () => {
     const link = screen.getByRole('link', { name: 'AfA 2026 buchen' });
     expect(link).toHaveAttribute('href', '/assets?year=2026');
     expect(link.closest('tr')).toHaveTextContent('2');
+  });
+
+  it('offers closing the previous year in the waiting list, with the year in the link (ADR-0051)', async () => {
+    mockApi(routes({ ...OVERVIEW, todo: { ...OVERVIEW.todo, yearToClose: 2025 } }));
+    renderApp('/');
+    const link = await screen.findByRole('link', { name: 'Jahr 2025 abschließen' });
+    expect(link).toHaveAttribute('href', '/year-end/close?year=2025');
   });
 
   it('shows no line for planned depreciation and no waiting item when there is none', async () => {
@@ -424,5 +431,41 @@ describe('the line about what members did', () => {
     await screen.findByText('Was zu tun ist');
     expect(screen.queryByTestId('overview-member-activity')).not.toBeInTheDocument();
     expect(api.callsTo('POST /api/commands/member.list')).toHaveLength(0);
+  });
+});
+
+describe('the overview with monitors', () => {
+  const MONITOR = {
+    key: 'AT:small_business_turnover',
+    labels: { 'de-AT': 'Kleinunternehmergrenze', en: 'Small-business limit' },
+    state: 'near',
+    amount: 4_600_000,
+    limit: 5_500_000,
+    distance: 900_000,
+    currency: 'EUR',
+    messageKey: 'AT:small_business.near',
+    facts: [
+      { key: 'previous_year_amount', value: 3_000_000 },
+      { key: 'current_year_amount', value: 4_600_000 },
+      { key: 'tolerance_limit', value: 6_050_000 },
+    ],
+    unknowns: ['other_activities_of_the_person'],
+    consequence: null,
+    sources: [],
+  };
+
+  it('shows "Grenzen im Blick" after the VAT section, and none without monitors', async () => {
+    mockApi(routes({ ...OVERVIEW, monitors: [MONITOR] }));
+    renderApp('/');
+    await screen.findByTestId('overview-monitors');
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((heading) => heading.textContent);
+    expect(headings).toEqual(['Was zu tun ist', 'Umsatzsteuer', 'Grenzen im Blick', 'Offene Rechnungen', 'Jahr bisher']);
+  });
+
+  it('shows no section when monitors is null or empty', async () => {
+    mockApi(routes({ ...OVERVIEW, monitors: [] }));
+    renderApp('/');
+    await screen.findByRole('table', { name: 'Was auf Sie wartet' });
+    expect(screen.queryByTestId('overview-monitors')).not.toBeInTheDocument();
   });
 });

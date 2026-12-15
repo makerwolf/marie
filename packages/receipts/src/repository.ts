@@ -5,6 +5,7 @@
  */
 import { DomainError, storeKey } from '@marie/core';
 import type { AssetChoice } from '@marie/ledger';
+import type { SupplierHistoryReceipt, SupplierKey } from './supplier-history.js';
 
 export const RECEIPT_STATUSES = ['inbox', 'needs_review', 'ready', 'booked', 'duplicate', 'rejected', 'imported'] as const;
 export type ReceiptStatus = (typeof RECEIPT_STATUSES)[number];
@@ -80,6 +81,10 @@ export interface ReceiptLineRecord {
   readonly asset: AssetChoice | null;
   /** The old system marked the position as an asset (an import): a hint only, nothing is capitalised by it. */
   readonly importedAsset: boolean;
+  /** The private part of the line, in basis points (ADR-0051): 0 = all business, 10000 = all private. Applied when the receipt is booked. */
+  readonly privateShareBp: number;
+  /** How the share was found ("geschätzt"); null without a note. */
+  readonly privateShareNote: string | null;
 }
 
 /** An entry that carries the receipt on its lines: the booking, and a reversal of it. */
@@ -140,6 +145,8 @@ export interface ReceiptRecord {
    * currency. Booking an income receipt compares it with the tax its own conversion gives; an expense receipt ignores it.
    */
   readonly statedTaxBase: number | null;
+  /** What the person says the document is, for the assigning step of the model reading (at most 200 characters); never booked, never a line text. Null: nothing said. */
+  readonly extractionHint: string | null;
   readonly paymentHints: PaymentHints;
   readonly rejectedReason: string | null;
   readonly reviewedAt: string | null;
@@ -328,6 +335,8 @@ export const EXTRACTION_FIELD_NAMES = [
   'iban',
   'paymentReference',
   'lines',
+  'lineCategories',
+  'lineTaxCodes',
 ] as const;
 export type ExtractionFieldName = (typeof EXTRACTION_FIELD_NAMES)[number];
 
@@ -428,6 +437,7 @@ export interface ReceiptPatch {
   readonly taxTotal?: number | null | undefined;
   readonly grossTotal?: number | null | undefined;
   readonly statedTaxBase?: number | null | undefined;
+  readonly extractionHint?: string | null | undefined;
   readonly paymentHints?: PaymentHints | undefined;
 }
 
@@ -438,6 +448,9 @@ export interface NewReceiptLine {
   readonly net: number;
   readonly tax: number;
   readonly asset: AssetChoice | null;
+  /** Default 0. Expense receipts only. */
+  readonly privateShareBp?: number | undefined;
+  readonly privateShareNote?: string | null | undefined;
 }
 
 export interface NewFileRecord {
@@ -501,6 +514,28 @@ export interface ReceiptFilter {
   readonly afterId?: string | undefined;
   /** `oldest` (default) or `newest` first; the cursor pages in the same direction. */
   readonly order?: 'oldest' | 'newest' | undefined;
+  /**
+   * The date the list sorts by and the period filters on (ADR-0053). Left out, the list pages by id alone (callers inside the server).
+   * Ties on the date are broken by id in the same direction; a receipt without the date comes first when `newest`, last when `oldest`.
+   */
+  readonly dateField?: ReceiptDateField | undefined;
+  /** The period, calendar days, both inclusive; needs `dateField`. A receipt without the date drops out. */
+  readonly from?: string | undefined;
+  readonly to?: string | undefined;
+  /** Gross total without its sign, minor units, both inclusive. A receipt without a gross total drops out. */
+  readonly amountFrom?: number | undefined;
+  readonly amountTo?: number | undefined;
+  /** Instead of the normal result: the receipts that lack the date (`date`, the period is not applied) or the amount (`amount`, the amount filter is not applied). */
+  readonly missing?: 'date' | 'amount' | undefined;
+}
+
+/** `issue`: the document date; `payment`: the date of the entry the receipt is booked with; `supply`: the supply date as booking takes it. */
+export type ReceiptDateField = 'issue' | 'payment' | 'supply';
+
+/** How many receipts pass every other filter but lack the date (`withoutDate`, with a period) or the amount (`withoutAmount`, with an amount filter). */
+export interface ReceiptFilterCounts {
+  readonly withoutDate: number;
+  readonly withoutAmount: number;
 }
 
 export type ReceiptErrorCode =
@@ -515,6 +550,15 @@ export type ReceiptErrorCode =
   | 'invalid_input'
   | 'file_changed'
   | 'no_provider'
+  | 'extraction_address_not_allowed'
+  | 'extraction_unreachable'
+  | 'extraction_timeout'
+  | 'extraction_provider_error'
+  | 'extraction_no_vision_model'
+  | 'extraction_busy'
+  | 'extraction_model_unavailable'
+  | 'extraction_trust_needed'
+  | 'extraction_not_set_up'
   | 'structured_run'
   | 'job_running'
   | 'job_only'
@@ -528,7 +572,11 @@ export type ReceiptErrorCode =
   | 'period_taken'
   | 'kind_not_for_direction'
   | 'asset_on_income_receipt'
-  | 'direction_not_for_series';
+  | 'private_share_on_income'
+  | 'private_share_on_asset'
+  | 'direction_not_for_series'
+  | 'replace_required'
+  | 'series_receipt';
 
 /** A business rule refused the command. The unit of work rolls back and the executor reports a `domain_error`. */
 export class ReceiptError extends DomainError<ReceiptErrorCode> {
@@ -539,6 +587,31 @@ export class ReceiptError extends DomainError<ReceiptErrorCode> {
 }
 
 /** Transaction-scoped repository; every call is implicitly scoped to the organization of the unit of work. */
+/** The turnover of income receipts for one month, by tax code and account (ADR-0051, slice 4). */
+export interface IncomeReceiptTurnoverRow {
+  readonly year: number;
+  readonly month: number;
+  /** Null for a line that has no category yet. */
+  readonly accountId: string | null;
+  readonly taxCodeKey: string | null;
+  readonly net: number;
+  readonly gross: number;
+}
+
+export interface IncomeReceiptTurnover {
+  readonly rows: readonly IncomeReceiptTurnoverRow[];
+  /** Income receipts in another currency than the one asked for; they are not in `rows`. */
+  readonly foreignCurrencyDocuments: number;
+}
+
+/** A receipt in the inbox with the file a model could read. */
+export interface WaitingReceipt {
+  readonly receiptId: string;
+  readonly fileId: string;
+  readonly storageKey: string;
+  readonly mimeType: string;
+}
+
 export interface ReceiptRepository {
   /** The receipt a file with these bytes belongs to, with that file; undefined if the bytes are new to the organization. */
   findByContent(sha256: string): Promise<ReceiptDetail | undefined>;
@@ -564,10 +637,28 @@ export interface ReceiptRepository {
    */
   createImported(input: NewImportedReceipt): Promise<{ readonly receipt: ReceiptDetail; readonly fileShared: boolean }>;
   get(id: string): Promise<ReceiptDetail | undefined>;
+  /**
+   * The lines of income receipts that are ready, booked or imported (not a draft in the inbox, not rejected) by month of the supply (the last service day, else the
+   * document date; a receipt without either is left out), per account and tax code, in `currency` (a receipt without a currency counts as in it). One aggregate query.
+   */
+  incomeTurnoverByMonth(range: { readonly from: string; readonly to: string }, currency: string): Promise<IncomeReceiptTurnover>;
+  /**
+   * The receipts in the inbox whose original file has one of `mimeTypes` and that have no extraction run yet (neither a structured nor a model
+   * run), oldest first: what "read the receipts that wait" would read (ADR-0056). `total` counts all of them, `items` holds at most `limit`.
+   */
+  listWaitingForModel(mimeTypes: readonly string[], limit: number): Promise<{ readonly total: number; readonly items: readonly WaitingReceipt[] }>;
+  /**
+   * The earlier receipts of the same supplier that count for proposals (ADR-0057 section 4): status booked or imported, the given direction, not
+   * `excludeReceiptId`; same supplier by `sameSupplier` (a cheap prefilter in the database, the exact comparison in TypeScript); the newest
+   * `HISTORY_RECEIPTS` by document date, then creation, newest first, each with its lines.
+   */
+  supplierHistory(input: { readonly direction: ReceiptDirection; readonly excludeReceiptId: string; readonly supplier: SupplierKey }): Promise<readonly SupplierHistoryReceipt[]>;
   /** How many receipts are in each status (a status without receipts is absent). One aggregate query. */
   countByStatus(): Promise<Readonly<Partial<Record<ReceiptStatus, number>>>>;
   /** Without lines and entries, oldest first unless the filter says otherwise. */
   list(filter: ReceiptFilter): Promise<readonly ReceiptRecord[]>;
+  /** The counts that go with a period and an amount filter (`from`, `to`, `amountFrom`, `amountTo`, `dateField` of the filter; paging and `missing` are ignored). */
+  countFiltered(filter: ReceiptFilter): Promise<ReceiptFilterCounts>;
   /** Changes header fields of a receipt that is not frozen (booked or with a booking draft). */
   updateHeader(id: string, patch: ReceiptPatch): Promise<void>;
   /** Replaces all lines of a receipt that is not frozen. */

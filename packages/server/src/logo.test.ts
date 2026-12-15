@@ -12,7 +12,7 @@ describe('company logo (in memory, real renderer)', () => {
   const store = (bytes: Uint8Array, fileName = 'logo.png') => run(env, 'organization_logo.store', { fileName, contentBase64: encodeBase64(bytes) });
   const draft = async () => {
     const contact = ((await run(env, 'contact.create', { name: 'Beispiel Handels GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321' }))['contact'] as { id: string }).id;
-    return run(env, 'invoice.draft.create', { contactId: contact, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ description: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: 1000_00 }] });
+    return run(env, 'invoice.draft.create', { contactId: contact, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', quantity: '1', unit: 'day', unitPrice: 1000_00 }] });
   };
 
   beforeEach(async () => {
@@ -42,6 +42,30 @@ describe('company logo (in memory, real renderer)', () => {
     // a real JPEG (three components) is fine
     const rgb = Uint8Array.from([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, 0x00, 0x10, 0x00, 0x10, 0x03, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xd9]);
     expect(await store(rgb, 'logo.jpg')).toHaveProperty('fileId');
+  });
+
+  it('refuses an image whose header says it is huge or whose size cannot be read, and takes normal ones', async () => {
+    const png = (width: number, height: number): Uint8Array => {
+      const ihdr = Buffer.alloc(13);
+      ihdr.writeUInt32BE(width, 0);
+      ihdr.writeUInt32BE(height, 4);
+      ihdr.set([8, 2, 0, 0, 0], 8);
+      const length = Buffer.alloc(4);
+      length.writeUInt32BE(13);
+      return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), length, Buffer.from('IHDR'), ihdr, Buffer.alloc(12)]);
+    };
+    const jpeg = (width: number, height: number): Uint8Array => Uint8Array.from([0xff, 0xd8, 0xff, 0xc0, 0x00, 0x11, 0x08, height >> 8, height & 255, width >> 8, width & 255, 0x03, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1, 0xff, 0xd9]);
+    expect(await refused(env, 'organization_logo.store', { fileName: 'bomb.png', contentBase64: encodeBase64(png(30000, 30000)) })).toMatchObject({ code: 'unsupported_logo' });
+    expect(await refused(env, 'organization_logo.store', { fileName: 'wide.png', contentBase64: encodeBase64(png(4097, 10)) })).toMatchObject({ code: 'unsupported_logo' });
+    expect(await refused(env, 'organization_logo.store', { fileName: 'many.png', contentBase64: encodeBase64(png(4096, 4000)) })).toMatchObject({ code: 'unsupported_logo' });
+    expect(await refused(env, 'organization_logo.store', { fileName: 'zero.png', contentBase64: encodeBase64(png(0, 10)) })).toMatchObject({ code: 'unsupported_logo' });
+    expect(await refused(env, 'organization_logo.store', { fileName: 'bomb.jpg', contentBase64: encodeBase64(jpeg(30000, 30000)) })).toMatchObject({ code: 'unsupported_logo' });
+    // not the first chunk: unreadable
+    const shifted = Buffer.from(png(10, 10));
+    shifted.write('IDAT', 12);
+    expect(await refused(env, 'organization_logo.store', { fileName: 'odd.png', contentBase64: encodeBase64(shifted) })).toMatchObject({ code: 'unsupported_logo' });
+    expect(await store(sampleImagePng(4096, 3000), 'big.png')).toHaveProperty('fileId');
+    expect(await store(jpeg(800, 600), 'ok.jpg')).toHaveProperty('fileId');
   });
 
   it('prints the logo on the preview and on the issued invoice, and the issued invoice keeps the logo id when the profile changes', async () => {

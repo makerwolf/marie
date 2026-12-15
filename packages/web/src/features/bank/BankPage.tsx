@@ -3,10 +3,11 @@ import { Link, useNavigate } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { commandQuery, useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
+import { LIST_FILTER_KEYS, listFiltersToSearch, parseListFilters, type ListFilterSearch, type ListFilters } from '../filters';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Icon } from '../../ui/Icon';
 import { PageHeader } from '../../ui/PageHeader';
-import { BANK_VIEWS, coveredPeriod, latestImportWarnings, pickAccount, type BankAccount, type BankView, type TxFilter } from './bankModel';
+import { BANK_FILTER_OPTIONS, BANK_VIEWS, coveredPeriod, latestImportWarnings, pickAccount, type BankAccount, type BankView, type TxFilter } from './bankModel';
 import { useBankAccounts } from './bankQueries';
 import { isBatchOfXml } from './batchModel';
 import { BankConnectionPanel } from './BankConnection';
@@ -18,7 +19,7 @@ import { TransactionDetail } from './TransactionDetail';
 import { TransactionList } from './TransactionList';
 import styles from './Bank.module.css';
 
-export interface BankSearch {
+export interface BankSearch extends ListFilterSearch {
   account?: string;
   view?: BankView;
   state?: TxFilter;
@@ -124,6 +125,9 @@ export function BankPage({ search }: { search: BankSearch }) {
   const panel = useRef<HTMLElement>(null);
 
   const account = pickAccount(accounts, search.account);
+  // A running import belongs to the account it started on: switching the account ends it instead of carrying it over.
+  const shownAccountId = account?.id;
+  useEffect(() => setFlow(undefined), [shownAccountId]);
   const view: BankView = search.view ?? 'transactions';
   const filter: TxFilter = search.state ?? 'open';
 
@@ -340,7 +344,7 @@ export function BankPage({ search }: { search: BankSearch }) {
           </Alert>
         )}
         <HeadStrip bankAccountId={account.id} currency={account.currency} />
-        <ConnectionSection account={account} />
+        <ConnectionSection key={account.id} account={account} />
         {note === 'one' && (
           <Alert kind="info" live={false}>
             <span>{t('bankImport.oneAtATime')}</span>
@@ -394,7 +398,10 @@ export function BankPage({ search }: { search: BankSearch }) {
                 bankAccountId={account.id}
                 filter={filter}
                 search={search.q ?? ''}
+                filters={parseListFilters({ ...search }, BANK_FILTER_OPTIONS)}
+                currency={account.currency}
                 selectedId={search.tx}
+                onFilters={(next: ListFilters) => update({ ...Object.fromEntries(LIST_FILTER_KEYS.map((key) => [key, null])), ...listFiltersToSearch(next), tx: null } as Parameters<typeof update>[0])}
                 onFilter={(next) => update({ state: next === 'open' ? null : next, tx: null })}
                 onSearch={(text) => update({ q: text === '' ? null : text }, { replace: true })}
               />

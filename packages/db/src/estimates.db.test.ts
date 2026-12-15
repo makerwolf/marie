@@ -48,9 +48,9 @@ describe.skipIf(!databaseTestsEnabled)('estimates on PostgreSQL', () => {
   };
   const rows = async (sql: string, params: unknown[] = []) => (await t.admin.query(sql, params)).rows;
   const asApp = <T>(work: (client: import('pg').PoolClient) => Promise<T>) => inOrganization(t.app, org.id, work, { type: 'user', id: org.user });
-  const draft = (extra: Record<string, unknown> = {}) => run('estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }], ...extra });
+  const draft = (extra: Record<string, unknown> = {}) => run('estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }], ...extra });
   const sent = async (extra: Record<string, unknown> = {}) => run('estimate.issue', { id: (await draft(extra))['id'] });
-  const invoiceDraft = () => run('invoice.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ description: 'Fotoshooting', unitPrice: 1000_00 }] });
+  const invoiceDraft = () => run('invoice.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }] });
 
   beforeAll(async () => {
     t = await createTestDatabase();

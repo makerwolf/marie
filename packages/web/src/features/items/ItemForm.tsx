@@ -4,6 +4,8 @@ import { ApiError } from '../../api/errors';
 import { callCommand, type CommandInput } from '../../api/client';
 import { commandQuery, useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
+import { cleanDescription, descriptionTooLong } from '../../lib/descriptionText';
+import { RichTextField } from '../../ui/richtext/RichTextField';
 import { minorToInput, parseMoneyText } from '../../lib/moneyInput';
 import { ErrorNotice } from '../../ui/Alert';
 import { Field, TextField } from '../../ui/Field';
@@ -16,7 +18,8 @@ type Input = CommandInput<'item.create'>;
 interface FormState {
   number: string;
   name: string;
-  description: string;
+  /** The formatted description (ADR-0054): the stored structure goes back unchanged until the person changes it. */
+  description: Item['description'];
   unit: Item['unit'];
   price: string;
   accountId: string;
@@ -29,7 +32,7 @@ function initialState(item: Item | undefined, locale: string): FormState {
   return {
     number: item?.number ?? '',
     name: item?.name ?? '',
-    description: item?.description ?? '',
+    description: item?.description ?? null,
     unit: item?.unit ?? 'piece',
     price: item === undefined ? '' : minorToInput(item.unitPriceNet, locale),
     accountId: item?.accountId ?? '',
@@ -64,7 +67,7 @@ export function ItemForm({ item, onSaved, onCancel, onReload }: { item?: Item | 
       const input: Input = {
         number: blank(state.number),
         name: state.name.trim(),
-        description: blank(state.description),
+        description: cleanDescription(state.description),
         unit: state.unit,
         unitPriceNet: parsed.minor,
         accountId: state.accountId === '' ? null : state.accountId,
@@ -86,7 +89,7 @@ export function ItemForm({ item, onSaved, onCancel, onReload }: { item?: Item | 
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     setShowMissing(true);
-    if (state.name.trim() === '' || price === undefined || !price.ok) return;
+    if (state.name.trim() === '' || price === undefined || !price.ok || descriptionTooLong(state.description)) return;
     save.mutate();
   };
 
@@ -100,11 +103,9 @@ export function ItemForm({ item, onSaved, onCancel, onReload }: { item?: Item | 
           </button>
         </div>
       )}
-      <TextField label={t('item.name')} value={state.name} onChange={(event) => set('name', event.target.value)} error={nameError} required autoComplete="off" maxLength={200} />
+      <TextField label={t('item.name')} value={state.name} onChange={(event) => set('name', event.target.value)} error={nameError} required autoComplete="off" maxLength={300} />
       <TextField label={t('item.number')} value={state.number} onChange={(event) => set('number', event.target.value)} hint={t('item.number.hint')} autoComplete="off" maxLength={50} />
-      <Field label={t('item.description')} hint={t('item.description.hint')}>
-        {(aria) => <textarea className="input" rows={3} {...aria} value={state.description} onChange={(event) => set('description', event.target.value)} maxLength={2000} />}
-      </Field>
+      <RichTextField label={t('item.description')} hint={t('item.description.hint')} value={state.description} onChange={(description) => set('description', description)} />
       <div className="cluster">
         <Field label={t('item.unit')}>
           {(aria) => (

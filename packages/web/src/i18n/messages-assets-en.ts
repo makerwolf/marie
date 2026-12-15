@@ -28,6 +28,8 @@ export const assetsEn = {
   'check.asset_on_credit_note': 'Line {line}: a credit note cannot be capitalised.',
 
   // --- register
+  'assets.filter.label': 'Filter by acquisition cost',
+  'assets.filtered': 'filtered',
   'assets.title': 'Asset register',
   'assets.lead': 'The depreciable fixed assets with acquisition, cost, supplier, useful life, depreciation and remaining value (§ 7 para 3 EStG).',
   'assets.year': 'Year',

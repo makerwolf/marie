@@ -17,6 +17,7 @@ import {
   type PrintableSeller,
   type VatCategory,
 } from '@marie/einvoice';
+import { richTextToPlain } from '@marie/richtext';
 import { UNIT_CODES } from './repository.js';
 import { discountOf, type DocumentDiscountInput } from './totals.js';
 import type {
@@ -143,7 +144,8 @@ function codeOf(codes: readonly TaxCode[], key: string): TaxCode | undefined {
 /** The document as the country rules read it. `codes` are the tax codes valid on the date of supply. */
 export function factsOf(view: DocumentView, seller: InvoiceParty, buyer: InvoiceParty, codes: readonly TaxCode[]): InvoiceFacts {
   const lines = view.lines.map((line): InvoiceLineFacts => ({
-    description: line.description,
+    // the country rules read the name of the line (ADR-0054 section 10)
+    description: line.name,
     quantityMilli: line.quantityMilli,
     taxCodeKey: line.taxCodeKey,
     rateBp: line.rateBp,
@@ -259,6 +261,27 @@ export function printableSellerOf(organization: PrintInput['organization'], loca
   };
 }
 
+/** The one stored text of a legacy line (ADR-0054), undefined for a line of the new model. */
+const legacyOf = (line: DocumentLineRecord): string | undefined => (line.legacyText === undefined || line.legacyText === null ? undefined : line.legacyText);
+
+/** The text of a line as the PDF draws it today: a legacy line as stored, otherwise the name and the plain text of the description below it. */
+function printedText(line: DocumentLineRecord): string {
+  const legacy = legacyOf(line);
+  if (legacy !== undefined) return legacy;
+  const plain = richTextToPlain(line.description);
+  return plain === '' ? line.name : `${line.name}\n${plain}`;
+}
+
+/** BT-153 and BT-154: a legacy line is split at its first line break as it always was; any other has its name and the plain text of its description. */
+function e16931TextOf(line: DocumentLineRecord): { readonly name: string; readonly description?: string } {
+  const legacy = legacyOf(line);
+  if (legacy !== undefined) {
+    return { name: legacy.split('\n')[0] as string, ...(legacy.includes('\n') && { description: legacy.split('\n').slice(1).join('\n') }) };
+  }
+  const plain = richTextToPlain(line.description);
+  return { name: line.name, ...(plain !== '' && { description: plain }) };
+}
+
 export function printableOf(input: PrintInput): PrintableInvoice {
   const { view, organization, contact, labels } = input;
   const locale = view.language;
@@ -270,7 +293,9 @@ export function printableOf(input: PrintInput): PrintableInvoice {
       : undefined;
     return {
       position: line.position,
-      description: line.description,
+      // What the renderer draws for now: a legacy line its one text as stored, any other the name and below it the description as plain text (slice 2 draws the structure).
+      description: printedText(line),
+      ...(legacyOf(line) === undefined && { name: line.name, richDescription: line.description }),
       quantityMilli: line.quantityMilli,
       unitLabel: labels[`unit.${line.unit}`] ?? line.unit,
       unitPrice: line.unitPrice,
@@ -349,7 +374,8 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
   }
   const exemptionReasons: Partial<Record<VatCategory, string>> = {};
   const invoiceLines: InvoiceLine[] = [];
-  const documentAllowances = new Map<string, { amount: number; baseAmount: number; vatCategory: VatCategory; vatRate: number }>();
+  /** Per VAT category and rate: the allowance share and the base of every line of the group (a group has an allowance when a share is not 0). */
+  const documentAllowanceGroups = new Map<string, { amount: number; baseAmount: number; vatCategory: VatCategory; vatRate: number }>();
   for (const line of view.lines) {
     const code = codeOf(codes, line.taxCodeKey);
     if (code === undefined) return { skippedReason: `Tax code ${line.taxCodeKey} is not known on the date of supply.` };
@@ -359,6 +385,8 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
     const category = code.en16931Category as VatCategory;
     // BR-IC-11: an intra-community supply needs a delivery date or an invoice period, and an advance invoice with no agreed time of supply has neither.
     if (category === 'K' && !datedSupply) return { skippedReason: 'An advance invoice with no agreed time of supply cannot carry e-invoice data for an intra-community supply (rule BR-IC-11 needs a delivery date or a period); the invoice is a plain PDF.' };
+    // BR-IC-02: an intra-community supply carries the seller's VAT ID (BT-31) and the buyer's VAT ID (BT-48).
+    if (category === 'K' && (!hasVatId || blankToUndefined(contact.vatId) === undefined)) return { skippedReason: 'An intra-community supply needs the VAT ID of the seller and of the buyer on the e-invoice (rule BR-IC-02); the invoice is a plain PDF.' };
     if (category !== 'S' && exemptionReasons[category] === undefined) {
       const note = notes.find((candidate) => candidate.key === code.invoiceNoteKey);
       if (note === undefined) return { skippedReason: `Tax code ${line.taxCodeKey} needs an exemption reason text, and the document carries no note for it.` };
@@ -367,8 +395,7 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
     const sign = cancellation ? -1 : 1;
     invoiceLines.push({
       id: String(line.position),
-      name: line.description.split('\n')[0] as string,
-      ...(line.description.includes('\n') && { description: line.description.split('\n').slice(1).join('\n') }),
+      ...e16931TextOf(line),
       quantityMilli: sign * line.quantityMilli,
       unitCode: UNIT_CODES[line.unit],
       unitPrice: line.unitPriceNet,
@@ -376,16 +403,15 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
       vatRate: category === 'S' ? line.rateBp : 0,
       ...(line.discountNet !== 0 && { allowance: sign * line.discountNet }),
     });
-    // BG-20: the discount on the whole document, per VAT category and rate: the shares of the lines, and the net they were taken from
+    // BG-20: the discount on the whole document, per VAT category and rate: the shares of the lines, and the net they were taken from (the base is every line of the group, also one whose share rounds to 0)
     const share = line.documentDiscountNet ?? 0;
-    if (share !== 0) {
-      const vatRate = category === 'S' ? line.rateBp : 0;
-      const group = documentAllowances.get(`${category}|${vatRate}`) ?? { amount: 0, baseAmount: 0, vatCategory: category, vatRate };
-      group.amount += share;
-      group.baseAmount += line.net + share;
-      documentAllowances.set(`${category}|${vatRate}`, group);
-    }
+    const vatRate = category === 'S' ? line.rateBp : 0;
+    const group = documentAllowanceGroups.get(`${category}|${vatRate}`) ?? { amount: 0, baseAmount: 0, vatCategory: category, vatRate };
+    group.amount += share;
+    group.baseAmount += line.net + share;
+    documentAllowanceGroups.set(`${category}|${vatRate}`, group);
   }
+  const documentAllowances = [...documentAllowanceGroups.values()].filter((group) => group.amount !== 0);
   const seller: Party = {
     name: organization.legalName,
     address: { line1: organization.addressLine1, ...(blankToUndefined(organization.addressLine2) !== undefined && { line2: organization.addressLine2 as string }), postCode: organization.postalCode, city: organization.city, countryCode: organization.country },
@@ -424,8 +450,8 @@ export function en16931Of(input: PrintInput, codes: readonly TaxCode[]): En16931
       prepaidAmount: final.deductedGross,
     }),
     lines: invoiceLines,
-    ...(documentAllowances.size > 0 && {
-      documentAllowances: [...documentAllowances.values()].map((group) => ({
+    ...(documentAllowances.length > 0 && {
+      documentAllowances: documentAllowances.map((group) => ({
         amount: (cancellation ? -1 : 1) * group.amount,
         baseAmount: (cancellation ? -1 : 1) * group.baseAmount,
         ...(view.discount != null && 'percentBp' in view.discount && { percentBp: view.discount.percentBp }),

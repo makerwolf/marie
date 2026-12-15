@@ -316,7 +316,10 @@ Es gibt bis zu drei Abschnitte:
     Rechnungen mit doppelter Kennung, Rechnungen, die noch auf die Zuordnung oder die Währungswahl warten, und Rechnungen,
     aus denen sich kein Beleg lesen lässt. Gibt es dieselbe Rechnung später doch als Rechnung (die Zuordnung hat sich
     geändert), legt MARIE nicht beides an: Was schon da ist, bleibt; der Probelauf-Bericht zählt es.
-  Eine Wahl lässt sich mit **Zurücknehmen** zurücknehmen. Eine Wahl ist keine steuerliche Beurteilung.
+  Eine Wahl lässt sich beim Beleg mit **Zurücknehmen** zurücknehmen. Unter jedem der beiden Wege steht, wie viele
+  Belege des Grundes so entschieden sind (etwa „5 Belege werden ausgelassen.“); **Alle … zurücknehmen** daneben macht
+  sie alle wieder offen, auch nach einem versehentlichen **Alle … offenen auslassen**. Die anders entschiedenen Belege
+  bleiben, wie sie sind. Eine Wahl ist keine steuerliche Beurteilung.
 - **Das bleibt im alten System**: Belege, für die MARIE keinen anderen Weg hat: Entwürfe, stornierte und Storno-Rechnungen, Rechnungen mit Betrag null oder negativem Betrag, Belege mit
   doppelter Kennung im Export, Zahlungen ans Finanzamt, private Zahlungen und Einkommensteuer sowie Einnahmebelege, die
   die Zuordnung als Ausgabe führt. Mit **... bleiben im alten System:
@@ -388,6 +391,8 @@ Danach gehen Sie mit dem Übertrag weiter: Eröffnungssalden, Umsatzsteuer der a
 | Abrechnungen mit mehreren Verknüpfungen auf einer Banktransaktion | wenn alle Belege geplant sind und am selben Tag bezahlt, mit einer Sammelbuchung ([bank.md](bank.md)) |
 | Fremdwährung | Ausgabenbelege in Fremdwährung nach Ihrer Wahl (Schritt 2); Belege (Ausgabe und Einnahme) abgeschlossener Jahre wie gebucht |
 | Nummernkreise | von Rechnungen und Angeboten, wenn MARIEs Kreis noch keine Nummer vergeben hat |
+| Summen mit Rundungscent | Weichen die Summen im Kopf eines Belegs, einer Rechnung oder eines Angebots nur um Rundungscents von den Positionen ab (höchstens einen Cent je Position, je Steuersatz) (das alte System rundet einen halben Cent im Kopf und in den Positionen verschieden), gelten die Summen des Kopfes; der Cent wird auf die größte Position des Steuersatzes gelegt und im Bericht gezählt. Größere Unterschiede („Summen stimmen nicht“) lassen den Beleg weiterhin aus |
+| Rabatt auf das ganze Dokument (Rechnungen) | In abgeschlossenen Jahren wird nach dem Rabatt gebucht, in offenen Jahren kommt die Rechnung mit dem Rabatt (netto) und ihren Zeilen vor dem Rabatt; bei Anzahlungsrechnungen wird der Rabatt abgelehnt |
 
 Nicht übernommen werden: Auftragsbestätigungen und Lieferscheine, Gutschriften und Rückzahlungen, Stornos und
 stornierte Rechnungen, Anzahlungs- und Schlussrechnungen des alten Systems,
