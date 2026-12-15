@@ -2,7 +2,8 @@ import { Field } from '../../ui/Field';
 import { useI18n } from '../../i18n';
 import { CheckInput, Group, NumberInput, SelectInput } from './controls';
 import { ImageControl } from './ImageControl';
-import { alignedImages, extraHeadingId, extraSizePt, extrasOf, nextExtraId, problemWords, withExtras, type Extra, type ExtraArea, type LayoutOptions, type Problem, type Working } from './model';
+import { alignedImages, extraSizePt, extrasOf, nextExtraId, problemWords, withExtras, type Extra, type ExtraArea, type LayoutOptions, type Problem, type Working } from './model';
+import { extraSection } from './sections';
 import styles from './Layouts.module.css';
 
 const AREAS: readonly ExtraArea[] = ['letterhead', 'footer', 'bodyEnd'];
@@ -51,27 +52,7 @@ export function ExtrasSection({ working, options, problems, disabled, pageWidthM
   const groupNotes = problems.filter((problem) => problem.path === 'extras').map((problem) => problemWords(problem, i18n));
 
   return (
-    <Group id="layout-g-extras" title={t('layouts.group.extras')}>
-      <p className="muted">{t('layouts.extras.lead', { max: ranges.extrasMax })}</p>
-      {groupNotes.map((note, index) => (
-        <div key={index} className="field-error">
-          {note}
-        </div>
-      ))}
-      {!disabled && (
-        <div className="cluster">
-          <button type="button" className="btn" disabled={full} onClick={() => add('text')} data-testid="extras-add-text">
-            {t('layouts.extras.addText')}
-          </button>
-          <button type="button" className="btn" disabled={full} onClick={() => add('image')} data-testid="extras-add-image">
-            {t('layouts.extras.addImage')}
-          </button>
-          <span className="muted" data-testid="extras-count">
-            {t('layouts.extras.count', { n: extras.length, max: ranges.extrasMax })}
-          </span>
-        </div>
-      )}
-      {extras.length === 0 && <p className="muted">{t('layouts.extras.none')}</p>}
+    <>
       {extras.map((extra, index) => {
         const number = extras.slice(0, index + 1).filter((other) => other.kind === extra.kind).length;
         const name = t(extra.kind === 'text' ? 'layouts.extras.titleText' : 'layouts.extras.titleImage', { n: number });
@@ -81,19 +62,16 @@ export function ExtrasSection({ working, options, problems, disabled, pageWidthM
           return problem === undefined ? undefined : problemWords(problem, i18n);
         };
         const text = extra.text ?? '';
-        const heading = extraHeadingId(extra.id);
         return (
-          <section key={extra.id} className={styles['extraCard']} aria-labelledby={heading} data-testid={`extra-card-${extra.id}`} data-kind={extra.kind}>
-            <div className={styles['extraHead']}>
-              <h4 id={heading} className="h4" tabIndex={-1}>
-                {name}
-              </h4>
+          <Group key={extra.id} section={extraSection(extra.id)} title={name}>
+            <div className={styles['extraBody']} data-testid={`extra-card-${extra.id}`} data-kind={extra.kind}>
               {!disabled && (
-                <button type="button" className="btn btn-sm" onClick={() => set(extras.filter((other) => other.id !== extra.id))} data-testid={`extra-remove-${extra.id}`}>
-                  {t('layouts.extras.remove', { name })}
-                </button>
+                <div className={styles['extraHead']}>
+                  <button type="button" className="btn btn-sm" onClick={() => set(extras.filter((other) => other.id !== extra.id))} data-testid={`extra-remove-${extra.id}`}>
+                    {t('layouts.extras.remove', { name })}
+                  </button>
+                </div>
               )}
-            </div>
             {notes.map((note, at) => (
               <div key={at} className="field-error" data-testid="extra-problem">
                 {note}
@@ -171,9 +149,32 @@ export function ExtrasSection({ working, options, problems, disabled, pageWidthM
                 <p className="hint">{t('layouts.extras.imageHint')}</p>
               </>
             )}
-          </section>
+            </div>
+          </Group>
         );
       })}
-    </Group>
+      <Group section="extrasAdd" title={t('layouts.section.extrasAdd')}>
+      <p className="muted">{t('layouts.extras.lead', { max: ranges.extrasMax })}</p>
+      {groupNotes.map((note, index) => (
+        <div key={index} className="field-error">
+          {note}
+        </div>
+      ))}
+      {!disabled && (
+        <div className="cluster">
+          <button type="button" className="btn" disabled={full} onClick={() => add('text')} data-testid="extras-add-text">
+            {t('layouts.extras.addText')}
+          </button>
+          <button type="button" className="btn" disabled={full} onClick={() => add('image')} data-testid="extras-add-image">
+            {t('layouts.extras.addImage')}
+          </button>
+          <span className="muted" data-testid="extras-count">
+            {t('layouts.extras.count', { n: extras.length, max: ranges.extrasMax })}
+          </span>
+        </div>
+      )}
+        {extras.length === 0 && <p className="muted">{t('layouts.extras.none')}</p>}
+      </Group>
+    </>
   );
 }

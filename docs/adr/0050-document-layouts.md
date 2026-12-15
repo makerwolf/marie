@@ -657,3 +657,32 @@ Slice 6 and the block sizes were built beside the review fixes, ADR-0054 and oth
 - Unknown keys are refused in `infoBlock`, `extras` and `letterPaper` as well; copying and restoring a stored layout lets them through.
 - The formatted description of a line follows the type size of the table. A description with a character its font lacks is set in Inter as a
   whole; the italic files of an own font are drawn there.
+
+## As built (editor panes, 2026-12-15)
+
+The layout editor screen was rebuilt as the owner decided. From 56 rem the page takes the full width of the browser (`data-wide` on its
+root element, read by `.main:has(> [data-wide])` of the shell): the preview stands on the left and takes all the width that is left, its
+height reaching the bottom of the window; the panel stands on the right at a fixed 28 rem and scrolls on its own, and the bar with the state,
+"Verwerfen" and "Übernehmen" is the last element of that column, so it is always visible. A toolbar above the preview holds the sample
+document, the document kind (moved out of the panel) and "Rahmen zeigen"; choosing a kind other than "Alle" opens the table section.
+Below 56 rem the order is the old one (settings, then preview), without frames.
+
+The panel is an accordion in solo mode: every section heading is a button (`aria-expanded`, `aria-controls`) and at most one section is
+open. Today's groups "Briefkopf" and "Texte" were split by element: Seite, Schrift und Farbe, Briefpapier, Folgeseiten, Logo (called
+"Firmenname" while the layout has no logo file), Kontaktblock, Anschriftfeld (return line and address field), Belegdaten, Titel, Texte,
+Positionstabelle, Summen, Zahlung (payment text size and the place of the code), Fußzeile, one section per further element, "Element
+hinzufügen" and Versionen. Every control and its disabling (letter paper, kind mode, read-only) is unchanged; bodies stay in the document
+while closed, so typed values survive. `sections.ts` holds the mapping from frames and from the server's problem paths to sections.
+
+Preview and panel share one selection in the editor (open section, and the chosen frame if any; not in the URL). A click on a frame (or
+the start of a drag) selects it and opens its section (the focus goes to the heading on a click); the frame stays highlighted, and a footer
+column is marked inside the footer section. A section opened by its heading highlights its frames, closing it clears the selection;
+Escape and a click on a free spot of the page (a press that began on a free spot, so the click that ends a drag does not count) clear it
+as well. A section whose path prefix has a server problem carries a red (error) or yellow (hint) dot with a text for screen readers, also
+when collapsed; each entry of the error and hint lists is a button that opens its section.
+
+Limits: not seen by the owner, on a real phone, in dark mode (seen in the e2e screenshots, German and English, light and dark, at 1280 px
+only) or with a screen reader; the panel scrolls its open section to the top by itself (a window shorter than the toolbar leaves a small
+preview); the selection of an element with two frames (Anschriftfeld, Zahlung) highlights both when it comes from the heading; the
+panel is a plain list of disclosures, not a landmark per section; a drag selects before it moves, so a drag of a frame always opens its
+section.

@@ -48,6 +48,21 @@
   outline-offset: 1px;
 }
 
+.frame[data-selected='true'] {
+  z-index: 3;
+}
+
+.frame[data-selected='true'] .hit {
+  border-style: solid;
+  border-width: 2px;
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.frame[data-selected='true'] .label {
+  display: flex;
+}
+
 .dragged .hit {
   opacity: 0.4;
 }

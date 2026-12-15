@@ -76,13 +76,13 @@ const FRAMES: PageFrame[] = [
 
 function setup(extra: Partial<FramesProps> = {}) {
   const onChange = vi.fn();
-  const onJump = vi.fn();
+  const onSelect = vi.fn();
   renderIn(
     <div style={{ position: 'relative' }}>
-      <LayoutFrames page={1} width={420} height={594} frames={FRAMES} pageMm={{ width: 210, height: 297 }} working={WORKING} options={OPTIONS} disabled={false} onChange={onChange} onJump={onJump} {...extra} />
+      <LayoutFrames page={1} width={420} height={594} frames={FRAMES} pageMm={{ width: 210, height: 297 }} working={WORKING} options={OPTIONS} disabled={false} onChange={onChange} onSelect={onSelect} {...extra} />
     </div>,
   );
-  return { onChange, onJump };
+  return { onChange, onSelect };
 }
 
 const drag = (element: HTMLElement, from: { x: number; y: number }, to: { x: number; y: number }, extra: { shiftKey?: boolean; altKey?: boolean } = {}): void => {
@@ -97,8 +97,8 @@ const release = (): void => {
 describe('frames over the page', () => {
   it('shows the frames of the shown page, each as a button that names the element', () => {
     setup();
-    expect(screen.getByRole('button', { name: 'Logo: zu den Einstellungen springen' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Fußzeile, Spalte 2: zu den Einstellungen springen' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Logo: auswählen und Einstellungen öffnen' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Fußzeile, Spalte 2: auswählen und Einstellungen öffnen' })).toBeInTheDocument();
     // The second page has its own footer column frame only on that page.
     expect(screen.getAllByTestId('frame-footerColumn-0')).toHaveLength(1);
   });
@@ -125,7 +125,7 @@ describe('frames over the page', () => {
 
   it('takes the block with the number and the dates to a free position with a plain drag, and resizes it at its corner', () => {
     const info: PageFrame = { element: 'infoBlock', page: 1, xMm: 125, yMm: 51, widthMm: 65, heightMm: 40 };
-    const { onChange, onJump } = setup({ frames: [...FRAMES, info] });
+    const { onChange, onSelect } = setup({ frames: [...FRAMES, info] });
     drag(screen.getByTestId('frame-infoBlock'), { x: 300, y: 150 }, { x: 300, y: 170 });
     release();
     expect(onChange).toHaveBeenCalledTimes(1);
@@ -134,21 +134,53 @@ describe('frames over the page', () => {
     drag(corner, { x: 380, y: 182 }, { x: 380, y: 142 });
     release();
     expect(onChange.mock.calls.at(-1)?.[0].layout.infoBlock.free).toMatchObject({ yMm: 51, widthMm: 65, maxHeightMm: 20.5 });
-    expect(onJump).not.toHaveBeenCalled();
+    // The start of a drag selects (without moving the focus); no click came.
+    expect(onSelect.mock.calls.every((call) => call[1] === false)).toBe(true);
   });
 
-  it('jumps to the group of the element on a click', () => {
-    const { onJump } = setup();
+  it('selects the element at the start of a drag, without the focus', () => {
+    const { onSelect } = setup();
+    fireEvent.pointerDown(screen.getByTestId('frame-logo'), { clientX: 100, clientY: 40, button: 0, pointerId: 1 });
+    expect(onSelect).toHaveBeenCalledWith({ element: 'logo' }, false);
+    release();
+  });
+
+  it('selects the element on a click (with the focus to its section)', () => {
+    const { onSelect } = setup();
     fireEvent.click(screen.getByTestId('frame-logo'));
     fireEvent.click(screen.getByTestId('frame-paymentCode'));
     fireEvent.click(screen.getByTestId('frame-footerColumn-1'));
-    expect(onJump.mock.calls.map((call) => call[0])).toEqual(['layout-g-letterhead', 'layout-g-payment', 'layout-g-footer']);
+    expect(onSelect.mock.calls).toEqual([
+      [{ element: 'logo' }, true],
+      [{ element: 'paymentCode' }, true],
+      [{ element: 'footerColumn', index: 1 }, true],
+    ]);
+  });
+});
+
+describe('the selection', () => {
+  it('marks the selected frame, and only the chosen column of the footer', () => {
+    setup({ selection: { section: 'footer', frame: { element: 'footerColumn', index: 1 } } });
+    const marked = document.querySelectorAll('[data-selected="true"]');
+    expect([...marked].map((node) => node.getAttribute('data-index'))).toEqual(['1']);
+    expect(screen.getByTestId('frame-footerColumn-1')).toHaveAttribute('aria-current', 'true');
+    expect(screen.getByTestId('frame-footerColumn-0')).not.toHaveAttribute('aria-current');
+  });
+
+  it('marks every frame of a section that was opened by its heading', () => {
+    setup({ selection: { section: 'address' } });
+    expect([...document.querySelectorAll('[data-selected="true"]')].map((node) => node.getAttribute('data-element'))).toEqual(['returnAddress', 'addressField']);
+  });
+
+  it('marks nothing without a selection', () => {
+    setup();
+    expect(document.querySelector('[data-selected="true"]')).toBeNull();
   });
 });
 
 describe('dragging', () => {
   it('moves the logo to the nearest place on release: one change, and not a click', () => {
-    const { onChange, onJump } = setup();
+    const { onChange, onSelect } = setup();
     const logo = screen.getByTestId('frame-logo');
     drag(logo, { x: 100, y: 40 }, { x: 320, y: 60 });
     // While dragging: the allowed places are shown, the nearest is highlighted, an outline follows.
@@ -163,7 +195,7 @@ describe('dragging', () => {
     expect(next.layout.letterhead.logo.place).toBe('right');
     expect(live).toBe(false);
     expect(screen.queryByTestId('layout-ghost')).toBeNull();
-    expect(onJump).not.toHaveBeenCalled();
+    expect(onSelect.mock.calls).toEqual([[{ element: 'logo' }, false]]);
   });
 
   it('keeps the place when the drop is nearest to it', () => {
@@ -211,7 +243,7 @@ describe('dragging', () => {
   });
 
   it('locks the address field and the return address: a lock mark, the sentence, no dragging', () => {
-    const { onChange, onJump } = setup();
+    const { onChange, onSelect } = setup();
     expect(screen.getAllByTestId('frame-lock')).toHaveLength(2);
     expect(screen.getByTestId('frame-addressField')).toHaveAttribute('title', expect.stringContaining('Die Lage folgt dem Fenster des Kuverts'));
     drag(screen.getByTestId('frame-addressField'), { x: 100, y: 160 }, { x: 300, y: 160 });
@@ -219,18 +251,18 @@ describe('dragging', () => {
     release();
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('frame-addressField'));
-    expect(onJump).toHaveBeenCalledWith('layout-g-address');
+    expect(onSelect).toHaveBeenCalledWith({ element: 'addressField' }, true);
   });
 
-  it('does not drag a layout that cannot be changed, but still jumps', () => {
-    const { onChange, onJump } = setup({ disabled: true });
+  it('does not drag a layout that cannot be changed, but still selects', () => {
+    const { onChange, onSelect } = setup({ disabled: true });
     expect(screen.queryByTestId('frame-logo-resize')).toBeNull();
     drag(screen.getByTestId('frame-logo'), { x: 100, y: 40 }, { x: 320, y: 60 });
     expect(screen.queryByTestId('layout-ghost')).toBeNull();
     release();
     expect(onChange).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('frame-logo'));
-    expect(onJump).toHaveBeenCalledOnce();
+    expect(onSelect).toHaveBeenCalledOnce();
   });
 });
 
@@ -363,7 +395,7 @@ describe('free positions', () => {
   });
 
   it('moves a free element with the arrow keys by 0.5 mm, with Shift by 5 mm, and Tab is not caught', () => {
-    const { onChange, onJump } = setup({ working: freeLogo('left', 20, 10) });
+    const { onChange, onSelect } = setup({ working: freeLogo('left', 20, 10) });
     const logo = screen.getByTestId('frame-logo');
     fireEvent.keyDown(logo, { key: 'ArrowRight' });
     expect(lastOf(onChange)[0].layout.letterhead.logo.free).toEqual({ anchor: 'left', xMm: 20.5, yMm: 10 });
@@ -374,7 +406,7 @@ describe('free positions', () => {
     expect(onChange.mock.calls.length).toBe(before);
     // A click (Enter on a button) still jumps to the settings.
     fireEvent.click(logo);
-    expect(onJump).toHaveBeenCalledWith('layout-g-letterhead');
+    expect(onSelect).toHaveBeenCalledWith({ element: 'logo' }, true);
   });
 
   it('keeps a small frame of a free element a keyboard target of at least 24 px, a placed one a mark for the pointer only', () => {
@@ -434,12 +466,12 @@ describe('further elements (extras)', () => {
     { element: 'extra', id: 'e2', kind: 'image', page: 1, xMm: 150, yMm: 150, widthMm: 40, heightMm: 25 },
   ];
 
-  it('shows a frame per extra, named by its number, and a click jumps to its card', () => {
-    const { onJump } = setup({ frames: extraFrames, working: withExtras(slogan, seal) });
-    fireEvent.click(screen.getByRole('button', { name: 'Zusätzliches Element 1: zu den Einstellungen springen' }));
-    expect(onJump).toHaveBeenLastCalledWith('layout-extra-e1');
+  it('shows a frame per extra, named by its number, and a click selects it', () => {
+    const { onSelect } = setup({ frames: extraFrames, working: withExtras(slogan, seal) });
+    fireEvent.click(screen.getByRole('button', { name: 'Zusätzliches Element 1: auswählen und Einstellungen öffnen' }));
+    expect(onSelect).toHaveBeenLastCalledWith({ element: 'extra', id: 'e1' }, true);
     fireEvent.click(screen.getByTestId('frame-extra-e2'));
-    expect(onJump).toHaveBeenLastCalledWith('layout-extra-e2');
+    expect(onSelect).toHaveBeenLastCalledWith({ element: 'extra', id: 'e2' }, true);
   });
 
   it('drags a letterhead extra like a free element, inside its area, relative to its anchor', () => {
@@ -474,13 +506,13 @@ describe('further elements (extras)', () => {
   });
 
   it('does not drag an extra at the end of the body', () => {
-    const { onChange, onJump } = setup({ frames: extraFrames, working: withExtras(seal) });
+    const { onChange, onSelect } = setup({ frames: extraFrames, working: withExtras(seal) });
     drag(screen.getByTestId('frame-extra-e2'), { x: 300, y: 300 }, { x: 340, y: 330 });
     release();
     expect(onChange).not.toHaveBeenCalled();
     expect(screen.queryByTestId('frame-free-resize')).not.toBeInTheDocument();
     // a plain click still jumps
     fireEvent.click(screen.getByTestId('frame-extra-e2'));
-    expect(onJump).toHaveBeenCalledWith('layout-extra-e2');
+    expect(onSelect).toHaveBeenCalledWith({ element: 'extra', id: 'e2' }, true);
   });
 });

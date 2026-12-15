@@ -30,25 +30,56 @@ Version und der Status (**Standard**, **Mitgeliefert**). Genau ein Layout ist de
 
 ## Der Editor
 
-Auf einem breiten Bildschirm stehen die Einstellungen links und die Vorschau rechts, auf dem Telefon die
-Einstellungen mit der Vorschau darunter. Jede Einstellung ist ein beschriftetes Feld und mit der Tastatur
-erreichbar; das Ziehen auf der Seite ist eine zweite Möglichkeit für dieselben Einstellungen.
+Auf einem breiten Bildschirm (ab 56 rem, etwa 900 Pixel) nutzt die Seite die ganze Breite des Fensters. **Links**
+steht die Vorschau, sie nimmt allen übrigen Platz und reicht bis zum unteren Rand des Fensters. **Rechts** stehen die
+Einstellungen in einer festen Spalte; sie blättert für sich, die Vorschau bleibt stehen. Die Leiste mit dem Stand, **Verwerfen** und
+**Übernehmen** klebt unten an der Spalte und ist immer zu sehen. Auf dem Telefon stehen die Einstellungen mit der
+Vorschau darunter. Jede Einstellung ist ein beschriftetes Feld und mit der Tastatur erreichbar; das Ziehen auf der
+Seite ist eine zweite Möglichkeit für dieselben Einstellungen.
 
-Die Einstellungen sind in Gruppen geordnet:
+### Die Leiste über der Vorschau
 
-| Gruppe | Einstellungen |
+Über der Vorschau stehen die Wahl des **Beispiels**, die **Belegart** (siehe [Abweichungen je Belegart](#abweichungen-je-belegart))
+und der Schalter **Rahmen zeigen**. Wählen Sie eine andere Belegart als **Alle Belege**, öffnet sich der Bereich
+**Positionstabelle** von selbst, weil nur dort etwas für die Belegart zu ändern ist.
+
+### Die Bereiche der Einstellungen
+
+Die Einstellungen sind in **Bereiche** geordnet, wie auf einer Ziehharmonika: Jede Überschrift steht immer da, zu
+Beginn sind alle zugeklappt. Eine Überschrift ist eine Schaltfläche: Sie klappt den Bereich auf oder zu. **Es ist höchstens ein
+Bereich offen**; öffnen Sie einen, klappt der vorige zu. Zuerst kommt, was das ganze Dokument betrifft (**Seite**, **Schrift
+und Farbe**, **Briefpapier**, **Folgeseiten**), dann ein Bereich je Element der Seite, in der Reihenfolge der Tabelle
+unten. Hat ein Bereich ein Problem (siehe [Probleme und Hinweise](#probleme-und-hinweise)), trägt seine Überschrift einen
+roten Punkt (Fehler) oder einen gelben (Hinweis), auch zugeklappt; ein Screenreader liest dazu „enthält einen Fehler“ oder
+„enthält einen Hinweis“.
+
+### Auf der Seite auswählen
+
+Vorschau und Einstellungen teilen **eine Auswahl**. Ein Klick auf einen Rahmen in der Vorschau wählt das Element aus und
+öffnet seinen Bereich in der Spalte rechts (der Fokus liegt dann auf der Überschrift); auch der Beginn eines Ziehens wählt
+aus. Der gewählte Rahmen bleibt hervorgehoben. Bei einer Fußzeilenspalte öffnet sich die ganze Fußzeile, und die gewählte
+Spalte ist markiert. Öffnen Sie einen Bereich über seine Überschrift, ist sein Rahmen auf der Seite gewählt (hat er einen);
+klappen Sie ihn zu, ist nichts mehr gewählt. Ein Klick auf eine freie Stelle der Seite oder **Escape** hebt die Auswahl auf und
+klappt den Bereich zu. Die Auswahl steht nicht in der Adresse und überlebt kein Neuladen. Die Punkte in den Listen
+**Dieses Layout lässt sich so nicht übernehmen** und **Hinweise zu diesem Layout** sind Schaltflächen: Sie öffnen den Bereich,
+zu dem das Problem gehört, und wählen dessen Rahmen.
+
+| Bereich | Einstellungen |
 |---|---|
 | **Seite** | **Seitenrand links und rechts (mm)** |
 | **Schrift und Farbe** | **Grundschrift**, **Schrift der Überschriften** (oder **wie die Grundschrift**), **Schriftgröße (pt)**, **Akzentfarbe** als Farbwähler und als Farbwert `#rrggbb`. Unter der Schrift steht, für welche Schriftzeichen sie Zeichen hat (Latein, Griechisch, Kyrillisch). Unter der Farbe steht der Kontrast zu weißem Papier und der verlangte Mindestwert. |
 | **Briefpapier** | Ihr eigenes Briefpapier als Bild unter dem Inhalt (siehe unten): **Briefpapier hochladen (PNG oder JPEG)**, **Briefpapier entfernen**, **Folgeseiten** (**Dasselbe Briefpapier**, **Ein eigenes Briefpapier für die Folgeseiten**, **Weißes Papier, ohne Hintergrund**) und das Kästchen **Mein Briefpapier enthält die Pflichtangaben meines Unternehmens** |
-| **Briefkopf** | **Logo hochladen** (PNG oder JPEG), **Logo entfernen**, **Platz des Logos**, **Breite** und **Höhe des Logos (mm)**, Kontaktblock zeigen und sein **Platz**; für Logo und Kontaktblock die Wahl **Platz** oder **Freie Position** |
-| **Anschriftfeld** | **Form** (A oder B), **Fenster des Umschlags** (links oder rechts), **Absenderzeile**, **Falzmarken** |
+| **Logo** (ohne Logo-Datei **Firmenname**) | **Logo hochladen** (PNG oder JPEG), **Logo entfernen**, **Platz des Logos**, **Breite** und **Höhe des Logos (mm)**, die Wahl **Platz** oder **Freie Position**; ohne Logo die Schriftgröße des Firmennamens |
+| **Kontaktblock** | Kontaktblock zeigen, sein **Platz** (oder **Freie Position**) und seine Schriftgröße |
+| **Anschriftfeld** | **Form** (A oder B), **Fenster des Umschlags** (links oder rechts), **Absenderzeile**, **Falzmarken** und die Schriftgrößen von Absenderzeile und Empfänger |
 | **Belegdaten (Nummer, Datum …)** | Der Block mit Nummer, Daten, Zahlungsziel und UID: **Platz** oder **Freie Position** mit Breite und größter Höhe, **Bezeichnung und Wert** untereinander oder nebeneinander, Schriftgröße (siehe [Belegdaten](#belegdaten)) |
 | **Positionstabelle** | (Für eine Belegart siehe unten.) Welche der Spalten **Position** und **Einheit** gezeigt werden, und die Reihenfolge der Spalten mit den Knöpfen **nach vorn** und **nach hinten**. Bezeichnung (mit der Beschreibung darunter), Menge, Einzelpreis, Steuersatz und Betrag stehen immer in der Tabelle. Unter **Schrift** legt **Bezeichnung einer Position fett drucken** fest, ob die Bezeichnung fett über der Beschreibung steht. |
-| **Titel, Texte und Summen** | Die Schriftgrößen von Titel, Texten und Hinweisen, Summen und Zahlungsangaben |
-| **Zahlen mit Code** | **Platz des Zahlungscodes** (links oder rechts). Ob der Code gedruckt wird, entscheiden Sie bei **Meine Firma** und je Rechnung. |
+| **Titel**, **Texte und Hinweise**, **Summen** | Je Bereich die Schriftgröße des Blocks |
+| **Zahlung** | Die Schriftgröße der Zahlungsangaben und der **Platz des Zahlungscodes** (links oder rechts). Ob der Code gedruckt wird, entscheiden Sie bei **Meine Firma** und je Rechnung. |
 | **Fußzeile** | Eine bis vier Spalten. In jeder Spalte steht eine Reihe von Einträgen: eine Angabe aus Ihren Firmendaten (zum Beispiel **UID-Nummer**, **IBAN**) oder freier Text (bis 200 Zeichen). Jeder Eintrag lässt sich mit Knöpfen nach oben, nach unten, in die Spalte davor oder danach verschieben und entfernen. Dazu **Fußzeile auf jeder Seite** und **Seitenzahlen zeigen**. Je Spalte die Wahl **Platz** oder **Freie Position**. |
-| **Folgeseiten** | **Kleines Logo im Kopf der Folgeseiten** |
+| **Folgeseiten** | **Kleines Logo im Kopf der Folgeseiten** (im Bereich vor dem Logo, denn es betrifft das ganze Dokument) |
+| **Zusätzliche Elemente** | Ein Bereich je Element (**Text 1**, **Bild 1** …) und danach **Element hinzufügen** (siehe [Zusätzliche Elemente](#zusätzliche-elemente)) |
+| **Versionen** | Die Liste der Versionen (siehe [Übernehmen, Verwerfen, Versionen](#übernehmen-verwerfen-versionen)) |
 
 Alle Grenzen (Seitenrand, Schriftgröße, Logogröße, Zahl der Fußzeilenspalten) und die Liste der Schriften
 liefert der Server; die Seite rechnet sie nicht selbst nach.
@@ -61,8 +92,8 @@ das vorgewählte eines neuen Layouts. Ist ein Briefpapier gesetzt, druckt MARIE 
 
 Jeder Block der Seite kann eine eigene Schriftgröße in Punkt haben: Firmenname (wenn kein Logo gespeichert ist),
 Kontaktblock, Absenderzeile, Empfänger, Belegdaten, Titel, Texte und Hinweise, Tabelle, Summen, Zahlungsangaben und
-Fußzeile. Das Feld **Schriftgröße (pt)** steht in der Gruppe des Blocks; ein Klick auf den Block in der Vorschau führt
-dorthin.
+Fußzeile. Das Feld **Schriftgröße (pt)** steht im Bereich des Blocks; ein Klick auf den Block in der Vorschau öffnet
+ihn.
 
 - Ein **leeres Feld** folgt der Schriftgröße unter **Schrift und Farbe**; im Feld steht grau, wie groß das gerade ist.
 - Eine **Zahl** ist die Größe auf dem Papier, auch wenn Sie die Grundgröße später ändern. Kleinere Schrift im selben
@@ -97,7 +128,7 @@ Seite** unter den Inhalt. Das Briefpapier gehört zum Layout und wird wie das Lo
   (210 × 297 mm; mehr als 2 % Abweichung), steht ein gelber Hinweis; unten kann dann etwas abgeschnitten werden oder
   weiß bleiben.
 - **Logo, Kontaktblock und Fußzeile** druckt MARIE nicht, solange ein Briefpapier gesetzt ist: das Papier trägt sie. Die
-  Gruppen **Briefkopf** und **Fußzeile** nennen das und sind gesperrt; die Vorschau zeigt keine Rahmen dafür. Seitenzahlen,
+  Bereiche **Logo**, **Kontaktblock** und **Fußzeile** nennen das und sind gesperrt; die Vorschau zeigt keine Rahmen dafür. Seitenzahlen,
   Falzmarken, Absenderzeile, Anschriftfeld, Info-Block, Tabelle und Summen bleiben, wie das Layout sie einstellt. Der
   Inhalt hält Abstand von Briefkopf- und Fußbereich, damit er nicht über den Aufdruck Ihres Papiers läuft.
 - **Folgeseiten**: dasselbe Bild, ein eigenes Bild für die Folgeseiten (mit eigenem Hochladen) oder weißes Papier. Wählen
@@ -128,9 +159,9 @@ Kommt in einem Text ein Zeichen vor, das die gewählte Schrift nicht hat (etwa e
 
 ### Zusätzliche Elemente
 
-Unter **Zusätzliche Elemente** legen Sie bis zu 12 weitere Elemente an: einen **Text** (zum Beispiel einen Leitspruch
+Bei **Element hinzufügen** legen Sie bis zu 12 weitere Elemente an: einen **Text** (zum Beispiel einen Leitspruch
 oder eine Mitgliedschaft) oder ein **Bild** (zum Beispiel ein Siegel oder eine Unterschrift als Bild). Jedes Element
-ist eine Karte mit seinen Feldern; **Entfernen** nimmt es mit einem Klick heraus. Der Inhalt gehört zum Layout und
+ist ein Bereich mit seinen Feldern (**Text 1**, **Bild 1** …); **Element hinzufügen** legt ein neues an, **Entfernen** nimmt es mit einem Klick heraus. Der Inhalt gehört zum Layout und
 ist auf jedem Beleg derselbe; Platzhalter gibt es nicht.
 
 - **Ort**: **Briefkopf** (nur erste Seite), **Fußzeile** (auf allen Seiten, die die Fußzeile haben) oder **Am Ende des
@@ -148,8 +179,8 @@ ist auf jedem Beleg derselbe; Platzhalter gibt es nicht.
   Seitenverhältnis bleibt. Die Bilddatei gehört zu dieser Version des Layouts. Ein Bild ohne Datei lässt sich nicht
   übernehmen; entfernen Sie ein Element, geht auch seine Datei aus der nächsten Version.
 - **Auf der Seite**: Die Rahmen der Elemente im Briefkopf und in der Fußzeile ziehen Sie wie freie Elemente (Ecke:
-  Größe, Pfeiltasten: 0,5 mm). Der Rahmen eines Elements am Ende des Belegs lässt sich nicht ziehen; ein Klick springt
-  bei jedem zur Karte.
+  Größe, Pfeiltasten: 0,5 mm). Der Rahmen eines Elements am Ende des Belegs lässt sich nicht ziehen; ein Klick wählt
+  bei jedem das Element aus und öffnet seinen Bereich.
 - Mit einem Briefpapier werden die Elemente weiter gedruckt (ein Text über dem Papier ist ein Anwendungsfall); ein
   Element im Briefkopf oder in der Fußzeile darf dann auch über der Stelle des Aufdrucks stehen, MARIE sieht ihn nicht.
 - Ein Element im Briefkopf oder in der Fußzeile, das eine Pflichtangabe verdeckt, lässt sich nicht übernehmen; eines,
@@ -157,14 +188,14 @@ ist auf jedem Beleg derselbe; Platzhalter gibt es nicht.
 
 ### Abweichungen je Belegart
 
-Über den Einstellungen wählen Sie die **Belegart**: **Alle Belege (Grundlayout)** oder eine der Belegarten **Rechnung**,
+In der Leiste über der Vorschau wählen Sie die **Belegart**: **Alle Belege (Grundlayout)** oder eine der Belegarten **Rechnung**,
 **Angebot**, **Stornobeleg**, **Anzahlungsrechnung**, **Schlussrechnung**. Eine Belegart mit eigenen Spalten ist in der
 Liste mit „(eigene Spalten)“ markiert.
 
-- Ist eine Belegart gewählt, gilt die Gruppe **Positionstabelle** nur für sie. Mit **Eigene Spalten für <Belegart>**
+- Ist eine Belegart gewählt, gilt der Bereich **Positionstabelle** (er öffnet sich mit der Wahl) nur für sie. Mit **Eigene Spalten für <Belegart>**
   schalten Sie die Abweichung ein; sie beginnt mit den Spalten des Grundlayouts, danach ändern Sie Spalten und Reihenfolge
   wie dort. Ausschalten nimmt die Abweichung zurück: Die Belegart folgt wieder dem Grundlayout.
-- Alle anderen Gruppen bleiben sichtbar, sind aber gesperrt: Schrift, Farbe, Briefkopf, Anschriftfeld, Zahlungscode und
+- Alle anderen Bereiche lassen sich öffnen, sind aber gesperrt: Schrift, Farbe, Logo, Kontaktblock, Anschriftfeld, Zahlung und
   Fußzeile sind für alle Belege gleich und ändern sich unter **Alle Belege**.
 - Die Vorschau zeichnet das Beispiel als diese Belegart (mit deren Titel), damit die Spalten zu sehen sind.
 - Meldet der Server ein Problem in den Spalten einer Belegart, nennt der Hinweis die Belegart.
@@ -187,7 +218,7 @@ Eine Schlussrechnung, die aus Anzahlungsrechnungen entsteht, nimmt kein Layout m
 
 Die Vorschau ist das echte PDF, so wie der Server es zeichnet, mit Ihren Firmendaten und erfundenen Empfängern
 und Positionen, als Entwurf gekennzeichnet. Sie wird kurz (etwa 0,4 Sekunden) nach der letzten Änderung neu
-gezeichnet; bis dahin und solange das Layout Probleme hat, bleibt die letzte gültige Seite stehen. Über der
+gezeichnet; bis dahin und solange das Layout Probleme hat, bleibt die letzte gültige Seite stehen. In der Leiste über der
 Vorschau wählen Sie das **Beispiel**: **Kurze Rechnung**, **Mehrere Seiten**, **Mit Rabatt und Anzahlung**,
 **Mit Zahlen mit Code**, **Langer Empfängername**, **Angebot**. Die Sprache der Vorschau folgt der Sprache der
 Oberfläche.
@@ -196,7 +227,7 @@ Oberfläche.
 
 Auf einem breiten Bildschirm liegen über der Vorschau **Rahmen** um die Elemente der Seite (Schalter **Rahmen
 zeigen** über der Vorschau; ausgeschaltet sehen Sie die nackte Seite). Fahren Sie mit der Maus über einen Rahmen,
-erscheint sein Name; ein Klick springt zur passenden Gruppe der Einstellungen.
+erscheint sein Name; ein Klick wählt das Element aus und öffnet den passenden Bereich der Einstellungen (siehe [Auf der Seite auswählen](#auf-der-seite-auswählen)).
 
 Gezogen werden können:
 
@@ -211,7 +242,7 @@ Gezogen werden können:
 - **Elemente mit freier Position** (siehe unten): überallhin im erlaubten Bereich.
 
 **Anschriftfeld** und **Absenderzeile** tragen ein Schloss und sind nicht ziehbar: Ihre Lage folgt dem Fenster des
-Kuverts; Form und Seite stellen Sie in der Gruppe „Anschriftfeld“ ein.
+Kuverts; Form und Seite stellen Sie im Bereich „Anschriftfeld“ ein.
 
 Beim Ziehen folgt ein Umriss dem Zeiger; erst beim Loslassen ändert sich das Layout, als eine Änderung (**Verwerfen**
 nimmt sie zurück). **Escape** bricht das Ziehen ab. Auf dem Telefon gibt es weder Rahmen noch Ziehen.
@@ -242,7 +273,7 @@ Reihenfolge und Plätze, weil die Summen bei 3 und bei 40 Positionen nicht an de
 - **Alt-Taste**: Ziehen Sie ein Element mit festem Platz bei gehaltener Alt-Taste, wird es dort, wo Sie es
   loslassen, zu einem Element mit freier Position. Ohne Alt-Taste rastet es wie bisher an den Plätzen ein.
 - **Pfeiltasten**: Ist der Rahmen eines Elements mit freier Position markiert (Tab), verschieben die Pfeiltasten es
-  um 0,5 mm, mit Umschalttaste um 5 mm. Die Eingabetaste springt wie ein Klick zur Gruppe der Einstellungen; Tab
+  um 0,5 mm, mit Umschalttaste um 5 mm. Die Eingabetaste wählt das Element wie ein Klick aus und öffnet den Bereich der Einstellungen; Tab
   verlässt den Rahmen wie immer.
 
 ### Probleme und Hinweise
