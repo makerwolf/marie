@@ -830,7 +830,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   the font lacks is set in Inter as a whole; a letter paper as PDF is
   not supported, no JPEG paper was validated as PDF/A; limits in
   its "As built" sections; since 2026-12-15 type sizes per block and a free
-  information block, not seen on a phone, in dark mode or in English): the
+  information block, not seen on a phone, in dark mode or in English;
+  `packages/db/src/receipts.db.test.ts` "migration 0007" hit its 5 s limit
+  once in the full run of that day and passed in the next): the
   editor previews sample documents only,
   always with tax; no dragging on a phone; the overlap check of a free
   against a placed element uses nominal heights; a footer line that wraps

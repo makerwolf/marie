@@ -638,6 +638,8 @@ This widens section 2 (free position "in the letterhead and the footer only") an
 - A text extra may carry `sizePt`; the editor offers the number in place of smaller, normal and larger. A stored `size` is still read.
 - The renderer reports frames for the title, the texts, the totals and the payment details too, so a click on them leads to their size.
 - Same bytes as before for a layout without the new keys (golden test untouched), and for one that names every block's standard size.
+- Mustang: 30 cases valid, one of them (`layout-block-sizes-info-strip`) with every block at a size of its own and the facts as a strip, on a final
+  invoice of two advances.
 - Limits: a block that grows may run over a logo or a contact block that stands below it in the letterhead (the window is safe); the width of
   the totals' columns does not follow their size; title, texts, totals and payment details have a size, but no position; the order and the choice of
   the facts cannot be set; a document with more facts than the sample wraps differently than the preview showed; no size per document kind.

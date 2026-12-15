@@ -135,6 +135,13 @@ const ownFontLayout: DocumentLayout = { ...MARIE_STANDARD_LAYOUT, type: { ...MAR
 const greekBuyer = { ...toPrintable(domesticStandard), buyer: { ...toPrintable(domesticStandard).buyer, name: 'Ελληνικά Ωμέγα Beratung' } };
 const ownFontExtras: Record<string, { ownFonts: OwnFontFiles }> = { 'layout-own-font': { ownFonts }, 'layout-own-font-glyph-fallback-long': { ownFonts } };
 
+/** A type size of its own for every block, at the upper end, and the block with the number and the dates as a strip below the address field. */
+const blockLayoutCase: DocumentLayout = {
+  ...MARIE_STANDARD_LAYOUT,
+  type: { ...MARIE_STANDARD_LAYOUT.type, sizes: { businessName: 18, contact: 10, returnAddress: 7, recipient: 12, infoBlock: 10, title: 24, text: 11, table: 11, totals: 11, payment: 10, footer: 9 } },
+  infoBlock: { free: { anchor: 'left', xMm: 20, yMm: 92, widthMm: 170, maxHeightMm: 19 } },
+};
+
 const layoutCases: Array<[string, Invoice, PrintableInvoice, DocumentLayout]> = [
   ['layout-own-font', domesticStandard, toPrintable(domesticStandard), ownFontLayout],
   ['layout-own-font-glyph-fallback-long', longInvoice(64), { ...toPrintable(longInvoice(64)), buyer: { ...toPrintable(longInvoice(64)).buyer, name: greekBuyer.buyer.name } }, ownFontLayout],
@@ -145,6 +152,7 @@ const layoutCases: Array<[string, Invoice, PrintableInvoice, DocumentLayout]> = 
   ['layout-lora-long', longInvoice(64), toPrintable(longInvoice(64)), fontLayout],
   ['layout-footer-four-columns', domesticStandard, { ...toPrintable(domesticStandard), buyer: { ...toPrintable(domesticStandard).buyer, name: 'Łukasz Kovač' } }, footerLayoutCase],
   ['layout-free-positions', domesticStandard, toPrintable(domesticStandard), freeLayoutCase],
+  ['layout-block-sizes-info-strip', finalTwoAdvances.invoice, finalPrintable(finalTwoAdvances), blockLayoutCase],
   ['layout-footer-final-invoice', finalTwoAdvances.invoice, finalPrintable(finalTwoAdvances), footerLayoutCase],
 ];
 
