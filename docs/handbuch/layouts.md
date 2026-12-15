@@ -43,7 +43,9 @@ Die Einstellungen sind in Gruppen geordnet:
 | **Briefpapier** | Ihr eigenes Briefpapier als Bild unter dem Inhalt (siehe unten): **Briefpapier hochladen (PNG oder JPEG)**, **Briefpapier entfernen**, **Folgeseiten** (**Dasselbe Briefpapier**, **Ein eigenes Briefpapier für die Folgeseiten**, **Weißes Papier, ohne Hintergrund**) und das Kästchen **Mein Briefpapier enthält die Pflichtangaben meines Unternehmens** |
 | **Briefkopf** | **Logo hochladen** (PNG oder JPEG), **Logo entfernen**, **Platz des Logos**, **Breite** und **Höhe des Logos (mm)**, Kontaktblock zeigen und sein **Platz**; für Logo und Kontaktblock die Wahl **Platz** oder **Freie Position** |
 | **Anschriftfeld** | **Form** (A oder B), **Fenster des Umschlags** (links oder rechts), **Absenderzeile**, **Falzmarken** |
+| **Belegdaten (Nummer, Datum …)** | Der Block mit Nummer, Daten, Zahlungsziel und UID: **Platz** oder **Freie Position** mit Breite und größter Höhe, **Bezeichnung und Wert** untereinander oder nebeneinander, Schriftgröße (siehe [Belegdaten](#belegdaten)) |
 | **Positionstabelle** | (Für eine Belegart siehe unten.) Welche der Spalten **Position** und **Einheit** gezeigt werden, und die Reihenfolge der Spalten mit den Knöpfen **nach vorn** und **nach hinten**. Beschreibung, Menge, Einzelpreis, Steuersatz und Betrag stehen immer in der Tabelle. |
+| **Titel, Texte und Summen** | Die Schriftgrößen von Titel, Texten und Hinweisen, Summen und Zahlungsangaben |
 | **Zahlen mit Code** | **Platz des Zahlungscodes** (links oder rechts). Ob der Code gedruckt wird, entscheiden Sie bei **Meine Firma** und je Rechnung. |
 | **Fußzeile** | Eine bis vier Spalten. In jeder Spalte steht eine Reihe von Einträgen: eine Angabe aus Ihren Firmendaten (zum Beispiel **UID-Nummer**, **IBAN**) oder freier Text (bis 200 Zeichen). Jeder Eintrag lässt sich mit Knöpfen nach oben, nach unten, in die Spalte davor oder danach verschieben und entfernen. Dazu **Fußzeile auf jeder Seite** und **Seitenzahlen zeigen**. Je Spalte die Wahl **Platz** oder **Freie Position**. |
 | **Folgeseiten** | **Kleines Logo im Kopf der Folgeseiten** |
@@ -54,6 +56,34 @@ liefert der Server; die Seite rechnet sie nicht selbst nach.
 Das **Logo** gehört zum Layout und wird erst mit **Übernehmen** gespeichert. Ein Layout ohne Logo druckt den
 Namen des Unternehmens in den Briefkopf. Das Logo bei **Meine Firma** ist das Logo von **MARIE Standard** und
 das vorgewählte eines neuen Layouts. Ist ein Briefpapier gesetzt, druckt MARIE das Logo nicht.
+
+### Schriftgröße je Block
+
+Jeder Block der Seite kann eine eigene Schriftgröße in Punkt haben: Firmenname (wenn kein Logo gespeichert ist),
+Kontaktblock, Absenderzeile, Empfänger, Belegdaten, Titel, Texte und Hinweise, Tabelle, Summen, Zahlungsangaben und
+Fußzeile. Das Feld **Schriftgröße (pt)** steht in der Gruppe des Blocks; ein Klick auf den Block in der Vorschau führt
+dorthin.
+
+- Ein **leeres Feld** folgt der Schriftgröße unter **Schrift und Farbe**; im Feld steht grau, wie groß das gerade ist.
+- Eine **Zahl** ist die Größe auf dem Papier, auch wenn Sie die Grundgröße später ändern. Kleinere Schrift im selben
+  Block (zum Beispiel die Spaltentitel) und die Zeilenabstände ändern sich im Verhältnis mit.
+- Jeder Block hat Grenzen. Tabelle und Summen gehen bis 11 pt, weil ihre Spalten feste Breiten haben; der Empfänger bis
+  12 pt, damit er im Fenster des Umschlags bleibt; die Fußzeile bis 9 pt.
+
+### Belegdaten
+
+Der Block mit Rechnungsnummer, Datum, Leistungsdatum, Zahlungsziel und UID steht neben dem Anschriftfeld. Ziehen Sie ihn
+auf der Seite an eine andere Stelle oder an seiner Ecke in eine andere Größe (ohne Alt-Taste); damit hat er eine
+[freie Position](#freie-position). Alles geht auch in den Feldern, **Platz** stellt ihn zurück.
+
+- Ein **niedriger, breiter Rahmen** stellt die Angaben in Spalten nebeneinander, zum Beispiel als Streifen zwischen
+  Anschriftfeld und Titel (170 mm breit, 18 mm hoch, 92 mm von oben bei Form B; eine Spalte ist mindestens 25 mm breit, nebeneinander 45 mm).
+- Reicht der Rahmen nicht, wird der Block **höher**; weggelassen wird nichts, denn diese Angaben sind Pflicht. Die
+  Vorschau zeigt dann einen gelben Hinweis. Ein Beleg mit mehr Angaben als das Beispiel (etwa einem Leistungszeitraum)
+  braucht mehr Platz: sehen Sie sich mehrere Beispiele an.
+- Titel und Tabelle beginnen immer unter dem Block.
+- Über und im Anschriftfeld ist kein Platz für ihn, und er darf nicht unter oder über einem anderen Element liegen; ein
+  solches Layout lässt sich nicht übernehmen. Er steht höchstens bis 160 mm von oben.
 
 ### Briefpapier
 
@@ -109,7 +139,7 @@ ist auf jedem Beleg derselbe; Platzhalter gibt es nicht.
   steht es nach dem letzten Teil (nach Schlusstext und Zahlungsangaben) mit **Platz** links, Mitte oder rechts, Breite,
   größter Höhe und **Abstand nach oben** (0 bis 30 mm); es bleibt beisammen und kommt auf die nächste Seite, wenn es
   nicht mehr auf die Seite passt.
-- **Text**: 1 bis 500 Zeichen, Zeilenumbrüche erlaubt; Schriftgröße kleiner, normal oder größer, fett, Farbe (Textfarbe
+- **Text**: 1 bis 500 Zeichen, Zeilenumbrüche erlaubt; Schriftgröße in Punkt (5 bis 48), fett, Farbe (Textfarbe
   oder Akzentfarbe) und Ausrichtung. Er wird in der Grundschrift des Layouts gesetzt und im Rahmen umbrochen; Zeilen,
   die nicht in die größte Höhe passen, werden nicht gedruckt. Die Vorschau zeigt das als gelben Hinweis und der Rahmen
   trägt die Marke **Text abgeschnitten**. Beim Ausstellen fragt MARIE dazu **nicht** nach: der Inhalt ist der Ihres

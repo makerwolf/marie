@@ -48,9 +48,13 @@ const OPTIONS = {
     frameMaxHeightMm: { min: 5, max: 60 },
   },
   areas: {
-    A: { letterhead: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 27 }, footer: { xMm: 0, yMm: 252, widthMm: 210, heightMm: 45 } },
-    B: { letterhead: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 45 }, footer: { xMm: 0, yMm: 252, widthMm: 210, heightMm: 45 } },
+    A: { letterhead: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 27 }, footer: { xMm: 0, yMm: 252, widthMm: 210, heightMm: 45 }, infoBlock: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 160 } },
+    B: { letterhead: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 45 }, footer: { xMm: 0, yMm: 252, widthMm: 210, heightMm: 45 }, infoBlock: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 160 } },
   },
+  blockSizes: [
+    { block: 'infoBlock', standardPt: 9, min: 6, max: 14 },
+    { block: 'title', standardPt: 16, min: 9, max: 32 },
+  ],
   lockedTableColumns: [],
   optionalTableColumns: [],
   footerFields: [],
@@ -117,6 +121,20 @@ describe('frames over the page', () => {
     expect(small.tagName).toBe('DIV');
     expect(small).toHaveAttribute('aria-hidden', 'true');
     expect(screen.getByTestId('frame-logo').tagName).toBe('BUTTON');
+  });
+
+  it('takes the block with the number and the dates to a free position with a plain drag, and resizes it at its corner', () => {
+    const info: PageFrame = { element: 'infoBlock', page: 1, xMm: 125, yMm: 51, widthMm: 65, heightMm: 40 };
+    const { onChange, onJump } = setup({ frames: [...FRAMES, info] });
+    drag(screen.getByTestId('frame-infoBlock'), { x: 300, y: 150 }, { x: 300, y: 170 });
+    release();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(onChange.mock.calls[0]?.[0].layout.infoBlock).toEqual({ free: { anchor: 'right', xMm: 20, yMm: 61, widthMm: 65, maxHeightMm: 40.5 } });
+    const corner = screen.getByTestId('frame-infoBlock').parentElement!.querySelector('[data-testid^="frame-free"]') as HTMLElement;
+    drag(corner, { x: 380, y: 182 }, { x: 380, y: 142 });
+    release();
+    expect(onChange.mock.calls.at(-1)?.[0].layout.infoBlock.free).toMatchObject({ yMm: 51, widthMm: 65, maxHeightMm: 20.5 });
+    expect(onJump).not.toHaveBeenCalled();
   });
 
   it('jumps to the group of the element on a click', () => {

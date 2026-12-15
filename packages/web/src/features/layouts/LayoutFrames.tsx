@@ -11,13 +11,20 @@ const GROUP_OF: Readonly<Record<string, string>> = {
   contact: 'layout-g-letterhead',
   returnAddress: 'layout-g-address',
   addressField: 'layout-g-address',
+  infoBlock: 'layout-g-info',
+  title: 'layout-g-texts',
+  text: 'layout-g-texts',
+  totals: 'layout-g-texts',
+  payment: 'layout-g-texts',
   table: 'layout-g-table',
   paymentCode: 'layout-g-payment',
   footerColumn: 'layout-g-footer',
   extra: 'layout-g-extras',
 };
 const LOCKED = new Set(['returnAddress', 'addressField']);
-const MOVABLE = new Set(['logo', 'contact', 'paymentCode', 'footerColumn']);
+const MOVABLE = new Set(['logo', 'contact', 'paymentCode', 'footerColumn', 'infoBlock']);
+/** Elements without places to choose from: a drag (or a handle) takes them to a free position at once, without the Alt key. */
+const FREE_AT_ONCE = new Set(['infoBlock']);
 const PLACES_OF: Readonly<Record<string, readonly Place[]>> = { logo: ['left', 'center', 'right'], contact: ['left', 'right'], paymentCode: ['left', 'right'] };
 /** A move shorter than this (px) is a click. */
 const CLICK_SLOP_PX = 4;
@@ -66,7 +73,7 @@ interface Outcome {
   readonly next: Working | undefined;
 }
 
-const keyOf = (frame: PageFrame): string => `${frame.element}-${frame.index ?? frame.id ?? ''}-${frame.page}`;
+const keyOf = (frame: PageFrame): string => `${frame.element}-${frame.index ?? frame.id ?? (frame.element === 'text' ? frame.yMm : '')}-${frame.page}`;
 
 /** What a drag in its present state means: the outline, the zones and the change it would make. Pure, so the release and the picture agree. */
 function outcomeOf(drag: Drag, props: Pick<FramesProps, 'page' | 'width' | 'height' | 'frames' | 'pageMm' | 'options'>, working: Working): Outcome {
@@ -81,7 +88,7 @@ function outcomeOf(drag: Drag, props: Pick<FramesProps, 'page' | 'width' | 'heig
 
   const target = targetOf(frame);
   const free = target === undefined ? undefined : freeBoxOf(layout, target);
-  if (target !== undefined && (free !== undefined || (drag.alt && drag.mode === 'move')) && !(drag.mode === 'resize' && frame.element === 'logo')) {
+  if (target !== undefined && (free !== undefined || FREE_AT_ONCE.has(frame.element) || (drag.alt && drag.mode === 'move')) && !(drag.mode === 'resize' && frame.element === 'logo')) {
     // A free element: it moves (or, at its corner, is resized) anywhere inside its area; the outline is clamped to the area.
     const area = areaOf(props.options, layout, target);
     const startAt = free ?? startBox(layout, props.options, [{ ...frame, page: 1 }], target, pageMm.width);
@@ -308,11 +315,11 @@ export function LayoutFrames(props: FramesProps) {
         // The corner away from the anchor: a right-anchored element grows to the left.
         const handleLeft = freeBox?.point.anchor === 'right';
         const resizable = !disabled && frame.element === 'logo' && frame.kind !== 'name';
-        const freeResizable = !disabled && isFreeNow && frame.element !== 'logo';
+        const freeResizable = !disabled && (isFreeNow || FREE_AT_ONCE.has(frame.element)) && frame.element !== 'logo';
         const dragged = drag !== undefined && drag.frame === frame;
         const common = {
           className: `${styles['hit']} ${movable ? styles['movable'] : ''}`,
-          title: locked ? t('layouts.frames.locked') : movable ? (isFreeNow ? t('layouts.frames.draggableFree') : t(frame.element === 'footerColumn' ? 'layouts.frames.draggableColumn' : 'layouts.frames.draggable')) : undefined,
+          title: locked ? t('layouts.frames.locked') : movable ? (isFreeNow ? t('layouts.frames.draggableFree') : FREE_AT_ONCE.has(frame.element) ? t('layouts.frames.draggableToFree') : t(frame.element === 'footerColumn' ? 'layouts.frames.draggableColumn' : 'layouts.frames.draggable')) : undefined,
           'data-testid': `frame-${frame.element}${frame.index === undefined ? '' : `-${frame.index}`}${frame.id === undefined ? '' : `-${frame.id}`}`,
           onPointerDown: movable ? (event: React.PointerEvent) => begin(event, frame, 'move') : undefined,
           onClick: () => {
@@ -333,11 +340,11 @@ export function LayoutFrames(props: FramesProps) {
             <span className={styles['label']} aria-hidden="true">
               {name}
               {locked && <span className={styles['lockedText']}>{t('layouts.frames.locked')}</span>}
-              {frame.overflow === true && <span className={styles['lockedText']}>{t('layouts.frames.overflow')}</span>}
+              {frame.overflow === true && <span className={styles['lockedText']}>{t(frame.element === 'infoBlock' ? 'layouts.frames.grows' : 'layouts.frames.overflow')}</span>}
             </span>
             {frame.overflow === true && (
               <span className={styles['overflowMark']} aria-hidden="true" data-testid="frame-overflow">
-                {t('layouts.frames.overflowShort')}
+                {t(frame.element === 'infoBlock' ? 'layouts.frames.growsShort' : 'layouts.frames.overflowShort')}
               </span>
             )}
           </>
@@ -356,7 +363,7 @@ export function LayoutFrames(props: FramesProps) {
                 type="button"
                 {...common}
                 {...(small && { style: { minWidth: MIN_TARGET_PX, minHeight: MIN_TARGET_PX } })}
-                aria-label={frame.overflow === true ? `${t('layouts.frames.jump', { name })} (${t('layouts.frames.overflowShort')})` : t('layouts.frames.jump', { name })}
+                aria-label={frame.overflow === true ? `${t('layouts.frames.jump', { name })} (${t(frame.element === 'infoBlock' ? 'layouts.frames.growsShort' : 'layouts.frames.overflowShort')})` : t('layouts.frames.jump', { name })}
                 onKeyDown={
                   isFreeNow && !disabled
                     ? (event) => {

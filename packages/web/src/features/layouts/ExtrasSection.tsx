@@ -2,7 +2,7 @@ import { Field } from '../../ui/Field';
 import { useI18n } from '../../i18n';
 import { CheckInput, Group, NumberInput, SelectInput } from './controls';
 import { ImageControl } from './ImageControl';
-import { alignedImages, extraHeadingId, extrasOf, nextExtraId, problemWords, withExtras, type Extra, type ExtraArea, type LayoutOptions, type Problem, type Working } from './model';
+import { alignedImages, extraHeadingId, extraSizePt, extrasOf, nextExtraId, problemWords, withExtras, type Extra, type ExtraArea, type LayoutOptions, type Problem, type Working } from './model';
 import styles from './Layouts.module.css';
 
 const AREAS: readonly ExtraArea[] = ['letterhead', 'footer', 'bodyEnd'];
@@ -147,7 +147,7 @@ export function ExtrasSection({ working, options, problems, disabled, pageWidthM
                   {(aria) => <textarea className="input" rows={3} {...aria} value={text} maxLength={ranges.extraTextLength.max} disabled={disabled} onChange={(event) => update(extra.id, (current) => ({ ...current, text: event.target.value }))} />}
                 </Field>
                 <div className={styles['pair']}>
-                  <SelectInput label={t('layouts.extras.size', { name })} value={extra.size ?? 'normal'} choices={(['smaller', 'normal', 'larger'] as const).map((value) => ({ value, label: t(`layouts.extras.size.${value}`) }))} disabled={disabled} error={field('size')} onChange={(size) => update(extra.id, (current) => ({ ...current, size: size === 'smaller' ? 'smaller' : size === 'larger' ? 'larger' : 'normal' }))} />
+                  <NumberInput label={t('layouts.extras.size', { name })} value={extraSizePt(extra, working.layout.type.baseSizePt)} step={0.5} min={ranges.extraTextSizePt.min} max={ranges.extraTextSizePt.max} disabled={disabled} error={field('sizePt') ?? field('size')} onChange={(sizePt) => update(extra.id, (current) => ({ ...current, sizePt }))} />
                   <SelectInput label={t('layouts.extras.color', { name })} value={extra.color ?? 'text'} choices={(['text', 'accent'] as const).map((value) => ({ value, label: t(`layouts.extras.color.${value}`) }))} disabled={disabled} error={field('color')} onChange={(color) => update(extra.id, (current) => ({ ...current, color: color === 'accent' ? 'accent' : 'text' }))} />
                 </div>
                 <div className={styles['pair']}>

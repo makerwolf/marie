@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react';
 import { useI18n, type MessageKey } from '../../i18n';
 import { Field } from '../../ui/Field';
-import { CheckInput, Group, NumberInput, SelectInput, SignButton, type Choice } from './controls';
+import { BlockSizeInput, CheckInput, Group, NumberInput, SelectInput, SignButton, type Choice } from './controls';
 import { ExtrasSection } from './ExtrasSection';
 import { FooterEditor } from './FooterEditor';
 import { ImageControl } from './ImageControl';
 import { PositionControl } from './FreeControls';
 import { freeBoxOf, startBox, withFree, withoutFree, type Box, type Target } from './freePosition';
-import { columnName, contrastOnWhite, deviationColumns, moved, paperSettings, problemAt, problemWords, withDeviation, withPaperSettings, type FollowingPages, type Layout, type LayoutOptions, type PageFrame, type Place, type Problem, type Side, type Working } from './model';
+import { columnName, contrastOnWhite, deviationColumns, moved, paperSettings, problemAt, problemWords, withDeviation, withInfoBlock, withPaperSettings, type FollowingPages, type Layout, type LayoutOptions, type PageFrame, type Place, type Problem, type Side, type Working } from './model';
 import styles from './Layouts.module.css';
 
 const HEX = /^#[0-9a-fA-F]{6}$/u;
@@ -41,6 +41,9 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
   const setFree = (target: Target, box: Box): void => onChange({ ...working, layout: withFree(layout, target, box) });
   const logoFree = freeBoxOf(layout, { element: 'logo' });
   const contactFree = freeBoxOf(layout, { element: 'contact' });
+  const infoFree = freeBoxOf(layout, { element: 'infoBlock' });
+  /** The type size of one block; every block of the page has such a field in its group. */
+  const size = (block: string, off = disabled) => <BlockSizeInput block={block} name={t(`layouts.size.block.${block}` as MessageKey)} layout={layout} options={options} problems={problems} disabled={off} onChange={(next) => onChange({ ...working, layout: next })} />;
   const placeChoices: Choice[] = (['left', 'center', 'right'] as const).map((value) => ({ value, label: t(`layouts.place.${value}`) }));
   const sideChoices = (['left', 'right'] as const).map((value) => ({ value, label: t(`layouts.place.${value}`) }));
   const { ranges } = options;
@@ -187,9 +190,11 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
           <NumberInput label={t('layouts.letterhead.logoWidth')} value={layout.letterhead.logo.widthMm} min={ranges.logoWidthMm.min} max={ranges.logoWidthMm.max} disabled={headDisabled} error={err('letterhead.logo.widthMm')} onChange={(widthMm) => edit({ letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, widthMm } } })} />
           <NumberInput label={t('layouts.letterhead.logoHeight')} value={layout.letterhead.logo.heightMm} min={ranges.logoHeightMm.min} max={ranges.logoHeightMm.max} disabled={headDisabled} error={err('letterhead.logo.heightMm')} onChange={(heightMm) => edit({ letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, heightMm } } })} />
         </div>
+        {working.logoFileId === null && size('businessName', headDisabled)}
         <CheckInput label={t('layouts.letterhead.contactVisible')} checked={layout.letterhead.contact.visible} disabled={headDisabled} onChange={(visible) => edit({ letterhead: { ...layout.letterhead, contact: { ...layout.letterhead.contact, visible } } })} />
         <PositionControl name={t('layouts.frames.name.contact')} free={contactFree} sized disabled={headDisabled} locked={!layout.letterhead.contact.visible} ranges={ranges} pageWidthMm={pageWidthMm} notes={notesAt('letterhead.contact.free')} onSwitch={(toFree) => switchFree({ element: 'contact' }, toFree)} onChange={(box) => setFree({ element: 'contact' }, box)} />
         <SelectInput label={t('layouts.letterhead.contactPlace')} value={layout.letterhead.contact.place} choices={placeChoices} disabled={headDisabled || !layout.letterhead.contact.visible || contactFree !== undefined} error={err('letterhead.contact.place')} onChange={(place) => edit({ letterhead: { ...layout.letterhead, contact: { ...layout.letterhead.contact, place: place as Place } } })} />
+        {size('contact', headDisabled || !layout.letterhead.contact.visible)}
       </Group>
 
       <Group id="layout-g-address" title={t('layouts.group.address')}>
@@ -207,6 +212,24 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
         <SelectInput label={t('layouts.address.window')} value={layout.addressField.window} choices={sideChoices} disabled={disabled} error={err('addressField.window')} onChange={(window) => edit({ addressField: { ...layout.addressField, window: window as Side } })} />
         <CheckInput label={t('layouts.address.returnLine')} checked={layout.addressField.returnAddressLine} disabled={disabled} onChange={(returnAddressLine) => edit({ addressField: { ...layout.addressField, returnAddressLine } })} />
         <CheckInput label={t('layouts.address.foldMarks')} checked={layout.addressField.foldMarks} disabled={disabled} onChange={(foldMarks) => edit({ addressField: { ...layout.addressField, foldMarks } })} />
+        <div className={styles['pair']}>
+          {size('returnAddress', disabled || !layout.addressField.returnAddressLine)}
+          {size('recipient')}
+        </div>
+      </Group>
+
+      <Group id="layout-g-info" title={t('layouts.group.info')}>
+        <p className="muted">{t('layouts.info.lead')}</p>
+        <PositionControl name={t('layouts.frames.name.infoBlock')} free={infoFree} sized disabled={disabled} ranges={ranges} pageWidthMm={pageWidthMm} notes={notesAt('infoBlock')} onSwitch={(toFree) => switchFree({ element: 'infoBlock' }, toFree)} onChange={(box) => setFree({ element: 'infoBlock' }, box)} />
+        {infoFree !== undefined && <p className="hint">{t('layouts.info.frameHint')}</p>}
+        <SelectInput
+          label={t('layouts.info.arrangement')}
+          value={layout.infoBlock?.arrangement ?? 'above'}
+          choices={(['above', 'beside'] as const).map((value) => ({ value, label: t(`layouts.info.arrangement.${value}`) }))}
+          disabled={disabled}
+          onChange={(value) => onChange({ ...working, layout: withInfoBlock(layout, { arrangement: value === 'beside' ? 'beside' : 'above' }) })}
+        />
+        {size('infoBlock')}
       </Group>
 
       <Group id="layout-g-table" title={t('layouts.group.table')}>
@@ -264,6 +287,18 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
           })}
         </ol>
         )}
+        {size('table')}
+      </Group>
+
+      <Group id="layout-g-texts" title={t('layouts.group.texts')}>
+        <div className={styles['pair']}>
+          {size('title')}
+          {size('text')}
+        </div>
+        <div className={styles['pair']}>
+          {size('totals')}
+          {size('payment')}
+        </div>
       </Group>
 
       <Group id="layout-g-payment" title={t('layouts.group.payment')}>
@@ -292,6 +327,7 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
           onFree={(index, box) => setFree({ element: 'footerColumn', index }, box)}
           onChange={(footer) => edit({ footer })}
         />
+        {size('footer', headDisabled)}
       </Group>
 
       <ExtrasSection working={working} options={options} problems={problems} disabled={disabled} pageWidthMm={pageWidthMm} onChange={onChange} />

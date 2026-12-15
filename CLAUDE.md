@@ -829,7 +829,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   files of an own font are stored and not drawn; a text with a character
   the font lacks is set in Inter as a whole; a letter paper as PDF is
   not supported, no JPEG paper was validated as PDF/A; limits in
-  its "As built" sections): the editor previews sample documents only,
+  its "As built" sections; since 2026-12-15 type sizes per block and a free
+  information block, not seen on a phone, in dark mode or in English): the
+  editor previews sample documents only,
   always with tax; no dragging on a phone; the overlap check of a free
   against a placed element uses nominal heights; a footer line that wraps
   in a free frame is dropped whole; `invoice.validate` does not report the
@@ -864,6 +866,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   change font, colour, logo place and footer, look at the six sample
   documents, drag the logo and a footer column on the page, switch the
   logo to "Freie Position" and move it, give "Angebot" its own columns,
+  drag the block with the invoice number, give blocks their own type size,
   "Übernehmen", choose the layout on an invoice draft and on a contact,
   upload an own font under "Eigene Schriften" and use it, add a text and
   a signature image under "Zusätzliche Elemente", save a layout as a file

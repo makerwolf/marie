@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { fail, mockApi, ok, sessionView, signedInRoutes, type Call, type Handler } from '../../test/mockApi';
@@ -47,15 +47,20 @@ const OPTIONS = {
     frameWidthMm: { min: 20, max: 190 },
     frameMaxHeightMm: { min: 5, max: 60 },
     extrasMax: 12,
+    extraTextSizePt: { min: 5, max: 48 },
     extraTextLength: { min: 1, max: 500 },
     extraBodyWidthMm: { min: 10, max: 190 },
     extraBodyMaxHeightMm: { min: 5, max: 100 },
     extraSpaceAboveMm: { min: 0, max: 30 },
   },
   areas: {
-    A: { letterhead: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 27 }, footer: { xMm: 0, yMm: 252, widthMm: 210, heightMm: 45 } },
-    B: { letterhead: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 45 }, footer: { xMm: 0, yMm: 252, widthMm: 210, heightMm: 45 } },
+    A: { letterhead: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 27 }, footer: { xMm: 0, yMm: 252, widthMm: 210, heightMm: 45 }, infoBlock: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 160 } },
+    B: { letterhead: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 45 }, footer: { xMm: 0, yMm: 252, widthMm: 210, heightMm: 45 }, infoBlock: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 160 } },
   },
+  blockSizes: [
+    { block: 'infoBlock', standardPt: 9, min: 6, max: 14 },
+    { block: 'title', standardPt: 16, min: 9, max: 32 },
+  ],
   lockedTableColumns: ['description', 'quantity', 'unitPrice', 'vatRate', 'amount'],
   optionalTableColumns: ['position', 'unit'],
   footerFields: ['name', 'address', 'phone', 'email', 'web', 'vatId', 'taxNumber', 'companyRegister', 'accountHolder', 'iban', 'bic', 'footerText'],
@@ -362,6 +367,33 @@ describe('free positions in the panel', () => {
     await user.click(within(screen.getByTestId('position-Logo')).getByRole('radio', { name: 'Platz' }));
     expect(screen.getByLabelText('Platz des Logos')).toBeEnabled();
     await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.letterhead.logo).toEqual({ place: 'left', widthMm: 60, heightMm: 20 }), { timeout: 3000 });
+  });
+
+  it('sets and clears the type size of a block, and an empty field follows the base size', async () => {
+    const api = mockApi(routes());
+    renderApp('/settings/layouts/l-1');
+    const title = await screen.findByLabelText('Titel: Schriftgröße (pt)');
+    expect(title).toHaveValue(null);
+    expect(title).toHaveAttribute('placeholder', '16');
+    fireEvent.change(title, { target: { value: '22' } });
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.type.sizes).toEqual({ title: 22 }), { timeout: 3000 });
+    fireEvent.change(title, { target: { value: '' } });
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.type).not.toHaveProperty('sizes'), { timeout: 3000 });
+  });
+
+  it('frees the block with the number and the dates with width and height, and puts the captions beside the values', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes());
+    renderApp('/settings/layouts/l-1');
+    const group = (await screen.findByRole('heading', { name: 'Belegdaten (Nummer, Datum …)' })).closest('section') as HTMLElement;
+    await user.click(within(group).getByLabelText('Freie Position'));
+    fireEvent.change(within(group).getByLabelText('Belegdaten: Breite (mm)'), { target: { value: '80' } });
+    fireEvent.change(within(group).getByLabelText('Belegdaten: größte Höhe (mm)'), { target: { value: '30' } });
+    await user.selectOptions(within(group).getByLabelText('Bezeichnung und Wert'), 'beside');
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.infoBlock).toMatchObject({ arrangement: 'beside', free: { widthMm: 80, maxHeightMm: 30 } }), { timeout: 3000 });
+    await user.selectOptions(within(group).getByLabelText('Bezeichnung und Wert'), 'above');
+    await user.click(within(group).getByLabelText('Platz'));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout).not.toHaveProperty('infoBlock'), { timeout: 3000 });
   });
 
   it('gives a footer column its frame at its own index, and frees the contact block with width and height', async () => {
@@ -733,7 +765,9 @@ describe('the group "Zusätzliche Elemente" (slice 6)', () => {
     const text = within(group).getByLabelText('Text 1: Text');
     await user.clear(text);
     await user.type(text, 'Mitglied der Kammer');
-    await user.selectOptions(within(group).getByLabelText('Text 1: Schriftgröße'), 'larger');
+    // The size is a number: the one the text has now, then the one typed.
+    expect(within(group).getByLabelText('Text 1: Schriftgröße (pt)')).toHaveValue(9);
+    fireEvent.change(within(group).getByLabelText('Text 1: Schriftgröße (pt)'), { target: { value: '14' } });
     await user.click(within(group).getByLabelText('Text 1: fett'));
     await user.selectOptions(within(group).getByLabelText('Text 1: Ort'), 'letterhead');
     // the fields of a free frame replace the fields of the end of the body
@@ -744,7 +778,7 @@ describe('the group "Zusätzliche Elemente" (slice 6)', () => {
     await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.update`)).toHaveLength(1));
     const body = api.callsTo(`${COMMANDS}layout.update`)[0]?.body;
     expect(body.extraImageFileIds).toEqual({});
-    expect(body.layout.extras).toEqual([{ id: 'e1', area: 'letterhead', anchor: 'left', xMm: 20, yMm: 2, widthMm: 100, maxHeightMm: 20, kind: 'text', text: 'Mitglied der Kammer', size: 'larger', bold: true, color: 'text', align: 'left' }]);
+    expect(body.layout.extras).toEqual([{ id: 'e1', area: 'letterhead', anchor: 'left', xMm: 20, yMm: 2, widthMm: 100, maxHeightMm: 20, kind: 'text', text: 'Mitglied der Kammer', size: 'normal', sizePt: 14, bold: true, color: 'text', align: 'left' }]);
   });
 
   it('uploads the image of an element, sends the file map, and takes the file out when the element is removed', async () => {

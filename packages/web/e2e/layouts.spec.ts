@@ -280,6 +280,60 @@ test('free position: the logo switched to it from where it stands, set by the fi
   await expect(y).toHaveValue(String(newY));
 });
 
+test('the block with the number and the dates: dragged below the address field, made low and wide, with a type size of its own; a click on the title leads to its size', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  const preview = page.getByTestId('layout-preview');
+  const panel = page.getByTestId('layout-panel');
+  const info = preview.getByTestId('frame-infoBlock');
+  await expect(page.getByTestId('layout-preview-state')).toHaveText('', { timeout: 15_000 });
+  await info.scrollIntoViewIfNeeded();
+  const canvas = (await preview.locator('canvas').boundingBox())!;
+  const mm = canvas.width / 210;
+
+  // A plain drag takes the block to a free position: one change on release.
+  const box = (await info.boundingBox())!;
+  const from = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
+  const dropped = nextPreview();
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x, from.y + 8 * mm, { steps: 8 });
+  await page.mouse.up();
+  await dropped;
+  await expect(panel.getByTestId('position-Belegdaten').getByRole('radio', { name: 'Freie Position' })).toBeChecked();
+
+  // Low and wide below the address field: the statements stand side by side, and the server has nothing to say against it.
+  await panel.getByLabel('Belegdaten: Bezugsseite').selectOption('left');
+  await panel.getByLabel('Belegdaten: Abstand vom Seitenrand (mm)').fill('20');
+  await panel.getByLabel('Belegdaten: Breite (mm)').fill('170');
+  // Beside the window it would lie over it: refused, in words.
+  await expect(page.getByTestId('layout-problems')).toContainText('kein Platz für die Belegdaten', { timeout: 15_000 });
+  const strip = nextPreview();
+  await panel.getByLabel('Belegdaten: Abstand von oben (mm)').fill('92');
+  await panel.getByLabel('Belegdaten: größte Höhe (mm)').fill('19');
+  await strip;
+  await expect(page.getByTestId('layout-problems')).toHaveCount(0);
+  await expect.poll(async () => Math.round(((await info.boundingBox())?.width ?? 0) / mm)).toBe(170);
+
+  // Type that is too large for the frame: the block gets higher, and the editor says so.
+  const size = panel.getByTestId('block-size-infoBlock');
+  await size.fill('14');
+  await expect(panel.getByText('weggelassen wird nichts', { exact: false }).first()).toBeVisible();
+  await expect(preview.getByTestId('frame-overflow')).toBeVisible({ timeout: 15_000 });
+  await size.fill('10');
+  await expect(preview.getByTestId('frame-overflow')).toHaveCount(0, { timeout: 15_000 });
+
+  // A click on the title leads to the sizes of the texts.
+  await preview.getByTestId('frame-title').click();
+  await expect(page.locator('#layout-g-texts')).toBeFocused();
+  const larger = nextPreview();
+  await panel.getByTestId('block-size-title').fill('24');
+  await larger;
+  await expect(page.getByTestId('layout-preview-state')).toHaveText('', { timeout: 15_000 });
+  await captureScreen(page, '92-layouts-info-block');
+  await page.getByRole('button', { name: 'Verwerfen' }).click();
+  await expect(panel.getByTestId('block-size-title')).toHaveValue('');
+});
+
 test('letter paper: an image of the page as background replaces logo, contact block and footer; the statement of the person clears the check; applied and still there after a reload', async () => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(layoutUrl);

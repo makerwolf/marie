@@ -619,3 +619,25 @@ has seen none of the screens; the main session saw one e2e screenshot of the est
   never tried between two real installations; the dialog and notices were not seen by eye.
 
 Open in slice 6: other paper sizes.
+
+## As built (type sizes per block and the information block, 2026-12-15)
+
+The owner's first look at the editor: the block with the invoice number could not be changed at all, and every block should have a type size.
+This widens section 2 (free position "in the letterhead and the footer only") and section 4 ("per element only larger/smaller").
+
+- `type.sizes.<block>` (optional, points as printed): business name, contact, return address, recipient, information block, title, text, table,
+  totals, payment, footer. A block without one follows the base size as before. Smaller type inside a block and its line distances scale with it.
+  Ranges per block in `LAYOUT_RANGES.blockSizePt`, offered by `layout.options` (`blockSizes`). A table with a size of its own above 9 pt gets
+  wider columns; a table that follows the base size keeps the old widths, because issued documents must not change.
+- `infoBlock` (optional): `arrangement` (`above`, `beside`) and a free frame. The facts fill the height of the frame and go on in further
+  columns side by side, as few as needed. **Nothing is left out**, unlike in the other free frames: these statements are required. When the most
+  columns do not hold them the block grows and the preview warns (`content_grows`); issuing a document does not ask.
+- The title still stands below the block, at the earliest where it always stood.
+- `checkLayout` refuses a free information block that overlaps another element, that lies in the envelope window, or above the window within its
+  width (it could grow into it), and one outside the upper 160 mm of the page.
+- A text extra may carry `sizePt`; the editor offers the number in place of smaller, normal and larger. A stored `size` is still read.
+- The renderer reports frames for the title, the texts, the totals and the payment details too, so a click on them leads to their size.
+- Same bytes as before for a layout without the new keys (golden test untouched), and for one that names every block's standard size.
+- Limits: a block that grows may run over a logo or a contact block that stands below it in the letterhead (the window is safe); the width of
+  the totals' columns does not follow their size; title, texts, totals and payment details have a size, but no position; the order and the choice of
+  the facts cannot be set; a document with more facts than the sample wraps differently than the preview showed; no size per document kind.

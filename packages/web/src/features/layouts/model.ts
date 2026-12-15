@@ -20,12 +20,14 @@ export interface FreeFrame extends FreePoint {
 export interface Layout {
   readonly schemaVersion: 1;
   readonly page: { readonly marginMm: number };
-  readonly type: { readonly baseFont: string; readonly headingFont?: string | undefined; readonly baseSizePt: number; readonly accentColor: string };
+  readonly type: { readonly baseFont: string; readonly headingFont?: string | undefined; readonly baseSizePt: number; readonly accentColor: string; /** The type size of single blocks in points, as printed; a block without one follows the base size. */ readonly sizes?: Readonly<Record<string, number>> };
   readonly letterhead: {
     readonly logo: { readonly place: Place; readonly widthMm: number; readonly heightMm: number; readonly free?: FreePoint };
     readonly contact: { readonly visible: boolean; readonly place: Place; readonly free?: FreeFrame };
   };
   readonly addressField: { readonly form: 'A' | 'B'; readonly window: Side; readonly returnAddressLine: boolean; readonly foldMarks: boolean };
+  /** The block with the number and the dates; absent: in its place, captions above the values. */
+  readonly infoBlock?: InfoBlock;
   readonly table: { readonly columns: readonly string[] };
   readonly payment: { readonly scanToPayPlace: Side };
   readonly footer: { readonly columns: readonly (readonly FooterItem[])[]; readonly columnFrames?: readonly (FreeFrame | null)[]; readonly onEveryPage: boolean; readonly pageNumbers: boolean };
@@ -37,6 +39,35 @@ export interface Layout {
   /** Free text fields and further images (ADR-0050 slice 6); absent: none. */
   readonly extras?: readonly Extra[];
 }
+
+export type InfoArrangement = 'above' | 'beside';
+export interface InfoBlock {
+  readonly arrangement?: InfoArrangement;
+  readonly free?: FreeFrame;
+}
+
+/** The layout with a change of the information block; an object without any setting is left out, so a layout set back is the one it was. */
+export function withInfoBlock(layout: Layout, change: { arrangement?: InfoArrangement | undefined; free?: FreeFrame | undefined }): Layout {
+  const { infoBlock, ...rest } = layout;
+  const { arrangement, free } = { ...infoBlock, ...change };
+  const next: InfoBlock = { ...(arrangement !== undefined && arrangement !== 'above' && { arrangement }), ...(free !== undefined && { free }) };
+  return Object.keys(next).length === 0 ? rest : { ...rest, infoBlock: next };
+}
+
+/** The layout with the type size of a block set, or taken back (undefined: the block follows the base size again). */
+export function withBlockSize(layout: Layout, block: string, sizePt: number | undefined): Layout {
+  const { sizes, ...type } = layout.type;
+  const others = Object.fromEntries(Object.entries(sizes ?? {}).filter(([key]) => key !== block));
+  const next = sizePt === undefined ? others : { ...others, [block]: sizePt };
+  return { ...layout, type: Object.keys(next).length === 0 ? type : { ...type, sizes: next } };
+}
+
+/** The size a block has when it follows the base size: in proportion to the size it has at 9 points. */
+export const followedSize = (standardPt: number, baseSizePt: number): number => Math.round(((standardPt * baseSizePt) / 9) * 10) / 10;
+
+/** The points of the sizes an older text extra names, at the base size 9. */
+const EXTRA_SIZE_PT: Readonly<Record<ExtraSize, number>> = { smaller: 7.5, normal: 9, larger: 12 };
+export const extraSizePt = (extra: Extra, baseSizePt: number): number => extra.sizePt ?? followedSize(EXTRA_SIZE_PT[extra.size ?? 'normal'], baseSizePt);
 
 export type ExtraArea = 'letterhead' | 'footer' | 'bodyEnd';
 export type ExtraSize = 'smaller' | 'normal' | 'larger';
@@ -58,6 +89,8 @@ export type Extra = {
   /** Text. */
   readonly text?: string;
   readonly size?: ExtraSize;
+  /** Points as printed; takes the place of `size`. */
+  readonly sizePt?: number;
   readonly bold?: boolean;
   readonly color?: 'text' | 'accent';
   readonly align?: Place;
@@ -248,13 +281,15 @@ function problemText(problem: Problem, i18n: Translator): string {
     case 'contrast_too_low':
       return t('layouts.problem.contrast_too_low');
     case 'outside_area':
-      return t('layouts.problem.outside_area');
+      return t(subject === 'infoBlock' ? 'layouts.problem.outside_area_info' : 'layouts.problem.outside_area');
     case 'covers_required':
-      return t('layouts.problem.covers_required');
+      return t(subject === 'infoBlock+addressField' ? 'layouts.problem.info_in_window' : subject.split('+').includes('infoBlock') ? 'layouts.problem.info_covered' : 'layouts.problem.covers_required');
     case 'elements_overlap':
       return t('layouts.problem.elements_overlap');
     case 'content_overflows':
       return t(subject.startsWith('extra.') ? 'layouts.problem.content_overflows_extra' : 'layouts.problem.content_overflows');
+    case 'content_grows':
+      return t('layouts.problem.content_grows');
     case 'letter_paper_ratio':
       return t(subject === 'following' ? 'layouts.problem.letter_paper_ratio_following' : 'layouts.problem.letter_paper_ratio');
     case 'letter_paper_following_missing':

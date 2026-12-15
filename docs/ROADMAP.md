@@ -185,7 +185,9 @@ Open:
   letter paper (PNG or JPEG) as the background of a layout, a default
   layout per contact, own fonts (TTF or OTF, checked at upload), free
   text fields and further images (signature, seal), a layout as a file
-  (export and import, own fonts named only). Open in slice 6: other
+  (export and import, own fonts named only); since 2026-12-15 a type size
+  per block and a free frame for the block with the number and the dates.
+  Open in slice 6: other
   paper sizes; a letter paper as PDF
 
 Not in this phase: recurring invoices, dunning, Peppol, invoices to federal

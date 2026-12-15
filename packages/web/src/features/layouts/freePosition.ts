@@ -1,8 +1,8 @@
 /** Free positions of the logo, the contact block and the footer columns (ADR-0050 slice 4): reading, switching and writing them in a layout. Pure. */
 import { freeFromRect, type FreePoint, type RectMm } from './frameGeometry';
-import { columnFrameOf, extraFrameOf, extrasOf, withColumnFrames, withExtras, type Area, type Layout, type LayoutOptions, type PageFrame } from './model';
+import { columnFrameOf, extraFrameOf, extrasOf, withColumnFrames, withExtras, withInfoBlock, type Area, type Layout, type LayoutOptions, type PageFrame } from './model';
 
-export type FreeElement = 'logo' | 'contact' | 'footerColumn' | 'extra';
+export type FreeElement = 'logo' | 'contact' | 'footerColumn' | 'extra' | 'infoBlock';
 
 export interface Target {
   readonly element: FreeElement;
@@ -19,7 +19,7 @@ export interface Box {
   readonly heightMm: number;
 }
 
-export const isFreeElement = (element: string): element is FreeElement => element === 'logo' || element === 'contact' || element === 'footerColumn' || element === 'extra';
+export const isFreeElement = (element: string): element is FreeElement => element === 'logo' || element === 'contact' || element === 'footerColumn' || element === 'extra' || element === 'infoBlock';
 
 export const targetOf = (frame: { element: string; index?: number | undefined; id?: string | undefined }): Target | undefined => {
   if (!isFreeElement(frame.element)) return undefined;
@@ -27,9 +27,10 @@ export const targetOf = (frame: { element: string; index?: number | undefined; i
   return frame.index === undefined ? { element: frame.element } : { element: frame.element, index: frame.index };
 };
 
-/** The area a free element may use: the letterhead for the logo and the contact block, the footer for a column. */
+/** The area a free element may use: the letterhead for the logo and the contact block, the footer for a column, the upper part of the page for the information block. */
 export function areaOf(options: LayoutOptions, layout: Layout, target: Target): Area {
   const areas = options.areas[layout.addressField.form];
+  if (target.element === 'infoBlock') return areas.infoBlock;
   const footer = target.element === 'footerColumn' || (target.element === 'extra' && extrasOf(layout).find((extra) => extra.id === target.id)?.area === 'footer');
   return footer ? areas.footer : areas.letterhead;
 }
@@ -43,6 +44,10 @@ export function freeBoxOf(layout: Layout, target: Target): Box | undefined {
     }
     case 'contact': {
       const free = layout.letterhead.contact.free;
+      return free === undefined ? undefined : { point: { anchor: free.anchor, xMm: free.xMm, yMm: free.yMm }, widthMm: free.widthMm, heightMm: free.maxHeightMm };
+    }
+    case 'infoBlock': {
+      const free = layout.infoBlock?.free;
       return free === undefined ? undefined : { point: { anchor: free.anchor, xMm: free.xMm, yMm: free.yMm }, widthMm: free.widthMm, heightMm: free.maxHeightMm };
     }
     case 'extra': {
@@ -80,7 +85,12 @@ export function startBox(layout: Layout, options: LayoutOptions, frames: readonl
       heightMm: target.element === 'logo' ? logo.heightMm : within(rect.heightMm, ranges.frameMaxHeightMm),
     };
   };
-  if (frame !== undefined) return fit(frame);
+  // The information block goes on in a second column when its frame is too low, so the frame starts a little higher than what was drawn.
+  if (frame !== undefined) return fit(target.element === 'infoBlock' ? { xMm: frame.xMm, yMm: frame.yMm, widthMm: frame.widthMm, heightMm: Math.ceil(frame.heightMm * 2 + 1) / 2 } : frame);
+  if (target.element === 'infoBlock') {
+    const windowRight = layout.addressField.window === 'right';
+    return fit({ xMm: windowRight ? layout.page.marginMm : 125, yMm: layout.addressField.form === 'A' ? 33 : 51, widthMm: 65, heightMm: 45 });
+  }
   // No page drawn yet: from the place and the margin.
   const margin = layout.page.marginMm;
   const widthMm = target.element === 'logo' ? logo.widthMm : within(60, ranges.frameWidthMm);
@@ -98,6 +108,8 @@ export function withFree(layout: Layout, target: Target, box: Box): Layout {
       return { ...layout, letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, free: point } } };
     case 'contact':
       return { ...layout, letterhead: { ...layout.letterhead, contact: { ...layout.letterhead.contact, free: { ...point, widthMm: box.widthMm, maxHeightMm: box.heightMm } } } };
+    case 'infoBlock':
+      return withInfoBlock(layout, { free: { ...point, widthMm: box.widthMm, maxHeightMm: box.heightMm } });
     case 'extra':
       return withExtras(layout, extrasOf(layout).map((extra) => (extra.id === target.id && extra.area !== 'bodyEnd' ? { ...extra, ...point, widthMm: box.widthMm, maxHeightMm: box.heightMm } : extra)));
     default: {
@@ -119,6 +131,8 @@ export function withoutFree(layout: Layout, target: Target): Layout {
       const { free: _free, ...contact } = layout.letterhead.contact;
       return { ...layout, letterhead: { ...layout.letterhead, contact } };
     }
+    case 'infoBlock':
+      return withInfoBlock(layout, { free: undefined });
     case 'extra':
       // An extra has no place to return to: its frame stays.
       return layout;
