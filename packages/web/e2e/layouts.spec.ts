@@ -41,6 +41,13 @@ test.afterAll(async () => {
 const nextPreview = (): Promise<unknown> => page.waitForResponse(async (response) => response.url().endsWith('/api/commands/layout.preview') && response.ok() && ((await response.json()) as { contentBase64: string | null }).contentBase64 !== null);
 
 
+/** Opens a section of the panel (a button in its heading); at most one is open, so this closes the one before. A further element is `extra:<id>`. */
+async function openSection(section: string): Promise<void> {
+  const heading = page.locator(section.startsWith('extra:') ? `#layout-extra-${section.slice(6)}` : `#layout-g-${section}`);
+  if ((await heading.getAttribute('aria-expanded')) !== 'true') await heading.click();
+  await expect(heading).toHaveAttribute('aria-expanded', 'true');
+}
+
 /** A small PNG in the proportions of A4 with a pale band along the top and the bottom, made here (no image file in the repository). */
 function letterPaperPng(width = 210, height = 297): Buffer {
   const chunk = (type: string, data: Buffer): Buffer => {
@@ -85,6 +92,9 @@ test('a change draws the preview again; a pale accent colour is refused and the 
   await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
   const panel = page.getByTestId('layout-panel');
 
+  // Every section of the panel is closed at first; the heading is a button.
+  await expect(page.locator('[data-section][data-open="true"]')).toHaveCount(0);
+  await openSection('type');
   const drawn = nextPreview();
   await panel.getByLabel('Grundschrift').selectOption('lora');
   await drawn;
@@ -102,11 +112,19 @@ test('a change draws the preview again; a pale accent colour is refused and the 
   await expect(page.getByTestId('layout-state')).toContainText('Nicht übernommene Änderungen');
 
   // No footer address, no return address line and no contact block: the address of the business would be nowhere on the page.
+  await openSection('footer');
   await page.getByTestId('footer-column-1').getByRole('button', { name: 'Eintrag 2 der Spalte 1 entfernen' }).click();
+  await openSection('address');
   await panel.getByLabel('Absenderzeile über der Anschrift zeigen').uncheck();
+  await openSection('contact');
   await panel.getByLabel('Kontaktblock (Anschrift, Telefon, E-Mail, Web) im Briefkopf zeigen').uncheck();
   await expect(page.getByTestId('layout-problems')).toContainText('Die Anschrift des Unternehmens muss auf dem Beleg stehen (Pflichtangabe)', { timeout: 15_000 });
+  // The list of problems leads to the section: its heading takes the focus.
+  await page.getByTestId('layout-problems').getByRole('button').first().click();
+  await expect(page.locator('[data-section][data-open="true"] > h3 > button:focus')).toHaveCount(1);
+  await openSection('address');
   await panel.getByLabel('Absenderzeile über der Anschrift zeigen').check();
+  await openSection('contact');
   await panel.getByLabel('Kontaktblock (Anschrift, Telefon, E-Mail, Web) im Briefkopf zeigen').check();
   await expect(page.getByTestId('layout-problems')).toHaveCount(0, { timeout: 15_000 });
 
@@ -114,14 +132,17 @@ test('a change draws the preview again; a pale accent colour is refused and the 
   await captureScreen(page, '81-layout-editor', { settle: async () => { await expect(page.getByTestId('layout-state')).toBeVisible(); } });
   await page.getByRole('button', { name: 'Übernehmen' }).click();
   await expect(page.getByTestId('layout-state')).toContainText('Als Version 2 gespeichert.');
+  await openSection('versions');
   await expect(page.getByTestId('layout-versions').getByRole('listitem')).toHaveCount(2);
   await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
   await page.reload();
+  await openSection('type');
   await expect(page.getByLabel('Grundschrift')).toHaveValue('lora');
   await expect(page.getByLabel('Akzentfarbe als Farbwert (#rrggbb)')).toHaveValue('#1a4d8f');
 });
 
 test('the keyboard moves a table column and the sample document can be chosen', async () => {
+  await openSection('table');
   const columns = page.getByTestId('table-columns');
   const names = async (): Promise<string[]> => (await columns.locator('li').evaluateAll((items) => items.map((item) => item.getAttribute('data-column') ?? '')));
   expect((await names()).slice(0, 3)).toEqual(['position', 'description', 'quantity']);
@@ -146,16 +167,20 @@ test('frames over the page: a click jumps to the settings, Escape cancels a drag
   await expect(preview.getByTestId('frame-addressField')).toBeVisible();
   await expect(preview.getByTestId('frame-lock').first()).toBeVisible();
 
-  // A click goes to the group of the panel and focuses its heading.
+  // A click selects the frame, opens only its section in the panel and focuses its heading (the page of the last test is drawn again first).
+  await expect(page.getByTestId('layout-preview-state')).toHaveText('', { timeout: 15_000 });
   await preview.getByTestId('frame-contact').click();
-  await expect(panel.getByRole('heading', { name: 'Briefkopf' })).toBeFocused();
+  await expect(page.locator('#layout-g-contact')).toBeFocused();
+  await expect(page.locator('[data-section][data-open="true"]')).toHaveCount(1);
+  await expect(preview.getByTestId('frame-contact')).toHaveAttribute('aria-current', 'true');
 
   // Logo and contact block may not share a place (the server says so): the contact block goes to the middle first, by the field.
-  const place = panel.getByLabel('Platz des Logos');
-  await expect(place).toHaveValue('left');
   const moved = nextPreview();
   await panel.getByLabel('Platz des Kontaktblocks').selectOption('center');
   await moved;
+  await openSection('logo');
+  const place = panel.getByLabel('Platz des Logos');
+  await expect(place).toHaveValue('left');
   await expect(preview.getByTestId('layout-frames')).toBeVisible();
   const canvas = (await preview.locator('canvas').boundingBox())!;
   const box = (await logo.boundingBox())!;
@@ -187,6 +212,16 @@ test('frames over the page: a click jumps to the settings, Escape cancels a drag
   await expect(page.getByTestId('layout-state')).toContainText('Nicht übernommene Änderungen');
   await captureScreen(page, '85-layout-frames');
 
+  // Escape clears the selection and closes the section; so does a click on a free spot of the page.
+  await expect(page.locator('[data-section][data-open="true"]')).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('[data-section][data-open="true"]')).toHaveCount(0);
+  await logo.click();
+  await expect(page.locator('[data-section][data-open="true"]')).toHaveCount(1);
+  await preview.locator('canvas').click({ position: { x: 5, y: 5 }, force: true });
+  await expect(page.locator('[data-section][data-open="true"]')).toHaveCount(0);
+  await openSection('logo');
+
   // "Rahmen zeigen" off: the bare page.
   await page.getByLabel('Rahmen zeigen').uncheck();
   await expect(preview.getByTestId('layout-frames')).toHaveCount(0);
@@ -202,6 +237,7 @@ test('free position: the logo switched to it from where it stands, set by the fi
   await page.setViewportSize({ width: 1280, height: 900 });
   const preview = page.getByTestId('layout-preview');
   const panel = page.getByTestId('layout-panel');
+  await openSection('logo');
   const position = panel.getByTestId('position-Logo');
   const x = panel.getByLabel('Logo: Abstand vom Seitenrand (mm)');
   const y = panel.getByLabel('Logo: Abstand von oben (mm)');
@@ -267,6 +303,7 @@ test('free position: the logo switched to it from where it stands, set by the fi
   await page.getByRole('button', { name: 'Übernehmen' }).click();
   await expect(page.getByTestId('layout-state')).toContainText('Als Version 3 gespeichert.');
   await page.reload();
+  await openSection('logo');
   await expect(panel.getByLabel('Logo: Bezugsseite')).toHaveValue('left');
   await expect(x).toHaveValue(String(newX + 0.5));
   await expect(y).toHaveValue(String(newY));
@@ -299,6 +336,8 @@ test('the block with the number and the dates: dragged below the address field, 
   await page.mouse.move(from.x, from.y + 8 * mm, { steps: 8 });
   await page.mouse.up();
   await dropped;
+  // The start of the drag selected the block: its section is open.
+  await expect(page.locator('#layout-g-info')).toHaveAttribute('aria-expanded', 'true');
   await expect(panel.getByTestId('position-Belegdaten').getByRole('radio', { name: 'Freie Position' })).toBeChecked();
 
   // Low and wide below the address field: the statements stand side by side, and the server has nothing to say against it.
@@ -324,7 +363,8 @@ test('the block with the number and the dates: dragged below the address field, 
 
   // A click on the title leads to the sizes of the texts.
   await preview.getByTestId('frame-title').click();
-  await expect(page.locator('#layout-g-texts')).toBeFocused();
+  await expect(page.locator('#layout-g-title')).toBeFocused();
+  await expect(page.locator('#layout-g-title')).toHaveAttribute('aria-expanded', 'true');
   const larger = nextPreview();
   await panel.getByTestId('block-size-title').fill('24');
   await larger;
@@ -339,7 +379,8 @@ test('letter paper: an image of the page as background replaces logo, contact bl
   await page.goto(layoutUrl);
   const panel = page.getByTestId('layout-panel');
   const preview = page.getByTestId('layout-preview');
-  const group = panel.locator('section', { has: page.getByRole('heading', { level: 3, name: 'Briefpapier' }) });
+  const group = panel.locator('[data-section="paper"]');
+  await openSection('paper');
   await expect(group.getByTestId('layout-paper-none')).toBeVisible();
   await expect(group).toContainText('kein PDF');
   await expect(preview.getByTestId('frame-logo')).toBeVisible();
@@ -349,9 +390,12 @@ test('letter paper: an image of the page as background replaces logo, contact bl
   await expect(group.getByTestId('layout-paper')).toBeVisible();
   await expect(page.getByTestId('layout-problems')).toContainText('Mit Briefpapier druckt MARIE', { timeout: 15_000 });
   await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
+  await openSection('logo');
   await expect(panel.getByTestId('layout-paper-replaces-head')).toBeVisible();
+  await openSection('contact');
   await expect(panel.getByLabel('Kontaktblock (Anschrift, Telefon, E-Mail, Web) im Briefkopf zeigen')).toBeDisabled();
 
+  await openSection('paper');
   const stated = nextPreview();
   await group.getByLabel(/Pflichtangaben meines Unternehmens/u).check();
   await stated;
@@ -368,7 +412,8 @@ test('letter paper: an image of the page as background replaces logo, contact bl
   await page.getByRole('button', { name: 'Übernehmen' }).click();
   await expect(page.getByTestId('layout-state')).toContainText('Als Version 4 gespeichert.');
   await page.reload();
-  const again = page.getByTestId('layout-panel').locator('section', { has: page.getByRole('heading', { level: 3, name: 'Briefpapier' }) });
+  const again = page.getByTestId('layout-panel').locator('[data-section="paper"]');
+  await openSection('paper');
   await expect(again.getByTestId('layout-paper')).toBeVisible();
   await expect(again.getByLabel(/Pflichtangaben meines Unternehmens/u)).toBeChecked();
   await expect(page.getByTestId('layout-preview').locator('canvas')).toBeVisible();
@@ -392,50 +437,65 @@ test('further elements: a text in the letterhead and an image at the end of the 
   await page.goto(layoutUrl);
   const panel = page.getByTestId('layout-panel');
   const preview = page.getByTestId('layout-preview');
-  const group = panel.locator('section', { has: page.getByRole('heading', { level: 3, name: 'Zusätzliche Elemente' }) });
+  // The buttons to add an element are a section of their own; every element is a section named by its number.
+  const group = panel.locator('[data-section="extrasAdd"]');
+  await openSection('extrasAdd');
   await expect(group.getByText('Noch keine zusätzlichen Elemente.')).toBeVisible();
   await expect(preview.getByTestId('frame-logo')).toBeVisible();
 
   // A text: starts at the end of the body, goes to the letterhead as a free frame above the business name.
   await group.getByTestId('extras-add-text').click();
-  await group.getByLabel('Text 1: Text').fill('Mitglied der Wirtschaftskammer');
-  await group.getByLabel('Text 1: Ort').selectOption('letterhead');
-  await group.getByLabel('Text 1: Abstand von oben (mm)').fill('2');
-  await group.getByLabel('Text 1: größte Höhe (mm)').fill('8');
+  const text = panel.locator('[data-section="extra:e1"]');
+  await openSection('extra:e1');
+  await text.getByLabel('Text 1: Text').fill('Mitglied der Wirtschaftskammer');
+  await text.getByLabel('Text 1: Ort').selectOption('letterhead');
+  await text.getByLabel('Text 1: Abstand von oben (mm)').fill('2');
+  await text.getByLabel('Text 1: größte Höhe (mm)').fill('8');
   await expect(preview.getByTestId('frame-extra-e1')).toBeVisible({ timeout: 15_000 });
 
   // An image at the end of the body: nothing to draw without a file (the server says so in words), then the file.
+  await openSection('extrasAdd');
   await group.getByTestId('extras-add-image').click();
   await expect(page.getByTestId('layout-problems')).toContainText('Bilddatei', { timeout: 15_000 });
+  await expect(page.locator('#layout-extra-e2').getByTestId('section-mark-extra:e2')).toHaveAttribute('data-mark', 'error');
   await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeDisabled();
+  const image = panel.locator('[data-section="extra:e2"]');
+  await openSection('extra:e2');
   const drawn = nextPreview();
-  await group.getByLabel('Bild hochladen (PNG oder JPEG)').setInputFiles({ name: 'siegel.png', mimeType: 'image/png', buffer: letterPaperPng(80, 40) });
-  await expect(group.getByTestId('extra-image-e2')).toBeVisible();
+  await image.getByLabel('Bild hochladen (PNG oder JPEG)').setInputFiles({ name: 'siegel.png', mimeType: 'image/png', buffer: letterPaperPng(80, 40) });
+  await expect(image.getByTestId('extra-image-e2')).toBeVisible();
   await drawn;
   await expect(page.getByTestId('layout-problems')).toHaveCount(0);
   await expect(page.getByTestId('layout-preview-state')).toHaveText('', { timeout: 15_000 });
   await expect(preview.getByTestId('frame-extra-e2')).toBeVisible();
-  // A click on the frame of an element jumps to its card.
+  // A click on the frame of an element opens its section.
+  await preview.getByTestId('frame-extra-e1').click();
+  await expect(page.locator('#layout-extra-e1')).toBeFocused();
   await preview.getByTestId('frame-extra-e2').click();
-  await expect(group.getByRole('heading', { name: 'Bild 1' })).toBeFocused();
+  await expect(page.locator('#layout-extra-e2')).toBeFocused();
+  await expect(page.locator('#layout-extra-e2')).toHaveAttribute('aria-expanded', 'true');
   await captureScreen(page, '90-layout-extras', { settle: async () => { await expect(page.getByTestId('layout-state')).toBeVisible(); await expect(page.getByTestId('extra-card-e2')).toBeVisible(); } });
 
   await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeEnabled({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Übernehmen' }).click();
   await expect(page.getByTestId('layout-state')).toContainText('Als Version 6 gespeichert.');
   await page.reload();
-  const again = page.getByTestId('layout-panel').locator('section', { has: page.getByRole('heading', { level: 3, name: 'Zusätzliche Elemente' }) });
-  await expect(again.getByLabel('Text 1: Text')).toHaveValue('Mitglied der Wirtschaftskammer');
-  await expect(again.getByLabel('Text 1: Ort')).toHaveValue('letterhead');
-  await expect(again.getByTestId('extra-image-e2')).toBeVisible();
+  await openSection('extra:e1');
+  await expect(text.getByLabel('Text 1: Text')).toHaveValue('Mitglied der Wirtschaftskammer');
+  await expect(text.getByLabel('Text 1: Ort')).toHaveValue('letterhead');
+  await openSection('extra:e2');
+  await expect(image.getByTestId('extra-image-e2')).toBeVisible();
   await expect(page.getByTestId('layout-preview').locator('canvas')).toBeVisible();
   await expect(page.getByTestId('layout-preview').getByTestId('frame-extra-e1')).toBeVisible();
   await expect(page.getByTestId('layout-preview').getByTestId('frame-extra-e2')).toBeVisible();
 
   // Both removed again: the layout is as before and the next version holds no file.
-  await again.getByTestId('extra-remove-e1').click();
-  await again.getByTestId('extra-remove-e2').click();
-  await expect(again.getByText('Noch keine zusätzlichen Elemente.')).toBeVisible();
+  await openSection('extra:e1');
+  await text.getByTestId('extra-remove-e1').click();
+  await openSection('extra:e2');
+  await image.getByTestId('extra-remove-e2').click();
+  await openSection('extrasAdd');
+  await expect(group.getByText('Noch keine zusätzlichen Elemente.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeEnabled({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Übernehmen' }).click();
   await expect(page.getByTestId('layout-state')).toContainText('Als Version 7 gespeichert.');
@@ -460,6 +520,8 @@ test('a document kind gets its own columns, and an invoice draft chooses its lay
   const panel = page.getByTestId('layout-panel');
   await expect(panel).toBeVisible();
   await page.getByLabel('Belegart').selectOption('estimate');
+  // The table section opens by itself: its columns are what a kind changes.
+  await expect(page.locator('#layout-g-table')).toHaveAttribute('aria-expanded', 'true');
   await expect(page.getByTestId('layout-kind-note')).toBeVisible();
   await expect(page.getByLabel('Grundschrift')).toBeDisabled();
   await page.getByRole('checkbox', { name: 'Eigene Spalten für Angebot' }).check();
@@ -519,6 +581,7 @@ test('own fonts: a file that is no font is refused with its name; two font files
   await page.goto(layoutUrl);
   const panel = page.getByTestId('layout-panel');
   await expect(panel).toBeVisible();
+  await openSection('type');
   const drawn = nextPreview();
   await panel.getByLabel('Grundschrift').selectOption({ label: 'Hausschrift' });
   await drawn;
@@ -591,6 +654,8 @@ test('phone width: the panel with the preview below it, nothing scrolls sideways
   // No dragging on a phone: no layer and no switch.
   await expect(page.getByTestId('layout-frames')).toHaveCount(0);
   await expect(page.getByLabel('Rahmen zeigen')).toHaveCount(0);
+  // The sections are collapsed headings here too.
+  await expect(page.locator('[data-section][data-open="true"]')).toHaveCount(0);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   const panel = await page.getByTestId('layout-panel').boundingBox();
   const preview = await page.getByTestId('layout-preview').boundingBox();

@@ -44,7 +44,7 @@ export const layoutsEn: Record<keyof typeof layoutsDe, string> = {
   'layouts.save.name': 'Save',
 
   'layouts.editor.title': 'Layout {name}',
-  'layouts.editor.lead': 'Set things on the left; on the right you see the real document as MARIE draws it. The preview shows invented recipients and lines with your company data.',
+  'layouts.editor.lead': 'Set things on the right; on the left you see the real document as MARIE draws it. The preview shows invented recipients and lines with your company data.',
   'layouts.editor.loading': 'Loading the layout …',
   'layouts.editor.builtIn': 'This layout is built in and cannot be changed. Make a copy to design your own layout.',
   'layouts.editor.makeCopy': 'Make a copy',
@@ -73,7 +73,7 @@ export const layoutsEn: Record<keyof typeof layoutsDe, string> = {
   'layouts.preview.stale': 'The last valid page is shown.',
   'layouts.preview.none': 'No preview yet.',
   'layouts.frames.show': 'Show frames',
-  'layouts.frames.lead': 'Logo, contact block, document data, payment code and footer columns can be dragged on the page; a click jumps to their settings. Hold Alt while dragging an element that has a place to set it to a free position. All of it can also be set in the fields.',
+  'layouts.frames.lead': 'Logo, contact block, document data, payment code and footer columns can be dragged on the page; a click selects them and opens their settings. Hold Alt while dragging an element that has a place to set it to a free position. All of it can also be set in the fields.',
   'layouts.frames.region': 'Frames of the elements on the page',
   'layouts.frames.name.logo': 'Logo',
   'layouts.frames.name.name': 'Business name (no logo stored)',

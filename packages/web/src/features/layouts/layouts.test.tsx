@@ -455,6 +455,19 @@ describe('the panes: one selection for the page and the panel', () => {
     expect(screen.getByTestId('frame-logo')).not.toHaveAttribute('aria-current');
   });
 
+  it('keeps the selection when a drag that began on a frame ends on a free spot (its click lands on the page)', async () => {
+    const user = userEvent.setup();
+    mockApi(routes({ [`${COMMANDS}layout.preview`]: () => ok(WITH_FRAMES) }));
+    renderApp('/settings/layouts/l-1');
+    const frame = await screen.findByTestId('frame-contact');
+    await user.click(frame);
+    fireEvent.pointerDown(frame, { clientX: 100, clientY: 40, button: 0, pointerId: 1 });
+    fireEvent.pointerMove(window, { clientX: 300, clientY: 90 });
+    fireEvent.pointerUp(window);
+    fireEvent.click(screen.getByTestId('layout-preview'));
+    expect(openOnes()).toEqual(['contact']);
+  });
+
   it('selects the frame of a section that is opened by its heading, and clears it when the heading closes it', async () => {
     const user = userEvent.setup();
     mockApi(routes({ [`${COMMANDS}layout.preview`]: () => ok(WITH_FRAMES) }));

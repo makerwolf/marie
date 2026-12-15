@@ -35,6 +35,9 @@ function useWide(): boolean {
   return wide;
 }
 
+/** Whether a point of the preview is a free spot: not a frame, not a control of the viewer. */
+const onFreeSpot = (target: EventTarget): boolean => target instanceof Element && target.closest('[data-element], button, a, input, select, textarea') === null;
+
 /** Asks before a layout with changes that are not applied is left (another page, closing the tab). */
 function LeaveGuard({ dirty }: { dirty: boolean }) {
   const { t } = useI18n();
@@ -115,6 +118,7 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
   // One selection for the page and the panel: the open section (at most one) and, when a frame was chosen, that frame.
   const [selection, setSelection] = useState<Selection | undefined>(undefined);
   const focusAfter = useRef<SectionId | undefined>(undefined);
+  const pressedOnBlank = useRef(false);
   const reveal = useCallback((section: SectionId, frame?: FrameRef, focus = false): void => {
     focusAfter.current = focus ? section : undefined;
     setSelection({ section, ...(frame !== undefined && { frame }) });
@@ -153,8 +157,11 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
   useEffect(() => {
     if (openSection === undefined) return;
     const heading = document.getElementById(headingIdOf(openSection));
-    heading?.scrollIntoView?.({ block: 'start', behavior: 'auto' });
-    if (focusAfter.current === openSection) heading?.focus({ preventScroll: true });
+    // Only the panel scrolls (never the page: the preview would move under the pointer while a frame is clicked). Where the panel does not scroll by itself (a narrow window), the focus brings the heading into view.
+    const scroller = heading?.closest<HTMLElement>('[data-panel-scroll]');
+    const inner = scroller !== null && scroller !== undefined && scroller.scrollHeight > scroller.clientHeight;
+    if (heading !== null && heading !== undefined && inner) scroller.scrollTop += heading.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    if (focusAfter.current === openSection) heading?.focus({ preventScroll: inner });
     focusAfter.current = undefined;
   }, [openSection, selection]);
   // Escape clears the selection and closes the panel's section (not while a drag or a dialog has its own Escape).
@@ -213,7 +220,7 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
 
   return (
     <div className={styles['page']} data-wide={wide ? 'true' : undefined}>
-      <PageHeader title={t('layouts.editor.title', { name: detail.name })} lead={t('layouts.editor.lead')} actions={back} />
+      <PageHeader title={t('layouts.editor.title', { name: detail.name })} lead={t('layouts.editor.lead')} actions={back} compact />
       <LeaveGuard dirty={dirty} />
       <div className={styles['notes']}>
         {detail.isStandard && <Alert kind="info" live={false}>{t('layouts.editor.isStandard')}</Alert>}
@@ -270,7 +277,7 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
       </div>
       <div className={styles['editor']}>
         <div className={styles['panelPane']}>
-          <div className={styles['panelScroll']}>
+          <div className={styles['panelScroll']} data-panel-scroll>
             <AccordionContext.Provider value={accordion}>
               <LayoutPanel
                 kind={kind}
@@ -314,12 +321,12 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
             </div>
             <KindChoice kinds={options.documentKinds} layout={working.layout} value={kind} onChange={chooseKind} />
             {wide && (
-              <div className={styles['framesSwitch']}>
+              <div className={styles['framesSwitch']} title={t('layouts.frames.lead')}>
                 <CheckInput label={t('layouts.frames.show')} checked={showFrames} onChange={setShowFrames} />
+                {showFrames && <span className="visually-hidden">{t('layouts.frames.lead')}</span>}
               </div>
             )}
           </div>
-          {wide && showFrames && <p className="hint">{t('layouts.frames.lead')}</p>}
           <p className="hint" role="status" data-testid="layout-preview-state">
             {preview.checking ? t('layouts.preview.updating') : errors.length > 0 && preview.bytes !== undefined ? t('layouts.preview.stale') : preview.bytes === undefined ? t('layouts.preview.none') : ''}
           </p>
@@ -327,9 +334,13 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
           <div
             className={styles['viewer']}
             data-testid="layout-preview"
+            onPointerDown={(event) => {
+              pressedOnBlank.current = onFreeSpot(event.target);
+            }}
             onClick={(event) => {
-              // A click on a free spot of the page (not on a frame or a control of the viewer) clears the selection.
-              if (event.target instanceof Element && event.target.closest('[data-element], button, a, input, select, textarea') === null) clear();
+              // A click on a free spot of the page clears the selection. The click that ends a drag lands on a common ancestor of where it began and ended: it began on a frame, so it is no click on a free spot.
+              if (pressedOnBlank.current && onFreeSpot(event.target)) clear();
+              pressedOnBlank.current = false;
             }}
           >
             {preview.bytes !== undefined && (
@@ -388,7 +399,7 @@ function KindChoice({ kinds, layout, value, onChange }: { kinds: readonly string
   return (
     <div className={`field ${styles['toolbarField']}`} data-testid="layout-kind-choice">
       <label htmlFor="layout-kind">{t('layouts.kind.label')}</label>
-      <select id="layout-kind" className="select" value={value} onChange={(event) => onChange(event.target.value)} data-testid="layout-kind" aria-describedby="layout-kind-hint">
+      <select id="layout-kind" className="select" value={value} onChange={(event) => onChange(event.target.value)} data-testid="layout-kind" aria-describedby="layout-kind-hint" title={t('layouts.kind.hint')}>
         <option value="">{t('layouts.kind.all')}</option>
         {kinds.map((kind) => (
           <option key={kind} value={kind}>
@@ -396,7 +407,7 @@ function KindChoice({ kinds, layout, value, onChange }: { kinds: readonly string
           </option>
         ))}
       </select>
-      <div className="hint" id="layout-kind-hint">
+      <div className="visually-hidden" id="layout-kind-hint">
         {t('layouts.kind.hint')}
       </div>
     </div>

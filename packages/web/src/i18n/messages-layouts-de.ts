@@ -42,7 +42,7 @@ export const layoutsDe = {
   'layouts.save.name': 'Speichern',
 
   'layouts.editor.title': 'Layout {name}',
-  'layouts.editor.lead': 'Links stellen Sie ein, rechts sehen Sie das echte Dokument, so wie MARIE es zeichnet. Die Vorschau zeigt erfundene Empfänger und Positionen mit Ihren Firmendaten.',
+  'layouts.editor.lead': 'Rechts stellen Sie ein, links sehen Sie das echte Dokument, so wie MARIE es zeichnet. Die Vorschau zeigt erfundene Empfänger und Positionen mit Ihren Firmendaten.',
   'layouts.editor.loading': 'Das Layout wird geladen …',
   'layouts.editor.builtIn': 'Dieses Layout ist mitgeliefert und lässt sich nicht ändern. Legen Sie eine Kopie an, um ein eigenes Layout zu gestalten.',
   'layouts.editor.makeCopy': 'Kopie anlegen',
@@ -71,7 +71,7 @@ export const layoutsDe = {
   'layouts.preview.stale': 'Zu sehen ist die letzte gültige Seite.',
   'layouts.preview.none': 'Noch keine Vorschau.',
   'layouts.frames.show': 'Rahmen zeigen',
-  'layouts.frames.lead': 'Logo, Kontaktblock, Belegdaten, Zahlungscode und Fußzeilenspalten lassen sich auf der Seite ziehen, ein Klick springt zu den Einstellungen. Mit gedrückter Alt-Taste ziehen Sie ein Element mit festem Platz an eine freie Position. Alles davon geht auch in den Feldern.',
+  'layouts.frames.lead': 'Logo, Kontaktblock, Belegdaten, Zahlungscode und Fußzeilenspalten lassen sich auf der Seite ziehen, ein Klick wählt sie aus und öffnet ihre Einstellungen. Mit gedrückter Alt-Taste ziehen Sie ein Element mit festem Platz an eine freie Position. Alles davon geht auch in den Feldern.',
   'layouts.frames.region': 'Rahmen der Elemente auf der Seite',
   'layouts.frames.name.logo': 'Logo',
   'layouts.frames.name.name': 'Firmenname (kein Logo gespeichert)',
