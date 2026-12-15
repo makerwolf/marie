@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "b55e0fabb226fdf7";
+export const GENERATED_COMMANDS_VERSION = "cb7de57356a2424a";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -11416,6 +11416,11 @@ export interface CommandTypes {
           min: number;
           max: number;
         };
+        infoCaptionSizePt: {
+          min: number;
+          max: number;
+        };
+        infoCaptionStandardPt: number;
       };
       blockSizes: {
         block: string;
@@ -11600,7 +11605,7 @@ export interface CommandTypes {
       }[];
     };
   };
-  /** Save a new version of a layout: give the whole layout (as layout.get shows it), the version you read (`expectedVersion`, required) and, to change the logo, `logoFileId` (a file stored with organization_logo.store; null takes the logo away; left out keeps it). `letterPaperFileId` and `letterPaperFollowingFileId` do the same for the letter paper (Briefpapier: a full-page PNG or JPEG stored with organization_logo.store, purpose letter_paper; the pages after the first use it, an image of their own or none as the layout's `letterPaper.followingPages` says). While a letter paper is set the logo, the contact block and the footer are not printed and `letterPaper.statesSeller` is the person's statement that the paper carries the seller's statements. The layout is checked: a problem refuses it with `layout_invalid` and lists the problems (code, path) in the message, for example a statement of the business the country asks for on the first page that the footer leaves out. A newer version refuses with `layout_version_conflict`. `layout.type.sizes.<block>` gives a block a type size of its own in points (layout.options `blockSizes`); `layout.infoBlock` sets the block with the number and the dates: `arrangement` (`above`, `beside`) and a free frame `free`. Further elements: `layout.extras` (at most 12) are free text fields and images in the letterhead, the footer or at the end of the body (see layout.options for the ranges); the image file of an image extra is `extraImageFileIds[<extra id>]` (the whole map replaces the one of the version; left out keeps it; entries of an id that is no image extra of the layout are dropped; an image extra without a file is refused with `extra_image_missing`). The built-in layout cannot be changed (`layout_built_in`). Documents already issued keep the layout they were issued with. */
+  /** Save a new version of a layout: give the whole layout (as layout.get shows it), the version you read (`expectedVersion`, required) and, to change the logo, `logoFileId` (a file stored with organization_logo.store; null takes the logo away; left out keeps it). `letterPaperFileId` and `letterPaperFollowingFileId` do the same for the letter paper (Briefpapier: a full-page PNG or JPEG stored with organization_logo.store, purpose letter_paper; the pages after the first use it, an image of their own or none as the layout's `letterPaper.followingPages` says). While a letter paper is set the logo, the contact block and the footer are not printed and `letterPaper.statesSeller` is the person's statement that the paper carries the seller's statements. The layout is checked: a problem refuses it with `layout_invalid` and lists the problems (code, path) in the message, for example a statement of the business the country asks for on the first page that the footer leaves out. A newer version refuses with `layout_version_conflict`. `layout.type.sizes.<block>` gives a block a type size of its own in points (layout.options `blockSizes`); `layout.infoBlock` sets the block with the number and the dates: `arrangement` (`above`: caption small above the value; `beside`: caption small on the left; `spread`: caption left and value right-aligned, both in the size of the values), `captionSizePt` (the size of the small caption in points, for `above` and `beside`; layout.options `ranges.infoCaptionSizePt`) and a free frame `free`. Further elements: `layout.extras` (at most 12) are free text fields and images in the letterhead, the footer or at the end of the body (see layout.options for the ranges); the image file of an image extra is `extraImageFileIds[<extra id>]` (the whole map replaces the one of the version; left out keeps it; entries of an id that is no image extra of the layout are dropped; an image extra without a file is refused with `extra_image_missing`). The built-in layout cannot be changed (`layout_built_in`). Documents already issued keep the layout they were issued with. */
   "layout.update": {
     input: {
       id: string | "marie_standard";

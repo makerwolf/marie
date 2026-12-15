@@ -152,6 +152,7 @@ const layoutCases: Array<[string, Invoice, PrintableInvoice, DocumentLayout]> = 
   ['layout-lora-long', longInvoice(64), toPrintable(longInvoice(64)), fontLayout],
   ['layout-footer-four-columns', domesticStandard, { ...toPrintable(domesticStandard), buyer: { ...toPrintable(domesticStandard).buyer, name: 'Łukasz Kovač' } }, footerLayoutCase],
   ['layout-free-positions', domesticStandard, toPrintable(domesticStandard), freeLayoutCase],
+  ['layout-info-spread', domesticStandard, toPrintable(domesticStandard), { ...MARIE_STANDARD_LAYOUT, infoBlock: { arrangement: 'spread' } }],
   ['layout-block-sizes-info-strip', finalTwoAdvances.invoice, finalPrintable(finalTwoAdvances), blockLayoutCase],
   ['layout-footer-final-invoice', finalTwoAdvances.invoice, finalPrintable(finalTwoAdvances), footerLayoutCase],
 ];

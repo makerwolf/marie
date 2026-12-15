@@ -690,3 +690,24 @@ section.
 Changed on 2026-12-16 after the owner's first look: what stood above the preview took a fifth of the window. The lead sentence is gone, the
 note "Dies ist das Standard-Layout" is the mark "Standard" beside the title, the toolbar is one row (from 100 rem its
 labels stand beside their fields), and the state of the preview stands in the title row, so the page no longer moves when it comes and goes.
+
+## As built (corners and captions, 2026-12-16)
+
+- Handles: every resizable frame (logo with an image, the information block, a free contact block, footer column or letterhead/footer
+  extra) has four, one at each corner (`frame-logo-resize-<corner>`, `frame-free-resize-<corner>`, corners `nw ne sw se`). The dragged corner
+  follows the pointer and the opposite one stays. `resizeRect` in `frameGeometry.ts` (pure; replaces `resizeFree`) keeps width and height inside
+  their ranges and the room between the fixed edge and the area's edge (0.5 mm steps; with `keepAspect` `clampResize` in 0.1 mm steps with the
+  maxima limited to that room), `pointOfRect` turns the rectangle back into a free position that keeps the anchor (0.1 mm).
+- A placed logo stays placed when the dragged corner can follow the pointer without moving the place (left: `se`; right: `sw`; centre: `se` or
+  `sw`, counting the pointer's move twice); any other corner makes it free (`startBox`, then the free resize). A free logo can change its point.
+- The handles are invisible (opacity 0) until the frame is hovered, focused within, selected or dragged; on a frame below 24 px they sit outside
+  the corners. Not seen on a touch screen (no dragging on a phone, as before).
+- Information block: third arrangement `spread` (caption left in grey, value right-aligned, both at 9 pt times the block's scale; the caption gets
+  at most 55 % of the column, the value the rest less a small gap, per row), and `infoBlock.captionSizePt` (points as printed, 5 to 14,
+  `layout.options` `ranges.infoCaptionSizePt` and `infoCaptionStandardPt` 7.5) for the small caption of `above` and `beside`; ignored for `spread`.
+  Without the key the arithmetic is the old one (the golden hashes did not change); `beside` is untouched. With an own size the distance from the
+  caption to the value in `above` is the caption's own height, and in `beside` caption and value share a baseline also when the caption is larger.
+- Known limits: a large caption in a narrow column wraps in the middle of a word (55 % cap); the baseline offset of `beside` with an own size is
+  proportional (ascent difference of the old 1.4 pt at 1.5 pt), not measured from the font; the reported height of the block in its place
+  now subtracts the gap of its arrangement (before always 3 pt times the scale); no test with a touch screen; the `spread` layout was looked at in
+  PDFs (one invoice) and an e2e screenshot, not on a real phone or with a very long caption in English.

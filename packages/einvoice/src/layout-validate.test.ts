@@ -286,6 +286,11 @@ describe('contrastOnWhite', () => {
       expect(codes({ ...withExtras(text), infoBlock: { arrangement: 'beside', colour: 'red' }, letterPaper: { followingPages: 'same', statesSeller: false, dpi: 300 } }, ctx)).toEqual(['unknown_value:infoBlock.colour', 'unknown_value:letterPaper.dpi']);
     });
 
+    it('knows the third arrangement and the size of the small caption', () => {
+      expect(codes({ ...withExtras(text), infoBlock: { arrangement: 'spread', captionSizePt: 9 } }, ctx)).toEqual([]);
+      expect(codes({ ...withExtras(text), infoBlock: { captionSizePt: 20 } }, ctx)).toEqual(['value_out_of_range:infoBlock.captionSizePt']);
+    });
+
     it('keeps an element at the end of the body inside the text width', () => {
       // the text width is 210 mm less the margins: 170 mm at the standard margin of 20 mm
       expect(codes(withExtras({ ...end, widthMm: 170 }), ctx)).toEqual([]);

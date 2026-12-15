@@ -22,6 +22,7 @@ import {
   frameOverflows,
   infoBlockGrows,
   BLOCK_SIZE_STANDARD_PT,
+  INFO_CAPTION_STANDARD_PT,
   SIZED_BLOCKS,
   imageSize,
   layoutAreas,
@@ -284,7 +285,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         'stored with organization_logo.store, purpose letter_paper; the pages after the first use it, an image of their own or none as the layout\'s `letterPaper.followingPages` says). While a letter paper is set the logo, the contact block and the footer are not printed ' +
         'and `letterPaper.statesSeller` is the person\'s statement that the paper carries the seller\'s statements. The layout is checked: a problem refuses it with `layout_invalid` and lists the problems ' +
         '(code, path) in the message, for example a statement of the business the country asks for on the first page that the footer leaves out. A newer version refuses with `layout_version_conflict`. ' +
-        '`layout.type.sizes.<block>` gives a block a type size of its own in points (layout.options `blockSizes`); `layout.infoBlock` sets the block with the number and the dates: `arrangement` (`above`, `beside`) and a free frame `free`. ' +
+        '`layout.type.sizes.<block>` gives a block a type size of its own in points (layout.options `blockSizes`); `layout.infoBlock` sets the block with the number and the dates: `arrangement` (`above`: caption small above the value; `beside`: caption small on the left; `spread`: caption left and value right-aligned, both in the size of the values), `captionSizePt` (the size of the small caption in points, for `above` and `beside`; layout.options `ranges.infoCaptionSizePt`) and a free frame `free`. ' +
         'Further elements: `layout.extras` (at most 12) are free text fields and images in the letterhead, the footer or at the end of the body (see layout.options for the ranges); the image file of an image extra is `extraImageFileIds[<extra id>]` ' +
         '(the whole map replaces the one of the version; left out keeps it; entries of an id that is no image extra of the layout are dropped; an image extra without a file is refused with `extra_image_missing`). ' +
         'The built-in layout cannot be changed (`layout_built_in`). Documents already issued keep the layout they were issued with.',
@@ -428,6 +429,9 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
           extraBodyWidthMm: rangeOutput,
           extraBodyMaxHeightMm: rangeOutput,
           extraSpaceAboveMm: rangeOutput,
+          /** The size in points of the small caption of the block with the number and the dates (`infoBlock.captionSizePt`), and the size it has when none is set (at the base size 9, in proportion to the block's size). */
+          infoCaptionSizePt: rangeOutput,
+          infoCaptionStandardPt: z.number(),
         }),
         /** The blocks that can have a type size of their own (`type.sizes.<block>`, points as printed): the size each has at the base size 9, and its range. */
         blockSizes: z.array(z.object({ block: z.string(), standardPt: z.number(), min: z.number(), max: z.number() })),
@@ -471,6 +475,8 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
           extraBodyWidthMm: { ...LAYOUT_RANGES.extraBodyWidthMm },
           extraBodyMaxHeightMm: { ...LAYOUT_RANGES.extraBodyMaxHeightMm },
           extraSpaceAboveMm: { ...LAYOUT_RANGES.extraSpaceAboveMm },
+          infoCaptionSizePt: { ...LAYOUT_RANGES.infoCaptionSizePt },
+          infoCaptionStandardPt: INFO_CAPTION_STANDARD_PT,
         },
         blockSizes: SIZED_BLOCKS.map((block) => ({ block, standardPt: BLOCK_SIZE_STANDARD_PT[block], ...LAYOUT_RANGES.blockSizePt[block] })),
         areas: { A: layoutAreas('A'), B: layoutAreas('B') },

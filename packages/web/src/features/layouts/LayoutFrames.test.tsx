@@ -130,7 +130,7 @@ describe('frames over the page', () => {
     release();
     expect(onChange).toHaveBeenCalledTimes(1);
     expect(onChange.mock.calls[0]?.[0].layout.infoBlock).toEqual({ free: { anchor: 'right', xMm: 20, yMm: 61, widthMm: 65, maxHeightMm: 40.5 } });
-    const corner = screen.getByTestId('frame-infoBlock').parentElement!.querySelector('[data-testid^="frame-free"]') as HTMLElement;
+    const corner = screen.getByTestId('frame-infoBlock').parentElement!.querySelector('[data-testid="frame-free-resize-se"]') as HTMLElement;
     drag(corner, { x: 380, y: 182 }, { x: 380, y: 142 });
     release();
     expect(onChange.mock.calls.at(-1)?.[0].layout.infoBlock.free).toMatchObject({ yMm: 51, widthMm: 65, maxHeightMm: 20.5 });
@@ -256,7 +256,7 @@ describe('dragging', () => {
 
   it('does not drag a layout that cannot be changed, but still selects', () => {
     const { onChange, onSelect } = setup({ disabled: true });
-    expect(screen.queryByTestId('frame-logo-resize')).toBeNull();
+    expect(screen.queryByTestId('frame-logo-resize-se')).toBeNull();
     drag(screen.getByTestId('frame-logo'), { x: 100, y: 40 }, { x: 320, y: 60 });
     expect(screen.queryByTestId('layout-ghost')).toBeNull();
     release();
@@ -270,7 +270,7 @@ describe('resizing the logo', () => {
   it('keeps the aspect ratio and clamps to the ranges; the change is made on release', () => {
     const { onChange } = setup();
     // 20 mm wider at 2 px per mm: 40 px.
-    drag(screen.getByTestId('frame-logo-resize'), { x: 160, y: 60 }, { x: 200, y: 60 });
+    drag(screen.getByTestId('frame-logo-resize-se'), { x: 160, y: 60 }, { x: 200, y: 60 });
     expect(screen.getByTestId('layout-ghost')).toHaveTextContent('80 × 26.7 mm');
     release();
     const last = onChange.mock.calls.at(-1) as [Working, boolean];
@@ -282,7 +282,7 @@ describe('resizing the logo', () => {
 
   it('with Shift each side changes alone', () => {
     const { onChange } = setup();
-    drag(screen.getByTestId('frame-logo-resize'), { x: 160, y: 60 }, { x: 200, y: 50 }, { shiftKey: true });
+    drag(screen.getByTestId('frame-logo-resize-se'), { x: 160, y: 60 }, { x: 200, y: 50 }, { shiftKey: true });
     release();
     const last = onChange.mock.calls.at(-1) as [Working, boolean];
     expect(last[0].layout.letterhead.logo).toMatchObject({ widthMm: 80, heightMm: 15 });
@@ -292,7 +292,7 @@ describe('resizing the logo', () => {
     vi.useFakeTimers();
     try {
       const { onChange } = setup();
-      drag(screen.getByTestId('frame-logo-resize'), { x: 160, y: 60 }, { x: 200, y: 60 });
+      drag(screen.getByTestId('frame-logo-resize-se'), { x: 160, y: 60 }, { x: 200, y: 60 });
       vi.advanceTimersByTime(200);
       expect(onChange.mock.calls.some((call) => call[1] === true)).toBe(true);
       fireEvent.keyDown(window, { key: 'Escape' });
@@ -305,12 +305,76 @@ describe('resizing the logo', () => {
   });
 });
 
+describe('handles at all four corners', () => {
+  it('has four handles on a logo, on a free frame and on the block with the dates; none on a placed contact block', () => {
+    setup({ frames: [...FRAMES, { element: 'infoBlock', page: 1, xMm: 125, yMm: 51, widthMm: 65, heightMm: 40 }] });
+    for (const corner of ['nw', 'ne', 'sw', 'se']) {
+      expect(screen.getByTestId(`frame-logo-resize-${corner}`)).toBeInTheDocument();
+      expect(screen.getByTestId(`frame-free-resize-${corner}`)).toBeInTheDocument();
+    }
+    expect(screen.getAllByTestId(/^frame-free-resize-se$/u)).toHaveLength(1);
+  });
+
+  it('keeps a placed logo placed with its natural corner: left with se, right with sw, in the middle with both', () => {
+    const place = (at: 'left' | 'center' | 'right') => withLayout((layout) => ({ ...layout, letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, place: at } } }));
+    const left = setup({ working: place('left') });
+    drag(screen.getByTestId('frame-logo-resize-se'), { x: 160, y: 60 }, { x: 200, y: 60 });
+    release();
+    expect(lastOf(left.onChange)[0].layout.letterhead.logo).toEqual({ place: 'left', widthMm: 80, heightMm: 26.7 });
+    document.body.innerHTML = '';
+    const right = setup({ working: place('right') });
+    // The bottom left corner follows the pointer: 20 mm to the left widens, the right edge stays.
+    drag(screen.getByTestId('frame-logo-resize-sw'), { x: 40, y: 60 }, { x: 0, y: 60 });
+    expect(screen.getByTestId('layout-ghost').style.left).toBe('0px');
+    release();
+    expect(lastOf(right.onChange)[0].layout.letterhead.logo).toEqual({ place: 'right', widthMm: 80, heightMm: 26.7 });
+    document.body.innerHTML = '';
+    const middle = setup({ working: place('center') });
+    // Both sides grow: the pointer's 10 mm count twice.
+    drag(screen.getByTestId('frame-logo-resize-se'), { x: 160, y: 60 }, { x: 180, y: 60 });
+    release();
+    expect(lastOf(middle.onChange)[0].layout.letterhead.logo).toMatchObject({ place: 'center', widthMm: 80 });
+  });
+
+  it('makes a placed logo free when another corner is dragged, the opposite corner staying where it is drawn', () => {
+    const { onChange } = setup();
+    // The logo is drawn at 20 mm, 10 mm, 60 × 20 mm: the top left corner is dragged 10 mm up and left.
+    drag(screen.getByTestId('frame-logo-resize-nw'), { x: 40, y: 20 }, { x: 20, y: 10 });
+    expect(screen.getByTestId('layout-ghost')).toHaveTextContent('75 × 25 mm');
+    release();
+    const logo = lastOf(onChange)[0].layout.letterhead.logo;
+    // The aspect ratio stays and the larger change (5 of 20 mm of height) leads; the bottom right corner stays at 80 mm, 30 mm.
+    expect(logo).toMatchObject({ place: 'left', widthMm: 75, heightMm: 25, free: { anchor: 'left', xMm: 5, yMm: 5 } });
+  });
+
+  it('changes the point of a free logo when its top left corner is dragged, keeping the anchor', () => {
+    const { onChange } = setup({ working: freeLogo('right', 130, 10) });
+    // Anchored right: the box stands at x 20..80. A drag of the top left corner by 10 mm to the left widens it.
+    drag(screen.getByTestId('frame-logo-resize-nw'), { x: 40, y: 20 }, { x: 20, y: 20 }, { shiftKey: true });
+    release();
+    expect(lastOf(onChange)[0].layout.letterhead.logo).toMatchObject({ widthMm: 70, heightMm: 20, free: { anchor: 'right', xMm: 130, yMm: 10 } });
+  });
+
+  it('resizes a free frame at the top left corner: point and size change, the bottom right corner stays', () => {
+    const { onChange } = setup({ working: withLayout((layout) => ({ ...layout, letterhead: { ...layout.letterhead, contact: { ...layout.letterhead.contact, free: { anchor: 'left', xMm: 130, yMm: 10, widthMm: 60, maxHeightMm: 25 } } } })) });
+    drag(screen.getByTestId('frame-free-resize-nw'), { x: 260, y: 20 }, { x: 240, y: 24 });
+    expect(screen.getByTestId('layout-ghost')).toHaveTextContent('70 × 23 mm');
+    release();
+    expect(lastOf(onChange)[0].layout.letterhead.contact.free).toEqual({ anchor: 'left', xMm: 120, yMm: 12, widthMm: 70, maxHeightMm: 23 });
+  });
+
+  it('shows the handles from the frame being hovered, selected or dragged only (they are in the document all the time)', () => {
+    setup();
+    expect(screen.getByTestId('frame-logo-resize-nw').className).toContain('handle');
+  });
+});
+
 describe('the live state of a resize', () => {
   it('ends with a change of live=false also when the pointer moved less than a click', () => {
     vi.useFakeTimers();
     try {
       const { onChange } = setup();
-      const handle = screen.getByTestId('frame-logo-resize');
+      const handle = screen.getByTestId('frame-logo-resize-se');
       fireEvent.pointerDown(handle, { clientX: 160, clientY: 60, button: 0, pointerId: 1 });
       fireEvent.pointerMove(window, { clientX: 162, clientY: 60 });
       vi.advanceTimersByTime(200);
@@ -424,10 +488,10 @@ describe('free positions', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it('resizes a free contact block at the corner away from its anchor: width and largest height', () => {
+  it('resizes a free contact block at its bottom left corner: width and largest height, the right edge stays', () => {
     const { onChange } = setup({ working: withLayout((layout) => ({ ...layout, letterhead: { ...layout.letterhead, contact: { ...layout.letterhead.contact, free: FREE_CONTACT } } })) });
-    // A right anchor: the handle is on the left and a move to the left widens.
-    drag(screen.getByTestId('frame-free-resize'), { x: 260, y: 70 }, { x: 240, y: 74 });
+    // A right anchor: the bottom left corner follows the pointer, the right edge stays: a move to the left widens.
+    drag(screen.getByTestId('frame-free-resize-sw'), { x: 260, y: 70 }, { x: 240, y: 74 });
     expect(screen.getByTestId('layout-ghost')).toHaveTextContent('70 × 27 mm');
     release();
     expect(lastOf(onChange)[0].layout.letterhead.contact.free).toEqual({ anchor: 'right', xMm: 20, yMm: 10, widthMm: 70, maxHeightMm: 27 });
@@ -435,7 +499,7 @@ describe('free positions', () => {
 
   it('offers no resize handle for an element with its place, and none when it cannot be changed', () => {
     setup();
-    expect(screen.queryByTestId('frame-free-resize')).toBeNull();
+    expect(screen.queryByTestId('frame-free-resize-se')).toBeNull();
   });
 
   it('marks a frame whose text was cut off', () => {
@@ -495,7 +559,7 @@ describe('further elements (extras)', () => {
 
   it('resizes a letterhead extra at its corner and moves it with the arrow keys', () => {
     const { onChange } = setup({ frames: extraFrames, working: withExtras(slogan) });
-    const handle = screen.getByTestId('frame-free-resize');
+    const handle = screen.getByTestId('frame-free-resize-se');
     drag(handle, { x: 240, y: 40 }, { x: 260, y: 50 });
     release();
     expect(lastOf(onChange)[0].layout.extras?.[0]).toMatchObject({ widthMm: 40, maxHeightMm: 17 });
@@ -510,7 +574,7 @@ describe('further elements (extras)', () => {
     drag(screen.getByTestId('frame-extra-e2'), { x: 300, y: 300 }, { x: 340, y: 330 });
     release();
     expect(onChange).not.toHaveBeenCalled();
-    expect(screen.queryByTestId('frame-free-resize')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('frame-free-resize-se')).not.toBeInTheDocument();
     // a plain click still jumps
     fireEvent.click(screen.getByTestId('frame-extra-e2'));
     expect(onSelect).toHaveBeenCalledWith({ element: 'extra', id: 'e2' }, true);

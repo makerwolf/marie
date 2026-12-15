@@ -118,19 +118,71 @@
   flex-basis: 100%;
 }
 
+/* Four handles, one at each corner: the dragged corner follows the pointer, the opposite one stays. Invisible (but still taking the pointer) until the frame is hovered, focused, selected or dragged. */
 .handle {
   position: absolute;
-  right: -5px;
-  bottom: -5px;
   width: 12px;
   height: 12px;
+  box-sizing: border-box;
   background: var(--accent);
   border: 2px solid #fff;
   border-radius: 2px;
-  cursor: nwse-resize;
   pointer-events: auto;
   touch-action: none;
   z-index: 3;
+  opacity: 0;
+}
+
+.frame:hover .handle,
+.frame:focus-within .handle,
+.frame[data-selected='true'] .handle,
+.dragged .handle {
+  opacity: 1;
+}
+
+.nw {
+  left: -5px;
+  top: -5px;
+  cursor: nwse-resize;
+}
+
+.se {
+  right: -5px;
+  bottom: -5px;
+  cursor: nwse-resize;
+}
+
+.ne {
+  right: -5px;
+  top: -5px;
+  cursor: nesw-resize;
+}
+
+.sw {
+  left: -5px;
+  bottom: -5px;
+  cursor: nesw-resize;
+}
+
+/* A frame lower or narrower than 24 px: the handles sit outside its corners, so its middle stays free for moving it. */
+.frame[data-small='true'] .nw {
+  left: -10px;
+  top: -10px;
+}
+
+.frame[data-small='true'] .se {
+  right: -10px;
+  bottom: -10px;
+}
+
+.frame[data-small='true'] .ne {
+  right: -10px;
+  top: -10px;
+}
+
+.frame[data-small='true'] .sw {
+  left: -10px;
+  bottom: -10px;
 }
 
 .zone {
@@ -172,13 +224,6 @@
   align-items: center;
   gap: var(--space-3);
   flex-wrap: wrap;
-}
-
-/* A free frame is resized at the corner away from its anchor. */
-.handleLeft {
-  right: auto;
-  left: -5px;
-  cursor: nesw-resize;
 }
 
 /* The text of a free frame did not fit: what did not fit is not printed. */

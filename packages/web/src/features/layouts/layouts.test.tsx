@@ -58,6 +58,8 @@ const OPTIONS = {
     extraBodyWidthMm: { min: 10, max: 190 },
     extraBodyMaxHeightMm: { min: 5, max: 100 },
     extraSpaceAboveMm: { min: 0, max: 30 },
+    infoCaptionSizePt: { min: 5, max: 14 },
+    infoCaptionStandardPt: 7.5,
   },
   areas: {
     A: { letterhead: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 27 }, footer: { xMm: 0, yMm: 252, widthMm: 210, heightMm: 45 }, infoBlock: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 160 } },
@@ -593,6 +595,30 @@ describe('free positions in the panel', () => {
     await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.infoBlock).toMatchObject({ arrangement: 'beside', free: { widthMm: 80, maxHeightMm: 30 } }), { timeout: 3000 });
     await user.selectOptions(within(group).getByLabelText('Bezeichnung und Wert'), 'above');
     await user.click(within(group).getByLabelText('Platz'));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout).not.toHaveProperty('infoBlock'), { timeout: 3000 });
+  });
+
+  it('offers three arrangements of the document data and a size of the small caption, which spread does not use', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes());
+    renderApp('/settings/layouts/l-1');
+    const group = await openSection(user, 'info');
+    const arrangement = within(group).getByLabelText('Bezeichnung und Wert');
+    expect(within(arrangement).getAllByRole('option').map((option) => option.textContent)).toEqual(['Untereinander (Bezeichnung klein darüber)', 'Nebeneinander (Bezeichnung klein, Wert dahinter)', 'Links und rechts (gleiche Größe, Wert rechtsbündig)']);
+    // The size of the values keeps the block size; the caption follows it: 7.5 at 9 points.
+    expect(within(group).getByLabelText('Schriftgröße der Werte')).toHaveAttribute('placeholder', '9');
+    const caption = within(group).getByLabelText('Schriftgröße der Bezeichnung (pt)');
+    expect(caption).toHaveValue(null);
+    expect(caption).toHaveAttribute('placeholder', '7,5');
+    fireEvent.change(within(group).getByLabelText('Schriftgröße der Werte'), { target: { value: '12' } });
+    expect(caption).toHaveAttribute('placeholder', '10');
+    fireEvent.change(caption, { target: { value: '8' } });
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.infoBlock).toEqual({ captionSizePt: 8 }), { timeout: 3000 });
+    await user.selectOptions(arrangement, 'spread');
+    expect(within(group).queryByLabelText('Schriftgröße der Bezeichnung (pt)')).toBeNull();
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.infoBlock).toMatchObject({ arrangement: 'spread' }), { timeout: 3000 });
+    await user.selectOptions(arrangement, 'above');
+    fireEvent.change(within(group).getByLabelText('Schriftgröße der Bezeichnung (pt)'), { target: { value: '' } });
     await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout).not.toHaveProperty('infoBlock'), { timeout: 3000 });
   });
 

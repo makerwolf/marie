@@ -66,14 +66,22 @@ export const BLOCK_SIZE_STANDARD_PT = {
 export type SizedBlock = keyof typeof BLOCK_SIZE_STANDARD_PT;
 export const SIZED_BLOCKS = Object.keys(BLOCK_SIZE_STANDARD_PT) as readonly SizedBlock[];
 
-/** How a fact of the information block stands: the caption above its value (the standard), or the caption on the left of it. */
-export const INFO_ARRANGEMENTS = ['above', 'beside'] as const;
+/** The size of the small caption of the block with the number and the dates, in points, when it has no size of its own (at the base size 9). */
+export const INFO_CAPTION_STANDARD_PT = 7.5;
+
+/**
+ * How a fact of the information block stands: the caption small above its value (the standard); the caption small on the left of it; or (`spread`) the
+ * caption at the left edge and the value right-aligned at the right edge, both in the size of the values.
+ */
+export const INFO_ARRANGEMENTS = ['above', 'beside', 'spread'] as const;
 export type InfoArrangement = (typeof INFO_ARRANGEMENTS)[number];
 
 /** The block with the number, the dates and the tax numbers. */
 export interface InfoBlockSettings {
   /** Absent: `above`. */
   readonly arrangement?: InfoArrangement | undefined;
+  /** The size of the small caption in points as printed (`above`, `beside`; not used by `spread`). Absent: 7.5 points times the scale of the block. */
+  readonly captionSizePt?: number | undefined;
   /**
    * A free frame; absent: beside the envelope window. The facts fill `maxHeightMm` and go on in further columns side by side inside `widthMm`. Nothing is ever
    * left out (the law asks for these statements): what does not fit makes the block higher. The title stands below the block. Always set from the left.

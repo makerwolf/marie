@@ -74,6 +74,7 @@ describe('document layouts (in memory, real renderer)', () => {
       expect(grown['problems']).toEqual([{ severity: 'warning', code: 'content_grows', path: 'infoBlock.free', subject: 'infoBlock' }]);
       const options = await run(env, 'layout.options', {});
       expect(options['blockSizes']).toContainEqual({ block: 'infoBlock', standardPt: 9, min: 6, max: 14 });
+      expect(options['ranges']).toMatchObject({ infoCaptionSizePt: { min: 5, max: 14 }, infoCaptionStandardPt: 7.5 });
       const copy = await make('Eigene Größen');
       expect(await run(env, 'layout.update', { id: copy.id, layout: layout(60), expectedVersion: 1 })).toMatchObject({ versionNo: 2 });
       expect((await run(env, 'layout.get', { id: copy.id }))['layout']).toMatchObject({ infoBlock: layout(60).infoBlock, type: { sizes: { infoBlock: 11, title: 20 } } });
