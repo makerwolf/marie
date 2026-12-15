@@ -1086,6 +1086,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 ## Waiting for the owner
 
+- Layout editor as panes (ADR-0050 "As built (editor panes)"): `pnpm
+  web:build`, restart the server (no migration); open a layout under
+  "Einstellungen, Layouts", click frames in the preview, open and close
+  sections by their headings, press Escape, choose a document kind.
+  Not seen on a phone, in dark mode, in English or with a screen reader.
+
 - Reading again and the hint (ADR-0057): `pnpm db:migrate` (migration
   0093), `pnpm web:build`, restart the server; the installation on port
   3950: `deploy/marie update`. Upload a receipt with "Was ist das für
