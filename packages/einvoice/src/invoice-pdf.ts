@@ -15,7 +15,7 @@ import { readFileSync } from 'node:fs';
 import PDFDocument from 'pdfkit';
 import { writeCii } from './cii.js';
 import { glyphChecker } from './font-check.js';
-import { CONTINUATION_TOP, FOOTER_TOP_STD, MM, PAGE_HEIGHT, PAGE_WIDTH, freeFrameBox, pageMetrics, type FontSource, type OwnFontFiles, type RectMm } from './invoice-metrics.js';
+import { CONTINUATION_TOP, FOOTER_TOP_STD, MM, PAGE_HEIGHT, PAGE_WIDTH, freeFrameBox, pageMetrics, type FontSource, type LayoutAreas, type OwnFontFiles } from './invoice-metrics.js';
 import { EXTRA_TEXT_SIZE_PT, layoutForKind, type DocumentLayout, type Extra, type FooterItem } from './layout.js';
 import type { Invoice } from './model.js';
 import { XML_FILE_NAME, facturXMetadata } from './pdf.js';
@@ -57,7 +57,7 @@ export interface InvoiceRenderOptions {
 
 /** Where the renderer drew an element of the page (ADR-0050 slice 3): millimetres from the top-left corner of the page, page numbers from 1. */
 export interface LayoutFrame {
-  /** `logo`, `contact`, `returnAddress`, `addressField`, `infoBlock`, `table`, `paymentCode`, `footer`, `footerColumn`, `extra`. */
+  /** `logo`, `contact`, `returnAddress`, `addressField`, `infoBlock`, `table`, `paymentCode`, `footer`, `footerColumn`, `extra`, and since 2026-12-15 `title`, `text` (texts above the table, notes below the totals), `totals`, `payment`. */
   readonly element: string;
   /** The id of an `extra` (a free text field or a further image of the layout). */
   readonly id?: string;
@@ -102,6 +102,11 @@ export function extraOverflows(report: LayoutFrameReport, layout: DocumentLayout
   return [...found.values()];
 }
 
+/** Whether the free information block needed more room than its largest height: nothing was left out, the block is higher and the page below moves down. The preview says so. */
+export function infoBlockGrows(report: LayoutFrameReport): boolean {
+  return report.frames.some((frame) => frame.element === 'infoBlock' && frame.overflow === true);
+}
+
 /** Filled by the renderer when given in the options: it reads the positions the drawing used and changes no byte of the page. */
 export interface LayoutFrameReport {
   frames: LayoutFrame[];
@@ -111,7 +116,7 @@ export interface LayoutFrameReport {
   /** True when a letter paper was drawn: the frames of logo, contact and footer are then absent. */
   letterPaper?: boolean;
   /** The areas free elements may use for this layout (letterhead, footer), in millimetres; set by the renderer. */
-  areas?: { readonly letterhead: RectMm; readonly footer: RectMm };
+  areas?: LayoutAreas;
 }
 
 export interface PrintLogo {
@@ -270,25 +275,27 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     if (image !== undefined) doc.image(image, 0, 0, { width: PAGE_WIDTH });
   };
 
-  type TextOptions = { font?: FontKey; size?: number; color?: string; width?: number; align?: Align; lineGap?: number; unscaled?: boolean };
+  /** The scale of each block: its own type size, or the base size (ADR-0050, `type.sizes`). */
+  const k = m.scale;
+  type TextOptions = { /** The scale of the block the text belongs to; absent: the base size. */ k?: number; font?: FontKey; size?: number; color?: string; width?: number; align?: Align; lineGap?: number; unscaled?: boolean };
   const text = (value: string, x: number, y: number, o: TextOptions = {}): number => {
-    const k = o.unscaled === true ? 1 : s;
-    doc.font(faceFor(o.font ?? 'regular', value)).fontSize((o.size ?? 9) * k).fillColor(o.color ?? INK);
-    const opts = { width: o.width ?? WIDTH, align: o.align ?? 'left', lineGap: (o.lineGap ?? 1) * k } as const;
+    const scale = o.unscaled === true ? 1 : (o.k ?? s);
+    doc.font(faceFor(o.font ?? 'regular', value)).fontSize((o.size ?? 9) * scale).fillColor(o.color ?? INK);
+    const opts = { width: o.width ?? WIDTH, align: o.align ?? 'left', lineGap: (o.lineGap ?? 1) * scale } as const;
     doc.text(value, x, y, opts);
     return doc.heightOfString(value, opts);
   };
-  const height = (value: string, width: number, size = 9, font: 'regular' | 'bold' = 'regular'): number => {
-    doc.font(faceFor(font, value)).fontSize(size * s);
-    return doc.heightOfString(value, { width, lineGap: 1 * s });
+  const height = (value: string, width: number, size = 9, font: 'regular' | 'bold' = 'regular', scale = s): number => {
+    doc.font(faceFor(font, value)).fontSize(size * scale);
+    return doc.heightOfString(value, { width, lineGap: 1 * scale });
   };
   /** The first lines (whole lines of text, each possibly wrapped) that fit in `maxHeight` when drawn as `text` draws them at `size` with `lineGap`. */
-  const fitLines = (lines: readonly string[], width: number, maxHeight: number, size: number, lineGap: number, font: 'regular' | 'bold' = 'regular'): { lines: readonly string[]; overflow: boolean } => {
+  const fitLines = (lines: readonly string[], width: number, maxHeight: number, size: number, lineGap: number, font: 'regular' | 'bold' = 'regular', scale = s): { lines: readonly string[]; overflow: boolean } => {
     let count = lines.length;
     const fits = (): boolean => {
       const run = lines.slice(0, count).join('\n');
-      doc.font(faceFor(font, run)).fontSize(size * s);
-      return doc.heightOfString(run, { width, lineGap: lineGap * s }) <= maxHeight;
+      doc.font(faceFor(font, run)).fontSize(size * scale);
+      return doc.heightOfString(run, { width, lineGap: lineGap * scale }) <= maxHeight;
     };
     while (count > 0 && !fits()) count -= 1;
     return { lines: lines.slice(0, count), overflow: count < lines.length };
@@ -309,8 +316,8 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     // Today's room is five lines of the footer type; a column that needs more moves the footer up by the difference.
     const probe = makeDocument();
     const measure = (value: string): number => {
-      probe.font(faceFor('regular', value)).fontSize(7 * s);
-      return probe.heightOfString(value, { width: footerColumnWidth, lineGap: 1.5 * s });
+      probe.font(faceFor('regular', value)).fontSize(7 * k.footer);
+      return probe.heightOfString(value, { width: footerColumnWidth, lineGap: 1.5 * k.footer });
     };
     const room = measure('x\nx\nx\nx\nx');
     // A column in a free frame does not make the footer grow.
@@ -377,15 +384,16 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   /** What an extra needs in a box of `width` and `maxHeight` (points): its height, whether text was cut, and how to draw it with its left edge at `x` (`side`: the side of the box the image is aligned to). */
   const extraBox = (extra: Extra, width: number, maxHeight: number): { height: number; overflow: boolean; draw: (x: number, y: number, side: 'left' | 'center' | 'right') => void } | undefined => {
     if (extra.kind === 'text') {
-      const size = EXTRA_TEXT_SIZE_PT[extra.size];
+      const size = extra.sizePt ?? EXTRA_TEXT_SIZE_PT[extra.size];
+      const scale = extra.sizePt === undefined ? s : 1;
       const font = extra.bold ? 'bold' : 'regular';
-      const fitted = fitLines(extra.text.split('\n'), width, maxHeight, size, 1, font);
+      const fitted = fitLines(extra.text.split('\n'), width, maxHeight, size, 1, font, scale);
       const shown = fitted.lines.join('\n');
       return {
-        height: fitted.lines.length === 0 ? 0 : height(shown, width, size, font),
+        height: fitted.lines.length === 0 ? 0 : height(shown, width, size, font, scale),
         overflow: fitted.overflow,
         draw: (x, y) => {
-          if (fitted.lines.length > 0) text(shown, x, y, { font, size, color: extra.color === 'accent' ? accent : INK, width, align: extra.align });
+          if (fitted.lines.length > 0) text(shown, x, y, { k: scale, font, size, color: extra.color === 'accent' ? accent : INK, width, align: extra.align });
         },
       };
     }
@@ -425,11 +433,11 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     }
   } else if (m.letterhead.logo.free !== undefined) {
     const free = m.letterhead.logo.free;
-    const nameHeight = text(seller.name, free.x, free.y, { font: 'bold', size: 13, width: m.letterhead.logo.width, align: free.align });
+    const nameHeight = text(seller.name, free.x, free.y, { k: k.businessName, font: 'bold', size: 13, width: m.letterhead.logo.width, align: free.align });
     frame('logo', free.x, free.y, m.letterhead.logo.width, nameHeight, { kind: 'name' });
   } else {
     const at = m.letterhead.nameBox(m.letterhead.logo.place);
-    const nameHeight = text(seller.name, at.x, 36, { font: 'bold', size: 13, width: 250, ...(at.align !== 'left' && { align: at.align }) });
+    const nameHeight = text(seller.name, at.x, 36, { k: k.businessName, font: 'bold', size: 13, width: 250, ...(at.align !== 'left' && { align: at.align }) });
     frame('logo', at.x, 36, 250, nameHeight, { kind: 'name' });
   }
   const contact = [
@@ -446,12 +454,12 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   } else if (m.letterhead.contact.visible && m.letterhead.contact.free !== undefined) {
     // A free frame: whole lines are drawn while they fit its largest height; the others are not drawn.
     const box = m.letterhead.contact.free;
-    const fitted = fitLines(contact, box.width, box.maxHeight, 8, 1.5);
-    const contactHeight = fitted.lines.length === 0 ? 0 : text(fitted.lines.join('\n'), box.x, box.y, { size: 8, color: GRAY, width: box.width, align: box.align, lineGap: 1.5 });
+    const fitted = fitLines(contact, box.width, box.maxHeight, 8, 1.5, 'regular', k.contact);
+    const contactHeight = fitted.lines.length === 0 ? 0 : text(fitted.lines.join('\n'), box.x, box.y, { k: k.contact, size: 8, color: GRAY, width: box.width, align: box.align, lineGap: 1.5 });
     frame('contact', box.x, box.y, box.width, box.maxHeight, { overflow: fitted.overflow });
     if (box.x < m.info.x + m.info.width && m.info.x < box.x + box.width) contactBottom = box.y + contactHeight + 6 * s;
   } else if (m.letterhead.contact.visible) {
-    const contactHeight = text(contact.join('\n'), m.letterhead.contact.x, 36, { size: 8, color: GRAY, width: m.letterhead.contact.width, align: m.letterhead.contact.align, lineGap: 1.5 });
+    const contactHeight = text(contact.join('\n'), m.letterhead.contact.x, 36, { k: k.contact, size: 8, color: GRAY, width: m.letterhead.contact.width, align: m.letterhead.contact.align, lineGap: 1.5 });
     const overInfo = m.letterhead.contact.x < m.info.x + m.info.width && m.info.x < m.letterhead.contact.x + m.letterhead.contact.width;
     frame('contact', m.letterhead.contact.x, 36, m.letterhead.contact.width, contactHeight);
     if (overInfo) contactBottom = 36 + contactHeight + 6 * s;
@@ -460,11 +468,11 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   // The window: one-line return address (7 pt), then the recipient.
   if (m.returnAddressLine) {
     const returnAddress = [seller.name, ...seller.addressLines.slice(0, 2)].join(' · ');
-    text(returnAddress, m.window.x, m.returnY, { size: 6.5, color: GRAY, width: m.window.width });
-    doc.moveTo(m.window.x, m.returnY + 9 * s).lineTo(m.window.x + m.window.width, m.returnY + 9 * s).lineWidth(0.3).strokeColor(RULE).stroke();
-    frame('returnAddress', m.window.x, m.returnY, m.window.width, 9 * s);
+    text(returnAddress, m.window.x, m.returnY, { k: k.returnAddress, size: 6.5, color: GRAY, width: m.window.width });
+    doc.moveTo(m.window.x, m.returnY + 9 * k.returnAddress).lineTo(m.window.x + m.window.width, m.returnY + 9 * k.returnAddress).lineWidth(0.3).strokeColor(RULE).stroke();
+    frame('returnAddress', m.window.x, m.returnY, m.window.width, 9 * k.returnAddress);
   }
-  const recipientHeight = text([invoice.buyer.name, ...invoice.buyer.addressLines].join('\n'), m.window.x, m.recipientY, { size: 10, width: m.window.width, lineGap: 1.5 });
+  const recipientHeight = text([invoice.buyer.name, ...invoice.buyer.addressLines].join('\n'), m.window.x, m.recipientY, { k: k.recipient, size: 10, width: m.window.width, lineGap: 1.5 });
   frame('addressField', m.window.x, m.recipientY, m.window.width, recipientHeight);
 
   // Information block (125 mm from the left edge; at the left margin when the window is on the right).
@@ -491,22 +499,88 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   if (invoice.buyer.vatId !== undefined) facts.push([label(labels, 'customerVatId'), invoice.buyer.vatId]);
   if (seller.vatId !== undefined) facts.push([label(labels, 'sellerVatId'), seller.vatId]);
   if (seller.taxNumber !== undefined) facts.push([label(labels, 'sellerTaxNumber'), seller.taxNumber]);
+  const ki = k.infoBlock;
+  const beside = m.info.arrangement === 'beside';
+  /** The width of the captions when they stand on the left of the values: the widest one, at most 55 % of the column. */
+  const captionWidth = (columnWidth: number): number => {
+    const widest = Math.max(...facts.map(([key]) => doc.font(faceFor('regular', key)).fontSize(7.5 * ki).widthOfString(key)));
+    return Math.min(widest + 8 * ki, columnWidth * 0.55);
+  };
+  /** Draws one fact (`draw`), or only measures it: the height it takes, with the distance to the next one. */
+  const fact = ([key, value]: [string, string], x: number, top: number, width: number, draw: boolean): number => {
+    if (!beside) {
+      if (draw) text(key, x, top, { k: ki, size: 7.5, color: GRAY, width });
+      return 9 * ki + (draw ? text(value, x, top + 9 * ki, { k: ki, size: 9, width }) : height(value, width, 9, 'regular', ki)) + 3 * ki;
+    }
+    const left = captionWidth(width);
+    // The caption is set lower by the difference of the two sizes, so both stand on one line.
+    if (draw) text(key, x, top + 1.4 * ki, { k: ki, size: 7.5, color: GRAY, width: left - 4 * ki });
+    if (draw) text(value, x + left, top, { k: ki, size: 9, width: width - left });
+    return Math.max(height(key, left - 4 * ki, 7.5, 'regular', ki) + 1.4 * ki, height(value, width - left, 9, 'regular', ki)) + 2 * ki;
+  };
   let infoY = Math.max(m.recipientY, contactBottom);
-  const infoTop = infoY;
-  for (const [key, value] of facts) {
-    text(key, infoX, infoY, { size: 7.5, color: GRAY, width: m.info.width });
-    infoY += 9 * s;
-    infoY += text(value, infoX, infoY, { size: 9, width: m.info.width }) + 3 * s;
+  const freeInfo = m.info.free;
+  if (freeInfo !== undefined) {
+    // A free frame: the facts fill its height and go on in the next column; as few columns as needed. When even the most columns do not hold them the block grows:
+    // the number, the dates and the tax numbers are never left out.
+    const columnGap = 10;
+    const most = Math.max(1, Math.floor((freeInfo.width + columnGap) / ((beside ? 45 : 25) * MM + columnGap)));
+    const flow = (columns: number, room: number): { width: number; tops: Array<{ column: number; top: number }>; used: number } | undefined => {
+      const width = (freeInfo.width - columnGap * (columns - 1)) / columns;
+      const tops: Array<{ column: number; top: number }> = [];
+      let column = 0;
+      let top = 0;
+      let used = 0;
+      for (const entry of facts) {
+        const need = fact(entry, 0, 0, width, false);
+        // The distance after the last fact of a column needs no room.
+        const bare = need - (beside ? 2 : 3) * ki;
+        if (top > 0 && top + bare > room) {
+          column += 1;
+          top = 0;
+        }
+        if (column >= columns || top + bare > room) return undefined;
+        tops.push({ column, top });
+        used = Math.max(used, top + bare);
+        top += need;
+      }
+      return { width, tops, used };
+    };
+    let placed: ReturnType<typeof flow>;
+    for (let columns = 1; columns <= most && placed === undefined; columns += 1) placed = flow(columns, freeInfo.maxHeight);
+    const overflow = placed === undefined;
+    for (let room = freeInfo.maxHeight + 2; placed === undefined; room += 2) placed = flow(most, room);
+    const { width, tops, used } = placed;
+    facts.forEach((entry, index) => {
+      const at = tops[index] as { column: number; top: number };
+      fact(entry, freeInfo.x + at.column * (width + columnGap), freeInfo.y + at.top, width, true);
+    });
+    infoY = freeInfo.y + used;
+    frame('infoBlock', freeInfo.x, freeInfo.y, freeInfo.width, freeInfo.maxHeight, { overflow });
+  } else {
+    const infoTop = infoY;
+    if (beside) for (const entry of facts) infoY += fact(entry, infoX, infoY, m.info.width, true);
+    else {
+      for (const [key, value] of facts) {
+        text(key, infoX, infoY, { k: ki, size: 7.5, color: GRAY, width: m.info.width });
+        infoY += 9 * ki;
+        infoY += text(value, infoX, infoY, { k: ki, size: 9, width: m.info.width }) + 3 * ki;
+      }
+    }
+    frame('infoBlock', infoX, infoTop, m.info.width, Math.max(0, infoY - infoTop - 3 * ki));
   }
-  frame('infoBlock', infoX, infoTop, m.info.width, Math.max(0, infoY - infoTop - 3 * s));
 
-  // Title.
+  // Title, then the texts above the table.
   let y = Math.max(m.titleMinY, infoY + 14 * s);
-  text(heading, LEFT, y, { font: 'heading', size: 16, color: accent });
-  y += 26 * s;
-  if (invoice.reference !== undefined) y += text(invoice.reference, LEFT, y, { size: 9, color: GRAY }) + 4 * s;
-  if (invoice.headerText !== undefined && invoice.headerText !== '') y += text(invoice.headerText, LEFT, y, { size: 9.5 }) + 8 * s;
-  if (invoice.priceModeText !== undefined) y += text(invoice.priceModeText, LEFT, y, { size: 8, color: GRAY }) + 4 * s;
+  const titleHeight = text(heading, LEFT, y, { k: k.title, font: 'heading', size: 16, color: accent });
+  frame('title', LEFT, y, WIDTH, titleHeight);
+  // A title with a size of its own may need two lines; without one the distance is the one it always was.
+  y += layout?.type.sizes?.title === undefined ? 26 * k.title : Math.max(26 * k.title, titleHeight + 4 * k.title);
+  const introTop = y;
+  if (invoice.reference !== undefined) y += text(invoice.reference, LEFT, y, { k: k.text, size: 9, color: GRAY }) + 4 * k.text;
+  if (invoice.headerText !== undefined && invoice.headerText !== '') y += text(invoice.headerText, LEFT, y, { k: k.text, size: 9.5 }) + 8 * k.text;
+  if (invoice.priceModeText !== undefined) y += text(invoice.priceModeText, LEFT, y, { k: k.text, size: 8, color: GRAY }) + 4 * k.text;
+  if (y > introTop) frame('text', LEFT, introTop, WIDTH, y - introTop);
   y += 4 * s;
 
   // Table.
@@ -515,10 +589,10 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   const tableHeader = (at: number): number => {
     const keys: Record<string, string> = { position: 'position', description: 'description', quantity: 'quantity', unit: 'unit', unitPrice: 'unitPrice', vatRate: 'vatRate', amount: 'amount' };
     for (const box of table.columns) {
-      text(label(labels, keys[box.column] ?? box.column), box.x, at, { font: 'bold', size: 8, color: GRAY, width: box.width, align: box.align });
+      text(label(labels, keys[box.column] ?? box.column), box.x, at, { k: k.table, font: 'bold', size: 8, color: GRAY, width: box.width, align: box.align });
     }
-    rule(at + 12 * s, accent, 0.6);
-    return at + 18 * s;
+    rule(at + 12 * k.table, accent, 0.6);
+    return at + 18 * k.table;
   };
   let tableTop = y;
   /** The table on this page ends at `bottom`: one frame per page it appears on. */
@@ -528,9 +602,9 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   let running = 0;
   const carried = (at: number, key: 'carriedForward' | 'carriedOver'): number => {
     const caption = key === 'carriedForward' ? label(labels, 'carriedForward') : `${label(labels, 'carriedOver')} ${pageNumber - 1}`;
-    text(caption, table.description.x, at, { size: 8.5, color: GRAY, width: Math.max(40, table.amount.x - table.description.x - 6), align: 'right' });
-    text(money(running), table.amount.x, at, { size: 8.5, color: GRAY, width: RIGHT - table.amount.x, align: 'right' });
-    return at + 15 * s;
+    text(caption, table.description.x, at, { k: k.table, size: 8.5, color: GRAY, width: Math.max(40, table.amount.x - table.description.x - 6), align: 'right' });
+    text(money(running), table.amount.x, at, { k: k.table, size: 8.5, color: GRAY, width: RIGHT - table.amount.x, align: 'right' });
+    return at + 15 * k.table;
   };
   const plainPage = (): void => {
     doc.addPage();
@@ -553,11 +627,11 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
 
   const rowHeight = (line: PrintableLine): number => {
     const desc = line.discountText === undefined ? line.description : `${line.description}\n${line.discountText}`;
-    return Math.max(height(desc, descWidth), 11 * s) + 7 * s;
+    return Math.max(height(desc, descWidth, 9, 'regular', k.table), 11 * k.table) + 7 * k.table;
   };
   for (const line of invoice.lines) {
     const h = rowHeight(line);
-    if (y + h > BODY_BOTTOM - 15 * s) {
+    if (y + h > BODY_BOTTOM - 15 * k.table) {
       y = carried(y, 'carriedForward');
       closeTable(y);
       newPage();
@@ -566,35 +640,35 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     for (const box of table.columns) {
       switch (box.column) {
         case 'position':
-          text(String(line.position), box.x, y, { width: box.width });
+          text(String(line.position), box.x, y, { k: k.table, width: box.width });
           break;
         case 'description':
-          text(line.description, box.x, y, { width: box.width });
+          text(line.description, box.x, y, { k: k.table, width: box.width });
           if (line.discountText !== undefined) {
-            const first = height(line.description, descWidth);
-            text(line.discountText, box.x, y + first, { size: 8, color: GRAY, width: box.width });
+            const first = height(line.description, descWidth, 9, 'regular', k.table);
+            text(line.discountText, box.x, y + first, { k: k.table, size: 8, color: GRAY, width: box.width });
           }
           break;
         case 'quantity':
-          text(formatQuantityText(line.quantityMilli, locale), box.x, y, { width: box.width, align: 'right' });
+          text(formatQuantityText(line.quantityMilli, locale), box.x, y, { k: k.table, width: box.width, align: 'right' });
           break;
         case 'unit':
-          text(line.unitLabel, box.x, y, { width: box.width });
+          text(line.unitLabel, box.x, y, { k: k.table, width: box.width });
           break;
         case 'unitPrice':
-          text(money(line.unitPrice), box.x, y, { width: box.width, align: 'right' });
+          text(money(line.unitPrice), box.x, y, { k: k.table, width: box.width, align: 'right' });
           break;
         case 'vatRate':
-          text(formatRateText(line.rateBp, locale), box.x, y, { width: box.width, align: 'right', size: 8.5 });
+          text(formatRateText(line.rateBp, locale), box.x, y, { k: k.table, width: box.width, align: 'right', size: 8.5 });
           break;
         case 'amount':
-          text(money(line.amount), box.x, y, { width: box.width, align: 'right' });
+          text(money(line.amount), box.x, y, { k: k.table, width: box.width, align: 'right' });
           break;
       }
     }
     running += line.amount;
     y += h;
-    rule(y - 3 * s, '#e2e2e2', 0.3);
+    rule(y - 3 * k.table, '#e2e2e2', 0.3);
   }
   closeTable(y);
 
@@ -614,22 +688,22 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
         ...(entry.rateBp !== undefined && { rateBp: entry.rateBp }),
         net: entry.net,
         tax: entry.tax,
-        height: Math.max(height(index === 0 ? caption : ' ', dw.caption), 11 * s) + 4 * s,
+        height: Math.max(height(index === 0 ? caption : ' ', dw.caption, 9, 'regular', k.totals), 11 * k.totals) + 4 * k.totals,
       }));
     });
-    const closing = 16 * s + 34 * s;
+    const closing = 16 * k.totals + 34 * k.totals;
     const first = (groups[0] ?? []).reduce((sum, row) => sum + row.height, 0);
-    return { groups, closing, minHeight: 16 * s + 18 * s + first + closing + 10 * s };
+    return { groups, closing, minHeight: 16 * k.totals + 18 * k.totals + first + closing + 10 * k.totals };
   }
   const deductionHeader = (at: number): number => {
-    text(label(labels, 'deductionsHeading'), LEFT, at, { font: 'heading', size: 9 });
-    const head = (value: string, x: number, width: number) => text(value, x, at + 16 * s, { font: 'bold', size: 8, color: GRAY, width, align: 'right' });
+    text(label(labels, 'deductionsHeading'), LEFT, at, { k: k.totals, font: 'heading', size: 9 });
+    const head = (value: string, x: number, width: number) => text(value, x, at + 16 * k.totals, { k: k.totals, font: 'bold', size: 8, color: GRAY, width, align: 'right' });
     head(label(labels, 'vatRate'), dx.rate, dw.rate);
     head(label(labels, 'net'), dx.net, dw.net);
     head(label(labels, 'vat'), dx.tax, dw.tax);
     head(label(labels, 'total'), dx.gross, dw.gross);
-    rule(at + 28 * s, accent, 0.6);
-    return at + 34 * s;
+    rule(at + 28 * k.totals, accent, 0.6);
+    return at + 34 * k.totals;
   };
   function drawDeductions(final: PrintableAdvanceFinal, layout: ReturnType<typeof deductionLayout>, from: number): number {
     let at = deductionHeader(from);
@@ -642,25 +716,25 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
         at = deductionHeader(CONTINUATION_TOP + 14 * s);
       }
       for (const row of rows) {
-        if (row.caption !== '') text(row.caption, LEFT, at, { width: dw.caption });
-        if (row.rateBp !== undefined) text(formatRateText(row.rateBp, locale), dx.rate, at, { width: dw.rate, align: 'right', size: 8.5 });
-        text(money(row.net), dx.net, at, { width: dw.net, align: 'right' });
-        text(money(row.tax), dx.tax, at, { width: dw.tax, align: 'right' });
-        text(money(row.net + row.tax), dx.gross, at, { width: dw.gross, align: 'right' });
+        if (row.caption !== '') text(row.caption, LEFT, at, { k: k.totals, width: dw.caption });
+        if (row.rateBp !== undefined) text(formatRateText(row.rateBp, locale), dx.rate, at, { k: k.totals, width: dw.rate, align: 'right', size: 8.5 });
+        text(money(row.net), dx.net, at, { k: k.totals, width: dw.net, align: 'right' });
+        text(money(row.tax), dx.tax, at, { k: k.totals, width: dw.tax, align: 'right' });
+        text(money(row.net + row.tax), dx.gross, at, { k: k.totals, width: dw.gross, align: 'right' });
         at += row.height;
       }
-      rule(at - 2 * s, '#e2e2e2', 0.3);
+      rule(at - 2 * k.totals, '#e2e2e2', 0.3);
     });
-    at += 6 * s;
-    text(label(labels, 'deductedTotal'), rx(262), at, { width: amountX - rx(262) - 6, align: 'right' });
-    text(money(-final.deductedGross), amountX, at, { width: amountWidth, align: 'right' });
-    at += 16 * s;
+    at += 6 * k.totals;
+    text(label(labels, 'deductedTotal'), rx(262), at, { k: k.totals, width: amountX - rx(262) - 6, align: 'right' });
+    text(money(-final.deductedGross), amountX, at, { k: k.totals, width: amountWidth, align: 'right' });
+    at += 16 * k.totals;
     // The amount due: the last and strongest figure of the page.
-    doc.rect(rx(262), at - 3 * s, RIGHT - rx(262), 24 * s).fillColor('#ececec').fill();
-    doc.moveTo(rx(262), at - 3 * s).lineTo(RIGHT, at - 3 * s).lineWidth(1.2).strokeColor(accent).stroke();
-    text(label(labels, 'amountDue'), rx(266), at + 3 * s, { font: 'bold', size: 11, width: amountX - rx(266) - 6, align: 'right' });
-    text(money(final.amountDue), amountX, at + 2 * s, { font: 'bold', size: 13, width: amountWidth, align: 'right' });
-    return at + 34 * s;
+    doc.rect(rx(262), at - 3 * k.totals, RIGHT - rx(262), 24 * k.totals).fillColor('#ececec').fill();
+    doc.moveTo(rx(262), at - 3 * k.totals).lineTo(RIGHT, at - 3 * k.totals).lineWidth(1.2).strokeColor(accent).stroke();
+    text(label(labels, 'amountDue'), rx(266), at + 3 * k.totals, { k: k.totals, font: 'bold', size: 11, width: amountX - rx(266) - 6, align: 'right' });
+    text(money(final.amountDue), amountX, at + 2 * k.totals, { k: k.totals, font: 'bold', size: 13, width: amountWidth, align: 'right' });
+    return at + 34 * k.totals;
   }
 
   // Totals: kept together on one page.
@@ -683,26 +757,28 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     totalRows.push({ caption: label(labels, 'net'), amount: invoice.netTotal });
   }
   totalRows.push({ caption: label(labels, 'total'), amount: invoice.grossTotal, bold: true });
-  const notesHeight = invoice.notes.reduce((sum, note) => sum + height(note, WIDTH) + 4 * s, 0);
+  const notesHeight = invoice.notes.reduce((sum, note) => sum + height(note, WIDTH, 9, 'regular', k.text) + 4 * k.text, 0);
   const paymentBlock = paymentLines(invoice);
-  const paymentHeight = paymentBlock.reduce((sum, row) => sum + height(row, WIDTH, 8.5) + 2 * s, 0);
+  const paymentHeight = paymentBlock.reduce((sum, row) => sum + height(row, WIDTH, 8.5, 'regular', k.payment) + 2 * k.payment, 0);
   const final = advance !== undefined && advance.kind !== 'advance' ? advance : undefined;
   const deduction = final === undefined ? undefined : deductionLayout(final);
-  const needed = totalRows.length * (14 * s) + 18 * s + (deduction === undefined ? notesHeight + paymentHeight + 24 * s : deduction.minHeight);
+  const needed = totalRows.length * (14 * k.totals) + 18 * k.totals + (deduction === undefined ? notesHeight + paymentHeight + 24 * s : deduction.minHeight);
   if (y + needed > BODY_BOTTOM) {
     newPage();
   }
-  y += 6 * s;
+  y += 6 * k.totals;
+  const totalsTop = y;
   for (const row of totalRows) {
     if (row.bold) {
-      doc.moveTo(rx(300), y - 2 * s).lineTo(RIGHT, y - 2 * s).lineWidth(0.8).strokeColor(accent).stroke();
-      y += 2 * s;
+      doc.moveTo(rx(300), y - 2 * k.totals).lineTo(RIGHT, y - 2 * k.totals).lineWidth(0.8).strokeColor(accent).stroke();
+      y += 2 * k.totals;
     }
-    text(row.caption, rx(300), y, { width: amountX - rx(300) - 6, align: 'right', font: row.bold ? 'bold' : 'regular', size: row.bold ? 10 : 9 });
-    text(money(row.amount), amountX, y, { width: amountWidth, align: 'right', font: row.bold ? 'bold' : 'regular', size: row.bold ? 10 : 9 });
-    y += row.bold ? 16 * s : 14 * s;
+    text(row.caption, rx(300), y, { k: k.totals, width: amountX - rx(300) - 6, align: 'right', font: row.bold ? 'bold' : 'regular', size: row.bold ? 10 : 9 });
+    text(money(row.amount), amountX, y, { k: k.totals, width: amountWidth, align: 'right', font: row.bold ? 'bold' : 'regular', size: row.bold ? 10 : 9 });
+    y += row.bold ? 16 * k.totals : 14 * k.totals;
   }
-  y += 10 * s;
+  frame('totals', rx(300), totalsTop, RIGHT - rx(300), y - totalsTop);
+  y += 10 * k.totals;
   if (final !== undefined && deduction !== undefined) {
     y = drawDeductions(final, deduction, y);
     if (y + notesHeight + paymentHeight + 14 * s > BODY_BOTTOM) {
@@ -710,9 +786,13 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
       y = CONTINUATION_TOP + 14 * s;
     }
   }
-  for (const note of invoice.notes) y += text(note, LEFT, y, { size: 9 }) + 4 * s;
+  const notesTop = y;
+  for (const note of invoice.notes) y += text(note, LEFT, y, { k: k.text, size: 9 }) + 4 * k.text;
+  if (y > notesTop) frame('text', LEFT, notesTop, WIDTH, y - notesTop);
   y += 4 * s;
-  for (const row of paymentBlock) y += text(row, LEFT, y, { size: 8.5, color: GRAY }) + 2 * s;
+  const paymentTop = y;
+  for (const row of paymentBlock) y += text(row, LEFT, y, { k: k.payment, size: 8.5, color: GRAY }) + 2 * k.payment;
+  if (y > paymentTop) frame('payment', LEFT, paymentTop, WIDTH, y - paymentTop);
   // Extras at the end of the body: after the last block, kept together, on the next page when they do not fit.
   for (const extra of extras) {
     if (extra.area !== 'bodyEnd') continue;
@@ -755,8 +835,8 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
           let overflow = false;
           for (const block of blocks) {
             if (overflow) break;
-            const fitted = fitLines(block.lines, free.width, free.y + free.maxHeight - at, 7, 1.5);
-            if (fitted.lines.length > 0) at += text(fitted.lines.join('\n'), free.x, at, { size: 7, color: block.light ? LIGHT : GRAY, width: free.width, align: free.align, lineGap: 1.5 });
+            const fitted = fitLines(block.lines, free.width, free.y + free.maxHeight - at, 7, 1.5, 'regular', k.footer);
+            if (fitted.lines.length > 0) at += text(fitted.lines.join('\n'), free.x, at, { k: k.footer, size: 7, color: block.light ? LIGHT : GRAY, width: free.width, align: free.align, lineGap: 1.5 });
             overflow = fitted.overflow;
           }
           frame('footerColumn', free.x, free.y, free.width, free.maxHeight, { index: i, page: index + 1, overflow });
@@ -765,15 +845,15 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
         const x = LEFT + i * (footerColumnWidth + 6);
         let at = FOOTER_TOP;
         for (const block of blocks) {
-          const used = text(block.lines.join('\n'), x, at, { size: 7, color: block.light ? LIGHT : GRAY, width: footerColumnWidth, lineGap: 1.5 });
+          const used = text(block.lines.join('\n'), x, at, { k: k.footer, size: 7, color: block.light ? LIGHT : GRAY, width: footerColumnWidth, lineGap: 1.5 });
           at += used;
         }
         frame('footerColumn', x, FOOTER_TOP, footerColumnWidth, at - FOOTER_TOP, { index: i, page: index + 1 });
         footerBottom = Math.max(footerBottom, at);
       });
       if (!footerTextInColumn && invoice.footerText !== undefined && invoice.footerText !== '') {
-        const used = text(invoice.footerText, LEFT, FOOTER_TOP_STD + FOOTER_ROW * s, { size: 7, color: LIGHT, width: WIDTH - 60 });
-        footerBottom = Math.max(footerBottom, FOOTER_TOP_STD + FOOTER_ROW * s + used);
+        const used = text(invoice.footerText, LEFT, FOOTER_TOP_STD + FOOTER_ROW * k.footer, { k: k.footer, size: 7, color: LIGHT, width: WIDTH - 60 });
+        footerBottom = Math.max(footerBottom, FOOTER_TOP_STD + FOOTER_ROW * k.footer + used);
       }
       frame('footer', LEFT, FOOTER_TOP - 6, WIDTH, footerBottom - (FOOTER_TOP - 6), { page: index + 1 });
     }
@@ -786,7 +866,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
       box.draw(free.x, free.y, free.align);
       frame('extra', free.x, free.y, free.width, free.maxHeight, { id: extra.id, kind: extra.kind, page: index + 1, overflow: box.overflow });
     }
-    if (m.footer.pageNumbers) text(`${label(labels, 'page')} ${index + 1}/${range.count}`, RIGHT - 60, FOOTER_TOP_STD + FOOTER_ROW * s, { size: 7, color: GRAY, width: 60, align: 'right' });
+    if (m.footer.pageNumbers) text(`${label(labels, 'page')} ${index + 1}/${range.count}`, RIGHT - 60, FOOTER_TOP_STD + FOOTER_ROW * k.footer, { k: k.footer, size: 7, color: GRAY, width: 60, align: 'right' });
   }
 
   if (options.report !== undefined) {

@@ -13,6 +13,6 @@ export * from './layout-validate.js';
 export { LAYOUT_FONTS, ownFontFace, type FontScript, type FontStyle, type FontStyleFiles, type LayoutFont } from './fonts.js';
 export * from './font-check.js';
 export * from './layout-samples.js';
-export { layoutAreas, FOOTER_AREA_HEIGHT_MM, type FontSource, type OwnFontFiles, type RectMm } from './invoice-metrics.js';
+export { layoutAreas, FOOTER_AREA_HEIGHT_MM, type LayoutAreas, type FontSource, type OwnFontFiles, type RectMm } from './invoice-metrics.js';
 export { CONTACT_NOMINAL_HEIGHT_MM } from './layout-geometry.js';
 export * from './image-size.js';

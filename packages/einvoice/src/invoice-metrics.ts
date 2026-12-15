@@ -6,7 +6,7 @@
  * (a shift by 0 stays exact, a scale by 1 stays exact).
  */
 import { LAYOUT_FONTS, ownFontFace, type FontStyleFiles } from './fonts.js';
-import { MARIE_STANDARD_LAYOUT, isOwnFontRef, type DocumentLayout, type LayoutFontId, type FreeFrame, type FreePoint, type HorizontalPlace, type TableColumn } from './layout.js';
+import { BLOCK_SIZE_STANDARD_PT, MARIE_STANDARD_LAYOUT, SIZED_BLOCKS, isOwnFontRef, type InfoArrangement, type SizedBlock, type DocumentLayout, type LayoutFontId, type FreeFrame, type FreePoint, type HorizontalPlace, type TableColumn } from './layout.js';
 import { FONT_BOLD, FONT_REGULAR } from './pdf.js';
 
 export const MM = 72 / 25.4;
@@ -41,12 +41,28 @@ export interface RectMm {
  *    when no line wraps; the rest is room for wrapped lines. The standard footer starts at 271.6 mm; the band reaches higher so that a column may grow upwards.
  */
 export const FOOTER_AREA_HEIGHT_MM = 45;
-export function layoutAreas(form: 'A' | 'B'): { readonly letterhead: RectMm; readonly footer: RectMm } {
+export interface LayoutAreas {
+  readonly letterhead: RectMm;
+  readonly footer: RectMm;
+  /** The information block: the full width, from the top of the page to 160 mm; the window is kept clear by `checkLayout`. */
+  readonly infoBlock: RectMm;
+}
+export const INFO_AREA_HEIGHT_MM = 160;
+export function layoutAreas(form: 'A' | 'B'): LayoutAreas {
   return {
+    infoBlock: { xMm: 0, yMm: 0, widthMm: PAGE_WIDTH_MM, heightMm: INFO_AREA_HEIGHT_MM },
     letterhead: { xMm: 0, yMm: 0, widthMm: PAGE_WIDTH_MM, heightMm: form === 'A' ? 27 : 45 },
     footer: { xMm: 0, yMm: PAGE_HEIGHT_MM - FOOTER_AREA_HEIGHT_MM, widthMm: PAGE_WIDTH_MM, heightMm: FOOTER_AREA_HEIGHT_MM },
   };
 }
+
+/** The envelope window (DIN 5008: 45 mm high with the return address line): nothing free may stand in or above it. */
+export const windowRectMm = (field: DocumentLayout['addressField']): RectMm => ({
+  xMm: field.window === 'right' ? 120 : 20,
+  yMm: field.form === 'A' ? 27 : 45,
+  widthMm: field.window === 'right' ? 75 : 85,
+  heightMm: 45,
+});
 
 /** The left edge in millimetres of a box of `widthMm` that is anchored at `xMm` on its side. */
 export const leftEdgeMm = (point: Pick<FreePoint, 'anchor' | 'xMm'>, widthMm: number): number => (point.anchor === 'left' ? point.xMm : PAGE_WIDTH_MM - point.xMm - widthMm);
@@ -99,6 +115,8 @@ export interface TableGeometry {
 export interface PageMetrics {
   /** Scale of the sizes and vertical distances of the flowing part: base size / 9. */
   readonly s: number;
+  /** Scale of the sizes and vertical distances of a block: its own size over the standard one, or `s`. */
+  readonly scale: Readonly<Record<SizedBlock, number>>;
   readonly fontFiles: FontFiles;
   readonly accent: string;
   readonly left: number;
@@ -113,7 +131,7 @@ export interface PageMetrics {
   readonly recipientY: number;
   /** The title stands at this y at the earliest. */
   readonly titleMinY: number;
-  readonly info: { readonly x: number; readonly width: number };
+  readonly info: { readonly x: number; readonly width: number; readonly arrangement: InfoArrangement; readonly free?: FreeFrameBox | undefined };
   readonly letterhead: {
     readonly logo: {
       readonly place: HorizontalPlace;
@@ -134,7 +152,7 @@ export interface PageMetrics {
   /** Per footer column: its free frame or null. */
   readonly footerFrames: readonly (FreeFrameBox | null)[];
   /** The areas of free elements, in millimetres. */
-  readonly areas: { readonly letterhead: RectMm; readonly footer: RectMm };
+  readonly areas: LayoutAreas;
   readonly bodyBottomStd: number;
 }
 
@@ -152,7 +170,11 @@ const DESCRIPTION_GAP = 6;
 /** The x of the amount column on the standard page. */
 const AMOUNT_X_STD = 454;
 
-function tableGeometry(columns: readonly TableColumn[], left: number, right: number, shift: number): TableGeometry {
+function tableGeometry(columns: readonly TableColumn[], left: number, right: number, shift: number, widen: number): TableGeometry {
+  const slotOf = (column: TableColumn): { slot: number; gap: number; align: 'left' | 'right' } => {
+    const spec = SLOT[column as Exclude<TableColumn, 'description'>];
+    return { ...spec, slot: spec.slot * widen };
+  };
   const at = columns.indexOf('description');
   const before = columns.slice(0, at);
   const after = columns.slice(at + 1);
@@ -160,7 +182,7 @@ function tableGeometry(columns: readonly TableColumn[], left: number, right: num
   // Left of the description: from the left margin on.
   let x = left;
   for (const column of before) {
-    const spec = SLOT[column as Exclude<TableColumn, 'description'>];
+    const spec = slotOf(column);
     boxes.set(column, { column, x, width: spec.slot - spec.gap, align: spec.align });
     x += spec.slot;
   }
@@ -174,7 +196,7 @@ function tableGeometry(columns: readonly TableColumn[], left: number, right: num
       edge = amountX;
       continue;
     }
-    const spec = SLOT[column as Exclude<TableColumn, 'description'>];
+    const spec = slotOf(column);
     const columnX = edge - spec.slot;
     boxes.set(column, { column, x: columnX, width: spec.slot - spec.gap, align: spec.align });
     edge = columnX;
@@ -224,7 +246,12 @@ export function pageMetrics(layout: DocumentLayout | undefined, ownFonts?: OwnFo
   const windowRight = source.addressField.window === 'right';
   const window = windowRight ? { x: 120 * MM, width: 75 * MM } : { x: 20 * MM, width: 85 * MM };
   const infoX = windowRight ? left : 125 * MM;
-  const info = { x: infoX, width: windowRight ? 120 * MM - left - 12 : right - infoX };
+  const info = {
+    x: infoX,
+    width: windowRight ? 120 * MM - left - 12 : right - infoX,
+    arrangement: source.infoBlock?.arrangement ?? ('above' as const),
+    ...(source.infoBlock?.free !== undefined && { free: freeFrameBox(source.infoBlock.free) }),
+  };
 
   // Letterhead. The contact block is 354 pt from the left on the standard page, as wide as the rest up to the right margin.
   const contactWidth = RIGHT_STD - 354;
@@ -239,8 +266,14 @@ export function pageMetrics(layout: DocumentLayout | undefined, ownFonts?: OwnFo
   const nameBox = (at: HorizontalPlace): { x: number; align: 'left' | 'center' | 'right' } =>
     at === 'left' ? { x: left, align: 'left' } : at === 'center' ? { x: (PAGE_WIDTH - nameWidth) / 2, align: 'center' } : { x: right - nameWidth, align: 'right' };
 
+  const scale = Object.fromEntries(SIZED_BLOCKS.map((block) => {
+    const size = source.type.sizes?.[block];
+    return [block, size === undefined ? s : size / BLOCK_SIZE_STANDARD_PT[block]];
+  })) as Record<SizedBlock, number>;
+
   return {
     s,
+    scale,
     fontFiles,
     accent: source.type.accentColor,
     left,
@@ -272,7 +305,14 @@ export function pageMetrics(layout: DocumentLayout | undefined, ownFonts?: OwnFo
     },
     followingLogo: source.followingPages.logo,
     anchored: (standardX) => standardX + shiftRight,
-    table: tableGeometry(source.table.columns, left, right, shiftRight),
+    table: tableGeometry(
+      source.table.columns,
+      left,
+      right,
+      shiftRight,
+      // A table with a type size of its own gets wider columns for larger type; one that follows the base size keeps the widths it always had (issued documents).
+      source.type.sizes?.table === undefined ? 1 : Math.max(1, scale.table),
+    ),
     scanToPayPlace: source.payment.scanToPayPlace,
     footer: source.footer,
     footerFrames: source.footer.columns.map((_, index) => {

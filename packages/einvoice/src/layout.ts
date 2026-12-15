@@ -8,6 +8,8 @@
  * deviations per document kind (`deviations`: the table columns of one kind); absent: every kind takes the base. Since slice 6 a layout may carry optional
  * `letterPaper` settings (the image files belong to the layout version). Since slice 6 (free text fields and further images) it may carry optional `extras`
  * (at most 12): a text or an image in the letterhead, the footer or at the end of the body; the image files of the extras belong to the layout version too.
+ * Since 2026-12-15 it may carry optional type sizes per block (`type.sizes`), an optional `infoBlock` (arrangement and a free frame of the block with the
+ * number and the dates) and an optional `sizePt` of a text extra; absent: as before.
  */
 
 /** The fonts MARIE ships. Every one has Latin and Latin Extended in regular, bold, italic and bold italic. */
@@ -40,6 +42,45 @@ export interface FreeFrame extends FreePoint {
   readonly maxHeightMm: number;
 }
 
+/**
+ * The blocks of the page that can have a type size of their own (`type.sizes`), each with the size its main text has at the base size 9. A size that is set
+ * is the size on paper, whatever the base size is; the smaller and larger type inside the block and its line distances keep their proportion to it.
+ */
+export const BLOCK_SIZE_STANDARD_PT = {
+  /** The name of the business in place of a logo. */
+  businessName: 13,
+  contact: 8,
+  returnAddress: 6.5,
+  recipient: 10,
+  /** The block with the number and the dates: the size of the values, the captions are smaller in proportion. */
+  infoBlock: 9,
+  title: 16,
+  /** Reference, introduction, note on the prices and the notes below the totals. */
+  text: 9,
+  table: 9,
+  /** Totals, and the deduction of advance invoices. */
+  totals: 9,
+  payment: 8.5,
+  footer: 7,
+} as const;
+export type SizedBlock = keyof typeof BLOCK_SIZE_STANDARD_PT;
+export const SIZED_BLOCKS = Object.keys(BLOCK_SIZE_STANDARD_PT) as readonly SizedBlock[];
+
+/** How a fact of the information block stands: the caption above its value (the standard), or the caption on the left of it. */
+export const INFO_ARRANGEMENTS = ['above', 'beside'] as const;
+export type InfoArrangement = (typeof INFO_ARRANGEMENTS)[number];
+
+/** The block with the number, the dates and the tax numbers. */
+export interface InfoBlockSettings {
+  /** Absent: `above`. */
+  readonly arrangement?: InfoArrangement | undefined;
+  /**
+   * A free frame; absent: beside the envelope window. The facts fill `maxHeightMm` and go on in further columns side by side inside `widthMm`. Nothing is ever
+   * left out (the law asks for these statements): what does not fit makes the block higher. The title stands below the block. Always set from the left.
+   */
+  readonly free?: FreeFrame | undefined;
+}
+
 /** The columns of the line table. The locked ones are in every layout; the optional ones can be left out. */
 export const LOCKED_TABLE_COLUMNS = ['description', 'quantity', 'unitPrice', 'vatRate', 'amount'] as const;
 export const OPTIONAL_TABLE_COLUMNS = ['position', 'unit'] as const;
@@ -65,6 +106,8 @@ export interface DocumentLayoutV1 {
     readonly baseSizePt: number;
     /** `#rrggbb`: rules under headings, the title, the field of the amount due. Must be readable on white paper. */
     readonly accentColor: string;
+    /** Type sizes of single blocks in points, as printed; a block without one follows `baseSizePt`. */
+    readonly sizes?: { readonly [block in SizedBlock]?: number | undefined } | undefined;
   };
   readonly letterhead: {
     /** The logo, or the name of the business when the layout has no logo. */
@@ -86,6 +129,8 @@ export interface DocumentLayoutV1 {
     readonly returnAddressLine: boolean;
     readonly foldMarks: boolean;
   };
+  /** The block with the number and the dates; absent: in its place beside the window, captions above the values. */
+  readonly infoBlock?: InfoBlockSettings | undefined;
   readonly table: {
     /** The columns in their order: every locked column once, optional ones at most once. */
     readonly columns: readonly TableColumn[];
@@ -141,6 +186,8 @@ export type ExtraContent =
       /** 1 to 500 characters, line breaks allowed; no placeholders: it is the same on every document. Set in the base font, wrapped in the frame, whole lines cut at `maxHeightMm`. */
       readonly text: string;
       readonly size: ExtraTextSize;
+      /** The size in points as printed; it takes the place of `size`. */
+      readonly sizePt?: number | undefined;
       readonly bold: boolean;
       readonly color: 'text' | 'accent';
       readonly align: HorizontalPlace;
@@ -245,6 +292,7 @@ export interface LayoutProblem {
     | 'covers_required'
     | 'elements_overlap'
     | 'content_overflows'
+    | 'content_grows'
     | 'letter_paper_ratio'
     | 'letter_paper_following_missing'
     | 'font_style_missing'

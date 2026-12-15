@@ -61,6 +61,24 @@ describe('document layouts (in memory, real renderer)', () => {
       expect(versions.map((version) => version.versionNo)).toEqual([4, 3, 2, 1]);
     });
 
+    it('takes type sizes per block and a frame of the information block, and says when the block grows', async () => {
+      const layout = (maxHeightMm: number): DocumentLayout => ({
+        ...MARIE_STANDARD_LAYOUT,
+        type: { ...MARIE_STANDARD_LAYOUT.type, sizes: { infoBlock: 11, title: 20 } },
+        infoBlock: { arrangement: 'beside', free: { anchor: 'right', xMm: 20, yMm: 50, widthMm: 65, maxHeightMm } },
+      });
+      const fits = await run(env, 'layout.preview', { layout: layout(60), sample: 'short' });
+      expect(fits['problems']).toEqual([]);
+      expect((fits['frames'] as { element: string }[]).map((frame) => frame.element)).toEqual(expect.arrayContaining(['infoBlock', 'title', 'totals']));
+      const grown = await run(env, 'layout.preview', { layout: layout(8), sample: 'short' });
+      expect(grown['problems']).toEqual([{ severity: 'warning', code: 'content_grows', path: 'infoBlock.free', subject: 'infoBlock' }]);
+      const options = await run(env, 'layout.options', {});
+      expect(options['blockSizes']).toContainEqual({ block: 'infoBlock', standardPt: 9, min: 6, max: 14 });
+      const copy = await make('Eigene Größen');
+      expect(await run(env, 'layout.update', { id: copy.id, layout: layout(60), expectedVersion: 1 })).toMatchObject({ versionNo: 2 });
+      expect((await run(env, 'layout.get', { id: copy.id }))['layout']).toMatchObject({ infoBlock: layout(60).infoBlock, type: { sizes: { infoBlock: 11, title: 20 } } });
+    });
+
     it('refuses a layout that leaves out a statement of the business, with the problems in the message', async () => {
       const copy = await make('Knapp');
       const logo = (await run(env, 'organization_logo.store', { fileName: 'logo.png', contentBase64: encodeBase64(sampleImagePng()) }))['fileId'] as string;

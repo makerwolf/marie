@@ -8,6 +8,8 @@ import {
   DOCUMENT_KINDS,
   EXTRA_AREAS,
   EXTRA_TEXT_SIZES,
+  INFO_ARRANGEMENTS,
+  SIZED_BLOCKS,
   MAX_EXTRAS,
   LOCKED_TABLE_COLUMNS,
   OPTIONAL_TABLE_COLUMNS,
@@ -15,10 +17,11 @@ import {
   type DocumentLayout,
   type LayoutProblem,
   type RequiredSellerStatement,
+  type SizedBlock,
 } from './layout.js';
 import type { FontStyle } from './fonts.js';
 import { A4_RATIO, LETTER_PAPER_RATIO_TOLERANCE } from './image-size.js';
-import { PAGE_HEIGHT_MM, PAGE_WIDTH_MM, layoutAreas } from './invoice-metrics.js';
+import { PAGE_HEIGHT_MM, PAGE_WIDTH_MM, layoutAreas, windowRectMm } from './invoice-metrics.js';
 import { isInside, layoutElements, overlaps } from './layout-geometry.js';
 
 export interface LayoutCheckContext {
@@ -52,6 +55,24 @@ export const MIN_ACCENT_CONTRAST = 4.5;
 export const LAYOUT_RANGES = {
   marginMm: { min: 10, max: 30 },
   baseSizePt: { min: 8, max: 11 },
+  /**
+   * The type size of a single block in points. The table and the totals stop at 11, the largest base size: their columns have fixed widths. The window
+   * holds the recipient up to 12, and the footer its page number up to 9.
+   */
+  blockSizePt: {
+    businessName: { min: 8, max: 28 },
+    contact: { min: 6, max: 14 },
+    returnAddress: { min: 5, max: 9 },
+    recipient: { min: 8, max: 12 },
+    infoBlock: { min: 6, max: 14 },
+    title: { min: 9, max: 32 },
+    text: { min: 7, max: 14 },
+    table: { min: 7, max: 11 },
+    totals: { min: 7, max: 11 },
+    payment: { min: 7, max: 14 },
+    footer: { min: 5, max: 9 },
+  } satisfies Record<SizedBlock, { min: number; max: number }>,
+  extraTextSizePt: { min: 5, max: 48 },
   logoWidthMm: { min: 10, max: 170 },
   logoHeightMm: { min: 5, max: 30 },
   /** Form A leaves the letterhead 27 mm: a logo higher than this reaches into the window. */
@@ -144,6 +165,15 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   fontRef('baseFont');
   if (type.headingFont !== undefined) fontRef('headingFont');
   number(type, 'baseSizePt', 'type.baseSizePt', LAYOUT_RANGES.baseSizePt.min, LAYOUT_RANGES.baseSizePt.max);
+  if (type.sizes !== undefined) {
+    if (!isBag(type.sizes)) add('unknown_value', 'type.sizes');
+    else {
+      for (const block of Object.keys(type.sizes)) {
+        if (!(SIZED_BLOCKS as readonly string[]).includes(block)) add('unknown_value', `type.sizes.${block}`);
+        else if (type.sizes[block] !== undefined) number(type.sizes, block, `type.sizes.${block}`, LAYOUT_RANGES.blockSizePt[block as SizedBlock].min, LAYOUT_RANGES.blockSizePt[block as SizedBlock].max);
+      }
+    }
+  }
   const contrast = typeof type.accentColor === 'string' ? contrastOnWhite(type.accentColor) : undefined;
   if (contrast === undefined) add('unknown_value', 'type.accentColor');
   else if (contrast < MIN_ACCENT_CONTRAST) add('contrast_too_low', 'type.accentColor');
@@ -176,6 +206,14 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
     if (logoPlaced && typeof logo.heightMm === 'number' && logo.heightMm > LAYOUT_RANGES.logoHeightFormAMaxMm) add('value_out_of_range', 'letterhead.logo.heightMm');
     if (contactPlaced && contact.visible === true && SIDES.includes(addressField.window as string) && contact.place !== (addressField.window === 'left' ? 'right' : 'left')) {
       add('places_collide', 'letterhead.contact.place');
+    }
+  }
+
+  if (input.infoBlock !== undefined) {
+    if (!isBag(input.infoBlock)) add('unknown_value', 'infoBlock');
+    else {
+      if (input.infoBlock.arrangement !== undefined) oneOf(input.infoBlock, 'arrangement', 'infoBlock.arrangement', INFO_ARRANGEMENTS);
+      if (input.infoBlock.free !== undefined) freeObject(input.infoBlock.free, 'infoBlock.free', true);
     }
   }
 
@@ -268,6 +306,7 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
           const value = extra.text;
           if (typeof value !== 'string' || value.length < LAYOUT_RANGES.extraTextLength.min || value.length > LAYOUT_RANGES.extraTextLength.max) add('value_out_of_range', `${path}.text`);
           oneOf(extra, 'size', `${path}.size`, EXTRA_TEXT_SIZES);
+          if (extra.sizePt !== undefined) number(extra, 'sizePt', `${path}.sizePt`, LAYOUT_RANGES.extraTextSizePt.min, LAYOUT_RANGES.extraTextSizePt.max);
           flag(extra, 'bold', `${path}.bold`);
           oneOf(extra, 'color', `${path}.color`, ['text', 'accent']);
           oneOf(extra, 'align', `${path}.align`, HORIZONTAL);
@@ -317,18 +356,26 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   // Free elements (slice 4): judged by their frames, once the data is sound enough to compute them.
   // Extras in the letterhead or the footer are free frames, also on a letter paper (a text over the paper is a use case); with a paper only they are judged.
   const freeExtras = Array.isArray(input.extras) && (input.extras as Bag[]).some((extra) => extra.area === 'letterhead' || extra.area === 'footer');
-  if (sound && ((!paper && (logo.free !== undefined || contact.free !== undefined || footer.columnFrames !== undefined)) || freeExtras)) {
+  if (sound && ((!paper && (logo.free !== undefined || contact.free !== undefined || footer.columnFrames !== undefined)) || freeExtras || (isBag(input.infoBlock) && input.infoBlock.free !== undefined))) {
     const layout = input as unknown as DocumentLayout;
     const areas = layoutAreas(layout.addressField.form);
-    const elements = layoutElements(layout, { requiredSellerStatements: context.requiredSellerStatements, hasLogo: context.hasLogo }).filter((element) => !paper || element.id.startsWith('extra.'));
+    const elements = layoutElements(layout, { requiredSellerStatements: context.requiredSellerStatements, hasLogo: context.hasLogo }).filter((element) => !paper || element.id.startsWith('extra.') || element.id === 'infoBlock');
     for (const element of elements) {
       if (element.free && !isInside(element.rect, areas[element.area])) add('outside_area', element.path, element.id);
     }
+    // The information block grows downwards when its facts need more room, so where it shares the width of the envelope window it may only stand below it.
+    const info = elements.find((element) => element.id === 'infoBlock');
+    const window = windowRectMm(layout.addressField);
+    if (info !== undefined && info.rect.yMm < window.yMm + window.heightMm - 0.01 && overlaps({ ...info.rect, yMm: window.yMm, heightMm: window.heightMm }, window)) {
+      add('covers_required', info.path, 'infoBlock+addressField');
+    }
     elements.forEach((a, i) => {
       for (const b of elements.slice(i + 1)) {
-        if (a.area !== b.area || !(a.free || b.free) || !overlaps(a.rect, b.rect)) continue;
+        // The information block may stand in the letterhead too, so it is compared with what stands there.
+        const sameArea = a.area === b.area || (a.area !== 'footer' && b.area !== 'footer');
+        if (!sameArea || !(a.free || b.free) || !overlaps(a.rect, b.rect)) continue;
         // The element that is covered, or covers, may print what the country requires; then the layout is refused.
-        const required = a.carries.length > 0 || b.carries.length > 0;
+        const required = a.carries.length > 0 || b.carries.length > 0 || a.required === true || b.required === true;
         add(required ? 'covers_required' : 'elements_overlap', a.free ? a.path : b.path, `${a.id}+${b.id}`, required ? 'error' : 'warning');
       }
     });

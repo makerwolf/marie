@@ -20,6 +20,9 @@ import {
   checkLayout,
   extraOverflows,
   frameOverflows,
+  infoBlockGrows,
+  BLOCK_SIZE_STANDARD_PT,
+  SIZED_BLOCKS,
   imageSize,
   layoutAreas,
   layoutErrors,
@@ -66,7 +69,7 @@ const layoutFrame = z.object({
   overflow: z.boolean().optional(),
 });
 const rectOutput = z.object({ xMm: z.number(), yMm: z.number(), widthMm: z.number(), heightMm: z.number() });
-const areasOutput = z.object({ letterhead: rectOutput, footer: rectOutput });
+const areasOutput = z.object({ letterhead: rectOutput, footer: rectOutput, infoBlock: rectOutput });
 const problemOutput = z.object({ severity: z.enum(['error', 'warning']), code: z.string(), path: z.string(), subject: z.string().optional() });
 
 const summaryOutput = z.object({
@@ -285,6 +288,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         'stored with organization_logo.store, purpose letter_paper; the pages after the first use it, an image of their own or none as the layout\'s `letterPaper.followingPages` says). While a letter paper is set the logo, the contact block and the footer are not printed ' +
         'and `letterPaper.statesSeller` is the person\'s statement that the paper carries the seller\'s statements. The layout is checked: a problem refuses it with `layout_invalid` and lists the problems ' +
         '(code, path) in the message, for example a statement of the business the country asks for on the first page that the footer leaves out. A newer version refuses with `layout_version_conflict`. ' +
+        '`layout.type.sizes.<block>` gives a block a type size of its own in points (layout.options `blockSizes`); `layout.infoBlock` sets the block with the number and the dates: `arrangement` (`above`, `beside`) and a free frame `free`. ' +
         'Further elements: `layout.extras` (at most 12) are free text fields and images in the letterhead, the footer or at the end of the body (see layout.options for the ranges); the image file of an image extra is `extraImageFileIds[<extra id>]` ' +
         '(the whole map replaces the one of the version; left out keeps it; entries of an id that is no image extra of the layout are dropped; an image extra without a file is refused with `extra_image_missing`). ' +
         'The built-in layout cannot be changed (`layout_built_in`). Documents already issued keep the layout they were issued with.',
@@ -408,6 +412,8 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
           marginMm: rangeOutput,
           baseSizePt: rangeOutput,
           logoWidthMm: rangeOutput,
+          /** The size in points of a free text (`extras[].sizePt`). */
+          extraTextSizePt: rangeOutput,
           logoHeightMm: rangeOutput,
           /** Form A (window from 27 mm): a logo higher than this reaches into the window. */
           logoHeightFormAMaxMm: z.number(),
@@ -427,6 +433,8 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
           extraBodyMaxHeightMm: rangeOutput,
           extraSpaceAboveMm: rangeOutput,
         }),
+        /** The blocks that can have a type size of their own (`type.sizes.<block>`, points as printed): the size each has at the base size 9, and its range. */
+        blockSizes: z.array(z.object({ block: z.string(), standardPt: z.number(), min: z.number(), max: z.number() })),
         /** The room of free elements per address field form, in millimetres from the top-left corner of the page. */
         areas: z.object({ A: areasOutput, B: areasOutput }),
         lockedTableColumns: z.array(z.string()),
@@ -451,6 +459,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
           marginMm: { ...LAYOUT_RANGES.marginMm },
           baseSizePt: { ...LAYOUT_RANGES.baseSizePt },
           logoWidthMm: { ...LAYOUT_RANGES.logoWidthMm },
+          extraTextSizePt: { ...LAYOUT_RANGES.extraTextSizePt },
           logoHeightMm: { ...LAYOUT_RANGES.logoHeightMm },
           logoHeightFormAMaxMm: LAYOUT_RANGES.logoHeightFormAMaxMm,
           footerColumns: { ...LAYOUT_RANGES.footerColumns },
@@ -467,6 +476,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
           extraBodyMaxHeightMm: { ...LAYOUT_RANGES.extraBodyMaxHeightMm },
           extraSpaceAboveMm: { ...LAYOUT_RANGES.extraSpaceAboveMm },
         },
+        blockSizes: SIZED_BLOCKS.map((block) => ({ block, standardPt: BLOCK_SIZE_STANDARD_PT[block], ...LAYOUT_RANGES.blockSizePt[block] })),
         areas: { A: layoutAreas('A'), B: layoutAreas('B') },
         lockedTableColumns: [...LOCKED_TABLE_COLUMNS],
         optionalTableColumns: [...OPTIONAL_TABLE_COLUMNS],
@@ -486,7 +496,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         'and a `sample` (short, several_pages, discount_advance, payment_code, long_recipient, estimate; default short) in `language` de or en (default de). ' +
         '`documentKind` (invoice, estimate, cancellation, advance, final) draws the sample as that kind of document with its title, so that the layout\'s deviation for it shows. ' +
         'The layout is checked as layout.update checks it. `problems` lists all of them with their `severity`: with an error there is no page (`contentBase64` is null, `frames` is empty, the page size is null and `pageCount` is 0); ' +
-        'warnings (`elements_overlap`, `content_overflows`: lines of a free frame or of a text extra that did not fit) come with the page. Without errors `contentBase64` is the PDF, ' +
+        'warnings (`elements_overlap`, `content_overflows`: lines of a free frame or of a text extra that did not fit; `content_grows`: the information block needed more room than its frame and became higher, nothing is left out) come with the page. Without errors `contentBase64` is the PDF, ' +
         'drawn with the organization\'s own data and invented recipient and lines, marked as a draft. `frames` says where the renderer drew each element (logo, contact, returnAddress, addressField, infoBlock, table, paymentCode, footer, footerColumn), ' +
         'in millimetres from the top-left corner of the page, with its page number from 1 (`table`, `footer` and `footerColumn` once per page); `logo` has `kind` logo or name. A free `contact` or `footerColumn` reports its frame, with `overflow: true` when lines were cut. A further element is the frame `extra` with its `id` and `kind` (`text` or `image`); one at the end of the body reports what it took. ' +
         '`areas` is the room of free elements (letterhead, footer) for the layout\'s address field form, null when that is not valid. Nothing is stored.',
@@ -552,7 +562,8 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
           const report: LayoutFrameReport = { frames: [], pageWidthMm: 0, pageHeightMm: 0, pageCount: 0 };
           const bytes = await options.renderer.render({ printable, en16931: undefined, createdAt: context.now, layout: input.layout as unknown as DocumentLayout, logo: await logoOf(context, logoFileId), ...(await paperInput(context, files)), ...(await extraImagesInput(context, files)), ...(await ownFontInputs(context, input.layout)), report });
           const overflows = [...frameOverflows(report), ...extraOverflows(report, input.layout as unknown as DocumentLayout)].map((overflow) => ({ severity: 'warning' as const, code: 'content_overflows', path: overflow.path, subject: overflow.subject }));
-          return { problems: [...problems, ...overflows], areas, contentBase64: encodeBase64(bytes), frames: report.frames, pageWidthMm: report.pageWidthMm || null, pageHeightMm: report.pageHeightMm || null, pageCount: report.pageCount, letterPaper: report.letterPaper === true };
+          const grows = infoBlockGrows(report) ? [{ severity: 'warning' as const, code: 'content_grows', path: 'infoBlock.free', subject: 'infoBlock' }] : [];
+          return { problems: [...problems, ...overflows, ...grows], areas, contentBase64: encodeBase64(bytes), frames: report.frames, pageWidthMm: report.pageWidthMm || null, pageHeightMm: report.pageHeightMm || null, pageCount: report.pageCount, letterPaper: report.letterPaper === true };
         } catch (error) {
           throw new InvoicingError('render_failed', `The preview could not be rendered (${error instanceof Error ? error.message : String(error)}).`);
         }
