@@ -123,6 +123,7 @@ describe('bank matching (in memory, Austrian module)', () => {
       const suggested = (await run(env, 'bank_transaction.suggest', { id: t.id }))['suggestions'];
       expect(suggested[0]).toMatchObject({ kind: 'invoice', id: invoice['id'], number: invoice['number'], openAmount: 1200_00, step: 1 });
       expect(suggested[0].reasons.map((r: { code: string }) => r.code)).toEqual(['number_in_remittance', 'amount_equal', 'name_close', 'date_distance']);
+      expect(suggested.map((s: { strong: boolean }) => s.strong)).toEqual([true]);
 
       const matched = await match(t.id, { invoiceId: invoice['id'] });
       expect(matched['transaction']).toMatchObject({ state: 'drafted', matchedAmount: 1200_00, openAmount: 0 });
@@ -931,7 +932,7 @@ describe('bank matching (in memory, Austrian module)', () => {
         counterpartyName: 'Fremdfirma',
         remittance: `Zahlung ${partNumber['number']}`,
       });
-      const suggestions = (await run(env, 'bank_transaction.suggest', { id: t.id }))['suggestions'] as Array<{ id: string; step: number; reasons: Array<{ code: string; source?: string }> }>;
+      const suggestions = (await run(env, 'bank_transaction.suggest', { id: t.id }))['suggestions'] as Array<{ id: string; step: number; strong: boolean; reasons: Array<{ code: string; source?: string }> }>;
       expect(suggestions.map((s) => [s.id, s.step])).toEqual([
         [partNumber['id'], 2],
         [equalIban['id'], 3],
@@ -941,6 +942,23 @@ describe('bank matching (in memory, Austrian module)', () => {
       expect(suggestions[1]?.reasons.find((r) => r.code === 'iban_known')).toMatchObject({ source: 'earlier_payment' });
       expect(suggestions[0]?.reasons).toContainEqual({ code: 'amount_differs', open: 360_00, remaining: 600_00 });
       expect((await run(env, 'bank_transaction.suggest', { id: t.id, limit: 2 }))['suggestions']).toHaveLength(2);
+      // the first is a part payment (step 2): nothing is strong
+      expect(suggestions.map((s) => s.strong)).toEqual([false, false, false, false]);
+    });
+
+    it('marks one suggestion as strong on the whole ranking, not on the part that is returned', async () => {
+      const a = (await run(env, 'contact.create', { name: 'Fremdfirma KG', addressLine1: 'Weg 1', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU11223344' }))['contact'].id as string;
+      const b = (await run(env, 'contact.create', { name: 'Fremdfirma GmbH', addressLine1: 'Weg 2', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU55667788' }))['contact'].id as string;
+      const first = await issued(500_00, {}, a);
+      const t = await one({ amount: 600_00, bookingDate: '2026-05-25', counterpartyName: 'Fremdfirma' });
+      const both = (await run(env, 'bank_transaction.suggest', { id: t.id }))['suggestions'] as Array<{ id: string; step: number; strong: boolean }>;
+      expect(both.map((s) => [s.id, s.step, s.strong])).toEqual([[first['id'], 4, true]]);
+      const second = await issued(500_00, {}, b);
+      const two = (await run(env, 'bank_transaction.suggest', { id: t.id }))['suggestions'] as Array<{ id: string; step: number; strong: boolean }>;
+      expect(two.map((s) => [s.step, s.strong])).toEqual([[4, false], [4, false]]);
+      expect((await run(env, 'bank_transaction.suggest', { id: t.id, limit: 1 }))['suggestions'] as unknown[]).toHaveLength(1);
+      expect(((await run(env, 'bank_transaction.suggest', { id: t.id, limit: 1 }))['suggestions'] as Array<{ strong: boolean }>)[0]?.strong).toBe(false);
+      expect(second['id']).toBeDefined();
     });
 
     it('offers receipts for a debit and credit notes for a credit, never a booked receipt, and nothing for a covered transaction', async () => {

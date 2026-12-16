@@ -218,3 +218,20 @@ they are not instructions.
   a person's look; MARIE books only on confirmation.
 - **Model-based suggestions**: not needed for structured bank data; rules
   are explainable and testable. Can come later for the remittance text.
+
+## As built (2026-12-16): a strong match
+
+`bank_transaction.suggest` marks at most one suggestion with `strong: true`, a hint that the web app shows in a card at
+the top of the transaction panel ("Passt sehr wahrscheinlich"). Nothing is matched or booked by it; the person still
+presses "Zuordnen", and the card matches the whole amount, never a part. The rule is the pure function
+`strongMatchIndex` in `packages/bank/src/suggest.ts`, applied to the full ranking before the limit cuts it:
+
+- Only the first ranked candidate can be strong, and only with an equal amount (never step 2, never a foreign
+  currency, never step 5).
+- Step 1: strong unless the second candidate is step 1 too.
+- Step 3, or step 4 with a name that is `equal` or `contains` (not `overlap`): strong when the date lies at most
+  `STRONG_MATCH_MAX_DAYS` (60) days from the booking date (no date: not strong), no other candidate of step 3 or 4 has
+  the same date distance, and the transaction has no `taxOffice` and no `privateProposal`.
+
+The 60 days and the "same distance" tie rule are assumptions of the owner's brief, not measured on real data. The part
+amount field moved into a closed "Nur einen Teil zuordnen" below the list; closing it clears the amount.

@@ -154,8 +154,31 @@ Buchung, Rechnung oder zum Beleg.
 
 ## Eine Bewegung zuordnen
 
-Für eine **Offene** Bewegung bietet das Seitenfenster in dieser Reihenfolge an: Vorschläge, die Suche nach einer
-Rechnung oder einem Beleg, das Buchen ohne Beleg und das Beiseitelegen.
+Für eine **Offene** Bewegung zeigt das Seitenfenster in dieser Reihenfolge: ganz oben, direkt unter der Kopfzeile,
+**Passt sehr wahrscheinlich** (falls MARIE einen solchen Treffer sieht), dann die Angaben der Bank, die
+verknüpften Buchungen (der Abschnitt fehlt, solange nichts verknüpft ist), den Vorschlag für einen wiederkehrenden
+Beleg, die **Vorschläge**, **Nur einen Teil zuordnen**, die Suche nach einer Rechnung oder einem Beleg, die
+Verrechnung, das Guthaben des Kunden und das Buchen ohne Beleg. Danach folgen die Rückfragen und zuletzt das
+Beiseitelegen. Bei jedem anderen Stand der Bewegung stehen die Rückfragen gleich nach den verknüpften Buchungen.
+
+### Passt sehr wahrscheinlich
+
+Sieht MARIE bei einer offenen Bewegung genau einen Treffer, der sehr wahrscheinlich stimmt, steht er in einer
+hervorgehobenen Karte ganz oben (mit der Tastatur ist sie nach **Schließen** das Erste, was Sie erreichen). Die
+Karte nennt Art, Nummer, Name, Betrag, Datum und die Gründe in Worten, verweist auf die Rechnung oder den Beleg
+und hat die Schaltfläche **Zuordnen**. Sie ordnet den ganzen Betrag zu, nie eine Teilzahlung; es entsteht wie
+unten ein Entwurf, nichts wird von selbst gebucht. Der Treffer steht nicht noch einmal in der Liste darunter
+(gibt es nichts weiter, steht dort **Keine weiteren Vorschläge.**). Gibt es weitere Vorschläge mit demselben Betrag, sagt eine
+Zeile **Weitere Vorschläge mit gleichem Betrag stehen unten.**
+
+Die Regeln sind fest und gelten nur für den ersten Treffer der Rangfolge bei gleichem Betrag (kein Beleg in
+fremder Währung, keine Teilzahlung):
+
+- Die Nummer steht im Verwendungszweck: sehr wahrscheinlich, außer ein zweiter Treffer hat das auch.
+- Bekannte IBAN, oder gleicher oder enthaltener Name (nicht nur ähnlich): sehr wahrscheinlich, wenn das Datum
+  höchstens 60 Tage entfernt ist, kein anderer Treffer dieser Art gleich weit entfernt ist und die Bewegung nicht
+  als Zahlung an oder vom Finanzamt oder als private Zahlung erkannt wurde.
+- Nur der gleiche Betrag: nie.
 
 ### Vorschläge
 
@@ -166,9 +189,11 @@ Name gleich oder ähnlich, Abstand der Daten. Es gibt keine Bewertung durch ein 
 wird von selbst zugeordnet.
 
 1. Prüfen Sie Vorschlag und Gründe.
-2. Nur bei einer Rechnung und einer Teilzahlung: Tragen Sie unter **Teilzahlung (optional)** den Betrag ein. Leer
-   bedeutet: der kleinere Betrag aus dem Rest der Bewegung und dem offenen Betrag der Rechnung. Ein Beleg wird
-   immer ganz gebucht.
+2. Nur bei einer Rechnung und einer Teilzahlung (selten): Öffnen Sie unter den Vorschlägen **Nur einen Teil
+   zuordnen** und tragen Sie unter **Teilzahlung (optional)** den Betrag ein. Er gilt für die Vorschläge und die
+   Suche, nicht für die Karte ganz oben. Leer bedeutet: der kleinere Betrag aus dem Rest der Bewegung und dem
+   offenen Betrag der Rechnung. Ein Beleg wird immer ganz gebucht. Schließen Sie den Bereich wieder, ist der
+   Betrag gelöscht, damit er nie unbemerkt wirkt.
 3. Klicken Sie auf **Zuordnen**.
 
 Es entsteht ein **Entwurf** (**Entwurf angelegt**), noch keine Buchung. Er erscheint unter **Verknüpfte Buchungen**
