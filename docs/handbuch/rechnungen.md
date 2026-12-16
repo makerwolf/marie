@@ -184,6 +184,10 @@ oder darunter das PDF. **PDF herunterladen** lädt die Datei; **Vorschau einblen
 Der Text daneben sagt „Mit E-Rechnungs-Daten (EN 16931).“ oder „Ohne E-Rechnungs-Daten.“ mit dem Grund. Die
 Angaben sind eingefroren.
 
+Die Positionen zeigen wie das PDF **Menge** (mit Einheit), **Einzelpreis** und **Gesamtpreis**, netto oder brutto, wie Sie die
+Preise eingegeben haben. Die Steuer steht bei den Summen; hat die Rechnung mehrere Steuersätze, steht der Satz auch unter
+jeder Position.
+
 Schaltflächen oben (sie erscheinen nur, wenn sie zum Stand und zu Ihren Rechten passen):
 
 | Schaltfläche | Wann |

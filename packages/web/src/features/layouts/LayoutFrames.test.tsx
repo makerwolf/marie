@@ -24,7 +24,7 @@ const LAYOUT: Layout = {
   type: { baseFont: 'inter', baseSizePt: 9, accentColor: '#111111' },
   letterhead: { logo: { place: 'left', widthMm: 60, heightMm: 20 }, contact: { visible: true, place: 'right' } },
   addressField: { form: 'B', window: 'left', returnAddressLine: true, foldMarks: true },
-  table: { columns: ['position', 'description', 'quantity', 'unit', 'unitPrice', 'vatRate', 'amount'] },
+  table: { columns: ['position', 'description', 'quantityUnit', 'unitPrice', 'amount'] },
   payment: { scanToPayPlace: 'right' },
   footer: { columns: [[{ field: 'name' }], [{ field: 'phone' }], [{ field: 'vatId' }]], onEveryPage: true, pageNumbers: true },
   followingPages: { logo: false },

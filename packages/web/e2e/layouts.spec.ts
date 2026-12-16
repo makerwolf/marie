@@ -173,16 +173,16 @@ test('the keyboard moves a table column and the sample document can be chosen', 
   await openSection('table');
   const columns = page.getByTestId('table-columns');
   const names = async (): Promise<string[]> => (await columns.locator('li').evaluateAll((items) => items.map((item) => item.getAttribute('data-column') ?? '')));
-  expect((await names()).slice(0, 3)).toEqual(['position', 'description', 'quantity']);
+  expect((await names()).slice(0, 3)).toEqual(['position', 'description', 'quantityUnit']);
   const button = columns.getByRole('button', { name: 'Spalte Menge nach vorn' });
   await button.focus();
   await page.keyboard.press('Enter');
-  expect((await names()).slice(0, 3)).toEqual(['position', 'quantity', 'description']);
+  expect((await names()).slice(0, 3)).toEqual(['position', 'quantityUnit', 'description']);
   const drawn = nextPreview();
   await page.getByTestId('layout-sample').selectOption('several_pages');
   await drawn;
   await page.getByRole('button', { name: 'Verwerfen' }).click();
-  expect((await names()).slice(0, 3)).toEqual(['position', 'description', 'quantity']);
+  expect((await names()).slice(0, 3)).toEqual(['position', 'description', 'quantityUnit']);
 });
 
 test('frames over the page: a click jumps to the settings, Escape cancels a drag, dragging the logo to the right sets its place and draws the page again', async () => {
@@ -585,7 +585,7 @@ test('a document kind gets its own columns, and an invoice draft chooses its lay
   await expect(page.getByLabel('Grundschrift')).toBeDisabled();
   await page.getByRole('checkbox', { name: 'Eigene Spalten für Angebot' }).check();
   const withDeviation = page.waitForResponse(async (response) => response.url().endsWith('/api/commands/layout.preview') && response.ok() && (response.request().postDataJSON() as { documentKind?: string; layout: { deviations?: object } }).documentKind === 'estimate' && hasPage((await response.json()) as { contentBase64: string | null; drawing?: unknown }));
-  await page.getByRole('checkbox', { name: /^Spalte Einheit zeigen$/u }).click();
+  await page.getByRole('checkbox', { name: /^Spalte Position zeigen$/u }).click();
   await withDeviation;
   await expect(page.getByLabel('Belegart')).toContainText('Angebot (eigene Spalten)');
   await expect(page.getByTestId('layout-preview-state')).toHaveText('', { timeout: 15_000 });

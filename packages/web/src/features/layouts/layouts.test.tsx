@@ -33,7 +33,7 @@ const BASE_LAYOUT = {
   type: { baseFont: 'inter', baseSizePt: 9, accentColor: '#111111' },
   letterhead: { logo: { place: 'left', widthMm: 60, heightMm: 20 }, contact: { visible: true, place: 'right' } },
   addressField: { form: 'B', window: 'left', returnAddressLine: true, foldMarks: true },
-  table: { columns: ['position', 'description', 'quantity', 'unit', 'unitPrice', 'vatRate', 'amount'] },
+  table: { columns: ['position', 'description', 'quantityUnit', 'unitPrice', 'amount'] },
   payment: { scanToPayPlace: 'right' },
   footer: { columns: [[{ field: 'name' }, { field: 'address' }], [{ field: 'phone' }], [{ field: 'vatId' }]], onEveryPage: true, pageNumbers: true },
   followingPages: { logo: false },
@@ -77,8 +77,8 @@ const OPTIONS = {
     { block: 'infoBlock', standardPt: 9, min: 6, max: 14 },
     { block: 'title', standardPt: 16, min: 9, max: 32 },
   ],
-  lockedTableColumns: ['description', 'quantity', 'unitPrice', 'vatRate', 'amount'],
-  optionalTableColumns: ['position', 'unit'],
+  lockedTableColumns: ['description', 'quantityUnit', 'unitPrice', 'amount'],
+  optionalTableColumns: ['position'],
   footerFields: ['name', 'address', 'phone', 'email', 'web', 'vatId', 'taxNumber', 'companyRegister', 'accountHolder', 'iban', 'bic', 'footerText'],
   samples: ['short', 'several_pages', 'discount_advance', 'payment_code', 'long_recipient', 'estimate'],
   documentKinds: ['invoice', 'estimate', 'cancellation', 'advance', 'final'],
@@ -316,8 +316,8 @@ describe('the layout editor', () => {
     await openSection(user, 'table');
     const list = await screen.findByTestId('table-columns');
     await user.click(within(list).getByRole('button', { name: 'Spalte Menge nach vorn' }));
-    await user.click(within(list).getByRole('checkbox', { name: 'Spalte Einheit zeigen' }));
-    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.table.columns).toEqual(['position', 'quantity', 'description', 'unitPrice', 'vatRate', 'amount']), { timeout: 3000 });
+    await user.click(within(list).getByRole('checkbox', { name: 'Spalte Position zeigen' }));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.table.columns).toEqual(['quantityUnit', 'description', 'unitPrice', 'amount']), { timeout: 3000 });
   });
 
   it('edits the footer: add a field and free text, move and remove', async () => {
@@ -715,17 +715,16 @@ describe('free positions in the panel', () => {
 
     await user.click(screen.getByRole('checkbox', { name: 'Eigene Spalten für Angebot' }));
     const list = await screen.findByTestId('table-columns');
-    expect(within(list).getAllByRole('listitem').map((item) => item.getAttribute('data-column'))).toEqual(['position', 'description', 'quantity', 'unit', 'unitPrice', 'vatRate', 'amount']);
+    expect(within(list).getAllByRole('listitem').map((item) => item.getAttribute('data-column'))).toEqual(['position', 'description', 'quantityUnit', 'unitPrice', 'amount']);
     await user.click(screen.getByRole('checkbox', { name: 'Spalte Position zeigen' }));
-    await user.click(screen.getByRole('checkbox', { name: 'Spalte Einheit zeigen' }));
     expect(within(screen.getByLabelText('Belegart')).getByRole('option', { name: 'Angebot (eigene Spalten)' })).toBeInTheDocument();
-    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.deviations).toEqual({ estimate: { table: { columns: ['description', 'quantity', 'unitPrice', 'vatRate', 'amount'] } } }), { timeout: 3000 });
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.deviations).toEqual({ estimate: { table: { columns: ['description', 'quantityUnit', 'unitPrice', 'amount'] } } }), { timeout: 3000 });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeEnabled(), { timeout: 3000 });
     await user.click(screen.getByRole('button', { name: 'Übernehmen' }));
     await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.update`)).toHaveLength(1));
     const saved = api.callsTo(`${COMMANDS}layout.update`)[0]?.body.layout;
-    expect(saved.table.columns).toEqual(['position', 'description', 'quantity', 'unit', 'unitPrice', 'vatRate', 'amount']);
-    expect(saved.deviations.estimate.table.columns).toEqual(['description', 'quantity', 'unitPrice', 'vatRate', 'amount']);
+    expect(saved.table.columns).toEqual(['position', 'description', 'quantityUnit', 'unitPrice', 'amount']);
+    expect(saved.deviations.estimate.table.columns).toEqual(['description', 'quantityUnit', 'unitPrice', 'amount']);
 
     // Switching off takes the deviation away, and no empty `deviations` is sent.
     await waitFor(() => expect(screen.getByRole('checkbox', { name: 'Eigene Spalten für Angebot' })).toBeChecked());
@@ -746,7 +745,7 @@ describe('free positions in the panel', () => {
     );
     renderApp('/settings/layouts/l-1');
     const problems = await screen.findByTestId('layout-problems');
-    expect(within(problems).getByText('Die Spalte „Betrag“ der Tabelle fehlt; sie muss vorhanden sein. (Spalten für Angebot)')).toBeInTheDocument();
+    expect(within(problems).getByText('Die Spalte „Gesamtpreis“ der Tabelle fehlt; sie muss vorhanden sein. (Spalten für Angebot)')).toBeInTheDocument();
     await user.selectOptions(screen.getByLabelText('Belegart'), 'estimate');
     expect(screen.getByRole('checkbox', { name: 'Eigene Spalten für Angebot' })).toBeChecked();
   });

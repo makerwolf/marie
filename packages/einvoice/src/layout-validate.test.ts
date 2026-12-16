@@ -44,9 +44,9 @@ describe('checkLayout', () => {
   });
 
   it('refuses a table without a locked column and a column named twice', () => {
-    expect(codes({ ...MARIE_STANDARD_LAYOUT, table: { columns: ['description', 'quantity', 'quantity', 'unitPrice', 'amount'] } })).toEqual([
-      'column_twice:table.columns.2:quantity',
-      'column_missing:table.columns:vatRate',
+    expect(codes({ ...MARIE_STANDARD_LAYOUT, table: { columns: ['description', 'quantityUnit', 'quantityUnit', 'amount'] } })).toEqual([
+      'column_twice:table.columns.2:quantityUnit',
+      'column_missing:table.columns:unitPrice',
     ]);
   });
 

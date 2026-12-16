@@ -1,5 +1,5 @@
 import { InvoicingError, type DocumentLayoutRepository, type LayoutFiles, type LayoutRecord, type LayoutVersionRecord } from '@marie/invoicing';
-import type { DocumentLayout } from '@marie/einvoice';
+import { withCurrentColumns, type DocumentLayout } from '@marie/einvoice';
 import { sql } from 'kysely';
 import { type Db, guarded, iso, json } from './invoicing-document-mappers.js';
 
@@ -37,7 +37,8 @@ interface JoinedRow extends LayoutRow {
 
 const toVersion = (row: VersionRow): LayoutVersionRecord => ({
   versionNo: row.version_no,
-  layout: row.layout as DocumentLayout,
+  // Written before 2026-12-16: read with the present columns. An issued document froze its own copy and does not come through here.
+  layout: withCurrentColumns(row.layout as DocumentLayout),
   logoFileId: row.logo_file_id,
   letterPaperFileId: row.letter_paper_file_id,
   letterPaperFollowingFileId: row.letter_paper_following_file_id,

@@ -160,8 +160,8 @@ describe('document layouts (in memory, real renderer)', () => {
       expect((options['fonts'] as Array<{ id: string }>).map((font) => font.id)).toContain('inter');
       expect(options).toMatchObject({
         ranges: { marginMm: { min: 10, max: 30 }, baseSizePt: { min: 8, max: 11 }, footerColumns: { min: 1, max: 4 }, footerItemsPerColumnMax: 8, minAccentContrast: 4.5 },
-        lockedTableColumns: ['description', 'quantity', 'unitPrice', 'vatRate', 'amount'],
-        optionalTableColumns: ['position', 'unit'],
+        lockedTableColumns: ['description', 'quantityUnit', 'unitPrice', 'amount'],
+        optionalTableColumns: ['position'],
         samples: ['short', 'several_pages', 'discount_advance', 'payment_code', 'long_recipient', 'estimate'],
         documentKinds: ['invoice', 'estimate', 'cancellation', 'advance', 'final'],
         areas: { A: layoutAreas('A'), B: layoutAreas('B') },
@@ -572,7 +572,7 @@ describe('document layouts (in memory, real renderer)', () => {
   });
 
   describe('deviations per document kind (slice 5)', () => {
-    const slim = ['description', 'quantity', 'unitPrice', 'vatRate', 'amount'];
+    const slim = ['description', 'quantityUnit', 'unitPrice', 'amount'];
     const withDeviation = { ...MARIE_STANDARD_LAYOUT, deviations: { estimate: { table: { columns: slim } } } };
 
     it('stores a layout with deviations, refuses a bad one with its path, and freezes the deviations with the layout', async () => {
@@ -585,9 +585,8 @@ describe('document layouts (in memory, real renderer)', () => {
       const details = String((refusal as { details?: string }).details);
       expect(JSON.parse(details.slice(details.indexOf('[')))).toEqual([
         { severity: 'error', code: 'unknown_value', path: 'deviations.receipt' },
-        { severity: 'error', code: 'column_missing', path: 'deviations.estimate.table.columns', subject: 'quantity' },
+        { severity: 'error', code: 'column_missing', path: 'deviations.estimate.table.columns', subject: 'quantityUnit' },
         { severity: 'error', code: 'column_missing', path: 'deviations.estimate.table.columns', subject: 'unitPrice' },
-        { severity: 'error', code: 'column_missing', path: 'deviations.estimate.table.columns', subject: 'vatRate' },
         { severity: 'error', code: 'column_missing', path: 'deviations.estimate.table.columns', subject: 'amount' },
       ]);
       await run(env, 'layout.set_standard', { id: own.id });
