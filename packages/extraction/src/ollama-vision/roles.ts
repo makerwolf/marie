@@ -63,14 +63,14 @@ export interface RoleQuery {
 const RANK: Record<Role, number> = { role_confirmed: 2, role_unknown: 1, role_conflict: 0 };
 
 /** A number-like token that is not a percentage rate. */
-function hasForeignNumber(between: string): boolean {
+export function hasForeignNumber(between: string): boolean {
   return between
     .replace(/\d+(?:[.,]\d+)?\s*%/g, ' ')
     .split(/\s+/)
     .some((token) => /\d/.test(token));
 }
 
-class LabelCache {
+export class LabelCache {
   private readonly cache = new Map<LayoutLine, LabelMatch[]>();
   of(line: LayoutLine): LabelMatch[] {
     let found = this.cache.get(line);
@@ -92,7 +92,7 @@ function labelOnSameLine(line: LayoutLine, span: Span, labels: LabelCache): Labe
   return nearest.id;
 }
 
-function overlap(a0: number, a1: number, b0: number, b1: number): number {
+export function overlap(a0: number, a1: number, b0: number, b1: number): number {
   return Math.min(a1, b1) - Math.max(a0, b0);
 }
 

@@ -67,6 +67,7 @@ export const LABELS: Readonly<Record<LabelId, readonly string[]>> = {
     'Gesamtbetrag', 'Gesamt', 'Brutto', 'Bruttobetrag', 'Bruttosumme', 'Summe', 'Rechnungsbetrag', 'Endbetrag', 'Zu zahlen', 'Zahlbetrag',
     'Betrag', 'Gesamtsumme', 'Bar', 'Barzahlung', 'Kartenzahlung', 'Gutschriftbetrag', 'Gutschriftsbetrag',
     'Total', 'Amount due', 'Gross', 'Grand total', 'Total due', 'Total amount', 'Amount', 'Balance due',
+    'Gesamtpreis', 'Rechnungssumme', 'Endsumme', 'Zu bezahlen', 'Invoice total', 'Order total', 'Amount paid', 'Total paid',
   ],
   paymentReference: [
     'Zahlungsreferenz', 'Verwendungszweck', 'Zahlungszweck', 'Referenz', 'Referenznummer', 'Zahlungs Referenz',
