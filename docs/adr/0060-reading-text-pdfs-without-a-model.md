@@ -385,7 +385,9 @@ rules lowers or keeps its level by the same marks as a model's.
   (quiet badge "Aus Ihren Kontakten oder Belegen" with its sentence),
   `name_by_search`, `label_generic`. The hint to set up a model stays for
   photos and unread receipts and no longer says that nothing can be read
-  without one. The upload list asks nothing without a model.
+  without one. The upload list asks nothing without a model; it follows the
+  reading (every 0.7 s, about half a minute at most), then says "Gelesen,
+  jetzt unter „Zu prüfen“" and the list behind it is loaded again.
 
 Limits: the name search sees the first 2000 supplier pairs and all
 non-archived contacts, whatever their role; contacts that disagree on a VAT

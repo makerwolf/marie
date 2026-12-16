@@ -112,6 +112,11 @@ export function UploadPanel({
                     {t('upload.ask.reading')}
                   </small>
                 )}
+                {item.textReading === 'running' && (
+                  <small className={`muted ${styles['uploadHint']}`} role="status" data-testid="upload-item-text-reading">
+                    {t('upload.text.running')}
+                  </small>
+                )}
               </div>
               <div className={styles['uploadResult']}>
                 {item.state === 'waiting' && <span className="muted">{t('upload.state.waiting')}</span>}
@@ -123,7 +128,7 @@ export function UploadPanel({
                 )}
                 {item.state === 'new' && item.receiptId !== undefined && (
                   <span className="status status-posted">
-                    {t('upload.state.new')} ·{' '}
+                    {t(item.textReading === 'read' ? 'upload.state.read' : 'upload.state.new')} ·{' '}
                     <Link to="/receipts/$receiptId" params={{ receiptId: item.receiptId }}>
                       {t('upload.open')}
                     </Link>

@@ -279,7 +279,7 @@ describe('marks of a proposal of the rules over the text of a PDF (ADR-0060)', (
     show(rulesReceipt([field('supplierName', 'check', ['name_by_search']), field('issueDate', 'check', ['label_generic'])]));
     expect(markOf('Lieferant')).toHaveTextContent('Bitte prüfen');
     expect(markOf('Lieferant')).toHaveTextContent('passt zu genau einem Ihrer Kontakte');
-    expect(markOf('Belegdatum')).toHaveTextContent('allgemeinen Wort');
+    expect(markOf('Belegdatum')).toHaveTextContent('nicht „Rechnungsdatum“');
   });
 
   it('counts the fields of a rules run like those of a model run', () => {

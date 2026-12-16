@@ -23,6 +23,8 @@ export interface UploadItem {
   readonly error?: unknown;
   /** The file came without a hint and a local model would read it: the person is asked first (`open`), the answer is on its way (`asking`), the model was started (`reading`). */
   readonly question?: 'open' | 'asking' | 'reading';
+  /** The text of the PDF is being read by rules (ADR-0060, no model): `running`, then `read` when the receipt moved on to "to review"; absent when nothing was read. */
+  readonly textReading?: 'running' | 'read';
   /** What the person typed as the answer so far. */
   readonly answer?: string;
   /** Why the model could not be started; the question is open again. */
@@ -34,6 +36,23 @@ export type Uploader = (file: File, options: { onProgress: (fraction: number) =>
 export type Reader = (receiptId: string, hint: string) => Promise<unknown>;
 
 const startReading: Reader = (receiptId, hint) => callCommand('receipt.extract', { id: receiptId, ...(hint !== '' && { extractionHint: hint }) });
+
+/** Asks how far the reading of a receipt is: its status, and whether a job still works. */
+export type Follower = (receiptId: string) => Promise<{ readonly status: string; readonly jobRunning: boolean }>;
+
+const followReading: Follower = async (receiptId) => {
+  const receipt = await callCommand('receipt.get', { id: receiptId });
+  return { status: receipt.status, jobRunning: receipt.extractionState.jobRunning };
+};
+
+/** The rules need well under a second; after about half a minute the page stops asking and the list is right at its next load. */
+const FOLLOW_EVERY_MS = 700;
+const FOLLOW_TIMES = 40;
+
+/** The rules read this receipt now: a job works and no model is set up. */
+function readByRulesNow({ receipt }: CaptureResult): boolean {
+  return receipt.extractionState?.providerOn === false && receipt.extractionState.jobRunning;
+}
 
 /** A model is on and would read this receipt, and nothing has read it yet (also when the same file was uploaded before and the question stayed open). */
 function waitsForReading({ receipt }: CaptureResult): boolean {
@@ -48,7 +67,7 @@ function waitsForReading({ receipt }: CaptureResult): boolean {
  * the result of the others.
  * A file without a hint is stored only: the model does not start before the person was asked what the document is for (`question`).
  */
-export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader: Uploader = (file, options) => uploadReceipt(file, options), reader: Reader = startReading): {
+export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader: Uploader = (file, options) => uploadReceipt(file, options), reader: Reader = startReading, follower: Follower = followReading): {
   items: readonly UploadItem[];
   /** The direction is the person's choice at the time the files are added; it holds for all of them. */
   add: (files: readonly File[], direction?: ReceiptDirection, extractionHint?: string) => void;
@@ -70,6 +89,8 @@ export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader:
   upload.current = uploader;
   const start = useRef(reader);
   start.current = reader;
+  const ask = useRef(follower);
+  ask.current = follower;
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -85,6 +106,29 @@ export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader:
     if (alive.current) setItems(itemsRef.current);
   }, []);
   const patch = useCallback((id: number, change: Partial<UploadItem>) => commit((current) => current.map((item) => (item.id === id ? { ...item, ...change } : item))), [commit]);
+
+  // Runs beside the uploads: the receipt leaves the inbox when it was read, so the list is asked again and the file says where the receipt is now.
+  const follow = useCallback(
+    async (item: UploadItem, receiptId: string) => {
+      let read = false;
+      for (let i = 0; i < FOLLOW_TIMES && alive.current; i++) {
+        await new Promise((resolve) => setTimeout(resolve, FOLLOW_EVERY_MS));
+        if (!alive.current) return;
+        const now = await ask.current(receiptId).catch(() => undefined);
+        if (now === undefined || now.jobRunning) continue;
+        read = now.status === 'needs_review';
+        break;
+      }
+      const textReading = read ? ('read' as const) : undefined;
+      commit((current) => current.map((one) => {
+        if (one.id !== item.id) return one;
+        const { textReading: _before, ...rest } = one;
+        return textReading === undefined ? rest : { ...rest, textReading };
+      }));
+      if (read && alive.current) settled.current?.({ ...item, textReading: 'read' });
+    },
+    [commit],
+  );
 
   const run = useCallback(async () => {
     if (running.current) return;
@@ -109,10 +153,12 @@ export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader:
             receiptId,
             ...(waiting.extractionHint !== undefined && { hintTaken: !duplicate && (result.receipt.extractionHint ?? null) !== null }),
             ...(waiting.extractionHint === undefined && waitsForReading(result) && { question: 'open' as const, answer: '' }),
+            ...(readByRulesNow(result) && { textReading: 'running' as const }),
           } as const;
           const done: UploadItem = { ...waiting, ...change };
           patch(waiting.id, change);
           settled.current?.(done);
+          if (done.textReading === 'running') void follow(done, receiptId);
         } catch (error) {
           patch(waiting.id, { state: 'refused', error });
           settled.current?.({ ...waiting, state: 'refused', error });
@@ -122,7 +168,7 @@ export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader:
     } finally {
       running.current = false;
     }
-  }, [patch]);
+  }, [patch, follow]);
 
   const add = useCallback(
     (list: readonly File[], direction: ReceiptDirection = 'expense', extractionHint?: string) => {
