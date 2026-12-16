@@ -202,6 +202,53 @@ export function originOfDocuments(documents: readonly LinkDocument[]): LinkOrigi
   return receipt === undefined ? null : { kind: 'receipt', id: receipt.id };
 }
 
+/** A document an entry carries, with what the search for an entry to link compares (`linkableEntries`). */
+export type LinkableDocument =
+  | { readonly kind: 'invoice'; readonly id: string; readonly number: string | null; readonly name: string | null }
+  | {
+      readonly kind: 'receipt';
+      readonly id: string;
+      readonly documentNumber: string | null;
+      readonly supplierName: string | null;
+      /** From the payment hints of the receipt. */
+      readonly paymentReference: string | null;
+      readonly iban: string | null;
+    };
+
+/** An entry a transaction of the bank account could be linked to (the rules of `bank_transaction.match {entryId}`). */
+export interface LinkableEntry {
+  readonly entryId: string;
+  readonly sequenceNo: number | null;
+  readonly entryDate: string;
+  readonly status: 'draft' | 'posted';
+  readonly description: string;
+  readonly sourceType: string;
+  /** What the entry moves on the ledger account of the bank account, signed (money in positive); never 0, in the direction asked for. */
+  readonly moved: number;
+  /** What the links of the entry on this bank account leave: `moved` less the links, same sign, never 0. */
+  readonly free: number;
+  readonly documents: readonly LinkableDocument[];
+}
+
+export interface LinkableEntriesQuery {
+  /** Entries already linked to this transaction are left out. */
+  readonly transactionId: string;
+  readonly bankAccountId: string;
+  readonly ledgerAccountId: string;
+  /** 1: the entry moves money in (a credit), -1: money out. */
+  readonly sign: 1 | -1;
+  /** The nearest entry date comes first. */
+  readonly nearDate: string;
+  /** Only entries dated at most this many days from `nearDate`. */
+  readonly withinDays?: number | undefined;
+  /**
+   * Every term must hit: the description, the sequence number, a document number, the name of the party or the payment reference of
+   * a receipt contains the text (accents and case ignored), or the amount (without sign) equals what the entry moves or has free.
+   */
+  readonly terms?: readonly { readonly text: string; readonly amount?: number | undefined }[] | undefined;
+  readonly limit: number;
+}
+
 export interface BankMatchRecord {
   readonly id: string;
   readonly transactionId: string;
@@ -332,6 +379,12 @@ export interface BankStatementRepository {
   entryStatus(entryId: string): Promise<LinkEntryStatus | 'gone'>;
   /** What the links of the entry add up to on this bank account's transactions (signed like them). */
   linkedAmountOfEntry(entryId: string, bankAccountId: string): Promise<number>;
+  /**
+   * The entries `match {entryId}` would accept for a transaction of this bank account, nearest by entry date first: draft or posted,
+   * not reversed, not a reversal, not an opening entry, not linked to the transaction, moving the ledger account in the asked
+   * direction with something not linked yet. One query, at most `limit`.
+   */
+  linkableEntries(query: LinkableEntriesQuery): Promise<readonly LinkableEntry[]>;
   /**
    * The contacts of the invoices that were paid by a transaction with this counterparty IBAN: a counted link to a posted
    * entry whose lines carry an invoice. Derived by a query, nothing is stored.
