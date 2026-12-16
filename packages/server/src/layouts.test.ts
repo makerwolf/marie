@@ -16,7 +16,7 @@ describe('document layouts (in memory, real renderer)', () => {
   let env: Env;
   let seen: RenderInput[];
   let contactId: string;
-  const spy: InvoiceRenderer = { render: async (input) => (seen.push(input), einvoiceRenderer.render(input)) };
+  const spy: InvoiceRenderer = { render: async (input) => (seen.push(input), einvoiceRenderer.render(input)), draw: async (input) => (seen.push(input), einvoiceRenderer.draw!(input)) };
   const layouts = async () => (await run(env, 'layout.list', {}))['layouts'] as Summary[];
   const withSize = (size: number): DocumentLayout => ({ ...MARIE_STANDARD_LAYOUT, type: { ...MARIE_STANDARD_LAYOUT.type, baseSizePt: size } });
   const draft = () => run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }] });
@@ -102,6 +102,28 @@ describe('document layouts (in memory, real renderer)', () => {
       expect((await run(env, 'layout.get', { id: copy.id }))['versionNo']).toBe(1);
     });
 
+    it('previews a sample as a draw list: the same problems, frames and page as the PDF, the images once and the known ones without bytes', async () => {
+      const logo = (await run(env, 'organization_logo.store', { fileName: 'logo.png', contentBase64: encodeBase64(sampleImagePng()) }))['fileId'] as string;
+      const input = { layout: withSize(10), sample: 'several_pages', logoFileId: logo };
+      const pdf = await run(env, 'layout.preview', input);
+      const fast = await run(env, 'layout.preview', { ...input, output: 'drawing' });
+      expect(pdf['drawing']).toBeNull();
+      expect(fast['contentBase64']).toBeNull();
+      for (const key of ['problems', 'areas', 'frames', 'pageWidthMm', 'pageHeightMm', 'pageCount', 'letterPaper']) expect(fast[key], key).toEqual(pdf[key]);
+      const drawing = fast['drawing'] as { widthPt: number; pages: Array<{ ops: Array<{ t: string }> }>; glyphs: Record<string, string>; images: Record<string, { mimeType: string; contentBase64: string | null }> };
+      expect(drawing.pages).toHaveLength(pdf['pageCount'] as number);
+      expect(drawing.widthPt).toBeCloseTo(595.28, 1);
+      expect(Object.keys(drawing.glyphs).length).toBeGreaterThan(20);
+      const hashes = Object.keys(drawing.images);
+      expect(hashes).toHaveLength(1);
+      expect(drawing.images[hashes[0]!]).toMatchObject({ mimeType: 'image/png', contentBase64: expect.any(String) });
+      const again = await run(env, 'layout.preview', { ...input, output: 'drawing', knownImages: hashes });
+      expect((again['drawing'] as typeof drawing).images[hashes[0]!]).toEqual({ mimeType: 'image/png', contentBase64: null });
+      // a layout with problems has no drawing either, and a hash that is none is refused
+      expect(await run(env, 'layout.preview', { layout: { ...withSize(9), page: { marginMm: 99 } }, output: 'drawing' })).toMatchObject({ drawing: null, contentBase64: null });
+      expect(await refused(env, 'layout.preview', { layout: withSize(9), knownImages: ['nope'] })).toMatchObject({ reason: 'invalid_input' });
+    });
+
     it('previews a sample with an unsaved layout, stores nothing, and gives no page for a layout with problems', async () => {
       const before = await layouts();
       const result = await run(env, 'layout.preview', { layout: withSize(10), sample: 'discount_advance', language: 'en' });
@@ -127,7 +149,7 @@ describe('document layouts (in memory, real renderer)', () => {
       }
       const rendered = seen.length;
       const bad = await run(env, 'layout.preview', { layout: { ...withSize(9), page: { marginMm: 99 } } });
-      expect(bad).toEqual({ problems: [{ severity: 'error', code: 'value_out_of_range', path: 'page.marginMm' }], areas: layoutAreas('B'), contentBase64: null, frames: [], pageWidthMm: null, pageHeightMm: null, pageCount: 0, letterPaper: false });
+      expect(bad).toEqual({ problems: [{ severity: 'error', code: 'value_out_of_range', path: 'page.marginMm' }], areas: layoutAreas('B'), contentBase64: null, drawing: null, frames: [], pageWidthMm: null, pageHeightMm: null, pageCount: 0, letterPaper: false });
       expect(seen).toHaveLength(rendered);
       expect(await run(env, 'layout.preview', { layout: { schemaVersion: 2 } })).toMatchObject({ contentBase64: null, problems: [{ code: 'schema_version_unknown' }] });
       expect(await refused(env, 'layout.preview', { layout: withSize(9) }, { ...agent, scopes: new Set(['contacts:read']) })).toMatchObject({ reason: 'forbidden', details: 'missing scope invoices:read' });

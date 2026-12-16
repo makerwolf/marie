@@ -29,6 +29,7 @@ import {
   layoutErrors,
   layoutSampleInvoice,
   type DocumentLayout,
+  type Drawing,
   type LayoutFrameReport,
   type LayoutProblem,
   type RequiredSellerStatement,
@@ -56,6 +57,25 @@ const layoutRef = z.union([id, z.literal(MARIE_STANDARD_LAYOUT_KEY)]);
 const layoutName = z.string().trim().min(1).max(80);
 /** The layout data of the schema version it was written in; `checkLayout` decides whether it is valid. */
 const layoutData = z.record(z.string(), z.unknown());
+/** The draw list of the fast preview (`@marie/einvoice` `Drawing`): coordinates in points from the top-left corner of the page. */
+const drawOp = z.discriminatedUnion('t', [
+  z.object({ t: z.literal('q') }),
+  z.object({ t: z.literal('Q') }),
+  z.object({ t: z.literal('m'), m: z.array(z.number()).length(6) }),
+  z.object({ t: z.literal('f'), d: z.string(), c: z.string() }),
+  z.object({ t: z.literal('s'), d: z.string(), c: z.string(), w: z.number() }),
+  z.object({ t: z.literal('x'), x: z.number(), y: z.number(), s: z.number(), c: z.string(), g: z.array(z.number().int()), d: z.array(z.number()), dy: z.array(z.number()).optional() }),
+  z.object({ t: z.literal('i'), k: z.string() }),
+]);
+const drawingOutput = z.object({
+  widthPt: z.number(),
+  heightPt: z.number(),
+  pages: z.array(z.object({ ops: z.array(drawOp) })),
+  /** The outline of each glyph the text runs use, by the id they hold: SVG path data, 1000 units to the em, y pointing down. */
+  glyphs: z.record(z.string(), z.string()),
+  /** The images the pages draw, by the sha256 of their bytes; `contentBase64` is null for one the caller listed in `knownImages`. */
+  images: z.record(z.string(), z.object({ mimeType: z.string(), contentBase64: z.string().nullable() })),
+});
 const layoutFrame = z.object({
   element: z.string(),
   index: z.number().int().optional(),
@@ -510,7 +530,8 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         'warnings (`elements_overlap`, `content_overflows`: lines of a free frame or of a text extra that did not fit; `content_grows`: the information block needed more room than its frame and became higher, nothing is left out) come with the page. Without errors `contentBase64` is the PDF, ' +
         'drawn with the organization\'s own data and invented recipient and lines, marked as a draft. `frames` says where the renderer drew each element (logo, contact, returnAddress, addressField, infoBlock, table, paymentCode, footer, footerColumn), ' +
         'in millimetres from the top-left corner of the page, with its page number from 1 (`table`, `footer` and `footerColumn` once per page); `logo` has `kind` logo or name. A free `contact` or `footerColumn` reports its frame, with `overflow: true` when lines were cut. A further element is the frame `extra` with its `id` and `kind` (`text` or `image`); one at the end of the body reports what it took. ' +
-        '`areas` is the room of free elements (letterhead, footer) for the layout\'s address field form, null when that is not valid. Nothing is stored.',
+        '`areas` is the room of free elements (letterhead, footer) for the layout\'s address field form, null when that is not valid. Nothing is stored. ' +
+        'Agents ask for the default `output: \'pdf\'`. `output: \'drawing\'` is for the layout editor of the web app: the same page as a draw list in `drawing` (the calls of the renderer, with the outlines of the glyphs and the images by their sha256; `contentBase64` is null; `knownImages` lists images the caller has already, whose bytes are then left out); problems, `frames`, the page size and `pageCount` are the same in both.',
       input: z.object({
         layout: layoutData,
         logoFileId: id.nullable().optional(),
@@ -523,11 +544,17 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         language: z.enum(['de', 'en']).default('de'),
         /** Draw the sample as this kind of document (title, labels and block of the kind), so that a deviation for it shows. Default: the `estimate` sample is an estimate, every other sample an invoice. */
         documentKind: z.enum(DOCUMENT_KINDS).optional(),
+        /** `pdf` (default): the real PDF in `contentBase64`. `drawing`: the draw list of the same page in `drawing` (the fast preview of the web app). */
+        output: z.enum(['pdf', 'drawing']).default('pdf'),
+        /** `output: drawing`: the sha256 of images the caller holds already; their bytes are left out. */
+        knownImages: z.array(z.string().regex(/^[0-9a-f]{64}$/)).max(32).optional(),
       }),
       output: z.object({
         problems: z.array(problemOutput),
         areas: areasOutput.nullable(),
         contentBase64: z.string().nullable(),
+        /** The draw list for `output: drawing`; null otherwise and where there is no page. */
+        drawing: drawingOutput.nullable(),
         frames: z.array(layoutFrame),
         pageWidthMm: z.number().nullable(),
         pageHeightMm: z.number().nullable(),
@@ -546,7 +573,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         const problems = await problemsOf(context, input.layout, files);
         const form = (input.layout['addressField'] as { form?: unknown } | undefined)?.form;
         const areas = form === 'A' || form === 'B' ? layoutAreas(form) : null;
-        if (layoutErrors(problems).length > 0) return { problems: problems.map((problem) => ({ ...problem })), areas, contentBase64: null, frames: [], pageWidthMm: null, pageHeightMm: null, pageCount: 0, letterPaper: false };
+        if (layoutErrors(problems).length > 0) return { problems: problems.map((problem) => ({ ...problem })), areas, contentBase64: null, drawing: null, frames: [], pageWidthMm: null, pageHeightMm: null, pageCount: 0, letterPaper: false };
         const organization = await organizationOf(context);
         const module = countries.get(organization.country);
         const language = input.language === 'en' ? ('en' as const) : ('de-AT' as const);
@@ -571,10 +598,18 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         });
         try {
           const report: LayoutFrameReport = { frames: [], pageWidthMm: 0, pageHeightMm: 0, pageCount: 0 };
-          const bytes = await options.renderer.render({ printable, en16931: undefined, createdAt: context.now, layout: input.layout as unknown as DocumentLayout, logo: await logoOf(context, logoFileId), ...(await paperInput(context, files)), ...(await extraImagesInput(context, files)), ...(await ownFontInputs(context, input.layout)), report });
+          const renderInput = { printable, en16931: undefined, createdAt: context.now, layout: input.layout as unknown as DocumentLayout, logo: await logoOf(context, logoFileId), ...(await paperInput(context, files)), ...(await extraImagesInput(context, files)), ...(await ownFontInputs(context, input.layout)), report };
+          let bytes: Uint8Array | undefined;
+          let drawing: Drawing | undefined;
+          if (input.output === 'drawing') {
+            if (options.renderer.draw === undefined) throw new Error('this renderer cannot make a drawing');
+            drawing = await options.renderer.draw({ ...renderInput, ...(input.knownImages !== undefined && { knownImages: input.knownImages }) });
+          } else {
+            bytes = await options.renderer.render(renderInput);
+          }
           const overflows = [...frameOverflows(report), ...extraOverflows(report, input.layout as unknown as DocumentLayout)].map((overflow) => ({ severity: 'warning' as const, code: 'content_overflows', path: overflow.path, subject: overflow.subject }));
           const grows = infoBlockGrows(report) ? [{ severity: 'warning' as const, code: 'content_grows', path: 'infoBlock.free', subject: 'infoBlock' }] : [];
-          return { problems: [...problems, ...overflows, ...grows], areas, contentBase64: encodeBase64(bytes), frames: report.frames, pageWidthMm: report.pageWidthMm || null, pageHeightMm: report.pageHeightMm || null, pageCount: report.pageCount, letterPaper: report.letterPaper === true };
+          return { problems: [...problems, ...overflows, ...grows], areas, contentBase64: bytes === undefined ? null : encodeBase64(bytes), drawing: drawing ?? null, frames: report.frames, pageWidthMm: report.pageWidthMm || null, pageHeightMm: report.pageHeightMm || null, pageCount: report.pageCount, letterPaper: report.letterPaper === true };
         } catch (error) {
           throw new InvoicingError('render_failed', `The preview could not be rendered (${error instanceof Error ? error.message : String(error)}).`);
         }

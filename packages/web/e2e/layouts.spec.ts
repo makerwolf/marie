@@ -37,8 +37,10 @@ test.afterAll(async () => {
   await harness.stop();
 });
 
+/** Whether an answer of the preview command carries a page: the PDF, or in the fast preview the draw list. */
+const hasPage = (answer: { contentBase64: string | null; drawing?: unknown }): boolean => answer.contentBase64 !== null || (answer.drawing !== undefined && answer.drawing !== null);
 /** The next answer of the preview command that carries a page. */
-const nextPreview = (): Promise<unknown> => page.waitForResponse(async (response) => response.url().endsWith('/api/commands/layout.preview') && response.ok() && ((await response.json()) as { contentBase64: string | null }).contentBase64 !== null);
+const nextPreview = (): Promise<unknown> => page.waitForResponse(async (response) => response.url().endsWith('/api/commands/layout.preview') && response.ok() && hasPage((await response.json()) as { contentBase64: string | null; drawing?: unknown }));
 
 
 /** Opens a section of the panel (a button in its heading); at most one is open, so this closes the one before. A further element is `extra:<id>`. */
@@ -582,7 +584,7 @@ test('a document kind gets its own columns, and an invoice draft chooses its lay
   await expect(page.getByTestId('layout-kind-note')).toBeVisible();
   await expect(page.getByLabel('Grundschrift')).toBeDisabled();
   await page.getByRole('checkbox', { name: 'Eigene Spalten für Angebot' }).check();
-  const withDeviation = page.waitForResponse(async (response) => response.url().endsWith('/api/commands/layout.preview') && response.ok() && (response.request().postDataJSON() as { documentKind?: string; layout: { deviations?: object } }).documentKind === 'estimate' && ((await response.json()) as { contentBase64: string | null }).contentBase64 !== null);
+  const withDeviation = page.waitForResponse(async (response) => response.url().endsWith('/api/commands/layout.preview') && response.ok() && (response.request().postDataJSON() as { documentKind?: string; layout: { deviations?: object } }).documentKind === 'estimate' && hasPage((await response.json()) as { contentBase64: string | null; drawing?: unknown }));
   await page.getByRole('checkbox', { name: /^Spalte Position zeigen$/u }).click();
   await withDeviation;
   await expect(page.getByLabel('Belegart')).toContainText('Angebot (eigene Spalten)');
@@ -889,4 +891,177 @@ test('a contact has its own default layout: set on the contact page, an invoice 
   await expect(select).toBeVisible();
   await expect(select.locator('option').first()).toHaveText('Vom Kontakt (Für Stammkundin)');
   await expect(select).toHaveValue('');
+});
+
+/** The pixels of the page canvas of the preview, reduced to `width` columns of grey values (0 to 255). */
+async function pagePixels(width = 160): Promise<{ w: number; h: number; pixels: number[] }> {
+  return page.getByTestId('layout-preview').locator('canvas').first().evaluate((canvas: HTMLCanvasElement, columns: number) => {
+    const rows = Math.round((columns * canvas.height) / canvas.width);
+    const small = document.createElement('canvas');
+    small.width = columns;
+    small.height = rows;
+    const context = small.getContext('2d')!;
+    context.imageSmoothingQuality = 'high';
+    context.drawImage(canvas, 0, 0, columns, rows);
+    const data = context.getImageData(0, 0, columns, rows).data;
+    const pixels: number[] = [];
+    for (let at = 0; at < data.length; at += 4) pixels.push(Math.round(0.299 * (data[at] ?? 0) + 0.587 * (data[at + 1] ?? 0) + 0.114 * (data[at + 2] ?? 0)));
+    return { w: columns, h: rows, pixels };
+  }, width);
+}
+
+/** Waits until the page canvas has stopped changing (the PDF is drawn by pdf.js a moment after the answer). */
+async function settledPixels(): Promise<{ w: number; h: number; pixels: number[] }> {
+  let last = await pagePixels();
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    await page.waitForTimeout(150);
+    const next = await pagePixels();
+    if (next.w === last.w && next.h === last.h && next.pixels.every((value, index) => value === last.pixels[index]) && next.pixels.some((value) => value < 200)) return next;
+    last = next;
+  }
+  throw new Error('the page canvas did not settle');
+}
+
+/** The next answer with a page for this sample, as a drawing (the fast preview) or as the PDF. */
+const previewOf = (sample: string, kind: 'fast' | 'pdf'): Promise<unknown> =>
+  page.waitForResponse(
+    async (response) => {
+      if (!response.url().endsWith('/api/commands/layout.preview') || !response.ok()) return false;
+      const body = response.request().postDataJSON() as { sample?: string; output?: string };
+      return body.sample === sample && (body.output === 'drawing') === (kind === 'fast') && hasPage((await response.json()) as { contentBase64: string | null; drawing?: unknown });
+    },
+  );
+
+const difference = (a: { pixels: number[] }, b: { pixels: number[] }): { mean: number; worstBlock: number } => {
+  const diffs = a.pixels.map((value, index) => Math.abs(value - (b.pixels[index] ?? 0)));
+  const mean = diffs.reduce((sum, value) => sum + value, 0) / diffs.length;
+  return { mean, worstBlock: Math.max(...diffs) };
+};
+
+test('the fast preview: the page is never blank and its canvas is never replaced while changes are drawn; it is close to the PDF; the box switches, is remembered, and the download is the PDF', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(layoutUrl);
+  const panel = page.getByTestId('layout-panel');
+  const preview = page.getByTestId('layout-preview');
+  const pdfBox = page.getByRole('checkbox', { name: 'PDF-Vorschau' });
+  await expect(pdfBox).not.toBeChecked();
+  await expect(preview.locator('canvas').first()).toBeVisible();
+  await expect(page.getByTestId('layout-preview-state')).toHaveText('', { timeout: 15_000 });
+
+  // The toolbar is one row at 1280 px and the page does not get wider.
+  const toolbar = (await page.getByTestId('layout-toolbar').boundingBox())!;
+  expect(toolbar.height, 'one row').toBeLessThan(110);
+  for (const part of [page.getByTestId('layout-sample'), page.getByTestId('layout-kind'), pdfBox, page.getByRole('checkbox', { name: 'Rahmen zeigen' })]) {
+    const box = (await part.boundingBox())!;
+    expect(box.y, 'inside the toolbar').toBeGreaterThanOrEqual(toolbar.y - 1);
+    expect(box.y + box.height, 'inside the toolbar').toBeLessThanOrEqual(toolbar.y + toolbar.height + 1);
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await captureScreen(page, '94-layout-preview-fast', { settle: async () => { await expect(page.getByTestId('layout-toolbar')).toBeVisible(); await expect(page.getByTestId('layout-preview-state')).toHaveText('', { timeout: 15_000 }); } });
+
+  // A sampler looks at every frame: the canvas is the same element, and it has ink on it.
+  await openSection('type');
+  await page.evaluate(() => {
+    const first = document.querySelector('[data-testid="layout-preview"] canvas') as HTMLCanvasElement;
+    const stats = { frames: 0, blank: 0, replaced: 0, running: true };
+    (window as unknown as { __sampler: typeof stats }).__sampler = stats;
+    const small = document.createElement('canvas');
+    small.width = 40;
+    small.height = 56;
+    const context = small.getContext('2d')!;
+    const tick = (): void => {
+      if (!stats.running) return;
+      const now = document.querySelector('[data-testid="layout-preview"] canvas') as HTMLCanvasElement | null;
+      stats.frames += 1;
+      if (now !== first) stats.replaced += 1;
+      else if (now.width === 0) stats.blank += 1;
+      else {
+        context.clearRect(0, 0, 40, 56);
+        context.drawImage(now, 0, 0, 40, 56);
+        const data = context.getImageData(0, 0, 40, 56).data;
+        let ink = false;
+        for (let at = 0; at < data.length; at += 4) if ((data[at] ?? 255) < 200) ink = true;
+        if (!ink) stats.blank += 1;
+      }
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  });
+  const startFont = await panel.getByLabel('Grundschrift').inputValue();
+  const other = startFont === 'lora' ? 'inter' : 'lora';
+  for (const font of [other, startFont, other, startFont]) {
+    const drawn = nextPreview();
+    await panel.getByLabel('Grundschrift').selectOption(font);
+    await drawn;
+  }
+  for (const sample of ['several_pages', 'short', 'several_pages', 'short']) {
+    const drawn = nextPreview();
+    await page.getByTestId('layout-sample').selectOption(sample);
+    await drawn;
+  }
+  await expect(page.getByTestId('layout-preview-state')).toHaveText('', { timeout: 15_000 });
+  const stats = await page.evaluate(() => {
+    const s = (window as unknown as { __sampler: { frames: number; blank: number; replaced: number; running: boolean } }).__sampler;
+    s.running = false;
+    return s;
+  });
+  expect(stats.frames).toBeGreaterThan(20);
+  expect(stats.blank, 'frames with an empty page').toBe(0);
+  expect(stats.replaced, 'frames with another canvas').toBe(0);
+
+  // The fast picture and the PDF picture of the same pages are close to each other (this is what keeps the two from drifting apart).
+  const reported: string[] = [];
+  for (const sample of ['short', 'several_pages']) {
+    const select = page.getByTestId('layout-sample');
+    if ((await select.inputValue()) !== sample) {
+      const fastDrawn = previewOf(sample, 'fast');
+      await select.selectOption(sample);
+      await fastDrawn;
+    }
+    await expect(page.getByTestId('layout-preview-state')).toHaveText('', { timeout: 15_000 });
+    const pages = sample === 'several_pages' ? 2 : 1;
+    const fast: Array<Awaited<ReturnType<typeof pagePixels>>> = [];
+    for (let number = 1; number <= pages; number += 1) {
+      if (number > 1) await page.getByRole('button', { name: 'Nächste Seite' }).click();
+      fast.push(await settledPixels());
+    }
+    // The box on: the view stays where it was (the last page), the old picture is there until the PDF is.
+    const pdfDrawn = previewOf(sample, 'pdf');
+    await pdfBox.check();
+    await pdfDrawn;
+    await expect(page.getByTestId('layout-preview-state')).toHaveText('', { timeout: 15_000 });
+    for (let number = pages; number >= 1; number -= 1) {
+      if (number < pages) await page.getByRole('button', { name: 'Vorherige Seite' }).click();
+      const pdf = await settledPixels();
+      const found = difference(fast[number - 1]!, pdf);
+      reported.push(`${sample} page ${number}: mean ${found.mean.toFixed(2)}, worst ${found.worstBlock}`);
+      expect(fast[number - 1]!.w).toBe(pdf.w);
+      expect(fast[number - 1]!.h).toBe(pdf.h);
+      expect(found.mean, `${sample} page ${number}`).toBeLessThan(3);
+      expect(found.worstBlock, `${sample} page ${number}`).toBeLessThan(70);
+    }
+    const backToFast = previewOf(sample, 'fast');
+    await pdfBox.uncheck();
+    await backToFast;
+    await expect(page.getByTestId('layout-preview-state')).toHaveText('', { timeout: 15_000 });
+  }
+  console.log(`fast against PDF: ${reported.join('; ')}`);
+
+  // The box is remembered per browser; in the fast preview the download is the real PDF.
+  await pdfBox.check();
+  await captureScreen(page, '95-layout-preview-pdf', { settle: async () => { await expect(page.getByTestId('layout-preview-state')).toHaveText('', { timeout: 15_000 }); } });
+  await page.reload();
+  await expect(page.getByRole('checkbox', { name: 'PDF-Vorschau' })).toBeChecked();
+  await page.getByRole('checkbox', { name: 'PDF-Vorschau' }).uncheck();
+  await page.reload();
+  await expect(page.getByRole('checkbox', { name: 'PDF-Vorschau' })).not.toBeChecked();
+  await expect(page.getByTestId('layout-preview').locator('canvas').first()).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByTestId('layout-preview').getByRole('button', { name: 'Datei herunterladen' }).click();
+  const file = await download;
+  const bytes = readFileSync((await file.path())!);
+  expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+
+  // The changes of this test are not applied.
+  await expect(page.getByRole('button', { name: 'Verwerfen' })).toBeDisabled();
 });

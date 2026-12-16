@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useBlocker, useNavigate } from '@tanstack/react-router';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { readStored, writeStored } from '../../lib/storage';
 import { callCommand } from '../../api/client';
 import { ApiError } from '../../api/errors';
 import { commandQuery, useCan } from '../../api/hooks';
@@ -19,6 +20,8 @@ import { useLayoutPreview } from './useLayoutPreview';
 import styles from './Layouts.module.css';
 
 const SAMPLE_KEY = 'short';
+/** Whether the preview is the real PDF (per browser); off is the fast preview. */
+export const PDF_PREVIEW_KEY = 'marie.layouts.pdfPreview';
 /** From this width the panel and the preview stand side by side (as in Layouts.module.css); below it there is no dragging. */
 const WIDE_QUERY = '(min-width: 56rem)';
 
@@ -114,6 +117,11 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
   const [savedNo, setSavedNo] = useState<number | undefined>(undefined);
   const wide = useWide();
   const [showFrames, setShowFrames] = useState(true);
+  const [pdfPreview, setPdfPreviewState] = useState<boolean>(() => readStored(PDF_PREVIEW_KEY) === 'on');
+  const setPdfPreview = (on: boolean): void => {
+    setPdfPreviewState(on);
+    writeStored(PDF_PREVIEW_KEY, on ? 'on' : 'off');
+  };
   // Whether the guides show on the page (a view setting of the editor, not saved; it is also what they snap by).
   const [showGuides, setShowGuides] = useState(true);
   const [live, setLive] = useState(false);
@@ -152,7 +160,7 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
     setEdits(sameWorking(next, baseline) ? undefined : next);
   };
 
-  const preview = useLayoutPreview({ layout: working.layout, logoFileId: working.logoFileId, letterPaperFileId: working.letterPaperFileId, letterPaperFollowingFileId: working.letterPaperFollowingFileId, extraImageFileIds: working.extraImageFileIds, sample, language: locale === 'en' ? 'en' : 'de', documentKind: kind, enabled: true, immediate: live });
+  const preview = useLayoutPreview({ layout: working.layout, logoFileId: working.logoFileId, letterPaperFileId: working.letterPaperFileId, letterPaperFollowingFileId: working.letterPaperFollowingFileId, extraImageFileIds: working.extraImageFileIds, sample, language: locale === 'en' ? 'en' : 'de', documentKind: kind, enabled: true, immediate: live, fast: !pdfPreview });
   const problems = preview.problems;
   const errors = errorsOf(problems);
   const hints = warningsOf(problems);
@@ -227,14 +235,30 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
     await refresh();
   };
 
-  const canApply = !readOnly && dirty && errors.length === 0 && !preview.checking && !save.isPending;
-  const state = preview.checking ? t('layouts.editor.checking') : dirty ? t('layouts.editor.dirty') : savedNo !== undefined ? t('layouts.editor.saved', { n: savedNo }) : t('layouts.editor.unchanged');
+  // The server checks again when the layout is applied (and refuses what is wrong), so a check that is still running does not hold the button back.
+  const canApply = !readOnly && dirty && errors.length === 0 && !save.isPending;
+  const state = dirty ? t('layouts.editor.dirty') : savedNo !== undefined ? t('layouts.editor.saved', { n: savedNo }) : t('layouts.editor.unchanged');
   const sampleChoices = options.samples.map((id) => ({ id, label: i18n.has(`layouts.sample.${id}`) ? t(`layouts.sample.${id}` as MessageKey) : id }));
 
-  // It floats over the lower corner of the preview and takes no room anywhere, so nothing moves when the sentence comes and goes.
+  // It floats over the lower corner of the preview and takes no room anywhere, so nothing moves when it comes and goes. While the page is drawn again it is a small turning circle
+  // (it shows only when drawing takes longer than a moment); the sentence stays in it for a screen reader.
+  const hasPage = preview.bytes !== undefined || preview.drawing !== undefined;
+  const stale = errors.length > 0 && hasPage;
   const previewState = (
-    <p className={`hint ${styles['previewState']}`} role="status" data-testid="layout-preview-state">
-      {preview.checking ? t('layouts.preview.updating') : errors.length > 0 && preview.bytes !== undefined ? t('layouts.preview.stale') : preview.bytes === undefined ? t('layouts.preview.none') : ''}
+    <p className={`hint ${styles['previewState']}`} role="status" data-testid="layout-preview-state" data-busy={preview.checking && !stale ? 'true' : undefined}>
+      {/* The sentence about the last valid page stays while the next one is checked: it would blink with every change. */}
+      {stale ? (
+        t('layouts.preview.stale')
+      ) : preview.checking ? (
+        <>
+          <span className={styles['spinner']} aria-hidden="true" />
+          <span className="visually-hidden">{t('layouts.preview.updating')}</span>
+        </>
+      ) : !hasPage ? (
+        t('layouts.preview.none')
+      ) : (
+        ''
+      )}
     </p>
   );
 
@@ -343,12 +367,18 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
               </select>
             </div>
             <KindChoice kinds={options.documentKinds} layout={working.layout} value={kind} onChange={chooseKind} />
-            {wide && (
-              <div className={styles['framesSwitch']} title={t('layouts.frames.lead')}>
-                <CheckInput label={t('layouts.frames.show')} checked={showFrames} onChange={setShowFrames} />
-                {showFrames && <span className="visually-hidden">{t('layouts.frames.lead')}</span>}
+            <div className={styles['switches']}>
+              <div title={t('layouts.preview.pdf.lead')}>
+                <CheckInput label={t('layouts.preview.pdf')} checked={pdfPreview} onChange={setPdfPreview} />
+                <span className="visually-hidden">{t('layouts.preview.pdf.lead')}</span>
               </div>
-            )}
+              {wide && (
+                <div title={t('layouts.frames.lead')}>
+                  <CheckInput label={t('layouts.frames.show')} checked={showFrames} onChange={setShowFrames} />
+                  {showFrames && <span className="visually-hidden">{t('layouts.frames.lead')}</span>}
+                </div>
+              )}
+            </div>
           </div>
           {preview.error !== undefined && <ErrorNotice error={preview.error} />}
           <div
@@ -363,12 +393,12 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
               pressedOnBlank.current = false;
             }}
           >
-            {preview.bytes !== undefined && (
+            {hasPage && (
               <DocumentViewer
                 fileId="layout-preview"
                 mimeType="application/pdf"
                 fileName={t('layouts.preview.name')}
-                bytes={preview.bytes}
+                {...(preview.shown === 'drawing' && preview.drawing !== undefined ? { drawn: { ...preview.drawing, savePdf: preview.loadPdf, noPdf: t('layouts.preview.noPdf') } } : preview.bytes !== undefined ? { bytes: preview.bytes } : {})}
                 defaultFit="width"
                 {...(wide && showFrames && { gutter: RULER_PX })}
                 {...(wide && showFrames && preview.pageMm !== undefined && {

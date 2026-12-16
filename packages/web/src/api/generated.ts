@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "a8d1862c512908ba";
+export const GENERATED_COMMANDS_VERSION = "37befdaa560e294c";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -11487,7 +11487,7 @@ export interface CommandTypes {
       requiredSellerStatements: string[];
     };
   };
-  /** Draw a sample document with a layout that is not saved: give the layout data (as layout.get shows it), optionally a logo (`logoFileId`: a file stored with organization_logo.store; null: no logo; left out: the profile's logo) and a `sample` (short, several_pages, discount_advance, payment_code, long_recipient, estimate; default short) in `language` de or en (default de). `documentKind` (invoice, estimate, cancellation, advance, final) draws the sample as that kind of document with its title, so that the layout's deviation for it shows. The layout is checked as layout.update checks it. `problems` lists all of them with their `severity`: with an error there is no page (`contentBase64` is null, `frames` is empty, the page size is null and `pageCount` is 0); warnings (`elements_overlap`, `content_overflows`: lines of a free frame or of a text extra that did not fit; `content_grows`: the information block needed more room than its frame and became higher, nothing is left out) come with the page. Without errors `contentBase64` is the PDF, drawn with the organization's own data and invented recipient and lines, marked as a draft. `frames` says where the renderer drew each element (logo, contact, returnAddress, addressField, infoBlock, table, paymentCode, footer, footerColumn), in millimetres from the top-left corner of the page, with its page number from 1 (`table`, `footer` and `footerColumn` once per page); `logo` has `kind` logo or name. A free `contact` or `footerColumn` reports its frame, with `overflow: true` when lines were cut. A further element is the frame `extra` with its `id` and `kind` (`text` or `image`); one at the end of the body reports what it took. `areas` is the room of free elements (letterhead, footer) for the layout's address field form, null when that is not valid. Nothing is stored. */
+  /** Draw a sample document with a layout that is not saved: give the layout data (as layout.get shows it), optionally a logo (`logoFileId`: a file stored with organization_logo.store; null: no logo; left out: the profile's logo) and a `sample` (short, several_pages, discount_advance, payment_code, long_recipient, estimate; default short) in `language` de or en (default de). `documentKind` (invoice, estimate, cancellation, advance, final) draws the sample as that kind of document with its title, so that the layout's deviation for it shows. The layout is checked as layout.update checks it. `problems` lists all of them with their `severity`: with an error there is no page (`contentBase64` is null, `frames` is empty, the page size is null and `pageCount` is 0); warnings (`elements_overlap`, `content_overflows`: lines of a free frame or of a text extra that did not fit; `content_grows`: the information block needed more room than its frame and became higher, nothing is left out) come with the page. Without errors `contentBase64` is the PDF, drawn with the organization's own data and invented recipient and lines, marked as a draft. `frames` says where the renderer drew each element (logo, contact, returnAddress, addressField, infoBlock, table, paymentCode, footer, footerColumn), in millimetres from the top-left corner of the page, with its page number from 1 (`table`, `footer` and `footerColumn` once per page); `logo` has `kind` logo or name. A free `contact` or `footerColumn` reports its frame, with `overflow: true` when lines were cut. A further element is the frame `extra` with its `id` and `kind` (`text` or `image`); one at the end of the body reports what it took. `areas` is the room of free elements (letterhead, footer) for the layout's address field form, null when that is not valid. Nothing is stored. Agents ask for the default `output: 'pdf'`. `output: 'drawing'` is for the layout editor of the web app: the same page as a draw list in `drawing` (the calls of the renderer, with the outlines of the glyphs and the images by their sha256; `contentBase64` is null; `knownImages` lists images the caller has already, whose bytes are then left out); problems, `frames`, the page size and `pageCount` are the same in both. */
   "layout.preview": {
     input: {
       layout: {
@@ -11502,6 +11502,8 @@ export interface CommandTypes {
       sample?: "short" | "several_pages" | "discount_advance" | "payment_code" | "long_recipient" | "estimate";
       language?: "de" | "en";
       documentKind?: "invoice" | "estimate" | "cancellation" | "advance" | "final";
+      output?: "pdf" | "drawing";
+      knownImages?: string[];
     };
     output: {
       problems: {
@@ -11531,6 +11533,50 @@ export interface CommandTypes {
         };
       } | null;
       contentBase64: string | null;
+      drawing: {
+        widthPt: number;
+        heightPt: number;
+        pages: {
+          ops: ({
+            t: "q";
+          } | {
+            t: "Q";
+          } | {
+            t: "m";
+            m: number[];
+          } | {
+            t: "f";
+            d: string;
+            c: string;
+          } | {
+            t: "s";
+            d: string;
+            c: string;
+            w: number;
+          } | {
+            t: "x";
+            x: number;
+            y: number;
+            s: number;
+            c: string;
+            g: number[];
+            d: number[];
+            dy?: number[];
+          } | {
+            t: "i";
+            k: string;
+          })[];
+        }[];
+        glyphs: {
+          [key: string]: string;
+        };
+        images: {
+          [key: string]: {
+            mimeType: string;
+            contentBase64: string | null;
+          };
+        };
+      } | null;
       frames: {
         element: string;
         index?: number;

@@ -40,7 +40,7 @@ Seite ist eine zweite Möglichkeit für dieselben Einstellungen.
 ### Die Leiste über der Vorschau
 
 Über der Vorschau stehen die Wahl des **Beispiels**, die **Belegart** (siehe [Abweichungen je Belegart](#abweichungen-je-belegart))
-und der Schalter **Rahmen zeigen**. Wählen Sie eine andere Belegart als **Alle Belege**, öffnet sich der Bereich
+und die Schalter **PDF-Vorschau** und **Rahmen zeigen**. Wählen Sie eine andere Belegart als **Alle Belege**, öffnet sich der Bereich
 **Positionstabelle** von selbst, weil nur dort etwas für die Belegart zu ändern ist.
 
 ### Die Bereiche der Einstellungen
@@ -224,9 +224,20 @@ Eine Schlussrechnung, die aus Anzahlungsrechnungen entsteht, nimmt kein Layout m
 
 ### Vorschau
 
-Die Vorschau ist das echte PDF, so wie der Server es zeichnet, mit Ihren Firmendaten und erfundenen Empfängern
-und Positionen, als Entwurf gekennzeichnet. Sie wird kurz (etwa 0,4 Sekunden) nach der letzten Änderung neu
-gezeichnet; bis dahin und solange das Layout Probleme hat, bleibt die letzte gültige Seite stehen; ein kurzer Hinweis links unten in der Vorschau sagt es. In der Leiste über der
+Die Vorschau zeigt eine Seite mit Ihren Firmendaten und erfundenen Empfängern und Positionen, als Entwurf gekennzeichnet
+(das Wort **ENTWURF** steht in einer Zeile quer über der Seite). Sie hat zwei Arten, die Sie mit dem Schalter **PDF-Vorschau** über der
+Vorschau wählen (er steht neben **Rahmen zeigen** und gilt für diesen Browser):
+
+- **Aus** (so beginnt es): die **schnelle Vorschau**. Der Server rechnet die Seite mit demselben Programmteil durch, der auch das PDF zeichnet,
+  und schickt dem Browser nur die Zeichenbefehle; der Browser malt sie sofort. Zeilenumbrüche, Abstände und Schriften sind dieselben wie im PDF. Die
+  Seite wird etwa 0,1 Sekunden nach der letzten Änderung neu gezeichnet, und sie flimmert beim Bearbeiten kaum.
+- **An**: das **echte PDF**, so wie der Server es für den Ausdruck zeichnet. Es wird etwa 0,4 Sekunden nach der letzten Änderung neu gezeichnet
+  und dauert etwas länger.
+
+Beim Umschalten bleiben Seite und Vergrößerung stehen, und das alte Bild bleibt, bis das neue da ist. Der Knopf zum Herunterladen über der Seite gibt in beiden Arten das
+echte PDF. Bis eine neue Seite da ist, und solange das Layout Probleme hat, bleibt die letzte gültige Seite stehen. Dauert das Zeichnen länger als einen Augenblick,
+erscheint links unten in der Vorschau ein kleiner drehender Kreis (ein Screenreader liest „Die Vorschau wird neu gezeichnet …“); hat das Layout Probleme, steht dort ein kurzer Hinweis. Die Leiste neben **Übernehmen** ändert dabei
+ihren Text nicht, und **Übernehmen** bleibt bedienbar: Der Server prüft das Layout beim Übernehmen noch einmal und sagt, was nicht stimmt. In der Leiste über der
 Vorschau wählen Sie das **Beispiel**: **Kurze Rechnung**, **Mehrere Seiten**, **Mit Rabatt und Anzahlung**,
 **Mit Zahlen mit Code**, **Langer Empfängername**, **Angebot**. Die Sprache der Vorschau folgt der Sprache der
 Oberfläche.

@@ -1,7 +1,7 @@
 import { registerBankConnectionCommands, registerBankFetchCommands, registerBankFetchKeyCommands, registerBankImportCommands, registerBankMatchingCommands, registerBankSeriesProposalCommands, registerBankStatementCommands, type BankConnectionCommandOptions } from '@marie/bank';
 import { CommandRegistry, CountryRegistry, registerAgentCommands } from '@marie/core';
 import { austria } from '@marie/country-at';
-import { readEInvoice, renderIssuedInvoice, renderTablePdf } from '@marie/einvoice';
+import { drawInvoice, readEInvoice, renderIssuedInvoice, renderTablePdf } from '@marie/einvoice';
 import { ORGANIZATION_PROFILE_STORE, registerInvoicingCommands, type InvoiceRenderer, type MailCommandOptions } from '@marie/invoicing';
 import { registerAnnualReportCommands, registerAssetCommands, type RegisterPdfRenderer, registerBankAccountCommands, registerBookingCommands, registerFxRateCommands, registerImportCommands, registerLedgerCommands, registerOpeningCommands, registerTaxProfileCommands, registerVatReturnCommands, registerVehicleCommands } from '@marie/ledger';
 import { readPdfAttachmentsIsolated } from './pdf-isolation.js';
@@ -22,7 +22,7 @@ import { registerSetupCommands } from './setup.js';
 import { registerReceiptCommands, type ReceiptCommandOptions } from '@marie/receipts';
 
 /** The real renderer: the printed layout of @marie/einvoice with the EN 16931 data embedded when the document has it. */
-export const einvoiceRenderer: InvoiceRenderer = { render: (input) => renderIssuedInvoice(input) };
+export const einvoiceRenderer: InvoiceRenderer = { render: (input) => renderIssuedInvoice(input), draw: (input) => Promise.resolve(drawInvoice(input)) };
 
 /** The real renderer of the asset register: the table layout of @marie/einvoice. */
 export const registerPdfRenderer: RegisterPdfRenderer = { render: (document) => renderTablePdf({ ...document, producer: 'MARIE' }) };

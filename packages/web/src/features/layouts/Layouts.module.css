@@ -63,7 +63,7 @@
   max-width: 20rem;
 }
 
-.framesSwitch {
+.switches {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
@@ -90,6 +90,41 @@
   visibility: hidden;
 }
 
+/* While the page is drawn again: only a small turning circle, and only when drawing takes longer than a moment, so a quick redraw shows nothing at all. */
+.previewState[data-busy='true'] {
+  display: flex;
+  padding: var(--space-1);
+  border-radius: 999px;
+  animation: previewAppear 0.15s ease-out 0.3s backwards;
+}
+
+.spinner {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: previewSpin 0.8s linear infinite;
+}
+
+@keyframes previewAppear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes previewSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}
+
 @media (min-width: 56rem) {
   /* One row in every width; from 100rem the labels stand beside their fields (below). The height belongs to the preview. */
   .toolbar {
@@ -97,7 +132,7 @@
     align-items: flex-end;
   }
 
-  .framesSwitch {
+  .switches {
     flex: none;
     justify-content: center;
     min-height: var(--tap);
