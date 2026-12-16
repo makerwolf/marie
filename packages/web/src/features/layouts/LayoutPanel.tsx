@@ -4,6 +4,7 @@ import { Field } from '../../ui/Field';
 import { BlockSizeInput, PointSizeField, CheckInput, Group, NumberInput, SelectInput, SignButton, type Choice } from './controls';
 import { ExtrasSection } from './ExtrasSection';
 import { FooterEditor } from './FooterEditor';
+import { GuidesSection } from './GuidesSection';
 import { ImageControl } from './ImageControl';
 import { PositionControl } from './FreeControls';
 import { freeBoxOf, startBox, withFree, withoutFree, type Box, type Target } from './freePosition';
@@ -17,7 +18,7 @@ const HEX = /^#[0-9a-fA-F]{6}$/u;
  * The properties of a layout, grouped. It edits the working copy through `onChange`; it decides nothing: ranges, fonts and the rest come
  * from `layout.options`, and what is wrong is what the server's check says (`problems`).
  */
-export function LayoutPanel({ working, options, problems, frames = [], pageWidthMm = 210, kind = '', disabled: disabledAll, selection, tail, onChange }: { selection?: Selection | undefined; tail?: ReactNode; working: Working; kind?: string; options: LayoutOptions; problems: readonly Problem[]; frames?: readonly PageFrame[]; pageWidthMm?: number; disabled: boolean; onChange: (next: Working) => void }) {
+export function LayoutPanel({ working, options, problems, frames = [], pageWidthMm = 210, kind = '', disabled: disabledAll, selection, tail, wide = false, showGuides = true, onShowGuides = () => undefined, onSelectGuide = () => undefined, onChange }: { selection?: Selection | undefined; tail?: ReactNode; wide?: boolean; showGuides?: boolean; onShowGuides?: (show: boolean) => void; onSelectGuide?: (index: number | undefined, focus: boolean) => void; working: Working; kind?: string; options: LayoutOptions; problems: readonly Problem[]; frames?: readonly PageFrame[]; pageWidthMm?: number; disabled: boolean; onChange: (next: Working) => void }) {
   const i18n = useI18n();
   const { t } = i18n;
   const { layout } = working;
@@ -366,6 +367,8 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
       </Group>
 
       <ExtrasSection working={working} options={options} problems={problems} disabled={disabled} pageWidthMm={pageWidthMm} onChange={onChange} />
+
+      <GuidesSection working={working} options={options} problems={problems} disabled={disabled} wide={wide} selection={selection} show={showGuides} onShow={onShowGuides} onSelect={onSelectGuide} onChange={onChange} />
 
       {tail}
 

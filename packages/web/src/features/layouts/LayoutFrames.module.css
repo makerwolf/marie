@@ -245,3 +245,148 @@
   line-height: 1.4;
   pointer-events: none;
 }
+
+/* Rulers and guides (ADR-0050, guides). The page under them is white in both themes, so the guide colour is one value. */
+.guideRoot {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+/* The wide invisible area that takes the pointer lies under the frames (a frame keeps its handles where a guide runs along its edge); the chosen guide's lies above them. */
+.guideHit {
+  position: absolute;
+  pointer-events: auto;
+  touch-action: none;
+  z-index: 0;
+}
+
+.guideHit[data-axis='vertical'] {
+  cursor: col-resize;
+}
+
+.guideHit[data-axis='horizontal'] {
+  cursor: row-resize;
+}
+
+.guideHit[data-selected='true'] {
+  z-index: 5;
+}
+
+/* The line itself is drawn above the frames and never takes the pointer. */
+.guideLine {
+  position: absolute;
+  pointer-events: none;
+  z-index: 2;
+  background: var(--guide);
+}
+
+.guideLine[data-hover='true'] {
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--guide) 45%, transparent);
+}
+
+.guideLine[data-selected='true'] {
+  z-index: 5;
+  box-shadow: 0 0 0 1px var(--guide);
+}
+
+/* The guide an element is snapped to while it is dragged. */
+.guideLine[data-hit='true'] {
+  z-index: 5;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--guide) 55%, transparent);
+}
+
+/* The guide that is being dragged stays where it was, faint, until the drag ends. */
+.guideLine[data-moving='true'] {
+  opacity: 0.3;
+}
+
+.guideLine[data-off='true'] {
+  opacity: 0.5;
+}
+
+.guideLabel {
+  position: absolute;
+  left: 6px;
+  top: 6px;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: var(--guide);
+  color: #fff;
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.guideDelete {
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  padding: 0 6px;
+  border-radius: 3px;
+  background: var(--danger);
+  color: var(--surface);
+  font-size: var(--text-xs);
+  line-height: 1.4;
+  z-index: 6;
+}
+
+/* The corner of a frame a dragged guide snapped to. */
+.cornerMark {
+  position: absolute;
+  width: 12px;
+  height: 12px;
+  margin: -6px 0 0 -6px;
+  box-sizing: border-box;
+  border: 2px solid var(--guide);
+  border-radius: 50%;
+  background: #fff;
+  z-index: 6;
+}
+
+.ruler {
+  position: absolute;
+  z-index: 6;
+  box-sizing: border-box;
+  background: var(--surface);
+  color: var(--text-muted);
+  touch-action: none;
+}
+
+.rulerTop {
+  left: 0;
+  border-bottom: 1px solid var(--line-strong);
+}
+
+.rulerLeft {
+  top: 0;
+  border-right: 1px solid var(--line-strong);
+}
+
+.ruler[data-editable='true'] {
+  pointer-events: auto;
+}
+
+.rulerTop[data-editable='true'] {
+  cursor: row-resize;
+}
+
+.rulerLeft[data-editable='true'] {
+  cursor: col-resize;
+}
+
+.rulerSvg {
+  display: block;
+  overflow: hidden;
+}
+
+.rulerSvg line {
+  stroke: currentColor;
+  stroke-width: 1;
+}
+
+.rulerSvg text {
+  fill: currentColor;
+  font-family: var(--font-sans);
+  font-size: 8px;
+}

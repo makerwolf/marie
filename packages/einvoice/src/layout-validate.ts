@@ -11,6 +11,7 @@ import {
   INFO_ARRANGEMENTS,
   SIZED_BLOCKS,
   MAX_EXTRAS,
+  MAX_GUIDES,
   LOCKED_TABLE_COLUMNS,
   OPTIONAL_TABLE_COLUMNS,
   isOwnFontRef,
@@ -102,6 +103,10 @@ export const LAYOUT_RANGES = {
   extraBodyMaxHeightMm: { min: 5, max: 100 },
   extraSpaceAboveMm: { min: 0, max: 30 },
   extraIdLength: { min: 1, max: 24 },
+  /** Guides (the editor's aid, never printed): the most, and where they may lie (millimetres from the left edge / from the top, in steps of 0.1). */
+  guidesMax: MAX_GUIDES,
+  guideXMm: { min: 0, max: PAGE_WIDTH_MM },
+  guideYMm: { min: 0, max: PAGE_HEIGHT_MM },
   minAccentContrast: MIN_ACCENT_CONTRAST,
 } as const;
 
@@ -136,7 +141,7 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
     if (context.allowUnknownKeys) return;
     for (const key of Object.keys(value)) if (!keys.includes(key)) add('unknown_value', path === '' ? key : `${path}.${key}`);
   };
-  onlyKeys(input, '', ['schemaVersion', 'page', 'type', 'letterhead', 'addressField', 'table', 'payment', 'footer', 'followingPages', 'deviations', 'infoBlock', 'extras', 'letterPaper']);
+  onlyKeys(input, '', ['schemaVersion', 'page', 'type', 'letterhead', 'addressField', 'table', 'payment', 'footer', 'followingPages', 'deviations', 'infoBlock', 'extras', 'letterPaper', 'guides']);
 
   const bag = (parent: Bag, key: string, path: string): Bag => {
     const value = parent[key];
@@ -316,6 +321,24 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   const followingPages = bag(input, 'followingPages', 'followingPages');
   onlyKeys(followingPages, 'followingPages', ['logo']);
   flag(followingPages, 'logo', 'followingPages.logo');
+
+  // Guides: the editor's aid, not drawn; so only their number, direction and place are checked.
+  if (input.guides !== undefined) {
+    const guides = input.guides;
+    if (!Array.isArray(guides) || guides.length > LAYOUT_RANGES.guidesMax) add('value_out_of_range', 'guides');
+    else {
+      (guides as unknown[]).forEach((guide, index) => {
+        const path = `guides.${index}`;
+        if (!isBag(guide)) return add('unknown_value', path);
+        onlyKeys(guide, path, ['axis', 'atMm']);
+        oneOf(guide, 'axis', `${path}.axis`, ['vertical', 'horizontal']);
+        const range = guide.axis === 'horizontal' ? LAYOUT_RANGES.guideYMm : LAYOUT_RANGES.guideXMm;
+        number(guide, 'atMm', `${path}.atMm`, range.min, range.max);
+        const at = guide.atMm;
+        if (typeof at === 'number' && Number.isFinite(at) && Math.abs(at * 10 - Math.round(at * 10)) > 1e-6) add('value_out_of_range', `${path}.atMm`);
+      });
+    }
+  }
 
   // Further elements (ADR-0050 slice 6).
   if (input.extras !== undefined) {

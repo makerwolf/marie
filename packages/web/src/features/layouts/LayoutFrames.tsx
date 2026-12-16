@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../../i18n';
-import { FREE_STEP_BIG_MM, FREE_STEP_MM, CORNERS, clampResize, columnTargetIndex, frameToBox, freeLeftMm, moveFree, nearestPlace, placeLeftMm, pointOfRect, pxToMm, rectOfFree, reordered, mmToPx, resizeRect, type Box, type Corner } from './frameGeometry';
+import { FREE_STEP_BIG_MM, FREE_STEP_MM, CORNERS, clampResize, columnTargetIndex, frameToBox, freeLeftMm, moveFree, nearestPlace, placeLeftMm, pointOfRect, pxToMm, rectOfFree, reordered, mmToPx, resizeRect, type Box, type Corner, type RectMm, type SizeRange } from './frameGeometry';
 import { areaOf, freeBoxOf, startBox, targetOf, withFree } from './freePosition';
-import { extrasOf, withColumns, type Layout, type LayoutOptions, type PageFrame, type Place, type Side, type Working } from './model';
+import { GuideLayer } from './GuideLayer';
+import { growEdgesOf, resizedTo, snapMoved, snapSize, thresholdsOf, type GrowEdge, type Thresholds } from './guides';
+import { extrasOf, guidesOf, withColumns, withGuides, type Guide, type Layout, type LayoutOptions, type PageFrame, type Place, type Side, type Working } from './model';
 import { frameRefOf, frameSelected, isFrameElement, type FrameRef, type Selection } from './sections';
 import styles from './LayoutFrames.module.css';
 
@@ -35,6 +37,10 @@ export interface FramesProps {
   readonly onSelect: (frame: FrameRef, focus: boolean) => void;
   /** What is selected now: its frames stay highlighted. */
   readonly selection?: Selection | undefined;
+  /** The guides are shown (and snapped to); the rulers show either way. Default: shown. */
+  readonly showGuides?: boolean;
+  /** A guide was chosen on the page (`undefined`: none); `focus` is true for a click. */
+  readonly onSelectGuide?: (index: number | undefined, focus: boolean) => void;
 }
 
 interface Drag {
@@ -61,12 +67,41 @@ interface Outcome {
   readonly active: number | undefined;
   /** The working copy this ends in, or undefined when nothing changes. */
   readonly next: Working | undefined;
+  /** The guides the element sits on while it is dragged (indexes of the layout's list). */
+  readonly hit?: readonly number[];
+}
+
+/**
+ * The rectangle `resizeRect` gave, with the dragged corner taken to a guide where one is near, each axis by itself (with a kept ratio the axis nearer to its
+ * guide leads). The range of a size and the room the area leaves win over a guide; the opposite corner stays.
+ */
+function snappedResize(input: { start: RectMm; corner: Corner; dxMm: number; dyMm: number; base: RectMm; area: RectMm; widthRange: SizeRange; heightRange: SizeRange; keepAspect: boolean; guides: readonly Guide[]; threshold: Thresholds }): { rect: RectMm; hit: readonly number[] } {
+  const { start, corner, area, base } = input;
+  const east = corner === 'ne' || corner === 'se';
+  const south = corner === 'sw' || corner === 'se';
+  const roomWidth = east ? area.xMm + area.widthMm - start.xMm : start.xMm + start.widthMm - area.xMm;
+  const roomHeight = south ? area.yMm + area.heightMm - start.yMm : start.yMm + start.heightMm - area.yMm;
+  const snapped = snapSize({
+    ...growEdgesOf(start, corner),
+    startWidth: start.widthMm,
+    startHeight: start.heightMm,
+    growX: east ? input.dxMm : -input.dxMm,
+    growY: south ? input.dyMm : -input.dyMm,
+    width: base.widthMm,
+    height: base.heightMm,
+    widthRange: { min: input.widthRange.min, max: Math.min(input.widthRange.max, roomWidth) },
+    heightRange: { min: input.heightRange.min, max: Math.min(input.heightRange.max, roomHeight) },
+    keepAspect: input.keepAspect,
+    guides: input.guides,
+    threshold: input.threshold,
+  });
+  return snapped.hit.length === 0 ? { rect: base, hit: [] } : { rect: resizedTo(start, corner, snapped.width, snapped.height), hit: snapped.hit };
 }
 
 const keyOf = (frame: PageFrame): string => `${frame.element}-${frame.index ?? frame.id ?? (frame.element === 'text' ? frame.yMm : '')}-${frame.page}`;
 
 /** What a drag in its present state means: the outline, the zones and the change it would make. Pure, so the release and the picture agree. */
-function outcomeOf(drag: Drag, props: Pick<FramesProps, 'page' | 'width' | 'height' | 'frames' | 'pageMm' | 'options'>, working: Working): Outcome {
+function outcomeOf(drag: Drag, props: Pick<FramesProps, 'page' | 'width' | 'height' | 'frames' | 'pageMm' | 'options' | 'showGuides'>, working: Working): Outcome {
   const { frame } = drag;
   const { pageMm } = props;
   const px = { width: props.width, height: props.height };
@@ -74,6 +109,9 @@ function outcomeOf(drag: Drag, props: Pick<FramesProps, 'page' | 'width' | 'heig
   const dxMm = pxToMm(drag.dx, pageMm.width, px.width);
   const layout = drag.start.layout;
   const edit = (change: Partial<Layout>): Working => ({ ...working, layout: { ...layout, ...change } });
+  // Guides that are hidden do not snap. The distances are pixels, so they are the same at every zoom.
+  const guides: readonly Guide[] = props.showGuides === false ? [] : guidesOf(layout);
+  const threshold = thresholdsOf(pageMm, px);
   const none: Outcome = { ghost: { ...box, x: box.x + drag.dx, y: box.y + drag.dy }, zones: [], active: undefined, next: undefined };
 
   const target = targetOf(frame);
@@ -88,20 +126,28 @@ function outcomeOf(drag: Drag, props: Pick<FramesProps, 'page' | 'width' | 'heig
     // A placed logo stays placed when its dragged corner can follow the pointer without moving the place: it grows away from the place's edge (to both sides in the middle).
     const natural = logo.free === undefined && ((logo.place === 'left' && corner === 'se') || (logo.place === 'right' && corner === 'sw') || (logo.place === 'center' && (corner === 'se' || corner === 'sw')));
     if (natural) {
-      const size = clampResize({ width: logo.widthMm, height: logo.heightMm, dxMm: (corner === 'se' ? dxMm : -dxMm) * (logo.place === 'center' ? 2 : 1), dyMm, keepAspect: !drag.shift, widthRange: ranges.logoWidthMm, heightRange });
+      const growX = (corner === 'se' ? dxMm : -dxMm) * (logo.place === 'center' ? 2 : 1);
+      const plain = clampResize({ width: logo.widthMm, height: logo.heightMm, dxMm: growX, dyMm, keepAspect: !drag.shift, widthRange: ranges.logoWidthMm, heightRange });
+      // The dragged corner can take a guide: its x is the edge the logo grows away from plus (or minus) its width, in the middle half of it on each side.
+      const edgeX: GrowEdge = logo.place === 'left' ? { at: frame.xMm, sign: 1, factor: 1 } : logo.place === 'right' ? { at: frame.xMm + frame.widthMm, sign: -1, factor: 1 } : { at: frame.xMm + frame.widthMm / 2, sign: corner === 'se' ? 1 : -1, factor: 2 };
+      const snapped = snapSize({ width: plain.width, height: plain.height, growX, growY: dyMm, edgeX, edgeY: { at: frame.yMm, sign: 1, factor: 1 }, startWidth: logo.widthMm, startHeight: logo.heightMm, widthRange: ranges.logoWidthMm, heightRange, keepAspect: !drag.shift, guides, threshold });
+      const size = snapped.hit.length === 0 ? plain : { width: snapped.width, height: snapped.height };
       const same = size.width === logo.widthMm && size.height === logo.heightMm;
       const w = mmToPx(size.width, pageMm.width, px.width);
       const x = logo.place === 'left' ? box.x : logo.place === 'right' ? box.x + box.w - w : box.x + (box.w - w) / 2;
-      return { ghost: { ...box, x, w, h: mmToPx(size.height, pageMm.height, px.height) }, ghostLabel: `${size.width} × ${size.height} mm`, zones: [], active: undefined, next: same ? undefined : edit({ letterhead: { ...layout.letterhead, logo: { ...logo, widthMm: size.width, heightMm: size.height } } }) };
+      return { ghost: { ...box, x, w, h: mmToPx(size.height, pageMm.height, px.height) }, ghostLabel: `${size.width} × ${size.height} mm`, zones: [], active: undefined, hit: snapped.hit, next: same ? undefined : edit({ letterhead: { ...layout.letterhead, logo: { ...logo, widthMm: size.width, heightMm: size.height } } }) };
     }
     // Any other corner takes the logo to a free position (its own, or where it is drawn now) and resizes it there.
     const logoTarget = { element: 'logo' } as const;
     const startAt = free ?? startBox(layout, props.options, [{ ...frame, page: 1 }], logoTarget, pageMm.width);
-    const rect = resizeRect({ rect: rectOfFree(startAt.point, logo.widthMm, logo.heightMm, pageMm.width), corner, dxMm, dyMm, area: areaOf(props.options, layout, logoTarget), widthRange: ranges.logoWidthMm, heightRange, keepAspect: !drag.shift });
+    const logoArea = areaOf(props.options, layout, logoTarget);
+    const logoStart = rectOfFree(startAt.point, logo.widthMm, logo.heightMm, pageMm.width);
+    const plain = resizeRect({ rect: logoStart, corner, dxMm, dyMm, area: logoArea, widthRange: ranges.logoWidthMm, heightRange, keepAspect: !drag.shift });
+    const { rect, hit } = snappedResize({ start: logoStart, corner, dxMm, dyMm, base: plain, area: logoArea, widthRange: ranges.logoWidthMm, heightRange, keepAspect: !drag.shift, guides, threshold });
     const point = pointOfRect(rect, startAt.point.anchor, pageMm.width);
     const same = free !== undefined && rect.widthMm === logo.widthMm && rect.heightMm === logo.heightMm && point.xMm === free.point.xMm && point.yMm === free.point.yMm;
     const ghostBox = { x: mmToPx(freeLeftMm(point, rect.widthMm, pageMm.width), pageMm.width, px.width), y: mmToPx(point.yMm, pageMm.height, px.height), w: mmToPx(rect.widthMm, pageMm.width, px.width), h: mmToPx(rect.heightMm, pageMm.height, px.height) };
-    return { ghost: ghostBox, ghostLabel: `${rect.widthMm} × ${rect.heightMm} mm`, zones: [], active: undefined, next: same ? undefined : edit({ letterhead: { ...layout.letterhead, logo: { ...logo, widthMm: rect.widthMm, heightMm: rect.heightMm, free: point } } }) };
+    return { ghost: ghostBox, ghostLabel: `${rect.widthMm} × ${rect.heightMm} mm`, zones: [], active: undefined, hit, next: same ? undefined : edit({ letterhead: { ...layout.letterhead, logo: { ...logo, widthMm: rect.widthMm, heightMm: rect.heightMm, free: point } } }) };
   }
 
   if (target !== undefined && (free !== undefined || FREE_AT_ONCE.has(frame.element) || (drag.alt && drag.mode === 'move'))) {
@@ -118,14 +164,17 @@ function outcomeOf(drag: Drag, props: Pick<FramesProps, 'page' | 'width' | 'heig
     const zones = [frameToBox({ xMm: area.xMm, yMm: area.yMm, widthMm: area.widthMm, heightMm: area.heightMm }, pageMm, px)];
     if (drag.mode === 'resize') {
       const { ranges } = props.options;
-      const rect = resizeRect({ rect: rectOfFree(startAt.point, startAt.widthMm, startAt.heightMm, pageMm.width), corner: drag.corner, dxMm, dyMm, area, widthRange: ranges.frameWidthMm, heightRange: ranges.frameMaxHeightMm });
+      const freeStart = rectOfFree(startAt.point, startAt.widthMm, startAt.heightMm, pageMm.width);
+      const plain = resizeRect({ rect: freeStart, corner: drag.corner, dxMm, dyMm, area, widthRange: ranges.frameWidthMm, heightRange: ranges.frameMaxHeightMm });
+      const { rect, hit } = snappedResize({ start: freeStart, corner: drag.corner, dxMm, dyMm, base: plain, area, widthRange: ranges.frameWidthMm, heightRange: ranges.frameMaxHeightMm, keepAspect: false, guides, threshold });
       const point = pointOfRect(rect, startAt.point.anchor, pageMm.width);
       const same = free !== undefined && rect.widthMm === startAt.widthMm && rect.heightMm === startAt.heightMm && point.xMm === startAt.point.xMm && point.yMm === startAt.point.yMm;
-      return { ghost: outline(point, rect.widthMm, rect.heightMm), ghostLabel: `${rect.widthMm} × ${rect.heightMm} mm`, zones, active: undefined, next: same ? undefined : edit(withFree(layout, target, { point, widthMm: rect.widthMm, heightMm: rect.heightMm })) };
+      return { ghost: outline(point, rect.widthMm, rect.heightMm), ghostLabel: `${rect.widthMm} × ${rect.heightMm} mm`, zones, active: undefined, hit, next: same ? undefined : edit(withFree(layout, target, { point, widthMm: rect.widthMm, heightMm: rect.heightMm })) };
     }
-    const point = moveFree({ point: startAt.point, widthMm: startAt.widthMm, heightMm: startAt.heightMm, dxMm, dyMm, area, pageWidthMm: pageMm.width });
+    const moved = moveFree({ point: startAt.point, widthMm: startAt.widthMm, heightMm: startAt.heightMm, dxMm, dyMm, area, pageWidthMm: pageMm.width });
+    const { point, hit } = snapMoved({ point: moved, widthMm: startAt.widthMm, heightMm: startAt.heightMm, area, pageWidthMm: pageMm.width, guides, threshold });
     const same = free !== undefined && point.xMm === free.point.xMm && point.yMm === free.point.yMm;
-    return { ghost: outline(point, startAt.widthMm, startAt.heightMm), ghostLabel: `${point.anchor === 'left' ? '←' : '→'} ${point.xMm} · ↓ ${point.yMm} mm`, zones, active: undefined, next: same ? undefined : edit(withFree(layout, target, { ...startAt, point })) };
+    return { ghost: outline(point, startAt.widthMm, startAt.heightMm), ghostLabel: `${point.anchor === 'left' ? '←' : '→'} ${point.xMm} · ↓ ${point.yMm} mm`, zones, active: undefined, hit, next: same ? undefined : edit(withFree(layout, target, { ...startAt, point })) };
   }
 
   if (frame.element === 'footerColumn') {
@@ -299,6 +348,21 @@ export function LayoutFrames(props: FramesProps) {
 
   return (
     <div className={styles['layer']} role="group" aria-label={t('layouts.frames.region')} data-testid="layout-frames" data-dragging={drag === undefined ? undefined : 'true'}>
+      <GuideLayer
+        width={width}
+        height={height}
+        pageMm={pageMm}
+        frames={shown}
+        guides={guidesOf(working.layout)}
+        max={props.options.ranges.guidesMax}
+        visible={props.showGuides !== false}
+        disabled={disabled}
+        busy={drag !== undefined}
+        selected={props.selection?.section === 'guides' ? props.selection.guide : undefined}
+        highlight={outcome?.hit ?? []}
+        onChange={(guides) => latest.current.onChange({ ...latest.current.working, layout: withGuides(latest.current.working.layout, guides) }, false)}
+        onSelect={(index, focus) => latest.current.onSelectGuide?.(index, focus)}
+      />
       {outcome?.zones.map((zone, index) => (
         <div key={index} className={`${styles['zone']} ${outcome.active === index ? styles['zoneActive'] : ''}`} style={style(zone)} data-testid="layout-zone" data-active={outcome.active === index ? 'true' : undefined} aria-hidden="true" />
       ))}

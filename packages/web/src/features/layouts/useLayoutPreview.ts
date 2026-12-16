@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { callCommand } from '../../api/client';
-import { bytesOfBase64, layoutData, type Layout, type PageFrame, type Problem } from './model';
+import { bytesOfBase64, layoutData, withGuides, type Layout, type PageFrame, type Problem } from './model';
 
 /** The wait after the last change before the page is drawn again. */
 export const PREVIEW_DELAY_MS = 400;
@@ -28,7 +28,8 @@ export function useLayoutPreview(input: { layout: Layout; logoFileId: string | n
   const [state, setState] = useState<LayoutPreview>({ bytes: undefined, problems: [], checking: true, error: undefined, frames: [], pageMm: undefined });
   const latest = useRef(0);
   const first = useRef(true);
-  const key = JSON.stringify([input.layout, input.logoFileId, input.letterPaperFileId ?? null, input.letterPaperFollowingFileId ?? null, input.extraImageFileIds ?? {}, input.sample, input.language, input.documentKind ?? '']);
+  // Guides are never printed: the request leaves them out, so moving one renders nothing anew.
+  const key = JSON.stringify([withGuides(input.layout, []), input.logoFileId, input.letterPaperFileId ?? null, input.letterPaperFollowingFileId ?? null, input.extraImageFileIds ?? {}, input.sample, input.language, input.documentKind ?? '']);
   const current = useRef(input);
   current.current = input;
   useEffect(() => {
@@ -42,7 +43,7 @@ export function useLayoutPreview(input: { layout: Layout; logoFileId: string | n
         const wanted = current.current;
         callCommand(
           'layout.preview',
-          { layout: layoutData(wanted.layout), logoFileId: wanted.logoFileId, letterPaperFileId: wanted.letterPaperFileId ?? null, letterPaperFollowingFileId: wanted.letterPaperFollowingFileId ?? null, extraImageFileIds: { ...(wanted.extraImageFileIds ?? {}) }, sample: wanted.sample as 'short', language: wanted.language, ...(wanted.documentKind !== undefined && wanted.documentKind !== '' && { documentKind: wanted.documentKind as 'invoice' }) },
+          { layout: layoutData(withGuides(wanted.layout, [])), logoFileId: wanted.logoFileId, letterPaperFileId: wanted.letterPaperFileId ?? null, letterPaperFollowingFileId: wanted.letterPaperFollowingFileId ?? null, extraImageFileIds: { ...(wanted.extraImageFileIds ?? {}) }, sample: wanted.sample as 'short', language: wanted.language, ...(wanted.documentKind !== undefined && wanted.documentKind !== '' && { documentKind: wanted.documentKind as 'invoice' }) },
           { signal: controller.signal },
         ).then(
           (answer) => {

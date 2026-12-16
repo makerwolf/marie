@@ -289,6 +289,48 @@ Reihenfolge und Plätze, weil die Summen bei 3 und bei 40 Positionen nicht an de
   um 0,5 mm, mit Umschalttaste um 5 mm. Die Eingabetaste wählt das Element wie ein Klick aus und öffnet den Bereich der Einstellungen; Tab
   verlässt den Rahmen wie immer.
 
+### Hilfslinien
+
+**Hilfslinien** helfen beim Ausrichten, wie in einem Layoutprogramm. Sie werden nie gedruckt und ändern das Dokument
+nicht; sie gehören zum Layout und werden mit ihm gespeichert, mit seinen Versionen, seiner Kopie und seiner Datei. Sie
+stehen auf jeder Seite der Vorschau. Eine Hilfslinie ist senkrecht (gemessen vom linken Seitenrand) oder waagrecht
+(gemessen von oben), auf 0,1 mm genau und innerhalb der Seite; es gibt höchstens 50. Ohne Hilfslinien ist das Layout, wie
+es war.
+
+Auf einem breiten Bildschirm stehen **Lineale** mit Millimeter-Strichen oben und links neben der Seite (sie decken die
+Seite nicht zu, folgen dem Zoom und verschwinden mit **Rahmen zeigen**).
+
+- **Neue Hilfslinie**: Ziehen Sie aus dem oberen Lineal nach unten (eine waagrechte) oder aus dem linken nach rechts (eine
+  senkrechte). Lassen Sie außerhalb der Seite oder auf dem Lineal los, entsteht nichts. Ein Doppelklick auf das obere Lineal
+  setzt eine senkrechte Hilfslinie an diese Stelle, einer auf das linke eine waagrechte.
+- **Wählen, verschieben, löschen**: Ein Klick wählt eine Hilfslinie (die Linie wird kräftiger, ihr Bereich in den
+  Einstellungen öffnet sich und ihre Zeile ist hervorgehoben; nur eines von Hilfslinie oder Rahmen ist gewählt). Ziehen
+  verschiebt sie, ein Etikett nennt die Stelle in Millimetern; beim Loslassen ändert sich das Layout einmal, **Escape**
+  bricht ab. Ziehen Sie sie von der Seite weg oder zurück auf das Lineal, wird sie gelöscht (der Hinweis „Loslassen löscht
+  die Hilfslinie“ erscheint). Bei einer gewählten Hilfslinie löschen **Entf** oder **Rücktaste** sie und die Pfeiltasten
+  verschieben sie um 0,5 mm (mit Umschalttaste 5 mm); in einem Eingabefeld löscht keine Taste eine Hilfslinie. Ein Klick auf
+  eine freie Stelle oder Escape hebt die Wahl auf. Unter den Rahmen der Elemente liegt nur ihr breiter, unsichtbarer
+  Greifbereich, so dass die Rahmen und ihre Griffe auch dort benutzbar bleiben, wo eine Hilfslinie an einer Kante läuft;
+  die gewählte Hilfslinie nimmt den Zeiger vor den Rahmen.
+- **Einrasten beim Ziehen einer Hilfslinie**: Nur in der Nähe einer Ecke eines Rahmens (12 Bildschirmpunkte in beide
+  Richtungen) nimmt eine senkrechte Hilfslinie das x dieser Ecke, eine waagrechte ihr y (auf 0,1 mm), und die Ecke wird
+  markiert. Überall sonst läuft sie frei in Schritten von 0,5 mm, auch mitten an einer Kante. Auch gesperrte Rahmen zählen.
+- **Elemente rasten ein**: Ein Element, das Sie frei verschieben, rastet mit der linken oder rechten Kante an einer
+  senkrechten und mit der oberen oder unteren an einer waagrechten Hilfslinie ein, wenn sie näher als 6 Bildschirmpunkte
+  sind; jede Richtung für sich, die nächste gewinnt. Das Ergebnis liegt genau auf der Hilfslinie (auf 0,1 mm, nicht auf 0,5
+  gerundet) und bleibt im erlaubten Bereich. Beim Ändern der Größe rastet die gezogene Ecke ebenso ein, die gegenüberliegende
+  bleibt; bei gehaltenem Seitenverhältnis (Logo) führt die Richtung, die näher an ihrer Hilfslinie liegt, und die Grenzen der
+  Größe gehen vor. Die Hilfslinie, an der ein Element einrastet, ist beim Ziehen hervorgehoben. Plätze wählen (Logo, Kontakt,
+  Zahlungscode), Fußzeilenspalten umordnen und die Pfeiltasten am Element rasten nicht ein. Ausgeblendete Hilfslinien
+  halten nichts fest.
+
+Im Bereich **Hilfslinien** der Einstellungen geht alles auch ohne Zeiger und auch in einem schmalen Fenster: **Senkrechte
+hinzufügen** und **Waagrechte hinzufügen** (in der Mitte der Seite, um 5 mm weiter, wenn dort schon eine steht), die Liste
+mit einem Zahlenfeld in Millimetern und **Löschen** je Hilfslinie, **Alle löschen** ab zwei Hilfslinien und das Feld
+**Hilfslinien zeigen**. Das Feld gilt nur für die Ansicht im Editor (es wird nicht gespeichert; Hinzufügen schaltet es
+ein). Nach dem Löschen steht der Fokus auf **Löschen** der nächsten Zeile oder auf der Schaltfläche zum Hinzufügen. In
+einem Layout, das Sie nicht ändern dürfen (oder bei gewählter Belegart), sind die Hilfslinien nur zu sehen.
+
 ### Probleme und Hinweise
 
 Lehnt der Server das Layout ab, steht über den Einstellungen ein Hinweis **Dieses Layout lässt sich so nicht
@@ -378,7 +420,7 @@ Layoutdaten). `layout.preview` nimmt die beiden Dateien ebenfalls und meldet `le
 die Schrift als `own:<id>` (`layout.options` listet sie). Zusätzliche Elemente stehen in den Layoutdaten unter `extras`; die Datei eines Bildes
 wird mit `organization_logo.store` abgelegt und in `extraImageFileIds` (Kennung des Elements zur Datei) an `layout.update` und `layout.preview` gegeben
 (ganze Liste ersetzt die der Version, weggelassen behält sie; Einträge ohne Bildelement werden verworfen); `layout.get` gibt sie zurück, Kopie und Wiederherstellen
-übernehmen sie, `layout.options` nennt die Höchstzahl und die Bereiche.
+übernehmen sie, `layout.options` nennt die Höchstzahl und die Bereiche. Hilfslinien stehen in den Layoutdaten unter `guides` (Liste von `{ axis: "vertical" | "horizontal", atMm }`, `layout.options` `ranges.guidesMax`, `guideXMm`, `guideYMm`); sie werden nicht gedruckt.
 
 ## Grenzen
 
@@ -388,6 +430,7 @@ wird mit `organization_logo.store` abgelegt und in `extraImageFileIds` (Kennung 
 - Eine Hinweis-Meldung über abgeschnittenen Text kennt die Vorschau nur für ihre Beispieltexte.
 - Zusätzliche Elemente: höchstens 12; ein Text ist auf jedem Beleg gleich; ein Element am Ende des Belegs kann nur über Ort, Platz und Abstand gesetzt werden, nicht gezogen; kursiv gibt es nicht; die Vorschau prüft den Text nur gegen die Rahmengröße.
 - Ein Rahmen kleiner als 24 Pixel auf dem Bildschirm ist nur für die Maus; die Tastatur hat dann die Felder.
+- Hilfslinien: höchstens 50, nur A4, auf jeder Seite gleich; die Lineale gehören zur Seite und laufen beim Scrollen mit ihr mit; auf dem Telefon gibt es weder Lineale noch Ziehen (die Liste im Bereich geht).
 - Die Vorschau einer Belegart ist aus erfundenen Positionen gezeichnet; sie zeigt nur, wie die Spalten stehen.
 - Ein Briefpapier als PDF wird nicht angenommen; ein Bild mit mehr als 25 Millionen Bildpunkten oder mehr als 5 MB auch
   nicht. Die Prüfung der Pflichtangaben hängt an Ihrer Bestätigung; ob das Papier sie wirklich trägt, sieht MARIE nicht.

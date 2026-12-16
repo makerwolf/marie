@@ -46,6 +46,7 @@ const OPTIONS = {
     freeYMm: { min: 0, max: 297 },
     frameWidthMm: { min: 20, max: 190 },
     frameMaxHeightMm: { min: 5, max: 60 },
+    guidesMax: 50,
   },
   areas: {
     A: { letterhead: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 27 }, footer: { xMm: 0, yMm: 252, widthMm: 210, heightMm: 45 }, infoBlock: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 160 } },
@@ -578,5 +579,295 @@ describe('further elements (extras)', () => {
     // a plain click still jumps
     fireEvent.click(screen.getByTestId('frame-extra-e2'));
     expect(onSelect).toHaveBeenCalledWith({ element: 'extra', id: 'e2' }, true);
+  });
+});
+
+describe('rulers and guides', () => {
+  // The frames sit in a box at (0, 0), so a client position is a position on the page (2 px per mm).
+  beforeAll(() => {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ left: 0, top: 0, right: 420, bottom: 594, width: 420, height: 594, x: 0, y: 0, toJSON: () => ({}) });
+  });
+  const withGuides = (...guides: { axis: 'vertical' | 'horizontal'; atMm: number }[]): Working => withLayout((layout) => ({ ...layout, guides }));
+  const V = (atMm: number) => ({ axis: 'vertical' as const, atMm });
+  const H = (atMm: number) => ({ axis: 'horizontal' as const, atMm });
+  const guidesOfLast = (onChange: ReturnType<typeof vi.fn>) => lastOf(onChange)[0].layout.guides;
+  const pull = (from: HTMLElement, to: { x: number; y: number }, start = { x: 100, y: -8 }): void => {
+    fireEvent.pointerDown(from, { clientX: start.x, clientY: start.y, button: 0, pointerId: 1 });
+    fireEvent.pointerMove(window, { clientX: (start.x + to.x) / 2, clientY: (start.y + to.y) / 2 });
+    fireEvent.pointerMove(window, { clientX: to.x, clientY: to.y });
+  };
+
+  it('shows a ruler along the top and the left edge, and takes them away with the page', () => {
+    setup();
+    expect(screen.getByTestId('ruler-top')).toBeInTheDocument();
+    expect(screen.getByTestId('ruler-left')).toBeInTheDocument();
+    expect(screen.getByTestId('ruler-top').style.top).toBe('-16px');
+    expect(screen.getByTestId('ruler-left').style.left).toBe('-16px');
+  });
+
+  it('makes a horizontal guide when the top ruler is dragged down, with a label of its place', () => {
+    const { onChange } = setup();
+    pull(screen.getByTestId('ruler-top'), { x: 100, y: 207 });
+    expect(screen.getByTestId('guide-label')).toHaveTextContent('103,5 mm');
+    expect(onChange).not.toHaveBeenCalled();
+    release();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(guidesOfLast(onChange)).toEqual([H(103.5)]);
+    expect(lastOf(onChange)[1]).toBe(false);
+  });
+
+  it('makes a vertical guide from the left ruler, and chooses it', () => {
+    const onSelectGuide = vi.fn();
+    const { onChange } = setup({ onSelectGuide, working: withGuides(V(30)) });
+    pull(screen.getByTestId('ruler-left'), { x: 150, y: 200 }, { x: -8, y: 200 });
+    release();
+    expect(guidesOfLast(onChange)).toEqual([V(30), V(75)]);
+    expect(onSelectGuide).toHaveBeenLastCalledWith(1, false);
+  });
+
+  it('makes nothing when the ruler is released outside the page or on the ruler, or when Escape is pressed', () => {
+    const { onChange } = setup();
+    pull(screen.getByTestId('ruler-top'), { x: 100, y: -4 });
+    release();
+    pull(screen.getByTestId('ruler-top'), { x: 100, y: 700 });
+    release();
+    pull(screen.getByTestId('ruler-top'), { x: 100, y: 200 });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('guide-drag')).not.toBeInTheDocument();
+  });
+
+  it('puts a guide at the place of a double click on a ruler: a vertical one from the top ruler, a horizontal one from the left', () => {
+    const { onChange } = setup();
+    fireEvent.doubleClick(screen.getByTestId('ruler-top'), { clientX: 101, clientY: -8 });
+    expect(guidesOfLast(onChange)).toEqual([V(50.5)]);
+    fireEvent.doubleClick(screen.getByTestId('ruler-left'), { clientX: -8, clientY: 60 });
+    expect(guidesOfLast(onChange)).toEqual([H(30)]);
+  });
+
+  it('shows the guides over the page, and hides them (rulers stay) when they are not shown', () => {
+    const { unmount } = (() => { setup({ working: withGuides(V(30), H(100)) }); return { unmount: () => undefined }; })();
+    expect(screen.getByTestId('guide-0').style.left).toBe('59.5px');
+    expect(screen.getByTestId('guide-1').style.top).toBe('199.5px');
+    unmount();
+  });
+
+  it('does not show hidden guides, and the rulers stay', () => {
+    setup({ working: withGuides(V(30)), showGuides: false });
+    expect(screen.queryByTestId('guide-0')).not.toBeInTheDocument();
+    expect(screen.getByTestId('ruler-top')).toBeInTheDocument();
+  });
+
+  it('chooses a guide by a click and moves the focus; the choice is the shared selection', () => {
+    const onSelectGuide = vi.fn();
+    setup({ working: withGuides(V(30)), onSelectGuide, selection: { section: 'guides', guide: 0 } });
+    expect(screen.getByTestId('guide-0')).toHaveAttribute('data-selected', 'true');
+    fireEvent.pointerDown(screen.getByTestId('guide-hit-0'), { clientX: 60, clientY: 100, button: 0, pointerId: 1 });
+    expect(onSelectGuide).toHaveBeenLastCalledWith(0, false);
+    release();
+    expect(onSelectGuide).toHaveBeenLastCalledWith(0, true);
+  });
+
+  it('moves a guide in half millimetres with one change on release, and shows the label while dragging', () => {
+    const { onChange } = setup({ working: withGuides(V(30), H(100)) });
+    pull(screen.getByTestId('guide-hit-0'), { x: 101, y: 300 }, { x: 60, y: 300 });
+    expect(screen.getByTestId('guide-label')).toHaveTextContent('50,5 mm');
+    expect(onChange).not.toHaveBeenCalled();
+    release();
+    expect(onChange).toHaveBeenCalledTimes(1);
+    expect(guidesOfLast(onChange)).toEqual([V(50.5), H(100)]);
+  });
+
+  it('deletes a guide that is dragged off the page or back onto its ruler, and warns while it is off', () => {
+    const { onChange } = setup({ working: withGuides(V(30), H(100)) });
+    pull(screen.getByTestId('guide-hit-0'), { x: -20, y: 300 }, { x: 60, y: 300 });
+    expect(screen.getByTestId('guide-delete-note')).toBeInTheDocument();
+    release();
+    expect(guidesOfLast(onChange)).toEqual([H(100)]);
+    // The horizontal one is pulled back onto the top ruler.
+    pull(screen.getByTestId('guide-hit-1'), { x: 100, y: -6 }, { x: 100, y: 200 });
+    release();
+    expect(guidesOfLast(onChange)).toEqual([V(30)]);
+  });
+
+  it('cancels a move with Escape and leaves the guide where it was', () => {
+    const { onChange } = setup({ working: withGuides(V(30)) });
+    pull(screen.getByTestId('guide-hit-0'), { x: 200, y: 300 }, { x: 60, y: 300 });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    release();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('deletes the chosen guide with Delete or Backspace, but never from a field', () => {
+    const onSelectGuide = vi.fn();
+    const { onChange } = setup({ working: withGuides(V(30), H(100)), selection: { section: 'guides', guide: 1 }, onSelectGuide });
+    const input = document.createElement('input');
+    document.body.append(input);
+    input.focus();
+    fireEvent.keyDown(input, { key: 'Delete' });
+    fireEvent.keyDown(input, { key: 'Backspace' });
+    expect(onChange).not.toHaveBeenCalled();
+    input.remove();
+    fireEvent.keyDown(document.body, { key: 'Delete' });
+    expect(guidesOfLast(onChange)).toEqual([V(30)]);
+    expect(onSelectGuide).toHaveBeenLastCalledWith(undefined, false);
+    fireEvent.keyDown(document.body, { key: 'Backspace' });
+    expect(onChange).toHaveBeenCalledTimes(2);
+  });
+
+  it('moves the chosen guide with the arrow keys, by 0.5 mm and with Shift by 5 mm, along its own direction', () => {
+    const { onChange } = setup({ working: withGuides(V(30), H(100)), selection: { section: 'guides', guide: 0 } });
+    fireEvent.keyDown(document.body, { key: 'ArrowRight' });
+    expect(guidesOfLast(onChange)).toEqual([V(30.5), H(100)]);
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft', shiftKey: true });
+    expect(guidesOfLast(onChange)).toEqual([V(25), H(100)]);
+    const before = onChange.mock.calls.length;
+    fireEvent.keyDown(document.body, { key: 'ArrowDown' });
+    expect(onChange.mock.calls.length).toBe(before);
+  });
+
+  it('shows and does not change anything for a layout that cannot be changed', () => {
+    const onSelectGuide = vi.fn();
+    const { onChange } = setup({ working: withGuides(V(30)), disabled: true, onSelectGuide, selection: { section: 'guides', guide: 0 } });
+    expect(screen.getByTestId('ruler-top')).not.toHaveAttribute('data-editable');
+    fireEvent.pointerDown(screen.getByTestId('guide-hit-0'), { clientX: 60, clientY: 100, button: 0, pointerId: 1 });
+    fireEvent.pointerMove(window, { clientX: 200, clientY: 100 });
+    release();
+    fireEvent.keyDown(document.body, { key: 'Delete' });
+    fireEvent.doubleClick(screen.getByTestId('ruler-top'), { clientX: 101, clientY: -8 });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('guide-hit-0'));
+    expect(onSelectGuide).toHaveBeenCalledWith(0, true);
+  });
+
+  describe('snapping of a guide that is dragged', () => {
+    // The contact block stands at 130, 10 mm, 60 × 25 mm: its top left corner is at (260, 20) px, its bottom right corner at (380, 70) px.
+    it('takes the corner of a frame when the pointer is near it, and marks it', () => {
+      const { onChange } = setup();
+      pull(screen.getByTestId('ruler-left'), { x: 268, y: 28 }, { x: -8, y: 28 });
+      expect(screen.getByTestId('guide-corner')).toBeInTheDocument();
+      expect(screen.getByTestId('guide-label')).toHaveTextContent('130 mm');
+      release();
+      expect(guidesOfLast(onChange)).toEqual([V(130)]);
+    });
+
+    it('takes the y of the corner for a horizontal guide', () => {
+      const { onChange } = setup();
+      pull(screen.getByTestId('ruler-top'), { x: 372, y: 66 }, { x: 372, y: -8 });
+      release();
+      expect(guidesOfLast(onChange)).toEqual([H(35)]);
+    });
+
+    it('moves freely along the middle of an edge, in half millimetres', () => {
+      const { onChange } = setup();
+      // The middle of the contact block's top edge: x 160 mm.
+      pull(screen.getByTestId('ruler-left'), { x: 321, y: 21 }, { x: -8, y: 21 });
+      expect(screen.queryByTestId('guide-corner')).not.toBeInTheDocument();
+      release();
+      expect(guidesOfLast(onChange)).toEqual([V(160.5)]);
+    });
+
+    it('does not snap to a corner in one direction only', () => {
+      const { onChange } = setup();
+      pull(screen.getByTestId('ruler-left'), { x: 261, y: 50 }, { x: -8, y: 50 });
+      release();
+      expect(guidesOfLast(onChange)).toEqual([V(130.5)]);
+    });
+
+    it('counts a frame that is locked too', () => {
+      const { onChange } = setup();
+      // The address field (locked) starts at 20 mm, 50 mm: (40, 100) px.
+      pull(screen.getByTestId('ruler-left'), { x: 44, y: 104 }, { x: -8, y: 104 });
+      release();
+      expect(guidesOfLast(onChange)).toEqual([V(20)]);
+    });
+  });
+
+  describe('snapping of an element to guides', () => {
+    it('puts a free logo that is moved exactly onto a vertical guide with its left edge', () => {
+      const logo = withLayout((layout) => ({ ...layout, guides: [V(30.3)], letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, free: { anchor: 'left', xMm: 20, yMm: 10 } } } }));
+      const { onChange } = setup({ working: logo });
+      // Moved by 10.5 mm the left edge is at 30.5; the guide at 30.3 takes it: not a multiple of half a millimetre.
+      drag(screen.getByTestId('frame-logo'), { x: 100, y: 40 }, { x: 100 + 2 * 10.5, y: 40 });
+      release();
+      expect(lastOf(onChange)[0].layout.letterhead.logo.free).toEqual({ anchor: 'left', xMm: 30.3, yMm: 10 });
+    });
+
+    it('snaps the right edge to a vertical guide: exactly, and highlights the guide meanwhile', () => {
+      const logo = withLayout((layout) => ({ ...layout, guides: [V(91.3)], letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, free: { anchor: 'left', xMm: 20, yMm: 10 } } } }));
+      const { onChange } = setup({ working: logo });
+      // The right edge goes from 80 to 90.5 mm; the guide at 91.3 is 0.8 mm away (3 px at most).
+      drag(screen.getByTestId('frame-logo'), { x: 100, y: 40 }, { x: 100 + 2 * 10.5, y: 40 });
+      expect(screen.getByTestId('guide-0')).toHaveAttribute('data-hit', 'true');
+      release();
+      expect(lastOf(onChange)[0].layout.letterhead.logo.free).toEqual({ anchor: 'left', xMm: 31.3, yMm: 10 });
+    });
+
+    it('snaps the top edge to a horizontal guide and each axis by itself', () => {
+      const logo = withLayout((layout) => ({ ...layout, guides: [V(41.2), H(20.4)], letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, free: { anchor: 'left', xMm: 20, yMm: 10 } } } }));
+      const { onChange } = setup({ working: logo });
+      drag(screen.getByTestId('frame-logo'), { x: 100, y: 40 }, { x: 100 + 2 * 20.5, y: 40 + 2 * 10 });
+      release();
+      expect(lastOf(onChange)[0].layout.letterhead.logo.free).toEqual({ anchor: 'left', xMm: 41.2, yMm: 20.4 });
+    });
+
+    it('does not snap beyond six pixels, and not to guides that are hidden', () => {
+      const logo = withLayout((layout) => ({ ...layout, guides: [V(45)], letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, free: { anchor: 'left', xMm: 20, yMm: 10 } } } }));
+      const far = setup({ working: logo });
+      // The left edge reaches 40.5 mm; the guide is 4.5 mm = 9 px away.
+      drag(screen.getByTestId('frame-logo'), { x: 100, y: 40 }, { x: 100 + 2 * 20.5, y: 40 });
+      release();
+      expect(lastOf(far.onChange)[0].layout.letterhead.logo.free?.xMm).toBe(40.5);
+    });
+
+    it('does not snap to a guide that is hidden', () => {
+      const logo = withLayout((layout) => ({ ...layout, guides: [V(41.2)], letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, free: { anchor: 'left', xMm: 20, yMm: 10 } } } }));
+      const { onChange } = setup({ working: logo, showGuides: false });
+      drag(screen.getByTestId('frame-logo'), { x: 100, y: 40 }, { x: 100 + 2 * 20.5, y: 40 });
+      release();
+      expect(lastOf(onChange)[0].layout.letterhead.logo.free?.xMm).toBe(40.5);
+    });
+
+    it('takes the dragged corner of a resized free frame to a guide and leaves the opposite corner', () => {
+      const frame = withLayout((layout) => ({ ...layout, guides: [V(184.4), H(40.6)], letterhead: { ...layout.letterhead, contact: { ...layout.letterhead.contact, free: { anchor: 'left', xMm: 130, yMm: 10, widthMm: 60, maxHeightMm: 25 } } } }));
+      const { onChange } = setup({ working: frame });
+      // The bottom right corner is at (190, 35) mm and is dragged by (-5, +5) mm: it is at (185, 40), near both guides.
+      drag(screen.getByTestId('frame-free-resize-se'), { x: 380, y: 70 }, { x: 370, y: 80 });
+      release();
+      expect(lastOf(onChange)[0].layout.letterhead.contact.free).toEqual({ anchor: 'left', xMm: 130, yMm: 10, widthMm: 54.4, maxHeightMm: 30.6 });
+    });
+
+    it('lets the range win over a guide, and with a kept ratio the nearer guide leads', () => {
+      const logo = withLayout((layout) => ({ ...layout, guides: [V(150), H(36)], letterhead: { ...layout.letterhead, logo: { ...layout.letterhead.logo, free: { anchor: 'left', xMm: 20, yMm: 10 } } } }));
+      const { onChange } = setup({ working: logo });
+      // Ratio 3:1. The bottom right corner (80, 30) goes to (88, 31): no guide near it.
+      drag(screen.getByTestId('frame-logo-resize-se'), { x: 160, y: 60 }, { x: 176, y: 62 });
+      release();
+      expect(lastOf(onChange)[0].layout.letterhead.logo).toMatchObject({ widthMm: 68, heightMm: 22.7 });
+      // The guide at 150 mm wants a width of 130, above what the heights allow at this ratio (30 mm high, so 90 wide): no snap.
+      drag(screen.getByTestId('frame-logo-resize-se'), { x: 160, y: 60 }, { x: 300, y: 60 });
+      release();
+      expect(lastOf(onChange)[0].layout.letterhead.logo.widthMm).toBe(90);
+    });
+
+    it('takes the corner of a placed logo that grows in its place to a guide', () => {
+      const placed = withLayout((layout) => ({ ...layout, guides: [V(101.2)] }));
+      const { onChange } = setup({ working: placed });
+      // The logo stands at the left place, 20 to 80 mm; its bottom right corner is dragged by 20 mm to 100 mm: the guide at 101.2 takes it.
+      drag(screen.getByTestId('frame-logo-resize-se'), { x: 160, y: 60 }, { x: 200, y: 60 });
+      expect(screen.getByTestId('guide-0')).toHaveAttribute('data-hit', 'true');
+      release();
+      expect(lastOf(onChange)[0].layout.letterhead.logo).toMatchObject({ place: 'left', widthMm: 81.2, heightMm: 27.1 });
+    });
+
+    it('does not snap when a place is chosen, and a footer column only changes its order', () => {
+      const placed = withLayout((layout) => ({ ...layout, guides: [V(131)] }));
+      const { onChange } = setup({ working: placed });
+      drag(screen.getByTestId('frame-contact'), { x: 280, y: 30 }, { x: 100, y: 30 });
+      release();
+      expect(lastOf(onChange)[0].layout.guides).toEqual([V(131)]);
+      expect(lastOf(onChange)[0].layout.letterhead.contact).toMatchObject({ place: 'left' });
+    });
   });
 });

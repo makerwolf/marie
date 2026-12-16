@@ -677,6 +677,151 @@ test('a layout as a file: saved from the list, made again from that file, with t
   await expect(table.getByRole('row')).toHaveCount(before);
 });
 
+test('guides: dragged from a ruler, snapped at a corner and not at the middle of an edge, an element moved onto one, deleted with the key, applied and still there after a reload', async () => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(layoutUrl);
+  const preview = page.getByTestId('layout-preview');
+  const panel = page.getByTestId('layout-panel');
+  await expect(preview.getByTestId('frame-contact')).toBeVisible();
+  await expect(page.getByTestId('layout-preview-state')).toHaveText('', { timeout: 15_000 });
+  let previews = 0;
+  page.on('request', (request) => {
+    if (request.url().endsWith('/api/commands/layout.preview')) previews += 1;
+  });
+  const canvas = (await preview.locator('canvas').boundingBox())!;
+  const mm = canvas.width / 210;
+  const at = async (testId: string): Promise<number> => Number(await preview.getByTestId(testId).getAttribute('data-at'));
+  const guides = preview.locator('[data-testid^="guide-hit-"]');
+
+  // The rulers lie outside the page: they do not cover it.
+  const left = (await preview.getByTestId('ruler-left').boundingBox())!;
+  const top = (await preview.getByTestId('ruler-top').boundingBox())!;
+  expect(left.x + left.width).toBeLessThanOrEqual(canvas.x + 1);
+  expect(top.y + top.height).toBeLessThanOrEqual(canvas.y + 1);
+  await expect(guides).toHaveCount(0);
+
+  // A vertical guide from the left ruler, far from every corner: it follows the pointer in half millimetres, with its place as a label.
+  const pull = async (from: { x: number; y: number }, to: { x: number; y: number }): Promise<void> => {
+    await page.mouse.move(from.x, from.y);
+    await page.mouse.down();
+    await page.mouse.move(to.x, to.y, { steps: 10 });
+  };
+  const rulerX = left.x + left.width / 2;
+  await pull({ x: rulerX, y: canvas.y + 150 * mm }, { x: canvas.x + 105 * mm, y: canvas.y + 150 * mm });
+  await expect(preview.getByTestId('guide-label')).toBeVisible();
+  await expect(preview.getByTestId('guide-corner')).toHaveCount(0);
+  await page.mouse.up();
+  await expect(guides).toHaveCount(1);
+  expect(Math.abs((await at('guide-0')) - 105)).toBeLessThanOrEqual(0.6);
+  // The new guide is chosen and its row stands highlighted in the section that opened.
+  await expect(page.locator('#layout-g-guides')).toHaveAttribute('aria-expanded', 'true');
+  await expect(panel.locator('[data-guide-row="0"]')).toHaveAttribute('data-selected', 'true');
+  await expect(page.getByTestId('layout-state')).toContainText('Nicht übernommene Änderungen');
+
+  // Released on the ruler or outside the page: nothing is made.
+  await pull({ x: rulerX, y: canvas.y + 150 * mm }, { x: rulerX + 2, y: canvas.y + 120 * mm });
+  await page.mouse.up();
+  await expect(guides).toHaveCount(1);
+
+  // Near a corner of a frame the guide takes it, and the corner is marked: the left edge of the contact block, to 0.1 mm.
+  const contact = (await preview.getByTestId('frame-contact').boundingBox())!;
+  await pull({ x: rulerX, y: contact.y + 5 }, { x: contact.x + 4, y: contact.y + 4 });
+  await expect(preview.getByTestId('guide-corner')).toBeVisible();
+  await page.mouse.up();
+  await expect(guides).toHaveCount(2);
+  const cornerAt = await at('guide-1');
+  expect(Math.abs(cornerAt - (contact.x - canvas.x) / mm)).toBeLessThanOrEqual(0.4);
+  expect(Math.round(cornerAt * 10) / 10).toBe(cornerAt);
+
+  // At the middle of the same edge it does not snap: half millimetres, no mark.
+  const middle = contact.x + contact.width / 2;
+  await pull({ x: rulerX, y: contact.y + 3 }, { x: middle, y: contact.y + 3 });
+  await expect(preview.getByTestId('guide-corner')).toHaveCount(0);
+  await page.mouse.up();
+  await expect(guides).toHaveCount(3);
+  const middleAt = await at('guide-2');
+  expect((middleAt * 2) % 1).toBe(0);
+  expect(Math.abs(middleAt - (middle - canvas.x) / mm)).toBeLessThanOrEqual(0.6);
+
+  // Moving or deleting a guide renders nothing anew: it is not printed.
+  const before = previews;
+  const first = preview.getByTestId('guide-hit-0');
+  await first.click({ position: { x: 4.5, y: 6 } });
+  await expect(page.locator('#layout-g-guides')).toBeFocused();
+  const start = await at('guide-0');
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => at('guide-0')).toBeCloseTo(start + 0.5, 5);
+  await page.keyboard.press('Shift+ArrowLeft');
+  await expect.poll(() => at('guide-0')).toBeCloseTo(start - 4.5, 5);
+  // A key in a field never deletes a guide.
+  const row = panel.locator('[data-guide-row="2"]');
+  await row.getByRole('spinbutton').click();
+  await page.keyboard.press('Delete');
+  await page.keyboard.press('Backspace');
+  await expect(guides).toHaveCount(3);
+  // From the page: the chosen guide goes with Delete.
+  await preview.getByTestId('guide-hit-0').click({ position: { x: 4.5, y: 6 } });
+  await page.keyboard.press('Delete');
+  await expect(guides).toHaveCount(2);
+  await page.waitForTimeout(1200);
+  expect(previews).toBe(before);
+
+  // "Alle löschen" in the panel; the first row's value can be typed; the new guide is not left to the middle of the page.
+  await panel.getByRole('button', { name: 'Alle löschen' }).click();
+  await expect(guides).toHaveCount(0);
+  await expect(panel.getByTestId('guides-none')).toBeVisible();
+  await expect(panel.getByRole('button', { name: 'Senkrechte hinzufügen' })).toBeFocused();
+  await expect(page.getByTestId('layout-state')).not.toContainText('Nicht übernommene Änderungen');
+
+  // An element that is moved snaps with its edge to a guide, exactly (not to half a millimetre), and the guide is marked while it does.
+  await openSection('logo');
+  await panel.getByTestId('position-Logo').getByRole('radio', { name: 'Freie Position' }).check();
+  await panel.getByLabel('Logo: Abstand vom Seitenrand (mm)').fill('25');
+  await panel.getByLabel('Logo: Abstand von oben (mm)').fill('12');
+  await expect(page.getByTestId('layout-preview-state')).toHaveText('', { timeout: 15_000 });
+  await openSection('guides');
+  await panel.getByRole('button', { name: 'Senkrechte hinzufügen' }).click();
+  await panel.locator('[data-guide-row="0"]').getByRole('spinbutton').fill('60.3');
+  await expect(preview.getByTestId('guide-0')).toHaveAttribute('data-at', '60.3');
+  const logo = (await preview.getByTestId('frame-logo').boundingBox())!;
+  const centre = { x: logo.x + logo.width / 2, y: logo.y + logo.height / 2 };
+  await page.mouse.move(centre.x, centre.y);
+  await page.mouse.down();
+  await page.mouse.move(centre.x + 35.2 * mm, centre.y + 3 * mm, { steps: 10 });
+  await expect(preview.getByTestId('guide-0')).toHaveAttribute('data-hit', 'true');
+  const dropped = nextPreview();
+  await page.mouse.up();
+  await dropped;
+  await openSection('logo');
+  await expect(panel.getByLabel('Logo: Abstand vom Seitenrand (mm)')).toHaveValue('60.3');
+
+  // "Rahmen zeigen" off takes the rulers with the frames.
+  await page.getByLabel('Rahmen zeigen').uncheck();
+  await expect(preview.getByTestId('ruler-top')).toHaveCount(0);
+  await page.getByLabel('Rahmen zeigen').check();
+  await expect(preview.getByTestId('ruler-top')).toBeVisible();
+
+  // Applied, and still there after a reload (with the rulers and the guide at the same place on the page).
+  await expect(page.getByRole('button', { name: 'Übernehmen' })).toBeEnabled({ timeout: 15_000 });
+  await captureScreen(page, '90-layout-guides', { settle: async () => { await expect(page.getByTestId('layout-state')).toBeVisible(); } });
+  await page.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByTestId('layout-state')).toContainText('Als Version');
+  await page.reload();
+  await expect(guides).toHaveCount(1);
+  expect(await at('guide-0')).toBe(60.3);
+  await openSection('guides');
+  await expect(panel.locator('[data-guide-row="0"]').getByRole('spinbutton')).toHaveValue('60.3');
+  const canvasAfter = (await preview.locator('canvas').boundingBox())!;
+  const lineBox = (await preview.getByTestId('guide-0').boundingBox())!;
+  expect(Math.abs(lineBox.x - (canvasAfter.x + (60.3 * canvasAfter.width) / 210))).toBeLessThanOrEqual(2);
+
+  // Clean up: the guide goes (a layout without guides is the saved one again after the next apply).
+  await panel.getByRole('button', { name: /^Löschen senkrechte Hilfslinie 1/u }).click();
+  await expect(guides).toHaveCount(0);
+  await page.getByRole('button', { name: 'Übernehmen' }).click();
+  await expect(page.getByTestId('layout-state')).toContainText('Als Version');
+});
+
 test('phone width: the panel with the preview below it, nothing scrolls sideways', async () => {
   await page.setViewportSize({ width: 360, height: 740 });
   await page.goto(layoutUrl);

@@ -3,7 +3,7 @@ import { extraHeadingId, type PageFrame, type Problem } from './model';
 /**
  * The sections of the layout editor's panel and what ties them to the page: an element's frame belongs to one section, a problem's path
  * to one section. A section is `page`, `type`, `paper`, `following`, `logo`, `contact`, `address`, `info`, `title`, `text`, `table`,
- * `totals`, `payment`, `footer`, `extra:<id>` (one per further element), `extrasAdd` or `versions`.
+ * `totals`, `payment`, `footer`, `extra:<id>` (one per further element), `extrasAdd`, `guides` or `versions`.
  */
 export type SectionId = string;
 
@@ -14,10 +14,11 @@ export interface FrameRef {
   readonly id?: string;
 }
 
-/** What is selected: the open section of the panel and, when a frame was chosen on the page, that frame. One selection for both. */
+/** What is selected: the open section of the panel and, when a frame was chosen on the page, that frame, or, in the section `guides`, one guide (its index in the layout's list). One selection for both: only one thing at a time. */
 export interface Selection {
   readonly section: SectionId;
   readonly frame?: FrameRef;
+  readonly guide?: number;
 }
 
 export const EXTRA_PREFIX = 'extra:';
@@ -95,6 +96,7 @@ export function sectionOfPath(path: string, extraIds: readonly string[]): Sectio
   if (at('table') || at('deviations')) return 'table';
   if (at('payment')) return 'payment';
   if (at('footer')) return 'footer';
+  if (at('guides')) return 'guides';
   return undefined;
 }
 
