@@ -160,6 +160,15 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 ## Backlog (small, bundle into one run)
 
+- Agent guides (ADR-0058, built 2026-12-16): the server sends core rules and
+  the guides `basics`, `booking`, `import` as instructions, resources, prompts
+  and the tool `guide.read`; never tried with Claude Desktop through
+  `mcp-remote`; whether Claude Code reads the `instructions` with protocol
+  2026-07-28 and shows the prompts as `/mcp__marie__<name>` was not checked by
+  hand; the Docker copy of `packages/mcp-server/guides` was not built; the
+  drift test knows only commands named as `area.verb` in backticks (not
+  `import_draft.*` wildcards or commands in prose); the guides are English
+  and were not re-read after the move.
 - Lock information from the server (today the browser matches a
   `period_filed` error against the filings list; larger than a bundled
   item).
