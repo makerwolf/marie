@@ -157,3 +157,39 @@ export function rankCandidates(transaction: SuggestTransaction, candidates: read
   ranked.sort((a, b) => a.step - b.step || a.distance - b.distance || a.index - b.index);
   return ranked.map(({ candidate, step, reasons }) => ({ candidate, step, reasons }));
 }
+
+/** A step 3 or 4 candidate is strong only when its date lies at most this many days from the booking date. */
+export const STRONG_MATCH_MAX_DAYS = 60;
+
+/**
+ * Which ranked candidate, if any, is a very likely match (ADR-0020, "As built (2026-12-16)"). A hint for the person, nothing is
+ * booked by it. Computed on the full ranking: only the first candidate can be strong, and only when the amount is equal.
+ *
+ *   step 1  strong unless the second candidate is step 1 too
+ *   step 3, or step 4 with a name that is equal or contained (not an overlap): strong when the date lies at most
+ *           `STRONG_MATCH_MAX_DAYS` days from the booking date (no date: not strong) and no other candidate of step 3 or 4 has the same
+ *           date distance; not strong when the transaction has a tax-office or private proposal
+ *   step 2 and 5  never
+ *
+ * Returns the index in `ranked` (0 or none).
+ */
+export function strongMatchIndex(ranked: readonly RankedCandidate[], options: { readonly hasOtherProposal: boolean }): 0 | null {
+  const first = ranked[0];
+  if (first === undefined) return null;
+  const { step, candidate } = first;
+  if (candidate.foreign === true) return null;
+  if (step === 1) return ranked[1]?.step === 1 ? null : 0;
+  const distanceOf = (entry: RankedCandidate): number | null => {
+    const reason = entry.reasons.find((item): item is Extract<SuggestReason, { code: 'date_distance' }> => item.code === 'date_distance');
+    return reason === undefined ? null : reason.days;
+  };
+  if (step === 4) {
+    const name = first.reasons.find((item): item is Extract<SuggestReason, { code: 'name_close' }> => item.code === 'name_close');
+    if (name === undefined || name.how === 'overlap') return null;
+  } else if (step !== 3) return null;
+  if (options.hasOtherProposal) return null;
+  const distance = distanceOf(first);
+  if (distance === null || distance > STRONG_MATCH_MAX_DAYS) return null;
+  const clash = ranked.slice(1).some((other) => (other.step === 3 || other.step === 4) && distanceOf(other) === distance);
+  return clash ? null : 0;
+}

@@ -21,7 +21,7 @@ import { deriveState } from './state.js';
 import { TAX_PARTS_TEXT, registerTaxAccountCommands, taxPartLines, taxPartSchema, taxPartsOf } from './tax-account.js';
 import { seriesProposalFor, seriesProposalOutput } from './series-proposals-core.js';
 import { proposeSettlements, type SettleCandidate } from './settle-proposals.js';
-import { rankCandidates, type SuggestCandidate } from './suggest.js';
+import { rankCandidates, strongMatchIndex, type SuggestCandidate } from './suggest.js';
 import { proposeTaxOffice, type FilingPayable } from './tax-office-suggest.js';
 import { THIRD_PARTY, formatMinor, linksOf, repo, requireBankAccount, requireTransaction, startDatesOf, transactionOutput, viewOf } from './transactions.js';
 import type { BankTransactionRecord } from './repository.js';
@@ -59,6 +59,11 @@ const suggestionOutput = z.object({
   step: z.int().min(1).max(5),
   /** Stable codes with the values found, so a person or an agent sees why. */
   reasons: z.array(reasonOutput),
+  /**
+   * A hint: this is a very likely match (at most one suggestion of the answer, always the first). Computed on all candidates, not only
+   * on the ones returned. Nothing is booked or matched by it; the person or agent still decides.
+   */
+  strong: z.boolean(),
 });
 
 const settleProposalOutput = z.object({
@@ -1040,6 +1045,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         '2: the number is found, the amount differs; 3: the amount is equal and the IBAN is known (the receipt names it, or an earlier payment from it was matched to an invoice of the same contact); ' +
         '4: the amount is equal and the name is close; 5: the amount is equal. A number is found after removing everything but letters and digits; numbers shorter than 4 characters are not used. ' +
         'Each candidate has its kind, id, number, name, open amount, date, step and reasons (stable codes with the values found). ' +
+        '`strong` is a hint, at most one suggestion has it (the first): a very likely match. Step 1 is strong unless the second candidate is step 1 too; step 3, or step 4 with a name that is equal or contained, is strong when its date lies at most 60 days from the booking date and no other candidate of step 3 or 4 has the same date distance, and when there is no `taxOffice` or `privateProposal`; step 2 and 5 never. Nothing is matched by it. ' +
         'A transaction that is ignored, before the start date or covered has no candidates. Use bank_transaction.match with the chosen one. ' +
         '`taxOffice` is null unless the country module recognises the counterparty as the tax office (by name, or by an account number of the authority\'s list); then it proposes a booking of kind tax_office: ' +
         'its parts from the settlement code in the remittance (U: vat; E: income_tax; ZI: income_tax_charges; ST, SZA, SZB, SZC: part null, the person chooses the tax; several codes: several parts with no amounts; no or unknown code: no parts), ' +
@@ -1134,12 +1140,14 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
           candidates,
           { contactsPaidFromIban: paidFrom },
         );
+        const privateProposal = privateProposalOf(await privateIbansOf(context), transaction, derived.openAmount);
+        const strongIndex = strongMatchIndex(ranked, { hasOtherProposal: taxOffice !== null || privateProposal !== null });
         return {
           remaining: derived.openAmount,
           taxOffice,
-          privateProposal: privateProposalOf(await privateIbansOf(context), transaction, derived.openAmount),
+          privateProposal,
           seriesProposal: await seriesProposalFor(context, transaction),
-          suggestions: ranked.slice(0, input.limit).map(({ candidate, step, reasons }) => ({
+          suggestions: ranked.slice(0, input.limit).map(({ candidate, step, reasons }, index) => ({
             kind: candidate.kind,
             id: candidate.id,
             number: candidate.number,
@@ -1150,6 +1158,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
             ...(candidate.receiptDirection !== undefined && { receiptDirection: candidate.receiptDirection }),
             step,
             reasons: reasons.map((reason) => ({ ...reason })),
+            strong: index === strongIndex,
           })),
         };
       },

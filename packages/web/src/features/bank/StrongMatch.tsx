@@ -1,0 +1,91 @@
+import { Link } from '@tanstack/react-router';
+import { useState } from 'react';
+import { useI18n } from '../../i18n';
+import { ErrorNotice } from '../../ui/Alert';
+import { reasonsOf, type Transaction } from './bankModel';
+import { reasonText, targetWith, useMatch, useMatchRights, useSuggestQuery, type MatchResult } from './Matching';
+import styles from './Bank.module.css';
+
+/**
+ * A very likely match at the top of the panel (ADR-0020, "As built (2026-12-16)"): the one suggestion the server marks as `strong`.
+ * It shares the suggestions query with the list below. A hint only: the button makes the same draft entry as in the list, never
+ * with a part amount, and nothing is posted. While the query loads or fails, nothing is shown here (the list says so).
+ */
+export function StrongMatch({ transaction, onMatched }: { transaction: Transaction; onMatched: (result: MatchResult) => void }) {
+  const i18n = useI18n();
+  const { t, money, date } = i18n;
+  const rights = useMatchRights();
+  const query = useSuggestQuery(transaction.id);
+  const match = useMatch(transaction, onMatched);
+  const [pressed, setPressed] = useState(false);
+  if (query.data === undefined) return null;
+  const strong = query.data.suggestions.find((suggestion) => suggestion.strong);
+  if (strong === undefined) return null;
+  const others = query.data.suggestions.some((suggestion) => !suggestion.strong && suggestion.openAmount === strong.openAmount && suggestion.currency === strong.currency);
+  const allowed = strong.kind === 'invoice' ? rights.invoice : rights.receipt;
+  const label = strong.number ?? strong.name ?? '';
+  const titleId = `strong-match-${transaction.id}`;
+  return (
+    <section className={styles['strong']} aria-labelledby={titleId} data-testid="strong-match">
+      <h3 id={titleId} className="h3">
+        {t('bankStrong.title')}
+      </h3>
+      <div className={styles['strongBody']}>
+        <div className="stack-sm">
+          <p className="cluster">
+            <span className={styles['kind']}>{t(`bankSuggest.kind.${strong.kind}`)}</span>
+            {strong.receiptDirection === 'income' && (
+              <span className={styles['incomeMark']} data-testid="income-mark">
+                {t('bankSuggest.income')}
+              </span>
+            )}
+            <strong>{strong.number ?? t('bankSuggest.noNumber')}</strong>
+            {strong.name !== null && <span>{strong.name}</span>}
+          </p>
+          <p className="muted">
+            {t('bankSuggest.open', { amount: money(strong.openAmount, strong.currency) })}
+            {strong.date !== null && ` · ${date(strong.date)}`}
+          </p>
+          <ul className={styles['reasons']} aria-label={t('bankSuggest.reasons')}>
+            {reasonsOf(strong).map((reason, index) => (
+              <li key={`${reason.code}-${index}`}>{reasonText(i18n, reason, transaction.currency)}</li>
+            ))}
+          </ul>
+          <p>
+            {strong.kind === 'invoice' ? (
+              <Link to="/invoices/$invoiceId" params={{ invoiceId: strong.id }} data-testid="strong-open">
+                {t('bankStrong.open.invoice')}
+              </Link>
+            ) : (
+              <Link to="/receipts/$receiptId" params={{ receiptId: strong.id }} data-testid="strong-open">
+                {t('bankStrong.open.receipt')}
+              </Link>
+            )}
+          </p>
+        </div>
+        <div>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={!allowed || match.isPending}
+            aria-label={t('bankSuggest.assign.label', { kind: t(`bankSuggest.kind.${strong.kind}`), name: label })}
+            onClick={() => {
+              setPressed(true);
+              match.mutate(targetWith(strong.kind, strong.id, undefined));
+            }}
+            data-testid="strong-assign"
+          >
+            {match.isPending && pressed ? t('common.loading') : t('bankSuggest.assign')}
+          </button>
+        </div>
+      </div>
+      {others && (
+        <p className="hint" data-testid="strong-others">
+          {t('bankStrong.others')}
+        </p>
+      )}
+      {match.error !== null && <ErrorNotice error={match.error} />}
+      {!allowed && <p className="hint">{t('bankSuggest.noRights')}</p>}
+    </section>
+  );
+}

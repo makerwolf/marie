@@ -220,14 +220,18 @@ test('matching: the suggestion names its reasons; "Zuordnen" makes a draft; "Buc
   await page.goto('/bank');
   await page.locator('[data-bank-row]').filter({ hasText: 'Beispiel Kunde GmbH' }).click();
   const panel = page.getByTestId('tx-panel');
-  const suggestion = panel.getByTestId('suggestion').first();
-  await expect(suggestion).toContainText(invoiceNumber);
-  await expect(suggestion).toContainText(`Die Nummer ${invoiceNumber} steht im Verwendungszweck.`);
-  await expect(suggestion).toContainText('Der Betrag stimmt überein');
-  await expect(panel.getByTestId('suggestion')).toHaveCount(1);
-  await captureScreen(page, '107-bank-suggestion', { fullPage: false });
+  // The one very likely match stands at the top of the panel and is not repeated in the list below it.
+  const strong = panel.getByTestId('strong-match');
+  await expect(strong).toContainText('Passt sehr wahrscheinlich');
+  await expect(strong).toContainText(invoiceNumber);
+  await expect(strong).toContainText(`Die Nummer ${invoiceNumber} steht im Verwendungszweck.`);
+  await expect(strong).toContainText('Der Betrag stimmt überein');
+  await expect(panel.getByTestId('suggestion')).toHaveCount(0);
+  await expect(panel.getByTestId('no-suggestions')).toContainText('Keine weiteren Vorschläge.');
+  await expect(panel.getByTestId('bank-part-details')).not.toHaveAttribute('open', '');
+  await captureScreen(page, '107-bank-strong-match', { fullPage: false });
 
-  await suggestion.getByRole('button', { name: /zuordnen/u }).click();
+  await strong.getByRole('button', { name: /zuordnen/u }).click();
   const draft = panel.getByTestId('draft-entry');
   await expect(draft).toBeVisible();
   await expect(draft).toContainText('Soll');
@@ -342,7 +346,7 @@ test('the main path with the keyboard only: to the transaction, to "Zuordnen", t
   await expect(page.locator('[data-bank-row]:focus')).toContainText('Beispiel Kunde GmbH');
   await page.keyboard.press('Enter');
   const panel = page.getByTestId('tx-panel');
-  await expect(panel.getByTestId('suggestion')).toHaveCount(1);
+  await expect(panel.getByTestId('strong-match')).toBeVisible();
   await expect(panel).toBeFocused();
   await tabsTo(page, (name) => /^Rechnung .* zuordnen$/u.test(name));
   await page.keyboard.press('Enter');
@@ -534,7 +538,8 @@ test('a credit is matched to a ready income receipt: the suggestion carries the 
   await page.goto('/bank');
   await page.locator('[data-bank-row]').filter({ hasText: 'Tagesauszug 2026-07-01' }).click();
   const panel = page.getByTestId('tx-panel');
-  const suggestion = panel.getByTestId('suggestion').filter({ hasText: 'GS-2026-9' });
+  // name equal, date close, no other candidate: it is the very likely match at the top (not in the list)
+  const suggestion = panel.getByTestId('strong-match').filter({ hasText: 'GS-2026-9' });
   await expect(suggestion).toHaveCount(1);
   await expect(suggestion.getByTestId('income-mark')).toHaveText('Einnahme');
   await suggestion.scrollIntoViewIfNeeded();

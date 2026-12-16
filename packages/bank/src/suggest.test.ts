@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayDistance, findNumber, nameCloseness, nameWords, normalizeForNumber, rankCandidates, type SuggestCandidate, type SuggestTransaction } from './suggest.js';
+import { dayDistance, findNumber, nameCloseness, nameWords, normalizeForNumber, rankCandidates, STRONG_MATCH_MAX_DAYS, strongMatchIndex, type SuggestCandidate, type SuggestTransaction } from './suggest.js';
 import { deriveState } from './state.js';
 
 const tx = (extra: Partial<SuggestTransaction> = {}): SuggestTransaction => ({
@@ -149,5 +149,84 @@ describe('derived state', () => {
     expect(deriveState({ ...base, ignoredReason: 'x' }, starts, [link(100_00, 'posted')]).state).toBe('ignored');
     expect(deriveState({ ...base, bookingDate: '2025-12-31' }, starts, [link(100_00, 'posted')]).state).toBe('before_start');
     expect(deriveState({ ...base, amount: -80_00 }, starts, [link(-80_00, 'draft')])).toEqual({ state: 'drafted', matchedAmount: -80_00, openAmount: 0 });
+  });
+});
+
+describe('strong match', () => {
+  const strong = (candidates: SuggestCandidate[], t = tx(), known = none, hasOtherProposal = false) => strongMatchIndex(rankCandidates(t, candidates, known), { hasOtherProposal });
+  // the amount is equal, no number in the remittance: steps 3 to 5 by the IBAN and the name
+  const noNumber = tx({ remittances: ['Zahlung danke'] });
+  const known = { contactsPaidFromIban: new Set(['contact-a']) };
+
+  it('is nothing for an empty ranking', () => {
+    expect(strongMatchIndex([], { hasOtherProposal: false })).toBeNull();
+  });
+
+  it('step 1: strong when it stands alone, not when the second is step 1 too', () => {
+    expect(strong([invoice('a')])).toBe(0);
+    expect(strong([invoice('a'), invoice('b', { number: 'RE-2026-0043', numbers: ['RE-2026-0043'], openAmount: 55_00 })])).toBe(0);
+    expect(strong([invoice('a'), invoice('b', { openAmount: 120_00, date: '2026-05-30' })])).toBeNull();
+    // the second is step 3 or 5: still strong
+    expect(strong([invoice('a'), invoice('b', { numbers: ['XX-0000'] })])).toBe(0);
+  });
+
+  it('step 1 does not look at the date or at other proposals', () => {
+    expect(strong([invoice('a', { date: '2024-01-01' })], tx(), none, true)).toBe(0);
+    expect(strong([invoice('a', { date: null })])).toBe(0);
+  });
+
+  it('step 2 (a part payment) and a foreign document are never strong', () => {
+    expect(strong([invoice('a', { openAmount: 500_00 })])).toBeNull();
+    expect(strong([invoice('a', { foreign: true, currency: 'USD', openAmount: 50_00 })])).toBeNull();
+  });
+
+  it('step 3: strong by a known IBAN within the days, at the limit, not beyond it', () => {
+    const a = invoice('a', { numbers: [], ibans: ['FR1420041010050500013M02606'], date: '2026-05-24' });
+    expect(strong([a], noNumber)).toBe(0);
+    const at = invoice('a', { numbers: [], ibans: ['FR1420041010050500013M02606'], date: '2026-03-21' });
+    expect(dayDistance('2026-05-20', '2026-03-21')).toBe(STRONG_MATCH_MAX_DAYS);
+    expect(strong([at], noNumber)).toBe(0);
+    expect(strong([invoice('a', { numbers: [], ibans: ['FR1420041010050500013M02606'], date: '2026-03-20' })], noNumber)).toBeNull();
+    // an IBAN known from an earlier payment counts the same
+    expect(strong([invoice('a', { numbers: [], name: null })], noNumber, known)).toBe(0);
+  });
+
+  it('step 3: not strong without a date', () => {
+    expect(strong([invoice('a', { numbers: [], ibans: ['FR1420041010050500013M02606'], date: null })], noNumber)).toBeNull();
+  });
+
+  it('step 4: strong for an equal or contained name, not for an overlap', () => {
+    const base = { numbers: [], ibans: [] as string[] };
+    expect(strong([invoice('a', base)], noNumber)).toBe(0);
+    expect(strong([invoice('a', { ...base, name: 'Muster Handels GmbH & Co. KG' })], noNumber)).toBe(0);
+    expect(strong([invoice('a', { ...base, name: 'Handels Muster Wien' })], noNumber)).toBeNull();
+    expect(rankCandidates(noNumber, [invoice('a', { ...base, name: 'Handels Muster Wien' })], none)[0]?.step).toBe(4);
+  });
+
+  it('step 5 is never strong', () => {
+    expect(strong([invoice('a', { numbers: [], name: 'Ganz Anders' })], noNumber)).toBeNull();
+  });
+
+  it('step 3 and 4: not strong when another candidate of step 3 or 4 has the same date distance', () => {
+    const a = invoice('a', { numbers: [], date: '2026-05-24' });
+    expect(strong([a, invoice('b', { numbers: [], date: '2026-05-16' })], noNumber)).toBeNull();
+    expect(strong([a, invoice('b', { numbers: [], date: '2026-05-30' })], noNumber)).toBe(0);
+    // a step 5 candidate with the same distance does not count
+    expect(strong([a, invoice('b', { numbers: [], name: 'Ganz Anders', date: '2026-05-16' })], noNumber)).toBe(0);
+  });
+
+  it('step 3 and 4: not strong with a tax-office or private proposal, step 1 stays strong', () => {
+    const a = invoice('a', { numbers: [] });
+    expect(strong([a], noNumber, none, true)).toBeNull();
+    expect(strong([invoice('a')], tx(), none, true)).toBe(0);
+  });
+
+  it('only the first candidate can be strong', () => {
+    // the first is step 2, the second would qualify on its own
+    const first = invoice('a', { openAmount: 500_00 });
+    const second = invoice('b', { numbers: ['RE-2026-0042'] });
+    expect(rankCandidates(tx(), [first, second], none)[0]?.candidate.id).toBe('b');
+    expect(strong([first, second])).toBe(0);
+    expect(strong([first])).toBeNull();
   });
 });

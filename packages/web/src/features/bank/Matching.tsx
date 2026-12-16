@@ -79,8 +79,13 @@ export function partAgainstOpen(amount: number | undefined, open: number, curren
   return i18n.t('bankPart.moreThanOpen', { open: i18n.money(open, currency) });
 }
 
+/** The query of `bank_transaction.suggest` that the card of a strong match and the list below it share: one key, one request. */
+export function useSuggestQuery(transactionId: string) {
+  return useQuery({ ...commandQuery('bank_transaction.suggest', { id: transactionId, limit: 8 }, 0), refetchOnMount: 'always' });
+}
+
 /** What an assign button sends: an invoice gets the part amount if one is typed; a receipt is booked whole. */
-const targetWith = (kind: 'invoice' | 'receipt', id: string, amount: number | undefined): MatchTarget => (kind === 'invoice' ? (amount === undefined ? { invoiceId: id } : { invoiceId: id, amount }) : { receiptId: id });
+export const targetWith = (kind: 'invoice' | 'receipt', id: string, amount: number | undefined): MatchTarget => (kind === 'invoice' ? (amount === undefined ? { invoiceId: id } : { invoiceId: id, amount }) : { receiptId: id });
 
 /** What the person may do with a document of this kind: matching an invoice needs the books, a receipt the receipts. */
 export function useMatchRights(): { canWrite: boolean; invoice: boolean; receipt: boolean } {
@@ -96,7 +101,7 @@ export function Suggestions({ transaction, onMatched, partText = '' }: { transac
   const { t, money, date } = i18n;
   const rights = useMatchRights();
   const part = readPartAmount(partText, transaction, i18n);
-  const query = useQuery({ ...commandQuery('bank_transaction.suggest', { id: transaction.id, limit: 8 }, 0), refetchOnMount: 'always' });
+  const query = useSuggestQuery(transaction.id);
   const match = useMatch(transaction, onMatched);
   const [chosen, setChosen] = useState<string | undefined>(undefined);
   if (query.isError) return <ErrorNotice error={query.error} />;
@@ -107,11 +112,13 @@ export function Suggestions({ transaction, onMatched, partText = '' }: { transac
       </p>
     );
   }
-  const suggestions: readonly Suggestion[] = query.data.suggestions;
+  // The strong match stands in its own card at the top of the panel (StrongMatch.tsx) and is not repeated here.
+  const hasStrong = query.data.suggestions.some((suggestion) => suggestion.strong);
+  const suggestions: readonly Suggestion[] = query.data.suggestions.filter((suggestion) => !suggestion.strong);
   if (suggestions.length === 0) {
     return (
       <p className="muted" data-testid="no-suggestions">
-        {t('bankSuggest.none')}
+        {hasStrong ? t('bankSuggest.noMore') : t('bankSuggest.none')}
       </p>
     );
   }

@@ -365,6 +365,42 @@
   margin-inline-start: var(--space-6);
 }
 
+/* A very likely match at the top of the transaction panel (StrongMatch.tsx). */
+.strong {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--accent);
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+}
+
+.strongBody {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-3);
+}
+
+.strongBody > div:first-child {
+  flex: 1 1 14rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The part payment is closed by default: it is rare. */
+.partDetails > summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.partDetails[open] > summary {
+  margin-bottom: var(--space-3);
+}
+
 /* --- narrow: a row is two lines ------------------------------------------------------------------------------------- */
 @media (max-width: 72rem) {
   .split {
