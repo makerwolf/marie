@@ -335,6 +335,7 @@ export const bankEn: Record<keyof typeof bankDe, string> = {
   'bankEntry.draft': 'Draft',
   'bankEntry.documents': 'Documents of the booking',
   'bankEntry.free': 'Still free: {free} of {moved}',
+  'bankEntry.reason.date': '{days, plural, =0 {On the same day as the booking.} one {1 day from the date of the booking.} other {# days from the date of the booking.}}',
   'bankEntry.open': 'View booking',
   'bankEntry.assign': 'Link',
   'bankEntry.assign.label': 'Link to booking {name}',

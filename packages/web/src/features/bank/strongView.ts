@@ -58,12 +58,29 @@ export interface StrongView {
   readonly hasStrong: boolean;
 }
 
+/** How well a strong candidate fits: a number in the remittance first, then (known IBAN or name) the closeness of the date. */
+const fitOf = (candidate: Pick<Suggestion, 'step' | 'reasons'> | Pick<EntrySuggestion, 'step' | 'reasons'>): readonly [number, number] => {
+  const days = candidate.reasons.find((reason) => reason.code === 'date_distance');
+  return [candidate.step === 1 ? 0 : 1, days?.code === 'date_distance' ? days.days : Number.MAX_SAFE_INTEGER];
+};
+
+/** Whether the entry card beats the others: by number always; by IBAN or name not against a match by number, nor against a nearer date. */
+function entryWins(entry: EntrySuggestion, group: SettleProposal | undefined, single: Suggestion | undefined): boolean {
+  const [byName, days] = fitOf(entry);
+  if (byName === 0) return true;
+  if (group !== undefined) return false;
+  if (single === undefined) return true;
+  const [singleByName, singleDays] = fitOf(single);
+  return singleByName !== 0 && days <= singleDays;
+}
+
 /**
  * The one decision about the cards at the top of the transaction panel (ADR-0020, ADR-0025 "As built (2026-12-16)"): the group card of a
  * collective payment beats the card of a single match. While the group card shows, the single card does not, its document goes back into
  * the list unless it belongs to the group, and the documents of the group are not offered again.
- * An entry that is booked already and very likely the one (the entry card, "Schon gebucht") beats both: neither shows, their documents
- * stay in the lists, and the buttons of the lists step back.
+ * An entry that is booked already and very likely the one (the entry card, "Schon gebucht") beats both when it fits at least as well
+ * (`entryWins`): neither shows, their documents stay in the lists, and the buttons of the lists step back. Otherwise it is the first of
+ * the existing bookings in the list: with a monthly payment of the same amount, last month's entry must not hide this month's receipt.
  */
 export function strongView(
   suggestions: readonly Suggestion[] | undefined,
@@ -73,11 +90,13 @@ export function strongView(
   existing: { readonly list: readonly EntrySuggestion[] | undefined; readonly asked: boolean; readonly done: boolean } = { list: undefined, asked: false, done: true },
 ): StrongView {
   const ready = suggestions !== undefined && (!settlementAsked || settlementDone) && (!existing.asked || existing.done);
-  const entry = existing.list?.find((candidate) => candidate.strong);
-  const entries = (existing.list ?? []).filter((candidate) => candidate !== entry && candidate.step !== null && candidate.step !== 2);
-  const group = entry === undefined ? proposals?.find((proposal) => proposal.strong) : undefined;
-  const inGroup = new Set((group?.documents ?? []).map((document) => `${document.kind}:${document.id}`));
   const strong = suggestions?.find((suggestion) => suggestion.strong);
+  const strongGroup = proposals?.find((proposal) => proposal.strong);
+  const strongEntry = existing.list?.find((candidate) => candidate.strong);
+  const entry = strongEntry !== undefined && entryWins(strongEntry, strongGroup, strong) ? strongEntry : undefined;
+  const entries = (existing.list ?? []).filter((candidate) => candidate !== entry && candidate.step !== null && candidate.step !== 2);
+  const group = entry === undefined ? strongGroup : undefined;
+  const inGroup = new Set((group?.documents ?? []).map((document) => `${document.kind}:${document.id}`));
   const single = group === undefined && entry === undefined ? strong : undefined;
   return {
     ready,

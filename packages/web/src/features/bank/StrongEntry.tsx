@@ -10,7 +10,7 @@ import styles from './Bank.module.css';
 
 /**
  * An entry that is booked already and very likely belongs to this movement, at the very top of the panel: the one entry the server marks
- * as `strong` in `bank_transaction.suggest_entries`. It beats the cards of a collective payment and of a single document, because
+ * as `strong` in `bank_transaction.suggest_entries`. It beats the cards of a collective payment and of a single document when it fits as well (strongView.ts), because
  * linking costs nothing and booking again would double the books. A hint only: "Verknüpfen" links the movement to that entry as it is
  * (`match {entryId}`), makes no new booking and keeps the date of the entry. While the query loads or fails nothing is shown here.
  */

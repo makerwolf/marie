@@ -53,7 +53,7 @@ export function EntryFacts({ entry, transaction }: { entry: EntrySuggestion; tra
       {reasonsOf(entry).length > 0 && (
         <ul className={styles['reasons']} aria-label={t('bankSuggest.reasons')}>
           {reasonsOf(entry).map((reason, index) => (
-            <li key={`${reason.code}-${index}`}>{reasonText(i18n, reason, transaction.currency)}</li>
+            <li key={`${reason.code}-${index}`}>{reason.code === 'date_distance' ? t('bankEntry.reason.date', { days: reason.days }) : reasonText(i18n, reason, transaction.currency)}</li>
           ))}
         </ul>
       )}

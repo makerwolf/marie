@@ -333,6 +333,7 @@ export const bankDe = {
   'bankEntry.draft': 'Entwurf',
   'bankEntry.documents': 'Dokumente der Buchung',
   'bankEntry.free': 'Noch frei: {free} von {moved}',
+  'bankEntry.reason.date': '{days, plural, =0 {Am selben Tag wie die Buchung.} one {1 Tag Abstand zum Datum der Buchung.} other {# Tage Abstand zum Datum der Buchung.}}',
   'bankEntry.open': 'Buchung ansehen',
   'bankEntry.assign': 'Verknüpfen',
   'bankEntry.assign.label': 'Mit Buchung {name} verknüpfen',
