@@ -34,6 +34,22 @@ describe('the upload queue', () => {
     expect(settled).toHaveBeenCalledTimes(4);
   });
 
+  it('follows a reading by rules: the file says it is being read, then where the receipt is, and the list is asked again', async () => {
+    const uploader: Uploader = async (upload) =>
+      ({ created: true, duplicateOf: null, receipt: { id: upload.name, status: 'inbox', extractionState: { providerOn: false, jobRunning: upload.name !== 'photo.png' } } }) as unknown as CaptureResult;
+    const answers = [{ status: 'inbox', jobRunning: true }, { status: 'needs_review', jobRunning: false }];
+    const follower = vi.fn(async (id: string) => (id === 'empty.pdf' ? { status: 'inbox', jobRunning: false } : (answers.shift() ?? { status: 'needs_review', jobRunning: false })));
+    const settled = vi.fn();
+    const { result } = renderHook(() => useUploadQueue(settled, uploader, undefined, follower));
+    act(() => result.current.add([file('a.pdf'), file('empty.pdf'), file('photo.png')]));
+    await waitFor(() => expect(result.current.busy).toBe(false));
+    expect(result.current.items.map((item) => item.textReading)).toEqual(['running', 'running', undefined]);
+    await waitFor(() => expect(result.current.items.map((item) => item.textReading)).toEqual(['read', undefined, undefined]), { timeout: 4000 });
+    expect(follower).not.toHaveBeenCalledWith('photo.png');
+    expect(settled).toHaveBeenCalledTimes(4);
+    expect(settled).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'a.pdf', textReading: 'read' }));
+  });
+
   it('sends the hint given when the files were added with every one of them, trimmed, and none when it is empty', async () => {
     const seen: string[] = [];
     const uploader: Uploader = async (upload, options) => {

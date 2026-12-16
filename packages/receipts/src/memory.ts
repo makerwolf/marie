@@ -7,6 +7,8 @@ import {
   type ExtractionSummary,
   type NewExtractionRun,
   type NewModelRun,
+  type NewRulesRun,
+  type SupplierNameRecord,
   type NewFileRecord,
   type ReceiptProposal,
   type NewImportedReceipt,
@@ -493,21 +495,47 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     // no transactions, no concurrent writers
   }
 
-  async addModelRun(run: NewModelRun): Promise<void> {
+  async addModelRun(run: NewModelRun | NewRulesRun): Promise<void> {
     const stored = this.#require(await this.#find(run.receiptId), run.receiptId);
     if (!stored.fileIds.includes(run.fileId)) throw new ReceiptError('file_not_found', 'No such file.');
-    stored.extraction = {
-      method: 'model',
-      outcome: run.outcome,
-      provider: run.provider,
-      model: run.model,
-      modelDigest: run.modelDigest,
-      pipelineVersion: run.pipelineVersion,
-      durationMs: run.durationMs,
-      problems: run.problems,
-      fields: run.fields.map((field) => ({ ...field, reasons: [...field.reasons] })),
-      createdAt: new Date().toISOString(),
-    };
+    const fields = run.fields.map((field) => ({ ...field, reasons: [...field.reasons] }));
+    stored.extraction =
+      run.method === 'rules'
+        ? { method: 'rules', outcome: run.outcome, pipelineVersion: run.pipelineVersion, durationMs: run.durationMs, problems: run.problems, fields, createdAt: new Date().toISOString() }
+        : {
+            method: 'model',
+            outcome: run.outcome,
+            provider: run.provider,
+            model: run.model,
+            modelDigest: run.modelDigest,
+            pipelineVersion: run.pipelineVersion,
+            durationMs: run.durationMs,
+            problems: run.problems,
+            fields,
+            createdAt: new Date().toISOString(),
+          };
+  }
+
+  async supplierNames(input: { readonly direction: ReceiptDirection; readonly excludeReceiptId: string; readonly limit: number }): Promise<readonly SupplierNameRecord[]> {
+    const rows: { name: string; vat: string | null; issueDate: string; createdAt: string }[] = [];
+    for (const stored of this.#receipts) {
+      await this.#sync(stored);
+      const { record } = stored;
+      if ((record.status !== 'booked' && record.status !== 'imported') || record.direction !== input.direction || record.id === input.excludeReceiptId) continue;
+      if (record.supplierName === null || record.supplierName.trim() === '') continue;
+      rows.push({ name: record.supplierName, vat: record.supplierVatId, issueDate: record.issueDate ?? '', createdAt: record.createdAt });
+    }
+    rows.sort((a, b) => (a.issueDate !== b.issueDate ? (a.issueDate < b.issueDate ? 1 : -1) : a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0));
+    const seen = new Set<string>();
+    const result: SupplierNameRecord[] = [];
+    for (const row of rows) {
+      const key = `${row.name}\n${row.vat ?? ''}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      result.push({ supplierName: row.name, supplierVatId: row.vat });
+      if (result.length >= input.limit) break;
+    }
+    return result;
   }
 
   async extendRetention(receiptId: string, retainUntil: string): Promise<void> {
