@@ -1163,9 +1163,6 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   receipt and look at the marks; let a script run it over the 22 receipts of
   2026-12-02 (counts only).
 
-- Reading text PDFs without a model (ADR-0060, proposed 2026-12-16,
-  nothing built): decide the two open points at its end.
-
 - A tax note on the document (ADR-0057, 2026-12-16): `pnpm web:build`, restart
   the server (no migration); read a receipt (PDF with text) that says
   "Innergemeinschaftliche Lieferung" at 0 % again ("Noch einmal lesen lassen")

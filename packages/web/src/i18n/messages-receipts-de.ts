@@ -424,6 +424,7 @@ export const receiptsDe = {
   'amounts.override.hint': 'Nur wenn die Summe auf dem Beleg nicht zu den Zeilen passt. Sie wird dann als Beleginhalt gespeichert; die Buchung folgt den Zeilen.',
   'amounts.hints': 'Hinweise zu den Beträgen',
   'amounts.warn.rate_differs_from_code': 'Zeile {line}: Der Satz {rate} weicht vom Satz des Steuercodes ab ({codeRate}).',
+  'amounts.warn.tax_shown_reverse_charge': 'Zeile {line}: Bei diesem Steuercode schuldet der Empfänger die Steuer; der Beleg sollte keine Umsatzsteuer ausweisen (hier {rate}).',
   'amounts.warn.rate_snapped': 'Zeile {line}: Der Satz wurde aus den Beträgen auf {to} gerundet (rechnerisch {from}).',
   'amounts.warn.total_differs': 'Weicht um {diff} von der Summe der Zeilen ab.',
   'amounts.error.invalidAmount': 'Das ist kein Betrag. Schreiben Sie ihn etwa so: 12,50.',
