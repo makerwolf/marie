@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useI18n } from '../../i18n';
-import { FREE_STEP_BIG_MM, FREE_STEP_MM, clampResize, columnTargetIndex, frameToBox, freeLeftMm, moveFree, nearestPlace, placeLeftMm, pxToMm, reordered, mmToPx, resizeFree, type Box } from './frameGeometry';
+import { FREE_STEP_BIG_MM, FREE_STEP_MM, CORNERS, clampResize, columnTargetIndex, frameToBox, freeLeftMm, moveFree, nearestPlace, placeLeftMm, pointOfRect, pxToMm, rectOfFree, reordered, mmToPx, resizeRect, type Box, type Corner } from './frameGeometry';
 import { areaOf, freeBoxOf, startBox, targetOf, withFree } from './freePosition';
 import { extrasOf, withColumns, type Layout, type LayoutOptions, type PageFrame, type Place, type Side, type Working } from './model';
 import { frameRefOf, frameSelected, isFrameElement, type FrameRef, type Selection } from './sections';
@@ -40,6 +40,8 @@ export interface FramesProps {
 interface Drag {
   readonly frame: PageFrame;
   readonly mode: 'move' | 'resize';
+  /** The corner that is dragged (a resize): the opposite corner stays where it is. */
+  readonly corner: Corner;
   readonly startX: number;
   readonly startY: number;
   readonly dx: number;
@@ -76,7 +78,33 @@ function outcomeOf(drag: Drag, props: Pick<FramesProps, 'page' | 'width' | 'heig
 
   const target = targetOf(frame);
   const free = target === undefined ? undefined : freeBoxOf(layout, target);
-  if (target !== undefined && (free !== undefined || FREE_AT_ONCE.has(frame.element) || (drag.alt && drag.mode === 'move')) && !(drag.mode === 'resize' && frame.element === 'logo')) {
+  if (drag.mode === 'resize' && frame.element === 'logo') {
+    const { ranges } = props.options;
+    const heightMax = layout.addressField.form === 'A' ? Math.min(ranges.logoHeightMm.max, ranges.logoHeightFormAMaxMm) : ranges.logoHeightMm.max;
+    const heightRange = { min: ranges.logoHeightMm.min, max: heightMax };
+    const logo = layout.letterhead.logo;
+    const dyMm = pxToMm(drag.dy, pageMm.height, px.height);
+    const { corner } = drag;
+    // A placed logo stays placed when its dragged corner can follow the pointer without moving the place: it grows away from the place's edge (to both sides in the middle).
+    const natural = logo.free === undefined && ((logo.place === 'left' && corner === 'se') || (logo.place === 'right' && corner === 'sw') || (logo.place === 'center' && (corner === 'se' || corner === 'sw')));
+    if (natural) {
+      const size = clampResize({ width: logo.widthMm, height: logo.heightMm, dxMm: (corner === 'se' ? dxMm : -dxMm) * (logo.place === 'center' ? 2 : 1), dyMm, keepAspect: !drag.shift, widthRange: ranges.logoWidthMm, heightRange });
+      const same = size.width === logo.widthMm && size.height === logo.heightMm;
+      const w = mmToPx(size.width, pageMm.width, px.width);
+      const x = logo.place === 'left' ? box.x : logo.place === 'right' ? box.x + box.w - w : box.x + (box.w - w) / 2;
+      return { ghost: { ...box, x, w, h: mmToPx(size.height, pageMm.height, px.height) }, ghostLabel: `${size.width} × ${size.height} mm`, zones: [], active: undefined, next: same ? undefined : edit({ letterhead: { ...layout.letterhead, logo: { ...logo, widthMm: size.width, heightMm: size.height } } }) };
+    }
+    // Any other corner takes the logo to a free position (its own, or where it is drawn now) and resizes it there.
+    const logoTarget = { element: 'logo' } as const;
+    const startAt = free ?? startBox(layout, props.options, [{ ...frame, page: 1 }], logoTarget, pageMm.width);
+    const rect = resizeRect({ rect: rectOfFree(startAt.point, logo.widthMm, logo.heightMm, pageMm.width), corner, dxMm, dyMm, area: areaOf(props.options, layout, logoTarget), widthRange: ranges.logoWidthMm, heightRange, keepAspect: !drag.shift });
+    const point = pointOfRect(rect, startAt.point.anchor, pageMm.width);
+    const same = free !== undefined && rect.widthMm === logo.widthMm && rect.heightMm === logo.heightMm && point.xMm === free.point.xMm && point.yMm === free.point.yMm;
+    const ghostBox = { x: mmToPx(freeLeftMm(point, rect.widthMm, pageMm.width), pageMm.width, px.width), y: mmToPx(point.yMm, pageMm.height, px.height), w: mmToPx(rect.widthMm, pageMm.width, px.width), h: mmToPx(rect.heightMm, pageMm.height, px.height) };
+    return { ghost: ghostBox, ghostLabel: `${rect.widthMm} × ${rect.heightMm} mm`, zones: [], active: undefined, next: same ? undefined : edit({ letterhead: { ...layout.letterhead, logo: { ...logo, widthMm: rect.widthMm, heightMm: rect.heightMm, free: point } } }) };
+  }
+
+  if (target !== undefined && (free !== undefined || FREE_AT_ONCE.has(frame.element) || (drag.alt && drag.mode === 'move'))) {
     // A free element: it moves (or, at its corner, is resized) anywhere inside its area; the outline is clamped to the area.
     const area = areaOf(props.options, layout, target);
     const startAt = free ?? startBox(layout, props.options, [{ ...frame, page: 1 }], target, pageMm.width);
@@ -90,38 +118,14 @@ function outcomeOf(drag: Drag, props: Pick<FramesProps, 'page' | 'width' | 'heig
     const zones = [frameToBox({ xMm: area.xMm, yMm: area.yMm, widthMm: area.widthMm, heightMm: area.heightMm }, pageMm, px)];
     if (drag.mode === 'resize') {
       const { ranges } = props.options;
-      const size = resizeFree({ point: startAt.point, widthMm: startAt.widthMm, heightMm: startAt.heightMm, dxMm, dyMm, area, pageWidthMm: pageMm.width, widthRange: ranges.frameWidthMm, heightRange: ranges.frameMaxHeightMm });
-      const same = size.widthMm === startAt.widthMm && size.heightMm === startAt.heightMm;
-      return { ghost: outline(startAt.point, size.widthMm, size.heightMm), ghostLabel: `${size.widthMm} × ${size.heightMm} mm`, zones, active: undefined, next: same && free !== undefined ? undefined : edit(withFree(layout, target, { point: startAt.point, widthMm: size.widthMm, heightMm: size.heightMm })) };
+      const rect = resizeRect({ rect: rectOfFree(startAt.point, startAt.widthMm, startAt.heightMm, pageMm.width), corner: drag.corner, dxMm, dyMm, area, widthRange: ranges.frameWidthMm, heightRange: ranges.frameMaxHeightMm });
+      const point = pointOfRect(rect, startAt.point.anchor, pageMm.width);
+      const same = free !== undefined && rect.widthMm === startAt.widthMm && rect.heightMm === startAt.heightMm && point.xMm === startAt.point.xMm && point.yMm === startAt.point.yMm;
+      return { ghost: outline(point, rect.widthMm, rect.heightMm), ghostLabel: `${rect.widthMm} × ${rect.heightMm} mm`, zones, active: undefined, next: same ? undefined : edit(withFree(layout, target, { point, widthMm: rect.widthMm, heightMm: rect.heightMm })) };
     }
     const point = moveFree({ point: startAt.point, widthMm: startAt.widthMm, heightMm: startAt.heightMm, dxMm, dyMm, area, pageWidthMm: pageMm.width });
     const same = free !== undefined && point.xMm === free.point.xMm && point.yMm === free.point.yMm;
     return { ghost: outline(point, startAt.widthMm, startAt.heightMm), ghostLabel: `${point.anchor === 'left' ? '←' : '→'} ${point.xMm} · ↓ ${point.yMm} mm`, zones, active: undefined, next: same ? undefined : edit(withFree(layout, target, { ...startAt, point })) };
-  }
-
-  if (drag.mode === 'resize') {
-    const { ranges } = props.options;
-    const heightMax = layout.addressField.form === 'A' ? Math.min(ranges.logoHeightMm.max, ranges.logoHeightFormAMaxMm) : ranges.logoHeightMm.max;
-    const logo = layout.letterhead.logo;
-    // A logo anchored at the right edge grows to the left: its handle is on the left, so the pointer's move counts the other way.
-    const flipped = logo.free?.anchor === 'right';
-    const size = clampResize({
-      width: logo.widthMm,
-      height: logo.heightMm,
-      dxMm: flipped ? -dxMm : dxMm,
-      dyMm: pxToMm(drag.dy, pageMm.height, px.height),
-      keepAspect: !drag.shift,
-      widthRange: ranges.logoWidthMm,
-      heightRange: { min: ranges.logoHeightMm.min, max: heightMax },
-    });
-    const same = size.width === logo.widthMm && size.height === logo.heightMm;
-    return {
-      ghost: { ...box, x: flipped ? box.x + box.w - mmToPx(size.width, pageMm.width, px.width) : box.x, w: mmToPx(size.width, pageMm.width, px.width), h: mmToPx(size.height, pageMm.height, px.height) },
-      ghostLabel: `${size.width} × ${size.height} mm`,
-      zones: [],
-      active: undefined,
-      next: same ? undefined : edit({ letterhead: { ...layout.letterhead, logo: { ...logo, widthMm: size.width, heightMm: size.height } } }),
-    };
   }
 
   if (frame.element === 'footerColumn') {
@@ -194,13 +198,13 @@ export function LayoutFrames(props: FramesProps) {
     [],
   );
 
-  const begin = (event: React.PointerEvent, frame: PageFrame, mode: 'move' | 'resize'): void => {
+  const begin = (event: React.PointerEvent, frame: PageFrame, mode: 'move' | 'resize', corner: Corner = 'se'): void => {
     if (disabled || event.button !== 0 || dragRef.current !== undefined) return;
     if (mode === 'resize') event.stopPropagation();
     // Starting a drag selects the element too.
     latest.current.onSelect(frameRefOf(frame), false);
     const start = latest.current.working;
-    const first: Drag = { frame, mode, startX: event.clientX, startY: event.clientY, dx: 0, dy: 0, shift: event.shiftKey, alt: event.altKey, start };
+    const first: Drag = { frame, mode, corner, startX: event.clientX, startY: event.clientY, dx: 0, dy: 0, shift: event.shiftKey, alt: event.altKey, start };
     dragRef.current = first;
     setDrag(first);
     swallowClick.current = false;
@@ -306,8 +310,6 @@ export function LayoutFrames(props: FramesProps) {
         const isFreeNow = freeBox !== undefined;
         // An element at the end of the body is not dragged: it flows with the document. Every other extra is a free frame.
         const movable = !disabled && (MOVABLE.has(frame.element) || (frame.element === 'extra' && isFreeNow));
-        // The corner away from the anchor: a right-anchored element grows to the left.
-        const handleLeft = freeBox?.point.anchor === 'right';
         const resizable = !disabled && frame.element === 'logo' && frame.kind !== 'name';
         const freeResizable = !disabled && (isFreeNow || FREE_AT_ONCE.has(frame.element)) && frame.element !== 'logo';
         const dragged = drag !== undefined && drag.frame === frame;
@@ -346,7 +348,7 @@ export function LayoutFrames(props: FramesProps) {
         const geometry = frameToBox(frame, pageMm, { width, height });
         const small = geometry.w < MIN_TARGET_PX || geometry.h < MIN_TARGET_PX;
         return (
-          <div key={keyOf(frame)} className={`${styles['frame']} ${locked ? styles['locked'] : ''} ${dragged ? styles['dragged'] : ''} ${frame.overflow === true ? styles['overflow'] : ''}`} style={style(geometry)} data-element={frame.element} data-index={frame.index} data-id={frame.id} data-free={isFreeNow ? 'true' : undefined} data-overflow={frame.overflow === true ? 'true' : undefined} data-selected={frameSelected(props.selection, frameRefOf(frame)) ? 'true' : undefined}>
+          <div key={keyOf(frame)} className={`${styles['frame']} ${locked ? styles['locked'] : ''} ${dragged ? styles['dragged'] : ''} ${frame.overflow === true ? styles['overflow'] : ''}`} style={style(geometry)} data-element={frame.element} data-index={frame.index} data-id={frame.id} data-small={small ? 'true' : undefined} data-free={isFreeNow ? 'true' : undefined} data-overflow={frame.overflow === true ? 'true' : undefined} data-selected={frameSelected(props.selection, frameRefOf(frame)) ? 'true' : undefined}>
             {small && !(isFreeNow && !disabled) ? (
               // Too small to be a target of its own (WCAG 2.2, 24 px): a mark for the pointer; the keyboard has the panel.
               <div {...common} aria-hidden="true">
@@ -374,8 +376,10 @@ export function LayoutFrames(props: FramesProps) {
                 {inner}
               </button>
             )}
-            {resizable && <span className={`${styles['handle']} ${handleLeft ? styles['handleLeft'] : ''}`} onPointerDown={(event) => begin(event, frame, 'resize')} title={t('layouts.frames.resize')} data-testid="frame-logo-resize" aria-hidden="true" />}
-            {freeResizable && <span className={`${styles['handle']} ${handleLeft ? styles['handleLeft'] : ''}`} onPointerDown={(event) => begin(event, frame, 'resize')} title={t('layouts.frames.resizeFree')} data-testid="frame-free-resize" aria-hidden="true" />}
+            {(resizable || freeResizable) &&
+              CORNERS.map((corner) => (
+                <span key={corner} className={`${styles['handle']} ${styles[corner]}`} onPointerDown={(event) => begin(event, frame, 'resize', corner)} title={t(resizable ? 'layouts.frames.resize' : 'layouts.frames.resizeFree')} data-testid={`${resizable ? 'frame-logo-resize' : 'frame-free-resize'}-${corner}`} aria-hidden="true" />
+              ))}
           </div>
         );
       })}

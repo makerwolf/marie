@@ -72,7 +72,7 @@ zu dem das Problem gehört, und wählen dessen Rahmen.
 | **Logo** (ohne Logo-Datei **Firmenname**) | **Logo hochladen** (PNG oder JPEG), **Logo entfernen**, **Platz des Logos**, **Breite** und **Höhe des Logos (mm)**, die Wahl **Platz** oder **Freie Position**; ohne Logo die Schriftgröße des Firmennamens |
 | **Kontaktblock** | Kontaktblock zeigen, sein **Platz** (oder **Freie Position**) und seine Schriftgröße |
 | **Anschriftfeld** | **Form** (A oder B), **Fenster des Umschlags** (links oder rechts), **Absenderzeile**, **Falzmarken** und die Schriftgrößen von Absenderzeile und Empfänger |
-| **Belegdaten (Nummer, Datum …)** | Der Block mit Nummer, Daten, Zahlungsziel und UID: **Platz** oder **Freie Position** mit Breite und größter Höhe, **Bezeichnung und Wert** untereinander oder nebeneinander, Schriftgröße (siehe [Belegdaten](#belegdaten)) |
+| **Belegdaten (Nummer, Datum …)** | Der Block mit Nummer, Daten, Zahlungsziel und UID: **Platz** oder **Freie Position** mit Breite und größter Höhe, **Bezeichnung und Wert** untereinander, nebeneinander oder links und rechts, Schriftgröße der Werte und der Bezeichnung (siehe [Belegdaten](#belegdaten)) |
 | **Positionstabelle** | (Für eine Belegart siehe unten.) Welche der Spalten **Position** und **Einheit** gezeigt werden, und die Reihenfolge der Spalten mit den Knöpfen **nach vorn** und **nach hinten**. Bezeichnung (mit der Beschreibung darunter), Menge, Einzelpreis, Steuersatz und Betrag stehen immer in der Tabelle. Unter **Schrift** legt **Bezeichnung einer Position fett drucken** fest, ob die Bezeichnung fett über der Beschreibung steht. |
 | **Titel**, **Texte und Hinweise**, **Summen** | Je Bereich die Schriftgröße des Blocks |
 | **Zahlung** | Die Schriftgröße der Zahlungsangaben und der **Platz des Zahlungscodes** (links oder rechts). Ob der Code gedruckt wird, entscheiden Sie bei **Meine Firma** und je Rechnung. |
@@ -104,7 +104,7 @@ ihn.
 ### Belegdaten
 
 Der Block mit Rechnungsnummer, Datum, Leistungsdatum, Zahlungsziel und UID steht neben dem Anschriftfeld. Ziehen Sie ihn
-auf der Seite an eine andere Stelle oder an seiner Ecke in eine andere Größe (ohne Alt-Taste); damit hat er eine
+auf der Seite an eine andere Stelle oder an einer seiner vier Ecken in eine andere Größe (ohne Alt-Taste); damit hat er eine
 [freie Position](#freie-position). Alles geht auch in den Feldern, **Platz** stellt ihn zurück.
 
 - Ein **niedriger, breiter Rahmen** stellt die Angaben in Spalten nebeneinander, zum Beispiel als Streifen zwischen
@@ -113,6 +113,14 @@ auf der Seite an eine andere Stelle oder an seiner Ecke in eine andere Größe (
   Vorschau zeigt dann einen gelben Hinweis. Ein Beleg mit mehr Angaben als das Beispiel (etwa einem Leistungszeitraum)
   braucht mehr Platz: sehen Sie sich mehrere Beispiele an.
 - Titel und Tabelle beginnen immer unter dem Block.
+- **Bezeichnung und Wert** haben drei Anordnungen: **Untereinander** (die Bezeichnung klein und grau über dem Wert),
+  **Nebeneinander** (die Bezeichnung klein vor dem Wert, beide auf einer Zeile) und **Links und rechts** (die
+  Bezeichnung am linken Rand, der Wert rechtsbündig am rechten Rand der Spalte, beide in der Größe der Werte; die
+  Bezeichnung bleibt grau). Passen bei Links und rechts beide nicht in eine Zeile, steht der Wert rechtsbündig in der Zeile darunter.
+- **Schriftgröße der Werte** ist die Schriftgröße des Blocks. **Schriftgröße der Bezeichnung (pt)** stellt die kleine
+  Bezeichnung bei Untereinander und Nebeneinander ein; leer folgt sie der Größe der Werte (7,5 bei 9 pt), im Feld
+  steht die Größe, der sie folgt. Bei Links und rechts gibt es das Feld nicht. Eine große Bezeichnung in einer
+  schmalen Spalte bricht um, sie bekommt auch dort höchstens 55 % der Breite.
 - Über und im Anschriftfeld ist kein Platz für ihn, und er darf nicht unter oder über einem anderen Element liegen; ein
   solches Layout lässt sich nicht übernehmen. Er steht höchstens bis 160 mm von oben.
 
@@ -178,7 +186,7 @@ ist auf jedem Beleg derselbe; Platzhalter gibt es nicht.
 - **Bild**: PNG oder JPEG mit den Grenzen eines Logos (höchstens 1 MB); es wird in den Rahmen eingepasst, sein
   Seitenverhältnis bleibt. Die Bilddatei gehört zu dieser Version des Layouts. Ein Bild ohne Datei lässt sich nicht
   übernehmen; entfernen Sie ein Element, geht auch seine Datei aus der nächsten Version.
-- **Auf der Seite**: Die Rahmen der Elemente im Briefkopf und in der Fußzeile ziehen Sie wie freie Elemente (Ecke:
+- **Auf der Seite**: Die Rahmen der Elemente im Briefkopf und in der Fußzeile ziehen Sie wie freie Elemente (Ecken:
   Größe, Pfeiltasten: 0,5 mm). Der Rahmen eines Elements am Ende des Belegs lässt sich nicht ziehen; ein Klick wählt
   bei jedem das Element aus und öffnet seinen Bereich.
 - Mit einem Briefpapier werden die Elemente weiter gedruckt (ein Text über dem Papier ist ein Anwendungsfall); ein
@@ -232,10 +240,14 @@ erscheint sein Name; ein Klick wählt das Element aus und öffnet den passenden 
 Gezogen werden können:
 
 - **Logo** (bei einem Layout ohne Logo der Firmenname): waagerecht an den Platz links, Mitte oder rechts. Beim
-  Ziehen zeigen gestrichelte Zonen die erlaubten Plätze, der nächste ist hervorgehoben. Der Griff an der unteren
-  rechten Ecke ändert Breite und Höhe in Millimetern, innerhalb der Grenzen des Layouts (bei Form A mit der
-  größten Logohöhe dieser Form); das Seitenverhältnis bleibt, mit gehaltener Umschalttaste ändern Sie beides
-  getrennt. Die Vorschau zieht dabei mit.
+  Ziehen zeigen gestrichelte Zonen die erlaubten Plätze, der nächste ist hervorgehoben. An jeder der vier Ecken sitzt ein
+  Griff (ein kleines Quadrat, sichtbar, sobald Sie mit der Maus über den Rahmen fahren oder das Element gewählt
+  ist). Die gezogene Ecke folgt der Maus, die gegenüberliegende bleibt stehen; Breite und Höhe ändern sich in
+  Millimetern, innerhalb der Grenzen des Layouts (bei Form A mit der größten Logohöhe dieser Form); das
+  Seitenverhältnis bleibt, mit gehaltener Umschalttaste ändern Sie beides getrennt. Die Vorschau zieht dabei mit.
+  Ein Logo mit festem Platz bleibt an seinem Platz, wenn die gezogene Ecke der Maus folgen kann, ohne den Platz zu
+  verlassen (links die untere rechte Ecke, rechts die untere linke, in der Mitte beide untere Ecken; dort wächst
+  das Logo nach beiden Seiten). Mit jeder anderen Ecke wird es zu einem Logo mit freier Position.
 - **Kontaktblock** und **Zahlungscode**: auf die andere Seite (links oder rechts).
 - **Fußzeilenspalten**: waagerecht, um die Reihenfolge der Spalten zu ändern. Hat eine Spalte eine freie Position,
   wandert ihr Rahmen mit ihr, wenn Sie die Reihenfolge ändern.
@@ -268,8 +280,9 @@ Reihenfolge und Plätze, weil die Summen bei 3 und bei 40 Positionen nicht an de
   Der Text bricht innerhalb des Rahmens um; ganze Zeilen, die nicht mehr hineinpassen, werden nicht gedruckt.
 - **Ziehen**: Ein Element mit freier Position ziehen Sie überallhin im erlaubten Bereich (Briefkopf oder Fußzeile,
   beim Ziehen leicht eingefärbt); der Umriss bleibt im Bereich. Beim Loslassen werden die Abstände auf 0,5 mm
-  gerundet. Rahmen von Kontaktblock und Fußzeilenspalten haben an der Ecke gegenüber der Bezugsseite einen Griff für
-  Breite und größte Höhe.
+  gerundet. Rahmen von Kontaktblock, Fußzeilenspalten, Belegdaten und freien Elementen haben an allen vier Ecken einen Griff
+  für Breite und größte Höhe: die gezogene Ecke folgt der Maus, die gegenüberliegende bleibt stehen, die Bezugsseite
+  bleibt. Bei einem sehr kleinen Rahmen sitzen die Griffe außen an den Ecken, so dass er in der Mitte noch zu ziehen ist.
 - **Alt-Taste**: Ziehen Sie ein Element mit festem Platz bei gehaltener Alt-Taste, wird es dort, wo Sie es
   loslassen, zu einem Element mit freier Position. Ohne Alt-Taste rastet es wie bisher an den Plätzen ein.
 - **Pfeiltasten**: Ist der Rahmen eines Elements mit freier Position markiert (Tab), verschieben die Pfeiltasten es

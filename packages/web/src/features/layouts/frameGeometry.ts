@@ -156,21 +156,47 @@ export function moveFree(input: { point: FreePoint; widthMm: number; heightMm: n
   return { anchor: point.anchor, xMm: within(x, loX, hiX), yMm: within(top, area.yMm, area.yMm + area.heightMm - heightMm) };
 }
 
+export type Corner = 'nw' | 'ne' | 'sw' | 'se';
+export const CORNERS: readonly Corner[] = ['nw', 'ne', 'sw', 'se'];
+
 /**
- * A free frame resized at the corner away from its anchor: width and largest height grow with the pointer, each kept inside its range and
- * inside the area (a left anchor grows to the right, a right anchor to the left). Rounded to 0.5 mm.
+ * A rectangle resized by dragging one corner by (`dxMm`, `dyMm`): that corner follows the pointer, the opposite corner stays where it is.
+ * Width and height each stay inside their range and inside the room the area leaves between the fixed edge and the area's edge. Without
+ * `keepAspect` the sizes are rounded to 0.5 mm; with it one ratio stays (`clampResize`, 0.1 mm steps, the maxima limited to that room).
  */
-export function resizeFree(input: { point: FreePoint; widthMm: number; heightMm: number; dxMm: number; dyMm: number; area: RectMm; pageWidthMm: number; widthRange: SizeRange; heightRange: SizeRange }): { widthMm: number; heightMm: number } {
-  const { point, widthMm, heightMm, dxMm, dyMm, area, pageWidthMm, widthRange, heightRange } = input;
-  const left = freeLeftMm(point, widthMm, pageWidthMm);
-  const room = point.anchor === 'left' ? area.xMm + area.widthMm - left : left + widthMm - area.xMm;
-  const roomHeight = area.yMm + area.heightMm - point.yMm;
-  const bound = (value: number, range: SizeRange, space: number): number => {
-    const high = Math.min(range.max, Math.floor(space * 2) / 2);
-    return Math.min(Math.max(half(value), range.min), Math.max(high, range.min));
-  };
-  return {
-    widthMm: bound(widthMm + (point.anchor === 'left' ? dxMm : -dxMm), widthRange, room),
-    heightMm: bound(heightMm + dyMm, heightRange, roomHeight),
-  };
+export function resizeRect(input: { rect: RectMm; corner: Corner; dxMm: number; dyMm: number; area: RectMm; widthRange: SizeRange; heightRange: SizeRange; keepAspect?: boolean }): RectMm {
+  const { rect, corner, dxMm, dyMm, area, widthRange, heightRange } = input;
+  const east = corner === 'ne' || corner === 'se';
+  const south = corner === 'sw' || corner === 'se';
+  const right = rect.xMm + rect.widthMm;
+  const bottom = rect.yMm + rect.heightMm;
+  const roomWidth = east ? area.xMm + area.widthMm - rect.xMm : right - area.xMm;
+  const roomHeight = south ? area.yMm + area.heightMm - rect.yMm : bottom - area.yMm;
+  const growX = east ? dxMm : -dxMm;
+  const growY = south ? dyMm : -dyMm;
+  let widthMm: number;
+  let heightMm: number;
+  if (input.keepAspect === true) {
+    const limited = (range: SizeRange, room: number): SizeRange => ({ min: range.min, max: Math.max(range.min, Math.min(range.max, Math.floor(room * 10) / 10)) });
+    const size = clampResize({ width: rect.widthMm, height: rect.heightMm, dxMm: growX, dyMm: growY, keepAspect: true, widthRange: limited(widthRange, roomWidth), heightRange: limited(heightRange, roomHeight) });
+    widthMm = size.width;
+    heightMm = size.height;
+  } else {
+    const bound = (value: number, range: SizeRange, space: number): number => {
+      const high = Math.min(range.max, Math.floor(space * 2) / 2);
+      return Math.min(Math.max(half(value), range.min), Math.max(high, range.min));
+    };
+    widthMm = bound(rect.widthMm + growX, widthRange, roomWidth);
+    heightMm = bound(rect.heightMm + growY, heightRange, roomHeight);
+  }
+  return { xMm: east ? rect.xMm : right - widthMm, yMm: south ? rect.yMm : bottom - heightMm, widthMm, heightMm };
 }
+
+/** A rectangle as a free position that keeps the given anchor (the distance from that page side and from the top, rounded to 0.1 mm). */
+export function pointOfRect(rect: RectMm, anchor: Anchor, pageWidthMm: number): FreePoint {
+  const x = anchor === 'left' ? rect.xMm : pageWidthMm - (rect.xMm + rect.widthMm);
+  return { anchor, xMm: tenthOf(x), yMm: tenthOf(rect.yMm) };
+}
+
+/** The rectangle of a free box as drawn now. */
+export const rectOfFree = (point: FreePoint, widthMm: number, heightMm: number, pageWidthMm: number): RectMm => ({ xMm: freeLeftMm(point, widthMm, pageWidthMm), yMm: point.yMm, widthMm, heightMm });

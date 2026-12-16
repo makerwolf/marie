@@ -63,6 +63,8 @@ export const MIN_ACCENT_CONTRAST = 4.5;
 export const LAYOUT_RANGES = {
   marginMm: { min: 10, max: 30 },
   baseSizePt: { min: 8, max: 11 },
+  /** The size of the small caption of the block with the number and the dates, in points. */
+  infoCaptionSizePt: { min: 5, max: 14 },
   /**
    * The type size of a single block in points. The table and the totals stop at 11, the largest base size: their columns have fixed widths. The window
    * holds the recipient up to 12, and the footer its page number up to 9.
@@ -237,8 +239,9 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
   if (input.infoBlock !== undefined) {
     if (!isBag(input.infoBlock)) add('unknown_value', 'infoBlock');
     else {
-      onlyKeys(input.infoBlock, 'infoBlock', ['arrangement', 'free']);
+      onlyKeys(input.infoBlock, 'infoBlock', ['arrangement', 'captionSizePt', 'free']);
       if (input.infoBlock.arrangement !== undefined) oneOf(input.infoBlock, 'arrangement', 'infoBlock.arrangement', INFO_ARRANGEMENTS);
+      if (input.infoBlock.captionSizePt !== undefined) number(input.infoBlock, 'captionSizePt', 'infoBlock.captionSizePt', LAYOUT_RANGES.infoCaptionSizePt.min, LAYOUT_RANGES.infoCaptionSizePt.max);
       if (input.infoBlock.free !== undefined) freeObject(input.infoBlock.free, 'infoBlock.free', true);
     }
   }

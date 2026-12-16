@@ -353,6 +353,37 @@ test('the block with the number and the dates: dragged below the address field, 
   await expect(page.getByTestId('layout-problems')).toHaveCount(0);
   await expect.poll(async () => Math.round(((await info.boundingBox())?.width ?? 0) / mm)).toBe(170);
 
+  // The four corners are handles: the top left one moves the top edge and the left edge, the bottom right corner stays. (Invisible until the frame is hovered or selected.)
+  await info.hover();
+  const handle = (await preview.getByTestId('frame-free-resize-nw').boundingBox())!;
+  const grip = { x: handle.x + handle.width / 2, y: handle.y + handle.height / 2 };
+  const trimmed = nextPreview();
+  await page.mouse.move(grip.x, grip.y);
+  await page.mouse.down();
+  await page.mouse.move(grip.x + 10 * mm, grip.y + 3 * mm, { steps: 6 });
+  await page.mouse.up();
+  await trimmed;
+  await expect(panel.getByLabel('Belegdaten: Abstand von oben (mm)')).toHaveValue('95');
+  await expect(panel.getByLabel('Belegdaten: größte Höhe (mm)')).toHaveValue('16');
+  await expect(panel.getByLabel('Belegdaten: Breite (mm)')).toHaveValue('160');
+  await expect(panel.getByLabel('Belegdaten: Abstand vom Seitenrand (mm)')).toHaveValue('30');
+
+  // The third arrangement: caption left and value right-aligned in the same size; it has no size of the small caption.
+  await expect(panel.getByLabel('Schriftgröße der Bezeichnung (pt)')).toBeVisible();
+  const spread = nextPreview();
+  await panel.getByLabel('Bezeichnung und Wert').selectOption('spread');
+  await spread;
+  await expect(panel.getByLabel('Schriftgröße der Bezeichnung (pt)')).toHaveCount(0);
+  const roomy = nextPreview();
+  await panel.getByLabel('Belegdaten: größte Höhe (mm)').fill('19');
+  await roomy;
+  await expect(preview.getByTestId('frame-overflow')).toHaveCount(0, { timeout: 15_000 });
+  await captureScreen(page, '92a-layouts-info-spread');
+  const above = nextPreview();
+  await panel.getByLabel('Bezeichnung und Wert').selectOption('above');
+  await above;
+  await expect(preview.getByTestId('frame-overflow')).toHaveCount(0, { timeout: 15_000 });
+
   // Type that is too large for the frame: the block gets higher, and the editor says so.
   const size = panel.getByTestId('block-size-infoBlock');
   await size.fill('14');

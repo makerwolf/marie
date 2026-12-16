@@ -1091,6 +1091,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   "Einstellungen, Layouts", click frames in the preview, open and close
   sections by their headings, press Escape, choose a document kind.
   Not seen on a phone, in dark mode, in English or with a screen reader.
+  Since 2026-12-16: drag the logo and the "Belegdaten" at an upper corner,
+  and try "Links und rechts" and "Schriftgröße der Bezeichnung". A contact
+  block or a footer column in its place has no handles (only when free).
 
 - Reading again and the hint (ADR-0057): `pnpm db:migrate` (migration
   0093), `pnpm web:build`, restart the server; the installation on port

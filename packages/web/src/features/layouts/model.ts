@@ -40,17 +40,19 @@ export interface Layout {
   readonly extras?: readonly Extra[];
 }
 
-export type InfoArrangement = 'above' | 'beside';
+export type InfoArrangement = 'above' | 'beside' | 'spread';
 export interface InfoBlock {
   readonly arrangement?: InfoArrangement;
+  /** The size of the small caption in points as printed (`above` and `beside`); absent: it follows the size of the block. */
+  readonly captionSizePt?: number;
   readonly free?: FreeFrame;
 }
 
 /** The layout with a change of the information block; an object without any setting is left out, so a layout set back is the one it was. */
-export function withInfoBlock(layout: Layout, change: { arrangement?: InfoArrangement | undefined; free?: FreeFrame | undefined }): Layout {
+export function withInfoBlock(layout: Layout, change: { arrangement?: InfoArrangement | undefined; captionSizePt?: number | undefined; free?: FreeFrame | undefined }): Layout {
   const { infoBlock, ...rest } = layout;
-  const { arrangement, free } = { ...infoBlock, ...change };
-  const next: InfoBlock = { ...(arrangement !== undefined && arrangement !== 'above' && { arrangement }), ...(free !== undefined && { free }) };
+  const { arrangement, captionSizePt, free } = { ...infoBlock, ...change };
+  const next: InfoBlock = { ...(arrangement !== undefined && arrangement !== 'above' && { arrangement }), ...(captionSizePt !== undefined && { captionSizePt }), ...(free !== undefined && { free }) };
   return Object.keys(next).length === 0 ? rest : { ...rest, infoBlock: next };
 }
 

@@ -39,12 +39,10 @@ export function NumberInput({ label, value, onChange, min, max, step = 1, disabl
 }
 
 /**
- * The type size of one block. An empty field follows the base size, and shows as a placeholder what that comes to; a number is the size on paper.
+ * A size in points. An empty field follows something else and shows as a placeholder what that comes to; a number is the size on paper.
+ * `value` is the size set now (undefined: it follows), `followed` the text of the size it follows.
  */
-export function BlockSizeInput({ block, name, layout, options, problems, disabled, onChange }: { block: string; name: string; layout: Layout; options: LayoutOptions; problems: readonly Problem[]; disabled: boolean; onChange: (next: Layout) => void }) {
-  const i18n = useI18n();
-  const { t } = i18n;
-  const value = layout.type.sizes?.[block];
+export function PointSizeField({ label, value, followed, followsHint, ownHint, min, max, error, disabled, testId, onChange }: { label: string; value: number | undefined; followed: string; followsHint: string; ownHint: string; min: number; max: number; error: string | undefined; disabled: boolean; testId: string; onChange: (value: number | undefined) => void }) {
   const [text, setText] = useState(value === undefined ? '' : String(value));
   useEffect(() => {
     setText((current) => {
@@ -52,34 +50,58 @@ export function BlockSizeInput({ block, name, layout, options, problems, disable
       return typed === value ? current : value === undefined ? '' : String(value);
     });
   }, [value]);
-  const range = options.blockSizes.find((entry) => entry.block === block);
-  if (range === undefined) return null;
-  const followed = i18n.number(followedSize(range.standardPt, layout.type.baseSizePt));
-  const problem = problemAt(problems, `type.sizes.${block}`);
   return (
-    <Field label={t('layouts.size.label', { name })} error={problem === undefined ? undefined : problemWords(problem, i18n)} hint={value === undefined ? t('layouts.size.follows', { size: followed }) : t('layouts.size.own', { size: followed })}>
+    <Field label={label} error={error} hint={value === undefined ? followsHint : ownHint}>
       {(aria) => (
         <input
           className="input"
           type="number"
           inputMode="decimal"
           step={0.5}
-          min={range.min}
-          max={range.max}
+          min={min}
+          max={max}
           {...aria}
           value={text}
           placeholder={followed}
           disabled={disabled}
-          data-testid={`block-size-${block}`}
+          data-testid={testId}
           onChange={(event) => {
             setText(event.target.value);
-            if (event.target.value.trim() === '') return onChange(withBlockSize(layout, block, undefined));
+            if (event.target.value.trim() === '') return onChange(undefined);
             const parsed = Number(event.target.value.replace(',', '.'));
-            if (Number.isFinite(parsed)) onChange(withBlockSize(layout, block, parsed));
+            if (Number.isFinite(parsed)) onChange(parsed);
           }}
         />
       )}
     </Field>
+  );
+}
+
+/**
+ * The type size of one block. An empty field follows the base size, and shows as a placeholder what that comes to; a number is the size on paper.
+ * `label` is the whole label of the field; without it the label is "<name>: type size (pt)".
+ */
+export function BlockSizeInput({ block, name, label, layout, options, problems, disabled, onChange }: { block: string; name: string; label?: string; layout: Layout; options: LayoutOptions; problems: readonly Problem[]; disabled: boolean; onChange: (next: Layout) => void }) {
+  const i18n = useI18n();
+  const { t } = i18n;
+  const range = options.blockSizes.find((entry) => entry.block === block);
+  if (range === undefined) return null;
+  const followed = i18n.number(followedSize(range.standardPt, layout.type.baseSizePt));
+  const problem = problemAt(problems, `type.sizes.${block}`);
+  return (
+    <PointSizeField
+      label={label ?? t('layouts.size.label', { name })}
+      value={layout.type.sizes?.[block]}
+      followed={followed}
+      followsHint={t('layouts.size.follows', { size: followed })}
+      ownHint={t('layouts.size.own', { size: followed })}
+      min={range.min}
+      max={range.max}
+      error={problem === undefined ? undefined : problemWords(problem, i18n)}
+      disabled={disabled}
+      testId={`block-size-${block}`}
+      onChange={(size) => onChange(withBlockSize(layout, block, size))}
+    />
   );
 }
 

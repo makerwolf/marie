@@ -519,22 +519,50 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   if (seller.taxNumber !== undefined) facts.push([label(labels, 'sellerTaxNumber'), seller.taxNumber]);
   const ki = k.infoBlock;
   const beside = m.info.arrangement === 'beside';
+  const spread = m.info.arrangement === 'spread';
+  /** The size of the small caption on paper when it has one of its own; else 7.5 points times the scale of the block, as it always was. */
+  const ownCaptionPt = m.info.captionSizePt;
+  const kc = ownCaptionPt === undefined ? ki : ownCaptionPt / 7.5;
+  /** The distance after a fact: the small arrangements leave less than the one with the caption above. */
+  const factGap = beside || spread ? 2 * ki : 3 * ki;
+  /** The distance of the value from the top of its caption in `above`: 9 points of the block's scale, or (own caption size) the height of the caption itself. */
+  const captionRoom = (key: string, width: number): number => (ownCaptionPt === undefined ? 9 * ki : height(key, width, 7.5, 'regular', kc));
   /** The width of the captions when they stand on the left of the values: the widest one, at most 55 % of the column. */
   const captionWidth = (columnWidth: number): number => {
-    const widest = Math.max(...facts.map(([key]) => doc.font(faceFor('regular', key)).fontSize(7.5 * ki).widthOfString(key)));
+    const widest = Math.max(...facts.map(([key]) => doc.font(faceFor('regular', key)).fontSize(7.5 * kc).widthOfString(key)));
     return Math.min(widest + 8 * ki, columnWidth * 0.55);
   };
   /** Draws one fact (`draw`), or only measures it: the height it takes, with the distance to the next one. */
   const fact = ([key, value]: [string, string], x: number, top: number, width: number, draw: boolean): number => {
+    if (spread) {
+      // Caption on the left edge, value right-aligned at the right edge, both in the size of the values. When the two do not fit on one line the value
+      // goes to the line below, so that a number is not broken in its middle.
+      const wide = (entry: string): number => doc.font(faceFor('regular', entry)).fontSize(9 * ki).widthOfString(entry) + 1;
+      const own = wide(key);
+      const valueWidth = width - own - 6 * ki;
+      if (wide(value) <= valueWidth) {
+        if (draw) text(key, x, top, { k: ki, size: 9, color: GRAY, width: own });
+        if (draw) text(value, x + own + 6 * ki, top, { k: ki, size: 9, width: valueWidth, align: 'right' });
+        return Math.max(height(key, own, 9, 'regular', ki), height(value, valueWidth, 9, 'regular', ki)) + factGap;
+      }
+      const keyHeight = height(key, width, 9, 'regular', ki);
+      if (draw) text(key, x, top, { k: ki, size: 9, color: GRAY, width });
+      if (draw) text(value, x, top + keyHeight, { k: ki, size: 9, width, align: 'right' });
+      return keyHeight + height(value, width, 9, 'regular', ki) + factGap;
+    }
     if (!beside) {
-      if (draw) text(key, x, top, { k: ki, size: 7.5, color: GRAY, width });
-      return 9 * ki + (draw ? text(value, x, top + 9 * ki, { k: ki, size: 9, width }) : height(value, width, 9, 'regular', ki)) + 3 * ki;
+      const room = captionRoom(key, width);
+      if (draw) text(key, x, top, { k: kc, size: 7.5, color: GRAY, width });
+      return room + (draw ? text(value, x, top + room, { k: ki, size: 9, width }) : height(value, width, 9, 'regular', ki)) + 3 * ki;
     }
     const left = captionWidth(width);
-    // The caption is set lower by the difference of the two sizes, so both stand on one line.
-    if (draw) text(key, x, top + 1.4 * ki, { k: ki, size: 7.5, color: GRAY, width: left - 4 * ki });
-    if (draw) text(value, x + left, top, { k: ki, size: 9, width: width - left });
-    return Math.max(height(key, left - 4 * ki, 7.5, 'regular', ki) + 1.4 * ki, height(value, width - left, 9, 'regular', ki)) + 2 * ki;
+    // The caption is set lower by the difference of the two sizes, so both stand on one line; a caption larger than the value sets the value lower.
+    const offset = ownCaptionPt === undefined ? 1.4 * ki : ((9 * ki - ownCaptionPt) * 1.4) / 1.5;
+    const captionDown = Math.max(0, offset);
+    const valueDown = Math.max(0, -offset);
+    if (draw) text(key, x, top + captionDown, { k: kc, size: 7.5, color: GRAY, width: left - 4 * ki });
+    if (draw) text(value, x + left, top + valueDown, { k: ki, size: 9, width: width - left });
+    return Math.max(height(key, left - 4 * ki, 7.5, 'regular', kc) + captionDown, height(value, width - left, 9, 'regular', ki) + valueDown) + 2 * ki;
   };
   let infoY = Math.max(m.recipientY, contactBottom);
   const freeInfo = m.info.free;
@@ -542,7 +570,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     // A free frame: the facts fill its height and go on in the next column; as few columns as needed. When even the most columns do not hold them the block grows:
     // the number, the dates and the tax numbers are never left out.
     const columnGap = 10;
-    const most = Math.max(1, Math.floor((freeInfo.width + columnGap) / ((beside ? 45 : 25) * MM + columnGap)));
+    const most = Math.max(1, Math.floor((freeInfo.width + columnGap) / ((beside || spread ? 45 : 25) * MM + columnGap)));
     const flow = (columns: number, room: number): { width: number; tops: Array<{ column: number; top: number }>; used: number } | undefined => {
       const width = (freeInfo.width - columnGap * (columns - 1)) / columns;
       const tops: Array<{ column: number; top: number }> = [];
@@ -552,7 +580,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
       for (const entry of facts) {
         const need = fact(entry, 0, 0, width, false);
         // The distance after the last fact of a column needs no room.
-        const bare = need - (beside ? 2 : 3) * ki;
+        const bare = need - factGap;
         if (top > 0 && top + bare > room) {
           column += 1;
           top = 0;
@@ -577,15 +605,15 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     frame('infoBlock', freeInfo.x, freeInfo.y, freeInfo.width, freeInfo.maxHeight, { overflow });
   } else {
     const infoTop = infoY;
-    if (beside) for (const entry of facts) infoY += fact(entry, infoX, infoY, m.info.width, true);
+    if (beside || spread) for (const entry of facts) infoY += fact(entry, infoX, infoY, m.info.width, true);
     else {
       for (const [key, value] of facts) {
-        text(key, infoX, infoY, { k: ki, size: 7.5, color: GRAY, width: m.info.width });
-        infoY += 9 * ki;
+        text(key, infoX, infoY, { k: kc, size: 7.5, color: GRAY, width: m.info.width });
+        infoY += captionRoom(key, m.info.width);
         infoY += text(value, infoX, infoY, { k: ki, size: 9, width: m.info.width }) + 3 * ki;
       }
     }
-    frame('infoBlock', infoX, infoTop, m.info.width, Math.max(0, infoY - infoTop - 3 * ki));
+    frame('infoBlock', infoX, infoTop, m.info.width, Math.max(0, infoY - infoTop - factGap));
   }
 
   // Title, then the texts above the table.

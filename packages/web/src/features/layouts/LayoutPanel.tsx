@@ -1,13 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useI18n, type MessageKey } from '../../i18n';
 import { Field } from '../../ui/Field';
-import { BlockSizeInput, CheckInput, Group, NumberInput, SelectInput, SignButton, type Choice } from './controls';
+import { BlockSizeInput, PointSizeField, CheckInput, Group, NumberInput, SelectInput, SignButton, type Choice } from './controls';
 import { ExtrasSection } from './ExtrasSection';
 import { FooterEditor } from './FooterEditor';
 import { ImageControl } from './ImageControl';
 import { PositionControl } from './FreeControls';
 import { freeBoxOf, startBox, withFree, withoutFree, type Box, type Target } from './freePosition';
-import { columnName, contrastOnWhite, deviationColumns, moved, paperSettings, problemAt, problemWords, withDeviation, withInfoBlock, withPaperSettings, type FollowingPages, type Layout, type LayoutOptions, type PageFrame, type Place, type Problem, type Side, type Working } from './model';
+import { columnName, contrastOnWhite, deviationColumns, followedSize, moved, paperSettings, problemAt, problemWords, withDeviation, withInfoBlock, withPaperSettings, type FollowingPages, type Layout, type LayoutOptions, type PageFrame, type Place, type Problem, type Side, type Working } from './model';
 import type { Selection } from './sections';
 import styles from './Layouts.module.css';
 
@@ -43,6 +43,9 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
   const logoFree = freeBoxOf(layout, { element: 'logo' });
   const contactFree = freeBoxOf(layout, { element: 'contact' });
   const infoFree = freeBoxOf(layout, { element: 'infoBlock' });
+  /** The size the values of the document data have now: their own, or following the base size. */
+  const infoValueSize = layout.type.sizes?.infoBlock ?? followedSize(9, layout.type.baseSizePt);
+  const captionProblem = problemAt(problems, 'infoBlock.captionSizePt');
   /** The type size of one block; every block of the page has such a field in its group. */
   const size = (block: string, off = disabled) => <BlockSizeInput block={block} name={t(`layouts.size.block.${block}` as MessageKey)} layout={layout} options={options} problems={problems} disabled={off} onChange={(next) => onChange({ ...working, layout: next })} />;
   const placeChoices: Choice[] = (['left', 'center', 'right'] as const).map((value) => ({ value, label: t(`layouts.place.${value}`) }));
@@ -239,11 +242,26 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
         <SelectInput
           label={t('layouts.info.arrangement')}
           value={layout.infoBlock?.arrangement ?? 'above'}
-          choices={(['above', 'beside'] as const).map((value) => ({ value, label: t(`layouts.info.arrangement.${value}`) }))}
+          choices={(['above', 'beside', 'spread'] as const).map((value) => ({ value, label: t(`layouts.info.arrangement.${value}`) }))}
           disabled={disabled}
-          onChange={(value) => onChange({ ...working, layout: withInfoBlock(layout, { arrangement: value === 'beside' ? 'beside' : 'above' }) })}
+          onChange={(value) => onChange({ ...working, layout: withInfoBlock(layout, { arrangement: value === 'beside' || value === 'spread' ? value : 'above' }) })}
         />
-        {size('infoBlock')}
+        <BlockSizeInput block="infoBlock" name={t('layouts.size.block.infoBlock')} label={t('layouts.info.valueSize')} layout={layout} options={options} problems={problems} disabled={disabled} onChange={(next) => onChange({ ...working, layout: next })} />
+        {layout.infoBlock?.arrangement !== 'spread' && (
+          <PointSizeField
+            label={t('layouts.info.captionSize')}
+            value={layout.infoBlock?.captionSizePt}
+            followed={i18n.number(followedSize(ranges.infoCaptionStandardPt, infoValueSize))}
+            followsHint={t('layouts.info.captionSize.follows', { size: i18n.number(followedSize(ranges.infoCaptionStandardPt, infoValueSize)) })}
+            ownHint={t('layouts.info.captionSize.own', { size: i18n.number(followedSize(ranges.infoCaptionStandardPt, infoValueSize)) })}
+            min={ranges.infoCaptionSizePt.min}
+            max={ranges.infoCaptionSizePt.max}
+            error={captionProblem === undefined ? undefined : problemWords(captionProblem, i18n)}
+            disabled={disabled}
+            testId="info-caption-size"
+            onChange={(captionSizePt) => onChange({ ...working, layout: withInfoBlock(layout, { captionSizePt }) })}
+          />
+        )}
       </Group>
 
       <Group section="title" title={t('layouts.section.title')}>
