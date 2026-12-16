@@ -250,7 +250,8 @@ passt: Steht auf dem Beleg „Diesel“, kommt die Zeile mit der Beschreibung �
   MARIE prüft die Antwort noch einmal gegen die Kategorien, die der Beleg wirklich haben darf, bevor sie gespeichert wird.
 - **Steuercode.** Er folgt den Regeln des Abschnitts über frühere Belege ([belege.md](belege.md)): zuerst, was frühere
   Zeilen dieses Lieferanten mit dieser Kategorie und diesem Satz hatten, sonst der übliche Code der Kategorie, wenn
-  sein Satz zur Zeile passt, sonst keiner. Bei 0 % schlägt MARIE nie einen Code vor.
+  sein Satz zur Zeile passt, sonst keiner. Bei 0 % schlägt MARIE aus dem Satz allein nie einen Code vor; die einzige
+  Ausnahme ist der Hinweis auf dem Dokument (siehe unten).
 - **Marken.** Die Kategorie trägt den Hinweis **Aus dem Inhalt des Belegs vorgeschlagen, bitte prüfen**, der Steuercode
   **Aus der Kategorie vorgeschlagen, bitte prüfen** (wenn er der übliche Code der Kategorie ist). Sind frühere Belege
   desselben Lieferanten zur selben Kategorie gekommen, steht stattdessen die ruhige Marke **Wie bei früheren Belegen
@@ -258,6 +259,20 @@ passt: Steht auf dem Beleg „Diesel“, kommt die Zeile mit der Beschreibung �
 - **Wenn es nicht klappt.** Antwortet das Modell zu spät oder unbrauchbar, bleibt der Lauf gültig; der Kasten sagt
   „Die Kategorien konnten nicht aus dem Inhalt des Belegs vorgeschlagen werden; die Zeilen haben keine.“ Ein Vorschlag
   steht nur in Feldern, die Sie noch nicht gesetzt haben.
+
+### Ein Hinweis auf dem Dokument
+
+Steht im Text eines PDF-Belegs, dass es sich um eine steuerfreie **innergemeinschaftliche Lieferung** handelt (zum
+Beispiel „Steuerfrei - Innergemeinschaftliche Lieferung - Artikel 138 Richtlinie 2006/112/EC“, auch englisch,
+französisch, italienisch, spanisch oder niederländisch), schlägt MARIE für die Zeilen **ohne Steuer** den Steuercode des
+**innergemeinschaftlichen Erwerbs** Ihres Landes vor (in Österreich zu 20 %). Das gilt nur für Ausgabenbelege, nicht
+für einen Lieferanten mit der UID-Nummer Ihres eigenen Landes, und es braucht keine Kategorie. Der Code trägt die Marke
+**Auf dem Dokument steht „innergemeinschaftliche Lieferung“, bitte prüfen**; sie bleibt auch, wenn Sie eine Kategorie
+wählen, und verschwindet, wenn Sie den Code ändern. Die Beträge der Zeile bleiben, wie sie gelesen wurden.
+Grenzen: nur PDFs mit Text (kein Foto, kein Scan), nur bei laufender Belegerkennung; steht zugleich ein Hinweis auf
+„Steuerschuldnerschaft des Leistungsempfängers“ (Reverse Charge) oder ein Dreiecksgeschäft auf dem Dokument, ist der
+Fall nicht eindeutig und MARIE schlägt nichts vor; bei Waren zu einem ermäßigten Satz ist der Code mit 20 % falsch, bis
+Sie ihn ändern; eine strukturierte E-Rechnung bekommt keinen solchen Vorschlag.
 
 ### Ein Hinweis von Ihnen
 

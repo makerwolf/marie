@@ -400,4 +400,55 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
     expect(body).toMatchObject({ id: 't-usd', target: { receiptId: 'r-usd' } });
     expect(JSON.stringify(body)).not.toContain('amount');
   });
+  describe('the booking text', () => {
+    const DEFAULT = 'Papier Müller GmbH DOC-r-1';
+
+    it('is prefilled with supplier and number, labelled and described, and not sent while it is the default or blank', async () => {
+      const api = mockApi(routes({ 'POST /api/commands/receipt.book': () => ok({ entry: booked.entry, warnings: [] }) }));
+      const { user, dialog } = await openDialog();
+      const field = await within(dialog).findByLabelText('Buchungstext (freiwillig)');
+      expect(field).toHaveValue(DEFAULT);
+      expect(field).toHaveAttribute('maxlength', '500');
+      expect(field).toHaveAccessibleDescription(/Ist das Feld leer, gilt der vorgegebene Text/u);
+      await user.clear(field);
+      await user.click(within(dialog).getByRole('button', { name: /Entwurf erstellen/u }));
+      await within(dialog).findByTestId('post-entry');
+      expect(api.callsTo('POST /api/commands/receipt.book')[0]?.body).not.toHaveProperty('description');
+    });
+
+    it('is sent trimmed with receipt.book once it was changed, and survives "discard the draft, back to the form"', async () => {
+      const api = mockApi(routes({ 'POST /api/commands/receipt.book': () => ok({ entry: booked.entry, warnings: [] }), 'POST /api/commands/journal.draft.discard': () => ok({}) }));
+      const { user, dialog } = await openDialog();
+      const field = await within(dialog).findByLabelText('Buchungstext (freiwillig)');
+      await user.clear(field);
+      await user.type(field, '  Büropapier März ');
+      await user.click(within(dialog).getByRole('button', { name: /Entwurf erstellen/u }));
+      await within(dialog).findByTestId('post-entry');
+      expect(api.callsTo('POST /api/commands/receipt.book')[0]?.body).toMatchObject({ id: 'r-1', description: 'Büropapier März' });
+      await user.click(within(dialog).getByRole('button', { name: /Entwurf verwerfen/u }));
+      expect(await within(dialog).findByLabelText('Buchungstext (freiwillig)')).toHaveValue('  Büropapier März ');
+    });
+
+    it('goes to a single movement through bank_transaction.match', async () => {
+      const api = mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [strongSuggestion] })), 'POST /api/commands/bank_transaction.match': () => ok(booked) }));
+      const { user, dialog } = await openDialog();
+      await within(dialog).findByRole('radio', { name: /Passt sehr wahrscheinlich/u });
+      await user.type(within(dialog).getByLabelText('Buchungstext (freiwillig)'), ' neu');
+      await user.click(within(dialog).getByRole('button', { name: /Entwurf erstellen/u }));
+      await within(dialog).findByTestId('book-via');
+      expect(api.callsTo('POST /api/commands/bank_transaction.match')[0]?.body).toMatchObject({ id: 't-1', target: { receiptId: 'r-1', description: `${DEFAULT} neu` } });
+    });
+
+    it('is not offered for a payment of several documents, which says where its text comes from', async () => {
+      const group = { transaction: movement('t-g', { amount: -240_00, openAmount: -240_00 }), rule: 'numbers', sum: 240_00, ambiguous: false, strong: true, reasons: [{ code: 'number_in_remittance', number: 'ER-1' }], documents: [{ kind: 'receipt', id: 'r-1', number: 'ER-1', name: 'Papier Müller GmbH', openAmount: 120_00, date: '2026-05-03' }, { kind: 'receipt', id: 'r-2', number: 'ER-2', name: 'Papier Müller GmbH', openAmount: 120_00, date: '2026-05-04' }] };
+      const api = mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ collective: [group] })), 'POST /api/commands/bank_transaction.settle': () => ok(booked) }));
+      const { user, dialog } = await openDialog();
+      await within(dialog).findByRole('radio', { name: /Sammelzahlung/u });
+      expect(within(dialog).queryByLabelText('Buchungstext (freiwillig)')).not.toBeInTheDocument();
+      expect(within(dialog).getByTestId('book-text-collective')).toHaveTextContent('von der Kontobewegung');
+      await user.click(within(dialog).getByRole('button', { name: /Entwurf erstellen/u }));
+      await within(dialog).findByTestId('book-via');
+      expect(JSON.stringify(api.callsTo('POST /api/commands/bank_transaction.settle')[0]?.body)).not.toContain('description');
+    });
+  });
 });

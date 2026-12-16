@@ -106,8 +106,10 @@ in the benchmark).
    the rate that was read.
 3. Otherwise none.
 
-At 0 % no code is ever proposed: reverse charge, a small business and an
-exempt supply cannot be told apart from the rate. A code is never
+At 0 % no code is ever proposed from the rate: reverse charge, a small
+business and an exempt supply cannot be told apart from the rate. (One
+exception since 2026-12-16: a note printed on the document, see "A tax
+note on the document" below.) A code is never
 derived from the rate alone. The vehicles of the settings (ADR-0038)
 play no part: "Diesel" leads to the vehicle category with its default
 code, and the history proposes the right one from the second receipt on.
@@ -253,6 +255,53 @@ real model, so whether it improves the categories is not measured;
 no e2e test of either addition; nothing was seen by eye, on a phone, in
 dark mode or in English; the sentences were not read by the owner.
 
+## A tax note on the document (2026-12-16)
+
+The owner's case: a supplier in another EU member state prints "Steuerfrei -
+Innergemeinschaftliche Lieferung - Artikel 138 Richtlinie 2006/112/EC" on a
+0 % invoice. The words say what the rate cannot, so the code is proposed.
+
+**What is built.**
+
+- `packages/extraction/src/ollama-vision/tax-note.ts`: a pure function over
+  the compact text of the PDF (`TextEvidence.compact`, accents folded again
+  there). It says `intra_community_supply` for the supply of goods in German,
+  English (also "intra-EU supply"), French, Italian, Spanish and Dutch, also
+  across a hyphen or a line break. It says nothing for a service
+  ("Leistung"), an acquisition ("Erwerb"), a phrase after a negation ("keine
+  innergemeinschaftliche Lieferung"), and when the text also holds a
+  reverse-charge note (Steuerschuldnerschaft, Übergang der Steuerschuld,
+  autoliquidation, ...) or a triangular-transaction note. The model is never
+  asked: prompt and JSON schema are untouched. The result is the optional
+  prediction field `taxNote` (not scored by the benchmark: it is not in its
+  field list); `POSTPROCESS_VERSION` is 3.
+- `receipt.store_extraction` resolves the code country-neutrally: of the
+  organization's country, valid on the date of the receipt, usable for a
+  purchase (the side rule of `taxCodeRatesOf`) with category
+  `intra_community`; exactly one such code, else none. In Austria that is
+  `AT:vat.intra_community_acquisition`. Expense receipts only; none when the
+  supplier VAT id that was read starts with the organization's own country
+  code. It works without a category and when the assigning step failed or did
+  not run.
+- `proposeFromPrediction`: the code goes on every proposed line with tax 0
+  and a net that is not 0, over the history and the default of the category.
+  Lines with tax keep the rules of section 5. Net and tax stay as read. The
+  field `lineTaxCodes` records it with source `document_note` and reason
+  `from_document_note` (level `check`; no migration, the field name existed).
+- Review page: the mark "Auf dem Dokument steht „innergemeinschaftliche
+  Lieferung“, bitte prüfen" stands on the code by itself, also without a
+  category and after the person chose one, until the code changes. It counts
+  as a field to look at. The history proposals and the default code of a
+  chosen category fill empty codes only and do not replace it.
+
+**Limits.** Only PDFs with a text layer (no scan, no photo; OCR is not
+built). It needs the model run, so nothing happens with the extraction off.
+Austria has one acquisition code, at 20 %: goods at a reduced rate get the
+wrong code until the person changes it. A structured e-invoice gets none
+(its category code is not read into a tax code). Other notes (reverse
+charge, export, small business) are not read. The phrases were tried on the
+text of one real invoice (German); not run against a real model; the sentence was not read by the owner.
+
 ## Order of building
 
 1. Section 1 (lines from the totals, stated totals, the count).
@@ -287,3 +336,21 @@ measured in the benchmark with the template's categories.
   a wrong tax code is the most expensive mistake on the page.
 - **Bind vehicles to receipts now:** right for the deduction, but a slice
   of its own.
+
+## As built (2026-12-16, the description of a line)
+
+The description of a receipt line was stored (at most 300 characters) and often held what the reading found ("Diesel"), but no
+screen showed it. `AmountBlock` has an opt-in prop `descriptions`: the review page and the template of a receipt series switch it
+on, the booking without a document on the bank page does not.
+
+- The field "Beschreibung (freiwillig)" has the name of the chosen category as its placeholder, because a blank description is
+  saved as that name (`reviewForm.ts`, `seriesForm.ts`: unchanged rule). It is read-only with the form.
+- A description that still equals the name of the category before is that name: when the category changes (the choice, or a
+  proposal of the supplier history) it becomes blank and follows the new one; any other text stays. One pure helper,
+  `descriptionAfterCategory` in `reviewForm.ts`, serves both places.
+- An edit is unsaved input and leaves the marks of a proposal on category and tax code alone (they compare those two fields
+  only); the mark of the lines as a whole ("Die Summen gehen nicht auf" and the like) goes with any change of a line, as before.
+- A refusal of `lines.N.description` shows at the field (it was mapped to the amount before).
+- Limits: the field is not offered for a booking without a document; the extraction, the e-invoice reading and the import are
+  unchanged; not seen on a real phone or in English by eye (the e2e test of the phone review takes its accessibility check
+  with the date field scrolled into clear view, because the longer form moved it under the sticky bar).

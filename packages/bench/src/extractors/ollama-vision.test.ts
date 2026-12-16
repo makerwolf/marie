@@ -64,7 +64,7 @@ describe('ollama-vision extractor', () => {
       read: async (document: { mimeType: string }) => {
         asked.push(document.mimeType);
         if (fail) throw new Error('no memory');
-        return { lines: ['Nimmerhandel OG Kassabon', 'SUMME EUR 43,04'], layout: [] };
+        return { lines: ['Nimmerhandel OG Kassabon', 'Innergemeinschaftliche Lieferung', 'SUMME EUR 43,04'], layout: [] };
       },
     };
     const extractor = createOllamaVision({ model: 'vision-test:8b', baseUrl: mock.url, ocr });
@@ -72,7 +72,9 @@ describe('ollama-vision extractor', () => {
     await extractor.extract(await input());
     expect(asked).toEqual([]);
     const image = { bytes: new Uint8Array(await renderPdfPage((await input()).bytes, 1, 800)), mimeType: 'image/png' };
-    expect((await extractor.extract(image)).fields.gross?.reasons).toContain('ocr_grounded');
+    const scanned = (await extractor.extract(image)).fields;
+    expect(scanned.gross?.reasons).toContain('ocr_grounded');
+    expect(scanned.taxNote).toBeUndefined(); // a tax note comes from a text layer only: recognised text checks, it proposes nothing
     expect(asked).toEqual(['image/png']);
     fail = true;
     expect((await extractor.extract(image)).fields.gross?.reasons).toContain('no_text_layer');
@@ -87,7 +89,7 @@ describe('ollama-vision extractor', () => {
     const old = createOllamaVision({ model: 'vision-test:8b', baseUrl: started.url, promptVersion: '1' });
     await old.extract(await input());
     expect(system()).not.toContain('Never copy the issue date');
-    expect(old.version).toBe('prompt1-schema2-post2');
+    expect(old.version).toBe('prompt1-schema2-post3');
     expect(() => createOllamaVision({ model: 'vision-test:8b', baseUrl: started.url, promptVersion: '9' })).toThrow(/prompt version/);
   });
 
@@ -177,7 +179,7 @@ describe('ollama-vision in the runner', () => {
       ollamaVersion: '0.40.18',
       promptVersion: '3',
       schemaVersion: '2',
-      postprocessVersion: '2',
+      postprocessVersion: '3',
       options: { temperature: 0, seed: 42 },
       render: { maxPages: 3, maxLongSide: 1600 },
     });

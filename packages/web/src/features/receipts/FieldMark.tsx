@@ -45,14 +45,14 @@ export function HistoryMark({ id }: { id: string }) {
  * category (ADR-0057 section 6): level `check` (words and an eye, never quiet), a kind of its own for the source. Counted by the note like
  * any other mark that asks for a look; the quiet history mark stands instead when the history proposes the same category.
  */
-export function ContentMark({ id, source }: { id: string; source: 'content' | 'category' }) {
+export function ContentMark({ id, source }: { id: string; source: 'content' | 'category' | 'document' }) {
   const { t } = useI18n();
   return (
     <span id={id} className="field-mark" data-level="check" data-source={source} data-testid="field-mark">
       <span className="mark-badge">
         <Icon name="eye" size={16} />
         <span className="visually-hidden">{t('extraction.mark.prefix')}</span>
-        <span>{t(source === 'content' ? 'extraction.mark.content' : 'extraction.mark.category')}</span>
+        <span>{t(source === 'content' ? 'extraction.mark.content' : source === 'document' ? 'extraction.mark.document' : 'extraction.mark.category')}</span>
       </span>
     </span>
   );

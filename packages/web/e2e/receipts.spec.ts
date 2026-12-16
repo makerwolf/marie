@@ -259,6 +259,9 @@ test('booking: payment date and account, the draft and its warnings before posti
   await expect(dialog).toBeVisible();
   await expect(dialog.getByLabel('Leistungsdatum')).toHaveValue('15.03.2026');
   await dialog.getByLabel('Bezahlt am').fill('20.3.2026');
+  // The booking text starts as supplier and number; a changed one is the text of the entry.
+  await expect(dialog.getByLabel('Buchungstext (freiwillig)')).toHaveValue('Bürobedarf Hofer GmbH 2026-0042');
+  await dialog.getByLabel('Buchungstext (freiwillig)').fill('Büromaterial für das Frühjahr');
   await captureScreen(page, '26-book-form', { fullPage: false });
   await dialog.getByRole('radio', { name: /Bank/u }).check();
   await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).click();
@@ -286,7 +289,7 @@ test('booking: payment date and account, the draft and its warnings before posti
 
   // The journal, newest first, with the amount from the list and the receipt link in the row.
   await page.goto('/journal');
-  const row = page.getByRole('row', { name: /Bürobedarf Hofer GmbH 2026-0042/u });
+  const row = page.getByRole('row', { name: /Büromaterial für das Frühjahr/u });
   await expect(row).toContainText(/17,50\s€/u);
   await expect(row.getByRole('link', { name: 'Beleg ansehen' })).toBeVisible();
   await captureScreen(page, '30-journal-with-receipt');
@@ -575,7 +578,12 @@ test('model proposal: the note and the marks on the fields (the answer of receip
   await page.setViewportSize({ width: 360, height: 740 });
   await expect(page.getByRole('tab', { name: 'Felder' })).toHaveAttribute('aria-selected', 'true');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  await captureScreen(page, 'phone-34-review-model-marks');
+  // A longer fields form (the description of each line) moves what the sticky bar covers: put the date into clear view.
+  await captureScreen(page, 'phone-34-review-model-marks', {
+    settle: async () => {
+      await form.getByLabel(/^(Belegdatum|Issue date)$/u).evaluate((element) => element.scrollIntoView({ block: 'center' }));
+    },
+  });
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.unroute('**/api/commands/receipt.get');
 });

@@ -83,3 +83,9 @@ numbers say that the parts work together, not how real receipts fare.
 - The text that was read cannot be seen anywhere, and no value is marked on
   the document, although the positions would allow it.
 - Receipts read before are not checked afterwards; reading again does it.
+
+## Recognised text and the tax note (ADR-0057)
+
+A tax note ("Innergemeinschaftliche Lieferung") is read from a text layer
+only. The same words in recognised text give no tax code: the text
+recognition checks values, it proposes none.

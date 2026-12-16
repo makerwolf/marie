@@ -29,6 +29,9 @@ export const RateBpSchema = z.number().int().min(0).max(10_000);
 export const SUBJECT_MAX = 80;
 export const SubjectSchema = z.string().min(1).max(SUBJECT_MAX);
 
+/** The notes on a document the text layer can show. */
+export const TAX_NOTES = ['intra_community_supply'] as const;
+
 export const TaxLineSchema = z.strictObject({
   rateBp: RateBpSchema,
   base: MinorUnitsSchema,
@@ -100,6 +103,8 @@ export const PredictionSchema = z.strictObject({
     lines: scored(z.array(LineSchema)).optional(),
     /** What was bought, for the document as a whole: used when there is no tax breakdown (ADR-0057 section 3). No confidence is given for it. */
     subject: scored(SubjectSchema).optional(),
+    /** A note on the document that says what kind of supply it is, found in the text layer (never asked of the model; ADR-0057 "A tax note on the document"). Absent when none. */
+    taxNote: scored(z.enum(TAX_NOTES)).optional(),
   }),
 });
 export type Prediction = z.infer<typeof PredictionSchema>;
