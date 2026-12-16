@@ -305,9 +305,14 @@ describe('marks of a model run next to the rules (ADR-0060 slice 3)', () => {
     expect(markOf('Belegnummer')).toHaveTextContent('MARIE und das Modell haben hier Verschiedenes gelesen');
     expect(markOf('Belegnummer')).not.toHaveTextContent('Nicht im Text des Dokuments gefunden.');
     // a name from the books that the model contradicts says the difference, not only where it comes from
-    expect(markOf('Lieferant')).toHaveTextContent('MARIE und das Modell haben hier Verschiedenes gelesen');
-    expect(markOf('Lieferant')).toHaveTextContent('Nur beim Namen steht der aus Ihren Kontakten oder Belegen');
+    expect(markOf('Lieferant')).toHaveTextContent('Das Modell hat einen anderen Namen gelesen. Eingetragen ist der Name aus Ihren Kontakten oder früheren Belegen mit dieser UID.');
     expect(markOf('Lieferant')).toHaveTextContent('Bitte prüfen');
+  });
+
+  it('does not claim that a kind the readers differ on comes from the text', () => {
+    show(jointReceipt([field('kind', 'check', ['kind_keyword', 'readers_differ'])]));
+    expect(markOf('Art des Belegs')).toHaveTextContent('MARIE und das Modell haben die Art des Belegs verschieden gelesen.');
+    expect(markOf('Art des Belegs')).not.toHaveTextContent('Eingetragen ist');
   });
 
   it('keeps a quiet name from the books quiet and with its sentence, and needs no sentence for agree or read by rules', () => {
