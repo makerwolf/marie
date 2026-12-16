@@ -72,7 +72,8 @@ test('inbox: empty state, upload of several files, a duplicate, a refusal, drag 
   await page.getByTestId('file-input').setInputFiles([{ name: 'virus.pdf', mimeType: 'application/pdf', buffer: Buffer.from('MZ this is not a pdf') }]);
   await expect(uploads.getByRole('alert')).toContainText('Abgelehnt');
 
-  // Drag and drop anywhere on the page.
+  // Drag and drop anywhere on the page. The hint goes with the file and is shown there; its field is empty again.
+  await page.getByTestId('upload-hint').fill('Tankrechnung Firmenauto');
   const dropped = makePng(320, 240, 5).toString('base64');
   await page.evaluate(async (base64) => {
     const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0));
@@ -90,6 +91,8 @@ test('inbox: empty state, upload of several files, a duplicate, a refusal, drag 
   }, dropped);
   await expect(uploads.getByText('Neu im Eingang')).toHaveCount(3);
   await expect(page.getByTestId('drop-overlay')).toBeHidden();
+  await expect(uploads.getByTestId('upload-item-hint')).toHaveText(['Hinweis beim Beleg gespeichert: „Tankrechnung Firmenauto“']);
+  await expect(page.getByTestId('upload-hint')).toHaveValue('');
   await captureScreen(page, '22-inbox-uploads');
 
   // The list: newest first, with the file type and what is missing.

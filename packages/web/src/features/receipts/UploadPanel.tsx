@@ -11,6 +11,13 @@ function sizeText(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
+/** The field of the hint is empty again after an upload, so each file says what became of the hint it was sent with. */
+function hintTextOf(item: UploadItem): 'upload.hint.sent' | 'upload.hint.taken' | 'upload.hint.duplicate' | 'upload.hint.notRead' {
+  if (item.state === 'duplicate') return 'upload.hint.duplicate';
+  if (item.state === 'new') return item.hintTaken === true ? 'upload.hint.taken' : 'upload.hint.notRead';
+  return 'upload.hint.sent';
+}
+
 /** The files being uploaded and what became of each: new, already there (link to the existing receipt), refused (with the reason). */
 export function UploadPanel({ items, onDismiss, onClear }: { items: readonly UploadItem[]; onDismiss: (id: number) => void; onClear: () => void }) {
   const i18n = useI18n();
@@ -36,6 +43,11 @@ export function UploadPanel({ items, onDismiss, onClear }: { items: readonly Upl
               <div className={styles['uploadName']}>
                 <strong>{item.name}</strong> <span className="muted">{sizeText(item.size)}</span>
                 {item.direction === 'income' && <span className={`${styles['incomeMark']} ${styles['uploadMark']}`}>{t('receipts.income.mark')}</span>}
+                {item.extractionHint !== undefined && (
+                  <small className={`muted ${styles['uploadHint']}`} data-testid="upload-item-hint">
+                    {t(hintTextOf(item), { hint: item.extractionHint })}
+                  </small>
+                )}
               </div>
               <div className={styles['uploadResult']}>
                 {item.state === 'waiting' && <span className="muted">{t('upload.state.waiting')}</span>}

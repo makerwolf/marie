@@ -215,6 +215,10 @@
   white-space: nowrap;
 }
 
+.uploadHint {
+  display: block;
+}
+
 .uploadMark {
   margin-inline-start: var(--space-2);
 }

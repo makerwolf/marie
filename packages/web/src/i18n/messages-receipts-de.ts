@@ -66,6 +66,10 @@ export const receiptsDe = {
   'upload.openExisting': 'Vorhandenen Beleg öffnen',
   'upload.dismiss': '{name} aus der Liste nehmen',
   'upload.clear': 'Fertige entfernen',
+  'upload.hint.sent': 'Hinweis: „{hint}“',
+  'upload.hint.taken': 'Hinweis beim Beleg gespeichert: „{hint}“',
+  'upload.hint.duplicate': 'Hinweis nicht übernommen, der Beleg war schon da: „{hint}“',
+  'upload.hint.notRead': 'Hinweis nicht übernommen, eine E-Rechnung braucht keinen: „{hint}“',
 
   // --- viewer
   'viewer.loading': 'Dokument wird geladen …',
@@ -142,7 +146,7 @@ export const receiptsDe = {
   'extraction.again.hint.label': 'Hinweis für die Belegerkennung (freiwillig)',
   'extraction.again.hint.help': 'Beim Bestätigen wird der Hinweis bei diesem Beleg gespeichert.',
   'receipts.hint.upload.label': 'Was ist das für ein Beleg? (freiwillig)',
-  'receipts.hint.upload.help': 'Zum Beispiel „Tankrechnung Firmenauto“. Der Hinweis hilft der Belegerkennung, die Kategorie zu wählen, und gilt für alle Dateien, die Sie jetzt hochladen. Er wird nicht gebucht.',
+  'receipts.hint.upload.help': 'Zum Beispiel „Tankrechnung Firmenauto“. Der Hinweis hilft der Belegerkennung, die Kategorie zu wählen, und gilt für alle Dateien, die Sie jetzt hochladen. Danach steht er bei den Belegen und das Feld ist wieder leer. Er wird nicht gebucht.',
   'review.extractionHint': 'Hinweis für die Belegerkennung',
   'review.extractionHint.help': 'Was dieser Beleg ist, in Ihren Worten. Er hilft der Belegerkennung bei der Wahl der Kategorie und wird nicht gebucht. Ändern allein liest den Beleg nicht neu.',
   'extraction.running.title': 'Das Dokument wird gelesen',
