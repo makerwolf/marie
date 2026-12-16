@@ -9,6 +9,8 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 - **Scans and photos are checked too:** a text recognition on the server reads
   them a second time, and MARIE marks which values of the model it confirms.
   Without Docker run `pnpm ocr:models` once.
+- **Fewer fields to check on till receipts:** the only date on a scan and the
+  only amount on a document count as found without a label beside them.
 
 ## 2026.12.0-alpha.2 (2026-12-14)
 
