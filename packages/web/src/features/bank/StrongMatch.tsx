@@ -4,7 +4,8 @@ import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { Icon } from '../../ui/Icon';
 import { reasonsOf, type Transaction } from './bankModel';
-import { reasonText, targetWith, useMatch, useMatchRights, useSuggestQuery, type MatchResult } from './Matching';
+import { reasonText, targetWith, useMatch, useMatchRights, type MatchResult } from './Matching';
+import { useStrongView } from './strongView';
 import styles from './Bank.module.css';
 
 /**
@@ -16,13 +17,13 @@ export function StrongMatch({ transaction, onMatched }: { transaction: Transacti
   const i18n = useI18n();
   const { t, money, date } = i18n;
   const rights = useMatchRights();
-  const query = useSuggestQuery(transaction.id);
+  const view = useStrongView(transaction);
   const match = useMatch(transaction, onMatched);
   const [pressed, setPressed] = useState(false);
-  if (query.data === undefined) return null;
-  const strong = query.data.suggestions.find((suggestion) => suggestion.strong);
+  // Nothing while an answer is on its way (no flash before the card of a collective payment), nothing on an error (the list says so).
+  const strong = view.ready ? view.single : undefined;
   if (strong === undefined) return null;
-  const others = query.data.suggestions.some((suggestion) => !suggestion.strong && suggestion.openAmount === strong.openAmount && suggestion.currency === strong.currency);
+  const others = view.suggestions.some((suggestion) => suggestion.openAmount === strong.openAmount && suggestion.currency === strong.currency);
   const allowed = strong.kind === 'invoice' ? rights.invoice : rights.receipt;
   const label = strong.number ?? strong.name ?? '';
   const titleId = `strong-match-${transaction.id}`;

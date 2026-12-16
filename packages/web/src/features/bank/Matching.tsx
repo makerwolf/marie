@@ -6,6 +6,7 @@ import { useI18n, type Translator } from '../../i18n';
 import { minorToInput, parseMoneyText } from '../../lib/moneyInput';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { reasonsOf, type Reason, type Suggestion, type Transaction } from './bankModel';
+import { useStrongView, useSuggestQuery } from './strongView';
 import styles from './Bank.module.css';
 
 export type MatchResult = CommandOutput<'bank_transaction.match'>;
@@ -79,11 +80,6 @@ export function partAgainstOpen(amount: number | undefined, open: number, curren
   return i18n.t('bankPart.moreThanOpen', { open: i18n.money(open, currency) });
 }
 
-/** The query of `bank_transaction.suggest` that the card of a strong match and the list below it share: one key, one request. */
-export function useSuggestQuery(transactionId: string) {
-  return useQuery({ ...commandQuery('bank_transaction.suggest', { id: transactionId, limit: 8 }, 0), refetchOnMount: 'always' });
-}
-
 /** What an assign button sends: an invoice gets the part amount if one is typed; a receipt is booked whole. */
 export const targetWith = (kind: 'invoice' | 'receipt', id: string, amount: number | undefined): MatchTarget => (kind === 'invoice' ? (amount === undefined ? { invoiceId: id } : { invoiceId: id, amount }) : { receiptId: id });
 
@@ -102,20 +98,21 @@ export function Suggestions({ transaction, onMatched, partText = '' }: { transac
   const rights = useMatchRights();
   const part = readPartAmount(partText, transaction, i18n);
   const query = useSuggestQuery(transaction.id);
+  const view = useStrongView(transaction);
   const match = useMatch(transaction, onMatched);
   const [chosen, setChosen] = useState<string | undefined>(undefined);
   if (query.isError) return <ErrorNotice error={query.error} />;
-  if (query.isPending) {
+  if (query.isPending || !view.ready) {
     return (
       <p role="status" className="muted">
         {t('common.loading')}
       </p>
     );
   }
-  // The strong match stands in its own card at the top of the panel (StrongMatch.tsx) and is not repeated here.
-  // With that card the buttons here step back; without it they carry the accent colour themselves.
-  const hasStrong = query.data.suggestions.some((suggestion) => suggestion.strong);
-  const suggestions: readonly Suggestion[] = query.data.suggestions.filter((suggestion) => !suggestion.strong);
+  // A card at the top of the panel (StrongMatch.tsx, StrongSettlement.tsx) is not repeated here; strongView.ts decides what stands where.
+  // With a card the buttons here step back; without it they carry the accent colour themselves.
+  const { hasStrong } = view;
+  const suggestions: readonly Suggestion[] = view.suggestions;
   if (suggestions.length === 0) {
     return (
       <p className="muted" data-testid="no-suggestions">
