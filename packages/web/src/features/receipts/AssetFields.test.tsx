@@ -126,6 +126,11 @@ describe('the asset choice of a line', () => {
     expect(line().getByRole('checkbox', SWITCH)).not.toBeChecked();
   });
 
+  it('is not offered on a credit note, also where the old system marked the position', () => {
+    renderIn(<Harness creditNote initial={[emptyLine({ importedAsset: true })]} />);
+    expect(line().queryByTestId('asset-line')).not.toBeInTheDocument();
+  });
+
   it('shows no such hint for an ordinary line', () => {
     renderIn(<Harness initial={[fixed('1.500,00')]} />);
     expect(line().queryByTestId('asset-imported')).not.toBeInTheDocument();
@@ -223,6 +228,17 @@ describe('the asset choice of a line', () => {
       expect(toggle).not.toBeChecked();
       expect(toggle).toBeInTheDocument();
       expect(fold.open).toBe(true);
+    });
+
+    it('turning off a stored choice leaves the fold open and the focus on the same switch', async () => {
+      const user = userEvent.setup();
+      const stored = { designation: 'Monitor', assetClass: 'AT:asset.computer', inServiceDate: '01.03.2026', life: '3', supplierAddress: '' };
+      renderIn(<Harness initial={[fixed('600,00', { asset: stored })]} />);
+      const toggle = line().getByRole('checkbox', { name: 'Als Anlage aktivieren' });
+      await user.click(toggle);
+      expect(toggle).not.toBeChecked();
+      expect(toggle).toBeInTheDocument();
+      expect(toggle).toHaveFocus();
     });
 
     it('is gone on the low-value category (the choice there is made already) and for a line with a private share', () => {

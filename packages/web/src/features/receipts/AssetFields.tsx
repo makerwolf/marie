@@ -70,11 +70,13 @@ export function AssetFields({ index, line, rules, categoryKey, taxCode, result, 
           checked={asset !== null}
           disabled={disabled || (creditNote && asset === null) || (line.privateShare !== null && asset === null)}
           aria-describedby={`${id}-toggle`}
-          onChange={(event) =>
+          onChange={(event) => {
+            // Also when a stored choice is turned off: the fold stays open, so the switch stays and keeps the keyboard focus.
+            setOpened(true);
             onChange({
               asset: event.target.checked ? { designation: line.description, assetClass: null, inServiceDate: defaultInServiceDate, life: '', supplierAddress: '' } : null,
-            })
-          }
+            });
+          }}
         />
         <span>{t('asset.toggle')}</span>
       </label>
@@ -138,7 +140,7 @@ export function AssetFields({ index, line, rules, categoryKey, taxCode, result, 
   );
 
   return (
-    <div className={styles['asset']} data-testid="asset-line" data-folded={folded ? 'true' : undefined}>
+    <div className={folded && !isOpen ? styles['assetFolded'] : styles['asset']} data-testid="asset-line" data-folded={folded ? 'true' : undefined}>
       {folded ? (
         <details className={styles['fold']} open={isOpen} data-testid="asset-fold">
           <summary

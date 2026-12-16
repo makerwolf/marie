@@ -8,6 +8,11 @@
   border-radius: var(--radius);
 }
 
+/* Folded, nothing is to be done here: one quiet line without a frame. */
+.assetFolded {
+  padding: 0;
+}
+
 .toggle {
   display: inline-flex;
   align-items: center;
@@ -67,7 +72,8 @@
   cursor: pointer;
   display: list-item;
   list-style-position: inside;
-  padding-block: var(--space-2);
+  min-height: var(--tap);
+  align-content: center;
   font-size: var(--text-sm);
   color: var(--text-muted);
 }

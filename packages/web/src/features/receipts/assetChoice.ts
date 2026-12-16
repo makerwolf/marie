@@ -83,7 +83,7 @@ export function assetChoice(input: AssetChoiceInput): AssetChoice {
   const foldable = base.visibility === 'folded';
   const { line } = input;
   // a. what is stored or imported stays visible
-  if (line.asset !== null || (line.importedAsset && !input.disabled)) return { visibility: 'shown', hint: base.hint, foldable };
+  if (line.asset !== null || (line.importedAsset && !input.disabled && !input.creditNote)) return { visibility: 'shown', hint: base.hint, foldable };
   return { ...base, foldable };
 }
 
