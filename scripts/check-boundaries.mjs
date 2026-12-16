@@ -107,8 +107,35 @@ function* sourceFiles(dir) {
   }
 }
 
+// The image installs production dependencies only (deploy: `pnpm install --prod`), while the workspace links
+// devDependencies too: a package that runs code of a devDependency passes every test and fails at the start of the image.
+// Test files and test helpers are left out, and so is the web app, which is bundled. `import type` leaves no import behind.
+const TEST_FILE = /(?:\.test|\.scenario|[-/.]testing|test-run)\.ts$/;
+const runtimeImport = /^(?:import|export)\s+(?!type\b)(?:[^;'"]*?\sfrom\s+)?['"]([@\w][\w@/.:-]*)['"]|\bimport\s*\(\s*['"]([@\w][\w@/.:-]*)['"]/gm;
+
+export function checkRuntimeDependencies(relFile, source, manifest) {
+  if (TEST_FILE.test(relFile)) return [];
+  const problems = [];
+  for (const match of source.matchAll(runtimeImport)) {
+    const specifier = match[1] ?? match[2];
+    if (specifier.startsWith('node:')) continue;
+    const name = specifier.split('/').slice(0, specifier.startsWith('@') ? 2 : 1).join('/');
+    if (name === manifest.name || name in { ...manifest.dependencies, ...manifest.peerDependencies, ...manifest.optionalDependencies }) continue;
+    problems.push(`${relFile}:${lineNumberAt(source, match.index)} imports ${name}, which is not in "dependencies" of its package.json (missing in the production image)`);
+  }
+  return problems;
+}
+
 function main() {
   const problems = [];
+  for (const entry of readdirSync(join(root, 'packages'), { withFileTypes: true })) {
+    if (!entry.isDirectory() || entry.name === 'web') continue;
+    const dir = join(root, 'packages', entry.name);
+    const manifest = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+    for (const file of sourceFiles(join(dir, 'src'))) {
+      if (file.endsWith('.ts')) problems.push(...checkRuntimeDependencies(relative(root, file), readFileSync(file, 'utf8'), manifest));
+    }
+  }
   for (const name of [...guardedPackages, ...isolatedUtilityPackages]) {
     const dir = join(root, 'packages', name);
     for (const file of sourceFiles(dir)) {
