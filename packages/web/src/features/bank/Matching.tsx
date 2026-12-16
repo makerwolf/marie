@@ -113,6 +113,7 @@ export function Suggestions({ transaction, onMatched, partText = '' }: { transac
     );
   }
   // The strong match stands in its own card at the top of the panel (StrongMatch.tsx) and is not repeated here.
+  // With that card the buttons here step back; without it they carry the accent colour themselves.
   const hasStrong = query.data.suggestions.some((suggestion) => suggestion.strong);
   const suggestions: readonly Suggestion[] = query.data.suggestions.filter((suggestion) => !suggestion.strong);
   if (suggestions.length === 0) {
@@ -166,7 +167,7 @@ export function Suggestions({ transaction, onMatched, partText = '' }: { transac
               <div>
                 <button
                   type="button"
-                  className={`btn btn-sm ${suggestion.step <= 1 ? 'btn-primary' : ''}`}
+                  className={`btn btn-sm ${hasStrong ? '' : 'btn-primary'}`}
                   disabled={!allowed || match.isPending || (suggestion.kind === 'invoice' && part.problem !== undefined) || openProblem !== undefined}
                   aria-label={t('bankSuggest.assign.label', { kind: t(`bankSuggest.kind.${suggestion.kind}`), name: label })}
                   onClick={() => {
