@@ -35,7 +35,8 @@ describe('the extraction job assigns a category from the subject', () => {
     const mock = await startMockOllama({ ...VISION_MODEL, ...options });
     mocks.push(mock);
     const lines: string[] = [];
-    const job = new ExtractionJob({ extractorFor: (url, model) => createOllamaVision({ model, baseUrl: url, timeoutMs: 5000 }), log: (line) => lines.push(line) });
+    const job = new ExtractionJob({ // the rules read no text here: these tests are about the model alone (the joint reading has its own file)
+      pdfText: async () => ({ lines: [], layout: [] }), extractorFor: (url, model) => createOllamaVision({ model, baseUrl: url, timeoutMs: 5000 }), log: (line) => lines.push(line) });
     const env = setup({ extraction: job, extractionSetting: { url: mock.url, model: 'vision-test:8b' } });
     if (chart) {
       await run(env, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });

@@ -57,7 +57,8 @@ describe('the extraction job reads a tax note of the document', () => {
   async function withModel(options: Parameters<typeof startMockOllama>[0] & object) {
     const mock = await startMockOllama({ ...VISION_MODEL, ...options });
     mocks.push(mock);
-    const job = new ExtractionJob({ extractorFor: (url, model) => createOllamaVision({ model, baseUrl: url, timeoutMs: 5000 }), log: () => undefined });
+    const job = new ExtractionJob({ // the rules read no text here: these tests are about the model alone (the joint reading has its own file)
+      pdfText: async () => ({ lines: [], layout: [] }), extractorFor: (url, model) => createOllamaVision({ model, baseUrl: url, timeoutMs: 5000 }), log: () => undefined });
     const env = setup({ extraction: job, extractionSetting: { url: mock.url, model: 'vision-test:8b' } });
     await run(env, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
     await run(env, 'chart.install_country_template', { vatScheme: 'AT:standard', on: '2026-01-01' });

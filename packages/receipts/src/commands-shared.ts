@@ -408,6 +408,11 @@ export interface ModelExtractionRequest extends ExtractionRequestBase {
   readonly url: string;
   readonly model: string;
   /**
+   * The organization's own identifiers for the reading of the text layer of a PDF by rules that runs together with the model (ADR-0060 slice 3); memory only,
+   * never logged, audited or stored. Images are read by the model alone and ignore it.
+   */
+  readonly own: OwnIdentity;
+  /**
    * Set when the run replaces the proposal of a receipt that was read before (`receipt.extract` with `replace`): the state of the receipt when it was asked
    * for (`receiptStateOf`). The run is applied only while the receipt still has this state and is in `needs_review`.
    */
@@ -475,7 +480,7 @@ export async function askForRulesReading(
   if (receipt.status !== 'inbox' || receipt.series !== null || receipt.extraction !== null || file.mimeType !== 'application/pdf') return false;
   if ((await readingSetting(context, extraction)) !== undefined) return false;
   if (!extraction.reserve(context.organizationId, receipt.id)) return false;
-  const own = (await options.ownIdentity?.(context)) ?? { vatIds: [], ibans: [], names: [] };
+  const own = await ownIdentityOf(context, options);
   const request: RulesExtractionRequest = { kind: 'rules', organizationId: context.organizationId, receiptId: receipt.id, fileId: file.id, storageKey: file.storageKey, mimeType: file.mimeType, userId, own };
   const organizationId = context.organizationId;
   context.tx.get(COMMIT_HOOKS).add(
@@ -500,6 +505,11 @@ export async function supplierNameOf(
   const contacts = (await options.knownContacts?.(context)) ?? [];
   const earlier = await repository(context).supplierNames({ direction: receipt.direction, excludeReceiptId: receipt.id, limit: SUPPLIER_NAMES_LIMIT });
   return resolveSupplierName({ vatId, guess, contacts, receipts: earlier.map((known) => ({ name: known.supplierName, vatId: known.supplierVatId })) });
+}
+
+/** The organization's own identifiers (VAT ids, IBANs, names) for a reading by rules; empty when nothing is known. Memory only. */
+export async function ownIdentityOf(context: HandlerContext, options: ReceiptCommandOptions): Promise<OwnIdentity> {
+  return (await options.ownIdentity?.(context)) ?? { vatIds: [], ibans: [], names: [] };
 }
 
 export function personOf(context: HandlerContext): string | undefined {

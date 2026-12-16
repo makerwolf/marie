@@ -7,7 +7,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { ExtractionHintField } from './ExtractionHintField';
 import { ExtractionHintBox } from '../extraction/ExtractionHint';
-import { allWithoutTextLayer, checkedByTextRecognition, fieldsToLookAt, modelReadable, type LineState } from './extractionModel';
+import { allWithoutTextLayer, checkedByTextRecognition, fieldsToLookAt, modelFailureOf, modelReadable, readTogetherWithRules, type LineState } from './extractionModel';
 import type { ReceiptDetail } from './receiptModel';
 
 type Extraction = NonNullable<ReceiptDetail['extraction']>;
@@ -114,7 +114,7 @@ export function ExtractionNote({
       </Alert>
     );
   }
-  if (extraction.method === 'rules') return <RulesNote run={extraction} again={again} historyAgrees={historyAgrees} />;
+  if (extraction.method === 'rules') return <RulesNote run={extraction} again={again} canSetUp={canSetUp} historyAgrees={historyAgrees} />;
   if (extraction.method === 'model') return <ModelNote run={extraction} canAsk={canAsk} again={again} receiptId={receiptId} canSetUp={canSetUp} historyAgrees={historyAgrees} />;
   const version = extraction.syntax === 'ebinterface' ? versionLabel(extraction.specification) : undefined;
   const syntax = version === undefined ? t(`extraction.syntax.${extraction.syntax}`) : t('extraction.syntax.ebinterfaceVersion', { version });
@@ -133,20 +133,29 @@ export function ExtractionNote({
  * The note of a run of the rules that read the text layer of a PDF (ADR-0060 section 6): where the values come from (the text of the PDF, on this server, no
  * model), that every value is a proposal, how many fields ask for a look. A second reading by a model is offered when one is set up (`again`).
  */
-function RulesNote({ run, again, historyAgrees }: { run: Extract<Extraction, { method: 'rules' }>; again: ReactNode; historyAgrees: ReadonlySet<number> | undefined }) {
+function RulesNote({ run, again, canSetUp, historyAgrees }: { run: Extract<Extraction, { method: 'rules' }>; again: ReactNode; canSetUp: boolean; historyAgrees: ReadonlySet<number> | undefined }) {
   const { t } = useI18n();
   const applied = run.outcome === 'applied';
   const lineState: LineState | undefined = historyAgrees === undefined ? undefined : { untouched: () => true, historyAgrees: (position) => historyAgrees.has(position) };
   const look = fieldsToLookAt(run, lineState);
+  // A model was asked first and failed (ADR-0060 slice 3): the note must not say that no model was in use.
+  const failed = modelFailureOf(run) !== undefined;
   return (
-    <Alert kind="info" title={t('extraction.rules.title')} live={false}>
-      <span data-testid="extraction-from">{applied ? t('extraction.rules.body') : t('extraction.rules.notApplied')}</span>
+    <Alert kind={failed ? 'warn' : 'info'} title={t(failed ? 'extraction.rules.modelFailed.title' : 'extraction.rules.title')} live={false}>
+      <span data-testid="extraction-from">{applied ? t(failed ? 'extraction.rules.modelFailed.body' : 'extraction.rules.body') : t('extraction.rules.notApplied')}</span>
       {applied && run.fields.length > 0 && (
         <span data-testid="extraction-look" data-count={look}>
           {look > 0 ? t('extraction.model.look', { count: look }) : t('extraction.model.lookNone')}
         </span>
       )}
       <ProblemList problems={run.problems} />
+      {canSetUp && run.problems.some((problem) => PROVIDER_PROBLEMS.has(problem.code)) && (
+        <p>
+          <Link to="/settings/extraction" data-testid="extraction-settings-link">
+            {t('extractionSetup.failedLink')}
+          </Link>
+        </p>
+      )}
       {again}
     </Alert>
   );
@@ -201,6 +210,7 @@ function ModelNote({ run, canAsk, again, receiptId, canSetUp, historyAgrees }: {
         </span>
       )}
       {applied && allWithoutTextLayer(run) && <span data-testid="extraction-no-text">{t('extraction.model.noText')}</span>}
+      {applied && readTogetherWithRules(run) && <span data-testid="extraction-joint">{t('extraction.model.joint')}</span>}
       {applied && checkedByTextRecognition(run) && <span data-testid="extraction-ocr">{t('extraction.model.ocr')}</span>}
       <ProblemList problems={run.problems} />
       {again}

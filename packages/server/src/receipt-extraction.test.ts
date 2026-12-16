@@ -57,12 +57,14 @@ describe('receipt.capture with a local model', () => {
   });
 
   /** A job over the mock Ollama. `options` is read for every request, so a test can change what the mock answers. */
-  async function withModel(options: Parameters<typeof startMockOllama>[0] & object) {
+  async function withModel(options: Parameters<typeof startMockOllama>[0] & object, joint = false) {
     const config = { ...VISION_MODEL, ...options };
     const mock = await startMockOllama(config);
     mocks.push(mock);
     const lines: string[] = [];
+    // The rules read no text unless a test asks for it: these tests are about the model alone (ADR-0060 slice 3 has its own file, receipt-joint-reading.test.ts).
     const job = new ExtractionJob({
+      ...(!joint && { pdfText: async () => ({ lines: [], layout: [] }) }),
       extractorFor: (url, model) => createOllamaVision({ model, baseUrl: url, timeoutMs: 5000 }),
       log: (line) => lines.push(line),
     });
@@ -292,8 +294,8 @@ describe('the job', () => {
     const blob = await env.files.put(ORG, samplePdf('drain'));
     expect(job.reserve(ORG, '00000000-0000-7000-8000-000000000001')).toBe(true);
     expect(job.reserve(ORG, '00000000-0000-7000-8000-000000000002')).toBe(true);
-    job.start({ kind: 'model', organizationId: ORG, receiptId: '00000000-0000-7000-8000-000000000001', fileId: 'f1', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', url: 'http://127.0.0.1:11434', model: 'test:1b' });
-    job.start({ kind: 'model', organizationId: ORG, receiptId: '00000000-0000-7000-8000-000000000002', fileId: 'f2', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', url: 'http://127.0.0.1:11434', model: 'test:1b' });
+    job.start({ kind: 'model', organizationId: ORG, receiptId: '00000000-0000-7000-8000-000000000001', fileId: 'f1', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', own: { vatIds: [], ibans: [], names: [] }, url: 'http://127.0.0.1:11434', model: 'test:1b' });
+    job.start({ kind: 'model', organizationId: ORG, receiptId: '00000000-0000-7000-8000-000000000002', fileId: 'f2', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', own: { vatIds: [], ibans: [], names: [] }, url: 'http://127.0.0.1:11434', model: 'test:1b' });
     while (!started) await new Promise((r) => setTimeout(r, 5));
 
     let stopped = false;

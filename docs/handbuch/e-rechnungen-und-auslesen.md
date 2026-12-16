@@ -92,9 +92,9 @@ Inhaberin oder der Inhaber das einrichtet). Es gibt drei Stände:
 
 | Stand | Bedeutung |
 |---|---|
-| **Noch nicht entschieden** | Nichts wurde gewählt. MARIE liest keine Belege und weist die Inhaberin oder den Inhaber darauf hin (siehe unten). |
-| **Aus** | Sie haben gewählt, ohne Belegerkennung zu arbeiten. MARIE liest keine Belege und weist nicht mehr darauf hin. |
-| **Ein** | Ein lokales Modell (Ollama) liest Belege. Die Seite zeigt Adresse und Modell. |
+| **Noch nicht entschieden** | Nichts wurde gewählt. MARIE liest nur den Text von PDFs, ohne Modell, und weist die Inhaberin oder den Inhaber darauf hin (siehe unten). |
+| **Aus** | Sie haben gewählt, ohne Modell zu arbeiten. MARIE liest nur den Text von PDFs und weist nicht mehr darauf hin. |
+| **Ein** | Ein lokales Modell (Ollama) liest Belege, bei PDFs mit Text liest MARIE den Text zusätzlich selbst und vergleicht beides. Die Seite zeigt Adresse und Modell. |
 
 So richten Sie die Belegerkennung ein:
 
@@ -163,12 +163,33 @@ Hintergründe: [ADR-0056](../adr/0056-extraction-set-up-in-the-web-app.md),
 | Scan oder Foto | **Das Dokument ist ein Scan oder Foto. MARIE hat seinen Text zusätzlich selbst gelesen und die Werte damit verglichen.** Siehe unten, „Scans und Fotos“ |
 | Scan oder Foto, dessen Text MARIE nicht lesen konnte | **Das Dokument hat keinen lesbaren Text. Die Werte konnten nicht gegengeprüft werden.** (einmal im Kasten, nicht bei jedem Feld) |
 
+| Das Modell ist gescheitert, der PDF-Text gab aber Werte | **Aus dem Text des PDFs gelesen, das Modell konnte nicht lesen**: Die Werte stammen aus dem Text des PDFs, der Grund steht darunter, bei einem Problem mit dem Modell dazu **Einstellungen der Belegerkennung** und **Noch einmal lesen lassen** |
+| Modell und PDF-Text haben beide gelesen | Zusätzlich der Satz, dass MARIE auch den Text selbst gelesen und beides verglichen hat |
+
 Gründe eines Fehlschlags in Worten: das Modell war nicht erreichbar, hat nicht rechtzeitig geantwortet, kann nicht
 verwendet werden (nicht lokal installiert, läuft nicht auf diesem Rechner oder kann keine Bilder lesen), hat mit
 einem Fehler geantwortet, oder die Antwort war nicht brauchbar; auch **Die gespeicherte Datei konnte nicht gelesen
 werden** und **Das Modell hat keinen Wert im Dokument gefunden**. Den Knopf zum Anstoßen sehen nur Personen, die
 Belege ändern dürfen, und nur bei Belegen im **Eingang**. Liegt der Fehler beim Modell selbst (nicht erreichbar, nicht
 verwendbar), sieht die Inhaberin oder der Inhaber im Kasten den Link **Einstellungen der Belegerkennung**.
+
+### Das Modell und der Text des PDFs zusammen
+
+Bei einem PDF mit Text liest MARIE den Text selbst, auch wenn ein Modell eingerichtet ist, und vergleicht beides Feld für
+Feld. Das Modell liest weiterhin, was gekauft wurde (Kategorie, Zeilentexte); die Regeln lesen Beträge, Daten, Nummern
+und UID-Nummern genau, wenn das Dokument sie bestätigt.
+
+- Haben beide dasselbe gelesen, ist der Wert bestätigt (**Im Dokument gefunden**).
+- Haben beide Verschiedenes gelesen, steht der Wert aus dem Text des PDFs im Feld, und das Feld trägt **Bitte prüfen** mit
+  dem Satz „MARIE und das Modell haben hier Verschiedenes gelesen“. Beim Namen des Lieferanten steht dann der Name aus Ihren
+  Kontakten oder früheren Belegen (wenn die UID-Nummer zu genau einem Namen führt), bei der Art des Belegs die Angabe des
+  Modells. Was das Modell stattdessen las, zeigt die Seite nicht.
+- Hat nur MARIE einen Wert gelesen, steht er im Feld; hat ihn nur das Modell gelesen, gilt dessen Wert und dessen Marke.
+- Die Beträge (netto, Steuer, brutto und die Steueraufteilung) kommen immer ganz von einem von beiden, nie gemischt.
+  Findet MARIE eine Steueraufteilung, die aufgeht, gilt sie, auch wenn das Modell etwas anderes las.
+- Scheitert das Modell bei einem neuen Beleg, behält der Beleg die Werte aus dem Text des PDFs und kommt unter **Zu prüfen**;
+  der Kasten sagt, dass das Modell nicht lesen konnte, und nennt den Grund. Beim erneuten Lesen scheitert das Modell, ohne
+  dass sich am Beleg etwas ändert.
 
 ### Scans und Fotos
 
