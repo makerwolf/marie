@@ -1157,12 +1157,18 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 - Reader of text PDFs by rules (ADR-0060 slice 1, built 2026-12-16, limits in
   its "As built"): only in `@marie/extraction` and the benchmark, not in the
-  server, the receipts or the web app; not measured on the private split;
+  server, the receipts or the web app; measured on the development split
+  only (table in the ADR), the held-out split waits for the owner's sample;
   the supplier's name and the own VAT id (needed when buyer's and seller's
   ids both stand on a document) are the weak points; the German and English
   labels only.
 
 ## Waiting for the owner
+
+- Sample for the reader of text PDFs (ADR-0060): open
+  `bench-private/stichprobe-textregeln.html` (local, 32 values), choose per
+  row what the document says, and paste the counts into the chat; then the
+  held-out split is measured once and slice 2 decided.
 
 - Text recognition for scans (2026-12-16): `pnpm install`, `pnpm
   ocr:models`, `pnpm web:build`, restart the server (no migration); the
