@@ -17,9 +17,12 @@ export const assetsDe = {
   'asset.supplierAddress': 'Anschrift des Lieferanten',
   'asset.supplierAddress.hint': 'Das Anlageverzeichnis verlangt Name und Anschrift des Lieferanten (§ 7 Abs 3 EStG).',
   'asset.creditNote': 'Eine Gutschrift kann nicht als Anlage aktiviert werden. Schalten Sie die Anlage aus oder ändern Sie die Art des Belegs.',
-  'asset.limit.above': 'Über {limit}: muss als Anlage aktiviert werden.',
-  'asset.limit.within': 'Bis {limit}: sofort absetzen (GWG) oder aktivieren, Sie entscheiden.',
-  'asset.limit.depends': 'Netto bis {limit}, brutto darüber: Bei abziehbarer Vorsteuer zählt der Nettobetrag (sofort absetzen oder aktivieren), sonst der Bruttobetrag (aktivieren).',
+  'asset.limit.above': 'Über {limit}: Einen Gegenstand, den Sie länger als ein Jahr nutzen, müssen Sie als Anlage aktivieren. Für Dienstleistungen und Verbrauchsmaterial gilt das nicht.',
+  'asset.limit.within':
+    'Bis {limit} setzen Sie eine Anschaffung in der Regel sofort ab, hier ist nichts zu tun. Aktivieren Sie sie nur, wenn Sie sie lieber über die Nutzungsdauer abschreiben, wenn sie Teil eines größeren Ganzen ist (zum Beispiel ein Teil einer Anlage, die zusammen über {limit} kostet) oder wenn Sie sie vermieten.',
+  'asset.limit.depends':
+    'Je nach Vorsteuer: Netto bis {limit}, brutto darüber. Ist die Vorsteuer abziehbar, zählt der Nettobetrag, und eine Anschaffung bis dahin setzen Sie in der Regel sofort ab. Sonst zählt der Bruttobetrag, und einen Gegenstand, den Sie länger als ein Jahr nutzen, müssen Sie dann als Anlage aktivieren.',
+  'asset.fold': 'Trotzdem als Anlage aktivieren?',
   'asset.error.class': 'Bitte wählen Sie eine Anlagenklasse.',
   'asset.error.date': 'Bitte geben Sie ein Datum ein.',
   'asset.error.life': 'Bitte geben Sie die Nutzungsdauer als ganze Zahl von Jahren an (1 bis 100).',

@@ -14,7 +14,7 @@ const LIST = { year: 2026, assets: [ASSET], totals: { cost: 300_000, depreciatio
 
 function routes(list: unknown = LIST, overrides: Record<string, Handler> = {}) {
   return signedInRoutes({
-    'POST /api/commands/asset.classes': () => ok({ lowValueLimit: 100_000, lowValueCitation: '', lowValueCategoryKey: '', halfYear: { fullYearUpToMonth: 6, fullYearUpToDay: 30, citation: '' }, classes: [] }),
+    'POST /api/commands/asset.classes': () => ok({ lowValueLimit: 100_000, lowValueCitation: '', lowValueCategoryKey: '', neverAssetCategoryKeys: [], mayDeductInputVat: true, halfYear: { fullYearUpToMonth: 6, fullYearUpToDay: 30, citation: '' }, classes: [] }),
     'POST /api/commands/asset.list': () => ok(list),
     'POST /api/commands/asset.take_over_candidates': () => ok({ carryOverDate: null, candidates: [] }),
     ...overrides,

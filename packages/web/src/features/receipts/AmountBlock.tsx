@@ -26,7 +26,7 @@ export interface AmountBlockProps {
   readonly derived: Derived | undefined;
   /** The lines changed and the answer is not here yet. */
   readonly pending: boolean;
-  readonly accounts: readonly { id: string; key: string; name: string; defaultTaxCode: string | null; defaultPrivateShareBp?: number | null; defaultPrivateShareNote?: string | null }[];
+  readonly accounts: readonly { id: string; key: string; templateKey?: string | null; name: string; defaultTaxCode: string | null; defaultPrivateShareBp?: number | null; defaultPrivateShareNote?: string | null }[];
   /** The accounts are still being fetched: the category field says so and chooses nothing yet. */
   readonly accountsLoading?: boolean;
   readonly taxCodes: readonly TaxCodeInfo[];
@@ -202,6 +202,7 @@ export function AmountBlock(props: AmountBlockProps) {
             assets={props.assets}
             privateShare={props.privateShare === true}
             accountName={props.accounts.find((account) => account.id === line.accountId)?.name ?? null}
+            categoryKey={props.accounts.find((account) => account.id === line.accountId)?.templateKey ?? null}
             categoryDefault={categoryDefaultOf(props.accounts.find((account) => account.id === line.accountId))}
             accountMark={line.accountId !== null && props.proposed?.get(line.key)?.accountId === line.accountId ? 'history' : line.accountId === null ? undefined : props.lineMarks?.get(line.key)?.account}
             codeMark={line.taxCodeKey !== null && props.proposed?.get(line.key)?.taxCodeKey === line.taxCodeKey ? 'history' : line.taxCodeKey === null ? undefined : props.lineMarks?.get(line.key)?.code}
@@ -368,6 +369,7 @@ function LineEditor({
   assets,
   privateShare,
   accountName,
+  categoryKey,
   categoryDefault,
   accountMark,
   codeMark,
@@ -394,6 +396,7 @@ function LineEditor({
   assets: AmountBlockProps['assets'];
   privateShare: boolean;
   accountName: string | null;
+  categoryKey: string | null;
   categoryDefault: CategoryDefault | null;
   /** The category / the tax code is a proposal nobody changed: from the supplier history (quiet), from the content of the document, or from the category's default. */
   accountMark: 'history' | 'content' | undefined;
@@ -568,11 +571,13 @@ function LineEditor({
         </div>
       )}
 
-      {assets !== undefined && (!assets.creditNote || line.asset !== null) && (
+      {assets !== undefined && (
         <AssetFields
           index={index}
           line={line}
           rules={assets.rules}
+          categoryKey={categoryKey}
+          taxCode={taxCodes.find((code) => code.key === line.taxCodeKey)}
           result={result}
           sameCurrency={currency === assets.baseCurrency}
           baseCurrency={assets.baseCurrency}
