@@ -1106,7 +1106,22 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   layouts; the issued pages were not seen by eye, on a phone or in dark
   mode; a reopened old invoice keeps the old table.
 
+- Asset choice on the receipt review only where it is useful (ADR-0028,
+  last paragraph, built 2026-12-16, no migration): the list of categories
+  that buy no asset is MARIE's own judgement; parts of one unit and rental
+  are explained, not detected; input tax deduction is read from the tax
+  profile of today; the sentences were not read by the owner, not seen on
+  a phone. Found while building, read from code, not fixed: for a
+  low-value line with a private share `assertLowValueWithinLimit` compares
+  the business part only, but EStR Rz 3894 says the private use does not
+  reduce the cost the limit is compared with.
+
 ## Waiting for the owner
+
+- Asset choice on receipts (2026-12-16): `pnpm web:build`, restart the
+  server (no migration); open a receipt below and one above 1 000 Euro,
+  choose "Geringwertige Wirtschaftsgüter" and "Miete" as category, and
+  read the sentences.
 
 - Three number columns (2026-12-16): `pnpm web:build`, restart the server;
   look at the preview of an invoice and an estimate with the own layout,

@@ -180,6 +180,7 @@ describe('conformance of chart templates and tax-code lines', () => {
       lowValueLimit: 100_000,
       lowValueSource: source,
       lowValueCategoryKey: 'XX:low',
+      neverAssetCategoryKeys: ['XX:dep'],
       depreciationCategoryKey: 'XX:dep',
       bookValueDisposedCategoryKey: 'XX:disp',
       saleProceedsCategoryKey: 'XX:proc',
@@ -218,5 +219,10 @@ describe('conformance of chart templates and tax-code lines', () => {
       chart: { template: () => [account('XX:low')], systemAccounts: () => ({}) as never },
     };
     expect(problems(missingCategory)).toContainEqual(expect.stringContaining('missing from chart template'));
+
+    const withRules = (change: Partial<typeof assetRules>): CountryModule => ({ ...valid, assets: { rules: (on) => ({ ...valid.assets!.rules(on), ...change }) } });
+    expect(problems(withRules({ neverAssetCategoryKeys: ['XX:low'] }))).toContainEqual(expect.stringContaining('must not contain the low-value category'));
+    expect(problems(withRules({ neverAssetCategoryKeys: ['YY:rent'] }))).toContainEqual(expect.stringContaining('lacks the'));
+    expect(problems(withRules({ neverAssetCategoryKeys: ['XX:rent'] }))).toContainEqual(expect.stringContaining('never-asset category "XX:rent" is missing'));
   });
 });

@@ -11,7 +11,7 @@ import type { TaxCodeInfo } from './taxCodes';
 const CODES: TaxCodeInfo[] = [
   { key: 'AT:vat.standard', direction: 'input', category: 'taxable', rateBp: 2000, inputDeductible: true, validFrom: '2026-01-01', validUntil: null, labels: { 'de-AT': '20 % Normalsteuersatz', en: '20% standard rate' } },
 ];
-const RULES: AssetRules = { lowValueLimit: 100_000, lowValueCitation: '§ 13 EStG', lowValueCategoryKey: 'AT:ea.low_value_assets', halfYear: { fullYearUpToMonth: 6, fullYearUpToDay: 30, citation: '§ 7 Abs 2 EStG' }, classes: [] };
+const RULES: AssetRules = { lowValueLimit: 100_000, lowValueCitation: '§ 13 EStG', lowValueCategoryKey: 'AT:ea.low_value_assets', neverAssetCategoryKeys: [], mayDeductInputVat: true, halfYear: { fullYearUpToMonth: 6, fullYearUpToDay: 30, citation: '§ 7 Abs 2 EStG' }, classes: [] };
 
 /** The server's answer for a line typed as a gross amount at 20 %. */
 function derive(lines: readonly LineForm[]): Derived {
@@ -118,7 +118,7 @@ describe('the private share of a line', () => {
 
   it('keeps the asset choice off while the line has a private share, and says why', async () => {
     const user = userEvent.setup();
-    renderIn(<Harness />);
+    renderIn(<Harness initial={[emptyLine({ amount: '1.500,00', taxCodeKey: 'AT:vat.standard' })]} />);
     await user.click(toggle());
     expect(line().getByRole('checkbox', { name: 'Als Anlage aktivieren' })).toBeDisabled();
     expect(line().getByText(/Nicht möglich, solange die Zeile einen Privatanteil hat/u)).toBeInTheDocument();

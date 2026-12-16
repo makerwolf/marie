@@ -139,8 +139,10 @@ wie er auf dem Beleg steht.
   markieren.
 - Rechnet die Seite, steht **Wird berechnet …**. Alle Zahlen kommen vom Server; der Browser rechnet nicht.
 
-Je Zeile gibt es auch den Schalter **Als Anlage aktivieren** für Anschaffungen, die abgeschrieben werden
-([anlagen.md](anlagen.md)) und, bei Ausgaben, den Schalter **Privatanteil** (siehe unten).
+Je Zeile gibt es bei Bedarf den Schalter **Als Anlage aktivieren** für Anschaffungen, die abgeschrieben werden
+([anlagen.md](anlagen.md)): Über 1.000 Euro steht er offen da, bis 1.000 Euro nur hinter der Frage **Trotzdem als Anlage
+aktivieren?**, bei Kategorien wie Miete oder Versicherung gar nicht. Bei Ausgaben gibt es außerdem den Schalter
+**Privatanteil** (siehe unten).
 
 #### Vorschlag aus früheren Belegen dieses Lieferanten
 
