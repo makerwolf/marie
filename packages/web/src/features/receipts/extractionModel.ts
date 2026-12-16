@@ -78,9 +78,14 @@ export function checkedByTextRecognition(run: ModelRun): boolean {
   return run.fields.some((field) => field.reasons.includes('ocr_grounded') || field.reasons.includes('ocr_not_found'));
 }
 
+/** Two readers differ: for the name and the kind the value entered need not be the one from the text, so they have sentences of their own. */
+function differingReason(name: FieldName): 'readers_differ' | 'readers_differ_name' | 'readers_differ_kind' {
+  return name === 'supplierName' ? 'readers_differ_name' : name === 'kind' ? 'readers_differ_kind' : 'readers_differ';
+}
+
 export interface FieldMarkInfo {
   readonly level: FieldLevel;
-  readonly reason: LoweringReason | 'name_by_vat_id' | 'unconfirmed' | undefined;
+  readonly reason: LoweringReason | 'readers_differ_name' | 'readers_differ_kind' | 'name_by_vat_id' | 'unconfirmed' | undefined;
   /**
    * Where a proposal for a line comes from (ADR-0057 section 6): `content` (the category from what the document says was bought) and
    * `category` (the tax code from the default of the category). `books`: the supplier's name was taken from the contacts or earlier receipts of the
@@ -166,7 +171,8 @@ export function marksOf(extraction: Extraction | null, untouched: (name: FieldNa
     if (isLineField(field.name)) continue; // per line, below
     if (!field.unchanged || !untouched(field.name)) continue;
     const fromBooks = field.reasons.includes('name_by_vat_id') || field.reasons.includes('name_by_search');
-    marks[field.name] = { level: field.level, reason: tellingReason(field, { noTextLayerSaidOnce }), ...(fromBooks && { source: 'books' as const }) };
+    const telling = tellingReason(field, { noTextLayerSaidOnce });
+    marks[field.name] = { level: field.level, reason: telling === 'readers_differ' ? differingReason(field.name) : telling, ...(fromBooks && { source: 'books' as const }) };
   }
   // The two line fields: a mark per line that still holds the proposal and for which no quiet history mark stands. Each such mark is one field to look at.
   const lineMarks = [...lineMarksOf(extraction, lineState).values()];

@@ -435,7 +435,7 @@ Built: the rules and the model read the same PDF, and the two readings are merge
   three reasons. The note of a rules run with the cause of a failed model does not claim that no model was in use: it says the model could not read, the values
   come from the text of the PDF, names the cause in the problem list, links to the settings for a problem of the provider (for a person who may set up) and offers
   "Noch einmal lesen lassen". `readers_differ` is the first of the reasons that lower a value and comes before the quiet sentence of a name from the books; its
-  sentence says that the value of the text is entered, the name from the books and the kind according to the model being the exceptions. `readers_agree` and
+  sentence says that the value of the text is entered; the name (from the books) and the kind (sometimes the model's) have sentences of their own. `readers_agree` and
   `read_by_rules` have no sentence. The texts of the setting page that said MARIE reads no receipts without a model (a leftover of slice 2) are corrected.
 - **Benchmark.** The extractor `joint` beside `ollama-vision` and `text-rules` takes the options of both and merges with `mergeReadings`; a failing model leaves the
   rules' values (without their name guess), as on the server. Not run on real data yet.
