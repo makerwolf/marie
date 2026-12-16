@@ -141,6 +141,32 @@ test('a change draws the preview again; a pale accent colour is refused and the 
   await expect(page.getByLabel('Akzentfarbe als Farbwert (#rrggbb)')).toHaveValue('#1a4d8f');
 });
 
+test('nothing moves while the preview is drawn again', async () => {
+  const state = page.getByTestId('layout-preview-state');
+  const tops = async (): Promise<(number | undefined)[]> =>
+    Promise.all([page.getByTestId('layout-toolbar'), page.getByTestId('layout-preview'), page.getByTestId('layout-panel'), page.getByTestId('layout-apply')].map(async (part) => (await part.boundingBox())?.y));
+  for (const width of [1280, 960, 800]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(state).toHaveText('', { timeout: 15_000 });
+    // The answer is held back until the places were read.
+    let release = (): void => undefined;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    await page.route('**/api/commands/layout.preview', async (route) => { await held; await route.continue(); });
+    const before = await tops();
+    await page.getByTestId('layout-sample').selectOption(width === 960 ? 'short' : 'several_pages');
+    await expect(state).toHaveText('Die Vorschau wird neu gezeichnet …');
+    expect(await tops(), `at ${width} px`).toEqual(before);
+    if (width === 1280) await captureScreen(page, '93-layout-preview-updating');
+    release();
+    await expect(state).toHaveText('', { timeout: 15_000 });
+    expect(await tops(), `at ${width} px, drawn`).toEqual(before);
+    await page.unroute('**/api/commands/layout.preview');
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.getByTestId('layout-sample').selectOption('short');
+  await expect(state).toHaveText('', { timeout: 15_000 });
+});
+
 test('the keyboard moves a table column and the sample document can be chosen', async () => {
   await openSection('table');
   const columns = page.getByTestId('table-columns');

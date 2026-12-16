@@ -231,7 +231,7 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
   const state = preview.checking ? t('layouts.editor.checking') : dirty ? t('layouts.editor.dirty') : savedNo !== undefined ? t('layouts.editor.saved', { n: savedNo }) : t('layouts.editor.unchanged');
   const sampleChoices = options.samples.map((id) => ({ id, label: i18n.has(`layouts.sample.${id}`) ? t(`layouts.sample.${id}` as MessageKey) : id }));
 
-  // Beside the panes it stands in the header row, so that the page in the preview does not move when the sentence comes and goes.
+  // It floats over the lower corner of the preview and takes no room anywhere, so nothing moves when the sentence comes and goes.
   const previewState = (
     <p className={`hint ${styles['previewState']}`} role="status" data-testid="layout-preview-state">
       {preview.checking ? t('layouts.preview.updating') : errors.length > 0 && preview.bytes !== undefined ? t('layouts.preview.stale') : preview.bytes === undefined ? t('layouts.preview.none') : ''}
@@ -240,7 +240,7 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
 
   return (
     <div className={styles['page']} data-wide={wide ? 'true' : undefined}>
-      <PageHeader title={t('layouts.editor.title', { name: detail.name })} mark={<>{detail.isStandard && <span className="status status-posted">{t('layouts.standard')}</span>}{wide && previewState}</>} actions={back} compact />
+      <PageHeader title={t('layouts.editor.title', { name: detail.name })} mark={detail.isStandard && <span className="status status-posted">{t('layouts.standard')}</span>} actions={back} compact />
       <LeaveGuard dirty={dirty} />
       <div className={styles['notes']}>
         {detail.builtIn && (
@@ -350,7 +350,6 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
               </div>
             )}
           </div>
-          {!wide && previewState}
           {preview.error !== undefined && <ErrorNotice error={preview.error} />}
           <div
             className={styles['viewer']}
@@ -401,6 +400,7 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
                 })}
               />
             )}
+            {previewState}
           </div>
         </div>
       </div>
