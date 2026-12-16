@@ -131,6 +131,11 @@ wie er auf dem Beleg steht.
   keinen anderen gewählt haben.
 - **Steuercode**: Auswahl der Codes, die am Leistungsdatum (sonst am Belegdatum) gelten. Nimmt MARIE einen anderen
   Satz als den des Codes, steht ein Hinweis in der Zeile.
+- **Beschreibung (freiwillig)**: ein kurzer Text zur Zeile, höchstens 300 Zeichen, zum Beispiel „Diesel“, wie ihn die
+  Belegerkennung gelesen hat. Lassen Sie das Feld leer, speichert MARIE den Namen der Kategorie; er steht im Feld als
+  Platzhalter. Wechseln Sie die Kategorie, folgt eine Beschreibung, die noch der Name der bisherigen Kategorie ist, der
+  neuen; jeder andere Text bleibt. Das Feld gibt es auch in der Vorlage einer Belegserie, nicht aber beim Buchen ohne
+  Beleg auf der Bankseite.
 - **Summen** (Netto, Steuer, Brutto) sind immer die Summen der Zeilen und werden nicht eingegeben. Weicht die
   gedruckte Summe ab, schalten Sie **Gedruckte Summe weicht ab** ein und tragen sie ein; sie wird als Beleginhalt
   gespeichert, gebucht wird nach den Zeilen. Die Abweichung ist ein Hinweis, keine Sperre.
@@ -281,6 +286,11 @@ Rückfrage offen, sagt das ein Satz oben im Dialog mit einem Link; das Buchen bl
      über den Zeitraum der Umsatzsteuer. Haben Sie eine Kontobewegung gewählt, steht ihr Datum fest da. Sonst wird
      bei Kassabons und bei Belegen, die schon als bezahlt gelten, das Belegdatum vorgeschlagen, ansonsten heute.
    - **Leistungsdatum**: Ende des Leistungszeitraums, sonst das Belegdatum; es bestimmt den Steuersatz.
+   - **Buchungstext (freiwillig)**: der Text der Buchung im Journal, höchstens 500 Zeichen. Vorgegeben sind Lieferant und
+     Belegnummer, sonst der Dateiname. Ein leeres Feld gilt als der vorgegebene Text. Der Text bleibt stehen, wenn Sie in
+     der Vorschau den Entwurf verwerfen und zum Formular zurückgehen. Bei einer Sammelzahlung fehlt das Feld: Die
+     Buchung übernimmt dort ihren Text von der Kontobewegung. Das Prüfprotokoll hält fest, dass ein Text angegeben wurde,
+     nicht den Text.
    - Bei fremder Währung kommen Felder für den bezahlten Betrag und den Kurs dazu
      ([fremdwaehrung.md](fremdwaehrung.md)). Mit einer Kontobewegung entfällt der Betrag: es gilt, was von ihr offen ist.
    - **Entwurf erstellen und ansehen** legt einen Buchungsentwurf an. Es ist noch nichts gebucht.
@@ -441,7 +451,7 @@ Befehle der Belege (Details in [befehle/receipt.md](befehle/receipt.md)):
 ## Grenzen
 
 - Mehrere Dateien gehen nacheinander hoch, nicht gleichzeitig.
-- Die Beschreibung einer Zeile lässt sich nicht bearbeiten; sie folgt der Kategorie.
+- Die Beschreibung einer Zeile hat höchstens 300 Zeichen; sie folgt der Kategorie nur, solange sie leer oder noch deren Name ist. Der Buchungstext hat höchstens 500 Zeichen und lässt sich nicht nachträglich ändern (die Buchung stornieren und neu buchen).
 - Ein Beleg wird immer ganz gebucht, nicht in Teilbeträgen. Der Privatanteil ist die Ausnahme: Er teilt eine Zeile in den betrieblichen und den privaten Teil.
 - Privatanteil: je Belegzeile, mit Vorgabe je Kategorie (nur beim Wählen der Kategorie, nie rückwirkend); nicht für Serienbelege, den Import und Bankbuchungen ohne Beleg; nicht zusammen mit einer Anlage; nicht auf Einnahmen; die Seiten wurden nicht auf einem echten Telefon angesehen.
 - Vorschlag aus früheren Belegen: nur Kategorie und Steuercode; die Vorschläge werden einmal beim Öffnen eingetragen (nicht erneut, wenn Sie ein Feld leeren) und der Hinweis ist nach dem Neuladen der Seite weg; höchstens 300 Belege mit ähnlichem Namen werden durchsucht; die Seite wurde nicht auf einem Telefon angesehen.
