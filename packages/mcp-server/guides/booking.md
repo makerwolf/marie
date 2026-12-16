@@ -41,7 +41,7 @@ A payout statement, a credit note a customer issues in place of an invoice (`kin
 ### Bank transactions
 
 1. `bank_transaction.list {state: "open"}`.
-2. Per transaction `bank_transaction.suggest`. Step 1 and 2 candidates (number found in the text) are strong; step 3 to 5 (amount only) need a second look.
+2. Per transaction `bank_transaction.suggest`. Step 1 and 2 candidates (number found in the text) are strong; step 3 to 5 (amount only) need a second look. Also ask `bank_transaction.suggest_entries` before booking: a receipt, an invoice payment or an entry booked on this bank account before its statement came is linked with `bank_transaction.match {entryId}` (nothing new is booked), not booked a second time.
 3. Pick one:
    - an invoice paid or a ready receipt: `bank_transaction.match`;
    - no document (bank fees, private withdrawal, transfer between own accounts, payment to the tax office): `bank_transaction.book` with the matching `kind`;
