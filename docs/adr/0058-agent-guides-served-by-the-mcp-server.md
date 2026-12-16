@@ -85,3 +85,14 @@ Option 3.
   even when no guide is read.
 - The guides are part of the server's interface: a change of a command
   that a guide describes changes the guide in the same branch.
+
+## As built (2026-12-16, second pass)
+
+- Each guide carries a one-line `summary` in its frontmatter. The server instructions, the resource and prompt
+  descriptions and the description of `guide.read` use it; the long `description` stays for Claude Code, which
+  loads the same file as a skill. The instructions are about 2 250 characters now (3 100 before).
+- The server serves a guide without its frontmatter; the guides say "guide" and name the skill only as the
+  Claude Code form of it.
+- In the Claude desktop app (Code tab) the server's prompts were not offered as slash commands, and the
+  instructions did not reach a session that the server joined after it had started; `guide.read` worked. Whether
+  a session started with the server connected receives the instructions is not checked yet.

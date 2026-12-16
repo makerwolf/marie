@@ -1,11 +1,12 @@
 ---
 name: marie-basics
 description: What MARIE is and how its books work: the Austrian chart of accounts (categories `AT:ea.*`, system accounts `AT:sys.*`, E 1a lines), tax codes, tax profile, the lifecycle of receipts, invoices, bank transactions and journal entries, roles and agent approvals. Use before any work in a running MARIE through its MCP tools, and when asked how MARIE works or what a term in it means.
+summary: What MARIE is: chart of accounts, tax codes, tax profile, lifecycles, roles and approvals. Read it before your first work.
 ---
 
 # MARIE basics
 
-MARIE (Money, Accounting, Receipts, Invoices, Estimates) keeps the books of self-employed people in Austria: Einnahmen-Ausgaben-Rechnung (cash-basis profit), VAT on payments received (Istbesteuerung), standard rate 20 %. It is open source and self-hosted (Docker, also on a Proxmox VM). A person works in the web app; an agent works through the MCP server `marie` with the same commands (`area.verb`). The command descriptions are the reference for fields; this skill gives the picture behind them. For doing the work, follow `marie-booking` (daily bookkeeping) or `marie-import` (import mappings from sevdesk).
+MARIE (Money, Accounting, Receipts, Invoices, Estimates) keeps the books of self-employed people in Austria: Einnahmen-Ausgaben-Rechnung (cash-basis profit), VAT on payments received (Istbesteuerung), standard rate 20 %. It is open source and self-hosted (Docker, also on a Proxmox VM). A person works in the web app; an agent works through the MCP server `marie` with the same commands (`area.verb`). The command descriptions are the reference for fields; this guide gives the picture behind them. For doing the work, follow the guide `booking` (daily bookkeeping) or `import` (import mappings from sevdesk); in Claude Code inside the repository they are also the skills `marie-booking` and `marie-import`.
 
 The handbook (German, `docs/handbuch/` in the repository) describes every page and lists the agent commands per area. Nothing in MARIE was reviewed by a tax advisor; MARIE has never run with real books yet.
 
