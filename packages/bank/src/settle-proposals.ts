@@ -19,9 +19,10 @@
  * No proposal at all when one single document (found by number, or of the party) equals the open amount: the single suggestion covers it;
  * except for a `numbers` proposal that adds up exactly, which is always given.
  *
- * `strong`: a `numbers` proposal that adds up exactly, is not ambiguous, and was found by a search that was not cut. A hint, nothing is booked.
+ * `strong`: a `numbers` proposal that adds up exactly, is not ambiguous, was found by a search that was not cut, and whose documents were
+ * each found by a number of their own (one customer number on every bill names none of them). A hint, nothing is booked.
  */
-import { findNumber, nameCloseness, nameWords, type SuggestReason } from './suggest.js';
+import { findNumber, nameCloseness, nameWords, normalizeForNumber, type SuggestReason } from './suggest.js';
 
 export interface SettleCandidate {
   readonly kind: 'invoice' | 'receipt';
@@ -57,7 +58,7 @@ export interface SettleProposal {
   /** Open of the transaction minus the sum; negative: less arrived than the documents. */
   readonly difference: number;
   readonly ambiguous: boolean;
-  /** A very likely match: rule numbers, difference 0, not ambiguous, the search not cut. A hint for the person. */
+  /** A very likely match: rule numbers, difference 0, not ambiguous, the search not cut, every document found by a number of its own. A hint for the person. */
   readonly strong: boolean;
   readonly reasons: readonly SuggestReason[];
 }
@@ -185,7 +186,9 @@ export function proposeSettlements(
           ? { rule: 'numbers', documents: all, sum, difference: wanted - sum, ambiguous: false, strong: false, reasons: numberReasons(all) }
           : { rule: 'numbers', documents: best, sum: wanted, difference: 0, ambiguous: count > 1, strong: false, reasons: numberReasons(best) };
     }
-    numbersProposal = { ...numbersProposal, strong: numbersProposal.difference === 0 && !numbersProposal.ambiguous && !budget.cut };
+    const named = numbersProposal.documents;
+    const ownNumbers = new Set(found.filter(({ candidate }) => named.includes(candidate)).map(({ number }) => normalizeForNumber(number)));
+    numbersProposal = { ...numbersProposal, strong: numbersProposal.difference === 0 && !numbersProposal.ambiguous && !budget.cut && ownNumbers.size === named.length };
   }
   const exactNumbers = numbersProposal !== undefined && numbersProposal.difference === 0;
 

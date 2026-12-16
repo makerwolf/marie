@@ -90,7 +90,7 @@ const settleProposalOutput = z.object({
       difference: minor,
       /** More than one combination fits the amount. */
       ambiguous: z.boolean(),
-      /** A hint: this combination is very likely the payment (rule numbers, difference 0, not ambiguous, the search not cut; at most one proposal has it). Nothing is matched or booked by it. */
+      /** A hint: this combination is very likely the payment (rule numbers, difference 0, not ambiguous, the search not cut, every document found by a number of its own; at most one proposal has it). Nothing is matched or booked by it. */
       strong: z.boolean(),
       reasons: z.array(reasonOutput),
     }),
@@ -1207,7 +1207,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         'of the open documents of one party (at most 20, oldest first) the combinations of two or more whose open amounts add up to exactly what is open of the transaction, fewer documents first, then older, at most 3 proposals in all; ' +
         'invoices and receipts are never combined in this rule. ambiguous is true when more than one such combination exists. The search visits at most 100000 nodes; searchCut says it stopped early. ' +
         'No proposal when one single document, found by number or of the party, equals the open amount: bank_transaction.suggest covers that; except that a numbers proposal that adds up exactly is always given. ' +
-        '`strong` is a hint, at most one proposal has it: rule numbers, difference 0, not ambiguous and the search not cut. Nothing is matched or booked by it; the person or agent still decides. Never set for rule customer. ' +
+        '`strong` is a hint, at most one proposal has it: rule numbers, difference 0, not ambiguous, the search not cut, and every document found by a number of its own (not all by one customer number). Nothing is matched or booked by it; the person or agent still decides. Never set for rule customer. ' +
         'Each document has kind (invoice or receipt), id, number, name (customer or supplier), openAmount, date (invoice: due date, else issue date; receipt: issue date) and, for a receipt, receiptDirection; reasons are those of suggest (number_in_remittance, iban_known, name_close). ' +
         'Use bank_transaction.settle_preview and bank_transaction.settle with the documents as parts (invoiceId or receiptId). Needs invoices:read for a credit, receipts:read for a debit, beside bank:read. ' + THIRD_PARTY,
       input: z.object({ id }),

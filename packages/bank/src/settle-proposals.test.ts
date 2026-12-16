@@ -182,6 +182,12 @@ describe('receipts and the strong hint', () => {
     expect(result.proposals[0]).toMatchObject({ rule: 'numbers', difference: 0, strong: true });
   });
 
+  it('is not strong when one shared reference (a customer number) found them all', () => {
+    const shared = { numbers: ['KD-778899'] };
+    const result = proposeSettlements(tx({ remittances: ['Kundennummer KD-778899'] }), [rec('1', 100_00, '2026-01-01', shared), rec('2', 200_00, '2026-02-01', shared)], none);
+    expect(result.proposals[0]).toMatchObject({ rule: 'numbers', difference: 0, strong: false });
+  });
+
   it('is not strong when the sum differs', () => {
     const result = proposeSettlements(debit({ remaining: 298_00, remittances: ['ER-0001 ER-0002'], counterpartyName: null }), [rec('1', 100_00, '2026-01-01'), rec('2', 200_00, '2026-02-01')], none);
     expect(result.proposals[0]).toMatchObject({ rule: 'numbers', difference: -2_00, strong: false });

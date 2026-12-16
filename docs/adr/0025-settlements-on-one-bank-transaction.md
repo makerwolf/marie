@@ -318,7 +318,8 @@ openAmount, date, receiptDirection?}]` and every proposal has `strong`.
   single document of the party that equals the amount; then it is the only
   proposal).
 - `strong` is a hint: rule `numbers`, difference 0, not ambiguous, search
-  not cut; at most one proposal, never for `customer`. Nothing is booked.
+  not cut, every document found by a number of its own (not all by one
+  customer number); at most one proposal, never for `customer`. Nothing is booked.
   All three searches share one node budget.
 
 Web: the card "Sammelzahlung: passt sehr wahrscheinlich"

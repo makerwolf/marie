@@ -193,7 +193,8 @@ ist die Schaltfläche gesperrt, und die Karte sagt es. Ein Fehler beim Zuordnen 
 
 Solange diese Karte steht, gibt es die Karte für einen einzelnen Treffer nicht. Ein einzelner Treffer, der nicht
 zur Sammelzahlung gehört, steht wieder in der Liste **Vorschläge**; die Dokumente der Sammelzahlung stehen dort
-nicht noch einmal. Bei einer Abweichung der Summe, bei mehreren passenden Kombinationen oder bei einer Kombination
+nicht noch einmal. Bei einer Abweichung der Summe, bei mehreren passenden Kombinationen, bei
+einer gemeinsamen Nummer für alle (etwa der Kundennummer) oder bei einer Kombination
 nur aus dem Namen des Kunden oder Lieferanten gibt es diese Karte nie; die Kombination steht dann unter
 **Vorschläge für eine Verrechnung** (siehe unten).
 
