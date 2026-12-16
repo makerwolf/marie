@@ -64,7 +64,7 @@ Ein PDF mit Text (kein Scan, kein Foto) liest MARIE auch dann, wenn Sie **keine*
 (Einstellung noch nicht gewählt oder **Aus**). Das geschieht nach dem Hochladen im Hintergrund auf Ihrem Server:
 Nichts verlässt den Server, und es ist kein Modell im Einsatz. Feste Regeln suchen Betrag, Rechnungsdatum,
 Rechnungsnummer, UID-Nummer, Währung und die Art des Belegs und tragen sie als Vorschlag ein. Der Beleg wandert aus dem
-**Eingang** nach **Zu prüfen**. Findet MARIE nichts Brauchbares (kein Text im PDF, nichts erkannt), bleibt der Beleg
+**Eingang** nach **Zu prüfen**; die Liste der hochgeladenen Dateien sagt dann **Gelesen, jetzt unter „Zu prüfen“**. Findet MARIE nichts Brauchbares (kein Text im PDF, nichts erkannt), bleibt der Beleg
 im Eingang, und es wird nichts gespeichert.
 
 - Der Hinweiskasten heißt **Aus dem Text des PDFs gelesen**. Jeder Wert ist ein Vorschlag; prüfen Sie ihn am Dokument.
@@ -159,7 +159,7 @@ Hintergründe: [ADR-0056](../adr/0056-extraction-set-up-in-the-web-app.md),
 | Aus dem Text des PDFs gelesen (ohne Modell) | **Aus dem Text des PDFs gelesen**, mit dem Satz, dass nichts den Server verlassen hat und kein Modell im Einsatz war, und der Zahl der Felder zum Prüfen |
 | Fehlgeschlagen | **Das Modell konnte das Dokument nicht lesen**, mit Grund und **Noch einmal versuchen** |
 | Der Beleg liegt in der **Prüfung** (gelesen oder von Hand ausgefüllt), ein Modell ist an | In jedem der Kästen darüber (auch ohne Lauf und nach einem Fehlschlag) der Knopf **Noch einmal lesen lassen**, siehe unten |
-| Beleg wurde währenddessen geändert | Die Werte wurden nicht übernommen (**Der Beleg wurde geändert, während das Modell las.**) |
+| Beleg wurde währenddessen geändert | Die Werte wurden nicht übernommen (**Der Beleg wurde geändert, während das Dokument gelesen wurde.**) |
 | Scan oder Foto | **Das Dokument ist ein Scan oder Foto. MARIE hat seinen Text zusätzlich selbst gelesen und die Werte damit verglichen.** Siehe unten, „Scans und Fotos“ |
 | Scan oder Foto, dessen Text MARIE nicht lesen konnte | **Das Dokument hat keinen lesbaren Text. Die Werte konnten nicht gegengeprüft werden.** (einmal im Kasten, nicht bei jedem Feld) |
 

@@ -61,7 +61,9 @@ test('inbox: empty state, upload of several files, a duplicate, a refusal, drag 
     { name: 'kassabon.png', mimeType: 'image/png', buffer: receiptPng },
   ]);
   const uploads = page.getByTestId('uploads');
-  await expect(uploads.getByText('Neu im Eingang')).toHaveCount(2);
+  // The invoice PDF has a text layer: the rules read it, and its row says where it is now.
+  await expect(uploads.getByText('Gelesen, jetzt unter „Zu prüfen“')).toHaveCount(1);
+  await expect(uploads.getByText('Neu im Eingang')).toHaveCount(1);
 
   // The same bytes again: not a second receipt, but a link to the one that exists.
   await page.getByTestId('file-input').setInputFiles([{ name: 'nochmal.pdf', mimeType: 'application/pdf', buffer: invoicePdf }]);
@@ -89,7 +91,7 @@ test('inbox: empty state, upload of several files, a duplicate, a refusal, drag 
     data.items.add(new File([bytes], 'abgelegt.png', { type: 'image/png' }));
     document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
   }, dropped);
-  await expect(uploads.getByText('Neu im Eingang')).toHaveCount(3);
+  await expect(uploads.getByText('Neu im Eingang')).toHaveCount(2);
   await expect(page.getByTestId('drop-overlay')).toBeHidden();
   await expect(uploads.getByTestId('upload-item-hint')).toHaveText(['Hinweis beim Beleg gespeichert: „Tankrechnung Firmenauto“']);
   await expect(page.getByTestId('upload-hint')).toHaveValue('');
@@ -526,7 +528,8 @@ test('rules over the text of a PDF: without a model, an uploaded invoice arrives
   const textPdf = makePdf(['Papier Delta GmbH', 'UID ATU44444444', 'Rechnungsnummer: DELTA-2026-9', 'Rechnungsdatum: 12.06.2026', 'Nettobetrag 100,00 EUR', 'USt 20 % 20,00 EUR', 'Gesamtbetrag 120,00 EUR']);
   await page.goto('/receipts');
   await page.getByTestId('file-input').setInputFiles([{ name: 'rechnung-delta.pdf', mimeType: 'application/pdf', buffer: textPdf }]);
-  await expect(page.getByTestId('uploads').getByText('Neu im Eingang')).toHaveCount(1);
+  await expect(page.getByTestId('uploads').getByText('Gelesen, jetzt unter „Zu prüfen“')).toHaveCount(1);
+  await captureScreen(page, '38-rules-upload');
   await page.getByTestId('uploads').getByRole('link', { name: 'Beleg öffnen' }).click();
   await expect(page).toHaveURL(/\/receipts\/[0-9a-f-]{36}$/u);
 
@@ -541,6 +544,7 @@ test('rules over the text of a PDF: without a model, an uploaded invoice arrives
   // The supplier's name is never taken from the guess of the reader: nothing in the books knows this supplier.
   await expect(fields.getByLabel('Lieferant', { exact: true })).toHaveValue('');
   await expect(page.getByTestId('amount-line').first().getByTestId('line-result')).toContainText(/Brutto 120,00\s€/u);
+  await captureScreen(page, '39-rules-review');
   // The note does not claim that nothing can be read.
   await expect(page.getByText('Das Dokument wurde noch nicht gelesen')).toHaveCount(0);
   await page.goto('/receipts?status=needs_review');
@@ -584,7 +588,7 @@ test('model proposal: the note and the marks on the fields (the answer of receip
   await expect(page.getByText('Von einem lokalen Modell gelesen')).toBeVisible();
   await expect(page.getByTestId('extraction-from')).toContainText('qwen-vision:7b');
   await expect(page.getByTestId('extraction-look')).toContainText('Bitte prüfen Sie 5 Felder.');
-  await expect(page.getByTestId('extraction-problems')).toContainText('Das Modell hat keinen Wert im Dokument gefunden.');
+  await expect(page.getByTestId('extraction-problems')).toContainText('Im Dokument wurde kein Wert gefunden.');
 
   const form = page.getByTestId('review-form');
   const supplier = form.getByLabel('Lieferant', { exact: true });
@@ -630,7 +634,7 @@ test('income receipt: uploaded as Einnahme, marked and filtered in the list, rev
   await choice.getByRole('radio', { name: /Einnahme/u }).check();
   await page.getByTestId('file-input').setInputFiles([{ name: 'auszahlung-plattform.pdf', mimeType: 'application/pdf', buffer: payoutPdf }]);
   const uploads = page.getByTestId('uploads');
-  await expect(uploads.getByText('Neu im Eingang')).toBeVisible();
+  await expect(uploads.getByText('Gelesen, jetzt unter „Zu prüfen“')).toBeVisible();
   await expect(uploads).toContainText('Einnahme');
   await captureScreen(page, '34-income-upload');
 

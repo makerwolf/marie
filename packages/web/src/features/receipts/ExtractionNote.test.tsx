@@ -127,7 +127,7 @@ describe('ExtractionNote, run of a local model', () => {
     renderIn(<ExtractionNote extraction={model({ problems: [{ code: 'lines_not_taken', message: 'x' }, { code: 'nothing_found', message: 'y' }] })} />);
     const list = within(screen.getByTestId('extraction-problems'));
     expect(list.getByText(/Die Zeilen wurden nicht übernommen/u)).toBeInTheDocument();
-    expect(list.getByText('Das Modell hat keinen Wert im Dokument gefunden.')).toBeInTheDocument();
+    expect(list.getByText('Im Dokument wurde kein Wert gefunden.')).toBeInTheDocument();
   });
 
   it('says why there are no lines: no breakdown, or a breakdown whose arithmetic did not pass', () => {
@@ -146,7 +146,7 @@ describe('ExtractionNote, run of a local model', () => {
     renderIn(<ExtractionNote extraction={model({ outcome: 'not_applied', problems: [{ code: 'not_applied', message: 'z' }] })} />);
     expect(screen.getByTestId('extraction-from')).toHaveTextContent('Es wurde nichts in den Beleg übernommen.');
     expect(screen.queryByTestId('extraction-look')).not.toBeInTheDocument();
-    expect(screen.getByText(/Seine Werte wurden nicht übernommen/u)).toBeInTheDocument();
+    expect(screen.getByText(/Die gelesenen Werte wurden nicht übernommen/u)).toBeInTheDocument();
   });
 
   it('the first reading asks what the receipt is for before the model runs, and replaces nothing', async () => {
