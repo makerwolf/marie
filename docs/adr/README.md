@@ -67,7 +67,7 @@ Status values: `Accepted` (decided by the project owner), `Proposed`
 | [0042](0042-draft-vouchers-come-in-as-receipts-in-review.md) | Draft vouchers of the old system come in as receipts in review | Accepted, built |
 | [0043](0043-receipt-series-for-recurring-vouchers.md) | Recurring vouchers of the old system become receipt series | Accepted, built |
 | [0044](0044-recurring-receipts-made-in-marie.md) | Recurring receipts made in MARIE | Accepted, slices 1 to 5 built |
-| [0060](0060-reading-text-pdfs-without-a-model.md) | PDFs with a text layer are read by rules, without a model: only values the document itself confirms, also with the extraction off, the model beside them | Proposed |
+| [0060](0060-reading-text-pdfs-without-a-model.md) | PDFs with a text layer are read by rules, without a model: only values the document itself confirms, also with the extraction off, the model beside them | Accepted, not built |
 | [0058](0058-agent-guides-served-by-the-mcp-server.md) | Agent guides (basics, booking, import) are served by the MCP server: server instructions, resources, prompts and `guide.read`, shipped with the image, checked against the registry | Accepted |
 | [0059](0059-local-text-recognition-for-scans.md) | Local text recognition (PP-OCRv5 in WebAssembly) reads scans and photos a second time, to check the values of the model | Accepted, built |
 | [0057](0057-proposals-for-category-and-tax-code.md) | Proposals for the lines of a receipt: a line from the totals when the tax breakdown is missing, the category from the subject of the document before the supplier history, the tax code from the history or the category's default, never from the rate alone | Accepted, built except assigning for e-invoices |

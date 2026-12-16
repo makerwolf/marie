@@ -398,7 +398,7 @@ export function registerReceiptImportAndFileCommands(
         totals: z.object({ net: minorUnits, tax: minorUnits, gross: minorUnits }).nullable(),
         overrideDiff: z.object({ net: minorUnits, tax: minorUnits, gross: minorUnits }),
         overrideErrors: z.object({ net: z.string().optional(), tax: z.string().optional(), gross: z.string().optional() }),
-        warnings: z.array(z.object({ code: z.enum(['rate_differs_from_code', 'rate_snapped', 'total_differs']), line: z.int().min(0).optional(), field: z.enum(['net', 'tax', 'gross']).optional() })),
+        warnings: z.array(z.object({ code: z.enum(['rate_differs_from_code', 'tax_shown_reverse_charge', 'rate_snapped', 'total_differs']), line: z.int().min(0).optional(), field: z.enum(['net', 'tax', 'gross']).optional() })),
         ok: z.boolean(),
       }),
       scope: 'receipts:read',
@@ -406,19 +406,27 @@ export function registerReceiptImportAndFileCommands(
       handler: async (input, context) => {
         const block = evalBlock({ lines: input.lines, override: input.override, currency: input.currency });
         let codes = new Map<string, number>();
+        // Codes where the recipient owes the tax: the document shows no tax (0 %), the code's rate is what the recipient self-assesses.
+        const recipientOwes = new Set<string>();
         if (input.on !== undefined) {
           const organization = await organizationOf(context);
           try {
-            codes = new Map(countries.get(organization.country).tax.codes(input.on).map((code) => [code.key, code.rate]));
+            const known = countries.get(organization.country).tax.codes(input.on);
+            codes = new Map(known.map((code) => [code.key, code.rate]));
+            for (const code of known) if (code.category === 'reverse_charge' || code.category === 'intra_community') recipientOwes.add(code.key);
           } catch (error) {
             if (!(error instanceof OutsideKnowledgeError)) throw error;
           }
         }
-        const warnings: Array<{ code: 'rate_differs_from_code' | 'rate_snapped' | 'total_differs'; line?: number; field?: 'net' | 'tax' | 'gross' }> = [];
+        const warnings: Array<{ code: 'rate_differs_from_code' | 'tax_shown_reverse_charge' | 'rate_snapped' | 'total_differs'; line?: number; field?: 'net' | 'tax' | 'gross' }> = [];
         const lines = block.lines.map((line, index) => {
           const key = input.lines[index]?.taxCodeKey;
           const codeRateBp = key === undefined || key === null ? null : (codes.get(key) ?? null);
-          if (line.complete && codeRateBp !== null && line.rateBp !== codeRateBp) warnings.push({ code: 'rate_differs_from_code', line: index });
+          if (line.complete && codeRateBp !== null) {
+            if (key !== undefined && key !== null && recipientOwes.has(key)) {
+              if (line.rateBp !== 0) warnings.push({ code: 'tax_shown_reverse_charge', line: index });
+            } else if (line.rateBp !== codeRateBp) warnings.push({ code: 'rate_differs_from_code', line: index });
+          }
           if (line.complete && line.snappedFromBp !== null) warnings.push({ code: 'rate_snapped', line: index });
           return { ...line, derived: [...line.derived], errors: { ...line.errors }, codeRateBp };
         });
