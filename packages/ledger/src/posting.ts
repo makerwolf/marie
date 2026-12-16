@@ -139,6 +139,11 @@ export interface PostingResult {
   /** One per booking line, in order (they are also the first lines of `lines`): whether its input tax was deductible. */
   readonly categories: ReadonlyArray<{
     readonly inputTaxDeductible: boolean;
+    /**
+     * What the whole line cost in the base currency, before a private share is taken off: the net, plus the tax where it is not
+     * deductible. The low-value limit is compared with it (EStR Rz 3894: private use does not reduce the cost).
+     */
+    readonly cost: number;
     /** Index in `lines` of the category line of this booking line; undefined when the whole line is private (no category line). */
     readonly lineIndex: number | undefined;
     /** Index in `lines` of the private-share line of this booking line; undefined without a private part. */
@@ -252,7 +257,7 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
   const warnings: PostingWarning[] = [];
   const categoryLines: JournalLine[] = [];
   const privateLines: JournalLine[] = [];
-  const categories: Array<{ inputTaxDeductible: boolean; categoryIndex: number | undefined; privateIndex: number | undefined }> = [];
+  const categories: Array<{ inputTaxDeductible: boolean; cost: number; categoryIndex: number | undefined; privateIndex: number | undefined }> = [];
   let inputVat = 0;
   let owedVat = 0;
   let paid = 0;
@@ -379,7 +384,7 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
       privateIndex = privateLines.length;
       privateLines.push({ accountId: role('private').id, amount: privateAmount, currency: base, purpose: 'private_share' });
     }
-    categories.push({ inputTaxDeductible: deductible, categoryIndex, privateIndex });
+    categories.push({ inputTaxDeductible: deductible, cost: expense && !deductible ? money + tax : money, categoryIndex, privateIndex });
     if (expense) {
       if (deductible) inputVat += taxB;
       if (reverse) owedVat += tax;
@@ -407,6 +412,7 @@ export function postCashBasis(event: BookingEvent, context: PostingContext): Pos
     lines,
     categories: categories.map((category) => ({
       inputTaxDeductible: category.inputTaxDeductible,
+      cost: category.cost,
       lineIndex: category.categoryIndex,
       privateLineIndex: category.privateIndex === undefined ? undefined : privateStart + category.privateIndex,
     })),

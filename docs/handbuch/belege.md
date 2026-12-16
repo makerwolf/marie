@@ -254,6 +254,10 @@ nur noch zum Lesen.
 
 - **Zusammen mit „Als Anlage aktivieren“:** Die private Nutzung einer Anlage (zum Beispiel eines Autos) lässt sich noch
   nicht buchen. Jede der beiden Wahlen sperrt die andere und sagt den Grund dazu.
+- **Bei geringwertigen Wirtschaftsgütern über der Grenze:** Ob 1.000 Euro überschritten sind, richtet sich nach den vollen
+  Kosten, nicht nach dem betrieblichen Teil (EStR Rz 3894). Ein Notebook um 1.800 € netto mit 50 % Privatanteil ist also
+  kein geringwertiges Wirtschaftsgut. Das Buchen lehnt es ab; als Anlage lässt es sich mit Privatanteil noch nicht
+  buchen. Klären Sie so einen Fall mit Ihrer Steuerberatung.
 - **Auf einer Einnahme:** Eine Einnahme hat keinen Privatanteil.
 - **Bei Reverse Charge und innergemeinschaftlichem Erwerb:** Die Steuer schulden Sie dort für die ganze Lieferung, die
   Vorsteuer steht aber nur für den betrieblichen Teil zu. Das lehnt erst das Buchen ab; der Satz steht dann an der Zeile.
