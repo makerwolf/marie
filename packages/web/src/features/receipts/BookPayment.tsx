@@ -148,8 +148,13 @@ export function BookPayment({
         {hasMovements && (
           <div role="group" aria-labelledby={movementsId} className={styles['part']}>
             <h3 id={movementsId} className={styles['partTitle']}>
-              {t('bookPay.movements.title')}
+              {t(offered ? 'bookPay.movements.title' : 'bookPay.movements.title.none')}
             </h3>
+            {answer !== undefined && !offered && (
+              <p className="hint" data-testid="book-no-movement">
+                {t('bookPay.movements.empty')}
+              </p>
+            )}
             {answer?.collective.map((entry) => (
               <MovementOption
                 key={`col-${entry.transaction.id}`}
@@ -181,7 +186,7 @@ export function BookPayment({
                 key={`mov-${suggestion.transaction.id}`}
                 movement={suggestion.transaction}
                 accountName={names.get(suggestion.transaction.bankAccountId)}
-                checked={choice.value === choiceOf.movement(suggestion.transaction.id)}
+                checked={choice.value === choiceOf.movement(suggestion.transaction.id) && choice.picked === undefined}
                 value={choiceOf.movement(suggestion.transaction.id)}
                 onChoose={() => choice.choose(choiceOf.movement(suggestion.transaction.id))}
                 strong={suggestion.strong}

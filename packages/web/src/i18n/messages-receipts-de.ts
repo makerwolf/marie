@@ -638,6 +638,8 @@ export const receiptsDe = {
   'book.account.private.hint.income': 'Auf einem privaten Konto eingegangen.',
   'book.done.title.income': 'Einnahme gebucht',
   'bookPay.movements.title': 'Passende Kontobewegungen',
+  'bookPay.movements.title.none': 'Mit Kontobewegung',
+  'bookPay.movements.empty': 'Unter den offenen Kontobewegungen passt keine nach Nummer oder Betrag zu diesem Beleg.',
   'bookPay.none.title': 'Ohne Kontobewegung',
   'bookPay.loading': 'Passende Kontobewegungen werden gesucht …',
   'bookPay.failed': 'Die Kontobewegungen konnten nicht geprüft werden. Sie können trotzdem buchen: wählen Sie unten aus, wie bezahlt wurde.',

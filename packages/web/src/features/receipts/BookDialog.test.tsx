@@ -302,6 +302,30 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
     expect(within(dialog).getByTestId('book-account-hint')).toHaveTextContent('bis 20.05.2026 importiert');
   });
 
+  it('says so when no open movement fits', async () => {
+    mockApi(routes());
+    const { dialog } = await openDialog();
+    expect(await within(dialog).findByTestId('book-no-movement')).toBeInTheDocument();
+    expect(within(dialog).getByRole('group', { name: 'Mit Kontobewegung' })).toBeInTheDocument();
+  });
+
+  it('checks one radio only when the search finds a suggested movement too, and Enter in the search sends nothing', async () => {
+    const api = mockApi(
+      routes({
+        'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [strongSuggestion] })),
+        'POST /api/commands/bank_transaction.list': () => ok({ transactions: [movement('t-1')] }),
+      }),
+    );
+    const { dialog, user } = await openDialog();
+    await user.click(await within(dialog).findByRole('radio', { name: /Andere Kontobewegung suchen/u }));
+    const results = await within(dialog).findByTestId('book-search-results');
+    await user.click(await within(results).findByRole('radio'));
+    expect(within(results).getByRole('radio')).toBeChecked();
+    expect(within(dialog).getAllByRole('radio', { checked: true })).toHaveLength(1);
+    await user.type(within(dialog).getByRole('searchbox'), 'Papier{Enter}');
+    expect(api.callsTo('POST /api/commands/bank_transaction.match')).toHaveLength(0);
+  });
+
   it('searches another movement and books on it', async () => {
     const api = mockApi(
       routes({

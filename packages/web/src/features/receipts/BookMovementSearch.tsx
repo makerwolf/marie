@@ -13,7 +13,7 @@ import styles from './Book.module.css';
 /**
  * "Andere Kontobewegung suchen": the open movements of the direction of the receipt (money out for an expense, money in for an income
  * receipt or a credit note), newest first, 20 at most; the text is a name, a remittance, an IBAN or an amount (the server reads 49,90 as an
- * amount). A movement whose open rest cannot hold a receipt in the base currency is shown but cannot be chosen.
+ * amount). Enter in the field does not send the form around it. A movement whose open rest cannot hold a receipt in the base currency is shown but cannot be chosen.
  */
 export function BookMovementSearch({
   credit,
@@ -47,7 +47,7 @@ export function BookMovementSearch({
     <div className="stack-sm" data-testid="book-search">
       <div className="field">
         <label htmlFor={fieldId}>{t('bookPay.search.label')}</label>
-        <input id={fieldId} className="input" type="search" autoComplete="off" value={text} onChange={(event) => setText(event.target.value)} aria-describedby={`${fieldId}-hint`} />
+        <input id={fieldId} className="input" type="search" autoComplete="off" value={text} onChange={(event) => setText(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()} aria-describedby={`${fieldId}-hint`} />
         <div id={`${fieldId}-hint`} className="hint">
           {w('bookPay.search.hint')}
         </div>

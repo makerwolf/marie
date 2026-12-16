@@ -275,14 +275,14 @@ Rückfrage offen, sagt das ein Satz oben im Dialog mit einem Link; das Buchen bl
 ([rueckfragen.md](rueckfragen.md)).
 
 1. **Angaben zur Zahlung**:
+   - **Bezahlt von**: die Kontobewegung, mit der bezahlt wurde, oder ein Weg ohne Kontobewegung (siehe
+     [Kontobewegung zum Beleg](#kontobewegung-zum-beleg)).
    - **Bezahlt am**: der Tag, an dem das Geld floss. Er ist das Buchungsdatum und entscheidet bei Istbesteuerung
-     über den Zeitraum der Umsatzsteuer. Vorgeschlagen wird bei Kassabons und bei Belegen, die schon als bezahlt
-     gelten, das Belegdatum, sonst heute.
-   - **Bezahlt von**: **Bank** (vom Geschäftskonto), **Bar** (aus der Kassa) oder **Privat** (aus privaten Mitteln,
-     als Einlage).
+     über den Zeitraum der Umsatzsteuer. Haben Sie eine Kontobewegung gewählt, steht ihr Datum fest da. Sonst wird
+     bei Kassabons und bei Belegen, die schon als bezahlt gelten, das Belegdatum vorgeschlagen, ansonsten heute.
    - **Leistungsdatum**: Ende des Leistungszeitraums, sonst das Belegdatum; es bestimmt den Steuersatz.
    - Bei fremder Währung kommen Felder für den bezahlten Betrag und den Kurs dazu
-     ([fremdwaehrung.md](fremdwaehrung.md)).
+     ([fremdwaehrung.md](fremdwaehrung.md)). Mit einer Kontobewegung entfällt der Betrag: es gilt, was von ihr offen ist.
    - **Entwurf erstellen und ansehen** legt einen Buchungsentwurf an. Es ist noch nichts gebucht.
 2. **Vorschau der Buchung**: Der Entwurf mit seinen Zeilen, dazu **Bitte beachten** mit Warnungen, etwa wenn die
    Steuer auf dem Beleg vom Satz des Codes abweicht, der Zeitpunkt der Steuer angenommen wurde oder der Satz sich
@@ -304,8 +304,32 @@ Die Prüfseite zeigt dann den Hinweis **Buchung storniert** mit dem Datum des St
 `receipt.reopen` ist dafür nicht gedacht; es gilt nur für abgelehnte Belege. Was das Stornieren verhindert, steht in
 [journal.md](journal.md).
 
-Statt über den Dialog können Sie einen Beleg auch auf der Bankseite einer Bewegung zuordnen und so buchen
-([bank.md](bank.md)).
+### Kontobewegung zum Beleg
+
+Beim Öffnen sucht der Dialog unter den offenen Bewegungen aller aktiven Bankkonten die Zahlung zu diesem Beleg. Es
+gelten dieselben festen Regeln wie auf der Bankseite ([bank.md](bank.md)): Nummer im Verwendungszweck, Betrag, IBAN,
+Name, Abstand der Daten. Die Gründe stehen bei jeder Bewegung. Bis die Antwort da ist, ist **Entwurf erstellen und
+ansehen** gesperrt.
+
+- **Passende Kontobewegungen**: Eine Bewegung, die **sehr wahrscheinlich** passt, steht oben und ist schon gewählt.
+  Andere Treffer müssen Sie selbst wählen. Passen zwei Bewegungen gleich gut, ist keine vorgewählt.
+- **Sammelzahlung**: eine Zahlung, deren Betrag genau mehrere Belege oder Rechnungen ergibt, darunter diesen. Wählen
+  Sie sie, werden alle genannten Dokumente in einer Buchung verrechnet. Das Feld **Leistungsdatum** entfällt dabei.
+- **Andere Kontobewegung suchen**: die neuesten offenen Bewegungen der passenden Richtung, mit Suche nach Name,
+  Verwendungszweck, IBAN oder Betrag. Ist von einer Bewegung weniger offen als der Belegbetrag, ist sie nicht wählbar.
+- **Ohne Kontobewegung**: jedes aktive Bankkonto mit Name und IBAN, **Bar** (aus der Kassa) oder **Privat** (aus
+  privaten Mitteln, als Einlage).
+
+Wählen Sie ein Bankkonto ohne Bewegung, sagt ein Hinweis, bis wann die Bewegungen dieses Kontos importiert sind. Fehlt
+der Kontoauszug für den Zahltag noch, lassen Sie den Beleg am besten **bereit**: Nach dem Import schlägt MARIE die
+Bewegung vor. Buchen Sie vorher, bleibt die Bewegung später offen; auf der Bankseite lässt sie sich noch nicht mit der
+vorhandenen Buchung verknüpfen.
+
+Vorschau und letzter Schritt nennen die Kontobewegung, auf der gebucht wurde. Verwerfen Sie den Entwurf, ist die
+Bewegung wieder offen. Die Bewegungen sieht nur, wer Bankbewegungen und Belege bearbeiten darf; die Sammelzahlung
+braucht dazu das Recht, Buchungen zu bearbeiten.
+
+Umgekehrt können Sie einen Beleg auch auf der Bankseite einer Bewegung zuordnen und so buchen ([bank.md](bank.md)).
 
 ## Einnahmebelege
 
@@ -408,7 +432,8 @@ Befehle der Belege (Details in [befehle/receipt.md](befehle/receipt.md)):
 - `receipt.derive_amounts` rechnet den Betragsblock, ohne etwas zu ändern.
 - `receipt.line_proposals` schlägt Kategorie und Steuercode der Zeilen aus den früheren Belegen des Lieferanten vor; es speichert nichts, übernommen wird mit `receipt.update`.
 - `receipt.mark_ready`, `receipt.reject`, `receipt.reopen` führen die Stände.
-- `receipt.book` legt den Buchungsentwurf an; gebucht wird mit `journal.post`.
+- `bank_transaction.suggest_for_receipt` sucht die Kontobewegung zu einem Beleg; `bank_transaction.match` bucht ihn darauf.
+- `receipt.book` legt den Buchungsentwurf ohne Kontobewegung an; gebucht wird mit `journal.post`.
 - `receipt.attach_file` fügt einem Beleg ohne Datei das Dokument hinzu.
 - `receipt.extract` lässt ein lokales Modell lesen ([e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md)).
 - `receipt.import` und `receipt.import_open` gehören dem Import.

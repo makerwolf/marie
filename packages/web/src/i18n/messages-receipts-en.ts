@@ -626,6 +626,8 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'book.account.private.hint.income': 'Arrived on a private account.',
   'book.done.title.income': 'Income booked',
   'bookPay.movements.title': 'Matching bank movements',
+  'bookPay.movements.title.none': 'With a bank movement',
+  'bookPay.movements.empty': 'None of the open bank movements fits this receipt by number or amount.',
   'bookPay.none.title': 'Without a bank movement',
   'bookPay.loading': 'Looking for matching bank movements …',
   'bookPay.failed': 'The bank movements could not be checked. You can still book: choose below how it was paid.',
