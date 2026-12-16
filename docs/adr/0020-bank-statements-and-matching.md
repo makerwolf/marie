@@ -235,3 +235,23 @@ presses "Zuordnen", and the card matches the whole amount, never a part. The rul
 
 The 60 days and the "same distance" tie rule are assumptions of the owner's brief, not measured on real data. The part
 amount field moved into a closed "Nur einen Teil zuordnen" below the list; closing it clears the amount.
+
+## As built (2026-12-16): from the receipt to the movement
+
+The dialog "Beleg buchen" asked only for a date and "Bank", and booked past a movement that was already there. It now
+asks `bank_transaction.suggest_for_receipt` (read only), the other direction of `bank_transaction.suggest`:
+
+- Both directions share the candidates, `rankCandidates`, `strongMatchIndex` and the settlement proposals
+  (`packages/bank/src/matching.ts`), so they cannot disagree about a step. The ranking of the movements is in
+  `receipt-suggest-rank.ts`: step, then date distance, then the newer booking.
+- A movement is `strong` only when its own forward ranking marks this receipt strong **and** no other movement is a
+  rival (step 1: a second movement at step 1; step 3 or 4: another one of step 3 or 4 at the same date distance).
+- Payments of several documents (ADR-0025) are offered when the sum is exact; a strong one replaces the strong single.
+- The dialog preselects a strong option only, never overrides a choice, and books with `bank_transaction.match`,
+  `bank_transaction.settle` or, without a movement, `receipt.book` with the id of the real bank account.
+- `bank_transaction.match` takes a `supplyDate` for a receipt, because the dialog asks for it.
+
+Limits: the newest 2000 open movements are read (`cut`), for payments of several documents the 10 nearest; a receipt in
+a foreign currency is proposed by its number only and is otherwise found by the search; a payment of several documents
+takes no supply date per receipt; a booking made before its statement arrives cannot be linked to the movement in the
+web app (only `bank_transaction.match` with `{entryId}` can), the dialog says so.

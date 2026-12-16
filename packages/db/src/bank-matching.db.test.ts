@@ -3,7 +3,7 @@
  * do not count), the derived state through post, reverse and discard, tenant isolation, and the repository through the
  * commands (list by state, totals, links with their origin, suggestions from earlier payments, discarding a statement).
  */
-import { registerBankMatchingCommands, registerBankStatementCommands } from '@marie/bank';
+import { registerBankMatchingCommands, registerBankReceiptSuggestCommands, registerBankStatementCommands } from '@marie/bank';
 import { CommandExecutor, CommandRegistry, CountryRegistry, type Actor, type CommandContext } from '@marie/core';
 import { austria } from '@marie/country-at';
 import { renderIssuedInvoice } from '@marie/einvoice';
@@ -118,6 +118,7 @@ describe.skipIf(!databaseTestsEnabled)('bank matching on PostgreSQL', () => {
     registerInvoicingCommands(registry, countries, { renderer: { render: (input) => renderIssuedInvoice(input) } });
     registerBankStatementCommands(registry, countries);
     registerBankMatchingCommands(registry, countries);
+    registerBankReceiptSuggestCommands(registry, countries);
     expect(registry.problems()).toEqual([]);
     executor = new CommandExecutor({ registry, unitOfWork: new PgUnitOfWork(t.db, [[FILE_STORE, new InMemoryFileStore()]]) });
     for (const key of ['main', 'other'] as const) {
@@ -209,6 +210,29 @@ describe.skipIf(!databaseTestsEnabled)('bank matching on PostgreSQL', () => {
       const fee = await run(orgs.main, 'bank_transaction.book', { id, booking: { kind: 'category', lines: [{ accountId: fees, taxCodeKey: 'AT:vat.standard', net: 25_00, tax: 5_00 }] } });
       expect(fee['transaction']).toMatchObject({ state: 'drafted', openAmount: 0 });
       expect(fee['transaction'].links).toHaveLength(2);
+    });
+
+    it('suggest_for_receipt finds the movement over all active bank accounts, then match books it with a supply date', async () => {
+      const captured = await run(orgs.main, 'receipt.capture', { fileName: 'scan.pdf', contentBase64: encodeBase64(samplePdf('db-bank-suggest')) });
+      const receiptId = captured['receipt'].id as string;
+      const fees = (await rows(`SELECT id FROM account WHERE organization_id = $1 AND template_key = 'AT:ea.bank_fees'`, [orgs.main.id]))[0]?.id as string;
+      await run(orgs.main, 'receipt.update', { id: receiptId, supplierName: 'Büro Bedarf', documentNumber: 'DB-SUG-7', issueDate: '2026-05-03', currency: 'EUR', netTotal: 70_00, taxTotal: 14_00, grossTotal: 84_00, lines: [{ description: 'Papier', accountId: fees, taxCodeKey: 'AT:vat.standard', net: 70_00, tax: 14_00 }] });
+      await run(orgs.main, 'receipt.mark_ready', { id: receiptId });
+      await importRows(orgs.main, banks.main.id, [{ date: '2026-05-10', amount: -84_00, name: 'Anderswo' }]);
+      const [hit] = await importRows(orgs.main, banks.second.id, [{ date: '2026-05-11', amount: -84_00, name: 'Büro Bedarf', text: 'DB-SUG-7' }]);
+      const id = (hit as { id: string }).id;
+      const out = await run(orgs.main, 'bank_transaction.suggest_for_receipt', { receiptId });
+      expect(out['suggestions'].map((s: { transaction: { id: string }; step: number; strong: boolean }) => [s.transaction.id, s.step, s.strong])).toEqual([
+        [id, 1, true],
+        [expect.any(String), 5, false],
+      ]);
+      expect(out['accounts'].map((a: { bankAccountId: string }) => a.bankAccountId).sort()).toEqual([banks.main.id, banks.second.id].sort());
+      expect(out['cut']).toBe(false);
+      // another organization does not see the receipt
+      expect(await refused(orgs.other, 'bank_transaction.suggest_for_receipt', { receiptId })).toMatchObject({ code: 'unknown_receipt' });
+      const matched = await run(orgs.main, 'bank_transaction.match', { id, target: { receiptId, supplyDate: '2026-05-04' } });
+      expect(matched['transaction']).toMatchObject({ state: 'drafted', openAmount: 0 });
+      expect((await run(orgs.main, 'bank_transaction.suggest_for_receipt', { receiptId }))['suggestions']).toEqual([]);
     });
 
     it('refuses to ignore a transaction with links and to discard a statement with any link; unmatch frees both', async () => {

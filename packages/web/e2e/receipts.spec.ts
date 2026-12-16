@@ -352,6 +352,8 @@ test('keyboard only: from the list to a booked receipt and on to the next', asyn
   await page.keyboard.press('Control+Enter');
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
+  // The button waits while the bank movements are looked for (as a person waits for the line to go away).
+  await expect(dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' })).toBeEnabled();
   await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).focus();
   await page.keyboard.press('Enter');
   await expect(dialog.getByTestId('post-entry')).toBeVisible();
@@ -415,7 +417,9 @@ test('foreign currency: a USD receipt with reverse charge is booked with the pai
   const dialog = page.getByRole('dialog');
   await expect(dialog.getByTestId('book-foreign')).toContainText('Europäischen Zentralbank');
   await dialog.getByLabel('Bezahlt am').fill('20.3.2026');
-  await expect(dialog.getByTestId('book-fx-bank-hint')).toBeVisible();
+  // The link to the bank page is gone where the dialog searches the bank movements itself.
+  await expect(dialog.getByRole('radio', { name: /Andere Kontobewegung suchen/u })).toBeVisible();
+  await expect(dialog.getByTestId('book-fx-bank-hint')).toHaveCount(0);
 
   // The rate of the supply day (10.3.) with the tax base that follows, and a suggestion for the paid amount from the payment day (20.3.).
   const vatLine = dialog.getByTestId('book-fx-vat-line');

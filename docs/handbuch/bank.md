@@ -415,6 +415,7 @@ Befehle der Bank, ausführlich in [befehle/bank_transaction.md](befehle/bank_tra
   `bank_statement.list`: Kontoauszug hochladen, ansehen, einlesen, verwerfen, auflisten.
 - `bank_transaction.list`, `bank_transaction.get`, `bank_transaction.suggest`: Bewegungen lesen und Kandidaten
   mit Gründen holen.
+- `bank_transaction.suggest_for_receipt`: die Gegenrichtung, Bewegungen zu einem Beleg ([belege.md](belege.md)).
 - `bank_transaction.match`: Bewegung einer Rechnung, einem Beleg oder einer vorhandenen Buchung zuordnen
   (Ergebnis ist ein Entwurf).
 - `bank_transaction.book`: ohne Beleg buchen (Kategorie, privat, Umbuchung, Finanzamt).

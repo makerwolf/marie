@@ -1118,7 +1118,21 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   asset is open (Q-56); that the input tax of the private part does not
   count as cost is an assumption; receipts booked before are not checked.
 
+- Bank movements in the dialog "Beleg buchen" (ADR-0020 "from the receipt to
+  the movement", built 2026-12-16, no migration): no screen links a movement
+  to an entry that exists already (a receipt booked before its statement
+  arrived leaves the movement open; only `bank_transaction.match` with
+  `{entryId}` can link it); a payment of several documents has no e2e; a
+  foreign-currency receipt is proposed by its number only; a draft opened
+  again does not name its movement; the sentences were
+  not read by the owner.
+
 ## Waiting for the owner
+
+- Bank movements in the dialog "Beleg buchen" (2026-12-16): `pnpm
+  web:build`, restart the server (no migration); book a receipt whose payment
+  is imported (it should be preselected), one whose payment is not, and one
+  through "Andere Kontobewegung suchen".
 
 - Asset choice on receipts (2026-12-16): `pnpm web:build`, restart the
   server (no migration); open a receipt below and one above 1 000 Euro,

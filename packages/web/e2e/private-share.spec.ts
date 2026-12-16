@@ -76,6 +76,8 @@ test('keyboard only: the share is set on the line, its effect shows, it is saved
   await page.keyboard.press('Control+Enter');
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
+  // The button waits while the bank movements are looked for (as a person waits for the line to go away).
+  await expect(dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' })).toBeEnabled();
   await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).focus();
   await page.keyboard.press('Enter');
   await expect(dialog.getByTestId('post-entry')).toBeVisible();

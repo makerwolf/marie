@@ -468,3 +468,49 @@ test('case 6: a debit whose remittance names two ready receipts: the card of a c
   for (const id of [first, second]) expect((await owner.command<{ status: string }>('receipt.get', { id })).status).toBe('booked');
   expect((await owner.command<{ status: string }>('receipt.get', { id: decoy })).status).toBe('ready');
 });
+
+test('case 7: "Beleg buchen" finds the bank movement of the receipt, preselects it and books on it; posted, the movement is matched', async () => {
+  const receiptId = await readyExpenseReceipt('Papier Dialog GmbH', 'ER-DLG-1', 7_500, 1_500);
+  await page.goto('/bank');
+  await page.getByTestId('statement-input').setInputFiles({
+    name: 'Auszug-4.xml',
+    mimeType: 'application/xml',
+    buffer: camt([{ amount: '90.00', date: '2026-03-27', name: 'Papier Dialog GmbH', text: 'Rechnung ER-DLG-1', reference: 'S7', debit: true }]),
+  });
+  await page.getByTestId('import-run').click();
+  await page.getByTestId('import-result').getByTestId('show-open').click();
+  await expect(row('Papier Dialog')).toBeVisible();
+
+  await page.goto(`/receipts/${receiptId}`);
+  await page.getByTestId('book').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  const movements = dialog.getByRole('group', { name: 'Passende Kontobewegungen' });
+  const movement = movements.getByRole('radio', { name: /Passt sehr wahrscheinlich/u });
+  await expect(movement).toBeChecked();
+  await expect(movements).toContainText('Papier Dialog GmbH');
+  await expect(movements).toContainText('90,00');
+  await expect(movements).toContainText('Girokonto');
+  // the real bank account is listed by its name, the date is the movement's
+  await expect(dialog.getByRole('group', { name: 'Ohne Kontobewegung' }).getByRole('radio', { name: /Girokonto/u })).toBeVisible();
+  await expect(dialog.getByTestId('book-movement-date')).toContainText('27.03.2026');
+  await captureScreen(page, '140-book-movement', { fullPage: false });
+  // A phone, with the search open: nothing scrolls sideways.
+  const size = page.viewportSize() ?? { width: 1280, height: 800 };
+  await page.setViewportSize({ width: 375, height: 812 });
+  await dialog.getByRole('radio', { name: /Andere Kontobewegung suchen/u }).check();
+  await expect(dialog.getByTestId('book-search-results').getByRole('radio').first()).toBeVisible();
+  expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await captureScreen(page, 'phone-141-book-search', { fullPage: false });
+  await page.setViewportSize(size);
+  await movement.check();
+
+  await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).click();
+  await expect(dialog.getByRole('heading', { name: 'Vorschau der Buchung' })).toBeVisible();
+  await expect(dialog.getByTestId('book-via')).toContainText('Kontobewegung vom 27.03.2026 über 90,00');
+  await dialog.getByTestId('post-entry').click();
+  await expect(dialog.getByText(/Gebucht als Buchung \d+/u)).toBeVisible();
+  expect((await owner.command<{ status: string }>('receipt.get', { id: receiptId })).status).toBe('booked');
+  const transactions = await owner.command<{ transactions: { state: string; counterpartyName: string }[] }>('bank_transaction.list', { text: 'Papier Dialog', limit: 10 });
+  expect(transactions.transactions.map((transaction) => transaction.state)).toEqual(['matched']);
+});
