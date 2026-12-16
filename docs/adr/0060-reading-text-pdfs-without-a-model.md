@@ -1,7 +1,7 @@
 # ADR-0060: PDFs with a text layer are read by rules, without a model
 
-- Status: Proposed (2026-12-16), nothing built
-- Drafted by: the main session, at the owner's request ("PDF Dateien wie
+- Status: Accepted (2026-12-16), nothing built yet
+- Decided by: the owner, on the draft of the main session (asked with "PDF Dateien wie
   diese können wir schon maschinell lesen, ohne Ollama, oder?")
 - Date: 2026-12-16
 - Builds on [ADR-0030](0030-model-extraction-and-confidence-on-review.md)
@@ -169,13 +169,13 @@ found by the owner's sample taken out.
   deposit); the person checks as today.
 - Two readers have to be kept in step by one benchmark.
 
-## Open, for the owner
+## Decided by the owner (2026-12-16)
 
-1. Do the rules run also when the organization chose to work without
-   Belegerkennung? Proposed: yes (section 3).
-2. Does the model still read a document that the rules read completely?
-   Proposed: yes, for what was bought (section 4). The alternative is
-   faster but gives no category for a new supplier.
+1. The rules run also when the organization chose to work without
+   Belegerkennung (section 3).
+2. The model, when set up, still reads a document that the rules read
+   completely, for what was bought (section 4). The alternative was faster
+   but gives no category for a new supplier.
 
 ## Alternatives considered
 
