@@ -275,9 +275,34 @@ buyer's id and no seller label; with the own id given it would be none); documen
 kind 85 % (till receipts that say "Rechnung" are read as invoices); supplier name
 8 of 20. No amount is wrong.
 
+Private set, development split, PDFs with a text layer, `text-rules-2`
+(2026-12-16; shares only; compared with what was booked in the old system, so
+"wrong" includes label errors: receipts with 20 % tax booked without, foreign
+amounts booked in Euro):
+
+| Field | Right | Wrong | Not stated |
+|---|---|---|---|
+| Gross | 67 % | 4 % | 30 % |
+| Net | 58 % | 9 % | 33 % |
+| Tax breakdown | 58 % | 9 % | 33 % |
+| Issue date | 73 % | 11 % | 15 % |
+| Document number | 64 % | 8 % | 28 % |
+| Supplier's VAT id (where labelled) | 85 % | 3 % | 11 % |
+| Currency | 93 % | 4 % | 3 % |
+| IBAN (where labelled) | 91 % | 6 % | 3 % |
+| Supplier's name | 20 % | 26 % | 53 % |
+
+The median time is 7 ms per document. Two thirds of the wrong net amounts
+stand beside a right gross. In 89 % of the cases where a name is read (right
+or wrong) it shares a word with the booked name, which is often a short form;
+so the name is a search key for the contacts (slice 2), not a value to take
+over. The rules were tuned on this split. The owner's sample of the "wrong"
+values and the one run on the held-out split, which decides about slice 2,
+are open.
+
 Limits: no subjects, lines, address; base and tax on lines without their rate
 and with several rates are not read (no total then, or a total with a strong
 label only); an id of the buyer next to the seller's needs the own id or a seller
 label; the kind "invoice" wins over a till-receipt word; labels of other
-languages are missing; unreadable PDFs give no fields; the measurement on the
-private split is the owner's to add.
+languages are missing; unreadable PDFs give no fields; about half of the missed
+totals stand beside no label the rules know.
