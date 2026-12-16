@@ -3,7 +3,7 @@ import { useI18n, type Translator } from '../../i18n';
 import { Combobox, type ComboOption } from '../../ui/Combobox';
 import { Icon } from '../../ui/Icon';
 import styles from './Amounts.module.css';
-import { emptyLine, type Derived, type LineForm, type OverrideForm } from './reviewForm';
+import { LINE_DESCRIPTION_MAX, descriptionAfterCategory, emptyLine, type Derived, type LineForm, type OverrideForm } from './reviewForm';
 import { AssetFields, type AssetRules } from './AssetFields';
 import { ContentMark, HistoryMark } from './FieldMark';
 import type { LineMark } from './extractionModel';
@@ -70,6 +70,8 @@ export interface AmountBlockProps {
   readonly lineMarks?: ReadonlyMap<string, LineMark> | undefined;
   /** One sentence that earlier receipts of the supplier disagreed on the category, shown above the lines. */
   readonly historyNote?: string | undefined;
+  /** A field for the description of each line (a blank one is saved as the name of the category). Absent: the lines have none (a booking without a document). */
+  readonly descriptions?: boolean | undefined;
   /** No "printed totals differ" section (a booking without a document has no printed totals). */
   readonly hideOverride?: boolean;
 }
@@ -135,11 +137,14 @@ export function AmountBlock(props: AmountBlockProps) {
     const account = props.accounts.find((candidate) => candidate.id === accountId);
     const fallback = account?.defaultTaxCode ?? null;
     const share = privateShareAfterCategory(line, account, accountId);
+    // A description that is still the name of the category before follows the new one.
+    const description = descriptionAfterCategory(line.description, props.accounts.find((candidate) => candidate.id === line.accountId)?.name);
+    const text = description === line.description ? {} : { description };
     // The category brings its usual tax code, unless one was chosen already.
     if (line.taxCodeKey === null && fallback !== null && codeByKey.has(fallback)) {
-      update(index, { accountId, taxCodeKey: fallback, ...share, ...(rateFollowsCode(line) ? withRateOf(line, codeByKey.get(fallback)) : {}) });
+      update(index, { accountId, taxCodeKey: fallback, ...share, ...text, ...(rateFollowsCode(line) ? withRateOf(line, codeByKey.get(fallback)) : {}) });
     } else {
-      update(index, { accountId, ...share });
+      update(index, { accountId, ...share, ...text });
     }
   };
 
@@ -201,6 +206,7 @@ export function AmountBlock(props: AmountBlockProps) {
             currency={props.currency}
             assets={props.assets}
             privateShare={props.privateShare === true}
+            descriptions={props.descriptions === true}
             accountName={props.accounts.find((account) => account.id === line.accountId)?.name ?? null}
             categoryKey={props.accounts.find((account) => account.id === line.accountId)?.templateKey ?? null}
             categoryDefault={categoryDefaultOf(props.accounts.find((account) => account.id === line.accountId))}
@@ -368,6 +374,7 @@ function LineEditor({
   currency,
   assets,
   privateShare,
+  descriptions,
   accountName,
   categoryKey,
   categoryDefault,
@@ -395,6 +402,7 @@ function LineEditor({
   currency: string;
   assets: AmountBlockProps['assets'];
   privateShare: boolean;
+  descriptions: boolean;
   accountName: string | null;
   categoryKey: string | null;
   categoryDefault: CategoryDefault | null;
@@ -415,6 +423,7 @@ function LineEditor({
   };
   const amountError = message('amount') ?? error('amount');
   const rateError = message('rate');
+  const descriptionError = error('description');
   const taxError = message('tax');
 
   const shownRate = line.rateTyped ? line.rate : result?.rateBp === undefined || result?.rateBp === null ? '' : rateText(i18n, result.rateBp);
@@ -568,6 +577,32 @@ function LineEditor({
               {i18n.percentBp(bp)}
             </button>
           ))}
+        </div>
+      )}
+
+      {descriptions && (
+        <div className="field">
+          <label htmlFor={`${id}-description`}>{t('amounts.description')}</label>
+          <input
+            id={`${id}-description`}
+            className="input"
+            autoComplete="off"
+            maxLength={LINE_DESCRIPTION_MAX}
+            placeholder={accountName ?? ''}
+            value={line.description}
+            disabled={disabled}
+            onChange={(event) => onChange({ description: event.target.value })}
+            {...describedByOf([`${id}-description-hint`, descriptionError !== undefined && `${id}-description-error`])}
+            {...(descriptionError !== undefined && { 'aria-invalid': true })}
+          />
+          <div className="hint" id={`${id}-description-hint`}>
+            {t('amounts.description.hint')}
+          </div>
+          {descriptionError !== undefined && (
+            <div className="field-error" id={`${id}-description-error`}>
+              {descriptionError}
+            </div>
+          )}
         </div>
       )}
 

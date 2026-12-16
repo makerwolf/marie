@@ -17,6 +17,7 @@ import styles from './Review.module.css';
 import { KINDS_BY_DIRECTION, frozenReason, type ReceiptDetail } from './receiptModel';
 import {
   checksByField,
+  descriptionAfterCategory,
   fieldOfValidationError,
   privateShareFieldOf,
   formFromReceipt,
@@ -227,8 +228,9 @@ export function ReviewFields({
         if (account !== undefined) {
           accountNow = account.id;
           values.accountId = account.id;
-          // a proposed category behaves like a chosen one: it brings its default private share
-          change = { accountId: account.id, ...privateShareAfterCategoryOf(i18n, !income, line, account, account.id) };
+          // a proposed category behaves like a chosen one: it brings its default private share, and a description that was the name of the category before follows it
+          const description = descriptionAfterCategory(line.description, accounts.find((candidate) => candidate.id === line.accountId)?.name);
+          change = { accountId: account.id, ...privateShareAfterCategoryOf(i18n, !income, line, account, account.id), ...(description === line.description ? {} : { description }) };
         }
       }
       // the code goes with the category that was proposed with it, never with another one
@@ -434,6 +436,7 @@ export function ReviewFields({
           disabled={readOnly}
           showMissing={showMissing}
           privateShare={!income}
+          descriptions
           assets={
             assetRules === undefined || income
               ? undefined
