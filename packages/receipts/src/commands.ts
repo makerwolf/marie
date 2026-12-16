@@ -38,7 +38,10 @@ import { supplierKeyOf } from './supplier-history.js';
 import { registerReceiptSeriesCommands } from './commands-series.js';
 import {
   MODEL_READABLE,
+  askForRulesReading,
   readingSetting,
+  supplierNameOf,
+  type ModelExtractionRequest,
   type ReceiptCommandOptions,
   assertEditable,
   assertKindFits,
@@ -84,7 +87,7 @@ import { BUYER_NOT_ORGANIZATION, buyerIsNotOrganization, proposeFromStructured, 
 export type { BookReceiptInput, ImportedFileInput, ReceiptBookingPlan } from './commands-booking.js';
 export { REPLACED_BY_DOCUMENT_REASON, seriesHintsOf } from './commands-series.js';
 export { attachReceiptBooking, bookReceipt, planReceiptBooking, storeReceiptBooking } from './commands-booking.js';
-export type { ExtractionPort, ExtractionRequest, ReceiptCommandOptions } from './commands-shared.js';
+export type { ExtractionPort, ExtractionRequest, ModelExtractionRequest, OwnIdentity, ReceiptCommandOptions, RulesExtractionRequest } from './commands-shared.js';
 
 /**
  * The logic of `receipt.mark_ready`: the receipt becomes ready to book and the acting person or agent is recorded as its reviewer. A receipt that is ready
@@ -182,7 +185,9 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           if (known !== undefined && !(await store.exists(context.organizationId, known.storageKey))) {
             await store.put(context.organizationId, bytes);
           }
-          return { created: false, duplicateOf: existing.id, receipt: await withState(context, existing) };
+          // The same file again, its receipt still unread in the inbox (the reading was never asked for, or read nothing): the rules read it now (ADR-0060).
+          const asking = await askForRulesReading(context, options, existing);
+          return { created: false, duplicateOf: existing.id, receipt: await withState(context, existing, asking) };
         }
 
         const organization = await organizationOf(context);
@@ -251,12 +256,15 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         if (extraction !== undefined && reading !== undefined && file !== undefined && userId !== undefined) {
           if (extraction.reserve(context.organizationId, receipt.id)) {
             asking = true;
-            const request = { organizationId: context.organizationId, receiptId: receipt.id, fileId: file.id, storageKey: file.storageKey, mimeType, userId, ...reading };
+            const request: ModelExtractionRequest = { kind: 'model', organizationId: context.organizationId, receiptId: receipt.id, fileId: file.id, storageKey: file.storageKey, mimeType, userId, ...reading };
             context.tx.get(COMMIT_HOOKS).add(
               () => extraction.start(request),
               () => extraction.release(context.organizationId, receipt.id),
             );
           }
+        } else if (!duplicate && proposal === undefined) {
+          // No structured values and no model set up (or none asked for yet): the rules read the text layer of a PDF after the commit (ADR-0060). A question about the model (readLater) does not hold them back.
+          asking = await askForRulesReading(context, options, receipt);
         }
         return { created: !duplicate, duplicateOf: duplicate ? receipt.id : null, receipt: await withState(context, (await repo.get(receipt.id)) ?? receipt, asking) };
       },
@@ -370,7 +378,8 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         if (!extraction.reserve(context.organizationId, receiptId)) throw new ReceiptError('job_running', 'A job is reading this receipt already.');
         // The hint is on the receipt before the job starts (the job reads it from there); a failed command rolls this back and the reservation is released.
         if (givenHint !== undefined) await repository(context).updateHeader(receiptId, { extractionHint: hintOf(givenHint) });
-        const request = {
+        const request: ModelExtractionRequest = {
+          kind: 'model',
           organizationId: context.organizationId,
           receiptId,
           fileId: file.id,
@@ -393,17 +402,26 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
     defineCommand({
       name: 'receipt.store_extraction',
       description:
-        'For the extraction job of the server only (channel job; every other caller is refused with job_only): stores a run of a local model for the file of a receipt and, ' +
+        'For the extraction job of the server only (channel job; every other caller is refused with job_only): stores a run of a local model (method model, the default) or of the rules that read the text layer of a PDF (method rules, no provider, no model) for the file of a receipt and, ' +
         'when the receipt is still in the inbox, proposes its values (header, payment hints, one line per row of the tax breakdown whose arithmetic passed; a category and a tax code only where the job assigned a category or the document names the supply as above) ' +
         'and moves it to needs_review. A note of the text layer that says "intra-Community supply" gives the acquisition tax code of the organization\'s country to the lines of an expense receipt without tax ' +
         '(only when the country module has exactly one such code, and not for a supplier whose VAT id starts with the organization\'s own country code). If the receipt was changed meanwhile, the run is kept and the receipt is left alone (outcome not_applied). A failed run (result.status failed) ' +
-        'stores a problem code and no values. The confidence in the input is a rule value, not a probability. Neither the proposed values nor the receipt are part of the audit log or of the output; read the result with receipt.get.',
+        'stores a problem code and no values. A rules run takes no provider, model, digest, categories, replaces or failure (a failed or empty reading stores no run); its supplier name is never the reader\'s guess: the command ' +
+        'looks the VAT id up among the contacts and the earlier receipts of the same direction (name_by_vat_id) and, else, the guess (supplierNameGuess, never stored or audited) as a search key (name_by_search); none found, no name. ' +
+        'The confidence in the input is a rule value, not a probability. Neither the proposed values nor the receipt are part of the audit log or of the output; read the result with receipt.get.',
       input: z.object({
         receiptId: id,
         fileId: id,
-        provider: z.string().min(1).max(50),
-        model: z.string().min(1).max(200),
-        modelDigest: z.string().min(1).max(200).nullable(),
+        /** `model` (default): a run of a local model. `rules`: the rules over the text layer of a PDF (ADR-0060). Each takes only its own fields. */
+        method: z.enum(['model', 'rules']).default('model'),
+        /** Model runs only. */
+        provider: z.string().min(1).max(50).optional(),
+        /** Model runs only. */
+        model: z.string().min(1).max(200).optional(),
+        /** Model runs only. */
+        modelDigest: z.string().min(1).max(200).nullable().optional(),
+        /** What the reader guessed for the supplier's name (rules runs only): a search key for the names of the books, never a value, never stored, never audited. */
+        supplierNameGuess: z.string().min(1).max(300).optional(),
         pipelineVersion: z.string().min(1).max(100),
         durationMs: z.int().min(0).max(86_400_000),
         /** The assigning step of the job failed or timed out: the run is stored without categories and says so (`categories_not_assigned`). */
@@ -430,8 +448,9 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       auditInput: (input) => ({
         receiptId: input.receiptId,
         fileId: input.fileId,
-        provider: input.provider,
-        model: input.model,
+        method: input.method ?? 'model',
+        provider: input.provider ?? null,
+        model: input.model ?? null,
         pipelineVersion: input.pipelineVersion,
         durationMs: input.durationMs,
         status: input.result.status,
@@ -446,20 +465,41 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         await repo.lockForUpdate(input.receiptId);
         const receipt = await requireReceipt(context, input.receiptId);
         if (!receipt.files.some((file) => file.id === input.fileId)) throw new ReceiptError('file_not_found', 'No such file.');
-        const run = { receiptId: input.receiptId, fileId: input.fileId, provider: input.provider, model: input.model, modelDigest: input.modelDigest, pipelineVersion: input.pipelineVersion, durationMs: input.durationMs };
+        const byRules = input.method === 'rules';
+        // Strict per method: each takes only its own fields.
+        if (byRules) {
+          if (input.provider !== undefined || input.model !== undefined || input.modelDigest !== undefined || input.assignFailed !== undefined || input.replaces !== undefined) {
+            throw new ReceiptError('invalid_input', 'A run of the rules has no provider, model, digest, assign flag or replaces.');
+          }
+          if (input.result.status !== 'read' || input.result.categories !== undefined) throw new ReceiptError('invalid_input', 'A run of the rules stores values only: a failed or empty reading is no run, and the rules assign no categories.');
+          if (input.result.prediction.fields.supplierName !== undefined) throw new ReceiptError('invalid_input', 'A run of the rules never proposes its own guess of the supplier name; give it as supplierNameGuess.');
+        } else {
+          if (input.provider === undefined || input.model === undefined || input.modelDigest === undefined) throw new ReceiptError('invalid_input', 'A run of a model needs provider, model and modelDigest.');
+          if (input.supplierNameGuess !== undefined) throw new ReceiptError('invalid_input', 'supplierNameGuess belongs to a run of the rules.');
+        }
+        const run = byRules
+          ? { method: 'rules' as const, receiptId: input.receiptId, fileId: input.fileId, pipelineVersion: input.pipelineVersion, durationMs: input.durationMs }
+          : { method: 'model' as const, receiptId: input.receiptId, fileId: input.fileId, provider: input.provider as string, model: input.model as string, modelDigest: input.modelDigest as string | null, pipelineVersion: input.pipelineVersion, durationMs: input.durationMs };
 
-        if (input.result.status === 'failed') {
+        if (input.result.status === 'failed' && run.method === 'model') {
           await repo.addModelRun({ ...run, outcome: 'failed', problems: [problemOf(input.result.failure)], fields: [] });
           return { outcome: 'failed' as const, fieldsStored: 0 };
         }
-        let proposal = proposeFromPrediction(input.result.prediction, receipt.kind, receipt.direction);
+        if (input.result.status !== 'read') throw new ReceiptError('invalid_input', 'No values to store.');
+        let prediction = input.result.prediction;
+        if (byRules) {
+          // The supplier's name comes from the books (ADR-0060 section 5), never from the reader's guess.
+          const known = await supplierNameOf(context, options, receipt, prediction.fields.supplierVatId?.value ?? null, input.supplierNameGuess ?? null);
+          if (known !== null) prediction = { ...prediction, fields: { ...prediction.fields, supplierName: { value: known.name, confidence: known.confidence, reasons: [known.source] } } };
+        }
+        let proposal = proposeFromPrediction(prediction, receipt.kind, receipt.direction);
         const assigned = input.result.categories;
         const withCategories = assigned !== undefined && assigned.some((category) => category !== null) && proposal.lines.length > 0;
         // A note on the document that says "intra-Community supply" gives the acquisition code of the organization's country to the lines without tax (ADR-0057
         // "A tax note on the document"): expense receipts only, not for a supplier of the own country, and only when the country module has exactly one such code.
         let noteCode: DocumentNoteCode | null = null;
         const on = proposal.patch.serviceDateTo ?? proposal.patch.issueDate ?? receipt.serviceDateTo ?? receipt.issueDate ?? today(context);
-        if (receipt.direction === 'expense' && input.result.prediction.fields.taxNote?.value === 'intra_community_supply' && proposal.lines.some((line) => line.tax === 0 && line.net !== 0)) {
+        if (receipt.direction === 'expense' && prediction.fields.taxNote?.value === 'intra_community_supply' && proposal.lines.some((line) => line.tax === 0 && line.net !== 0)) {
           const own = (await organizationOf(context)).country.toUpperCase();
           const vatId = (proposal.patch.supplierVatId ?? '').trim().toUpperCase();
           const key = vatId.startsWith(own) ? null : await intraCommunityPurchaseCodeOf(context, countries, on);
@@ -473,14 +513,14 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           const supplier = supplierKeyOf({ supplierName: proposal.patch.supplierName ?? receipt.supplierName, supplierVatId: proposal.patch.supplierVatId ?? receipt.supplierVatId });
           const history = supplier === null ? [] : await repo.supplierHistory({ direction: receipt.direction, excludeReceiptId: receipt.id, supplier });
           proposal = proposeFromPrediction(
-            input.result.prediction,
+            prediction,
             receipt.kind,
             receipt.direction,
             { categories: assigned, environment: proposalEnvironmentOf(accounts, receipt.direction, rates), history },
             noteCode,
           );
         } else if (noteCode !== null) {
-          proposal = proposeFromPrediction(input.result.prediction, receipt.kind, receipt.direction, undefined, noteCode);
+          proposal = proposeFromPrediction(prediction, receipt.kind, receipt.direction, undefined, noteCode);
         }
         const problemsOfRun = input.assignFailed === true ? [...proposal.problems, problemOf('categories_not_assigned')] : proposal.problems;
         // A first reading applies to a receipt in the inbox; a second one (`replaces`) to one in needs_review that is still in the state it had when it was asked for.

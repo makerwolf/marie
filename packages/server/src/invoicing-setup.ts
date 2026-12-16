@@ -62,6 +62,7 @@ import { einvoiceRenderer, structuredReader } from './commands.js';
 import { registerInquiryCommands } from './inquiries.js';
 import { registerMemberCommands } from './members.js';
 import type { ExtractionJob } from './extraction-job.js';
+import { knownContactsOf, ownIdentityOf } from './receipt-identity.js';
 import { registerJournalDocumentsCommands } from './journal-documents.js';
 import { registerJournalReversePreviewCommands } from './journal-reverse-preview.js';
 import { registerMonitorCommands } from './monitors.js';
@@ -258,7 +259,7 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
   registerVehicleCommands(registry);
   registerBookingCommands(registry, countries);
   registerFxRateCommands(registry);
-  registerReceiptCommands(registry, countries, { readStructured: structuredReader, ...(options.extraction !== undefined && { extraction: options.extraction }) });
+  registerReceiptCommands(registry, countries, { readStructured: structuredReader, ownIdentity: ownIdentityOf, knownContacts: knownContactsOf, ...(options.extraction !== undefined && { extraction: options.extraction }) });
   registerBankStatementCommands(registry, countries);
   registerBankMatchingCommands(registry, countries);
   registerBankReceiptSuggestCommands(registry, countries);

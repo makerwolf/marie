@@ -61,7 +61,9 @@ test('inbox: empty state, upload of several files, a duplicate, a refusal, drag 
     { name: 'kassabon.png', mimeType: 'image/png', buffer: receiptPng },
   ]);
   const uploads = page.getByTestId('uploads');
-  await expect(uploads.getByText('Neu im Eingang')).toHaveCount(2);
+  // The invoice PDF has a text layer: the rules read it, and its row says where it is now.
+  await expect(uploads.getByText('Gelesen, jetzt unter „Zu prüfen“')).toHaveCount(1);
+  await expect(uploads.getByText('Neu im Eingang')).toHaveCount(1);
 
   // The same bytes again: not a second receipt, but a link to the one that exists.
   await page.getByTestId('file-input').setInputFiles([{ name: 'nochmal.pdf', mimeType: 'application/pdf', buffer: invoicePdf }]);
@@ -89,18 +91,22 @@ test('inbox: empty state, upload of several files, a duplicate, a refusal, drag 
     data.items.add(new File([bytes], 'abgelegt.png', { type: 'image/png' }));
     document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
   }, dropped);
-  await expect(uploads.getByText('Neu im Eingang')).toHaveCount(3);
+  await expect(uploads.getByText('Neu im Eingang')).toHaveCount(2);
   await expect(page.getByTestId('drop-overlay')).toBeHidden();
   await expect(uploads.getByTestId('upload-item-hint')).toHaveText(['Hinweis beim Beleg gespeichert: „Tankrechnung Firmenauto“']);
   await expect(page.getByTestId('upload-hint')).toHaveValue('');
   await captureScreen(page, '22-inbox-uploads');
 
   // The list: newest first, with the file type and what is missing.
+  // The invoice PDF has a text layer: the rules of ADR-0060 read it on the server and it moved on to "Zu prüfen"; the two pictures wait in the inbox.
   const rows = page.locator('[data-receipt-row]');
-  await expect(rows).toHaveCount(3);
+  await expect(rows).toHaveCount(2);
   await expect(rows.first()).toContainText('abgelegt.png');
   await expect(rows.first()).toContainText('Lieferant fehlt');
   await expect(rows.first()).toContainText('PNG');
+  await page.goto('/receipts?status=needs_review');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText('rechnung-hofer.pdf');
 });
 
 test('inbox keyboard: arrows move between receipts, Enter opens one, tabs switch the state', async () => {
@@ -119,13 +125,13 @@ test('inbox keyboard: arrows move between receipts, Enter opens one, tabs switch
   await expect(page).toHaveURL(/status=ready/u);
   await expect(page.getByTestId('receipts-empty')).toContainText('Nichts bereit zum Buchen');
   await page.getByRole('tab', { name: 'Eingang' }).click();
-  await rows.nth(2).focus();
+  await rows.nth(1).focus();
   await page.keyboard.press('Enter');
   await expect(page).toHaveURL(/\/receipts\/[0-9a-f-]{36}$/u);
 });
 
 test('review of a PDF: the document fitted to height, zoom, rotation, pages; every view in the access log', async () => {
-  await page.goto('/receipts');
+  await page.goto('/receipts?status=needs_review');
   await page.getByRole('link', { name: /rechnung-hofer\.pdf/u }).click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('rechnung-hofer.pdf');
   const canvas = page.getByRole('img', { name: /Seite 1 von 1/u });
@@ -518,6 +524,33 @@ test('e-invoice: an uploaded CII file arrives with its values proposed and the n
   await expect(page.getByRole('link', { name: /Papier Gamma GmbH/u })).toBeVisible();
 });
 
+test('rules over the text of a PDF: without a model, an uploaded invoice arrives with its values proposed and the note says where they come from', async () => {
+  const textPdf = makePdf(['Papier Delta GmbH', 'UID ATU44444444', 'Rechnungsnummer: DELTA-2026-9', 'Rechnungsdatum: 12.06.2026', 'Nettobetrag 100,00 EUR', 'USt 20 % 20,00 EUR', 'Gesamtbetrag 120,00 EUR']);
+  await page.goto('/receipts');
+  await page.getByTestId('file-input').setInputFiles([{ name: 'rechnung-delta.pdf', mimeType: 'application/pdf', buffer: textPdf }]);
+  await expect(page.getByTestId('uploads').getByText('Gelesen, jetzt unter „Zu prüfen“')).toHaveCount(1);
+  await captureScreen(page, '38-rules-upload');
+  await page.getByTestId('uploads').getByRole('link', { name: 'Beleg öffnen' }).click();
+  await expect(page).toHaveURL(/\/receipts\/[0-9a-f-]{36}$/u);
+
+  // No model is set up; the rules read the text layer on the server.
+  await expect(page.getByText('Aus dem Text des PDFs gelesen')).toBeVisible({ timeout: 20_000 });
+  await expect(page.getByTestId('extraction-from')).toContainText('Nichts hat den Server verlassen');
+  await expect(page.getByTestId('extraction-from')).toContainText('kein Modell');
+  const fields = page.getByTestId('review-form');
+  await expect(fields.getByLabel('Belegnummer')).toHaveValue('DELTA-2026-9');
+  await expect(fields.getByLabel('Belegdatum')).toHaveValue('12.06.2026');
+  await expect(fields.getByLabel('UID-Nummer des Lieferanten')).toHaveValue('ATU44444444');
+  // The supplier's name is never taken from the guess of the reader: nothing in the books knows this supplier.
+  await expect(fields.getByLabel('Lieferant', { exact: true })).toHaveValue('');
+  await expect(page.getByTestId('amount-line').first().getByTestId('line-result')).toContainText(/Brutto 120,00\s€/u);
+  await captureScreen(page, '39-rules-review');
+  // The note does not claim that nothing can be read.
+  await expect(page.getByText('Das Dokument wurde noch nicht gelesen')).toHaveCount(0);
+  await page.goto('/receipts?status=needs_review');
+  await expect(page.getByRole('link', { name: /rechnung-delta\.pdf|DELTA-2026-9/u })).toBeVisible();
+});
+
 test('model proposal: the note and the marks on the fields (the answer of receipt.get is a model run; no model is started)', async () => {
   await page.goto('/receipts');
   await page.getByTestId('file-input').setInputFiles([{ name: 'e-rechnung-delta.xml', mimeType: 'application/xml', buffer: makeCiiXml('DELTA-2026-8') }]);
@@ -555,7 +588,7 @@ test('model proposal: the note and the marks on the fields (the answer of receip
   await expect(page.getByText('Von einem lokalen Modell gelesen')).toBeVisible();
   await expect(page.getByTestId('extraction-from')).toContainText('qwen-vision:7b');
   await expect(page.getByTestId('extraction-look')).toContainText('Bitte prüfen Sie 5 Felder.');
-  await expect(page.getByTestId('extraction-problems')).toContainText('Das Modell hat keinen Wert im Dokument gefunden.');
+  await expect(page.getByTestId('extraction-problems')).toContainText('Im Dokument wurde kein Wert gefunden.');
 
   const form = page.getByTestId('review-form');
   const supplier = form.getByLabel('Lieferant', { exact: true });
@@ -601,12 +634,12 @@ test('income receipt: uploaded as Einnahme, marked and filtered in the list, rev
   await choice.getByRole('radio', { name: /Einnahme/u }).check();
   await page.getByTestId('file-input').setInputFiles([{ name: 'auszahlung-plattform.pdf', mimeType: 'application/pdf', buffer: payoutPdf }]);
   const uploads = page.getByTestId('uploads');
-  await expect(uploads.getByText('Neu im Eingang')).toBeVisible();
+  await expect(uploads.getByText('Gelesen, jetzt unter „Zu prüfen“')).toBeVisible();
   await expect(uploads).toContainText('Einnahme');
   await captureScreen(page, '34-income-upload');
 
-  // The list: the income row carries a mark; the filter keeps it in the address.
-  await page.getByRole('tab', { name: 'Eingang' }).click();
+  // The list: the income row carries a mark; the filter keeps it in the address. The rules of ADR-0060 read the text of the PDF, so it waits under "Zu prüfen".
+  await page.getByRole('tab', { name: 'Zu prüfen' }).click();
   await expect(page.getByTestId('income-mark')).toHaveCount(1);
   await openFilterPanel(page);
   await page.getByLabel('Anzeigen', { exact: true }).selectOption('income');
@@ -619,7 +652,7 @@ test('income receipt: uploaded as Einnahme, marked and filtered in the list, rev
   await expect(page).not.toHaveURL(/dir=/u);
 
   // Review: the kinds, the issuer, income categories, 20 % from the output codes.
-  await page.getByRole('tab', { name: 'Eingang' }).click();
+  await page.getByRole('tab', { name: 'Zu prüfen' }).click();
   await page.locator('[data-receipt-row]').filter({ has: page.getByTestId('income-mark') }).click();
   await expect(page.getByTestId('direction-value')).toHaveText('Einnahme');
   const fields = page.getByTestId('review-form');

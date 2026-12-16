@@ -292,8 +292,8 @@ describe('the job', () => {
     const blob = await env.files.put(ORG, samplePdf('drain'));
     expect(job.reserve(ORG, '00000000-0000-7000-8000-000000000001')).toBe(true);
     expect(job.reserve(ORG, '00000000-0000-7000-8000-000000000002')).toBe(true);
-    job.start({ organizationId: ORG, receiptId: '00000000-0000-7000-8000-000000000001', fileId: 'f1', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', url: 'http://127.0.0.1:11434', model: 'test:1b' });
-    job.start({ organizationId: ORG, receiptId: '00000000-0000-7000-8000-000000000002', fileId: 'f2', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', url: 'http://127.0.0.1:11434', model: 'test:1b' });
+    job.start({ kind: 'model', organizationId: ORG, receiptId: '00000000-0000-7000-8000-000000000001', fileId: 'f1', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', url: 'http://127.0.0.1:11434', model: 'test:1b' });
+    job.start({ kind: 'model', organizationId: ORG, receiptId: '00000000-0000-7000-8000-000000000002', fileId: 'f2', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', url: 'http://127.0.0.1:11434', model: 'test:1b' });
     while (!started) await new Promise((r) => setTimeout(r, 5));
 
     let stopped = false;

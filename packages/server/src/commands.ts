@@ -5,6 +5,7 @@ import { drawInvoice, readEInvoice, renderIssuedInvoice, renderTablePdf } from '
 import { ORGANIZATION_PROFILE_STORE, registerInvoicingCommands, type InvoiceRenderer, type MailCommandOptions } from '@marie/invoicing';
 import { registerAnnualReportCommands, registerAssetCommands, type RegisterPdfRenderer, registerBankAccountCommands, registerBookingCommands, registerFxRateCommands, registerImportCommands, registerLedgerCommands, registerOpeningCommands, registerTaxProfileCommands, registerVatReturnCommands, registerVehicleCommands } from '@marie/ledger';
 import { readPdfAttachmentsIsolated } from './pdf-isolation.js';
+import { knownContactsOf, ownIdentityOf } from './receipt-identity.js';
 import { registerImportDraftCommands, type CompanyFetchOptions } from './import-draft-commands.js';
 import type { ImportDraftService } from './import-draft-service.js';
 import type { ImportFetchJob } from './import-fetch-job.js';
@@ -87,7 +88,7 @@ export function createCommandRegistry(options: CommandRegistryOptions = {}): { r
   registerBookingCommands(registry, countries);
   registerFxRateCommands(registry);
   registerVatReturnCommands(registry, countries);
-  registerReceiptCommands(registry, countries, { readStructured: structuredReader, ownVatId: ownVatId, ...options });
+  registerReceiptCommands(registry, countries, { readStructured: structuredReader, ownVatId: ownVatId, ownIdentity: ownIdentityOf, knownContacts: knownContactsOf, ...options });
   registerInvoicingCommands(registry, countries, { renderer: options.renderer ?? einvoiceRenderer, ...(options.maxFileBytes !== undefined && { maxFileBytes: options.maxFileBytes }), ...(options.mail !== undefined && { mail: options.mail }) });
   registerImportCommands(registry, countries, { closeExtras });
   registerImportDraftCommands(registry, options.importDraft, options.importRun, options.importFetch, options.companyFetch);

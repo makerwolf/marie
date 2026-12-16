@@ -7,6 +7,8 @@ import {
   type ExtractionSummary,
   type NewExtractionRun,
   type NewModelRun,
+  type NewRulesRun,
+  type SupplierNameRecord,
   type ExtractionFieldName,
   type NewFileRecord,
   type NewImportedReceipt,
@@ -409,6 +411,19 @@ export class PgReceiptRepository implements ReceiptRepository {
         problems: run.problems as { code: string; message: string }[],
         createdAt: run.created_at.toISOString(),
       };
+    } else if (run !== undefined && run.method === 'rules' && run.outcome !== null && run.pipeline_version !== null && run.duration_ms !== null) {
+      const fields = await this.#db.selectFrom('extraction_field').select(['name', 'value', 'confidence', 'reasons']).where('run_id', '=', run.id).orderBy('id').execute();
+      extraction = {
+        method: 'rules',
+        outcome: run.outcome,
+        pipelineVersion: run.pipeline_version,
+        durationMs: run.duration_ms,
+        problems: run.problems as { code: string; message: string }[],
+        fields: fields
+          .map((field) => ({ name: field.name as ExtractionFieldName, value: field.value, confidence: field.confidence, reasons: field.reasons }))
+          .sort((a, b) => EXTRACTION_FIELD_NAMES.indexOf(a.name) - EXTRACTION_FIELD_NAMES.indexOf(b.name)),
+        createdAt: run.created_at.toISOString(),
+      };
     } else if (run !== undefined && run.method === 'model' && run.outcome !== null && run.provider !== null && run.model !== null && run.pipeline_version !== null && run.duration_ms !== null) {
       const fields = await this.#db.selectFrom('extraction_field').select(['name', 'value', 'confidence', 'reasons']).where('run_id', '=', run.id).orderBy('id').execute();
       extraction = {
@@ -714,23 +729,42 @@ export class PgReceiptRepository implements ReceiptRepository {
     await this.#db.selectFrom('receipt').select('id').where('id', '=', id).forUpdate().execute();
   }
 
-  async addModelRun(run: NewModelRun): Promise<void> {
+  async supplierNames(input: { readonly direction: ReceiptDirection; readonly excludeReceiptId: string; readonly limit: number }): Promise<readonly SupplierNameRecord[]> {
+    const rows = await this.#db
+      .selectFrom('receipt')
+      .select(['supplier_name', 'supplier_vat_id'])
+      .select(sql<string | null>`max(issue_date)`.as('newest_date'))
+      .select(sql<Date>`max(created_at)`.as('newest_created'))
+      .where('status', 'in', ['booked', 'imported'])
+      .where('direction', '=', input.direction)
+      .where('id', '<>', input.excludeReceiptId)
+      .where('supplier_name', 'is not', null)
+      .groupBy(['supplier_name', 'supplier_vat_id'])
+      .orderBy(sql`max(issue_date) DESC NULLS LAST`)
+      .orderBy(sql`max(created_at) DESC`)
+      .limit(input.limit)
+      .execute();
+    return rows.flatMap((row) => (row.supplier_name === null || row.supplier_name.trim() === '' ? [] : [{ supplierName: row.supplier_name, supplierVatId: row.supplier_vat_id }]));
+  }
+
+  async addModelRun(run: NewModelRun | NewRulesRun): Promise<void> {
+    const byRules = run.method === 'rules';
     const inserted = await this.#db
       .insertInto('extraction_run')
       .values({
         organization_id: this.#organizationId,
         receipt_id: run.receiptId,
         file_id: run.fileId,
-        method: 'model',
+        method: byRules ? 'rules' : 'model',
         syntax: null,
         specification: null,
         container: null,
         result: '{}',
         problems: JSON.stringify(run.problems),
         outcome: run.outcome,
-        provider: run.provider,
-        model: run.model,
-        model_digest: run.modelDigest,
+        provider: run.method === 'rules' ? null : run.provider,
+        model: run.method === 'rules' ? null : run.model,
+        model_digest: run.method === 'rules' ? null : run.modelDigest,
         pipeline_version: run.pipelineVersion,
         duration_ms: Math.round(run.durationMs),
       })

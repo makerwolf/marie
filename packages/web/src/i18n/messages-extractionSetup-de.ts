@@ -57,7 +57,7 @@ export const extractionSetupDe = {
   'extractionSetup.inbox.queued': '{count, plural, =0 {Es wurde kein Beleg vorgemerkt.} one {Ein Beleg wurde zum Lesen vorgemerkt.} other {# Belege wurden zum Lesen vorgemerkt.}}',
   'extractionSetup.inbox.left': '{count, plural, one {Ein weiterer Beleg wartet noch.} other {# weitere Belege warten noch.}} Klicken Sie später noch einmal.',
   'extractionSetup.hint.title': 'Belegerkennung ist nicht eingerichtet',
-  'extractionSetup.hint.body': 'Ein Modell auf Ihrem eigenen Rechner kann Belege lesen und die Werte vorschlagen.',
+  'extractionSetup.hint.body': 'PDFs mit Text liest MARIE auch ohne Modell. Ein Modell auf Ihrem eigenen Rechner kann zusätzlich Fotos und Scans lesen und Kategorien vorschlagen.',
   'extractionSetup.hint.setup': 'Einrichten',
   'extractionSetup.hint.off': 'Ohne Erkennung arbeiten',
   'extractionSetup.failedLink': 'Einstellungen der Belegerkennung',
