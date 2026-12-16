@@ -16,3 +16,4 @@ export * from './layout-samples.js';
 export { layoutAreas, FOOTER_AREA_HEIGHT_MM, type LayoutAreas, type FontSource, type OwnFontFiles, type RectMm } from './invoice-metrics.js';
 export { CONTACT_NOMINAL_HEIGHT_MM } from './layout-geometry.js';
 export * from './image-size.js';
+export * from './draw-list.js';

@@ -28,6 +28,9 @@ const GRAY = '#555555';
 const LIGHT = '#999999';
 const RULE = '#bbbbbb';
 const INK = '#111111';
+/** The draft mark of a page with a layout: at most this large (pt), and as wide as this when it is smaller. */
+const DRAFT_MAX_SIZE = 72;
+const DRAFT_WIDTH = 380;
 
 export interface InvoiceRenderOptions {
   /** Creation and modification time of the PDF. Pass the issue date (a fixed value) to get reproducible bytes. */
@@ -55,6 +58,21 @@ export interface InvoiceRenderOptions {
   readonly extraImages?: Readonly<Record<string, PrintLogo>> | undefined;
   /** Receives where each element was drawn (see `LayoutFrameReport`); the bytes are the same with and without it. */
   readonly report?: LayoutFrameReport | undefined;
+  /**
+   * Records the drawing calls instead of finishing a PDF (`drawInvoice`, the fast preview of the layout editor): the same code draws, the document is not ended
+   * and the promise resolves with no bytes. Absent: nothing is recorded and not a byte of the PDF changes.
+   */
+  readonly draw?: DrawHooks | undefined;
+}
+
+/** What the recorder of `draw-list.ts` hands to the renderer. */
+export interface DrawHooks {
+  /** Called once with the page document, before anything is drawn. */
+  attach(doc: PDFKit.PDFDocument): void;
+  /** Called for every image the renderer opens, with the bytes it came from. */
+  imageOpened(image: object, source: PrintLogo): void;
+  /** Parses a font file of the product (a path); the recorder may keep the parsed font. Absent: pdfkit reads the file itself. */
+  loadFont?(path: string): unknown;
 }
 
 /** Where the renderer drew an element of the page (ADR-0050 slice 3): millimetres from the top-left corner of the page, page numbers from 1. */
@@ -202,21 +220,27 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
         ModDate: options.createdAt,
       },
     });
-    created.registerFont('regular', registrable(m.fontFiles.regular));
-    created.registerFont('bold', registrable(m.fontFiles.bold));
-    created.registerFont('italic', registrable(m.fontFiles.italic));
-    created.registerFont('boldItalic', registrable(m.fontFiles.boldItalic));
-    if (m.fontFiles.heading !== undefined) created.registerFont('heading', registrable(m.fontFiles.heading));
+    // The recorder may hand over a font file it has parsed before (pdfkit takes a parsed font as well as a path).
+    const loaded = (source: FontSource): string | Buffer => {
+      const registered = registrable(source);
+      return typeof registered === 'string' && options.draw?.loadFont !== undefined ? (options.draw.loadFont(registered) as string) : registered;
+    };
+    created.registerFont('regular', loaded(m.fontFiles.regular));
+    created.registerFont('bold', loaded(m.fontFiles.bold));
+    created.registerFont('italic', loaded(m.fontFiles.italic));
+    created.registerFont('boldItalic', loaded(m.fontFiles.boldItalic));
+    if (m.fontFiles.heading !== undefined) created.registerFont('heading', loaded(m.fontFiles.heading));
     // Registering embeds nothing: the fallback is part of the file only when a run is drawn in it.
     if (m.fontFiles.fallback !== undefined) {
-      created.registerFont('fallback', m.fontFiles.fallback.regular);
-      created.registerFont('fallbackBold', m.fontFiles.fallback.bold);
-      created.registerFont('fallbackItalic', m.fontFiles.fallback.italic);
-      created.registerFont('fallbackBoldItalic', m.fontFiles.fallback.boldItalic);
+      created.registerFont('fallback', loaded(m.fontFiles.fallback.regular));
+      created.registerFont('fallbackBold', loaded(m.fontFiles.fallback.bold));
+      created.registerFont('fallbackItalic', loaded(m.fontFiles.fallback.italic));
+      created.registerFont('fallbackBoldItalic', loaded(m.fontFiles.fallback.boldItalic));
     }
     return created;
   };
   const doc = makeDocument();
+  options.draw?.attach(doc);
   /** The registered name of a font; the heading font is the bold one when the layout names none. */
   const fontName = (font: FontKey): string => (font === 'heading' && m.fontFiles.heading === undefined ? 'bold' : font);
   // A text run that holds a character the chosen font lacks is drawn as a whole in Inter and measured with it (ADR-0050 slice 6), so the page keeps its layout.
@@ -270,8 +294,12 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   }
   // Opened once, so that the small logo of every following page is one image object (`image` embeds a Buffer again on every call).
   // `openImage` is public in pdfkit but missing from its type definitions.
-  const openImage = (source: PrintLogo | undefined): PDFKit.Mixins.ImageSrc | undefined =>
-    source === undefined ? undefined : (doc as unknown as { openImage(source: Buffer): PDFKit.Mixins.ImageSrc }).openImage(Buffer.from(source.bytes));
+  const openImage = (source: PrintLogo | undefined): PDFKit.Mixins.ImageSrc | undefined => {
+    if (source === undefined) return undefined;
+    const opened = (doc as unknown as { openImage(source: Buffer): PDFKit.Mixins.ImageSrc }).openImage(Buffer.from(source.bytes));
+    options.draw?.imageOpened(opened as object, source);
+    return opened;
+  };
   const logoImage = openImage(options.logo);
   // A letter paper needs a layout (the mode of the following pages is part of it); each image is opened once and drawn as the same object on every page.
   const paperFirst = layout === undefined ? undefined : openImage(options.letterPaper);
@@ -379,9 +407,20 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
 
   const watermark = (): void => {
     if (!invoice.isDraft) return;
+    const word = label(labels, 'draft');
     doc.save();
     doc.rotate(-35, { origin: [PAGE_WIDTH / 2, PAGE_HEIGHT / 2] });
-    text(label(labels, 'draft'), 60, PAGE_HEIGHT / 2 - 50, { font: 'bold', size: 96, color: '#e4e4e4', width: PAGE_WIDTH - 120, align: 'center', unscaled: true });
+    if (layout === undefined) {
+      // The page of a snapshot without a layout is drawn as it always was (96 pt; the word may break into two lines).
+      text(word, 60, PAGE_HEIGHT / 2 - 50, { font: 'bold', size: 96, color: '#e4e4e4', width: PAGE_WIDTH - 120, align: 'center', unscaled: true });
+    } else {
+      // One line, centred on the middle of the page: the largest size up to 72 pt at which the word is about 380 pt wide, whatever the label and the font.
+      const unit = doc.font(faceFor('bold', word)).fontSize(1).widthOfString(word);
+      const size = unit > 0 ? Math.min(DRAFT_MAX_SIZE, Math.floor((DRAFT_WIDTH / unit) * 10) / 10) : DRAFT_MAX_SIZE;
+      const box = PAGE_WIDTH - 120;
+      const lineHeight = height(word, box, size, 'bold', 1);
+      text(word, 60, PAGE_HEIGHT / 2 - lineHeight / 2, { font: 'bold', size, color: '#e4e4e4', width: box, align: 'center', unscaled: true });
+    }
     doc.restore();
   };
 
@@ -1016,6 +1055,8 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     options.report.areas = m.areas;
     if (paper) options.report.letterPaper = true;
   }
+  // A recording of the drawing calls needs no finished PDF (and no embedded fonts): the document is dropped.
+  if (options.draw !== undefined) return Promise.resolve(new Uint8Array(0));
   doc.end();
   return finished;
 }
@@ -1036,6 +1077,8 @@ export function renderIssuedInvoice(
     readonly ownFonts?: OwnFontFiles | undefined;
     readonly extraImages?: Readonly<Record<string, PrintLogo>> | undefined;
     readonly report?: LayoutFrameReport | undefined;
+    /** See `InvoiceRenderOptions.draw`. */
+    readonly draw?: DrawHooks | undefined;
   },
   producer = 'MARIE',
 ): Promise<Uint8Array> {
@@ -1049,7 +1092,8 @@ export function renderIssuedInvoice(
     ...(input.ownFonts !== undefined && { ownFonts: input.ownFonts }),
     ...(input.extraImages !== undefined && { extraImages: input.extraImages }),
     ...(input.report !== undefined && { report: input.report }),
-    ...(input.en16931 !== undefined && { embeddedXml: writeCii(input.en16931) }),
+    ...(input.draw !== undefined && { draw: input.draw }),
+    ...(input.en16931 !== undefined && input.draw === undefined && { embeddedXml: writeCii(input.en16931) }),
   });
 }
 

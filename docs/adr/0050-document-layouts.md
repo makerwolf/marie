@@ -745,3 +745,39 @@ labels stand beside their fields), and the state of the preview stands in the ti
   selection by click outside frames do); a guide takes the corner of a frame as drawn in the last preview (a page with problems keeps the old frames); the snapping distances use the
   scale of the width for both axes; no guides on a phone (the list in the panel works); guides are per layout, not per document kind; the label shows millimetres in the viewer's number format;
   not tried on a touch screen, with a screen reader on the page (the guides and rulers are `aria-hidden`; the panel is the way), in dark mode by eye beyond the e2e screenshot, or in English.
+
+## As built (fast preview, 2026-12-16)
+
+The owner's wish: the editor flickered while one edited, and the PDF preview took 0.4 s plus the time of pdf.js. A second check box "PDF-Vorschau" (off
+by default, remembered per browser in `marie.layouts.pdfPreview`) chooses between the real PDF and a fast preview.
+
+- **Why this is not "drawing the page in the browser".** The alternative rejected above was a second layout engine in the browser: its own line breaks,
+  fonts and spacing, which drift from the PDF. The fast preview has none. `renderInvoicePdf` runs as always, on the server, with the same fonts, the same
+  measuring and the same code for every position; only its drawing calls are recorded (`packages/einvoice/src/draw-list.ts`: a recorder attached to the PDFKit
+  document instance wraps `save`, `restore`, `transform`, the path calls, `fill`, `stroke`, the colours, `image`, `addPage`, `switchToPage` and the internal `_fragment`
+  of text) and the document is dropped without being ended. The browser (`receipts/viewer/drawing.ts`) only replays the list on a canvas; it decides
+  nothing about the page. A text run is the start of its baseline (read from the text matrix pdfkit wrote, so alignment is pdfkit's) and the glyph ids with their
+  x offsets (from the font's layout, so kerning is the PDF's); the outline of each glyph is sent once per drawing as SVG path data (1000 units to the
+  em), so no font file reaches the browser, an own font of the organization included. Images are sent once by their sha256; the browser lists the ones it holds
+  (`knownImages`, at most 32) and their bytes are left out, so a letter paper of several MB is sent once.
+- **Command.** `layout.preview` has `output: 'pdf' | 'drawing'` (default `pdf`; agents use that) and `knownImages`; the output has `drawing` (null for `pdf`).
+  Problems, frames, warnings, the page size and the count come from the same code path in both. The port `InvoiceRenderer` has an optional `draw`; test spies that only
+  implement `render` are unchanged (`drawing` then fails with `render_failed`). The same code means the page cannot drift in content; what can differ is how
+  the browser paints it, which an e2e test guards: for the samples short and several_pages the canvas of the fast preview and the canvas of the PDF at the same size
+  are compared (mean difference of the grey values below 3 of 255 and no spot above 70 on a 160 px wide reduction; measured 0.3 to 0.7 and at most 25).
+- **Draft mark.** "ENTWURF" at 96 pt was 485 pt wide in a 475 pt box and broke into two lines. A page with a layout now draws it on one line, the largest size up
+  to 72 pt at which the word is 380 pt wide, centred on the middle of the page and turned as before; a page without a layout keeps its old path (the golden hashes).
+- **Viewer.** `DocumentViewer` takes `drawn` (the list, the decoded images, a callback that fetches the real PDF for the download button) and shows it in the same
+  canvas with the same page turning, zoom, fit, rotation and overlay; it paints in a layout effect, in one go, with the canvas size set in the same step. For PDFs
+  the page is now drawn on a canvas that is not shown and copied when finished, so no viewer goes blank while a page is drawn again. Images are decoded
+  (`createImageBitmap`; the content security policy allows `blob:` for images) before the picture is swapped. Switching the check box keeps the page and zoom;
+  the old picture stays until the first answer of the new kind.
+- **Calm texts.** The bar beside "Übernehmen" no longer says "Wird geprüft …" and "Übernehmen" does not depend on a running check (`layout.update` checks again
+  and its refusal is shown); "Die Vorschau wird neu gezeichnet …" is a small turning circle (after 0.3 s only; still, with `prefers-reduced-motion`) with the sentence
+  as hidden text for screen readers; it floats over the page and takes no room.
+- **Measured** (e2e, a developer laptop, load average about 4): from the change to the changed picture on the canvas about 130 to 147 ms in the fast
+  preview (80 ms wait, the request, painting) and about 515 ms for the PDF (400 ms wait, the request, pdf.js).
+- **Limits.** The fast preview is a picture: no text selection, no search. Justified text and extra word spacing are not recorded as pdfkit sets them (the product
+  uses none). A glyph with a y offset is drawn, not tested with a font that has one. Own fonts are parsed per drawing (about 50 ms of the time; fonts of the
+  product are kept parsed in a small cache, up to 48). Image decoding needs `createImageBitmap` or `Image`; an image that cannot be decoded is left out of the
+  fast picture only. The canvas anti-aliases text differently from pdf.js (see the tolerance above). Not seen on a phone, in dark mode by eye, in English or by the owner.

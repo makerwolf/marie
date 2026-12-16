@@ -1,19 +1,24 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fail, mockApi, ok, sessionView, signedInRoutes, type Call, type Handler } from '../../test/mockApi';
 import { renderApp } from '../../test/render';
 
 // The viewer draws PDFs with pdf.js, which jsdom cannot do: the test only needs to know what it was given.
 vi.mock('../receipts/viewer/DocumentViewer', () => ({
-  DocumentViewer: ({ bytes, overlay }: { bytes?: ArrayBuffer; overlay?: (page: { page: number; width: number; height: number }) => ReactNode }) => (
+  DocumentViewer: ({ bytes, drawn, overlay }: { bytes?: ArrayBuffer; drawn?: { drawing: { pages: unknown[] } }; overlay?: (page: { page: number; width: number; height: number }) => ReactNode }) => (
     <div data-testid="viewer-stub">
-      {`bytes:${bytes?.byteLength ?? -1}`}
+      {drawn !== undefined ? `drawn:${drawn.drawing.pages.length}` : `bytes:${bytes?.byteLength ?? -1}`}
       {overlay?.({ page: 1, width: 420, height: 594 })}
     </div>
   ),
 }));
+
+// Most tests look at the real PDF; the fast preview has its own describe at the end.
+beforeEach(() => {
+  globalThis.localStorage.setItem('marie.layouts.pdfPreview', 'on');
+});
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -225,7 +230,8 @@ describe('the layout editor', () => {
     const accent = screen.getByLabelText('Akzentfarbe als Farbwert (#rrggbb)');
     await user.clear(accent);
     await user.type(accent, '#336699');
-    await waitFor(() => expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeEnabled(), { timeout: 3000 });
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.layout.type).toMatchObject({ accentColor: '#336699' }), { timeout: 3000 });
+    expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeEnabled();
     const last = api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body;
     expect(last.layout.type).toMatchObject({ baseFont: 'lora', accentColor: '#336699' });
     expect(last.layout.page).toEqual({ marginMm: 20 });
@@ -1255,5 +1261,76 @@ describe('the guides section', () => {
     renderApp('/settings/layouts/l-1');
     const section = await openSection(user, 'guides');
     expect(within(section).getByText(/aus dem oberen oder linken Lineal/u)).toBeInTheDocument();
+  });
+});
+
+const DRAWING = {
+  problems: [],
+  contentBase64: null,
+  drawing: { widthPt: 595.28, heightPt: 841.89, pages: [{ ops: [] }, { ops: [] }], glyphs: {}, images: {} },
+  pageWidthMm: 210,
+  pageHeightMm: 297,
+  pageCount: 2,
+  frames: [],
+};
+
+describe('the fast preview', () => {
+  it('is the default, asks for a drawing and says which images it has, and the box "PDF-Vorschau" switches to the real PDF and is remembered', async () => {
+    globalThis.localStorage.clear();
+    const user = userEvent.setup();
+    const api = mockApi(routes({ [`${COMMANDS}layout.preview`]: (call: Call) => ok(call.body.output === 'drawing' ? DRAWING : PDF(4)) }));
+    renderApp('/settings/layouts/l-1');
+    await screen.findByTestId('layout-panel');
+    const box = screen.getByRole('checkbox', { name: /PDF-Vorschau/u });
+    expect(box).not.toBeChecked();
+    await waitFor(() => expect(screen.getByTestId('viewer-stub')).toHaveTextContent('drawn:2'));
+    expect(api.callsTo(`${COMMANDS}layout.preview`)[0]?.body).toMatchObject({ output: 'drawing', knownImages: [] });
+    // the frames box stands beside it
+    expect(screen.getByRole('checkbox', { name: /Rahmen zeigen/u })).toBeChecked();
+
+    await user.click(box);
+    expect(globalThis.localStorage.getItem('marie.layouts.pdfPreview')).toBe('on');
+    // the real PDF is asked for at once, and the drawing stays until it is there
+    await waitFor(() => expect(screen.getByTestId('viewer-stub')).toHaveTextContent('bytes:4'));
+    expect(api.callsTo(`${COMMANDS}layout.preview`).at(-1)?.body.output).toBeUndefined();
+    await user.click(box);
+    expect(globalThis.localStorage.getItem('marie.layouts.pdfPreview')).toBe('off');
+    await waitFor(() => expect(screen.getByTestId('viewer-stub')).toHaveTextContent('drawn:2'));
+  });
+
+  it('starts as the real PDF when the box was switched on before', async () => {
+    mockApi(routes({ [`${COMMANDS}layout.preview`]: (call: Call) => ok(call.body.output === 'drawing' ? DRAWING : PDF(4)) }));
+    renderApp('/settings/layouts/l-1');
+    expect(await screen.findByRole('checkbox', { name: /PDF-Vorschau/u })).toBeChecked();
+    await waitFor(() => expect(screen.getByTestId('viewer-stub')).toHaveTextContent('bytes:4'));
+  });
+
+  it('keeps the bar calm while a page is drawn again: no "Wird geprüft", "Übernehmen" stays enabled, and the circle carries the sentence for a screen reader', async () => {
+    const user = userEvent.setup();
+    let calls = 0;
+    let release: (() => void) | undefined;
+    mockApi(
+      routes({
+        [`${COMMANDS}layout.preview`]: async () => {
+          calls += 1;
+          if (calls === 2) await new Promise<void>((resolve) => (release = resolve));
+          return ok(PDF(3));
+        },
+      }),
+    );
+    renderApp('/settings/layouts/l-1');
+    await waitFor(() => expect(screen.getByTestId('viewer-stub')).toHaveTextContent('bytes:3'));
+    await openSection(user, 'type');
+    await user.selectOptions(screen.getByLabelText('Grundschrift'), 'lora');
+    await waitFor(() => expect(calls).toBe(2), { timeout: 3000 });
+    // the second answer is held: the page is "drawn again"
+    expect(screen.getByTestId('layout-preview-state')).toHaveTextContent('Die Vorschau wird neu gezeichnet …');
+    expect(screen.getByTestId('layout-preview-state')).toHaveAttribute('data-busy', 'true');
+    expect(screen.getByTestId('layout-state')).toHaveTextContent('Nicht übernommene Änderungen');
+    expect(screen.getByTestId('layout-state')).not.toHaveTextContent('geprüft');
+    expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeEnabled();
+    release?.();
+    await waitFor(() => expect(screen.getByTestId('layout-preview-state')).toHaveTextContent(/^$/u));
+    expect(screen.getByTestId('layout-preview-state')).not.toHaveAttribute('data-busy');
   });
 });

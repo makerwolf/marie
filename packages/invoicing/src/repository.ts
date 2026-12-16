@@ -887,6 +887,11 @@ export interface RenderInput {
 /** Turns a snapshot into a PDF (with the XML embedded when given). The composition root supplies the real one. */
 export interface InvoiceRenderer {
   render(input: RenderInput): Promise<Uint8Array>;
+  /**
+   * The same page as a draw list instead of a PDF (the fast preview of the layout editor, `layout.preview` with `output: drawing`): the layout code is the one of `render`.
+   * Optional: a renderer that only makes PDFs (a test spy) leaves it out, and that preview is then refused.
+   */
+  draw?(input: RenderInput & { readonly knownImages?: readonly string[] }): Promise<import('@marie/einvoice').Drawing>;
 }
 
 export type { InvoiceNote };

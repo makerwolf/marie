@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { fetchBytes, fetchFileBytes } from '../../../api/files';
 import { useI18n } from '../../../i18n';
 import { downloadBlob } from '../../../lib/hooks';
@@ -17,10 +17,14 @@ import {
   type Rotation,
   type Size,
 } from './fit';
+import { paintDrawing, type DrawnDocument } from './drawing';
 import { openPdf, type OpenPdf, type RenderTask } from './pdf';
 import styles from './DocumentViewer.module.css';
 
 type Kind = 'pdf' | 'image' | 'xml' | 'other';
+
+/** What `source` holds while a draw list is shown: no file. */
+const NO_BYTES = new ArrayBuffer(0);
 
 function kindOf(mimeType: string): Kind {
   if (mimeType === 'application/pdf') return 'pdf';
@@ -52,6 +56,7 @@ export function DocumentViewer({
   defaultFit = 'height',
   overlay,
   gutter = 0,
+  drawn,
 }: {
   fileId: string;
   mimeType: string;
@@ -71,10 +76,15 @@ export function DocumentViewer({
   overlay?: (page: { page: number; width: number; height: number }) => ReactNode;
   /** Room (px) the overlay needs outside the page, at the top and on the left (the rulers of the layout editor): the page is fitted and placed without it. */
   gutter?: number;
+  /**
+   * A draw list shown in place of a PDF (the fast preview of the layout editor): painted on the same canvas, in one go, with the same page turning, zoom, fit and rotation;
+   * nothing is fetched or opened. The download button gives the real PDF that `drawn.savePdf` makes.
+   */
+  drawn?: DrawnDocument;
 }) {
   const { t } = useI18n();
-  const kind = kindOf(mimeType);
-  const [source, setSource] = useState<{ status: 'loading' } | { status: 'error'; error: unknown } | { status: 'ready'; bytes: ArrayBuffer }>({ status: 'loading' });
+  const kind = drawn !== undefined ? 'pdf' : kindOf(mimeType);
+  const [source, setSource] = useState<{ status: 'loading' } | { status: 'error'; error: unknown } | { status: 'ready'; bytes: ArrayBuffer }>(drawn !== undefined ? { status: 'ready', bytes: NO_BYTES } : { status: 'loading' });
   const [mode, setMode] = useState<FitMode>(defaultFit);
   const [custom, setCustom] = useState(1);
   const [rotation, setRotation] = useState<Rotation>(0);
@@ -103,6 +113,12 @@ export function DocumentViewer({
 
   // The bytes: asked for once per file (and version), dropped with the viewer.
   useEffect(() => {
+    if (drawn !== undefined) {
+      // A draw list needs no bytes.
+      setRenderError(undefined);
+      setSource((current) => (current.status === 'ready' ? current : { status: 'ready', bytes: NO_BYTES }));
+      return;
+    }
     if (given !== undefined) {
       setRenderError(undefined);
       setSource({ status: 'ready', bytes: given });
@@ -118,12 +134,13 @@ export function DocumentViewer({
       },
     );
     return () => controller.abort();
-  }, [fileId, url, version, given]);
+  }, [fileId, url, version, given, drawn !== undefined]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // A PDF document, or a blob URL for an image.
   useEffect(() => {
     if (source.status !== 'ready') return;
     let cancelled = false;
+    if (drawn !== undefined || source.bytes === NO_BYTES) return;
     if (kind === 'pdf') {
       void (async () => {
         try {
@@ -158,7 +175,18 @@ export function DocumentViewer({
       doc.current = undefined;
       if (opened !== undefined) void opened.destroy().catch(() => undefined);
     };
-  }, [source, kind, mimeType]);
+  }, [source, kind, mimeType, drawn !== undefined]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // A draw list knows its page size and count at once.
+  useEffect(() => {
+    if (drawn === undefined) return;
+    setPageCount(drawn.drawing.pages.length);
+    setNatural((current) => (current !== undefined && current.width === drawn.drawing.widthPt && current.height === drawn.drawing.heightPt ? current : { width: drawn.drawing.widthPt, height: drawn.drawing.heightPt }));
+  }, [drawn?.drawing]); // eslint-disable-line react-hooks/exhaustive-deps
+  // A new document with fewer pages keeps the view on its last page.
+  useEffect(() => {
+    setPage((value) => Math.min(value, Math.max(pageCount, 1)));
+  }, [pageCount]);
 
   useEffect(() => {
     const element = stageRef.current;
@@ -178,9 +206,10 @@ export function DocumentViewer({
   }, [natural, mode, custom, rotation, stage, maxScale, room]);
   const shown = natural === undefined ? { width: 0, height: 0 } : rotated({ width: natural.width * scale, height: natural.height * scale }, rotation);
 
-  // Draw the page of a PDF.
+  // Draw the page of a PDF. The page is drawn on a canvas that is not shown and copied to the visible one when it is finished (its bitmap size is set only then):
+  // the picture that is shown never goes blank while a page is drawn again (a changed document, a zoom, a window that resized).
   useEffect(() => {
-    if (kind !== 'pdf' || natural === undefined || doc.current === undefined || canvas.current === null || stage.width === 0) return;
+    if (drawn !== undefined || kind !== 'pdf' || natural === undefined || doc.current === undefined || canvas.current === null || stage.width === 0) return;
     let task: RenderTask | undefined;
     let cancelled = false;
     const target = canvas.current;
@@ -197,14 +226,27 @@ export function DocumentViewer({
         }
         const viewport = pdfPage.getViewport({ scale, rotation: (pdfPage.rotate + rotation) % 360 });
         const factor = outputScale(dpr, { width: viewport.width, height: viewport.height });
-        target.width = Math.floor(viewport.width * factor);
-        target.height = Math.floor(viewport.height * factor);
+        // The shown size follows at once (the old picture is stretched until the new one is copied in); the bitmap itself is replaced only when the new page is finished.
         target.style.width = `${Math.floor(viewport.width)}px`;
         target.style.height = `${Math.floor(viewport.height)}px`;
-        const context = target.getContext('2d');
+        const buffer = document.createElement('canvas');
+        buffer.width = Math.floor(viewport.width * factor);
+        buffer.height = Math.floor(viewport.height * factor);
+        const context = buffer.getContext('2d');
         if (context === null || cancelled) return;
-        task = pdfPage.render({ canvas: target, canvasContext: context, viewport, transform: factor === 1 ? [1, 0, 0, 1, 0, 0] : [factor, 0, 0, factor, 0, 0] });
+        task = pdfPage.render({ canvas: buffer, canvasContext: context, viewport, transform: factor === 1 ? [1, 0, 0, 1, 0, 0] : [factor, 0, 0, factor, 0, 0] });
         await task.promise;
+        if (cancelled) return;
+        const visible = target.getContext('2d');
+        if (visible === null) return;
+        if (target.width !== buffer.width || target.height !== buffer.height) {
+          target.width = buffer.width;
+          target.height = buffer.height;
+        }
+        // The context of a canvas that showed a draw list keeps its transform: the copy is made without one.
+        visible.setTransform(1, 0, 0, 1, 0, 0);
+        visible.clearRect(0, 0, target.width, target.height);
+        visible.drawImage(buffer, 0, 0);
       } catch (error) {
         // A render that was cancelled by a newer one is not an error.
         if (!cancelled && (error as { name?: string }).name !== 'RenderingCancelledException') setRenderError(error);
@@ -214,7 +256,26 @@ export function DocumentViewer({
       cancelled = true;
       task?.cancel();
     };
-  }, [kind, natural, page, scale, rotation, stage.width, dpr, docVersion]);
+  }, [kind, natural, page, scale, rotation, stage.width, dpr, docVersion, drawn !== undefined]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Paint a draw list: synchronously, before the browser shows the frame, with the size of the canvas set in the same step, so the page is never seen empty.
+  useLayoutEffect(() => {
+    const target = canvas.current;
+    if (drawn === undefined || natural === undefined || target === null || stage.width === 0) return;
+    const size = rotated({ width: natural.width * scale, height: natural.height * scale }, rotation);
+    const factor = outputScale(dpr, size);
+    const width = Math.floor(size.width * factor);
+    const height = Math.floor(size.height * factor);
+    if (target.width !== width || target.height !== height) {
+      target.width = width;
+      target.height = height;
+    }
+    target.style.width = `${Math.floor(size.width)}px`;
+    target.style.height = `${Math.floor(size.height)}px`;
+    const context = target.getContext('2d');
+    if (context === null) return;
+    paintDrawing(context, drawn, Math.min(page, drawn.drawing.pages.length) - 1, scale * factor, rotation);
+  }, [drawn, natural, page, scale, rotation, stage.width, dpr]);
 
   const zoom = (direction: 1 | -1): void => {
     setCustom(clamp(scale * (direction === 1 ? ZOOM_STEP : 1 / ZOOM_STEP), maxScale));
@@ -282,6 +343,15 @@ export function DocumentViewer({
   // The download button asks the server for the file again as a download (`?download=1`): that is what the file access log records
   // as the file leaving MARIE, apart from the views of this viewer. The preview of a draft (`url`) is no stored file: saved as is.
   const download = (): void => {
+    if (drawn !== undefined) {
+      setSaving(true);
+      setSaveError(undefined);
+      drawn.savePdf().then(
+        (bytes) => downloadBlob(fileName, new Blob([bytes], { type: mimeType })),
+        (error: unknown) => setSaveError(error),
+      ).finally(() => setSaving(false));
+      return;
+    }
     if (url !== undefined || given !== undefined) {
       downloadBlob(fileName, new Blob([source.bytes], { type: mimeType }));
       return;
