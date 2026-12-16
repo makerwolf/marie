@@ -18,7 +18,7 @@ import { readCompanyName } from './names.js';
 import { readNumbers } from './numbers.js';
 import { RULE_CONFIDENCE, scored, type ConfidenceSpec, type Fields } from './util.js';
 
-export type { OwnIdentity } from './identifiers.js';
+export { vatIdsInText, type OwnIdentity } from './identifiers.js';
 
 /** Changes with every change of what the rules read or how sure they are; stored with a run. */
 export const TEXT_RULES_VERSION = 'text-rules-1';

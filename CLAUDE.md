@@ -1155,6 +1155,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   of one real invoice (German) only; never run against a real model; the sentence was not
   read by the owner.
 
+- Reader of text PDFs by rules (ADR-0060 slice 1, built 2026-12-16, limits in
+  its "As built"): only in `@marie/extraction` and the benchmark, not in the
+  server, the receipts or the web app; not measured on the private split;
+  the supplier's name and the own VAT id (needed when buyer's and seller's
+  ids both stand on a document) are the weak points; the German and English
+  labels only.
+
 ## Waiting for the owner
 
 - Text recognition for scans (2026-12-16): `pnpm install`, `pnpm

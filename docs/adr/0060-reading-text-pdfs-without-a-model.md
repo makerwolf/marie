@@ -1,6 +1,6 @@
 # ADR-0060: PDFs with a text layer are read by rules, without a model
 
-- Status: Accepted (2026-12-16), nothing built yet
+- Status: Accepted (2026-12-16), slice 1 built
 - Decided by: the owner, on the draft of the main session (asked with "PDF Dateien wie
   diese können wir schon maschinell lesen, ohne Ollama, oder?")
 - Date: 2026-12-16
@@ -148,9 +148,11 @@ per field which of the two gave the value.
 2. The run without a model: job, method `rules`, the note on the page,
    supplier's name from the books, tax note and history.
 3. Together with the model (section 4).
-4. Scans and photos through the local text recognition (ADR-0059, another
-   branch, not merged on 2026-12-16): it gives the same text evidence, so
-   the same rules apply. A misread digit breaks the sums of the amounts but
+4. Scans and photos through the local text recognition (ADR-0059, merged
+   2026-12-16): it gives the same text evidence, so the same rules apply.
+   Today the recognition runs only when the extraction is on and never
+   proposes a value (ADR-0059 section 1); slice 4 has to change that
+   decision explicitly. A misread digit breaks the sums of the amounts but
    not a date or a number, so those stay "Bitte prüfen". Measured apart.
 
 Slice 2 ships only if slice 1 holds these limits on the held-out split:
@@ -191,3 +193,62 @@ found by the owner's sample taken out.
   import would go without.
 - **Only a better check of the model, as today:** no new path, but the
   person without a model keeps typing.
+
+## As built (2026-12-16, slice 1)
+
+Built: the reader `readByRules` and the extractor `createTextRules` (id
+`text-rules`, version `TEXT_RULES_VERSION`) in
+`packages/extraction/src/text-rules/` (`context`, `amounts`, `dates`,
+`numbers`, `identifiers`, `names`, `kind`), and the extractor `text-rules`
+of the benchmark. No server, receipts, web or migration. The reader works on
+`PdfTextEvidence`, so the text recognition can feed it later; it is not
+connected to it. Confidence and reasons are codes: amounts that add up
+0.95 (`grounded`, `arithmetic_ok`, `role_confirmed`), a stated 0 % 0.9 (plus
+`zero_tax_stated`), a lone total 0.7, a date or number beside its own label
+0.95, the only date of a document without a label 0.6 (`role_unknown`), VAT
+id and IBAN 0.95 with and 0.8 without their label, company name 0.6,
+currency 0.9, kind 0.8 (`kind_keyword`). A credit note printed without a
+sign is negated by the convention and capped at 0.5 (`sign_inferred`), as
+the model path does.
+
+Benchmark: `--extractor text-rules [--own-vat <id>]... [--own-vat-from-set]
+[--no-company-name]`. `--own-vat-from-set` takes the VAT id that occurs in
+most PDFs of the chosen split as the organization's own, in memory only.
+
+Rules as decided in the code, beyond the text above:
+
+- The total is an amount beside a label of a gross total; a label of a
+  subtotal makes it net. Rows are searched per printed rate (1 to 27 %, and
+  0 %) from the amounts on the lines of that rate; if none add up, one rate
+  with base and tax anywhere in the document. Solutions that differ are
+  none; two different labelled totals that both have a solution are none.
+- A 0 % breakdown needs a printed 0 %, a note of an intra-Community supply
+  or reverse charge, exactly one labelled total, and no printed rate from
+  1 to 27 %. `taxNote` is set whenever `taxNoteOf` finds one.
+- A label chain such as "Rechnungsdatum /Lieferdatum" governs its date as a
+  whole. A VAT id under a label of the recipient is never taken; own ids
+  and IBANs are dropped; two different left is none.
+- Bounds: the first 3000 lines, lines up to 2000 characters, more than 500
+  different amounts, more than 8 rates, more than 20 candidate totals: no
+  amounts. A document with thousands of numbers is read in well under a
+  second (test).
+- The supplier's name is the one run with a legal form that is not an own
+  name and not under a recipient label; it can be switched off
+  (`companyName: false`).
+
+Synthetic set (20 PDFs, no model, no own VAT id): weighted 81.6 %, document
+accuracy 30 %, tax breakdown 90 %, calibration error 0.062; document number,
+dates, currency, IBAN and payment reference 100 % where present; net, tax,
+gross 90 % (the two misses are till receipts, which print no tax rows);
+supplier VAT id 16 of 19 (three invoices of a foreign seller carry the
+buyer's id too, with no own id given they are none or the buyer's); document
+kind 85 % (till receipts that say "Rechnung" are read as invoices); supplier
+name 8 of 20 (40 %; 77.4 % weighted without it). No field is wrong except one
+VAT id taken from the buyer.
+
+Limits: no subjects, lines, address; the layout of base and tax on lines
+without their rate and with several rates is not read (lone total only);
+a document with the buyer's and the seller's ids needs the own id; the kind
+"invoice" wins over a till-receipt word; credit note words below the title
+count only on a document that does not say "Rechnung"; unreadable PDFs give
+no fields; the measurement on the private split is the owner's to add.
