@@ -253,6 +253,33 @@ describe.skipIf(!databaseTestsEnabled)('the asset register on PostgreSQL', () =>
     });
   });
 
+  describe('the low-value limit with a private share (EStR Rz 3894)', () => {
+    const withShare = async (net: number, tax: number, taxCode: string, privateShareBp: number): Promise<string> => {
+      const id = await readyReceipt(orgs.main, [{ description: 'Notebook', category: 'AT:ea.low_value_assets', taxCode, net, tax }]);
+      const line = ((await run(orgs.main, 'receipt.get', { id }))['lines'] as Array<Record<string, any>>)[0] as Record<string, any>;
+      await run(orgs.main, 'receipt.reopen', { id });
+      await run(orgs.main, 'receipt.update', { id, lines: [{ description: 'Notebook', accountId: line['accountId'], taxCodeKey: taxCode, net, tax, privateShareBp }] });
+      await run(orgs.main, 'receipt.mark_ready', { id });
+      return id;
+    };
+
+    it('compares the whole cost, not the business part', async () => {
+      // 1 800,00 net, half private: the business part of 900,00 is below the limit, the asset is not
+      const above = await withShare(1_800_00, 360_00, STD, 5000);
+      expect(await refused(orgs.main, 'receipt.book', { id: above, paymentDate: '2026-11-06', paymentAccount: 'bank' })).toMatchObject({ code: 'capitalise_required' });
+      // not deductible: 900,00 net is 1 080,00 gross
+      const gross = await withShare(900_00, 180_00, NON_DEDUCTIBLE, 2000);
+      expect(await refused(orgs.main, 'receipt.book', { id: gross, paymentDate: '2026-11-06', paymentAccount: 'bank' })).toMatchObject({ code: 'capitalise_required' });
+    });
+
+    it('books a line up to the limit with its business part, and a wholly private line above it', async () => {
+      const atLimit = await withShare(1_000_00, 200_00, STD, 5000);
+      expect((await lineSummary((await book(orgs.main, atLimit, '2026-11-06'))['entry'].id))[0]).toMatchObject({ template_key: 'AT:ea.low_value_assets', amount: 500_00 });
+      const allPrivate = await withShare(1_800_00, 360_00, STD, 10_000);
+      expect((await lineSummary((await book(orgs.main, allPrivate, '2026-11-06'))['entry'].id))[0]).toMatchObject({ system_role: 'private', amount: 2_160_00 });
+    });
+  });
+
   describe('the asset choice is checked when it is entered', () => {
     const update = (receiptId: string, asset: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
       refused(orgs.main, 'receipt.update', { id: receiptId, ...extra, lines: [{ description: 'Car', taxCodeKey: NON_DEDUCTIBLE, net: 10_000_00, tax: 2_000_00, asset }] });
