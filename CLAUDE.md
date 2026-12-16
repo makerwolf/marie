@@ -148,6 +148,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   opens the dialog again (`packages/web/src/ui/Dialog.tsx` renders the
   content only while open).
 
+- The e2e test "income receipt in US dollars with 20 % tax" found the Euro
+  tax field empty in some full runs (until 2026-12-16): `getByText('Gespeichert')`
+  ignores case and matches a part, so "Nicht gespeicherte Änderungen" satisfied
+  it and the page was reloaded before the save. Wait for a state text with
+  `{ exact: true }`.
+
 ## After moving the repository to another folder
 
 - `git worktree prune` (old agent worktrees under `.claude/worktrees/` point
