@@ -280,6 +280,8 @@ export function AmountBlock(props: AmountBlockProps) {
                 <Icon name="info" size={16} />{' '}
                 {warning.code === 'rate_differs_from_code'
                   ? t('amounts.warn.rate_differs_from_code', { line: warning.line + 1, rate: i18n.percentBp(result.rateBp ?? 0), codeRate: i18n.percentBp(result.codeRateBp ?? 0) })
+                  : warning.code === 'tax_shown_reverse_charge'
+                  ? t('amounts.warn.tax_shown_reverse_charge', { line: warning.line + 1, rate: i18n.percentBp(result.rateBp ?? 0) })
                   : t('amounts.warn.rate_snapped', { line: warning.line + 1, from: i18n.percentBp(result.snappedFromBp ?? 0), to: i18n.percentBp(result.rateBp ?? 0) })}
               </li>
             );

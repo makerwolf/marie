@@ -42,7 +42,12 @@ function fakeServer(lines: readonly LineForm[], override: OverrideForm): Derived
     overrideDiff: { net: 0, tax: 0, gross: sums !== null && printed !== null ? printed - sums.gross : 0 },
     overrideErrors: {},
     warnings: [
-      ...results.flatMap((result, index) => (result.complete && result.codeRateBp !== null && result.codeRateBp !== result.rateBp ? [{ code: 'rate_differs_from_code' as const, line: index }] : [])),
+      ...results.flatMap((result, index) => {
+        if (!result.complete || result.codeRateBp === null) return [];
+        const owes = ['reverse_charge', 'intra_community'].includes(CODES.find((candidate) => candidate.key === lines[index]?.taxCodeKey)?.category ?? '');
+        if (owes) return result.rateBp !== 0 ? [{ code: 'tax_shown_reverse_charge' as const, line: index }] : [];
+        return result.codeRateBp !== result.rateBp ? [{ code: 'rate_differs_from_code' as const, line: index }] : [];
+      }),
       ...(sums !== null && printed !== null && Math.abs(printed - sums.gross) > 1 ? [{ code: 'total_differs' as const, field: 'gross' as const }] : []),
     ],
     ok: complete.length === lines.length,
