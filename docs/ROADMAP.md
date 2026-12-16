@@ -233,7 +233,7 @@ Built:
 
 - Local text recognition of scans and photos, to check what the model read
   ([ADR-0059](adr/0059-local-text-recognition-for-scans.md),
-  [notes](spikes/0045-local-ocr-notes.md)); never run over real receipts
+  [notes](spikes/0045-local-ocr-notes.md)); run over 11 real receipts, counts only
 
 Open:
 - A cloud provider; extraction from recognised text without a vision model
