@@ -1084,6 +1084,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   against a real model and its effect is not measured; no e2e; nothing
   seen by eye or on a phone; the sentences were not read by the owner.
 
+- The question before the first reading (ADR-0057 "Asked before the
+  reading", built 2026-12-16, no migration): the question lives in the
+  upload list only, after leaving the page the receipt waits unread in
+  the inbox and nothing in the list marks it; the upload list does not
+  say when the reading has ended; never run against a real model; not
+  seen on a phone; the sentences were not read by the owner.
+
 - Three number columns in the line table (ADR-0050 "As built (three
   columns for the numbers)", built 2026-12-16, no migration): the editors
   keep unit and tax as fields of their own; not tried with the owner's

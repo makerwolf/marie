@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { callCommand } from '../../api/client';
 import { uploadReceipt, type CaptureResult, type ReceiptDirection } from '../../api/files';
+import { modelReadable } from './extractionModel';
 
 export type UploadState = 'waiting' | 'uploading' | 'new' | 'duplicate' | 'refused';
 
@@ -19,22 +21,43 @@ export interface UploadItem {
   /** The receipt that was made, or the one that already had these bytes. */
   readonly receiptId?: string;
   readonly error?: unknown;
+  /** The file came without a hint and a local model would read it: the person is asked first (`open`), the answer is on its way (`asking`), the model was started (`reading`). */
+  readonly question?: 'open' | 'asking' | 'reading';
+  /** What the person typed as the answer so far. */
+  readonly answer?: string;
+  /** Why the model could not be started; the question is open again. */
+  readonly questionError?: unknown;
 }
 
-export type Uploader = (file: File, options: { onProgress: (fraction: number) => void; direction: ReceiptDirection; extractionHint?: string }) => Promise<CaptureResult>;
+export type Uploader = (file: File, options: { onProgress: (fraction: number) => void; direction: ReceiptDirection; extractionHint?: string; readLater?: boolean }) => Promise<CaptureResult>;
+/** Starts the model for a stored receipt, with the hint of the person if there is one. */
+export type Reader = (receiptId: string, hint: string) => Promise<unknown>;
+
+const startReading: Reader = (receiptId, hint) => callCommand('receipt.extract', { id: receiptId, ...(hint !== '' && { extractionHint: hint }) });
+
+/** A model is on and would read this receipt, and nothing has read it yet (also when the same file was uploaded before and the question stayed open). */
+function waitsForReading({ receipt }: CaptureResult): boolean {
+  const state = receipt.extractionState;
+  return state?.providerOn === true && !state.jobRunning && receipt.status === 'inbox' && (receipt.extraction ?? null) === null && (receipt.series ?? null) === null && modelReadable(receipt.files[0]?.mimeType);
+}
 
 /**
  * Files are uploaded one after another, each with its own progress and result: new (a receipt in the inbox), already there
  * (the same bytes were stored before: the link goes to the existing receipt), or refused (with the server's reason).
  * One at a time because the server holds a file in memory while it stores it, and because a failure of one must not hide
  * the result of the others.
+ * A file without a hint is stored only: the model does not start before the person was asked what the document is for (`question`).
  */
-export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader: Uploader = (file, options) => uploadReceipt(file, options)): {
+export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader: Uploader = (file, options) => uploadReceipt(file, options), reader: Reader = startReading): {
   items: readonly UploadItem[];
   /** The direction is the person's choice at the time the files are added; it holds for all of them. */
   add: (files: readonly File[], direction?: ReceiptDirection, extractionHint?: string) => void;
   dismiss: (id: number) => void;
+  /** Takes the finished files out of the list; one with an open question stays. */
   clearFinished: () => void;
+  setAnswer: (id: number, answer: string) => void;
+  /** Starts the model for a file with an open question, with what was typed. Resolves with whether it started. */
+  read: (id: number) => Promise<boolean>;
   busy: boolean;
 } {
   const [items, setItems] = useState<readonly UploadItem[]>([]);
@@ -45,6 +68,8 @@ export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader:
   settled.current = onSettled;
   const upload = useRef(uploader);
   upload.current = uploader;
+  const start = useRef(reader);
+  start.current = reader;
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -75,7 +100,7 @@ export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader:
         }
         patch(waiting.id, { state: 'uploading', progress: 0 });
         try {
-          const result = await upload.current(file, { onProgress: (fraction) => patch(waiting.id, { progress: fraction }), direction: waiting.direction, ...(waiting.extractionHint !== undefined && { extractionHint: waiting.extractionHint }) });
+          const result = await upload.current(file, { onProgress: (fraction) => patch(waiting.id, { progress: fraction }), direction: waiting.direction, ...(waiting.extractionHint === undefined ? { readLater: true } : { extractionHint: waiting.extractionHint }) });
           const duplicate = result.created === false || (result.duplicateOf ?? null) !== null;
           const receiptId = duplicate ? (result.duplicateOf ?? result.receipt.id) : result.receipt.id;
           const change = {
@@ -83,6 +108,7 @@ export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader:
             progress: 1,
             receiptId,
             ...(waiting.extractionHint !== undefined && { hintTaken: !duplicate && (result.receipt.extractionHint ?? null) !== null }),
+            ...(waiting.extractionHint === undefined && waitsForReading(result) && { question: 'open' as const, answer: '' }),
           } as const;
           const done: UploadItem = { ...waiting, ...change };
           patch(waiting.id, change);
@@ -113,11 +139,33 @@ export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader:
     [run, commit],
   );
 
+  const read = useCallback(
+    async (id: number): Promise<boolean> => {
+      const item = itemsRef.current.find((one) => one.id === id);
+      if (item?.question !== 'open' || item.receiptId === undefined) return false;
+      const hint = item.answer?.trim() ?? '';
+      commit((current) => current.map((one) => (one.id === id ? { ...one, question: 'asking', questionError: undefined } : one)));
+      try {
+        await start.current(item.receiptId, hint);
+      } catch (error) {
+        patch(id, { question: 'open', questionError: error });
+        return false;
+      }
+      const started: Partial<UploadItem> = { question: 'reading', ...(hint !== '' && { extractionHint: hint, hintTaken: true }) };
+      patch(id, started);
+      settled.current?.({ ...item, ...started });
+      return true;
+    },
+    [commit, patch],
+  );
+
   return {
     items,
+    setAnswer: (id, answer) => patch(id, { answer }),
+    read,
     add,
     dismiss: (id) => commit((current) => current.filter((item) => item.id !== id)),
-    clearFinished: () => commit((current) => current.filter((item) => item.state === 'waiting' || item.state === 'uploading')),
+    clearFinished: () => commit((current) => current.filter((item) => item.state === 'waiting' || item.state === 'uploading' || item.question === 'open' || item.question === 'asking')),
     busy: items.some((item) => item.state === 'waiting' || item.state === 'uploading'),
   };
 }

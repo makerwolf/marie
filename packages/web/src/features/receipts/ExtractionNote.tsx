@@ -110,7 +110,7 @@ export function ExtractionNote({
     return (
       <Alert kind="info" title={t('extraction.idle.title')} live={false}>
         <span>{t('extraction.idle.body', { model: state?.model ?? '' })}</span>
-        <ExtractButton receiptId={receiptId} label={t('extraction.start')} primary />
+        <ReadAgain first receiptId={receiptId} unsaved={unsaved} storedHint={extractionHint ?? ''} />
       </Alert>
     );
   }
@@ -184,10 +184,11 @@ function ModelNote({ run, canAsk, again, receiptId, canSetUp, historyAgrees }: {
 }
 
 /**
- * Reading a receipt in review once more: a confirmation first, because the new run overwrites what the model reads, also what a person changed, and
+ * `first`: the first reading of a receipt in the inbox asks what the document is for before the model runs; it replaces nothing.
+ * Otherwise reading a receipt in review once more: a confirmation first, because the new run overwrites what the model reads, also what a person changed, and
  * replaces the lines. While the form holds unsaved input the button is disabled and says why (the new values would meet input that is not saved).
  */
-function ReadAgain({ receiptId, unsaved, storedHint }: { receiptId: string; unsaved: boolean; storedHint: string }) {
+function ReadAgain({ receiptId, unsaved, storedHint, first = false }: { receiptId: string; unsaved: boolean; storedHint: string; first?: boolean }) {
   const { t } = useI18n();
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -196,7 +197,7 @@ function ReadAgain({ receiptId, unsaved, storedHint }: { receiptId: string; unsa
   // The field starts with what is stored; confirming saves it when it changed (`receipt.extract` takes it and stores it before the reading starts), empty clears it.
   const [hint, setHint] = useState(storedHint);
   const ask = useMutation({
-    mutationFn: () => callCommand('receipt.extract', { id: receiptId, replace: true, ...(hint.trim() !== storedHint.trim() && { extractionHint: hint.trim() === '' ? null : hint.trim() }) }),
+    mutationFn: () => callCommand('receipt.extract', { id: receiptId, ...(!first && { replace: true }), ...(hint.trim() !== storedHint.trim() && { extractionHint: hint.trim() === '' ? null : hint.trim() }) }),
     onSuccess: async (updated) => {
       setOpen(false);
       client.setQueryData(['command', 'receipt.get', { id: receiptId }], updated);
@@ -208,7 +209,7 @@ function ReadAgain({ receiptId, unsaved, storedHint }: { receiptId: string; unsa
       <p>
         <button
           type="button"
-          className="btn btn-sm"
+          className={`btn btn-sm${first ? ' btn-primary' : ''}`}
           disabled={unsaved}
           aria-describedby={unsaved ? whyId : undefined}
           onClick={() => {
@@ -216,9 +217,9 @@ function ReadAgain({ receiptId, unsaved, storedHint }: { receiptId: string; unsa
             setHint(storedHint);
             setOpen(true);
           }}
-          data-testid="extract-again"
+          data-testid={first ? 'extract' : 'extract-again'}
         >
-          {t('extraction.again')}
+          {t(first ? 'extraction.start' : 'extraction.again')}
         </button>
       </p>
       {unsaved && (
@@ -228,9 +229,9 @@ function ReadAgain({ receiptId, unsaved, storedHint }: { receiptId: string; unsa
       )}
       <Dialog open={open} onClose={() => setOpen(false)} labelledBy={titleId}>
         <div className="stack">
-          <h2 id={titleId}>{t('extraction.again.title')}</h2>
-          <p>{t('extraction.again.body')}</p>
-          <ExtractionHintField value={hint} onChange={setHint} label={t('extraction.again.hint.label')} help={t('extraction.again.hint.help')} testId="extract-again-hint" />
+          <h2 id={titleId}>{t(first ? 'extraction.first.title' : 'extraction.again.title')}</h2>
+          {!first && <p>{t('extraction.again.body')}</p>}
+          <ExtractionHintField value={hint} onChange={setHint} label={t(first ? 'upload.ask.label' : 'extraction.again.hint.label')} help={t(first ? 'extraction.first.help' : 'extraction.again.hint.help')} autoFocus={first} testId="extract-again-hint" />
           {ask.error !== null && <ErrorNotice error={ask.error} />}
           <div className="cluster">
             <button type="button" className="btn btn-primary" disabled={ask.isPending} onClick={() => ask.mutate()} data-testid="extract-again-confirm">
@@ -247,7 +248,7 @@ function ReadAgain({ receiptId, unsaved, storedHint }: { receiptId: string; unsa
 }
 
 /** Asks the server for a run (`receipt.extract`); the page sees the running job in the answer and asks again by itself until it is over. */
-function ExtractButton({ receiptId, label, primary = false }: { receiptId: string; label: string; primary?: boolean }) {
+function ExtractButton({ receiptId, label }: { receiptId: string; label: string }) {
   const client = useQueryClient();
   const ask = useMutation({
     mutationFn: () => callCommand('receipt.extract', { id: receiptId }),
@@ -260,7 +261,7 @@ function ExtractButton({ receiptId, label, primary = false }: { receiptId: strin
     <>
       {ask.error !== null && <ErrorNotice error={ask.error} />}
       <p>
-        <button type="button" className={`btn btn-sm${primary ? ' btn-primary' : ''}`} disabled={ask.isPending} onClick={() => ask.mutate()} data-testid="extract">
+        <button type="button" className="btn btn-sm" disabled={ask.isPending} onClick={() => ask.mutate()} data-testid="extract">
           {label}
         </button>
       </p>

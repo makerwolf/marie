@@ -250,6 +250,12 @@ Zeile, sodass die Zuordnung trotzdem läuft. Er wird nicht gebucht und ist nicht
   für alle Dateien dieses einen Hochladens; danach ist das Feld wieder leer, damit der Text nicht versehentlich für die
   nächsten Dateien gilt. Unter **Hochladen** steht bei jeder Datei, ob der Hinweis beim Beleg gespeichert wurde. Nicht
   übernommen wird er bei einem Dokument, das schon da war, und bei einer strukturierten E-Rechnung.
+- Lassen Sie das Feld leer, fragt MARIE **nach dem Hochladen und bevor das Modell liest**: Unter **Hochladen** steht bei
+  der Datei **Wofür ist dieser Beleg?** mit dem Knopf **Beleg lesen lassen** (auch mit der Eingabetaste). Das Modell
+  startet erst damit, auch ohne Text. Bei mehreren Dateien hat jede ihre eigene Frage; **Alle … Belege lesen lassen**
+  startet alle mit dem, was jeweils eingetragen ist. Verlassen Sie die Seite ohne Antwort, bleibt der Beleg ungelesen im
+  **Eingang**: Öffnen Sie ihn und wählen Sie **Dokument lesen lassen**, dann kommt dieselbe Frage. Die Frage kommt nur,
+  wenn die Belegerkennung eingeschaltet ist und ein Modell die Datei lesen würde (PDF, JPEG, PNG; keine E-Rechnung).
 - Auf der Seite eines Belegs heißt das Feld **Hinweis für die Belegerkennung**. Ihn zu ändern liest den Beleg nicht
   neu; wirksam wird er beim nächsten Lauf. Sie speichern ihn wie die anderen Felder der Seite.
 - Im Dialog **Beleg noch einmal lesen lassen?** steht das Feld mit dem gespeicherten Hinweis; **Lesen lassen** speichert
