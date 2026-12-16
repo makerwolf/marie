@@ -17,6 +17,8 @@ export interface ServeConfig {
   readonly host: string;
   readonly port: number;
   readonly fileDirectory: string;
+  /** The folder with the model files of the text recognition for scans and photos (`MARIE_OCR_DIR`, ADR-0059); they may be missing. */
+  readonly ocrDirectory: string;
   readonly maxFileBytes: number;
   readonly webDirectory: string | undefined;
   readonly trustedProxies: number;
@@ -102,6 +104,7 @@ export function readServeConfig(env: NodeJS.ProcessEnv, repositoryRoot: string):
     host: env['MARIE_BIND'] === undefined || env['MARIE_BIND'] === '' ? '127.0.0.1' : env['MARIE_BIND'],
     port,
     fileDirectory: resolve(env['MARIE_FILE_DIR'] ?? join(repositoryRoot, '.data', 'files')),
+    ocrDirectory: resolve(env['MARIE_OCR_DIR'] ?? join(repositoryRoot, '.tools', 'ocr')),
     maxFileBytes: Math.floor(number(env, 'MARIE_MAX_FILE_MB', 20, 0.001, 200) * 1024 * 1024),
     webDirectory: web === undefined || web === '' ? undefined : resolve(web),
     trustedProxies: Math.floor(number(env, 'MARIE_TRUSTED_PROXIES', 0, 0, 10)),

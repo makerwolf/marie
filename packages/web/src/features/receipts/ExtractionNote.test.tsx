@@ -116,6 +116,13 @@ describe('ExtractionNote, run of a local model', () => {
     expect(screen.getByTestId('extraction-no-text')).toHaveTextContent('keinen lesbaren Text');
   });
 
+  it('says that a scan was checked by the text recognition', () => {
+    renderIn(<ExtractionNote extraction={model({ fields: [field('supplierName', 'supported', ['ocr_grounded']), field('grossTotal', 'check', ['ocr_not_found'])] })} />);
+    expect(screen.getByTestId('extraction-ocr')).toHaveTextContent('Scan oder Foto');
+    expect(screen.queryByTestId('extraction-no-text')).not.toBeInTheDocument();
+    expect(screen.getByTestId('extraction-look')).toHaveTextContent('Bitte prüfen Sie ein Feld.');
+  });
+
   it('puts the problems of the run in words', () => {
     renderIn(<ExtractionNote extraction={model({ problems: [{ code: 'lines_not_taken', message: 'x' }, { code: 'nothing_found', message: 'y' }] })} />);
     const list = within(screen.getByTestId('extraction-problems'));

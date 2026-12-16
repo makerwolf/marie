@@ -437,6 +437,9 @@ our own benchmark (section 6).
 
 ### 4.1 Local OCR engines
 
+Built on 2026-12-16: PP-OCRv5 mobile through ONNX Runtime in WebAssembly,
+without a service ([ADR-0059](adr/0059-local-text-recognition-for-scans.md)).
+
 | Engine | Licence | Notes | Source |
 |---|---|---|---|
 | PaddleOCR 3.7.0 (2026-06-11) | Apache-2.0 | very small multilingual models; German not named on the page read | <https://github.com/PaddlePaddle/PaddleOCR> |
