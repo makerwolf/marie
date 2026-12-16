@@ -1084,7 +1084,17 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   against a real model and its effect is not measured; no e2e; nothing
   seen by eye or on a phone; the sentences were not read by the owner.
 
+- Three number columns in the line table (ADR-0050 "As built (three
+  columns for the numbers)", built 2026-12-16, no migration): the editors
+  keep unit and tax as fields of their own; not tried with the owner's
+  layouts; the issued pages were not seen by eye, on a phone or in dark
+  mode; a reopened old invoice keeps the old table.
+
 ## Waiting for the owner
+
+- Three number columns (2026-12-16): `pnpm web:build`, restart the server;
+  look at the preview of an invoice and an estimate with the own layout,
+  one with two tax rates, and at an invoice issued before (unchanged).
 
 - Layout editor as panes (ADR-0050 "As built (editor panes)"): `pnpm
   web:build`, restart the server (no migration); open a layout under

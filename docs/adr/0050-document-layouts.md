@@ -125,7 +125,8 @@ Paper is A4. Another size comes with a country module that needs it.
   base size (about 8 to 11 pt) from which the other sizes follow. Per
   element only "larger/smaller" and "bold". One accent colour for rules,
   titles and the field of the amount due.
-- **Line table**: optional columns (position number, item number, unit,
+- **Line table** (changed 2026-12-16, see "As built (three columns for
+  the numbers)"): optional columns (position number, item number, unit,
   discount) shown or hidden, and their order. Description, quantity, unit
   price, tax rate and amount are locked. MARIE computes the widths. Column
   titles stay those of the country module.
@@ -745,3 +746,24 @@ labels stand beside their fields), and the state of the preview stands in the ti
   selection by click outside frames do); a guide takes the corner of a frame as drawn in the last preview (a page with problems keeps the old frames); the snapping distances use the
   scale of the width for both axes; no guides on a phone (the list in the panel works); guides are per layout, not per document kind; the label shows millimetres in the viewer's number format;
   not tried on a touch screen, with a screen reader on the page (the guides and rulers are `aria-hidden`; the panel is the way), in dark mode by eye beyond the e2e screenshot, or in English.
+
+## As built (three columns for the numbers, 2026-12-16)
+
+The owner's decision: five number columns were too many. The line table prints **Menge** (the quantity with its unit behind it), **Einzelpreis** and
+**Gesamtpreis**; the tax stands with the totals only.
+
+- Columns of a layout: `position` (optional), `description`, `quantityUnit`, `unitPrice`, `amount` (always there). The heading of the last one is the new label
+  `lineTotal` of the country module; `amount` ("Betrag") stays for the old table. No switch brings the unit column or the tax column back.
+- Several tax rates on one document: each line says its own below its text in small grey type ("USt 10 %"), because the totals cannot tell which line is which.
+  This is for the reader, not a duty: § 11 Abs 5 UStG asks to separate considerations and tax amounts by rate, which the totals do; a rate per item is the
+  condition of the exception with one tax sum, which MARIE does not use (RIS, read 2026-12-16; § 11 Abs 1 Z 3 lit e asks for the rate, lit c for the quantity).
+- **Issued documents do not change.** A frozen layout keeps its columns and the renderer still draws `quantity`, `unit` and `vatRate` (`LEGACY_TABLE_COLUMNS`); a
+  snapshot without a layout is drawn with `LEGACY_PAGE_LAYOUT`. The golden hashes and the byte hashes of slices 4 and 6 hold. A reopened invoice and the
+  cancellation document of an old invoice keep the old table with their frozen layout.
+- **Stored layouts** need no migration: a version is read through `withCurrentColumns` (base and deviations), the row stays as written; an imported layout
+  file goes the same way. `layout.update` and `layout.preview` refuse the old names (`unknown_value`, `column_missing`).
+- The column is 82 pt wide and grows with the type size of the table; a quantity that is wider wraps and the row becomes higher.
+- Web: the pages of an issued invoice and estimate show the same three columns (`IssuedLines.tsx`), net or gross as the document states its prices, with the
+  discount of a line and, with several rates, its rate. The editors keep unit and tax as input fields of their own: they are where the two are chosen.
+- Limits: numbers of different units do not stand below each other digit by digit; the amounts on the page of a document with a discount on the whole document are
+  after their share, in the PDF before it (as before); the unit words differ between page ("Stunde") and PDF ("Std.").

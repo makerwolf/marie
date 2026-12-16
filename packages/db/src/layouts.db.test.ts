@@ -4,7 +4,7 @@
  */
 import { CommandExecutor, CommandRegistry, CountryRegistry, type Actor, type CommandContext } from '@marie/core';
 import { austria } from '@marie/country-at';
-import { MARIE_STANDARD_LAYOUT, renderIssuedInvoice, type DocumentLayout } from '@marie/einvoice';
+import { LEGACY_PAGE_LAYOUT, MARIE_STANDARD_LAYOUT, renderIssuedInvoice, type DocumentLayout } from '@marie/einvoice';
 import { FILE_STORE, InMemoryFileStore, encodeBase64 } from '@marie/files';
 import { sampleImagePng } from '@marie/files/testing';
 import { readLogo, registerInvoicingCommands, type RenderInput } from '@marie/invoicing';
@@ -84,6 +84,23 @@ describe.skipIf(!databaseTestsEnabled)('document layouts on PostgreSQL', () => {
   });
   afterAll(async () => {
     await t.drop();
+  });
+
+  describe('a version written with the old table columns (before 2026-12-16)', () => {
+    it('is read with the present ones, so a new invoice freezes three number columns, and the stored version stays as it was', async () => {
+      const org = orgs.b;
+      const made = await run(org, 'layout.create', { name: 'Alte Spalten' });
+      await rows(
+        `INSERT INTO document_layout_version (organization_id, layout_id, version_no, layout, logo_file_id, created_by_actor_type, created_by_actor_id)
+         SELECT organization_id, layout_id, 2, $2::jsonb, logo_file_id, created_by_actor_type, created_by_actor_id FROM document_layout_version WHERE layout_id = $1`,
+        [made['id'], JSON.stringify(LEGACY_PAGE_LAYOUT)],
+      );
+      expect((await run(org, 'layout.get', { id: made['id'] }))['layout']).toEqual(MARIE_STANDARD_LAYOUT);
+      const invoice = await run(org, 'invoice.draft.create', { contactId: await contactOf('b'), issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', layoutRef: made['id'], lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }] });
+      await run(org, 'invoice.issue', { id: invoice['id'] });
+      expect((await renderingOf(invoice['id'] as string))['layout']).toMatchObject({ versionNo: 2, data: { table: MARIE_STANDARD_LAYOUT.table } });
+      expect((await rows(`SELECT layout FROM document_layout_version WHERE layout_id = $1 AND version_no = 2`, [made['id']]))[0]?.layout.table).toEqual(LEGACY_PAGE_LAYOUT.table);
+    });
   });
 
   describe('the store', () => {

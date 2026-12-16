@@ -15,7 +15,7 @@ const other: DocumentLayoutV1 = {
   type: { baseFont: 'lora', headingFont: 'source-sans-3', baseSizePt: 10, accentColor: '#224488' },
   addressField: { form: 'B', window: 'right', returnAddressLine: true, foldMarks: false },
   letterhead: { logo: { place: 'right', widthMm: 50, heightMm: 15 }, contact: { visible: true, place: 'left' } },
-  table: { columns: ['description', 'quantity', 'unitPrice', 'vatRate', 'amount'] },
+  table: { columns: ['description', 'quantityUnit', 'unitPrice', 'amount'] },
 };
 const make = (sample: LayoutSampleId, language: 'de-AT' | 'en' = 'de-AT') =>
   layoutSampleInvoice({ sample, language, seller, labels: language === 'en' ? printLabelsEn : printLabelsDe, rateBp: 2000, today: '2026-12-11', footerText: 'Fiktives Beispiel' });

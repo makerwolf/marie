@@ -5,7 +5,7 @@ import { printLabelsDe } from '../samples/printable.js';
 import { DOCUMENT_KINDS, MARIE_STANDARD_LAYOUT, checkLayout, documentKindOf, layoutForKind, layoutSampleInvoice, renderInvoicePdf, type DocumentKind, type DocumentLayoutV1, type LayoutSampleId } from './index.js';
 
 const seller = { name: 'Beispiel Atelier e.U.', addressLines: ['Atelierweg 3', '1020 Wien'], vatId: 'ATU12345678', email: 'office@example.invalid', bank: { iban: 'AT611904300234573201', bic: 'BKAUATWW' } };
-const SLIM: DocumentLayoutV1['table'] = { columns: ['description', 'quantity', 'unitPrice', 'vatRate', 'amount'] };
+const SLIM: DocumentLayoutV1['table'] = { columns: ['description', 'quantityUnit', 'unitPrice', 'amount'] };
 const withEstimateDeviation: DocumentLayoutV1 = { ...MARIE_STANDARD_LAYOUT, deviations: { estimate: { table: SLIM } } };
 const sample = (id: LayoutSampleId, documentKind?: DocumentKind) =>
   layoutSampleInvoice({ sample: id, language: 'de-AT', seller, labels: printLabelsDe, rateBp: 2000, today: '2026-12-11', ...(documentKind !== undefined && { documentKind }) });
@@ -44,10 +44,8 @@ describe('the renderer', () => {
   it('draws the columns of the deviation on an estimate and the base columns on an invoice', async () => {
     const estimate = await text(await render(sample('estimate'), withEstimateDeviation));
     expect(estimate).not.toContain('Pos.');
-    expect(estimate).not.toContain('Einheit');
     const invoice = await text(await render(sample('short'), withEstimateDeviation));
     expect(invoice).toContain('Pos.');
-    expect(invoice).toContain('Einheit');
   });
 
   it('gives the same bytes with and without an empty deviation, and for a kind without one', async () => {
@@ -60,9 +58,9 @@ describe('the renderer', () => {
     for (const kind of DOCUMENT_KINDS) {
       const layout: DocumentLayoutV1 = { ...MARIE_STANDARD_LAYOUT, deviations: { [kind]: { table: SLIM } } };
       const out = await text(await render(sample('short', kind), layout));
-      expect(out, kind).not.toContain('Einheit');
+      expect(out, kind).not.toContain('Pos.');
       const other = await text(await render(sample('short', kind), MARIE_STANDARD_LAYOUT));
-      expect(other, kind).toContain('Einheit');
+      expect(other, kind).toContain('Pos.');
     }
   });
 });
@@ -73,8 +71,8 @@ describe('checkLayout of deviations', () => {
   });
 
   it('judges a deviation by the column rules, with its own path', () => {
-    const bad = { ...MARIE_STANDARD_LAYOUT, deviations: { estimate: { table: { columns: ['description', 'quantity', 'quantity', 'unitPrice', 'amount', 'bogus'] } } } };
-    expect(codes(bad)).toEqual(['column_twice:deviations.estimate.table.columns.2:quantity', 'unknown_value:deviations.estimate.table.columns.5', 'column_missing:deviations.estimate.table.columns:vatRate']);
+    const bad = { ...MARIE_STANDARD_LAYOUT, deviations: { estimate: { table: { columns: ['description', 'quantityUnit', 'quantityUnit', 'amount', 'bogus'] } } } };
+    expect(codes(bad)).toEqual(['column_twice:deviations.estimate.table.columns.2:quantityUnit', 'unknown_value:deviations.estimate.table.columns.4', 'column_missing:deviations.estimate.table.columns:unitPrice']);
   });
 
   it('refuses an unknown kind and a deviation that is no object', () => {
