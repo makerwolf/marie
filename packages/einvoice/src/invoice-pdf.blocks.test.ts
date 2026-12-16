@@ -73,6 +73,10 @@ describe('the information block', () => {
     const bigger = await draw({ ...info(undefined, 'spread'), type: { ...MARIE_STANDARD_LAYOUT.type, sizes: { infoBlock: 12 } } });
     expect(only(bigger.report, 'infoBlock').heightMm).toBeGreaterThan(only(spread.report, 'infoBlock').heightMm * 1.25);
     expect(codes(info(undefined, 'spread'))).toEqual([]);
+    // Too narrow for both on one line: the value goes below its caption, so the block is higher than lines of one row each.
+    const free = (widthMm: number): FreeFrame => ({ anchor: 'right', xMm: 20, yMm: 50, widthMm, maxHeightMm: 36 });
+    expect(infoBlockGrows((await draw(info(free(65), 'spread'))).report)).toBe(false);
+    expect(infoBlockGrows((await draw(info(free(30), 'spread'))).report)).toBe(true);
   });
 
   it('gives the small caption a size of its own (above and beside), and a layout without one draws as it did', async () => {

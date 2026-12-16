@@ -702,12 +702,12 @@ labels stand beside their fields), and the state of the preview stands in the ti
   `sw`, counting the pointer's move twice); any other corner makes it free (`startBox`, then the free resize). A free logo can change its point.
 - The handles are invisible (opacity 0) until the frame is hovered, focused within, selected or dragged; on a frame below 24 px they sit outside
   the corners. Not seen on a touch screen (no dragging on a phone, as before).
-- Information block: third arrangement `spread` (caption left in grey, value right-aligned, both at 9 pt times the block's scale; the caption gets
-  at most 55 % of the column, the value the rest less a small gap, per row), and `infoBlock.captionSizePt` (points as printed, 5 to 14,
+- Information block: third arrangement `spread` (caption left in grey, value right-aligned, both at 9 pt times the block's scale; a value
+  that does not fit beside its caption goes to the line below, still right-aligned, so that a number is never broken to make room), and `infoBlock.captionSizePt` (points as printed, 5 to 14,
   `layout.options` `ranges.infoCaptionSizePt` and `infoCaptionStandardPt` 7.5) for the small caption of `above` and `beside`; ignored for `spread`.
   Without the key the arithmetic is the old one (the golden hashes did not change); `beside` is untouched. With an own size the distance from the
   caption to the value in `above` is the caption's own height, and in `beside` caption and value share a baseline also when the caption is larger.
-- Known limits: a large caption in a narrow column wraps in the middle of a word (55 % cap); the baseline offset of `beside` with an own size is
+- Known limits: a large caption of `beside` in a narrow column wraps in the middle of a word (55 % cap); the baseline offset of `beside` with an own size is
   proportional (ascent difference of the old 1.4 pt at 1.5 pt), not measured from the font; the reported height of the block in its place
   now subtracts the gap of its arrangement (before always 3 pt times the scale); no test with a touch screen; the `spread` layout was looked at in
   PDFs (one invoice) and an e2e screenshot, not on a real phone or with a very long caption in English.

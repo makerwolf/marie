@@ -116,7 +116,7 @@ auf der Seite an eine andere Stelle oder an einer seiner vier Ecken in eine ande
 - **Bezeichnung und Wert** haben drei Anordnungen: **Untereinander** (die Bezeichnung klein und grau über dem Wert),
   **Nebeneinander** (die Bezeichnung klein vor dem Wert, beide auf einer Zeile) und **Links und rechts** (die
   Bezeichnung am linken Rand, der Wert rechtsbündig am rechten Rand der Spalte, beide in der Größe der Werte; die
-  Bezeichnung bleibt grau). Bei Links und rechts bekommt die Bezeichnung höchstens 55 % der Spaltenbreite.
+  Bezeichnung bleibt grau). Passen bei Links und rechts beide nicht in eine Zeile, steht der Wert rechtsbündig in der Zeile darunter.
 - **Schriftgröße der Werte** ist die Schriftgröße des Blocks. **Schriftgröße der Bezeichnung (pt)** stellt die kleine
   Bezeichnung bei Untereinander und Nebeneinander ein; leer folgt sie der Größe der Werte (7,5 bei 9 pt), im Feld
   steht die Größe, der sie folgt. Bei Links und rechts gibt es das Feld nicht. Eine große Bezeichnung in einer

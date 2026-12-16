@@ -63,12 +63,12 @@ export const MIN_ACCENT_CONTRAST = 4.5;
 export const LAYOUT_RANGES = {
   marginMm: { min: 10, max: 30 },
   baseSizePt: { min: 8, max: 11 },
+  /** The size of the small caption of the block with the number and the dates, in points. */
+  infoCaptionSizePt: { min: 5, max: 14 },
   /**
    * The type size of a single block in points. The table and the totals stop at 11, the largest base size: their columns have fixed widths. The window
    * holds the recipient up to 12, and the footer its page number up to 9.
    */
-  /** The size of the small caption of the block with the number and the dates, in points. */
-  infoCaptionSizePt: { min: 5, max: 14 },
   blockSizePt: {
     businessName: { min: 8, max: 28 },
     contact: { min: 6, max: 14 },

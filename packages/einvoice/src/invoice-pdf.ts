@@ -535,12 +535,20 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   /** Draws one fact (`draw`), or only measures it: the height it takes, with the distance to the next one. */
   const fact = ([key, value]: [string, string], x: number, top: number, width: number, draw: boolean): number => {
     if (spread) {
-      // Caption on the left edge, value right-aligned at the right edge, both in the size of the values; the caption has at most 55 % of the column.
-      const own = Math.min(doc.font(faceFor('regular', key)).fontSize(9 * ki).widthOfString(key) + 1, width * 0.55);
+      // Caption on the left edge, value right-aligned at the right edge, both in the size of the values. When the two do not fit on one line the value
+      // goes to the line below, so that a number is not broken in its middle.
+      const wide = (entry: string): number => doc.font(faceFor('regular', entry)).fontSize(9 * ki).widthOfString(entry) + 1;
+      const own = wide(key);
       const valueWidth = width - own - 6 * ki;
-      if (draw) text(key, x, top, { k: ki, size: 9, color: GRAY, width: own });
-      if (draw) text(value, x + own + 6 * ki, top, { k: ki, size: 9, width: valueWidth, align: 'right' });
-      return Math.max(height(key, own, 9, 'regular', ki), height(value, valueWidth, 9, 'regular', ki)) + factGap;
+      if (wide(value) <= valueWidth) {
+        if (draw) text(key, x, top, { k: ki, size: 9, color: GRAY, width: own });
+        if (draw) text(value, x + own + 6 * ki, top, { k: ki, size: 9, width: valueWidth, align: 'right' });
+        return Math.max(height(key, own, 9, 'regular', ki), height(value, valueWidth, 9, 'regular', ki)) + factGap;
+      }
+      const keyHeight = height(key, width, 9, 'regular', ki);
+      if (draw) text(key, x, top, { k: ki, size: 9, color: GRAY, width });
+      if (draw) text(value, x, top + keyHeight, { k: ki, size: 9, width, align: 'right' });
+      return keyHeight + height(value, width, 9, 'regular', ki) + factGap;
     }
     if (!beside) {
       const room = captionRoom(key, width);
