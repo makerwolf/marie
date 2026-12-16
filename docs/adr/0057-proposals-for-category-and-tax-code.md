@@ -299,8 +299,8 @@ built). It needs the model run, so nothing happens with the extraction off.
 Austria has one acquisition code, at 20 %: goods at a reduced rate get the
 wrong code until the person changes it. A structured e-invoice gets none
 (its category code is not read into a tax code). Other notes (reverse
-charge, export, small business) are not read. Not run against a real model
-or a real supplier document; the sentence was not read by the owner.
+charge, export, small business) are not read. The phrases were tried on the
+text of one real invoice (German); not run against a real model; the sentence was not read by the owner.
 
 ## Order of building
 
@@ -336,3 +336,21 @@ measured in the benchmark with the template's categories.
   a wrong tax code is the most expensive mistake on the page.
 - **Bind vehicles to receipts now:** right for the deduction, but a slice
   of its own.
+
+## As built (2026-12-16, the description of a line)
+
+The description of a receipt line was stored (at most 300 characters) and often held what the reading found ("Diesel"), but no
+screen showed it. `AmountBlock` has an opt-in prop `descriptions`: the review page and the template of a receipt series switch it
+on, the booking without a document on the bank page does not.
+
+- The field "Beschreibung (freiwillig)" has the name of the chosen category as its placeholder, because a blank description is
+  saved as that name (`reviewForm.ts`, `seriesForm.ts`: unchanged rule). It is read-only with the form.
+- A description that still equals the name of the category before is that name: when the category changes (the choice, or a
+  proposal of the supplier history) it becomes blank and follows the new one; any other text stays. One pure helper,
+  `descriptionAfterCategory` in `reviewForm.ts`, serves both places.
+- An edit is unsaved input and leaves the marks of a proposal on category and tax code alone (they compare those two fields
+  only); the mark of the lines as a whole ("Die Summen gehen nicht auf" and the like) goes with any change of a line, as before.
+- A refusal of `lines.N.description` shows at the field (it was mapped to the amount before).
+- Limits: the field is not offered for a booking without a document; the extraction, the e-invoice reading and the import are
+  unchanged; not seen on a real phone or in English by eye (the e2e test of the phone review takes its accessibility check
+  with the date field scrolled into clear view, because the longer form moved it under the sticky bar).

@@ -288,6 +288,19 @@ describe('bank matching (in memory, Austrian module)', () => {
       expect((await run(env, 'receipt.get', { id: receiptId }))['status']).toBe('ready');
     });
 
+    it('takes the booking text that was given, or the default; refuses a blank or too long one', async () => {
+      const first = await readyReceipt();
+      const second = await readyReceipt();
+      const a = await one({ amount: -120_00, bookingDate: '2026-05-12' });
+      const b = await one({ amount: -120_00, bookingDate: '2026-05-13' });
+      expect(await failing('bank_transaction.match', { id: a.id, target: { receiptId: first, description: '   ' } })).toMatchObject({ reason: 'invalid_input' });
+      expect(await failing('bank_transaction.match', { id: a.id, target: { receiptId: first, description: 'x'.repeat(501) } })).toMatchObject({ reason: 'invalid_input' });
+      expect(await view(a.id)).toMatchObject({ state: 'open', links: [] });
+      expect((await match(a.id, { receiptId: first }))['entry'].description).toBe('Papier Müller GmbH ER-2026-77');
+      const named = await match(b.id, { receiptId: second, description: ' Papier für Frau Mustermann ' });
+      expect(named['entry'].description).toBe('Papier für Frau Mustermann');
+    });
+
     it('a credit note needs a credit; an expense needs a debit; the amounts are named when they do not fit', async () => {
       const expense = await readyReceipt();
       const note = await readyReceipt({ documentNumber: 'GS-5' }, 'credit_note');

@@ -272,3 +272,16 @@ entries, and the bank page links them.
 
 Limits: an entry on another bank account is not found; the bulk buttons for private and series proposals, the settlement
 and `bank_transaction.suggest` itself do not look at existing entries; the 90 days are an assumption.
+
+## As built (2026-12-16): the booking text of a receipt
+
+`receipt.book` and the `{receiptId}` target of `bank_transaction.match` take an optional `description` (trimmed, 1 to 500
+characters, like `bank_transaction.book`); without it the entry is named as before (supplier and document number, else the
+file name). `bank_transaction.settle` is unchanged: its entry takes the text of the movement.
+
+- The text is part of the booking and stands in the audit log like the text of `bank_transaction.book`: `journal.post` logs the
+  whole entry anyway, so leaving it out of these two commands would hide nothing.
+- The dialog "Beleg buchen" has the field "Buchungstext (freiwillig)" prefilled with the default (`bookTextModel.ts`); it sends
+  `description` only when the trimmed text is not blank and differs from the default, for `receipt.book` and for one movement.
+  For a payment of several documents it shows a hint instead of the field.
+- Limits: the text cannot be changed after booking (reverse and book again); not seen on a phone.

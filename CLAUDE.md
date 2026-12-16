@@ -1130,13 +1130,19 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   existing entries; no hint when the entry date and the bank's date lie in
   different VAT periods; the sentences were not read by the owner.
 
+- Booking text and line description of a receipt (ADR-0020 and ADR-0057
+  "As built (2026-12-16)", no migration): a payment of several documents
+  keeps the text of the movement; the text cannot be changed after the
+  booking; journal lines carry no text of their own; not seen by eye, on
+  a real phone or in English; the sentences were not read by the owner.
+
 - A tax note on the document (ADR-0057 "A tax note on the document", built
   2026-12-16, no migration): PDFs with a text layer only; needs the model run
   (nothing with extraction off); Austria has one acquisition code at 20 %, so
   goods at a reduced rate get the wrong code until the person changes it; a
   structured e-invoice gets none; reverse charge, export and other notes are
-  not read; the phrase list (six languages) was written without a real
-  supplier document; never run against a real model; the sentence was not
+  not read; the phrase list (six languages) was tried on the text
+  of one real invoice (German) only; never run against a real model; the sentence was not
   read by the owner.
 
 ## Waiting for the owner
@@ -1145,6 +1151,11 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   the server (no migration); read a receipt (PDF with text) that says
   "Innergemeinschaftliche Lieferung" at 0 % again ("Noch einmal lesen lassen")
   and look at the tax code and its mark; read the sentence.
+
+- Booking text and line description (2026-12-16): `pnpm web:build`,
+  restart the server (no migration); on a receipt in review look at
+  "Beschreibung" of a line and change the category, then book it with an
+  own "Buchungstext" and look at the journal.
 
 - Linking an existing booking (2026-12-16): `pnpm web:build`, restart the
   server (no migration); on "Bank" open a movement whose receipt was booked

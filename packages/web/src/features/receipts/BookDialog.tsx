@@ -21,6 +21,7 @@ import { BookPayment, useBookPaymentData, usePaymentChoice } from './BookPayment
 import { counterpartyLabel } from './MovementOption';
 import { FxBlock } from './FxBlock';
 import { parseRateText } from './fxModel';
+import { BOOKING_TEXT_MAX, bookingTextToSend, defaultBookingText } from './bookTextModel';
 import { privateShareFieldOf } from './reviewForm';
 import type { ReceiptDetail } from './receiptModel';
 
@@ -86,6 +87,10 @@ export function BookDialog({
   const [rateText, setRateText] = useState('');
   const [rateOpen, setRateOpen] = useState(false);
   const [triedForm, setTriedForm] = useState(false);
+  // The booking text: what the person typed, or nothing while the field shows the default (it follows the receipt).
+  const [bookText, setBookText] = useState<string | undefined>(undefined);
+  const defaultText = defaultBookingText(receipt);
+  const bookTextId = useId();
 
   // Payment date. Decision: the day printed on a till receipt (it was paid at the till, on that day) and on a document marked as
   // already paid; otherwise today (the person books it when he pays or has paid it, and corrects the day if it was another).
@@ -128,6 +133,7 @@ export function BookDialog({
     setStep(draft === undefined ? 'form' : 'preview');
     setWarnings([]);
     setTriedForm(false);
+    setBookText(undefined);
     setLoadError(undefined);
     setBookedVia(undefined);
     resetChoice.current();
@@ -162,6 +168,7 @@ export function BookDialog({
     setRateText('');
     setRateOpen(false);
     setTriedForm(false);
+    setBookText(undefined);
     setBookedVia(undefined);
     resetChoice.current();
     setPaymentText(isoToInput(paidOnDocument && receipt.issueDate !== null ? receipt.issueDate : today));
@@ -177,6 +184,7 @@ export function BookDialog({
     await client.invalidateQueries({ queryKey: ['command', 'journal.get'] });
   };
 
+  const textToSend = bookingTextToSend(bookText, defaultText);
   const book = useMutation({
     mutationFn: async (): Promise<{ entry: Entry; warnings: readonly Warning[]; via: BookedVia | undefined }> => {
       const accountName = (bankAccountId: string): string | undefined => paymentData.allAccounts.find((entry) => entry.id === bankAccountId)?.name;
@@ -184,7 +192,7 @@ export function BookDialog({
         const { movement } = selected;
         const result = await callCommand('bank_transaction.match', {
           id: movement.id,
-          target: { receiptId: receipt.id, ...(supply.ok && { supplyDate: supply.iso }), ...(foreign && rate.ok && { vatRate: rate.rate }) },
+          target: { receiptId: receipt.id, ...(supply.ok && { supplyDate: supply.iso }), ...(foreign && rate.ok && { vatRate: rate.rate }), ...(textToSend !== undefined && { description: textToSend }) },
         });
         const via = { date: movement.bookingDate, amount: Math.abs(movement.openAmount), currency: movement.currency, party: counterpartyLabel(movement), accountName: accountName(movement.bankAccountId), documents: undefined };
         return { entry: result.entry, warnings: result.warnings, via };
@@ -203,6 +211,7 @@ export function BookDialog({
         ...(supply.ok && { supplyDate: supply.iso }),
         ...(foreign && paid.ok && { baseAmount: paid.minor }),
         ...(foreign && rate.ok && { vatRate: rate.rate }),
+        ...(textToSend !== undefined && { description: textToSend }),
       });
       return { entry: result.entry, warnings: result.warnings, via: undefined };
     },
@@ -396,6 +405,19 @@ export function BookDialog({
                     {rateProblem !== undefined && <div className="field-error">{t(`book.fx.rate.error.${rateProblem}`)}</div>}
                   </div>
                 </details>
+              </div>
+            )}
+            {selected.kind === 'collective' ? (
+              <p className="hint" data-testid="book-text-collective">
+                {t('book.text.collective')}
+              </p>
+            ) : (
+              <div className="field">
+                <label htmlFor={bookTextId}>{t('book.text')}</label>
+                <input id={bookTextId} className="input" value={bookText ?? defaultText} maxLength={BOOKING_TEXT_MAX} autoComplete="off" onChange={(event) => setBookText(event.target.value)} aria-describedby={`${bookTextId}-hint`} />
+                <div id={`${bookTextId}-hint`} className="hint">
+                  {t('book.text.hint')}
+                </div>
               </div>
             )}
             <p className="hint">{w('book.draftNote')}</p>
