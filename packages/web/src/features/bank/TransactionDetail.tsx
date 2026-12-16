@@ -16,6 +16,7 @@ import { FindDocument, PartAmountField, Suggestions, type MatchResult } from './
 import { SignedAmount, StateBadge } from './parts';
 import { SeriesProposalDetail } from './SeriesProposals';
 import { StrongMatch } from './StrongMatch';
+import { StrongSettlement } from './StrongSettlement';
 import { SettleSection, type SettleResult } from './SettleEditor';
 import { InquiryPanel } from '../inquiries/InquiryPanel';
 import styles from './Bank.module.css';
@@ -281,7 +282,13 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
       </Fragment>,
     );
   }
-  if (canMatch) blocks.push(<StrongMatch key="strong" transaction={transaction} onMatched={(result) => void onCreated(result)} />);
+  // The card of a collective payment, else the card of a single match (strongView.ts decides which; both render nothing otherwise).
+  if (canMatch) {
+    blocks.push(
+      <StrongSettlement key="strong-settlement" transaction={transaction} onSettled={(result) => void onCreated(result)} />,
+      <StrongMatch key="strong" transaction={transaction} onMatched={(result) => void onCreated(result)} />,
+    );
+  }
   blocks.push(
     <Fragment key="data">
       <section className="stack" aria-labelledby={`${headingId}-data`}>

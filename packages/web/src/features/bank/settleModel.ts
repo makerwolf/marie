@@ -91,9 +91,18 @@ export function movementPart(transactionAmount: number): MovementPart {
 
 export type SettleProposal = CommandOutput<'bank_transaction.suggest_settlement'>['proposals'][number];
 
-/** The parts a proposal starts the editor with: every invoice with what is open on it (the person changes nothing before booking). */
-export function proposalParts(proposal: SettleProposal, currency: string, locale: string): InvoicePart[] {
-  return proposal.invoices.map((invoice) => invoicePart({ id: invoice.id, number: invoice.number, contactName: invoice.contactName ?? '', openAmount: invoice.openAmount, currency }, locale));
+/** The parts a proposal starts the editor with: every document with what is open on it (the person changes nothing before booking). */
+export function proposalParts(proposal: SettleProposal, currency: string, locale: string): DraftPart[] {
+  return proposal.documents.map((document) =>
+    document.kind === 'invoice'
+      ? invoicePart({ id: document.id, number: document.number, contactName: document.name ?? '', openAmount: document.openAmount, currency }, locale)
+      : receiptPart({ id: document.id, documentNumber: document.number, supplierName: document.name, grossTotal: document.openAmount, currency, direction: document.receiptDirection ?? 'expense' }, currency),
+  );
+}
+
+/** The parts of a collective payment settled as it stands: one per document, no amounts (each takes what is open on it). */
+export function settleRequestParts(proposal: SettleProposal): Array<{ invoiceId: string } | { receiptId: string }> {
+  return proposal.documents.map((document) => (document.kind === 'invoice' ? { invoiceId: document.id } : { receiptId: document.id }));
 }
 
 const idOf = (part: DraftPart): string | undefined => (part.kind === 'invoice' ? part.invoiceId : part.kind === 'receipt' ? part.receiptId : undefined);

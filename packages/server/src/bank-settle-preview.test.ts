@@ -249,8 +249,9 @@ describe('settlement preview and documents (in memory, Austrian module)', () => 
       expect(out['searchCut']).toBe(false);
       expect(out['proposals']).toHaveLength(1);
       expect(out['proposals'][0]).toMatchObject({ rule: 'numbers', sum: 1200_00, difference: -2_00, ambiguous: false });
-      expect((out['proposals'][0].invoices as Array<Record<string, unknown>>).map((invoice) => invoice['id']).sort()).toEqual([a['id'], b['id']].sort());
-      expect(out['proposals'][0].invoices[0]).toMatchObject({ number: a['number'], contactName: 'Beispiel Handels GmbH', openAmount: 600_00 });
+      expect((out['proposals'][0].documents as Array<Record<string, unknown>>).map((document) => document['id']).sort()).toEqual([a['id'], b['id']].sort());
+      expect(out['proposals'][0].documents[0]).toMatchObject({ kind: 'invoice', number: a['number'], name: 'Beispiel Handels GmbH', openAmount: 600_00 });
+      expect(out['proposals'][0].strong).toBe(false);
     });
 
     it('proposes the customer\'s invoices that add up exactly, none for a debit, none for a single invoice', async () => {
@@ -261,7 +262,8 @@ describe('settlement preview and documents (in memory, Austrian module)', () => 
       const out = await propose(t.id);
       expect(out['proposals']).toHaveLength(1);
       expect(out['proposals'][0]).toMatchObject({ rule: 'customer', sum: 360_00, difference: 0 });
-      expect((out['proposals'][0].invoices as Array<Record<string, unknown>>).map((invoice) => invoice['id']).sort()).toEqual([a['id'], b['id']].sort());
+      expect((out['proposals'][0].documents as Array<Record<string, unknown>>).map((document) => document['id']).sort()).toEqual([a['id'], b['id']].sort());
+      expect(out['proposals'][0].strong).toBe(false);
 
       const debit = await one({ amount: -360_00, bookingDate: '2026-05-20', counterpartyName: 'Beispiel Handels GmbH' });
       expect(await propose(debit.id)).toEqual({ proposals: [], searchCut: false });
@@ -269,9 +271,66 @@ describe('settlement preview and documents (in memory, Austrian module)', () => 
       expect((await propose(single.id))['proposals']).toEqual([]);
     });
 
-    it('needs invoices:read', async () => {
+    it('needs invoices:read for a credit and receipts:read for a debit', async () => {
       const t = await one({ amount: 360_00, bookingDate: '2026-05-20' });
       expect(await refused(env, 'bank_transaction.suggest_settlement', { id: t.id }, bankReadOnly)).toMatchObject({ reason: 'domain_error' });
+      const debit = await one({ amount: -360_00, bookingDate: '2026-05-20' });
+      const invoicesOnly: Actor = { type: 'user', id: 'u4', scopes: new Set(['bank:read', 'invoices:read']) };
+      expect(await refused(env, 'bank_transaction.suggest_settlement', { id: debit.id }, invoicesOnly)).toMatchObject({ reason: 'domain_error' });
+    });
+
+    it('a debit whose remittance names two ready receipts: a strong numbers proposal, and settle books both as one draft', async () => {
+      const r1 = await readyReceipt(100_00, 'ER-2026-101');
+      const r2 = await readyReceipt(200_00, 'ER-2026-102');
+      await readyReceipt(50_00, 'ER-2026-103');
+      const t = await one({ amount: -360_00, bookingDate: '2026-05-20', remittance: 'Eingangsrechnungen ER-2026-101 und ER-2026-102' });
+      const out = await propose(t.id);
+      expect(out['proposals']).toHaveLength(1);
+      expect(out['proposals'][0]).toMatchObject({ rule: 'numbers', sum: 360_00, difference: 0, ambiguous: false, strong: true });
+      expect(out['proposals'][0].documents).toEqual([
+        expect.objectContaining({ kind: 'receipt', id: r1, number: 'ER-2026-101', name: 'Papier Müller GmbH', openAmount: 120_00, receiptDirection: 'expense' }),
+        expect.objectContaining({ kind: 'receipt', id: r2, number: 'ER-2026-102', openAmount: 240_00 }),
+      ]);
+      const settled = await run(env, 'bank_transaction.settle', { id: t.id, parts: [{ receiptId: r1 }, { receiptId: r2 }] });
+      expect(settled['transaction']).toMatchObject({ state: 'drafted', openAmount: 0 });
+      expect(((await view(t.id))['links'][0]['documents'] as unknown[]).length).toBe(2);
+    });
+
+    it('a debit: the receipts of one supplier that add up (rule customer, not strong); none for a credit; a credit with an income receipt needs receipts:read', async () => {
+      await readyReceipt(100_00, 'ER-2026-201');
+      await readyReceipt(200_00, 'ER-2026-202');
+      const t = await one({ amount: -360_00, bookingDate: '2026-05-20', counterpartyName: 'Papier Müller GmbH' });
+      const out = await propose(t.id);
+      expect(out['proposals']).toHaveLength(1);
+      expect(out['proposals'][0]).toMatchObject({ rule: 'customer', difference: 0, strong: false });
+      // an expense receipt is not money received: a credit of the same amount finds none
+      const credit = await one({ amount: 360_00, bookingDate: '2026-05-20', counterpartyName: 'Papier Müller GmbH' });
+      expect((await propose(credit.id))['proposals']).toEqual([]);
+    });
+
+    it('a credit finds an invoice and an income receipt together by number; without receipts:read it finds the invoice only', async () => {
+      const a = await issued(100_00);
+      const captured = await run(env, 'receipt.capture', { fileName: 'scan.pdf', contentBase64: encodeBase64(samplePdf('income')), direction: 'income', kind: 'other' });
+      const id = captured['receipt'].id as string;
+      await run(env, 'receipt.update', {
+        id,
+        supplierName: 'Kunde Z',
+        documentNumber: 'EIN-2026-9',
+        issueDate: '2026-05-03',
+        currency: 'EUR',
+        netTotal: 50_00,
+        taxTotal: 10_00,
+        grossTotal: 60_00,
+        lines: [{ description: 'Provision', accountId: (accounts['AT:ea.revenue_services'] as Account).id, taxCodeKey: 'AT:vat.standard', net: 50_00, tax: 10_00 }],
+      });
+      await run(env, 'receipt.mark_ready', { id });
+      const t = await one({ amount: 180_00, bookingDate: '2026-05-20', remittance: `${a['number']} EIN-2026-9` });
+      const out = await propose(t.id);
+      expect(out['proposals'][0]).toMatchObject({ rule: 'numbers', difference: 0, strong: true });
+      expect((out['proposals'][0].documents as Array<Record<string, unknown>>).map((document) => document['kind']).sort()).toEqual(['invoice', 'receipt']);
+      expect((out['proposals'][0].documents as Array<Record<string, unknown>>).find((document) => document['kind'] === 'receipt')).toMatchObject({ receiptDirection: 'income' });
+      const invoicesOnly: Actor = { type: 'user', id: 'u4', scopes: new Set(['bank:read', 'invoices:read']) };
+      expect((await propose(t.id, invoicesOnly))['proposals']).toEqual([]);
     });
   });
 });

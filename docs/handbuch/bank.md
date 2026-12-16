@@ -155,7 +155,7 @@ Buchung, Rechnung oder zum Beleg.
 ## Eine Bewegung zuordnen
 
 Für eine **Offene** Bewegung zeigt das Seitenfenster in dieser Reihenfolge: ganz oben, direkt unter der Kopfzeile,
-**Passt sehr wahrscheinlich** (falls MARIE einen solchen Treffer sieht), dann die Angaben der Bank, die
+**Passt sehr wahrscheinlich** oder **Sammelzahlung: passt sehr wahrscheinlich** (falls MARIE einen solchen Treffer sieht), dann die Angaben der Bank, die
 verknüpften Buchungen (der Abschnitt fehlt, solange nichts verknüpft ist), den Vorschlag für einen wiederkehrenden
 Beleg, die **Vorschläge**, **Nur einen Teil zuordnen**, die Suche nach einer Rechnung oder einem Beleg, die
 Verrechnung, das Guthaben des Kunden und das Buchen ohne Beleg. Danach folgen die Rückfragen und zuletzt das
@@ -179,6 +179,24 @@ fremder Währung, keine Teilzahlung):
   höchstens 60 Tage entfernt ist, kein anderer Treffer dieser Art gleich weit entfernt ist und die Bewegung nicht
   als Zahlung an oder vom Finanzamt oder als private Zahlung erkannt wurde.
 - Nur der gleiche Betrag: nie.
+
+### Sammelzahlung: passt sehr wahrscheinlich
+
+Nennt der Verwendungszweck die Nummern von zwei oder mehr Rechnungen oder Belegen, und ergeben ihre offenen Beträge
+genau den Betrag der Bewegung, steht stattdessen diese Karte ganz oben, in derselben Hervorhebung. Sie zeigt die
+Summe groß mit der Zahl der Dokumente, darunter jedes Dokument mit Art (Rechnung oder Beleg, bei Einnahmebelegen
+mit der Marke **Einnahme**), Nummer, Name, Datum und Betrag, jeweils mit einem Link auf seine Seite, und den Grund:
+alle Nummern stehen im Verwendungszweck, und die Summe stimmt genau. **Alle zuordnen** (die Schaltfläche nennt die
+Nummern) macht daraus eine Verrechnung mit je einem Teil pro Dokument, ohne Teilbeträge; es entsteht ein Entwurf
+mit **Buchen**, nichts wird von selbst gebucht. Ohne die Rechte, Bankbewegungen, Belege und Buchungen zu bearbeiten,
+ist die Schaltfläche gesperrt, und die Karte sagt es. Ein Fehler beim Zuordnen steht in der Karte.
+
+Solange diese Karte steht, gibt es die Karte für einen einzelnen Treffer nicht. Ein einzelner Treffer, der nicht
+zur Sammelzahlung gehört, steht wieder in der Liste **Vorschläge**; die Dokumente der Sammelzahlung stehen dort
+nicht noch einmal. Bei einer Abweichung der Summe, bei mehreren passenden Kombinationen, bei
+einer gemeinsamen Nummer für alle (etwa der Kundennummer) oder bei einer Kombination
+nur aus dem Namen des Kunden oder Lieferanten gibt es diese Karte nie; die Kombination steht dann unter
+**Vorschläge für eine Verrechnung** (siehe unten).
 
 ### Vorschläge
 
@@ -361,19 +379,29 @@ Gut zu wissen:
 
 ### Vorschläge für eine Verrechnung
 
-Bei einer offenen Gutschrift schlägt die Seite über "Teile festlegen" mehrere offene Rechnungen zugleich vor:
+Bei einer offenen Bewegung schlägt die Seite über "Teile festlegen" mehrere offene Dokumente zugleich vor: bei einem
+Eingang Rechnungen (und, mit dem Recht, Belege zu lesen, Einnahmebelege und Gutschriften von Lieferanten), bei einem
+Ausgang buchungsbereite Ausgabenbelege. Nur Dokumente in der Währung der Bewegung zählen.
 
-- **Der Verwendungszweck nennt sie:** Stehen die Nummern von zwei oder mehr offenen Rechnungen im Text der
-  Bewegung (auch in den Einzelposten einer Sammelbuchung), werden genau diese vorgeschlagen, auch wenn die Summe
-  nicht stimmt. Die Seite nennt die Differenz. Ist weniger eingegangen, hat der Zahler vielleicht eine Gebühr
-  einbehalten; fügen Sie sie im Editor als Gebühr ohne Beleg hinzu. Ist mehr eingegangen, bleibt der Rest offen.
-- **Rechnungen des Kunden ergeben genau den Betrag:** Ist der Kunde erkennbar (er hat schon einmal von dieser IBAN
-  gezahlt, oder der Name passt), sucht MARIE unter seinen offenen Rechnungen (höchstens 20, die ältesten zuerst)
-  eine Auswahl von mindestens zwei, die den Betrag genau ergibt. Passen mehrere, sagt die Seite das; prüfen Sie,
-  welche gemeint ist.
+- **Der Verwendungszweck nennt sie:** Stehen die Nummern von zwei oder mehr offenen Dokumenten (Rechnungsnummer,
+  Belegnummer oder Zahlungsreferenz) im Text der Bewegung (auch in den Einzelposten einer Sammelbuchung), werden
+  diese vorgeschlagen. Ergeben sie zusammen nicht den Betrag, sucht MARIE unter ihnen eine Auswahl von mindestens
+  zwei, die ihn genau ergibt (eine Nummer kann in einer anderen enthalten sein, dann ist ein Dokument genannt, das
+  nicht gemeint ist): Passt genau eine, wird sie vorgeschlagen; passen mehrere, die beste mit dem Hinweis, dass
+  mehrere passen; passt keine, werden alle genannt, und die Seite nennt die Differenz. Ist weniger eingegangen
+  oder abgebucht, gibt es vielleicht einen Abzug oder eine Gebühr; fügen Sie sie im Editor als Gebühr ohne Beleg
+  hinzu. Ist mehr eingegangen oder abgebucht, bleibt der Rest offen. Ergibt die Summe genau den Betrag, ist das die
+  Karte **Sammelzahlung: passt sehr wahrscheinlich** und steht nicht noch einmal in dieser Liste.
+- **Dokumente des Kunden oder Lieferanten ergeben genau den Betrag:** Ist die Partei erkennbar (bei Rechnungen: der
+  Kunde hat schon einmal von dieser IBAN gezahlt, oder der Name passt; bei Belegen: die IBAN steht auf den Belegen,
+  oder der Name des Lieferanten passt), sucht MARIE unter ihren offenen Dokumenten (höchstens 20, die ältesten
+  zuerst) eine Auswahl von mindestens zwei, die den Betrag genau ergibt. Rechnungen und Belege werden hier nie
+  gemischt. Passen mehrere, sagt die Seite das; prüfen Sie, welche gemeint ist.
 
-"Vorschlag übernehmen" öffnet den Editor mit diesen Rechnungen. Gebucht wird erst, wenn Sie buchen. Passt schon
-eine einzelne Rechnung genau, gibt es keinen solchen Vorschlag; sie steht dann unter "Vorschläge".
+"Vorschlag übernehmen" öffnet den Editor mit diesen Dokumenten. Gebucht wird erst, wenn Sie buchen. Passt schon
+ein einzelnes Dokument genau, gibt es keinen solchen Vorschlag; es steht dann unter "Vorschläge". Ausgenommen ist
+der Fall, dass der Verwendungszweck mehrere Dokumente nennt, die zusammen genau passen: Diese Kombination wird
+immer vorgeschlagen.
 
 Der sevdesk-Import wendet Verrechnungen des alten Systems an, siehe [import-sevdesk.md](import-sevdesk.md).
 
