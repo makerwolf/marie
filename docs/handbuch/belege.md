@@ -130,7 +130,9 @@ wie er auf dem Beleg steht.
 - **Kategorie**: Suchfeld nach Name oder Schlüssel. Eine Kategorie bringt ihren üblichen Steuercode mit, solange Sie
   keinen anderen gewählt haben.
 - **Steuercode**: Auswahl der Codes, die am Leistungsdatum (sonst am Belegdatum) gelten. Nimmt MARIE einen anderen
-  Satz als den des Codes, steht ein Hinweis in der Zeile.
+  Satz als den des Codes, steht ein Hinweis in der Zeile. Bei Reverse Charge und innergemeinschaftlichem Erwerb
+  schulden Sie die Steuer selbst: Der Beleg weist richtig 0 % aus, und MARIE rechnet die Steuer beim Buchen aus dem
+  Satz des Codes. Einen Hinweis gibt es dort nur, wenn der Beleg doch Umsatzsteuer ausweist.
 - **Beschreibung (freiwillig)**: ein kurzer Text zur Zeile, höchstens 300 Zeichen, zum Beispiel „Diesel“, wie ihn die
   Belegerkennung gelesen hat. Lassen Sie das Feld leer, speichert MARIE den Namen der Kategorie; er steht im Feld als
   Platzhalter. Wechseln Sie die Kategorie, folgt eine Beschreibung, die noch der Name der bisherigen Kategorie ist, der

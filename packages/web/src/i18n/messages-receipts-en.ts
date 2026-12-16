@@ -417,6 +417,7 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'amounts.override.hint': 'Only if the total on the receipt does not match the lines. It is then stored as the content of the receipt; the booking follows the lines.',
   'amounts.hints': 'Notes on the amounts',
   'amounts.warn.rate_differs_from_code': 'Line {line}: the rate {rate} differs from the rate of the tax code ({codeRate}).',
+  'amounts.warn.tax_shown_reverse_charge': 'Line {line}: with this tax code the recipient owes the tax; the document should show no VAT (here {rate}).',
   'amounts.warn.rate_snapped': 'Line {line}: the rate was rounded to {to} from the amounts (calculated {from}).',
   'amounts.warn.total_differs': 'Differs from the sum of the lines by {diff}.',
   'amounts.error.invalidAmount': 'That is not an amount. Write it like this: 12,50.',

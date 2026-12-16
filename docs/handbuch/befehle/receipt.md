@@ -641,7 +641,7 @@ Eingabe:
     gross?: string;
   };
   warnings: {
-    code: "rate_differs_from_code" | "rate_snapped" | "total_differs";
+    code: "rate_differs_from_code" | "tax_shown_reverse_charge" | "rate_snapped" | "total_differs";
     line?: number;
     field?: "net" | "tax" | "gross";
   }[];

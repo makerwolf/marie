@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "1da3b91a62b03000";
+export const GENERATED_COMMANDS_VERSION = "69ad089ab2df248d";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -13292,7 +13292,7 @@ export interface CommandTypes {
         gross?: string;
       };
       warnings: {
-        code: "rate_differs_from_code" | "rate_snapped" | "total_differs";
+        code: "rate_differs_from_code" | "tax_shown_reverse_charge" | "rate_snapped" | "total_differs";
         line?: number;
         field?: "net" | "tax" | "gross";
       }[];
