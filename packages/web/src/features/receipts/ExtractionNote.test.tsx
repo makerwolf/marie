@@ -375,3 +375,61 @@ describe('ExtractionNote, run of the rules over the text of a PDF (ADR-0060)', (
     expect(screen.getByTestId('extraction-from')).toHaveTextContent('Nothing left the server, and no model was used');
   });
 });
+
+describe('ExtractionNote, a model next to the rules (ADR-0060 slice 3)', () => {
+  const joint = (reasons: string[]) => model({ fields: [field('documentNumber', 'supported', ['grounded', ...reasons]), field('supplierName', 'supported')] });
+
+  it('says that MARIE also read the text of the PDF and compared both, only when a field carries a reason of the rules', () => {
+    const { unmount } = renderIn(<ExtractionNote extraction={joint(['readers_agree'])} state={idle} />);
+    expect(screen.getByTestId('extraction-joint')).toHaveTextContent('auch den Text selbst gelesen und beides verglichen');
+    unmount();
+    const second = renderIn(<ExtractionNote extraction={joint(['read_by_rules'])} state={idle} />);
+    expect(screen.getByTestId('extraction-joint')).toBeInTheDocument();
+    second.unmount();
+    renderIn(<ExtractionNote extraction={joint([])} state={idle} />);
+    expect(screen.queryByTestId('extraction-joint')).not.toBeInTheDocument();
+  });
+
+  it('says it in English', () => {
+    renderIn(<ExtractionNote extraction={joint(['readers_differ'])} state={idle} />, { locale: 'en' });
+    expect(screen.getByTestId('extraction-joint')).toHaveTextContent('also read the text itself and compared both');
+  });
+
+  describe('the model failed and the values are those of the rules', () => {
+    const failed = (code = 'provider_unreachable') => rules({ problems: [{ code, message: 'raw' }] });
+
+    it('does not claim that no model was in use, names the cause, and offers reading again', () => {
+      renderIn(<ExtractionNote extraction={failed()} state={idle} receiptId="r-1" status="needs_review" mimeType="application/pdf" canWrite />);
+      expect(screen.getByText('Aus dem Text des PDFs gelesen, das Modell konnte nicht lesen')).toBeInTheDocument();
+      const from = screen.getByTestId('extraction-from');
+      expect(from).toHaveTextContent('Das Modell konnte dieses Dokument nicht lesen');
+      expect(from).toHaveTextContent('Text des PDFs');
+      expect(from).not.toHaveTextContent('kein Modell im Einsatz');
+      expect(within(screen.getByTestId('extraction-problems')).getByText('Das Modell war nicht erreichbar.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Noch einmal lesen lassen' })).toBeInTheDocument();
+    });
+
+    it('links to the settings for a problem of the provider, for a person who may set up, and not for another cause', async () => {
+      const { unmount } = renderIn(<ExtractionNote extraction={failed('provider_refused')} state={idle} receiptId="r-1" status="needs_review" mimeType="application/pdf" canWrite canSetUp />, { router: true });
+      expect(await screen.findByTestId('extraction-settings-link')).toBeInTheDocument();
+      unmount();
+      const second = renderIn(<ExtractionNote extraction={failed('provider_refused')} state={idle} canWrite />, { router: true });
+      expect(screen.queryByTestId('extraction-settings-link')).not.toBeInTheDocument();
+      second.unmount();
+      renderIn(<ExtractionNote extraction={failed('timeout')} state={idle} canWrite canSetUp />, { router: true });
+      expect(await screen.findByTestId('extraction-problems')).toBeInTheDocument();
+      expect(screen.queryByTestId('extraction-settings-link')).not.toBeInTheDocument();
+      expect(within(screen.getByTestId('extraction-problems')).getByText('Das Modell hat nicht rechtzeitig geantwortet.')).toBeInTheDocument();
+    });
+
+    it('keeps the ordinary note of the rules when there is no failure, and speaks English', () => {
+      const { unmount } = renderIn(<ExtractionNote extraction={rules()} state={noModel} />);
+      expect(screen.getByText('Aus dem Text des PDFs gelesen')).toBeInTheDocument();
+      unmount();
+      renderIn(<ExtractionNote extraction={failed('timeout')} state={idle} />, { locale: 'en' });
+      expect(screen.getByText('Read from the text of the PDF, the model could not read')).toBeInTheDocument();
+      expect(screen.getByTestId('extraction-from')).toHaveTextContent('The model could not read this document');
+      expect(screen.getByTestId('extraction-from')).not.toHaveTextContent('no model was used');
+    });
+  });
+});

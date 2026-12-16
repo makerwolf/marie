@@ -1143,10 +1143,15 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   all non-archived contacts whatever their role and the first 2000 supplier
   pairs; a PDF that gives nothing stays in the inbox with no sign of the
   attempt; `zero_tax_stated` has no sentence on the page; with a model set up
-  nothing changes yet (slice 3); the existing e2e and server tests that upload
+  nothing changes for the rules' own run (beside a model see slice 3 below); the existing e2e and server tests that upload
   text PDFs without a model now see "Zu prüfen" instead of the inbox (adapted
   in `receipts.spec.ts` and `extraction-settings.test.ts`, other specs not run
   by the subagent); the sentences were not read by the owner.
+- Rules and model together (ADR-0060 slice 3, built 2026-12-17, limits in its "As built (2026-12-17, slice 3)"):
+  never run against a real model and the owner's receipts; the value the model read instead is not shown or stored;
+  the rules' amounts win even over a model breakdown that adds up; a receipt in the model queue shows no values of the
+  rules; the text layer is read twice; the benchmark extractor `joint` was not run on real data; the sentences were not
+  read by the owner; the existing server tests of the model alone now hand the job a PDF reader without text.
 - Local text recognition for scans and photos (ADR-0059, built 2026-12-16,
   no migration, limits in docs/spikes/0045): measured on synthetic receipts
   and, as counts without right or wrong, on 11 real ones (2026-12-16: 69 of 122
@@ -1192,6 +1197,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   with the same UID, "Bitte prüfen" on a name found by search), book two receipts
   of one supplier and open a third; upload a photo (it stays in the inbox with the
   hint). Read the sentences.
+
+- Rules and model together (ADR-0060 slice 3, 2026-12-17): `pnpm web:build`, restart the server (no migration of its
+  own); the installation on port 3950: `deploy/marie update`. With the model set up upload a PDF invoice with a text layer
+  and look at the marks (agreeing values quiet, "Bitte prüfen" with the sentence where they differ) and at the new
+  sentence in the note; switch the model off in the network (or choose a model name that is not there) and upload a PDF:
+  the receipt should land in "Zu prüfen" with the values of the text and the cause. Then run the benchmark
+  once with `--extractor joint` over the private set and compare with `ollama-vision` and `text-rules`.
 
 - Text recognition for scans (2026-12-16): `pnpm install`, `pnpm
   ocr:models`, `pnpm web:build`, restart the server (no migration); the

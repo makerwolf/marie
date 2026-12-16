@@ -330,6 +330,9 @@ function applyDocumentNote(lines: NewReceiptLine[], taxCodeKey: string, fields: 
 
 // --- what the page says about a value (section 6) ---
 
+/** The reasons the merge of the two readings adds to a field (ADR-0060 slice 3, `@marie/extraction` `mergeReadings`): the rules took part in it. */
+export const JOINT_RULES_REASONS: ReadonlySet<string> = new Set(['readers_agree', 'readers_differ', 'read_by_rules']);
+
 export const FIELD_LEVELS = ['supported', 'check', 'doubt'] as const;
 export type FieldLevel = (typeof FIELD_LEVELS)[number];
 
@@ -347,10 +350,13 @@ const OTHER_NEGATIVE_REASONS: ReadonlySet<string> = new Set(['not_grounded', 'ar
  * `shared_occurrence`) and has no other negative reason is `check`: the values that signal flagged agreed with the booking in 96 % of the
  * cases measured, and a mark that is wrong most of the time teaches people to ignore marks. A second one (2026-12-02): the kind of
  * document with its word found in the text (`kind_keyword`) and no negative reason is `supported`; the extractor gives that case 0.80, its
- * highest value for a kind, so the kind could never be quiet. The number is a rule value, not a probability.
+ * highest value for a kind, so the kind could never be quiet. A third (2026-12-17): a value on which the rules that read the text and the model differ
+ * (`readers_differ`) is always `check`. The number is a rule value, not a probability.
  */
 export function fieldLevel(confidence: number | null, reasons: readonly string[]): FieldLevel {
   if (confidence === null) return 'check';
+  // The rules and the model read different things here (ADR-0060 slice 3): never quiet, and not a doubt either, one of the two is right and the person looks.
+  if (reasons.includes('readers_differ')) return 'check';
   // A line made from the totals is a calculation, not a reading: never quiet, whatever the totals it rests on were worth.
   if (reasons.includes('derived_from_totals') && confidence >= SUPPORTED_AT) return 'check';
   if (confidence >= SUPPORTED_AT) return 'supported';

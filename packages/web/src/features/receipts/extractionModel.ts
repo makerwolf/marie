@@ -18,6 +18,7 @@ export type FieldLevel = ModelField['level'];
  * `absent_hinted`, `absent_no_hint`, `required_missing`: such a field has no value to mark) are not here.
  */
 export const LOWERING_REASONS = [
+  'readers_differ',
   'derived_from_totals',
   'kind_sign_mismatch',
   'arithmetic_failed',
@@ -42,6 +43,8 @@ export type LoweringReason = (typeof LOWERING_REASONS)[number];
 
 /** The sentence of a field says why it is not quiet: its first lowering reason in the fixed order; none for a quiet field. */
 export function tellingReason(field: Pick<ModelField, 'level' | 'reasons'>, options: { noTextLayerSaidOnce: boolean }): LoweringReason | 'name_by_vat_id' | 'unconfirmed' | undefined {
+  // The rules that read the text and the model read different things (ADR-0060 slice 3): this is the most telling thing about the field, also for a name from the books.
+  if (field.reasons.includes('readers_differ')) return 'readers_differ';
   // A name taken from the books is not "found in the document", also when it is quiet: the sentence says where it comes from (ADR-0060 section 5).
   if (field.reasons.includes('name_by_vat_id')) return 'name_by_vat_id';
   if (field.level === 'supported') return undefined;
@@ -52,6 +55,18 @@ export function tellingReason(field: Pick<ModelField, 'level' | 'reasons'>, opti
   // `check` without any known reason (no rule value, or only reasons of this list's complement): say that nothing confirmed it.
   return options.noTextLayerSaidOnce && field.reasons.includes('no_text_layer') ? undefined : 'unconfirmed';
 }
+
+/** The rules that read the text layer took part in this run (ADR-0060 slice 3): one of their three reasons stands on some field. */
+export function readTogetherWithRules(run: ModelRun): boolean {
+  return run.fields.some((field) => field.reasons.includes('readers_agree') || field.reasons.includes('readers_differ') || field.reasons.includes('read_by_rules'));
+}
+
+/** The code of the model's failure when this is a run of the rules that was stored instead of it (ADR-0060 slice 3); undefined for a run of the rules alone. */
+export function modelFailureOf(run: Extract<Extraction, { method: 'rules' }>): string | undefined {
+  return run.problems.find((problem) => MODEL_FAILURE_CODES.has(problem.code))?.code;
+}
+
+const MODEL_FAILURE_CODES: ReadonlySet<string> = new Set(['provider_unreachable', 'timeout', 'provider_refused', 'provider_error', 'invalid_output', 'file_unreadable', 'extraction_error']);
 
 /** Every proposed value comes from a document without a text layer: the note says so once and the fields do not repeat it. */
 export function allWithoutTextLayer(run: ModelRun): boolean {
