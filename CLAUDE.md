@@ -1133,7 +1133,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 - Local text recognition for scans and photos (ADR-0059, built 2026-12-16,
   no migration, limits in docs/spikes/0045): measured on synthetic receipts
-  only, never over real ones; the thresholds of the levels are those of a
+  and, as counts without right or wrong, on 11 real ones (2026-12-16: 69 of 122
+  values `supported`; the dates and most gross amounts stay `check`
+  although they were found: the role rule does not confirm them); the thresholds of the levels are those of a
   text layer; a PDF with some digital text and a scanned page is not read;
   the model gets a sideways photo as it is; a new set of model files needs a
   restart; time on the small VM unknown; the line on the page
@@ -1173,8 +1175,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 - Text recognition for scans (2026-12-16): `pnpm install`, `pnpm
   ocr:models`, `pnpm web:build`, restart the server (no migration); the
   installation on port 3950: `deploy/marie update`. Upload a photographed
-  receipt and look at the marks; let a script run it over the 22 receipts of
-  2026-12-02 (counts only).
+  receipt and look at the marks.
 
 - A tax note on the document (ADR-0057, 2026-12-16): `pnpm web:build`, restart
   the server (no migration); read a receipt (PDF with text) that says
