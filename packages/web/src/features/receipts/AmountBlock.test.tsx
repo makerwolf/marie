@@ -240,7 +240,7 @@ describe('the amount block', () => {
       renderIn(<Harness descriptions onChanged={(next) => (last = next)} />);
       const field = firstLine().getByLabelText('Beschreibung (freiwillig)');
       expect(field).toHaveAttribute('maxlength', '300');
-      expect(field).toHaveAccessibleDescription('Ohne Eingabe wird der Name der Kategorie gespeichert.');
+      expect(field).toHaveAccessibleDescription('Ohne Eingabe gilt der Name der Kategorie.');
       expect(field).toHaveAttribute('placeholder', '');
       await pickCategory(user, 'büro');
       expect(firstLine().getByLabelText('Beschreibung (freiwillig)')).toHaveAttribute('placeholder', 'Büromaterial');
