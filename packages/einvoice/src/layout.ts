@@ -8,7 +8,7 @@
  * deviations per document kind (`deviations`: the table columns of one kind); absent: every kind takes the base. Since slice 6 a layout may carry optional
  * `letterPaper` settings (the image files belong to the layout version). Since slice 6 (free text fields and further images) it may carry optional `extras`
  * (at most 12): a text or an image in the letterhead, the footer or at the end of the body; the image files of the extras belong to the layout version too.
- * Since 2026-12-15 it may carry optional type sizes per block (`type.sizes`), an optional `infoBlock` (arrangement and a free frame of the block with the
+ * Since 2026-12-16 it may carry optional `guides` (lines of the editor that are never printed). Since 2026-12-15 it may carry optional type sizes per block (`type.sizes`), an optional `infoBlock` (arrangement and a free frame of the block with the
  * number and the dates) and an optional `sizePt` of a text extra; absent: as before.
  */
 
@@ -171,7 +171,19 @@ export interface DocumentLayoutV1 {
   readonly letterPaper?: LetterPaperSettings | undefined;
   /** Further elements: free text fields and images (ADR-0050 slice 6). Absent: none. */
   readonly extras?: readonly Extra[] | undefined;
+  /** Guides of the editor (ADR-0050, "As built (guides)"): never printed, only an aid for placing elements. Absent: none. */
+  readonly guides?: readonly Guide[] | undefined;
 }
+
+/** A guide: `vertical` lies at `atMm` from the left page edge, `horizontal` at `atMm` from the top. The renderer ignores guides. */
+export interface Guide {
+  readonly axis: 'vertical' | 'horizontal';
+  /** Millimetres, in steps of 0.1, inside the page. */
+  readonly atMm: number;
+}
+
+/** The most guides a layout may carry. */
+export const MAX_GUIDES = 50;
 
 /** The most extras a layout may carry. */
 export const MAX_EXTRAS = 12;

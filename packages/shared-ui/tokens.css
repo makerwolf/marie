@@ -57,6 +57,8 @@
   --focus: #2563eb;
   --shadow: 0 1px 2px rgb(29 28 26 / 8%), 0 8px 24px rgb(29 28 26 / 10%);
   --backdrop: rgb(29 28 26 / 45%);
+  /* Guides of the layout editor: drawn over the page, which is white in both themes, so one value serves both (4.2:1 against white). */
+  --guide: #0087a3;
 }
 
 @media (prefers-color-scheme: dark) {

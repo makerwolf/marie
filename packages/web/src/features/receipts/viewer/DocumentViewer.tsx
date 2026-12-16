@@ -51,6 +51,7 @@ export function DocumentViewer({
   version = 0,
   defaultFit = 'height',
   overlay,
+  gutter = 0,
 }: {
   fileId: string;
   mimeType: string;
@@ -68,6 +69,8 @@ export function DocumentViewer({
    * screen in pixels, and sits in a box of exactly that size on top of the page. It is not drawn while the page is rotated.
    */
   overlay?: (page: { page: number; width: number; height: number }) => ReactNode;
+  /** Room (px) the overlay needs outside the page, at the top and on the left (the rulers of the layout editor): the page is fitted and placed without it. */
+  gutter?: number;
 }) {
   const { t } = useI18n();
   const kind = kindOf(mimeType);
@@ -166,12 +169,13 @@ export function DocumentViewer({
     return () => observer.disconnect();
   }, [source.status]);
 
+  const room = overlay !== undefined ? gutter : 0;
   const maxScale = kind === 'image' ? maxImageScale(dpr) : MAX_PDF_SCALE;
   const scale = useMemo(() => {
     if (natural === undefined) return 1;
     if (mode === 'custom') return clamp(custom, maxScale);
-    return clamp(fitScale(mode, natural, rotation, stage), maxScale);
-  }, [natural, mode, custom, rotation, stage, maxScale]);
+    return clamp(fitScale(mode, natural, rotation, stage, 16 + room), maxScale);
+  }, [natural, mode, custom, rotation, stage, maxScale, room]);
   const shown = natural === undefined ? { width: 0, height: 0 } : rotated({ width: natural.width * scale, height: natural.height * scale }, rotation);
 
   // Draw the page of a PDF.
@@ -343,7 +347,7 @@ export function DocumentViewer({
           <Icon name="download" size={16} />
         </button>
       </div>
-      <div ref={stageRef} className={styles['stage']} tabIndex={0} role="region" aria-label={t('viewer.region', { name: fileName })}>
+      <div ref={stageRef} className={styles['stage']} style={room > 0 ? { paddingTop: `calc(var(--space-2) + ${room}px)`, paddingLeft: `calc(var(--space-2) + ${room}px)` } : undefined} tabIndex={0} role="region" aria-label={t('viewer.region', { name: fileName })}>
         {saveError !== undefined && (
           <div className={styles['message']}>
             <ErrorNotice error={saveError} />

@@ -38,6 +38,8 @@ export interface Layout {
   readonly letterPaper?: LetterPaper;
   /** Free text fields and further images (ADR-0050 slice 6); absent: none. */
   readonly extras?: readonly Extra[];
+  /** Guides of the editor (never printed); absent: none. */
+  readonly guides?: readonly Guide[];
 }
 
 export type InfoArrangement = 'above' | 'beside' | 'spread';
@@ -339,4 +341,19 @@ export function bytesOfBase64(base64: string): ArrayBuffer {
   const bytes = new Uint8Array(binary.length);
   for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
   return bytes.buffer;
+}
+
+/** A guide of the editor (ADR-0050, guides): never printed. `vertical` lies `atMm` from the left page edge, `horizontal` from the top. */
+export interface Guide {
+  readonly axis: 'vertical' | 'horizontal';
+  readonly atMm: number;
+}
+
+/** The guides of a layout (none when it has none). */
+export const guidesOf = (layout: Layout): readonly Guide[] => layout.guides ?? [];
+
+/** The layout with these guides; the key is left out for an empty list, so removing the last one equals the saved state again. */
+export function withGuides(layout: Layout, guides: readonly Guide[]): Layout {
+  const { guides: _drop, ...rest } = layout;
+  return guides.length === 0 ? rest : { ...rest, guides };
 }

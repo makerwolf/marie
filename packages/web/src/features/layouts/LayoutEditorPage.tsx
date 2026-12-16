@@ -10,9 +10,10 @@ import { Dialog } from '../../ui/Dialog';
 import { PageHeader } from '../../ui/PageHeader';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
 import { AccordionContext, CheckInput, Group } from './controls';
+import { RULER_PX } from './GuideLayer';
 import { LayoutFrames } from './LayoutFrames';
 import { LayoutPanel } from './LayoutPanel';
-import { deviationColumns, errorsOf, extrasOf, layoutData, problemWords, sameWorking, warningsOf, workingOf, type LayoutDetail, type LayoutOptions, type Working } from './model';
+import { deviationColumns, errorsOf, extrasOf, guidesOf, layoutData, problemWords, sameWorking, warningsOf, workingOf, type LayoutDetail, type LayoutOptions, type Working } from './model';
 import { headingIdOf, marksOf, sectionOfFrame, sectionOfPath, type FrameRef, type SectionId, type Selection } from './sections';
 import { useLayoutPreview } from './useLayoutPreview';
 import styles from './Layouts.module.css';
@@ -36,7 +37,7 @@ function useWide(): boolean {
 }
 
 /** Whether a point of the preview is a free spot: not a frame, not a control of the viewer. */
-const onFreeSpot = (target: EventTarget): boolean => target instanceof Element && target.closest('[data-element], button, a, input, select, textarea') === null;
+const onFreeSpot = (target: EventTarget): boolean => target instanceof Element && target.closest('[data-element], [data-guide-ui], button, a, input, select, textarea') === null;
 
 /** Asks before a layout with changes that are not applied is left (another page, closing the tab). */
 function LeaveGuard({ dirty }: { dirty: boolean }) {
@@ -113,6 +114,8 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
   const [savedNo, setSavedNo] = useState<number | undefined>(undefined);
   const wide = useWide();
   const [showFrames, setShowFrames] = useState(true);
+  // Whether the guides show on the page (a view setting of the editor, not saved; it is also what they snap by).
+  const [showGuides, setShowGuides] = useState(true);
   const [live, setLive] = useState(false);
   const [kind, setKind] = useState('');
   // One selection for the page and the panel: the open section (at most one) and, when a frame was chosen, that frame.
@@ -130,6 +133,11 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
   const toggle = useCallback((section: SectionId): void => {
     focusAfter.current = undefined;
     setSelection((current) => (current?.section === section ? undefined : { section }));
+  }, []);
+  // A guide chosen on the page (or in the list): the section opens and its row is highlighted; `undefined` takes the choice back and leaves the section open.
+  const selectGuide = useCallback((index: number | undefined, focus: boolean): void => {
+    focusAfter.current = focus && index !== undefined ? 'guides' : undefined;
+    setSelection((current) => (index === undefined ? (current?.guide === undefined ? current : { section: 'guides' }) : { section: 'guides', guide: index }));
   }, []);
   const chooseKind = (next: string): void => {
     setKind(next);
@@ -154,8 +162,13 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
 
   // The open section comes into view in the panel, and a choice made by a click or from a list also takes the focus to its heading.
   const openSection = selection?.section;
+  const shownSection = useRef<SectionId | undefined>(undefined);
   useEffect(() => {
+    const opened = shownSection.current;
+    shownSection.current = openSection;
     if (openSection === undefined) return;
+    // Choosing another guide in a section that is open already (a row got the focus) does not take the panel to its heading.
+    if (selection?.guide !== undefined && opened === openSection && focusAfter.current !== openSection) return;
     const heading = document.getElementById(headingIdOf(openSection));
     // Only the panel scrolls (never the page: the preview would move under the pointer while a frame is clicked). Where the panel does not scroll by itself (a narrow window), the focus brings the heading into view.
     const scroller = heading?.closest<HTMLElement>('[data-panel-scroll]');
@@ -294,6 +307,10 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
                 {...(preview.pageMm !== undefined && { pageWidthMm: preview.pageMm.width })}
                 disabled={readOnly}
                 selection={selection}
+                wide={wide}
+                showGuides={showGuides}
+                onShowGuides={setShowGuides}
+                onSelectGuide={selectGuide}
                 onChange={change}
                 tail={<Versions detail={detail} dirty={dirty} canRestore={!detail.builtIn && canWrite && !restore.isPending} onRestore={(versionNo) => restore.mutate(versionNo)} />}
               />
@@ -354,6 +371,7 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
                 fileName={t('layouts.preview.name')}
                 bytes={preview.bytes}
                 defaultFit="width"
+                {...(wide && showFrames && { gutter: RULER_PX })}
                 {...(wide && showFrames && preview.pageMm !== undefined && {
                   overlay: ({ page, width, height }: { page: number; width: number; height: number }) => (
                     <LayoutFrames
@@ -366,9 +384,13 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
                       options={options}
                       disabled={readOnly || kind !== ''}
                       selection={selection}
+                      showGuides={showGuides}
+                      onSelectGuide={selectGuide}
                       onChange={(next, isLive) => {
                         setLive(isLive);
                         change(next);
+                        // A guide made on a ruler shows at once.
+                        if (guidesOf(next.layout).length > guidesOf(working.layout).length) setShowGuides(true);
                       }}
                       onSelect={(frame, focus) => {
                         const section = sectionOfFrame(frame);

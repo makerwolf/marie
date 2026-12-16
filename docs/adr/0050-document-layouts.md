@@ -711,3 +711,37 @@ labels stand beside their fields), and the state of the preview stands in the ti
   proportional (ascent difference of the old 1.4 pt at 1.5 pt), not measured from the font; the reported height of the block in its place
   now subtracts the gap of its arrangement (before always 3 pt times the scale); no test with a touch screen; the `spread` layout was looked at in
   PDFs (one invoice) and an e2e screenshot, not on a real phone or with a very long caption in English.
+
+## As built (guides, 2026-12-16)
+
+- Data: the optional key `guides` of the layout, a list of `{ axis: 'vertical' | 'horizontal', atMm }` (`vertical` measured from the left page edge,
+  `horizontal` from the top; 0.1 mm steps, inside the A4 page, at most 50). `checkLayout` validates it (`LAYOUT_RANGES.guidesMax`, `guideXMm`,
+  `guideYMm`, exposed by `layout.options`; a place that is not a multiple of 0.1, outside the page, a third direction or a further key is
+  `value_out_of_range` or `unknown_value`). No key means no guides: an existing layout keeps its data, and the editor's `withGuides` drops the key for an
+  empty list, so removing the last guide is `sameWorking` again. No migration: the layout data is JSON, and versions, copy and restore carry the key as any other;
+  `layout.export` and `layout.import` pass the layout object through, and the importing organization's `checkLayout` checks it.
+- Never printed: the renderer reads named fields only. A test shows equal PDF bytes with and without guides; the golden hashes did not change. A document
+  that is issued freezes its layout with the guides in it (they have no effect on its bytes).
+- The editor leaves guides out of the preview request and of the key that triggers it, so moving or deleting a guide renders nothing anew.
+- Page: the viewer got a `gutter` (px, the overlay's room outside the page at the top and on the left: the page is fitted and placed without it) and the
+  layer got rulers (`GuideLayer.tsx`: mm marks every 1 to 100 mm depending on the zoom, labelled at least 40 px apart) outside the page, 16 px wide, only in a wide
+  window with "Rahmen zeigen" on. A guide is a 1 px line in `--guide` (`shared-ui/tokens.css`, 4.2:1 against white; the page is white in both themes, so one value) with a 9 px
+  invisible hit area. The hit areas lie under the frames (z-index 0, DOM order), the visible lines above them without pointer events, the chosen guide's hit area above the frames.
+- Interaction as in the brief: drag from a ruler makes a guide (released outside the page or on the ruler: nothing), a double click on a ruler sets one at that
+  place, a click chooses (`Selection.guide`, section `guides`, the heading takes the focus as for frames), a drag moves, off the page or back to the ruler deletes (with
+  a note while it is off), Escape cancels, Delete/Backspace delete and the arrows move by 0.5 mm (Shift 5 mm) while a guide is chosen and the focus is not in an input, textarea or select.
+  A read-only layout (and a chosen document kind) shows the guides and changes none.
+- Snapping, all pure in `guides.ts` and used by `outcomeOf`, so the outline and the release agree: a guide being dragged takes the corner of a frame only within 12 px in both
+  directions (`nearestCorner`, nearest wins, locked frames count, 0.1 mm, a mark on the corner), else 0.5 mm steps; a free element that is moved takes a guide with its left or right
+  edge (vertical) and top or bottom edge (horizontal) within 6 px, per axis, nearest wins (`snapMoved`: exactly 0.1 mm, inside the area, the anchor kept, a guide that would
+  leave the area is not taken); a corner that is resized takes a guide per axis (`snapSize`, also a placed logo's natural corner; the opposite corner stays; with a kept ratio the
+  nearer axis leads and the other size follows, and a snap whose sizes leave their ranges, or the room of the area, is not taken). Thresholds are screen pixels. Hidden guides do not snap.
+  Choosing a place, reordering footer columns and the arrow keys on an element do not snap.
+- Panel: the section "Hilfslinien" (`GuidesSection.tsx`, before the versions): add vertical/horizontal (in the page's middle, moved on by 5 mm), the list with a number field
+  (a real label) and Delete per row, "Alle löschen" from two, the check box "Hilfslinien zeigen" (view state of the editor, on by default, not saved, adding switches it on), the hint on the rulers in a wide
+  window. A guide chosen on the page opens the section and highlights its row; a row that gets the focus chooses its guide (the panel does not scroll to the heading then). After a delete the focus
+  goes to the next row's delete button or to the add button of its direction.
+- Limits: the rulers are part of the page and scroll with it (not fixed to the pane's edge); a guide's hit area under a frame cannot be grabbed inside that frame (the panel and the
+  selection by click outside frames do); a guide takes the corner of a frame as drawn in the last preview (a page with problems keeps the old frames); the snapping distances use the
+  scale of the width for both axes; no guides on a phone (the list in the panel works); guides are per layout, not per document kind; the label shows millimetres in the viewer's number format;
+  not tried on a touch screen, with a screen reader on the page (the guides and rulers are `aria-hidden`; the panel is the way), in dark mode by eye beyond the e2e screenshot, or in English.

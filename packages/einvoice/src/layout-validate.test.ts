@@ -339,3 +339,34 @@ describe('nameBold (ADR-0054)', () => {
     expect(codes({ ...MARIE_STANDARD_LAYOUT, type: { ...MARIE_STANDARD_LAYOUT.type, nameBold: 'yes' } })).toEqual(['unknown_value:type.nameBold']);
   });
 });
+
+describe('guides', () => {
+  const withGuides = (guides: unknown): unknown => ({ ...MARIE_STANDARD_LAYOUT, guides });
+
+  it('are optional: a layout without them stays valid', () => {
+    expect(codes(MARIE_STANDARD_LAYOUT)).toEqual([]);
+    expect(codes(withGuides([]))).toEqual([]);
+  });
+
+  it('accept both directions inside the page, in steps of 0.1 mm', () => {
+    expect(codes(withGuides([{ axis: 'vertical', atMm: 0 }, { axis: 'vertical', atMm: 210 }, { axis: 'horizontal', atMm: 297 }, { axis: 'horizontal', atMm: 105.3 }]))).toEqual([]);
+  });
+
+  it('refuse a guide outside the page, in finer steps, of an unknown direction or with an unknown key', () => {
+    expect(codes(withGuides([{ axis: 'vertical', atMm: 210.1 }, { axis: 'horizontal', atMm: 297.1 }, { axis: 'horizontal', atMm: -1 }, { axis: 'vertical', atMm: 10.25 }, { axis: 'diagonal', atMm: 5 }, { axis: 'vertical', atMm: 5, note: 'x' }, 'x']))).toEqual([
+      'value_out_of_range:guides.0.atMm',
+      'value_out_of_range:guides.1.atMm',
+      'value_out_of_range:guides.2.atMm',
+      'value_out_of_range:guides.3.atMm',
+      'unknown_value:guides.4.axis',
+      'unknown_value:guides.5.note',
+      'unknown_value:guides.6',
+    ]);
+  });
+
+  it('are limited in number', () => {
+    expect(codes(withGuides(Array.from({ length: 50 }, (_, index) => ({ axis: 'vertical', atMm: index }))))).toEqual([]);
+    expect(codes(withGuides(Array.from({ length: 51 }, (_, index) => ({ axis: 'vertical', atMm: index }))))).toEqual(['value_out_of_range:guides']);
+    expect(codes(withGuides('x'))).toEqual(['value_out_of_range:guides']);
+  });
+});

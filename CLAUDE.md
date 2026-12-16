@@ -1094,6 +1094,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   Since 2026-12-16: drag the logo and the "Belegdaten" at an upper corner,
   and try "Links und rechts" and "Schriftgröße der Bezeichnung". A contact
   block or a footer column in its place has no handles (only when free).
+  Guides (2026-12-16, no migration): `pnpm web:build`, restart the server;
+  pull a guide out of a ruler, take it to a corner of a frame (it snaps only
+  near the corner), move an element onto it, delete it with Entf, and look at
+  the section "Hilfslinien"; not seen on a real screen reader or in English.
 
 - Reading again and the hint (ADR-0057): `pnpm db:migrate` (migration
   0093), `pnpm web:build`, restart the server; the installation on port

@@ -381,3 +381,14 @@ describe('layout frames (ADR-0050 slice 3)', () => {
     }
   });
 });
+
+describe('guides (ADR-0050, guides)', () => {
+  it('are never printed: the bytes are the same with and without them', async () => {
+    const guided = withLayout(() => ({ guides: [{ axis: 'vertical', atMm: 105 }, { axis: 'horizontal', atMm: 148.5 }] }));
+    for (const printable of [invoice, toPrintable(longInvoice())]) {
+      const withGuides = await render(printable, guided);
+      const without = await render(printable, MARIE_STANDARD_LAYOUT);
+      expect(Buffer.from(withGuides).equals(Buffer.from(without))).toBe(true);
+    }
+  });
+});

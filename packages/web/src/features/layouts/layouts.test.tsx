@@ -60,6 +60,9 @@ const OPTIONS = {
     extraSpaceAboveMm: { min: 0, max: 30 },
     infoCaptionSizePt: { min: 5, max: 14 },
     infoCaptionStandardPt: 7.5,
+    guidesMax: 50,
+    guideXMm: { min: 0, max: 210 },
+    guideYMm: { min: 0, max: 297 },
   },
   areas: {
     A: { letterhead: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 27 }, footer: { xMm: 0, yMm: 252, widthMm: 210, heightMm: 45 }, infoBlock: { xMm: 0, yMm: 0, widthMm: 210, heightMm: 160 } },
@@ -396,7 +399,7 @@ describe('the panes: one selection for the page and the panel', () => {
     mockApi(routes());
     renderApp('/settings/layouts/l-1');
     await screen.findByTestId('layout-panel');
-    expect(['page', 'type', 'paper', 'following', 'logo', 'contact', 'address', 'info', 'title', 'text', 'table', 'totals', 'payment', 'footer', 'extrasAdd', 'versions'].map(expanded)).toEqual(Array(16).fill('false'));
+    expect(['page', 'type', 'paper', 'following', 'logo', 'contact', 'address', 'info', 'title', 'text', 'table', 'totals', 'payment', 'footer', 'extrasAdd', 'guides', 'versions'].map(expanded)).toEqual(Array(17).fill('false'));
     // The heading is a button that names what it controls.
     expect(headingOf('type').tagName).toBe('BUTTON');
     expect(headingOf('type')).toHaveAttribute('aria-controls', 'layout-g-type-body');
@@ -413,7 +416,7 @@ describe('the panes: one selection for the page and the panel', () => {
     renderApp('/settings/layouts/l-1');
     await screen.findByTestId('layout-panel');
     const names = [...document.querySelectorAll('[data-section] > h3')].map((heading) => heading.textContent);
-    expect(names).toEqual(['Seite', 'Schrift und Farbe', 'Briefpapier', 'Folgeseiten', 'Firmenname', 'Kontaktblock', 'Anschriftfeld', 'Belegdaten (Nummer, Datum …)', 'Titel', 'Texte und Hinweise', 'Positionstabelle', 'Summen', 'Zahlung', 'Fußzeile', 'Element hinzufügen', 'Versionen']);
+    expect(names).toEqual(['Seite', 'Schrift und Farbe', 'Briefpapier', 'Folgeseiten', 'Firmenname', 'Kontaktblock', 'Anschriftfeld', 'Belegdaten (Nummer, Datum …)', 'Titel', 'Texte und Hinweise', 'Positionstabelle', 'Summen', 'Zahlung', 'Fußzeile', 'Element hinzufügen', 'Hilfslinien', 'Versionen']);
   });
 
   it('opens only the section of a frame that is clicked, and marks the frame', async () => {
@@ -1145,5 +1148,112 @@ describe('a layout as a file (slice 6)', () => {
     await user.upload(within(dialog).getByLabelText('Layout-Datei'), FILE());
     await user.click(within(dialog).getByRole('button', { name: 'Layout anlegen' }));
     expect(await within(dialog).findByText('Diese Datei hat ein Format oder eine Version, die diese MARIE-Version nicht lesen kann.')).toBeInTheDocument();
+  });
+});
+
+describe('the guides section', () => {
+  const listed = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-guide-row]')];
+
+  it('adds guides in the middle of the page (moved on by 5 mm), edits their place, saves them and keeps them out of the preview request', async () => {
+    const user = userEvent.setup();
+    const api = mockApi(routes({ [`${COMMANDS}layout.update`]: () => ok({ ...OWN, versionNo: 3 }) }));
+    renderApp('/settings/layouts/l-1');
+    const section = await openSection(user, 'guides');
+    expect(within(section).getByTestId('guides-none')).toBeInTheDocument();
+    await user.click(within(section).getByRole('button', { name: 'Senkrechte hinzufügen' }));
+    await user.click(within(section).getByRole('button', { name: 'Senkrechte hinzufügen' }));
+    await user.click(within(section).getByRole('button', { name: 'Waagrechte hinzufügen' }));
+    const rows = listed();
+    expect(rows.map((row) => (within(row).getByRole('spinbutton') as HTMLInputElement).value)).toEqual(['105', '110', '148.5']);
+    expect(within(rows[0]!).getByLabelText('Senkrechte Hilfslinie 1: Abstand vom linken Rand (mm)')).toBeInTheDocument();
+    expect(within(rows[2]!).getByLabelText('Waagrechte Hilfslinie 1: Abstand vom oberen Rand (mm)')).toBeInTheDocument();
+    // Two or more: all of them can be deleted at once.
+    expect(within(section).getByRole('button', { name: 'Alle löschen' })).toBeInTheDocument();
+
+    await user.clear(within(rows[0]!).getByRole('spinbutton'));
+    await user.type(within(rows[0]!).getByRole('spinbutton'), '20.5');
+    await waitFor(() => expect(screen.getByTestId('layout-apply')).toBeEnabled(), { timeout: 3000 });
+    await user.click(screen.getByTestId('layout-apply'));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.update`)).toHaveLength(1));
+    expect(api.callsTo(`${COMMANDS}layout.update`)[0]?.body.layout.guides).toEqual([{ axis: 'vertical', atMm: 20.5 }, { axis: 'vertical', atMm: 110 }, { axis: 'horizontal', atMm: 148.5 }]);
+    // Every preview request leaves the guides out.
+    for (const call of api.callsTo(`${COMMANDS}layout.preview`)) expect(call.body.layout).not.toHaveProperty('guides');
+  });
+
+  it('puts the focus on the next row\'s delete button after a delete, and on the add button after the last one', async () => {
+    const user = userEvent.setup();
+    mockApi(routes({ [`${COMMANDS}layout.get`]: () => ok(detailOf(OWN, { ...BASE_LAYOUT, guides: [{ axis: 'vertical', atMm: 10 }, { axis: 'vertical', atMm: 20 }, { axis: 'horizontal', atMm: 30 }] })) }));
+    renderApp('/settings/layouts/l-1');
+    const section = await openSection(user, 'guides');
+    await user.click(within(section).getByRole('button', { name: 'Löschen senkrechte Hilfslinie 1' }));
+    expect(listed()).toHaveLength(2);
+    expect(document.activeElement).toBe(within(section).getByRole('button', { name: 'Löschen senkrechte Hilfslinie 1' }));
+    await user.click(within(section).getByRole('button', { name: 'Löschen waagrechte Hilfslinie 1' }));
+    // The deleted one was the last row: the focus goes to the add button of its direction.
+    expect(document.activeElement).toBe(within(section).getByRole('button', { name: 'Waagrechte hinzufügen' }));
+    expect(listed()).toHaveLength(1);
+  });
+
+  it('is equal to the saved state again when the last guide is removed', async () => {
+    const user = userEvent.setup();
+    mockApi(routes());
+    renderApp('/settings/layouts/l-1');
+    const section = await openSection(user, 'guides');
+    await user.click(within(section).getByRole('button', { name: 'Waagrechte hinzufügen' }));
+    expect(screen.getByTestId('layout-state')).toHaveTextContent('Nicht übernommen');
+    await user.click(within(section).getByRole('button', { name: 'Löschen waagrechte Hilfslinie 1' }));
+    expect(screen.getByTestId('layout-state')).not.toHaveTextContent('Nicht übernommen');
+  });
+
+  it('shows and hides the guides on the page with a check box that adding switches on', async () => {
+    const user = userEvent.setup();
+    mockApi(routes({ [`${COMMANDS}layout.preview`]: () => ok(WITH_FRAMES) }));
+    renderApp('/settings/layouts/l-1');
+    const section = await openSection(user, 'guides');
+    await screen.findByTestId('ruler-top');
+    await user.click(within(section).getByRole('button', { name: 'Senkrechte hinzufügen' }));
+    expect(screen.getByTestId('guide-0')).toBeInTheDocument();
+    const show = within(section).getByRole('checkbox', { name: 'Hilfslinien zeigen' });
+    expect(show).toBeChecked();
+    await user.click(show);
+    expect(screen.queryByTestId('guide-0')).not.toBeInTheDocument();
+    await user.click(within(section).getByRole('button', { name: 'Waagrechte hinzufügen' }));
+    expect(show).toBeChecked();
+    expect(screen.getByTestId('guide-1')).toBeInTheDocument();
+  });
+
+  it('highlights the row of the guide chosen on the page and opens the section; a row that gets the focus chooses its guide', async () => {
+    const user = userEvent.setup();
+    mockApi(routes({ [`${COMMANDS}layout.preview`]: () => ok(WITH_FRAMES), [`${COMMANDS}layout.get`]: () => ok(detailOf(OWN, { ...BASE_LAYOUT, guides: [{ axis: 'vertical', atMm: 10 }, { axis: 'horizontal', atMm: 30 }] })) }));
+    renderApp('/settings/layouts/l-1');
+    await screen.findByTestId('guide-hit-1');
+    fireEvent.click(screen.getByTestId('frame-contact'));
+    fireEvent.pointerDown(screen.getByTestId('guide-hit-1'), { clientX: 10, clientY: 60, button: 0, pointerId: 1 });
+    fireEvent.pointerUp(window);
+    await waitFor(() => expect(headingOf('guides')).toHaveAttribute('aria-expanded', 'true'));
+    expect(screen.getByTestId('guide-1')).toHaveAttribute('data-selected', 'true');
+    expect(listed()[1]).toHaveAttribute('data-selected', 'true');
+    expect(document.activeElement).toBe(headingOf('guides'));
+    await user.click(within(listed()[0]!).getByRole('spinbutton'));
+    expect(listed()[0]).toHaveAttribute('data-selected', 'true');
+    expect(screen.getByTestId('guide-0')).toHaveAttribute('data-selected', 'true');
+  });
+
+  it('shows the guides without a way to change them in a layout that cannot be changed', async () => {
+    const user = userEvent.setup();
+    mockApi(routes({ [`${COMMANDS}layout.get`]: () => ok(detailOf(BUILT_IN, { ...BASE_LAYOUT, guides: [{ axis: 'vertical', atMm: 10 }] })) }));
+    renderApp('/settings/layouts/marie_standard');
+    const section = await openSection(user, 'guides');
+    expect(within(section).queryByRole('button', { name: 'Senkrechte hinzufügen' })).toBeNull();
+    expect(within(section).queryByRole('button', { name: /Löschen/u })).toBeNull();
+    expect(within(section).getByRole('spinbutton')).toBeDisabled();
+  });
+
+  it('shows the sentence on the rulers in a wide window only', async () => {
+    const user = userEvent.setup();
+    mockApi(routes());
+    renderApp('/settings/layouts/l-1');
+    const section = await openSection(user, 'guides');
+    expect(within(section).getByText(/aus dem oberen oder linken Lineal/u)).toBeInTheDocument();
   });
 });
