@@ -164,6 +164,7 @@ export const receiptsDe = {
   'extraction.mark.check': 'Bitte prüfen',
   'extraction.mark.content': 'Aus dem Inhalt des Belegs vorgeschlagen, bitte prüfen',
   'extraction.mark.category': 'Aus der Kategorie vorgeschlagen, bitte prüfen',
+  'extraction.mark.document': 'Auf dem Dokument steht „innergemeinschaftliche Lieferung“, bitte prüfen',
   'extraction.mark.doubt': 'Unsicher',
   'extraction.reason.kind_sign_mismatch': 'Der Betrag ist negativ, die Art des Belegs ist aber keine Gutschrift.',
   'extraction.reason.derived_from_totals': 'Die Zeile wurde aus den Summen des Dokuments berechnet (Steuer = Brutto minus Netto), nicht als Zeile darin gefunden.',

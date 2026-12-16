@@ -165,6 +165,7 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'extraction.mark.check': 'Please check',
   'extraction.mark.content': 'Proposed from what the document says was bought, please check',
   'extraction.mark.category': 'Proposed from the category, please check',
+  'extraction.mark.document': 'The document says "intra-Community supply", please check',
   'extraction.mark.doubt': 'Uncertain',
   'extraction.reason.kind_sign_mismatch': 'The amount is negative, but the kind of document is not a credit note.',
   'extraction.reason.derived_from_totals': 'The line was calculated from the totals of the document (tax = gross minus net), not found as a line in it.',
