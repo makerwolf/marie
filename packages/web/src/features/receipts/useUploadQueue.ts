@@ -14,6 +14,8 @@ export interface UploadItem {
   readonly direction: ReceiptDirection;
   /** What the person said about these documents (Belegerkennung); empty or absent: nothing. Sent with the file, in a header. */
   readonly extractionHint?: string;
+  /** Whether the receipt took that hint: not a document that was there already (it keeps its own), not a structured e-invoice (no model reads it). Absent until the file is done. */
+  readonly hintTaken?: boolean;
   /** The receipt that was made, or the one that already had these bytes. */
   readonly receiptId?: string;
   readonly error?: unknown;
@@ -76,8 +78,14 @@ export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader:
           const result = await upload.current(file, { onProgress: (fraction) => patch(waiting.id, { progress: fraction }), direction: waiting.direction, ...(waiting.extractionHint !== undefined && { extractionHint: waiting.extractionHint }) });
           const duplicate = result.created === false || (result.duplicateOf ?? null) !== null;
           const receiptId = duplicate ? (result.duplicateOf ?? result.receipt.id) : result.receipt.id;
-          const done: UploadItem = { ...waiting, state: duplicate ? 'duplicate' : 'new', progress: 1, receiptId };
-          patch(waiting.id, { state: done.state, progress: 1, receiptId });
+          const change = {
+            state: duplicate ? 'duplicate' : 'new',
+            progress: 1,
+            receiptId,
+            ...(waiting.extractionHint !== undefined && { hintTaken: !duplicate && (result.receipt.extractionHint ?? null) !== null }),
+          } as const;
+          const done: UploadItem = { ...waiting, ...change };
+          patch(waiting.id, change);
           settled.current?.(done);
         } catch (error) {
           patch(waiting.id, { state: 'refused', error });

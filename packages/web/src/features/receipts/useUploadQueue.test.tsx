@@ -47,6 +47,18 @@ describe('the upload queue', () => {
     expect(seen).toEqual(['a.pdf:Tankrechnung Firmenauto', 'b.pdf:Tankrechnung Firmenauto', 'c.pdf:-']);
   });
 
+  it('says of each file whether the receipt took its hint: not a known document, not one that came back without it', async () => {
+    const uploader: Uploader = async (upload) => {
+      const hint = upload.name === 'a.pdf' || upload.name === 'dup.pdf' ? 'Tankrechnung' : null;
+      return { created: upload.name !== 'dup.pdf', duplicateOf: upload.name === 'dup.pdf' ? 'r-old' : null, receipt: { id: upload.name, extractionHint: hint } } as unknown as CaptureResult;
+    };
+    const { result } = renderHook(() => useUploadQueue(undefined, uploader));
+    act(() => result.current.add([file('a.pdf'), file('dup.pdf'), file('e-invoice.xml')], 'expense', 'Tankrechnung'));
+    act(() => result.current.add([file('b.pdf')]));
+    await waitFor(() => expect(result.current.busy).toBe(false));
+    expect(result.current.items.map((item) => item.hintTaken)).toEqual([true, false, false, undefined]);
+  });
+
   it('uploads each file with the direction chosen when it was added', async () => {
     const seen: string[] = [];
     const uploader: Uploader = async (upload, { direction }) => {

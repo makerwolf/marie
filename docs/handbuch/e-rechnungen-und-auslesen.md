@@ -247,7 +247,9 @@ des Bildes kennt ihn nicht. Hat das Modell zu einem Steuersatz keine Worte geles
 Zeile, sodass die Zuordnung trotzdem läuft. Er wird nicht gebucht und ist nicht die Beschreibung einer Zeile.
 
 - Beim **Hochladen** auf der Seite **Belege** steht das Feld **Was ist das für ein Beleg?** über der Liste. Sein Text gilt
-  für alle Dateien dieses einen Hochladens und ist danach wieder leer.
+  für alle Dateien dieses einen Hochladens; danach ist das Feld wieder leer, damit der Text nicht versehentlich für die
+  nächsten Dateien gilt. Unter **Hochladen** steht bei jeder Datei, ob der Hinweis beim Beleg gespeichert wurde. Nicht
+  übernommen wird er bei einem Dokument, das schon da war, und bei einer strukturierten E-Rechnung.
 - Auf der Seite eines Belegs heißt das Feld **Hinweis für die Belegerkennung**. Ihn zu ändern liest den Beleg nicht
   neu; wirksam wird er beim nächsten Lauf. Sie speichern ihn wie die anderen Felder der Seite.
 - Im Dialog **Beleg noch einmal lesen lassen?** steht das Feld mit dem gespeicherten Hinweis; **Lesen lassen** speichert

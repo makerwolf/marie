@@ -229,6 +229,12 @@ series.
 - Not for structured e-invoices (capture ignores it, a change is
   refused) and receipts of a series.
 
+The upload field is emptied after each upload, so that a text does not
+go along with unrelated files. Since 2026-12-16 each file in the upload
+list says what became of its hint (stored, or not taken: the document was
+there already, or it is a structured e-invoice); before, the owner took
+the empty field for a lost text.
+
 Limits as built: the upload sends the hint in a request header
 (percent-encoded), not in the address; the button for the first reading
 of a receipt in the inbox has no field for it; no test of the refusal
