@@ -1,0 +1,250 @@
+import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
+import { useId, useState } from 'react';
+import { commandQuery, useCan } from '../../api/hooks';
+import { useI18n } from '../../i18n';
+import type { MessageKey } from '../../i18n/translator';
+import type { BankAccount, Reason } from '../bank/bankModel';
+import { BookMovementSearch } from './BookMovementSearch';
+import { MovementOption } from './MovementOption';
+import { accountHint, choiceOf, effectiveChoice, movementFits, type Movement, type Offer, type Selected, type SuggestAnswer } from './bookPaymentModel';
+import type { ReceiptDetail } from './receiptModel';
+import styles from './Book.module.css';
+
+type Translate = (key: MessageKey, values?: Record<string, string | number>) => string;
+
+export interface BookPaymentData {
+  /** The person may match to a movement (bank:read, bank:write, receipts:write): movements are offered. */
+  readonly movements: boolean;
+  /** ... and settle several documents at once (also ledger:write). */
+  readonly collective: boolean;
+  readonly answer: SuggestAnswer | undefined;
+  /** Every bank account, for the names; the active ones are the ones to choose. */
+  readonly allAccounts: readonly BankAccount[];
+  readonly accounts: readonly BankAccount[];
+  /** The answers the form waits for are on their way. */
+  readonly loading: boolean;
+  /** One of them failed: the form works without. */
+  readonly failed: boolean;
+}
+
+/** The queries behind the payment question: the real bank accounts and the movements that may have paid the receipt. Asked only while `active`. */
+export function useBookPaymentData(receipt: ReceiptDetail, active: boolean): BookPaymentData {
+  const read = useCan('bank:read');
+  const write = useCan('bank:write');
+  const receipts = useCan('receipts:write');
+  const ledger = useCan('ledger:write');
+  const movements = read && write && receipts;
+  const accountsQuery = useQuery({ ...commandQuery('bank_account.list', {}, 10_000), enabled: read && active });
+  const suggestQuery = useQuery({
+    ...commandQuery('bank_transaction.suggest_for_receipt', { receiptId: receipt.id, limit: 8 }, 0),
+    refetchOnMount: 'always',
+    enabled: movements && active,
+  });
+  const allAccounts = accountsQuery.data?.bankAccounts ?? [];
+  const answer = movements ? suggestQuery.data : undefined;
+  return {
+    movements,
+    collective: movements && ledger,
+    answer: answer === undefined ? undefined : { ...answer, collective: movements && ledger ? answer.collective : [] },
+    allAccounts,
+    accounts: allAccounts.filter((account) => account.active),
+    loading: active && ((read && accountsQuery.isPending) || (movements && suggestQuery.isPending)),
+    failed: accountsQuery.isError || (movements && suggestQuery.isError),
+  };
+}
+
+export interface PaymentChoice {
+  readonly value: string;
+  readonly selected: Selected;
+  /** The search is open: its field and results show, also while one of its results is chosen (that result's radio is the checked one of the group). */
+  readonly searching: boolean;
+  readonly picked: Movement | undefined;
+  readonly choose: (value: string, picked?: Movement) => void;
+  readonly reset: () => void;
+}
+
+/** The choice of the person, or the default while there is none; it never overrides what the person chose. */
+export function usePaymentChoice(data: BookPaymentData, tillReceipt: boolean): PaymentChoice {
+  const [userChoice, setUserChoice] = useState<string | undefined>(undefined);
+  const [picked, setPicked] = useState<Movement | undefined>(undefined);
+  const offer: Offer = { answer: data.answer, accounts: data.accounts, picked };
+  const { value, selected } = effectiveChoice(userChoice, offer, tillReceipt);
+  return {
+    value,
+    selected,
+    searching: selected.kind === 'search' || (picked !== undefined && selected.kind === 'movement' && selected.movement.id === picked.id),
+    picked,
+    choose: (next, pick) => {
+      setUserChoice(next);
+      setPicked(pick);
+    },
+    reset: () => {
+      setUserChoice(undefined);
+      setPicked(undefined);
+    },
+  };
+}
+
+const reasonsOf = (reasons: readonly unknown[]): readonly Reason[] => reasons as readonly Reason[];
+
+/**
+ * How was the receipt paid? One radio group with two labelled parts: the bank movements that fit (a very likely one first and chosen),
+ * with a search for another one; and the ways without a movement (every real bank account, the till, private). Nothing is booked by
+ * choosing; the dialog makes a draft.
+ */
+export function BookPayment({
+  receipt,
+  income,
+  foreign,
+  data,
+  choice,
+  paymentIso,
+  w,
+}: {
+  receipt: ReceiptDetail;
+  income: boolean;
+  foreign: boolean;
+  data: BookPaymentData;
+  choice: PaymentChoice;
+  paymentIso: string | undefined;
+  w: Translate;
+}) {
+  const { t, money, date } = useI18n();
+  const movementsId = useId();
+  const noneId = useId();
+  const names = new Map(data.allAccounts.map((account) => [account.id, account.name]));
+  const answer = data.answer;
+  const credit = income || receipt.kind === 'credit_note';
+  const offered = (answer?.suggestions.length ?? 0) + (answer?.collective.length ?? 0) > 0;
+  const hasMovements = data.movements;
+  const selected = choice.selected;
+  const covered = selected.kind === 'account' && selected.bankAccountId !== undefined ? answer?.accounts.find((entry) => entry.bankAccountId === selected.bankAccountId) : undefined;
+  const hint = covered === undefined ? undefined : accountHint(covered.lastBookingDate, paymentIso);
+  const maybe = offered && selected.kind === 'account';
+  const radios = (value: string, label: string, hintText: string) => (
+    <label key={value} className="choice">
+      <input type="radio" name="paymentAccount" value={value} checked={choice.value === value} onChange={() => choice.choose(value)} />
+      <span className="stack-sm">
+        <strong>{label}</strong>
+        <span className="hint">{hintText}</span>
+      </span>
+    </label>
+  );
+  return (
+    <fieldset data-testid="book-payment">
+      <legend>{w('book.account')}</legend>
+      <div className="stack-sm">
+        {data.loading && (
+          <p role="status" className="muted" data-testid="book-payment-loading">
+            {t('bookPay.loading')}
+          </p>
+        )}
+        {data.failed && !data.loading && (
+          <p role="status" className="hint" data-testid="book-payment-failed">
+            {t('bookPay.failed')}
+          </p>
+        )}
+        {hasMovements && (
+          <div role="group" aria-labelledby={movementsId} className={styles['part']}>
+            <h3 id={movementsId} className={styles['partTitle']}>
+              {t('bookPay.movements.title')}
+            </h3>
+            {answer?.collective.map((entry) => (
+              <MovementOption
+                key={`col-${entry.transaction.id}`}
+                movement={entry.transaction}
+                accountName={names.get(entry.transaction.bankAccountId)}
+                checked={choice.value === choiceOf.collective(entry.transaction.id)}
+                value={choiceOf.collective(entry.transaction.id)}
+                onChoose={() => choice.choose(choiceOf.collective(entry.transaction.id))}
+                strong={entry.strong}
+                reasons={reasonsOf(entry.reasons)}
+                title={t('bookPay.collective')}
+              >
+                <span className="stack-sm">
+                  <span className="hint">{t('bookPay.collective.lead', { count: entry.documents.length })}</span>
+                  <ul className={styles['list']} aria-label={t('bookPay.collective.list')}>
+                    {entry.documents.map((document) => (
+                      <li key={`${document.kind}-${document.id}`}>
+                        {t(`bankSuggest.kind.${document.kind}`)} {document.number ?? t('settle.prop.noNumber')}
+                        {document.name !== null && ` · ${document.name}`} · {money(document.openAmount, entry.transaction.currency)}
+                      </li>
+                    ))}
+                  </ul>
+                  {entry.ambiguous && <span className="hint">{t('bookPay.collective.ambiguous')}</span>}
+                </span>
+              </MovementOption>
+            ))}
+            {answer?.suggestions.map((suggestion) => (
+              <MovementOption
+                key={`mov-${suggestion.transaction.id}`}
+                movement={suggestion.transaction}
+                accountName={names.get(suggestion.transaction.bankAccountId)}
+                checked={choice.value === choiceOf.movement(suggestion.transaction.id)}
+                value={choiceOf.movement(suggestion.transaction.id)}
+                onChoose={() => choice.choose(choiceOf.movement(suggestion.transaction.id))}
+                strong={suggestion.strong}
+                reasons={reasonsOf(suggestion.reasons)}
+                tooSmallFor={movementFits(suggestion.transaction, receipt, foreign) ? undefined : receipt.grossTotal}
+              />
+            ))}
+            <label className="choice">
+              <input type="radio" name="paymentAccount" value={choiceOf.search} checked={selected.kind === 'search'} onChange={() => choice.choose(choiceOf.search)} />
+              <span className="stack-sm">
+                <strong>{t('bookPay.search')}</strong>
+                <span className="hint">{w('bookPay.search.option.hint')}</span>
+              </span>
+            </label>
+            {choice.searching && (
+              <div className={styles['search']}>
+                <BookMovementSearch
+                  credit={credit}
+                  receipt={receipt}
+                  foreign={foreign}
+                  accounts={data.accounts}
+                  chosenId={choice.picked?.id}
+                  onPick={(movement) => choice.choose(choiceOf.movement(movement.id), movement)}
+                  w={w}
+                />
+              </div>
+            )}
+          </div>
+        )}
+        <div role="group" aria-labelledby={hasMovements ? noneId : undefined} className={styles['part']}>
+          {hasMovements && (
+            <h3 id={noneId} className={styles['partTitle']}>
+              {t('bookPay.none.title')}
+            </h3>
+          )}
+          {data.accounts.length === 0
+            ? radios('bank', w('book.account.bank'), w('book.account.bank.hint'))
+            : data.accounts.map((account) => radios(choiceOf.account(account.id), account.name, account.iban ?? w('book.account.bank.hint')))}
+          {radios('cash', w('book.account.cash'), w('book.account.cash.hint'))}
+          {radios('private', w('book.account.private'), w('book.account.private.hint'))}
+        </div>
+        {maybe && (
+          <p className="hint" data-testid="book-maybe-movement">
+            {w('bookPay.maybe')}
+          </p>
+        )}
+        {hint === 'imported_through' && covered?.lastBookingDate != null && (
+          <p className="hint" data-testid="book-account-hint">
+            {t('bookPay.hint.through', { date: date(covered.lastBookingDate) })}
+          </p>
+        )}
+        {hint === 'not_imported' && (
+          <p className="hint" data-testid="book-account-hint">
+            {t('bookPay.hint.notYet')}
+          </p>
+        )}
+        {answer?.cut === true && <p className="hint">{t('bookPay.cut')}</p>}
+        {foreign && !data.movements && selected.kind === 'account' && selected.account === 'bank' && (
+          <p className="hint" data-testid="book-fx-bank-hint">
+            {w('book.fx.bankHint')} <Link to="/bank">{t('book.fx.bankLink')}</Link>
+          </p>
+        )}
+      </div>
+    </fieldset>
+  );
+}

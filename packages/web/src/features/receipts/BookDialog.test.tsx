@@ -1,7 +1,7 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ENTRY, fail, mockApi, ok, signedInRoutes } from '../../test/mockApi';
+import { ENTRY, fail, mockApi, ok, sessionView, signedInRoutes, type Handler } from '../../test/mockApi';
 import { renderApp } from '../../test/render';
 
 afterEach(() => {
@@ -213,5 +213,167 @@ describe('BookDialog for a receipt with a private share (ADR-0051)', () => {
     expect(await within(dialog).findByText(/Mit diesem Steuercode ist kein Privatanteil möglich/u)).toBeInTheDocument();
     await user.click(within(dialog).getByRole('button', { name: 'Abbrechen' }));
     expect(await screen.findByTestId('private-share-refusal')).toHaveTextContent(/Mit diesem Steuercode ist kein Privatanteil möglich/u);
+  });
+});
+
+describe('BookDialog: the real bank accounts and the movements that fit', () => {
+  const BANK_SCOPES = [...sessionView().scopes, 'bank:read', 'bank:write'];
+  const account = (id: string, name: string, iban: string | null, active = true) => ({ id, name, iban, currency: 'EUR', ledgerAccountId: `l-${id}`, startDate: '2026-01-01', seamDate: null, csvMapping: null, active, createdAt: '2026-01-02T08:00:00.000Z' });
+  const movement = (id: string, extra: Record<string, unknown> = {}) => ({ id, bankAccountId: 'ba-2', bookingDate: '2026-05-12', amount: -120_00, openAmount: -120_00, currency: 'EUR', counterpartyName: 'Papier Müller GmbH', counterpartyIban: null, remittance: 'ER-1 Papier', ...extra });
+  const answer = (extra: Record<string, unknown> = {}) => ({ suggestions: [], collective: [], accounts: [{ bankAccountId: 'ba-1', lastBookingDate: '2026-05-01' }, { bankAccountId: 'ba-2', lastBookingDate: '2026-05-20' }], cut: false, ...extra });
+  const strongSuggestion = { transaction: movement('t-1'), step: 1, reasons: [{ code: 'number_in_remittance', number: 'ER-1' }, { code: 'amount_equal', amount: 120_00 }], strong: true };
+  const booked = { transaction: {}, entry: { ...ENTRY, id: 'e-new', status: 'draft', sequenceNo: null }, warnings: [] };
+  const invoice = { ...receipt('r-1', '2026-05-03', 'Papier Müller GmbH'), kind: 'invoice', paymentHints: {} };
+
+  function routes(overrides: Record<string, Handler> = {}, scopes = BANK_SCOPES, doc: Record<string, unknown> = invoice): Record<string, Handler> {
+    return signedInRoutes({
+      'GET /api/auth/session': () => ok(sessionView({ scopes })),
+      'POST /api/commands/receipt.get': () => ok(doc),
+      'POST /api/commands/receipt.list': () => ok({ receipts: [doc] }),
+      'POST /api/commands/receipt.derive_amounts': () => ok({ lines: [], sums: null, totals: null, overrideDiff: { net: 0, tax: 0, gross: 0 }, overrideErrors: {}, warnings: [], ok: true }),
+      'POST /api/commands/asset.classes': () => ({ status: 422, body: { error: { reason: 'domain_error', message: 'no assets' } } }),
+      'POST /api/commands/bank_account.list': () => ok({ bankAccounts: [account('ba-1', 'Girokonto', 'AT611904300234573201'), account('ba-2', 'PayPal', null), account('ba-3', 'Altes Konto', null, false)] }),
+      'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer()),
+      ...overrides,
+    });
+  }
+  async function openDialog(path = '/receipts/r-1') {
+    const user = userEvent.setup();
+    renderApp(path);
+    await user.click(await screen.findByTestId('book'));
+    return { user, dialog: await screen.findByRole('dialog') };
+  }
+
+  it('preselects the very likely movement, names its reasons, and books on it with match', async () => {
+    const api = mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [strongSuggestion] })), 'POST /api/commands/bank_transaction.match': () => ok(booked) }));
+    const { user, dialog } = await openDialog();
+    const radio = await within(dialog).findByRole('radio', { name: /Passt sehr wahrscheinlich/u });
+    expect(radio).toBeChecked();
+    expect(within(dialog).getByRole('group', { name: 'Passende Kontobewegungen' })).toContainElement(radio);
+    expect(within(dialog).getByRole('group', { name: 'Ohne Kontobewegung' })).toBeInTheDocument();
+    expect(within(radio.closest('label') as HTMLElement).getByText(/ER-1 Papier/u)).toBeInTheDocument();
+    // the date is the movement's: no field, a fixed text
+    expect(within(dialog).queryByLabelText(/Bezahlt am/u)).not.toBeInTheDocument();
+    expect(within(dialog).getByTestId('book-movement-date')).toHaveTextContent('12.05.2026');
+    await user.click(within(dialog).getByRole('button', { name: /Entwurf erstellen/u }));
+    expect(await within(dialog).findByTestId('book-via')).toHaveTextContent('Gebucht auf der Kontobewegung vom 12.05.2026');
+    const call = api.callsTo('POST /api/commands/bank_transaction.match')[0];
+    expect(call?.body).toMatchObject({ id: 't-1', target: { receiptId: 'r-1' } });
+    expect(api.callsTo('POST /api/commands/receipt.book')).toHaveLength(0);
+  });
+
+  it('does not override a choice the person made when the suggestions arrive later', async () => {
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': async () => { await gate; return ok(answer({ suggestions: [strongSuggestion] })); } }));
+    const { user, dialog } = await openDialog();
+    expect(await within(dialog).findByTestId('book-payment-loading')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /Entwurf erstellen/u })).toBeDisabled();
+    await user.click(await within(dialog).findByRole('radio', { name: /^Privat/u }));
+    release();
+    await within(dialog).findByRole('radio', { name: /Passt sehr wahrscheinlich/u });
+    expect(within(dialog).getByRole('radio', { name: /^Privat/u })).toBeChecked();
+    expect(within(dialog).getByRole('radio', { name: /Passt sehr wahrscheinlich/u })).not.toBeChecked();
+  });
+
+  it('lists the active bank accounts by name with the IBAN as a hint, and sends the id of the chosen one', async () => {
+    const api = mockApi(routes({ 'POST /api/commands/receipt.book': () => ok({ entry: booked.entry, warnings: [] }) }));
+    const { user, dialog } = await openDialog();
+    const first = await within(dialog).findByRole('radio', { name: /Girokonto/u });
+    expect(first).toBeChecked();
+    expect(within(dialog).getByText('AT611904300234573201')).toBeInTheDocument();
+    expect(within(dialog).queryByRole('radio', { name: /Altes Konto/u })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('radio', { name: /^Bank/u })).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('radio', { name: /PayPal/u }));
+    // movements up to 2026-05-20 are imported: the payment date (today) lies after them
+    expect(within(dialog).getByTestId('book-account-hint')).toHaveTextContent('Für diesen Tag sind noch keine Kontobewegungen importiert');
+    await user.click(within(dialog).getByRole('button', { name: /Entwurf erstellen/u }));
+    await within(dialog).findByTestId('post-entry');
+    expect(api.callsTo('POST /api/commands/receipt.book')[0]?.body).toMatchObject({ id: 'r-1', paymentAccount: 'bank', bankAccountId: 'ba-2' });
+  });
+
+  it('says the account is imported through the payment day when no movement was chosen', async () => {
+    const dated = { ...invoice, paymentHints: { alreadyPaid: true }, issueDate: '2026-05-03' };
+    mockApi(routes({}, BANK_SCOPES, dated));
+    const { user, dialog } = await openDialog();
+    await user.click(await within(dialog).findByRole('radio', { name: /PayPal/u }));
+    expect(within(dialog).getByTestId('book-account-hint')).toHaveTextContent('bis 20.05.2026 importiert');
+  });
+
+  it('searches another movement and books on it', async () => {
+    const api = mockApi(
+      routes({
+        'POST /api/commands/bank_transaction.list': (call) => ok({ transactions: call.body.text === 'Müller' ? [movement('t-9', { counterpartyName: 'Müller Papier' }), movement('t-small', { openAmount: -50_00 })] : [], nextAfterId: null, accounts: [] }),
+        'POST /api/commands/bank_transaction.match': () => ok(booked),
+      }),
+    );
+    const { user, dialog } = await openDialog();
+    await user.click(await within(dialog).findByRole('radio', { name: /Andere Kontobewegung suchen/u }));
+    await user.type(within(dialog).getByLabelText(/Suche nach Name/u), 'Müller');
+    const hit = await within(dialog).findByRole('radio', { name: /Müller Papier/u });
+    // a movement with less open than the receipt is shown but cannot be chosen
+    const small = await within(dialog).findByRole('radio', { name: /Offen sind nur/u });
+    expect(small).toBeDisabled();
+    await user.click(hit);
+    expect(hit).toBeChecked();
+    // the search stays open while one of its results is chosen
+    expect(within(dialog).getByTestId('book-search')).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: /Entwurf erstellen/u }));
+    await within(dialog).findByTestId('book-via');
+    expect(api.callsTo('POST /api/commands/bank_transaction.match')[0]?.body).toMatchObject({ id: 't-9' });
+    const search = api.callsTo('POST /api/commands/bank_transaction.list').at(-1)?.body;
+    expect(search).toMatchObject({ state: 'open', direction: 'out', order: 'newest', limit: 20, text: 'Müller' });
+  });
+
+  it('falls back to the one generic bank without the right to read the bank', async () => {
+    mockApi(routes({}, sessionView().scopes));
+    const { dialog } = await openDialog();
+    expect(within(dialog).getByRole('radio', { name: /^Bank/u })).toBeChecked();
+    expect(within(dialog).queryByRole('group', { name: 'Passende Kontobewegungen' })).not.toBeInTheDocument();
+    expect(within(dialog).queryByRole('radio', { name: /Girokonto/u })).not.toBeInTheDocument();
+    expect(within(dialog).getByLabelText(/Bezahlt am/u)).toBeInTheDocument();
+  });
+
+  it('works without movements when the query fails, with a quiet notice', async () => {
+    mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': () => fail(500, 'internal_error', 'boom') }));
+    const { dialog } = await openDialog();
+    expect(await within(dialog).findByTestId('book-payment-failed')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: /Entwurf erstellen/u })).toBeEnabled();
+  });
+
+  it('settles a payment of several documents with the parts of the proposal', async () => {
+    const group = { transaction: movement('t-g', { amount: -240_00, openAmount: -240_00 }), rule: 'numbers', sum: 240_00, ambiguous: false, strong: true, reasons: [{ code: 'number_in_remittance', number: 'ER-1' }], documents: [{ kind: 'receipt', id: 'r-1', number: 'ER-1', name: 'Papier Müller GmbH', openAmount: 120_00, date: '2026-05-03' }, { kind: 'receipt', id: 'r-2', number: 'ER-2', name: 'Papier Müller GmbH', openAmount: 120_00, date: '2026-05-04' }] };
+    const api = mockApi(routes({ 'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ collective: [group] })), 'POST /api/commands/bank_transaction.settle': () => ok(booked) }));
+    const { user, dialog } = await openDialog();
+    const radio = await within(dialog).findByRole('radio', { name: /Sammelzahlung/u });
+    expect(radio).toBeChecked();
+    expect(within(dialog).getByRole('list', { name: 'Dokumente der Sammelzahlung' })).toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: /Entwurf erstellen/u }));
+    await within(dialog).findByTestId('book-via');
+    expect(api.callsTo('POST /api/commands/bank_transaction.settle')[0]?.body).toEqual({ id: 't-g', parts: [{ receiptId: 'r-1' }, { receiptId: 'r-2' }] });
+  });
+
+  it('a foreign receipt booked on a movement asks for no paid amount and sends none', async () => {
+    const usd = { ...receipt('r-usd', '2026-05-03', 'Software Inc', 'USD'), kind: 'invoice', paymentHints: {}, fx: null };
+    const suggestion = { transaction: movement('t-usd', { amount: -92_00, openAmount: -92_00 }), step: 2, reasons: [{ code: 'number_in_remittance', number: 'ER-1' }], strong: false };
+    const api = mockApi(
+      routes(
+        { 'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ suggestions: [suggestion] })), 'POST /api/commands/fx_rate.find': () => ok({ rate: { currency: 'USD', date: '2026-05-03', source: 'ecb', rate: '1.10000000' } }), 'POST /api/commands/bank_transaction.match': () => ok(booked) },
+        BANK_SCOPES,
+        usd,
+      ),
+    );
+    const { user, dialog } = await openDialog('/receipts/r-usd');
+    expect(await within(dialog).findByLabelText(/Bezahlter Betrag/u)).toBeInTheDocument();
+    await user.click(await within(dialog).findByRole('radio', { name: /Papier Müller GmbH/u }));
+    expect(within(dialog).queryByLabelText(/Bezahlter Betrag/u)).not.toBeInTheDocument();
+    expect(within(dialog).getByTestId('book-fx-from-movement')).toHaveTextContent('92,00');
+    await user.click(within(dialog).getByRole('button', { name: /Entwurf erstellen/u }));
+    await within(dialog).findByTestId('book-via');
+    const body = api.callsTo('POST /api/commands/bank_transaction.match')[0]?.body;
+    expect(body).toMatchObject({ id: 't-usd', target: { receiptId: 'r-usd' } });
+    expect(JSON.stringify(body)).not.toContain('amount');
   });
 });

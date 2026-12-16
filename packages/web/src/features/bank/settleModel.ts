@@ -101,7 +101,7 @@ export function proposalParts(proposal: SettleProposal, currency: string, locale
 }
 
 /** The parts of a collective payment settled as it stands: one per document, no amounts (each takes what is open on it). */
-export function settleRequestParts(proposal: SettleProposal): Array<{ invoiceId: string } | { receiptId: string }> {
+export function settleRequestParts(proposal: Pick<SettleProposal, 'documents'>): Array<{ invoiceId: string } | { receiptId: string }> {
   return proposal.documents.map((document) => (document.kind === 'invoice' ? { invoiceId: document.id } : { receiptId: document.id }));
 }
 
