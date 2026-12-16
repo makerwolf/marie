@@ -80,7 +80,8 @@ Jeder Punkt führt zur passenden Seite im [Handbuch](docs/handbuch/README.md).
   Zeile.
 - [E-Rechnungen und Auslesen](docs/handbuch/e-rechnungen-und-auslesen.md):
   CII, UBL und ebInterface ohne OCR gelesen, auf Wunsch Feldvorschläge
-  durch ein lokales Modell (Ollama).
+  durch ein lokales Modell (Ollama); Scans und Fotos prüft eine eigene
+  Texterkennung gegen.
 - [Fremdwährung](docs/handbuch/fremdwaehrung.md),
   [wiederkehrende Belege](docs/handbuch/wiederkehrende-belege.md) und das
   [Anlagenverzeichnis](docs/handbuch/anlagen.md) mit Abschreibung und
@@ -124,7 +125,7 @@ Jeder Punkt führt zur passenden Seite im [Handbuch](docs/handbuch/README.md).
 ## Was noch fehlt
 
 Unter anderem: ein Lauf mit echten Daten, die Prüfung durch eine
-Steuerberatung, OCR für gescannte Belege, die Übermittlung an
+Steuerberatung, die Übermittlung an
 FinanzOnline per Webservice. Was gebaut ist, was offen ist und was bewusst
 weggelassen wird, steht in der [Roadmap](docs/ROADMAP.md). Offene
 Entscheidungen sammeln [OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md) und die

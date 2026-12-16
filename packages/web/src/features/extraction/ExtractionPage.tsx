@@ -43,6 +43,11 @@ function StateCard({ setting, canCheck }: { setting: Setting; canCheck: boolean 
         </dl>
       )}
       {setting.state === 'ollama' && <p className="muted">{setting.onThisMachine ? t('extractionSetup.state.here') : t('extractionSetup.state.network')}</p>}
+      {setting.state === 'ollama' && (
+        <p className="muted" data-testid="extraction-ocr-state">
+          {setting.textRecognition ? t('extractionSetup.state.ocrOn') : t('extractionSetup.state.ocrOff')}
+        </p>
+      )}
       {canCheck && setting.state === 'ollama' && <StoredCheck stored={stored} model={setting.model ?? ''} />}
     </section>
   );

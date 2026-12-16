@@ -25,6 +25,7 @@
     "db:up": "docker compose -f docker-compose.dev.yml up -d --wait",
     "db:down": "docker compose -f docker-compose.dev.yml down",
     "db:migrate": "tsc -b && MARIE_DATABASE_OWNER_URL=${MARIE_DATABASE_OWNER_URL:-postgres://marie_owner:marie-dev-only@localhost:54329/marie} node packages/db/dist/cli.js migrate",
+    "ocr:models": "node scripts/fetch-ocr-models.mjs",
     "server": "tsc -b && node --env-file-if-exists=.env packages/server/dist/serve.js",
     "auth:reset": "tsc -b && node --env-file-if-exists=.env packages/server/dist/admin-main.js reset",
     "secrets:reseal": "tsc -b && node --env-file-if-exists=.env packages/server/dist/admin-main.js reseal",

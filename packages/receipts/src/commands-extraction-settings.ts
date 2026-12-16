@@ -104,16 +104,16 @@ export function registerExtractionSettingsCommands(registry: CommandRegistry, ex
       name: 'extraction_settings.get',
       description:
         'Read how this organization reads documents with a model: state (undecided: nothing chosen yet; off: chosen to work without; ollama: an address and the tag of a vision model), url, model, ' +
-        'onThisMachine (a loopback address: documents do not leave this machine), trustedNetwork (the statement that a machine of the own network is trusted) and inboxWaiting ' +
+        'onThisMachine (a loopback address: documents do not leave this machine), trustedNetwork (the statement that a machine of the own network is trusted), textRecognition (whether the server reads the text of scans and photos itself to check the values of the model) and inboxWaiting ' +
         '(receipts in the inbox with a document a model can read and no run yet: what receipt.extract_inbox would read). Reads no document and calls no provider.',
       input: z.object({}),
-      output: settingOutput.extend({ onThisMachine: z.boolean(), inboxWaiting: z.int() }),
+      output: settingOutput.extend({ onThisMachine: z.boolean(), textRecognition: z.boolean(), inboxWaiting: z.int() }),
       scope: 'receipts:read',
       risk: 'read',
       handler: async (_input, context) => {
         const record = await store(context).current();
         const waiting = await repository(context).listWaitingForModel(MODEL_READABLE_TYPES, 1);
-        return { ...shown(record), onThisMachine: onThisMachine(record?.url ?? null), inboxWaiting: waiting.total };
+        return { ...shown(record), onThisMachine: onThisMachine(record?.url ?? null), textRecognition: (await extraction?.textRecognition?.()) ?? false, inboxWaiting: waiting.total };
       },
     }),
   );

@@ -2,6 +2,14 @@
 
 Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-releases)).
 
+## Unreleased
+
+### New
+
+- **Scans and photos are checked too:** a text recognition on the server reads
+  them a second time, and MARIE marks which values of the model it confirms.
+  Without Docker run `pnpm ocr:models` once.
+
 ## 2026.12.0-alpha.2 (2026-12-14)
 
 The second alpha: better receipt recognition, finding things in lists, and

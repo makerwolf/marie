@@ -142,8 +142,13 @@ A model reads the values of a receipt's document and fills them in as
 proposed values, each with a mark that says how well the document supports
 it. A person confirms every value; extraction never books. An organization
 has decided for it, against it, or not yet.
-_Avoid_: OCR (reading text from an image, a part at most), Auslesen as a
+_Avoid_: OCR (that is text recognition, below), Auslesen as a
 name (the pages keep the verb "lesen"), AI, recognition
+
+**Text recognition** (Texterkennung):
+Reads the text of a scan or photo a second time, independently of the model,
+so that the proposed values can be checked against it. It proposes nothing.
+_Avoid_: extraction (which proposes values)
 
 **Subject** (Gegenstand):
 What was bought or sold, in a few words as the document says it ("Diesel",

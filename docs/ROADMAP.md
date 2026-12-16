@@ -55,7 +55,7 @@ What stands between this state and the MVP, in this order:
    monitors for thresholds on the overview (slice 4); the private share
    of a receipt line (slice 3) and the recapitulative statement as a
    list (slice 5). Open: the private use of an asset (Q-56).
-4. **What makes daily use comfortable.** OCR for scans, intake by mail and
+4. **What makes daily use comfortable.** Intake by mail and
    phone camera, supplier rules, reminders.
 
 ## Phase 0 – Foundations and spikes
@@ -231,8 +231,12 @@ Built:
   the due day, running templates of the old system keep recurring
   ([ADR-0044](adr/0044-recurring-receipts-made-in-marie.md), slice 1)
 
+- Local text recognition of scans and photos, to check what the model read
+  ([ADR-0059](adr/0059-local-text-recognition-for-scans.md),
+  [notes](spikes/0045-local-ocr-notes.md)); never run over real receipts
+
 Open:
-- OCR for scans; a cloud provider
+- A cloud provider; extraction from recognised text without a vision model
 - A first run of the extraction through the server with a real model
 - Calibrated confidence, the place of a value on the document, duplicate
   detection by supplier and number
