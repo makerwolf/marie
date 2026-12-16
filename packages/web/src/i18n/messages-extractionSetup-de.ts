@@ -13,6 +13,8 @@ export const extractionSetupDe = {
   'extractionSetup.state.model': 'Modell',
   'extractionSetup.state.here': 'Diese Adresse ist dieser Rechner: Die Belege verlassen ihn nicht.',
   'extractionSetup.state.network': 'Die Seiten eines Belegs gehen unverschlüsselt an diesen Rechner in Ihrem Netz.',
+  'extractionSetup.state.ocrOn': 'Scans und Fotos: MARIE liest ihren Text zusätzlich selbst auf diesem Server und vergleicht die Werte des Modells damit.',
+  'extractionSetup.state.ocrOff': 'Scans und Fotos: Die Werte des Modells können nicht gegengeprüft werden, weil auf diesem Server die Dateien der Texterkennung fehlen. Wie sie dorthin kommen, steht im Handbuch unter „Betrieb“.',
   'extractionSetup.state.notOwner': 'Nur die Inhaberin oder der Inhaber der Firma richtet die Belegerkennung ein oder ändert sie.',
   'extractionSetup.state.loading': 'Der Stand wird geladen …',
   'extractionSetup.stored.checking': 'Die gespeicherte Adresse wird geprüft …',

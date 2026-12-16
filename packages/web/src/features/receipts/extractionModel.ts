@@ -13,7 +13,7 @@ export type FieldLevel = ModelField['level'];
 
 /**
  * The reasons that can lower a value, the most telling first. Only the first one found is said on the page. The codes that only
- * confirm (`grounded`, `role_confirmed`, `arithmetic_ok`, `format_ok`, `kind_keyword`) and those of absent values (`value_absent`,
+ * confirm (`grounded`, `ocr_grounded`, `role_confirmed`, `arithmetic_ok`, `format_ok`, `kind_keyword`) and those of absent values (`value_absent`,
  * `absent_hinted`, `absent_no_hint`, `required_missing`: such a field has no value to mark) are not here.
  */
 export const LOWERING_REASONS = [
@@ -30,6 +30,7 @@ export const LOWERING_REASONS = [
   'no_tax_summary',
   'kind_no_keyword',
   'role_unknown',
+  'ocr_not_found',
   'role_not_checked',
   'sign_inferred',
   'no_text_layer',
@@ -50,6 +51,11 @@ export function tellingReason(field: Pick<ModelField, 'level' | 'reasons'>, opti
 /** Every proposed value comes from a document without a text layer: the note says so once and the fields do not repeat it. */
 export function allWithoutTextLayer(run: ModelRun): boolean {
   return run.fields.length > 0 && run.fields.every((field) => field.reasons.includes('no_text_layer'));
+}
+
+/** The document is a scan or photo whose text the server's own text recognition read (ADR-0059): the note says where the cross-check came from. */
+export function checkedByTextRecognition(run: ModelRun): boolean {
+  return run.fields.some((field) => field.reasons.includes('ocr_grounded') || field.reasons.includes('ocr_not_found'));
 }
 
 export interface FieldMarkInfo {

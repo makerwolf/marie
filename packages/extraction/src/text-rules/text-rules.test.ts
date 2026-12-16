@@ -37,7 +37,7 @@ describe('one tax rate', () => {
   it('leaves out what it was not asked for: no null, no guess', () => {
     const f = read(ONE_RATE);
     for (const key of ['dueDate', 'serviceDate', 'iban', 'paymentReference', 'taxNote', 'subject', 'lines', 'supplierAddress']) expect(f).not.toHaveProperty(key);
-    expect(Object.values(f).every((field) => field.value !== null)).toBe(true);
+    expect(Object.values(f).every((field) => field?.value !== null)).toBe(true);
   });
 
   it('finds the breakdown when base and tax stand on lines of their own', () => {

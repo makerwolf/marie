@@ -1,2 +1,5 @@
 packages:
   - "packages/*"
+# Install scripts that are not run. protobufjs (through onnxruntime-web) only prints a version hint in its script.
+allowBuilds:
+  protobufjs: false

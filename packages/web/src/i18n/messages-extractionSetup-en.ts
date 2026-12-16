@@ -13,6 +13,8 @@ export const extractionSetupEn = {
   'extractionSetup.state.model': 'Model',
   'extractionSetup.state.here': 'This address is this machine: receipts do not leave it.',
   'extractionSetup.state.network': 'The pages of a receipt travel unencrypted to this machine in your network.',
+  'extractionSetup.state.ocrOn': 'Scans and photos: MARIE also reads their text itself on this server and compares the values of the model with it.',
+  'extractionSetup.state.ocrOff': 'Scans and photos: the values of the model cannot be cross-checked, because the files of the text recognition are missing on this server. The handbook says under “Betrieb” how to get them.',
   'extractionSetup.state.notOwner': 'Only the owner of the company sets up or changes receipt recognition.',
   'extractionSetup.state.loading': 'Loading the status …',
   'extractionSetup.stored.checking': 'Checking the stored address …',
