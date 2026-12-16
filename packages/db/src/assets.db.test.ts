@@ -257,7 +257,6 @@ describe.skipIf(!databaseTestsEnabled)('the asset register on PostgreSQL', () =>
     const withShare = async (net: number, tax: number, taxCode: string, privateShareBp: number): Promise<string> => {
       const id = await readyReceipt(orgs.main, [{ description: 'Notebook', category: 'AT:ea.low_value_assets', taxCode, net, tax }]);
       const line = ((await run(orgs.main, 'receipt.get', { id }))['lines'] as Array<Record<string, any>>)[0] as Record<string, any>;
-      await run(orgs.main, 'receipt.reopen', { id });
       await run(orgs.main, 'receipt.update', { id, lines: [{ description: 'Notebook', accountId: line['accountId'], taxCodeKey: taxCode, net, tax, privateShareBp }] });
       await run(orgs.main, 'receipt.mark_ready', { id });
       return id;
