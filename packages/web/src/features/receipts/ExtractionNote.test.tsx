@@ -317,3 +317,61 @@ describe('ExtractionNote, reading a receipt in review once more', () => {
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
   });
 });
+
+const rules = (overrides: Record<string, unknown> = {}) =>
+  ({
+    method: 'rules' as const,
+    outcome: 'applied' as const,
+    pipelineVersion: 'text-rules-2',
+    durationMs: 8,
+    problems: [],
+    fields: [field('documentNumber', 'supported'), field('issueDate', 'check', ['role_unknown']), field('grossTotal', 'supported')],
+    createdAt: '2026-12-17T10:00:00Z',
+    ...overrides,
+  }) as never;
+const noModel = { providerOn: false, provider: null, model: null, setting: 'undecided' as const, jobRunning: false };
+
+describe('ExtractionNote, run of the rules over the text of a PDF (ADR-0060)', () => {
+  it('says where the values come from, that nothing left the server and no model was used, and that the person checks', () => {
+    renderIn(<ExtractionNote extraction={rules()} state={noModel} receiptId="r-1" status="needs_review" mimeType="application/pdf" canWrite canSetUp />);
+    expect(screen.getByText('Aus dem Text des PDFs gelesen')).toBeInTheDocument();
+    const from = screen.getByTestId('extraction-from');
+    expect(from).toHaveTextContent('Nichts hat den Server verlassen');
+    expect(from).toHaveTextContent('kein Modell');
+    expect(from).toHaveTextContent('Jeder Wert ist ein Vorschlag');
+    expect(screen.getByTestId('extraction-look')).toHaveTextContent('Bitte prüfen Sie ein Feld.');
+    // no model is set up: nothing to read again with, and no claim that nothing can be read
+    expect(screen.queryByTestId('extract-again')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('extraction-hint')).not.toBeInTheDocument();
+    expect(screen.queryByText(/lokalen Modell gelesen/u)).not.toBeInTheDocument();
+  });
+
+  it('offers a second reading by a model once one is set up', () => {
+    renderIn(<ExtractionNote extraction={rules()} state={idle} receiptId="r-1" status="needs_review" mimeType="application/pdf" canWrite />);
+    expect(screen.getByRole('button', { name: 'Noch einmal lesen lassen' })).toBeInTheDocument();
+  });
+
+  it('says that nothing went into the receipt when it was changed meanwhile', () => {
+    renderIn(<ExtractionNote extraction={rules({ outcome: 'not_applied' })} state={noModel} />);
+    expect(screen.getByTestId('extraction-from')).toHaveTextContent('Es wurde nichts in den Beleg übernommen');
+    expect(screen.queryByTestId('extraction-look')).not.toBeInTheDocument();
+  });
+
+  it('while the rules read it says so in plain words, without a model', () => {
+    renderIn(<ExtractionNote extraction={null} state={{ ...noModel, jobRunning: true }} receiptId="r-1" status="inbox" mimeType="application/pdf" canWrite />);
+    expect(screen.getByRole('status')).toHaveTextContent('MARIE liest den Text des PDFs');
+    expect(screen.queryByText(/lokales Modell liest/u)).not.toBeInTheDocument();
+  });
+
+  it('keeps the hint to set up a model for an unread receipt, and it does not claim that nothing can be read', async () => {
+    renderIn(<ExtractionNote extraction={null} state={{ ...noModel }} receiptId="r-1" status="inbox" mimeType="image/jpeg" canWrite canSetUp />, { router: true });
+    expect(await screen.findByTestId('extraction-hint')).toHaveTextContent('PDFs mit Text liest MARIE auch ohne Modell');
+    expect(screen.getByTestId('extraction-hint')).toHaveTextContent('Fotos und Scans');
+  });
+
+  it('speaks English', () => {
+    renderIn(<ExtractionNote extraction={rules()} state={noModel} />, { locale: 'en' });
+    expect(screen.getByText('Read from the text of the PDF')).toBeInTheDocument();
+    expect(screen.getByTestId('extraction-from')).toHaveTextContent('Nothing left the server, and no model was used');
+  });
+});

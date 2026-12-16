@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "c904719bdf8017c0";
+export const GENERATED_COMMANDS_VERSION = "0520d32218a1394e";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -12866,6 +12866,27 @@ export interface CommandTypes {
           }[];
         }[];
         createdAt: string;
+      } | {
+        method: "rules";
+        outcome: "applied" | "not_applied" | "failed";
+        pipelineVersion: string;
+        durationMs: number;
+        problems: {
+          code: string;
+          message: string;
+        }[];
+        fields: {
+          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+          confidence: number | null;
+          level: "supported" | "check" | "doubt";
+          reasons: string[];
+          unchanged: boolean;
+          held?: {
+            position: number;
+            reason: string;
+          }[];
+        }[];
+        createdAt: string;
       }) | null;
       checks: {
         code: string;
@@ -13005,6 +13026,27 @@ export interface CommandTypes {
           provider: string;
           model: string;
           modelDigest: string | null;
+          pipelineVersion: string;
+          durationMs: number;
+          problems: {
+            code: string;
+            message: string;
+          }[];
+          fields: {
+            name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+            confidence: number | null;
+            level: "supported" | "check" | "doubt";
+            reasons: string[];
+            unchanged: boolean;
+            held?: {
+              position: number;
+              reason: string;
+            }[];
+          }[];
+          createdAt: string;
+        } | {
+          method: "rules";
+          outcome: "applied" | "not_applied" | "failed";
           pipelineVersion: string;
           durationMs: number;
           problems: {
@@ -13195,6 +13237,27 @@ export interface CommandTypes {
           provider: string;
           model: string;
           modelDigest: string | null;
+          pipelineVersion: string;
+          durationMs: number;
+          problems: {
+            code: string;
+            message: string;
+          }[];
+          fields: {
+            name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+            confidence: number | null;
+            level: "supported" | "check" | "doubt";
+            reasons: string[];
+            unchanged: boolean;
+            held?: {
+              position: number;
+              reason: string;
+            }[];
+          }[];
+          createdAt: string;
+        } | {
+          method: "rules";
+          outcome: "applied" | "not_applied" | "failed";
           pipelineVersion: string;
           durationMs: number;
           problems: {
@@ -13424,6 +13487,27 @@ export interface CommandTypes {
           }[];
         }[];
         createdAt: string;
+      } | {
+        method: "rules";
+        outcome: "applied" | "not_applied" | "failed";
+        pipelineVersion: string;
+        durationMs: number;
+        problems: {
+          code: string;
+          message: string;
+        }[];
+        fields: {
+          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+          confidence: number | null;
+          level: "supported" | "check" | "doubt";
+          reasons: string[];
+          unchanged: boolean;
+          held?: {
+            position: number;
+            reason: string;
+          }[];
+        }[];
+        createdAt: string;
       }) | null;
       checks: {
         code: string;
@@ -13556,6 +13640,27 @@ export interface CommandTypes {
         provider: string;
         model: string;
         modelDigest: string | null;
+        pipelineVersion: string;
+        durationMs: number;
+        problems: {
+          code: string;
+          message: string;
+        }[];
+        fields: {
+          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+          confidence: number | null;
+          level: "supported" | "check" | "doubt";
+          reasons: string[];
+          unchanged: boolean;
+          held?: {
+            position: number;
+            reason: string;
+          }[];
+        }[];
+        createdAt: string;
+      } | {
+        method: "rules";
+        outcome: "applied" | "not_applied" | "failed";
         pipelineVersion: string;
         durationMs: number;
         problems: {
@@ -13925,6 +14030,27 @@ export interface CommandTypes {
           }[];
         }[];
         createdAt: string;
+      } | {
+        method: "rules";
+        outcome: "applied" | "not_applied" | "failed";
+        pipelineVersion: string;
+        durationMs: number;
+        problems: {
+          code: string;
+          message: string;
+        }[];
+        fields: {
+          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+          confidence: number | null;
+          level: "supported" | "check" | "doubt";
+          reasons: string[];
+          unchanged: boolean;
+          held?: {
+            position: number;
+            reason: string;
+          }[];
+        }[];
+        createdAt: string;
       }) | null;
       checks: {
         code: string;
@@ -14068,6 +14194,27 @@ export interface CommandTypes {
           }[];
         }[];
         createdAt: string;
+      } | {
+        method: "rules";
+        outcome: "applied" | "not_applied" | "failed";
+        pipelineVersion: string;
+        durationMs: number;
+        problems: {
+          code: string;
+          message: string;
+        }[];
+        fields: {
+          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+          confidence: number | null;
+          level: "supported" | "check" | "doubt";
+          reasons: string[];
+          unchanged: boolean;
+          held?: {
+            position: number;
+            reason: string;
+          }[];
+        }[];
+        createdAt: string;
       }) | null;
       checks: {
         code: string;
@@ -14192,6 +14339,27 @@ export interface CommandTypes {
         provider: string;
         model: string;
         modelDigest: string | null;
+        pipelineVersion: string;
+        durationMs: number;
+        problems: {
+          code: string;
+          message: string;
+        }[];
+        fields: {
+          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+          confidence: number | null;
+          level: "supported" | "check" | "doubt";
+          reasons: string[];
+          unchanged: boolean;
+          held?: {
+            position: number;
+            reason: string;
+          }[];
+        }[];
+        createdAt: string;
+      } | {
+        method: "rules";
+        outcome: "applied" | "not_applied" | "failed";
         pipelineVersion: string;
         durationMs: number;
         problems: {
@@ -14389,6 +14557,27 @@ export interface CommandTypes {
           }[];
         }[];
         createdAt: string;
+      } | {
+        method: "rules";
+        outcome: "applied" | "not_applied" | "failed";
+        pipelineVersion: string;
+        durationMs: number;
+        problems: {
+          code: string;
+          message: string;
+        }[];
+        fields: {
+          name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+          confidence: number | null;
+          level: "supported" | "check" | "doubt";
+          reasons: string[];
+          unchanged: boolean;
+          held?: {
+            position: number;
+            reason: string;
+          }[];
+        }[];
+        createdAt: string;
       }) | null;
       checks: {
         code: string;
@@ -14516,6 +14705,27 @@ export interface CommandTypes {
           provider: string;
           model: string;
           modelDigest: string | null;
+          pipelineVersion: string;
+          durationMs: number;
+          problems: {
+            code: string;
+            message: string;
+          }[];
+          fields: {
+            name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+            confidence: number | null;
+            level: "supported" | "check" | "doubt";
+            reasons: string[];
+            unchanged: boolean;
+            held?: {
+              position: number;
+              reason: string;
+            }[];
+          }[];
+          createdAt: string;
+        } | {
+          method: "rules";
+          outcome: "applied" | "not_applied" | "failed";
           pipelineVersion: string;
           durationMs: number;
           problems: {
@@ -14786,6 +14996,27 @@ export interface CommandTypes {
           provider: string;
           model: string;
           modelDigest: string | null;
+          pipelineVersion: string;
+          durationMs: number;
+          problems: {
+            code: string;
+            message: string;
+          }[];
+          fields: {
+            name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+            confidence: number | null;
+            level: "supported" | "check" | "doubt";
+            reasons: string[];
+            unchanged: boolean;
+            held?: {
+              position: number;
+              reason: string;
+            }[];
+          }[];
+          createdAt: string;
+        } | {
+          method: "rules";
+          outcome: "applied" | "not_applied" | "failed";
           pipelineVersion: string;
           durationMs: number;
           problems: {

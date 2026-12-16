@@ -131,9 +131,10 @@ describe.skipIf(!databaseTestsEnabled)('the extraction setting on PostgreSQL', (
     await run(orgs.main, 'receipt.capture', { fileName: 'b.pdf', contentBase64: encodeBase64(samplePdf('db-b')) });
     reserved.clear();
     await run(orgs.main, 'receipt.capture', { fileName: 'note.xml', contentBase64: encodeBase64(new TextEncoder().encode('<?xml version="1.0"?><note>x</note>')) });
-    // another organization has the same kind of receipt but no setting: it reads nothing and counts its own only
+    // another organization has the same kind of receipt but no setting: no model reads it (the rules of ADR-0060 are asked for) and it counts its own only
     const foreign = await run(orgs.other, 'receipt.capture', { fileName: 'c.pdf', contentBase64: encodeBase64(samplePdf('db-c')) });
-    expect(foreign['receipt'].extractionState).toMatchObject({ providerOn: false, setting: 'undecided', jobRunning: false });
+    expect(foreign['receipt'].extractionState).toMatchObject({ providerOn: false, setting: 'undecided', jobRunning: true });
+    expect(started.at(-1)).toMatchObject({ kind: 'rules', organizationId: orgs.other.id });
     expect(await run(orgs.main, 'extraction_settings.get', {})).toMatchObject({ inboxWaiting: 2 });
     expect(await run(orgs.other, 'extraction_settings.get', {})).toMatchObject({ inboxWaiting: 1 });
 
