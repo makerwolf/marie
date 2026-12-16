@@ -24,6 +24,17 @@ Definitions, edge-case decisions and the full result tables are in
 pnpm --filter @marie/bench bench -- --dataset packages/bench/fixtures/synthetic --extractor pdf-text-baseline
 ```
 
+The reader by rules of ADR-0060 runs without a model and has its own options:
+
+```bash
+pnpm --filter @marie/bench bench -- --dataset <dir> --extractor text-rules [--own-vat <id>]... [--own-vat-from-set] [--no-company-name]
+```
+
+`--own-vat` names an own VAT id (repeatable) so that it is not taken for the
+supplier's; `--own-vat-from-set` takes the id that occurs in most PDFs of the
+chosen split (in memory, never printed or stored); `--no-company-name`
+leaves the supplier's name out, to measure it apart.
+
 `pnpm --filter @marie/bench generate` rebuilds the synthetic set from its
 seed. Result files go to the ignored folder `packages/bench/results/`.
 
