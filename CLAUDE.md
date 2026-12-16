@@ -1147,6 +1147,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 ## Waiting for the owner
 
+- Reverse charge without a false rate hint (2026-12-16, no migration): `pnpm
+  web:build`, restart the server; open the Adobe receipt (code "Reverse Charge –
+  Auslandsleistung", 0 %): the hint "Der Satz 0 % weicht ab" must be gone.
+
 - Reading text PDFs without a model (ADR-0060, proposed 2026-12-16,
   nothing built): decide the two open points at its end.
 
