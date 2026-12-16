@@ -25,6 +25,8 @@ type Kind = 'pdf' | 'image' | 'xml' | 'other';
 
 /** What `source` holds while a draw list is shown: no file. */
 const NO_BYTES = new ArrayBuffer(0);
+/** `saveError` when a draw list has no PDF to save: the viewer then shows `drawn.noPdf`. */
+const NO_PDF = Symbol('no PDF');
 
 function kindOf(mimeType: string): Kind {
   if (mimeType === 'application/pdf') return 'pdf';
@@ -275,7 +277,8 @@ export function DocumentViewer({
     const context = target.getContext('2d');
     if (context === null) return;
     paintDrawing(context, drawn, Math.min(page, drawn.drawing.pages.length) - 1, scale * factor, rotation);
-  }, [drawn, natural, page, scale, rotation, stage.width, dpr]);
+    // The list stands for `drawn`: the object around it is new with every render of the caller, and nothing is to be painted again then.
+  }, [drawn?.drawing, natural, page, scale, rotation, stage.width, dpr]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const zoom = (direction: 1 | -1): void => {
     setCustom(clamp(scale * (direction === 1 ? ZOOM_STEP : 1 / ZOOM_STEP), maxScale));
@@ -347,7 +350,10 @@ export function DocumentViewer({
       setSaving(true);
       setSaveError(undefined);
       drawn.savePdf().then(
-        (bytes) => downloadBlob(fileName, new Blob([bytes], { type: mimeType })),
+        (bytes) => {
+          if (bytes === undefined) setSaveError(NO_PDF);
+          else downloadBlob(fileName, new Blob([bytes], { type: mimeType }));
+        },
         (error: unknown) => setSaveError(error),
       ).finally(() => setSaving(false));
       return;
@@ -420,7 +426,7 @@ export function DocumentViewer({
       <div ref={stageRef} className={styles['stage']} style={room > 0 ? { paddingTop: `calc(var(--space-2) + ${room}px)`, paddingLeft: `calc(var(--space-2) + ${room}px)` } : undefined} tabIndex={0} role="region" aria-label={t('viewer.region', { name: fileName })}>
         {saveError !== undefined && (
           <div className={styles['message']}>
-            <ErrorNotice error={saveError} />
+            {saveError === NO_PDF ? <Alert kind="error">{drawn?.noPdf}</Alert> : <ErrorNotice error={saveError} />}
           </div>
         )}
         {renderError !== undefined && (

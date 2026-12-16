@@ -6,6 +6,7 @@ import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { describe, expect, it } from 'vitest';
 import { domesticStandard } from '../samples/invoices.js';
 import { longInvoice, toPrintable } from '../samples/printable.js';
+import { withoutExif } from './draw-list.js';
 import { LAYOUT_FONTS, MARIE_STANDARD_LAYOUT, drawInvoice, renderIssuedInvoice, type DocumentLayoutV1, type Drawing, type LayoutFrameReport, type OwnFontFiles, type PrintableInvoice } from './index.js';
 
 const createdAt = new Date('2026-11-25T12:00:00Z');
@@ -167,5 +168,16 @@ describe('drawInvoice', () => {
     const name = runsOf(mixed, 0).find((run) => run.g.length === 'Ωmega Αθήνα'.replace(/ /g, '').length);
     expect(name).toBeDefined();
     for (const id of name!.g) expect(mixed.glyphs[String(id)]).toBeTruthy();
+  });
+});
+
+describe('withoutExif', () => {
+  it('drops the EXIF segment of a JPEG and leaves everything else', () => {
+    const head = [0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2];
+    const exif = [0xff, 0xe1, 0, 6, 0x45, 0x78, 0x69, 0x66];
+    const rest = [0xff, 0xee, 0, 3, 9, 0xff, 0xda, 0, 2, 0xff, 0xe1, 7, 0xff, 0xd9];
+    expect([...withoutExif(new Uint8Array([...head, ...exif, ...rest]))]).toEqual([...head, ...rest]);
+    const png = tinyPng(2, 2);
+    expect(withoutExif(png)).toBe(png);
   });
 });

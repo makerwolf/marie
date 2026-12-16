@@ -166,12 +166,6 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
   const hints = warningsOf(problems);
   const extraIds = extrasOf(working.layout).map((extra) => extra.id);
   const marks = useMemo(() => marksOf(problems, extraIds), [problems, extraIds.join('|')]); // eslint-disable-line react-hooks/exhaustive-deps
-  // The download of the fast preview is the real PDF of the layout as it is now.
-  const savePdf = useCallback(async (): Promise<ArrayBuffer> => {
-    const bytes = await preview.loadPdf();
-    if (bytes === undefined) throw new Error(t('layouts.preview.noPdf'));
-    return bytes;
-  }, [preview.loadPdf, t]); // eslint-disable-line react-hooks/exhaustive-deps
   const accordion = useMemo(() => ({ open: selection?.section, onToggle: toggle, marks }), [selection?.section, toggle, marks]);
 
   // The open section comes into view in the panel, and a choice made by a click or from a list also takes the focus to its heading.
@@ -249,15 +243,17 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
   // It floats over the lower corner of the preview and takes no room anywhere, so nothing moves when it comes and goes. While the page is drawn again it is a small turning circle
   // (it shows only when drawing takes longer than a moment); the sentence stays in it for a screen reader.
   const hasPage = preview.bytes !== undefined || preview.drawing !== undefined;
+  const stale = errors.length > 0 && hasPage;
   const previewState = (
-    <p className={`hint ${styles['previewState']}`} role="status" data-testid="layout-preview-state" data-busy={preview.checking ? 'true' : undefined}>
-      {preview.checking ? (
+    <p className={`hint ${styles['previewState']}`} role="status" data-testid="layout-preview-state" data-busy={preview.checking && !stale ? 'true' : undefined}>
+      {/* The sentence about the last valid page stays while the next one is checked: it would blink with every change. */}
+      {stale ? (
+        t('layouts.preview.stale')
+      ) : preview.checking ? (
         <>
           <span className={styles['spinner']} aria-hidden="true" />
           <span className="visually-hidden">{t('layouts.preview.updating')}</span>
         </>
-      ) : errors.length > 0 && hasPage ? (
-        t('layouts.preview.stale')
       ) : !hasPage ? (
         t('layouts.preview.none')
       ) : (
@@ -402,7 +398,7 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
                 fileId="layout-preview"
                 mimeType="application/pdf"
                 fileName={t('layouts.preview.name')}
-                {...(preview.shown === 'drawing' && preview.drawing !== undefined ? { drawn: { ...preview.drawing, savePdf } } : preview.bytes !== undefined ? { bytes: preview.bytes } : {})}
+                {...(preview.shown === 'drawing' && preview.drawing !== undefined ? { drawn: { ...preview.drawing, savePdf: preview.loadPdf, noPdf: t('layouts.preview.noPdf') } } : preview.bytes !== undefined ? { bytes: preview.bytes } : {})}
                 defaultFit="width"
                 {...(wide && showFrames && { gutter: RULER_PX })}
                 {...(wide && showFrames && preview.pageMm !== undefined && {

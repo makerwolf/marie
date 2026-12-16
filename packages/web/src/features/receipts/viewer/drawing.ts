@@ -19,7 +19,9 @@ export interface DrawnDocument {
   readonly drawing: Drawing;
   readonly images: DrawingImages;
   /** The real PDF of the same page (the download button of the viewer gives that, not a picture). */
-  readonly savePdf: () => Promise<ArrayBuffer>;
+  readonly savePdf: () => Promise<ArrayBuffer | undefined>;
+  /** What the viewer says when `savePdf` made none (the layout has problems). */
+  readonly noPdf: string;
 }
 
 const glyphPaths = new WeakMap<Drawing, Map<number, Path2D>>();

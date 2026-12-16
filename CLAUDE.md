@@ -1098,6 +1098,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   pull a guide out of a ruler, take it to a corner of a frame (it snaps only
   near the corner), move an element onto it, delete it with Entf, and look at
   the section "Hilfslinien"; not seen on a real screen reader or in English.
+  Fast preview (2026-12-16, no migration): `pnpm web:build`, restart the
+  server; edit a layout with "PDF-Vorschau" off and on, with the own logo and
+  the own letter paper, and compare the two pictures; look at the one-line
+  "ENTWURF" on a draft too. Not seen on a phone or in English.
 
 - Reading again and the hint (ADR-0057): `pnpm db:migrate` (migration
   0093), `pnpm web:build`, restart the server; the installation on port

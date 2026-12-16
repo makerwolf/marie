@@ -82,6 +82,23 @@ function loadFont(path: string): unknown {
   return parsed;
 }
 
+/**
+ * The bytes of a JPEG without its EXIF segments, any other image as it is. PDFKit turns a JPEG by its EXIF orientation itself (the recorded matrices hold the turn);
+ * a browser would turn it a second time when it decodes the file (`imageOrientation: 'none'` does not keep Chromium from it).
+ */
+export function withoutExif(bytes: Uint8Array): Uint8Array {
+  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return bytes;
+  const parts: Uint8Array[] = [bytes.subarray(0, 2)];
+  let at = 2;
+  while (at + 4 <= bytes.length && bytes[at] === 0xff && bytes[at + 1] !== 0xda) {
+    const end = at + 2 + ((bytes[at + 2]! << 8) | bytes[at + 3]!);
+    if (bytes[at + 1] !== 0xe1) parts.push(bytes.subarray(at, end));
+    at = end;
+  }
+  parts.push(bytes.subarray(at));
+  return Buffer.concat(parts);
+}
+
 /** The loosely typed parts of pdfkit that the recorder touches. */
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -359,7 +376,7 @@ class Recorder implements DrawHooks {
     for (const page of this.pages) for (const op of page.ops) if (op.t === 'i') used.add(op.k);
     for (const hash of used) {
       const image = this.images.get(hash);
-      if (image !== undefined) images[hash] = { mimeType: image.mimeType, contentBase64: knownImages.has(hash) ? null : Buffer.from(image.bytes).toString('base64') };
+      if (image !== undefined) images[hash] = { mimeType: image.mimeType, contentBase64: knownImages.has(hash) ? null : Buffer.from(withoutExif(image.bytes)).toString('base64') };
     }
     return { widthPt: PAGE_WIDTH, heightPt: PAGE_HEIGHT, pages: this.pages.map((page) => ({ ops: page.ops })), glyphs: this.glyphs, images };
   }

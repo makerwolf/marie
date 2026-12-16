@@ -69,7 +69,7 @@ export const layoutsDe = {
   'layouts.preview.none': 'Noch keine Vorschau.',
   'layouts.preview.pdf': 'PDF-Vorschau',
   'layouts.preview.pdf.lead': 'Aus: eine schnelle Vorschau, die beim Bearbeiten kaum flimmert. An: die echte PDF-Seite, wie sie gedruckt wird. Der Download gibt in beiden Fällen das PDF.',
-  'layouts.preview.noPdf': 'Das PDF kann nicht erzeugt werden, solange die Vorlage Probleme hat.',
+  'layouts.preview.noPdf': 'Das PDF kann nicht erzeugt werden, solange das Layout Probleme hat.',
   'layouts.frames.show': 'Rahmen zeigen',
   'layouts.frames.lead': 'Logo, Kontaktblock, Belegdaten, Zahlungscode und Fußzeilenspalten lassen sich auf der Seite ziehen, ein Klick wählt sie aus und öffnet ihre Einstellungen. Mit gedrückter Alt-Taste ziehen Sie ein Element mit festem Platz an eine freie Position. Alles davon geht auch in den Feldern.',
   'layouts.frames.region': 'Rahmen der Elemente auf der Seite',
