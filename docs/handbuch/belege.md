@@ -289,8 +289,7 @@ Rückfrage offen, sagt das ein Satz oben im Dialog mit einem Link; das Buchen bl
    - **Buchungstext (freiwillig)**: der Text der Buchung im Journal, höchstens 500 Zeichen. Vorgegeben sind Lieferant und
      Belegnummer, sonst der Dateiname. Ein leeres Feld gilt als der vorgegebene Text. Der Text bleibt stehen, wenn Sie in
      der Vorschau den Entwurf verwerfen und zum Formular zurückgehen. Bei einer Sammelzahlung fehlt das Feld: Die
-     Buchung übernimmt dort ihren Text von der Kontobewegung. Das Prüfprotokoll hält fest, dass ein Text angegeben wurde,
-     nicht den Text.
+     Buchung übernimmt dort ihren Text von der Kontobewegung.
    - Bei fremder Währung kommen Felder für den bezahlten Betrag und den Kurs dazu
      ([fremdwaehrung.md](fremdwaehrung.md)). Mit einer Kontobewegung entfällt der Betrag: es gilt, was von ihr offen ist.
    - **Entwurf erstellen und ansehen** legt einen Buchungsentwurf an. Es ist noch nichts gebucht.

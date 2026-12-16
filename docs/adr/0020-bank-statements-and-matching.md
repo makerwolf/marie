@@ -262,10 +262,10 @@ web app (only `bank_transaction.match` with `{entryId}` can), the dialog says so
 characters, like `bank_transaction.book`); without it the entry is named as before (supplier and document number, else the
 file name). `bank_transaction.settle` is unchanged: its entry takes the text of the movement.
 
-- The text is free text that may name people. The audit log of both commands says that a text was given (`auditInput`), and
-  `auditOutput` leaves the text of the returned entry out; everything else that was logged stays. The entry itself holds the text.
+- The text is part of the booking and stands in the audit log like the text of `bank_transaction.book`: `journal.post` logs the
+  whole entry anyway, so leaving it out of these two commands would hide nothing.
 - The dialog "Beleg buchen" has the field "Buchungstext (freiwillig)" prefilled with the default (`bookTextModel.ts`); it sends
   `description` only when the trimmed text is not blank and differs from the default, for `receipt.book` and for one movement.
   For a payment of several documents it shows a hint instead of the field.
-- Limits: the text cannot be changed after booking (reverse and book again); the output of `bank_transaction.match` is logged
-  without the text of the entry for every target, not only for a receipt; not seen on a phone.
+- Limits: the text cannot be changed after booking (reverse and book again); not seen on a
+  phone.

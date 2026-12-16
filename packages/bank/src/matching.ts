@@ -882,10 +882,6 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
       scope: 'bank:write',
       risk: 'draft',
       inverse: 'journal.draft.discard',
-      // The booking text of a receipt target is free text that may name people: the log says that one was given, not the text. The text of the entry is left out of the output.
-      auditInput: (input) =>
-        'receiptId' in input.target && input.target.description !== undefined ? { ...input, target: { ...input.target, description: '(given, not logged)' } } : input,
-      auditOutput: (output) => ({ ...output, entry: { ...output.entry, description: '(not logged)' } }),
       handler: async (input, context) => {
         const target = input.target;
         requireScopes(context, 'receiptId' in target ? ['receipts:write'] : ['ledger:write'], 'matching to ' + ('receiptId' in target ? 'a receipt' : 'an invoice or an entry'));

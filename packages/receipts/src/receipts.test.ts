@@ -384,15 +384,6 @@ describe('receipt commands (in memory, toy country)', () => {
       expect((await book(receiptId, { description: 'x'.repeat(500) })).entry.description).toHaveLength(500);
     });
 
-    it('audits that a booking text was given, not the text', async () => {
-      const receiptId = await readyReceipt();
-      await book(receiptId, { description: 'Geschenk für Frau Mustermann' });
-      const event = env.audit.events(ORG).find((candidate) => candidate.command === 'receipt.book');
-      expect(event?.input).toMatchObject({ id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank', description: '(given, not logged)' });
-      expect(JSON.stringify(event)).not.toContain('Mustermann');
-      expect(event?.output).toMatchObject({ entry: { status: 'draft', entryDate: '2026-03-15' } });
-    });
-
     it('is booked when its entry is posted, and then frozen', async () => {
       const receiptId = await readyReceipt();
       const { entry } = await book(receiptId);
