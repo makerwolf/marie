@@ -260,3 +260,35 @@ describe('marks of a model proposal on the review fields', () => {
     expect(markOf('Supplier VAT ID')).toHaveTextContent('Please check');
   });
 });
+
+describe('marks of a proposal of the rules over the text of a PDF (ADR-0060)', () => {
+  const rulesReceipt = (fields: unknown[]) =>
+    receipt({
+      extraction: { method: 'rules', outcome: 'applied', pipelineVersion: 'text-rules-2', durationMs: 8, problems: [], fields, createdAt: '2026-12-17T10:00:00Z' },
+      extractionState: { providerOn: false, provider: null, model: null, setting: 'undecided' as const, jobRunning: false },
+    });
+
+  it('says where a supplier name comes from: the books, not the document, quiet when by VAT id, to look at when by search', () => {
+    show(rulesReceipt([field('supplierName', 'supported', ['name_by_vat_id'])]));
+    expect(markOf('Lieferant')).toHaveTextContent('Aus Ihren Kontakten oder Belegen');
+    expect(markOf('Lieferant')).toHaveTextContent('Er stammt aus Ihren Kontakten oder früheren Belegen mit dieser UID.');
+    expect(markOf('Lieferant')).not.toHaveTextContent('Im Dokument gefunden');
+  });
+
+  it('asks for a look at a name found by search, and at a date beside a general label', () => {
+    show(rulesReceipt([field('supplierName', 'check', ['name_by_search']), field('issueDate', 'check', ['label_generic'])]));
+    expect(markOf('Lieferant')).toHaveTextContent('Bitte prüfen');
+    expect(markOf('Lieferant')).toHaveTextContent('passt zu genau einem Ihrer Kontakte');
+    expect(markOf('Belegdatum')).toHaveTextContent('allgemeinen Wort');
+  });
+
+  it('counts the fields of a rules run like those of a model run', () => {
+    const detail = rulesReceipt([field('supplierName', 'check', ['name_by_search']), field('documentNumber', 'supported')]);
+    expect(fieldsToLookAt(detail.extraction as unknown as ModelRun)).toBe(1);
+  });
+
+  it('speaks English', () => {
+    show(rulesReceipt([field('supplierName', 'supported', ['name_by_vat_id'])]), { locale: 'en' });
+    expect(markOf('Supplier')).toHaveTextContent('From your contacts or receipts');
+  });
+});

@@ -36,7 +36,7 @@ test.afterAll(async () => {
 
 test('while nothing is decided the receipt list and the review of an inbox receipt hint at the setup', async () => {
   await page.goto('/receipts');
-  await expect(page.getByTestId('extraction-hint')).toContainText('Ein Modell auf Ihrem eigenen Rechner kann Belege lesen');
+  await expect(page.getByTestId('extraction-hint')).toContainText('PDFs mit Text liest MARIE auch ohne Modell');
   await page.getByTestId('file-input').setInputFiles([{ name: 'foto.png', mimeType: 'image/png', buffer: makePng(480, 640, 1) }]);
   await expect(page.getByTestId('uploads').getByText('Neu im Eingang')).toHaveCount(1);
   await page.getByTestId('uploads').getByRole('link', { name: 'Beleg öffnen' }).click();
