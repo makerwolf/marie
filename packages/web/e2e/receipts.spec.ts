@@ -706,7 +706,7 @@ test('income receipt in US dollars with 20 % tax: the tax stated in Euro is kept
   await stated.evaluate((element) => element.scrollIntoView({ block: 'center' }));
   await captureScreen(page, '37-income-foreign-review', { fullPage: false });
   await page.getByTestId('save').click();
-  await expect(page.getByText('Gespeichert')).toBeVisible();
+  await expect(page.getByText('Gespeichert.', { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByLabel('Steuerbetrag in Euro laut Dokument')).toHaveValue('15,00');
   await page.getByTestId('mark-ready').click();
