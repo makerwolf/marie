@@ -131,16 +131,17 @@ describe.skipIf(!databaseTestsEnabled)('the extraction setting on PostgreSQL', (
     await run(orgs.main, 'receipt.capture', { fileName: 'b.pdf', contentBase64: encodeBase64(samplePdf('db-b')) });
     reserved.clear();
     await run(orgs.main, 'receipt.capture', { fileName: 'note.xml', contentBase64: encodeBase64(new TextEncoder().encode('<?xml version="1.0"?><note>x</note>')) });
-    // another organization has the same kind of receipt but no setting: it reads nothing and counts its own only
+    // another organization has the same kind of receipt but no setting: no model reads it (the rules of ADR-0060 are asked for) and it counts its own only
     const foreign = await run(orgs.other, 'receipt.capture', { fileName: 'c.pdf', contentBase64: encodeBase64(samplePdf('db-c')) });
-    expect(foreign['receipt'].extractionState).toMatchObject({ providerOn: false, setting: 'undecided', jobRunning: false });
+    expect(foreign['receipt'].extractionState).toMatchObject({ providerOn: false, setting: 'undecided', jobRunning: true });
+    expect(started.at(-1)).toMatchObject({ kind: 'rules', organizationId: orgs.other.id });
     expect(await run(orgs.main, 'extraction_settings.get', {})).toMatchObject({ inboxWaiting: 2 });
     expect(await run(orgs.other, 'extraction_settings.get', {})).toMatchObject({ inboxWaiting: 1 });
 
     started.length = 0;
     expect(await run(orgs.main, 'receipt.extract_inbox', {})).toEqual({ queued: 2, left: 0 });
     expect(started).toHaveLength(2);
-    expect(started.every((request) => request.url === 'http://127.0.0.1:11434' && request.model === 'vision-test:8b' && request.organizationId === orgs.main.id)).toBe(true);
+    expect(started.every((request) => request.kind === 'model' && request.url === 'http://127.0.0.1:11434' && request.model === 'vision-test:8b' && request.organizationId === orgs.main.id)).toBe(true);
     expect(await run(orgs.main, 'receipt.extract_inbox', {})).toEqual({ queued: 0, left: 0 });
     expect(await refusal(orgs.other, 'receipt.extract_inbox', {})).toContain('no_provider');
     // a receipt with a run is not waiting any more

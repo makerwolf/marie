@@ -7,7 +7,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { ExtractionHintField } from './ExtractionHintField';
 import { ExtractionHintBox } from '../extraction/ExtractionHint';
-import { allWithoutTextLayer, checkedByTextRecognition, fieldsToLookAt, modelReadable, type LineState, type ModelRun } from './extractionModel';
+import { allWithoutTextLayer, checkedByTextRecognition, fieldsToLookAt, modelReadable, type LineState } from './extractionModel';
 import type { ReceiptDetail } from './receiptModel';
 
 type Extraction = NonNullable<ReceiptDetail['extraction']>;
@@ -64,7 +64,7 @@ export function ExtractionNote({
   extractionHint = null,
 }: {
   extraction: Extraction | null;
-  /** Whether a model is on and a job is reading this receipt now; absent: nothing is said about a model that is not there. */
+  /** Whether a model is on and a job is reading this receipt now (a model, or the rules over the text of a PDF); absent: nothing is said about a model that is not there. */
   state?: State | undefined;
   receiptId?: string | undefined;
   status?: ReceiptDetail['status'] | undefined;
@@ -86,14 +86,14 @@ export function ExtractionNote({
   if (state?.jobRunning === true) {
     return (
       <Alert kind="info" title={t('extraction.running.title')}>
-        <span>{t('extraction.running.body')}</span>
+        <span>{t(state.providerOn ? 'extraction.running.body' : 'extraction.rules.running.body')}</span>
       </Alert>
     );
   }
   const canAsk = canWrite && state?.providerOn === true && status === 'inbox' && receiptId !== undefined && modelReadable(mimeType);
   // A second reading (`receipt.extract` with `replace`): a receipt in review, read before or filled by hand, never a series receipt or a structured e-invoice.
   const canAskAgain =
-    canWrite && state?.providerOn === true && status === 'needs_review' && receiptId !== undefined && modelReadable(mimeType) && !inSeries && (extraction === null || extraction.method === 'model');
+    canWrite && state?.providerOn === true && status === 'needs_review' && receiptId !== undefined && modelReadable(mimeType) && !inSeries && (extraction === null || extraction.method !== 'structured');
   const again = canAskAgain && receiptId !== undefined ? <ReadAgain receiptId={receiptId} unsaved={unsaved} storedHint={extractionHint ?? ''} /> : null;
   if (extraction === null) {
     if (again !== null) {
@@ -114,6 +114,7 @@ export function ExtractionNote({
       </Alert>
     );
   }
+  if (extraction.method === 'rules') return <RulesNote run={extraction} again={again} historyAgrees={historyAgrees} />;
   if (extraction.method === 'model') return <ModelNote run={extraction} canAsk={canAsk} again={again} receiptId={receiptId} canSetUp={canSetUp} historyAgrees={historyAgrees} />;
   const version = extraction.syntax === 'ebinterface' ? versionLabel(extraction.specification) : undefined;
   const syntax = version === undefined ? t(`extraction.syntax.${extraction.syntax}`) : t('extraction.syntax.ebinterfaceVersion', { version });
@@ -124,6 +125,29 @@ export function ExtractionNote({
         <span data-testid="extraction-specification">{t('extraction.specification', { specification: extraction.specification })}</span>
       )}
       <ProblemList problems={extraction.problems} />
+    </Alert>
+  );
+}
+
+/**
+ * The note of a run of the rules that read the text layer of a PDF (ADR-0060 section 6): where the values come from (the text of the PDF, on this server, no
+ * model), that every value is a proposal, how many fields ask for a look. A second reading by a model is offered when one is set up (`again`).
+ */
+function RulesNote({ run, again, historyAgrees }: { run: Extract<Extraction, { method: 'rules' }>; again: ReactNode; historyAgrees: ReadonlySet<number> | undefined }) {
+  const { t } = useI18n();
+  const applied = run.outcome === 'applied';
+  const lineState: LineState | undefined = historyAgrees === undefined ? undefined : { untouched: () => true, historyAgrees: (position) => historyAgrees.has(position) };
+  const look = fieldsToLookAt(run, lineState);
+  return (
+    <Alert kind="info" title={t('extraction.rules.title')} live={false}>
+      <span data-testid="extraction-from">{applied ? t('extraction.rules.body') : t('extraction.rules.notApplied')}</span>
+      {applied && run.fields.length > 0 && (
+        <span data-testid="extraction-look" data-count={look}>
+          {look > 0 ? t('extraction.model.look', { count: look }) : t('extraction.model.lookNone')}
+        </span>
+      )}
+      <ProblemList problems={run.problems} />
+      {again}
     </Alert>
   );
 }
@@ -146,7 +170,7 @@ function ProblemList({ problems }: { problems: Extraction['problems'] }) {
 }
 
 /** The note of a run of a local model (ADR-0030 section 7): who read it, that every value is a proposal, how many fields ask for a look. */
-function ModelNote({ run, canAsk, again, receiptId, canSetUp, historyAgrees }: { run: ModelRun; canAsk: boolean; again: ReactNode; receiptId: string | undefined; canSetUp: boolean; historyAgrees: ReadonlySet<number> | undefined }) {
+function ModelNote({ run, canAsk, again, receiptId, canSetUp, historyAgrees }: { run: Extract<Extraction, { method: 'model' }>; canAsk: boolean; again: ReactNode; receiptId: string | undefined; canSetUp: boolean; historyAgrees: ReadonlySet<number> | undefined }) {
   const { t } = useI18n();
   if (run.outcome === 'failed') {
     return (
