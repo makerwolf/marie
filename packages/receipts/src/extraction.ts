@@ -50,7 +50,17 @@ export interface ModelPrediction {
     readonly documentKind?: PredictedField<ReceiptKind> | undefined;
     /** What was bought on the document as a whole; used for the line made from the totals. */
     readonly subject?: PredictedField<string> | undefined;
+    /** A note of the text layer that says what kind of supply the document is (ADR-0057 "A tax note on the document"). */
+    readonly taxNote?: PredictedField<'intra_community_supply'> | undefined;
   };
+}
+
+/** Where the tax code of a proposed line comes from: the history, the default of its category, or a note printed on the document. */
+export type LineTaxCodeSource = TaxCodeSource | 'document_note';
+
+/** The code a run proposes on the lines without tax when the document says it is an intra-Community supply (resolved by the command from the country module). */
+export interface DocumentNoteCode {
+  readonly taxCodeKey: string;
 }
 
 /** The longest description a line holds. */
@@ -149,7 +159,13 @@ function lineFromTotals(
  * the extractor's own arithmetic check of the breakdown passed (`arithmetic_ok` among its reasons, no `arithmetic_failed`).
  * A credit note carries positive amounts, as `receipt.update` wants them: the extractor's negative amounts are turned.
  */
-export function proposeFromPrediction(prediction: ModelPrediction, currentKind: ReceiptKind, direction: ReceiptDirection = 'expense', assignment?: LineAssignment): ModelProposal {
+export function proposeFromPrediction(
+  prediction: ModelPrediction,
+  currentKind: ReceiptKind,
+  direction: ReceiptDirection = 'expense',
+  assignment?: LineAssignment,
+  noteCode?: DocumentNoteCode | null,
+): ModelProposal {
   const f = prediction.fields;
   const fields: StoredExtractionField[] = [];
   const meta = (field: PredictedField<unknown> | undefined): { confidence: number | null; reasons: string[] } => ({
@@ -249,6 +265,7 @@ export function proposeFromPrediction(prediction: ModelPrediction, currentKind: 
     }
   }
   if (assignment !== undefined) assignCategories(lines, assignment, fields);
+  if (noteCode != null && direction === 'expense' && f.taxNote?.value === 'intra_community_supply') applyDocumentNote(lines, noteCode.taxCodeKey, fields);
   if (fields.length === 0) problems.push(problemOf('nothing_found'));
 
   return { patch, lines, kind, fields, problems, subjects };
@@ -268,7 +285,7 @@ export function lineSubjectsOf(prediction: ModelPrediction): (string | null)[] {
  */
 function assignCategories(lines: NewReceiptLine[], assignment: LineAssignment, fields: StoredExtractionField[]): void {
   const categories: { position: number; accountId: string }[] = [];
-  const codes: { position: number; taxCodeKey: string; source: TaxCodeSource }[] = [];
+  const codes: { position: number; taxCodeKey: string; source: LineTaxCodeSource }[] = [];
   lines.forEach((line, position) => {
     const accountId = assignment.categories[position] ?? null;
     if (accountId === null || !assignment.environment.categoryUsable(accountId)) return;
@@ -280,7 +297,31 @@ function assignCategories(lines: NewReceiptLine[], assignment: LineAssignment, f
   });
   if (categories.length === 0) return;
   fields.push({ name: 'lineCategories', value: categories, confidence: null, reasons: ['assigned_from_subject'] });
-  if (codes.length > 0) fields.push({ name: 'lineTaxCodes', value: codes, confidence: null, reasons: [...new Set(codes.map((code) => (code.source === 'history' ? 'from_history' : 'category_default')))] });
+  if (codes.length > 0) fields.push({ name: 'lineTaxCodes', value: codes, confidence: null, reasons: reasonsOfCodes(codes) });
+}
+
+const reasonOfSource = (source: unknown): string => (source === 'history' ? 'from_history' : source === 'document_note' ? 'from_document_note' : 'category_default');
+const reasonsOfCodes = (codes: readonly { source: LineTaxCodeSource }[]): string[] => [...new Set(codes.map((code) => reasonOfSource(code.source)))];
+
+/**
+ * The tax code a note on the document gives (ADR-0057 "A tax note on the document"): on every proposed line without tax and with an amount, over what the
+ * history or the category default proposed there. Lines with tax keep their rules. The amounts of the line stay as read. Recorded in `lineTaxCodes`
+ * with the source `document_note`; the field stands also when no category was assigned.
+ */
+function applyDocumentNote(lines: NewReceiptLine[], taxCodeKey: string, fields: StoredExtractionField[]): void {
+  const noted: number[] = [];
+  lines.forEach((line, index) => {
+    if (line.tax !== 0 || line.net === 0) return;
+    lines[index] = { ...line, taxCodeKey };
+    noted.push(index + 1);
+  });
+  if (noted.length === 0) return;
+  const at = fields.findIndex((field) => field.name === 'lineTaxCodes');
+  const before = at >= 0 && Array.isArray(fields[at]?.value) ? (fields[at]?.value as { position: number; taxCodeKey: string; source: LineTaxCodeSource }[]) : [];
+  const codes = [...before.filter((entry) => !noted.includes(entry.position)), ...noted.map((position) => ({ position, taxCodeKey, source: 'document_note' as const }))].sort((a, b) => a.position - b.position);
+  const field: StoredExtractionField = { name: 'lineTaxCodes', value: codes, confidence: null, reasons: reasonsOfCodes(codes) };
+  if (at >= 0) fields[at] = field;
+  else fields.push(field);
 }
 
 // --- what the page says about a value (section 6) ---
@@ -356,7 +397,7 @@ export function heldLinePositions(receipt: ReceiptDetail, field: StoredExtractio
     const line = receipt.lines.find((candidate) => candidate.position === entry.position);
     if (line === undefined) continue;
     if (field.name === 'lineCategories' && line.accountId === entry.accountId) held.push({ position: entry.position, reason: 'assigned_from_subject' });
-    if (field.name === 'lineTaxCodes' && line.taxCodeKey === entry.taxCodeKey) held.push({ position: entry.position, reason: entry.source === 'history' ? 'from_history' : 'category_default' });
+    if (field.name === 'lineTaxCodes' && line.taxCodeKey === entry.taxCodeKey) held.push({ position: entry.position, reason: reasonOfSource(entry.source) });
   }
   return held;
 }

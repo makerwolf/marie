@@ -1136,7 +1136,21 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   booking; journal lines carry no text of their own; not seen by eye, on
   a real phone or in English; the sentences were not read by the owner.
 
+- A tax note on the document (ADR-0057 "A tax note on the document", built
+  2026-12-16, no migration): PDFs with a text layer only; needs the model run
+  (nothing with extraction off); Austria has one acquisition code at 20 %, so
+  goods at a reduced rate get the wrong code until the person changes it; a
+  structured e-invoice gets none; reverse charge, export and other notes are
+  not read; the phrase list (six languages) was tried on the text
+  of one real invoice (German) only; never run against a real model; the sentence was not
+  read by the owner.
+
 ## Waiting for the owner
+
+- A tax note on the document (ADR-0057, 2026-12-16): `pnpm web:build`, restart
+  the server (no migration); read a receipt (PDF with text) that says
+  "Innergemeinschaftliche Lieferung" at 0 % again ("Noch einmal lesen lassen")
+  and look at the tax code and its mark; read the sentence.
 
 - Booking text and line description (2026-12-16): `pnpm web:build`,
   restart the server (no migration); on a receipt in review look at

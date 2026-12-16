@@ -33,7 +33,7 @@ import { z } from 'zod';
 import { bookReceipt } from './commands-booking.js';
 import { registerExtractionSettingsCommands } from './commands-extraction-settings.js';
 import { registerReceiptImportAndFileCommands } from './commands-import-files.js';
-import { proposalEnvironmentOf, registerReceiptProposalCommands, taxCodeRatesOf } from './commands-proposals.js';
+import { intraCommunityPurchaseCodeOf, proposalEnvironmentOf, registerReceiptProposalCommands, taxCodeRatesOf } from './commands-proposals.js';
 import { supplierKeyOf } from './supplier-history.js';
 import { registerReceiptSeriesCommands } from './commands-series.js';
 import {
@@ -66,7 +66,7 @@ import {
   resolvePrivateShares,
   type ResolvedLine,
 } from './commands-shared.js';
-import { MODEL_FAILURE_CODES, problemOf, proposeFromPrediction } from './extraction.js';
+import { MODEL_FAILURE_CODES, problemOf, proposeFromPrediction, type DocumentNoteCode } from './extraction.js';
 import {
   EXTRACTION_OUTCOMES,
   FILE_SOURCES,
@@ -394,8 +394,9 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       name: 'receipt.store_extraction',
       description:
         'For the extraction job of the server only (channel job; every other caller is refused with job_only): stores a run of a local model for the file of a receipt and, ' +
-        'when the receipt is still in the inbox, proposes its values (header, payment hints, one line per row of the tax breakdown whose arithmetic passed; no category, no tax code) ' +
-        'and moves it to needs_review. If the receipt was changed meanwhile, the run is kept and the receipt is left alone (outcome not_applied). A failed run (result.status failed) ' +
+        'when the receipt is still in the inbox, proposes its values (header, payment hints, one line per row of the tax breakdown whose arithmetic passed; a category and a tax code only where the job assigned a category or the document names the supply as above) ' +
+        'and moves it to needs_review. A note of the text layer that says "intra-Community supply" gives the acquisition tax code of the organization\'s country to the lines of an expense receipt without tax ' +
+        '(only when the country module has exactly one such code, and not for a supplier whose VAT id starts with the organization\'s own country code). If the receipt was changed meanwhile, the run is kept and the receipt is left alone (outcome not_applied). A failed run (result.status failed) ' +
         'stores a problem code and no values. The confidence in the input is a rule value, not a probability. Neither the proposed values nor the receipt are part of the audit log or of the output; read the result with receipt.get.',
       input: z.object({
         receiptId: id,
@@ -453,19 +454,33 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         }
         let proposal = proposeFromPrediction(input.result.prediction, receipt.kind, receipt.direction);
         const assigned = input.result.categories;
-        if (assigned !== undefined && assigned.some((category) => category !== null) && proposal.lines.length > 0) {
+        const withCategories = assigned !== undefined && assigned.some((category) => category !== null) && proposal.lines.length > 0;
+        // A note on the document that says "intra-Community supply" gives the acquisition code of the organization's country to the lines without tax (ADR-0057
+        // "A tax note on the document"): expense receipts only, not for a supplier of the own country, and only when the country module has exactly one such code.
+        let noteCode: DocumentNoteCode | null = null;
+        const on = proposal.patch.serviceDateTo ?? proposal.patch.issueDate ?? receipt.serviceDateTo ?? receipt.issueDate ?? today(context);
+        if (receipt.direction === 'expense' && input.result.prediction.fields.taxNote?.value === 'intra_community_supply' && proposal.lines.some((line) => line.tax === 0 && line.net !== 0)) {
+          const own = (await organizationOf(context)).country.toUpperCase();
+          const vatId = (proposal.patch.supplierVatId ?? '').trim().toUpperCase();
+          const key = vatId.startsWith(own) ? null : await intraCommunityPurchaseCodeOf(context, countries, on);
+          if (key !== null) noteCode = { taxCodeKey: key };
+        }
+        if (withCategories) {
           // The categories are checked here, against the books of this organization (active, of the receipt's direction), and the tax codes follow the rules of
           // the supplier history (ADR-0057 section 5): what earlier receipts of the supplier had, else the default code of the category, never at 0 %.
           const accounts = new Map((await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false })).map((account) => [account.id, account]));
-          const on = proposal.patch.serviceDateTo ?? proposal.patch.issueDate ?? receipt.serviceDateTo ?? receipt.issueDate ?? today(context);
           const rates = await taxCodeRatesOf(context, countries, receipt.direction, on);
           const supplier = supplierKeyOf({ supplierName: proposal.patch.supplierName ?? receipt.supplierName, supplierVatId: proposal.patch.supplierVatId ?? receipt.supplierVatId });
           const history = supplier === null ? [] : await repo.supplierHistory({ direction: receipt.direction, excludeReceiptId: receipt.id, supplier });
-          proposal = proposeFromPrediction(input.result.prediction, receipt.kind, receipt.direction, {
-            categories: assigned,
-            environment: proposalEnvironmentOf(accounts, receipt.direction, rates),
-            history,
-          });
+          proposal = proposeFromPrediction(
+            input.result.prediction,
+            receipt.kind,
+            receipt.direction,
+            { categories: assigned, environment: proposalEnvironmentOf(accounts, receipt.direction, rates), history },
+            noteCode,
+          );
+        } else if (noteCode !== null) {
+          proposal = proposeFromPrediction(input.result.prediction, receipt.kind, receipt.direction, undefined, noteCode);
         }
         const problemsOfRun = input.assignFailed === true ? [...proposal.problems, problemOf('categories_not_assigned')] : proposal.problems;
         // A first reading applies to a receipt in the inbox; a second one (`replaces`) to one in needs_review that is still in the state it had when it was asked for.

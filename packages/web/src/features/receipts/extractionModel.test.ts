@@ -153,6 +153,24 @@ describe('the marks of the lines (ADR-0057 section 6)', () => {
     expect(fieldsToLookAt(one, changed)).toBe(0);
   });
 
+  it('marks a code from a note on the document by itself: without a category, after the person chose one, until the code changes', () => {
+    const noted = run([held('lineTaxCodes', [{ position: 1, reason: 'from_document_note' }])]);
+    expect(lineMarksOf(noted).get(1)).toEqual({ code: 'document' });
+    const marks = marksOf(noted, () => true);
+    expect(marks.lineTaxCodes).toEqual({ level: 'check', reason: undefined, source: 'document', lines: 1 });
+    expect(marks.lineCategories).toBeUndefined();
+    expect(fieldsToLookAt(noted)).toBe(1);
+    // the person picks a category: the category is theirs, the code mark stays
+    const picked = state({ untouched: (_position, field) => field !== 'lineCategories' });
+    expect(lineMarksOf(noted, picked).get(1)).toEqual({ code: 'document' });
+    // with a category from the content next to it, both stand
+    const both = run([content([1]), held('lineTaxCodes', [{ position: 1, reason: 'from_document_note' }])]);
+    expect(lineMarksOf(both).get(1)).toEqual({ account: 'content', code: 'document' });
+    expect(lineMarksOf(both, picked).get(1)).toEqual({ code: 'document' });
+    // the person changes the code: the mark is gone
+    expect(lineMarksOf(noted, state({ untouched: (_position, field) => field !== 'lineTaxCodes' })).size).toBe(0);
+  });
+
   it('has no marks for a run that was not applied or when nothing is held', () => {
     expect(lineMarksOf(run([content([1])], 'not_applied')).size).toBe(0);
     expect(lineMarksOf(run([content([])])).size).toBe(0);

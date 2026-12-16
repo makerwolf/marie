@@ -59,7 +59,7 @@ export interface FieldMarkInfo {
    * Where a proposal for a line comes from (ADR-0057 section 6): `content` (the category from what the document says was bought) and
    * `category` (the tax code from the default of the category). Absent for a value read from the document.
    */
-  readonly source?: 'content' | 'category' | undefined;
+  readonly source?: 'content' | 'category' | 'document' | undefined;
   /** How many lines carry this mark (the two line fields have one mark per line, and each counts). Absent: one. */
   readonly lines?: number | undefined;
 }
@@ -83,13 +83,14 @@ const UNTOUCHED: LineState = { untouched: () => true, historyAgrees: () => false
 /** The marks of one line: of its category and of its tax code. `history` is the quiet mark of the supplier history. */
 export interface LineMark {
   readonly account?: 'content' | 'history' | undefined;
-  readonly code?: 'category' | 'history' | undefined;
+  readonly code?: 'category' | 'history' | 'document' | undefined;
 }
 
 /**
  * The marks of the lines by stored position. A category from the content is marked "content" while the line holds it, and "history" instead
  * when the history proposes the same category. The tax code with it says where it came from: the history (quiet) or the category's default;
- * it is marked only while the line still holds the category that was proposed with it. The one source of what the page draws and the note counts.
+ * it is marked only while the line still holds the category that was proposed with it. A code from a note on the document ("document") stands by
+ * itself: also without any category and after the person chose one, until the code changes. The one source of what the page draws and the note counts.
  */
 export function lineMarksOf(extraction: Extraction | null, state: LineState = UNTOUCHED): ReadonlyMap<number, LineMark> {
   const result = new Map<number, LineMark>();
@@ -103,7 +104,12 @@ export function lineMarksOf(extraction: Extraction | null, state: LineState = UN
     result.set(entry.position, { account: state.historyAgrees(entry.position) ? 'history' : 'content' });
   }
   for (const entry of codes?.held ?? []) {
-    if (!held.has(entry.position) || !state.untouched(entry.position, 'lineTaxCodes')) continue;
+    if (!state.untouched(entry.position, 'lineTaxCodes')) continue;
+    if (entry.reason === 'from_document_note') {
+      result.set(entry.position, { ...result.get(entry.position), code: 'document' });
+      continue;
+    }
+    if (!held.has(entry.position)) continue;
     result.set(entry.position, { ...result.get(entry.position), code: entry.reason === 'from_history' ? 'history' : 'category' });
   }
   return result;
@@ -139,7 +145,8 @@ export function marksOf(extraction: Extraction | null, untouched: (name: FieldNa
   const content = lineMarks.filter((mark) => mark.account === 'content').length;
   const category = lineMarks.filter((mark) => mark.code === 'category').length;
   if (content > 0) marks.lineCategories = { level: 'check', reason: undefined, source: 'content', lines: content };
-  if (category > 0) marks.lineTaxCodes = { level: 'check', reason: undefined, source: 'category', lines: category };
+  const document = lineMarks.filter((mark) => mark.code === 'document').length;
+  if (category + document > 0) marks.lineTaxCodes = { level: 'check', reason: undefined, source: category > 0 ? 'category' : 'document', lines: category + document };
   return marks;
 }
 

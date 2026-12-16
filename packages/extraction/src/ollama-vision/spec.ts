@@ -17,8 +17,8 @@ import { DOCUMENT_KINDS } from '../schema.js';
 export const PROMPT_VERSION = '3';
 /** Bump when the intermediate schema changes. 2: the subject of a tax row and of the document (ADR-0057 section 3). */
 export const SCHEMA_VERSION = '2';
-/** Bump when post-processing or the confidence rules change. 2: role check, rule table v2. */
-export const POSTPROCESS_VERSION = '2';
+/** Bump when post-processing or the confidence rules change. 2: role check, rule table v2. 3: the tax note of the text layer. */
+export const POSTPROCESS_VERSION = '3';
 
 /** Extractor version string: every part that can change results. */
 export const EXTRACTOR_VERSION = extractorVersion(PROMPT_VERSION);

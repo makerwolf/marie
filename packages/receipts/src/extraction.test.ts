@@ -366,3 +366,50 @@ describe('the subject of a line and its category (ADR-0057 sections 3 and 5)', (
     expect(heldLinePositions({ lines: [] } as unknown as ReceiptDetail, categories)).toEqual([]);
   });
 });
+
+describe('a tax note on the document (ADR-0057 "A tax note on the document")', () => {
+  const noted = (breakdown: { rateBp: number; base: number; tax: number }[], note: 'intra_community_supply' | null = 'intra_community_supply'): ModelPrediction => ({
+    fields: { taxBreakdown: { value: breakdown, confidence: 0.9, reasons: ['grounded', 'arithmetic_ok'] }, ...(note !== null && { taxNote: { value: note } }) },
+  });
+  const code = { taxCodeKey: 'XX:acquisition' };
+  const assignment = (history: SupplierHistoryReceipt[] = []): LineAssignment => ({
+    categories: ['cat', 'cat'],
+    history,
+    environment: { categoryUsable: () => true, defaultTaxCodeOf: () => 'XX:standard', taxCodeRate: (key) => (key === 'XX:standard' ? 2000 : key === 'XX:acquisition' ? 2000 : undefined) },
+  });
+  const codesOf = (proposal: ReturnType<typeof proposeFromPrediction>) => proposal.fields.find((field) => field.name === 'lineTaxCodes');
+
+  it('puts the code on the lines without tax, with the source and reason of the note, and leaves the amounts', () => {
+    const proposal = proposeFromPrediction(noted([{ rateBp: 0, base: 100_00, tax: 0 }]), 'invoice', 'expense', undefined, code);
+    expect(proposal.lines).toMatchObject([{ taxCodeKey: 'XX:acquisition', accountId: null, net: 100_00, tax: 0 }]);
+    expect(codesOf(proposal)).toMatchObject({ value: [{ position: 1, taxCodeKey: 'XX:acquisition', source: 'document_note' }], reasons: ['from_document_note'] });
+    expect(proposal.fields.some((field) => field.name === 'lineCategories')).toBe(false);
+  });
+
+  it('leaves a line with tax to the usual rules and wins over history and category default at 0 %', () => {
+    const two = noted([{ rateBp: 2000, base: 50_00, tax: 10_00 }, { rateBp: 0, base: 100_00, tax: 0 }]);
+    const proposal = proposeFromPrediction(two, 'invoice', 'expense', assignment(), code);
+    expect(proposal.lines.map((line) => line.taxCodeKey)).toEqual(['XX:standard', 'XX:acquisition']);
+    expect(codesOf(proposal)?.value).toEqual([
+      { position: 1, taxCodeKey: 'XX:standard', source: 'category_default' },
+      { position: 2, taxCodeKey: 'XX:acquisition', source: 'document_note' },
+    ]);
+    expect(codesOf(proposal)?.reasons).toEqual(['category_default', 'from_document_note']);
+  });
+
+  it('is never on an income receipt, without the note, or without a code', () => {
+    const zero = [{ rateBp: 0, base: 100_00, tax: 0 }];
+    expect(proposeFromPrediction(noted(zero), 'other', 'income', undefined, code).lines[0]?.taxCodeKey).toBeNull();
+    expect(proposeFromPrediction(noted(zero, null), 'invoice', 'expense', undefined, code).lines[0]?.taxCodeKey).toBeNull();
+    expect(proposeFromPrediction(noted(zero), 'invoice', 'expense', undefined, null).lines[0]?.taxCodeKey).toBeNull();
+  });
+
+  it('is level check and reported as held with its reason until the code changes', () => {
+    const proposal = proposeFromPrediction(noted([{ rateBp: 0, base: 100_00, tax: 0 }]), 'invoice', 'expense', undefined, code);
+    const field = codesOf(proposal);
+    expect(fieldLevel(field?.confidence ?? null, field?.reasons ?? [])).toBe('check');
+    const receipt = (taxCodeKey: string | null) => ({ lines: [{ position: 1, accountId: null, taxCodeKey }] }) as unknown as ReceiptDetail;
+    expect(heldLinePositions(receipt('XX:acquisition'), field as never)).toEqual([{ position: 1, reason: 'from_document_note' }]);
+    expect(heldLinePositions(receipt('XX:standard'), field as never)).toEqual([]);
+  });
+});

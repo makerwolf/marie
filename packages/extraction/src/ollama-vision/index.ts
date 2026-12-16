@@ -10,6 +10,7 @@ import { buildEvidence, withConfidence, type TextEvidence } from './confidence.j
 import { assertNotCloudModelName, DEFAULT_OLLAMA_URL, OllamaClient, OllamaError, verifyLocalModel, type OllamaNetwork, type VerifiedModel } from './client.js';
 import { assignCategories, ASSIGN_VERSION, type AssignCandidate } from './assign.js';
 import { convert } from './convert.js';
+import { taxNoteOf } from './tax-note.js';
 import { DEFAULT_RENDER, prepareImage, type RenderedPages } from './render.js';
 import { extractorVersion, INTERMEDIATE_JSON_SCHEMA, IntermediateSchema, POSTPROCESS_VERSION, PROMPT_VERSION, PROMPTS, SCHEMA_VERSION, userPrompt } from './spec.js';
 
@@ -170,7 +171,9 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
       }
       const converted = convert(intermediate.data);
       const prediction = withConfidence(converted, evidence);
-      return PredictionSchema.parse(prediction);
+      // A note of the text layer, found in code; the model is not asked (ADR-0057 "A tax note on the document").
+      const taxNote = evidence === null ? null : taxNoteOf(evidence.compact);
+      return PredictionSchema.parse(taxNote === null ? prediction : { ...prediction, fields: { ...prediction.fields, taxNote: { value: taxNote, confidence: 1, reasons: ['grounded'] } } });
     },
   };
   return extractor;
