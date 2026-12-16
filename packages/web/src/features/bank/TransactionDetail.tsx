@@ -10,11 +10,13 @@ import { EntryLines } from '../journal/JournalDetail';
 import { SettlementHint } from '../journal/SettlementParts';
 import { BookWithoutDocument, type BookResult } from './BookWithoutDocument';
 import { CustomerCredit } from './CustomerCredit';
+import { ExistingEntries, FindEntry } from './ExistingEntries';
 import { counterpartyOf, type BankAccount, type Transaction, type TransactionLink } from './bankModel';
 import { useRefreshBank } from './bankQueries';
 import { FindDocument, PartAmountField, Suggestions, type MatchResult } from './Matching';
 import { SignedAmount, StateBadge } from './parts';
 import { SeriesProposalDetail } from './SeriesProposals';
+import { StrongEntry } from './StrongEntry';
 import { StrongMatch } from './StrongMatch';
 import { StrongSettlement } from './StrongSettlement';
 import { SettleSection, type SettleResult } from './SettleEditor';
@@ -211,18 +213,24 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
   const refresh = useRefreshBank();
   const canWrite = useCan('bank:write');
   const query = useQuery({ ...commandQuery('bank_transaction.get', { id: transactionId }, 0), refetchOnMount: 'always' });
-  const [justCreated, setJustCreated] = useState<{ entryId: string; warnings: readonly { code: string; lineIndex: number; message: string }[] } | undefined>(undefined);
+  const [justCreated, setJustCreated] = useState<{ entryId: string; warnings: readonly { code: string; lineIndex: number; message: string }[]; linked: { status: string; sequenceNo: number | null } | undefined } | undefined>(undefined);
   const [unmatching, setUnmatching] = useState<TransactionLink | undefined>(undefined);
   const [ignoring, setIgnoring] = useState(false);
   const [partText, setPartText] = useState('');
   const [partOpen, setPartOpen] = useState(false);
   const headingId = useId();
   const dataHeading = useRef<HTMLHeadingElement>(null);
+  const linksHeading = useRef<HTMLHeadingElement>(null);
 
   const unignore = useMutation({
     mutationFn: () => callCommand('bank_transaction.unignore', { id: transactionId }),
     onSuccess: refresh,
   });
+
+  // An entry linked that is posted already has no draft block to take the keyboard: it goes to the heading of the linked bookings.
+  useEffect(() => {
+    if (justCreated?.linked !== undefined && justCreated.linked.status === 'posted') linksHeading.current?.focus({ preventScroll: true });
+  }, [justCreated]);
 
   useEffect(() => {
     setJustCreated(undefined);
@@ -257,11 +265,11 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
   const canMatch = canWrite && transaction.state === 'open' && transaction.openAmount !== 0;
   const canIgnore = canWrite && (transaction.state === 'open' || transaction.state === 'before_start') && counting.length === 0;
 
-  const onCreated = async (result: MatchResult | BookResult | SettleResult): Promise<void> => {
+  const onCreated = async (result: MatchResult | BookResult | SettleResult, linked = false): Promise<void> => {
     // The draft is known now: show it, and put the keyboard on "Buchen".
     client.setQueryData(['command', 'bank_transaction.get', { id: transactionId }], { transaction: result.transaction });
     client.setQueryData(['command', 'journal.get', { id: result.entry.id }], result.entry);
-    setJustCreated({ entryId: result.entry.id, warnings: result.warnings });
+    setJustCreated({ entryId: result.entry.id, warnings: result.warnings, linked: linked ? { status: result.entry.status, sequenceNo: result.entry.sequenceNo ?? null } : undefined });
     await refresh();
   };
 
@@ -282,9 +290,11 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
       </Fragment>,
     );
   }
-  // The card of a collective payment, else the card of a single match (strongView.ts decides which; both render nothing otherwise).
+  // The card of an entry booked already, else the card of a collective payment, else the card of a single match (strongView.ts decides which;
+  // all render nothing otherwise).
   if (canMatch) {
     blocks.push(
+      <StrongEntry key="strong-entry" transaction={transaction} onLinked={(result) => void onCreated(result, true)} />,
       <StrongSettlement key="strong-settlement" transaction={transaction} onSettled={(result) => void onCreated(result)} />,
       <StrongMatch key="strong" transaction={transaction} onMatched={(result) => void onCreated(result)} />,
     );
@@ -381,10 +391,17 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
     blocks.push(
       <Fragment key="links">
       <section className="stack" aria-labelledby={`${headingId}-links`}>
-        <h3 id={`${headingId}-links`} className="h3">
+        <h3 id={`${headingId}-links`} ref={linksHeading} tabIndex={-1} className="h3">
           {t('bankTx.links')}
         </h3>
-        {justCreated !== undefined && (
+        {justCreated?.linked !== undefined && (
+          <Alert kind="ok" title={t('bankTx.linked.title')}>
+            <span data-testid="linked-message">
+              {justCreated.linked.status === 'posted' ? t('bankTx.linked.posted', { number: justCreated.linked.sequenceNo ?? '' }) : t('bankTx.linked.draft')}
+            </span>
+          </Alert>
+        )}
+        {justCreated !== undefined && justCreated.linked === undefined && (
           <Alert kind="ok" title={t('bankTx.created.title')}>
             <span>{t('bankTx.created.body')}</span>
             {justCreated.warnings.length > 0 && (
@@ -479,6 +496,7 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
   if (canMatch) {
     blocks.push(
       <SeriesProposalDetail key="series" transactionId={transaction.id} onBooked={(booked) => void onCreated({ transaction: booked.transaction, entry: booked.entry, warnings: [] })} />,
+      <ExistingEntries key="existing-entries" transaction={transaction} onLinked={(result) => void onCreated(result, true)} />,
       <section key="suggest" className="stack" aria-labelledby={`${headingId}-suggest`}>
         <div className="cluster-between">
           <h3 id={`${headingId}-suggest`} className="h3">
@@ -510,6 +528,7 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
     }
     blocks.push(
       <FindDocument key="find" transaction={transaction} onMatched={(result) => void onCreated(result)} partText={partText} />,
+      <FindEntry key={`find-entry-${transaction.id}`} transaction={transaction} onLinked={(result) => void onCreated(result, true)} />,
       <SettleSection key={`settle-${transaction.id}`} transaction={transaction} onSettled={(result) => void onCreated(result)} />,
       <CustomerCredit key={`credit-${transaction.id}`} transaction={transaction} />,
       <BookWithoutDocument key={transaction.id} transaction={transaction} bankAccounts={bankAccounts} onBooked={(result) => void onCreated(result)} />,

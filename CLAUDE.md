@@ -1120,13 +1120,16 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   count as cost is an assumption; receipts booked before are not checked.
 
 - Bank movements in the dialog "Beleg buchen" (ADR-0020 "from the receipt to
-  the movement", built 2026-12-16, no migration): no screen links a movement
-  to an entry that exists already (a receipt booked before its statement
-  arrived leaves the movement open; only `bank_transaction.match` with
-  `{entryId}` can link it); a payment of several documents has no e2e; a
+  the movement", built 2026-12-16, no migration): a payment of several documents has no e2e; a
   foreign-currency receipt is proposed by its number only; a draft opened
   again does not name its movement; the sentences were
   not read by the owner.
+
+- Linking a movement to an entry that exists (ADR-0020, last "As built",
+  built 2026-12-16, no migration): an entry on another bank account is not
+  found; the bulk buttons of private and series proposals do not look at
+  existing entries; no hint when the entry date and the bank's date lie in
+  different VAT periods; the sentences were not read by the owner.
 
 - Local text recognition for scans and photos (ADR-0059, built 2026-12-16,
   no migration, limits in docs/spikes/0045): measured on synthetic receipts
@@ -1144,6 +1147,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   installation on port 3950: `deploy/marie update`. Upload a photographed
   receipt and look at the marks; let a script run it over the 22 receipts of
   2026-12-02 (counts only).
+
+- Linking an existing booking (2026-12-16): `pnpm web:build`, restart the
+  server (no migration); on "Bank" open a movement whose receipt was booked
+  before the import and press "Verknüpfen".
 
 - Bank movements in the dialog "Beleg buchen" (2026-12-16): `pnpm
   web:build`, restart the server (no migration); book a receipt whose payment

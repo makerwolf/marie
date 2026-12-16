@@ -11,6 +11,9 @@ import {
   type BankTransactionFilter,
   type BankTransactionRecord,
   type LinkEntryStatus,
+  type LinkableEntriesQuery,
+  type LinkableEntry,
+  type LinkableDocument,
   type NewBankFile,
   type NewBankMatch,
   type NewBankStatement,
@@ -580,6 +583,98 @@ export class PgBankStatementRepository implements BankStatementRepository {
         WHERE m.journal_entry_id = ${entryId}::uuid AND t.bank_account_id = ${bankAccountId}::uuid`.execute(this.#db)
     ).rows[0];
     return parseSafeInteger(row?.total);
+  }
+
+  async linkableEntries(query: LinkableEntriesQuery): Promise<readonly LinkableEntry[]> {
+    const org = this.#organizationId;
+    const window =
+      query.withinDays === undefined ? sql`` : sql`AND e.entry_date BETWEEN (${query.nearDate}::date - ${query.withinDays}::int) AND (${query.nearDate}::date + ${query.withinDays}::int)`;
+    const termChecks = (query.terms ?? []).map((term) => {
+      const pattern = likePattern(term.text);
+      const amount = term.amount === undefined ? sql`` : sql` OR abs(d.moved) = ${term.amount} OR abs(d.moved - d.linked) = ${term.amount}`;
+      return sql`(unaccent(d.description) ILIKE unaccent(${pattern}) OR COALESCE(d.sequence_no::text, '') ILIKE ${pattern} OR unaccent(d.haystack) ILIKE unaccent(${pattern})${amount})`;
+    });
+    const termFilter = termChecks.length === 0 ? sql`` : sql`WHERE ${sql.join(termChecks, sql` AND `)}`;
+    const rows = (
+      await sql<{
+        entry_id: string;
+        sequence_no: number | null;
+        entry_date: string;
+        status: 'draft' | 'posted';
+        description: string;
+        source_type: string;
+        moved: string | number;
+        linked: string | number;
+        documents: LinkableDocument[];
+      }>`
+        WITH g AS (
+          SELECT e.id AS entry_id, e.sequence_no, e.entry_date::text AS entry_date, e.status, e.description, e.source_type,
+                 sum(l.amount)::bigint AS moved,
+                 COALESCE((SELECT sum(m.amount) FROM bank_match m
+                           JOIN bank_transaction t ON t.organization_id = m.organization_id AND t.id = m.transaction_id
+                           WHERE m.organization_id = e.organization_id AND m.journal_entry_id = e.id AND t.bank_account_id = ${query.bankAccountId}::uuid), 0)::bigint AS linked,
+                 abs(e.entry_date - ${query.nearDate}::date) AS distance
+          FROM journal_entry e
+          JOIN journal_line l ON l.organization_id = e.organization_id AND l.entry_id = e.id AND l.account_id = ${query.ledgerAccountId}::uuid
+          WHERE e.organization_id = ${org}::uuid
+            AND e.source_type <> 'opening'
+            AND e.reverses_entry_id IS NULL
+            AND NOT EXISTS (SELECT FROM journal_entry r WHERE r.organization_id = e.organization_id AND r.reverses_entry_id = e.id AND r.status = 'posted')
+            AND NOT EXISTS (SELECT FROM bank_match own WHERE own.organization_id = e.organization_id AND own.journal_entry_id = e.id AND own.transaction_id = ${query.transactionId}::uuid)
+            ${window}
+          GROUP BY e.id
+          HAVING sum(l.amount) * ${query.sign} > 0
+        ), c AS (
+          SELECT * FROM g WHERE (moved - linked) * ${query.sign} > 0
+        ), d AS (
+          SELECT c.*, o.documents, o.haystack
+          FROM c
+          LEFT JOIN LATERAL (
+            -- every document of the entry once, in the order of its first line
+            SELECT COALESCE(jsonb_agg(x.doc ORDER BY x.first_position, x.id), '[]'::jsonb) AS documents,
+                   COALESCE(string_agg(x.text, ' '), '') AS haystack
+            FROM (
+              SELECT l.document_id AS id, min(l.position) AS first_position,
+                     jsonb_build_object('kind', 'invoice', 'id', l.document_id, 'number', d.number, 'name', k.name) AS doc,
+                     concat_ws(' ', d.number, k.name) AS text
+              FROM journal_line l
+              JOIN document d ON d.organization_id = l.organization_id AND d.id = l.document_id
+              LEFT JOIN contact k ON k.organization_id = d.organization_id AND k.id = d.contact_id
+              WHERE l.organization_id = ${org}::uuid AND l.entry_id = c.entry_id AND l.document_id IS NOT NULL
+              GROUP BY l.document_id, d.number, k.name
+              UNION ALL
+              SELECT l.receipt_id AS id, min(l.position) AS first_position,
+                     jsonb_build_object('kind', 'receipt', 'id', l.receipt_id, 'documentNumber', r.document_number, 'supplierName', r.supplier_name,
+                                        'paymentReference', r.payment_hints->>'reference', 'iban', r.payment_hints->>'iban') AS doc,
+                     concat_ws(' ', r.document_number, r.supplier_name, r.payment_hints->>'reference') AS text
+              FROM journal_line l
+              JOIN receipt r ON r.organization_id = l.organization_id AND r.id = l.receipt_id
+              WHERE l.organization_id = ${org}::uuid AND l.entry_id = c.entry_id AND l.receipt_id IS NOT NULL
+              GROUP BY l.receipt_id, r.document_number, r.supplier_name, r.payment_hints
+            ) x
+          ) o ON true
+        )
+        SELECT d.* FROM d
+        ${termFilter}
+        ORDER BY d.distance, d.entry_id
+        LIMIT ${query.limit}`.execute(this.#db)
+    ).rows;
+    return rows
+      .map((row) => {
+        const moved = parseSafeInteger(row.moved);
+        return {
+          entryId: row.entry_id,
+          sequenceNo: row.sequence_no,
+          entryDate: row.entry_date,
+          status: row.status,
+          description: row.description,
+          sourceType: row.source_type,
+          moved,
+          free: moved - parseSafeInteger(row.linked),
+          documents: row.documents,
+        };
+      })
+      .filter((entry) => entry.free * query.sign > 0);
   }
 
   async contactsPaidFromIban(counterpartyIban: string): Promise<ReadonlySet<string>> {

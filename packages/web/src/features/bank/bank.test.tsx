@@ -87,6 +87,7 @@ function bankRoutes(overrides: Record<string, Handler> = {}): Record<string, Han
     'POST /api/commands/bank_transaction.list': () => ok({ transactions: [transaction(), transaction({ id: 'tx-2', amount: -450, openAmount: -450, counterpartyName: 'Muster Bank', remittance: 'Kontoführung' })], nextAfterId: null, accounts: [SUMMARY] }),
     'POST /api/commands/bank_transaction.series_proposals': () => ok({ proposals: [] }),
     'POST /api/commands/bank_transaction.suggest_settlement': () => ok({ proposals: [], searchCut: false }),
+    'POST /api/commands/bank_transaction.suggest_entries': () => ok({ remaining: 12_000, entries: [], cut: false }),
     ...overrides,
   });
 }

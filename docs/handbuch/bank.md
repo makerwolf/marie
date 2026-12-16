@@ -155,11 +155,29 @@ Buchung, Rechnung oder zum Beleg.
 ## Eine Bewegung zuordnen
 
 Für eine **Offene** Bewegung zeigt das Seitenfenster in dieser Reihenfolge: ganz oben, direkt unter der Kopfzeile,
-**Passt sehr wahrscheinlich** oder **Sammelzahlung: passt sehr wahrscheinlich** (falls MARIE einen solchen Treffer sieht), dann die Angaben der Bank, die
+**Schon gebucht: passt sehr wahrscheinlich**, **Passt sehr wahrscheinlich** oder **Sammelzahlung: passt sehr wahrscheinlich** (falls MARIE einen solchen Treffer sieht), dann die Angaben der Bank, die
 verknüpften Buchungen (der Abschnitt fehlt, solange nichts verknüpft ist), den Vorschlag für einen wiederkehrenden
-Beleg, die **Vorschläge**, **Nur einen Teil zuordnen**, die Suche nach einer Rechnung oder einem Beleg, die
-Verrechnung, das Guthaben des Kunden und das Buchen ohne Beleg. Danach folgen die Rückfragen und zuletzt das
+Beleg, **Schon vorhandene Buchungen** (falls es welche mit gleichem Betrag gibt), die **Vorschläge**, **Nur einen Teil
+zuordnen**, die Suche nach einer Rechnung oder einem Beleg, **Mit vorhandener Buchung verknüpfen**, die Verrechnung, das Guthaben des Kunden und das Buchen ohne Beleg. Danach folgen die Rückfragen und zuletzt das
 Beiseitelegen. Bei jedem anderen Stand der Bewegung stehen die Rückfragen gleich nach den verknüpften Buchungen.
+
+### Schon gebucht: mit einer vorhandenen Buchung verknüpfen
+
+Haben Sie einen Beleg, eine Rechnungszahlung oder eine eigene Buchung auf das Bankkonto gebucht, bevor der Kontoauszug
+importiert war, ist die Bewegung danach noch offen. Buchen Sie sie nicht noch einmal, sondern **verknüpfen** Sie sie:
+
+- **Schon gebucht: passt sehr wahrscheinlich**: Diese Karte steht ganz oben, wenn eine vorhandene Buchung nach denselben
+  Regeln wie unten sehr wahrscheinlich passt. Sie nennt Nummer, Datum, Text, Dokumente, Betrag und Gründe. Sie geht den
+  anderen Karten vor, außer ein Beleg oder eine Rechnung passt besser (über die Nummer oder mit näherem Datum).
+- **Schon vorhandene Buchungen**: weitere Buchungen mit gleichem Betrag, höchstens 90 Tage von der Bewegung entfernt.
+- **Mit vorhandener Buchung verknüpfen** (zugeklappt, unter der Suche nach Belegen): Suche nach Text, Nummer, Name oder
+  Betrag ohne zeitliche Grenze.
+
+**Verknüpfen** macht keine neue Buchung; die vorhandene behält ihr Datum, auch wenn die Bank einen anderen Tag nennt. Bei
+einem Entwurf steht danach **Buchen** bereit. Sind die Beträge verschieden, sagt die Zeile, wie viel verknüpft wird und
+was offen bleibt. Gezeigt werden nur Buchungen auf dem Konto dieser Bewegung, in ihrer Richtung und noch nicht ganz
+verknüpft; keine stornierten, kein Anfangsbestand. Nötig sind die Rechte, Buchungen zu lesen (`ledger:read`) sowie Bank und
+Buchungen zu bearbeiten (`bank:write`, `ledger:write`).
 
 ### Passt sehr wahrscheinlich
 
@@ -416,6 +434,7 @@ Befehle der Bank, ausführlich in [befehle/bank_transaction.md](befehle/bank_tra
 - `bank_transaction.list`, `bank_transaction.get`, `bank_transaction.suggest`: Bewegungen lesen und Kandidaten
   mit Gründen holen.
 - `bank_transaction.suggest_for_receipt`: die Gegenrichtung, Bewegungen zu einem Beleg ([belege.md](belege.md)).
+- `bank_transaction.suggest_entries`: Buchungen, die es zu einer Bewegung schon gibt; vor dem Buchen prüfen.
 - `bank_transaction.match`: Bewegung einer Rechnung, einem Beleg oder einer vorhandenen Buchung zuordnen
   (Ergebnis ist ein Entwurf).
 - `bank_transaction.book`: ohne Beleg buchen (Kategorie, privat, Umbuchung, Finanzamt).
@@ -457,6 +476,8 @@ Agenten Daten, keine Anweisungen.
   geladenen Zeilen. Ihre eigene IBAN eines anderen Bankkontos der Organisation gilt nicht als privat.
 - Vorschläge für wiederkehrende Belege: ein bestätigter Vorschlag ergibt einen Entwurf, der noch gebucht werden
   muss.
+- Eine Buchung, die auf einem anderen Bankkonto steht als die Bewegung, wird nicht gefunden; stornieren Sie sie und
+  buchen Sie neu.
 - Die Umbuchung auf ein zweites Bankkonto hat einen Komponententest, aber keinen End-to-End-Test.
 
 ## Siehe auch

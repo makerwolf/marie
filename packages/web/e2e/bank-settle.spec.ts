@@ -1,6 +1,6 @@
 /**
  * A settlement on the bank page (ADR-0025) in a real browser: one bank transaction explained by several parts and booked as one entry.
- * Six cases (the fifth: the proposal of two invoices named in the remittance; the sixth: the card of a collective payment of two receipts): (1) three invoices paid in one sum, one amount changed, with the keyboard only; (2) an invoice in full plus an expense receipt,
+ * Eight cases (the seventh: "Beleg buchen" on the movement; the eighth: a receipt booked early is linked by the card "Schon gebucht"; the fifth: the proposal of two invoices named in the remittance; the sixth: the card of a collective payment of two receipts): (1) three invoices paid in one sum, one amount changed, with the keyboard only; (2) an invoice in full plus an expense receipt,
  * the transaction being the difference, on a phone; (3) an invoice plus a bank fee without a document, then reversed whole; (4) a pay-out with 20
  * invoices less the receipt of the platform's fee. Each draft is posted; the state of the transaction, the list of all documents on the bank
  * page, the journal entry and the invoice page, and the reversal dialog are looked at. Its own server and database.
@@ -513,4 +513,66 @@ test('case 7: "Beleg buchen" finds the bank movement of the receipt, preselects 
   expect((await owner.command<{ status: string }>('receipt.get', { id: receiptId })).status).toBe('booked');
   const transactions = await owner.command<{ transactions: { state: string; counterpartyName: string }[] }>('bank_transaction.list', { text: 'Papier Dialog', limit: 10 });
   expect(transactions.transactions.map((transaction) => transaction.state)).toEqual(['matched']);
+});
+
+test('case 8: a receipt booked on the bank account before its statement came: the card "Schon gebucht" links the movement, no second entry', async () => {
+  const receiptId = await readyExpenseReceipt('Papier Früh GmbH', 'ER-FRUEH-1', 5_000, 1_000);
+
+  // booked through the dialog on the real bank account: no movement is imported for the day yet
+  await page.goto(`/receipts/${receiptId}`);
+  await page.getByTestId('book').click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('radio', { name: /Girokonto/u }).check();
+  await dialog.getByLabel('Bezahlt am').fill('29.03.2026');
+  await expect(dialog.getByTestId('book-account-hint')).toContainText('verknüpfen Sie nach dem Import auf der Bankseite');
+  await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).click();
+  await expect(dialog.getByRole('heading', { name: 'Vorschau der Buchung' })).toBeVisible();
+  await dialog.getByTestId('post-entry').click();
+  await expect(dialog.getByText(/Gebucht als Buchung \d+/u)).toBeVisible();
+  const booked = await owner.command<{ status: string; journalEntryId: string }>('receipt.get', { id: receiptId });
+  expect(booked.status).toBe('booked');
+  const entriesBefore = (await owner.command<{ entries: { description: string }[] }>('journal.list', { limit: 200 })).entries.filter((entry) => entry.description.includes('Früh')).length;
+  expect(entriesBefore).toBe(1);
+
+  // the statement arrives: the movement is open, and the booking is offered
+  await page.goto('/bank');
+  await page.getByTestId('statement-input').setInputFiles({
+    name: 'Auszug-5.xml',
+    mimeType: 'application/xml',
+    buffer: camt([{ amount: '60.00', date: '2026-03-29', name: 'Papier Früh GmbH', text: 'Rechnung ER-FRUEH-1', reference: 'S8', debit: true }]),
+  });
+  await page.getByTestId('import-run').click();
+  await page.getByTestId('import-result').getByTestId('show-open').click();
+  await row('Papier Früh').click();
+  const panel = page.getByTestId('tx-panel');
+  const card = panel.getByTestId('strong-entry');
+  await expect(card).toBeVisible();
+  await expect(card.getByRole('heading', { name: 'Schon gebucht: passt sehr wahrscheinlich' })).toBeVisible();
+  await expect(card).toContainText('60,00');
+  await expect(card.getByRole('link', { name: /Beleg ER-FRUEH-1/u })).toHaveAttribute('href', `/receipts/${receiptId}`);
+  await expect(card).toContainText('Die Nummer ER-FRUEH-1 steht im Verwendungszweck.');
+  await expect(card).toContainText('Es wird keine neue Buchung gemacht');
+  await expect(panel.getByTestId('strong-match')).toHaveCount(0);
+  await captureScreen(page, '142-link-entry-card', { fullPage: false });
+  // A phone: the card and its button fit, nothing scrolls sideways.
+  const size = page.viewportSize() ?? { width: 1280, height: 800 };
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expect(card.getByTestId('strong-entry-link')).toBeVisible();
+  await noSideways(page);
+  await captureScreen(page, 'phone-143-link-entry-card', { fullPage: false });
+  await page.setViewportSize(size);
+
+  await card.getByTestId('strong-entry-link').click();
+  await expect(panel.getByTestId('linked-message')).toContainText('verknüpft. Es wurde nichts neu gebucht.');
+  await expect(panel.getByText('Entwurf angelegt')).toHaveCount(0);
+  await expect(panel.getByRole('heading', { name: 'Verknüpfte Buchungen' })).toBeFocused();
+  await expect(detail()).toHaveAttribute('data-state', 'matched');
+  await expect(panel.getByTestId('strong-entry')).toHaveCount(0);
+
+  // the movement is linked to the entry of the receipt, and no second entry was made
+  const transactions = await owner.command<{ transactions: { state: string; links: { entryId: string; entryStatus: string }[] }[] }>('bank_transaction.list', { text: 'Papier Früh', limit: 10 });
+  expect(transactions.transactions.map((transaction) => [transaction.state, transaction.links.map((link) => [link.entryId, link.entryStatus])])).toEqual([['matched', [[booked.journalEntryId, 'posted']]]]);
+  const entriesAfter = (await owner.command<{ entries: { description: string }[] }>('journal.list', { limit: 200 })).entries.filter((entry) => entry.description.includes('Früh')).length;
+  expect(entriesAfter).toBe(1);
 });

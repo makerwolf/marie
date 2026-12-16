@@ -311,6 +311,11 @@ export async function forwardSuggestion(context: HandlerContext, countries: Coun
   return { ranked, strongIndex, taxOffice, privateProposal };
 }
 
+/** Whether the transaction has a proposal that is not a document (tax office, private IBAN): then no suggestion is called strong. */
+export async function hasOtherProposal(context: HandlerContext, countries: CountryRegistry, transaction: BankTransactionRecord, openAmount: number): Promise<boolean> {
+  return (await proposeTaxOfficeBooking(context, countries, transaction, openAmount)) !== null || privateProposalOf(await privateIbansOf(context), transaction, openAmount) !== null;
+}
+
 /** The proposals of a combination of documents for one transaction (`bank_transaction.suggest_settlement`); the pool holds the candidates of the direction. */
 export async function settlementProposals(context: HandlerContext, transaction: BankTransactionRecord, openAmount: number, pool: CandidatePool) {
   const candidates: SettleCandidate[] = candidatesFor(pool, transaction.currency, openAmount > 0, false);
