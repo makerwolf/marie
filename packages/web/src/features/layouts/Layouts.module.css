@@ -45,6 +45,7 @@
 }
 
 .viewer {
+  position: relative;
   height: 70vh;
   min-height: 24rem;
 }
@@ -69,8 +70,24 @@
   padding-top: var(--space-5);
 }
 
+/* Over the page, outside the flow: the sentence comes and goes without moving anything. Clicks go through to the page. */
 .previewState {
+  position: absolute;
+  left: var(--space-3);
+  bottom: var(--space-3);
+  z-index: 7;
+  max-width: calc(100% - 2 * var(--space-3));
   margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+
+.previewState:empty {
+  visibility: hidden;
 }
 
 @media (min-width: 56rem) {

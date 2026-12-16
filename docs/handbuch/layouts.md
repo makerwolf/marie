@@ -226,7 +226,7 @@ Eine Schlussrechnung, die aus Anzahlungsrechnungen entsteht, nimmt kein Layout m
 
 Die Vorschau ist das echte PDF, so wie der Server es zeichnet, mit Ihren Firmendaten und erfundenen Empfängern
 und Positionen, als Entwurf gekennzeichnet. Sie wird kurz (etwa 0,4 Sekunden) nach der letzten Änderung neu
-gezeichnet; bis dahin und solange das Layout Probleme hat, bleibt die letzte gültige Seite stehen. In der Leiste über der
+gezeichnet; bis dahin und solange das Layout Probleme hat, bleibt die letzte gültige Seite stehen; ein kurzer Hinweis links unten in der Vorschau sagt es. In der Leiste über der
 Vorschau wählen Sie das **Beispiel**: **Kurze Rechnung**, **Mehrere Seiten**, **Mit Rabatt und Anzahlung**,
 **Mit Zahlen mit Code**, **Langer Empfängername**, **Angebot**. Die Sprache der Vorschau folgt der Sprache der
 Oberfläche.
