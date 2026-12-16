@@ -179,7 +179,11 @@ export function proposeFromPrediction(
   // The direction of the receipt never changes by a run: a kind it does not offer becomes `other`.
   const proposed: ReceiptKind = f.documentKind?.value ?? currentKind;
   const kind: ReceiptKind = kindFitsDirection(direction, proposed) ? proposed : 'other';
-  const turn = (value: number): number => (kind === 'credit_note' && value < 0 ? -value : value);
+  // A "Gutschrift" that a customer or platform writes is self-billing, an income receipt of the kind `other` (the kind does not fit the direction). Its amounts are
+  // negative only by the convention for credit notes (`sign_inferred`), not as printed: they are turned back, as for a credit note of an expense receipt (ADR-0060).
+  const signInferred = [f.net, f.tax, f.gross, f.taxBreakdown].some((field) => field?.reasons?.includes('sign_inferred') === true);
+  const selfBilling = direction === 'income' && f.documentKind?.value === 'credit_note' && signInferred;
+  const turn = (value: number): number => ((kind === 'credit_note' || selfBilling) && value < 0 ? -value : value);
   const patch: { -readonly [K in keyof ReceiptPatch]: ReceiptPatch[K] } = {};
 
   if (f.documentKind?.value != null) {

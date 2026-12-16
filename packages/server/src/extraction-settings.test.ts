@@ -58,11 +58,14 @@ describe('the extraction setting of an organization', () => {
   const member: Actor = { type: 'user', id: 'u2', scopes: new Set(['receipts:read', 'receipts:write']) };
 
   it('is not decided at first, and tells the page how many receipts wait', async () => {
-    const env = setup({ extraction: jobFor() });
+    const job = jobFor();
+    const env = setup({ extraction: job });
     expect(await run(env, 'extraction_settings.get', {})).toEqual({ state: 'undecided', url: null, model: null, onThisMachine: false, trustedNetwork: false, textRecognition: false, inboxWaiting: 0 });
     const captured = await capture(env, 'one');
-    expect(captured['receipt'].extractionState).toMatchObject({ providerOn: false, setting: 'undecided', jobRunning: false });
+    // no model: the rules read the text layer of the PDF (ADR-0060); a PDF without text leaves the receipt in the inbox
+    expect(captured['receipt'].extractionState).toMatchObject({ providerOn: false, setting: 'undecided', jobRunning: true });
     await capture(env, 'two');
+    await job.idle();
     expect(await run(env, 'extraction_settings.get', {})).toMatchObject({ state: 'undecided', inboxWaiting: 2 });
     // a person who may read receipts reads the setting
     expect(await run(env, 'extraction_settings.get', {}, member)).toMatchObject({ state: 'undecided' });
@@ -72,7 +75,8 @@ describe('the extraction setting of an organization', () => {
     const env = setup({ extraction: jobFor() });
     const out = await run(env, 'extraction_settings.set', { state: 'off' });
     expect(out).toEqual({ previous: { state: 'undecided', url: null, model: null, trustedNetwork: false }, current: { state: 'off', url: null, model: null, trustedNetwork: false } });
-    expect((await capture(env, 'off'))['receipt'].extractionState).toEqual({ providerOn: false, provider: null, model: null, setting: 'off', jobRunning: false });
+    // off is the question about the model only: the rules still read the text layer (ADR-0060)
+    expect((await capture(env, 'off'))['receipt'].extractionState).toEqual({ providerOn: false, provider: null, model: null, setting: 'off', jobRunning: true });
     expect(await refused(env, 'receipt.extract', { id: (await capture(env, 'off2'))['receipt'].id })).toMatchObject({ code: 'no_provider' });
     expect(await refused(env, 'extraction_settings.set', { state: 'off', url: 'http://127.0.0.1:11434' })).toMatchObject({ code: 'invalid_input' });
   });
@@ -259,9 +263,11 @@ describe('the extraction setting of an organization', () => {
 
   it('queues the receipts that wait in the inbox, with the setting of the organization', async () => {
     const ollama = await mock();
-    const job = jobFor();
+    // as if the PDFs had no text layer: the rules (ADR-0060) read nothing of them and they wait in the inbox for the model
+    const job = jobFor({ pdfText: async () => ({ lines: [], layout: [] }) });
     const env = setup({ extraction: job });
     const ids = [(await capture(env, 'plain-1'))['receipt'].id, (await capture(env, 'plain-2'))['receipt'].id];
+    await job.idle();
     // a file a model cannot read, and a receipt that was entered by hand, wait for nothing
     await run(env, 'receipt.capture', { fileName: 'note.xml', contentBase64: encodeBase64(new TextEncoder().encode('<?xml version="1.0"?><note>x</note>')) });
     expect(await refused(env, 'receipt.extract_inbox', {})).toMatchObject({ code: 'no_provider' });
