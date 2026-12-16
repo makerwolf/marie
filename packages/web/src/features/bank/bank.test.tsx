@@ -653,13 +653,17 @@ describe('matching', () => {
       const list = await screen.findByTestId('suggestions');
       expect(within(list).getAllByTestId('suggestion')).toHaveLength(1);
       expect(within(list).getByText('RE-2026-0002')).toBeInTheDocument();
+      // The accent colour belongs to the card while there is one.
+      expect(within(card).getByTestId('strong-assign')).toHaveClass('btn-primary');
+      expect(within(list).getByTestId('assign')).not.toHaveClass('btn-primary');
     });
 
     it('is no card without a strong suggestion, while loading and on an error', async () => {
-      mockApi(routes([SUGGESTION]));
+      mockApi(routes([{ ...SUGGESTION, step: 5 }]));
       renderApp('/bank?tx=tx-1');
-      await screen.findByTestId('suggestions');
+      const list = await screen.findByTestId('suggestions');
       expect(screen.queryByTestId('strong-match')).toBeNull();
+      expect(within(list).getByTestId('assign')).toHaveClass('btn-primary');
     });
 
     it('is disabled without the right to match an invoice', async () => {

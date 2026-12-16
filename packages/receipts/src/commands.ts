@@ -130,7 +130,8 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         'not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). ' +
         'If the file is or contains a structured e-invoice (CII/ZUGFeRD/Factur-X, UBL, ebInterface; XML, or a PDF with an attached XML), its values ' +
         'are proposed: the receipt then starts in needs_review with header, payment hints and one line per VAT breakdown row (no category, no tax code), ' +
-        'and the result says where they came from (extraction). Otherwise, when the organization turned a local model on (extractionState.providerOn; its setting says extractionState.setting, see extraction_settings.get), a job reads the document in the background after this command: the receipt stays in the inbox until the job ends (extractionState.jobRunning), then it is in needs_review with the values the model read as a proposal, each with a level (see receipt.get), or it has a failed run and stays in the inbox. Without a model nothing is extracted: enter the values with receipt.update. Nothing is ever ready or booked by capture.',
+        'and the result says where they came from (extraction). Otherwise, when the organization turned a local model on (extractionState.providerOn; its setting says extractionState.setting, see extraction_settings.get), a job reads the document in the background after this command: the receipt stays in the inbox until the job ends (extractionState.jobRunning), then it is in needs_review with the values the model read as a proposal, each with a level (see receipt.get), or it has a failed run and stays in the inbox. Without a model nothing is extracted: enter the values with receipt.update. ' +
+        'readLater: true keeps the model from starting: the receipt waits unread in the inbox until receipt.extract is called (to ask the person first what the document is for). Nothing is ever ready or booked by capture.',
       input: z.object({
         /** Metadata only: shortened and cleaned, never used as a path. */
         fileName: z.string().min(1).max(1000),
@@ -143,6 +144,8 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         kind: kind.optional(),
         /** What the document is, in the person's words (at most 200 characters); the assigning step of the model reading uses it. Not booked. Ignored for a structured e-invoice (no model reads it). */
         extractionHint: extractionHintInput.optional(),
+        /** True: the model does not start by itself; `receipt.extract` starts it. A structured e-invoice is read either way. */
+        readLater: z.boolean().optional(),
       }),
       output: z.object({
         /** False when the bytes existed already. */
@@ -157,7 +160,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       // The audit log says what was offered, not the document again.
       auditInput: (input) => {
         const bytes = Buffer.from(input.contentBase64, 'base64');
-        return { fileName: input.fileName, source: input.source ?? null, direction: input.direction, kind: input.kind ?? null, hasExtractionHint: hintOf(input.extractionHint) !== null, size: bytes.length, sha256: sha256Hex(bytes) };
+        return { fileName: input.fileName, source: input.source ?? null, direction: input.direction, kind: input.kind ?? null, hasExtractionHint: hintOf(input.extractionHint) !== null, ...(input.readLater === true && { readLater: true }), size: bytes.length, sha256: sha256Hex(bytes) };
       },
       auditOutput: (output) => ({ created: output.created, duplicateOf: output.duplicateOf, receipt: redactReceiptForAudit(output.receipt) }),
       handler: async (input, context) => {
@@ -244,7 +247,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         let asking = false;
         const file = receipt.files[0];
         const userId = personOf(context);
-        const reading = !duplicate && proposal === undefined && MODEL_READABLE.test(mimeType) && file !== undefined && userId !== undefined ? await readingSetting(context, extraction) : undefined;
+        const reading = input.readLater !== true && !duplicate && proposal === undefined && MODEL_READABLE.test(mimeType) && file !== undefined && userId !== undefined ? await readingSetting(context, extraction) : undefined;
         if (extraction !== undefined && reading !== undefined && file !== undefined && userId !== undefined) {
           if (extraction.reserve(context.organizationId, receipt.id)) {
             asking = true;

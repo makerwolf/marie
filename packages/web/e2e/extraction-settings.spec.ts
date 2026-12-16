@@ -6,7 +6,7 @@
 import type { Browser, BrowserContext, Page } from '@playwright/test';
 import { VISION_MODEL, startMockOllama, type MockOllama } from '../../extraction/src/ollama-vision/mock-ollama.ts';
 import { bootstrapOwner, type Owner } from './bootstrap.ts';
-import { expect, expectAccessible, expectNoForeignRequests, openApp, test } from './fixtures.ts';
+import { captureScreen, expect, expectAccessible, expectNoForeignRequests, openApp, test } from './fixtures.ts';
 import { makePng } from './files.ts';
 import { startHarness, type Harness } from './harness.ts';
 
@@ -70,6 +70,29 @@ test('the page checks the address, offers the model, saves, and the hints are go
   await page.goto('/receipts');
   await expect(page.getByRole('tablist')).toBeVisible();
   await expect(page.getByTestId('extraction-hint')).toHaveCount(0);
+});
+
+test('a dropped file without a hint: the page asks what it is for, the model starts with the button only', async () => {
+  const reads = () => ollama.requests.filter((request) => request.path === '/api/chat').length;
+  await expect(page.locator('[data-receipt-row]').first()).toBeVisible();
+  await page.waitForTimeout(500); // the run of the inbox receipt of the test before has ended
+  const before = reads();
+  const dropped = makePng(480, 640, 2).toString('base64');
+  await page.evaluate((base64) => {
+    const data = new DataTransfer();
+    data.items.add(new File([Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))], 'tankstelle.png', { type: 'image/png' }));
+    document.body.dispatchEvent(new DragEvent('drop', { dataTransfer: data, bubbles: true, cancelable: true }));
+  }, dropped);
+  const field = page.getByTestId('upload-question-hint');
+  await expect(field).toBeFocused();
+  expect(reads()).toBe(before);
+  await expectAccessible(page, 'receipts with the question before the reading');
+  await captureScreen(page, 'extraction-question');
+  await page.keyboard.type('Tankrechnung Firmenauto');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('upload-item-hint')).toHaveText('Hinweis beim Beleg gespeichert: „Tankrechnung Firmenauto“');
+  await expect(page.getByTestId('upload-question')).toHaveCount(0);
+  await expect.poll(reads).toBeGreaterThan(before);
 });
 
 test('choosing "Ohne Belegerkennung arbeiten" on the page stores off', async () => {

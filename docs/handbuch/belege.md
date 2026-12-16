@@ -77,7 +77,10 @@ ziehen, und bleibt, bis Sie sie ändern. Zu jeder Wahl steht ein Satz, was dorth
    - **Schon vorhanden**, mit dem Link **Vorhandenen Beleg öffnen**: dieselben Bytes wurden schon einmal gespeichert,
      es entsteht kein zweiter Beleg;
    - **Abgelehnt** mit dem Grund, den der Server nennt.
-4. **Fertige entfernen** räumt den Kasten auf, das × bei einer Zeile nimmt nur diese Datei heraus.
+   Ist die Belegerkennung eingeschaltet und haben Sie keinen Hinweis eingetragen, steht bei der Datei die Frage **Wofür
+   ist dieser Beleg?** Das Modell liest erst nach **Beleg lesen lassen**
+   ([e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md)).
+4. **Fertige entfernen** räumt den Kasten auf (offene Fragen bleiben stehen), das × bei einer Zeile nimmt nur diese Datei heraus.
 
 Ist die Datei eine strukturierte E-Rechnung oder liest ein lokales Modell sie, trägt MARIE Werte als Vorschlag ein
 und setzt den Beleg auf **Zu prüfen**. Das steht in

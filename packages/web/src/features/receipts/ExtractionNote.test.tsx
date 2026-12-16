@@ -142,6 +142,17 @@ describe('ExtractionNote, run of a local model', () => {
     expect(screen.getByText(/Seine Werte wurden nicht übernommen/u)).toBeInTheDocument();
   });
 
+  it('the first reading asks what the receipt is for before the model runs, and replaces nothing', async () => {
+    const api = mockApi({ 'POST /api/commands/receipt.extract': () => ok({ id: 'r-1', extractionState: { ...idle, jobRunning: true } }), 'POST /api/commands/receipt.list': () => ok({ receipts: [] }) });
+    renderIn(<ExtractionNote extraction={null} state={idle} receiptId="r-1" status="inbox" mimeType="application/pdf" canWrite />);
+    await userEvent.click(screen.getByRole('button', { name: 'Dokument lesen lassen' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(api.callsTo('POST /api/commands/receipt.extract')).toHaveLength(0);
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /Wofür ist dieser Beleg/u }), 'Hosting');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Lesen lassen' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/receipt.extract').map((call) => call.body)).toEqual([{ id: 'r-1', extractionHint: 'Hosting' }]));
+  });
+
   it('a failed run says so and offers to try again for a receipt in the inbox, which asks for a new run', async () => {
     const api = mockApi({ 'POST /api/commands/receipt.extract': () => ok({ id: 'r-1', extractionState: { ...idle, jobRunning: true } }), 'POST /api/commands/receipt.list': () => ok({ receipts: [] }) });
     renderIn(<ExtractionNote extraction={model({ outcome: 'failed', fields: [], problems: [{ code: 'timeout', message: 'q' }] })} state={idle} receiptId="r-1" status="inbox" mimeType="application/pdf" canWrite />);

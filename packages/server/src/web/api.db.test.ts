@@ -1068,6 +1068,8 @@ describe.skipIf(!databaseTestsEnabled)('HTTP API: sign-in, setup, commands and f
         body: Buffer.from(samplePdf('hinted2')),
       });
       expect([tooLong.status, tooLong.json().error.reason]).toEqual([400, 'invalid_input']);
+      expect((await client.upload(Buffer.from(samplePdf('later')), 'later.pdf', '?read=later')).status).toBe(201);
+      expect((await client.upload(Buffer.from(samplePdf('later2')), 'later2.pdf', '?read=never')).status).toBe(400);
     });
 
     it('refuses what it should: nobody signed in, a form, an empty or hostile file, and too many bytes', async () => {

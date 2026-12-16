@@ -2,6 +2,7 @@ import { Link } from '@tanstack/react-router';
 import { useState } from 'react';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
+import { Icon } from '../../ui/Icon';
 import { reasonsOf, type Transaction } from './bankModel';
 import { reasonText, targetWith, useMatch, useMatchRights, useSuggestQuery, type MatchResult } from './Matching';
 import styles from './Bank.module.css';
@@ -27,7 +28,8 @@ export function StrongMatch({ transaction, onMatched }: { transaction: Transacti
   const titleId = `strong-match-${transaction.id}`;
   return (
     <section className={styles['strong']} aria-labelledby={titleId} data-testid="strong-match">
-      <h3 id={titleId} className="h3">
+      <h3 id={titleId} className={`h3 ${styles['strongTitle']}`}>
+        <Icon name="check" />
         {t('bankStrong.title')}
       </h3>
       <div className={styles['strongBody']}>
@@ -42,9 +44,9 @@ export function StrongMatch({ transaction, onMatched }: { transaction: Transacti
             <strong>{strong.number ?? t('bankSuggest.noNumber')}</strong>
             {strong.name !== null && <span>{strong.name}</span>}
           </p>
-          <p className="muted">
-            {t('bankSuggest.open', { amount: money(strong.openAmount, strong.currency) })}
-            {strong.date !== null && ` · ${date(strong.date)}`}
+          <p>
+            <span className={`num ${styles['strongAmount']}`}>{money(strong.openAmount, strong.currency)}</span>
+            {strong.date !== null && <span className="muted"> · {date(strong.date)}</span>}
           </p>
           <ul className={styles['reasons']} aria-label={t('bankSuggest.reasons')}>
             {reasonsOf(strong).map((reason, index) => (

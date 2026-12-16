@@ -303,7 +303,7 @@ export function ReceiptList({ status, filters }: { status: InboxStatus; filters:
         {canWrite && <DirectionChoice value={uploadDirection} onChange={setUploadDirection} />}
         {canWrite && <ExtractionHintField value={uploadHint} onChange={setUploadHint} label={t('receipts.hint.upload.label')} help={t('receipts.hint.upload.help')} testId="upload-hint" />}
         <ExtractionListHint />
-        <UploadPanel items={queue.items} onDismiss={queue.dismiss} onClear={queue.clearFinished} />
+        <UploadPanel items={queue.items} onDismiss={queue.dismiss} onClear={queue.clearFinished} onAnswer={queue.setAnswer} onRead={queue.read} />
         <div role="tablist" aria-label={t('receipts.tabs')} className={styles['tabs']} onKeyDown={onTabKey}>
           {INBOX_STATUSES.map((value) => (
             <Link
