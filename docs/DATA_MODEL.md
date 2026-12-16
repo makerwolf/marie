@@ -298,8 +298,12 @@ back, a manual one before a fetched one.
 - `model` (ADR-0030): `outcome` (`applied`, `not_applied`, `failed`),
   `provider`, `model`, `model_digest`, `pipeline_version`, `duration_ms`;
   `result` is empty.
+- `rules` (ADR-0060, migration 0098): the rules over the text layer of a PDF;
+  `outcome` (`applied`, `not_applied`), `pipeline_version` (`TEXT_RULES_VERSION`),
+  `duration_ms`; no provider, model or digest; `result` is empty. A run is
+  stored only when the rules read something useful.
 
-`extraction_field`, written once, one row per value a model run proposed:
+`extraction_field`, written once, one row per value a model or rules run proposed:
 `run_id`, `name` (a field of the receipt), `value` (as proposed; document
 content, in no command output), `confidence` (a rule value from 0 to 1, not
 a probability, or empty), `reasons` (codes). The structured path writes no

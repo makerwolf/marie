@@ -1,0 +1,2 @@
+/** The legal forms of companies, as documents write them. A form ends the name. */
+export const LEGAL_FORM = /(?:^|[\s(])(?:GmbH(?:\s*&\s*Co\.?\s*KG)?|Ges\.?\s?m\.?\s?b\.?\s?H\.?|e\.\s?U\.|e\.\s?V\.|KG|OG|AG|SE|UG(?:\s*\(haftungsbeschr(?:ä|ae)nkt\))?|Ltd\.?|Limited|LLC|Inc\.?|Corp\.?|S\.\s?à\.\s?r\.\s?l\.?|S\.\s?A\.\s?R\.\s?L\.?|SARL|SAS|S\.A\.|B\.V\.|N\.V\.|s\.r\.o\.|sp\.\s?z\s?o\.o\.|Kft\.?|S\.r\.l\.|S\.L\.)(?=$|[\s,;.)|])/;

@@ -1,6 +1,7 @@
 /**
- * The job that reads a document with a local model (ADR-0030 section 3, ADR-0056), owned by the server process. One document at a time, in the order
- * they were asked for; the queue is in memory, so after a restart a waiting receipt is simply still in the inbox and can be read by hand
+ * The job that reads a document with a local model (ADR-0030 section 3, ADR-0056) or reads the text layer of a PDF by rules (ADR-0060), owned by the server
+ * process. Two lanes, one document at a time in each, in the order they were asked for: a reading by rules never waits behind a model reading (a model needs
+ * minutes, the rules milliseconds) and a change of the setting (`drop`) never drops it (it does not depend on the setting). The queues are in memory, so after a restart a waiting receipt is simply still in the inbox and can be read by hand
  * (`receipt.extract`, `receipt.extract_inbox`). The job reads the bytes from the file store, runs the extractor and stores the result through
  * `receipt.store_extraction` as the person who asked, channel `job`, with the scopes of receipts only.
  *
@@ -13,8 +14,8 @@
  */
 import type { CommandExecutor } from '@marie/core';
 import type { FileStore } from '@marie/files';
-import { lineSubjectsOf, type ExtractionPort, type ExtractionRequest, type ModelFailureCode, type ProbeFailure, type ProbeResult } from '@marie/receipts';
-import type { Prediction } from '@marie/extraction';
+import { lineSubjectsOf, type ExtractionPort, type ExtractionRequest, type ModelExtractionRequest, type ModelFailureCode, type ProbeFailure, type ProbeResult, type RulesExtractionRequest } from '@marie/receipts';
+import type { PdfTextEvidence, Prediction } from '@marie/extraction';
 import { ExternalCallError, ExternalCallGate, externalCalls } from './external-calls.js';
 import { isolatedOcr, isolatedPdf } from './pdf-isolation.js';
 
@@ -47,6 +48,8 @@ export interface ExtractionJobOptions {
   readonly probeTimeoutMs?: number;
   /** Extractors kept at most (one per address and model); the oldest goes first. Default 8. */
   readonly maxExtractors?: number;
+  /** Reads the text and its layout of a PDF for the rules. Default: the isolated PDF process (docs/spikes/0039). Tests hand in their own. */
+  readonly pdfText?: (bytes: Uint8Array) => Promise<PdfTextEvidence>;
 }
 
 const SCOPES: ReadonlySet<string> = new Set(['receipts:read', 'receipts:write']);
@@ -104,10 +107,14 @@ const PROBE_MODEL_LIMIT = 40;
 export class ExtractionJob implements ExtractionPort {
   readonly #options: ExtractionJobOptions;
   readonly #busy = new Set<string>();
-  readonly #queue: ExtractionRequest[] = [];
+  readonly #queue: ModelExtractionRequest[] = [];
+  /** The lane of the rules: one at a time, apart from the model's. */
+  readonly #rulesQueue: RulesExtractionRequest[] = [];
   #working = false;
+  #rulesWorking = false;
   #stopped = false;
   #drainPromise: Promise<void> | undefined;
+  #rulesDrainPromise: Promise<void> | undefined;
   #executor: CommandExecutor | undefined;
   #files: FileStore | undefined;
   #ocrPresent: Promise<boolean> | undefined;
@@ -127,10 +134,10 @@ export class ExtractionJob implements ExtractionPort {
   /** Stops accepting/starting new work and waits up to `timeoutMs` for an active extraction to finish cleanly. */
   async stop(timeoutMs = 10_000): Promise<void> {
     this.#stopped = true;
-    const queued = this.#queue.splice(0);
+    const queued = [...this.#queue.splice(0), ...this.#rulesQueue.splice(0)];
     for (const item of queued) this.release(item.organizationId, item.receiptId);
-    const draining = this.#drainPromise;
-    if (draining === undefined) return;
+    const draining = Promise.all([this.#drainPromise, this.#rulesDrainPromise]);
+    if (this.#drainPromise === undefined && this.#rulesDrainPromise === undefined) return;
     let timer: ReturnType<typeof setTimeout> | undefined;
     await Promise.race([
       draining,
@@ -208,9 +215,9 @@ export class ExtractionJob implements ExtractionPort {
     }
   }
 
-  /** The setting of the organization changed: the requests of it that still wait go, their receipts stay in the inbox. The one being read finishes. */
+  /** The setting of the organization changed: the requests of it that still wait for the model go, their receipts stay in the inbox. The one being read finishes. The rules do not depend on the setting: their requests stay. */
   drop(organizationId: string): void {
-    const kept: ExtractionRequest[] = [];
+    const kept: ModelExtractionRequest[] = [];
     let dropped = 0;
     for (const item of this.#queue.splice(0)) {
       if (item.organizationId === organizationId) {
@@ -237,16 +244,94 @@ export class ExtractionJob implements ExtractionPort {
     this.#busy.delete(key(organizationId, receiptId));
   }
 
-  /** Queues a reserved receipt; returns at once. Call it after the transaction of the command has committed. */
+  /** Queues a reserved receipt in the lane of its kind; returns at once. Call it after the transaction of the command has committed. */
   start(request: ExtractionRequest): void {
     if (!this.#busy.has(key(request.organizationId, request.receiptId))) return;
-    this.#queue.push(request);
-    void this.#drain();
+    if (request.kind === 'rules') {
+      this.#rulesQueue.push(request);
+      void this.#drainRules();
+    } else {
+      this.#queue.push(request);
+      void this.#drain();
+    }
   }
 
-  /** Resolves when the queue is empty and nothing works (tests wait for it). */
+  /** Resolves when both queues are empty and nothing works (tests wait for it). */
   async idle(): Promise<void> {
-    while (this.#working || this.#queue.length > 0) await new Promise((resolve) => setTimeout(resolve, 5));
+    while (this.#working || this.#rulesWorking || this.#queue.length > 0 || this.#rulesQueue.length > 0) await new Promise((resolve) => setTimeout(resolve, 5));
+  }
+
+  #drainRules(): Promise<void> {
+    if (this.#rulesWorking) return this.#rulesDrainPromise ?? Promise.resolve();
+    this.#rulesWorking = true;
+    const run = (async () => {
+      try {
+        for (let request = this.#rulesQueue.shift(); request !== undefined && !this.#stopped; request = this.#rulesQueue.shift()) {
+          try {
+            await this.#processRules(request);
+          } catch {
+            this.#log('[extraction] a reading by rules could not be stored');
+          } finally {
+            this.release(request.organizationId, request.receiptId);
+          }
+        }
+      } finally {
+        this.#rulesWorking = false;
+        this.#rulesDrainPromise = undefined;
+      }
+    })();
+    this.#rulesDrainPromise = run;
+    return run;
+  }
+
+  /**
+   * One reading by rules (ADR-0060): the text layer through the isolated PDF process, no network, no model, no assigning. A file that cannot be read, a PDF
+   * without text and a reading that found none of gross, document date, document number and supplier VAT id leave the receipt in the inbox and store no run
+   * (a count in the log, never a value). The reader's guess of the supplier name goes to the command as a search key only.
+   */
+  async #processRules(request: RulesExtractionRequest): Promise<void> {
+    const executor = this.#executor;
+    const files = this.#files;
+    if (executor === undefined || files === undefined) throw new Error('The extraction job has no executor.');
+    const started = performance.now();
+    const bytes = await files.read(request.organizationId, request.storageKey).catch(() => undefined);
+    if (bytes === undefined) {
+      this.#log('[extraction] rules: the file could not be read');
+      return;
+    }
+    let prediction: Prediction;
+    let version: string;
+    try {
+      const { readByRules, TEXT_RULES_VERSION } = await import('@marie/extraction');
+      version = TEXT_RULES_VERSION;
+      const evidence = await (this.#options.pdfText ?? ((data: Uint8Array) => isolatedPdf.text(data)))(bytes);
+      prediction = readByRules(evidence, request.own);
+    } catch {
+      this.#log('[extraction] rules: the PDF could not be read');
+      return;
+    }
+    const { supplierName, ...fields } = prediction.fields;
+    const useful = ['gross', 'issueDate', 'documentNumber', 'supplierVatId'].some((name) => (fields as Record<string, { value?: unknown } | undefined>)[name]?.value != null);
+    if (!useful) {
+      this.#log('[extraction] rules: nothing useful read');
+      return;
+    }
+    if (this.#stopped) return;
+    const clock = this.#options.clock ?? (() => new Date());
+    const stored = await executor.execute(
+      'receipt.store_extraction',
+      {
+        receiptId: request.receiptId,
+        fileId: request.fileId,
+        method: 'rules',
+        pipelineVersion: version,
+        durationMs: Math.round(performance.now() - started),
+        result: { status: 'read', prediction: { fields } },
+        ...(typeof supplierName?.value === 'string' && supplierName.value.trim() !== '' && { supplierNameGuess: supplierName.value.trim().slice(0, 300) }),
+      },
+      { actor: { type: 'user', id: request.userId, scopes: SCOPES }, channel: 'job', organizationId: request.organizationId, now: clock() },
+    );
+    this.#log(stored.status === 'executed' ? `[extraction] rules run stored (${(stored.output as { outcome: string }).outcome})` : '[extraction] a reading by rules was refused by the command layer');
   }
 
   #drain(): Promise<void> {
@@ -274,7 +359,7 @@ export class ExtractionJob implements ExtractionPort {
 
   /** The candidates of the receipt's organization and direction (a read command, run as the person), then one call of the model. */
   /** `tried` is false when there was nothing to ask (no subject read and no hint of the person): no call of the model was made. */
-  async #assign(extractor: JobExtractor, subjects: readonly (string | null)[], request: ExtractionRequest): Promise<{ tried: boolean; categories: (string | null)[] }> {
+  async #assign(extractor: JobExtractor, subjects: readonly (string | null)[], request: ModelExtractionRequest): Promise<{ tried: boolean; categories: (string | null)[] }> {
     const executor = this.#executor;
     if (executor === undefined || extractor.assign === undefined) throw new Error('no assigning');
     const clock = this.#options.clock ?? (() => new Date());
@@ -292,7 +377,7 @@ export class ExtractionJob implements ExtractionPort {
     return { tried: true, categories: await extractor.assign(subjects, list, hint) };
   }
 
-  async #process(request: ExtractionRequest): Promise<void> {
+  async #process(request: ModelExtractionRequest): Promise<void> {
     const executor = this.#executor;
     const files = this.#files;
     if (executor === undefined || files === undefined) throw new Error('The extraction job has no executor.');

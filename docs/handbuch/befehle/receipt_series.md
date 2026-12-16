@@ -158,6 +158,27 @@ Eingabe:
         }[];
       }[];
       createdAt: string;
+    } | {
+      method: "rules";
+      outcome: "applied" | "not_applied" | "failed";
+      pipelineVersion: string;
+      durationMs: number;
+      problems: {
+        code: string;
+        message: string;
+      }[];
+      fields: {
+        name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+        confidence: number | null;
+        level: "supported" | "check" | "doubt";
+        reasons: string[];
+        unchanged: boolean;
+        held?: {
+          position: number;
+          reason: string;
+        }[];
+      }[];
+      createdAt: string;
     }) | null;
     checks: {
       code: string;
@@ -444,6 +465,27 @@ Eingabe:
       provider: string;
       model: string;
       modelDigest: string | null;
+      pipelineVersion: string;
+      durationMs: number;
+      problems: {
+        code: string;
+        message: string;
+      }[];
+      fields: {
+        name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+        confidence: number | null;
+        level: "supported" | "check" | "doubt";
+        reasons: string[];
+        unchanged: boolean;
+        held?: {
+          position: number;
+          reason: string;
+        }[];
+      }[];
+      createdAt: string;
+    } | {
+      method: "rules";
+      outcome: "applied" | "not_applied" | "failed";
       pipelineVersion: string;
       durationMs: number;
       problems: {

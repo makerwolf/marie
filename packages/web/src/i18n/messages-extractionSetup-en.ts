@@ -57,7 +57,7 @@ export const extractionSetupEn = {
   'extractionSetup.inbox.queued': '{count, plural, =0 {No receipt was queued.} one {One receipt was queued for reading.} other {# receipts were queued for reading.}}',
   'extractionSetup.inbox.left': '{count, plural, one {One more receipt is still waiting.} other {# more receipts are still waiting.}} Click again later.',
   'extractionSetup.hint.title': 'Receipt recognition is not set up',
-  'extractionSetup.hint.body': 'A model on your own computer can read receipts and propose the values.',
+  'extractionSetup.hint.body': 'MARIE reads PDFs with text without a model. A model on your own computer can also read photos and scans and propose categories.',
   'extractionSetup.hint.setup': 'Set up',
   'extractionSetup.hint.off': 'Work without recognition',
   'extractionSetup.failedLink': 'Receipt recognition settings',

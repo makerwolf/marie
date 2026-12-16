@@ -427,7 +427,7 @@ export interface ExtractionRunTable {
   organization_id: string;
   receipt_id: string;
   file_id: string;
-  method: 'structured' | 'model';
+  method: 'structured' | 'model' | 'rules';
   syntax: 'cii' | 'ubl' | 'ebinterface' | null;
   specification: string | null;
   container: 'xml' | 'pdf' | null;

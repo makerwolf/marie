@@ -6,7 +6,8 @@
 import type { ReceiptDetail } from './receiptModel';
 
 type Extraction = NonNullable<ReceiptDetail['extraction']>;
-export type ModelRun = Extract<Extraction, { method: 'model' }>;
+/** A run that stores proposed values per field: of a local model, or of the rules that read the text layer of a PDF (ADR-0060). Both carry the same fields. */
+export type ModelRun = Extract<Extraction, { method: 'model' | 'rules' }>;
 export type ModelField = ModelRun['fields'][number];
 export type FieldName = ModelField['name'];
 export type FieldLevel = ModelField['level'];
@@ -26,10 +27,12 @@ export const LOWERING_REASONS = [
   'role_conflict',
   'shared_occurrence',
   'role_ambiguous',
+  'name_by_search',
   'tax_summary_expected',
   'no_tax_summary',
   'kind_no_keyword',
   'role_unknown',
+  'label_generic',
   'ocr_not_found',
   'role_not_checked',
   'sign_inferred',
@@ -38,7 +41,9 @@ export const LOWERING_REASONS = [
 export type LoweringReason = (typeof LOWERING_REASONS)[number];
 
 /** The sentence of a field says why it is not quiet: its first lowering reason in the fixed order; none for a quiet field. */
-export function tellingReason(field: Pick<ModelField, 'level' | 'reasons'>, options: { noTextLayerSaidOnce: boolean }): LoweringReason | 'unconfirmed' | undefined {
+export function tellingReason(field: Pick<ModelField, 'level' | 'reasons'>, options: { noTextLayerSaidOnce: boolean }): LoweringReason | 'name_by_vat_id' | 'unconfirmed' | undefined {
+  // A name taken from the books is not "found in the document", also when it is quiet: the sentence says where it comes from (ADR-0060 section 5).
+  if (field.reasons.includes('name_by_vat_id')) return 'name_by_vat_id';
   if (field.level === 'supported') return undefined;
   for (const reason of LOWERING_REASONS) {
     if (reason === 'no_text_layer' && options.noTextLayerSaidOnce) continue;
@@ -60,12 +65,13 @@ export function checkedByTextRecognition(run: ModelRun): boolean {
 
 export interface FieldMarkInfo {
   readonly level: FieldLevel;
-  readonly reason: LoweringReason | 'unconfirmed' | undefined;
+  readonly reason: LoweringReason | 'name_by_vat_id' | 'unconfirmed' | undefined;
   /**
    * Where a proposal for a line comes from (ADR-0057 section 6): `content` (the category from what the document says was bought) and
-   * `category` (the tax code from the default of the category). Absent for a value read from the document.
+   * `category` (the tax code from the default of the category). `books`: the supplier's name was taken from the contacts or earlier receipts of the
+   * organization, not found in the document (ADR-0060 section 5). Absent for a value read from the document.
    */
-  readonly source?: 'content' | 'category' | 'document' | undefined;
+  readonly source?: 'content' | 'category' | 'document' | 'books' | undefined;
   /** How many lines carry this mark (the two line fields have one mark per line, and each counts). Absent: one. */
   readonly lines?: number | undefined;
 }
@@ -100,7 +106,7 @@ export interface LineMark {
  */
 export function lineMarksOf(extraction: Extraction | null, state: LineState = UNTOUCHED): ReadonlyMap<number, LineMark> {
   const result = new Map<number, LineMark>();
-  if (extraction === null || extraction.method !== 'model' || extraction.outcome !== 'applied') return result;
+  if (extraction === null || extraction.method === 'structured' || extraction.outcome !== 'applied') return result;
   const categories = extraction.fields.find((field) => field.name === 'lineCategories');
   const codes = extraction.fields.find((field) => field.name === 'lineTaxCodes');
   const held = new Set<number>();
@@ -138,13 +144,14 @@ export function historyAgreementOf(
  * has not changed in the form (the mark comes back when they restore the text). A run that was not applied has no marks.
  */
 export function marksOf(extraction: Extraction | null, untouched: (name: FieldName) => boolean, lineState: LineState = UNTOUCHED): Marks {
-  if (extraction === null || extraction.method !== 'model' || extraction.outcome !== 'applied') return {};
+  if (extraction === null || extraction.method === 'structured' || extraction.outcome !== 'applied') return {};
   const noTextLayerSaidOnce = allWithoutTextLayer(extraction);
   const marks: Marks = {};
   for (const field of extraction.fields) {
     if (isLineField(field.name)) continue; // per line, below
     if (!field.unchanged || !untouched(field.name)) continue;
-    marks[field.name] = { level: field.level, reason: tellingReason(field, { noTextLayerSaidOnce }) };
+    const fromBooks = field.reasons.includes('name_by_vat_id') || field.reasons.includes('name_by_search');
+    marks[field.name] = { level: field.level, reason: tellingReason(field, { noTextLayerSaidOnce }), ...(fromBooks && { source: 'books' as const }) };
   }
   // The two line fields: a mark per line that still holds the proposal and for which no quiet history mark stands. Each such mark is one field to look at.
   const lineMarks = [...lineMarksOf(extraction, lineState).values()];
@@ -182,7 +189,7 @@ type Totalled = Pick<ReceiptDetail, 'extraction' | 'lines' | 'netTotal' | 'taxTo
  */
 export function statedTotalsOf(receipt: Totalled): StatedTotals | null {
   const run = receipt.extraction;
-  if (run === null || (run.method === 'model' && run.outcome !== 'applied')) return null;
+  if (run === null || (run.method !== 'structured' && run.outcome !== 'applied')) return null;
   const sums = { net: receipt.lines.reduce((total, line) => total + line.net, 0), tax: receipt.lines.reduce((total, line) => total + line.tax, 0) };
   const held = { net: receipt.netTotal, tax: receipt.taxTotal, gross: receipt.grossTotal };
   const lineSum = { net: sums.net, tax: sums.tax, gross: sums.net + sums.tax };
@@ -190,7 +197,7 @@ export function statedTotalsOf(receipt: Totalled): StatedTotals | null {
   for (const key of ['net', 'tax', 'gross'] as const) {
     const value = held[key];
     if (value === null) continue;
-    if (run.method === 'model') {
+    if (run.method !== 'structured') {
       if (run.fields.some((field) => field.name === `${key}Total` && field.unchanged)) stated[key] = value;
     } else if (receipt.lines.length === 0 || value !== lineSum[key]) {
       stated[key] = value;

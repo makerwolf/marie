@@ -265,7 +265,7 @@ present) or have no text layer keep the v1 numbers and get no role check. A cap 
 | issueDate, dueDate | due before issue (as v1) | cap 0.30 |
 | supplierAddress, currency, taxBreakdown, documentKind | no role check | as v1 |
 
-Since 2026-12-17 (post-processing 4) three rules confirm a date or a gross without its label: [ADR-0059](../adr/0059-local-text-recognition-for-scans.md), section 6.
+Since 2026-12-17 (post-processing 5) three rules confirm a date or a gross without its label: [ADR-0059](../adr/0059-local-text-recognition-for-scans.md), section 6.
 
 ### Before the measurement: checks that changed code, not numbers
 
