@@ -419,6 +419,7 @@ export interface ReceiptTarget {
   readonly supplyDate?: string | undefined;
   readonly vatRate?: string | undefined;
   readonly vatRateSource?: 'import' | undefined;
+  readonly description?: string | undefined;
 }
 
 /**
@@ -450,6 +451,7 @@ export async function bookReceiptOnTransaction(context: HandlerContext, countrie
     ...(baseAmount !== undefined && { baseAmount }),
     ...(target.vatRate !== undefined && { vatRate: target.vatRate }),
     ...(target.vatRateSource !== undefined && { vatRateSource: target.vatRateSource }),
+    ...(target.description !== undefined && { description: target.description }),
   });
   const moved = sumOn(planned.plan.result.lines, bankAccount.ledgerAccountId);
   assertFits(moved, open, 'Booking this receipt');
@@ -590,6 +592,7 @@ const matchTarget = z.union([
     amount: positive.optional().describe('Only for a receipt in a foreign currency: the amount of the bank account (positive minor units) that this link pays for the whole document; default: what is left of the transaction. Refused for a receipt in the currency of the bank account, which is booked whole.'),
     vatRate: z.string().optional().describe('Only for a receipt in a foreign currency: the rate for the tax base (units of the receipt currency for 1 unit of the base currency, up to 8 decimals), instead of the rate looked up for the day of the supply; stored as a manual rate unless vatRateSource says otherwise.'),
     vatRateSource: z.literal('import').optional().describe('With vatRate: the rate is the one another system used, kept with the source import. Refused unless the receipt came from an import.'),
+    description: z.string().trim().min(1).max(500).optional().describe('The booking text of the entry (1 to 500 characters); default: the supplier and the document number of the receipt, else its file name.'),
   }).strict(),
   z.object({ entryId: id, amount: positive.optional().describe('Minor units; default: the smaller of what is left of the transaction and what the entry moves on the bank account and is not linked yet.') }).strict(),
 ]);
@@ -868,7 +871,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         'The payment date defaults to the booking date of the transaction. What is "left" of a transaction is its amount less the links that count (an entry that is a draft or posted and not reversed). ' +
         'Targets: {invoiceId, amount?}: money received for an issued invoice (a credit only), as invoice.record_payment on the bank account of the transaction; the amount defaults to the smaller of what is left and what is open on the invoice. ' +
         '{invoiceId, refund: true, amount?}: money paid back to the customer of a paid or partly paid invoice (a debit only), as invoice.record_refund on the bank account of the transaction, with the refund date as the tax point; the amount defaults to what is left of the transaction. ' +
-        '{receiptId}: a ready, unbooked receipt, as receipt.book on the bank account; an expense receipt needs a debit, a credit note and an income receipt a credit (wrong_direction otherwise), and what the entry moves on the bank account must not exceed what is left; a receipt is booked whole; supplyDate (optional) is the day of its supply for the tax code, as in receipt.book. ' +
+        '{receiptId}: a ready, unbooked receipt, as receipt.book on the bank account; an expense receipt needs a debit, a credit note and an income receipt a credit (wrong_direction otherwise), and what the entry moves on the bank account must not exceed what is left; a receipt is booked whole; supplyDate (optional) is the day of its supply for the tax code, as in receipt.book; description (optional, 1 to 500 characters) is the booking text of the entry, as in receipt.book. ' +
         'A receipt in a foreign currency (an expense receipt only one that shows no tax; an income receipt with or without tax) is paid from, or received on, the bank account in its currency: amount (default: what is left of the transaction) is what this link paid or received for the whole document, tax included, and the tax base is converted with the rate of the day of the supply (income under cash-basis VAT: the day of receipt). ' +
         '{entryId, amount?}: an existing draft or posted, not reversed entry that moves the ledger account of this bank account in the direction of the transaction (a payment recorded by hand before the statement arrived); it is only linked. ' +
         'A tax point or entry date in a submitted VAT period is refused. Needs ledger:write beside bank:write (receipts:write for a receipt). ' +
@@ -879,6 +882,10 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
       scope: 'bank:write',
       risk: 'draft',
       inverse: 'journal.draft.discard',
+      // The booking text of a receipt target is free text that may name people: the log says that one was given, not the text. The text of the entry is left out of the output.
+      auditInput: (input) =>
+        'receiptId' in input.target && input.target.description !== undefined ? { ...input, target: { ...input.target, description: '(given, not logged)' } } : input,
+      auditOutput: (output) => ({ ...output, entry: { ...output.entry, description: '(not logged)' } }),
       handler: async (input, context) => {
         const target = input.target;
         requireScopes(context, 'receiptId' in target ? ['receipts:write'] : ['ledger:write'], 'matching to ' + ('receiptId' in target ? 'a receipt' : 'an invoice or an entry'));

@@ -703,7 +703,8 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         'the tax base is converted with the rate of the supply day (stored or fetched; fx_rate_missing if there is none, or give vatRate), the money side books baseAmount. ' +
         'An income receipt in a foreign currency, with or without tax shown, needs baseAmount too: the amount of the base currency that arrived for the whole document, tax included. ' +
         'Its tax base and tax are converted with the rate of the day the money was received under cash-basis VAT (tax profile of that day), otherwise of the supply day (or vatRate); ' +
-        'the tax shown on the document is converted, the rest of baseAmount is the income. A warning stated_tax_differs says when the receipt\'s statedTaxBase differs from the converted tax; the entry takes the converted tax.',
+        'the tax shown on the document is converted, the rest of baseAmount is the income. A warning stated_tax_differs says when the receipt\'s statedTaxBase differs from the converted tax; the entry takes the converted tax. ' +
+        'description (optional, 1 to 500 characters) is the booking text of the entry; without it the entry is named by the supplier and the document number, else the file name.',
       input: z.object({
         id,
         /** The day the money moved; the entry date. */
@@ -714,6 +715,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         rateByPaymentDate: z.literal(true).optional().describe('Select the tax codes by the payment date alone (no supply date): for a receipt imported from another system whose own date lies before what the country module knows. Refused for any other receipt and together with supplyDate.'),
         baseAmount: z.int().positive().optional().describe('A receipt in a foreign currency only, and then required: the amount of the base currency that was paid for the whole document, positive minor units. Refused for a receipt in the base currency.'),
         vatRate: z.string().max(30).optional().describe('A receipt in a foreign currency only: the rate for the tax base (units of the receipt currency for 1 unit of the base currency, up to 8 decimals, such as 1.0850) instead of the stored or fetched rate of the supply day. Kept with the source manual.'),
+        description: z.string().trim().min(1).max(500).optional().describe('The booking text of the entry (1 to 500 characters). Without it: the supplier and the document number as on the document, else the file name. Free text: the audit log records that a text was given, not the text.'),
       }),
       output: z.object({
         receipt: receiptWithStateOutput,
@@ -723,6 +725,9 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
       scope: 'receipts:write',
       risk: 'draft',
       inverse: 'journal.draft.discard',
+      // The booking text is free text that may name people: the log says that one was given. The entry's own text is left out of the output for the same reason.
+      auditInput: ({ description, ...rest }) => ({ ...rest, ...(description !== undefined && { description: '(given, not logged)' }) }),
+      auditOutput: (output) => ({ ...output, entry: { ...output.entry, description: '(not logged)' } }),
       handler: async (input, context) => {
         const booked = await bookReceipt(context, countries, input);
         return { ...booked, receipt: await withState(context, await requireReceipt(context, input.id)) };

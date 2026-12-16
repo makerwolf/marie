@@ -9,7 +9,7 @@ import { encodeBase64 } from '@marie/files';
 import { samplePdf } from '@marie/files/testing';
 import type { Account, BankAccount } from '@marie/ledger';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { PROFILE, agent, austria, context, refused, run, setup, user, type Env } from './invoicing-setup.js';
+import { ORG, PROFILE, agent, austria, context, refused, run, setup, user, type Env } from './invoicing-setup.js';
 import type { Actor } from '@marie/core';
 
 const bankOnly: Actor = { type: 'user', id: 'u2', scopes: new Set(['bank:read', 'bank:write']) };
@@ -286,6 +286,22 @@ describe('bank matching (in memory, Austrian module)', () => {
       await run(env, 'journal.reverse', { id: matched['entry'].id });
       expect(await view(t.id)).toMatchObject({ state: 'open' });
       expect((await run(env, 'receipt.get', { id: receiptId }))['status']).toBe('ready');
+    });
+
+    it('takes the booking text that was given, or the default; refuses a blank or too long one; the log holds no text', async () => {
+      const first = await readyReceipt();
+      const second = await readyReceipt();
+      const a = await one({ amount: -120_00, bookingDate: '2026-05-12' });
+      const b = await one({ amount: -120_00, bookingDate: '2026-05-13' });
+      expect(await failing('bank_transaction.match', { id: a.id, target: { receiptId: first, description: '   ' } })).toMatchObject({ reason: 'invalid_input' });
+      expect(await failing('bank_transaction.match', { id: a.id, target: { receiptId: first, description: 'x'.repeat(501) } })).toMatchObject({ reason: 'invalid_input' });
+      expect(await view(a.id)).toMatchObject({ state: 'open', links: [] });
+      expect((await match(a.id, { receiptId: first }))['entry'].description).toBe('Papier Müller GmbH ER-2026-77');
+      const named = await match(b.id, { receiptId: second, description: ' Papier für Frau Mustermann ' });
+      expect(named['entry'].description).toBe('Papier für Frau Mustermann');
+      const event = env.audit.events(ORG).filter((candidate) => candidate.command === 'bank_transaction.match')[1];
+      expect(JSON.stringify(event)).not.toContain('Mustermann');
+      expect(event?.input).toMatchObject({ id: b.id, target: { receiptId: second, description: '(given, not logged)' } });
     });
 
     it('a credit note needs a credit; an expense needs a debit; the amounts are named when they do not fit', async () => {

@@ -54,6 +54,8 @@ export interface BookReceiptInput {
    * with the source `import`. Refused unless the receipt came from an import.
    */
   readonly vatRateSource?: 'import' | undefined;
+  /** The booking text of the entry, 1 to 500 characters. Absent: supplier and document number, else the name of the file. */
+  readonly description?: string | undefined;
 }
 
 /** What the booking of a receipt makes of it: the posting plan, with the warnings of the receipt layer (`stated_tax_differs`) among the posting's. */
@@ -157,7 +159,7 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
   // Data, not interface text: supplier and document number as they are on the document (the entry's source type says it came from a
   // receipt; the screens put that in the user's language). Without both, the name of the file.
   const named = [receipt.supplierName, receipt.documentNumber].filter((part): part is string => part !== null && part !== '').join(' ');
-  const description = (named !== '' ? named : (receipt.files[0]?.originalName ?? receipt.id)).slice(0, 500);
+  const description = input.description ?? (named !== '' ? named : (receipt.files[0]?.originalName ?? receipt.id)).slice(0, 500);
   const lines: BookingLine[] = receipt.lines.map((line) => ({
     accountId: line.accountId ?? undefined,
     taxCodeKey: line.taxCodeKey as string,
