@@ -215,40 +215,69 @@ Benchmark: `--extractor text-rules [--own-vat <id>]... [--own-vat-from-set]
 [--no-company-name]`. `--own-vat-from-set` takes the VAT id that occurs in
 most PDFs of the chosen split as the organization's own, in memory only.
 
-Rules as decided in the code, beyond the text above:
+Changed after the first measurement on the private development split
+(`text-rules-2`, 2026-12-16), as the rules stand now:
 
-- The total is an amount beside a label of a gross total; a label of a
-  subtotal makes it net. Rows are searched per printed rate (1 to 27 %, and
-  0 %) from the amounts on the lines of that rate; if none add up, one rate
-  with base and tax anywhere in the document. Solutions that differ are
-  none; two different labelled totals that both have a solution are none.
-- A 0 % breakdown needs a printed 0 %, a note of an intra-Community supply
-  or reverse charge, exactly one labelled total, and no printed rate from
-  1 to 27 %. `taxNote` is set whenever `taxNoteOf` finds one.
-- A label chain such as "Rechnungsdatum /Lieferdatum" governs its date as a
-  whole. A VAT id under a label of the recipient is never taken; own ids
-  and IBANs are dropped; two different left is none.
-- Bounds: the first 3000 lines, lines up to 2000 characters, more than 500
+- **Total.** A total is an amount beside a gross label ("Gesamtpreis",
+  "Rechnungssumme", "Endsumme", "Zu bezahlen", "Invoice total", "Order total",
+  "Amount paid", "Total paid" were added to the shared labels,
+  `POSTPROCESS_VERSION` 4); a subtotal label makes it net. A card payment line
+  ("Visa", "Mastercard" ...) without another label counts as a weak total.
+  Rows are searched per printed rate (1 to 27 %, and 0 %) from the amounts on
+  the lines of that rate; if none add up, one rate with base and tax anywhere in
+  the document. A solution is stated only when it is the only one; several
+  solutions, or two different labelled totals, give no amount at all.
+- **Lone total.** Only when nothing adds up, exactly one total is labelled, and
+  that label names the total itself (Gesamtbetrag, Gesamtpreis, Rechnungsbetrag,
+  Endbetrag, Zahlbetrag, Zu zahlen, Gesamtsumme, Bruttobetrag, Grand total, Total
+  due, Amount due, Invoice total, Balance due, Total amount ...); "Betrag",
+  "Amount", "Bar", "Summe", "Gesamt", "Total", the "paid" labels and card lines
+  confirm a breakdown but never stand alone. The same strong label is needed for
+  a 0 % breakdown (printed 0 %, a note of an intra-Community supply or reverse
+  charge, and no printed rate from 1 to 27 %). `taxNote` is set whenever
+  `taxNoteOf` finds one.
+- **Credit notes.** A credit word that begins a text run among the first 12 lines
+  ("Gutschrift Nr. 5", "Stornorechnung", "Credit note", "Rechnungskorrektur")
+  with no invoice word beginning a run there; or a credit word anywhere and a
+  total printed with a minus sign. An invoice title with a credit word elsewhere
+  and a positive total is an invoice. Both beginning runs of the title: no kind,
+  no amounts, the rest is read.
+- **Labels.** A label chain such as "Rechnungsdatum /Lieferdatum" governs its
+  value as a whole, also when stacked on two lines ("Rechnungsdatum" above
+  "/Lieferdatum", or "Rechnungsdatum /" above "Lieferdatum"; the value level with
+  either line or halfway between). Specific before generic: a label that names
+  the document (Rechnungsdatum, Belegdatum, Invoice date ... ; Rechnungsnummer,
+  Invoice number ...) wins over a bare one (Datum, Date, Issued; Belegnummer,
+  Dokumentnummer, Nummer, Number); two different values under specific labels are
+  none; a date from a bare label alone has confidence 0.8 (`label_generic`).
+- **VAT id.** The form per member state, plus GB; an id that is whole at the first
+  boundary is taken as it stands ("IE1234567T A Company"), separators between
+  groups only when it is no id otherwise. Never under a recipient label; an own id
+  is compared normalised, with or without prefix. Several different ids: the one
+  under a seller label (Verkauft von, Verkäufer, Sold by, Seller,
+  Leistungserbringer, Supplier; at most the seller's own name between) wins; else
+  the ones with a VAT id label; else the one in the column block of the supplier's
+  name (within 8 lines); else none.
+- **Supplier's name.** The run with a legal form that is not an own name and not
+  under a recipient label; a name under a seller label wins; several different
+  ones are none; it can be switched off (`companyName: false`).
+- **Bounds.** The first 3000 lines, lines up to 2000 characters, more than 500
   different amounts, more than 8 rates, more than 20 candidate totals: no
-  amounts. A document with thousands of numbers is read in well under a
-  second (test).
-- The supplier's name is the one run with a legal form that is not an own
-  name and not under a recipient label; it can be switched off
-  (`companyName: false`).
+  amounts. A document with thousands of numbers is read in well under a second
+  (test).
 
-Synthetic set (20 PDFs, no model, no own VAT id): weighted 81.6 %, document
-accuracy 30 %, tax breakdown 90 %, calibration error 0.062; document number,
-dates, currency, IBAN and payment reference 100 % where present; net, tax,
-gross 90 % (the two misses are till receipts, which print no tax rows);
-supplier VAT id 16 of 19 (three invoices of a foreign seller carry the
-buyer's id too, with no own id given they are none or the buyer's); document
-kind 85 % (till receipts that say "Rechnung" are read as invoices); supplier
-name 8 of 20 (40 %; 77.4 % weighted without it). No field is wrong except one
-VAT id taken from the buyer.
+Synthetic set (20 PDFs, no model, no own VAT id), `text-rules-2`: weighted
+81.9 %, document accuracy 30 %, tax breakdown 90 %, calibration error 0.069;
+document number, dates, currency, IBAN and payment reference 100 % where
+present; net, tax, gross 90 % (the two misses are till receipts, which print no
+tax rows); supplier VAT id 17 of 19 (one invoice of a foreign seller carries the
+buyer's id and no seller label; with the own id given it would be none); document
+kind 85 % (till receipts that say "Rechnung" are read as invoices); supplier name
+8 of 20. No amount is wrong.
 
-Limits: no subjects, lines, address; the layout of base and tax on lines
-without their rate and with several rates is not read (lone total only);
-a document with the buyer's and the seller's ids needs the own id; the kind
-"invoice" wins over a till-receipt word; credit note words below the title
-count only on a document that does not say "Rechnung"; unreadable PDFs give
-no fields; the measurement on the private split is the owner's to add.
+Limits: no subjects, lines, address; base and tax on lines without their rate
+and with several rates are not read (no total then, or a total with a strong
+label only); an id of the buyer next to the seller's needs the own id or a seller
+label; the kind "invoice" wins over a till-receipt word; labels of other
+languages are missing; unreadable PDFs give no fields; the measurement on the
+private split is the owner's to add.

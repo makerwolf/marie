@@ -13,15 +13,15 @@ import { readAmounts, type AmountReading } from './amounts.js';
 import { createContext } from './context.js';
 import { readDates } from './dates.js';
 import { NO_IDENTITY, readCurrency, readIdentifiers, type OwnIdentity } from './identifiers.js';
-import { readKind, setKind } from './kind.js';
-import { readCompanyName } from './names.js';
+import { finalKind, readKind, setKind } from './kind.js';
+import { findSupplierName, readCompanyName } from './names.js';
 import { readNumbers } from './numbers.js';
 import { RULE_CONFIDENCE, scored, type ConfidenceSpec, type Fields } from './util.js';
 
 export { vatIdsInText, type OwnIdentity } from './identifiers.js';
 
 /** Changes with every change of what the rules read or how sure they are; stored with a run. */
-export const TEXT_RULES_VERSION = 'text-rules-1';
+export const TEXT_RULES_VERSION = 'text-rules-2';
 
 export interface TextRulesOptions {
   /** Read the supplier's name from a company legal form (default true). A guess by nature: switchable so that it can be measured apart. */
@@ -57,17 +57,20 @@ export function readByRules(evidence: PdfTextEvidence, own: OwnIdentity = NO_IDE
   if (ctx === null) return { fields: {} };
   const fields: Fields = {};
 
-  const kind = readKind(ctx);
-  setKind(kind, fields);
+  const reading = readKind(ctx);
+  // a title that is both an invoice and a credit note: neither the kind nor the amounts are stated
   const note = taxNoteOf(ctx.compact);
+  const amounts = reading.conflict ? null : readAmounts(ctx, note !== null);
+  const kind = reading.conflict ? undefined : finalKind(reading, amounts === null ? 'none' : amounts.printedNegative ? 'negative' : 'positive');
+  setKind(kind, fields);
   if (note !== null) fields.taxNote = { value: note, confidence: 1, reasons: ['grounded'] };
   readDates(ctx, fields);
   readNumbers(ctx, fields);
-  readIdentifiers(ctx, own, fields);
+  const name = findSupplierName(ctx, own);
+  readIdentifiers(ctx, own, name, fields);
   readCurrency(ctx, fields);
-  const amounts = readAmounts(ctx, note !== null);
   if (amounts !== null) setAmounts(amounts, kind === 'credit_note', fields);
-  if (options.companyName !== false) readCompanyName(ctx, own, fields);
+  if (options.companyName !== false) readCompanyName(name, fields);
   return PredictionSchema.parse({ fields });
 }
 

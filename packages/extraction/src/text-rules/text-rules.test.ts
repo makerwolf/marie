@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { layoutFromStrings } from '../ollama-vision/layout.js';
+import { buildLines, layoutFromStrings } from '../ollama-vision/layout.js';
 import { createTextRules, readByRules, TEXT_RULES_VERSION, type OwnIdentity } from './index.js';
 
 /** Invented layouts only: strings in, positions by `layoutFromStrings` (two or more spaces separate columns). */
@@ -179,10 +179,9 @@ describe('totals the sums have to confirm', () => {
     expect(f.taxBreakdown?.value).toEqual([{ rateBp: 2000, base: 10000, tax: 2000 }]);
   });
 
-  it('keeps only the lone total when two different breakdowns add up to the same total', () => {
+  it('states nothing when two different breakdowns add up to the same total', () => {
     const f = read(['Rechnung', 'Ware A  20 %  100,00  20,00', 'Ware B  10 %  109,09  10,91', 'Gesamtbetrag  120,00']);
-    expect(f.taxBreakdown).toBeUndefined();
-    expect(f.gross).toEqual({ value: 12000, confidence: 0.7, reasons: ['grounded', 'role_confirmed'] });
+    for (const key of ['gross', 'net', 'tax', 'taxBreakdown']) expect(f).not.toHaveProperty(key);
   });
 
   it('gives no gross when two different amounts stand beside a total label and nothing decides', () => {
@@ -213,8 +212,16 @@ describe('dates', () => {
     expect(read(['Rechnung', 'Fällig am: 14.04.2026', 'Gesamtbetrag  120,00'])).not.toHaveProperty('issueDate');
   });
 
-  it('gives nothing when two labelled places differ', () => {
-    expect(read(['Rechnungsdatum: 15.03.2026', 'Datum: 16.03.2026'])).not.toHaveProperty('issueDate');
+  it('gives nothing when two places with a label that names the document differ', () => {
+    expect(read(['Rechnungsdatum: 15.03.2026', 'Belegdatum: 16.03.2026'])).not.toHaveProperty('issueDate');
+  });
+
+  it('a label that names the document wins over a bare "Datum"; a bare label alone is less sure', () => {
+    const both = read(['Rechnungsdatum: 15.03.2026', 'Datum: 16.03.2026']);
+    expect(both.issueDate).toEqual({ value: '2026-03-15', confidence: 0.95, reasons: ['grounded', 'role_confirmed'] });
+    const bare = read(['Rechnung', 'Datum: 16.03.2026', 'Gesamtbetrag  120,00']);
+    expect(bare.issueDate).toEqual({ value: '2026-03-16', confidence: 0.8, reasons: ['grounded', 'role_confirmed', 'label_generic'] });
+    expect(read(['Date: 2026-03-16', 'Datum: 17.03.2026'])).not.toHaveProperty('issueDate');
   });
 
   it('a label such as "Rechnungsdatum /Lieferdatum" over one date gives both', () => {
@@ -239,6 +246,12 @@ describe('numbers and references', () => {
     const f = read(['Bestellnummer  778899  Kundennummer  4711  Rechnungsnummer  RE-5']);
     expect(f.documentNumber?.value).toBe('RE-5');
     expect(read(['Bestellnummer  778899', 'Kundennummer  4711'])).not.toHaveProperty('documentNumber');
+  });
+
+  it('a number under a label that names the document wins over "Belegnummer" or "Nummer"', () => {
+    expect(read(['Belegnummer: B-100', 'Rechnungsnummer: RE-9']).documentNumber?.value).toBe('RE-9');
+    expect(read(['Belegnummer: B-100', 'Invoice number: RE-9', 'Invoice no: RE-8'])).not.toHaveProperty('documentNumber');
+    expect(read(['Nummer: B-100', 'Gesamtbetrag  1,00']).documentNumber?.value).toBe('B-100');
   });
 
   it('gives nothing when two different numbers stand beside the label', () => {
@@ -356,5 +369,162 @@ describe('the extractor', () => {
     const prediction = await extractor.extract({ bytes: new Uint8Array(1), mimeType: 'application/pdf' });
     expect(prediction.fields.gross?.value).toBe(12000);
     expect(prediction.fields).not.toHaveProperty('supplierName');
+  });
+});
+
+/** Items at exact positions: a value between two label lines, level with neither. */
+const item = (str: string, x: number, y: number) => ({ str, x, y, width: 5 * str.length, height: 10 });
+const readItems = (items: ReturnType<typeof item>[], own: Partial<OwnIdentity> = {}) => {
+  const layout = buildLines(items);
+  return readByRules({ lines: layout.map((l) => l.text), layout }, { vatIds: [], ibans: [], names: [], ...own }).fields;
+};
+
+describe('labels stacked over two lines', () => {
+  it('a label starting with a slash joins the label above it', () => {
+    const f = read(['Rechnungsdatum', '/Lieferdatum        15 Dezember 2026']);
+    expect(f.issueDate?.value).toBe('2026-12-15');
+    expect(f.serviceDate?.value).toEqual({ from: '2026-12-15', to: '2026-12-15' });
+  });
+
+  it('a label above that ends with a joiner joins the label below it', () => {
+    const f = read(['Rechnungsdatum /', 'Lieferdatum        15.12.2026']);
+    expect(f.issueDate?.value).toBe('2026-12-15');
+    expect(f.serviceDate?.value).toEqual({ from: '2026-12-15', to: '2026-12-15' });
+    expect(read(['Rechnungsdatum und', 'Lieferdatum        15.12.2026']).issueDate?.value).toBe('2026-12-15');
+  });
+
+  it('the value level with the first line of the stack', () => {
+    const f = read(['Rechnungsdatum        15.12.2026', '/Lieferdatum']);
+    expect(f.issueDate?.value).toBe('2026-12-15');
+    expect(f.serviceDate?.value).toEqual({ from: '2026-12-15', to: '2026-12-15' });
+    expect(read(['Rechnungsdatum /      15.12.2026', 'Lieferdatum']).serviceDate?.value).toEqual({ from: '2026-12-15', to: '2026-12-15' });
+  });
+
+  it('the value halfway between the two lines', () => {
+    for (const [top, bottom] of [['Rechnungsdatum', '/Lieferdatum'], ['Rechnungsdatum /', 'Lieferdatum']] as const) {
+      const f = readItems([item(top, 50, 700), item(bottom, 50, 686), item('15.12.2026', 300, 693)]);
+      expect(f.issueDate?.value).toBe('2026-12-15');
+      expect(f.serviceDate?.value).toEqual({ from: '2026-12-15', to: '2026-12-15' });
+    }
+  });
+
+  it('two labels without a joiner are not joined', () => {
+    const f = read(['Rechnungsdatum', 'Lieferdatum        15.12.2026']);
+    expect(f.serviceDate?.value).toEqual({ from: '2026-12-15', to: '2026-12-15' });
+    expect(f).not.toHaveProperty('issueDate');
+  });
+});
+
+describe('credit notes and invoices by their title', () => {
+  const AMOUNTS = ['Nettobetrag  100,00', 'Umsatzsteuer 20 %  20,00', 'Gesamtbetrag  120,00'];
+
+  it('a credit word that begins a run of the title makes a credit note', () => {
+    for (const title of ['Gutschrift Nr. 5', 'Stornorechnung', 'Credit note', 'Rechnungskorrektur  RK-5']) {
+      const f = read([title, ...AMOUNTS]);
+      expect(f.documentKind?.value, title).toBe('credit_note');
+      expect(f.gross?.value, title).toBe(-12000);
+    }
+  });
+
+  it('an invoice title with a credit word further down and a positive total is an invoice', () => {
+    const f = read(['Rechnung', 'Bei Retoure erhalten Sie eine Gutschrift', ...AMOUNTS]);
+    expect(f.documentKind?.value).toBe('invoice');
+    expect(f.gross?.value).toBe(12000);
+  });
+
+  it('a credit word somewhere and a negative total make a credit note, also without a title word', () => {
+    const f = read(['Muster Handel', 'Wir senden Ihnen eine Gutschrift', 'Nettobetrag  -100,00', 'Umsatzsteuer 20 %  -20,00', 'Gesamtbetrag  -120,00']);
+    expect(f.documentKind?.value).toBe('credit_note');
+    expect(f.gross?.value).toBe(-12000);
+  });
+
+  it('a credit word only in the text of a document without an invoice title is no credit note', () => {
+    const f = read(['Muster Handel', 'Wir senden Ihnen eine Gutschrift', ...AMOUNTS]);
+    expect(f.documentKind).toBeUndefined();
+    expect(f.gross?.value).toBe(12000);
+  });
+
+  it('states neither kind nor amounts when both words begin runs of the title, but still the dates', () => {
+    const f = read(['Rechnung  Gutschrift', 'Rechnungsdatum: 15.03.2026', ...AMOUNTS]);
+    for (const key of ['documentKind', 'gross', 'net', 'tax', 'taxBreakdown']) expect(f).not.toHaveProperty(key);
+    expect(f.issueDate?.value).toBe('2026-03-15');
+  });
+
+  it('"Rechnung an" and "Rechnungsnummer" are no invoice title', () => {
+    expect(read(['Gutschrift  Rechnung an', 'Rechnungsnummer: GS-1', ...AMOUNTS]).documentKind?.value).toBe('credit_note');
+  });
+});
+
+describe('the lone total', () => {
+  it('stands only beside a label that names the total itself', () => {
+    for (const label of ['Gesamtbetrag', 'Gesamtpreis', 'Rechnungsbetrag', 'Endsumme', 'Zu bezahlen', 'Zu zahlen', 'Invoice total', 'Order total', 'Grand total', 'Amount due']) {
+      expect(read(['Rechnung', 'Beratung  100,00', `${label}  100,00`]).gross?.value, label).toBe(10000);
+    }
+    for (const label of ['Betrag', 'Amount', 'Bar', 'Summe', 'Gesamt', 'Total', 'Amount paid', 'Total paid']) {
+      expect(read(['Rechnung', 'Beratung  100,00', `${label}  100,00`]), label).not.toHaveProperty('gross');
+    }
+  });
+
+  it('a weak label still confirms a breakdown that adds up', () => {
+    expect(read(['Rechnung', 'Ware  20 %  100,00  20,00', 'Summe  120,00']).taxBreakdown?.value).toEqual([{ rateBp: 2000, base: 10000, tax: 2000 }]);
+    expect(read(['Rechnung', 'Ware  20 %  100,00  20,00', 'Mastercard  120,00']).gross?.value).toBe(12000);
+  });
+
+  it('a card payment line never stands alone', () => {
+    expect(read(['Rechnung', 'Beratung  100,00', 'Visa  100,00'])).not.toHaveProperty('gross');
+  });
+});
+
+describe('VAT ids: the form', () => {
+  const vat = (line: string) => read(['Rechnung', line, 'Gesamtbetrag  1,00']).supplierVatId?.value;
+
+  it('Irish ids with one letter, with two, and with a word behind them', () => {
+    expect(vat('IE1234567T')).toBe('IE1234567T');
+    expect(vat('IE1234567FA')).toBe('IE1234567FA');
+    expect(vat('IE1234567T A Company Ltd')).toBe('IE1234567T');
+    expect(vat('VAT IE 1234567 T')).toBe('IE1234567T');
+  });
+
+  it('an id that is whole at the first boundary does not swallow what follows', () => {
+    expect(vat('CZ12345678 12 Stück')).toBe('CZ12345678');
+    expect(vat('DE123456789 Berlin')).toBe('DE123456789');
+  });
+
+  it('separators between groups', () => {
+    expect(vat('ATU 1234 5678')).toBe('ATU12345678');
+    expect(vat('DE 123 456 789')).toBe('DE123456789');
+    expect(vat('NL 123456789 B01')).toBe('NL123456789B01');
+    expect(vat('GB 123456789')).toBe('GB123456789');
+    expect(vat('GB123456789012')).toBe('GB123456789012');
+  });
+});
+
+describe('VAT ids: several on one page', () => {
+  it('the id under a seller label wins', () => {
+    const f = read(['Rechnung', 'Verkauft von', 'Fantasy Trading Ltd', 'VAT: IE1234567T', 'Zahlungsdienst', 'Payments Ltd', 'VAT: LU12345678', 'Gesamtbetrag  1,00']);
+    expect(f.supplierVatId?.value).toBe('IE1234567T');
+    expect(f.supplierName?.value).toBe('Fantasy Trading Ltd');
+  });
+
+  it('the seller label wins also when the seller comes second', () => {
+    const f = read(['Rechnung', 'Zahlungsdienst Payments Ltd', 'UID: LU12345678', 'Seller: Fantasy Trading Ltd', 'UID: IE1234567T', 'Gesamtbetrag  1,00']);
+    expect(f.supplierVatId?.value).toBe('IE1234567T');
+    expect(f.supplierName?.value).toBe('Fantasy Trading Ltd');
+  });
+
+  it('an id with the label of a VAT id wins over a bare one', () => {
+    expect(read(['Rechnung', 'UID: ATU12345678', 'Handelsregister DE123456789 Berlin', 'Gesamtbetrag  1,00']).supplierVatId?.value).toBe('ATU12345678');
+  });
+
+  it('else the id in the column block of the company name; else none', () => {
+    const block = read(['Rechnung', 'Fantasy Trading Ltd', 'Hauptstraße 1', 'UID: IE1234567T', 'Gesamtbetrag  1,00', ...Array.from({ length: 10 }, () => 'Ware laut Liste'), 'UID: LU12345678']);
+    expect(block.supplierVatId?.value).toBe('IE1234567T');
+    expect(read(['Rechnung', 'UID: IE1234567T', 'UID: LU12345678', 'Gesamtbetrag  1,00'])).not.toHaveProperty('supplierVatId');
+  });
+
+  it('an own id is recognised when its prefix or spacing differs', () => {
+    for (const own of ['ATU 1234 5678', 'atu12345678', 'U12345678', 'AT-U12345678']) {
+      expect(read(['Rechnung', 'UID: ATU12345678', 'Gesamtbetrag  1,00'], { vatIds: [own] }), own).not.toHaveProperty('supplierVatId');
+    }
   });
 });

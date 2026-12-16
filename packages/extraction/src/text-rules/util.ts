@@ -20,6 +20,8 @@ export const RULE_CONFIDENCE = {
   loneTotal: { confidence: 0.7, reasons: ['grounded', 'role_confirmed'] },
   /** A date or number beside its own label. */
   labelled: { confidence: 0.95, reasons: ['grounded', 'role_confirmed'] },
+  /** A date beside a label that names no document ("Datum", "Date"). */
+  bareLabel: { confidence: 0.8, reasons: ['grounded', 'role_confirmed', 'label_generic'] },
   /** The only date of the document, without a label. */
   unlabelledDate: { confidence: 0.6, reasons: ['grounded', 'role_unknown'] },
   /** VAT id and IBAN beside their label / without. */
