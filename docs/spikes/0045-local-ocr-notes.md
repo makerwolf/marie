@@ -18,7 +18,7 @@ Status: built, 2026-12-16, branch `feat/local-ocr`. Decision:
 5. The positions are turned back by the common slope of the long lines and
    become the same `LayoutLine` a PDF gives (`read-page.ts`).
 
-## Measured (Apple silicon laptop, synthetic receipts only)
+## Measured (Apple silicon laptop, synthetic receipts)
 
 Text recognition alone, 20 receipts of `packages/bench/fixtures/synthetic`:
 does the printed value occur in what was read (names, numbers, dates,
@@ -59,10 +59,33 @@ Three of the six wrong values are the totals of a receipt whose second page
 was not in the photo. These are printed test receipts with one font; the
 numbers say that the parts work together, not how real receipts fare.
 
+## Real receipts (2026-12-16)
+
+The 22 receipts of [spike 0037](0037-model-extraction-notes.md), `gemma4:12b`,
+the extractor called directly, once with and once without the text
+recognition. The script printed counts only, no value was read.
+
+- 11 have a text layer and were not recognised; the other 11 (6 JPG, 5 PDF)
+  were, none failed. Median 3.4 s per document, at most 4.3 s.
+- 122 proposed values with a mark: without the recognition none `supported`,
+  118 `check`, 4 `doubt`; with it 69 `supported`, 49 `check`, 4 `doubt`. The
+  model read the same values both times.
+- Of the 111 values other than the kind the recognition found 104; 7 it did
+  not.
+- 40 of the 49 `check` were found, but the rule could not confirm their role:
+  mostly no known label beside them (`role_unknown`), or the same number for
+  two fields (`shared_occurrence`). All 11 issue dates were found, only 2
+  are `supported`: 8 have no known label beside them, and on 6 receipts the
+  service date is the same date. The gross is `supported` on 3 of 11 (4
+  without a known label, 3 with an ambiguous one, 1 in `doubt`).
+- Whether the `supported` values are right was not counted: these receipts
+  have no checked labels.
+
 ## Known limits
 
-- **Never run over real receipts.** Crumpled, faded thermal paper,
-  handwriting and stamps were not tried.
+- Real receipts: 11 only, without a count of right and wrong. Whether
+  crumpled or faded paper, handwriting and stamps were among them is not
+  known.
 - The thresholds of the levels were set for a text layer and are used for
   the OCR as they are; nothing is calibrated.
 - A PDF with a scanned page and some digital text counts as a document with
