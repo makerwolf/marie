@@ -42,7 +42,7 @@ function fakeServer(lines: readonly LineForm[], override: OverrideForm): Derived
     overrideDiff: { net: 0, tax: 0, gross: sums !== null && printed !== null ? printed - sums.gross : 0 },
     overrideErrors: {},
     warnings: [
-      ...results.flatMap((result, index) => {
+      ...results.flatMap((result, index): Derived['warnings'] => {
         if (!result.complete || result.codeRateBp === null) return [];
         const owes = ['reverse_charge', 'intra_community'].includes(CODES.find((candidate) => candidate.key === lines[index]?.taxCodeKey)?.category ?? '');
         if (owes) return result.rateBp !== 0 ? [{ code: 'tax_shown_reverse_charge' as const, line: index }] : [];
