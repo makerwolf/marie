@@ -18,6 +18,14 @@ const TOKEN_AFTER_LABEL = /^[\s:.#-]*([A-Za-z0-9][A-Za-z0-9/_.-]*)/;
 /** A label that makes the value somebody else's ("Ihre Referenz" is the customer's reference). */
 const OTHERS_REFERENCE = new Set(['ihre', 'ihr', 'your', 'customer', 'kunden']);
 
+/** Labels that name no kind of document ("Nummer", "Belegnummer"): "Rechnungsnummer" wins over them. */
+const BARE_NUMBER_LABELS = new Set(['belegnummer', 'beleg nr', 'belegnr', 'dokumentnummer', 'dokument nr', 'nummer', 'nr', 'number', 'no', 'document number', 'document no']);
+
+interface Beside {
+  readonly value: string;
+  readonly bare: boolean;
+}
+
 const tidy = (token: string): string => token.replace(/[.,/_-]+$/, '');
 
 function usable(token: string): boolean {
@@ -41,28 +49,35 @@ function tokensBelow(lines: readonly LayoutLine[], index: number, label: LabelMa
 }
 
 /** Every value that stands beside a label of `id`. */
-function valuesBeside(ctx: TextContext, id: LabelId): string[] {
-  const out: string[] = [];
+function valuesBeside(ctx: TextContext, id: LabelId): Beside[] {
+  const out: Beside[] = [];
   ctx.lines.forEach((line, index) => {
     const labels = ctx.labelsOf(index);
     labels.forEach((label, position) => {
       if (label.id !== id || label.end - label.start < MIN_LABEL_CHARS) return;
       if (id === 'paymentReference' && OTHERS_REFERENCE.has(fold(line.text.slice(0, label.start)).trim().split(/\s+/).at(-1) ?? '')) return;
       const token = TOKEN_AFTER_LABEL.exec(line.text.slice(label.end))?.[1];
+      const bare = BARE_NUMBER_LABELS.has(fold(line.text.slice(label.start, label.end)).replace(/\s+/g, ' ').trim());
       if (token !== undefined && /\d/.test(token)) {
-        if (usable(tidy(token))) out.push(tidy(token));
+        if (usable(tidy(token))) out.push({ value: tidy(token), bare });
       } else if (token === undefined || position + 1 < labels.length) {
         // nothing after the label, or only another label: the value stands below
-        out.push(...tokensBelow(ctx.lines, index, label).filter(usable));
+        out.push(...tokensBelow(ctx.lines, index, label).filter(usable).map((value) => ({ value, bare })));
       }
     });
   });
   return out;
 }
 
+/** Specific before generic: values beside a label that names the document win; two different ones are none. */
+function decided(found: readonly Beside[]): string | undefined {
+  const specific = found.filter((f) => !f.bare);
+  return onlyOne((specific.length > 0 ? specific : found).map((f) => f.value));
+}
+
 export function readNumbers(ctx: TextContext, fields: Fields): void {
-  const number = onlyOne(valuesBeside(ctx, 'documentNumber'));
+  const number = decided(valuesBeside(ctx, 'documentNumber'));
   if (number !== undefined) fields.documentNumber = scored(number, RULE_CONFIDENCE.labelled);
-  const reference = onlyOne(valuesBeside(ctx, 'paymentReference'));
+  const reference = onlyOne(valuesBeside(ctx, 'paymentReference').map((f) => f.value));
   if (reference !== undefined) fields.paymentReference = scored(reference, RULE_CONFIDENCE.labelled);
 }

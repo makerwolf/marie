@@ -47,6 +47,24 @@ interface Money {
   readonly negative: boolean;
 }
 
+/**
+ * Labels of a total that name the invoice's total itself. Only a total beside one of these may stand alone; "Betrag",
+ * "Amount", "Summe", "Gesamt", "Total" and a card payment line may confirm a breakdown that adds up, nothing more.
+ */
+const STRONG_TOTAL_LABELS = new Set([
+  'gesamtbetrag', 'gesamtpreis', 'rechnungsbetrag', 'endbetrag', 'zahlbetrag', 'zu zahlen', 'gesamtsumme', 'bruttobetrag', 'rechnungssumme',
+  'endsumme', 'zu bezahlen', 'grand total', 'total due', 'amount due', 'invoice total', 'order total', 'balance due', 'total amount',
+]);
+/** A payment by card on a line without any label: it states what was paid, so it can confirm a total, never stand for it. */
+const CARD_PAYMENT = /\b(?:mastercard|visa|maestro|amex|american express|girocard|ec[- ]?karte|kreditkarte|credit card|debit card)\b/i;
+
+interface TotalPlace {
+  /** Printed with a minus sign at every place. */
+  negative: boolean;
+  /** Beside a label that names the total itself at one place at least. */
+  strong: boolean;
+}
+
 const RATE = /(?<![\d.,])(\d{1,2})(?:[.,](\d{1,2}))?\s*%/g;
 const ZERO_RATE = /(?<![\d.,])0(?:[.,]0{1,2})?\s*%/;
 const REVERSE_CHARGE = /reverse.?charge|steuerschuld|autoliquidation/i;
@@ -122,11 +140,16 @@ export function readAmounts(ctx: TextContext, hasTaxNote: boolean): AmountReadin
   if (values.size > MAX_DISTINCT_AMOUNTS) return null;
 
   // the totals: amounts beside the label of a total, and whether each is printed with a minus sign
-  const totals = new Map<number, boolean>();
+  const totals = new Map<number, TotalPlace>();
   moneyOfLine.forEach((line, index) => {
     for (const m of line) {
-      if (m.value <= 0 || !ctx.governing(index, m).includes('gross')) continue;
-      totals.set(m.value, (totals.get(m.value) ?? true) && m.negative);
+      if (m.value <= 0) continue;
+      const governing = ctx.governingDetail(index, m);
+      const labelled = governing.filter((g) => g.id === 'gross');
+      const byCard = governing.length === 0 && CARD_PAYMENT.test((ctx.lines[index] as { text: string }).text.slice(0, m.start));
+      if (labelled.length === 0 && !byCard) continue;
+      const before = totals.get(m.value);
+      totals.set(m.value, { negative: (before?.negative ?? true) && m.negative, strong: (before?.strong ?? false) || labelled.some((g) => STRONG_TOTAL_LABELS.has(g.text)) });
     }
   });
   if (totals.size === 0 || totals.size > MAX_TOTALS) return null;
@@ -168,14 +191,15 @@ export function readAmounts(ctx: TextContext, hasTaxNote: boolean): AmountReadin
   const sumOf = (rows: readonly TaxLine[]): number => rows.reduce((sum, row) => sum + row.base + row.tax, 0);
   if (solutions.size === 1) {
     const rows = [...solutions.values()][0] as readonly TaxLine[];
-    return { kind: 'adds_up', gross: sumOf(rows), rows, printedNegative: totals.get(sumOf(rows)) === true };
+    return { kind: 'adds_up', gross: sumOf(rows), rows, printedNegative: totals.get(sumOf(rows))?.negative === true };
   }
-  // the document has more than one total: nothing says which one is the invoice's
-  if (totals.size !== 1) return null;
-  const [gross, negative] = [...totals][0] as [number, boolean];
-  // several solutions: the total is still the only one beside a label, but its breakdown is open
-  if (solutions.size === 0 && linesOfRate.size === 0 && saysZeroTax(ctx.text, hasTaxNote)) {
-    return { kind: 'zero_rate', gross, rows: [{ rateBp: 0, base: gross, tax: 0 }], printedNegative: negative };
+  // several breakdowns, or several totals: the document does not say which is the invoice's
+  if (solutions.size > 1 || totals.size !== 1) return null;
+  const [gross, place] = [...totals][0] as [number, TotalPlace];
+  // nothing adds up: a total may stand alone only beside a label that names the total itself
+  if (!place.strong) return null;
+  if (linesOfRate.size === 0 && saysZeroTax(ctx.text, hasTaxNote)) {
+    return { kind: 'zero_rate', gross, rows: [{ rateBp: 0, base: gross, tax: 0 }], printedNegative: place.negative };
   }
-  return { kind: 'lone_total', gross, rows: [], printedNegative: negative };
+  return { kind: 'lone_total', gross, rows: [], printedNegative: place.negative };
 }
