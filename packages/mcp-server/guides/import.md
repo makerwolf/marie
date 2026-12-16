@@ -1,11 +1,12 @@
 ---
 name: marie-import
 description: Import begleiten. Helps a person fill in the account mapping ("Buchungskonten zuordnen") and the invoice mapping of the import from sevdesk in a running MARIE through its MCP tools (`import_draft.*`, `vehicle.*`): reads the open rows, asks the person for the facts the export does not hold, and writes proposals with reasons. Use when asked to help with the import mappings, "Import begleiten", or to propose categories and tax codes for the old booking accounts.
+summary: Helping a person with the account and invoice mappings of the import from sevdesk.
 ---
 
 # Import begleiten
 
-MARIE is the books of an Austrian sole proprietor (cash basis, standard VAT 20 %). The import from sevdesk asks the person, for every combination of an old booking account, tax type, tax set and rate, for a category and a tax code (`import_draft.account_mapping`), and for every combination of an issued invoice for an income category and an output tax code (`import_draft.invoice_mapping`). Most people are not tax advisors and cannot answer that alone. You prepare **proposals**; the person decides. You work through the MCP server `marie`; every tool is a command `area.verb`, its description and schema are the reference for its fields. This skill holds the order of the work and the rules around it.
+MARIE is the books of an Austrian sole proprietor (cash basis, standard VAT 20 %). The import from sevdesk asks the person, for every combination of an old booking account, tax type, tax set and rate, for a category and a tax code (`import_draft.account_mapping`), and for every combination of an issued invoice for an income category and an output tax code (`import_draft.invoice_mapping`). Most people are not tax advisors and cannot answer that alone. You prepare **proposals**; the person decides. You work through the MCP server `marie`; every tool is a command `area.verb`, its description and schema are the reference for its fields. This guide holds the order of the work and the rules around it.
 
 If the `marie` tools are missing, the server is not running or not authorized: tell the person to start it or run `/mcp`. The page "Import, Agent für die Zuordnungen" in MARIE (`/settings/import/agent`) shows the exact connect line. Ending up in the source code instead is the wrong path.
 

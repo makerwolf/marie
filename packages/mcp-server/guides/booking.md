@@ -1,11 +1,12 @@
 ---
 name: marie-booking
 description: Bookkeeping in MARIE through its MCP tools (`receipt.*`, `bank_transaction.*`, `invoice.*`, `journal.*`, `vat_return.*`). Use when asked to book, capture or review receipts (Belege), match bank transactions, write or issue invoices, record payments, correct entries, or prepare the VAT return (UVA) in a running MARIE.
+summary: Daily bookkeeping: receipts, bank transactions, invoices, payments, corrections, the VAT return.
 ---
 
 # Booking in MARIE
 
-MARIE is the books of an Austrian sole proprietor: cash basis (Einnahmen-Ausgaben-Rechnung, Istbesteuerung), standard VAT 20 %. You work through the MCP server `marie` (local: `http://127.0.0.1:3940/mcp`). Every tool is a command `area.verb`; its description and input schema are the reference for its fields. This skill holds what the tool list does not: the order of the work and the rules around it.
+MARIE is the books of an Austrian sole proprietor: cash basis (Einnahmen-Ausgaben-Rechnung, Istbesteuerung), standard VAT 20 %. You work through the MCP server `marie` (local: `http://127.0.0.1:3940/mcp`). Every tool is a command `area.verb`; its description and input schema are the reference for its fields. This guide holds what the tool list does not: the order of the work and the rules around it.
 
 If the `marie` tools are missing, the server is not running or not authorized: tell the person to start it or run `/mcp`. Ending up in the source code instead is the wrong path.
 

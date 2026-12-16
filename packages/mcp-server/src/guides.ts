@@ -15,8 +15,11 @@ export interface Guide {
   readonly name: string;
   /** The skill name of the frontmatter (`marie-basics`). */
   readonly skillName: string;
+  /** The skill description of the frontmatter: when Claude Code loads the file as a skill. */
   readonly description: string;
-  /** The Markdown, frontmatter included, as a Claude skill file reads it. */
+  /** One line for the list in the server instructions (`summary` of the frontmatter). */
+  readonly summary: string;
+  /** The Markdown without its frontmatter: what an agent reads through the server. */
   readonly text: string;
 }
 
@@ -34,7 +37,10 @@ function guidesDir(): string {
 }
 
 /** Splits a guide file in its frontmatter fields (single-line `key: value`) and its body. */
-export function parseGuide(file: string, source: string): { readonly name: string; readonly description: string } {
+export function parseGuide(
+  file: string,
+  source: string,
+): { readonly name: string; readonly description: string; readonly summary: string; readonly body: string } {
   const match = /^---\r?\n([\s\S]*?)\r?\n---\r?\n/.exec(source);
   if (match === null) throw new Error(`Guide ${file} has no frontmatter`);
   const field = (key: string): string => {
@@ -43,7 +49,12 @@ export function parseGuide(file: string, source: string): { readonly name: strin
     if (value === undefined || value === '') throw new Error(`Guide ${file} has no ${key} in its frontmatter`);
     return value;
   };
-  return { name: field('name'), description: field('description') };
+  return {
+    name: field('name'),
+    description: field('description'),
+    summary: field('summary'),
+    body: source.slice(match[0].length).trimStart(),
+  };
 }
 
 export interface GuideSet {
@@ -60,13 +71,12 @@ export function loadGuides(dir: string = guidesDir()): GuideSet {
     .filter((file) => file.endsWith('.md') && file !== 'instructions.md')
     .sort()
     .map((file) => {
-      const text = readFileSync(join(dir, file), 'utf8');
-      const { name: skillName, description } = parseGuide(file, text);
-      return { name: file.slice(0, -'.md'.length), skillName, description, text };
+      const { name: skillName, description, summary, body } = parseGuide(file, readFileSync(join(dir, file), 'utf8'));
+      return { name: file.slice(0, -'.md'.length), skillName, description, summary, text: body };
     });
   const first = guides[0];
   if (first === undefined) throw new Error(`No MARIE agent guides in ${dir}`);
-  const list = guides.map((guide) => `- \`${guide.name}\`: ${guide.description}`).join('\n');
+  const list = guides.map((guide) => `- \`${guide.name}\`: ${guide.summary}`).join('\n');
   const instructions =
     `${core}\n\nAvailable guides:\n${list}\n\n` +
     `Read a guide as the resource \`${guideUri('<name>')}\`, as the prompt \`<name>\`, or with the tool \`${GUIDE_TOOL_NAME}\` ` +

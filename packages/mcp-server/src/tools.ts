@@ -196,12 +196,12 @@ function registerGuides(server: McpServer, guides: GuideSet, registry: CommandRe
     server.registerResource(
       `guide-${guide.name}`,
       guideUri(guide.name),
-      { title: `MARIE guide: ${guide.name}`, description: guide.description, mimeType: GUIDE_MIME_TYPE },
+      { title: `MARIE guide: ${guide.name}`, description: guide.summary, mimeType: GUIDE_MIME_TYPE },
       async (uri) => ({ contents: [{ uri: uri.href, mimeType: GUIDE_MIME_TYPE, text: guideText(guide) }] }),
     );
     server.registerPrompt(
       guide.name,
-      { title: `MARIE guide: ${guide.name}`, description: guide.description },
+      { title: `MARIE guide: ${guide.name}`, description: guide.summary },
       async () => ({ messages: [{ role: 'user' as const, content: { type: 'text' as const, text: guideText(guide) } }] }),
     );
   }
@@ -210,7 +210,7 @@ function registerGuides(server: McpServer, guides: GuideSet, registry: CommandRe
     {
       description:
         'Reads a guide on how to work with MARIE (static text of this installation). Guides: ' +
-        guides.guides.map((guide) => `${guide.name} (${guide.description.split(/\. /)[0]})`).join('; ') +
+        guides.guides.map((guide) => `${guide.name} (${guide.summary})`).join('; ') +
         '. Read `basics` before your first work.',
       inputSchema: guideToolInputSchema(guides),
       annotations: { readOnlyHint: true },

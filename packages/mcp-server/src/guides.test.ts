@@ -13,11 +13,20 @@ describe('guides', () => {
     expect(guideSet().instructions).toBe(set.instructions);
     expect(set.instructions.length).toBeLessThan(5000);
     expect(set.instructions).toContain('Freigaben');
-    for (const guide of set.guides) expect(set.instructions).toContain(guide.description);
+    for (const guide of set.guides) expect(set.instructions).toContain(guide.summary);
+  });
+
+  it('serves the text without the skill frontmatter', () => {
+    for (const guide of set.guides) {
+      expect(guide.text.startsWith('---')).toBe(false);
+      expect(guide.text).not.toContain(`name: ${guide.skillName}`);
+      expect(guide.text.startsWith('#')).toBe(true);
+    }
   });
 
   it('refuses a guide without frontmatter or description', () => {
     expect(() => parseGuide('x.md', '# no frontmatter')).toThrow(/frontmatter/);
     expect(() => parseGuide('x.md', '---\nname: a\n---\nbody')).toThrow(/description/);
+    expect(() => parseGuide('x.md', '---\nname: a\ndescription: b\n---\nbody')).toThrow(/summary/);
   });
 });
