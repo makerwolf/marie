@@ -57,4 +57,19 @@ describe('taxNoteOf', () => {
   it('says nothing for a plain invoice', () => {
     expect(noteOf('Beratung 10 Stunden', 'Umsatzsteuer 20 %')).toBeNull();
   });
+
+  it.each([
+    'Keine USt - innergemeinschaftliche Lieferung',
+    'Kein USt-Ausweis, innergemeinschaftliche Lieferung',
+    'ohne MwSt., innergemeinschaftliche Lieferung',
+    'Nicht steuerpflichtig: innergemeinschaftliche Lieferung',
+    'No VAT, intra-Community supply',
+    'without VAT - intra-Community supply',
+  ])('a denied tax is not a denied supply: %s', (text) => {
+    expect(taxNoteOf(text)).toBe('intra_community_supply');
+  });
+
+  it.each(['keine steuerfreie innergemeinschaftliche Lieferung', 'Es handelt sich nicht um eine innergemeinschaftliche Lieferung', 'This is not an intra-Community supply'])('a denied supply gives none: %s', (text) => {
+    expect(taxNoteOf(text)).toBeNull();
+  });
 });

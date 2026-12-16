@@ -57,17 +57,19 @@ const AMBIGUOUS_PHRASES: readonly string[] = [
   'driehoek',
 ];
 
-/** Negations that stand within a few letters before the phrase. */
-const NEGATIONS_NEAR: readonly string[] = ['keine', 'kein', 'nicht', 'ohne', 'without', 'pasde', 'zonder', 'geen'];
-/** Short negations that count only when they end the words before the phrase (anywhere else they are part of other words). */
-const NEGATIONS_END: readonly string[] = ['no', 'not', 'non', 'sin'];
-/** What may stand between a short negation and the phrase ("not an intra-Community supply", "non è una cessione"). */
-const FILLERS: readonly string[] = ['', 'a', 'an', 'the', 'is', 'isa', 'isan', 'isthe', 'euna', 'eun', 'una', 'un'];
-const NEAR = 16;
+/**
+ * Negations count only when they negate the phrase itself: directly before it, or with one of the fillers between. "Keine USt, innergemeinschaftliche
+ * Lieferung" and "ohne MwSt., innergemeinschaftliche Lieferung" deny the tax, not the supply, and are the usual wording of a genuine note.
+ */
+const NEGATIONS: readonly string[] = ['keine', 'keiner', 'nicht', 'ohne', 'without', 'pasde', 'pasune', 'zonder', 'geen', 'no', 'not', 'non', 'sin'];
+/** What may stand between a negation and the phrase ("keine steuerfreie ...", "not an ...", "non e una ..."). */
+const FILLERS: readonly string[] = [
+  '', 'steuerfreie', 'steuerfreien', 'eine', 'einer', 'als', 'um', 'umeine', 'umeinesteuerfreie', 'a', 'an', 'the', 'is', 'isa', 'isan', 'isthe', 'anexempt', 'exempt', 'euna', 'eun', 'esuna', 'una', 'un',
+];
 
 function negated(text: string, at: number): boolean {
-  const before = text.slice(Math.max(0, at - NEAR), at);
-  return NEGATIONS_NEAR.some((word) => before.includes(word)) || NEGATIONS_END.some((word) => FILLERS.some((filler) => before.endsWith(word + filler)));
+  const before = text.slice(Math.max(0, at - 40), at);
+  return NEGATIONS.some((word) => FILLERS.some((filler) => before.endsWith(word + filler)));
 }
 
 /**
