@@ -392,6 +392,8 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'amounts.taxCode': 'Tax code',
   'amounts.taxCode.none': 'Please choose',
   'amounts.taxCode.noInputDeduction': 'Expenses that belong to exempt supplies without input tax deduction carry no input tax deduction. Choose "Input tax not deductible" there; MARIE does not apportion mixed expenses.',
+  'amounts.description': 'Description (optional)',
+  'amounts.description.hint': 'If left empty, the name of the category is saved.',
   'amounts.printed': 'Amount as printed',
   'amounts.mode.legend': 'Line {number}: the amount is',
   'amounts.mode.gross': 'Gross',
