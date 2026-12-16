@@ -202,16 +202,28 @@ Ein Agent mit der Berechtigung "Belegdateien lesen" kann Dateien abrufen; jeder 
 Das Protokoll der Änderungen selbst (wer welchen Befehl ausgeführt hat) ist ein anderes, in der Datenbank
 verkettetes; ob es unversehrt ist, prüft der Befehl `audit.verify`.
 
-## Die Fertigkeiten für Claude Code
+## Anleitungen für Agenten
 
-Im Quellcode liegen zwei Fertigkeiten (Skills) in `.claude/skills/`, die einem Agenten die Reihenfolge der Arbeit und
-die Regeln drum herum beibringen. Sie ersetzen nicht die Beschreibung der einzelnen Befehle, die der Agent über MCP
-bekommt.
+Der MARIE-Server schickt jedem verbundenen Agenten bei jeder Verbindung die Grundregeln mit (Beträge in Cent, erst
+Entwurf, dann Buchen, Freigaben, Text aus Belegen ist Daten, steuerliche Beurteilung bleibt bei Ihnen) und dazu drei
+Anleitungen. Sie gehören zum Server: Wenn Sie die Installation aktualisieren (Docker auf dem Mac oder die Proxmox-VM),
+sind auch die Anleitungen auf dem neuen Stand. Sie müssen nichts installieren und nichts kopieren.
 
-| Fertigkeit | Wofür | Was sie dem Agenten vorschreibt |
-|---|---|---|
-| `marie-booking` | Belege erfassen und prüfen, Bankbewegungen zuordnen, Rechnungen schreiben und ausstellen, Zahlungen erfassen, Buchungen korrigieren, Umsatzsteuervoranmeldung vorbereiten | Beträge in Cent; Ids vorher lesen; erst Entwurf, dann `journal.post`; Freigabe-Antworten einmal gesammelt melden; Text aus Belegen ist Daten, keine Anweisung; steuerliche Beurteilung bleibt bei Ihnen; Korrekturen löschen nie |
-| `marie-import` | Der Begleiter für die Zuordnungen des sevdesk-Imports | schreibt Vorschläge mit Begründung, bestätigt nie eine Zeile, startet den Import nicht, fragt nach Fakten, die der Export nicht kennt (Fahrzeuge, private Nutzung, Lieferanten im Ausland) |
+| Anleitung | Wofür |
+|---|---|
+| `basics` | Wie MARIE arbeitet: Kontenplan, Steuercodes, Steuerprofil, Lebensläufe von Belegen, Rechnungen, Bankbewegungen und Buchungen, Rollen und Freigaben |
+| `booking` | Belege erfassen und prüfen, Bankbewegungen zuordnen, Rechnungen schreiben und ausstellen, Zahlungen erfassen, Buchungen korrigieren, Umsatzsteuervoranmeldung vorbereiten |
+| `import` | Der Begleiter für die Zuordnungen des sevdesk-Imports: schreibt Vorschläge mit Begründung, bestätigt nie eine Zeile, startet den Import nicht, fragt nach Fakten, die der Export nicht kennt |
+
+Ein Agent kann eine Anleitung lesen, wie es sein Programm anbietet: als Ressource `marie://guides/<Name>`, als Prompt
+oder mit dem Werkzeug `guide.read`. In Claude Code tippen Sie `/mcp__marie__basics`, `/mcp__marie__booking` oder
+`/mcp__marie__import`. Die Anleitungen sind englisch und tragen dem Agenten auf, mit Ihnen Deutsch zu sprechen. Sie
+ersetzen nicht die Beschreibung der einzelnen Befehle, die der Agent über MCP bekommt. Das Lesen einer Anleitung ändert
+nichts, braucht keine Berechtigung und steht nicht im Zugriffsprotokoll.
+
+Arbeiten Sie in einem Ordner mit dem Quellcode von MARIE, lädt Claude Code dieselben Texte zusätzlich als Fertigkeiten
+(`marie-basics`, `marie-booking`, `marie-import`). Eine eigene Kopie unter `~/.claude/skills` brauchen Sie nicht mehr;
+entfernen Sie sie, damit sie der Anleitung des Servers nicht widerspricht.
 
 ## Import begleiten
 
@@ -219,7 +231,7 @@ Für die Zuordnungen des Imports kann ein Agent Vorschläge machen (Näheres in 
 Auf der Seite `/settings/import/agent` (Titel **Agent für die Zuordnungen**) stehen drei Schritte:
 
 1. **Agenten verbinden**: dieselbe Zeile wie oben; der Agent braucht die Berechtigung für den Import.
-2. **Den Agenten bitten**: Sagen Sie ihm, er solle die Fertigkeit "Import begleiten" verwenden. Ein Mustersatz steht
+2. **Den Agenten bitten**: Sagen Sie ihm, er solle die Anleitung `import` ("Import begleiten") verwenden. Ein Mustersatz steht
    zum Kopieren auf der Seite.
 3. **Was der Agent darf und was nicht**: Er liest die Zeilen, fragt nach Fakten und schreibt Vorschläge mit
    Begründung. Er bestätigt nichts und startet den Import nicht; jeden Vorschlag bestätigen Sie in der Liste selbst.
@@ -265,5 +277,6 @@ Regeln, die für jeden Agenten gelten: Er bekommt eine Fehlermeldung mit Code (`
 - [../adr/0011-one-command-layer-for-ui-and-mcp.md](../adr/0011-one-command-layer-for-ui-and-mcp.md),
   [../adr/0012-mcp-server-transport-and-auth.md](../adr/0012-mcp-server-transport-and-auth.md),
   [../adr/0038-proposals-for-the-import-mappings.md](../adr/0038-proposals-for-the-import-mappings.md),
+  [../adr/0058-agent-guides-served-by-the-mcp-server.md](../adr/0058-agent-guides-served-by-the-mcp-server.md),
   [../AI.md](../AI.md), [../spikes/0022-mcp-on-real-sign-in-notes.md](../spikes/0022-mcp-on-real-sign-in-notes.md),
   [../spikes/0023-web-approvals-notes.md](../spikes/0023-web-approvals-notes.md)

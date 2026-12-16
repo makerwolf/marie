@@ -12,8 +12,8 @@ RUN pnpm run web:build
 # Only the package manifests, for the production install below.
 RUN mkdir /manifests && cp package.json pnpm-lock.yaml pnpm-workspace.yaml /manifests/ \
   && for f in packages/*/package.json; do mkdir -p "/manifests/$(dirname "$f")" && cp "$f" "/manifests/$f"; done
-# Besides dist, two packages read files next to it: the SQL migrations and the design tokens of the consent pages.
-RUN for d in packages/*/dist packages/db/migrations packages/shared-ui/tokens.css; do mkdir -p "/out/$(dirname "$d")" && cp -r "$d" "/out/$d"; done
+# Besides dist, three packages read files next to it: the SQL migrations, the agent guides of the MCP server and the design tokens of the consent pages.
+RUN for d in packages/*/dist packages/db/migrations packages/mcp-server/guides packages/shared-ui/tokens.css; do mkdir -p "/out/$(dirname "$d")" && cp -r "$d" "/out/$d"; done
 
 FROM base AS runtime
 # The release version (root package.json), passed by deploy/marie; the handover package names it.
