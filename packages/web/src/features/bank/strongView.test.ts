@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Suggestion } from './bankModel';
+import type { EntrySuggestion, Suggestion } from './bankModel';
 import type { SettleProposal } from './settleModel';
 import { strongView } from './strongView';
 
@@ -46,5 +46,29 @@ describe('strongView', () => {
   it('has no strong card without strong answers', () => {
     const view = strongView([suggestion('a')], [proposal([['invoice', 'x'], ['invoice', 'y']], false)], true, true);
     expect(view.hasStrong).toBe(false);
+  });
+
+  describe('an entry booked already', () => {
+    const entry = (step: number, days: number) => ({ entryId: 'e', step, strong: true, reasons: [{ code: 'date_distance', days }] }) as unknown as EntrySuggestion;
+    const asked = (item: EntrySuggestion) => ({ list: [item], asked: true, done: true });
+    const single = (step: number, days: number) => suggestion('a', { strong: true, step, reasons: [{ code: 'date_distance', days }] });
+
+    it('has the card when it fits at least as well as the document', () => {
+      expect(strongView([single(1, 2)], [], true, true, asked(entry(1, 20))).entry?.entryId).toBe('e');
+      expect(strongView([single(4, 10)], [], true, true, asked(entry(4, 3))).entry?.entryId).toBe('e');
+      expect(strongView([single(3, 3)], [], true, true, asked(entry(4, 3))).entry?.entryId).toBe('e');
+    });
+
+    it('does not hide a better document: last month\'s entry of a monthly payment stays in the list', () => {
+      for (const view of [strongView([single(1, 2)], [], true, true, asked(entry(4, 30))), strongView([single(4, 2)], [], true, true, asked(entry(4, 30)))]) {
+        expect(view.entry).toBeUndefined();
+        expect(view.single?.id).toBe('a');
+        expect(view.entries.map((item) => item.entryId)).toEqual(['e']);
+      }
+      const group = proposal([['receipt', 'x'], ['receipt', 'y']], true);
+      const view = strongView([], [group], true, true, asked(entry(4, 1)));
+      expect(view.group).toBe(group);
+      expect(view.entries).toHaveLength(1);
+    });
   });
 });

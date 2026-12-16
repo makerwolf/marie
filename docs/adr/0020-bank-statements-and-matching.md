@@ -253,8 +253,25 @@ asks `bank_transaction.suggest_for_receipt` (read only), the other direction of 
 
 Limits: the newest 2000 open movements are read (`cut`), for payments of several documents the 10 nearest; a receipt in
 a foreign currency is proposed by its number only and is otherwise found by the search; a payment of several documents
-takes no supply date per receipt; a booking made before its statement arrives cannot be linked to the movement in the
-web app (only `bank_transaction.match` with `{entryId}` can), the dialog says so.
+takes no supply date per receipt.
+
+## As built (2026-12-16): linking an entry that exists already
+
+An entry made on the bank account before the statement arrived left the movement open, and only `bank_transaction.match`
+with `{entryId}` could link it. `bank_transaction.suggest_entries` (read only, `bank:read` and `ledger:read`) finds such
+entries, and the bank page links them.
+
+- Candidates are what `match {entryId}` accepts; opening entries are left out. Without a text they lie at most 90 days
+  from the booking date; with a text there is no window. At most 500 are read (`cut`), the nearest by date.
+- The ranking and `strong` are those of `suggest.ts`; the amount is the part of the entry no link covers, the date is the
+  entry date, numbers and names come from the documents of its lines (else the description).
+- The card "Schon gebucht" beats the cards of a document only when it fits at least as well (`entryWins` in
+  `strongView.ts`): a match by number first, then the nearer date, a tie to the entry. Otherwise last month's entry of a
+  monthly payment would hide this month's receipt.
+- Linking makes no booking and keeps the entry date, also when the bank's date lies in another VAT period.
+
+Limits: an entry on another bank account is not found; the bulk buttons for private and series proposals, the settlement
+and `bank_transaction.suggest` itself do not look at existing entries; the 90 days are an assumption.
 
 ## As built (2026-12-16): the booking text of a receipt
 
@@ -267,5 +284,4 @@ file name). `bank_transaction.settle` is unchanged: its entry takes the text of 
 - The dialog "Beleg buchen" has the field "Buchungstext (freiwillig)" prefilled with the default (`bookTextModel.ts`); it sends
   `description` only when the trimmed text is not blank and differs from the default, for `receipt.book` and for one movement.
   For a payment of several documents it shows a hint instead of the field.
-- Limits: the text cannot be changed after booking (reverse and book again); not seen on a
-  phone.
+- Limits: the text cannot be changed after booking (reverse and book again); not seen on a phone.

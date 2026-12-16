@@ -331,8 +331,8 @@ ansehen** gesperrt.
 
 Wählen Sie ein Bankkonto ohne Bewegung, sagt ein Hinweis, bis wann die Bewegungen dieses Kontos importiert sind. Fehlt
 der Kontoauszug für den Zahltag noch, lassen Sie den Beleg am besten **bereit**: Nach dem Import schlägt MARIE die
-Bewegung vor. Buchen Sie vorher, bleibt die Bewegung später offen; auf der Bankseite lässt sie sich noch nicht mit der
-vorhandenen Buchung verknüpfen.
+Bewegung vor. Buchen Sie vorher, verknüpfen Sie nach dem Import auf der Bankseite die Bewegung mit dieser Buchung
+([bank.md](bank.md#schon-gebucht-mit-einer-vorhandenen-buchung-verknüpfen)), statt sie noch einmal zu buchen.
 
 Vorschau und letzter Schritt nennen die Kontobewegung, auf der gebucht wurde. Verwerfen Sie den Entwurf, ist die
 Bewegung wieder offen. Die Bewegungen sieht nur, wer Bankbewegungen und Belege bearbeiten darf; die Sammelzahlung

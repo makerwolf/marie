@@ -211,7 +211,7 @@ Eingabe:
   baseAmount?: number;
   /** A receipt in a foreign currency only: the rate for the tax base (units of the receipt currency for 1 unit of the base currency, up to 8 decimals, such as 1.0850) instead of the stored or fetched rate of the supply day. Kept with the source manual. */
   vatRate?: string;
-  /** The booking text of the entry (1 to 500 characters). Without it: the supplier and the document number as on the document, else the file name. Free text: the audit log records that a text was given, not the text. */
+  /** The booking text of the entry (1 to 500 characters). Without it: the supplier and the document number as on the document, else the file name. */
   description?: string;
 }
 ```

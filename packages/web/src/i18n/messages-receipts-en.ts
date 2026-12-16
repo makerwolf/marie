@@ -658,7 +658,7 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'bookPay.maybe': 'Some bank movements may fit this receipt. If one of them paid it, choose it above.',
   'bookPay.maybe.income': 'Some bank movements may fit this receipt. If one of them was the payment, choose it above.',
   'bookPay.hint.through': 'The movements of this account are imported through {date}, and none of them was chosen. It may be worth a search under "Search for another bank movement".',
-  'bookPay.hint.notYet': 'No bank movements are imported for this day yet. You can close the window and leave the receipt ready: once the statement is imported, MARIE proposes the movement. If you book now, the movement stays open later and cannot yet be linked to this booking.',
+  'bookPay.hint.notYet': 'No bank movements are imported for this day yet. You can close the window and leave the receipt ready: once the statement is imported, MARIE proposes the movement. If you book now, link the movement to this booking on the bank page after the import instead of booking it again.',
   'bookPay.via': 'Booked on the bank movement of {date} for {amount} ({party}, {account}).',
   'bookPay.via.collective': 'Booked as a collective payment of {date} for {amount} ({party}, {account}) with {count} documents.',
 };
