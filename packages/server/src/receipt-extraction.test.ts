@@ -115,6 +115,18 @@ describe('receipt.capture with a local model', () => {
     expect(receipt['checks'].some((check: { severity: string }) => check.severity === 'error')).toBe(true);
   });
 
+  it('readLater: no model starts by itself; receipt.extract starts it, with the hint given then', async () => {
+    const { mock, job, env } = await withModel({ chat: answerFor('de-invoice-1') });
+    const captured = await run(env, 'receipt.capture', { fileName: 'scan.pdf', contentBase64: encodeBase64(pdf('de-invoice-1')), readLater: true });
+    await job.idle();
+    expect(captured['receipt']).toMatchObject({ status: 'inbox', extraction: null, extractionState: { providerOn: true, jobRunning: false } });
+    expect(chats(mock)).toHaveLength(0);
+
+    await run(env, 'receipt.extract', { id: captured['receipt'].id, extractionHint: 'Büromaterial' });
+    await job.idle();
+    expect(await run(env, 'receipt.get', { id: captured['receipt'].id })).toMatchObject({ status: 'needs_review', extractionHint: 'Büromaterial', extraction: { outcome: 'applied' } });
+  });
+
   it('turns the amounts of a credit note into the positive amounts credited', async () => {
     const { job, env } = await withModel({ chat: answerFor('credit-note-1') });
     const captured = await capture(env, pdf('credit-note-1'));

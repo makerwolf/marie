@@ -235,9 +235,19 @@ list says what became of its hint (stored, or not taken: the document was
 there already, or it is a structured e-invoice); before, the owner took
 the empty field for a lost text.
 
+**Asked before the reading (2026-12-16, the owner's wish).** A file
+uploaded in the web app without a hint is stored only (`read=later`,
+`readLater` of `receipt.capture`); the upload list asks at each file what
+it is for, and the button starts `receipt.extract` with the answer, also
+with none. A hint given before the upload starts the model at once, as
+before. The first reading on the review page asks the same in a dialog.
+An agent that captures without `readLater` starts the model at once. The
+question lives in the page: after leaving it, the receipt waits unread in
+the inbox (uploading the same file again asks again); nothing in the list
+marks such a receipt.
+
 Limits as built: the upload sends the hint in a request header
-(percent-encoded), not in the address; the button for the first reading
-of a receipt in the inbox has no field for it; no test of the refusal
+(percent-encoded), not in the address; no test of the refusal
 on a series receipt; the assigning with a hint was never run against a
 real model, so whether it improves the categories is not measured;
 no e2e test of either addition; nothing was seen by eye, on a phone, in

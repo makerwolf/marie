@@ -486,6 +486,9 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     if (direction !== null && !(RECEIPT_DIRECTIONS as readonly string[]).includes(direction)) {
       throw new HttpError(400, 'invalid_input', `Invalid receipt direction: ${direction}.`);
     }
+    // `read=later`: no model starts by itself, the page asks the person first and then calls receipt.extract.
+    const read = info.url.searchParams.get('read');
+    if (read !== null && read !== 'later') throw new HttpError(400, 'invalid_input', `Invalid value of read: ${read}.`);
     // What the person says the document is: a header, never the query string (the address is logged). Percent-encoded UTF-8, at most 200 characters.
     let extractionHint = '';
     try {
@@ -499,6 +502,7 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     if (bytes.length === 0) throw new HttpError(400, 'empty_file', 'The file is empty.');
     const input: Record<string, unknown> = { fileName, contentBase64: bytes.toString('base64'), source: 'upload' };
     if (extractionHint !== '') input['extractionHint'] = extractionHint;
+    if (read === 'later') input['readLater'] = true;
     if (kind !== null) input['kind'] = kind;
     if (direction !== null) input['direction'] = direction;
     let result;

@@ -219,6 +219,13 @@
   display: block;
 }
 
+.uploadQuestion {
+  grid-column: 1 / -1;
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-lg);
+}
+
 .uploadMark {
   margin-inline-start: var(--space-2);
 }
