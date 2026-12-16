@@ -22,7 +22,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Anlagen](../anlagen.md). Zu
 
 ## asset.classes
 
-The asset classes of the country module with the useful life it proposes and the minimum it enforces, the low-value limit (a purchase above it must be capitalised; up to it the person chooses; it is compared net where the input tax of the line is deductible, gross otherwise) and the half-year rule. The proposed lives are suggestions without a source unless a class names one. Refused with assets_not_supported where the country module has no asset rules.
+The asset classes of the country module with the useful life it proposes and the minimum it enforces, the low-value limit (a purchase above it must be capitalised; up to it the person chooses; it is compared net where the input tax of the line is deductible, gross otherwise) and the half-year rule. `neverAssetCategoryKeys` are template keys of expense categories whose receipts buy no asset (a help for screens, nothing is refused because of it). `mayDeductInputVat` says whether the VAT scheme of the tax profile valid on the date asked may deduct input tax (null without a profile). The proposed lives are suggestions without a source unless a class names one. Refused with assets_not_supported where the country module has no asset rules.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -43,6 +43,8 @@ Eingabe:
   lowValueLimit: number;
   lowValueCitation: string;
   lowValueCategoryKey: string;
+  neverAssetCategoryKeys: string[];
+  mayDeductInputVat: boolean | null;
   halfYear: {
     fullYearUpToMonth: number;
     fullYearUpToDay: number;

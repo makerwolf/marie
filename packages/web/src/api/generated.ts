@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "4357bddfcefc236d";
+export const GENERATED_COMMANDS_VERSION = "f044c30d170a9db6";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -316,7 +316,7 @@ export interface CommandTypes {
       };
     };
   };
-  /** The asset classes of the country module with the useful life it proposes and the minimum it enforces, the low-value limit (a purchase above it must be capitalised; up to it the person chooses; it is compared net where the input tax of the line is deductible, gross otherwise) and the half-year rule. The proposed lives are suggestions without a source unless a class names one. Refused with assets_not_supported where the country module has no asset rules. */
+  /** The asset classes of the country module with the useful life it proposes and the minimum it enforces, the low-value limit (a purchase above it must be capitalised; up to it the person chooses; it is compared net where the input tax of the line is deductible, gross otherwise) and the half-year rule. `neverAssetCategoryKeys` are template keys of expense categories whose receipts buy no asset (a help for screens, nothing is refused because of it). `mayDeductInputVat` says whether the VAT scheme of the tax profile valid on the date asked may deduct input tax (null without a profile). The proposed lives are suggestions without a source unless a class names one. Refused with assets_not_supported where the country module has no asset rules. */
   "asset.classes": {
     input: {
       on?: string;
@@ -325,6 +325,8 @@ export interface CommandTypes {
       lowValueLimit: number;
       lowValueCitation: string;
       lowValueCategoryKey: string;
+      neverAssetCategoryKeys: string[];
+      mayDeductInputVat: boolean | null;
       halfYear: {
         fullYearUpToMonth: number;
         fullYearUpToDay: number;

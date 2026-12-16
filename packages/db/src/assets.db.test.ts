@@ -387,6 +387,9 @@ describe.skipIf(!databaseTestsEnabled)('the asset register on PostgreSQL', () =>
     it('says what the country module offers', async () => {
       const classes = await run(orgs.main, 'asset.classes', {});
       expect(classes).toMatchObject({ lowValueLimit: 100_000, lowValueCategoryKey: 'AT:ea.low_value_assets', halfYear: { fullYearUpToMonth: 6, fullYearUpToDay: 30 } });
+      expect(classes['neverAssetCategoryKeys']).toEqual(expect.arrayContaining(['AT:ea.rent_leasing', 'AT:ea.insurance']));
+      expect(classes['neverAssetCategoryKeys']).not.toContain('AT:ea.low_value_assets');
+      expect(typeof classes['mayDeductInputVat']).toBe('boolean');
       expect((classes['classes'] as Array<Record<string, any>>).map((assetClass) => [assetClass['key'], assetClass['proposedLifeYears'], assetClass['minLifeYears']])).toEqual([
         ['AT:asset.computer', 3, null],
         ['AT:asset.camera', 5, null],

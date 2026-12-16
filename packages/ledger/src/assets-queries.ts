@@ -21,7 +21,7 @@ import {
   yearOutput,
 } from './assets-plans.js';
 import { carryOverDateOf } from './opening.js';
-import { LEDGER_STORE, LedgerError } from './repository.js';
+import { LEDGER_STORE, LedgerError, TAX_PROFILE_STORE } from './repository.js';
 import { organizationOf } from './tax-profile.js';
 
 export function registerAssetQueryCommands(registry: CommandRegistry, countries: CountryRegistry, options: AssetCommandOptions = {}): void {
@@ -142,23 +142,33 @@ export function registerAssetQueryCommands(registry: CommandRegistry, countries:
       description:
         'The asset classes of the country module with the useful life it proposes and the minimum it enforces, the low-value limit (a purchase above it must be capitalised; ' +
         'up to it the person chooses; it is compared net where the input tax of the line is deductible, gross otherwise) and the half-year rule. ' +
+        '`neverAssetCategoryKeys` are template keys of expense categories whose receipts buy no asset (a help for screens, nothing is refused because of it). ' +
+        '`mayDeductInputVat` says whether the VAT scheme of the tax profile valid on the date asked may deduct input tax (null without a profile). ' +
         'The proposed lives are suggestions without a source unless a class names one. Refused with assets_not_supported where the country module has no asset rules.',
       input: z.object({ on: isoDate.optional() }),
       output: z.object({
         lowValueLimit: z.int(),
         lowValueCitation: z.string(),
         lowValueCategoryKey: z.string(),
+        neverAssetCategoryKeys: z.array(z.string()),
+        mayDeductInputVat: z.boolean().nullable(),
         halfYear: z.object({ fullYearUpToMonth: z.int(), fullYearUpToDay: z.int(), citation: z.string() }),
         classes: z.array(z.object({ key: z.string(), labels: localizedText, proposedLifeYears: z.int(), minLifeYears: z.int().nullable(), citation: z.string().nullable() })),
       }),
       scope: 'ledger:read',
       risk: 'read',
       handler: async (input, context) => {
-        const rules = await assetRulesOf(context, countries, input.on ?? context.now.toISOString().slice(0, 10));
+        const on = input.on ?? context.now.toISOString().slice(0, 10);
+        const rules = await assetRulesOf(context, countries, on);
+        const profile = await context.tx.get(TAX_PROFILE_STORE).at(on);
+        const organization = await organizationOf(context);
+        const scheme = profile === undefined ? undefined : countries.get(organization.country).taxProfile.schemes().find((candidate) => candidate.key === profile.vatScheme);
         return {
           lowValueLimit: rules.lowValueLimit,
           lowValueCitation: rules.lowValueSource.citation,
           lowValueCategoryKey: rules.lowValueCategoryKey,
+          neverAssetCategoryKeys: [...rules.neverAssetCategoryKeys],
+          mayDeductInputVat: scheme?.mayDeductInputVat ?? null,
           halfYear: { fullYearUpToMonth: rules.halfYear.fullYearUpToMonth, fullYearUpToDay: rules.halfYear.fullYearUpToDay, citation: rules.halfYear.source.citation },
           classes: rules.classes.map((assetClass) => ({
             key: assetClass.key,
