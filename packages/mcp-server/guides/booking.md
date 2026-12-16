@@ -32,7 +32,7 @@ Each workflow ends when every entry it made is posted or waits in Freigaben, and
 3. `receipt.update` with what is missing: header, and lines with `accountId` and `taxCodeKey` per line. `receipt.derive_amounts` turns typed amounts into net/tax/gross without changing anything.
 4. `receipt.mark_ready`. A refusal lists the problems; fix them and repeat.
 5. Booking: when the payment is on the bank, prefer step 6. Otherwise `receipt.book` with `paymentDate` and `paymentAccount` (`bank`, `cash`, `private`), then `journal.post`.
-6. Bank: `bank_transaction.suggest` for the debit, then `bank_transaction.match {receiptId}`, then `journal.post`.
+6. Bank: `bank_transaction.suggest_for_receipt {receiptId}` names the open movements that may have paid the receipt (`strong` is a hint, `collective` a payment of several documents: `bank_transaction.settle`), or `bank_transaction.suggest` for a known debit; then `bank_transaction.match {receiptId}` (optional `supplyDate`), then `journal.post`.
 
 ### Income receipt (document of another party about money received)
 

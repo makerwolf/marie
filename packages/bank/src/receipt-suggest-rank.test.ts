@@ -1,0 +1,100 @@
+import { describe, expect, it } from 'vitest';
+import { isStrongForReceipt, rankMovementsForReceipt, type MovementForRanking } from './receipt-suggest-rank.js';
+import type { SuggestCandidate } from './suggest.js';
+
+const receipt = (extra: Partial<SuggestCandidate> = {}): SuggestCandidate => ({
+  kind: 'receipt',
+  id: 'r1',
+  number: 'ER-2026-77',
+  name: 'Muster Handels GmbH',
+  openAmount: 120_00,
+  date: '2026-05-20',
+  numbers: ['ER-2026-77'],
+  ibans: [],
+  ...extra,
+});
+const movement = (id: string, extra: Partial<MovementForRanking> = {}): MovementForRanking => ({
+  id,
+  bookingDate: '2026-05-22',
+  remaining: 120_00,
+  counterpartyName: null,
+  counterpartyIban: null,
+  remittances: [],
+  currency: 'EUR',
+  ...extra,
+});
+const order = (candidate: SuggestCandidate, movements: MovementForRanking[], currency = 'EUR') =>
+  rankMovementsForReceipt(candidate, currency, movements).map((entry) => [entry.movement.id, entry.step]);
+
+describe('rankMovementsForReceipt', () => {
+  it('orders by step: number and amount, number only, IBAN, name, amount', () => {
+    const c = receipt({ ibans: ['AT611904300234573201'] });
+    expect(
+      order(c, [
+        movement('amount'),
+        movement('name', { counterpartyName: 'Muster Handels' }),
+        movement('iban', { counterpartyIban: 'AT611904300234573201' }),
+        movement('number-differs', { remaining: 99_00, remittances: ['ER-2026-77'] }),
+        movement('number', { remittances: ['Zahlung ER 2026 77'] }),
+        movement('other-amount', { remaining: 5_00 }),
+      ]),
+    ).toEqual([
+      ['number', 1],
+      ['number-differs', 2],
+      ['iban', 3],
+      ['name', 4],
+      ['amount', 5],
+    ]);
+  });
+
+  it('puts the nearest date first within a step, then the newer booking', () => {
+    const subscription = [
+      movement('jan', { bookingDate: '2026-01-20' }),
+      movement('may', { bookingDate: '2026-05-21' }),
+      movement('mar', { bookingDate: '2026-03-20' }),
+      movement('may-after', { bookingDate: '2026-05-19' }),
+    ];
+    // the receipt is dated 2026-05-20: 21 May and 19 May are one day away, the newer one comes first
+    expect(order(receipt(), subscription).map(([id]) => id)).toEqual(['may', 'may-after', 'mar', 'jan']);
+  });
+
+  it('finds a receipt in a foreign currency by its number only', () => {
+    const usd = receipt({ openAmount: 120_00 });
+    const found = rankMovementsForReceipt(usd, 'USD', [movement('same-amount'), movement('by-number', { remaining: 110_00, remittances: ['ER-2026-77'] })]);
+    expect(found.map((entry) => [entry.movement.id, entry.step])).toEqual([['by-number', 2]]);
+  });
+
+  it('leaves out a movement it does not fit', () => {
+    expect(order(receipt(), [movement('x', { remaining: 1_00 })])).toEqual([]);
+  });
+});
+
+describe('isStrongForReceipt', () => {
+  const ranked = (movements: MovementForRanking[], candidate = receipt()) => rankMovementsForReceipt(candidate, 'EUR', movements);
+
+  it('needs the forward direction to agree', () => {
+    const list = ranked([movement('a', { remittances: ['ER-2026-77'] })]);
+    expect(isStrongForReceipt(list, true)).toBe(true);
+    expect(isStrongForReceipt(list, false)).toBe(false);
+    expect(isStrongForReceipt([], true)).toBe(false);
+  });
+
+  it('is not strong when the number is found in two movements', () => {
+    const list = ranked([movement('a', { remittances: ['ER-2026-77'] }), movement('b', { remittances: ['ER-2026-77 zweite'], bookingDate: '2026-06-01' })]);
+    expect(isStrongForReceipt(list, true)).toBe(false);
+  });
+
+  it('is not strong for step 3 or 4 when a rival movement has the same date distance', () => {
+    const c = receipt({ ibans: ['AT611904300234573201'] });
+    const rival = ranked([movement('a', { counterpartyIban: 'AT611904300234573201', bookingDate: '2026-05-22' }), movement('b', { counterpartyName: 'Muster Handels', bookingDate: '2026-05-18' })], c);
+    expect(rival.map((entry) => entry.step)).toEqual([3, 4]);
+    expect(isStrongForReceipt(rival, true)).toBe(false);
+    const apart = ranked([movement('a', { counterpartyIban: 'AT611904300234573201', bookingDate: '2026-05-22' }), movement('b', { counterpartyName: 'Muster Handels', bookingDate: '2026-05-10' })], c);
+    expect(isStrongForReceipt(apart, true)).toBe(true);
+  });
+
+  it('is never strong for step 2 or 5', () => {
+    expect(isStrongForReceipt(ranked([movement('a', { remaining: 90_00, remittances: ['ER-2026-77'] })]), true)).toBe(false);
+    expect(isStrongForReceipt(ranked([movement('a')]), true)).toBe(false);
+  });
+});

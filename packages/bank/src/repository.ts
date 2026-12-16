@@ -35,6 +35,7 @@ export type BankErrorCode =
   | 'tax_parts_invalid'
   | 'unknown_entry'
   | 'unknown_invoice'
+  | 'unknown_receipt'
   | 'entry_not_linkable'
   | 'already_linked'
   | 'link_not_found'
