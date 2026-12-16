@@ -296,9 +296,41 @@ The median time is 7 ms per document. About three quarters of the wrong
 net amounts stand beside a right gross. In 89 % of the cases where a name is read (right
 or wrong) it shares a word with the booked name, which is often a short form;
 so the name is a search key for the contacts (slice 2), not a value to take
-over. The rules were tuned on this split. The owner's sample of the "wrong"
-values and the one run on the held-out split, which decides about slice 2,
-are open.
+over. The rules were tuned on this split.
+
+**The owner's sample (2026-12-16)**, eight random "wrong" values per field of
+the development split, compared with the document itself:
+
+| Field | Reader right | Old system right | Neither or unclear |
+|---|---|---|---|
+| Gross | 5 | 3 | 0 |
+| Net (beside a right gross) | 8 | 0 | 0 |
+| Issue date | 2 | 3 | 3 |
+| Document number | 1 | 5 | 2 |
+
+**The held-out split, measured once (2026-12-16, `text-rules-2`)**, PDFs with
+a text layer:
+
+| Field | Right | Wrong | Not stated |
+|---|---|---|---|
+| Gross | 69 % | 5.3 % | 25 % |
+| Net | 61 % | 11.0 % | 28 % |
+| Tax breakdown | 61 % | 11.0 % | 28 % |
+| Issue date | 76 % | 6.5 % | 17 % |
+| Document number | 62 % | 9.4 % | 29 % |
+| Supplier's VAT id (where labelled) | 90 % | 2 % | 8 % |
+| Currency | 95 % | 4 % | 1 % |
+| IBAN (where labelled) | 96 % | 2 % | 2 % |
+| Supplier's name | 26 % | 31 % | 43 % |
+
+**Against the limits:** every field but two holds its limit as measured. Gross
+is 5.3 % before label errors are taken out; with the share of the sample (5 of
+8) about 2 % remain. That share is an estimate from the other split and from
+eight documents, but it would have to be below 6 % for the limit to be missed.
+The supplier's name misses its limit clearly: slice 2 uses it to look for the
+contact only and never proposes it as a value. Slice 2 is cleared with that
+restriction. The held-out split is used up for this reader: a later version
+is compared with these figures, not tuned on them.
 
 Limits: no subjects, lines, address; base and tax on lines without their rate
 and with several rates are not read (no total then, or a total with a strong
