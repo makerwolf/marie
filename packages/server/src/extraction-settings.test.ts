@@ -59,7 +59,7 @@ describe('the extraction setting of an organization', () => {
 
   it('is not decided at first, and tells the page how many receipts wait', async () => {
     const env = setup({ extraction: jobFor() });
-    expect(await run(env, 'extraction_settings.get', {})).toEqual({ state: 'undecided', url: null, model: null, onThisMachine: false, trustedNetwork: false, inboxWaiting: 0 });
+    expect(await run(env, 'extraction_settings.get', {})).toEqual({ state: 'undecided', url: null, model: null, onThisMachine: false, trustedNetwork: false, textRecognition: false, inboxWaiting: 0 });
     const captured = await capture(env, 'one');
     expect(captured['receipt'].extractionState).toMatchObject({ providerOn: false, setting: 'undecided', jobRunning: false });
     await capture(env, 'two');

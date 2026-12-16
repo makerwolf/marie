@@ -7,7 +7,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { ExtractionHintField } from './ExtractionHintField';
 import { ExtractionHintBox } from '../extraction/ExtractionHint';
-import { allWithoutTextLayer, fieldsToLookAt, modelReadable, type LineState, type ModelRun } from './extractionModel';
+import { allWithoutTextLayer, checkedByTextRecognition, fieldsToLookAt, modelReadable, type LineState, type ModelRun } from './extractionModel';
 import type { ReceiptDetail } from './receiptModel';
 
 type Extraction = NonNullable<ReceiptDetail['extraction']>;
@@ -177,6 +177,7 @@ function ModelNote({ run, canAsk, again, receiptId, canSetUp, historyAgrees }: {
         </span>
       )}
       {applied && allWithoutTextLayer(run) && <span data-testid="extraction-no-text">{t('extraction.model.noText')}</span>}
+      {applied && checkedByTextRecognition(run) && <span data-testid="extraction-ocr">{t('extraction.model.ocr')}</span>}
       <ProblemList problems={run.problems} />
       {again}
     </Alert>

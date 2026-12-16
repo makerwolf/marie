@@ -137,6 +137,7 @@ export const receiptsDe = {
   'extraction.model.look': '{count, plural, one {Bitte prüfen Sie ein Feld.} other {Bitte prüfen Sie # Felder.}}',
   'extraction.model.lookNone': 'Kein Feld ist besonders gekennzeichnet.',
   'extraction.model.noText': 'Das Dokument hat keinen lesbaren Text. Die Werte konnten nicht gegengeprüft werden.',
+  'extraction.model.ocr': 'Das Dokument ist ein Scan oder Foto. MARIE hat seinen Text zusätzlich selbst gelesen und die Werte damit verglichen.',
   'extraction.model.notApplied': 'Modell: {model}. Es wurde nichts in den Beleg übernommen.',
   'extraction.failed.title': 'Das Modell konnte das Dokument nicht lesen',
   'extraction.failed.body': 'Modell: {model}. Geben Sie die Werte von Hand ein oder versuchen Sie es noch einmal.',
@@ -181,6 +182,7 @@ export const receiptsDe = {
   'extraction.reason.role_unknown': 'Zu diesem Wert fand sich im Dokument keine passende Bezeichnung.',
   'extraction.reason.role_not_checked': 'Die Stelle im Dokument konnte nicht geprüft werden.',
   'extraction.reason.sign_inferred': 'Das Vorzeichen wurde aus der Art des Belegs abgeleitet.',
+  'extraction.reason.ocr_not_found': 'Die Texterkennung hat diesen Wert nicht im Bild gefunden. Vergleichen Sie ihn mit dem Dokument.',
   'extraction.reason.no_text_layer': 'Das Dokument hat keinen lesbaren Text; der Wert konnte nicht gegengeprüft werden.',
   'extraction.reason.unconfirmed': 'Das Dokument bestätigt diesen Wert nicht eindeutig.',
 

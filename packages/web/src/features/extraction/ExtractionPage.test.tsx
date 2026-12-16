@@ -11,8 +11,8 @@ afterEach(() => {
 });
 
 const OWNER_SCOPES = ['receipts:read', 'receipts:write', 'extraction_settings:write', 'ledger:read'];
-const UNDECIDED = { state: 'undecided', url: null, model: null, trustedNetwork: false, onThisMachine: false, inboxWaiting: 0 };
-const ON = { state: 'ollama', url: 'http://127.0.0.1:11434', model: 'qwen-vision:7b', trustedNetwork: false, onThisMachine: true, inboxWaiting: 0 };
+const UNDECIDED = { state: 'undecided', url: null, model: null, trustedNetwork: false, onThisMachine: false, textRecognition: false, inboxWaiting: 0 };
+const ON = { state: 'ollama', url: 'http://127.0.0.1:11434', model: 'qwen-vision:7b', trustedNetwork: false, onThisMachine: true, textRecognition: true, inboxWaiting: 0 };
 const OK_HERE = { status: 'ok', onThisMachine: true, models: [{ name: 'qwen-vision:7b' }, { name: 'llava:13b' }], storedModelUsable: null };
 
 const routes = (get: unknown, extra: Record<string, Handler> = {}, scopes: string[] = OWNER_SCOPES) =>
@@ -43,6 +43,7 @@ describe('the page Belegerkennung', () => {
     renderApp('/settings/extraction');
     expect(await screen.findByTestId('extraction-state-url')).toHaveTextContent('http://127.0.0.1:11434');
     expect(screen.getByTestId('extraction-state-model')).toHaveTextContent('qwen-vision:7b');
+    expect(screen.getByTestId('extraction-ocr-state')).toHaveTextContent('MARIE liest ihren Text zusätzlich selbst');
     expect(await screen.findByTestId('extraction-stored-ok')).toHaveTextContent('das Modell qwen-vision:7b ist bereit');
     expect(api.callsTo('POST /api/commands/extraction_settings.check')[0]?.body).toEqual({});
     expect(api.callsTo('POST /api/commands/extraction_settings.set')).toHaveLength(0);

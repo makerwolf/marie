@@ -117,6 +117,7 @@ services:
       MARIE_SESSION_REMEMBER_DAYS: ${MARIE_SESSION_REMEMBER_DAYS:-}
       MARIE_TOTP_ISSUER: ${MARIE_TOTP_ISSUER:-}
       MARIE_PDF_MEMORY_MB: ${MARIE_PDF_MEMORY_MB:-}
+      MARIE_OCR_MEMORY_MB: ${MARIE_OCR_MEMORY_MB:-}
       # The fetch of bank transactions through YAXI (ADR-0032, docs/DEPLOYMENT.md): the key is entered per organization under settings; only the environment is set here.
       MARIE_YAXI_ENVIRONMENT: ${MARIE_YAXI_ENVIRONMENT:-}
       MARIE_MAIL_ALLOW_PRIVATE_ADDRESSES: ${MARIE_MAIL_ALLOW_PRIVATE_ADDRESSES:-}
