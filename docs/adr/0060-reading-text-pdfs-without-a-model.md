@@ -292,8 +292,8 @@ amounts booked in Euro):
 | IBAN (where labelled) | 91 % | 6 % | 3 % |
 | Supplier's name | 20 % | 26 % | 53 % |
 
-The median time is 7 ms per document. Two thirds of the wrong net amounts
-stand beside a right gross. In 89 % of the cases where a name is read (right
+The median time is 7 ms per document. About three quarters of the wrong
+net amounts stand beside a right gross. In 89 % of the cases where a name is read (right
 or wrong) it shares a word with the booked name, which is often a short form;
 so the name is a search key for the contacts (slice 2), not a value to take
 over. The rules were tuned on this split. The owner's sample of the "wrong"
