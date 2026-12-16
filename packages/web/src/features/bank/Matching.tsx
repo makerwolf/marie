@@ -10,7 +10,7 @@ import { useStrongView, useSuggestQuery } from './strongView';
 import styles from './Bank.module.css';
 
 export type MatchResult = CommandOutput<'bank_transaction.match'>;
-export type MatchTarget = { readonly invoiceId: string; readonly amount?: number } | { readonly receiptId: string };
+export type MatchTarget = { readonly invoiceId: string; readonly amount?: number } | { readonly receiptId: string } | { readonly entryId: string };
 
 /** One reason of a suggestion in words. The names come from third parties and are put into the sentence as plain text. */
 export function reasonText(i18n: Translator, reason: Reason, currency: string): string {
@@ -84,11 +84,11 @@ export function partAgainstOpen(amount: number | undefined, open: number, curren
 export const targetWith = (kind: 'invoice' | 'receipt', id: string, amount: number | undefined): MatchTarget => (kind === 'invoice' ? (amount === undefined ? { invoiceId: id } : { invoiceId: id, amount }) : { receiptId: id });
 
 /** What the person may do with a document of this kind: matching an invoice needs the books, a receipt the receipts. */
-export function useMatchRights(): { canWrite: boolean; invoice: boolean; receipt: boolean } {
+export function useMatchRights(): { canWrite: boolean; invoice: boolean; receipt: boolean; entry: boolean } {
   const bank = useCan('bank:write');
   const ledger = useCan('ledger:write');
   const receipts = useCan('receipts:write');
-  return { canWrite: bank, invoice: bank && ledger, receipt: bank && receipts };
+  return { canWrite: bank, invoice: bank && ledger, receipt: bank && receipts, entry: bank && ledger };
 }
 
 /** The candidates of `bank_transaction.suggest`, each with the reasons in words and a button that makes the draft. */
