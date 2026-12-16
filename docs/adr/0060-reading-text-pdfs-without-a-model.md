@@ -1,6 +1,6 @@
 # ADR-0060: PDFs with a text layer are read by rules, without a model
 
-- Status: Accepted (2026-12-16), slice 1 built
+- Status: Accepted (2026-12-16), slices 1 and 2 built
 - Decided by: the owner, on the draft of the main session (asked with "PDF Dateien wie
   diese können wir schon maschinell lesen, ohne Ollama, oder?")
 - Date: 2026-12-16
@@ -338,3 +338,60 @@ label only); an id of the buyer next to the seller's needs the own id or a selle
 label; the kind "invoice" wins over a till-receipt word; labels of other
 languages are missing; unreadable PDFs give no fields; about half of the missed
 totals stand beside no label the rules know.
+
+## As built (2026-12-17, slice 2)
+
+Built: a PDF with a text layer is read by the rules after `receipt.capture`
+commits, when no model is set up (setting `undecided` or `off`). Migration
+0098 allows the method `rules` in `extraction_run` and gives
+`extraction_run_shape` a branch for it: no provider, model or digest,
+`pipeline_version` (`TEXT_RULES_VERSION`), `outcome` and `duration_ms` as for
+a model. The same `extraction_field` rows are written; a value proposed by the
+rules lowers or keeps its level by the same marks as a model's.
+
+- **When.** The command asks after the commit for a PDF without structured
+  values, called by a person (an agent alone or on behalf of nobody does not
+  start it), for a receipt in the inbox without a run and not of a series.
+  `readLater` concerns the model only. With a model set up nothing changes
+  (slice 3). A file uploaded again whose receipt still sits in the inbox
+  without a run starts the rules too. Not for series or imports.
+- **Job.** `ExtractionRequest` is `kind: 'model' | 'rules'`. Rules requests
+  have their own lane in `extraction-job.ts` (one at a time, never behind a
+  model read; `drop(organizationId)` leaves them), read the PDF through the
+  isolated child, no network, and load `@marie/extraction` lazily. The
+  organization's own VAT ids, names and IBANs (profile, private IBANs, bank
+  accounts) go into the request in memory only and are never logged or stored.
+- **Nothing useful.** If none of gross, issue date, document number or
+  supplier VAT id was read, the file has no text layer or cannot be read, the
+  receipt stays in the inbox and no run is stored; the log holds a code only.
+- **Supplier name.** The reader's guess is never stored as a value.
+  `receipt.store_extraction` (input `method: 'rules'`, `supplierNameGuess`,
+  dropped afterwards and not audited) resolves the name from the books: a
+  contact or earlier receipts of the same direction with the exact VAT id,
+  when they agree on one name (contact before receipts, newest spelling of
+  receipts): reason `name_by_vat_id`, confidence 0.9; else the guess as a
+  search key against contacts and earlier suppliers: exactly one whose
+  normalised name equals it or whose words all occur as whole words in it (at
+  least one of 4 letters): `name_by_search`, 0.6; else no name.
+- **Income.** `proposeFromPrediction` turns amounts that are negative only by
+  convention (`sign_inferred`) of an income credit note positive again.
+- **Again with a model.** `receipt.extract` (with replace) works on a
+  rules-read receipt once a model is set up; without one it still refuses with
+  `no_provider`. The second invoice of a supplier gets category and tax code
+  from the history without any model (test).
+- **Page.** The note "Aus dem Text des PDFs gelesen" says that nothing left
+  the server, that no model was used and that every value is a proposal. While
+  the job runs the page polls as for a model. New marks: `name_by_vat_id`
+  (quiet badge "Aus Ihren Kontakten oder Belegen" with its sentence),
+  `name_by_search`, `label_generic`. The hint to set up a model stays for
+  photos and unread receipts and no longer says that nothing can be read
+  without one. The upload list asks nothing without a model.
+
+Limits: the name search sees the first 2000 supplier pairs and all
+non-archived contacts, whatever their role; contacts that disagree on a VAT
+id stop the first step; a name found by search is `check`, not quiet; no
+subject, lines or category (those need the model); `zero_tax_stated` has no
+sentence of its own on the page; the rules read PDFs only (not photos or
+scans); a PDF with a text layer that gives nothing stays in the inbox with no
+sign of the attempt; never tried with the owner's real receipts through the
+server; the sentences were not read by the owner.

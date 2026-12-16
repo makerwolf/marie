@@ -58,6 +58,26 @@ E-Rechnung, braucht MARIE kein Modell: Die Werte kommen aus dem XML, Sie prüfen
 Eine reine XML-Rechnung hat keine Ansicht: Die Seite sagt, dass XML-Dateien gespeichert, aber nicht angezeigt
 werden, und bietet **Datei herunterladen**.
 
+## Auslesen des PDF-Textes ohne Modell
+
+Ein PDF mit Text (kein Scan, kein Foto) liest MARIE auch dann, wenn Sie **keine** Belegerkennung eingerichtet haben
+(Einstellung noch nicht gewählt oder **Aus**). Das geschieht nach dem Hochladen im Hintergrund auf Ihrem Server:
+Nichts verlässt den Server, und es ist kein Modell im Einsatz. Feste Regeln suchen Betrag, Rechnungsdatum,
+Rechnungsnummer, UID-Nummer, Währung und die Art des Belegs und tragen sie als Vorschlag ein. Der Beleg wandert aus dem
+**Eingang** nach **Zu prüfen**. Findet MARIE nichts Brauchbares (kein Text im PDF, nichts erkannt), bleibt der Beleg
+im Eingang, und es wird nichts gespeichert.
+
+- Der Hinweiskasten heißt **Aus dem Text des PDFs gelesen**. Jeder Wert ist ein Vorschlag; prüfen Sie ihn am Dokument.
+- Den **Namen des Lieferanten** schlagen die Regeln nie selbst vor. MARIE trägt ihn nur ein, wenn Ihre Kontakte oder
+  früheren Belege mit derselben UID-Nummer genau einen Namen haben (Marke **Aus Ihren Kontakten oder Belegen**, ruhig),
+  oder wenn der gelesene Name zu genau einem Ihrer Kontakte oder früheren Lieferanten passt (Marke **Bitte prüfen**).
+- Kategorie und Steuercode kommen wie sonst aus früheren Belegen desselben Lieferanten (Marke **Wie bei früheren Belegen
+  dieses Lieferanten**), nicht aus dem Text.
+- Fotos und Scans liest nur ein Modell (oder die Texterkennung beim Modell). Der Hinweis **Belegerkennung ist nicht
+  eingerichtet** bleibt dafür bestehen.
+- Haben Sie später ein Modell eingerichtet, lesen Sie so einen Beleg mit **Noch einmal lesen lassen** noch einmal mit dem
+  Modell. Das ersetzt die Vorschläge.
+
 ## Auslesen durch ein lokales Modell
 
 Ist die **Belegerkennung** eingeschaltet, liest ein Modell Dokumente, die keine strukturierte E-Rechnung sind (PDF,
@@ -133,8 +153,10 @@ Hintergründe: [ADR-0056](../adr/0056-extraction-set-up-in-the-web-app.md),
 |---|---|
 | Ein Modell ist an, der Beleg liegt im **Eingang** und wurde noch nicht gelesen | **Das Dokument wurde noch nicht gelesen**, Knopf **Dokument lesen lassen** |
 | Nichts entschieden, der Beleg liegt im **Eingang** (nur für die Inhaberin oder den Inhaber) | **Das Dokument wurde noch nicht gelesen** mit dem Hinweis auf die Belegerkennung, **Einrichten** und **Ohne Erkennung arbeiten** |
+| Die Regeln lesen den PDF-Text gerade (kein Modell) | **Das Dokument wird gelesen**, dazu **MARIE liest den Text des PDFs. Das dauert nur einen Moment.** |
 | Das Modell liest gerade | **Das Dokument wird gelesen**; es kann einige Minuten dauern, die Seite aktualisiert sich von selbst |
 | Gelesen | **Von einem lokalen Modell gelesen**, mit Modellname, dem Satz „Jeder Wert ist ein Vorschlag“ und der Zahl der Felder, die Sie prüfen sollten (**Bitte prüfen Sie # Felder.** oder **Kein Feld ist besonders gekennzeichnet.**) |
+| Aus dem Text des PDFs gelesen (ohne Modell) | **Aus dem Text des PDFs gelesen**, mit dem Satz, dass nichts den Server verlassen hat und kein Modell im Einsatz war, und der Zahl der Felder zum Prüfen |
 | Fehlgeschlagen | **Das Modell konnte das Dokument nicht lesen**, mit Grund und **Noch einmal versuchen** |
 | Der Beleg liegt in der **Prüfung** (gelesen oder von Hand ausgefüllt), ein Modell ist an | In jedem der Kästen darüber (auch ohne Lauf und nach einem Fehlschlag) der Knopf **Noch einmal lesen lassen**, siehe unten |
 | Beleg wurde währenddessen geändert | Die Werte wurden nicht übernommen (**Der Beleg wurde geändert, während das Modell las.**) |
