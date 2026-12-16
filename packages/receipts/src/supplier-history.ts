@@ -98,7 +98,7 @@ const LEGAL_FORMS: readonly (readonly string[])[] = [
 ];
 
 /** Lower case, accents folded, dots dropped (so "Ges.m.b.H." and "e.U." become one token), other punctuation a space; spaces collapsed. */
-function tokensOf(text: string): string[] {
+export function tokensOf(text: string): string[] {
   const folded = text
     .toLowerCase()
     .normalize('NFKD')

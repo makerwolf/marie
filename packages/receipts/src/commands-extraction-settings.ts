@@ -10,7 +10,7 @@
  */
 import { COMMIT_HOOKS, defineCommand, type CommandRegistry, type HandlerContext } from '@marie/core';
 import { z } from 'zod';
-import { MODEL_READABLE_TYPES, personOf, readingSetting, repository, type ReceiptCommandOptions } from './commands-shared.js';
+import { MODEL_READABLE_TYPES, personOf, readingSetting, repository, type ModelExtractionRequest, type ReceiptCommandOptions } from './commands-shared.js';
 import { EXTRACTION_SETTING_STORE, PROBE_FAILURES, viewOf, withDefaultTag, type ExtractionSettingRecord, type ProbeResult } from './extraction-setting.js';
 import { ReceiptError, type ReceiptErrorCode } from './repository.js';
 
@@ -240,7 +240,7 @@ export function registerExtractionSettingsCommands(registry: CommandRegistry, ex
           if (!extraction.reserve(context.organizationId, item.receiptId)) continue;
           queued += 1;
           const organizationId = context.organizationId;
-          const request = { organizationId, receiptId: item.receiptId, fileId: item.fileId, storageKey: item.storageKey, mimeType: item.mimeType, userId, ...reading };
+          const request: ModelExtractionRequest = { kind: 'model', organizationId, receiptId: item.receiptId, fileId: item.fileId, storageKey: item.storageKey, mimeType: item.mimeType, userId, ...reading };
           context.tx.get(COMMIT_HOOKS).add(
             () => extraction.start(request),
             () => extraction.release(organizationId, item.receiptId),

@@ -140,7 +140,7 @@ describe.skipIf(!databaseTestsEnabled)('the extraction setting on PostgreSQL', (
     started.length = 0;
     expect(await run(orgs.main, 'receipt.extract_inbox', {})).toEqual({ queued: 2, left: 0 });
     expect(started).toHaveLength(2);
-    expect(started.every((request) => request.url === 'http://127.0.0.1:11434' && request.model === 'vision-test:8b' && request.organizationId === orgs.main.id)).toBe(true);
+    expect(started.every((request) => request.kind === 'model' && request.url === 'http://127.0.0.1:11434' && request.model === 'vision-test:8b' && request.organizationId === orgs.main.id)).toBe(true);
     expect(await run(orgs.main, 'receipt.extract_inbox', {})).toEqual({ queued: 0, left: 0 });
     expect(await refusal(orgs.other, 'receipt.extract_inbox', {})).toContain('no_provider');
     // a receipt with a run is not waiting any more
