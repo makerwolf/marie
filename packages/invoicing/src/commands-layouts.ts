@@ -32,6 +32,7 @@ import {
   type LayoutFrameReport,
   type LayoutProblem,
   type RequiredSellerStatement,
+  withCurrentColumns,
 } from '@marie/einvoice';
 import { base64Length, decodeBase64, encodeBase64, sha256Hex } from '@marie/files';
 import { organizationOf } from '@marie/ledger';
@@ -662,7 +663,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
           extras[extraId] = checked(embedded, 'logo', `extra-${extraId}`) as { bytes: Uint8Array; mimeType: string; fileName: string };
         }
         const own = new Map((await context.tx.get(FONT_STORE).list()).map((font) => [font.name, font.id]));
-        const { layout, replacedFonts } = resolveFonts(file.layout, file.fonts, own);
+        const { layout, replacedFonts } = resolveFonts(withCurrentColumns(file.layout), file.fonts, own);
         const ratio = (image: { bytes: Uint8Array } | undefined): number | undefined => {
           const size = image === undefined ? undefined : imageSize(image.bytes);
           return size === undefined ? undefined : size.height / size.width;

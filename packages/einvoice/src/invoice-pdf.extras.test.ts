@@ -4,7 +4,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { domesticStandard } from '../samples/invoices.js';
 import { longInvoice, toPrintable } from '../samples/printable.js';
-import { MARIE_STANDARD_LAYOUT, extraOverflows, frameOverflows, renderInvoicePdf, type DocumentLayoutV1, type Extra, type LayoutFrameReport } from './index.js';
+import { LEGACY_PAGE_LAYOUT, MARIE_STANDARD_LAYOUT, extraOverflows, frameOverflows, renderInvoicePdf, type DocumentLayoutV1, type Extra, type LayoutFrameReport } from './index.js';
 
 const hash = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
 
@@ -43,12 +43,12 @@ const slogan: Extra = { id: 'slogan', area: 'letterhead', anchor: 'left', xMm: 2
 
 describe('a layout without extras', () => {
   it('draws the same bytes as before the extras', async () => {
-    // Hashes taken with the code of c7caf06 (before the extras): the standard layout with a logo, a long document, and a letter paper.
+    // Hashes taken with the code of c7caf06 (before the extras): the standard layout of that day (with its table columns) with a logo, a long document, and a letter paper.
     const before = { ...options, producer: 'MARIE baseline' };
-    const paper: DocumentLayoutV1 = { ...MARIE_STANDARD_LAYOUT, letterPaper: { followingPages: 'same', statesSeller: true } };
+    const paper: DocumentLayoutV1 = { ...LEGACY_PAGE_LAYOUT, letterPaper: { followingPages: 'same', statesSeller: true } };
     expect([
-      hash(await renderInvoicePdf(invoice, { ...before, layout: MARIE_STANDARD_LAYOUT, logo: { bytes: png(120, 40), mimeType: 'image/png' } })),
-      hash(await renderInvoicePdf(toPrintable(longInvoice(64)), { ...before, layout: MARIE_STANDARD_LAYOUT })),
+      hash(await renderInvoicePdf(invoice, { ...before, layout: LEGACY_PAGE_LAYOUT, logo: { bytes: png(120, 40), mimeType: 'image/png' } })),
+      hash(await renderInvoicePdf(toPrintable(longInvoice(64)), { ...before, layout: LEGACY_PAGE_LAYOUT })),
       hash(await renderInvoicePdf(invoice, { ...before, layout: paper, letterPaper: { bytes: png(210, 297), mimeType: 'image/png' } })),
     ]).toEqual(['9a1e68158db81eb58c1b470f2cd63cd91d9df81add85bb8c1878b599f3ff1bb4', '29220145408bdfe4fc00df93535991bb165b1f87a1010d99f1cae586c09d7029', '09baa438ba03323bf82cfcbc03acf3dff054d2a5b8756068888c787ea7578ebf']);
   });

@@ -632,8 +632,21 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
   // Table.
   const table = m.table;
   const descWidth = table.description.width;
+  /** The table of layouts since 2026-12-16: the unit stands behind the quantity and no column holds the tax rate (the totals name it). */
+  const joined = table.columns.some((box) => box.column === 'quantityUnit');
+  /** With several tax rates on the document a line says its own below its text, because no column does and the totals cannot tell which line is which. */
+  const saysRate = joined && new Set(invoice.lines.map((line) => line.rateBp)).size > 1;
+  /** The small grey text below a line: its discount, and its tax rate where the document has several. */
+  const smallTextOf = (line: PrintableLine): string | undefined => {
+    const parts = [...(line.discountText === undefined ? [] : [line.discountText]), ...(saysRate ? [`${label(labels, 'vatRate')} ${formatRateText(line.rateBp, locale)}`] : [])];
+    return parts.length === 0 ? undefined : parts.join('\n');
+  };
+  const quantityWithUnit = (line: PrintableLine): string => `${formatQuantityText(line.quantityMilli, locale)} ${line.unitLabel}`;
+  const quantityBox = table.columns.find((box) => box.column === 'quantityUnit');
+  /** The height of the numbers of a row: one line, more only when a long quantity with its unit wraps. */
+  const numbersHeight = (line: PrintableLine): number => (quantityBox === undefined ? 11 * k.table : Math.max(11 * k.table, height(quantityWithUnit(line), quantityBox.width, 9, 'regular', k.table)));
   const tableHeader = (at: number): number => {
-    const keys: Record<string, string> = { position: 'position', description: 'description', quantity: 'quantity', unit: 'unit', unitPrice: 'unitPrice', vatRate: 'vatRate', amount: 'amount' };
+    const keys: Record<string, string> = { quantityUnit: 'quantity', ...(joined && { amount: 'lineTotal' }) };
     for (const box of table.columns) {
       text(label(labels, keys[box.column] ?? box.column), box.x, at, { k: k.table, font: 'bold', size: 8, color: GRAY, width: box.width, align: box.align });
     }
@@ -712,7 +725,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     readonly height: number;
     readonly draw: (x: number, top: number, width: number) => void;
   }
-  /** The pieces of a rich line below each other: the name, the description's lines, then the discount text (below the description). */
+  /** The pieces of a rich line below each other: the name, the description's lines, then the small text (discount, tax rate) below the description. */
   const piecesOf = (line: PrintableLine): Piece[] => {
     const name = line.name ?? line.description;
     const nameFont = m.nameBold ? 'bold' : 'regular';
@@ -723,22 +736,23 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
         pieces.push({ pre: textLine.pre, height: textLine.height, draw: (x, top) => drawTextLine(textLine, faces, x, top) });
       }
     }
-    if (line.discountText !== undefined) {
-      const discount = line.discountText;
-      pieces.push({ pre: 0, height: height(discount, descWidth, 8, 'regular', k.table), draw: (x, top, width) => void text(discount, x, top, { k: k.table, size: 8, color: GRAY, width }) });
+    const small = smallTextOf(line);
+    if (small !== undefined) {
+      pieces.push({ pre: 0, height: height(small, descWidth, 8, 'regular', k.table), draw: (x, top, width) => void text(small, x, top, { k: k.table, size: 8, color: GRAY, width }) });
     }
     return pieces;
   };
   const rowHeight = (line: PrintableLine): number => {
-    const desc = line.discountText === undefined ? line.description : `${line.description}\n${line.discountText}`;
-    return Math.max(height(desc, descWidth, 9, 'regular', k.table), 11 * k.table) + 7 * k.table;
+    const small = smallTextOf(line);
+    const desc = small === undefined ? line.description : `${line.description}\n${small}`;
+    return Math.max(height(desc, descWidth, 9, 'regular', k.table), numbersHeight(line)) + 7 * k.table;
   };
   const rowLimit = BODY_BOTTOM - 15 * k.table;
   for (const line of invoice.lines) {
     const rich = isRich(line) ? piecesOf(line) : undefined;
     // A rich line starts where its name and the first line below it fit; the rest may go to the next page.
     const h = rich === undefined ? rowHeight(line) : (rich[0]?.height ?? 0) + (rich[1] === undefined ? 0 : rich[1].pre + rich[1].height) + 7 * k.table;
-    if (y + Math.max(h, rich === undefined ? 0 : 11 * k.table + 7 * k.table) > rowLimit) {
+    if (y + Math.max(h, rich === undefined ? 0 : numbersHeight(line) + 7 * k.table) > rowLimit) {
       y = carried(y, 'carriedForward');
       closeTable(y);
       newPage();
@@ -749,13 +763,18 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
         case 'position':
           text(String(line.position), box.x, y, { k: k.table, width: box.width });
           break;
-        case 'description':
+        case 'description': {
           if (rich !== undefined) break;
           text(line.description, box.x, y, { k: k.table, width: box.width });
-          if (line.discountText !== undefined) {
+          const small = smallTextOf(line);
+          if (small !== undefined) {
             const first = height(line.description, descWidth, 9, 'regular', k.table);
-            text(line.discountText, box.x, y + first, { k: k.table, size: 8, color: GRAY, width: box.width });
+            text(small, box.x, y + first, { k: k.table, size: 8, color: GRAY, width: box.width });
           }
+          break;
+        }
+        case 'quantityUnit':
+          text(quantityWithUnit(line), box.x, y, { k: k.table, width: box.width, align: 'right' });
           break;
         case 'quantity':
           text(formatQuantityText(line.quantityMilli, locale), box.x, y, { k: k.table, width: box.width, align: 'right' });
@@ -782,6 +801,8 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
       const descriptionX = table.description.x;
       let rowTop = y;
       let fresh = true;
+      // The numbers stand on the page the row starts on.
+      let least = numbersHeight(line);
       rich.forEach((piece, index) => {
         // After the first piece the next one must fit with the padding of the row; a page break repeats the table head. The first piece on a page is always drawn, so a
         // description taller than a page goes on and never loops.
@@ -792,6 +813,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
           newPage();
           tableTop = CONTINUATION_TOP + 14 * s;
           rowTop = y;
+          least = 11 * k.table;
           fresh = true;
         }
         y += fresh && index > 0 ? 0 : piece.pre;
@@ -799,7 +821,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
         y += piece.height;
         fresh = false;
       });
-      y = Math.max(y, rowTop + 11 * k.table) + 7 * k.table;
+      y = Math.max(y, rowTop + least) + 7 * k.table;
     }
     rule(y - 3 * k.table, '#e2e2e2', 0.3);
   }

@@ -84,7 +84,7 @@ verbraucht.
 ## Das fertige Angebot
 
 Die Seite zeigt unter **Angaben** Kunde, **Angebotsdatum**, **Gültig bis**, Sprache und **Fertiggestellt am**,
-dann die Positionen mit Summen und das PDF (**Vorschau einblenden** oder **Vorschau ausblenden**,
+dann die Positionen (**Menge** mit Einheit, **Einzelpreis**, **Gesamtpreis**) mit Summen und das PDF (**Vorschau einblenden** oder **Vorschau ausblenden**,
 **PDF herunterladen**). Die Angaben sind eingefroren. Darunter stehen **Rechnungen zu diesem Angebot** und der
 **Versand** (die bisherigen E-Mails).
 

@@ -719,6 +719,8 @@ export const INVOICE_LABEL_KEYS = [
   'linesTotal', 'netAfterDiscount',
   // a payment QR code (ADR-0039)
   'scanToPay',
+  // the last column of the line table (ADR-0050); layouts frozen before 2026-12-16 print `amount`
+  'lineTotal',
 ] as const;
 export type InvoiceLabelKey = (typeof INVOICE_LABEL_KEYS)[number];
 /** The fixed words of the printed invoice. Keys are shared by every module; values are the module's own wording. */

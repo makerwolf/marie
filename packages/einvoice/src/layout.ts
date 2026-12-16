@@ -90,9 +90,14 @@ export interface InfoBlockSettings {
 }
 
 /** The columns of the line table. The locked ones are in every layout; the optional ones can be left out. */
-export const LOCKED_TABLE_COLUMNS = ['description', 'quantity', 'unitPrice', 'vatRate', 'amount'] as const;
-export const OPTIONAL_TABLE_COLUMNS = ['position', 'unit'] as const;
-export type TableColumn = (typeof LOCKED_TABLE_COLUMNS)[number] | (typeof OPTIONAL_TABLE_COLUMNS)[number];
+export const LOCKED_TABLE_COLUMNS = ['description', 'quantityUnit', 'unitPrice', 'amount'] as const;
+export const OPTIONAL_TABLE_COLUMNS = ['position'] as const;
+/**
+ * Columns of layouts written before 2026-12-16 (ADR-0050 "Three columns for the numbers"): the quantity and its unit apart, and the tax rate. The renderer still
+ * draws them, because an issued document keeps the layout it froze; no layout can be saved with them, and a stored layout is read without them (`withCurrentColumns`).
+ */
+export const LEGACY_TABLE_COLUMNS = ['quantity', 'unit', 'vatRate'] as const;
+export type TableColumn = (typeof LOCKED_TABLE_COLUMNS)[number] | (typeof OPTIONAL_TABLE_COLUMNS)[number] | (typeof LEGACY_TABLE_COLUMNS)[number];
 
 /** A statement of the business a footer column can show. `footerText` is the organization's own footer text. */
 export const FOOTER_FIELDS = ['name', 'address', 'phone', 'email', 'web', 'vatId', 'taxNumber', 'companyRegister', 'accountHolder', 'iban', 'bic', 'footerText'] as const;
@@ -264,13 +269,36 @@ export function layoutForKind(layout: DocumentLayout, kind: DocumentKind): Docum
   return { ...base, table: { ...base.table, columns: deviation.table.columns } };
 }
 
+const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** A table with the old columns (`quantity`) in the present ones; any other value is returned as it is. */
+function currentTable(table: unknown): unknown {
+  if (!isRecord(table) || !Array.isArray(table['columns'])) return table;
+  const columns = table['columns'] as unknown[];
+  if (!columns.includes('quantity') || columns.includes('quantityUnit')) return table;
+  return { ...table, columns: columns.filter((column) => column !== 'unit' && column !== 'vatRate').map((column) => (column === 'quantity' ? 'quantityUnit' : column)) };
+}
+
+/**
+ * A stored or imported layout with the present table columns, in the base and in every deviation: quantity and unit become one column in the place of the
+ * quantity, the tax rate goes. For layouts new documents are drawn with, never for the layout an issued document froze. Takes any data: the check comes after it.
+ */
+export function withCurrentColumns<T extends object>(layout: T): T {
+  const source = layout as Record<string, unknown>;
+  const deviations = source['deviations'];
+  return {
+    ...source,
+    ...(source['table'] !== undefined && { table: currentTable(source['table']) }),
+    ...(isRecord(deviations) && {
+      deviations: Object.fromEntries(Object.entries(deviations).map(([kind, deviation]) => [kind, isRecord(deviation) && deviation['table'] !== undefined ? { ...deviation, table: currentTable(deviation['table']) } : deviation])),
+    }),
+  } as T;
+}
+
 /** The key of the built-in layout: the look MARIE had before layouts. */
 export const MARIE_STANDARD_LAYOUT_KEY = 'marie_standard';
 
-/**
- * The built-in layout "MARIE Standard": the measures the renderer had as constants until 2026-12-11. A document whose
- * snapshot has no layout is drawn with these measures and the two font files of that time, byte for byte as before.
- */
+/** The built-in layout "MARIE Standard": the measures the renderer had as constants until 2026-12-11, with the table columns of 2026-12-16. */
 export const MARIE_STANDARD_LAYOUT: DocumentLayoutV1 = {
   schemaVersion: 1,
   page: { marginMm: 20 },
@@ -280,7 +308,7 @@ export const MARIE_STANDARD_LAYOUT: DocumentLayoutV1 = {
     contact: { visible: true, place: 'right' },
   },
   addressField: { form: 'B', window: 'left', returnAddressLine: true, foldMarks: true },
-  table: { columns: ['position', 'description', 'quantity', 'unit', 'unitPrice', 'vatRate', 'amount'] },
+  table: { columns: ['position', 'description', 'quantityUnit', 'unitPrice', 'amount'] },
   payment: { scanToPayPlace: 'right' },
   footer: {
     columns: [
@@ -293,6 +321,12 @@ export const MARIE_STANDARD_LAYOUT: DocumentLayoutV1 = {
   },
   followingPages: { logo: false },
 };
+
+/**
+ * The page of a document whose snapshot has no layout (issued before layouts): the built-in layout with the table it had then. With the two font files of that
+ * time it gives the same bytes as before. Never change it.
+ */
+export const LEGACY_PAGE_LAYOUT: DocumentLayoutV1 = { ...MARIE_STANDARD_LAYOUT, table: { columns: ['position', 'description', 'quantity', 'unit', 'unitPrice', 'vatRate', 'amount'] } };
 
 /** A statement of the business that must stand on the first page; the country module names them (ADR-0050, section 3). */
 export type RequiredSellerStatement = 'name' | 'address' | 'vatId' | 'taxNumber' | 'companyRegister';

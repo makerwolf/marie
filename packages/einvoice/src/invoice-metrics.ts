@@ -1,12 +1,12 @@
 /**
  * Every number the invoice page needs, computed from a layout (ADR-0050 slice 1). The renderer draws from this object
- * only; it has no constant of its own. The legacy page (no layout) is `MARIE_STANDARD_LAYOUT` with the two font files
+ * only; it has no constant of its own. The legacy page (no layout) is `LEGACY_PAGE_LAYOUT` with the two font files
  * MARIE had before layouts, and its numbers are the old constants bit for bit: the golden test of the renderer holds that.
  * Where a value is a sum or a difference, the standard case is written so that the floating-point result is the old one
  * (a shift by 0 stays exact, a scale by 1 stays exact).
  */
 import { LAYOUT_FONTS, ownFontFace, type FontStyle, type FontStyleFiles } from './fonts.js';
-import { BLOCK_SIZE_STANDARD_PT, MARIE_STANDARD_LAYOUT, SIZED_BLOCKS, isOwnFontRef, type InfoArrangement, type SizedBlock, type DocumentLayout, type LayoutFontId, type FreeFrame, type FreePoint, type HorizontalPlace, type TableColumn } from './layout.js';
+import { BLOCK_SIZE_STANDARD_PT, LEGACY_PAGE_LAYOUT, SIZED_BLOCKS, isOwnFontRef, type InfoArrangement, type SizedBlock, type DocumentLayout, type LayoutFontId, type FreeFrame, type FreePoint, type HorizontalPlace, type TableColumn } from './layout.js';
 import { FONT_BOLD, FONT_BOLD_ITALIC, FONT_ITALIC, FONT_REGULAR } from './pdf.js';
 
 export const MM = 72 / 25.4;
@@ -166,6 +166,8 @@ const SLOT: Record<Exclude<TableColumn, 'description'>, { slot: number; gap: num
   position: { slot: 24, gap: 2, align: 'left' },
   quantity: { slot: 45, gap: 5, align: 'right' },
   unit: { slot: 30, gap: 2, align: 'left' },
+  // The quantity with its unit behind it: as wide as the two old columns together, and a little more for "12,5 Monat(e)".
+  quantityUnit: { slot: 82, gap: 6, align: 'right' },
   unitPrice: { slot: 64, gap: 4, align: 'right' },
   vatRate: { slot: 34, gap: 4, align: 'right' },
   // The amount column is the rest to the right margin on the old page; anywhere else it is as wide as there.
@@ -175,10 +177,11 @@ const DESCRIPTION_GAP = 6;
 /** The x of the amount column on the standard page. */
 const AMOUNT_X_STD = 454;
 
-function tableGeometry(columns: readonly TableColumn[], left: number, right: number, shift: number, widen: number): TableGeometry {
+function tableGeometry(columns: readonly TableColumn[], left: number, right: number, shift: number, widen: number, typeScale: number): TableGeometry {
   const slotOf = (column: TableColumn): { slot: number; gap: number; align: 'left' | 'right' } => {
     const spec = SLOT[column as Exclude<TableColumn, 'description'>];
-    return { ...spec, slot: spec.slot * widen };
+    // No issued document has the column `quantityUnit` with a fixed width, so it grows with the type, whichever size sets it.
+    return { ...spec, slot: spec.slot * (column === 'quantityUnit' ? Math.max(1, typeScale) : widen) };
   };
   const at = columns.indexOf('description');
   const before = columns.slice(0, at);
@@ -225,7 +228,7 @@ function filesOf(ref: string, ownFonts: OwnFontFiles | undefined): Readonly<Reco
 }
 
 export function pageMetrics(layout: DocumentLayout | undefined, ownFonts?: OwnFontFiles): PageMetrics {
-  const source = layout ?? MARIE_STANDARD_LAYOUT;
+  const source = layout ?? LEGACY_PAGE_LAYOUT;
   const s = source.type.baseSizePt / 9;
   const left = source.page.marginMm * MM;
   const right = PAGE_WIDTH - source.page.marginMm * MM;
@@ -321,6 +324,7 @@ export function pageMetrics(layout: DocumentLayout | undefined, ownFonts?: OwnFo
       shiftRight,
       // A table with a type size of its own gets wider columns for larger type; one that follows the base size keeps the widths it always had (issued documents).
       source.type.sizes?.table === undefined ? 1 : Math.max(1, scale.table),
+      scale.table,
     ),
     scanToPayPlace: source.payment.scanToPayPlace,
     footer: source.footer,
