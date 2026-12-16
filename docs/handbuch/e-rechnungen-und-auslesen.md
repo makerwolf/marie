@@ -138,7 +138,8 @@ Hintergründe: [ADR-0056](../adr/0056-extraction-set-up-in-the-web-app.md),
 | Fehlgeschlagen | **Das Modell konnte das Dokument nicht lesen**, mit Grund und **Noch einmal versuchen** |
 | Der Beleg liegt in der **Prüfung** (gelesen oder von Hand ausgefüllt), ein Modell ist an | In jedem der Kästen darüber (auch ohne Lauf und nach einem Fehlschlag) der Knopf **Noch einmal lesen lassen**, siehe unten |
 | Beleg wurde währenddessen geändert | Die Werte wurden nicht übernommen (**Der Beleg wurde geändert, während das Modell las.**) |
-| Dokument ohne Text (Scan, Foto) | **Das Dokument hat keinen lesbaren Text. Die Werte konnten nicht gegengeprüft werden.** (einmal im Kasten, nicht bei jedem Feld) |
+| Scan oder Foto | **Das Dokument ist ein Scan oder Foto. MARIE hat seinen Text zusätzlich selbst gelesen und die Werte damit verglichen.** Siehe unten, „Scans und Fotos“ |
+| Scan oder Foto, dessen Text MARIE nicht lesen konnte | **Das Dokument hat keinen lesbaren Text. Die Werte konnten nicht gegengeprüft werden.** (einmal im Kasten, nicht bei jedem Feld) |
 
 Gründe eines Fehlschlags in Worten: das Modell war nicht erreichbar, hat nicht rechtzeitig geantwortet, kann nicht
 verwendet werden (nicht lokal installiert, läuft nicht auf diesem Rechner oder kann keine Bilder lesen), hat mit
@@ -146,6 +147,26 @@ einem Fehler geantwortet, oder die Antwort war nicht brauchbar; auch **Die gespe
 werden** und **Das Modell hat keinen Wert im Dokument gefunden**. Den Knopf zum Anstoßen sehen nur Personen, die
 Belege ändern dürfen, und nur bei Belegen im **Eingang**. Liegt der Fehler beim Modell selbst (nicht erreichbar, nicht
 verwendbar), sieht die Inhaberin oder der Inhaber im Kasten den Link **Einstellungen der Belegerkennung**.
+
+### Scans und Fotos
+
+Ein digitales PDF enthält seinen Text; daran prüft MARIE, ob ein Wert des Modells wirklich im Dokument steht. Ein Scan
+oder Foto ist nur ein Bild. Darum liest eine **Texterkennung** das Bild ein zweites Mal, unabhängig vom Modell, und
+MARIE vergleicht die beiden Ergebnisse:
+
+- Haben beide denselben Wert gelesen und steht er bei der passenden Bezeichnung, trägt das Feld **Im Dokument
+  gefunden**.
+- Hat die Texterkennung den Wert nicht gefunden, steht **Bitte prüfen** mit dem Satz „Die Texterkennung hat diesen Wert
+  nicht im Bild gefunden. Vergleichen Sie ihn mit dem Dokument.“ Das heißt nicht, dass er falsch ist.
+
+Die Texterkennung läuft auf dem Server von MARIE, nicht bei Ollama, und schickt nichts ins Netz. Sie schlägt selbst
+keine Werte vor und wird nur gebraucht, wenn die Belegerkennung eingeschaltet ist. Schief oder quer fotografierte
+Belege stellt sie selbst gerade. Gelesen werden die ersten drei Seiten. Ob sie bereit ist, steht unter
+**Einstellungen, Belegerkennung** beim Stand; wie ihre Dateien auf den Server kommen, steht in
+[betrieb.md](betrieb.md#texterkennung-für-scans-und-fotos).
+
+Auch zwei übereinstimmende Lesungen können irren, etwa bei einer verschmierten Ziffer. Vergleichen Sie die Beträge mit
+dem Bild.
 
 ### Einen Beleg noch einmal lesen lassen
 
@@ -308,9 +329,11 @@ Befehle (Details in [befehle/receipt.md](befehle/receipt.md)):
   Lieferanten ist es nicht ausprobiert.
 - Ein PDF, das MARIE aus Speicher- oder Zeitgründen nicht lesen kann, oder eines über 5 MB, gilt als „keine
   E-Rechnung“; die Seite sagt es nicht, nur das Protokoll des Servers.
-- Das Modell: nicht über den Server mit einer anderen Maschine oder im Docker-Abbild ausprobiert. Die Hälfte der
-  Testbelege hatte keine Textebene (Texterkennung ist nicht eingebaut); Scans und Fotos bekommen deshalb auf jedem
-  Feld **Bitte prüfen**. Die Qualität auf echten Belegen ist nur stichprobenartig geprüft.
+- Das Modell: nicht über den Server mit einer anderen Maschine oder im Docker-Abbild ausprobiert. Die Qualität auf
+  echten Belegen ist nur stichprobenartig geprüft.
+- Die Texterkennung für Scans und Fotos wurde nur an erfundenen Testbelegen gemessen; zerknittertes oder verblasstes
+  Papier, Stempel und Handschrift wurden nicht versucht. Ein PDF, das neben gescannten Seiten auch echten Text enthält,
+  gilt als Dokument mit Text; die gescannten Seiten werden dann nicht gelesen.
 - Das Auslesen ist eine Einstellung der Installation; eine Wahl je Firma gibt es nicht. Läuft ein Lesevorgang,
   während Sie ungespeicherten Text haben, füllt er das Formular nicht neu.
 - Die Warteschlange liegt im Speicher: Nach einem Neustart bleibt ein wartender Beleg im Eingang; stoßen Sie das

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { loadDataset } from '../dataset.js';
 import { runBenchmark } from '../run.js';
 import { createExtractor } from './index.js';
-import { createOllamaVision, EXTRACTOR_VERSION, INTERMEDIATE_JSON_SCHEMA, OllamaRefusal } from '@marie/extraction';
+import { createOllamaVision, EXTRACTOR_VERSION, INTERMEDIATE_JSON_SCHEMA, OllamaRefusal, renderPdfPage } from '@marie/extraction';
 import { startMockOllama, type MockOllama } from '@marie/extraction/testing';
 
 const SYNTHETIC = join(import.meta.dirname, '..', '..', 'fixtures', 'synthetic');
@@ -53,6 +53,29 @@ describe('ollama-vision extractor', () => {
     expect(fields.iban?.value).toBeNull();
     expect(fields.documentKind?.value).toBe('till_receipt');
     expect(fields.lines).toBeUndefined(); // line items are not requested in this version
+  });
+
+  it('asks the text recognition only for a document without text, and goes on when it fails', async () => {
+    mock = await startMockOllama({ chat: JSON.stringify(TILL_ANSWER) });
+    const asked: string[] = [];
+    let fail = false;
+    const ocr = {
+      version: 'test-1',
+      read: async (document: { mimeType: string }) => {
+        asked.push(document.mimeType);
+        if (fail) throw new Error('no memory');
+        return { lines: ['Nimmerhandel OG Kassabon', 'SUMME EUR 43,04'], layout: [] };
+      },
+    };
+    const extractor = createOllamaVision({ model: 'vision-test:8b', baseUrl: mock.url, ocr });
+    expect(extractor.version).toBe(`${EXTRACTOR_VERSION}-ocr:test-1`);
+    await extractor.extract(await input());
+    expect(asked).toEqual([]);
+    const image = { bytes: new Uint8Array(await renderPdfPage((await input()).bytes, 1, 800)), mimeType: 'image/png' };
+    expect((await extractor.extract(image)).fields.gross?.reasons).toContain('ocr_grounded');
+    expect(asked).toEqual(['image/png']);
+    fail = true;
+    expect((await extractor.extract(image)).fields.gross?.reasons).toContain('no_text_layer');
   });
 
   it('sends the prompt of the chosen version, the current one by default', async () => {

@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "273e0c8d5137f24a";
+export const GENERATED_COMMANDS_VERSION = "20890a6e35010bba";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -5372,7 +5372,7 @@ export interface CommandTypes {
       storedModelUsable: null;
     };
   };
-  /** Read how this organization reads documents with a model: state (undecided: nothing chosen yet; off: chosen to work without; ollama: an address and the tag of a vision model), url, model, onThisMachine (a loopback address: documents do not leave this machine), trustedNetwork (the statement that a machine of the own network is trusted) and inboxWaiting (receipts in the inbox with a document a model can read and no run yet: what receipt.extract_inbox would read). Reads no document and calls no provider. */
+  /** Read how this organization reads documents with a model: state (undecided: nothing chosen yet; off: chosen to work without; ollama: an address and the tag of a vision model), url, model, onThisMachine (a loopback address: documents do not leave this machine), trustedNetwork (the statement that a machine of the own network is trusted), textRecognition (whether the server reads the text of scans and photos itself to check the values of the model) and inboxWaiting (receipts in the inbox with a document a model can read and no run yet: what receipt.extract_inbox would read). Reads no document and calls no provider. */
   "extraction_settings.get": {
     input: Record<string, unknown>;
     output: {
@@ -5381,6 +5381,7 @@ export interface CommandTypes {
       model: string | null;
       trustedNetwork: boolean;
       onThisMachine: boolean;
+      textRecognition: boolean;
       inboxWaiting: number;
     };
   };

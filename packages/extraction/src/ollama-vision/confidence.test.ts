@@ -306,3 +306,26 @@ describe('reasons', () => {
     expect(reasons({ ...GOOD, dueDate: '01.03.2026' }, 'dueDate', [...TEXT, '01.03.2026'])).toContain('date_order_broken');
   });
 });
+
+describe('text read by the text recognition (ADR-0059)', () => {
+  const read = (raw: Intermediate, lines: readonly string[]) => withConfidence(convert(raw), buildEvidence(lines, layoutFromStrings(lines), 'ocr')).fields;
+
+  it('confirms a value as a text layer does, under a code of its own', () => {
+    const fields = read(GOOD, TEXT);
+    expect(fields.gross).toMatchObject({ confidence: 0.97, reasons: ['ocr_grounded', 'role_confirmed', 'arithmetic_ok'] });
+    expect(fields.supplierName).toMatchObject({ confidence: CONFIDENCE.text.grounded });
+  });
+
+  it('a value it did not read is unconfirmed, not contradicted', () => {
+    const without = TEXT.filter((line) => !/Gesamtbetrag|RE-2026/.test(line));
+    const ocr = read(GOOD, without);
+    expect(ocr.gross).toMatchObject({ confidence: CONFIDENCE.amount.noTextLayer.pass, reasons: ['ocr_not_found', 'arithmetic_ok'] });
+    expect(ocr.documentNumber).toMatchObject({ confidence: CONFIDENCE.text.noTextLayer, reasons: ['ocr_not_found', 'format_ok'] });
+    // the same gap in a text layer speaks against the value
+    expect(withConfidence(convert(GOOD), evidenceOf(without)).fields.documentNumber).toMatchObject({ confidence: CONFIDENCE.text.ungrounded, reasons: ['not_grounded', 'format_ok'] });
+  });
+
+  it('still says when the sums do not add up', () => {
+    expect(read({ ...GOOD, grossTotal: '130,00' }, TEXT).gross).toMatchObject({ confidence: CONFIDENCE.amount.fail });
+  });
+});

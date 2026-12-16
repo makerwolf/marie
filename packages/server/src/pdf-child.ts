@@ -1,8 +1,9 @@
 /**
- * The child process that parses PDFs (docs/spikes/0039): started by `pdf-isolation.ts` with `fork`, one task per process, with
+ * The child process that parses PDFs and reads the text of scans (docs/spikes/0039, ADR-0059): started by `pdf-isolation.ts` with `fork`, one task per process, with
  * a memory limit enforced from outside. It composes the PDF functions of `@marie/einvoice` and `@marie/extraction`; each module
  * is loaded only by the task that needs it, so a task pays for its own start-up only.
  */
+import type { OcrDocument } from '@marie/extraction';
 import { runChild } from '@marie/isolate';
 
 export interface BytesPayload {
@@ -24,5 +25,10 @@ runChild({
   render: async (payload: BytesPayload & { readonly maxPages: number; readonly maxLongSide: number }) => {
     const { renderPdf } = await import('@marie/extraction');
     return renderPdf(payload.bytes, { maxPages: payload.maxPages, maxLongSide: payload.maxLongSide });
+  },
+  /** The text of a scan or photo, read by the local text recognition. `folder` holds its model files. */
+  ocr: async (payload: OcrDocument & { readonly folder: string }) => {
+    const { loadNetworks, recogniseDocument } = await import('@marie/extraction');
+    return recogniseDocument(payload, await loadNetworks(payload.folder));
   },
 });

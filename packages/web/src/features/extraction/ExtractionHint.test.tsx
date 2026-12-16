@@ -11,7 +11,7 @@ afterEach(() => {
   globalThis.localStorage.clear();
 });
 
-const UNDECIDED = { state: 'undecided', url: null, model: null, trustedNetwork: false, onThisMachine: false, inboxWaiting: 0 };
+const UNDECIDED = { state: 'undecided', url: null, model: null, trustedNetwork: false, onThisMachine: false, textRecognition: false, inboxWaiting: 0 };
 const list = { receipts: [], nextAfterId: null, withoutDate: 0, withoutAmount: 0 };
 const routes = (scopes: string[], get: unknown, extra: Record<string, Handler> = {}) =>
   signedInRoutes({

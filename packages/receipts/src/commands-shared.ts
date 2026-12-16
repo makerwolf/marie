@@ -213,7 +213,7 @@ export const extractionFieldOutput = z.object({
   confidence: z.number().min(0).max(1).nullable(),
   /** `supported` (0.90 or more), `check` (look at it), `doubt` (under 0.50). The page shows the level, never the number. */
   level: z.enum(FIELD_LEVELS),
-  /** The checks behind the confidence, as codes (`grounded`, `not_grounded`, `arithmetic_failed`, `role_conflict`, `no_text_layer`, ...). */
+  /** The checks behind the confidence, as codes (`grounded`, `not_grounded`, `arithmetic_failed`, `role_conflict`, `no_text_layer`; `ocr_grounded` and `ocr_not_found` when the text of a scan or photo came from the text recognition, ...). */
   reasons: z.array(z.string()),
   /** The receipt still holds the value the model proposed for this field (not changed by a person since). The value itself is never output. */
   unchanged: z.boolean(),
@@ -360,6 +360,8 @@ export interface ExtractionPort {
    * transaction of a command, so it is short on purpose). Never throws for what a provider does: a refusal is a `failed` result with a code.
    */
   probe(url: string): Promise<ProbeResult>;
+  /** Whether scans and photos are read by the server's own text recognition too, so that the values of the model can be checked (ADR-0059). Absent: no. */
+  textRecognition?(): Promise<boolean>;
   /** The setting of the organization changed: the requests of it that still wait are dropped and their receipts stay in the inbox. The one being read finishes. */
   drop(organizationId: string): void;
 }

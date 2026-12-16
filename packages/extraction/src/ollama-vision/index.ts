@@ -5,6 +5,7 @@
  */
 import type { Extractor, ExtractorInput } from '../input.js';
 import { PredictionSchema, type Prediction } from '../schema.js';
+import type { OcrPort } from '../ocr/index.js';
 import { inProcessPdf, type PdfProcessor } from './pdf-port.js';
 import { buildEvidence, withConfidence, type TextEvidence } from './confidence.js';
 import { assertNotCloudModelName, DEFAULT_OLLAMA_URL, OllamaClient, OllamaError, verifyLocalModel, type OllamaNetwork, type VerifiedModel } from './client.js';
@@ -33,6 +34,8 @@ export interface OllamaVisionOptions {
   readonly promptVersion?: string;
   /** Where PDFs are opened and rendered; default: pdfjs in this process. The server passes a child-process variant. */
   readonly pdf?: PdfProcessor;
+  /** Reads the text of scans and photos to check the values of the model against (ADR-0059); absent: such a document stays unchecked. */
+  readonly ocr?: OcrPort;
 }
 
 export const OLLAMA_DEFAULTS = {
@@ -79,6 +82,7 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
   const keepAlive = options.keepAlive ?? OLLAMA_DEFAULTS.keepAlive;
   const promptVersion = options.promptVersion ?? PROMPT_VERSION;
   const pdfProcessor = options.pdf ?? inProcessPdf;
+  const ocr = options.ocr;
   const systemPrompt = PROMPTS[promptVersion];
   if (systemPrompt === undefined) throw new Error(`unknown prompt version "${promptVersion}" (available: ${Object.keys(PROMPTS).join(', ')})`);
   if (!(maxPages >= 1) || !(maxLongSide >= 64) || !(timeoutMs > 0)) throw new Error('invalid ollama-vision options');
@@ -94,7 +98,7 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
 
   const extractor: OllamaVisionExtractor = {
     id: `ollama-vision:${options.model}`,
-    version: extractorVersion(promptVersion),
+    version: extractorVersion(promptVersion) + (ocr === undefined ? '' : `-ocr:${ocr.version}`),
     location: 'local',
     assignVersion: ASSIGN_VERSION,
 
@@ -119,6 +123,7 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
         promptVersion,
         schemaVersion: SCHEMA_VERSION,
         postprocessVersion: POSTPROCESS_VERSION,
+        ocr: ocr?.version ?? null,
         options: { temperature: 0, seed, num_ctx: numCtx, num_predict: numPredict, think: verifiedModel?.sendThinkFalse === true ? false : 'not sent', keep_alive: keepAlive },
         render: { maxPages, maxLongSide },
         timeoutMs,
@@ -143,6 +148,14 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
       } else {
         throw new Error(`unsupported file type ${file.mimeType}`);
       }
+      // A scan or photo has no text of its own: the text recognition reads it while the model works. It never fails a run.
+      const recognised =
+        evidence !== null || ocr === undefined
+          ? undefined
+          : ocr.read({ bytes: file.bytes, mimeType: file.mimeType, maxPages }).then(
+              (text) => buildEvidence(text.lines, text.layout, 'ocr'),
+              () => null,
+            );
       const reply = await client.chat(
         {
           model: model.tag,
@@ -168,6 +181,7 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
       if (!intermediate.success) {
         throw new OllamaError('model output does not match the schema: ' + intermediate.error.issues.slice(0, 3).map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
       }
+      if (recognised !== undefined) evidence = await recognised;
       const converted = convert(intermediate.data);
       const prediction = withConfidence(converted, evidence);
       return PredictionSchema.parse(prediction);

@@ -16,7 +16,7 @@ import type { FileStore } from '@marie/files';
 import { lineSubjectsOf, type ExtractionPort, type ExtractionRequest, type ModelFailureCode, type ProbeFailure, type ProbeResult } from '@marie/receipts';
 import type { Prediction } from '@marie/extraction';
 import { ExternalCallError, ExternalCallGate, externalCalls } from './external-calls.js';
-import { isolatedPdf } from './pdf-isolation.js';
+import { isolatedOcr, isolatedPdf } from './pdf-isolation.js';
 
 /** What the job needs of an extractor (`@marie/extraction` `OllamaVisionExtractor` fits it). */
 export interface JobExtractor {
@@ -39,6 +39,8 @@ export interface ExtractionJobOptions {
    * private network mode and the isolated PDF reader. Tests hand in their own.
    */
   readonly extractorFor?: (url: string, model: string) => JobExtractor | Promise<JobExtractor>;
+  /** The folder with the model files of the text recognition for scans and photos (ADR-0059). Absent, or without the files: there is none. */
+  readonly ocrDirectory?: string | undefined;
   /** The gate of calls to other servers that run inside a transaction (the probe is one). Default: the gate of the process. */
   readonly gate?: ExternalCallGate;
   /** How long a probe may take at most, milliseconds. Default 5000. */
@@ -91,9 +93,9 @@ export const onThisMachine = (origin: string): boolean => {
 const UNREAD_PIPELINE = 'unread';
 
 /** Loads the extractor package (a PDF library and a native canvas) at the first document, not at start. */
-async function defaultExtractorFor(url: string, model: string): Promise<JobExtractor> {
-  const { createOllamaVision } = await import('@marie/extraction');
-  return createOllamaVision({ model, baseUrl: url, network: 'private', pdf: isolatedPdf });
+async function defaultExtractorFor(url: string, model: string, ocrDirectory: string | undefined): Promise<JobExtractor> {
+  const { createOllamaVision, OCR_VERSION } = await import('@marie/extraction');
+  return createOllamaVision({ model, baseUrl: url, network: 'private', pdf: isolatedPdf, ...(ocrDirectory !== undefined && { ocr: isolatedOcr(ocrDirectory, OCR_VERSION) }) });
 }
 
 /** Models a probe looks at, at most (each costs one call). */
@@ -108,6 +110,7 @@ export class ExtractionJob implements ExtractionPort {
   #drainPromise: Promise<void> | undefined;
   #executor: CommandExecutor | undefined;
   #files: FileStore | undefined;
+  #ocrPresent: Promise<boolean> | undefined;
   /** The extractors built so far, by address and model; the same object serves every request for that pair. */
   readonly #extractors = new Map<string, Promise<JobExtractor>>();
 
@@ -148,7 +151,7 @@ export class ExtractionJob implements ExtractionPort {
     const id = `${url}\n${model}`;
     const known = this.#extractors.get(id);
     if (known !== undefined) return known;
-    const build = this.#options.extractorFor ?? defaultExtractorFor;
+    const build = this.#options.extractorFor ?? (async (to: string, tag: string) => defaultExtractorFor(to, tag, (await this.textRecognition()) ? this.#options.ocrDirectory : undefined));
     const created = Promise.resolve().then(() => build(url, model));
     // A configuration the extractor refuses is not kept: the next request tries again (the setting may have been corrected).
     created.catch(() => {
@@ -162,6 +165,12 @@ export class ExtractionJob implements ExtractionPort {
     }
     this.#extractors.set(id, created);
     return created;
+  }
+
+  /** Whether scans and photos are read by the text recognition: its model files are there. Looked at once per process, so that every run of it says the same. */
+  textRecognition(): Promise<boolean> {
+    const folder = this.#options.ocrDirectory;
+    return (this.#ocrPresent ??= folder === undefined ? Promise.resolve(false) : import('@marie/extraction').then(({ ocrModelsPresent }) => ocrModelsPresent(folder)));
   }
 
   /** The number of extractors kept (tests). */
