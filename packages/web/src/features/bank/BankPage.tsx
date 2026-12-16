@@ -17,6 +17,7 @@ import { StatementList } from './StatementList';
 import { TaxAccountTransferButton } from './TaxAccountTransfer';
 import { TransactionDetail } from './TransactionDetail';
 import { TransactionList } from './TransactionList';
+import { useRowAnchor } from './rowAnchor';
 import styles from './Bank.module.css';
 
 export interface BankSearch extends ListFilterSearch {
@@ -123,6 +124,7 @@ export function BankPage({ search }: { search: BankSearch }) {
   const [note, setNote] = useState<'one' | undefined>(undefined);
   const counter = useRef(0);
   const panel = useRef<HTMLElement>(null);
+  const anchor = useRowAnchor();
 
   const account = pickAccount(accounts, search.account);
   // A running import belongs to the account it started on: switching the account ends it instead of carrying it over.
@@ -137,6 +139,7 @@ export function BankPage({ search }: { search: BankSearch }) {
       return navigate({
         to: '/bank',
         replace: options.replace ?? false,
+        resetScroll: false,
         search: (previous: BankSearch) => {
           const next: Record<string, unknown> = { ...previous, ...patch };
           for (const key of Object.keys(next)) if (next[key] === null || next[key] === undefined) delete next[key];
@@ -204,16 +207,18 @@ export function BankPage({ search }: { search: BankSearch }) {
   // A transaction chosen from the list takes the keyboard to its panel; closing it gives the row its focus back.
   const selected = search.tx;
   useEffect(() => {
-    if (selected !== undefined) panel.current?.focus({ preventScroll: true });
+    if (selected === undefined) return;
+    panel.current?.focus({ preventScroll: true });
+    if (panel.current !== null) panel.current.scrollTop = 0;
   }, [selected]);
   const closePanel = useCallback((): void => {
     const id = search.tx;
+    const index = anchor.rememberForClose(id);
     void update({ tx: null }).then(() => {
-      // The row it was; if the transaction has left this list (it is matched now), the first row, else the search.
-      const row = (id === undefined ? null : document.querySelector<HTMLElement>(`[data-tx-id="${id}"]`)) ?? document.querySelector<HTMLElement>('[data-bank-row]') ?? document.getElementById('bank-search');
-      row?.focus();
+      // The row it was; if the transaction has left this list (it is matched now), the row now at its place, else the search.
+      (anchor.rowAfterClose(id, index) ?? document.getElementById('bank-search'))?.focus({ preventScroll: true });
     });
-  }, [search.tx, update]);
+  }, [search.tx, update, anchor]);
 
   // From the command palette: the person lands on the upload button and presses it.
   useEffect(() => {
@@ -231,7 +236,7 @@ export function BankPage({ search }: { search: BankSearch }) {
     event.preventDefault();
     const next = event.key === 'Home' ? 0 : event.key === 'End' ? BANK_VIEWS.length - 1 : (Math.max(current, 0) + delta + BANK_VIEWS.length) % BANK_VIEWS.length;
     const value = BANK_VIEWS[next] as BankView;
-    void navigate({ to: '/bank', search: (previous: BankSearch) => ({ ...previous, ...(value === 'transactions' ? {} : { view: value }) }) }).then(() => document.getElementById(`bank-tab-${value}`)?.focus());
+    void navigate({ to: '/bank', resetScroll: false, search: (previous: BankSearch) => ({ ...previous, ...(value === 'transactions' ? {} : { view: value }) }) }).then(() => document.getElementById(`bank-tab-${value}`)?.focus());
   };
 
   if (isError) {
@@ -278,7 +283,7 @@ export function BankPage({ search }: { search: BankSearch }) {
         <PageHeader title={t('bankTx.page')} />
         <div className="stack">
           <p>
-            <Link to="/bank" search={(previous: BankSearch) => omitKey(previous, 'tx')} data-testid="tx-back">
+            <Link to="/bank" resetScroll={false} search={(previous: BankSearch) => omitKey(previous, 'tx')} data-testid="tx-back">
               ‹ {t('bankTx.back')}
             </Link>
           </p>
@@ -378,6 +383,7 @@ export function BankPage({ search }: { search: BankSearch }) {
               aria-controls="bank-panel"
               tabIndex={value === view ? 0 : -1}
               to="/bank"
+              resetScroll={false}
               search={(previous: BankSearch) => omitKey({ ...previous, ...(value === 'transactions' ? {} : { view: value }) }, value === 'transactions' ? 'view' : 'tx')}
               className={styles['tab']}
               data-active={value === view}
@@ -401,6 +407,8 @@ export function BankPage({ search }: { search: BankSearch }) {
                 filters={parseListFilters({ ...search }, BANK_FILTER_OPTIONS)}
                 currency={account.currency}
                 selectedId={search.tx}
+                wide={wide}
+                anchor={anchor}
                 onFilters={(next: ListFilters) => update({ ...Object.fromEntries(LIST_FILTER_KEYS.map((key) => [key, null])), ...listFiltersToSearch(next), tx: null } as Parameters<typeof update>[0])}
                 onFilter={(next) => update({ state: next === 'open' ? null : next, tx: null })}
                 onSearch={(text) => update({ q: text === '' ? null : text }, { replace: true })}
