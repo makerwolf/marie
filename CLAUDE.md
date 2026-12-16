@@ -1111,10 +1111,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   that buy no asset is MARIE's own judgement; parts of one unit and rental
   are explained, not detected; input tax deduction is read from the tax
   profile of today; the sentences were not read by the owner, not seen on
-  a phone. Found while building, read from code, not fixed: for a
-  low-value line with a private share `assertLowValueWithinLimit` compares
-  the business part only, but EStR Rz 3894 says the private use does not
-  reduce the cost the limit is compared with.
+  a phone.
+- Low-value limit with a private share (2026-12-16, EStR Rz 3894): the
+  whole cost of the line is compared, not the business part; such a line
+  above the limit cannot be booked at all while the private use of an
+  asset is open (Q-56); that the input tax of the private part does not
+  count as cost is an assumption; receipts booked before are not checked.
 
 ## Waiting for the owner
 
