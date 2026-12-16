@@ -1137,6 +1137,16 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   existing entries; no hint when the entry date and the bank's date lie in
   different VAT periods; the sentences were not read by the owner.
 
+- PDFs read by rules without a model (ADR-0060 slice 2, built 2026-12-17,
+  migration 0098, limits in its "As built (2026-12-17, slice 2)"): never run
+  with the owner's real receipts through the server; the name search reads
+  all non-archived contacts whatever their role and the first 2000 supplier
+  pairs; a PDF that gives nothing stays in the inbox with no sign of the
+  attempt; `zero_tax_stated` has no sentence on the page; with a model set up
+  nothing changes yet (slice 3); the existing e2e and server tests that upload
+  text PDFs without a model now see "Zu prüfen" instead of the inbox (adapted
+  in `receipts.spec.ts` and `extraction-settings.test.ts`, other specs not run
+  by the subagent); the sentences were not read by the owner.
 - Local text recognition for scans and photos (ADR-0059, built 2026-12-16,
   no migration, limits in docs/spikes/0045): measured on synthetic receipts
   and, as counts without right or wrong, on 11 real ones (2026-12-16: 69 of 122
@@ -1173,6 +1183,15 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   labels only.
 
 ## Waiting for the owner
+
+- PDFs read by rules without a model (ADR-0060 slice 2, 2026-12-17): `pnpm db:migrate`
+  (migration 0098), `pnpm web:build`, restart the server; the installation on
+  port 3950: `deploy/marie update`. With the setting "undecided" or "off" upload
+  a PDF invoice with a text layer: the receipt should land in "Zu prüfen" with
+  the note "Aus dem Text des PDFs gelesen"; look at the marks (name from a contact
+  with the same UID, "Bitte prüfen" on a name found by search), book two receipts
+  of one supplier and open a third; upload a photo (it stays in the inbox with the
+  hint). Read the sentences.
 
 - Text recognition for scans (2026-12-16): `pnpm install`, `pnpm
   ocr:models`, `pnpm web:build`, restart the server (no migration); the
