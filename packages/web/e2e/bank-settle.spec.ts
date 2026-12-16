@@ -495,6 +495,15 @@ test('case 7: "Beleg buchen" finds the bank movement of the receipt, preselects 
   await expect(dialog.getByRole('group', { name: 'Ohne Kontobewegung' }).getByRole('radio', { name: /Girokonto/u })).toBeVisible();
   await expect(dialog.getByTestId('book-movement-date')).toContainText('27.03.2026');
   await captureScreen(page, '140-book-movement', { fullPage: false });
+  // A phone, with the search open: nothing scrolls sideways.
+  const size = page.viewportSize() ?? { width: 1280, height: 800 };
+  await page.setViewportSize({ width: 375, height: 812 });
+  await dialog.getByRole('radio', { name: /Andere Kontobewegung suchen/u }).check();
+  await expect(dialog.getByTestId('book-search-results').getByRole('radio').first()).toBeVisible();
+  expect(await dialog.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await captureScreen(page, 'phone-141-book-search', { fullPage: false });
+  await page.setViewportSize(size);
+  await movement.check();
 
   await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).click();
   await expect(dialog.getByRole('heading', { name: 'Vorschau der Buchung' })).toBeVisible();

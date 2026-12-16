@@ -1124,7 +1124,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   arrived leaves the movement open; only `bank_transaction.match` with
   `{entryId}` can link it); a payment of several documents has no e2e; a
   foreign-currency receipt is proposed by its number only; a draft opened
-  again does not name its movement; not seen on a phone; the sentences were
+  again does not name its movement; the sentences were
   not read by the owner.
 
 ## Waiting for the owner
