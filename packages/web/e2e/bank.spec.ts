@@ -552,8 +552,8 @@ test('the page keeps its place: opening, choosing another, closing a transaction
   await page.goto('/bank?state=all');
   const rows = page.locator('[data-bank-row]');
   await expect(rows.nth(3)).toBeVisible();
-  const last = Promise.resolve(3);
-  const row = rows.nth(3);
+  const last = 3;
+  const row = rows.nth(last);
   await row.scrollIntoViewIfNeeded();
   await page.evaluate((y) => window.scrollBy(0, y - 150), await rowTop(row));
   const before = await rowTop(row);
@@ -565,7 +565,7 @@ test('the page keeps its place: opening, choosing another, closing a transaction
   near(await rowTop(row), before);
   expect(await scrolled()).toBeGreaterThan(0);
 
-  const other = rows.nth((await last) - 1);
+  const other = rows.nth(last - 1);
   await other.scrollIntoViewIfNeeded();
   const otherTop = await rowTop(other);
   await other.click();
@@ -580,14 +580,14 @@ test('the page keeps its place: opening, choosing another, closing a transaction
 
   await page.setViewportSize({ width: 600, height: 400 });
   await page.goto('/bank?state=all');
-  const narrowRow = rows.nth(await last);
+  const narrowRow = rows.nth(last);
   await narrowRow.scrollIntoViewIfNeeded();
   await page.evaluate((y) => window.scrollBy(0, y - 150), await rowTop(narrowRow));
   const narrowBefore = await rowTop(narrowRow);
   await narrowRow.click();
   await expect(page.getByTestId('tx-back')).toBeVisible();
   await page.getByTestId('tx-back').click();
-  await expect(rows.nth(await last)).toBeVisible();
-  near(await rowTop(rows.nth(await last)), narrowBefore);
+  await expect(rows.nth(last)).toBeVisible();
+  near(await rowTop(rows.nth(last)), narrowBefore);
   await page.setViewportSize({ width: 1280, height: 800 });
 });

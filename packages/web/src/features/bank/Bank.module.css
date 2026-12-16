@@ -256,6 +256,8 @@
   grid-template-columns: minmax(0, 1fr) minmax(26rem, 36rem);
   gap: var(--space-5);
   align-items: start;
+  /* As high as the panel can get: the page does not shrink (and scroll) while the next transaction loads beside a short list. */
+  min-height: calc(100vh - 6rem);
 }
 
 .panel {

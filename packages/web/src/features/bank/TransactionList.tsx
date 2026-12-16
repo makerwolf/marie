@@ -187,7 +187,10 @@ export function TransactionList({
                     to="/bank"
                     search={(previous) => ({ ...previous, tx: transaction.id })}
                     {...(wide ? { resetScroll: false } : {})}
-                    onClick={() => anchor.remember(transaction.id)}
+                    onClick={(event) => {
+                      // Only a click that changes this page: not the row already open, not "open in a new tab".
+                      if (transaction.id !== selectedId && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) anchor.remember(transaction.id);
+                    }}
                     className={styles['txRow']}
                     aria-current={transaction.id === selectedId ? 'true' : undefined}
                     tabIndex={transaction.id === selectedId || (selectedId === undefined && index === 0) ? 0 : -1}
