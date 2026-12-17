@@ -5,7 +5,7 @@
  */
 import { ABOVE_MAX_LINES, overlap } from '../ollama-vision/roles.js';
 import type { TextContext } from './context.js';
-import { LEGAL_FORM } from './legal-form.js';
+import { legalFormIn } from './legal-form.js';
 
 const SELLER_LABEL = /(?<![\p{L}])(?:verkauft von|verk(?:ä|ae)ufer|sold by|seller|leistungserbringer|supplier)(?![\p{L}])/giu;
 /** How many lines above a value its seller label may stand (a block of name, address and id). */
@@ -20,9 +20,13 @@ export function underSeller(ctx: TextContext, index: number, start: number, end:
   if (line === undefined) return false;
   const before = line.text.lastIndexOf('  ', start);
   const runStart = before < 0 ? 0 : before + 2;
-  for (const m of line.text.matchAll(SELLER_LABEL)) if (m.index + m[0].length <= start) return true;
+  // the label stands in the text run of the value, or in the run right before it; a label in another column does not count
+  for (const m of line.text.matchAll(SELLER_LABEL)) {
+    const labelEnd = m.index + m[0].length;
+    if (labelEnd <= start && (m.index >= runStart || line.text.slice(labelEnd, runStart).trim() === '')) return true;
+  }
   // Between the seller label and a VAT id stands the seller's own name at most; a second company is another block.
-  const allowed = LEGAL_FORM.test(line.text.slice(runStart, end)) ? 0 : 1;
+  const allowed = legalFormIn(line.text.slice(runStart, end)) !== null ? 0 : 1;
   let companies = 0;
   const x0 = line.xs[runStart] ?? 0;
   const x1 = line.xs[end] ?? x0;
@@ -33,7 +37,15 @@ export function underSeller(ctx: TextContext, index: number, start: number, end:
     for (const m of upper.text.matchAll(SELLER_LABEL)) {
       if (overlap(upper.xs[m.index] ?? 0, upper.xs[m.index + m[0].length] ?? 0, x0, x1) > 0) return true;
     }
-    if (upper.text.split('  ').some((run) => LEGAL_FORM.test(run))) {
+    // only a company in the column of the value counts, not one that stands beside it
+    let at = 0;
+    let company = false;
+    for (const run of upper.text.split('  ')) {
+      const from = at;
+      at += run.length + 2;
+      if (legalFormIn(run) !== null && overlap(upper.xs[from] ?? 0, upper.xs[from + run.length] ?? 0, x0, x1) > 0) company = true;
+    }
+    if (company) {
       if (companies >= allowed) return false;
       companies++;
     }

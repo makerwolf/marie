@@ -67,22 +67,48 @@ const FILLERS: readonly string[] = [
   '', 'steuerfreie', 'steuerfreien', 'eine', 'einer', 'als', 'um', 'umeine', 'umeinesteuerfreie', 'a', 'an', 'the', 'is', 'isa', 'isan', 'isthe', 'anexempt', 'exempt', 'euna', 'eun', 'esuna', 'una', 'un',
 ];
 
-function negated(text: string, at: number): boolean {
-  const before = text.slice(Math.max(0, at - 40), at);
-  return NEGATIONS.some((word) => FILLERS.some((filler) => before.endsWith(word + filler)));
+/** A negation and its filler end the words before a phrase: whole words only ("Invoice No. Intra-Community supply" has no "no" in front). */
+function negated(words: readonly string[]): boolean {
+  for (let count = 1; count <= MAX_NEGATION_WORDS && count <= words.length; count++) {
+    const before = words.slice(words.length - count).join('');
+    if (NEGATIONS.some((word) => FILLERS.some((filler) => before === word + filler))) return true;
+  }
+  return false;
 }
+/** Words that a negation and its filler may span ("keine steuerfreie", "not an exempt", "non e una"). */
+const MAX_NEGATION_WORDS = 4;
 
 /**
  * Says `intra_community_supply` when the text names an exempt intra-Community supply of goods. Null when it does not, when the phrase stands
  * only after a negation ("keine innergemeinschaftliche Lieferung"), or when the text also holds a reverse-charge or triangular-transaction note
  * (then the case is not clear). `compact` is the compact text of the evidence; the accents are folded here.
  */
-export function taxNoteOf(compact: string): TaxNote | null {
-  const text = fold(compact);
-  let positive = false;
-  for (const phrase of SUPPLY_PHRASES) {
-    for (let at = text.indexOf(phrase); at >= 0 && !positive; at = text.indexOf(phrase, at + 1)) positive = !negated(text, at);
+export function taxNoteOf(text: string): TaxNote | null {
+  // the words as printed (a hyphen or a dot inside a word is no break), each folded; the compact text is their concatenation
+  const raw = text.split(/\s+/).filter((token) => fold(token) !== '');
+  const words = raw.map(fold);
+  // "No." and "No:" are the abbreviation of "number" ("Invoice No. Intra-Community supply"), not a denial
+  const negatable = raw.map((token, i) => (/^no[.:]/i.test(token) ? '' : (words[i] as string)));
+  const starts: number[] = [];
+  let compact = '';
+  for (const word of words) {
+    starts.push(compact.length);
+    compact += word;
   }
-  if (!positive || AMBIGUOUS_PHRASES.some((phrase) => text.includes(phrase))) return null;
+  const wordAt = (at: number): number => {
+    let index = starts.length - 1;
+    while (index > 0 && (starts[index] as number) > at) index--;
+    return index;
+  };
+  const standsAffirmed = (phrase: string): boolean => {
+    for (let at = compact.indexOf(phrase); at >= 0; at = compact.indexOf(phrase, at + 1)) {
+      const index = wordAt(at);
+      const partial = compact.slice(starts[index] as number, at);
+      if (!negated([...negatable.slice(0, index), ...(partial === '' ? [] : [partial])])) return true;
+    }
+    return false;
+  };
+  const positive = SUPPLY_PHRASES.some(standsAffirmed);
+  if (!positive || AMBIGUOUS_PHRASES.some((phrase) => compact.includes(phrase))) return null;
   return 'intra_community_supply';
 }

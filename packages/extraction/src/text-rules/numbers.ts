@@ -6,7 +6,7 @@
 import { fold, type LabelId, type LabelMatch } from '../ollama-vision/labels.js';
 import type { LayoutLine } from '../ollama-vision/layout.js';
 import { dateSpans } from '../ollama-vision/spans.js';
-import { overlap } from '../ollama-vision/roles.js';
+import { ABOVE_MAX_LINES, LEFT_MAX_GAP, overlap } from '../ollama-vision/roles.js';
 import type { TextContext } from './context.js';
 import { onlyOne, RULE_CONFIDENCE, scored, type Fields } from './util.js';
 
@@ -28,15 +28,19 @@ interface Beside {
 
 const tidy = (token: string): string => token.replace(/[.,/_-]+$/, '');
 
+/** A token is no number when it is a date as a whole ("15.03.2026"); "RE-2026-03-15" holds a date and is a number. */
 function usable(token: string): boolean {
-  return token.length >= MIN_TOKEN_CHARS && /\d/.test(token) && dateSpans(token).length === 0;
+  if (token.length < MIN_TOKEN_CHARS || !/\d/.test(token)) return false;
+  // an amount ("120,00") is no number
+  if (/^\d{1,3}(?:[.,]\d{3})*[.,]\d{2}$|^\d+[.,]\d{2}$/.test(token)) return false;
+  return !dateSpans(token).some((span) => span.start === 0 && span.end === token.length);
 }
 
 /** Tokens below a label: the words of the next line that stand in the label's column. */
 function tokensBelow(lines: readonly LayoutLine[], index: number, label: LabelMatch): string[] {
   const line = lines[index] as LayoutLine;
   const next = lines[index + 1];
-  if (next === undefined || next.page !== line.page) return [];
+  if (next === undefined || next.page !== line.page || line.y - next.y > ABOVE_MAX_LINES * line.height) return [];
   const x0 = line.xs[label.start] ?? 0;
   const x1 = line.xs[label.end] ?? x0;
   const found: string[] = [];
@@ -56,7 +60,15 @@ function valuesBeside(ctx: TextContext, id: LabelId): Beside[] {
     labels.forEach((label, position) => {
       if (label.id !== id || label.end - label.start < MIN_LABEL_CHARS) return;
       if (id === 'paymentReference' && OTHERS_REFERENCE.has(fold(line.text.slice(0, label.start)).trim().split(/\s+/).at(-1) ?? '')) return;
-      const token = TOKEN_AFTER_LABEL.exec(line.text.slice(label.end))?.[1];
+      const after = line.text.slice(label.end);
+      const match = TOKEN_AFTER_LABEL.exec(after) ?? undefined;
+      let token = match?.[1];
+      if (match !== undefined && token !== undefined) {
+        const tokenStart = label.end + match[0].length - token.length;
+        // another column: too far from the label; or the front of an amount ("120,00" is no number "120")
+        if ((line.xs[tokenStart] ?? 0) - (line.xs[label.end] ?? 0) > LEFT_MAX_GAP * line.height) token = undefined;
+        else if (/^,\d/.test(line.text.slice(tokenStart + token.length))) return;
+      }
       const bare = BARE_NUMBER_LABELS.has(fold(line.text.slice(label.start, label.end)).replace(/\s+/g, ' ').trim());
       if (token !== undefined && /\d/.test(token)) {
         if (usable(tidy(token))) out.push({ value: tidy(token), bare });
