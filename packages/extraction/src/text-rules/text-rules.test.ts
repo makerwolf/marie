@@ -322,6 +322,30 @@ describe('numbers and references', () => {
     expect(read(['Nummer: B-100', 'Gesamtbetrag  1,00']).documentNumber?.value).toBe('B-100');
   });
 
+  it('never takes the number of something else: card, terminal, customer, transaction ...', () => {
+    for (const label of ['Karten-Nummer', 'Karten-Nr.', 'Kartennummer', 'Karten Nr', 'Card No.', 'Card number', 'Kunden-Nummer', 'Terminal-Nr', 'Terminal Nr.', 'Trans.-Nr.', 'Transaktions-Nr.', 'Automat Nr', 'Auth. No']) {
+      expect(read([`${label}: 4711908`, 'Gesamtbetrag  1,00']), label).not.toHaveProperty('documentNumber');
+    }
+    expect(read(['Karten-Nr.: 7788991', 'Beleg-Nr.: B-100', 'Gesamtbetrag  1,00']).documentNumber?.value).toBe('B-100');
+  });
+
+  it('keeps a long number after a label that names the document', () => {
+    expect(read(['Rechnungsnummer: 4111111111111111', 'Gesamtbetrag  1,00']).documentNumber?.value).toBe('4111111111111111');
+  });
+
+  it('still reads a bare label at the start of a line or after other text', () => {
+    expect(read(['Nummer 4711', 'Gesamtbetrag  1,00']).documentNumber?.value).toBe('4711');
+    expect(read(['Datum 15.03.2026  Nummer: 4711', 'Gesamtbetrag  1,00']).documentNumber?.value).toBe('4711');
+    expect(read(['Kassabon Nr. 4711', 'Gesamtbetrag  1,00']).documentNumber?.value).toBe('4711');
+    expect(read(['Receipt No: 4711', 'Gesamtbetrag  1,00']).documentNumber?.value).toBe('4711');
+  });
+
+  it('a masked or full card number is no document number', () => {
+    for (const v of ['XXXX XXXX XXXX 1234', '1234 5678 9012 3456', '****1234', '**** **** **** 1234', '4111111111111111']) {
+      expect(read([`Nummer: ${v}`, 'Gesamtbetrag  1,00']), v).not.toHaveProperty('documentNumber');
+    }
+  });
+
   it('gives nothing when two different numbers stand beside the label', () => {
     expect(read(['Rechnungsnummer: RE-1', 'Rechnungsnummer: RE-2'])).not.toHaveProperty('documentNumber');
   });
@@ -684,7 +708,7 @@ describe('recognised text of a scan or photo (ADR-0060 slice 4)', () => {
   });
 
   it('has its own version', () => {
-    expect(TEXT_RULES_VERSION).toBe('text-rules-4');
+    expect(TEXT_RULES_VERSION).toBe('text-rules-5');
   });
 });
 
