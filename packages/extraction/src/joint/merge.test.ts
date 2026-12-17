@@ -235,4 +235,64 @@ describe('mergeReadings: the amounts are one block', () => {
       expect(merged(rules([{ rateBp: 2000, base: 1000, tax: 200 }]), model([], 'Diesel'))['subject']?.value).toBe('Diesel');
     });
   });
+
+  describe('negative and uncertainty signals are never inflated to supported (H-3)', () => {
+    it('does not boost a lone gross agreement when the model failed arithmetic', () => {
+      const out = merged(
+        { gross: f(12000, 0.7, 'grounded', 'role_confirmed') },
+        {
+          net: f(10000, 0.3, 'grounded', 'arithmetic_failed'),
+          tax: f(1000, 0.3, 'grounded', 'arithmetic_failed'),
+          gross: f(12000, 0.3, 'grounded', 'arithmetic_failed'),
+        },
+      );
+      expect(out['gross']?.value).toBe(12000);
+      expect(out['gross']?.confidence).toBe(0.3);
+      expect(out['gross']?.reasons).toContain('arithmetic_failed');
+      expect(out['gross']?.reasons).toContain('readers_agree');
+    });
+
+    it('keeps sign_inferred and caps confidence when lone gross agrees only by absolute value and signs differ', () => {
+      const out = merged(
+        { gross: f(-12000, 0.5, 'grounded', 'role_confirmed', 'sign_inferred') },
+        modelSame,
+      );
+      expect(out['gross']?.value).toBe(12000);
+      expect(out['gross']?.confidence).toBeLessThanOrEqual(0.5);
+      expect(out['gross']?.reasons).toContain('sign_inferred');
+    });
+
+    it('carries date_order_broken, kind_sign_mismatch and format_invalid from the model and never boosts confidence', () => {
+      const out = merged(
+        {
+          issueDate: f('2026-03-15', 0.95, 'grounded', 'role_confirmed'),
+          dueDate: f('2026-03-10', 0.95, 'grounded', 'role_confirmed'),
+          documentKind: f('invoice', 0.8, 'kind_keyword'),
+          iban: f('AT611904300234573201', 0.95, 'grounded', 'role_confirmed'),
+        },
+        {
+          issueDate: f('2026-03-15', 0.3, 'grounded', 'date_order_broken'),
+          dueDate: f('2026-03-10', 0.3, 'grounded', 'date_order_broken'),
+          documentKind: f('invoice', 0.3, 'kind_keyword', 'kind_sign_mismatch'),
+          iban: f('AT611904300234573201', 0.1, 'grounded', 'format_invalid'),
+        },
+      );
+      expect(out['issueDate']).toMatchObject({ value: '2026-03-15', confidence: 0.3 });
+      expect(out['issueDate']?.reasons).toContain('date_order_broken');
+      expect(out['dueDate']).toMatchObject({ value: '2026-03-10', confidence: 0.3 });
+      expect(out['dueDate']?.reasons).toContain('date_order_broken');
+      expect(out['documentKind']).toMatchObject({ value: 'invoice', confidence: 0.3 });
+      expect(out['documentKind']?.reasons).toContain('kind_sign_mismatch');
+      expect(out['iban']).toMatchObject({ value: 'AT611904300234573201', confidence: 0.1 });
+      expect(out['iban']?.reasons).toContain('format_invalid');
+    });
+
+    it('does not boost an unlabelled single date when both readers have role_unknown', () => {
+      const out = merged(
+        { issueDate: f('2026-03-15', 0.6, 'grounded', 'role_unknown') },
+        { issueDate: f('2026-03-15', 0.6, 'grounded', 'role_unknown') },
+      );
+      expect(out['issueDate']).toEqual({ value: '2026-03-15', confidence: 0.6, reasons: ['grounded', 'role_unknown', 'readers_agree'] });
+    });
+  });
 });

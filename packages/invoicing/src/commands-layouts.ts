@@ -39,7 +39,7 @@ import { base64Length, decodeBase64, encodeBase64, sha256Hex } from '@marie/file
 import { organizationOf } from '@marie/ledger';
 import { z } from 'zod';
 import { ownFontOptions, ownFontRef, ownFontsForCheck, ownFontRefsOf, stylesOf } from './commands-fonts.js';
-import { letterPaperOf, logoOf, profileOf, storedFileOf, taxEnvironment } from './engine.js';
+import { createImageLoader, letterPaperOf, logoOf, profileOf, storedFileOf, taxEnvironment } from './engine.js';
 import { ownFontInputs } from './layout-fonts.js';
 import { extraImagesOf } from './layout-resolve.js';
 import { InvoicingError } from './errors.js';
@@ -57,6 +57,12 @@ const layoutRef = z.union([id, z.literal(MARIE_STANDARD_LAYOUT_KEY)]);
 const layoutName = z.string().trim().min(1).max(80);
 /** The layout data of the schema version it was written in; `checkLayout` decides whether it is valid. */
 const layoutData = z.record(z.string(), z.unknown());
+/** Extra image file ids keyed by extra id, capped at the layout's maximum extra count. */
+const extraImageFileIdsInput = z
+  .record(z.string(), id)
+  .refine((map) => Object.keys(map).length <= LAYOUT_RANGES.extrasMax, {
+    message: `At most ${LAYOUT_RANGES.extrasMax} extra image files are allowed.`,
+  });
 /** The draw list of the fast preview (`@marie/einvoice` `Drawing`): coordinates in points from the top-left corner of the page. */
 const drawOp = z.discriminatedUnion('t', [
   z.object({ t: z.literal('q') }),
@@ -171,10 +177,18 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
   /** An image of a layout is a file that `organization_logo.store` marked (the same check as the profile's logo); a letter paper has its own size limit. */
   const requireImage = (context: HandlerContext, fileId: string | null | undefined, field = 'logoFileId', purpose: ImagePurpose = 'logo'): Promise<void> => requireLogoFile(context, fileId ?? null, field, purpose);
   const requireFiles = async (context: HandlerContext, files: LayoutFiles): Promise<void> => {
-    await requireImage(context, files.logoFileId);
-    await requireImage(context, files.letterPaperFileId, 'letterPaperFileId', 'letter_paper');
-    await requireImage(context, files.letterPaperFollowingFileId, 'letterPaperFollowingFileId', 'letter_paper');
-    for (const [extraId, fileId] of Object.entries(files.extraImageFileIds ?? {})) await requireImage(context, fileId, `extraImageFileIds.${extraId}`);
+    const checked = new Set<string>();
+    const once = async (fileId: string | null | undefined, field: string, purpose: ImagePurpose = 'logo'): Promise<void> => {
+      if (fileId === null || fileId === undefined) return;
+      const key = `${fileId}:${purpose}`;
+      if (checked.has(key)) return;
+      await requireImage(context, fileId, field, purpose);
+      checked.add(key);
+    };
+    await once(files.logoFileId, 'logoFileId');
+    await once(files.letterPaperFileId, 'letterPaperFileId', 'letter_paper');
+    await once(files.letterPaperFollowingFileId, 'letterPaperFollowingFileId', 'letter_paper');
+    for (const [extraId, fileId] of Object.entries(files.extraImageFileIds ?? {})) await once(fileId, `extraImageFileIds.${extraId}`);
   };
   /** The map of the image extras without the entries of an id that is no image extra of the layout (an extra that was removed leaves no file behind on the version). */
   const alignedImages = (layout: unknown, map: Readonly<Record<string, string>>): Record<string, string> => {
@@ -199,20 +213,6 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
       taxNumber: profile?.taxNumber ?? null,
       companyRegisterNumber: profile?.companyRegisterNumber ?? null,
     });
-  }
-
-  /** The letter paper images of a layout for the renderer (none when no first-page image is set). */
-  async function paperInput(context: HandlerContext, files: LayoutFiles): Promise<Pick<import('./repository.js').RenderInput, 'letterPaper' | 'letterPaperFollowing'>> {
-    const letterPaper = await letterPaperOf(context, files.letterPaperFileId);
-    if (letterPaper === undefined) return {};
-    const letterPaperFollowing = await letterPaperOf(context, files.letterPaperFollowingFileId);
-    return { letterPaper, ...(letterPaperFollowing !== undefined && { letterPaperFollowing }) };
-  }
-
-  /** The image files of the extras for the renderer (none when the layout has no image extra). */
-  async function extraImagesInput(context: HandlerContext, files: LayoutFiles): Promise<Pick<import('./repository.js').RenderInput, 'extraImages'>> {
-    const extraImages = await extraImagesOf(context, files.extraImageFileIds);
-    return extraImages === undefined ? {} : { extraImages };
   }
 
   /** The check of a layout against what is known of its files: whether there is a logo, the ids of the image extras and the letter paper (with the ratios of its images). */
@@ -311,7 +311,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         'Further elements: `layout.extras` (at most 12) are free text fields and images in the letterhead, the footer or at the end of the body (see layout.options for the ranges); the image file of an image extra is `extraImageFileIds[<extra id>]` ' +
         '(the whole map replaces the one of the version; left out keeps it; entries of an id that is no image extra of the layout are dropped; an image extra without a file is refused with `extra_image_missing`). ' +
         'The built-in layout cannot be changed (`layout_built_in`). Documents already issued keep the layout they were issued with.',
-      input: z.object({ id: layoutRef, layout: layoutData, logoFileId: id.nullable().optional(), letterPaperFileId: id.nullable().optional(), letterPaperFollowingFileId: id.nullable().optional(), extraImageFileIds: z.record(z.string(), id).optional(), expectedVersion: z.int().min(1) }),
+      input: z.object({ id: layoutRef, layout: layoutData, logoFileId: id.nullable().optional(), letterPaperFileId: id.nullable().optional(), letterPaperFollowingFileId: id.nullable().optional(), extraImageFileIds: extraImageFileIdsInput.optional(), expectedVersion: z.int().min(1) }),
       output: summaryOutput,
       scope: 'invoices:write',
       risk: 'draft',
@@ -539,7 +539,7 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         letterPaperFileId: id.nullable().optional(),
         letterPaperFollowingFileId: id.nullable().optional(),
         /** The image files of the layout's image extras, by the extra's id (not saved); left out: none, and an image extra is then `extra_image_missing`. */
-        extraImageFileIds: z.record(z.string(), id).optional(),
+        extraImageFileIds: extraImageFileIdsInput.optional(),
         sample: z.enum(LAYOUT_SAMPLE_IDS).default('short'),
         language: z.enum(['de', 'en']).default('de'),
         /** Draw the sample as this kind of document (title, labels and block of the kind), so that a deviation for it shows. Default: the `estimate` sample is an estimate, every other sample an invoice. */
@@ -568,7 +568,12 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         const profile = await profileOf(context);
         if (profile === undefined) throw new InvoicingError('profile_missing', 'Enter the organization profile first (organization_profile.set).');
         const logoFileId = input.logoFileId === undefined ? (profile.logoFileId ?? null) : input.logoFileId;
-        const files = { logoFileId, letterPaperFileId: input.letterPaperFileId ?? null, letterPaperFollowingFileId: input.letterPaperFollowingFileId ?? null, extraImageFileIds: input.extraImageFileIds ?? {} };
+        const files = {
+          logoFileId,
+          letterPaperFileId: input.letterPaperFileId ?? null,
+          letterPaperFollowingFileId: input.letterPaperFollowingFileId ?? null,
+          extraImageFileIds: alignedImages(input.layout, input.extraImageFileIds ?? {}),
+        };
         await requireFiles(context, files);
         const problems = await problemsOf(context, input.layout, files);
         const form = (input.layout['addressField'] as { form?: unknown } | undefined)?.form;
@@ -598,7 +603,23 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
         });
         try {
           const report: LayoutFrameReport = { frames: [], pageWidthMm: 0, pageHeightMm: 0, pageCount: 0 };
-          const renderInput = { printable, en16931: undefined, createdAt: context.now, layout: input.layout as unknown as DocumentLayout, logo: await logoOf(context, logoFileId), ...(await paperInput(context, files)), ...(await extraImagesInput(context, files)), ...(await ownFontInputs(context, input.layout)), report };
+          const loader = createImageLoader(context);
+          const logo = await loader.load(logoFileId, 'logo');
+          const extraImages = await extraImagesOf(context, files.extraImageFileIds, loader);
+          const letterPaper = await loader.load(files.letterPaperFileId, 'letter_paper');
+          const letterPaperFollowing = letterPaper === undefined ? undefined : await loader.load(files.letterPaperFollowingFileId, 'letter_paper');
+          const renderInput = {
+            printable,
+            en16931: undefined,
+            createdAt: context.now,
+            layout: input.layout as unknown as DocumentLayout,
+            logo,
+            ...(letterPaper !== undefined && { letterPaper }),
+            ...(letterPaperFollowing !== undefined && { letterPaperFollowing }),
+            ...(extraImages !== undefined && { extraImages }),
+            ...(await ownFontInputs(context, input.layout)),
+            report,
+          };
           let bytes: Uint8Array | undefined;
           let drawing: Drawing | undefined;
           if (input.output === 'drawing') {
@@ -681,11 +702,29 @@ export function registerLayoutCommands(registry: CommandRegistry, countries: Cou
       },
       handler: async (input, context) => {
         const file = parseLayoutFile(decodeBase64(input.contentBase64, MAX_LAYOUT_FILE_BYTES));
+        const rawExtras = file.layout['extras'];
+        if (Array.isArray(rawExtras) && rawExtras.length > LAYOUT_RANGES.extrasMax) {
+          const own = new Map((await context.tx.get(FONT_STORE).list()).map((font) => [font.name, font.id]));
+          const { layout, replacedFonts } = resolveFonts(withCurrentColumns(file.layout), file.fonts, own);
+          const problems = await checkWith(context, layout, {
+            hasLogo: file.files.logo !== undefined,
+            extraImageIds: Object.keys(file.files.extraImages ?? {}),
+            ...(file.files.letterPaper !== undefined && { paper: { hasFollowing: file.files.letterPaperFollowing !== undefined } }),
+          });
+          return { created: false, layout: null, replacedFonts, problems: problems.map((problem) => ({ ...problem })) };
+        }
         // Every embedded file is checked as the upload of its purpose is, before anything is stored: a refused file leaves nothing behind.
+        const verified = new Map<string, 'image/png' | 'image/jpeg'>();
         const checked = (embedded: { mimeType: string; contentBase64: string; sha256: string } | undefined, purpose: 'logo' | 'letter_paper', what: string): { bytes: Uint8Array; mimeType: string; fileName: string } | undefined => {
           if (embedded === undefined) return undefined;
           const bytes = embeddedBytes(embedded, purpose === 'letter_paper' ? MAX_LETTER_PAPER_BYTES : MAX_LOGO_BYTES, what);
-          return { bytes, mimeType: checkLogoBytes(bytes, purpose), fileName: what };
+          const key = `${embedded.sha256}:${purpose}`;
+          let mimeType = verified.get(key) ?? (purpose === 'letter_paper' ? verified.get(`${embedded.sha256}:logo`) : undefined);
+          if (mimeType === undefined) {
+            mimeType = checkLogoBytes(bytes, purpose);
+            verified.set(key, mimeType);
+          }
+          return { bytes, mimeType, fileName: what };
         };
         const logo = checked(file.files.logo, 'logo', 'logo');
         const paper = checked(file.files.letterPaper, 'letter_paper', 'letter-paper');

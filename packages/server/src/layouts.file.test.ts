@@ -230,6 +230,27 @@ describe('a layout as a file (in memory, real renderer)', () => {
       const result = await imported(b, encodeFile(extra));
       expect(Object.keys(result.layout?.extraImageFileIds ?? {})).toEqual(['seal']);
     });
+
+    it('caps files.extraImages at 12 and rejects layout.extras > 12 before decoding embedded images (H-8)', async () => {
+      const thirteenImages = Object.fromEntries(Array.from({ length: 13 }, (_, i) => [`e${i}`, embedded(sealBytes)]));
+      expect(await code({ ...file, files: { ...file.files, extraImages: thirteenImages } })).toBe('layout_file_invalid');
+
+      const thirteenExtras = Array.from({ length: 13 }, (_, i) => ({ ...imageExtra, id: `e${i}` }));
+      // Corrupted embedded image would throw layout_file_invalid if decoded before checking extras count.
+      const tooManyExtras = {
+        ...file,
+        layout: { ...file.layout, extras: thirteenExtras },
+        files: {
+          ...file.files,
+          logo: { mimeType: 'image/png', contentBase64: encodeBase64(Buffer.from('not-matching-hash')), sha256: 'f'.repeat(64) },
+          extraImages: { e0: { mimeType: 'image/png', contentBase64: encodeBase64(Buffer.from('GIF89a')), sha256: sha256Hex(Buffer.from('GIF89a')) } },
+        },
+      };
+      const result = (await run(b, 'layout.import', { contentBase64: encodeFile(tooManyExtras) })) as Imported;
+      expect(result.created).toBe(false);
+      expect(result.problems).toContainEqual(expect.objectContaining({ severity: 'error', code: 'value_out_of_range', path: 'extras' }));
+      expect(put).toBe(0);
+    });
   });
 
   it('needs invoices:write to import and invoices:read to export', async () => {

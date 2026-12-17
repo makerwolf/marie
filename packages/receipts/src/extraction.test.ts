@@ -208,8 +208,11 @@ describe('fieldLevel', () => {
     }
   });
 
-  it('leaves a high value alone whatever the reasons say', () => {
+  it('leaves a high value alone for role-only reasons, but never marks other negative reasons supported', () => {
     expect(fieldLevel(0.95, ['role_conflict'])).toBe('supported');
+    for (const negative of ['arithmetic_failed', 'date_order_broken', 'kind_sign_mismatch', 'format_invalid']) {
+      expect(fieldLevel(0.95, ['grounded', negative])).toBe('check');
+    }
   });
 });
 

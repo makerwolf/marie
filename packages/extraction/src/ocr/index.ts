@@ -28,7 +28,7 @@ export interface OcrDocument {
 export interface OcrPort {
   /** Part of the pipeline version of a run. */
   readonly version: string;
-  read(document: OcrDocument): Promise<PdfTextEvidence>;
+  read(document: OcrDocument, signal?: AbortSignal): Promise<PdfTextEvidence>;
 }
 
 /** Loads both networks from the folder of the model files. */
@@ -63,16 +63,26 @@ async function rasterOf(image: Uint8Array): Promise<Raster> {
 }
 
 /** Text lines and positions of the first pages of a PDF, or of a JPEG or PNG. */
-export async function recogniseDocument(document: OcrDocument, networks: Networks): Promise<PdfTextEvidence> {
+export async function recogniseDocument(document: OcrDocument, networks: Networks, signal?: AbortSignal): Promise<PdfTextEvidence> {
+  if (signal?.aborted) throw new Error('aborted');
   const options = { maxPages: document.maxPages, maxLongSide: PAGE_LONG_SIDE };
   const pages = document.mimeType === 'application/pdf' ? await renderPdf(document.bytes, options) : await prepareImage(document.bytes, options);
   const layout: PdfTextEvidence['layout'] = [];
-  for (const [index, image] of pages.images.entries()) layout.push(...(await readPage(networks, await rasterOf(image), index + 1)).layout);
+  for (const [index, image] of pages.images.entries()) {
+    if (signal?.aborted) throw new Error('aborted');
+    layout.push(...(await readPage(networks, await rasterOf(image), index + 1)).layout);
+  }
   return { lines: layout.map((line) => line.text), layout };
 }
 
 /** The text recognition in this process (tests, the benchmark). The networks are loaded at the first document and kept. */
 export function inProcessOcr(folder: string, version: string): OcrPort {
   let networks: Promise<Networks> | undefined;
-  return { version, read: async (document) => recogniseDocument(document, await (networks ??= loadNetworks(folder))) };
+  return {
+    version,
+    read: async (document, signal) => {
+      if (signal?.aborted) throw new Error('aborted');
+      return recogniseDocument(document, await (networks ??= loadNetworks(folder)), signal);
+    },
+  };
 }

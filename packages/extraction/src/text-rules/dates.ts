@@ -64,6 +64,13 @@ export function readDates(ctx: TextContext, fields: Fields): void {
   const due = labelled(dates, 'dueDate');
   if (due !== undefined) fields.dueDate = scored(due, RULE_CONFIDENCE.labelled);
 
+  if (typeof fields.issueDate?.value === 'string' && typeof fields.dueDate?.value === 'string' && fields.dueDate.value < fields.issueDate.value) {
+    for (const field of [fields.issueDate, fields.dueDate]) {
+      field.confidence = Math.min(field.confidence ?? 1, RULE_CONFIDENCE.dateOrderBroken);
+      field.reasons = [...(field.reasons ?? []), 'date_order_broken'];
+    }
+  }
+
   // the service period: each group of dates beside the label is one period; all periods must be the same
   const periods = new Map<string, string[]>();
   for (const d of dates) if (has(d, 'serviceDate')) periods.set(d.group, [...(periods.get(d.group) ?? []), d.iso]);

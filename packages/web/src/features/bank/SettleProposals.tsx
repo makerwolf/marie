@@ -15,7 +15,7 @@ export function SettleProposals({ transaction, onTake }: { transaction: Transact
   const query = useSettlementQuery(transaction);
   const view = useStrongView(transaction);
   const data = query.data;
-  if (data === undefined || view.proposals.length === 0) return null;
+  if (!view.ready || data === undefined || view.proposals.length === 0) return null;
   const currency = transaction.currency;
   const numbersOf = (proposal: SettleProposal): string => proposal.documents.map((document) => document.number ?? t('settle.prop.noNumber')).join(', ');
   const credit = transaction.amount > 0;

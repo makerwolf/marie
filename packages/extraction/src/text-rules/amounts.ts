@@ -66,8 +66,15 @@ interface TotalPlace {
 }
 
 const RATE = /(?<![\d.,])(\d{1,2})(?:[.,](\d{1,2}))?\s*%/g;
-const ZERO_RATE = /(?<![\d.,])0(?:[.,]0{1,2})?\s*%/;
+const ZERO_RATE = /(?<![\d.,])0(?:[.,]0{1,2})?\s*%/g;
+const DISCOUNT_WORD = /\b(?:rabatt|skonto|discount|nachlass)\b/i;
 const REVERSE_CHARGE = /reverse.?charge|steuerschuld|autoliquidation/i;
+
+/** Whether a `0 %` match stands beside a discount/rebate term rather than a tax rate. */
+function isDiscountZero(text: string, index: number, length: number): boolean {
+  const nearby = text.slice(Math.max(0, index - 20), index + length + 20);
+  return DISCOUNT_WORD.test(nearby);
+}
 
 /** A number with two decimals, as the amounts of a total or a row are printed. */
 function moneyIn(text: string): (Span & Money)[] {
@@ -93,7 +100,11 @@ function taxMatches(base: number, tax: number, rateBp: number): boolean {
 
 /** Whether the text says that the supply carries no tax: a printed 0 %, a note of an intra-Community supply, reverse charge. */
 export function saysZeroTax(text: string, hasTaxNote: boolean): boolean {
-  return ZERO_RATE.test(text) || hasTaxNote || REVERSE_CHARGE.test(text);
+  if (hasTaxNote || REVERSE_CHARGE.test(text)) return true;
+  for (const m of text.matchAll(ZERO_RATE)) {
+    if (!isDiscountZero(text, m.index, m[0].length)) return true;
+  }
+  return false;
 }
 
 interface Pair {
@@ -158,10 +169,15 @@ export function readAmounts(ctx: TextContext, hasTaxNote: boolean): AmountReadin
   const linesOfRate = new Map<number, Set<number>>();
   const zeroLines = new Set<number>();
   ctx.lines.forEach((line, index) => {
+    const hasTaxLabel = ctx.labelsOf(index).some((label) => label.id === 'tax');
+    const hasExplicitZero = (moneyOfLine[index] ?? []).some((m) => m.value === 0);
     for (const m of line.text.matchAll(RATE)) {
       const rateBp = Number(m[1]) * 100 + Number((m[2] ?? '').padEnd(2, '0') || '0');
-      if (rateBp === 0) zeroLines.add(index);
-      else if (rateBp >= MIN_RATE_BP && rateBp <= MAX_RATE_BP) linesOfRate.set(rateBp, (linesOfRate.get(rateBp) ?? new Set()).add(index));
+      if (rateBp === 0) {
+        if (!isDiscountZero(line.text, m.index, m[0].length) && (hasTaxLabel || hasExplicitZero)) zeroLines.add(index);
+      } else if (rateBp >= MIN_RATE_BP && rateBp <= MAX_RATE_BP) {
+        linesOfRate.set(rateBp, (linesOfRate.get(rateBp) ?? new Set()).add(index));
+      }
     }
   });
   if (linesOfRate.size > MAX_RATES) return null;
@@ -175,9 +191,16 @@ export function readAmounts(ctx: TextContext, hasTaxNote: boolean): AmountReadin
   const zeroPool = poolOf(zeroLines);
   if (zeroPool.length <= MAX_POOL) rates.push({ rateBp: 0, pairs: zeroPool.filter((base) => base > 0).map((base) => ({ base, tax: 0 })) });
 
-  // stage 1: rows from the lines of their rate; stage 2: one rate, base and tax anywhere in the document
-  const solutions: Solutions = walkRates(rates, new Set(totals.keys())) ?? new Map();
-  if (solutions.size === 0) {
+  // stage 1: rows from the lines of their rate; reject a 0 %-only solution when non-zero rates are printed
+  const stage1: Solutions = walkRates(rates, new Set(totals.keys())) ?? new Map();
+  const solutions: Solutions = new Map();
+  for (const [k, rows] of stage1) {
+    if (linesOfRate.size > 0 && rows.every((row) => row.rateBp === 0)) continue;
+    solutions.set(k, rows);
+  }
+  // stage 2: one rate, base and tax anywhere in the document; also run before accepting a stage-1 breakdown that uses 0 %
+  const hasZeroRow = [...solutions.values()].some((rows) => rows.some((row) => row.rateBp === 0));
+  if (solutions.size === 0 || hasZeroRow) {
     for (const total of totals.keys()) {
       for (const rateBp of linesOfRate.keys()) {
         for (const base of values) {
