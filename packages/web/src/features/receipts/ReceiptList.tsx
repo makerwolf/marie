@@ -2,7 +2,7 @@ import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { callCommand } from '../../api/client';
-import { useCan, useCommandQuery } from '../../api/hooks';
+import { useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { ErrorNotice } from '../../ui/Alert';
 import { Icon } from '../../ui/Icon';
@@ -199,8 +199,6 @@ export function ReceiptList({ status, filters }: { status: InboxStatus; filters:
   const client = useQueryClient();
   const navigate = useNavigate();
   const canWrite = useCan('receipts:write');
-  // The question after the upload is the model's: the help promises it only while a model is set up.
-  const modelOn = useCommandQuery('extraction_settings.get', {}, { enabled: canWrite }).data?.state === 'ollama';
   const picker = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   // What the next files are uploaded as; the choice stays until the person changes it.
@@ -303,7 +301,7 @@ export function ReceiptList({ status, filters }: { status: InboxStatus; filters:
       )}
       <div className="stack">
         {canWrite && <DirectionChoice value={uploadDirection} onChange={setUploadDirection} />}
-        {canWrite && <ExtractionHintField value={uploadHint} onChange={setUploadHint} label={t('receipts.hint.upload.label')} help={t(modelOn ? 'receipts.hint.upload.help' : 'receipts.hint.upload.help.noModel')} testId="upload-hint" />}
+        {canWrite && <ExtractionHintField value={uploadHint} onChange={setUploadHint} label={t('receipts.hint.upload.label')} help={t('receipts.hint.upload.help')} testId="upload-hint" />}
         <ExtractionListHint />
         <UploadPanel items={queue.items} onDismiss={queue.dismiss} onClear={queue.clearFinished} onAnswer={queue.setAnswer} onRead={queue.read} />
         <div role="tablist" aria-label={t('receipts.tabs')} className={styles['tabs']} onKeyDown={onTabKey}>
