@@ -107,9 +107,15 @@ function paperPng(width: number, height: number, alpha: boolean): Uint8Array {
   const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   return new Uint8Array(Buffer.concat([signature, chunk('IHDR', header), chunk('IDAT', deflateSync(Buffer.concat(rows))), chunk('IEND', Buffer.alloc(0))]));
 }
+// Letter paper as JPEG (ADR-0050 slice 6): 42 x 60 pixels (the A4 ratio, scaled up on the page), one baseline RGB file and one grayscale file (one component), made once
+// and embedded here; PDFKit passes a JPEG on as it is (DCTDecode), so these are the shapes a person's upload can have.
+const PAPER_JPEG_RGB = new Uint8Array(Buffer.from('/9j/4AAQSkZJRgABAQAAAQABAAD/4gHYSUNDX1BST0ZJTEUAAQEAAAHIAAAAAAQwAABtbnRyUkdCIFhZWiAH4AABAAEAAAAAAABhY3NwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAQAA9tYAAQAAAADTLQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAlkZXNjAAAA8AAAACRyWFlaAAABFAAAABRnWFlaAAABKAAAABRiWFlaAAABPAAAABR3dHB0AAABUAAAABRyVFJDAAABZAAAAChnVFJDAAABZAAAAChiVFJDAAABZAAAAChjcHJ0AAABjAAAADxtbHVjAAAAAAAAAAEAAAAMZW5VUwAAAAgAAAAcAHMAUgBHAEJYWVogAAAAAAAAb6IAADj1AAADkFhZWiAAAAAAAABimQAAt4UAABjaWFlaIAAAAAAAACSgAAAPhAAAts9YWVogAAAAAAAA9tYAAQAAAADTLXBhcmEAAAAAAAQAAAACZmYAAPKnAAANWQAAE9AAAApbAAAAAAAAAABtbHVjAAAAAAAAAAEAAAAMZW5VUwAAACAAAAAcAEcAbwBvAGcAbABlACAASQBuAGMALgAgADIAMAAxADb/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAA8ACoDASIAAhEBAxEB/8QAFwABAQEBAAAAAAAAAAAAAAAAAAUDCP/EABkQAQACAwAAAAAAAAAAAAAAAAABAxNTkv/EABUBAQEAAAAAAAAAAAAAAAAAAAAD/8QAFhEBAQEAAAAAAAAAAAAAAAAAAAET/9oADAMBAAIRAxEAPwDovBdqs5kwXarOZXhXSpZxBwXarOZMF2qzmV4NKZxBwXarOZMF2qzmV4NKZwASVAAAAAAAAAAZ56dtfUGenbX1CCLZxHSr2enbX1Bnp219QghnDSr2enbX1Bnp219QghnDSv/Z', 'base64'));
+const PAPER_JPEG_GRAY = new Uint8Array(Buffer.from('/9j/4AAQSkZJRgABAQAASABIAAD/4QBARXhpZgAATU0AKgAAAAgAAYdpAAQAAAABAAAAGgAAAAAAAqACAAQAAAABAAAAKqADAAQAAAABAAAAPAAAAAD/7QA4UGhvdG9zaG9wIDMuMAA4QklNBAQAAAAAAAA4QklNBCUAAAAAABDUHYzZjwCyBOmACZjs+EJ+/+IH9ElDQ19QUk9GSUxFAAEBAAAH5GFwcGwCIAAAbW50ckdSQVlYWVogB9AAAgAOAAwAAAAAYWNzcEFQUEwAAAAAbm9uZQAAAAAAAAAAAAAAAAAAAAAAAPbWAAEAAAAA0y1hcHBsAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAFZGVzYwAAAMAAAABvZHNjbQAAATAAAAZWY3BydAAAB4gAAAA4d3RwdAAAB8AAAAAUa1RSQwAAB9QAAAAOZGVzYwAAAAAAAAAVR2VuZXJpYyBHcmF5IFByb2ZpbGUAAAAAAAAAAAAAABVHZW5lcmljIEdyYXkgUHJvZmlsZQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAG1sdWMAAAAAAAAAHwAAAAxza1NLAAAAKgAAAYRkYURLAAAAJAAAAa5jYUVTAAAALAAAAdJ2aVZOAAAALAAAAf5wdEJSAAAAKgAAAip1a1VBAAAALAAAAlRmckZVAAAAKgAAAoBodUhVAAAALgAAAqp6aFRXAAAAEAAAAthrb0tSAAAAGAAAAuhuYk5PAAAALAAAAwBjc0NaAAAAJAAAAyxoZUlMAAAAIAAAA1Byb1JPAAAAJAAAA3BkZURFAAAAOgAAA5RpdElUAAAALgAAA85zdlNFAAAALgAAA/x6aENOAAAAEAAABCpqYUpQAAAAFgAABDplbEdSAAAAJAAABFBwdFBPAAAAOAAABHRubE5MAAAAKgAABKxlc0VTAAAAKAAABNZ0aFRIAAAAJAAABP50clRSAAAAIgAABSJmaUZJAAAALAAABURockhSAAAAOgAABXBwbFBMAAAANgAABapydVJVAAAAJgAABeBlblVTAAAAKAAABgZhckVHAAAAKAAABi4AVgFhAGUAbwBiAGUAYwBuAP0AIABzAGkAdgD9ACAAcAByAG8AZgBpAGwARwBlAG4AZQByAGUAbAAgAGcAcgDlAC0AcAByAG8AZgBpAGwAUABlAHIAZgBpAGwAIABkAGUAIABnAHIAaQBzACAAZwBlAG4A6AByAGkAYwBDHqUAdQAgAGgA7ABuAGgAIABNAOAAdQAgAHgA4QBtACAAQwBoAHUAbgBnAFAAZQByAGYAaQBsACAAQwBpAG4AegBhACAARwBlAG4A6QByAGkAYwBvBBcEMAQzBDAEOwRMBD0EOAQ5ACAEPwRABD4ERAQwBDkEOwAgAEcAcgBhAHkAUAByAG8AZgBpAGwAIABnAOkAbgDpAHIAaQBxAHUAZQAgAGcAcgBpAHMAwQBsAHQAYQBsAOEAbgBvAHMAIABzAHoA/AByAGsAZQAgAHAAcgBvAGYAaQBskBp1KHBwlo6Ccl9pY8+P8Md8vBgAIABHAHIAYQB5ACDVBLhc0wzHfABHAGUAbgBlAHIAaQBzAGsAIABnAHIA5QB0AG8AbgBlAHAAcgBvAGYAaQBsAE8AYgBlAGMAbgD9ACABYQBlAGQA/QAgAHAAcgBvAGYAaQBsBeQF6AXVBeQF2QXcACAARwByAGEAeQAgBdsF3AXcBdkAUAByAG8AZgBpAGwAIABnAHIAaQAgAGcAZQBuAGUAcgBpAGMAQQBsAGwAZwBlAG0AZQBpAG4AZQBzACAARwByAGEAdQBzAHQAdQBmAGUAbgAtAFAAcgBvAGYAaQBsAFAAcgBvAGYAaQBsAG8AIABnAHIAaQBnAGkAbwAgAGcAZQBuAGUAcgBpAGMAbwBHAGUAbgBlAHIAaQBzAGsAIABnAHIA5QBzAGsAYQBsAGUAcAByAG8AZgBpAGxmbpAacHBepmPPj/Blh072TgCCLDCwMOwwpDDXMO0w1TChMKQw6wOTA7UDvQO5A7oDzAAgA8ADwQO/A8YDrwO7ACADswO6A8EDuQBQAGUAcgBmAGkAbAAgAGcAZQBuAOkAcgBpAGMAbwAgAGQAZQAgAGMAaQBuAHoAZQBuAHQAbwBzAEEAbABnAGUAbQBlAGUAbgAgAGcAcgBpAGoAcwBwAHIAbwBmAGkAZQBsAFAAZQByAGYAaQBsACAAZwByAGkAcwAgAGcAZQBuAOkAcgBpAGMAbw5CDhsOIw5EDh8OJQ5MDioONQ5ADhcOMg4XDjEOSA4nDkQOGwBHAGUAbgBlAGwAIABHAHIAaQAgAFAAcgBvAGYAaQBsAGkAWQBsAGUAaQBuAGUAbgAgAGgAYQByAG0AYQBhAHAAcgBvAGYAaQBpAGwAaQBHAGUAbgBlAHIAaQENAGsAaQAgAHAAcgBvAGYAaQBsACAAcwBpAHYAaQBoACAAdABvAG4AbwB2AGEAVQBuAGkAdwBlAHIAcwBhAGwAbgB5ACAAcAByAG8AZgBpAGwAIABzAHoAYQByAG8BWwBjAGkEHgQxBEkEOAQ5ACAEQQQ1BEAESwQ5ACAEPwRABD4ERAQ4BDsETABHAGUAbgBlAHIAaQBjACAARwByAGEAeQAgAFAAcgBvAGYAaQBsAGUGRQZEBkEAIAYqBjkGMQZKBkEAIABHAHIAYQB5ACAGJwZEBjkGJwZFAAB0ZXh0AAAAAENvcHlyaWdodCAyMDA3IEFwcGxlIEluYy4sIGFsbCByaWdodHMgcmVzZXJ2ZWQuAFhZWiAAAAAAAADzUQABAAAAARbMY3VydgAAAAAAAAABAc0AAP/AAAsIADwAKgEBEQD/xAAfAAABBQEBAQEBAQAAAAAAAAAAAQIDBAUGBwgJCgv/xAC1EAACAQMDAgQDBQUEBAAAAX0BAgMABBEFEiExQQYTUWEHInEUMoGRoQgjQrHBFVLR8CQzYnKCCQoWFxgZGiUmJygpKjQ1Njc4OTpDREVGR0hJSlNUVVZXWFlaY2RlZmdoaWpzdHV2d3h5eoOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4eLj5OXm5+jp6vHy8/T19vf4+fr/2wBDAAICAgICAgMCAgMEAwMDBAUEBAQEBQcFBQUFBQcIBwcHBwcHCAgICAgICAgKCgoKCgoLCwsLCw0NDQ0NDQ0NDQ3/3QAEAAb/2gAIAQEAAD8A/YX+yNW/58rn/v0/+FH9kat/z5XP/fp/8KP7I1b/AJ8rn/v0/wDhR/ZGrf8APlc/9+n/AMKP7I1b/nyuf+/T/wCFH9kat/z5XP8A36f/AAr/0P38ooooor//0f38ooooor//0v38ooooor//0/38ooooor//1P38ooooor//1f3r/tfSf+f23/7+p/jR/a+k/wDP7b/9/U/xo/tfSf8An9t/+/qf40f2vpP/AD+2/wD39T/Gj+19J/5/bf8A7+p/jR/a+k/8/tv/AN/U/wAa/9b9dKKKKKK//9k=', 'base64'));
 const paperLayout = (followingPages: 'same' | 'own' | 'none'): DocumentLayout => ({ ...MARIE_STANDARD_LAYOUT, letterPaper: { followingPages, statesSeller: true } });
 const paperExtras: Record<string, { letterPaper: { bytes: Uint8Array; mimeType: string }; letterPaperFollowing?: { bytes: Uint8Array; mimeType: string } }> = {
   'layout-letter-paper': { letterPaper: { bytes: paperPng(210, 297, false), mimeType: 'image/png' } },
+  'layout-letter-paper-jpeg-rgb': { letterPaper: { bytes: PAPER_JPEG_RGB, mimeType: 'image/jpeg' } },
+  'layout-letter-paper-jpeg-gray-own-following': { letterPaper: { bytes: PAPER_JPEG_GRAY, mimeType: 'image/jpeg' }, letterPaperFollowing: { bytes: PAPER_JPEG_RGB, mimeType: 'image/jpeg' } },
   'layout-letter-paper-alpha-own-following': { letterPaper: { bytes: paperPng(210, 297, true), mimeType: 'image/png' }, letterPaperFollowing: { bytes: paperPng(420, 594, false), mimeType: 'image/png' } },
 };
 
@@ -135,6 +141,19 @@ const ownFontLayout: DocumentLayout = { ...MARIE_STANDARD_LAYOUT, type: { ...MAR
 const greekBuyer = { ...toPrintable(domesticStandard), buyer: { ...toPrintable(domesticStandard).buyer, name: 'Ελληνικά Ωμέγα Beratung' } };
 const ownFontExtras: Record<string, { ownFonts: OwnFontFiles }> = { 'layout-own-font': { ownFonts }, 'layout-own-font-glyph-fallback-long': { ownFonts } };
 
+// An own font with CFF outlines (OpenType, `OTTO`): no such font is in the repository, so a person gives the path of one (it needs the characters of REQUIRED_FONT_CHARACTERS) in
+// MARIE_VALIDATE_OTF; without it the case is skipped. The one file stands for regular and bold. Do not commit the font.
+const otfPath = process.env['MARIE_VALIDATE_OTF'];
+const otfRef = 'own:00000000-0000-7000-8000-000000000002';
+const otfCases: Array<[string, Invoice, PrintableInvoice, DocumentLayout]> = [];
+if (otfPath === undefined || !existsSync(otfPath)) {
+  console.log('skipped layout-own-font-otf: set MARIE_VALIDATE_OTF to the path of an OpenType (CFF) font file');
+} else {
+  const otf = new Uint8Array(readFileSync(otfPath));
+  ownFontExtras['layout-own-font-otf'] = { ownFonts: { [otfRef]: { regular: otf, bold: otf } } };
+  otfCases.push(['layout-own-font-otf', domesticStandard, toPrintable(domesticStandard), { ...MARIE_STANDARD_LAYOUT, type: { ...MARIE_STANDARD_LAYOUT.type, baseFont: otfRef as 'inter', headingFont: otfRef as 'inter' } }]);
+}
+
 /** A type size of its own for every block, at the upper end, and the block with the number and the dates as a strip below the address field. */
 const blockLayoutCase: DocumentLayout = {
   ...MARIE_STANDARD_LAYOUT,
@@ -147,6 +166,8 @@ const layoutCases: Array<[string, Invoice, PrintableInvoice, DocumentLayout]> = 
   ['layout-own-font-glyph-fallback-long', longInvoice(64), { ...toPrintable(longInvoice(64)), buyer: { ...toPrintable(longInvoice(64)).buyer, name: greekBuyer.buyer.name } }, ownFontLayout],
   ['layout-extras-long', longInvoice(64), toPrintable(longInvoice(64)), extrasLayout],
   ['layout-letter-paper', domesticStandard, toPrintable(domesticStandard), paperLayout('same')],
+  ['layout-letter-paper-jpeg-rgb', domesticStandard, toPrintable(domesticStandard), paperLayout('same')],
+  ['layout-letter-paper-jpeg-gray-own-following', longInvoice(64), toPrintable(longInvoice(64)), paperLayout('own')],
   ['layout-letter-paper-alpha-own-following', longInvoice(64), toPrintable(longInvoice(64)), paperLayout('own')],
   ['layout-lora-form-a-window-right', domesticStandard, toPrintable(domesticStandard), fontLayout],
   ['layout-lora-long', longInvoice(64), toPrintable(longInvoice(64)), fontLayout],
@@ -164,7 +185,7 @@ const cases: Array<[string, Invoice, 'spike' | 'layout' | PrintableInvoice]> = [
 ];
 
 let failed = false;
-const everything: Array<[string, Invoice, 'spike' | 'layout' | PrintableInvoice, DocumentLayout?]> = [...cases, ...advanceFinalCases, ...discountCases, ...layoutCases];
+const everything: Array<[string, Invoice, 'spike' | 'layout' | PrintableInvoice, DocumentLayout?]> = [...cases, ...advanceFinalCases, ...discountCases, ...layoutCases, ...otfCases];
 for (const [name, invoice, kind, layout] of everything) {
   const pdfPath = join(out, `${name}.pdf`);
   const xmlPath = join(out, `${name}.xml`);
