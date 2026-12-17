@@ -89,7 +89,7 @@ describe('ollama-vision extractor', () => {
     const old = createOllamaVision({ model: 'vision-test:8b', baseUrl: started.url, promptVersion: '1' });
     await old.extract(await input());
     expect(system()).not.toContain('Never copy the issue date');
-    expect(old.version).toBe('prompt1-schema2-post4');
+    expect(old.version).toBe('prompt1-schema2-post5');
     expect(() => createOllamaVision({ model: 'vision-test:8b', baseUrl: started.url, promptVersion: '9' })).toThrow(/prompt version/);
   });
 
@@ -179,7 +179,7 @@ describe('ollama-vision in the runner', () => {
       ollamaVersion: '0.40.18',
       promptVersion: '3',
       schemaVersion: '2',
-      postprocessVersion: '4',
+      postprocessVersion: '5',
       options: { temperature: 0, seed: 42 },
       render: { maxPages: 3, maxLongSide: 1600 },
     });
