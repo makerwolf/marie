@@ -166,10 +166,10 @@ and the receipt or invoice it came from.
   presentation of source 3: VAT received on sales in 9093, VAT paid on
   purchases in 9233, payments to the tax office in 9230, credits from it
   in 9090. Tax the recipient owes (reverse charge, acquisitions) is left
-  out on both sides. Input tax that is not deductible stays in the line of
-  its category, where it was booked, and is not moved to 9233
-  `[uncertain]` (Q-78). Under the net treatment these four additions do
-  not exist.
+  out on both sides. Input tax that is not deductible was left in the line
+  of its category until 2026-12-18 `[uncertain]` (Q-78); it now stands in
+  9233 (see "As built (2026-12-18)"). Under the net treatment these four
+  additions do not exist.
 - **The basic allowance** (9221) is shown as a proposal below the result,
   with the sentence that it is granted once per person. It is not part of
   the profit MARIE shows.
@@ -665,3 +665,40 @@ Limits:
 - Not done: the sentences were not read by the owner or a tax advisor;
   seen in e2e screenshots only; never compared with a statement that was
   filed.
+
+## As built (2026-12-18): non-deductible input tax in 9233
+
+Source: E 2-2025 note 24, "die verausgabte (abzugsfähige oder nicht
+abzugsfähige) USt in Kennzahl 9233". Not reviewed by a tax advisor.
+
+- Under the gross treatment, inside the gross windows of the year, the input
+  tax that sits in an expense line (the posting is "D category net + tax") is
+  counted in the line of VAT paid, the net in the line of the account. What
+  a journal line stores decides it: its amount and its tax snapshot
+  (`baseAmount`, `amount`). A line whose amount equals base plus tax, with a
+  tax other than 0, holds non-deductible tax, and `tax.amount` is the tax
+  moved; a deductible line has its net only. Nothing is estimated from a
+  rate. The ledger store has `nonDeductibleTaxLines` for it (memory and
+  PostgreSQL).
+- Only lines on accounts of the kind `expense` that count under a form line,
+  of posted entries, in the base currency; entries of source `opening`,
+  capitalised assets (cost on an asset account) and unassigned accounts are
+  not touched. A reversal and a credit note carry negative amounts and tax
+  and move the tax back. The business part of a line with a private share
+  is what lies on the account, and so is what moves.
+- No total changes: income, expenses, result, corrections and result after
+  corrections are as before; the correction share of a partly deductible
+  account (9280) is still taken from the whole amount of the account,
+  net plus tax. Under the net treatment nothing changes.
+- New part `vat_paid_non_deductible` (account: the expense account). In
+  `annual_report.lines` a line of such an account shows its net under
+  `category` and, once more, its tax under that part; a page does not end
+  between the two rows. The summary `vat` of `annual_report.get` still holds
+  the four parts of the VAT accounts only. Note code
+  `non_deductible_input_tax_in_line` is now
+  `non_deductible_input_tax_in_vat_paid`.
+- Limits: a line of a foreign-currency receipt whose amount is not base plus
+  tax stays in its line; a line that an import stored with another relation
+  of amount and snapshot is not recognised; tax owed as the recipient
+  without deduction moves like any other, the `vat_payable` side is shown as
+  before (Q-78 c is open).

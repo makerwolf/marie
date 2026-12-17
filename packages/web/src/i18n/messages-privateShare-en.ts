@@ -2,7 +2,7 @@
 export const privateShareEn = {
   'privateShare.toggle': 'Private share',
   'privateShare.toggle.hint':
-    'Turn this on if you used part of the expense privately. The private part is not a business expense and carries no input tax deduction. It shows on the page "Private".',
+    'Turn this on if you used part of the expense privately. The private part is not a business expense and carries no input tax deduction. It shows on the page "Private". If you deduct input tax: you have to tell the tax office about this split in writing by the end of the year (§ 12 Abs 2 Z 1 lit b UStG). MARIE does not do that for you.',
   'privateShare.blockedByAsset': 'Not possible while the line is capitalised as an asset: the private use of an asset cannot be booked yet. Turn off "Capitalise as an asset" first.',
   'asset.blockedByPrivateShare': 'Not possible while the line has a private share: the private use of an asset cannot be booked yet. Turn off the private share first.',
   'privateShare.group': 'Private share of line {number}',
@@ -28,7 +28,7 @@ export const privateShareEn = {
   'error.domain.private_share_not_supported_for_tax_code':
     'A private share is not possible with this tax code (reverse charge, intra-Community acquisition): you owe the tax on the whole supply, but the input tax is due for the business part only. Choose another tax code or turn off the private share.',
   'book.privateShare.title': 'Of this private: {amount}',
-  'book.privateShare.body': 'The business part is on the category, and input tax is deducted for it only. The private part is on the private account without input tax and shows on the page "Private".',
+  'book.privateShare.body': 'The business part is on the category, and input tax is deducted for it only. The private part is on the private account without input tax and shows on the page "Private". If you deduct input tax, tell the tax office about this split in writing by the end of the year (§ 12 Abs 2 Z 1 lit b UStG); ask your tax advisor about it.',
   'journal.purpose.private_share': 'Private share',
   'privateShare.default.applied': 'Default of the category "{category}". You can change the percentage and the note; the default itself stays as it is.',
   'privateShare.default.none': 'The category "{category}" has {percent} as its default private share. This line has none. Switch "Private share" on if the default should apply here.',

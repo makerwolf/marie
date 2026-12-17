@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "4689a39f9cee61dd";
+export const GENERATED_COMMANDS_VERSION = "7e97b1555877bb54";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -185,7 +185,7 @@ export interface CommandTypes {
       contentBase64: string;
     };
   };
-  /** The annual profit report of a calendar year for typing into the tax authority's online form; nothing is transmitted (ADR-0051). Base currency, posted entries by entry date (under cash-basis accounting the payment date). Returns the form of the year (`form`; null for a year the country module does not know, with note no_form_for_year and no lines: every account is then in `unassigned`), the VAT treatment, the lines in form order with their amount, the amount of the year before and the accounts behind them (`part`: category, non_deductible_share for the part of a partly deductible expense that is added to the correction line, vat_received, vat_paid, tax_office_payment, tax_office_credit for the net presentation of the VAT under the gross treatment), `unassigned` (income and expense accounts with an amount and no line; they count in the profit; give one a category with account.set_report_category), the totals, the planned depreciation that is not posted yet, a proposal for the basic allowance and notes (codes). Amounts are positive as typed into the form: income, expense and a correction that raises the profit are positive. `totals.result` equals the profit of overview.get for the year; `totals.resultAfterCorrections` adds the corrections. A line with `kept` false is not filled from the books. */
+  /** The annual profit report of a calendar year for typing into the tax authority's online form; nothing is transmitted (ADR-0051). Base currency, posted entries by entry date (under cash-basis accounting the payment date). Returns the form of the year (`form`; null for a year the country module does not know, with note no_form_for_year and no lines: every account is then in `unassigned`), the VAT treatment, the lines in form order with their amount, the amount of the year before and the accounts behind them (`part`: category, non_deductible_share for the part of a partly deductible expense that is added to the correction line, vat_received, vat_paid, tax_office_payment, tax_office_credit for the net presentation of the VAT under the gross treatment, and vat_paid_non_deductible: under the gross treatment the input tax that was not deducted and sits in an expense line is counted in the line of VAT paid, not in the line of the expense (E 2 note 24); its account is the expense account), `unassigned` (income and expense accounts with an amount and no line; they count in the profit; give one a category with account.set_report_category), the totals, the planned depreciation that is not posted yet, a proposal for the basic allowance and notes (codes). Amounts are positive as typed into the form: income, expense and a correction that raises the profit are positive. `totals.result` equals the profit of overview.get for the year; `totals.resultAfterCorrections` adds the corrections. A line with `kept` false is not filled from the books. */
   "annual_report.get": {
     input: {
       year: number;
@@ -229,7 +229,7 @@ export interface CommandTypes {
         accounts: {
           accountId: string;
           name: string;
-          part: "category" | "non_deductible_share" | "vat_received" | "vat_paid" | "tax_office_payment" | "tax_office_credit";
+          part: "category" | "non_deductible_share" | "vat_received" | "vat_paid" | "vat_paid_non_deductible" | "tax_office_payment" | "tax_office_credit";
           amount: number;
           previousAmount: number;
         }[];
@@ -245,7 +245,7 @@ export interface CommandTypes {
       }[];
       /** The four VAT parts of the gross treatment (also when the year has no form); empty under the net treatment when nothing moved. */
       vat: {
-        part: "category" | "non_deductible_share" | "vat_received" | "vat_paid" | "tax_office_payment" | "tax_office_credit";
+        part: "category" | "non_deductible_share" | "vat_received" | "vat_paid" | "vat_paid_non_deductible" | "tax_office_payment" | "tax_office_credit";
         amount: number;
         previousAmount: number;
       }[];
@@ -280,16 +280,16 @@ export interface CommandTypes {
         lineKey: string;
         amount: number;
       } | null;
-      notes: ("figures_for_typing" | "form_assumed" | "no_form_for_year" | "previous_year_without_form" | "planned_depreciation" | "non_deductible_input_tax_in_line" | "non_deductible_without_correction_line" | "unassigned_accounts")[];
+      notes: ("figures_for_typing" | "form_assumed" | "no_form_for_year" | "previous_year_without_form" | "planned_depreciation" | "non_deductible_input_tax_in_vat_paid" | "non_deductible_without_correction_line" | "unassigned_accounts")[];
     };
   };
-  /** The ledger lines behind a line of the annual report (`lineKey`) or one account (`accountId`), exactly one of the two, for a calendar year, by entry date, sequence number and position, paged (`cursor` from `nextCursor`, `limit` at most 200). `part` narrows to one part of the figure (category, non_deductible_share, vat_received, vat_paid, tax_office_payment, tax_office_credit). `amount` is in the sign of the report. For non_deductible_share the lines are the whole lines of the partly deductible account; their sum is more than the share that the figure holds. `total` has the number of lines and the figure of the scope as annual_report.get shows it. The VAT lines of an entry that nets to zero (a reverse charge with deduction) are not part of any figure and are not listed. */
+  /** The ledger lines behind a line of the annual report (`lineKey`) or one account (`accountId`), exactly one of the two, for a calendar year, by entry date, sequence number and position, paged (`cursor` from `nextCursor`, `limit` at most 200). `part` narrows to one part of the figure (category, non_deductible_share, vat_received, vat_paid, vat_paid_non_deductible, tax_office_payment, tax_office_credit). A line of an expense account whose input tax moved shows its net under category and its tax once more under vat_paid_non_deductible. `amount` is in the sign of the report. For non_deductible_share the lines are the whole lines of the partly deductible account; their sum is more than the share that the figure holds. `total` has the number of lines and the figure of the scope as annual_report.get shows it. The VAT lines of an entry that nets to zero (a reverse charge with deduction) are not part of any figure and are not listed. */
   "annual_report.lines": {
     input: {
       year: number;
       lineKey?: string;
       accountId?: string;
-      part?: "category" | "non_deductible_share" | "vat_received" | "vat_paid" | "tax_office_payment" | "tax_office_credit";
+      part?: "category" | "non_deductible_share" | "vat_received" | "vat_paid" | "vat_paid_non_deductible" | "tax_office_payment" | "tax_office_credit";
       limit?: number;
       cursor?: string;
     };
@@ -303,7 +303,7 @@ export interface CommandTypes {
         accountName: string;
         /** In the sign of the report: what the line adds to its figure. */
         amount: number;
-        part: ("category" | "non_deductible_share" | "vat_received" | "vat_paid" | "tax_office_payment" | "tax_office_credit") | null;
+        part: ("category" | "non_deductible_share" | "vat_received" | "vat_paid" | "vat_paid_non_deductible" | "tax_office_payment" | "tax_office_credit") | null;
         sourceType: string;
         sourceId: string | null;
         receiptId: string | null;
@@ -5977,6 +5977,7 @@ export interface CommandTypes {
         id: string;
         name: string;
         kind: "passenger_car" | "zero_emission" | "light_truck" | "motorcycle";
+        acquisitionCostGross: number | null;
         from: string;
         until: string | null;
       }[];
@@ -16446,19 +16447,21 @@ export interface CommandTypes {
       };
     };
   };
-  /** Add a vehicle of the organization: a name, its kind (passenger_car: Personenkraftwagen or Kombinationskraftwagen with CO2 emissions; zero_emission: 0 g CO2/km; light_truck: Kleinlastkraftwagen or Kleinbus; motorcycle) and the first day of use (from); until is the last day (empty: still in use). The kind decides whether input tax on the costs of the vehicle may be deducted; nothing is booked. */
+  /** Add a vehicle of the organization: a name, its kind (passenger_car: Personenkraftwagen or Kombinationskraftwagen with CO2 emissions; zero_emission: 0 g CO2/km; light_truck: Kleinlastkraftwagen or Kleinbus; motorcycle) and the first day of use (from); until is the last day (empty: still in use). acquisitionCostGross (optional, cents, positive) is the acquisition cost including VAT: for a zero-emission vehicle the country has limits by it. The kind decides whether input tax on the costs of the vehicle may be deducted; nothing is booked. */
   "vehicle.create": {
     input: {
       name: string;
       kind: "passenger_car" | "zero_emission" | "light_truck" | "motorcycle";
       from: string;
       until?: string | null;
+      acquisitionCostGross?: number | null;
     };
     output: {
       vehicle: {
         id: string;
         name: string;
         kind: "passenger_car" | "zero_emission" | "light_truck" | "motorcycle";
+        acquisitionCostGross: number | null;
         from: string;
         until: string | null;
         createdAt: string;
@@ -16474,7 +16477,7 @@ export interface CommandTypes {
       deleted: true;
     };
   };
-  /** The vehicles of the organization: name, kind (passenger_car, zero_emission, light_truck, motorcycle) and the period of use (from, until; until null: still in use). The kind decides whether input tax on the costs of the vehicle may be deducted. Today the import uses them to propose the tax code of vehicle accounts. Read-only. */
+  /** The vehicles of the organization: name, kind (passenger_car, zero_emission, light_truck, motorcycle) and the period of use (from, until; until null: still in use). acquisitionCostGross is the acquisition cost including VAT in cents (null: not stated); costBand says where it lies against the limits of the country for a zero-emission vehicle (not_stated, full, self_supply, none; null for other kinds). The kind decides whether input tax on the costs of the vehicle may be deducted. Today the import uses them to propose the tax code of vehicle accounts. Read-only. */
   "vehicle.list": {
     input: Record<string, unknown>;
     output: {
@@ -16482,18 +16485,21 @@ export interface CommandTypes {
         id: string;
         name: string;
         kind: "passenger_car" | "zero_emission" | "light_truck" | "motorcycle";
+        acquisitionCostGross: number | null;
         from: string;
         until: string | null;
         createdAt: string;
+        costBand: ("not_stated" | "full" | "self_supply" | "none") | null;
       }[];
     };
   };
-  /** Change a vehicle: name, kind, from, until (null: still in use). What is left out stays. */
+  /** Change a vehicle: name, kind, acquisitionCostGross (cents including VAT; null clears it), from, until (null: still in use). What is left out stays. */
   "vehicle.update": {
     input: {
       id: string;
       name?: string;
       kind?: "passenger_car" | "zero_emission" | "light_truck" | "motorcycle";
+      acquisitionCostGross?: number | null;
       from?: string;
       until?: string | null;
     };
@@ -16502,6 +16508,7 @@ export interface CommandTypes {
         id: string;
         name: string;
         kind: "passenger_car" | "zero_emission" | "light_truck" | "motorcycle";
+        acquisitionCostGross: number | null;
         from: string;
         until: string | null;
         createdAt: string;
