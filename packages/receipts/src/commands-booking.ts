@@ -148,8 +148,17 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
   if (input.vatRateSource !== undefined && input.vatRate === undefined) throw new ReceiptError('invalid_input', 'vatRateSource needs a vatRate.');
   const sign = receipt.kind === 'credit_note' ? -1 : 1;
   if (input.rateByPaymentDate === true) {
-    if (receipt.origin !== 'import') throw new ReceiptError('invalid_input', 'rateByPaymentDate is for a receipt that was imported from another system; the rate of any other receipt follows the date of its supply.');
+    // Allowed for an imported receipt, and for any receipt whose own supply date lies before what the country module knows: there the
+    // payment date stands in. A date the module knows decides by the supply (§ 28 Abs 69 UStG), so there it is refused.
+    const knownFrom = countries.get(organization.country).meta.knowledgeFrom;
+    const ownDate = receipt.serviceDateTo ?? receipt.issueDate;
+    if (receipt.origin !== 'import' && !(ownDate !== null && ownDate < knownFrom)) {
+      throw new ReceiptError('invalid_input', `rateByPaymentDate is for a receipt whose own date lies before ${knownFrom}, the first day the country module knows tax codes for, or that was imported from another system; the rate of any other receipt follows the date of its supply.`);
+    }
     if (input.supplyDate !== undefined) throw new ReceiptError('invalid_input', 'Give either supplyDate or rateByPaymentDate, not both.');
+    if (input.paymentDate < knownFrom) {
+      throw new ReceiptError('payment_date_unknown_to_country', `The payment date ${input.paymentDate} lies before ${knownFrom}: the country module knows no tax codes for that day, so the receipt cannot be booked by its payment date.`);
+    }
   }
   const supplyDate = input.rateByPaymentDate === true ? undefined : (input.supplyDate ?? receipt.serviceDateTo ?? receipt.issueDate ?? undefined);
   // Data, not interface text: supplier and document number as they are on the document (the entry's source type says it came from a

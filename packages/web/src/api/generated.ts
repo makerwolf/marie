@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "04b49bb0449ca9fe";
+export const GENERATED_COMMANDS_VERSION = "16e6a36e6b490fed";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -12403,7 +12403,7 @@ export interface CommandTypes {
       /** Which bank account, when there is more than one; only with the payment account "bank". Without it: the account with the system role bank. */
       bankAccountId?: string;
       supplyDate?: string;
-      /** Select the tax codes by the payment date alone (no supply date): for a receipt imported from another system whose own date lies before what the country module knows. Refused for any other receipt and together with supplyDate. */
+      /** Select the tax codes by the payment date alone (no supply date): for a receipt whose own date (end of the service period, else the issue date) lies before what the country module knows (tax_code.list says from when: knownFrom), or that was imported from another system. Refused for any other receipt, together with supplyDate, and when the payment date itself lies before knownFrom (payment_date_unknown_to_country). */
       rateByPaymentDate?: true;
       /** A receipt in a foreign currency only, and then required: the amount of the base currency that was paid for the whole document, positive minor units. Refused for a receipt in the base currency. */
       baseAmount?: number;
@@ -14952,12 +14952,14 @@ export interface CommandTypes {
       };
     };
   };
-  /** The tax codes of the organization's country module that are valid on a date (key, direction, category, rate in basis points, whether input tax may be deducted), in the order of the module. Read only. Empty when the date lies outside the range the module knows. */
+  /** The tax codes of the organization's country module that are valid on a date (key, direction, category, rate in basis points, whether input tax may be deducted), in the order of the module. Read only. Empty when the date lies outside the range the module knows; knownFrom and knownUntil give that range. */
   "tax_code.list": {
     input: {
       on: string;
     };
     output: {
+      knownFrom: string;
+      knownUntil: string;
       codes: {
         key: string;
         direction: "output" | "input" | "both";

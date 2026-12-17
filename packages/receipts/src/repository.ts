@@ -548,6 +548,7 @@ export type ReceiptErrorCode =
   | 'unknown_account'
   | 'inactive_account'
   | 'invalid_input'
+  | 'payment_date_unknown_to_country'
   | 'file_changed'
   | 'no_provider'
   | 'extraction_address_not_allowed'
