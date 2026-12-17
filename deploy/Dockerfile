@@ -32,6 +32,8 @@ RUN pnpm install --prod --frozen-lockfile --filter "@marie/server..." && rm -rf 
 # Compiled output of every workspace package, the SQL migrations and the web build.
 COPY --from=build /out/ ./
 COPY --from=ocr /ocr-models /app/ocr-models
+# The models are Apache-2.0: the licence text and the notice travel with them.
+COPY packages/extraction/ocr-models.LICENSE.txt packages/extraction/ocr-models.NOTICE.txt /app/ocr-models/
 RUN mkdir -p /data/files /data/import && chown -R node:node /data && chmod 700 /data/files /data/import
 ENV MARIE_BIND=0.0.0.0 MARIE_PORT=3940 MARIE_FILE_DIR=/data/files MARIE_OCR_DIR=/app/ocr-models MARIE_WEB_DIR=/app/packages/web/dist
 USER node

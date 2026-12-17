@@ -1,0 +1,15 @@
+Third-party models of MARIE's local text recognition (ADR-0059)
+
+MARIE's Docker image bundles the following model files unmodified, as downloaded
+(each file is checked against the SHA-256 in packages/extraction/ocr-models.json).
+They are PaddleOCR PP-OCRv5 models by PaddlePaddle (Baidu), licensed under the
+Apache License, Version 2.0; the licence text is in ocr-models.LICENSE.txt next to this file.
+
+det.onnx  PP-OCRv5 mobile text detection (ONNX)
+  https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_det_onnx/resolve/e6f4fa85f00e168c862bc462aebca69eef9b3d3d/inference.onnx
+rec.onnx  PP-OCRv5 mobile text recognition, Latin script (ONNX)
+  https://huggingface.co/PaddlePaddle/latin_PP-OCRv5_mobile_rec_onnx/resolve/89d3a50e2c27e2e7cceeab0e944c25c807d5db4f/inference.onnx
+rec.yml   configuration of the recognition model, with its character list
+  https://huggingface.co/PaddlePaddle/latin_PP-OCRv5_mobile_rec_onnx/resolve/89d3a50e2c27e2e7cceeab0e944c25c807d5db4f/inference.yml
+
+Source project: https://github.com/PaddlePaddle/PaddleOCR
