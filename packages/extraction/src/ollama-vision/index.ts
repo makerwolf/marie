@@ -201,7 +201,7 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
       const converted = convert(intermediateData);
       const prediction = withConfidence(converted, evidence);
       // A note of the text layer, found in code; the model is not asked (ADR-0057 "A tax note on the document").
-      const taxNote = evidence?.source !== 'text_layer' ? null : taxNoteOf(evidence.compact);
+      const taxNote = evidence?.source !== 'text_layer' ? null : taxNoteOf(evidence.upper);
       return PredictionSchema.parse(taxNote === null ? prediction : { ...prediction, fields: { ...prediction.fields, taxNote: { value: taxNote, confidence: 1, reasons: ['grounded'] } } });
     },
   };
