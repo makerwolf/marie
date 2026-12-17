@@ -2,34 +2,97 @@
 
 Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-releases)).
 
-## Unreleased
+## 2026.12.0-alpha.3 (2026-12-18)
+
+The third alpha: receipts are read without a model, the bank page finds
+what belongs together, and the layout editor was rebuilt.
+
+**Still an alpha.** The import of a real sevdesk export and the bank fetch
+ran on one installation for the first time. Nothing has been reviewed by a
+tax advisor, and many screens were not yet tried with real books; what is
+open is listed in [docs/ROADMAP.md](docs/ROADMAP.md) and
+[docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md).
 
 ### New
 
-- **PDFs, photos and scans are read without a model** (ADR-0060): MARIE reads the
-  text of a PDF on your server and proposes the values the document itself
-  confirms (amount, date, number, VAT id, currency). With a model both
-  readings are compared and agreeing values are confirmed. Photos and scans
-  are read the same way through the text recognition of the server, with
-  fewer values and more "please check" (no document number; a date, a VAT id or a
-  lone amount is marked as read once). Run `pnpm ocr:models` once; without the
-  files photos and scans stay in the inbox as before.
-- **Scans and photos are checked too:** a text recognition on the server reads
-  them a second time, and MARIE marks which values of the model it confirms.
-  Without Docker run `pnpm ocr:models` once.
-- **Fewer fields to check on till receipts:** the only date on a scan and the
-  only amount on a document count as found without a label beside them.
+- **Receipts are read without a model** (ADR-0060): MARIE reads the text of
+  a PDF on your server and proposes the values the document itself confirms
+  (amount, date, number, VAT id, currency). Photos and scans are read the
+  same way through a text recognition on the server, with fewer values and
+  more "please check". With a local model set up, both readings are
+  compared: agreeing values are confirmed, differing ones are marked.
+- **More help on a receipt:** you can say what a receipt is before it is
+  read; a note of an intra-Community supply proposes the matching tax code;
+  a line has a description, and a booking takes its own booking text. The
+  asset choice shows only where it is useful.
+- **Booking a receipt finds its payment:** the dialog "Beleg buchen" knows
+  the bank accounts and proposes the bank movement that paid the receipt.
+- **Bank:** a very likely match stands on top and stands out; one payment
+  for several documents is recognised, receipts included; a movement can be
+  linked to a booking that exists already.
+- **Layout editor rebuilt:** the preview on the left, the settings as
+  sections on the right; handles at all four corners, rulers and guides
+  with snapping, a fast preview while you edit. New in layouts: an own
+  letter paper (PNG or JPEG), own fonts, additional texts and images, type
+  sizes per block, a free information block, a layout per contact, and
+  layouts as files to save and load.
+- **Three number columns on invoices and estimates:** quantity with unit,
+  unit price, total price.
+- **Receipts dated before 2025:** the form offers the tax codes that can be
+  booked, and the booking follows the day of payment.
+- **Vehicles take an acquisition cost:** for a zero-emission car MARIE
+  names the band of the input tax deduction (full, self-supply above
+  40 000 Euro, none above 80 000 Euro).
+- **Annual report (E 1a):** under the gross method, input tax that is not
+  deductible stands in line 9233.
+- **For agents:** the MCP server sends its rules and three guides
+  (`basics`, `booking`, `import`) as instructions, resources, prompts and
+  the tool `guide.read` (ADR-0058).
+
+### Changed
+
+- **VAT return (U 30):** a negative input tax correction of a whole period
+  stands in line 067 as a positive amount, as the form asks; the estimate
+  of the amount payable counts the correction lines 090 and 067.
+- **Reverse charge paid in advance:** a supply paid in a month before it
+  is carried out is due with the month of the payment.
+- **Private share:** the switch and the booking dialog name the written
+  notice to the tax office (§ 12 Abs 2 Z 1 lit b UStG).
+- **Low-value assets:** the limit is compared with the whole cost of a
+  line, also with a private share.
+- Documents issued before this version keep their layout and text.
 
 ### Fixed
 
 - **Reading receipts:** "0 % Rabatt" no longer turns into an invoice without
-  tax, an amount is no longer taken for a document number, currencies other
-  than EUR, USD, GBP and CHF are recognised, and a reading with a new hint is
-  applied.
-- **Layouts:** what you change while a layout is being saved stays; an image
-  too large for a logo is refused when you choose it.
-- **Bank:** an opening entry cannot be linked to a bank movement; agents see
-  invoices and receipts in proposals only with the right to read them.
+  tax; an amount or the number of a card, terminal or customer is no longer
+  taken for the document number; currencies other than EUR, USD, GBP and
+  CHF are recognised; a reading with a new hint is applied; no false rate
+  warning on a 0 % line under reverse charge or an intra-Community
+  acquisition.
+- **Layouts:** what you change while a layout is being saved stays; an
+  image too large for a logo is refused when you choose it; the editor no
+  longer jumps while the preview is drawn again.
+- **Bank:** the page stays where it is when a movement is opened, changed
+  or closed; an opening entry cannot be linked to a bank movement; agents
+  see invoices and receipts in proposals only with the right to read them.
+- **Installation:** the production image holds a package the database
+  migrations need.
+- The findings of the code review of 2026-12-17.
+
+### When updating
+
+- Update with `deploy/marie update`; it applies seven database migrations
+  (0094 to 0100). The image carries the files of the text recognition.
+  Without Docker run `pnpm ocr:models` once (13 MB); without the files
+  photos and scans stay in the inbox as before.
+- Reading a photo or scan starts a process of its own that takes up to
+  about 1 GB of memory for a few seconds, also without a model.
+- **A VAT return that is prepared and not yet submitted** and has an amount
+  in line 067: discard it and prepare it again. One that was submitted
+  with a negative amount in 067 needs a corrected return.
+- A scan or photo uploaded before this version is read only when it is
+  uploaded again.
 
 ## 2026.12.0-alpha.2 (2026-12-14)
 
