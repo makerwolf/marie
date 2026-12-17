@@ -10,4 +10,4 @@ export { renderPdf, type RenderOptions, type RenderedPages } from './ollama-visi
 export { assignCategories, ASSIGN_VERSION, ASSIGN_TIMEOUT_MS, type AssignCandidate } from './ollama-vision/assign.js';
 export { createTextRules, hasUsableText, readByRules, TEXT_RULES_VERSION, vatIdsInText, type TextRulesConfig, type TextRulesOptions, type TextSource, type OwnIdentity } from './text-rules/index.js';
 export { inProcessOcr, loadNetworks, OCR_VERSION, ocrModelsPresent, recogniseDocument, type OcrDocument, type OcrPort } from './ocr/index.js';
-export { JOINT_REASONS, JOINT_VERSION, mergeReadings } from './joint/merge.js';
+export { JOINT_REASONS, JOINT_VERSION, mergeReadings, rulesUseful } from './joint/merge.js';
