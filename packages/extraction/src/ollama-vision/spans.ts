@@ -66,6 +66,18 @@ export function amountSpans(text: string): (Span & { readonly value: number })[]
   return out;
 }
 
+/**
+ * The distinct amounts of money on a document: numbers with two decimals, above zero, whatever their sign. The one count of "the only amount on
+ * the document" for the model path (confidence.ts) and the rules (text-rules/amounts.ts).
+ */
+export function moneyAmounts(texts: Iterable<string>): Set<number> {
+  const money = new Set<number>();
+  for (const text of texts) {
+    for (const s of amountSpans(text)) if (s.value > 0 && /[.,]\d{2}$/.test(text.slice(s.start, s.end))) money.add(s.value);
+  }
+  return money;
+}
+
 const escape = (s: string): string => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const BOUNDARY_BEFORE = '(?<![\\p{L}\\p{N}])';
 const BOUNDARY_AFTER = '(?![\\p{L}\\p{N}])';
