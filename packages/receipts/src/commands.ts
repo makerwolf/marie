@@ -135,8 +135,8 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         'not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). ' +
         'If the file is or contains a structured e-invoice (CII/ZUGFeRD/Factur-X, UBL, ebInterface; XML, or a PDF with an attached XML), its values ' +
         'are proposed: the receipt then starts in needs_review with header, payment hints and one line per VAT breakdown row (no category, no tax code), ' +
-        'and the result says where they came from (extraction). Otherwise, when the organization turned a local model on (extractionState.providerOn; its setting says extractionState.setting, see extraction_settings.get), a job reads the document in the background after this command: the receipt stays in the inbox until the job ends (extractionState.jobRunning), then it is in needs_review with the values the model read as a proposal, each with a level (see receipt.get), or it has a failed run and stays in the inbox. Without a model nothing is extracted: enter the values with receipt.update. ' +
-        'For a PDF with a text layer the rules of MARIE read the text next to the model and the two readings are merged per field: agreeing values are confirmed (reason readers_agree), different ones keep the value from the text and are marked (readers_differ), values only the rules read are marked read_by_rules; if the model fails, the values of the rules are stored instead (a run of the method rules with the cause as a problem). ' +
+        'and the result says where they came from (extraction). Otherwise, when the organization turned a local model on (extractionState.providerOn; its setting says extractionState.setting, see extraction_settings.get), a job reads the document in the background after this command: the receipt stays in the inbox until the job ends (extractionState.jobRunning), then it is in needs_review with the values the model read as a proposal, each with a level (see receipt.get), or it has a failed run and stays in the inbox. Without a model the rules of MARIE read the text of the document on the server (a PDF with a text layer; a photo, a scan or a PDF without text only when the server has the model files of its text recognition, see extraction_settings.get textRecognition): the receipt then goes to needs_review with a run of the method rules, or stays in the inbox when nothing useful was read; otherwise enter the values with receipt.update. ' +
+        'With a model the rules read the same text next to the model (for a photo or scan the text that the server recognised, once per document) and the two readings are merged per field: agreeing values are confirmed (reason readers_agree), different ones keep the value from the text and are marked (readers_differ), values only the rules read are marked read_by_rules; if the model fails, the values of the rules are stored instead (a run of the method rules with the cause as a problem). ' +
         'readLater: true keeps the model from starting: the receipt waits unread in the inbox until receipt.extract is called (to ask the person first what the document is for). Nothing is ever ready or booked by capture.',
       input: z.object({
         /** Metadata only: shortened and cleaned, never used as a path. */
@@ -336,7 +336,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         'Ask the local model of the organization to read the document of a receipt: one in the inbox (a retry after a failed run, or a receipt captured before the model was turned on), ' +
         'or, with replace: true, one in needs_review that was read before or filled by hand (the prompt got better, a first run failed half, a better model was chosen). For all receipts that wait in the inbox, see receipt.extract_inbox. ' +
         'The command returns at once; a job reads the document in the background (minutes at most), then stores the run. Poll receipt.get: extractionState.jobRunning is true meanwhile. ' +
-        'A PDF with a text layer is also read by the rules of MARIE and the two readings are merged per field (reasons readers_agree, readers_differ, read_by_rules); when the model fails on a first reading, the values of the rules are stored with the cause as a problem, on a second reading (replace) the receipt stays as it is and a failed run is stored. ' +
+        'The text of the document (a text layer, or for a photo or scan the text recognised by the server) is also read by the rules of MARIE and the two readings are merged per field (reasons readers_agree, readers_differ, read_by_rules); when the model fails on a first reading, the values of the rules are stored with the cause as a problem, on a second reading (replace) the receipt stays as it is and a failed run is stored. ' +
         'What replace does: every header value the new run reads OVERWRITES the value of the receipt, also one a person changed; a value the run does not read stays as it is. ' +
         'The lines of the receipt (with their categories, tax codes, private shares and asset choices) are REPLACED by the lines the run proposes, but only if the run proposes at least one; a run without lines leaves the lines alone. ' +
         'The receipt stays in needs_review. A failed run changes nothing on the receipt and is stored as a failed run; if the receipt was changed or left needs_review while the model read, the run is stored and not applied (outcome not_applied). ' +
@@ -407,21 +407,21 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
     defineCommand({
       name: 'receipt.store_extraction',
       description:
-        'For the extraction job of the server only (channel job; every other caller is refused with job_only): stores a run of a local model (method model, the default) or of the rules that read the text layer of a PDF (method rules, no provider, no model) for the file of a receipt and, ' +
+        'For the extraction job of the server only (channel job; every other caller is refused with job_only): stores a run of a local model (method model, the default) or of the rules that read the text layer of a PDF or the text recognised from a scan or photo (method rules, no provider, no model) for the file of a receipt and, ' +
         'when the receipt is still in the inbox, proposes its values (header, payment hints, one line per row of the tax breakdown whose arithmetic passed; a category and a tax code only where the job assigned a category or the document names the supply as above) ' +
         'and moves it to needs_review. A note of the text layer that says "intra-Community supply" gives the acquisition tax code of the organization\'s country to the lines of an expense receipt without tax ' +
         '(only when the country module has exactly one such code, and not for a supplier whose VAT id starts with the organization\'s own country code). If the receipt was changed meanwhile, the run is kept and the receipt is left alone (outcome not_applied). A failed run (result.status failed) ' +
         'stores a problem code and no values. A rules run takes no provider, model, digest, categories, replaces or failure result (a failed or empty reading stores no run); its supplier name is never the reader\'s guess: the command ' +
         'looks the VAT id up among the contacts and the earlier receipts of the same direction (name_by_vat_id) and, else, the guess (supplierNameGuess, never stored or audited) as a search key (name_by_search); none found, no name. ' +
         'A rules run may carry modelFailure (the code of a model that was asked first and failed): its problem is added to the run, the receipt gets the values of the rules. ' +
-        'A model run may carry rulesVersion: the rules read the text layer of the PDF next to the model and the prediction is the merge of both (reasons readers_agree, readers_differ, read_by_rules); the stored pipeline version is then ' +
+        'A model run may carry rulesVersion: the rules read the text of the document (text layer or recognised text) next to the model and the prediction is the merge of both (reasons readers_agree, readers_differ, read_by_rules); the stored pipeline version is then ' +
         '"<pipelineVersion>+<rulesVersion>", and for such a run the VAT id of the merge, when the rules read it, looks up the supplier name in the books first (name_by_vat_id, the model\'s name differing from it adds readers_differ), ' +
         'else the model\'s name stays, and only when the model gave none supplierNameGuess may find one by search (it belongs to a rules run or a model run with rulesVersion). ' +
         'The confidence in the input is a rule value, not a probability. Neither the proposed values nor the receipt are part of the audit log or of the output; read the result with receipt.get.',
       input: z.object({
         receiptId: id,
         fileId: id,
-        /** `model` (default): a run of a local model. `rules`: the rules over the text layer of a PDF (ADR-0060). Each takes only its own fields. */
+        /** `model` (default): a run of a local model. `rules`: the rules over the text layer of a PDF or the recognised text of a scan or photo (ADR-0060). Each takes only its own fields. */
         method: z.enum(['model', 'rules']).default('model'),
         /** Model runs only. */
         provider: z.string().min(1).max(50).optional(),
@@ -431,7 +431,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         modelDigest: z.string().min(1).max(200).nullable().optional(),
         /** What the reader guessed for the supplier's name (rules runs only): a search key for the names of the books, never a value, never stored, never audited. */
         supplierNameGuess: z.string().min(1).max(300).optional(),
-        /** Model runs only: the rules read the text layer of the PDF next to the model and `result.prediction` is the merge of both (ADR-0060 slice 3). The version of the rules. */
+        /** Model runs only: the rules read the text of the document next to the model and `result.prediction` is the merge of both (ADR-0060 slice 3). The version of the rules. */
         rulesVersion: z
           .string()
           .regex(/^[A-Za-z0-9._-]{1,40}$/)

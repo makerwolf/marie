@@ -238,7 +238,7 @@ export const modelExtractionOutput = z.object({
   createdAt: z.string(),
 });
 
-/** A run of the rules that read the text layer of a PDF (ADR-0060): no provider, no model, no network. */
+/** A run of the rules that read the text layer of a PDF or the recognised text of a scan or photo (ADR-0060): no provider, no model, no network. */
 export const rulesExtractionOutput = z.object({
   method: z.literal('rules'),
   /** `applied`: the values went into the receipt (a proposal). `not_applied`: the receipt had been changed meanwhile and was left alone. A run that read nothing is not stored. */
