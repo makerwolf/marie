@@ -219,7 +219,7 @@ export const sameWorking = (left: Working, right: Working): boolean =>
   left.logoFileId === right.logoFileId &&
   left.letterPaperFileId === right.letterPaperFileId &&
   left.letterPaperFollowingFileId === right.letterPaperFollowingFileId &&
-  JSON.stringify(left.extraImageFileIds) === JSON.stringify(right.extraImageFileIds) &&
+  canonical(left.extraImageFileIds) === canonical(right.extraImageFileIds) &&
   canonical(left.layout) === canonical(right.layout);
 
 /** Moves the item at `index` by `delta` places (up or down); returns the list itself when it cannot move. */

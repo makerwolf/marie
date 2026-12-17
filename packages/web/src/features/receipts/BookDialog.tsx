@@ -110,7 +110,7 @@ export function BookDialog({
   const paid = parseMoneyText(paidText);
   const paidProblem = !foreign || viaMovement ? undefined : paid.ok ? (paid.minor <= 0 ? 'positive' : undefined) : paid.code === 'empty' ? 'required' : paid.code === 'ambiguous' ? 'ambiguous' : 'invalid';
   const rate = parseRateText(rateText);
-  const rateProblem = selected.kind === 'collective' || rateText.trim() === '' || rate.ok ? undefined : rate.code === 'zero' ? 'zero' : 'invalid';
+  const rateProblem = rateText.trim() === '' || rate.ok ? undefined : rate.code === 'zero' ? 'zero' : 'invalid';
   // The day the server takes the rate of (the same rule as `receipt.book`): the supply date, the payment date when the supply lies after it.
   // Income under cash-basis VAT (the tax profile of the payment day): the day the money was received (ADR-0045 section 6).
   const profiles = useCommandQuery('tax_profile.list', {}, { staleTime: 5 * 60_000, enabled: income && foreign });
@@ -359,8 +359,6 @@ export function BookDialog({
                 <VatRateLine receipt={receipt} baseCurrency={baseCurrency} day={vatRateDay} manualRate={rate.ok ? rate.rate : undefined} onMissing={openRateField} />
                 {selected.kind === 'movement' ? (
                   <p data-testid="book-fx-from-movement">{w('bookPay.fx.amount', { amount: i18n.money(Math.abs(selected.movement.openAmount), selected.movement.currency) })}</p>
-                ) : selected.kind === 'collective' ? (
-                  <p data-testid="book-fx-from-movement">{w('bookPay.fx.collective', { amount: i18n.money(Math.abs(selected.entry.transaction.openAmount), selected.entry.transaction.currency) })}</p>
                 ) : (
                 <div className="field">
                   <label htmlFor="book-paid-base">{w('book.fx.paid', { base: baseCurrency })}</label>
@@ -383,7 +381,6 @@ export function BookDialog({
                   {(triedForm || paidProblem === 'ambiguous' || paidProblem === 'invalid') && paidProblem !== undefined && <div className="field-error">{w(`book.fx.paid.error.${paidProblem}`)}</div>}
                 </div>
                 )}
-                {selected.kind !== 'collective' && (
                 <details
                   open={rateOpen}
                   onToggle={(event) => setRateOpen(event.currentTarget.open)}
@@ -408,7 +405,6 @@ export function BookDialog({
                     {rateProblem !== undefined && <div className="field-error">{t(`book.fx.rate.error.${rateProblem}`)}</div>}
                   </div>
                 </details>
-                )}
               </div>
             )}
             {selected.kind === 'collective' ? (

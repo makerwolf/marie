@@ -296,7 +296,7 @@ Rückfrage offen, sagt das ein Satz oben im Dialog mit einem Link; das Buchen bl
      der Vorschau den Entwurf verwerfen und zum Formular zurückgehen. Bei einer Sammelzahlung fehlt das Feld: Die
      Buchung übernimmt dort ihren Text von der Kontobewegung.
    - Bei fremder Währung kommen Felder für den bezahlten Betrag und den Kurs dazu
-     ([fremdwaehrung.md](fremdwaehrung.md)). Mit einer Kontobewegung entfällt der Betrag: es gilt, was von ihr offen ist. Bei einer Sammelzahlung entfallen auch Betrag und Kurs; die Seite nennt nur den offenen Rest der Kontobewegung, MARIE legt den Kurs bei der Buchung selbst fest.
+     ([fremdwaehrung.md](fremdwaehrung.md)). Mit einer Kontobewegung entfällt der Betrag: es gilt, was von ihr offen ist.
    - **Entwurf erstellen und ansehen** legt einen Buchungsentwurf an. Es ist noch nichts gebucht.
 2. **Vorschau der Buchung**: Der Entwurf mit seinen Zeilen, dazu **Bitte beachten** mit Warnungen, etwa wenn die
    Steuer auf dem Beleg vom Satz des Codes abweicht, der Zeitpunkt der Steuer angenommen wurde oder der Satz sich

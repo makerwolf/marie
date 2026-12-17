@@ -379,26 +379,6 @@ describe('BookDialog: the real bank accounts and the movements that fit', () => 
     expect(api.callsTo('POST /api/commands/bank_transaction.settle')[0]?.body).toEqual({ id: 't-g', parts: [{ receiptId: 'r-1' }, { receiptId: 'r-2' }] });
   });
 
-  it('a foreign receipt in a payment of several documents shows the amount used and asks for no amount or rate', async () => {
-    const usd = { ...receipt('r-usd', '2026-05-03', 'Software Inc', 'USD'), kind: 'invoice', paymentHints: {}, fx: null };
-    const group = { transaction: movement('t-g', { amount: -240_00, openAmount: -240_00, currency: 'USD' }), rule: 'numbers', sum: 240_00, ambiguous: false, strong: true, reasons: [{ code: 'number_in_remittance', number: 'ER-1' }], documents: [{ kind: 'receipt', id: 'r-usd', number: 'ER-1', name: 'Software Inc', openAmount: 120_00, date: '2026-05-03' }, { kind: 'receipt', id: 'r-2', number: 'ER-2', name: 'Software Inc', openAmount: 120_00, date: '2026-05-04' }] };
-    const api = mockApi(
-      routes(
-        { 'POST /api/commands/bank_transaction.suggest_for_receipt': () => ok(answer({ collective: [group] })), 'POST /api/commands/fx_rate.find': () => ok({ rate: { currency: 'USD', date: '2026-05-03', source: 'ecb', rate: '1.10000000' } }), 'POST /api/commands/bank_transaction.settle': () => ok(booked) },
-        BANK_SCOPES,
-        usd,
-      ),
-    );
-    const { user, dialog } = await openDialog('/receipts/r-usd');
-    await user.click(await within(dialog).findByRole('radio', { name: /Sammelzahlung/u }));
-    expect(within(dialog).queryByLabelText(/Bezahlter Betrag/u)).not.toBeInTheDocument();
-    expect(within(dialog).queryByLabelText(/Kurs/u)).not.toBeInTheDocument();
-    expect(within(dialog).getByTestId('book-fx-from-movement')).toHaveTextContent('240,00');
-    await user.click(within(dialog).getByRole('button', { name: /Entwurf erstellen/u }));
-    await within(dialog).findByTestId('book-via');
-    expect(api.callsTo('POST /api/commands/bank_transaction.settle')[0]?.body).toEqual({ id: 't-g', parts: [{ receiptId: 'r-usd' }, { receiptId: 'r-2' }] });
-  });
-
   it('a foreign receipt booked on a movement asks for no paid amount and sends none', async () => {
     const usd = { ...receipt('r-usd', '2026-05-03', 'Software Inc', 'USD'), kind: 'invoice', paymentHints: {}, fx: null };
     const suggestion = { transaction: movement('t-usd', { amount: -92_00, openAmount: -92_00 }), step: 2, reasons: [{ code: 'number_in_remittance', number: 'ER-1' }], strong: false };
