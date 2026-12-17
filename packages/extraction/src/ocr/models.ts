@@ -7,7 +7,7 @@ import manifest from '../../ocr-models.json' with { type: 'json' };
 export type OcrModelFile = 'det.onnx' | 'rec.onnx' | 'rec.yml';
 
 /** Part of the pipeline version of a run: another model or another way to read gives another name. */
-export const OCR_VERSION = `${manifest.version}-1`;
+export const OCR_VERSION = `${manifest.version}-2`;
 
 /** True when every file is there with the right size. The checksum is checked when a file is loaded. */
 export async function ocrModelsPresent(folder: string): Promise<boolean> {
