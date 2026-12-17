@@ -1216,7 +1216,28 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   line result stay at 0,00 after the save; it passed in two full runs and three
   times alone: not looked into.
 
+- Receipts dated before what the country module knows (built 2026-12-17, no
+  migration, docs/spikes/0012 "As built (2026-12-17)"): the form shows the
+  codes of the booking's date, else of the first known day, and the booking
+  takes the rate of the payment day (`rateByPaymentDate`, now for any receipt
+  so dated, also through a bank movement or a collective payment); whether
+  the payment day's rate is right for such a supply was not checked at the
+  source (tax advisor); a code valid only from the payment day shows only
+  once a booking entry exists; nothing after the last known day; the header
+  shows "Vorläufiges Zahlungsdatum" / "Zahlungsdatum" from the booking entry;
+  no e2e; not seen by eye or on a phone; the sentences were not read by the
+  owner. In the e2e run of 2026-12-17 `bank-settle.spec.ts` "case 1, keyboard
+  only" did not reach its element once (with `receipts` and `bank` beside it)
+  and passed alone.
+
 ## Waiting for the owner
+
+- Receipts dated before 2025 (2026-12-17): `pnpm web:build`, restart the
+  server (no migration); the installation on port 3950: `deploy/marie
+  update`. Open the parking ticket of Stadt Salzburg (imported, 2024): the
+  sentence above the lines, choose the tax code the document shows, mark it
+  ready and book it with its payment of 2025; look at "Vorläufiges
+  Zahlungsdatum" in the header. Enter the Tesla under vehicles.
 
 - Review of 2026-12-17: `pnpm db:migrate` (migration 0099), `pnpm web:build`,
   restart the server; the installation on port 3950: `deploy/marie update`.
