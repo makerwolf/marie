@@ -15,6 +15,10 @@
  *    entry without tax fields (a payment to the tax office, a credit from it) are a payment (debit) or a credit (credit) of the tax office.
  *    So a reverse charge with deduction, which carries both lines, nets to zero. A non-deductible reverse charge leaves a credit remainder
  *    and shows as VAT received `[uncertain]`: the guide says tax the recipient owes is left out (Q-78); the profit of the ledger counts it.
+ *  - under the gross treatment the input tax that was not deducted and sits in an expense line (the line is net plus tax, its tax snapshot
+ *    says how much) moves from the line of its account to the line of VAT paid (E 2 note 24: "die verausgabte (abzugsfähige oder nicht
+ *    abzugsfähige) USt in Kennzahl 9233"), part `vat_paid_non_deductible`. Only the distribution over lines changes, no total; the correction
+ *    share of a partly deductible account still comes from the whole amount of the account. Accounts without a line stay as they are.
  *
  * Totals, defined so that `result` equals `profitOfRange` under both treatments:
  *   income   = income accounts (assigned or not) + VAT received + credits from the tax office
@@ -23,10 +27,10 @@
  */
 import { OutsideKnowledgeError, type AnnualProfitForm, type ChartTemplateAccount, type CountryModule } from '@marie/country-api';
 import type { HandlerContext } from '@marie/core';
-import { LEDGER_STORE, TAX_PROFILE_STORE, type Account, type ProfitVatTreatment, type TaxProfilePeriod, type VatLine } from './repository.js';
+import { LEDGER_STORE, TAX_PROFILE_STORE, type Account, type ProfitVatTreatment, type NonDeductibleTaxLine, type TaxProfilePeriod, type VatLine } from './repository.js';
 
-export type ReportPart = 'category' | 'non_deductible_share' | 'vat_received' | 'vat_paid' | 'tax_office_payment' | 'tax_office_credit';
-export const REPORT_PARTS: readonly ReportPart[] = ['category', 'non_deductible_share', 'vat_received', 'vat_paid', 'tax_office_payment', 'tax_office_credit'];
+export type ReportPart = 'category' | 'non_deductible_share' | 'vat_received' | 'vat_paid' | 'vat_paid_non_deductible' | 'tax_office_payment' | 'tax_office_credit';
+export const REPORT_PARTS: readonly ReportPart[] = ['category', 'non_deductible_share', 'vat_received', 'vat_paid', 'vat_paid_non_deductible', 'tax_office_payment', 'tax_office_credit'];
 
 /** An amount that lands in a form line, from one account (a system VAT account for the VAT parts). */
 export interface Piece {
@@ -57,6 +61,11 @@ export interface YearModel {
   /** Accounts with an amount and no line. */
   readonly unassigned: ReadonlyMap<string, number>;
   readonly vatLines: readonly ClassifiedVatLine[];
+  /**
+   * Under the gross treatment: the lines of expense accounts (assigned to a line) in a gross window whose input tax was not deducted. Their tax
+   * is counted in the line of VAT paid (part `vat_paid_non_deductible`), their net in the line of the account (part `category`).
+   */
+  readonly nonDeductibleLines: readonly NonDeductibleTaxLine[];
   readonly vat: { readonly received: number; readonly paid: number; readonly taxOfficePayment: number; readonly taxOfficeCredit: number };
   /** An expense account with a deductible share below 100 % whose line has no correction line in the form. */
   readonly uncorrectedShares: readonly string[];
@@ -180,8 +189,16 @@ export async function buildYearModel(context: HandlerContext, module: CountryMod
 
   const lineOfAccount = new Map<string, string>();
   const pieces: Piece[] = [];
+  const windows = grossWindows(periods, year);
+  const paidLineKey = form?.vatNetPresentation?.paid;
+  // The input tax inside expense lines that was not deducted, per window; only where the form has a line of VAT paid.
+  const nonDeductibleAll: NonDeductibleTaxLine[] = [];
+  if (paidLineKey !== undefined) {
+    for (const window of windows) for (const line of await ledger.nonDeductibleTaxLines(window)) if (line.currency === baseCurrency) nonDeductibleAll.push(line);
+  }
   const unassigned = new Map<string, number>();
   const uncorrected: string[] = [];
+  const movedLines: NonDeductibleTaxLine[] = [];
   let corrections = 0;
   for (const account of accountList) {
     if (account.kind !== 'income' && account.kind !== 'expense') continue;
@@ -189,13 +206,20 @@ export async function buildYearModel(context: HandlerContext, module: CountryMod
     const lineKey = categoryKey === null ? undefined : lineOfCategory.get(categoryKey);
     if (lineKey !== undefined && sectionOf.get(lineKey) === account.kind) lineOfAccount.set(account.id, lineKey);
     const amount = amounts.get(account.id) ?? 0;
-    if (amount === 0) continue;
     const assigned = lineOfAccount.get(account.id);
+    const accountTaxLines = assigned === undefined ? [] : nonDeductibleAll.filter((line) => line.accountId === account.id);
+    const moved = accountTaxLines.reduce((sum, line) => sum + line.nonDeductibleTax, 0);
+    if (amount === 0 && moved === 0) continue;
     if (assigned === undefined) {
       unassigned.set(account.id, amount);
       continue;
     }
-    pieces.push({ lineKey: assigned, accountId: account.id, part: 'category', amount });
+    if (paidLineKey !== undefined && moved !== 0) {
+      movedLines.push(...accountTaxLines);
+      pieces.push({ lineKey: paidLineKey, accountId: account.id, part: 'vat_paid_non_deductible', amount: moved });
+    }
+    // The whole amount of the account (net plus the tax that moves) is what the correction share is taken from.
+    if (amount - moved !== 0) pieces.push({ lineKey: assigned, accountId: account.id, part: 'category', amount: amount - moved });
     if (account.kind === 'expense' && account.deductibleBp < 10_000) {
       const rule = form?.nonDeductibleCorrections.find((candidate) => candidate.lineKey === assigned);
       if (rule === undefined) {
@@ -212,7 +236,7 @@ export async function buildYearModel(context: HandlerContext, module: CountryMod
 
   // The VAT under the gross treatment.
   const vatLines: VatLine[] = [];
-  for (const window of grossWindows(periods, year)) {
+  for (const window of windows) {
     for (const line of await ledger.vatLines(window)) if (line.currency === baseCurrency) vatLines.push(line);
   }
   const { classified, pieces: vatPieces } = classifyVat(vatLines, accounts);
@@ -221,6 +245,7 @@ export async function buildYearModel(context: HandlerContext, module: CountryMod
   const vatLineOf: Record<ReportPart, string | undefined> = {
     category: undefined,
     non_deductible_share: undefined,
+    vat_paid_non_deductible: undefined,
     vat_received: presentation?.received,
     vat_paid: presentation?.paid,
     tax_office_payment: presentation?.taxOfficePayment,
@@ -253,6 +278,7 @@ export async function buildYearModel(context: HandlerContext, module: CountryMod
     pieces,
     unassigned,
     vatLines: classified,
+    nonDeductibleLines: movedLines,
     vat,
     uncorrectedShares: uncorrected,
     totals: { income, expenses, result, corrections, resultAfterCorrections: result + corrections },

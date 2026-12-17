@@ -242,6 +242,15 @@ export interface VatLine extends AccountLine {
   readonly entryHasTax: boolean;
 }
 
+/**
+ * A line on an expense account of a posted entry that holds input tax that was not deducted: the line is net plus tax (`posting.ts`,
+ * "D category net + tax") and its tax fields say so, so `nonDeductibleTax` is `tax.amount` of a line whose amount equals the base plus the tax
+ * of its snapshot (signed as the line: a reversal or a credit note is negative). A deductible line has its net only and is not listed.
+ */
+export interface NonDeductibleTaxLine extends AccountLine {
+  readonly nonDeductibleTax: number;
+}
+
 /** The position after which a page of lines continues: the order is entry date, sequence number, position. */
 export interface LinePosition {
   readonly entryDate: string;
@@ -397,6 +406,12 @@ export interface LedgerRepository {
    * lies in `[from, to]`, by entry date, sequence number and position. The annual report nets them per entry (ADR-0051).
    */
   vatLines(range: { readonly from: string; readonly to: string }): Promise<readonly VatLine[]>;
+  /**
+   * The lines on accounts of the kind expense of posted entries (without the source type `opening`) whose entry date lies in `[from, to]` and
+   * whose amount is base plus tax of their tax snapshot with a tax other than 0: the input tax inside the cost that was not deducted. By entry
+   * date, sequence number and position. The annual report moves it to the line of VAT paid under the gross treatment (ADR-0051).
+   */
+  nonDeductibleTaxLines(range: { readonly from: string; readonly to: string }): Promise<readonly NonDeductibleTaxLine[]>;
   /**
    * Like `accountMovements`, but only for the system accounts `vat_payable` and `vat_input`, and without the entries of source
    * type `opening` (the VAT carried over from the old system). Used by the profit calculation under the gross treatment.
