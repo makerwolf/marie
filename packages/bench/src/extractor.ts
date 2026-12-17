@@ -1,4 +1,4 @@
-import type { ExtractorInput as BaseExtractorInput } from '@marie/extraction';
+import type { ExtractOptions, ExtractorInput as BaseExtractorInput } from '@marie/extraction';
 import type { Prediction } from './schema.js';
 
 export type ExtractorLocation = 'local' | 'cloud';
@@ -12,7 +12,8 @@ export interface Extractor {
   readonly id: string;
   readonly version: string;
   readonly location: ExtractorLocation;
-  extract(file: ExtractorInput): Promise<Prediction>;
+  /** `options.text`: the text of the document, read once by the caller (the joint extractor); absent: the extractor reads it itself. */
+  extract(file: ExtractorInput, options?: ExtractOptions): Promise<Prediction>;
   /**
    * Optional. Called once by the runner before the first document (after the
    * privacy guard); a rejection aborts the run. For checks that must not be
