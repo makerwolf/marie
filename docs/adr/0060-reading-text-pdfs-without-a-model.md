@@ -472,3 +472,27 @@ set, reviewed labels, on the owner's machine. Shares of the documents, right / w
 - Too few to change the table of section 4 for the date. If a larger run shows the same, the date is the field where the model's value should stand.
 - Limits: the rules were written with this split in view, the held-out split was not used; the labels of the old system are wrong in part (the owner's sample: for
   the date more often unclear than right), above all for net; one model, one run; the supplier's name is not compared (no books in the benchmark).
+
+## As built (2026-12-17, review fixes, `text-rules-3`)
+
+The follow-up review of 2026-12-17 (M-1 to M-8, M-10, M-11) was checked against the code with a failing test each; all of them held. `TEXT_RULES_VERSION`
+is `text-rules-3`. The measurements above belong to `text-rules-2` and were not repeated.
+
+- **Mixed rates with a 0 % row.** The H-1 fix wanted a tax label or a `0,00` on every 0 % line and so refused `Porto  0 %  50,00` beside a 20 % row. The
+  strict condition now applies only to a solution made of 0 % alone (and that is refused while any other rate is printed); a 0 % row beside rows of another
+  rate needs its printed `0 %` outside a discount word and a breakdown that adds up to a total. An aborted search (too many combinations, or a rate with more
+  than 24 amounts beside other rates) confirms nothing: no breakdown and no lone total (M-10).
+- **Amounts.** "Gesamtpreis" is a strong total label only on the line of the amount, not as the header of an item column (M-2); a minus before or behind the
+  amount counts with a space, a currency sign or brackets, `Summe - 12,00` (a dash after a word) does not (M-5).
+- **Numbers.** A token is no number when it is a date as a whole (`RE-2026-03-15` is a number), when it is the front of an amount or an amount, when it stands
+  farther from its label than `LEFT_MAX_GAP` line heights, or more than `ABOVE_MAX_LINES` below it (M-1).
+- **Identifiers.** All 26 known ISO codes and the signs of the other dollars are read for the currency, so a Euro footnote on a Czech invoice means no
+  currency (M-3); a Romanian id of up to five digits needs its label (M-4); an Irish id of the old form with `+` or `*` is refused instead of shortened.
+- **Tax note, kind, seller.** Negations of a tax note are whole words, `No.` and `No:` are the abbreviation of "number" (M-6); "Rechnungskorrektur" and
+  "Korrekturrechnung" count as credit words everywhere and no longer as invoice words, "Invoice to" is no invoice title (M-7); a seller label counts only in
+  the run of the value or the run right before it, a company that stands in another column or is a floor ("2. OG") or a weight ("5 KG") does not end the seller's
+  block (M-8). `taxNoteOf` takes the text with its spaces now (the model path passes `evidence.upper`).
+- **Labels.** A value halfway between two lines does not take the label of a line that has a value of its own further right; the remembered place of a label
+  includes the end of the span (M-11).
+- Limits: the thresholds of the new checks were set from invented documents; the benchmark of `text-rules-3` against the private splits is the owner's run.
+  M-9 (OCR box scaling) is not part of this work.

@@ -21,7 +21,7 @@ import { RULE_CONFIDENCE, scored, type ConfidenceSpec, type Fields } from './uti
 export { vatIdsInText, type OwnIdentity } from './identifiers.js';
 
 /** Changes with every change of what the rules read or how sure they are; stored with a run. */
-export const TEXT_RULES_VERSION = 'text-rules-2';
+export const TEXT_RULES_VERSION = 'text-rules-3';
 
 export interface TextRulesOptions {
   /** Read the supplier's name from a company legal form (default true). A guess by nature: switchable so that it can be measured apart. */
@@ -59,7 +59,7 @@ export function readByRules(evidence: PdfTextEvidence, own: OwnIdentity = NO_IDE
 
   const reading = readKind(ctx);
   // a title that is both an invoice and a credit note: neither the kind nor the amounts are stated
-  const note = taxNoteOf(ctx.compact);
+  const note = taxNoteOf(ctx.text);
   const amounts = reading.conflict ? null : readAmounts(ctx, note !== null);
   const kind = reading.conflict ? undefined : finalKind(reading, amounts === null ? 'none' : amounts.printedNegative ? 'negative' : 'positive');
   setKind(kind, fields);
