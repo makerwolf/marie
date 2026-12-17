@@ -438,7 +438,7 @@ Built: the rules and the model read the same PDF, and the two readings are merge
   sentence says that the value of the text is entered; the name (from the books) and the kind (sometimes the model's) have sentences of their own. `readers_agree` and
   `read_by_rules` have no sentence. The texts of the setting page that said MARIE reads no receipts without a model (a leftover of slice 2) are corrected.
 - **Benchmark.** The extractor `joint` beside `ollama-vision` and `text-rules` takes the options of both and merges with `mergeReadings`; a failing model leaves the
-  rules' values (without their name guess), as on the server. Not run on real data yet.
+  rules' values (without their name guess), as on the server.
 
 Deviation: none from the design. Existing tests of the server that run a real PDF through a mock model (the model alone) now give the job a reader without text
 (`pdfText`), so that they stay about the model alone; the joint reading has its own file, `receipt-joint-reading.test.ts`.
@@ -447,5 +447,28 @@ Limits: the value the model read instead is not shown or stored (a person sees t
 over a model breakdown that adds up (a total before a discount, a deposit, read the same by the rules, then also stands where the model was right); a receipt
 waiting in the model queue shows no values of the rules; the text layer is read twice (once for the rules, once inside the model's extractor); the three reasons
 come with the first merge only, an older run has none; the rules' guess of the name is used as a search key only when the model gave none; the name test of two
-unrelated names knows no abbreviations ("Muster" for "Muster Handels" is related, "MH" is not); never run against a real model and the owner's receipts; the new
+unrelated names knows no abbreviations ("Muster" for "Muster Handels" is related, "MH" is not); never run through the server with a real model; the new
 sentences were not read by the owner.
+
+### Measured (2026-12-17)
+
+The model alone and the joint reading (`gemma4:12b`, rules with the own VAT id from the set) over the same 100 documents of the development split of the owner's
+set, reviewed labels, on the owner's machine. Shares of the documents, right / wrong / missing; fields without labels left out.
+
+| Field | Model alone | Joint |
+|---|---|---|
+| Gross | 87 / 10 / 3 | 86 / 11 / 3 |
+| Net | 53 / 33 / 14 | 52 / 33 / 15 |
+| Document date | 87 / 7 / 6 | 84 / 10 / 6 |
+| Document number | 74 / 20 / 6 | 75 / 19 / 6 |
+| VAT id (of 56 labelled) | 48 / 8 / 0 | 53 / 3 / 0 |
+| Tax breakdown | 43 / 52 / 5 | 45 / 49 / 6 |
+| Currency | 94 / 3 / 3 | 93 / 4 / 3 |
+
+- **Agreement is the gain.** Where both read the same, the value was right for gross in 98 %, the VAT id in all, the date in 96 %, the number in 94 %; where only
+  the model read one, for gross in 81 %, the date in 91 %, the number in 74 %. Agreement covers 36 to 48 of the 100 documents per field (59 for the currency).
+- **The values hardly change**, because the two rarely differ (1 to 8 % per field). Where they differ, the rules were right for every VAT id; the number was even; for
+  the date the model was right more often than the rules (4 to 1), and the one gross and the one currency were the model's. Every such field says "Bitte prüfen".
+- Too few to change the table of section 4 for the date. If a larger run shows the same, the date is the field where the model's value should stand.
+- Limits: the rules were written with this split in view, the held-out split was not used; the labels of the old system are wrong in part (the owner's sample: for
+  the date more often unclear than right), above all for net; one model, one run; the supplier's name is not compared (no books in the benchmark).

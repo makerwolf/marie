@@ -1148,9 +1148,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   in `receipts.spec.ts` and `extraction-settings.test.ts`, other specs not run
   by the subagent); the sentences were not read by the owner.
 - Rules and model together (ADR-0060 slice 3, built 2026-12-17, limits in its "As built (2026-12-17, slice 3)"):
-  never run against a real model and the owner's receipts; the value the model read instead is not shown or stored;
+  measured with the benchmark on 100 real receipts (table in the ADR: where both agree the gross is right in 98 %, where they differ on the date the
+  model is right more often, too few to change the rule), never run through the server with a real model; the value the model read instead is not shown or stored;
   the rules' amounts win even over a model breakdown that adds up; a receipt in the model queue shows no values of the
-  rules; the text layer is read twice; the benchmark extractor `joint` was not run on real data; the sentences were not
+  rules; the text layer is read twice; the sentences were not
   read by the owner; the existing server tests of the model alone now hand the job a PDF reader without text.
 - Local text recognition for scans and photos (ADR-0059, built 2026-12-16,
   no migration, limits in docs/spikes/0045): measured on synthetic receipts
@@ -1202,8 +1203,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   own); the installation on port 3950: `deploy/marie update`. With the model set up upload a PDF invoice with a text layer
   and look at the marks (agreeing values quiet, "Bitte prüfen" with the sentence where they differ) and at the new
   sentence in the note; switch the model off in the network (or choose a model name that is not there) and upload a PDF:
-  the receipt should land in "Zu prüfen" with the values of the text and the cause. Then run the benchmark
-  once with `--extractor joint` over the private set and compare with `ollama-vision` and `text-rules`.
+  the receipt should land in "Zu prüfen" with the values of the text and the cause.
 
 - Text recognition for scans (2026-12-16): `pnpm install`, `pnpm
   ocr:models`, `pnpm web:build`, restart the server (no migration); the
