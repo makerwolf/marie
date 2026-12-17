@@ -114,7 +114,7 @@ export const onThisMachine = (origin: string): boolean => {
 /** The pipeline version stored with a run that failed before an extractor existed (no file, or an address the extractor refused). */
 const UNREAD_PIPELINE = 'unread';
 
-/** The fields of a reading by rules that make it worth storing (ADR-0060): the same test for a reading without a model and for one next to a model that failed. */
+/** The fields of a reading by rules that make it worth storing (ADR-0060): the same test for a reading without a model and for one next to a model that failed. A copy of `rulesUseful` of `@marie/extraction` (this file does not load that package at start); a test holds them together. */
 export function rulesUseful(fields: object): boolean {
   return ['gross', 'issueDate', 'documentNumber', 'supplierVatId'].some((name) => (fields as Record<string, { value?: unknown } | undefined>)[name]?.value != null);
 }

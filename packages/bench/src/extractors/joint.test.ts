@@ -6,6 +6,7 @@ import { layoutFromStrings, startMockOllama, type MockOllama } from '@marie/extr
 import { loadDataset } from '../dataset.js';
 import { runBenchmark } from '../run.js';
 import { createExtractor } from './index.js';
+import { createJointExtractor } from './joint.js';
 
 const SYNTHETIC = join(import.meta.dirname, '..', '..', 'fixtures', 'synthetic');
 const TILL = join(SYNTHETIC, 'documents', 'till-1.pdf');
@@ -87,4 +88,18 @@ describe('joint extractor of the benchmark (ADR-0060 slice 3)', () => {
     // the model's own check used the same text: its value stands in the text
     expect(fields.supplierVatId?.reasons).toEqual(expect.arrayContaining(['readers_agree']));
   }, 60_000);
+});
+
+describe('fallback of the joint extractor when the model fails', () => {
+  const failing = { id: 'm', version: 'm1', location: 'local', extract: async () => { throw new Error('model down'); } } as never;
+  const rulesOf = (fields: object) => ({ id: 'r', version: 'r1', location: 'local', extract: async () => ({ fields }) }) as never;
+  const file = { path: 'x.pdf', bytes: new Uint8Array([1]), mimeType: 'application/pdf' };
+
+  it('keeps what the rules read only when it is useful, as the server does (a currency alone is not)', async () => {
+    const only = { currency: { value: 'EUR', confidence: 0.9, reasons: [] } };
+    await expect(createJointExtractor(failing, rulesOf(only)).extract(file)).rejects.toThrow('model down');
+    const useful = { ...only, gross: { value: 4304, confidence: 0.9, reasons: [] } };
+    const { fields } = await createJointExtractor(failing, rulesOf(useful)).extract(file);
+    expect(fields.gross?.value).toBe(4304);
+  });
 });
