@@ -3,7 +3,7 @@
  * Ollama, schema-constrained JSON out, interpretation and confidence in code.
  * See docs/spikes/0009-ollama-extractor-notes.md.
  */
-import type { Extractor, ExtractorInput } from '../input.js';
+import type { ExtractOptions, Extractor, ExtractorInput } from '../input.js';
 import { PredictionSchema, type Prediction } from '../schema.js';
 import type { OcrPort } from '../ocr/index.js';
 import { inProcessPdf, type PdfProcessor } from './pdf-port.js';
@@ -131,18 +131,22 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
       };
     },
 
-    async extract(file: ExtractorInput): Promise<Prediction> {
+    async extract(file: ExtractorInput, extra?: ExtractOptions): Promise<Prediction> {
       const model = await verified();
       verifiedModel = model;
       let pages: RenderedPages;
       let evidence: TextEvidence | null = null;
+      // The caller read the text already (the job: once, for the rules and for this check): it is awaited after the model's call, a failure of it is no text.
+      const handed = extra?.text;
       if (file.mimeType === 'application/pdf') {
         pages = await pdfProcessor.render(file.bytes, { maxPages, maxLongSide });
-        try {
-          const text = await pdfProcessor.text(file.bytes);
-          evidence = buildEvidence(text.lines, text.layout);
-        } catch {
-          evidence = null;
+        if (handed === undefined) {
+          try {
+            const text = await pdfProcessor.text(file.bytes);
+            evidence = buildEvidence(text.lines, text.layout);
+          } catch {
+            evidence = null;
+          }
         }
       } else if (file.mimeType === 'image/jpeg' || file.mimeType === 'image/png') {
         pages = await prepareImage(file.bytes, { maxPages, maxLongSide });
@@ -151,7 +155,12 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
       }
       // A scan or photo has no text of its own: the text recognition reads it while the model works. It never fails a run.
       const recognised =
-        evidence !== null || ocr === undefined
+        handed !== undefined
+          ? handed.then(
+              (text) => (text === null ? null : buildEvidence(text.lines, text.layout, text.source)),
+              () => null,
+            )
+          : evidence !== null || ocr === undefined
           ? undefined
           : ocr.read({ bytes: file.bytes, mimeType: file.mimeType, maxPages }).then(
               (text) => buildEvidence(text.lines, text.layout, 'ocr'),

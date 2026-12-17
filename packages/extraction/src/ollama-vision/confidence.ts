@@ -21,7 +21,7 @@ import type { LayoutLine } from './layout.js';
 import { ibanChecksumValid, parseAmount, parseDate } from './parse.js';
 import type { LabelId } from './labels.js';
 import { checkRole, type RoleResult } from './roles.js';
-import { amountSpans, dateSpans, DATE_PATTERNS, identifierSpans, textSpans, type Span } from './spans.js';
+import { amountSpans, moneyAmounts, dateSpans, DATE_PATTERNS, identifierSpans, textSpans, type Span } from './spans.js';
 
 export const CONFIDENCE = {
   /** supplier name, address, currency: found in the PDF text / not found though a text layer exists / no text layer to check against */
@@ -417,10 +417,7 @@ export function withConfidence(converted: Converted, evidence: TextEvidence | nu
   };
 
   // The two rules below were chosen on one part of a private set of receipts and checked once on another (docs/spikes/0045, "Without a label").
-  const money = new Set<number>();
-  for (const line of layout ?? []) {
-    for (const s of amountSpans(line.text)) if (s.value > 0 && /[.,]\d{2}$/.test(line.text.slice(s.start, s.end))) money.add(s.value);
-  }
+  const money = moneyAmounts((layout ?? []).map((line) => line.text));
   const grossAmount = typeof v.gross === 'number' ? Math.abs(v.gross) : null;
   /**
    * No label stands beside it, and none is needed: there is nothing else it could be. The date only for recognised text: a scan or photo is

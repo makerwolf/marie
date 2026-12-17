@@ -236,3 +236,17 @@ describe('mergeReadings: the amounts are one block', () => {
     });
   });
 });
+
+describe('mergeReadings: the rules over recognised text (ADR-0060 slice 4)', () => {
+  const recognised = ['ocr_grounded', 'role_confirmed', 'recognised_once'];
+
+  it('a value capped at 0.8 that the model confirms reaches the level supported (0.9)', () => {
+    const out = merged({ issueDate: f('2026-03-10', 0.8, ...recognised), gross: f(450, 0.7, 'ocr_grounded', 'only_on_document', 'recognised_once') }, { issueDate: f('2026-03-10', 0.6, 'ocr_grounded'), gross: f(450, 0.6, 'ocr_grounded') });
+    expect(out['issueDate']).toEqual({ value: '2026-03-10', confidence: 0.9, reasons: [...recognised, 'readers_agree'] });
+    expect(out['gross']?.confidence).toBe(0.9);
+    expect(out['gross']?.reasons).toContain('readers_agree');
+  });
+  it('a value the model contradicts keeps the capped confidence', () => {
+    expect(merged({ issueDate: f('2026-03-10', 0.8, ...recognised) }, { issueDate: f('2026-03-11', 0.9, 'ocr_grounded') })['issueDate']).toEqual({ value: '2026-03-10', confidence: 0.8, reasons: [...recognised, 'readers_differ'] });
+  });
+});

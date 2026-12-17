@@ -70,6 +70,11 @@ function runOf(line: LayoutLine, label: LabelMatch): { start: number; end: numbe
   return { start: before < 0 ? 0 : before + 2, end: after < 0 ? line.text.length : after };
 }
 
+/** Whether a layout holds text the rules can read (the test of `createContext`): the one question "does this PDF have a text layer?" of the job. */
+export function hasUsableText(layout: readonly LayoutLine[]): boolean {
+  return createContext(layout) !== null;
+}
+
 /** Null when the layout holds no usable text. */
 export function createContext(layout: readonly LayoutLine[]): TextContext | null {
   const lines = layout.filter((line) => line.text.length <= MAX_LINE_CHARS).slice(0, MAX_LINES);

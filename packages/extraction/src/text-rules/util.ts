@@ -30,6 +30,10 @@ export const RULE_CONFIDENCE = {
   companyName: { confidence: 0.6, reasons: ['grounded', 'role_unknown'] },
   currency: { confidence: 0.9, reasons: ['grounded'] },
   kind: { confidence: 0.8, reasons: ['kind_keyword'] },
+  /** The only amount of money on a recognised document, no label (ADR-0060 slice 4). */
+  onlyAmount: { confidence: 0.7, reasons: ['grounded', 'only_on_document'] },
+  /** What no check protects against a misread character, on recognised text: at most this sure (ADR-0060 slice 4). */
+  recognisedCap: 0.8,
   /** Credit note amounts negated by the convention, not read (as ollama-vision: at most 0.5). */
   signInferredCap: 0.5,
 } as const;
