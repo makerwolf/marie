@@ -48,6 +48,8 @@ export const CONFIDENCE = {
     identifier: { confirmed: 0.95, unknown: 0.6, notIdentifier: 0.3 },
     /** net, tax, gross, grounded: own label or not, times arithmetic result (a failed check is 0.30 in both) */
     amount: { confirmed: { pass: 0.97, none: 0.9 }, unknown: { pass: 0.9, none: 0.6 } },
+    /** issue date or gross without a label that is the only date or the only money amount on the document (ADR-0059 "Without a label") */
+    only: 0.9,
     /** VAT ID and IBAN, grounded and valid: own label / no label */
     id: { confirmed: 0.95, unknown: 0.8 },
   },
@@ -414,6 +416,38 @@ export function withConfidence(converted: Converted, evidence: TextEvidence | nu
     });
   };
 
+  // The two rules below were chosen on one part of a private set of receipts and checked once on another (docs/spikes/0045, "Without a label").
+  const money = new Set<number>();
+  for (const line of layout ?? []) {
+    for (const s of amountSpans(line.text)) if (s.value > 0 && /[.,]\d{2}$/.test(line.text.slice(s.start, s.end))) money.add(s.value);
+  }
+  const grossAmount = typeof v.gross === 'number' ? Math.abs(v.gross) : null;
+  /**
+   * No label stands beside it, and none is needed: there is nothing else it could be. The date only for recognised text: a scan or photo is
+   * mostly a till receipt with one date; in a text layer the only date was the date of the document in three of four cases.
+   */
+  const only = (name: RoleFieldName): boolean => {
+    if (e === null || grounded[name] !== true || roles[name]?.role !== 'role_unknown') return false;
+    if (name === 'issueDate') return e.source === 'ocr' && e.dates.size === 1;
+    return name === 'gross' && money.size === 1 && grossAmount !== null && money.has(grossAmount);
+  };
+  /**
+   * The total also stands beside a tax label or a way of paying ("inkl. 20 % MwSt 120,00", "Bankomat 120,00"). That is no doubt about a total
+   * that is the largest amount on the document and the sum of a net and a tax amount that are both printed.
+   */
+  const largestTotal = (name: RoleFieldName): boolean =>
+    name === 'gross' &&
+    grossAmount !== null &&
+    arithmetic.gross === 'pass' &&
+    grounded.net === true &&
+    grounded.tax === true &&
+    v.net !== 0 &&
+    v.tax !== 0 &&
+    money.has(grossAmount) &&
+    grossAmount === Math.max(...money) &&
+    (roles.gross?.occurrences ?? []).every((o) => o.label === null || o.label === 'gross' || o.label === 'tax' || o.label === 'paymentMethod');
+  const doubtful = (name: RoleFieldName): boolean => ambiguous(name) && !largestTotal(name);
+
   /** Role stage for a grounded value; returns the cap/base chosen by `table` and the reason codes. */
   const roleReasons = (name: RoleFieldName): string[] => {
     const result = roles[name];
@@ -421,7 +455,8 @@ export function withConfidence(converted: Converted, evidence: TextEvidence | nu
     if (layout === null) return ['role_not_checked'];
     if (result === undefined) return reasons;
     reasons.push(result.role);
-    if (ambiguous(name)) reasons.push('role_ambiguous');
+    if (only(name)) return [...reasons, 'only_on_document'];
+    if (ambiguous(name)) reasons.push(largestTotal(name) ? 'largest_amount' : 'role_ambiguous');
     const s = shared.get(name);
     if (s !== undefined) reasons.push('shared_occurrence');
     return reasons;
@@ -429,9 +464,10 @@ export function withConfidence(converted: Converted, evidence: TextEvidence | nu
   /** Caps from the cross-field rules and the role conflict. */
   const roleCap = (name: RoleFieldName, c: number): number => {
     const result = roles[name];
+    if (only(name)) return c;
     let out = c;
     if (result?.role === 'role_conflict') out = Math.min(out, CONFIDENCE.role.conflict);
-    if (ambiguous(name)) out = Math.min(out, CONFIDENCE.role.ambiguousCap);
+    if (doubtful(name)) out = Math.min(out, CONFIDENCE.role.ambiguousCap);
     const s = shared.get(name);
     if (s === 'claimed') out = Math.min(out, CONFIDENCE.role.conflict);
     if (s === 'contested') out = Math.min(out, CONFIDENCE.role.contestedCap);
@@ -534,7 +570,7 @@ export function withConfidence(converted: Converted, evidence: TextEvidence | nu
     let c: number;
     if (g === true) {
       reasons.push(...roleReasons(name));
-      c = roleCap(name, roleOf(name) === 'role_confirmed' ? CONFIDENCE.role.date.confirmed : CONFIDENCE.role.date.unknown);
+      c = roleCap(name, only(name) ? CONFIDENCE.role.only : roleOf(name) === 'role_confirmed' ? CONFIDENCE.role.date.confirmed : CONFIDENCE.role.date.unknown);
     } else c = textConfidence(g);
     if (orderBroken) {
       c = Math.min(c, CONFIDENCE.dateOrderBroken);
@@ -587,7 +623,7 @@ export function withConfidence(converted: Converted, evidence: TextEvidence | nu
     let c: number;
     if (g === true) {
       const table = roleOf(name) === 'role_confirmed' ? CONFIDENCE.role.amount.confirmed : CONFIDENCE.role.amount.unknown;
-      c = check === 'fail' ? CONFIDENCE.amount.fail : table[check];
+      c = check === 'fail' ? CONFIDENCE.amount.fail : only(name) ? CONFIDENCE.role.only : table[check];
       c = roleCap(name, c);
     } else c = amountConfidence(g, check);
     set(name, value, capSign(c), reasons);
