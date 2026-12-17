@@ -78,6 +78,24 @@ The version of a run names the OCR (`…-ocr:ppocrv5-latin-mobile-1`). The
 text it read is document content: it is used in memory and neither stored
 nor logged.
 
+### 6. Without a label (2026-12-17)
+
+A value is confirmed by the label of its own field beside it. A till receipt
+prints its date without one, so on real scans most dates and totals stayed
+"Bitte prüfen" although they were found. Three rules were added:
+
+| Field | Confirmed without its label when | Where |
+|---|---|---|
+| Date of the document | it is the only date on the document | recognised text only |
+| Gross | it is the only amount of money (two decimals) on the document | recognised text and text layer |
+| Gross | it stands beside its label and also beside a tax label or a way of paying, is the largest amount, and net and tax (both printed, not zero) add up to it | recognised text and text layer |
+
+The first two give the reason `only_on_document`, the third
+`largest_amount` in place of `role_ambiguous`. A failed sum, a broken order
+of dates and the label of another field still win. The measurement, and the
+rules it spoke against, are in
+[spike 0045](../spikes/0045-local-ocr-notes.md#without-a-label-2026-12-17).
+
 ## Consequences
 
 - A scan is marked like a PDF: what is confirmed is quiet, and the marks

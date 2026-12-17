@@ -81,9 +81,50 @@ recognition. The script printed counts only, no value was read.
 - Whether the `supported` values are right was not counted: these receipts
   have no checked labels.
 
+## Without a label (2026-12-17)
+
+Three rules of ADR-0059 section 6, measured without a model on the private
+set of receipts with the booked values as labels (mostly not checked by
+hand). A script took every date and every amount printed on a document as a
+candidate, the wrong ones too, and counted how often a candidate that a rule
+confirms is the booked value: the case of a model that names any value of
+the page. The rules were chosen on the development part and then looked at
+once on the held-out part. The finished code was run the same way and gave
+the same shares.
+
+| Rule | Text | Development | Held-out | Applies to (documents) |
+|---|---|---|---|---|
+| The only date | recognised | 98.6 % | 97.1 % | 67 % |
+| The only amount | recognised | 100 % | 100 % | 20 to 22 % |
+| The only amount | text layer | 98.1 % | 100 % | 4 to 9 % |
+| The largest total | recognised | 100 % | 100 % | 9 to 15 % |
+| The largest total | text layer | 100 % | 100 % | 5 to 6 % |
+
+Not taken:
+
+- The only date in a text layer: right in about three of four cases, few
+  documents.
+- The largest amount without a label: 53 %; printed twice as well: 94 %
+  on scans, 86 % in a text layer.
+- A total that also stands beside the label of the net amount: 90 % in a
+  text layer.
+
+On the 11 real scans above, with the new rules: 80 of 122 values
+`supported` instead of 69, the issue date on 8 of 11 instead of 2, the gross
+on 8 of 11 instead of 3. The service date stays `check` everywhere: a model
+likes to copy the date of the receipt into it. Document numbers without a
+label (6 of 11) are untouched.
+
+The same run showed that the rules of before are weaker than their names: a
+date beside the label "Datum" was the booked one in 69 to 76 % of the
+candidates in a text layer, an amount beside a label of the gross in about
+half. A model names the right candidate more often than that; how often
+was not measured here.
+
 ## Known limits
 
-- Real receipts: 11 only, without a count of right and wrong. Whether
+- Real receipts through the model: 11 only, without a count of right and
+  wrong. Whether
   crumpled or faded paper, handwriting and stamps were among them is not
   known.
 - The thresholds of the levels were set for a text layer and are used for
