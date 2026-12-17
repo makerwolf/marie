@@ -4,6 +4,7 @@
  *          [--out <file>] [--split dev|heldout|all] [--labels original|reviewed|verified-only] [--target-precision 0.995]
  *          [--limit <n>]   first n documents of the split, in manifest order (smoke runs)
  *        ollama-vision: --model <tag> [--ollama-url http://127.0.0.1:11434] [--max-pages 3] [--max-long-side 1600] [--timeout <seconds>] [--num-ctx <n>] [--prompt <version>] [--ocr <folder of the model files>]
+ *        joint: the options of ollama-vision and of text-rules together (rules and model read each document and are merged field by field; the supplier's name is the model's)
  *        text-rules: [--own-vat <id>]... [--own-vat-from-set] [--no-company-name]   (reads the PDF text by rules, no model; the own VAT id is never taken for the supplier's)
  * Relative paths are resolved against the directory pnpm was started in.
  */
@@ -17,7 +18,7 @@ import { mostCommonVatId } from './extractors/text-rules.js';
 import { formatMarkdown, formatText } from './report.js';
 import { runBenchmark } from './run.js';
 
-const USAGE = `Usage: bench --dataset <dir> --extractor <${EXTRACTOR_IDS.join('|')}> [--out <file>] [--split dev|heldout|all] [--labels original|reviewed|verified-only] [--target-precision <0..1>] [--limit <n>]\n  ollama-vision: --model <tag> [--ollama-url <loopback url>] [--max-pages <n>] [--max-long-side <px>] [--timeout <seconds>] [--num-ctx <n>] [--prompt <version>] [--ocr <folder>]\n  text-rules: [--own-vat <id>]... [--own-vat-from-set] [--no-company-name]`;
+const USAGE = `Usage: bench --dataset <dir> --extractor <${EXTRACTOR_IDS.join('|')}> [--out <file>] [--split dev|heldout|all] [--labels original|reviewed|verified-only] [--target-precision <0..1>] [--limit <n>]\n  ollama-vision: --model <tag> [--ollama-url <loopback url>] [--max-pages <n>] [--max-long-side <px>] [--timeout <seconds>] [--num-ctx <n>] [--prompt <version>] [--ocr <folder>]\n  text-rules: [--own-vat <id>]... [--own-vat-from-set] [--no-company-name]\n  joint: the options of both (the supplier's name is the model's)`;
 
 async function main(argv: string[]): Promise<void> {
   const args = argv.filter((a, i) => !(a === '--' && i === 0));

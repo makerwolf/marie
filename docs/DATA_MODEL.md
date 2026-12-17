@@ -301,7 +301,13 @@ back, a manual one before a fetched one.
 - `rules` (ADR-0060, migration 0098): the rules over the text layer of a PDF;
   `outcome` (`applied`, `not_applied`), `pipeline_version` (`TEXT_RULES_VERSION`),
   `duration_ms`; no provider, model or digest; `result` is empty. A run is
-  stored only when the rules read something useful.
+  stored only when the rules read something useful. A rules run that was stored
+  because a model failed carries that failure among its `problems` (a code such
+  as `timeout`); no other column changes.
+  A `model` run that the rules took part in (ADR-0060 slice 3) has the version
+  of the rules behind a plus sign in `pipeline_version` (`<extractor>+<rules and
+  merge>`), and its field rows carry the reasons `readers_agree`,
+  `readers_differ` or `read_by_rules`.
 
 `extraction_field`, written once, one row per value a model or rules run proposed:
 `run_id`, `name` (a field of the receipt), `value` (as proposed; document

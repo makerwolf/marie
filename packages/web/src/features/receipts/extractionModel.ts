@@ -18,6 +18,7 @@ export type FieldLevel = ModelField['level'];
  * `absent_hinted`, `absent_no_hint`, `required_missing`: such a field has no value to mark) are not here.
  */
 export const LOWERING_REASONS = [
+  'readers_differ',
   'derived_from_totals',
   'kind_sign_mismatch',
   'arithmetic_failed',
@@ -42,6 +43,8 @@ export type LoweringReason = (typeof LOWERING_REASONS)[number];
 
 /** The sentence of a field says why it is not quiet: its first lowering reason in the fixed order; none for a quiet field. */
 export function tellingReason(field: Pick<ModelField, 'level' | 'reasons'>, options: { noTextLayerSaidOnce: boolean }): LoweringReason | 'name_by_vat_id' | 'unconfirmed' | undefined {
+  // The rules that read the text and the model read different things (ADR-0060 slice 3): this is the most telling thing about the field, also for a name from the books.
+  if (field.reasons.includes('readers_differ')) return 'readers_differ';
   // A name taken from the books is not "found in the document", also when it is quiet: the sentence says where it comes from (ADR-0060 section 5).
   if (field.reasons.includes('name_by_vat_id')) return 'name_by_vat_id';
   if (field.level === 'supported') return undefined;
@@ -53,6 +56,18 @@ export function tellingReason(field: Pick<ModelField, 'level' | 'reasons'>, opti
   return options.noTextLayerSaidOnce && field.reasons.includes('no_text_layer') ? undefined : 'unconfirmed';
 }
 
+/** The rules that read the text layer took part in this run (ADR-0060 slice 3): one of their three reasons stands on some field. */
+export function readTogetherWithRules(run: ModelRun): boolean {
+  return run.fields.some((field) => field.reasons.includes('readers_agree') || field.reasons.includes('readers_differ') || field.reasons.includes('read_by_rules'));
+}
+
+/** The code of the model's failure when this is a run of the rules that was stored instead of it (ADR-0060 slice 3); undefined for a run of the rules alone. */
+export function modelFailureOf(run: Extract<Extraction, { method: 'rules' }>): string | undefined {
+  return run.problems.find((problem) => MODEL_FAILURE_CODES.has(problem.code))?.code;
+}
+
+const MODEL_FAILURE_CODES: ReadonlySet<string> = new Set(['provider_unreachable', 'timeout', 'provider_refused', 'provider_error', 'invalid_output', 'file_unreadable', 'extraction_error']);
+
 /** Every proposed value comes from a document without a text layer: the note says so once and the fields do not repeat it. */
 export function allWithoutTextLayer(run: ModelRun): boolean {
   return run.fields.length > 0 && run.fields.every((field) => field.reasons.includes('no_text_layer'));
@@ -63,9 +78,14 @@ export function checkedByTextRecognition(run: ModelRun): boolean {
   return run.fields.some((field) => field.reasons.includes('ocr_grounded') || field.reasons.includes('ocr_not_found'));
 }
 
+/** Two readers differ: for the name and the kind the value entered need not be the one from the text, so they have sentences of their own. */
+function differingReason(name: FieldName): 'readers_differ' | 'readers_differ_name' | 'readers_differ_kind' {
+  return name === 'supplierName' ? 'readers_differ_name' : name === 'kind' ? 'readers_differ_kind' : 'readers_differ';
+}
+
 export interface FieldMarkInfo {
   readonly level: FieldLevel;
-  readonly reason: LoweringReason | 'name_by_vat_id' | 'unconfirmed' | undefined;
+  readonly reason: LoweringReason | 'readers_differ_name' | 'readers_differ_kind' | 'name_by_vat_id' | 'unconfirmed' | undefined;
   /**
    * Where a proposal for a line comes from (ADR-0057 section 6): `content` (the category from what the document says was bought) and
    * `category` (the tax code from the default of the category). `books`: the supplier's name was taken from the contacts or earlier receipts of the
@@ -151,7 +171,8 @@ export function marksOf(extraction: Extraction | null, untouched: (name: FieldNa
     if (isLineField(field.name)) continue; // per line, below
     if (!field.unchanged || !untouched(field.name)) continue;
     const fromBooks = field.reasons.includes('name_by_vat_id') || field.reasons.includes('name_by_search');
-    marks[field.name] = { level: field.level, reason: tellingReason(field, { noTextLayerSaidOnce }), ...(fromBooks && { source: 'books' as const }) };
+    const telling = tellingReason(field, { noTextLayerSaidOnce });
+    marks[field.name] = { level: field.level, reason: telling === 'readers_differ' ? differingReason(field.name) : telling, ...(fromBooks && { source: 'books' as const }) };
   }
   // The two line fields: a mark per line that still holds the proposal and for which no quiet history mark stands. Each such mark is one field to look at.
   const lineMarks = [...lineMarksOf(extraction, lineState).values()];
