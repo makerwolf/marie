@@ -6,6 +6,14 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 
 ### New
 
+- **PDFs, photos and scans are read without a model** (ADR-0060): MARIE reads the
+  text of a PDF on your server and proposes the values the document itself
+  confirms (amount, date, number, VAT id, currency). With a model both
+  readings are compared and agreeing values are confirmed. Photos and scans
+  are read the same way through the text recognition of the server, with
+  fewer values and more "please check" (no document number; a date, a VAT id or a
+  lone amount is marked as read once). Run `pnpm ocr:models` once; without the
+  files photos and scans stay in the inbox as before.
 - **Scans and photos are checked too:** a text recognition on the server reads
   them a second time, and MARIE marks which values of the model it confirms.
   Without Docker run `pnpm ocr:models` once.

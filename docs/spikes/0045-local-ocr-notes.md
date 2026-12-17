@@ -150,6 +150,22 @@ was not measured here.
 
 ## Recognised text and the tax note (ADR-0057)
 
-A tax note ("Innergemeinschaftliche Lieferung") is read from a text layer
-only. The same words in recognised text give no tax code: the text
-recognition checks values, it proposes none.
+Changed by ADR-0060 slice 4 (2026-12-17): the rules state a tax note from recognised text too. The text recognition alone still proposes nothing; the rules over its
+text do, with the confidence 0.8 and the reason `recognised_once`, so the mark on the tax code asks for a look as it did for a text layer. The earlier reason for leaving
+it out ("the recognition checks values, it proposes none") no longer holds, because ADR-0059 section 1 changed with slice 4. Older text of this section, kept for the
+record: a tax note was read from a text layer only, and the same words in recognised text gave no tax code.
+
+## Rules over the recognised text (ADR-0060 slice 4, 2026-12-17)
+
+The rules of ADR-0060 over the recognised text of 315 scans and photos of the development split (reviewed labels, shares only):
+
+| Field | Right | Wrong |
+|---|---|---|
+| Issue date | 66 % | 0.3 % |
+| Gross without the only-amount rule | 30 % | 4.4 % |
+| Gross with it | 54 % | 4.8 % (the rule alone: right in 99 % of its cases) |
+| Document number | 33 % | 15 % (not stated: limit 12 %) |
+| VAT id of the labelled ones | 87 % | 4.5 % |
+
+Net and tax could not be judged (where the gross was right and the net differed, the label holds no tax at all). Beside `gemma4:12b` on 100 scans the gross is the same in
+53 of 54 cases and the date in 63 of 63. The decisions that follow are in ADR-0060 "As built (2026-12-17, slice 4)".
