@@ -207,12 +207,12 @@ export function readAmounts(ctx: TextContext, hasTaxNote: boolean): AmountReadin
 /**
  * Recognised text only (ADR-0060 slice 4): when nothing else is confirmed and exactly one distinct amount of money (two decimals, above zero) stands on the
  * whole document, it is the gross: there is nothing else it could be. The same count as the model path's rule of the only amount (`moneyAmounts`).
+ * A printed minus says nothing here: it stands on a slip that shows a debit of the payer's account, not only on a credit (measured: 11 of 77 on the development
+ * split, all of them expenses). The amount is negative only when the document calls itself a credit note.
  */
 export function readOnlyAmount(ctx: TextContext): AmountReading | null {
-  const places = ctx.lines.flatMap((line) => moneyIn(line.text));
   const distinct = moneyAmounts(ctx.lines.map((line) => line.text));
   if (distinct.size !== 1) return null;
   const gross = [...distinct][0] as number;
-  const mine = places.filter((place) => place.value === gross);
-  return { kind: 'only_amount', gross, rows: [], printedNegative: mine.length > 0 && mine.every((place) => place.negative) };
+  return { kind: 'only_amount', gross, rows: [], printedNegative: false };
 }

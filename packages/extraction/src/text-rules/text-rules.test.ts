@@ -587,6 +587,12 @@ describe('recognised text of a scan or photo (ADR-0060 slice 4)', () => {
     expect(scan(['Bäckerei Mustermann', 'Kassenbon', 'Semmeln  4,50', 'Filiale 12  Kasse 3'])).toHaveProperty('gross');
   });
 
+  it('a minus before the only amount is a debit on a payment slip, not a credit', () => {
+    const f = scan(['Tankstelle Mustermann', 'Kartenzahlung', 'Betrag  -4,50']);
+    expect(f.gross).toEqual({ value: 450, confidence: 0.7, reasons: ['ocr_grounded', 'only_on_document', 'recognised_once'] });
+    expect(f.documentKind?.value).not.toBe('credit_note');
+  });
+
   it('a credit note makes the only amount negative by convention, and says so', () => {
     const f = scan(['Gutschrift', 'Lieferant Mustermann', 'Betrag  4,50']);
     expect(f.documentKind?.value).toBe('credit_note');

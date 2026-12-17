@@ -1154,10 +1154,9 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   rules; the text layer is read twice; the sentences were not
   read by the owner; the existing server tests of the model alone now hand the job a PDF reader without text.
 - Scans and photos read by the rules (ADR-0060 slice 4, built 2026-12-17, no migration, limits in its "As built (2026-12-17, slice 4)"):
-  measured on the development split only (the held-out split is open); a photo upload now costs a child process of up to about 1 GB
+  measured on both splits (tables in the ADR): amounts that add up are unmarked but wrong in about one of ten scans; a photo upload now costs a child process of up to about 1 GB
   for a few seconds, also without a model; a scan uploaded before stays in the inbox until uploaded again; the lane of the rules is shared
-  with the text PDFs; a scanned page inside a PDF with text is not read; no document number is stated from recognised text; the
-  existing e2e specs that upload photos were not all run (only `receipts` and `extraction-settings`); never run through the server with a
+  with the text PDFs; a scanned page inside a PDF with text is not read; no document number is stated from recognised text; never run through the server with a
   real photo and the real model files; the sentences were not read by the owner and nothing was seen by eye or on a phone. This
   changes ADR-0059 section 1 (the recognition proposes through the rules and runs without a model) and makes the next item partly outdated.
 - Local text recognition for scans and photos (ADR-0059, built 2026-12-16,
