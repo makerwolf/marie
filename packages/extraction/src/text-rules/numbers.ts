@@ -15,6 +15,8 @@ const MIN_LABEL_CHARS = 5;
 const MIN_TOKEN_CHARS = 3;
 /** The value right after a label: separators, then a token of letters, digits and a few joiners. */
 const TOKEN_AFTER_LABEL = /^[\s:.#-]*([A-Za-z0-9][A-Za-z0-9/_.-]*)/;
+/** A payment card number after a label: masked ("****1234", "XXXX XXXX XXXX 1234") or in groups of four digits. */
+const CARD_NUMBER = /^[\s:.#-]*(?:[*xX•]{2,}[\s*xX•-]*\d{2,4}\b|\d{4}(?:[\s-]?\d{4}){3}\b|\d{13,19}\b)/;
 /** A label that makes the value somebody else's ("Ihre Referenz" is the customer's reference). */
 const OTHERS_REFERENCE = new Set(['ihre', 'ihr', 'your', 'customer', 'kunden']);
 
@@ -61,6 +63,7 @@ function valuesBeside(ctx: TextContext, id: LabelId): Beside[] {
       if (label.id !== id || label.end - label.start < MIN_LABEL_CHARS) return;
       if (id === 'paymentReference' && OTHERS_REFERENCE.has(fold(line.text.slice(0, label.start)).trim().split(/\s+/).at(-1) ?? '')) return;
       const after = line.text.slice(label.end);
+      if (CARD_NUMBER.test(after)) return;
       const match = TOKEN_AFTER_LABEL.exec(after) ?? undefined;
       let token = match?.[1];
       if (match !== undefined && token !== undefined) {
