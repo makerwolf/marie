@@ -74,7 +74,7 @@ test('a line above the limit is capitalised in the review, with the hint, the pr
   await page.goto(`/receipts/${receiptId}`);
   const line = page.getByTestId('amount-line').first();
   // Above the limit: said so, before anything is chosen.
-  await expect(line.getByTestId('asset-limit')).toContainText(/Über 1\.000,00\s€: muss als Anlage aktiviert werden\./u);
+  await expect(line.getByTestId('asset-limit')).toContainText(/Über 1\.000,00\s€: Einen Gegenstand, den Sie länger als ein Jahr nutzen, müssen Sie als Anlage aktivieren\./u);
   await expect(line.getByLabel('Anlagenklasse')).toHaveCount(0);
 
   // The keyboard reaches the switch and turns it on with Space.
@@ -329,4 +329,59 @@ test('without a completed import there is no carry-over date: no "Anlage überne
   await expect(page.getByTestId('take-over-unavailable')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Anlage übernehmen' })).toHaveCount(0);
   await expect(page.getByTestId('asset-candidates')).toHaveCount(0);
+});
+
+test('a line up to the limit offers the asset choice only behind a fold, by keyboard; the low-value category removes it', async () => {
+  const accounts = await owner.command<{ accounts: { id: string; kind: string; templateKey: string | null }[] }>('account.list', { activeOnly: true });
+  const officeId = (accounts.accounts.find((account) => account.templateKey === 'AT:ea.office_supplies') as { id: string }).id;
+  const captured = await owner.command<{ receipt: { id: string } }>('receipt.capture', {
+    fileName: 'monitor.pdf',
+    contentBase64: makePdf(['Elektro Handel GmbH', 'Rechnung E-12 vom 10.12.2026', 'Monitor', 'Summe 600,00 EUR inkl. 20 % USt']).toString('base64'),
+  });
+  await owner.command('receipt.update', {
+    id: captured.receipt.id,
+    kind: 'invoice',
+    supplierName: 'Elektro Handel GmbH',
+    documentNumber: 'E-12',
+    issueDate: '2026-12-10',
+    currency: 'EUR',
+    netTotal: 500_00,
+    taxTotal: 100_00,
+    grossTotal: 600_00,
+    lines: [{ description: 'Monitor', accountId: officeId, taxCodeKey: 'AT:vat.standard', net: 500_00, tax: 100_00 }],
+  });
+
+  await page.goto(`/receipts/${captured.receipt.id}`);
+  const line = page.getByTestId('amount-line').first();
+  // Up to the limit nothing but one quiet question: no switch, no limit sentence.
+  const fold = line.getByTestId('asset-fold');
+  await expect(fold).toBeVisible();
+  await expect(fold).toContainText('Trotzdem als Anlage aktivieren?');
+  await expect(line.getByRole('checkbox', { name: 'Als Anlage aktivieren' })).toHaveCount(0);
+  await captureScreen(page, '50-review-asset-fold', { settle: async () => line.getByTestId('asset-fold').scrollIntoViewIfNeeded() });
+
+  // The keyboard reaches the question, Enter opens it, the switch is next, Space turns it on.
+  await line.getByLabel('Betrag laut Beleg').focus();
+  await tabsTo(page, (name) => name === 'Trotzdem als Anlage aktivieren?');
+  await page.keyboard.press('Enter');
+  await expect(line.getByTestId('asset-limit')).toContainText(/Bis 1\.000,00\s€ setzen Sie eine Anschaffung in der Regel sofort ab/u);
+  const toggle = line.getByRole('checkbox', { name: 'Als Anlage aktivieren' });
+  await page.keyboard.press('Tab');
+  await expect(toggle).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(toggle).toBeChecked();
+  await expect(toggle).toBeFocused();
+  await expect(line.getByLabel('Bezeichnung')).toHaveValue('Monitor');
+  await page.keyboard.press('Space');
+  await expect(toggle).not.toBeChecked();
+  await expect(toggle).toBeFocused();
+
+  // The low-value category is the choice "deduct at once": the block is gone.
+  const category = line.getByRole('combobox', { name: 'Kategorie' });
+  await category.fill('Geringwertige');
+  await expect(page.getByRole('listbox', { name: 'Kategorie' }).getByRole('option').first()).toBeVisible();
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(category).toHaveValue(/Geringwertige/u);
+  await expect(line.getByTestId('asset-line')).toHaveCount(0);
 });

@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { callCommand } from '../../api/client';
 import { commandQuery } from '../../api/hooks';
 import { useRefreshBank } from './bankQueries';
@@ -11,6 +11,7 @@ import { FilteredEmpty, ListToolbar, activeFilterCount, emptyListFilters, period
 import { MarkOf, useOpenInquiryExtra, useInquiryMarks, useOpenInquiryIds } from '../inquiries/marks';
 import { useDebounced } from '../receipts/useDebounced';
 import { BANK_FILTER_OPTIONS, TX_FILTERS, counterpartyOf, type TxFilter } from './bankModel';
+import type { RowAnchor } from './rowAnchor';
 import { SignedAmount, StateBadge } from './parts';
 import { SeriesProposalsBlock } from './SeriesProposals';
 import styles from './Bank.module.css';
@@ -37,6 +38,8 @@ export function TransactionList({
   filters,
   currency,
   selectedId,
+  wide,
+  anchor,
   onFilter,
   onFilters,
   onSearch,
@@ -47,6 +50,9 @@ export function TransactionList({
   filters: ListFilters;
   currency: string;
   selectedId: string | undefined;
+  /** Beside a panel the page stays put; a transaction as a page of its own starts at the top. */
+  wide: boolean;
+  anchor: RowAnchor;
   onFilter: (filter: TxFilter) => void;
   onFilters: (filters: ListFilters) => void;
   onSearch: (text: string) => void;
@@ -84,6 +90,12 @@ export function TransactionList({
   });
   const list = useRef<HTMLUListElement>(null);
   const transactions = query.data?.pages.flatMap((page) => page.transactions) ?? [];
+  // The row that was clicked or the page's anchor keeps its place once the panel (or the list again) has been drawn.
+  const shown = transactions.length;
+  useLayoutEffect(() => {
+    anchor.track(selectedId);
+    anchor.restore();
+  }, [anchor, selectedId, shown]);
   const marks = useInquiryMarks('bank_transaction', transactions.map((transaction) => transaction.id));
 
   // Transactions with one of the owner's private IBANs (ADR-0040): proposed, never booked by themselves.
@@ -174,6 +186,11 @@ export function TransactionList({
                   <Link
                     to="/bank"
                     search={(previous) => ({ ...previous, tx: transaction.id })}
+                    {...(wide ? { resetScroll: false } : {})}
+                    onClick={(event) => {
+                      // Only a click that changes this page: not the row already open, not "open in a new tab".
+                      if (transaction.id !== selectedId && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) anchor.remember(transaction.id);
+                    }}
                     className={styles['txRow']}
                     aria-current={transaction.id === selectedId ? 'true' : undefined}
                     tabIndex={transaction.id === selectedId || (selectedId === undefined && index === 0) ? 0 : -1}

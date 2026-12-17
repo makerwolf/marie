@@ -165,3 +165,42 @@ describe('proposals from the supplier history on the review fields (ADR-0057 sec
     expect(screen.queryByTestId('history-mark')).not.toBeInTheDocument();
   });
 });
+
+describe('the description of a line on the review fields', () => {
+  const DESCRIPTION = 'Beschreibung (freiwillig)';
+
+  it('shows what was read, keeps it when a category is proposed, and counts an edit as unsaved input without taking the marks away', async () => {
+    const dirty = vi.fn();
+    const api = show(receipt(), PROPOSAL, { onDirtyChange: dirty });
+    await waitFor(() => expect(screen.getAllByTestId('history-mark')).toHaveLength(2));
+    const field = screen.getByLabelText(DESCRIPTION);
+    expect(field).toHaveValue('Diesel');
+    expect(dirty).toHaveBeenLastCalledWith(false);
+    await userEvent.type(field, ' Super');
+    expect(dirty).toHaveBeenLastCalledWith(true);
+    expect(screen.getAllByTestId('history-mark')).toHaveLength(2);
+    await userEvent.click(screen.getByTestId('save'));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/receipt.update')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/receipt.update')[0]?.body.lines[0]).toMatchObject({ description: 'Diesel Super', accountId: FUEL });
+  });
+
+  it('follows the category while it is its name, and is saved as the name of the new category when blank', async () => {
+    const stored = receipt({ lines: [{ position: 1, description: 'Treibstoff', accountId: FUEL, taxCodeKey: 'AT:vat.standard', net: 10_000, tax: 2000, rateBpSnapshot: null, asset: null, importedAsset: false, privateShareBp: 0, privateShareNote: null }] });
+    const api = show(stored, { source: null, supplierReceipts: 0, mixed: false, lines: [] });
+    expect(await screen.findByLabelText(DESCRIPTION)).toHaveValue('Treibstoff');
+    await userEvent.click(screen.getByRole('combobox', { name: 'Kategorie' }));
+    await userEvent.clear(screen.getByRole('combobox', { name: 'Kategorie' }));
+    await userEvent.keyboard('Büro');
+    await userEvent.click(await screen.findByRole('option', { name: /Büromaterial/u }));
+    expect(screen.getByLabelText(DESCRIPTION)).toHaveValue('');
+    expect(screen.getByLabelText(DESCRIPTION)).toHaveAttribute('placeholder', 'Büromaterial');
+    await userEvent.click(screen.getByTestId('save'));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/receipt.update')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/receipt.update')[0]?.body.lines[0]).toMatchObject({ description: 'Büromaterial', accountId: OFFICE });
+  });
+
+  it('is read-only on a receipt that cannot be changed', async () => {
+    show(receipt({ status: 'booked' }));
+    expect(await screen.findByLabelText(DESCRIPTION)).toBeDisabled();
+  });
+});

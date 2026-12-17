@@ -286,6 +286,9 @@ describe('the series pages', () => {
     expect(mock.callsTo('POST /api/commands/receipt_series.update')).toHaveLength(0);
     await user.click(within(panel).getByTestId('kind-per_period'));
     await waitFor(() => expect(within(panel).getAllByTestId('total-gross')[0]).toHaveTextContent('1.200,00'));
+    // the description of the line is a field of the template, and is sent as typed
+    expect(within(panel).getByLabelText('Beschreibung (freiwillig)')).toHaveValue('Büromiete');
+    await user.type(within(panel).getByLabelText('Beschreibung (freiwillig)'), ' Berger');
     await user.click(within(panel).getByTestId('template-save'));
     await waitFor(() => expect(mock.callsTo('POST /api/commands/receipt_series.set_template')).toHaveLength(1));
     expect(mock.callsTo('POST /api/commands/receipt_series.update')[0]?.body).toMatchObject({ id: 's-1', kind: 'per_period', firstPeriod: '2027-03-01' });
@@ -293,7 +296,7 @@ describe('the series pages', () => {
       seriesId: 's-1',
       validFrom: '2027-03-01',
       currency: 'EUR',
-      lines: [{ description: 'Büromiete', accountId: 'a-exp', taxCodeKey: 'AT:vat.standard', net: 100_000, tax: 20_000 }],
+      lines: [{ description: 'Büromiete Berger', accountId: 'a-exp', taxCodeKey: 'AT:vat.standard', net: 100_000, tax: 20_000 }],
     });
   });
 

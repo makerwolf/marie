@@ -218,3 +218,88 @@ they are not instructions.
   a person's look; MARIE books only on confirmation.
 - **Model-based suggestions**: not needed for structured bank data; rules
   are explainable and testable. Can come later for the remittance text.
+
+## As built (2026-12-16): a strong match
+
+`bank_transaction.suggest` marks at most one suggestion with `strong: true`, a hint that the web app shows in a card at
+the top of the transaction panel ("Passt sehr wahrscheinlich"). Nothing is matched or booked by it; the person still
+presses "Zuordnen", and the card matches the whole amount, never a part. The rule is the pure function
+`strongMatchIndex` in `packages/bank/src/suggest.ts`, applied to the full ranking before the limit cuts it:
+
+- Only the first ranked candidate can be strong, and only with an equal amount (never step 2, never a foreign
+  currency, never step 5).
+- Step 1: strong unless the second candidate is step 1 too.
+- Step 3, or step 4 with a name that is `equal` or `contains` (not `overlap`): strong when the date lies at most
+  `STRONG_MATCH_MAX_DAYS` (60) days from the booking date (no date: not strong), no other candidate of step 3 or 4 has
+  the same date distance, and the transaction has no `taxOffice` and no `privateProposal`.
+
+The 60 days and the "same distance" tie rule are assumptions of the owner's brief, not measured on real data. The part
+amount field moved into a closed "Nur einen Teil zuordnen" below the list; closing it clears the amount.
+
+## As built (2026-12-16): from the receipt to the movement
+
+The dialog "Beleg buchen" asked only for a date and "Bank", and booked past a movement that was already there. It now
+asks `bank_transaction.suggest_for_receipt` (read only), the other direction of `bank_transaction.suggest`:
+
+- Both directions share the candidates, `rankCandidates`, `strongMatchIndex` and the settlement proposals
+  (`packages/bank/src/matching.ts`), so they cannot disagree about a step. The ranking of the movements is in
+  `receipt-suggest-rank.ts`: step, then date distance, then the newer booking.
+- A movement is `strong` only when its own forward ranking marks this receipt strong **and** no other movement is a
+  rival (step 1: a second movement at step 1; step 3 or 4: another one of step 3 or 4 at the same date distance).
+- Payments of several documents (ADR-0025) are offered when the sum is exact; a strong one replaces the strong single.
+- The dialog preselects a strong option only, never overrides a choice, and books with `bank_transaction.match`,
+  `bank_transaction.settle` or, without a movement, `receipt.book` with the id of the real bank account.
+- `bank_transaction.match` takes a `supplyDate` for a receipt, because the dialog asks for it.
+
+Limits: the newest 2000 open movements are read (`cut`), for payments of several documents the 10 nearest; a receipt in
+a foreign currency is proposed by its number only and is otherwise found by the search; a payment of several documents
+takes no supply date per receipt.
+
+## As built (2026-12-16): linking an entry that exists already
+
+An entry made on the bank account before the statement arrived left the movement open, and only `bank_transaction.match`
+with `{entryId}` could link it. `bank_transaction.suggest_entries` (read only, `bank:read` and `ledger:read`) finds such
+entries, and the bank page links them.
+
+- Candidates are what `match {entryId}` accepts; opening entries are left out. Without a text they lie at most 90 days
+  from the booking date; with a text there is no window. At most 500 are read (`cut`), the nearest by date.
+- The ranking and `strong` are those of `suggest.ts`; the amount is the part of the entry no link covers, the date is the
+  entry date, numbers and names come from the documents of its lines (else the description).
+- The card "Schon gebucht" beats the cards of a document only when it fits at least as well (`entryWins` in
+  `strongView.ts`): a match by number first, then the nearer date, a tie to the entry. Otherwise last month's entry of a
+  monthly payment would hide this month's receipt.
+- Linking makes no booking and keeps the entry date, also when the bank's date lies in another VAT period.
+
+Limits: an entry on another bank account is not found; the bulk buttons for private and series proposals, the settlement
+and `bank_transaction.suggest` itself do not look at existing entries; the 90 days are an assumption.
+
+## As built (2026-12-16): the booking text of a receipt
+
+`receipt.book` and the `{receiptId}` target of `bank_transaction.match` take an optional `description` (trimmed, 1 to 500
+characters, like `bank_transaction.book`); without it the entry is named as before (supplier and document number, else the
+file name). `bank_transaction.settle` is unchanged: its entry takes the text of the movement.
+
+- The text is part of the booking and stands in the audit log like the text of `bank_transaction.book`: `journal.post` logs the
+  whole entry anyway, so leaving it out of these two commands would hide nothing.
+- The dialog "Beleg buchen" has the field "Buchungstext (freiwillig)" prefilled with the default (`bookTextModel.ts`); it sends
+  `description` only when the trimmed text is not blank and differs from the default, for `receipt.book` and for one movement.
+  For a payment of several documents it shows a hint instead of the field.
+- Limits: the text cannot be changed after booking (reverse and book again); not seen on a phone.
+
+## As built (2026-12-17): scopes of the documents in `bank_transaction.suggest_entries`
+
+The command needs `bank:read` and `ledger:read`. What the documents of an entry say (the number and the name of an invoice; the
+document number, supplier name and payment reference of a receipt) is data of another area, so it follows the rule of
+`journal.documents`: invoice documents only with `invoices:read`, receipt documents only with `receipts:read`.
+
+- The kind without its scope is not read from the database at all (`LinkableEntriesQuery.documentKinds`). It is therefore not in
+  `documents`, not in the ranking (no step 1 or 2 by a number, no `number_*` reason, no IBAN of a receipt), not in `strong` and not
+  searched by `text`.
+- The description and the sequence number of the entry stay: they are ledger data that `journal.list` gives to every holder of
+  `ledger:read`. For an entry booked from a document the description holds the number and the party anyway, so a caller with
+  `ledger:read` alone can still find it by that text and may see a name-based step; only the fields of the documents are withheld.
+- The web app sees no change: all four web roles hold both scopes (both are scopes that only read, so the advisor roles have them too). Only an
+  agent grant that lacks one of them gets entries with `documents: []` for that kind.
+- `text` no longer marks any entry `strong` (the search ranks what the person typed for).
+- `bank_transaction.match { entryId }` refuses an opening entry (`entry_not_linkable`), in the command and in the database
+  (`bank_match_guard`, migration 0099); links stored before stay.

@@ -8,3 +8,6 @@ export { OllamaError, OllamaRefusal, OllamaTimeout, verifyLocalModel, withDefaul
 export { inProcessPdf, readPdfText, type PdfProcessor, type PdfTextEvidence } from './ollama-vision/pdf-port.js';
 export { renderPdf, type RenderOptions, type RenderedPages } from './ollama-vision/render.js';
 export { assignCategories, ASSIGN_VERSION, ASSIGN_TIMEOUT_MS, type AssignCandidate } from './ollama-vision/assign.js';
+export { createTextRules, hasUsableText, readByRules, TEXT_RULES_VERSION, vatIdsInText, type TextRulesConfig, type TextRulesOptions, type TextSource, type OwnIdentity } from './text-rules/index.js';
+export { inProcessOcr, loadNetworks, OCR_VERSION, ocrModelsPresent, recogniseDocument, type OcrDocument, type OcrPort } from './ocr/index.js';
+export { JOINT_REASONS, JOINT_VERSION, mergeReadings } from './joint/merge.js';

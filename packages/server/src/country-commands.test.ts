@@ -145,6 +145,16 @@ describe('commands of the receipt review screen', () => {
     expect(result['ok']).toBe(true);
   });
 
+  it.each(['AT:vat.reverse_charge.foreign_service', 'AT:vat.intra_community_acquisition'])('receipt.derive_amounts: %s expects 0 % on the document, warns only when tax is shown', async (taxCodeKey) => {
+    const env = setup();
+    const line = (rate: string) => ({ amount: '100,00', mode: 'net', rate, rateTyped: true, tax: '', taxTyped: false, taxCodeKey });
+    const none = await run(env, 'receipt.derive_amounts', { on: '2026-03-15', lines: [line('0')] });
+    expect(none['warnings']).toEqual([]);
+    expect(none['lines'][0]).toMatchObject({ rateBp: 0, codeRateBp: 2000 });
+    const shown = await run(env, 'receipt.derive_amounts', { on: '2026-03-15', lines: [line('20')] });
+    expect(shown['warnings']).toEqual([{ code: 'tax_shown_reverse_charge', line: 0 }]);
+  });
+
   it('receipt.derive_amounts changes nothing and refuses a bare 1.234 with a code', async () => {
     const result = await run(setup(), 'receipt.derive_amounts', { lines: [{ amount: '1.234', mode: 'gross', rate: '20', rateTyped: true, tax: '', taxTyped: false }] });
     expect(result['lines'][0]['errors']).toEqual({ amount: 'ambiguousAmount' });

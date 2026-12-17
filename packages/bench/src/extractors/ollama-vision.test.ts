@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { loadDataset } from '../dataset.js';
 import { runBenchmark } from '../run.js';
 import { createExtractor } from './index.js';
-import { createOllamaVision, EXTRACTOR_VERSION, INTERMEDIATE_JSON_SCHEMA, OllamaRefusal } from '@marie/extraction';
+import { createOllamaVision, EXTRACTOR_VERSION, INTERMEDIATE_JSON_SCHEMA, OllamaRefusal, renderPdfPage } from '@marie/extraction';
 import { startMockOllama, type MockOllama } from '@marie/extraction/testing';
 
 const SYNTHETIC = join(import.meta.dirname, '..', '..', 'fixtures', 'synthetic');
@@ -55,6 +55,59 @@ describe('ollama-vision extractor', () => {
     expect(fields.lines).toBeUndefined(); // line items are not requested in this version
   });
 
+  it('asks the text recognition only for a document without text, and goes on when it fails', async () => {
+    mock = await startMockOllama({ chat: JSON.stringify(TILL_ANSWER) });
+    const asked: string[] = [];
+    let fail = false;
+    const ocr = {
+      version: 'test-1',
+      read: async (document: { mimeType: string }) => {
+        asked.push(document.mimeType);
+        if (fail) throw new Error('no memory');
+        return { lines: ['Nimmerhandel OG Kassabon', 'Innergemeinschaftliche Lieferung', 'SUMME EUR 43,04'], layout: [] };
+      },
+    };
+    const extractor = createOllamaVision({ model: 'vision-test:8b', baseUrl: mock.url, ocr });
+    expect(extractor.version).toBe(`${EXTRACTOR_VERSION}-ocr:test-1`);
+    await extractor.extract(await input());
+    expect(asked).toEqual([]);
+    const image = { bytes: new Uint8Array(await renderPdfPage((await input()).bytes, 1, 800)), mimeType: 'image/png' };
+    const scanned = (await extractor.extract(image)).fields;
+    expect(scanned.gross?.reasons).toContain('ocr_grounded');
+    expect(scanned.taxNote).toBeUndefined(); // a tax note comes from a text layer only: recognised text checks, it proposes nothing
+    expect(asked).toEqual(['image/png']);
+    fail = true;
+    expect((await extractor.extract(image)).fields.gross?.reasons).toContain('no_text_layer');
+  });
+
+  it('aborts and awaits in-flight OCR when Ollama chat or parsing fails (H-4)', async () => {
+    mock = await startMockOllama({ chat: '{"documentKind": "invoice", "broken' });
+    let signalSeen: AbortSignal | undefined;
+    let ocrSettled = false;
+    const ocr = {
+      version: 'test-1',
+      read: (_document: { mimeType: string }, signal?: AbortSignal) =>
+        new Promise<{ lines: string[]; layout: [] }>((_resolve, reject) => {
+          signalSeen = signal;
+          signal?.addEventListener(
+            'abort',
+            () => {
+              setTimeout(() => {
+                ocrSettled = true;
+                reject(new Error('aborted'));
+              }, 30);
+            },
+            { once: true },
+          );
+        }),
+    };
+    const extractor = createOllamaVision({ model: 'vision-test:8b', baseUrl: mock.url, ocr });
+    const image = { bytes: new Uint8Array(await renderPdfPage((await input()).bytes, 1, 800)), mimeType: 'image/png' };
+    await expect(extractor.extract(image)).rejects.toThrow(/valid JSON/);
+    expect(signalSeen?.aborted).toBe(true);
+    expect(ocrSettled).toBe(true);
+  });
+
   it('sends the prompt of the chosen version, the current one by default', async () => {
     const started = await startMockOllama({ chat: JSON.stringify(TILL_ANSWER) });
     mock = started;
@@ -64,7 +117,7 @@ describe('ollama-vision extractor', () => {
     const old = createOllamaVision({ model: 'vision-test:8b', baseUrl: started.url, promptVersion: '1' });
     await old.extract(await input());
     expect(system()).not.toContain('Never copy the issue date');
-    expect(old.version).toBe('prompt1-schema2-post2');
+    expect(old.version).toBe('prompt1-schema2-post5');
     expect(() => createOllamaVision({ model: 'vision-test:8b', baseUrl: started.url, promptVersion: '9' })).toThrow(/prompt version/);
   });
 
@@ -154,7 +207,7 @@ describe('ollama-vision in the runner', () => {
       ollamaVersion: '0.40.18',
       promptVersion: '3',
       schemaVersion: '2',
-      postprocessVersion: '2',
+      postprocessVersion: '5',
       options: { temperature: 0, seed: 42 },
       render: { maxPages: 3, maxLongSide: 1600 },
     });

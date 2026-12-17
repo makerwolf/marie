@@ -57,12 +57,14 @@ describe('receipt.capture with a local model', () => {
   });
 
   /** A job over the mock Ollama. `options` is read for every request, so a test can change what the mock answers. */
-  async function withModel(options: Parameters<typeof startMockOllama>[0] & object) {
+  async function withModel(options: Parameters<typeof startMockOllama>[0] & object, joint = false) {
     const config = { ...VISION_MODEL, ...options };
     const mock = await startMockOllama(config);
     mocks.push(mock);
     const lines: string[] = [];
+    // The rules read no text unless a test asks for it: these tests are about the model alone (ADR-0060 slice 3 has its own file, receipt-joint-reading.test.ts).
     const job = new ExtractionJob({
+      ...(!joint && { pdfText: async () => ({ lines: [], layout: [] }) }),
       extractorFor: (url, model) => createOllamaVision({ model, baseUrl: url, timeoutMs: 5000 }),
       log: (line) => lines.push(line),
     });
@@ -113,6 +115,18 @@ describe('receipt.capture with a local model', () => {
     expect(lines).toEqual(['[extraction] run stored (applied)']);
     // the receipt is still only a proposal
     expect(receipt['checks'].some((check: { severity: string }) => check.severity === 'error')).toBe(true);
+  });
+
+  it('readLater: no model starts by itself; receipt.extract starts it, with the hint given then', async () => {
+    const { mock, job, env } = await withModel({ chat: answerFor('de-invoice-1') });
+    const captured = await run(env, 'receipt.capture', { fileName: 'scan.pdf', contentBase64: encodeBase64(pdf('de-invoice-1')), readLater: true });
+    await job.idle();
+    expect(captured['receipt']).toMatchObject({ status: 'inbox', extraction: null, extractionState: { providerOn: true, jobRunning: false } });
+    expect(chats(mock)).toHaveLength(0);
+
+    await run(env, 'receipt.extract', { id: captured['receipt'].id, extractionHint: 'Büromaterial' });
+    await job.idle();
+    expect(await run(env, 'receipt.get', { id: captured['receipt'].id })).toMatchObject({ status: 'needs_review', extractionHint: 'Büromaterial', extraction: { outcome: 'applied' } });
   });
 
   it('turns the amounts of a credit note into the positive amounts credited', async () => {
@@ -280,8 +294,8 @@ describe('the job', () => {
     const blob = await env.files.put(ORG, samplePdf('drain'));
     expect(job.reserve(ORG, '00000000-0000-7000-8000-000000000001')).toBe(true);
     expect(job.reserve(ORG, '00000000-0000-7000-8000-000000000002')).toBe(true);
-    job.start({ organizationId: ORG, receiptId: '00000000-0000-7000-8000-000000000001', fileId: 'f1', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', url: 'http://127.0.0.1:11434', model: 'test:1b' });
-    job.start({ organizationId: ORG, receiptId: '00000000-0000-7000-8000-000000000002', fileId: 'f2', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', url: 'http://127.0.0.1:11434', model: 'test:1b' });
+    job.start({ kind: 'model', organizationId: ORG, receiptId: '00000000-0000-7000-8000-000000000001', fileId: 'f1', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', own: { vatIds: [], ibans: [], names: [] }, url: 'http://127.0.0.1:11434', model: 'test:1b' });
+    job.start({ kind: 'model', organizationId: ORG, receiptId: '00000000-0000-7000-8000-000000000002', fileId: 'f2', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', own: { vatIds: [], ibans: [], names: [] }, url: 'http://127.0.0.1:11434', model: 'test:1b' });
     while (!started) await new Promise((r) => setTimeout(r, 5));
 
     let stopped = false;
@@ -296,5 +310,21 @@ describe('the job', () => {
     finishExtract();
     await stopPromise;
     expect(stopped).toBe(true);
+  });
+
+  it('start() after stop() starts nothing and releases the reservation (L-2)', async () => {
+    let calls = 0;
+    const job = new ExtractionJob({ extractorFor: () => ({ version: '1', extract: async () => ((calls += 1), { fields: {} } as never) }) });
+    const env = setup();
+    job.attach({ executor: env.executor, files: env.files });
+    const blob = await env.files.put(ORG, samplePdf('late'));
+    const receiptId = '00000000-0000-7000-8000-000000000009';
+    expect(job.reserve(ORG, receiptId)).toBe(true);
+    await job.stop(100);
+    job.start({ kind: 'model', organizationId: ORG, receiptId, fileId: 'f1', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', own: { vatIds: [], ibans: [], names: [] }, url: 'http://127.0.0.1:11434', model: 'test:1b' });
+    job.start({ kind: 'rules', organizationId: ORG, receiptId, fileId: 'f1', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', own: { vatIds: [], ibans: [], names: [] } });
+    await Promise.race([job.idle(), new Promise((_, reject) => setTimeout(() => reject(new Error('idle() never returned')), 1000))]);
+    expect(job.isBusy(ORG, receiptId)).toBe(false);
+    expect(calls).toBe(0);
   });
 });

@@ -1,5 +1,25 @@
 /* Layouts: the list and the editor with its properties panel and the real preview. */
 
+/* The page: header and notes above, then the preview (left) and the panel (right). From 56rem the page is as high as the window. */
+.page {
+  --page-height: calc(100dvh - 3.5rem - var(--space-6) - var(--space-4));
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.notes {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+/* Without a note there is no second gap above the editor. */
+.notes:empty {
+  display: none;
+}
+
 .editor {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -13,6 +33,11 @@
   min-width: 0;
 }
 
+.panelPane {
+  display: flex;
+  flex-direction: column;
+}
+
 .previewPane {
   display: flex;
   flex-direction: column;
@@ -20,39 +45,252 @@
 }
 
 .viewer {
+  position: relative;
   height: 70vh;
   min-height: 24rem;
 }
 
-.framesSwitch {
+.toolbar {
   display: flex;
-  align-items: center;
-  gap: var(--space-4);
   flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-3) var(--space-4);
 }
 
-.sampleRow {
-  max-width: 24rem;
+.toolbarField {
+  flex: 1 1 8rem;
+  min-width: 8rem;
+  max-width: 20rem;
+}
+
+.switches {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding-top: var(--space-5);
+}
+
+/* Over the page, outside the flow: the sentence comes and goes without moving anything. Clicks go through to the page. */
+.previewState {
+  position: absolute;
+  left: var(--space-3);
+  bottom: var(--space-3);
+  z-index: 7;
+  max-width: calc(100% - 2 * var(--space-3));
+  margin: 0;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+}
+
+.previewState:empty {
+  visibility: hidden;
+}
+
+/* While the page is drawn again: only a small turning circle, and only when drawing takes longer than a moment, so a quick redraw shows nothing at all. */
+.previewState[data-busy='true'] {
+  display: flex;
+  padding: var(--space-1);
+  border-radius: 999px;
+  animation: previewAppear 0.15s ease-out 0.3s backwards;
+}
+
+.spinner {
+  width: 1rem;
+  height: 1rem;
+  border: 2px solid var(--line);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: previewSpin 0.8s linear infinite;
+}
+
+@keyframes previewAppear {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes previewSpin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
 }
 
 @media (min-width: 56rem) {
+  /* One row in every width; from 100rem the labels stand beside their fields (below). The height belongs to the preview. */
+  .toolbar {
+    flex-wrap: nowrap;
+    align-items: flex-end;
+  }
+
+  .switches {
+    flex: none;
+    justify-content: center;
+    min-height: var(--tap);
+    padding-top: 0;
+  }
+
+  .panelPane .barState {
+    flex-basis: 6rem;
+  }
+
+  .page {
+    height: var(--page-height);
+    min-height: 36rem;
+  }
+
   .editor {
-    grid-template-columns: minmax(20rem, 28rem) minmax(0, 1fr);
+    flex: 1 1 0;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr) 28rem;
+    grid-template-rows: minmax(0, 1fr);
+    grid-template-areas: 'preview panel';
+    align-items: stretch;
+  }
+
+  .panelPane {
+    grid-area: panel;
+    min-height: 0;
   }
 
   .previewPane {
-    position: sticky;
-    top: 5rem;
+    grid-area: preview;
+    min-height: 0;
+  }
+
+  .panelScroll {
+    /* The visually hidden texts inside are positioned absolutely: this makes them part of the scrolling area, not of the page. */
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
   }
 
   .viewer {
-    height: calc(100vh - 19rem);
+    flex: 1 1 auto;
+    height: auto;
+    min-height: 0;
+  }
+
+  .panelPane .bar {
+    position: static;
+    flex: none;
+    margin-top: var(--space-3);
+  }
+}
+
+@media (min-width: 100rem) {
+  .toolbarField {
+    flex: 0 1 22rem;
+    flex-direction: row;
+    align-items: center;
+    gap: var(--space-2);
+    max-width: 22rem;
   }
 }
 
 .group {
   min-width: 0;
+  border-bottom: 1px solid var(--line);
 }
+
+.group:last-child {
+  border-bottom: 0;
+}
+
+.sectionHeading {
+  margin: 0;
+}
+
+.sectionButton {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: var(--tap);
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.sectionButton:hover {
+  background: var(--surface-sunken);
+}
+
+.sectionTitle {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.chevron {
+  flex: none;
+  width: 0.5rem;
+  height: 0.5rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(-45deg);
+  transition: transform 0.1s;
+}
+
+.group[data-open='true'] .chevron {
+  transform: rotate(45deg);
+}
+
+.group[data-open='true'] .sectionButton {
+  font-weight: 700;
+}
+
+.sectionBody {
+  padding: var(--space-2) var(--space-4) var(--space-4);
+}
+
+.sectionBody[hidden] {
+  display: none;
+}
+
+/* A problem in a section: a dot, with a text for screen readers next to it (red: error, yellow: hint). */
+.mark {
+  flex: none;
+  width: 0.75rem;
+  height: 0.75rem;
+  border-radius: 50%;
+  border: 2px solid transparent;
+}
+
+.markError {
+  background: var(--danger, #c0392b);
+  border-color: var(--danger, #c0392b);
+}
+
+.markHint {
+  background: var(--warn-soft, #f6e7a8);
+  border-color: var(--warn, #b8860b);
+}
+
+.problemLink {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
 
 .pair {
   display: grid;
@@ -87,6 +325,16 @@
   object-fit: contain;
   align-self: flex-start;
   padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: #ffffff;
+}
+
+.paperThumb {
+  max-width: 8rem;
+  max-height: 11.5rem;
+  object-fit: contain;
+  align-self: flex-start;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: #ffffff;
@@ -236,4 +484,25 @@
   padding: 0 var(--space-2) 0 0;
   font-size: var(--text-sm);
   color: var(--text-muted);
+}
+
+/* A card of the group "Zusätzliche Elemente" (ADR-0050 slice 6). */
+.extraBody {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 0.75rem);
+}
+
+.extraHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+/* The row of the guide that is chosen on the page. */
+.columnRow[data-selected='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
 }

@@ -1,6 +1,6 @@
 # ADR-0050: Layouts of outgoing documents: areas with places, the version in the snapshot, the real PDF as the preview
 
-- Status: Accepted (2026-12-11); slices 1 to 5 built
+- Status: Accepted (2026-12-11); slices 1 to 5 and five parts of slice 6 built
 - Decided by: the owner (2026-12-11, 35 questions answered in one
   session), written by the main session
 - Date: 2026-12-11
@@ -125,7 +125,8 @@ Paper is A4. Another size comes with a country module that needs it.
   base size (about 8 to 11 pt) from which the other sizes follow. Per
   element only "larger/smaller" and "bold". One accent colour for rules,
   titles and the field of the amount due.
-- **Line table**: optional columns (position number, item number, unit,
+- **Line table** (changed 2026-12-16, see "As built (three columns for
+  the numbers)"): optional columns (position number, item number, unit,
   discount) shown or hidden, and their order. Description, quantity, unit
   price, tax rate and amount are locked. MARIE computes the widths. Column
   titles stay those of the country module.
@@ -525,3 +526,280 @@ Added by the main session after the review (2026-12-11): a copied invoice takes 
 today, so a copy of an ordinary invoice follows the standard like a new draft. Not built against section 6: the layout does not go along to a final
 invoice (no command drafts one from its advance invoices; the person chooses on the draft), and a deviation changes the table columns only. The owner
 has seen none of the screens; the main session saw one e2e screenshot of the estimate deviation.
+
+## As built (slice 6, letter paper, 2026-12-11)
+
+- A layout version names `letterPaperFileId` (first page) and `letterPaperFollowingFileId` (migration 0094). The data object
+  `letterPaper { followingPages: same | own | none, statesSeller }` is optional, schema version 1. The frozen layout of a document carries both ids.
+- The files are stored through `organization_logo.store` with `purpose: letter_paper`: PNG or JPEG, at most 5 MB and 25 million pixels
+  (`letter_paper_too_large`). **A PDF as letter paper is not supported** (the renderer cannot embed PDF pages); many print shops deliver one.
+- With a paper the renderer draws the image first on each page, scaled to the page width and top-aligned, and leaves out logo or name, contact
+  block, footer and the small logo of following pages. The body keeps the standard bottom. The frame report has none of those frames.
+- `checkLayout` skips the rules for logo, contact block and free positions. MARIE cannot read an image: `statesSeller` is the person's statement
+  that the paper carries the statements of the business (the main session's decision, not asked of the owner); without it only what is still
+  printed counts (the return address line for name and address). Warnings: `letter_paper_ratio` (more than 2 % from A4),
+  `letter_paper_following_missing`.
+- Editor group "Briefpapier"; the groups of letterhead and footer are fixed while a paper is set.
+- Limits: every issued PDF embeds the image again; the EXIF orientation of a JPEG is not read; no JPEG was rendered or validated as PDF/A (a
+  PNG with alpha was, with Mustang); the upload with its purpose header has no test through the HTTP route; the limit of a logo upload is now
+  checked in the command (`file_too_large`), the schema allows the 5 MB of a paper; never tried with a real letter paper.
+
+## As built (slice 6, default layout per contact, 2026-12-11)
+
+- Migration 0095: `contact.default_layout_ref` (text with the shape check of 0079, no foreign key); `contact.create`, `update` and `import`
+  refuse an unknown or deleted layout (`layout_not_found`). The sevdesk import leaves it empty.
+- Order (`resolveDocumentLayout`): the draft's own choice, the snapshot of a reopened document, the contact's layout while it exists, the
+  organization's standard. `effectiveLayout.source` names which (the order is the main session's decision).
+- The issue freezes what the preview showed. A change of the contact's layout changes its open drafts until they are issued, no issued document.
+- The contact form shows the select only when the organization has an own layout (also in the contact dialog of the invoice editor); the
+  editors of invoice and estimate say "Vom Kontakt (…)".
+- Limits: the wording in the editor follows the saved draft; `contact.import` with a layout has no test.
+
+
+## As built (slice 6, own fonts, 2026-12-11)
+
+- Table `layout_font` (migration 0096, RLS and grants as `document_layout`): a row is never changed, deleting sets `deleted_at`. The name is unique
+  among fonts that are not deleted. Commands `font.list`, `font.create`, `font.delete`; `font.delete` is refused (`font_in_use`) while the current
+  version of a layout names the font. Files (TTF or OTF, at most 5 MB each) go through `organization_logo.store` with `purpose: font`.
+- `font.create` reads each file with fontkit (now a runtime dependency of `@marie/einvoice`) and refuses, naming the style: not readable; a variable
+  font or a collection; `fsType` forbids embedding, allows bitmaps only or forbids subsetting; a character of the required set is missing (printable
+  ASCII, the German letters, Euro, paragraph and degree sign, the dashes and quotation marks MARIE prints, the no-break space).
+- **Licence.** MARIE reads the technical embedding flags of the file only. Whether the person may embed the font is their licence question:
+  `font.create` asks for `licenceConfirmed: true`, the person's own statement, stored with who and when. Nothing here was checked against a font
+  licence or by a lawyer.
+- A layout names an own font as `own:<uuid>`; an unknown or deleted one is `unknown_value`. A missing style falls back (bold italic, bold, italic,
+  regular); a missing bold is the warning `font_style_missing`.
+- At issue the frozen layout gets the file ids per style (`fonts`); the renderer is given the bytes. A document renders again with the same bytes
+  after its font was deleted (tested).
+- **Missing glyphs.** Until now a character the font lacks was drawn as the empty glyph, also with the shipped fonts (Greek in IBM Plex Sans
+  Condensed). On a page with a layout, a text run with such a character is now drawn and measured as a whole in Inter. A page without a layout is
+  unchanged (the golden hashes hold). A document issued with a layout between slice 1 and now that holds such a character would be drawn
+  differently when issued again; no installation has such a document.
+- Web: the section "Eigene Schriften" on the page "Layouts", and a group of that name in the font selects of the editor.
+- Limits: italic is drawn in the formatted description of a line only (ADR-0054, since the merge of 2026-12-15); a font cannot be changed, only replaced by a new one; the
+  fallback is per text run, not per character; four scripts are measured; not tried in the Docker image, with a bought font or with a font whose
+  flags forbid embedding (the refusals are tested with made-up table values); the page was not seen by the owner.
+
+
+## As built (slice 6, free text fields and further images, 2026-12-11)
+
+- `extras` in the layout data (optional, schema version 1): at most 12 elements, each with an id (`[A-Za-z0-9_-]{1,24}`, unique:
+  `extra_id_twice`), a kind (`text`: up to 500 characters, the same on every document, no placeholders, size smaller/normal/larger, bold, text
+  or accent colour, alignment; `image`: PNG or JPEG with the limits of a logo) and an area.
+- Areas: `letterhead` and `footer` are free frames with the rules of slice 4 (`outside_area`, `covers_required`, the warning
+  `elements_overlap`); `bodyEnd` flows after the payment block with a place (left, centre, right), width 10 to 190 mm, largest height 5 to
+  100 mm and a space above of 0 to 30 mm, is kept together and moves to the next page when it does not fit. The place for a signature or a seal
+  is `bodyEnd` (the main session's design; the ADR named the elements, not where they stand).
+- Image files: `extra_image_file_ids` on the layout version (migration 0097, jsonb, write-once, an insert trigger checks that each file is the
+  organization's), frozen into the document like the logo. `layout.update` replaces the whole map when given and drops entries that name no
+  image element. An image element without a file is the error `extra_image_missing`.
+- Cut text of an extra is the warning `content_overflows` in the preview only; issuing does not ask about it (the content is the layout's own).
+- Extras are also drawn on a letter paper. PDF/A holds with images that have alpha (Mustang, case `layout-extras-long`).
+- Editor: the group "Zusätzliche Elemente"; letterhead and footer extras are dragged like free elements, a `bodyEnd` frame only jumps to its card.
+- Limits: no order among extras, no italic; nothing in the screens or the handbook says what an image of a signature is worth in law, and
+  nothing here was checked for that; the main session saw the validation case as pages and one e2e screenshot, the owner none; the group was not
+  seen on a phone.
+
+
+## As built (slice 6, a layout as a file, 2026-12-11)
+
+- Format `marie-layout`, version 1 (`packages/invoicing/src/layout-file.ts`): one JSON file `<name>.marie-layout.json` with the layout data and
+  its images (logo, the two letter paper images, the extra images) as base64 with a SHA-256 each. No organization data: no ids, no profile, no
+  names of people (a test looks for the organization id and the layout id in the file).
+- **Own fonts are not in the file** (passing a font file on is a matter of its licence, which MARIE does not know; the main session's decision).
+  The file names a font as `font:<name>`. At import a font of the organization with exactly that name is used; otherwise the base font becomes
+  Inter, a heading font is removed, and the result names the font (`replacedFonts`). The match is by name only, not by the file's content.
+- `layout.export` (read) and `layout.import` (an ordinary write); the web app uses `GET /api/layouts/<ref>/export` and
+  `POST /api/layouts/import` (the file as the body, at most 25 MB).
+- The file is untrusted input: format and version first (`layout_file_unsupported`), a strict shape (`layout_file_invalid`), every image
+  through the check of an upload (type by content, size, pixels) and its SHA-256, the layout through `checkLayout` with the importing
+  organization's required statements, fonts and images. Everything is checked before anything is stored: a refused file leaves nothing behind.
+  With errors in the layout nothing is made and the problems are returned; warnings pass.
+- The import always makes a new layout with version 1, never the standard, never over an existing one; a taken name gets " (2)", " (3)".
+- Limits: only the current version is exported; nothing says whose the images in a file are; the import route has no test against PostgreSQL;
+  never tried between two real installations; the dialog and notices were not seen by eye.
+
+Open in slice 6: other paper sizes.
+
+## As built (type sizes per block and the information block, 2026-12-15)
+
+The owner's first look at the editor: the block with the invoice number could not be changed at all, and every block should have a type size.
+This widens section 2 (free position "in the letterhead and the footer only") and section 4 ("per element only larger/smaller").
+
+- `type.sizes.<block>` (optional, points as printed): business name, contact, return address, recipient, information block, title, text, table,
+  totals, payment, footer. A block without one follows the base size as before. Smaller type inside a block and its line distances scale with it.
+  Ranges per block in `LAYOUT_RANGES.blockSizePt`, offered by `layout.options` (`blockSizes`). A table with a size of its own above 9 pt gets
+  wider columns; a table that follows the base size keeps the old widths, because issued documents must not change.
+- `infoBlock` (optional): `arrangement` (`above`, `beside`) and a free frame. The facts fill the height of the frame and go on in further
+  columns side by side, as few as needed. **Nothing is left out**, unlike in the other free frames: these statements are required. When the most
+  columns do not hold them the block grows and the preview warns (`content_grows`); issuing a document does not ask.
+- The title still stands below the block, at the earliest where it always stood.
+- `checkLayout` refuses a free information block that overlaps another element, that lies in the envelope window, or above the window within its
+  width (it could grow into it), and one outside the upper 160 mm of the page.
+- A text extra may carry `sizePt`; the editor offers the number in place of smaller, normal and larger. A stored `size` is still read.
+- The renderer reports frames for the title, the texts, the totals and the payment details too, so a click on them leads to their size.
+- Same bytes as before for a layout without the new keys (golden test untouched), and for one that names every block's standard size.
+- Mustang: 30 cases valid, one of them (`layout-block-sizes-info-strip`) with every block at a size of its own and the facts as a strip, on a final
+  invoice of two advances.
+- Limits: a block that grows may run over a logo or a contact block that stands below it in the letterhead (the window is safe); the width of
+  the totals' columns does not follow their size; title, texts, totals and payment details have a size, but no position; the order and the choice of
+  the facts cannot be set; a document with more facts than the sample wraps differently than the preview showed; no size per document kind.
+
+## Merge with the work of 2026-12-12 to 2026-12-15 (2026-12-15)
+
+Slice 6 and the block sizes were built beside the review fixes, ADR-0054 and others, and merged afterwards. What had to be joined by hand:
+
+- The migrations of slice 6 are 0094 to 0097 (they were 0080 to 0083 on the branch and never applied anywhere else).
+- The mark of migration 0085 ("stored as a logo") holds for the letter paper, the further images and the font files too: all are stored through
+  `organization_logo.store`, and only a marked file can be named or served.
+- The pixel check of a logo (4096 a side, 16 million) is also the check of a further image. A letter paper has its own: 8192 a side, 25 million
+  pixels, the code `letter_paper_too_large`. Both inflate a PNG with the limit its header promises, when it is stored and at every render. Font
+  files pass through no image check.
+- Unknown keys are refused in `infoBlock`, `extras` and `letterPaper` as well; copying and restoring a stored layout lets them through.
+- The formatted description of a line follows the type size of the table. A description with a character its font lacks is set in Inter as a
+  whole; the italic files of an own font are drawn there.
+
+## As built (editor panes, 2026-12-15)
+
+The layout editor screen was rebuilt as the owner decided. From 56 rem the page takes the full width of the browser (`data-wide` on its
+root element, read by `.main:has(> [data-wide])` of the shell): the preview stands on the left and takes all the width that is left, its
+height reaching the bottom of the window; the panel stands on the right at a fixed 28 rem and scrolls on its own, and the bar with the state,
+"Verwerfen" and "Übernehmen" is the last element of that column, so it is always visible. A toolbar above the preview holds the sample
+document, the document kind (moved out of the panel) and "Rahmen zeigen"; choosing a kind other than "Alle" opens the table section.
+Below 56 rem the order is the old one (settings, then preview), without frames.
+
+The panel is an accordion in solo mode: every section heading is a button (`aria-expanded`, `aria-controls`) and at most one section is
+open. Today's groups "Briefkopf" and "Texte" were split by element: Seite, Schrift und Farbe, Briefpapier, Folgeseiten, Logo (called
+"Firmenname" while the layout has no logo file), Kontaktblock, Anschriftfeld (return line and address field), Belegdaten, Titel, Texte,
+Positionstabelle, Summen, Zahlung (payment text size and the place of the code), Fußzeile, one section per further element, "Element
+hinzufügen" and Versionen. Every control and its disabling (letter paper, kind mode, read-only) is unchanged; bodies stay in the document
+while closed, so typed values survive. `sections.ts` holds the mapping from frames and from the server's problem paths to sections.
+
+Preview and panel share one selection in the editor (open section, and the chosen frame if any; not in the URL). A click on a frame (or
+the start of a drag) selects it and opens its section (the focus goes to the heading on a click); the frame stays highlighted, and a footer
+column is marked inside the footer section. A section opened by its heading highlights its frames, closing it clears the selection;
+Escape and a click on a free spot of the page (a press that began on a free spot, so the click that ends a drag does not count) clear it
+as well. A section whose path prefix has a server problem carries a red (error) or yellow (hint) dot with a text for screen readers, also
+when collapsed; each entry of the error and hint lists is a button that opens its section.
+
+Limits: not seen by the owner, on a real phone, in dark mode (seen in the e2e screenshots, German and English, light and dark, at 1280 px
+only) or with a screen reader; the panel scrolls its open section to the top by itself (a window shorter than the toolbar leaves a small
+preview); the selection of an element with two frames (Anschriftfeld, Zahlung) highlights both when it comes from the heading; the
+panel is a plain list of disclosures, not a landmark per section; a drag selects before it moves, so a drag of a frame always opens its
+section.
+
+Changed on 2026-12-16 after the owner's first look: what stood above the preview took a fifth of the window. The lead sentence is gone, the
+note "Dies ist das Standard-Layout" is the mark "Standard" beside the title, the toolbar is one row (from 100 rem its
+labels stand beside their fields), and the state of the preview stands in the title row, so the page no longer moves when it comes and goes.
+
+## As built (corners and captions, 2026-12-16)
+
+- Handles: every resizable frame (logo with an image, the information block, a free contact block, footer column or letterhead/footer
+  extra) has four, one at each corner (`frame-logo-resize-<corner>`, `frame-free-resize-<corner>`, corners `nw ne sw se`). The dragged corner
+  follows the pointer and the opposite one stays. `resizeRect` in `frameGeometry.ts` (pure; replaces `resizeFree`) keeps width and height inside
+  their ranges and the room between the fixed edge and the area's edge (0.5 mm steps; with `keepAspect` `clampResize` in 0.1 mm steps with the
+  maxima limited to that room), `pointOfRect` turns the rectangle back into a free position that keeps the anchor (0.1 mm).
+- A placed logo stays placed when the dragged corner can follow the pointer without moving the place (left: `se`; right: `sw`; centre: `se` or
+  `sw`, counting the pointer's move twice); any other corner makes it free (`startBox`, then the free resize). A free logo can change its point.
+- The handles are invisible (opacity 0) until the frame is hovered, focused within, selected or dragged; on a frame below 24 px they sit outside
+  the corners. Not seen on a touch screen (no dragging on a phone, as before).
+- Information block: third arrangement `spread` (caption left in grey, value right-aligned, both at 9 pt times the block's scale; a value
+  that does not fit beside its caption goes to the line below, still right-aligned, so that a number is never broken to make room), and `infoBlock.captionSizePt` (points as printed, 5 to 14,
+  `layout.options` `ranges.infoCaptionSizePt` and `infoCaptionStandardPt` 7.5) for the small caption of `above` and `beside`; ignored for `spread`.
+  Without the key the arithmetic is the old one (the golden hashes did not change); `beside` is untouched. With an own size the distance from the
+  caption to the value in `above` is the caption's own height, and in `beside` caption and value share a baseline also when the caption is larger.
+- Known limits: a large caption of `beside` in a narrow column wraps in the middle of a word (55 % cap); the baseline offset of `beside` with an own size is
+  proportional (ascent difference of the old 1.4 pt at 1.5 pt), not measured from the font; the reported height of the block in its place
+  now subtracts the gap of its arrangement (before always 3 pt times the scale); no test with a touch screen; the `spread` layout was looked at in
+  PDFs (one invoice) and an e2e screenshot, not on a real phone or with a very long caption in English.
+
+## As built (guides, 2026-12-16)
+
+- Data: the optional key `guides` of the layout, a list of `{ axis: 'vertical' | 'horizontal', atMm }` (`vertical` measured from the left page edge,
+  `horizontal` from the top; 0.1 mm steps, inside the A4 page, at most 50). `checkLayout` validates it (`LAYOUT_RANGES.guidesMax`, `guideXMm`,
+  `guideYMm`, exposed by `layout.options`; a place that is not a multiple of 0.1, outside the page, a third direction or a further key is
+  `value_out_of_range` or `unknown_value`). No key means no guides: an existing layout keeps its data, and the editor's `withGuides` drops the key for an
+  empty list, so removing the last guide is `sameWorking` again. No migration: the layout data is JSON, and versions, copy and restore carry the key as any other;
+  `layout.export` and `layout.import` pass the layout object through, and the importing organization's `checkLayout` checks it.
+- Never printed: the renderer reads named fields only. A test shows equal PDF bytes with and without guides; the golden hashes did not change. A document
+  that is issued freezes its layout with the guides in it (they have no effect on its bytes).
+- The editor leaves guides out of the preview request and of the key that triggers it, so moving or deleting a guide renders nothing anew.
+- Page: the viewer got a `gutter` (px, the overlay's room outside the page at the top and on the left: the page is fitted and placed without it) and the
+  layer got rulers (`GuideLayer.tsx`: mm marks every 1 to 100 mm depending on the zoom, labelled at least 40 px apart) outside the page, 16 px wide, only in a wide
+  window with "Rahmen zeigen" on. A guide is a 1 px line in `--guide` (`shared-ui/tokens.css`, 4.2:1 against white; the page is white in both themes, so one value) with a 9 px
+  invisible hit area. The hit areas lie under the frames (z-index 0, DOM order), the visible lines above them without pointer events, the chosen guide's hit area above the frames.
+- Interaction as in the brief: drag from a ruler makes a guide (released outside the page or on the ruler: nothing), a double click on a ruler sets one at that
+  place, a click chooses (`Selection.guide`, section `guides`, the heading takes the focus as for frames), a drag moves, off the page or back to the ruler deletes (with
+  a note while it is off), Escape cancels, Delete/Backspace delete and the arrows move by 0.5 mm (Shift 5 mm) while a guide is chosen and the focus is not in an input, textarea or select.
+  A read-only layout (and a chosen document kind) shows the guides and changes none.
+- Snapping, all pure in `guides.ts` and used by `outcomeOf`, so the outline and the release agree: a guide being dragged takes the corner of a frame only within 12 px in both
+  directions (`nearestCorner`, nearest wins, locked frames count, 0.1 mm, a mark on the corner), else 0.5 mm steps; a free element that is moved takes a guide with its left or right
+  edge (vertical) and top or bottom edge (horizontal) within 6 px, per axis, nearest wins (`snapMoved`: exactly 0.1 mm, inside the area, the anchor kept, a guide that would
+  leave the area is not taken); a corner that is resized takes a guide per axis (`snapSize`, also a placed logo's natural corner; the opposite corner stays; with a kept ratio the
+  nearer axis leads and the other size follows, and a snap whose sizes leave their ranges, or the room of the area, is not taken). Thresholds are screen pixels. Hidden guides do not snap.
+  Choosing a place, reordering footer columns and the arrow keys on an element do not snap.
+- Panel: the section "Hilfslinien" (`GuidesSection.tsx`, before the versions): add vertical/horizontal (in the page's middle, moved on by 5 mm), the list with a number field
+  (a real label) and Delete per row, "Alle löschen" from two, the check box "Hilfslinien zeigen" (view state of the editor, on by default, not saved, adding switches it on), the hint on the rulers in a wide
+  window. A guide chosen on the page opens the section and highlights its row; a row that gets the focus chooses its guide (the panel does not scroll to the heading then). After a delete the focus
+  goes to the next row's delete button or to the add button of its direction.
+- Limits: the rulers are part of the page and scroll with it (not fixed to the pane's edge); a guide's hit area under a frame cannot be grabbed inside that frame (the panel and the
+  selection by click outside frames do); a guide takes the corner of a frame as drawn in the last preview (a page with problems keeps the old frames); the snapping distances use the
+  scale of the width for both axes; no guides on a phone (the list in the panel works); guides are per layout, not per document kind; the label shows millimetres in the viewer's number format;
+  not tried on a touch screen, with a screen reader on the page (the guides and rulers are `aria-hidden`; the panel is the way), in dark mode by eye beyond the e2e screenshot, or in English.
+
+## As built (three columns for the numbers, 2026-12-16)
+
+The owner's decision: five number columns were too many. The line table prints **Menge** (the quantity with its unit behind it), **Einzelpreis** and
+**Gesamtpreis**; the tax stands with the totals only.
+
+- Columns of a layout: `position` (optional), `description`, `quantityUnit`, `unitPrice`, `amount` (always there). The heading of the last one is the new label
+  `lineTotal` of the country module; `amount` ("Betrag") stays for the old table. No switch brings the unit column or the tax column back.
+- Several tax rates on one document: each line says its own below its text in small grey type ("USt 10 %"), because the totals cannot tell which line is which.
+  This is for the reader, not a duty: § 11 Abs 5 UStG asks to separate considerations and tax amounts by rate, which the totals do; a rate per item is the
+  condition of the exception with one tax sum, which MARIE does not use (RIS, read 2026-12-16; § 11 Abs 1 Z 3 lit e asks for the rate, lit c for the quantity).
+- **Issued documents do not change.** A frozen layout keeps its columns and the renderer still draws `quantity`, `unit` and `vatRate` (`LEGACY_TABLE_COLUMNS`); a
+  snapshot without a layout is drawn with `LEGACY_PAGE_LAYOUT`. The golden hashes and the byte hashes of slices 4 and 6 hold. A reopened invoice and the
+  cancellation document of an old invoice keep the old table with their frozen layout.
+- **Stored layouts** need no migration: a version is read through `withCurrentColumns` (base and deviations), the row stays as written; an imported layout
+  file goes the same way. `layout.update` and `layout.preview` refuse the old names (`unknown_value`, `column_missing`).
+- The column is 82 pt wide and grows with the type size of the table; a quantity that is wider wraps and the row becomes higher.
+- Web: the pages of an issued invoice and estimate show the same three columns (`IssuedLines.tsx`), net or gross as the document states its prices, with the
+  discount of a line and, with several rates, its rate. The editors keep unit and tax as input fields of their own: they are where the two are chosen.
+- Limits: numbers of different units do not stand below each other digit by digit; the amounts on the page of a document with a discount on the whole document are
+  after their share, in the PDF before it (as before); the unit words differ between page ("Stunde") and PDF ("Std.").
+
+## As built (fast preview, 2026-12-16)
+
+The owner's wish: the editor flickered while one edited, and the PDF preview took 0.4 s plus the time of pdf.js. A second check box "PDF-Vorschau" (off
+by default, remembered per browser in `marie.layouts.pdfPreview`) chooses between the real PDF and a fast preview.
+
+- **Why this is not "drawing the page in the browser".** The alternative rejected above was a second layout engine in the browser: its own line breaks,
+  fonts and spacing, which drift from the PDF. The fast preview has none. `renderInvoicePdf` runs as always, on the server, with the same fonts, the same
+  measuring and the same code for every position; only its drawing calls are recorded (`packages/einvoice/src/draw-list.ts`: a recorder attached to the PDFKit
+  document instance wraps `save`, `restore`, `transform`, the path calls, `fill`, `stroke`, the colours, `image`, `addPage`, `switchToPage` and the internal `_fragment`
+  of text) and the document is dropped without being ended. The browser (`receipts/viewer/drawing.ts`) only replays the list on a canvas; it decides
+  nothing about the page. A text run is the start of its baseline (read from the text matrix pdfkit wrote, so alignment is pdfkit's) and the glyph ids with their
+  x offsets (from the font's layout, so kerning is the PDF's); the outline of each glyph is sent once per drawing as SVG path data (1000 units to the
+  em), so no font file reaches the browser, an own font of the organization included. Images are sent once by their sha256; the browser lists the ones it holds
+  (`knownImages`, at most 32) and their bytes are left out, so a letter paper of several MB is sent once.
+- **Command.** `layout.preview` has `output: 'pdf' | 'drawing'` (default `pdf`; agents use that) and `knownImages`; the output has `drawing` (null for `pdf`).
+  Problems, frames, warnings, the page size and the count come from the same code path in both. The port `InvoiceRenderer` has an optional `draw`; test spies that only
+  implement `render` are unchanged (`drawing` then fails with `render_failed`). The same code means the page cannot drift in content; what can differ is how
+  the browser paints it, which an e2e test guards: for the samples short and several_pages the canvas of the fast preview and the canvas of the PDF at the same size
+  are compared (mean difference of the grey values below 3 of 255 and no spot above 70 on a 160 px wide reduction; measured 0.3 to 0.7 and at most 25).
+- **Draft mark.** "ENTWURF" at 96 pt was 485 pt wide in a 475 pt box and broke into two lines. A page with a layout now draws it on one line, the largest size up
+  to 72 pt at which the word is 380 pt wide, centred on the middle of the page and turned as before; a page without a layout keeps its old path (the golden hashes).
+- **Viewer.** `DocumentViewer` takes `drawn` (the list, the decoded images, a callback that fetches the real PDF for the download button) and shows it in the same
+  canvas with the same page turning, zoom, fit, rotation and overlay; it paints in a layout effect, in one go, with the canvas size set in the same step. For PDFs
+  the page is now drawn on a canvas that is not shown and copied when finished, so no viewer goes blank while a page is drawn again. Images are decoded
+  (`createImageBitmap`; the content security policy allows `blob:` for images) before the picture is swapped. Switching the check box keeps the page and zoom;
+  the old picture stays until the first answer of the new kind.
+- **Calm texts.** The bar beside "Übernehmen" no longer says "Wird geprüft …" and "Übernehmen" does not depend on a running check (`layout.update` checks again
+  and its refusal is shown); "Die Vorschau wird neu gezeichnet …" is a small turning circle (after 0.3 s only; still, with `prefers-reduced-motion`) with the sentence
+  as hidden text for screen readers; it floats over the page and takes no room.
+- **Measured** (e2e, a developer laptop, load average about 4): from the change to the changed picture on the canvas about 130 to 147 ms in the fast
+  preview (80 ms wait, the request, painting) and about 515 ms for the PDF (400 ms wait, the request, pdf.js).
+- **Limits.** The fast preview is a picture: no text selection, no search. Justified text and extra word spacing are not recorded as pdfkit sets them (the product
+  uses none). A glyph with a y offset is drawn, not tested with a font that has one. Own fonts are parsed per drawing (about 50 ms of the time; fonts of the
+  product are kept parsed in a small cache, up to 48). Image decoding needs `createImageBitmap` or `Image`; an image that cannot be decoded is left out of the
+  fast picture only. A JPEG is sent without its EXIF segments, because pdfkit turns it by them already and the browser would turn it again. The canvas anti-aliases text differently from pdf.js (see the tolerance above). Not seen on a phone, in dark mode by eye, in English or by the owner.

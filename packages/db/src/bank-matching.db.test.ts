@@ -3,7 +3,7 @@
  * do not count), the derived state through post, reverse and discard, tenant isolation, and the repository through the
  * commands (list by state, totals, links with their origin, suggestions from earlier payments, discarding a statement).
  */
-import { registerBankMatchingCommands, registerBankStatementCommands } from '@marie/bank';
+import { registerBankEntrySuggestCommands, registerBankMatchingCommands, registerBankReceiptSuggestCommands, registerBankStatementCommands } from '@marie/bank';
 import { CommandExecutor, CommandRegistry, CountryRegistry, type Actor, type CommandContext } from '@marie/core';
 import { austria } from '@marie/country-at';
 import { renderIssuedInvoice } from '@marie/einvoice';
@@ -118,6 +118,8 @@ describe.skipIf(!databaseTestsEnabled)('bank matching on PostgreSQL', () => {
     registerInvoicingCommands(registry, countries, { renderer: { render: (input) => renderIssuedInvoice(input) } });
     registerBankStatementCommands(registry, countries);
     registerBankMatchingCommands(registry, countries);
+    registerBankReceiptSuggestCommands(registry, countries);
+    registerBankEntrySuggestCommands(registry, countries);
     expect(registry.problems()).toEqual([]);
     executor = new CommandExecutor({ registry, unitOfWork: new PgUnitOfWork(t.db, [[FILE_STORE, new InMemoryFileStore()]]) });
     for (const key of ['main', 'other'] as const) {
@@ -209,6 +211,29 @@ describe.skipIf(!databaseTestsEnabled)('bank matching on PostgreSQL', () => {
       const fee = await run(orgs.main, 'bank_transaction.book', { id, booking: { kind: 'category', lines: [{ accountId: fees, taxCodeKey: 'AT:vat.standard', net: 25_00, tax: 5_00 }] } });
       expect(fee['transaction']).toMatchObject({ state: 'drafted', openAmount: 0 });
       expect(fee['transaction'].links).toHaveLength(2);
+    });
+
+    it('suggest_for_receipt finds the movement over all active bank accounts, then match books it with a supply date', async () => {
+      const captured = await run(orgs.main, 'receipt.capture', { fileName: 'scan.pdf', contentBase64: encodeBase64(samplePdf('db-bank-suggest')) });
+      const receiptId = captured['receipt'].id as string;
+      const fees = (await rows(`SELECT id FROM account WHERE organization_id = $1 AND template_key = 'AT:ea.bank_fees'`, [orgs.main.id]))[0]?.id as string;
+      await run(orgs.main, 'receipt.update', { id: receiptId, supplierName: 'Büro Bedarf', documentNumber: 'DB-SUG-7', issueDate: '2026-05-03', currency: 'EUR', netTotal: 70_00, taxTotal: 14_00, grossTotal: 84_00, lines: [{ description: 'Papier', accountId: fees, taxCodeKey: 'AT:vat.standard', net: 70_00, tax: 14_00 }] });
+      await run(orgs.main, 'receipt.mark_ready', { id: receiptId });
+      await importRows(orgs.main, banks.main.id, [{ date: '2026-05-10', amount: -84_00, name: 'Anderswo' }]);
+      const [hit] = await importRows(orgs.main, banks.second.id, [{ date: '2026-05-11', amount: -84_00, name: 'Büro Bedarf', text: 'DB-SUG-7' }]);
+      const id = (hit as { id: string }).id;
+      const out = await run(orgs.main, 'bank_transaction.suggest_for_receipt', { receiptId });
+      expect(out['suggestions'].map((s: { transaction: { id: string }; step: number; strong: boolean }) => [s.transaction.id, s.step, s.strong])).toEqual([
+        [id, 1, true],
+        [expect.any(String), 5, false],
+      ]);
+      expect(out['accounts'].map((a: { bankAccountId: string }) => a.bankAccountId).sort()).toEqual([banks.main.id, banks.second.id].sort());
+      expect(out['cut']).toBe(false);
+      // another organization does not see the receipt
+      expect(await refused(orgs.other, 'bank_transaction.suggest_for_receipt', { receiptId })).toMatchObject({ code: 'unknown_receipt' });
+      const matched = await run(orgs.main, 'bank_transaction.match', { id, target: { receiptId, supplyDate: '2026-05-04' } });
+      expect(matched['transaction']).toMatchObject({ state: 'drafted', openAmount: 0 });
+      expect((await run(orgs.main, 'bank_transaction.suggest_for_receipt', { receiptId }))['suggestions']).toEqual([]);
     });
 
     it('refuses to ignore a transaction with links and to discard a statement with any link; unmatch frees both', async () => {
@@ -401,6 +426,145 @@ describe.skipIf(!databaseTestsEnabled)('bank matching on PostgreSQL', () => {
       // Discarding the draft entry still deletes bank_match cleanly via BEFORE DELETE trigger.
       await run(orgs.main, 'journal.draft.discard', { id: entry });
       expect(await view(orgs.main, tx.id)).toMatchObject({ state: 'open', matchedAmount: 0 });
+    });
+  });
+
+  describe('entries that a transaction can be linked to (bank_transaction.suggest_entries)', () => {
+    type Found = { entryId: string; sequenceNo: number | null; status: string; documents: Array<{ kind: string; id: string; number: string | null; name: string | null }>; moved: number; free: number; linkAmount: number; step: number | null; strong: boolean };
+    const suggest = async (org: Org, id: string, extra: Record<string, unknown> = {}) => (await run(org, 'bank_transaction.suggest_entries', { id, ...extra }))['entries'] as Found[];
+    const manualEntry = async (org: Org, bank: { ledgerAccountId: string }, amount: number, description: string, entryDate: string) => {
+      const expense = (await rows(`SELECT id FROM account WHERE organization_id = $1 AND template_key = 'AT:ea.bank_fees'`, [org.id]))[0]?.id as string;
+      return (
+        await run(org, 'journal.draft.create', {
+          entryDate,
+          description,
+          lines: [
+            { accountId: bank.ledgerAccountId, amount, currency: 'EUR' },
+            { accountId: expense, amount: -amount, currency: 'EUR' },
+          ],
+        })
+      )['id'] as string;
+    };
+
+    it('finds a receipt booked early, an invoice payment recorded by hand and a manual entry, with their documents', async () => {
+      const captured = await run(orgs.main, 'receipt.capture', { fileName: 'scan.pdf', contentBase64: encodeBase64(samplePdf('db-entries-1')) });
+      const receiptId = captured['receipt'].id as string;
+      const expense = (await rows(`SELECT id FROM account WHERE organization_id = $1 AND template_key = 'AT:ea.bank_fees'`, [orgs.main.id]))[0]?.id as string;
+      await run(orgs.main, 'receipt.update', {
+        id: receiptId,
+        kind: 'invoice',
+        supplierName: 'Papier Müller GmbH',
+        documentNumber: 'ER-DB-4711',
+        issueDate: '2026-06-03',
+        currency: 'EUR',
+        netTotal: 100_00,
+        taxTotal: 20_00,
+        grossTotal: 120_00,
+        paymentHints: { reference: 'REF-DB-99' },
+        lines: [{ description: 'Papier', accountId: expense, taxCodeKey: 'AT:vat.standard', net: 100_00, tax: 20_00 }],
+      });
+      await run(orgs.main, 'receipt.mark_ready', { id: receiptId });
+      const early = await run(orgs.main, 'receipt.book', { id: receiptId, paymentDate: '2026-06-12', paymentAccount: 'bank', bankAccountId: banks.main.id });
+      const [debit] = await importRows(orgs.main, banks.main.id, [{ date: '2026-06-13', amount: -120_00, name: 'Papier Müller GmbH', text: 'Zahlung ER-DB-4711' }]);
+      const found = await suggest(orgs.main, (debit as { id: string }).id);
+      expect(found).toEqual([
+        expect.objectContaining({
+          entryId: early['entry'].id,
+          sequenceNo: null,
+          status: 'draft',
+          documents: [{ kind: 'receipt', id: receiptId, number: 'ER-DB-4711', name: 'Papier Müller GmbH' }],
+          moved: -120_00,
+          free: -120_00,
+          linkAmount: -120_00,
+          step: 1,
+          strong: true,
+        }),
+      ]);
+      // the payment reference of the receipt hint is a number too (step 2: the amount differs), and a word of the party finds it far away in time
+      const [far] = await importRows(orgs.main, banks.main.id, [{ date: '2026-12-30', amount: -5_00, text: 'REF-DB-99' }]);
+      expect((await suggest(orgs.main, (far as { id: string }).id)).map((entry) => entry.entryId)).toEqual([]);
+      expect((await suggest(orgs.main, (far as { id: string }).id, { text: 'muller' })).map((entry) => [entry.entryId, entry.step])).toEqual([[early['entry'].id, 2]]);
+      expect((await suggest(orgs.main, (far as { id: string }).id, { text: 'REF-DB-99 120,00' })).map((entry) => entry.entryId)).toEqual([early['entry'].id]);
+
+      // without receipts:read the documents of a receipt are not read at all: no field, no step 1, no hit of the payment reference or the number (H-6 decision)
+      const as = async (scopes: string[], id: string, extra: Record<string, unknown> = {}) => {
+        const result = await executor.execute('bank_transaction.suggest_entries', { id, ...extra }, { ...ctx(orgs.main), actor: { type: 'user', id: orgs.main.user, scopes: new Set(scopes) } });
+        if (result.status !== 'executed') throw new Error(JSON.stringify(result));
+        return (result.output as { entries: Found[] }).entries;
+      };
+      const farId = (far as { id: string }).id;
+      const debitId = (debit as { id: string }).id;
+      // (the number and the name are in the description of the entry too, which every reader of the ledger sees; the payment reference is on the receipt only)
+      expect((await as(['bank:read', 'ledger:read', 'invoices:read'], farId, { text: 'REF-DB-99' })).map((entry) => entry.entryId)).toEqual([]);
+      expect((await as(['bank:read', 'ledger:read', 'receipts:read'], farId, { text: 'REF-DB-99' })).map((entry) => entry.entryId)).toEqual([early['entry'].id]);
+      const hidden = await as(['bank:read', 'ledger:read', 'invoices:read'], debitId);
+      expect(hidden).toEqual([expect.objectContaining({ entryId: early['entry'].id, documents: [] })]);
+      expect(hidden[0]?.step).not.toBe(1);
+      expect(JSON.stringify((hidden[0] as { reasons?: unknown } | undefined)?.reasons)).not.toMatch(/number_in_remittance|number_differs/);
+      expect((await as(['bank:read', 'ledger:read', 'receipts:read'], debitId))[0]).toMatchObject({ step: 1, documents: [{ kind: 'receipt', number: 'ER-DB-4711' }] });
+
+      // an invoice payment recorded by hand, posted: it has its sequence number
+      const contact = (await run(orgs.main, 'contact.create', { name: 'Hand Kunde GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321' }))['contact'].id;
+      const invoice = await issued(orgs.main, contact, 700_00);
+      const paid = await run(orgs.main, 'invoice.record_payment', { id: invoice['id'], paymentDate: '2026-06-15', amount: 840_00, account: 'bank', bankAccountId: banks.main.id });
+      await run(orgs.main, 'journal.post', { id: paid['entry'].id });
+      const [credit] = await importRows(orgs.main, banks.main.id, [{ date: '2026-06-16', amount: 840_00, name: 'Hand Kunde GmbH', text: 'Danke' }]);
+      const hand = await suggest(orgs.main, (credit as { id: string }).id);
+      expect(hand).toEqual([expect.objectContaining({ entryId: paid['entry'].id, status: 'posted', documents: [{ kind: 'invoice', id: invoice['id'], number: invoice['number'], name: 'Hand Kunde GmbH' }], step: 4, strong: true })]);
+      expect(hand[0]?.sequenceNo).toEqual(expect.any(Number));
+
+      // a manual entry: found by its amount, never strong
+      const manual = await manualEntry(orgs.main, banks.main, -33_00, 'Kontoführung Juni', '2026-06-14');
+      const [fee] = await importRows(orgs.main, banks.main.id, [{ date: '2026-06-30', amount: -33_00, text: 'Entgelt' }]);
+      expect(await suggest(orgs.main, (fee as { id: string }).id)).toEqual([expect.objectContaining({ entryId: manual, step: 5, strong: false, documents: [] })]);
+    });
+
+    it('refuses to link an opening entry: the command and the trigger', async () => {
+      const [tx] = await importRows(orgs.main, banks.main.id, [{ date: '2026-07-10', amount: 56_00, text: 'Eröffnungsbetrag' }]);
+      const id = (tx as { id: string }).id;
+      const opening = await manualEntry(orgs.main, banks.main, 56_00, 'Eröffnung zwei', '2026-07-09');
+      await t.admin.query(`UPDATE journal_entry SET source_type = 'opening' WHERE id = $1`, [opening]);
+      expect(await refused(orgs.main, 'bank_transaction.match', { id, target: { entryId: opening } })).toMatchObject({ code: 'entry_not_linkable' });
+      await expect(
+        t.admin.query(`INSERT INTO bank_match (organization_id, transaction_id, journal_entry_id, amount) VALUES ($1, $2, $3, 5600)`, [orgs.main.id, id, opening]),
+      ).rejects.toThrow(/bank_match_entry_not_counting/);
+    });
+
+    it('leaves out an entry of another bank account, a reversed one, a reversal, an opening entry and what is linked to this transaction; a partial link gives the free part', async () => {
+      const [tx] = await importRows(orgs.main, banks.main.id, [{ date: '2026-07-10', amount: 55_00, text: 'Bareinzahlung' }]);
+      const id = (tx as { id: string }).id;
+      const mine = await manualEntry(orgs.main, banks.main, 55_00, 'Meins', '2026-07-09');
+      await manualEntry(orgs.main, banks.second, 55_00, 'Anderes Konto', '2026-07-09');
+      const reversed = await manualEntry(orgs.main, banks.main, 55_00, 'Storniert', '2026-07-09');
+      await run(orgs.main, 'journal.post', { id: reversed });
+      const reversal = await run(orgs.main, 'journal.reverse', { id: reversed });
+      const opening = await manualEntry(orgs.main, banks.main, 55_00, 'Eröffnung', '2026-07-09');
+      await t.admin.query(`UPDATE journal_entry SET source_type = 'opening' WHERE id = $1`, [opening]);
+      const found = await suggest(orgs.main, id);
+      expect(found.map((entry) => entry.entryId)).toEqual([mine]);
+      expect(found.map((entry) => entry.entryId)).not.toContain(reversal['id']);
+      expect((await suggest(orgs.main, id, { text: 'Storniert' }))).toEqual([]);
+      expect((await suggest(orgs.main, id, { text: 'Eröffnung' }))).toEqual([]);
+      expect((await suggest(orgs.main, id, { text: 'Anderes' }))).toEqual([]);
+
+      await run(orgs.main, 'bank_transaction.match', { id, target: { entryId: mine, amount: 20_00 } });
+      expect(await suggest(orgs.main, id, { text: 'Meins' })).toEqual([]);
+      const [next] = await importRows(orgs.main, banks.main.id, [{ date: '2026-07-11', amount: 35_00, text: 'Rest' }]);
+      expect(await suggest(orgs.main, (next as { id: string }).id)).toEqual([expect.objectContaining({ entryId: mine, moved: 55_00, free: 35_00, linkAmount: 35_00, step: 5 })]);
+      await run(orgs.main, 'bank_transaction.match', { id: (next as { id: string }).id, target: { entryId: mine } });
+      const [later] = await importRows(orgs.main, banks.main.id, [{ date: '2026-07-12', amount: 35_00, text: 'Zu viel' }]);
+      expect(await suggest(orgs.main, (later as { id: string }).id, { text: 'Meins' })).toEqual([]);
+    });
+
+    it('does not see the entries of another organization, and the other one does not see this transaction', async () => {
+      const [tx] = await importRows(orgs.main, banks.main.id, [{ date: '2026-08-10', amount: -61_00, text: 'Gebühr' }]);
+      const foreign = await manualEntry(orgs.other, banks.other, -61_00, 'Fremde Gebühr', '2026-08-09');
+      const ownEntry = await manualEntry(orgs.main, banks.main, -61_00, 'Eigene Gebühr', '2026-08-09');
+      expect((await suggest(orgs.main, (tx as { id: string }).id)).map((entry) => entry.entryId)).toEqual([ownEntry]);
+      expect((await suggest(orgs.main, (tx as { id: string }).id, { text: 'Fremde' }))).toEqual([]);
+      expect(await refused(orgs.other, 'bank_transaction.suggest_entries', { id: (tx as { id: string }).id })).toMatchObject({ code: 'unknown_transaction' });
+      const [otherTx] = await importRows(orgs.other, banks.other.id, [{ date: '2026-08-10', amount: -61_00, text: 'Gebühr' }]);
+      expect((await suggest(orgs.other, (otherTx as { id: string }).id)).map((entry) => entry.entryId)).toEqual([foreign]);
     });
   });
 

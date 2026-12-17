@@ -14,8 +14,23 @@ export interface LayoutVersionRecord {
   readonly layout: DocumentLayout;
   /** A stored PNG or JPEG; null: the layout has no logo (the letterhead then prints the name of the business). */
   readonly logoFileId: string | null;
+  /** A stored PNG or JPEG drawn over the whole first page as the layout's letter paper (ADR-0050 slice 6); it replaces logo, contact block and footer. */
+  readonly letterPaperFileId: string | null;
+  /** The own image of the pages after the first, used when the layout's `letterPaper.followingPages` is `own`. */
+  readonly letterPaperFollowingFileId: string | null;
+  /** The image files of the layout's image extras (ADR-0050 slice 6), by the extra's id; `{}`: none. */
+  readonly extraImageFileIds: Readonly<Record<string, string>>;
   readonly createdAt: string;
   readonly createdBy: ActorRef;
+}
+
+/** The files a layout version names; a missing letter paper id is none (versions written before slice 6, frozen layouts of earlier issues). */
+export interface LayoutFiles {
+  readonly logoFileId: string | null;
+  readonly letterPaperFileId?: string | null | undefined;
+  readonly letterPaperFollowingFileId?: string | null | undefined;
+  /** The image files of the layout's image extras by the extra's id; absent: none. */
+  readonly extraImageFileIds?: Readonly<Record<string, string>> | undefined;
 }
 
 /** A layout of the organization with its newest version. */
@@ -40,15 +55,15 @@ export interface DocumentLayoutRepository {
   /** The marked standard layout, or undefined when the built-in one is the standard. */
   standard(): Promise<LayoutRecord | undefined>;
   /** Makes a layout with its version 1. `layout_name_taken` when a layout that is not deleted has the name. */
-  create(input: { readonly name: string; readonly layout: DocumentLayout; readonly logoFileId: string | null }): Promise<LayoutRecord>;
+  create(input: { readonly name: string; readonly layout: DocumentLayout } & LayoutFiles): Promise<LayoutRecord>;
   /** Adds a version when the newest is `expectedVersion`; `layout_version_conflict` otherwise. */
-  addVersion(id: string, input: { readonly layout: DocumentLayout; readonly logoFileId: string | null }, expectedVersion: number): Promise<LayoutRecord>;
+  addVersion(id: string, input: { readonly layout: DocumentLayout } & LayoutFiles, expectedVersion: number): Promise<LayoutRecord>;
   rename(id: string, name: string): Promise<LayoutRecord>;
   /** Marks a layout as the standard and unmarks the earlier one; null: no mark, the built-in layout is the standard. */
   setStandard(id: string | null): Promise<void>;
   /** Marks a layout deleted (`deleted: true`) or brings it back. The standard layout cannot be marked deleted. */
   setDeleted(id: string, deleted: boolean): Promise<LayoutRecord>;
-  /** True if some version of some layout names the file as its logo (the logo can then be shown). */
+  /** True if some version of some layout names the file as its logo or letter paper (the image can then be shown). */
   isLogo(fileId: string): Promise<boolean>;
 }
 
@@ -61,4 +76,63 @@ export const DOCUMENT_LAYOUT_STORE = storeKey<DocumentLayoutRepository>('documen
 export type FrozenLayout = ({ readonly key: 'marie_standard' } | { readonly layoutId: string; readonly versionNo: number }) & {
   readonly data: DocumentLayout;
   readonly logoFileId: string | null;
+  /** The letter paper of that day (ADR-0050 slice 6); absent on layouts frozen before: none. */
+  readonly letterPaperFileId?: string | null | undefined;
+  readonly letterPaperFollowingFileId?: string | null | undefined;
+  /** The image files of the layout's image extras of that day (ADR-0050 slice 6), by the extra's id; absent: none. */
+  readonly extraImageFileIds?: Readonly<Record<string, string>> | undefined;
+  /**
+   * The files of the own fonts the layout names (ADR-0050 slice 6), by `own:<id>`, as they were at the issue: the layout version does not copy font files, the
+   * document does name them, so it is drawn again with the same files after the font record was deleted. Absent: no own font.
+   */
+  readonly fonts?: Readonly<Record<string, FrozenFontFiles>> | undefined;
 };
+
+/** The stored files of one own font by style (file ids); the missing styles are left out. */
+export interface FrozenFontFiles {
+  readonly regular: string;
+  readonly bold?: string | undefined;
+  readonly italic?: string | undefined;
+  readonly boldItalic?: string | undefined;
+}
+
+/** What a stored version freezes into a document: its layout data and the files it names. */
+export const frozenOf = (id: string, version: LayoutVersionRecord): FrozenLayout => ({
+  layoutId: id,
+  versionNo: version.versionNo,
+  data: version.layout,
+  logoFileId: version.logoFileId,
+  ...(version.letterPaperFileId !== null && { letterPaperFileId: version.letterPaperFileId }),
+  ...(version.letterPaperFollowingFileId !== null && { letterPaperFollowingFileId: version.letterPaperFollowingFileId }),
+  ...(Object.keys(version.extraImageFileIds).length > 0 && { extraImageFileIds: version.extraImageFileIds }),
+});
+
+/** An own font of the organization (ADR-0050 slice 6): files of one family by style, and what was measured when they were uploaded. Never changed; another file is another font. */
+export interface FontRecord {
+  readonly id: string;
+  readonly name: string;
+  readonly files: FrozenFontFiles;
+  /** `latin`, `latin-ext`, `greek`, `cyrillic`: what every file of the font covers. */
+  readonly scripts: readonly string[];
+  readonly tabularFigures: boolean;
+  /** The OS/2 `fsType` value of the regular file at upload. */
+  readonly fsType: number;
+  /** Who said that they may embed the font in the documents they send, and when. */
+  readonly licenceConfirmedBy: ActorRef;
+  readonly licenceConfirmedAt: string;
+  /** Set when the record was deleted (it is kept, the files too). */
+  readonly deletedAt: string | null;
+  readonly createdAt: string;
+}
+
+export interface FontRepository {
+  /** The fonts that are not deleted, by name (and the deleted ones with `includeDeleted`). */
+  list(options?: { readonly includeDeleted?: boolean }): Promise<readonly FontRecord[]>;
+  get(id: string, options?: { readonly includeDeleted?: boolean }): Promise<FontRecord | undefined>;
+  /** Writes the record. `font_name_taken` when a font that is not deleted has the name. The licence confirmation is written with it (actor and time of the transaction). */
+  create(input: Pick<FontRecord, 'name' | 'files' | 'scripts' | 'tabularFigures' | 'fsType'>): Promise<FontRecord>;
+  /** Marks the font deleted (once; a second call changes nothing). */
+  setDeleted(id: string): Promise<FontRecord>;
+}
+
+export const FONT_STORE = storeKey<FontRepository>('layout-font');

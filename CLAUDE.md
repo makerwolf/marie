@@ -94,6 +94,7 @@ export NVM_DIR="$HOME/.nvm"; . "$NVM_DIR/nvm.sh"; nvm use 24 >/dev/null
 | `pnpm web:build` | Build the web app to `packages/web/dist` |
 | `pnpm web:generate` | Regenerate `packages/web/src/api/generated.ts` and the command reference `docs/handbuch/befehle/` (also after a merge conflict in them) |
 | `MARIE_WEB_DIR=packages/web/dist pnpm server` | Server on port 3940 (needs `MARIE_SECRET_KEY` in `.env`) |
+| `pnpm ocr:models` | Fetch the model files of the text recognition for scans into `.tools/ocr` (13 MB from Hugging Face, checked; not in the repository). A worktree has its own `.tools`; without the files the tests with the real models are skipped |
 | `pnpm auth:reset <email>` | Reset a person's sign-in |
 | `pnpm import:sevdesk -- --export-dir … --until 2026-01-01 --closed-through 2025 --assume-eur-if-currency-missing --dry-run` | Dry run of the sevdesk import |
 
@@ -147,6 +148,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   opens the dialog again (`packages/web/src/ui/Dialog.tsx` renders the
   content only while open).
 
+- The e2e test "income receipt in US dollars with 20 % tax" found the Euro
+  tax field empty in some full runs (until 2026-12-16): `getByText('Gespeichert')`
+  ignores case and matches a part, so "Nicht gespeicherte Änderungen" satisfied
+  it and the page was reloaded before the save. Wait for a state text with
+  `{ exact: true }`.
+
 ## After moving the repository to another folder
 
 - `git worktree prune` (old agent worktrees under `.claude/worktrees/` point
@@ -160,6 +167,15 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 ## Backlog (small, bundle into one run)
 
+- Agent guides (ADR-0058, built 2026-12-16): the server sends core rules and
+  the guides `basics`, `booking`, `import` as instructions, resources, prompts
+  and the tool `guide.read`; never tried with Claude Desktop through
+  `mcp-remote`; whether Claude Code reads the `instructions` with protocol
+  2026-07-28 and shows the prompts as `/mcp__marie__<name>` was not checked by
+  hand; the Docker copy of `packages/mcp-server/guides` was not built; the
+  drift test knows only commands named as `area.verb` in backticks (not
+  `import_draft.*` wildcards or commands in prose); the guides are English
+  and were not re-read after the move.
 - Lock information from the server (today the browser matches a
   `period_filed` error against the filings list; larger than a bundled
   item).
@@ -844,8 +860,18 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   file was read by a tax advisor; page not seen by eye, on a phone, in
   dark mode or in English.
 
-- Document layouts (ADR-0050, slices 1 to 5 built 2026-12-11, limits in
-  its "As built" sections): the editor previews sample documents only,
+- Document layouts (ADR-0050, slices 1 to 5 and letter paper, the
+  contact's layout, own fonts, extra texts and images and the layout file
+  of slice 6 built 2026-12-11; a layout file carries no own font, only
+  its name; italic
+  is drawn in the formatted description of a line only; a text with a character
+  the font lacks is set in Inter as a whole; a letter paper as PDF is
+  not supported, no JPEG paper was validated as PDF/A; limits in
+  its "As built" sections; since 2026-12-15 type sizes per block and a free
+  information block, not seen on a phone, in dark mode or in English;
+  `packages/db/src/receipts.db.test.ts` "migration 0007" hit its 5 s limit
+  once in the full run of that day and passed in the next): the
+  editor previews sample documents only,
   always with tax; no dragging on a phone; the overlap check of a free
   against a placed element uses nominal heights; a footer line that wraps
   in a free frame is dropped whole; `invoice.validate` does not report the
@@ -859,7 +885,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   each and passed alone (the e2e twice); in the full e2e run of slice 5 the
   fetch test of `import.spec.ts` failed again with one export fewer in
   the list (seven later tests of the file did not run) and the file
-  passed alone; the version list names no person; no test
+  passed alone; in the full runs after the extras of slice 6
+  `packages/db/src/mail.db.test.ts` hit its hook and test limits once
+  and the e2e "model proposal" of `receipts.spec.ts` failed its phone
+  accessibility check again; both passed in the next run; the version list names no person; no test
   uploads a logo; a draft cannot choose a layout; fonts from `@expo-google-fonts/*` (not tried in the
   Docker image); window right at 120 mm is an assumption; a document
   issued before keeps the old page and its Latin-only glyphs when
@@ -1071,7 +1100,201 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   against a real model and its effect is not measured; no e2e; nothing
   seen by eye or on a phone; the sentences were not read by the owner.
 
+- The question before the first reading (ADR-0057 "Asked before the
+  reading", built 2026-12-16, no migration): the question lives in the
+  upload list only, after leaving the page the receipt waits unread in
+  the inbox and nothing in the list marks it; the upload list does not
+  say when the reading has ended; never run against a real model; not
+  seen on a phone; the sentences were not read by the owner.
+
+- Three number columns in the line table (ADR-0050 "As built (three
+  columns for the numbers)", built 2026-12-16, no migration): the editors
+  keep unit and tax as fields of their own; not tried with the owner's
+  layouts; the issued pages were not seen by eye, on a phone or in dark
+  mode; a reopened old invoice keeps the old table.
+
+- Asset choice on the receipt review only where it is useful (ADR-0028,
+  last paragraph, built 2026-12-16, no migration): the list of categories
+  that buy no asset is MARIE's own judgement; parts of one unit and rental
+  are explained, not detected; input tax deduction is read from the tax
+  profile of today; the sentences were not read by the owner, not seen on
+  a phone.
+- Low-value limit with a private share (2026-12-16, EStR Rz 3894): the
+  whole cost of the line is compared, not the business part; such a line
+  above the limit cannot be booked at all while the private use of an
+  asset is open (Q-56); that the input tax of the private part does not
+  count as cost is an assumption; receipts booked before are not checked.
+
+- Bank movements in the dialog "Beleg buchen" (ADR-0020 "from the receipt to
+  the movement", built 2026-12-16, no migration): a payment of several documents has no e2e; a
+  foreign-currency receipt is proposed by its number only; a draft opened
+  again does not name its movement; the sentences were
+  not read by the owner.
+
+- Linking a movement to an entry that exists (ADR-0020, last "As built",
+  built 2026-12-16, no migration): an entry on another bank account is not
+  found; the bulk buttons of private and series proposals do not look at
+  existing entries; no hint when the entry date and the bank's date lie in
+  different VAT periods; the sentences were not read by the owner.
+
+- PDFs read by rules without a model (ADR-0060 slice 2, built 2026-12-17,
+  migration 0098, limits in its "As built (2026-12-17, slice 2)"): never run
+  with the owner's real receipts through the server; the name search reads
+  all non-archived contacts whatever their role and the first 2000 supplier
+  pairs; a PDF that gives nothing stays in the inbox with no sign of the
+  attempt; `zero_tax_stated` has no sentence on the page; with a model set up
+  nothing changes for the rules' own run (beside a model see slice 3 below); the existing e2e and server tests that upload
+  text PDFs without a model now see "Zu prüfen" instead of the inbox (adapted
+  in `receipts.spec.ts` and `extraction-settings.test.ts`, other specs not run
+  by the subagent); the sentences were not read by the owner.
+- Rules and model together (ADR-0060 slice 3, built 2026-12-17, limits in its "As built (2026-12-17, slice 3)"):
+  measured with the benchmark on 100 real receipts (table in the ADR: where both agree the gross is right in 98 %, where they differ on the date the
+  model is right more often, too few to change the rule), never run through the server with a real model; the value the model read instead is not shown or stored;
+  the rules' amounts win even over a model breakdown that adds up; a receipt in the model queue shows no values of the
+  rules; the text layer is read twice; the sentences were not
+  read by the owner; the existing server tests of the model alone now hand the job a PDF reader without text.
+- Scans and photos read by the rules (ADR-0060 slice 4, built 2026-12-17, no migration, limits in its "As built (2026-12-17, slice 4)"):
+  measured on both splits (tables in the ADR): amounts that add up are unmarked but wrong in about one of ten scans; a photo upload now costs a child process of up to about 1 GB
+  for a few seconds, also without a model; a scan uploaded before stays in the inbox until uploaded again; the lane of the rules is shared
+  with the text PDFs; a scanned page inside a PDF with text is not read; no document number is stated from recognised text; never run through the server with a
+  real photo and the real model files; the sentences were not read by the owner and nothing was seen by eye or on a phone. This
+  changes ADR-0059 section 1 (the recognition proposes through the rules and runs without a model) and makes the next item partly outdated.
+- Local text recognition for scans and photos (ADR-0059, built 2026-12-16,
+  no migration, limits in docs/spikes/0045; since slice 4 of ADR-0060 its text is read by rules too): measured on synthetic receipts
+  and, as counts without right or wrong, on 11 real ones (2026-12-17: 80 of 122
+  values `supported`; service dates and document numbers without a label stay
+  `check`); the rules "only date", "only amount" and "largest total" (ADR-0059
+  section 6) rest on booked values mostly not checked by hand; the thresholds of the levels are those of a
+  text layer; a PDF with some digital text and a scanned page is not read;
+  the model gets a sideways photo as it is; a new set of model files needs a
+  restart; time on the small VM unknown; the line on the page
+  "Belegerkennung" and the new sentences were not read by the owner, nothing
+  seen by eye or on a phone; no e2e.
+
+- Booking text and line description of a receipt (ADR-0020 and ADR-0057
+  "As built (2026-12-16)", no migration): a payment of several documents
+  keeps the text of the movement; the text cannot be changed after the
+  booking; journal lines carry no text of their own; not seen by eye, on
+  a real phone or in English; the sentences were not read by the owner.
+
+- A tax note on the document (ADR-0057 "A tax note on the document", built
+  2026-12-16, no migration): PDFs with a text layer only; needs the model run
+  (nothing with extraction off); Austria has one acquisition code at 20 %, so
+  goods at a reduced rate get the wrong code until the person changes it; a
+  structured e-invoice gets none; reverse charge, export and other notes are
+  not read; the phrase list (six languages) was tried on the text
+  of one real invoice (German) only; never run against a real model; the sentence was not
+  read by the owner.
+
+- Reader of text PDFs by rules (ADR-0060 slice 1, built 2026-12-16, limits in
+  its "As built"): only in `@marie/extraction` and the benchmark, not in the
+  server, the receipts or the web app; measured on both splits
+  (tables in the ADR; slice 2 is cleared, the supplier's name only as a search
+  key for the contact);
+  the supplier's name and the own VAT id (needed when buyer's and seller's
+  ids both stand on a document) are the weak points; the German and English
+  labels only.
+
+- Review of 2026-12-17 (H, M and L items built 2026-12-17, migration 0099; the
+  findings file is local, `.claude/handover/review-findings-2026-12-17.md`):
+  open are M-9 (scaling of the text boxes in the text recognition; needs a
+  measurement on scans), L-1 (fetching and checking the OCR model files; the
+  Apache-2.0 licence text of the models is missing in the Docker image: before
+  publishing) and the rest of M-18 (a font is not embedded on trial at the
+  upload; `validate.ts` has no OTF and no JPEG case). M-19 point 2 did not hold
+  (a collective payment of a foreign-currency receipt cannot occur).
+  `text-rules-3`: thresholds set from invented documents, measured on the
+  development split only; a document with several currencies has the one at its
+  total. `bank_transaction.suggest_entries` gives documents only with
+  `invoices:read` or `receipts:read`; the entry's description still names them.
+  A letter-paper-sized image stored earlier as logo of the profile is refused
+  at the next save of the profile. After a reload of an invoice draft with an
+  own layout the first option no longer names the contact's layout. The tests
+  with the real OCR models were skipped (no model files on this machine); they
+  ran after the merge with ADR-0060 slice 4 (`text-rules-4`). In one full e2e run
+  (2026-12-17) `invoices.spec.ts` "a draft: several rates and a discount" saw the
+  line result stay at 0,00 after the save; it passed in two full runs and three
+  times alone: not looked into.
+
 ## Waiting for the owner
+
+- Review of 2026-12-17: `pnpm db:migrate` (migration 0099), `pnpm web:build`,
+  restart the server; the installation on port 3950: `deploy/marie update`.
+  Look at the help text of "Was ist das für ein Beleg?" on "Belege" and change a
+  layout while "Übernehmen" runs (the change must stay).
+
+- PDFs read by rules without a model (ADR-0060 slice 2, 2026-12-17): `pnpm db:migrate`
+  (migration 0098), `pnpm web:build`, restart the server; the installation on
+  port 3950: `deploy/marie update`. With the setting "undecided" or "off" upload
+  a PDF invoice with a text layer: the receipt should land in "Zu prüfen" with
+  the note "Aus dem Text des PDFs gelesen"; look at the marks (name from a contact
+  with the same UID, "Bitte prüfen" on a name found by search), book two receipts
+  of one supplier and open a third; a photo is read since slice 4 (next item) if the
+  model files are there. Read the sentences.
+
+- Rules and model together (ADR-0060 slice 3, 2026-12-17): `pnpm web:build`, restart the server (no migration of its
+  own); the installation on port 3950: `deploy/marie update`. With the model set up upload a PDF invoice with a text layer
+  and look at the marks (agreeing values quiet, "Bitte prüfen" with the sentence where they differ) and at the new
+  sentence in the note; switch the model off in the network (or choose a model name that is not there) and upload a PDF:
+  the receipt should land in "Zu prüfen" with the values of the text and the cause.
+
+- Photos and scans read by the rules (ADR-0060 slice 4, 2026-12-17): `pnpm ocr:models` once (the
+  files are needed now also without a model), `pnpm web:build`, restart the server (no migration); the
+  installation on port 3950: `deploy/marie update`. With the setting "undecided" or "off" upload a
+  photographed till receipt and a scanned invoice: they should land in "Zu prüfen" with the note
+  "Aus dem Foto oder Scan gelesen" (no document number; date, VAT id and a lone amount marked as read
+  once); with a model set up look at the joint note and at agreeing values; read the sentences.
+  Upload a photo and leave the page: the list of files should stop asking.
+
+- Text recognition for scans (2026-12-16): `pnpm install`, `pnpm
+  ocr:models`, `pnpm web:build`, restart the server (no migration); the
+  installation on port 3950: `deploy/marie update`. Upload a photographed
+  receipt and look at the marks.
+
+- A tax note on the document (ADR-0057, 2026-12-16): `pnpm web:build`, restart
+  the server (no migration); read a receipt (PDF with text) that says
+  "Innergemeinschaftliche Lieferung" at 0 % again ("Noch einmal lesen lassen")
+  and look at the tax code and its mark; read the sentence.
+
+- Booking text and line description (2026-12-16): `pnpm web:build`,
+  restart the server (no migration); on a receipt in review look at
+  "Beschreibung" of a line and change the category, then book it with an
+  own "Buchungstext" and look at the journal.
+
+- Linking an existing booking (2026-12-16): `pnpm web:build`, restart the
+  server (no migration); on "Bank" open a movement whose receipt was booked
+  before the import and press "Verknüpfen".
+
+- Bank movements in the dialog "Beleg buchen" (2026-12-16): `pnpm
+  web:build`, restart the server (no migration); book a receipt whose payment
+  is imported (it should be preselected), one whose payment is not, and one
+  through "Andere Kontobewegung suchen".
+
+- Asset choice on receipts (2026-12-16): `pnpm web:build`, restart the
+  server (no migration); open a receipt below and one above 1 000 Euro,
+  choose "Geringwertige Wirtschaftsgüter" and "Miete" as category, and
+  read the sentences.
+
+- Three number columns (2026-12-16): `pnpm web:build`, restart the server;
+  look at the preview of an invoice and an estimate with the own layout,
+  one with two tax rates, and at an invoice issued before (unchanged).
+
+- Layout editor as panes (ADR-0050 "As built (editor panes)"): `pnpm
+  web:build`, restart the server (no migration); open a layout under
+  "Einstellungen, Layouts", click frames in the preview, open and close
+  sections by their headings, press Escape, choose a document kind.
+  Not seen on a phone, in dark mode, in English or with a screen reader.
+  Since 2026-12-16: drag the logo and the "Belegdaten" at an upper corner,
+  and try "Links und rechts" and "Schriftgröße der Bezeichnung". A contact
+  block or a footer column in its place has no handles (only when free).
+  Guides (2026-12-16, no migration): `pnpm web:build`, restart the server;
+  pull a guide out of a ruler, take it to a corner of a frame (it snaps only
+  near the corner), move an element onto it, delete it with Entf, and look at
+  the section "Hilfslinien"; not seen on a real screen reader or in English.
+  Fast preview (2026-12-16, no migration): `pnpm web:build`, restart the
+  server; edit a layout with "PDF-Vorschau" off and on, with the own logo and
+  the own letter paper, and compare the two pictures; look at the one-line
+  "ENTWURF" on a draft too. Not seen on a phone or in English.
 
 - Reading again and the hint (ADR-0057): `pnpm db:migrate` (migration
   0093), `pnpm web:build`, restart the server; the installation on port
@@ -1181,14 +1404,21 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   without a document, post, and look at the entry, the invoice page and
   the reversal dialog. Q-50 goes to the tax advisor.
 
-- Document layouts (ADR-0050 slices 1 to 5): `pnpm db:migrate` (migrations
-  0078 and 0079), `pnpm web:build`, restart the server. New invoices and estimates
+- Document layouts (ADR-0050 slices 1 to 6 begun): `pnpm install`,
+  `pnpm db:migrate` (migrations 0094 to 0097), `pnpm web:build`, restart
+  the server. New invoices and estimates
   are drawn with the new Inter files (names such as "Łukasz" print now);
   look at one preview. Then "Einstellungen, Layouts": make a layout,
   change font, colour, logo place and footer, look at the six sample
   documents, drag the logo and a footer column on the page, switch the
   logo to "Freie Position" and move it, give "Angebot" its own columns,
-  "Übernehmen", choose the layout on an invoice draft,
+  drag the block with the invoice number, give blocks their own type size,
+  "Übernehmen", choose the layout on an invoice draft and on a contact,
+  upload an own font under "Eigene Schriften" and use it, add a text and
+  a signature image under "Zusätzliche Elemente", save a layout as a file
+  and make a new one from it, upload an own
+  letter paper as PNG or JPEG (and say whether the
+  checkbox for the statements of the business is the right answer),
   set it as the standard and look at a draft.
   Read the font list of ADR-0050 section 5 and strike or add.
 

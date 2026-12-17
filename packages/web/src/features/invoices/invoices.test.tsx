@@ -475,6 +475,19 @@ describe('the draft editor', () => {
       expect('layoutRef' in (saved.at(-1) ?? {})).toBe(false);
     }, 15_000);
 
+    it('names the contact as the source of the first option when the contact\'s layout is in use', async () => {
+      mockApi(
+        routes({
+          'POST /api/commands/layout.list': () => ok(LAYOUT_LIST(true)),
+          'POST /api/commands/invoice.get': () => ok({ document: DRAFT({ layoutRef: null, effectiveLayout: { ref: 'l-2', name: 'Schlicht', versionNo: 1, source: 'contact' } }), issues: [], numberToBe: '2026-0001' }),
+        }),
+      );
+      renderApp('/invoices/inv-1');
+      const select = await screen.findByLabelText('Layout');
+      expect(within(select).getAllByRole('option')[0]).toHaveTextContent('Vom Kontakt (Schlicht)');
+      expect(select).toHaveValue('');
+    });
+
     it('names the layout a reopened invoice was issued with', async () => {
       const saved: any[] = [];
       mockApi(

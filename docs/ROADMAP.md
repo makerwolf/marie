@@ -55,7 +55,7 @@ What stands between this state and the MVP, in this order:
    monitors for thresholds on the overview (slice 4); the private share
    of a receipt line (slice 3) and the recapitulative statement as a
    list (slice 5). Open: the private use of an asset (Q-56).
-4. **What makes daily use comfortable.** OCR for scans, intake by mail and
+4. **What makes daily use comfortable.** Intake by mail and
    phone camera, supplier rules, reminders.
 
 ## Phase 0 – Foundations and spikes
@@ -186,9 +186,14 @@ Open:
   a free position in millimetres per element in letterhead and footer,
   with the overlap checks and a warning at issue when content does not
   fit; (slice 5) own table columns per document kind, and the layout
-  chosen on the draft of an invoice or estimate. Open: slice 6 (letter
-  paper as background, default layout per contact, own fonts, free text
-  fields and images, layout as a file, other paper sizes)
+  chosen on the draft of an invoice or estimate; (slice 6, begun) a
+  letter paper (PNG or JPEG) as the background of a layout, a default
+  layout per contact, own fonts (TTF or OTF, checked at upload), free
+  text fields and further images (signature, seal), a layout as a file
+  (export and import, own fonts named only); since 2026-12-15 a type size
+  per block and a free frame for the block with the number and the dates.
+  Open in slice 6: other
+  paper sizes; a letter paper as PDF
 
 Not in this phase: recurring invoices, dunning, Peppol, invoices to federal
 agencies.
@@ -226,8 +231,12 @@ Built:
   the due day, running templates of the old system keep recurring
   ([ADR-0044](adr/0044-recurring-receipts-made-in-marie.md), slice 1)
 
+- Local text recognition of scans and photos, to check what the model read
+  ([ADR-0059](adr/0059-local-text-recognition-for-scans.md),
+  [notes](spikes/0045-local-ocr-notes.md)); run over 11 real receipts, counts only
+
 Open:
-- OCR for scans; a cloud provider
+- A cloud provider; extraction from recognised text without a vision model
 - A first run of the extraction through the server with a real model
 - Calibrated confidence, the place of a value on the document, duplicate
   detection by supplier and number

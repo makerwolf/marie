@@ -12,7 +12,8 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "guides"
   ],
   "dependencies": {
     "@marie/core": "workspace:*",

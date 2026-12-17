@@ -120,6 +120,7 @@ export function TemplateFields({
           override={{ open: false, net: '', tax: '', gross: '' }}
           onOverride={() => undefined}
           hideOverride
+          descriptions
           derived={data.derived}
           pending={data.pending}
           accounts={data.accounts}

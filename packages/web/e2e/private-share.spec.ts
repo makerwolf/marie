@@ -55,9 +55,9 @@ test('keyboard only: the share is set on the line, its effect shows, it is saved
   await toggle.focus();
   await page.keyboard.press('Space');
   await expect(toggle).toBeChecked();
-  // The asset choice gives way, and says why.
-  await expect(page.getByRole('checkbox', { name: 'Als Anlage aktivieren' })).toBeDisabled();
-  await expect(page.getByText(/Nicht möglich, solange die Zeile einen Privatanteil hat/u)).toBeVisible();
+  // The asset choice gives way: a line of 120 Euro has only its fold, and with a share even that is gone (the component tests
+  // cover the disabled switch above the limit).
+  await expect(page.getByTestId('asset-line')).toHaveCount(0);
   await page.keyboard.press('Tab');
   await expect(page.getByLabel('Privatanteil in Prozent')).toBeFocused();
   await page.keyboard.type('20');
@@ -76,6 +76,8 @@ test('keyboard only: the share is set on the line, its effect shows, it is saved
   await page.keyboard.press('Control+Enter');
   const dialog = page.getByRole('dialog');
   await expect(dialog).toBeVisible();
+  // The button waits while the bank movements are looked for (as a person waits for the line to go away).
+  await expect(dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' })).toBeEnabled();
   await dialog.getByRole('button', { name: 'Entwurf erstellen und ansehen' }).focus();
   await page.keyboard.press('Enter');
   await expect(dialog.getByTestId('post-entry')).toBeVisible();

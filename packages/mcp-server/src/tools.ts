@@ -18,6 +18,7 @@ import { randomBytes } from 'node:crypto';
 import { McpServer, fromJsonSchema, type CallToolResult, type ToolAnnotations } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { McpAuthInfo } from './auth.js';
+import { GUIDE_TOOL_NAME, guideSet, guideUri, type Guide, type GuideSet } from './guides.js';
 
 export interface ToolServerOptions {
   readonly registry: CommandRegistry;
@@ -166,11 +167,72 @@ export function toolSchemasOf(command: CommandDefinition): { readonly inputSchem
   return schemas;
 }
 
+const GUIDE_MIME_TYPE = 'text/markdown';
+
+let guideToolInput: ToolSchema | undefined;
+/** The input schema of `guide.read`, made once (see `toolSchemasOf`). */
+function guideToolInputSchema(guides: GuideSet): ToolSchema {
+  guideToolInput ??= fromJsonSchema({
+    type: 'object',
+    properties: { name: { type: 'string', enum: [...guides.names], description: 'The guide to read.' } },
+    required: ['name'],
+    additionalProperties: false,
+  } as Parameters<typeof fromJsonSchema>[0]);
+  return guideToolInput;
+}
+
+const guideText = (guide: Guide): string => guide.text;
+
+/**
+ * Guides for agents (ADR-0058): static text shipped with the server, the same for every caller. They are not
+ * commands: no scope, no audit event, no organization data. A caller that is authenticated gets them whatever
+ * its grant holds.
+ */
+function registerGuides(server: McpServer, guides: GuideSet, registry: CommandRegistry): void {
+  if (registry.list().some((command) => command.name === GUIDE_TOOL_NAME)) {
+    throw new Error(`A command is named ${GUIDE_TOOL_NAME}, which the guide tool uses`);
+  }
+  for (const guide of guides.guides) {
+    server.registerResource(
+      `guide-${guide.name}`,
+      guideUri(guide.name),
+      { title: `MARIE guide: ${guide.name}`, description: guide.summary, mimeType: GUIDE_MIME_TYPE },
+      async (uri) => ({ contents: [{ uri: uri.href, mimeType: GUIDE_MIME_TYPE, text: guideText(guide) }] }),
+    );
+    server.registerPrompt(
+      guide.name,
+      { title: `MARIE guide: ${guide.name}`, description: guide.summary },
+      async () => ({ messages: [{ role: 'user' as const, content: { type: 'text' as const, text: guideText(guide) } }] }),
+    );
+  }
+  server.registerTool(
+    GUIDE_TOOL_NAME,
+    {
+      description:
+        'Reads a guide on how to work with MARIE (static text of this installation). Guides: ' +
+        guides.guides.map((guide) => `${guide.name} (${guide.summary})`).join('; ') +
+        '. Read `basics` before your first work.',
+      inputSchema: guideToolInputSchema(guides),
+      annotations: { readOnlyHint: true },
+    },
+    async (args): Promise<CallToolResult> => {
+      const name = (args as { name?: unknown }).name;
+      const guide = typeof name === 'string' ? guides.byName.get(name) : undefined;
+      if (guide === undefined) {
+        return { isError: true, content: [{ type: 'text', text: `unknown_guide: No guide named ${String(name)}. Known guides: ${guides.names.join(', ')}.` }] };
+      }
+      return { content: [{ type: 'text', text: guideText(guide) }] };
+    },
+  );
+}
+
 export function createToolServer(auth: McpAuthInfo | undefined, options: ToolServerOptions): McpServer {
-  const server = new McpServer({ name: options.serverName, version: options.serverVersion });
   // Without a verified caller there are no tools. The HTTP gate does not let
   // such a request through; this keeps the factory safe if it is reused.
-  if (auth === undefined) return server;
+  if (auth === undefined) return new McpServer({ name: options.serverName, version: options.serverVersion });
+  const guides = guideSet();
+  const server = new McpServer({ name: options.serverName, version: options.serverVersion }, { instructions: guides.instructions });
+  registerGuides(server, guides, options.registry);
 
   for (const command of options.registry.listFor(auth.actor.scopes, { channel: 'mcp', actorType: auth.actor.type })) {
     server.registerTool(

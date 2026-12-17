@@ -3,7 +3,7 @@ import { useI18n, type Translator } from '../../i18n';
 import { Combobox, type ComboOption } from '../../ui/Combobox';
 import { Icon } from '../../ui/Icon';
 import styles from './Amounts.module.css';
-import { emptyLine, type Derived, type LineForm, type OverrideForm } from './reviewForm';
+import { LINE_DESCRIPTION_MAX, descriptionAfterCategory, emptyLine, type Derived, type LineForm, type OverrideForm } from './reviewForm';
 import { AssetFields, type AssetRules } from './AssetFields';
 import { ContentMark, HistoryMark } from './FieldMark';
 import type { LineMark } from './extractionModel';
@@ -26,7 +26,7 @@ export interface AmountBlockProps {
   readonly derived: Derived | undefined;
   /** The lines changed and the answer is not here yet. */
   readonly pending: boolean;
-  readonly accounts: readonly { id: string; key: string; name: string; defaultTaxCode: string | null; defaultPrivateShareBp?: number | null; defaultPrivateShareNote?: string | null }[];
+  readonly accounts: readonly { id: string; key: string; templateKey?: string | null; name: string; defaultTaxCode: string | null; defaultPrivateShareBp?: number | null; defaultPrivateShareNote?: string | null }[];
   /** The accounts are still being fetched: the category field says so and chooses nothing yet. */
   readonly accountsLoading?: boolean;
   readonly taxCodes: readonly TaxCodeInfo[];
@@ -72,6 +72,8 @@ export interface AmountBlockProps {
   readonly lineMarks?: ReadonlyMap<string, LineMark> | undefined;
   /** One sentence that earlier receipts of the supplier disagreed on the category, shown above the lines. */
   readonly historyNote?: string | undefined;
+  /** A field for the description of each line (a blank one is saved as the name of the category). Absent: the lines have none (a booking without a document). */
+  readonly descriptions?: boolean | undefined;
   /** No "printed totals differ" section (a booking without a document has no printed totals). */
   readonly hideOverride?: boolean;
 }
@@ -137,11 +139,14 @@ export function AmountBlock(props: AmountBlockProps) {
     const account = props.accounts.find((candidate) => candidate.id === accountId);
     const fallback = account?.defaultTaxCode ?? null;
     const share = privateShareAfterCategory(line, account, accountId);
+    // A description that is still the name of the category before follows the new one.
+    const description = descriptionAfterCategory(line.description, props.accounts.find((candidate) => candidate.id === line.accountId)?.name);
+    const text = description === line.description ? {} : { description };
     // The category brings its usual tax code, unless one was chosen already.
     if (line.taxCodeKey === null && fallback !== null && codeByKey.has(fallback)) {
-      update(index, { accountId, taxCodeKey: fallback, ...share, ...(rateFollowsCode(line) ? withRateOf(line, codeByKey.get(fallback)) : {}) });
+      update(index, { accountId, taxCodeKey: fallback, ...share, ...text, ...(rateFollowsCode(line) ? withRateOf(line, codeByKey.get(fallback)) : {}) });
     } else {
-      update(index, { accountId, ...share });
+      update(index, { accountId, ...share, ...text });
     }
   };
 
@@ -204,7 +209,9 @@ export function AmountBlock(props: AmountBlockProps) {
             currency={props.currency}
             assets={props.assets}
             privateShare={props.privateShare === true}
+            descriptions={props.descriptions === true}
             accountName={props.accounts.find((account) => account.id === line.accountId)?.name ?? null}
+            categoryKey={props.accounts.find((account) => account.id === line.accountId)?.templateKey ?? null}
             categoryDefault={categoryDefaultOf(props.accounts.find((account) => account.id === line.accountId))}
             accountMark={line.accountId !== null && props.proposed?.get(line.key)?.accountId === line.accountId ? 'history' : line.accountId === null ? undefined : props.lineMarks?.get(line.key)?.account}
             codeMark={line.taxCodeKey !== null && props.proposed?.get(line.key)?.taxCodeKey === line.taxCodeKey ? 'history' : line.taxCodeKey === null ? undefined : props.lineMarks?.get(line.key)?.code}
@@ -283,6 +290,8 @@ export function AmountBlock(props: AmountBlockProps) {
                 <Icon name="info" size={16} />{' '}
                 {warning.code === 'rate_differs_from_code'
                   ? t('amounts.warn.rate_differs_from_code', { line: warning.line + 1, rate: i18n.percentBp(result.rateBp ?? 0), codeRate: i18n.percentBp(result.codeRateBp ?? 0) })
+                  : warning.code === 'tax_shown_reverse_charge'
+                  ? t('amounts.warn.tax_shown_reverse_charge', { line: warning.line + 1, rate: i18n.percentBp(result.rateBp ?? 0) })
                   : t('amounts.warn.rate_snapped', { line: warning.line + 1, from: i18n.percentBp(result.snappedFromBp ?? 0), to: i18n.percentBp(result.rateBp ?? 0) })}
               </li>
             );
@@ -371,7 +380,9 @@ function LineEditor({
   currency,
   assets,
   privateShare,
+  descriptions,
   accountName,
+  categoryKey,
   categoryDefault,
   accountMark,
   codeMark,
@@ -398,11 +409,13 @@ function LineEditor({
   currency: string;
   assets: AmountBlockProps['assets'];
   privateShare: boolean;
+  descriptions: boolean;
   accountName: string | null;
+  categoryKey: string | null;
   categoryDefault: CategoryDefault | null;
   /** The category / the tax code is a proposal nobody changed: from the supplier history (quiet), from the content of the document, or from the category's default. */
   accountMark: 'history' | 'content' | undefined;
-  codeMark: 'history' | 'category' | undefined;
+  codeMark: 'history' | 'category' | 'document' | undefined;
 }) {
   const i18n = useI18n();
   const { t } = i18n;
@@ -417,6 +430,7 @@ function LineEditor({
   };
   const amountError = message('amount') ?? error('amount');
   const rateError = message('rate');
+  const descriptionError = error('description');
   const taxError = message('tax');
 
   const shownRate = line.rateTyped ? line.rate : result?.rateBp === undefined || result?.rateBp === null ? '' : rateText(i18n, result.rateBp);
@@ -463,6 +477,7 @@ function LineEditor({
           </select>
           {codeMark === 'history' && <HistoryMark id={`${id}-code-mark`} />}
           {codeMark === 'category' && <ContentMark id={`${id}-code-mark`} source="category" />}
+          {codeMark === 'document' && <ContentMark id={`${id}-code-mark`} source="document" />}
           {error('taxCode') !== undefined && <div className="field-error">{error('taxCode')}</div>}
           {warning('taxCode') !== undefined && <div className={styles['warn']}>{warning('taxCode')}</div>}
           {taxCodes.find((code) => code.key === line.taxCodeKey)?.noInputDeduction === true && (
@@ -573,11 +588,39 @@ function LineEditor({
         </div>
       )}
 
-      {assets !== undefined && (!assets.creditNote || line.asset !== null) && (
+      {descriptions && (
+        <div className="field">
+          <label htmlFor={`${id}-description`}>{t('amounts.description')}</label>
+          <input
+            id={`${id}-description`}
+            className="input"
+            autoComplete="off"
+            maxLength={LINE_DESCRIPTION_MAX}
+            placeholder={accountName ?? ''}
+            value={line.description}
+            disabled={disabled}
+            onChange={(event) => onChange({ description: event.target.value })}
+            {...describedByOf([`${id}-description-hint`, descriptionError !== undefined && `${id}-description-error`])}
+            {...(descriptionError !== undefined && { 'aria-invalid': true })}
+          />
+          <div className="hint" id={`${id}-description-hint`}>
+            {t('amounts.description.hint')}
+          </div>
+          {descriptionError !== undefined && (
+            <div className="field-error" id={`${id}-description-error`}>
+              {descriptionError}
+            </div>
+          )}
+        </div>
+      )}
+
+      {assets !== undefined && (
         <AssetFields
           index={index}
           line={line}
           rules={assets.rules}
+          categoryKey={categoryKey}
+          taxCode={taxCodes.find((code) => code.key === line.taxCodeKey)}
           result={result}
           sameCurrency={currency === assets.baseCurrency}
           baseCurrency={assets.baseCurrency}

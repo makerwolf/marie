@@ -16,6 +16,7 @@ export function FooterEditor({
   footer,
   options,
   disabled,
+  selectedColumn,
   pageWidthMm,
   freeOf,
   notesOf,
@@ -26,6 +27,8 @@ export function FooterEditor({
   footer: Layout['footer'];
   options: LayoutOptions;
   disabled: boolean;
+  /** The column chosen on the page (its frame was clicked): marked in the list. */
+  selectedColumn?: number | undefined;
   pageWidthMm: number;
   /** The free box of a column, or undefined while it has its place. */
   freeOf: (index: number) => Box | undefined;
@@ -57,7 +60,7 @@ export function FooterEditor({
         {columns.map((column, index) => {
           const n = index + 1;
           return (
-            <fieldset key={index} className={styles['footerColumn']} data-testid={`footer-column-${n}`}>
+            <fieldset key={index} className={styles['footerColumn']} data-testid={`footer-column-${n}`} data-selected={selectedColumn === index ? 'true' : undefined}>
               <legend>{t('layouts.footer.column', { n })}</legend>
               {!disabled && columns.length > 1 && (
                 <span className={styles['footerMoves']}>

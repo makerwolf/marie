@@ -75,4 +75,27 @@ describe('runner', () => {
     expect(await Promise.all(calls)).toEqual(['stopped', 'stopped', 'stopped']);
     expect(await codeOf(stoppable.run('sum', [1]))).toBe('stopped');
   });
+
+  it('aborts a running child and a queued call via AbortSignal and frees the slot (H-4)', async () => {
+    const abortable = createRunner({ entry, maxConcurrent: 1, timeoutMs: 20_000 });
+    const pre = new AbortController();
+    pre.abort();
+    expect(await codeOf(abortable.run('sum', [1], { signal: pre.signal }))).toBe('aborted');
+
+    const first = new AbortController();
+    const second = new AbortController();
+    const running = codeOf(abortable.run('sleep', { ms: 20_000 }, { signal: first.signal }));
+    const queued = codeOf(abortable.run('sleep', { ms: 20_000 }, { signal: second.signal }));
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    second.abort();
+    expect(await queued).toBe('aborted');
+
+    const started = Date.now();
+    first.abort();
+    expect(await running).toBe('aborted');
+    expect(Date.now() - started).toBeLessThan(3000);
+    // Slot is free again for new work.
+    expect(await abortable.run('sum', [2, 3])).toBe(5);
+    await abortable.stop();
+  });
 });

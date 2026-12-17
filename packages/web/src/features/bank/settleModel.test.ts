@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addParts, changePart, derivedByKey, deriveInputOf, documentIdsOf, focusAfterRemove, invoicePart, movementPart, previewByKey, proposalParts, readAmountText, receiptPart, removePart, requestKey, requestOf, summaryOf, type Derived, type SettlePreview } from './settleModel';
+import { addParts, changePart, derivedByKey, deriveInputOf, documentIdsOf, focusAfterRemove, invoicePart, movementPart, previewByKey, proposalParts, readAmountText, receiptPart, removePart, requestKey, requestOf, settleRequestParts, summaryOf, type Derived, type SettlePreview } from './settleModel';
 
 const invoiceRow = (id: string, open = 30_000) => ({ id, number: `RE-${id}`, contactName: `Kunde ${id}`, openAmount: open, currency: 'EUR' });
 const receiptRow = (id: string) => ({ id, documentNumber: `ER-${id}`, supplierName: 'Papier', grossTotal: 1_200, currency: 'EUR', direction: 'expense' as const });
@@ -8,24 +8,28 @@ const derivedOf = (...lines: ReturnType<typeof derivedLine>[]): Derived => ({ li
 const previewOf = (overrides: Partial<SettlePreview> = {}): SettlePreview => ({ parts: [], explained: 0, transactionOpen: 0, left: 0, problems: [], canSettle: false, lines: null, warnings: null, ...overrides });
 
 describe('proposal', () => {
-  it('becomes one invoice part per invoice, each with what is open', () => {
+  it('becomes one part per document, each with what is open: invoices and receipts', () => {
     const proposal = {
       rule: 'numbers' as const,
-      invoices: [
-        { id: 'a', number: 'RE-1', contactName: 'Anna', openAmount: 100_50, dueDate: '2026-05-01' },
-        { id: 'b', number: null, contactName: null, openAmount: 20_00, dueDate: null },
+      documents: [
+        { kind: 'invoice' as const, id: 'a', number: 'RE-1', name: 'Anna', openAmount: 100_50, date: '2026-05-01' },
+        { kind: 'invoice' as const, id: 'b', number: null, name: null, openAmount: 20_00, date: null },
+        { kind: 'receipt' as const, id: 'r', number: 'ER-1', name: 'Papier', openAmount: 12_00, date: '2026-05-02', receiptDirection: 'expense' as const },
       ],
-      sum: 120_50,
+      sum: 132_50,
       difference: -2_00,
       ambiguous: false,
+      strong: false,
       reasons: [],
     };
     const parts = proposalParts(proposal, 'EUR', 'de-AT');
     expect(parts).toMatchObject([
       { kind: 'invoice', invoiceId: 'a', number: 'RE-1', name: 'Anna', openAmount: 100_50, currency: 'EUR', amountText: '100,50' },
       { kind: 'invoice', invoiceId: 'b', number: null, name: '', amountText: '20,00' },
+      { kind: 'receipt', receiptId: 'r', number: 'ER-1', name: 'Papier', gross: 12_00, currency: 'EUR', direction: 'expense', foreign: false },
     ]);
-    expect(new Set(parts.map((part) => part.key)).size).toBe(2);
+    expect(new Set(parts.map((part) => part.key)).size).toBe(3);
+    expect(settleRequestParts(proposal)).toEqual([{ invoiceId: 'a' }, { invoiceId: 'b' }, { receiptId: 'r' }]);
   });
 });
 

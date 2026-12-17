@@ -10,7 +10,7 @@
  */
 import { COMMIT_HOOKS, defineCommand, type CommandRegistry, type HandlerContext } from '@marie/core';
 import { z } from 'zod';
-import { MODEL_READABLE_TYPES, personOf, readingSetting, repository, type ReceiptCommandOptions } from './commands-shared.js';
+import { MODEL_READABLE_TYPES, ownIdentityOf, personOf, readingSetting, repository, type ModelExtractionRequest, type ReceiptCommandOptions } from './commands-shared.js';
 import { EXTRACTION_SETTING_STORE, PROBE_FAILURES, viewOf, withDefaultTag, type ExtractionSettingRecord, type ProbeResult } from './extraction-setting.js';
 import { ReceiptError, type ReceiptErrorCode } from './repository.js';
 
@@ -96,7 +96,7 @@ const setInput = z.object({
   trustedNetwork: z.boolean().optional(),
 });
 
-export function registerExtractionSettingsCommands(registry: CommandRegistry, extraction: ReceiptCommandOptions['extraction']): void {
+export function registerExtractionSettingsCommands(registry: CommandRegistry, extraction: ReceiptCommandOptions['extraction'], options: ReceiptCommandOptions = {}): void {
   const store = (context: HandlerContext) => context.tx.get(EXTRACTION_SETTING_STORE);
 
   registry.register(
@@ -104,16 +104,16 @@ export function registerExtractionSettingsCommands(registry: CommandRegistry, ex
       name: 'extraction_settings.get',
       description:
         'Read how this organization reads documents with a model: state (undecided: nothing chosen yet; off: chosen to work without; ollama: an address and the tag of a vision model), url, model, ' +
-        'onThisMachine (a loopback address: documents do not leave this machine), trustedNetwork (the statement that a machine of the own network is trusted) and inboxWaiting ' +
+        'onThisMachine (a loopback address: documents do not leave this machine), trustedNetwork (the statement that a machine of the own network is trusted), textRecognition (whether the server recognises the text of scans and photos itself: the rules read it and the values of the model are checked against it; without a model, photos and scans are read by the rules only when it is true) and inboxWaiting ' +
         '(receipts in the inbox with a document a model can read and no run yet: what receipt.extract_inbox would read). Reads no document and calls no provider.',
       input: z.object({}),
-      output: settingOutput.extend({ onThisMachine: z.boolean(), inboxWaiting: z.int() }),
+      output: settingOutput.extend({ onThisMachine: z.boolean(), textRecognition: z.boolean(), inboxWaiting: z.int() }),
       scope: 'receipts:read',
       risk: 'read',
       handler: async (_input, context) => {
         const record = await store(context).current();
         const waiting = await repository(context).listWaitingForModel(MODEL_READABLE_TYPES, 1);
-        return { ...shown(record), onThisMachine: onThisMachine(record?.url ?? null), inboxWaiting: waiting.total };
+        return { ...shown(record), onThisMachine: onThisMachine(record?.url ?? null), textRecognition: (await extraction?.textRecognition?.()) ?? false, inboxWaiting: waiting.total };
       },
     }),
   );
@@ -223,6 +223,7 @@ export function registerExtractionSettingsCommands(registry: CommandRegistry, ex
       description:
         `Ask the organization's local model to read every receipt that waits in the inbox (a document a model can read and no run yet; at most ${EXTRACT_INBOX_LIMIT} per call). ` +
         'The command returns at once; the job reads them one after the other in the background (seconds to minutes each) and moves each to needs_review with a proposal, or stores a failed run. ' +
+        'The text of the document (a text layer, or the text recognised from a photo or scan) is also read by the rules of MARIE and merged with what the model read (as receipt.extract says). '+
         'queued: how many were queued now; left: how many more wait beyond the limit of this call (call again). Receipts a job is reading already are not counted. Refused: no_provider (the organization has not turned a model on).',
       input: z.object({}),
       output: z.object({ queued: z.int(), left: z.int() }),
@@ -235,12 +236,14 @@ export function registerExtractionSettingsCommands(registry: CommandRegistry, ex
         const userId = personOf(context);
         if (userId === undefined) throw new ReceiptError('invalid_input', 'The model reads as a person; this caller acts for none.');
         const waiting = await repository(context).listWaitingForModel(MODEL_READABLE_TYPES, EXTRACT_INBOX_LIMIT);
+        // Once per command: the same identifiers go to every request (the job reads the text of a PDF by rules next to the model, ADR-0060 slice 3).
+        const own = waiting.items.length > 0 ? await ownIdentityOf(context, options) : { vatIds: [], ibans: [], names: [] };
         let queued = 0;
         for (const item of waiting.items) {
           if (!extraction.reserve(context.organizationId, item.receiptId)) continue;
           queued += 1;
           const organizationId = context.organizationId;
-          const request = { organizationId, receiptId: item.receiptId, fileId: item.fileId, storageKey: item.storageKey, mimeType: item.mimeType, userId, ...reading };
+          const request: ModelExtractionRequest = { kind: 'model', organizationId, receiptId: item.receiptId, fileId: item.fileId, storageKey: item.storageKey, mimeType: item.mimeType, userId, own, ...reading };
           context.tx.get(COMMIT_HOOKS).add(
             () => extraction.start(request),
             () => extraction.release(organizationId, item.receiptId),

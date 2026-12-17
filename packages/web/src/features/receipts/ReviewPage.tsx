@@ -109,10 +109,13 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
   // The form is made from the receipt once. A run that arrives later (a job ended) puts new values into the receipt: the form is made
   // again, unless the person has typed meanwhile (their text is not dropped; the marks then stay away from the fields they changed).
   const runKey = receipt.data === undefined ? undefined : (receipt.data.extraction?.createdAt ?? 'none');
+  // A run that was not applied (the receipt was changed meanwhile) or failed brought no values: the form stays as it is, with its "Gespeichert." and its focus.
+  const run = receipt.data?.extraction;
+  const runBroughtValues = run != null && (run.method === 'structured' || run.outcome === 'applied');
   const [formRun, setFormRun] = useState<string | undefined>(undefined);
   useEffect(() => {
-    if (runKey !== undefined && (formRun === undefined || !dirty)) setFormRun(runKey);
-  }, [runKey, formRun, dirty]);
+    if (runKey !== undefined && (formRun === undefined || (!dirty && runBroughtValues))) setFormRun(runKey);
+  }, [runKey, formRun, dirty, runBroughtValues]);
   const jobRunning = receipt.data?.extractionState?.jobRunning === true;
   const wasRunning = useRef(false);
   useEffect(() => {
@@ -359,7 +362,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
  */
 export function NoteWithHistory({ receipt, ...rest }: { receipt: ReceiptDetail } & Omit<ComponentProps<typeof ExtractionNote>, 'extraction' | 'receiptId' | 'historyAgrees' | 'inSeries' | 'extractionHint'>) {
   const run = receipt.extraction;
-  const proposals = useLineProposals(receipt.id, receipt.series === null && run !== null && run.method === 'model' && run.fields.some((field) => field.name === 'lineCategories'));
+  const proposals = useLineProposals(receipt.id, receipt.series === null && run !== null && run.method !== 'structured' && run.fields.some((field) => field.name === 'lineCategories'));
   const agrees = useMemo(() => historyAgreementOf(receipt.lines, proposals.data), [receipt.lines, proposals.data]);
   return <ExtractionNote extraction={run} receiptId={receipt.id} historyAgrees={agrees} inSeries={receipt.series !== null && receipt.series !== undefined} extractionHint={receipt.extractionHint} {...rest} />;
 }

@@ -21,6 +21,8 @@ const CHART = [account(VEHICLE, 'at:ea.vehicle', 'Kfz-Kosten', 'AT:vat.standard'
 const CONTENT = 'Aus dem Inhalt des Belegs vorgeschlagen, bitte prüfen';
 const CATEGORY = 'Aus der Kategorie vorgeschlagen, bitte prüfen';
 const HISTORY = 'Wie bei früheren Belegen dieses Lieferanten';
+const DOCUMENT = 'Auf dem Dokument steht „innergemeinschaftliche Lieferung“, bitte prüfen';
+const ACQUISITION = 'AT:vat.intra_community_acquisition';
 
 const line = (position: number, description: string, accountId: string | null, taxCodeKey: string | null) => ({ position, description, accountId, taxCodeKey, net: 10_000, tax: 2000, rateBpSnapshot: null, asset: null, importedAsset: false, privateShareBp: 0, privateShareNote: null });
 const field = (name: string, extra: Record<string, unknown> = {}) => ({ name, confidence: null, level: 'check', reasons: [], unchanged: true, ...extra });
@@ -164,6 +166,47 @@ describe('what the content of the document proposed, on the review fields (ADR-0
     await waitFor(() => expect(drawn()).toBe(2));
     expect(screen.getAllByTestId('field-mark')[0]).toHaveTextContent('Proposed from what the document says was bought, please check');
     expect(screen.getAllByTestId('field-mark')[1]).toHaveTextContent('Proposed from the category, please check');
+  });
+});
+
+describe('a code from a note on the document (ADR-0057 "A tax note on the document")', () => {
+  /** A line without tax and without category, as the run leaves it, with the code the note gave. */
+  const noted = (extra: Record<string, unknown> = {}) => {
+    const base = receipt({}, [{ ...line(1, 'Kabelset', null, ACQUISITION), tax: 0 }]) as unknown as { extraction: { fields: unknown[] } };
+    return receipt({ taxTotal: 0, grossTotal: 10_000, ...extra, extraction: { ...base.extraction, fields: [field('lineTaxCodes', { reasons: ['from_document_note'], held: [{ position: 1, reason: 'from_document_note' }] })] } }, [{ ...line(1, 'Kabelset', null, ACQUISITION), tax: 0 }]);
+  };
+
+  it('marks the code without any category, in words, and the note counts it', async () => {
+    show(noted());
+    await waitFor(() => expect(drawn()).toBe(1));
+    expect(screen.getByTestId('field-mark')).toHaveTextContent(DOCUMENT);
+    expect(screen.getByTestId('field-mark').getAttribute('data-source')).toBe('document');
+    expect(document.getElementById((screen.getByLabelText('Steuercode', { exact: true }).getAttribute('aria-describedby') ?? '').split(' ')[0] ?? '')).toHaveTextContent(DOCUMENT);
+    expect(counted()).toBe(1);
+  });
+
+  it('keeps the code and its mark when the person chooses a category, and drops the mark when the code changes', async () => {
+    show(noted());
+    await waitFor(() => expect(drawn()).toBe(1));
+    await userEvent.click(screen.getByLabelText('Kategorie', { exact: true }));
+    await userEvent.keyboard('Büro');
+    await userEvent.click(await screen.findByRole('option', { name: /Büromaterial/u }));
+    await waitFor(() => expect(screen.getByLabelText('Kategorie', { exact: true })).toHaveValue('Büromaterial'));
+    // the category's default (20 %) does not replace the code that stands
+    expect(screen.getByLabelText('Steuercode', { exact: true })).toHaveValue(ACQUISITION);
+    expect(drawn()).toBe(1);
+    await userEvent.selectOptions(screen.getByLabelText('Steuercode', { exact: true }), 'AT:vat.standard');
+    await waitFor(() => expect(drawn()).toBe(0));
+  });
+
+  it('does not let the supplier history replace the code', async () => {
+    show(noted(), sameCategory(1, VEHICLE));
+    await waitFor(() => expect(drawn()).toBe(1));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.getByLabelText('Steuercode', { exact: true })).toHaveValue(ACQUISITION);
+    // the history fills the empty category only; the code that stands is not replaced, and its mark stays
+    expect(screen.getByLabelText('Kategorie', { exact: true })).toHaveValue('Kfz-Kosten');
+    expect(screen.getAllByTestId('field-mark').map((mark) => mark.textContent)).toEqual([expect.stringContaining(DOCUMENT)]);
   });
 });
 

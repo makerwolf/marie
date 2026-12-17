@@ -86,6 +86,8 @@ function bankRoutes(overrides: Record<string, Handler> = {}): Record<string, Han
     'POST /api/commands/bank_statement.list': () => ok({ statements: [statement()] }),
     'POST /api/commands/bank_transaction.list': () => ok({ transactions: [transaction(), transaction({ id: 'tx-2', amount: -450, openAmount: -450, counterpartyName: 'Muster Bank', remittance: 'Kontoführung' })], nextAfterId: null, accounts: [SUMMARY] }),
     'POST /api/commands/bank_transaction.series_proposals': () => ok({ proposals: [] }),
+    'POST /api/commands/bank_transaction.suggest_settlement': () => ok({ proposals: [], searchCut: false }),
+    'POST /api/commands/bank_transaction.suggest_entries': () => ok({ remaining: 12_000, entries: [], cut: false }),
     ...overrides,
   });
 }
@@ -464,12 +466,14 @@ describe('matching', () => {
     openAmount: 12_000,
     date: '2026-03-01',
     step: 1,
+    strong: false,
     reasons: [
       { code: 'number_in_remittance', number: 'RE-2026-0001' },
       { code: 'amount_equal', amount: 12_000 },
       { code: 'date_distance', days: 4 },
     ],
   };
+  const STRONG = { ...SUGGESTION, strong: true };
   const ENTRY = {
     id: 'e-draft',
     entryDate: '2026-03-05',
@@ -563,6 +567,7 @@ describe('matching', () => {
     renderApp('/bank?tx=tx-1');
     const suggestions = await screen.findByTestId('suggestions');
     const assign = within(suggestions).getByRole('button', { name: 'Rechnung RE-2026-0001 zuordnen' });
+    await user.click(screen.getByText('Nur einen Teil zuordnen'));
     const field = screen.getByLabelText('Teilzahlung (optional)');
     await user.type(field, '120,01');
     expect(await screen.findByText(/mehr als der Rest dieser Transaktion/u)).toBeInTheDocument();
@@ -577,6 +582,123 @@ describe('matching', () => {
     await user.click(assign);
     await waitFor(() => expect(api.callsTo('POST /api/commands/bank_transaction.match')).toHaveLength(1));
     expect(api.callsTo('POST /api/commands/bank_transaction.match')[0]?.body).toEqual({ id: 'tx-1', target: { invoiceId: 'inv-1', amount: 5_000 } });
+  });
+
+  describe('a very likely match (strong)', () => {
+    const routes = (suggestions: unknown[], extra: Parameters<typeof mockApi>[0] = {}) => {
+      let matched = false;
+      const drafted = () => transaction({ state: 'drafted', matchedAmount: 12_000, openAmount: 0, links: [{ entryId: 'e-draft', entryStatus: 'draft', amount: 12_000, invoice: { id: 'inv-1', number: 'RE-2026-0001' }, receiptId: null, createdAt: '2026-03-06T08:00:00.000Z', createdBy: { type: 'user', id: 'u-1' } }] });
+      return bankRoutes({
+        'POST /api/commands/bank_transaction.get': () => ok({ transaction: matched ? drafted() : transaction() }),
+        'POST /api/commands/bank_transaction.suggest': () => ok({ remaining: 12_000, suggestions }),
+        'POST /api/commands/invoice.list': () => ok({ documents: [], nextAfterId: null }),
+        'POST /api/commands/receipt.list': () => ok({ receipts: [], nextAfterId: null }),
+        'POST /api/commands/bank_transaction.match': () => {
+          matched = true;
+          return ok({ transaction: drafted(), entry: ENTRY, warnings: [] });
+        },
+        'POST /api/commands/journal.get': () => ok(ENTRY),
+        ...extra,
+      });
+    };
+
+    it('stands above the data section, with the reasons and a link, and is not repeated in the list', async () => {
+      const api = mockApi(routes([STRONG]));
+      renderApp('/bank?tx=tx-1');
+      const card = await screen.findByTestId('strong-match');
+      expect(within(card).getByRole('heading', { name: 'Passt sehr wahrscheinlich' })).toBeInTheDocument();
+      expect(within(card).getByText('RE-2026-0001')).toBeInTheDocument();
+      expect(within(card).getByText('Die Nummer RE-2026-0001 steht im Verwendungszweck.')).toBeInTheDocument();
+      expect(within(card).getByRole('link', { name: 'Rechnung ansehen' })).toHaveAttribute('href', '/invoices/inv-1');
+      expect(within(card).queryByTestId('strong-others')).toBeNull();
+      const dataHeading = screen.getByRole('heading', { name: 'Angaben der Bank' });
+      expect(card.compareDocumentPosition(dataHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      // the list does not repeat it and says so
+      await waitFor(() => expect(screen.getByTestId('no-suggestions')).toHaveTextContent('Keine weiteren Vorschläge.'));
+      expect(screen.queryByTestId('suggestions')).toBeNull();
+      // one request for card and list
+      expect(api.callsTo('POST /api/commands/bank_transaction.suggest')).toHaveLength(1);
+    });
+
+    it('is the first thing to reach by keyboard after the close button', async () => {
+      mockApi(routes([STRONG]));
+      renderApp('/bank?tx=tx-1');
+      const card = await screen.findByTestId('strong-match');
+      const detail = screen.getByTestId('transaction-detail');
+      const focusable = [...detail.querySelectorAll<HTMLElement>('button, a[href], input, summary, [tabindex="0"]')].filter((element) => !element.hasAttribute('disabled'));
+      const close = screen.getByRole('button', { name: 'Schließen' });
+      // the close button of the header comes first, then the card
+      expect(focusable[0]).toBe(close);
+      expect(card.contains(focusable[1] ?? null)).toBe(true);
+    });
+
+    it('matches through the card with no part amount, even when one was typed, and shows the draft', async () => {
+      const api = mockApi(routes([STRONG]));
+      const user = userEvent.setup();
+      renderApp('/bank?tx=tx-1');
+      const card = await screen.findByTestId('strong-match');
+      await user.click(screen.getByText('Nur einen Teil zuordnen'));
+      await user.type(screen.getByLabelText('Teilzahlung (optional)'), '50,00');
+      expect(within(card).getByRole('button', { name: 'Rechnung RE-2026-0001 zuordnen' })).toBeEnabled();
+      await user.click(within(card).getByRole('button', { name: 'Rechnung RE-2026-0001 zuordnen' }));
+      await waitFor(() => expect(api.callsTo('POST /api/commands/bank_transaction.match')).toHaveLength(1));
+      expect(api.callsTo('POST /api/commands/bank_transaction.match')[0]?.body).toEqual({ id: 'tx-1', target: { invoiceId: 'inv-1' } });
+      expect(await screen.findByTestId('draft-entry')).toBeInTheDocument();
+    });
+
+    it('hints at other suggestions of the same amount, which stay in the list', async () => {
+      const other = { ...SUGGESTION, id: 'inv-2', number: 'RE-2026-0002', step: 5, reasons: [{ code: 'amount_equal', amount: 12_000 }] };
+      mockApi(routes([STRONG, other]));
+      renderApp('/bank?tx=tx-1');
+      const card = await screen.findByTestId('strong-match');
+      expect(within(card).getByTestId('strong-others')).toHaveTextContent('Weitere Vorschläge mit gleichem Betrag stehen unten.');
+      const list = await screen.findByTestId('suggestions');
+      expect(within(list).getAllByTestId('suggestion')).toHaveLength(1);
+      expect(within(list).getByText('RE-2026-0002')).toBeInTheDocument();
+      // The accent colour belongs to the card while there is one.
+      expect(within(card).getByTestId('strong-assign')).toHaveClass('btn-primary');
+      expect(within(list).getByTestId('assign')).not.toHaveClass('btn-primary');
+    });
+
+    it('is no card without a strong suggestion, while loading and on an error', async () => {
+      mockApi(routes([{ ...SUGGESTION, step: 5 }]));
+      renderApp('/bank?tx=tx-1');
+      const list = await screen.findByTestId('suggestions');
+      expect(screen.queryByTestId('strong-match')).toBeNull();
+      expect(within(list).getByTestId('assign')).toHaveClass('btn-primary');
+    });
+
+    it('is disabled without the right to match an invoice', async () => {
+      mockApi(routes([STRONG], { 'GET /api/auth/session': () => ok(sessionView({ scopes: ['bank:read', 'bank:write'] })) }));
+      renderApp('/bank?tx=tx-1');
+      const card = await screen.findByTestId('strong-match');
+      expect(within(card).getByRole('button', { name: 'Rechnung RE-2026-0001 zuordnen' })).toBeDisabled();
+    });
+
+    it('keeps the part payment closed and clears what was typed when it is closed', async () => {
+      mockApi(routes([SUGGESTION]));
+      const user = userEvent.setup();
+      renderApp('/bank?tx=tx-1');
+      await screen.findByTestId('suggestions');
+      const details = screen.getByTestId('bank-part-details') as HTMLDetailsElement;
+      expect(details.open).toBe(false);
+      await user.click(screen.getByText('Nur einen Teil zuordnen'));
+      expect(details.open).toBe(true);
+      const field = screen.getByLabelText('Teilzahlung (optional)');
+      await user.type(field, '50,00');
+      expect(within(screen.getByTestId('suggestions')).getByRole('button', { name: 'Rechnung RE-2026-0001 zuordnen' })).toBeEnabled();
+      await user.click(screen.getByText('Nur einen Teil zuordnen'));
+      await waitFor(() => expect(details.open).toBe(false));
+      await user.click(screen.getByText('Nur einen Teil zuordnen'));
+      expect(screen.getByLabelText('Teilzahlung (optional)')).toHaveValue('');
+    });
+
+    it('leaves the section of links out for an open transaction without links', async () => {
+      mockApi(routes([]));
+      renderApp('/bank?tx=tx-1');
+      await screen.findByTestId('no-suggestions');
+      expect(screen.queryByRole('heading', { name: 'Verknüpfte Buchungen' })).toBeNull();
+    });
   });
 
   it('shows the actions of a prepared transaction again when it is opened later, and discards the draft', async () => {

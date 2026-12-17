@@ -5,6 +5,13 @@ ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 WORKDIR /app
 RUN corepack enable
 
+# The two models of the text recognition (ADR-0059), fetched once and checked against their SHA-256. A stage of its own: an update of MARIE
+# downloads nothing as long as the model list is the same.
+FROM base AS ocr
+COPY packages/extraction/ocr-models.json packages/extraction/
+COPY scripts/fetch-ocr-models.mjs scripts/
+RUN node scripts/fetch-ocr-models.mjs /ocr-models
+
 FROM base AS build
 COPY . .
 RUN pnpm install --frozen-lockfile
@@ -12,19 +19,21 @@ RUN pnpm run web:build
 # Only the package manifests, for the production install below.
 RUN mkdir /manifests && cp package.json pnpm-lock.yaml pnpm-workspace.yaml /manifests/ \
   && for f in packages/*/package.json; do mkdir -p "/manifests/$(dirname "$f")" && cp "$f" "/manifests/$f"; done
-# Besides dist, two packages read files next to it: the SQL migrations and the design tokens of the consent pages.
-RUN for d in packages/*/dist packages/db/migrations packages/shared-ui/tokens.css; do mkdir -p "/out/$(dirname "$d")" && cp -r "$d" "/out/$d"; done
+# Besides dist, three packages read files next to it: the SQL migrations, the agent guides of the MCP server and the design tokens of the consent pages.
+RUN for d in packages/*/dist packages/db/migrations packages/mcp-server/guides packages/shared-ui/tokens.css; do mkdir -p "/out/$(dirname "$d")" && cp -r "$d" "/out/$d"; done
 
 FROM base AS runtime
 # The release version (root package.json), passed by deploy/marie; the handover package names it.
 ARG MARIE_VERSION=
 ENV NODE_ENV=production MARIE_VERSION=$MARIE_VERSION
 COPY --from=build /manifests ./
-RUN pnpm install --prod --frozen-lockfile --filter "@marie/server..." && rm -rf /pnpm/store /root/.cache
+RUN pnpm install --prod --frozen-lockfile --filter "@marie/server..." && rm -rf /pnpm/store /root/.cache \
+  && find node_modules/.pnpm/onnxruntime-web@*/node_modules/onnxruntime-web/dist -type f ! -name 'ort.wasm.bundle.min.mjs' ! -name 'ort-wasm-simd-threaded.wasm' ! -name 'ort-wasm-simd-threaded.mjs' -delete
 # Compiled output of every workspace package, the SQL migrations and the web build.
 COPY --from=build /out/ ./
+COPY --from=ocr /ocr-models /app/ocr-models
 RUN mkdir -p /data/files /data/import && chown -R node:node /data && chmod 700 /data/files /data/import
-ENV MARIE_BIND=0.0.0.0 MARIE_PORT=3940 MARIE_FILE_DIR=/data/files MARIE_WEB_DIR=/app/packages/web/dist
+ENV MARIE_BIND=0.0.0.0 MARIE_PORT=3940 MARIE_FILE_DIR=/data/files MARIE_OCR_DIR=/app/ocr-models MARIE_WEB_DIR=/app/packages/web/dist
 USER node
 EXPOSE 3940
 HEALTHCHECK --interval=15s --timeout=5s --start-period=20s --retries=5 \

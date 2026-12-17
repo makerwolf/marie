@@ -52,7 +52,7 @@ try {
   fail(`The file directory ${settings.fileDirectory} cannot be used: ${error instanceof Error ? error.message : String(error)}`);
 }
 
-const extraction = new ExtractionJob({ log: (line) => console.log(line) });
+const extraction = new ExtractionJob({ log: (line) => console.log(line), ocrDirectory: settings.ocrDirectory });
 const bankFetch = startBankFetch(settings.bankFetch);
 const pool = createPool(settings.databaseUrl, { max: 10, applicationName: 'marie-server' });
 const db = createDatabase(pool);
@@ -97,6 +97,7 @@ inquiryMailSchedule.start();
 
 console.log(`MARIE is listening on ${app.origin}${settings.publicOrigin === undefined ? '' : ` (public origin ${settings.publicOrigin})`}`);
 console.log(`Agents: MCP endpoint ${app.resourceUrl}, authorization server ${app.issuer} (client id ${settings.agentClientId ?? 'marie-local-agent'}${settings.agentDynamicRegistration ? ', dynamic client registration ON' : ''})`);
+console.log((await extraction.textRecognition()) ? 'Text recognition for scans and photos: ready' : `Text recognition for scans and photos: off, no model files in ${settings.ocrDirectory} (pnpm ocr:models fetches them)`);
 console.log(settings.importDirectory === undefined ? 'Import folder: none configured (set MARIE_IMPORT_DIR to import from another system in the web app)' : `Import folder: ${settings.importDirectory}`);
 console.log(`Receipt files: ${settings.fileDirectory} (limit ${Math.floor(settings.maxFileBytes / 1024 / 1024)} MB per file)`);
 if (settings.mailCaptureDirectory !== undefined) console.warn(`WARNING: MARIE_MAIL_CAPTURE_DIR is set: mails are written to ${settings.mailCaptureDirectory} and not sent.`);

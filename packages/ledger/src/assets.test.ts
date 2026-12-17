@@ -123,6 +123,7 @@ describe('checkAssetChoice', () => {
     lowValueLimit: 100_000,
     lowValueSource: { citation: 'x', url: 'https://example.test', checkedOn: '2026-12-01', reviewedByTaxAdvisor: false },
     lowValueCategoryKey: 'XX:low',
+    neverAssetCategoryKeys: [],
     depreciationCategoryKey: 'XX:depreciation',
     bookValueDisposedCategoryKey: 'XX:book_value',
     saleProceedsCategoryKey: 'XX:proceeds',

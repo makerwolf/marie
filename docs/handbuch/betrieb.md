@@ -193,6 +193,8 @@ steht (zum Beispiel `MARIE_FX_FETCH`), gilt nur bei einem Start ohne Docker.
 | `MARIE_FILE_DIR` | Ordner der Originaldateien von Belegen (nur für den Start ohne Docker; im Docker-Volume festgelegt) | `.data/files` im Quellcode |
 | `MARIE_MAX_FILE_MB` | größte erlaubte Datei in MB | 20 |
 | `MARIE_PDF_MEMORY_MB` | Speichergrenze für den abgetrennten PDF-Prozess (64 bis 8192). Ein größeres PDF zählt beim Erfassen als "keine E-Rechnung" und scheitert beim Auslesen | 512 |
+| `MARIE_OCR_MEMORY_MB` | Speichergrenze für den Prozess der Texterkennung (512 bis 8192). Darüber bleibt ein Scan oder Foto ungelesen oder ungeprüft | 1280 |
+| `MARIE_OCR_DIR` | Ordner mit den Dateien der Texterkennung (nur für den Start ohne Docker; im Image festgelegt) | `.tools/ocr` im Quellcode |
 | `MARIE_MEMORY_LIMIT` | nur Docker/Compose: Grenze für den ganzen Container (ein geschätzter Wert) | 2g |
 
 ### Import, Kurse, Bank, Mail
@@ -238,6 +240,22 @@ Ein PDF von außen gilt als feindliche Eingabe. MARIE liest es nie im eigenen Pr
 einem Kindprozess (höchstens zwei gleichzeitig), den der Server bei Überschreiten von
 `MARIE_PDF_MEMORY_MB` oder nach 30 Sekunden beendet. Näheres in [../DEPLOYMENT.md](../DEPLOYMENT.md)
 und [../spikes/0039-pdf-isolation-notes.md](../spikes/0039-pdf-isolation-notes.md).
+
+## Texterkennung für Scans und Fotos
+
+Die Texterkennung (siehe [e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md#scans-und-fotos)) braucht drei
+Dateien mit zusammen rund 13 MB, die nicht im Quellcode liegen. Sie kommen von Hugging Face und werden gegen eine
+Prüfsumme geprüft.
+
+- **Mit Docker** holt sie der Bau des Images. Dafür braucht der Rechner beim ersten Mal eine Verbindung zu
+  `huggingface.co`; im Betrieb nie.
+- **Ohne Docker** holen Sie sie einmal mit `pnpm ocr:models` und starten den Server neu.
+
+Beim Start schreibt der Server, ob die Texterkennung bereit ist. Fehlen die Dateien, funktioniert alles andere;
+Scans und Fotos werden dann nicht von den Regeln gelesen und die Werte eines Modells bleiben ungeprüft. Mit den Dateien
+liest MARIE jedes hochgeladene Foto und jeden Scan, auch ohne Modell, in einem eigenen Prozess (bis zu rund 1 GB
+Speicher, einige Sekunden); Fotos und Scans, die vor dem Einspielen der Dateien hochgeladen wurden, bleiben im Eingang,
+bis sie noch einmal hochgeladen werden.
 
 ## Für Agenten
 

@@ -138,7 +138,7 @@ screen-reader pass of the amount block and the viewer (the canvas has a text lab
 
 Marking duplicates other than by identical bytes; extraction (nothing is read from the document); a text layer over the PDF (select
 and copy); thumbnails of multi-page PDFs; payment hints (`alreadyPaid`, IBAN) as fields (only `alreadyPaid` is read, for the default
-payment date); editing the lines' descriptions (they default to the category name); bulk actions; counts on the tabs; the
+payment date); editing the lines' descriptions (built 2026-12-16: the field "Beschreibung (freiwillig)", ADR-0057 "As built (2026-12-16, the description of a line)"); bulk actions; counts on the tabs; the
 access-log screen; booking several receipts at once; foreign currencies (the server refuses them at "ready").
 
 ## Open points

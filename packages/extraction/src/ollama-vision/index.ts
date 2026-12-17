@@ -3,13 +3,15 @@
  * Ollama, schema-constrained JSON out, interpretation and confidence in code.
  * See docs/spikes/0009-ollama-extractor-notes.md.
  */
-import type { Extractor, ExtractorInput } from '../input.js';
+import type { ExtractOptions, Extractor, ExtractorInput } from '../input.js';
 import { PredictionSchema, type Prediction } from '../schema.js';
+import type { OcrPort } from '../ocr/index.js';
 import { inProcessPdf, type PdfProcessor } from './pdf-port.js';
 import { buildEvidence, withConfidence, type TextEvidence } from './confidence.js';
 import { assertNotCloudModelName, DEFAULT_OLLAMA_URL, OllamaClient, OllamaError, verifyLocalModel, type OllamaNetwork, type VerifiedModel } from './client.js';
 import { assignCategories, ASSIGN_VERSION, type AssignCandidate } from './assign.js';
 import { convert } from './convert.js';
+import { taxNoteOf } from './tax-note.js';
 import { DEFAULT_RENDER, prepareImage, type RenderedPages } from './render.js';
 import { extractorVersion, INTERMEDIATE_JSON_SCHEMA, IntermediateSchema, POSTPROCESS_VERSION, PROMPT_VERSION, PROMPTS, SCHEMA_VERSION, userPrompt } from './spec.js';
 
@@ -33,6 +35,8 @@ export interface OllamaVisionOptions {
   readonly promptVersion?: string;
   /** Where PDFs are opened and rendered; default: pdfjs in this process. The server passes a child-process variant. */
   readonly pdf?: PdfProcessor;
+  /** Reads the text of scans and photos to check the values of the model against (ADR-0059); absent: such a document stays unchecked. */
+  readonly ocr?: OcrPort;
 }
 
 export const OLLAMA_DEFAULTS = {
@@ -79,6 +83,7 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
   const keepAlive = options.keepAlive ?? OLLAMA_DEFAULTS.keepAlive;
   const promptVersion = options.promptVersion ?? PROMPT_VERSION;
   const pdfProcessor = options.pdf ?? inProcessPdf;
+  const ocr = options.ocr;
   const systemPrompt = PROMPTS[promptVersion];
   if (systemPrompt === undefined) throw new Error(`unknown prompt version "${promptVersion}" (available: ${Object.keys(PROMPTS).join(', ')})`);
   if (!(maxPages >= 1) || !(maxLongSide >= 64) || !(timeoutMs > 0)) throw new Error('invalid ollama-vision options');
@@ -94,7 +99,7 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
 
   const extractor: OllamaVisionExtractor = {
     id: `ollama-vision:${options.model}`,
-    version: extractorVersion(promptVersion),
+    version: extractorVersion(promptVersion) + (ocr === undefined ? '' : `-ocr:${ocr.version}`),
     location: 'local',
     assignVersion: ASSIGN_VERSION,
 
@@ -119,58 +124,94 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
         promptVersion,
         schemaVersion: SCHEMA_VERSION,
         postprocessVersion: POSTPROCESS_VERSION,
+        ocr: ocr?.version ?? null,
         options: { temperature: 0, seed, num_ctx: numCtx, num_predict: numPredict, think: verifiedModel?.sendThinkFalse === true ? false : 'not sent', keep_alive: keepAlive },
         render: { maxPages, maxLongSide },
         timeoutMs,
       };
     },
 
-    async extract(file: ExtractorInput): Promise<Prediction> {
+    async extract(file: ExtractorInput, extra?: ExtractOptions): Promise<Prediction> {
       const model = await verified();
       verifiedModel = model;
       let pages: RenderedPages;
       let evidence: TextEvidence | null = null;
+      // The caller read the text already (the job: once, for the rules and for this check): it is awaited after the model's call, a failure of it is no text.
+      const handed = extra?.text;
       if (file.mimeType === 'application/pdf') {
         pages = await pdfProcessor.render(file.bytes, { maxPages, maxLongSide });
-        try {
-          const text = await pdfProcessor.text(file.bytes);
-          evidence = buildEvidence(text.lines, text.layout);
-        } catch {
-          evidence = null;
+        if (handed === undefined) {
+          try {
+            const text = await pdfProcessor.text(file.bytes);
+            evidence = buildEvidence(text.lines, text.layout);
+          } catch {
+            evidence = null;
+          }
         }
       } else if (file.mimeType === 'image/jpeg' || file.mimeType === 'image/png') {
         pages = await prepareImage(file.bytes, { maxPages, maxLongSide });
       } else {
         throw new Error(`unsupported file type ${file.mimeType}`);
       }
-      const reply = await client.chat(
-        {
-          model: model.tag,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPrompt(pages.images.length), images: pages.images.map((b) => b.toString('base64')) },
-          ],
-          format: INTERMEDIATE_JSON_SCHEMA,
-          ...(model.sendThinkFalse ? { think: false } : {}),
-          options: { temperature: 0, seed, num_ctx: numCtx, num_predict: numPredict },
-          keep_alive: keepAlive,
-        },
-        timeoutMs,
-      );
-      if (reply.doneReason === 'length') throw new OllamaError('model output was cut off (token limit)');
-      let json: unknown;
+      // A scan or photo has no text of its own: the text recognition reads it while the model works. It never fails a run.
+      const ocrAbort = handed === undefined && evidence === null && ocr !== undefined ? new AbortController() : undefined;
+      const recognised =
+        handed !== undefined
+          ? handed.then(
+              (text) => (text === null ? null : buildEvidence(text.lines, text.layout, text.source)),
+              () => null,
+            )
+          : ocrAbort === undefined || ocr === undefined
+            ? undefined
+            : ocr.read({ bytes: file.bytes, mimeType: file.mimeType, maxPages }, ocrAbort.signal).then(
+                (text) => buildEvidence(text.lines, text.layout, 'ocr'),
+                () => null,
+              );
+      let intermediateData: ReturnType<typeof IntermediateSchema.parse>;
+      let ocrSettled = recognised === undefined;
       try {
-        json = parseModelJson(reply.content);
-      } catch {
-        throw new OllamaError('model output is not valid JSON');
+        const reply = await client.chat(
+          {
+            model: model.tag,
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPrompt(pages.images.length), images: pages.images.map((b) => b.toString('base64')) },
+            ],
+            format: INTERMEDIATE_JSON_SCHEMA,
+            ...(model.sendThinkFalse ? { think: false } : {}),
+            options: { temperature: 0, seed, num_ctx: numCtx, num_predict: numPredict },
+            keep_alive: keepAlive,
+          },
+          timeoutMs,
+        );
+        if (reply.doneReason === 'length') throw new OllamaError('model output was cut off (token limit)');
+        let json: unknown;
+        try {
+          json = parseModelJson(reply.content);
+        } catch {
+          throw new OllamaError('model output is not valid JSON');
+        }
+        const intermediate = IntermediateSchema.safeParse(json);
+        if (!intermediate.success) {
+          throw new OllamaError('model output does not match the schema: ' + intermediate.error.issues.slice(0, 3).map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
+        }
+        intermediateData = intermediate.data;
+        if (recognised !== undefined) {
+          evidence = await recognised;
+          ocrSettled = true;
+        }
+      } finally {
+        if (!ocrSettled && ocrAbort !== undefined) {
+          ocrAbort.abort();
+          // Wait for the aborted OCR worker to exit so no detached child outlives a failed extraction.
+          await recognised;
+        }
       }
-      const intermediate = IntermediateSchema.safeParse(json);
-      if (!intermediate.success) {
-        throw new OllamaError('model output does not match the schema: ' + intermediate.error.issues.slice(0, 3).map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
-      }
-      const converted = convert(intermediate.data);
+      const converted = convert(intermediateData);
       const prediction = withConfidence(converted, evidence);
-      return PredictionSchema.parse(prediction);
+      // A note of the text layer, found in code; the model is not asked (ADR-0057 "A tax note on the document").
+      const taxNote = evidence?.source !== 'text_layer' ? null : taxNoteOf(evidence.upper);
+      return PredictionSchema.parse(taxNote === null ? prediction : { ...prediction, fields: { ...prediction.fields, taxNote: { value: taxNote, confidence: 1, reasons: ['grounded'] } } });
     },
   };
   return extractor;

@@ -20,6 +20,7 @@ if (typeof HTMLDialogElement !== 'undefined') {
 
 // jsdom does not implement scrolling; the router's scroll restoration calls it.
 if (typeof window !== "undefined") window.scrollTo = () => undefined;
+if (typeof window !== "undefined") window.scrollBy = () => undefined;
 
 globalThis.requestAnimationFrame ??= (callback: FrameRequestCallback) => setTimeout(() => callback(Date.now()), 0) as unknown as number;
 

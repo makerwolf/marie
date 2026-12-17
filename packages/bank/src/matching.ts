@@ -13,15 +13,15 @@
 import { DomainError, defineCommand, type CommandRegistry, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { CONTACT_STORE, DOCUMENT_STORE, ORGANIZATION_PROFILE_STORE, assertPaymentPeriodOpen, openAmountOf, planInvoicePayment, recordInvoicePayment, recordInvoiceRefund, storeInvoicePayment } from '@marie/invoicing';
 import { FILING_STORE, LEDGER_STORE, entryOutput, organizationOf, planBooking, type BankAccount, type BookingLine, type JournalEntry, type JournalLine } from '@marie/ledger';
-import { RECEIPT_STORE, attachReceiptBooking, planReceiptBooking, storeReceiptBooking } from '@marie/receipts';
+import { RECEIPT_STORE, attachReceiptBooking, type ReceiptRecord as Receipt, planReceiptBooking, storeReceiptBooking } from '@marie/receipts';
 import { z } from 'zod';
 import { BankError } from './repository.js';
 import { SAVEPOINTS } from './savepoint.js';
 import { deriveState } from './state.js';
 import { TAX_PARTS_TEXT, registerTaxAccountCommands, taxPartLines, taxPartSchema, taxPartsOf } from './tax-account.js';
 import { seriesProposalFor, seriesProposalOutput } from './series-proposals-core.js';
-import { proposeSettlements, type SettleCandidate } from './settle-proposals.js';
-import { rankCandidates, type SuggestCandidate } from './suggest.js';
+import { proposeSettlements, type SettleCandidate, type SettleProposal } from './settle-proposals.js';
+import { rankCandidates, strongMatchIndex, type SuggestCandidate } from './suggest.js';
 import { proposeTaxOffice, type FilingPayable } from './tax-office-suggest.js';
 import { THIRD_PARTY, formatMinor, linksOf, repo, requireBankAccount, requireTransaction, startDatesOf, transactionOutput, viewOf } from './transactions.js';
 import type { BankTransactionRecord } from './repository.js';
@@ -33,7 +33,7 @@ const positive = z.int().min(1);
 
 const warningOutput = z.array(z.object({ code: z.string(), lineIndex: z.int().min(0), message: z.string() }));
 
-const reasonOutput = z.discriminatedUnion('code', [
+export const reasonOutput = z.discriminatedUnion('code', [
   z.object({ code: z.literal('number_in_remittance'), number: z.string() }),
   z.object({ code: z.literal('amount_equal'), amount: minor }),
   z.object({ code: z.literal('amount_differs'), open: minor, remaining: minor }),
@@ -59,18 +59,39 @@ const suggestionOutput = z.object({
   step: z.int().min(1).max(5),
   /** Stable codes with the values found, so a person or an agent sees why. */
   reasons: z.array(reasonOutput),
+  /**
+   * A hint: this is a very likely match (at most one suggestion of the answer, always the first). Computed on all candidates, not only
+   * on the ones returned. Nothing is booked or matched by it; the person or agent still decides.
+   */
+  strong: z.boolean(),
 });
 
-const settleProposalOutput = z.object({
+export const settleProposalOutput = z.object({
   proposals: z.array(
     z.object({
       rule: z.enum(['numbers', 'customer']),
-      invoices: z.array(z.object({ id, number: z.string().nullable(), contactName: z.string().nullable(), openAmount: minor, dueDate: isoDate.nullable() })),
+      /** The documents of the combination, in the order they would be settled; invoices and receipts only in rule numbers. */
+      documents: z.array(
+        z.object({
+          kind: z.enum(['invoice', 'receipt']),
+          id,
+          number: z.string().nullable(),
+          /** The customer of an invoice, the supplier of a receipt. */
+          name: z.string().nullable(),
+          openAmount: minor,
+          /** Invoice: due date, else issue date. Receipt: issue date. */
+          date: isoDate.nullable(),
+          /** A receipt: the direction it has (an income receipt is money received, ADR-0045); absent for an invoice. */
+          receiptDirection: z.enum(['expense', 'income']).optional(),
+        }),
+      ),
       sum: minor,
-      /** What is open of the transaction minus the sum: negative when less arrived than the invoices, positive when more. */
+      /** What is open of the transaction minus the sum: negative when less arrived than the documents, positive when more. */
       difference: minor,
-      /** More than one combination of the customer's invoices fits the amount. */
+      /** More than one combination fits the amount. */
       ambiguous: z.boolean(),
+      /** A hint: this combination is very likely the payment (rule numbers, difference 0, not ambiguous, the search not cut, every document found by a number of its own; at most one proposal has it). Nothing is matched or booked by it. */
+      strong: z.boolean(),
       reasons: z.array(reasonOutput),
     }),
   ),
@@ -101,6 +122,9 @@ const taxOfficeProposalOutput = z
   .nullable();
 
 /** The proposal of a private withdrawal (money out) or deposit (money in) for a transaction with one of the owner's private IBANs (ADR-0040); null for any other. */
+/** One document of a proposed combination, as the commands answer it. */
+export const settleProposalDocumentOutput = settleProposalOutput.shape.proposals.element.shape.documents.element;
+
 const privateProposalOutput = z.object({ kind: z.literal('private'), direction: z.enum(['withdrawal', 'deposit']), iban: z.string() }).nullable();
 
 const SHORT_DESCRIPTION = 140;
@@ -138,6 +162,195 @@ export function requireScopes(context: HandlerContext, scopes: readonly string[]
       throw new BankError('missing_scope', `Forbidden: ${what} also needs the scope ${scope}, which this caller does not have.`);
     }
   }
+}
+
+/** The candidate of a receipt for a bank transaction, in the currency of the receipt (the caller marks a foreign one). */
+export function receiptToCandidate(receipt: Receipt): SuggestCandidate {
+  const hints = receipt.paymentHints;
+  return {
+    kind: 'receipt',
+    receiptDirection: receipt.direction,
+    id: receipt.id,
+    number: receipt.documentNumber,
+    name: receipt.supplierName,
+    openAmount: receipt.grossTotal as number,
+    date: receipt.issueDate,
+    numbers: [receipt.documentNumber, hints.reference].filter((value): value is string => value !== null && value !== undefined && value !== ''),
+    ibans: hints.iban === undefined ? [] : [hints.iban.replace(/\s+/g, '').toUpperCase()],
+  };
+}
+
+/** Whether a receipt is money received (an income receipt or a credit note) rather than money paid out. */
+export const receiptIsCredit = (receipt: Pick<Receipt, 'direction' | 'kind'>): boolean => receipt.direction === 'income' || receipt.kind === 'credit_note';
+
+interface PooledReceipt {
+  readonly credit: boolean;
+  readonly currency: string;
+  readonly candidate: SuggestCandidate;
+}
+
+interface PooledInvoice {
+  readonly currency: string;
+  readonly candidate: SuggestCandidate;
+}
+
+/**
+ * The open documents a transaction can be matched to, read once: so a command that looks at many transactions (`bank_transaction.suggest_for_receipt`)
+ * reads the invoices and receipts once, not once per transaction. The currency and the direction are chosen per transaction (`candidatesFor`).
+ */
+export interface CandidatePool {
+  readonly invoices: readonly PooledInvoice[];
+  readonly receipts: readonly PooledReceipt[];
+}
+
+/** Ready, not booked receipts with an amount and a currency (at most 1000, oldest first); `receipts: false` reads none. */
+async function loadReadyReceipts(context: HandlerContext): Promise<PooledReceipt[]> {
+  const pooled: PooledReceipt[] = [];
+  const receipts = context.tx.get(RECEIPT_STORE);
+  let afterReceipt: string | undefined;
+  for (let page = 0; page < 5; page += 1) {
+    const batch = await receipts.list({ status: 'ready', limit: 200, afterId: afterReceipt, order: 'oldest' });
+    for (const receipt of batch) {
+      if (receipt.journalEntryId !== null || receipt.grossTotal === null || receipt.grossTotal <= 0 || receipt.currency === null) continue;
+      pooled.push({ credit: receiptIsCredit(receipt), currency: receipt.currency, candidate: receiptToCandidate(receipt) });
+    }
+    if (batch.length < 200) break;
+    afterReceipt = batch.at(-1)?.id;
+  }
+  return pooled;
+}
+
+/** Issued and partly paid invoices with something open (at most 1000 per status). */
+async function loadOpenInvoices(context: HandlerContext): Promise<PooledInvoice[]> {
+  const documents = context.tx.get(DOCUMENT_STORE);
+  const pooled: PooledInvoice[] = [];
+  // an invoice reads its customer once per contact, not once per invoice (there is no batch read of documents; each detail is still read alone)
+  const contactNames = new Map<string, string | undefined>();
+  const nameOfContact = async (contactId: string): Promise<string | undefined> => {
+    if (!contactNames.has(contactId)) contactNames.set(contactId, (await context.tx.get(CONTACT_STORE).get(contactId))?.name);
+    return contactNames.get(contactId);
+  };
+  for (const status of ['issued', 'partly_paid'] as const) {
+    let afterId: string | undefined;
+    for (let page = 0; page < 5; page += 1) {
+      const batch = await documents.list({ type: 'invoice', status, limit: 200, afterId });
+      for (const summary of batch) {
+        const detail = await documents.get(summary.id);
+        if (detail === undefined) continue;
+        const openAmount = openAmountOf(detail);
+        if (openAmount <= 0) continue;
+        pooled.push({
+          currency: detail.currency,
+          candidate: {
+            kind: 'invoice',
+            id: detail.id,
+            number: detail.number,
+            // an imported invoice has no snapshot: the contact it is linked to, else the first line of the address as printed
+            name: detail.contactSnapshot?.name ?? (detail.contactId === null ? undefined : await nameOfContact(detail.contactId)) ?? detail.buyerAddress?.split('\n')[0] ?? null,
+            openAmount,
+            date: detail.dueDate ?? detail.issueDate,
+            // a final invoice is also found by the number of an advance invoice it settles (ADR-0023): the customer may still name that one
+            numbers: [
+              ...(detail.number === null ? [] : [detail.number]),
+              ...detail.links.filter((link) => link.relation === 'final_for' && link.fromDocumentId === detail.id && link.toNumber !== null).map((link) => link.toNumber as string),
+            ],
+            ibans: [],
+            ...(detail.contactId !== null && { contactId: detail.contactId }),
+          },
+        });
+      }
+      if (batch.length < 200) break;
+      afterId = batch.at(-1)?.id;
+    }
+  }
+  return pooled;
+}
+
+export async function loadCandidatePool(context: HandlerContext, which: { readonly invoices: boolean; readonly receipts: boolean }): Promise<CandidatePool> {
+  return { invoices: which.invoices ? await loadOpenInvoices(context) : [], receipts: which.receipts ? await loadReadyReceipts(context) : [] };
+}
+
+/**
+ * The candidates of a transaction in this currency and direction: the open invoices (a credit only), and the ready receipts that point the
+ * way of the transaction (an income receipt or credit note is money received, an expense is money paid out). `suggest` takes foreign-currency
+ * receipts too (found by number only), a settlement leaves them out.
+ */
+export function candidatesFor(pool: CandidatePool, currency: string, credit: boolean, withForeign: boolean): SuggestCandidate[] {
+  const candidates: SuggestCandidate[] = credit ? pool.invoices.filter((invoice) => invoice.currency === currency).map((invoice) => invoice.candidate) : [];
+  for (const receipt of pool.receipts) {
+    if (receipt.credit !== credit) continue;
+    const foreign = receipt.currency !== currency;
+    if (foreign && !withForeign) continue;
+    candidates.push(foreign ? { ...receipt.candidate, foreign: true, currency: receipt.currency } : receipt.candidate);
+  }
+  return candidates;
+}
+
+const remittancesOf = (transaction: BankTransactionRecord): string[] =>
+  [transaction.remittance, ...transaction.details.map((detail) => detail.remittance)].filter((text): text is string => text !== null);
+
+/** The forward direction of `bank_transaction.suggest` for one transaction with something open: the ranking of all its candidates and what decides `strong`. */
+export async function forwardSuggestion(context: HandlerContext, countries: CountryRegistry, transaction: BankTransactionRecord, openAmount: number, pool: CandidatePool) {
+  const credit = openAmount > 0;
+  const candidates = candidatesFor(pool, transaction.currency, credit, true);
+  const paidFrom = transaction.counterpartyIban === null ? new Set<string>() : await repo(context).contactsPaidFromIban(transaction.counterpartyIban);
+  const taxOffice = await proposeTaxOfficeBooking(context, countries, transaction, openAmount);
+  const ranked = rankCandidates(
+    {
+      bookingDate: transaction.bookingDate,
+      remaining: Math.abs(openAmount),
+      counterpartyName: transaction.counterpartyName,
+      counterpartyIban: transaction.counterpartyIban,
+      remittances: remittancesOf(transaction),
+    },
+    candidates,
+    { contactsPaidFromIban: paidFrom },
+  );
+  const privateProposal = privateProposalOf(await privateIbansOf(context), transaction, openAmount);
+  const strongIndex = strongMatchIndex(ranked, { hasOtherProposal: taxOffice !== null || privateProposal !== null });
+  return { ranked, strongIndex, taxOffice, privateProposal };
+}
+
+/** Whether the transaction has a proposal that is not a document (tax office, private IBAN): then no suggestion is called strong. */
+export async function hasOtherProposal(context: HandlerContext, countries: CountryRegistry, transaction: BankTransactionRecord, openAmount: number): Promise<boolean> {
+  return (await proposeTaxOfficeBooking(context, countries, transaction, openAmount)) !== null || privateProposalOf(await privateIbansOf(context), transaction, openAmount) !== null;
+}
+
+/** The proposals of a combination of documents for one transaction (`bank_transaction.suggest_settlement`); the pool holds the candidates of the direction. */
+export async function settlementProposals(context: HandlerContext, transaction: BankTransactionRecord, openAmount: number, pool: CandidatePool) {
+  const candidates: SettleCandidate[] = candidatesFor(pool, transaction.currency, openAmount > 0, false);
+  const paidFrom = transaction.counterpartyIban === null ? new Set<string>() : await repo(context).contactsPaidFromIban(transaction.counterpartyIban);
+  return proposeSettlements(
+    {
+      remaining: Math.abs(openAmount),
+      counterpartyName: transaction.counterpartyName,
+      counterpartyIban: transaction.counterpartyIban,
+      remittances: remittancesOf(transaction),
+    },
+    candidates,
+    paidFrom,
+  );
+}
+
+/** A proposal of a combination as the commands answer it. */
+export function settleProposalView(proposal: SettleProposal) {
+  return {
+    rule: proposal.rule,
+    documents: proposal.documents.map((document) => ({
+      kind: document.kind,
+      id: document.id,
+      number: document.number,
+      name: document.name,
+      openAmount: document.openAmount,
+      date: document.date,
+      ...(document.receiptDirection !== undefined && { receiptDirection: document.receiptDirection }),
+    })),
+    sum: proposal.sum,
+    difference: proposal.difference,
+    ambiguous: proposal.ambiguous,
+    strong: proposal.strong,
+    reasons: proposal.reasons.map((reason) => ({ ...reason })),
+  };
 }
 
 export interface OpenTransaction {
@@ -208,8 +421,10 @@ export interface ReceiptTarget {
   readonly receiptId: string;
   readonly amount?: number | undefined;
   readonly rateByPaymentDate?: true | undefined;
+  readonly supplyDate?: string | undefined;
   readonly vatRate?: string | undefined;
   readonly vatRateSource?: 'import' | undefined;
+  readonly description?: string | undefined;
 }
 
 /**
@@ -237,9 +452,11 @@ export async function bookReceiptOnTransaction(context: HandlerContext, countrie
     paymentAccount: 'bank',
     bankAccountId: bankAccount.id,
     ...(target.rateByPaymentDate === true && { rateByPaymentDate: true }),
+    ...(target.supplyDate !== undefined && { supplyDate: target.supplyDate }),
     ...(baseAmount !== undefined && { baseAmount }),
     ...(target.vatRate !== undefined && { vatRate: target.vatRate }),
     ...(target.vatRateSource !== undefined && { vatRateSource: target.vatRateSource }),
+    ...(target.description !== undefined && { description: target.description }),
   });
   const moved = sumOn(planned.plan.result.lines, bankAccount.ledgerAccountId);
   assertFits(moved, open, 'Booking this receipt');
@@ -375,10 +592,12 @@ const matchTarget = z.union([
   }).strict(),
   z.object({
     receiptId: id,
-    rateByPaymentDate: z.literal(true).optional().describe('Select the tax codes by the payment date alone (no supply date): for a receipt imported from another system whose own date lies before what the country module knows. Refused for any other receipt.'),
+    rateByPaymentDate: z.literal(true).optional().describe('Select the tax codes by the payment date alone (no supply date): for a receipt whose own date lies before what the country module knows (tax_code.list: knownFrom), or that was imported from another system. Refused for any other receipt and when the payment date itself lies before knownFrom.'),
+    supplyDate: isoDate.optional().describe('The day of the supply for the tax code (VAT point and rate date); default: the end of the service period, else the issue date of the receipt. Refused together with rateByPaymentDate.'),
     amount: positive.optional().describe('Only for a receipt in a foreign currency: the amount of the bank account (positive minor units) that this link pays for the whole document; default: what is left of the transaction. Refused for a receipt in the currency of the bank account, which is booked whole.'),
     vatRate: z.string().optional().describe('Only for a receipt in a foreign currency: the rate for the tax base (units of the receipt currency for 1 unit of the base currency, up to 8 decimals), instead of the rate looked up for the day of the supply; stored as a manual rate unless vatRateSource says otherwise.'),
     vatRateSource: z.literal('import').optional().describe('With vatRate: the rate is the one another system used, kept with the source import. Refused unless the receipt came from an import.'),
+    description: z.string().trim().min(1).max(500).optional().describe('The booking text of the entry (1 to 500 characters); default: the supplier and the document number of the receipt, else its file name.'),
   }).strict(),
   z.object({ entryId: id, amount: positive.optional().describe('Minor units; default: the smaller of what is left of the transaction and what the entry moves on the bank account and is not linked yet.') }).strict(),
 ]);
@@ -422,7 +641,7 @@ const settlePart = z.union([
   z
     .object({
       receiptId: id,
-      rateByPaymentDate: z.literal(true).optional().describe('As for bank_transaction.match: for a receipt imported from another system.'),
+      rateByPaymentDate: z.literal(true).optional().describe('As for bank_transaction.match: for a receipt dated before what the country module knows, or imported from another system.'),
       amount: positive.optional().describe('Only for a receipt in a foreign currency, and then required: the amount of the bank account (positive minor units) that this part pays or receives for the whole document, tax included. Refused for a receipt in the currency of the bank account, which is booked whole.'),
       vatRate: z.string().optional().describe('Only for a receipt in a foreign currency: the rate for the tax base (units of the receipt currency for 1 unit of the base currency, up to 8 decimals), instead of the rate looked up for the day of the supply; stored as a manual rate unless vatRateSource says otherwise.'),
       vatRateSource: z.literal('import').optional().describe('With vatRate: the rate is the one another system used, kept with the source import. Refused unless the receipt came from an import.'),
@@ -657,7 +876,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         'The payment date defaults to the booking date of the transaction. What is "left" of a transaction is its amount less the links that count (an entry that is a draft or posted and not reversed). ' +
         'Targets: {invoiceId, amount?}: money received for an issued invoice (a credit only), as invoice.record_payment on the bank account of the transaction; the amount defaults to the smaller of what is left and what is open on the invoice. ' +
         '{invoiceId, refund: true, amount?}: money paid back to the customer of a paid or partly paid invoice (a debit only), as invoice.record_refund on the bank account of the transaction, with the refund date as the tax point; the amount defaults to what is left of the transaction. ' +
-        '{receiptId}: a ready, unbooked receipt, as receipt.book on the bank account; an expense receipt needs a debit, a credit note and an income receipt a credit (wrong_direction otherwise), and what the entry moves on the bank account must not exceed what is left; a receipt is booked whole. ' +
+        '{receiptId}: a ready, unbooked receipt, as receipt.book on the bank account; an expense receipt needs a debit, a credit note and an income receipt a credit (wrong_direction otherwise), and what the entry moves on the bank account must not exceed what is left; a receipt is booked whole; supplyDate (optional) is the day of its supply for the tax code, as in receipt.book; description (optional, 1 to 500 characters) is the booking text of the entry, as in receipt.book. ' +
         'A receipt in a foreign currency (an expense receipt only one that shows no tax; an income receipt with or without tax) is paid from, or received on, the bank account in its currency: amount (default: what is left of the transaction) is what this link paid or received for the whole document, tax included, and the tax base is converted with the rate of the day of the supply (income under cash-basis VAT: the day of receipt). ' +
         '{entryId, amount?}: an existing draft or posted, not reversed entry that moves the ledger account of this bank account in the direction of the transaction (a payment recorded by hand before the statement arrived); it is only linked. ' +
         'A tax point or entry date in a submitted VAT period is refused. Needs ledger:write beside bank:write (receipts:write for a receipt). ' +
@@ -717,6 +936,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
 
         const entry = await context.tx.get(LEDGER_STORE).getEntry(target.entryId);
         if (entry === undefined) throw new BankError('unknown_entry', `There is no journal entry ${target.entryId}. List them with journal.list.`);
+        if (entry.sourceType === 'opening') throw new BankError('entry_not_linkable', 'This entry is an opening entry; an opening entry is not linked to a bank transaction.');
         if (entry.reversesEntryId !== null) throw new BankError('entry_not_linkable', 'This entry is a reversal; a reversal is not linked to a bank transaction.');
         if ((await repo(context).entryStatus(entry.id)) === 'reversed') throw new BankError('entry_not_linkable', 'This entry is reversed and no longer counts. Link the entry that replaced it.');
         if ((await linksOf(context, transaction.id)).some((link) => link.entryId === entry.id)) {
@@ -1040,6 +1260,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         '2: the number is found, the amount differs; 3: the amount is equal and the IBAN is known (the receipt names it, or an earlier payment from it was matched to an invoice of the same contact); ' +
         '4: the amount is equal and the name is close; 5: the amount is equal. A number is found after removing everything but letters and digits; numbers shorter than 4 characters are not used. ' +
         'Each candidate has its kind, id, number, name, open amount, date, step and reasons (stable codes with the values found). ' +
+        '`strong` is a hint, at most one suggestion has it (the first): a very likely match. Step 1 is strong unless the second candidate is step 1 too; step 3, or step 4 with a name that is equal or contained, is strong when its date lies at most 60 days from the booking date and no other candidate of step 3 or 4 has the same date distance, and when there is no `taxOffice` or `privateProposal`; step 2 and 5 never. Nothing is matched by it. ' +
         'A transaction that is ignored, before the start date or covered has no candidates. Use bank_transaction.match with the chosen one. ' +
         '`taxOffice` is null unless the country module recognises the counterparty as the tax office (by name, or by an account number of the authority\'s list); then it proposes a booking of kind tax_office: ' +
         'its parts from the settlement code in the remittance (U: vat; E: income_tax; ZI: income_tax_charges; ST, SZA, SZB, SZC: part null, the person chooses the tax; several codes: several parts with no amounts; no or unknown code: no parts), ' +
@@ -1057,89 +1278,14 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
         const { startDates } = await startDatesOf(context);
         const derived = deriveState(transaction, startDates, await linksOf(context, transaction.id));
         if (derived.state === 'ignored' || derived.state === 'before_start' || derived.openAmount === 0) return { remaining: derived.openAmount, suggestions: [], taxOffice: null, privateProposal: null, seriesProposal: null };
-        const credit = derived.openAmount > 0;
-        const wanted = Math.abs(derived.openAmount);
-        const candidates: SuggestCandidate[] = [];
-
-        if (credit) {
-          const documents = context.tx.get(DOCUMENT_STORE);
-          for (const status of ['issued', 'partly_paid'] as const) {
-            let afterId: string | undefined;
-            for (let page = 0; page < 5; page += 1) {
-              const batch = await documents.list({ type: 'invoice', status, limit: 200, afterId });
-              for (const summary of batch) {
-                const detail = await documents.get(summary.id);
-                if (detail === undefined) continue;
-                const openAmount = openAmountOf(detail);
-                if (openAmount <= 0 || detail.currency !== transaction.currency) continue;
-                candidates.push({
-                  kind: 'invoice',
-                  id: detail.id,
-                  number: detail.number,
-                  // an imported invoice has no snapshot: the contact it is linked to, else the first line of the address as printed
-                  name: detail.contactSnapshot?.name ?? (detail.contactId === null ? undefined : (await context.tx.get(CONTACT_STORE).get(detail.contactId))?.name) ?? detail.buyerAddress?.split('\n')[0] ?? null,
-                  openAmount,
-                  date: detail.dueDate ?? detail.issueDate,
-                  // a final invoice is also found by the number of an advance invoice it settles (ADR-0023): the customer may still name that one
-                  numbers: [
-                    ...(detail.number === null ? [] : [detail.number]),
-                    ...detail.links.filter((link) => link.relation === 'final_for' && link.fromDocumentId === detail.id && link.toNumber !== null).map((link) => link.toNumber as string),
-                  ],
-                  ibans: [],
-                  ...(detail.contactId !== null && { contactId: detail.contactId }),
-                });
-              }
-              if (batch.length < 200) break;
-              afterId = batch.at(-1)?.id;
-            }
-          }
-        }
-        const receipts = context.tx.get(RECEIPT_STORE);
-        let afterReceipt: string | undefined;
-        for (let page = 0; page < 5; page += 1) {
-          const batch = await receipts.list({ status: 'ready', limit: 200, afterId: afterReceipt, order: 'oldest' });
-          for (const receipt of batch) {
-            if (receipt.journalEntryId !== null || receipt.grossTotal === null || receipt.grossTotal <= 0) continue;
-            // An income receipt (ADR-0045) is money received like a credit note; an expense is money paid out.
-            if ((receipt.direction === 'income' || receipt.kind === 'credit_note') !== credit || receipt.currency === null) continue;
-            const foreign = receipt.currency !== transaction.currency;
-            const hints = receipt.paymentHints;
-            candidates.push({
-              kind: 'receipt',
-              receiptDirection: receipt.direction,
-              id: receipt.id,
-              number: receipt.documentNumber,
-              name: receipt.supplierName,
-              openAmount: receipt.grossTotal,
-              ...(foreign && { foreign: true, currency: receipt.currency }),
-              date: receipt.issueDate,
-              numbers: [receipt.documentNumber, hints.reference].filter((value): value is string => value !== null && value !== undefined && value !== ''),
-              ibans: hints.iban === undefined ? [] : [hints.iban.replace(/\s+/g, '').toUpperCase()],
-            });
-          }
-          if (batch.length < 200) break;
-          afterReceipt = batch.at(-1)?.id;
-        }
-
-        const paidFrom = transaction.counterpartyIban === null ? new Set<string>() : await repo(context).contactsPaidFromIban(transaction.counterpartyIban);
-        const taxOffice = await proposeTaxOfficeBooking(context, countries, transaction, derived.openAmount);
-        const ranked = rankCandidates(
-          {
-            bookingDate: transaction.bookingDate,
-            remaining: wanted,
-            counterpartyName: transaction.counterpartyName,
-            counterpartyIban: transaction.counterpartyIban,
-            remittances: [transaction.remittance, ...transaction.details.map((detail) => detail.remittance)].filter((text): text is string => text !== null),
-          },
-          candidates,
-          { contactsPaidFromIban: paidFrom },
-        );
+        const pool = await loadCandidatePool(context, { invoices: derived.openAmount > 0, receipts: true });
+        const { ranked, strongIndex, taxOffice, privateProposal } = await forwardSuggestion(context, countries, transaction, derived.openAmount, pool);
         return {
           remaining: derived.openAmount,
           taxOffice,
-          privateProposal: privateProposalOf(await privateIbansOf(context), transaction, derived.openAmount),
+          privateProposal,
           seriesProposal: await seriesProposalFor(context, transaction),
-          suggestions: ranked.slice(0, input.limit).map(({ candidate, step, reasons }) => ({
+          suggestions: ranked.slice(0, input.limit).map(({ candidate, step, reasons }, index) => ({
             kind: candidate.kind,
             id: candidate.id,
             number: candidate.number,
@@ -1150,6 +1296,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
             ...(candidate.receiptDirection !== undefined && { receiptDirection: candidate.receiptDirection }),
             step,
             reasons: reasons.map((reason) => ({ ...reason })),
+            strong: index === strongIndex,
           })),
         };
       },
@@ -1160,82 +1307,34 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
     defineCommand({
       name: 'bank_transaction.suggest_settlement',
       description:
-        'Proposals of a combination of open invoices for a credit that no link covers fully (ADR-0025): what bank_transaction.settle would take as parts. Fixed rules, no model; nothing is matched or booked. ' +
-        'Only a credit with an open amount gives proposals; a debit, an ignored or covered transaction and one before its start date return none. Candidates are issued and partly paid invoices in the currency of the transaction with an open amount. ' +
-        'Rule numbers: two or more invoices whose number occurs in the remittance or in a detail of the batch (the number matching of bank_transaction.suggest): one proposal with all of them, whatever the sum; ' +
-        'difference is what is open of the transaction minus the sum, negative when less arrived than the invoices (something kept back, a fee). ' +
-        'Rule customer: the customer is found as bank_transaction.suggest finds it (an earlier payment from the counterparty IBAN matched to an invoice of the contact, or a name that is equal or contained); ' +
-        'of the open invoices of one customer (at most 20, oldest due date first) the combinations of two or more whose open amounts add up to exactly what is open of the transaction, fewer invoices first, then older, at most 3 proposals in all; ' +
-        'ambiguous is true when more than one such combination exists. The search visits at most 100000 nodes; searchCut says it stopped early. ' +
-        'No proposal when one single invoice, found by number or of the customer, equals the open amount: bank_transaction.suggest covers that. ' +
-        'Each invoice has id, number, contactName, openAmount and dueDate (due date, else issue date); reasons are those of suggest (number_in_remittance, iban_known, name_close). ' +
-        'Use bank_transaction.settle_preview and bank_transaction.settle with the invoices as parts. Needs invoices:read beside bank:read. ' + THIRD_PARTY,
+        'Proposals of a combination of open documents for a bank transaction that no link covers fully (ADR-0025): what bank_transaction.settle would take as parts. Fixed rules, no model; nothing is matched or booked. ' +
+        'An ignored or covered transaction and one before its start date return none. Documents are in the currency of the transaction. ' +
+        'A credit: issued and partly paid invoices with an open amount, and (when the caller holds receipts:read) ready receipts that are not booked and are money received (income receipts, credit notes of a supplier). ' +
+        'A debit: ready, not booked expense receipts (needs receipts:read). ' +
+        'Rule numbers: two or more documents whose number (invoice number, receipt document number or payment reference) occurs in the remittance or in a detail of the batch (the number matching of bank_transaction.suggest). ' +
+        'When all of them add up to the open amount, that is the proposal. When they do not, the subsets of two or more that add up exactly are looked for (a number can be contained in another one): exactly one fits, it is proposed; several fit, the best (fewer documents, then older) is proposed with ambiguous true; none fits, all of them are proposed. ' +
+        'difference is what is open of the transaction minus the sum, negative when less arrived than the documents (something kept back, a fee). Invoices and receipts can be found together by number. ' +
+        'Rule customer: the party is found as bank_transaction.suggest finds it (an invoice: an earlier payment from the counterparty IBAN matched to an invoice of the contact, or a name that is equal or contained; a receipt: it names the counterparty IBAN, or its supplier name is equal or contained; receipts are grouped by supplier name); ' +
+        'of the open documents of one party (at most 20, oldest first) the combinations of two or more whose open amounts add up to exactly what is open of the transaction, fewer documents first, then older, at most 3 proposals in all; ' +
+        'invoices and receipts are never combined in this rule. ambiguous is true when more than one such combination exists. The search visits at most 100000 nodes; searchCut says it stopped early. ' +
+        'No proposal when one single document, found by number or of the party, equals the open amount: bank_transaction.suggest covers that; except that a numbers proposal that adds up exactly is always given. ' +
+        '`strong` is a hint, at most one proposal has it: rule numbers, difference 0, not ambiguous, the search not cut, and every document found by a number of its own (not all by one customer number). Nothing is matched or booked by it; the person or agent still decides. Never set for rule customer. ' +
+        'Each document has kind (invoice or receipt), id, number, name (customer or supplier), openAmount, date (invoice: due date, else issue date; receipt: issue date) and, for a receipt, receiptDirection; reasons are those of suggest (number_in_remittance, iban_known, name_close). ' +
+        'Use bank_transaction.settle_preview and bank_transaction.settle with the documents as parts (invoiceId or receiptId). Needs invoices:read for a credit, receipts:read for a debit, beside bank:read. ' + THIRD_PARTY,
       input: z.object({ id }),
       output: settleProposalOutput,
       scope: 'bank:read',
       risk: 'read',
       handler: async (input, context) => {
-        requireScopes(context, ['invoices:read'], 'proposing a settlement against invoices');
         const transaction = await requireTransaction(context, input.id);
+        const credit = transaction.amount > 0;
+        requireScopes(context, [credit ? 'invoices:read' : 'receipts:read'], credit ? 'proposing a settlement against invoices' : 'proposing a settlement against receipts');
         const { startDates } = await startDatesOf(context);
         const derived = deriveState(transaction, startDates, await linksOf(context, transaction.id));
-        if (derived.state === 'ignored' || derived.state === 'before_start' || derived.openAmount <= 0) return { proposals: [], searchCut: false };
-        const documents = context.tx.get(DOCUMENT_STORE);
-        const candidates: SettleCandidate[] = [];
-        // an invoice reads its customer once per contact, not once per invoice (there is no batch read of documents; each detail is still read alone)
-        const contactNames = new Map<string, string | undefined>();
-        const nameOfContact = async (contactId: string): Promise<string | undefined> => {
-          if (!contactNames.has(contactId)) contactNames.set(contactId, (await context.tx.get(CONTACT_STORE).get(contactId))?.name);
-          return contactNames.get(contactId);
-        };
-        for (const status of ['issued', 'partly_paid'] as const) {
-          let afterId: string | undefined;
-          for (let page = 0; page < 5; page += 1) {
-            const batch = await documents.list({ type: 'invoice', status, limit: 200, afterId });
-            for (const summary of batch) {
-              const detail = await documents.get(summary.id);
-              if (detail === undefined) continue;
-              const openAmount = openAmountOf(detail);
-              if (openAmount <= 0 || detail.currency !== transaction.currency) continue;
-              candidates.push({
-                id: detail.id,
-                number: detail.number,
-                contactName: detail.contactSnapshot?.name ?? (detail.contactId === null ? undefined : await nameOfContact(detail.contactId)) ?? detail.buyerAddress?.split('\n')[0] ?? null,
-                openAmount,
-                dueDate: detail.dueDate ?? detail.issueDate,
-                numbers: [
-                  ...(detail.number === null ? [] : [detail.number]),
-                  ...detail.links.filter((link) => link.relation === 'final_for' && link.fromDocumentId === detail.id && link.toNumber !== null).map((link) => link.toNumber as string),
-                ],
-                ...(detail.contactId !== null && { contactId: detail.contactId }),
-              });
-            }
-            if (batch.length < 200) break;
-            afterId = batch.at(-1)?.id;
-          }
-        }
-        const paidFrom = transaction.counterpartyIban === null ? new Set<string>() : await repo(context).contactsPaidFromIban(transaction.counterpartyIban);
-        const result = proposeSettlements(
-          {
-            remaining: derived.openAmount,
-            counterpartyName: transaction.counterpartyName,
-            counterpartyIban: transaction.counterpartyIban,
-            remittances: [transaction.remittance, ...transaction.details.map((detail) => detail.remittance)].filter((text): text is string => text !== null),
-          },
-          candidates,
-          paidFrom,
-        );
-        return {
-          searchCut: result.searchCut,
-          proposals: result.proposals.map((proposal) => ({
-            rule: proposal.rule,
-            invoices: proposal.invoices.map((invoice) => ({ id: invoice.id, number: invoice.number, contactName: invoice.contactName, openAmount: invoice.openAmount, dueDate: invoice.dueDate })),
-            sum: proposal.sum,
-            difference: proposal.difference,
-            ambiguous: proposal.ambiguous,
-            reasons: proposal.reasons.map((reason) => ({ ...reason })),
-          })),
-        };
+        if (derived.state === 'ignored' || derived.state === 'before_start' || derived.openAmount === 0) return { proposals: [], searchCut: false };
+        const pool = await loadCandidatePool(context, { invoices: credit, receipts: !credit || context.actor.scopes.has('receipts:read') });
+        const result = await settlementProposals(context, transaction, derived.openAmount, pool);
+        return { searchCut: result.searchCut, proposals: result.proposals.map(settleProposalView) };
       },
     }),
   );

@@ -42,20 +42,28 @@ function fakeServer(lines: readonly LineForm[], override: OverrideForm): Derived
     overrideDiff: { net: 0, tax: 0, gross: sums !== null && printed !== null ? printed - sums.gross : 0 },
     overrideErrors: {},
     warnings: [
-      ...results.flatMap((result, index) => (result.complete && result.codeRateBp !== null && result.codeRateBp !== result.rateBp ? [{ code: 'rate_differs_from_code' as const, line: index }] : [])),
+      ...results.flatMap((result, index): Derived['warnings'] => {
+        if (!result.complete || result.codeRateBp === null) return [];
+        const owes = ['reverse_charge', 'intra_community'].includes(CODES.find((candidate) => candidate.key === lines[index]?.taxCodeKey)?.category ?? '');
+        if (owes) return result.rateBp !== 0 ? [{ code: 'tax_shown_reverse_charge' as const, line: index }] : [];
+        return result.codeRateBp !== result.rateBp ? [{ code: 'rate_differs_from_code' as const, line: index }] : [];
+      }),
       ...(sums !== null && printed !== null && Math.abs(printed - sums.gross) > 1 ? [{ code: 'total_differs' as const, field: 'gross' as const }] : []),
     ],
     ok: complete.length === lines.length,
   };
 }
 
-function Harness({ initial = [emptyLine()], disabled = false, codes = CODES }: { initial?: LineForm[]; disabled?: boolean; codes?: TaxCodeInfo[] }) {
+function Harness({ initial = [emptyLine()], disabled = false, codes = CODES, descriptions = false, errors = {}, onChanged }: { initial?: LineForm[]; disabled?: boolean; codes?: TaxCodeInfo[]; descriptions?: boolean; errors?: Record<string, string>; onChanged?: (lines: readonly LineForm[]) => void }) {
   const [lines, setLines] = useState<readonly LineForm[]>(initial);
   const [override, setOverride] = useState<OverrideForm>({ open: false, net: '', tax: '', gross: '' });
   return (
     <AmountBlock
       lines={lines}
-      onLines={setLines}
+      onLines={(next) => {
+        setLines(next);
+        onChanged?.(next);
+      }}
       override={override}
       onOverride={setOverride}
       derived={fakeServer(lines, override)}
@@ -65,8 +73,9 @@ function Harness({ initial = [emptyLine()], disabled = false, codes = CODES }: {
       currency="EUR"
       disabled={disabled}
       showMissing={false}
-      errors={{}}
+      errors={errors}
       warnings={{}}
+      descriptions={descriptions}
     />
   );
 }
@@ -216,5 +225,55 @@ describe('the amount block', () => {
     expect(screen.getByRole('heading', { name: 'Amounts' })).toBeInTheDocument();
     expect(firstLine().getByLabelText('Amount as printed')).toBeInTheDocument();
     expect(firstLine().getByRole('radio', { name: 'Gross' })).toBeInTheDocument();
+  });
+  describe('the description of a line', () => {
+    const pickCategory = async (user: ReturnType<typeof userEvent.setup>, text: string) => {
+      await user.click(firstLine().getByRole('combobox', { name: 'Kategorie' }));
+      await user.clear(firstLine().getByRole('combobox', { name: 'Kategorie' }));
+      await user.type(firstLine().getByRole('combobox', { name: 'Kategorie' }), text);
+      await user.keyboard('{ArrowDown}{Enter}');
+    };
+
+    it('is absent unless the block asks for it', () => {
+      renderIn(<Harness />);
+      expect(firstLine().queryByLabelText('Beschreibung (freiwillig)')).not.toBeInTheDocument();
+    });
+
+    it('is a labelled field with a hint, a limit and the name of the category as placeholder, and it is edited', async () => {
+      const user = userEvent.setup();
+      let last: readonly LineForm[] = [];
+      renderIn(<Harness descriptions onChanged={(next) => (last = next)} />);
+      const field = firstLine().getByLabelText('Beschreibung (freiwillig)');
+      expect(field).toHaveAttribute('maxlength', '300');
+      expect(field).toHaveAccessibleDescription('Ohne Eingabe gilt der Name der Kategorie.');
+      expect(field).toHaveAttribute('placeholder', '');
+      await pickCategory(user, 'büro');
+      expect(firstLine().getByLabelText('Beschreibung (freiwillig)')).toHaveAttribute('placeholder', 'Büromaterial');
+      await user.type(firstLine().getByLabelText('Beschreibung (freiwillig)'), 'Diesel');
+      expect(last[0]?.description).toBe('Diesel');
+      expect(firstLine().getByLabelText('Beschreibung (freiwillig)')).toHaveValue('Diesel');
+    });
+
+    it('follows the category while it is the name of the category before, and keeps any other text', async () => {
+      const user = userEvent.setup();
+      renderIn(<Harness descriptions initial={[emptyLine({ accountId: 'a-office', description: 'Büromaterial', amount: '12,00' }), emptyLine({ accountId: 'a-office', description: 'Diesel', amount: '5,00' })]} />);
+      const second = within(screen.getAllByTestId('amount-line')[1] as HTMLElement);
+      await pickCategory(user, 'bew');
+      expect(firstLine().getByLabelText('Beschreibung (freiwillig)')).toHaveValue('');
+      expect(firstLine().getByLabelText('Beschreibung (freiwillig)')).toHaveAttribute('placeholder', 'Bewirtung');
+      await user.click(second.getByRole('combobox', { name: 'Kategorie' }));
+      await user.clear(second.getByRole('combobox', { name: 'Kategorie' }));
+      await user.type(second.getByRole('combobox', { name: 'Kategorie' }), 'bew');
+      await user.keyboard('{ArrowDown}{Enter}');
+      expect(second.getByLabelText('Beschreibung (freiwillig)')).toHaveValue('Diesel');
+    });
+
+    it('is read-only with the block and shows the error of its key', () => {
+      renderIn(<Harness descriptions disabled errors={{ 'line.0.description': 'Zu lang.' }} />);
+      const field = firstLine().getByLabelText('Beschreibung (freiwillig)');
+      expect(field).toBeDisabled();
+      expect(field).toBeInvalid();
+      expect(field).toHaveAccessibleDescription(/Zu lang\./u);
+    });
   });
 });

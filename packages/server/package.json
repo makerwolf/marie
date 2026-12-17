@@ -39,6 +39,7 @@
   "devDependencies": {
     "@marie/shared-ui": "workspace:*",
     "@modelcontextprotocol/client": "2.4.0",
+    "@napi-rs/canvas": "^1.2.1",
     "@types/nodemailer": "^8.0.2",
     "vitest": "^5.1.1"
   }

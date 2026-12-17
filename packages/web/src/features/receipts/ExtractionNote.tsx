@@ -7,7 +7,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { ExtractionHintField } from './ExtractionHintField';
 import { ExtractionHintBox } from '../extraction/ExtractionHint';
-import { allWithoutTextLayer, fieldsToLookAt, modelReadable, type LineState, type ModelRun } from './extractionModel';
+import { allWithoutTextLayer, checkedByTextRecognition, fieldsToLookAt, modelFailureOf, modelReadable, readFromRecognisedText, readTogetherWithRules, type LineState } from './extractionModel';
 import type { ReceiptDetail } from './receiptModel';
 
 type Extraction = NonNullable<ReceiptDetail['extraction']>;
@@ -64,7 +64,7 @@ export function ExtractionNote({
   extractionHint = null,
 }: {
   extraction: Extraction | null;
-  /** Whether a model is on and a job is reading this receipt now; absent: nothing is said about a model that is not there. */
+  /** Whether a model is on and a job is reading this receipt now (a model, or the rules over the text of a PDF); absent: nothing is said about a model that is not there. */
   state?: State | undefined;
   receiptId?: string | undefined;
   status?: ReceiptDetail['status'] | undefined;
@@ -86,14 +86,14 @@ export function ExtractionNote({
   if (state?.jobRunning === true) {
     return (
       <Alert kind="info" title={t('extraction.running.title')}>
-        <span>{t('extraction.running.body')}</span>
+        <span>{t(state.providerOn ? 'extraction.running.body' : 'extraction.rules.running.body')}</span>
       </Alert>
     );
   }
   const canAsk = canWrite && state?.providerOn === true && status === 'inbox' && receiptId !== undefined && modelReadable(mimeType);
   // A second reading (`receipt.extract` with `replace`): a receipt in review, read before or filled by hand, never a series receipt or a structured e-invoice.
   const canAskAgain =
-    canWrite && state?.providerOn === true && status === 'needs_review' && receiptId !== undefined && modelReadable(mimeType) && !inSeries && (extraction === null || extraction.method === 'model');
+    canWrite && state?.providerOn === true && status === 'needs_review' && receiptId !== undefined && modelReadable(mimeType) && !inSeries && (extraction === null || extraction.method !== 'structured');
   const again = canAskAgain && receiptId !== undefined ? <ReadAgain receiptId={receiptId} unsaved={unsaved} storedHint={extractionHint ?? ''} /> : null;
   if (extraction === null) {
     if (again !== null) {
@@ -110,10 +110,11 @@ export function ExtractionNote({
     return (
       <Alert kind="info" title={t('extraction.idle.title')} live={false}>
         <span>{t('extraction.idle.body', { model: state?.model ?? '' })}</span>
-        <ExtractButton receiptId={receiptId} label={t('extraction.start')} primary />
+        <ReadAgain first receiptId={receiptId} unsaved={unsaved} storedHint={extractionHint ?? ''} />
       </Alert>
     );
   }
+  if (extraction.method === 'rules') return <RulesNote run={extraction} again={again} canSetUp={canSetUp} historyAgrees={historyAgrees} />;
   if (extraction.method === 'model') return <ModelNote run={extraction} canAsk={canAsk} again={again} receiptId={receiptId} canSetUp={canSetUp} historyAgrees={historyAgrees} />;
   const version = extraction.syntax === 'ebinterface' ? versionLabel(extraction.specification) : undefined;
   const syntax = version === undefined ? t(`extraction.syntax.${extraction.syntax}`) : t('extraction.syntax.ebinterfaceVersion', { version });
@@ -124,6 +125,40 @@ export function ExtractionNote({
         <span data-testid="extraction-specification">{t('extraction.specification', { specification: extraction.specification })}</span>
       )}
       <ProblemList problems={extraction.problems} />
+    </Alert>
+  );
+}
+
+/**
+ * The note of a run of the rules that read the text layer of a PDF (ADR-0060 section 6): where the values come from (the text of the PDF, on this server, no
+ * model), that every value is a proposal, how many fields ask for a look. A second reading by a model is offered when one is set up (`again`).
+ */
+function RulesNote({ run, again, canSetUp, historyAgrees }: { run: Extract<Extraction, { method: 'rules' }>; again: ReactNode; canSetUp: boolean; historyAgrees: ReadonlySet<number> | undefined }) {
+  const { t } = useI18n();
+  const applied = run.outcome === 'applied';
+  const lineState: LineState | undefined = historyAgrees === undefined ? undefined : { untouched: () => true, historyAgrees: (position) => historyAgrees.has(position) };
+  const look = fieldsToLookAt(run, lineState);
+  // A model was asked first and failed (ADR-0060 slice 3): the note must not say that no model was in use.
+  const failed = modelFailureOf(run) !== undefined;
+  // The text was recognised from a picture (ADR-0060 slice 4): the sentences about "the text of the PDF" are not true for it.
+  const key = `extraction.rules.${readFromRecognisedText(run) ? 'scan.' : ''}${failed ? 'modelFailed.' : ''}` as const;
+  return (
+    <Alert kind={failed ? 'warn' : 'info'} title={t(`${key}title`)} live={false}>
+      <span data-testid="extraction-from">{applied ? t(`${key}body`) : t('extraction.rules.notApplied')}</span>
+      {applied && run.fields.length > 0 && (
+        <span data-testid="extraction-look" data-count={look}>
+          {look > 0 ? t('extraction.model.look', { count: look }) : t('extraction.model.lookNone')}
+        </span>
+      )}
+      <ProblemList problems={run.problems} />
+      {canSetUp && run.problems.some((problem) => PROVIDER_PROBLEMS.has(problem.code)) && (
+        <p>
+          <Link to="/settings/extraction" data-testid="extraction-settings-link">
+            {t('extractionSetup.failedLink')}
+          </Link>
+        </p>
+      )}
+      {again}
     </Alert>
   );
 }
@@ -146,7 +181,7 @@ function ProblemList({ problems }: { problems: Extraction['problems'] }) {
 }
 
 /** The note of a run of a local model (ADR-0030 section 7): who read it, that every value is a proposal, how many fields ask for a look. */
-function ModelNote({ run, canAsk, again, receiptId, canSetUp, historyAgrees }: { run: ModelRun; canAsk: boolean; again: ReactNode; receiptId: string | undefined; canSetUp: boolean; historyAgrees: ReadonlySet<number> | undefined }) {
+function ModelNote({ run, canAsk, again, receiptId, canSetUp, historyAgrees }: { run: Extract<Extraction, { method: 'model' }>; canAsk: boolean; again: ReactNode; receiptId: string | undefined; canSetUp: boolean; historyAgrees: ReadonlySet<number> | undefined }) {
   const { t } = useI18n();
   if (run.outcome === 'failed') {
     return (
@@ -177,6 +212,10 @@ function ModelNote({ run, canAsk, again, receiptId, canSetUp, historyAgrees }: {
         </span>
       )}
       {applied && allWithoutTextLayer(run) && <span data-testid="extraction-no-text">{t('extraction.model.noText')}</span>}
+      {/* one sentence that is true: the rules read the text of a PDF, or the recognised text of a picture, or the text was only checked against */}
+      {applied && readTogetherWithRules(run) && !readFromRecognisedText(run) && <span data-testid="extraction-joint">{t('extraction.model.joint')}</span>}
+      {applied && readTogetherWithRules(run) && readFromRecognisedText(run) && <span data-testid="extraction-ocr">{t('extraction.model.jointScan')}</span>}
+      {applied && !readTogetherWithRules(run) && checkedByTextRecognition(run) && <span data-testid="extraction-ocr">{t('extraction.model.ocr')}</span>}
       <ProblemList problems={run.problems} />
       {again}
     </Alert>
@@ -184,10 +223,11 @@ function ModelNote({ run, canAsk, again, receiptId, canSetUp, historyAgrees }: {
 }
 
 /**
- * Reading a receipt in review once more: a confirmation first, because the new run overwrites what the model reads, also what a person changed, and
+ * `first`: the first reading of a receipt in the inbox asks what the document is for before the model runs; it replaces nothing.
+ * Otherwise reading a receipt in review once more: a confirmation first, because the new run overwrites what the model reads, also what a person changed, and
  * replaces the lines. While the form holds unsaved input the button is disabled and says why (the new values would meet input that is not saved).
  */
-function ReadAgain({ receiptId, unsaved, storedHint }: { receiptId: string; unsaved: boolean; storedHint: string }) {
+function ReadAgain({ receiptId, unsaved, storedHint, first = false }: { receiptId: string; unsaved: boolean; storedHint: string; first?: boolean }) {
   const { t } = useI18n();
   const client = useQueryClient();
   const [open, setOpen] = useState(false);
@@ -196,7 +236,7 @@ function ReadAgain({ receiptId, unsaved, storedHint }: { receiptId: string; unsa
   // The field starts with what is stored; confirming saves it when it changed (`receipt.extract` takes it and stores it before the reading starts), empty clears it.
   const [hint, setHint] = useState(storedHint);
   const ask = useMutation({
-    mutationFn: () => callCommand('receipt.extract', { id: receiptId, replace: true, ...(hint.trim() !== storedHint.trim() && { extractionHint: hint.trim() === '' ? null : hint.trim() }) }),
+    mutationFn: () => callCommand('receipt.extract', { id: receiptId, ...(!first && { replace: true }), ...(hint.trim() !== storedHint.trim() && { extractionHint: hint.trim() === '' ? null : hint.trim() }) }),
     onSuccess: async (updated) => {
       setOpen(false);
       client.setQueryData(['command', 'receipt.get', { id: receiptId }], updated);
@@ -208,7 +248,7 @@ function ReadAgain({ receiptId, unsaved, storedHint }: { receiptId: string; unsa
       <p>
         <button
           type="button"
-          className="btn btn-sm"
+          className={`btn btn-sm${first ? ' btn-primary' : ''}`}
           disabled={unsaved}
           aria-describedby={unsaved ? whyId : undefined}
           onClick={() => {
@@ -216,9 +256,9 @@ function ReadAgain({ receiptId, unsaved, storedHint }: { receiptId: string; unsa
             setHint(storedHint);
             setOpen(true);
           }}
-          data-testid="extract-again"
+          data-testid={first ? 'extract' : 'extract-again'}
         >
-          {t('extraction.again')}
+          {t(first ? 'extraction.start' : 'extraction.again')}
         </button>
       </p>
       {unsaved && (
@@ -228,9 +268,9 @@ function ReadAgain({ receiptId, unsaved, storedHint }: { receiptId: string; unsa
       )}
       <Dialog open={open} onClose={() => setOpen(false)} labelledBy={titleId}>
         <div className="stack">
-          <h2 id={titleId}>{t('extraction.again.title')}</h2>
-          <p>{t('extraction.again.body')}</p>
-          <ExtractionHintField value={hint} onChange={setHint} label={t('extraction.again.hint.label')} help={t('extraction.again.hint.help')} testId="extract-again-hint" />
+          <h2 id={titleId}>{t(first ? 'extraction.first.title' : 'extraction.again.title')}</h2>
+          {!first && <p>{t('extraction.again.body')}</p>}
+          <ExtractionHintField value={hint} onChange={setHint} label={t(first ? 'upload.ask.label' : 'extraction.again.hint.label')} help={t(first ? 'extraction.first.help' : 'extraction.again.hint.help')} autoFocus={first} testId="extract-again-hint" />
           {ask.error !== null && <ErrorNotice error={ask.error} />}
           <div className="cluster">
             <button type="button" className="btn btn-primary" disabled={ask.isPending} onClick={() => ask.mutate()} data-testid="extract-again-confirm">
@@ -247,7 +287,7 @@ function ReadAgain({ receiptId, unsaved, storedHint }: { receiptId: string; unsa
 }
 
 /** Asks the server for a run (`receipt.extract`); the page sees the running job in the answer and asks again by itself until it is over. */
-function ExtractButton({ receiptId, label, primary = false }: { receiptId: string; label: string; primary?: boolean }) {
+function ExtractButton({ receiptId, label }: { receiptId: string; label: string }) {
   const client = useQueryClient();
   const ask = useMutation({
     mutationFn: () => callCommand('receipt.extract', { id: receiptId }),
@@ -260,7 +300,7 @@ function ExtractButton({ receiptId, label, primary = false }: { receiptId: strin
     <>
       {ask.error !== null && <ErrorNotice error={ask.error} />}
       <p>
-        <button type="button" className={`btn btn-sm${primary ? ' btn-primary' : ''}`} disabled={ask.isPending} onClick={() => ask.mutate()} data-testid="extract">
+        <button type="button" className="btn btn-sm" disabled={ask.isPending} onClick={() => ask.mutate()} data-testid="extract">
           {label}
         </button>
       </p>

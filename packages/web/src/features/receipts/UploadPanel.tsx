@@ -1,7 +1,10 @@
+import { useEffect, useRef } from 'react';
 import { Link } from '@tanstack/react-router';
 import { describeError } from '../../i18n/errors';
 import { useI18n } from '../../i18n';
+import { ErrorNotice } from '../../ui/Alert';
 import { Icon } from '../../ui/Icon';
+import { ExtractionHintField } from './ExtractionHintField';
 import styles from './Receipts.module.css';
 import type { UploadItem } from './useUploadQueue';
 
@@ -11,14 +14,79 @@ function sizeText(bytes: number): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
+/** The field of the hint is empty again after an upload, so each file says what became of the hint it was sent with. */
+function hintTextOf(item: UploadItem): 'upload.hint.sent' | 'upload.hint.taken' | 'upload.hint.duplicate' | 'upload.hint.notRead' {
+  // An answer to the question after the upload is saved with the receipt, also when the file itself was a duplicate.
+  if (item.hintTaken === true) return 'upload.hint.taken';
+  if (item.state === 'duplicate') return 'upload.hint.duplicate';
+  if (item.state === 'new') return 'upload.hint.notRead';
+  return 'upload.hint.sent';
+}
+
+const isOpen = (item: UploadItem): boolean => item.question === 'open' || item.question === 'asking';
+
+/**
+ * The question before the model runs: what the document is for, and the button that starts the reading. The first question takes the focus,
+ * unless the person is typing somewhere; Enter starts the reading.
+ */
+function ReadQuestion({ item, onAnswer, onRead }: { item: UploadItem; onAnswer: (answer: string) => void; onRead: () => void }) {
+  const { t } = useI18n();
+  const form = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (document.activeElement?.matches('input, textarea, select') === true) return;
+    form.current?.querySelector('input')?.focus();
+  }, []);
+  return (
+    <form
+      ref={form}
+      className={`stack-sm ${styles['uploadQuestion']}`}
+      aria-label={t('upload.ask.group', { name: item.name })}
+      data-testid="upload-question"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onRead();
+      }}
+    >
+      <ExtractionHintField value={item.answer ?? ''} onChange={onAnswer} label={t('upload.ask.label')} help={t('upload.ask.help')} readOnly={item.question === 'asking'} testId="upload-question-hint" />
+      {item.questionError !== undefined && <ErrorNotice error={item.questionError} />}
+      <div>
+        <button type="submit" className="btn btn-primary btn-sm" disabled={item.question === 'asking'}>
+          {t('upload.ask.read')}
+        </button>
+      </div>
+    </form>
+  );
+}
+
 /** The files being uploaded and what became of each: new, already there (link to the existing receipt), refused (with the reason). */
-export function UploadPanel({ items, onDismiss, onClear }: { items: readonly UploadItem[]; onDismiss: (id: number) => void; onClear: () => void }) {
+export function UploadPanel({
+  items,
+  onDismiss,
+  onClear,
+  onAnswer,
+  onRead,
+}: {
+  items: readonly UploadItem[];
+  onDismiss: (id: number) => void;
+  onClear: () => void;
+  onAnswer: (id: number, answer: string) => void;
+  onRead: (id: number) => Promise<boolean>;
+}) {
+  const panel = useRef<HTMLElement>(null);
   const i18n = useI18n();
   const { t } = i18n;
   if (items.length === 0) return null;
+  const questions = items.filter(isOpen);
+  const clearable = items.some((item) => item.state !== 'waiting' && item.state !== 'uploading' && !isOpen(item));
+  // The answered question leaves the page: the focus goes on to the next one, else to the link of the file.
+  const read = async (id: number): Promise<void> => {
+    if (!(await onRead(id))) return;
+    const next = panel.current?.querySelector<HTMLElement>(`li:not([data-item="${id}"]) form input`) ?? panel.current?.querySelector<HTMLElement>(`li[data-item="${id}"] a`);
+    next?.focus();
+  };
   const finished = items.filter((item) => item.state !== 'waiting' && item.state !== 'uploading').length;
   return (
-    <section className={`card stack-sm ${styles['uploads']}`} aria-labelledby="uploads-title" data-testid="uploads">
+    <section ref={panel} className={`card stack-sm ${styles['uploads']}`} aria-labelledby="uploads-title" data-testid="uploads">
       <div className="cluster-between">
         <h2 id="uploads-title" className="h3">
           {t('upload.title')}
@@ -32,10 +100,25 @@ export function UploadPanel({ items, onDismiss, onClear }: { items: readonly Upl
           const finishedItem = item.state !== 'waiting' && item.state !== 'uploading';
           const described = item.state === 'refused' && item.error !== undefined ? describeError(item.error, i18n) : undefined;
           return (
-            <li key={item.id} className={styles['uploadRow']} data-state={item.state}>
+            <li key={item.id} className={styles['uploadRow']} data-state={item.state} data-item={item.id}>
               <div className={styles['uploadName']}>
                 <strong>{item.name}</strong> <span className="muted">{sizeText(item.size)}</span>
                 {item.direction === 'income' && <span className={`${styles['incomeMark']} ${styles['uploadMark']}`}>{t('receipts.income.mark')}</span>}
+                {item.extractionHint !== undefined && (
+                  <small className={`muted ${styles['uploadHint']}`} data-testid="upload-item-hint">
+                    {t(hintTextOf(item), { hint: item.extractionHint })}
+                  </small>
+                )}
+                {item.question === 'reading' && (
+                  <small className={`muted ${styles['uploadHint']}`} role="status" data-testid="upload-item-reading">
+                    {t('upload.ask.reading')}
+                  </small>
+                )}
+                {item.textReading === 'running' && (
+                  <small className={`muted ${styles['uploadHint']}`} role="status" data-testid="upload-item-text-reading">
+                    {t('upload.text.running')}
+                  </small>
+                )}
               </div>
               <div className={styles['uploadResult']}>
                 {item.state === 'waiting' && <span className="muted">{t('upload.state.waiting')}</span>}
@@ -47,7 +130,7 @@ export function UploadPanel({ items, onDismiss, onClear }: { items: readonly Upl
                 )}
                 {item.state === 'new' && item.receiptId !== undefined && (
                   <span className="status status-posted">
-                    {t('upload.state.new')} ·{' '}
+                    {t(item.textReading === 'read' ? 'upload.state.read' : 'upload.state.new')} ·{' '}
                     <Link to="/receipts/$receiptId" params={{ receiptId: item.receiptId }}>
                       {t('upload.open')}
                     </Link>
@@ -73,15 +156,23 @@ export function UploadPanel({ items, onDismiss, onClear }: { items: readonly Upl
                   ×
                 </button>
               )}
+              {isOpen(item) && <ReadQuestion item={item} onAnswer={(answer) => onAnswer(item.id, answer)} onRead={() => void read(item.id)} />}
             </li>
           );
         })}
       </ul>
-      {finished > 0 && (
-        <div>
-          <button type="button" className="btn btn-sm" onClick={onClear}>
-            {t('upload.clear')}
-          </button>
+      {(clearable || questions.length > 1) && (
+        <div className="cluster">
+          {questions.length > 1 && (
+            <button type="button" className="btn btn-sm" onClick={() => questions.forEach((item) => void onRead(item.id))} data-testid="upload-read-all">
+              {t('upload.ask.readAll', { count: questions.length })}
+            </button>
+          )}
+          {clearable && (
+            <button type="button" className="btn btn-sm" onClick={onClear}>
+              {t('upload.clear')}
+            </button>
+          )}
         </div>
       )}
     </section>

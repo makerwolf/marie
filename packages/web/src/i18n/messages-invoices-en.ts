@@ -277,6 +277,8 @@ export const invoicesEn: Record<keyof typeof invoicesDe, string> = {
   'invoice.unit.set': 'set',
   'invoice.line.price.net': 'Unit price net',
   'invoice.line.price.gross': 'Unit price gross',
+  'invoice.line.total.net': 'Total price net',
+  'invoice.line.total.gross': 'Total price gross',
   'invoice.line.price.invalid': 'That is not an amount. Write for example 12.50.',
   'invoice.line.price.ambiguous': 'That could mean thousands or decimals. Write it with decimals, for example 1,234.00.',
   'invoice.line.discount': 'Discount',

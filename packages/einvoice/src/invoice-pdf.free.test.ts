@@ -4,7 +4,7 @@ import { crc32, deflateSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { domesticStandard } from '../samples/invoices.js';
 import { longInvoice, toPrintable } from '../samples/printable.js';
-import { FOOTER_AREA_HEIGHT_MM, MARIE_STANDARD_LAYOUT, frameOverflows, layoutAreas, renderInvoicePdf, type DocumentLayoutV1, type LayoutFrameReport } from './index.js';
+import { FOOTER_AREA_HEIGHT_MM, LEGACY_PAGE_LAYOUT, MARIE_STANDARD_LAYOUT, frameOverflows, layoutAreas, renderInvoicePdf, type DocumentLayoutV1, type LayoutFrameReport } from './index.js';
 
 const options = { createdAt: new Date('2026-11-25T12:00:00Z'), producer: 'MARIE layout test' };
 const hash = (bytes: Uint8Array): string => createHash('sha256').update(bytes).digest('hex');
@@ -45,17 +45,17 @@ const only = (report: LayoutFrameReport, element: string, index?: number): Layou
 
 describe('a layout without free positions', () => {
   it('draws the same bytes as before slice 4', async () => {
-    // Hashes taken with the code of 2026-12-11 before the free positions (68fe821): the standard layout, and a custom one on form A, on one page and on several.
+    // Hashes taken with the code of 2026-12-11 before the free positions (68fe821): the standard layout of that day (with its table columns), and a custom one on form A, on one page and on several.
     const custom: DocumentLayoutV1 = {
-      ...MARIE_STANDARD_LAYOUT,
+      ...LEGACY_PAGE_LAYOUT,
       page: { marginMm: 15 },
       type: { baseFont: 'lora', baseSizePt: 10, accentColor: '#224488' },
-      addressField: { ...MARIE_STANDARD_LAYOUT.addressField, form: 'A' },
+      addressField: { ...LEGACY_PAGE_LAYOUT.addressField, form: 'A' },
       letterhead: { logo: { place: 'right', widthMm: 50, heightMm: 12 }, contact: { visible: true, place: 'left' } },
     };
     const before = { ...options, producer: 'MARIE baseline' };
     expect([
-      hash(await renderInvoicePdf(invoice, { ...before, layout: MARIE_STANDARD_LAYOUT })),
+      hash(await renderInvoicePdf(invoice, { ...before, layout: LEGACY_PAGE_LAYOUT })),
       hash(await renderInvoicePdf(invoice, { ...before, layout: custom })),
       hash(await renderInvoicePdf(toPrintable(longInvoice(64)), { ...before, layout: custom })),
     ]).toEqual(['2b27958cda6728837e776ec8fab9d510e76d4e48eb1709b65538fcd2ee678103', '132918dcbd728c1bf041b8329b627c5336292ba06e343c5e33da45530e2f3b61', '99a2810a000e3aac71b560f084cceb2507901f677c4e3eb87fc432d9b38a0847']);
