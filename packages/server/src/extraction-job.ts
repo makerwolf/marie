@@ -1,6 +1,7 @@
 /**
  * The job that reads a document with a local model (ADR-0030 section 3, ADR-0056) or reads the text layer of a PDF by rules (ADR-0060), owned by the server
- * process. Two lanes, one document at a time in each, in the order they were asked for: a reading by rules never waits behind a model reading (a model needs
+ * process. A PDF that a model reads is read by the rules first and the two readings are merged per field (ADR-0060 slice 3); when the model fails, the values
+ * of the rules are stored instead, if they are useful (first reading only). Two lanes, one document at a time in each, in the order they were asked for: a reading by rules never waits behind a model reading (a model needs
  * minutes, the rules milliseconds) and a change of the setting (`drop`) never drops it (it does not depend on the setting). The queues are in memory, so after a restart a waiting receipt is simply still in the inbox and can be read by hand
  * (`receipt.extract`, `receipt.extract_inbox`). The job reads the bytes from the file store, runs the extractor and stores the result through
  * `receipt.store_extraction` as the person who asked, channel `job`, with the scopes of receipts only.
@@ -94,6 +95,11 @@ export const onThisMachine = (origin: string): boolean => {
 
 /** The pipeline version stored with a run that failed before an extractor existed (no file, or an address the extractor refused). */
 const UNREAD_PIPELINE = 'unread';
+
+/** The fields of a reading by rules that make it worth storing (ADR-0060): the same test for a reading without a model and for one next to a model that failed. */
+export function rulesUseful(fields: object): boolean {
+  return ['gross', 'issueDate', 'documentNumber', 'supplierVatId'].some((name) => (fields as Record<string, { value?: unknown } | undefined>)[name]?.value != null);
+}
 
 /** Loads the extractor package (a PDF library and a native canvas) at the first document, not at start. */
 async function defaultExtractorFor(url: string, model: string, ocrDirectory: string | undefined): Promise<JobExtractor> {
@@ -311,8 +317,7 @@ export class ExtractionJob implements ExtractionPort {
       return;
     }
     const { supplierName, ...fields } = prediction.fields;
-    const useful = ['gross', 'issueDate', 'documentNumber', 'supplierVatId'].some((name) => (fields as Record<string, { value?: unknown } | undefined>)[name]?.value != null);
-    if (!useful) {
+    if (!rulesUseful(fields)) {
       this.#log('[extraction] rules: nothing useful read');
       return;
     }
@@ -377,6 +382,21 @@ export class ExtractionJob implements ExtractionPort {
     return { tried: true, categories: await extractor.assign(subjects, list, hint) };
   }
 
+  /** The text layer of a PDF read by the rules, for the run next to the model. Never throws: a PDF that cannot be read, or one without text, gives undefined (the model reads alone). */
+  async #readByRules(bytes: Uint8Array, request: ModelExtractionRequest): Promise<{ prediction: Prediction; version: string } | undefined> {
+    try {
+      const { readByRules, TEXT_RULES_VERSION } = await import('@marie/extraction');
+      const evidence = await (this.#options.pdfText ?? ((data: Uint8Array) => isolatedPdf.text(data)))(bytes);
+      const prediction = readByRules(evidence, request.own);
+      // no text layer: no fields, and nothing to say (a scan is no fault)
+      if (Object.keys(prediction.fields).length === 0) return undefined;
+      return { prediction, version: TEXT_RULES_VERSION };
+    } catch {
+      this.#log('[extraction] rules next to the model: the PDF could not be read');
+      return undefined;
+    }
+  }
+
   async #process(request: ModelExtractionRequest): Promise<void> {
     const executor = this.#executor;
     const files = this.#files;
@@ -386,14 +406,28 @@ export class ExtractionJob implements ExtractionPort {
     let assignTried = false;
     let assignFailed = false;
     let extractor: JobExtractor | undefined;
+    // The reading of the text layer by rules (a PDF only, ADR-0060 slice 3), taken before the model so that a failing model still leaves it.
+    let rules: { prediction: Prediction; version: string } | undefined;
+    // The merge of the two readings; absent when the rules read nothing or the merge failed (the model then stands alone, as before).
+    let jointVersion: string | undefined;
     try {
       const bytes = await files.read(request.organizationId, request.storageKey).catch(() => undefined);
       if (bytes === undefined) result = { status: 'failed', failure: 'file_unreadable' };
       else {
+        if (request.mimeType === 'application/pdf') rules = await this.#readByRules(bytes, request);
         extractor = await this.#extractorFor(request.url, request.model);
-        const prediction = await extractor.extract({ bytes, mimeType: request.mimeType });
+        let prediction = await extractor.extract({ bytes, mimeType: request.mimeType });
+        if (rules !== undefined) {
+          try {
+            const { mergeReadings, JOINT_VERSION } = await import('@marie/extraction');
+            prediction = mergeReadings(rules.prediction, prediction);
+            jointVersion = `${rules.version}-${JOINT_VERSION}`;
+          } catch {
+            this.#log('[extraction] the two readings could not be merged; the model stands alone');
+          }
+        }
         result = { status: 'read', prediction };
-        // The second step (ADR-0057 section 3): what was bought to a category of the organization. It never fails the run: the receipt is stored without categories.
+        // The second step (ADR-0057 section 3): what was bought to a category of the organization, on the merged lines. It never fails the run: the receipt is stored without categories.
         const subjects = lineSubjectsOf(prediction);
         if (extractor.assign !== undefined && subjects.length > 0) {
           try {
@@ -410,13 +444,17 @@ export class ExtractionJob implements ExtractionPort {
       }
     } catch (error) {
       result = { status: 'failed', failure: classifyFailure(error) };
+      jointVersion = undefined;
     }
     if (this.#stopped) return;
+    const clock = this.#options.clock ?? (() => new Date());
+    const as = { actor: { type: 'user' as const, id: request.userId, scopes: SCOPES }, channel: 'job' as const, organizationId: request.organizationId, now: clock() };
     const described = extractor?.describe?.() ?? {};
     const digest = typeof described['modelDigest'] === 'string' && described['modelDigest'] !== '' ? described['modelDigest'] : null;
-    const store = async (outcome: typeof result) => {
-      const clock = this.#options.clock ?? (() => new Date());
-      return executor.execute(
+    // The guess of the rules for the supplier's name is a search key for the books, never a value (the command resolves it).
+    const nameGuess = typeof rules?.prediction.fields.supplierName?.value === 'string' && rules.prediction.fields.supplierName.value.trim() !== '' ? rules.prediction.fields.supplierName.value.trim().slice(0, 300) : undefined;
+    const store = async (outcome: typeof result) =>
+      executor.execute(
         'receipt.store_extraction',
         {
           receiptId: request.receiptId,
@@ -429,15 +467,44 @@ export class ExtractionJob implements ExtractionPort {
           result: outcome,
           ...(assignFailed && { assignFailed: true }),
           ...(request.replaces !== undefined && { replaces: request.replaces }),
+          ...(outcome.status === 'read' && jointVersion !== undefined && { rulesVersion: jointVersion, ...(nameGuess !== undefined && { supplierNameGuess: nameGuess }) }),
         },
-        { actor: { type: 'user', id: request.userId, scopes: SCOPES }, channel: 'job', organizationId: request.organizationId, now: clock() },
+        as,
+      );
+    // The model failed on a first reading and the rules read something useful: the receipt gets the values of the rules, and the run says why the model did not read.
+    const storeRulesInstead = async (failure: ModelFailureCode) => {
+      if (rules === undefined || request.replaces !== undefined) return undefined;
+      const { supplierName: _guess, ...fields } = rules.prediction.fields;
+      if (!rulesUseful(fields)) return undefined;
+      return executor.execute(
+        'receipt.store_extraction',
+        {
+          receiptId: request.receiptId,
+          fileId: request.fileId,
+          method: 'rules',
+          pipelineVersion: rules.version,
+          durationMs: Math.round(performance.now() - started),
+          result: { status: 'read', prediction: { fields } },
+          modelFailure: failure,
+          ...(nameGuess !== undefined && { supplierNameGuess: nameGuess }),
+        },
+        as,
       );
     };
-    let stored = await store(result);
-    // An answer the command cannot take (a value outside what a receipt can hold) is a failed run, not a lost one.
-    if (stored.status === 'rejected' && result.status === 'read') {
-      result = { status: 'failed', failure: 'invalid_output' };
+    // The values of the rules when they can be stored; else the failed run of the model, as before.
+    const failedRun = async (failure: ModelFailureCode) => {
+      const instead = await storeRulesInstead(failure);
+      return instead !== undefined && instead.status === 'executed' ? instead : store({ status: 'failed', failure });
+    };
+    let stored;
+    if (result.status === 'failed') stored = await failedRun(result.failure);
+    else {
       stored = await store(result);
+      // An answer the command cannot take (a value outside what a receipt can hold) is a failed run, not a lost one.
+      if (stored.status === 'rejected') {
+        result = { status: 'failed', failure: 'invalid_output' };
+        stored = await failedRun('invalid_output');
+      }
     }
     this.#log(
       stored.status === 'executed'

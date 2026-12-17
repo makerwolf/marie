@@ -1,6 +1,6 @@
 # ADR-0060: PDFs with a text layer are read by rules, without a model
 
-- Status: Accepted (2026-12-16), slices 1 and 2 built
+- Status: Accepted (2026-12-16), slices 1, 2 and 3 built
 - Decided by: the owner, on the draft of the main session (asked with "PDF Dateien wie
   diese können wir schon maschinell lesen, ohne Ollama, oder?")
 - Date: 2026-12-16
@@ -147,7 +147,7 @@ per field which of the two gave the value.
    once on the held-out split.
 2. The run without a model: job, method `rules`, the note on the page,
    supplier's name from the books, tax note and history.
-3. Together with the model (section 4).
+3. Together with the model (section 4; built 2026-12-17).
 4. Scans and photos through the local text recognition (ADR-0059, merged
    2026-12-16): it gives the same text evidence, so the same rules apply.
    Today the recognition runs only when the extraction is on and never
@@ -397,3 +397,78 @@ sentence of its own on the page; the rules read PDFs only (not photos or
 scans); a PDF with a text layer that gives nothing stays in the inbox with no
 sign of the attempt; never tried with the owner's real receipts through the
 server; the sentences were not read by the owner.
+
+## As built (2026-12-17, slice 3)
+
+Built: the rules and the model read the same PDF, and the two readings are merged per field (section 4). No migration (the column `pipeline_version` of
+`extraction_run` takes the longer text, 100 characters at most; the shape of a rules run already allowed everything the failed-model case needs).
+
+- **One joint run in the model lane.** For a model request whose file is a PDF the job reads the text layer by the isolated PDF process first (`options.pdfText`
+  in tests), then runs the model, then merges (`mergeReadings`, `packages/extraction/src/joint/merge.ts`, `JOINT_VERSION` `joint-1`), then assigns the categories
+  on the merged lines, then stores one `model` run. `ModelExtractionRequest` carries `own` (the organization's VAT ids, IBANs and names, filled once per command by
+  `ownIdentityOf` in `receipt.capture`, `receipt.extract` and `receipt.extract_inbox`; memory only, never logged or audited). Images are read by the model alone.
+  Rules that throw, or give no field (no text layer): the model alone exactly as before; a throw leaves a code in the log (`rules next to the model: the PDF could
+  not be read`). With no model set up nothing changes (slice 2). A receipt that waits in the model queue shows no values of the rules until its model run ends.
+- **The merge**, per field. Both read the same after normalisation (document number, VAT id, IBAN and payment reference: letters and digits only, upper case;
+  dates, currency and kind exactly): the rules' spelling, their reasons plus `readers_agree`, confidence the highest of both and at least 0.9 (with `sign_inferred`
+  among the reasons: as the rules gave it, so it stays "check"). Different: the rules' value, `readers_differ`, the rules' confidence. Only the rules: their value,
+  `read_by_rules`. Only the model: its field unchanged. The tax note is taken from either, the rules' first. The supplier's name is never the rules' guess.
+  The amounts are one block (net, tax, gross, breakdown) from one reader: with a breakdown of the rules the whole block is theirs, each amount marked against the
+  model's value and the breakdown compared as a set of (rate, base, tax); with a total only (no breakdown) an equal gross of the model gives the model's whole block
+  with its gross marked `readers_agree`, a different one the rules' gross alone (`readers_differ`) and none of the model's amounts, a missing one the rules' gross
+  alone (`read_by_rules`); without amounts of the rules the model's block stands. With `sign_inferred` on either side the absolute values are compared. What was
+  bought exists only in the model's rows: it goes to the rules' row of the same rate when each side has exactly one row of that rate, to the only row when each has
+  exactly one, and the document subject of the model serves a single row of the rules otherwise. When the amounts come from the model and exactly one of the two kinds
+  is a credit note, the model's kind stands with `readers_differ` (the sign belongs to the amounts).
+- **Level and name.** `fieldLevel` returns `check` for a field with `readers_differ`, whatever its confidence. `receipt.store_extraction` takes for a model run
+  `rulesVersion` (the version of the rules and the merge, here `text-rules-2-joint-1`; the stored pipeline version is `<pipelineVersion>+<rulesVersion>`, cut at 100
+  characters) and then also `supplierNameGuess`; for a rules run `modelFailure`. Each method takes only its own inputs. For a joint run: when the merged VAT id
+  has one of the three new reasons and the books (contacts, then earlier receipts) know exactly one name for it, that name wins (`name_by_vat_id`), and a model's name
+  that has nothing to do with it (neither name's words, without legal form and connectors such as "&" and "und", contain the other's) adds `readers_differ`;
+  otherwise the model's name stays; only when the model gave none may the guess find one by search (`name_by_search`). The audit log holds `rulesVersion` and
+  `modelFailure`, never the guess.
+- **The model fails** (any code, also an answer the command refuses): on a first reading, when the rules read something useful (gross, issue date, document number or
+  supplier VAT id: one test for both slices, `rulesUseful`), a run of the method `rules` is stored with `modelFailure`, whose problem (the code of the model's
+  failure) is added to the run's problems; the receipt gets the values of the rules and goes to review. Nothing useful, or a second reading (`replaces`): the
+  failed model run as before, the receipt keeps what it has.
+- **The page.** The note of a model run says in one more sentence that MARIE also read the text of the PDF and compared both, when any field carries one of the
+  three reasons. The note of a rules run with the cause of a failed model does not claim that no model was in use: it says the model could not read, the values
+  come from the text of the PDF, names the cause in the problem list, links to the settings for a problem of the provider (for a person who may set up) and offers
+  "Noch einmal lesen lassen". `readers_differ` is the first of the reasons that lower a value and comes before the quiet sentence of a name from the books; its
+  sentence says that the value of the text is entered; the name (from the books) and the kind (sometimes the model's) have sentences of their own. `readers_agree` and
+  `read_by_rules` have no sentence. The texts of the setting page that said MARIE reads no receipts without a model (a leftover of slice 2) are corrected.
+- **Benchmark.** The extractor `joint` beside `ollama-vision` and `text-rules` takes the options of both and merges with `mergeReadings`; a failing model leaves the
+  rules' values (without their name guess), as on the server.
+
+Deviation: none from the design. Existing tests of the server that run a real PDF through a mock model (the model alone) now give the job a reader without text
+(`pdfText`), so that they stay about the model alone; the joint reading has its own file, `receipt-joint-reading.test.ts`.
+
+Limits: the value the model read instead is not shown or stored (a person sees the rules' value and the mark, not what the model said); the rules' amounts win even
+over a model breakdown that adds up (a total before a discount, a deposit, read the same by the rules, then also stands where the model was right); a receipt
+waiting in the model queue shows no values of the rules; the text layer is read twice (once for the rules, once inside the model's extractor); the three reasons
+come with the first merge only, an older run has none; the rules' guess of the name is used as a search key only when the model gave none; the name test of two
+unrelated names knows no abbreviations ("Muster" for "Muster Handels" is related, "MH" is not); never run through the server with a real model; the new
+sentences were not read by the owner.
+
+### Measured (2026-12-17)
+
+The model alone and the joint reading (`gemma4:12b`, rules with the own VAT id from the set) over the same 100 documents of the development split of the owner's
+set, reviewed labels, on the owner's machine. Shares of the documents, right / wrong / missing; fields without labels left out.
+
+| Field | Model alone | Joint |
+|---|---|---|
+| Gross | 87 / 10 / 3 | 86 / 11 / 3 |
+| Net | 53 / 33 / 14 | 52 / 33 / 15 |
+| Document date | 87 / 7 / 6 | 84 / 10 / 6 |
+| Document number | 74 / 20 / 6 | 75 / 19 / 6 |
+| VAT id (of 56 labelled) | 48 / 8 / 0 | 53 / 3 / 0 |
+| Tax breakdown | 43 / 52 / 5 | 45 / 49 / 6 |
+| Currency | 94 / 3 / 3 | 93 / 4 / 3 |
+
+- **Agreement is the gain.** Where both read the same, the value was right for gross in 98 %, the VAT id in all, the date in 96 %, the number in 94 %; where only
+  the model read one, for gross in 81 %, the date in 91 %, the number in 74 %. Agreement covers 36 to 48 of the 100 documents per field (59 for the currency).
+- **The values hardly change**, because the two rarely differ (1 to 8 % per field). Where they differ, the rules were right for every VAT id; the number was even; for
+  the date the model was right more often than the rules (4 to 1), and the one gross and the one currency were the model's. Every such field says "Bitte prüfen".
+- Too few to change the table of section 4 for the date. If a larger run shows the same, the date is the field where the model's value should stand.
+- Limits: the rules were written with this split in view, the held-out split was not used; the labels of the old system are wrong in part (the owner's sample: for
+  the date more often unclear than right), above all for net; one model, one run; the supplier's name is not compared (no books in the benchmark).

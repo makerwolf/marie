@@ -108,10 +108,13 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
   // The form is made from the receipt once. A run that arrives later (a job ended) puts new values into the receipt: the form is made
   // again, unless the person has typed meanwhile (their text is not dropped; the marks then stay away from the fields they changed).
   const runKey = receipt.data === undefined ? undefined : (receipt.data.extraction?.createdAt ?? 'none');
+  // A run that was not applied (the receipt was changed meanwhile) or failed brought no values: the form stays as it is, with its "Gespeichert." and its focus.
+  const run = receipt.data?.extraction;
+  const runBroughtValues = run != null && (run.method === 'structured' || run.outcome === 'applied');
   const [formRun, setFormRun] = useState<string | undefined>(undefined);
   useEffect(() => {
-    if (runKey !== undefined && (formRun === undefined || !dirty)) setFormRun(runKey);
-  }, [runKey, formRun, dirty]);
+    if (runKey !== undefined && (formRun === undefined || (!dirty && runBroughtValues))) setFormRun(runKey);
+  }, [runKey, formRun, dirty, runBroughtValues]);
   const jobRunning = receipt.data?.extractionState?.jobRunning === true;
   const wasRunning = useRef(false);
   useEffect(() => {

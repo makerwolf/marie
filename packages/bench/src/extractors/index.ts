@@ -1,11 +1,12 @@
 import type { Dataset } from '../dataset.js';
 import type { Extractor } from '../extractor.js';
 import { createOllamaVision, type OllamaVisionOptions } from '@marie/extraction';
+import { createJointExtractor } from './joint.js';
 import { createOracle } from './oracle.js';
 import { createPdfTextBaseline } from './pdf-text-baseline.js';
 import { createTextRulesExtractor, type TextRulesBenchOptions } from './text-rules.js';
 
-export const EXTRACTOR_IDS = ['oracle', 'pdf-text-baseline', 'ollama-vision', 'text-rules'] as const;
+export const EXTRACTOR_IDS = ['oracle', 'pdf-text-baseline', 'ollama-vision', 'text-rules', 'joint'] as const;
 
 /** Options only some extractors use. */
 export interface ExtractorConfig {
@@ -31,6 +32,9 @@ export function createExtractor(id: string, dataset: Dataset, config: ExtractorC
       const options = config.textRules ?? {};
       return createTextRulesExtractor(options.ownVat ?? [], options.companyName !== false);
     }
+    case 'joint':
+      // the rules and the model of the same options as each alone, merged field by field as the server does
+      return createJointExtractor(createExtractor('ollama-vision', dataset, config), createExtractor('text-rules', dataset, config));
     default:
       throw new Error(`Unknown extractor "${id}". Available: ${EXTRACTOR_IDS.join(', ')}`);
   }

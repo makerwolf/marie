@@ -154,4 +154,31 @@ describe.skipIf(!databaseTestsEnabled)('runs of the rules on PostgreSQL (ADR-006
     await expect(inOrganization(t.app, org.id, (client) => client.query(`DELETE FROM extraction_run`))).rejects.toThrow(/permission denied/);
     expect((await t.admin.query(`SELECT count(*)::int AS n FROM extraction_run WHERE method = 'rules'`)).rows[0].n).toBeGreaterThanOrEqual(3);
   });
+
+  it('stores a joint run (model with the rules version) and a rules run that carries the failure of the model', async () => {
+    // a model run next to the rules: both versions in one pipeline version, the merged reasons stored, the rules' VAT id looks up the name in the books
+    const joint = await capture();
+    const merged = prediction({
+      supplierVatId: { value: 'ATU 5555 5555', confidence: 0.95, reasons: ['grounded', 'role_confirmed', 'read_by_rules'] },
+      documentNumber: { value: 'RE-77', confidence: 0.95, reasons: ['grounded', 'readers_differ'] },
+      supplierName: { value: 'Voellig Anders AG', confidence: 0.9, reasons: ['grounded'] },
+    });
+    await run(
+      'receipt.store_extraction',
+      { receiptId: joint['id'], fileId: joint['files'][0].id, provider: 'ollama', model: 'm:1', modelDigest: 'sha256:abc', pipelineVersion: 'prompt3-schema2-post4', rulesVersion: 'text-rules-2-joint-1', durationMs: 7, result: { status: 'read', prediction: merged } },
+      'job',
+    );
+    const got = await run('receipt.get', { id: joint['id'] });
+    expect(got).toMatchObject({ status: 'needs_review', supplierName: 'Kontakt Name GmbH', extraction: { method: 'model', pipelineVersion: 'prompt3-schema2-post4+text-rules-2-joint-1' } });
+    const fields = got['extraction'].fields as { name: string; level: string; reasons: string[] }[];
+    expect(fields.find((field) => field.name === 'documentNumber')).toMatchObject({ level: 'check', reasons: ['grounded', 'readers_differ'] });
+    expect(fields.find((field) => field.name === 'supplierName')).toMatchObject({ level: 'check', reasons: ['name_by_vat_id', 'readers_differ'] });
+    expect((await t.admin.query(`SELECT pipeline_version FROM extraction_run WHERE receipt_id = $1`, [joint['id']])).rows).toEqual([{ pipeline_version: 'prompt3-schema2-post4+text-rules-2-joint-1' }]);
+
+    // the model failed: the values of the rules, the cause among the problems
+    const failed = await capture();
+    await storeRules(failed, { modelFailure: 'timeout' });
+    expect(await run('receipt.get', { id: failed['id'] })).toMatchObject({ status: 'needs_review', documentNumber: 'RE-77', extraction: { method: 'rules', outcome: 'applied', problems: [{ code: 'timeout' }] } });
+    expect((await t.admin.query(`SELECT problems FROM extraction_run WHERE receipt_id = $1`, [failed['id']])).rows[0].problems).toEqual([expect.objectContaining({ code: 'timeout' })]);
+  });
 });

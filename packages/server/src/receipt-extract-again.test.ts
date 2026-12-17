@@ -61,7 +61,8 @@ describe('receipt.extract with replace', () => {
     const mock = await startMockOllama(config);
     mocks.push(mock);
     const lines: string[] = [];
-    const job = new ExtractionJob({ extractorFor: (url, model) => createOllamaVision({ model, baseUrl: url, timeoutMs: 5000 }), log: (line) => lines.push(line) });
+    const job = new ExtractionJob({ // the rules read no text here: these tests are about the model alone (the joint reading has its own file)
+      pdfText: async () => ({ lines: [], layout: [] }), extractorFor: (url, model) => createOllamaVision({ model, baseUrl: url, timeoutMs: 5000 }), log: (line) => lines.push(line) });
     return { mock, config, job, lines, env: setup({ extraction: job, extractionSetting: { url: mock.url, model: 'vision-test:8b' } }) };
   }
   const chats = (mock: MockOllama) => mock.requests.filter((request) => request.path === '/api/chat');

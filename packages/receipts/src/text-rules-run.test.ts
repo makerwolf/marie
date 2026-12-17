@@ -41,7 +41,7 @@ import {
 import { beforeEach, describe, expect, it } from 'vitest';
 import { registerReceiptCommands, type ExtractionPort, type ExtractionRequest, type ReceiptCommandOptions } from './commands.js';
 import { EXTRACTION_SETTING_STORE, InMemoryExtractionSettingRepository } from './extraction-setting.js';
-import { proposeFromPrediction, type ModelPrediction } from './extraction.js';
+import { fieldLevel, proposeFromPrediction, type ModelPrediction } from './extraction.js';
 import { InMemoryReceiptRepository } from './memory.js';
 import { RECEIPT_STORE } from './repository.js';
 import type { StructuredInvoice } from './structured.js';
@@ -463,5 +463,140 @@ describe('a note on the document', () => {
     const got = await run(env, 'receipt.get', { id: receipt['id'] });
     expect(got['lines']).toEqual([expect.objectContaining({ net: 10000, tax: 0, taxCodeKey: 'XX:vat.ic' })]);
     expect((got['extraction'].fields as { name: string; reasons: string[] }[]).find((entry) => entry.name === 'lineTaxCodes')).toMatchObject({ reasons: ['from_document_note'] });
+  });
+});
+
+describe('a model reads together with the rules (ADR-0060 slice 3)', () => {
+  const READ_BY_RULES = ['grounded', 'role_confirmed', 'read_by_rules'];
+  const merged = (extra: Record<string, unknown> = {}): ModelPrediction => reading({ supplierVatId: { value: 'ATU12345678', confidence: 0.95, reasons: READ_BY_RULES }, ...extra });
+  const storeModel = (env: Env, receipt: Record<string, any>, prediction: ModelPrediction, extra: Record<string, unknown> = {}) =>
+    run(
+      env,
+      'receipt.store_extraction',
+      { receiptId: receipt['id'], fileId: receipt['files'][0].id, provider: 'ollama', model: 'm:1', modelDigest: null, pipelineVersion: 'prompt3-schema2-post4', durationMs: 9, result: { status: 'read', prediction }, ...extra },
+      user,
+      'job',
+    );
+  const rejectsModel = async (env: Env, receipt: Record<string, any>, extra: Record<string, unknown>, result?: unknown) => {
+    const outcome = await env.executor.execute(
+      'receipt.store_extraction',
+      { receiptId: receipt['id'], fileId: receipt['files'][0].id, provider: 'ollama', model: 'm:1', modelDigest: null, pipelineVersion: 'p', durationMs: 1, result: result ?? { status: 'read', prediction: merged() }, ...extra },
+      context(user, 'job'),
+    );
+    expect(outcome.status).toBe('rejected');
+  };
+  const nameOf = async (env: Env, receipt: Record<string, any>) => {
+    const got = await run(env, 'receipt.get', { id: receipt['id'] });
+    return { name: got['supplierName'], field: (got['extraction'].fields as { name: string; level: string; reasons: string[] }[]).find((entry) => entry.name === 'supplierName') };
+  };
+  let env: Env;
+  let known: { name: string; vatId: string | null }[];
+  beforeEach(() => {
+    known = [{ name: 'Muster Handels GmbH', vatId: 'ATU12345678' }];
+    env = setup({ knownContacts: async () => known });
+  });
+
+  it('is never quiet where the readers differ, whatever the confidence', () => {
+    expect(fieldLevel(0.97, ['grounded', 'readers_differ'])).toBe('check');
+    expect(fieldLevel(0.2, ['grounded', 'readers_differ'])).toBe('check');
+    expect(fieldLevel(0.97, ['grounded', 'readers_agree'])).toBe('supported');
+    expect(fieldLevel(0.95, ['grounded', 'read_by_rules'])).toBe('supported');
+  });
+
+  it('stores the versions of both behind a plus sign, audits the rules version and never the guess', async () => {
+    const receipt = (await capture(env, samplePdf('joint')))['receipt'];
+    await storeModel(env, receipt, merged(), { rulesVersion: 'text-rules-2-joint-1', supplierNameGuess: 'Guess Secret GmbH' });
+    const got = await run(env, 'receipt.get', { id: receipt['id'] });
+    expect(got['extraction']).toMatchObject({ method: 'model', pipelineVersion: 'prompt3-schema2-post4+text-rules-2-joint-1' });
+    const event = env.audit.events(ORG).find((e) => e.command === 'receipt.store_extraction');
+    expect(JSON.stringify(event)).toContain('text-rules-2-joint-1');
+    expect(JSON.stringify(env.audit)).not.toMatch(/Guess Secret/);
+  });
+
+  it('keeps the strict split of inputs: each method takes only its own', async () => {
+    const a = (await capture(env, samplePdf('s1')))['receipt'];
+    // a rules version belongs to a model run that read values
+    await rejectsModel(env, a, { rulesVersion: 'text-rules-2-joint-1' }, { status: 'failed', failure: 'timeout' });
+    // a guess alone belongs to the rules, or to a model run with a rules version
+    await rejectsModel(env, a, { supplierNameGuess: 'X GmbH' });
+    // a model failure belongs to the rules
+    await rejectsModel(env, a, { modelFailure: 'timeout' });
+    const rules = await env.executor.execute(
+      'receipt.store_extraction',
+      { receiptId: a['id'], fileId: a['files'][0].id, method: 'rules', pipelineVersion: 'text-rules-2', durationMs: 1, rulesVersion: 'text-rules-2-joint-1', result: { status: 'read', prediction: reading() } },
+      context(user, 'job'),
+    );
+    expect(rules.status).toBe('rejected');
+    // a model failure on a second reading stores no run of the rules
+    const again = await env.executor.execute(
+      'receipt.store_extraction',
+      { receiptId: a['id'], fileId: a['files'][0].id, method: 'rules', pipelineVersion: 'text-rules-2', durationMs: 1, modelFailure: 'timeout', replaces: 'x', result: { status: 'read', prediction: reading() } },
+      context(user, 'job'),
+    );
+    expect(again.status).toBe('rejected');
+  });
+
+  it('stores a run of the rules with the cause of the failed model as a problem, and the receipt goes to review', async () => {
+    const receipt = (await capture(env, samplePdf('failed')))['receipt'];
+    await storeRules(env, receipt, reading(), { modelFailure: 'provider_unreachable' });
+    const got = await run(env, 'receipt.get', { id: receipt['id'] });
+    expect(got).toMatchObject({ status: 'needs_review', documentNumber: 'RE-77', extraction: { method: 'rules', outcome: 'applied', problems: [{ code: 'provider_unreachable' }] } });
+    expect(JSON.stringify(env.audit.events(ORG).find((e) => e.command === 'receipt.store_extraction'))).toContain('provider_unreachable');
+  });
+
+  it('takes the name of the books for a VAT id the rules read, over the model\'s; related names stay quiet, unrelated ones differ', async () => {
+    const quiet = (await capture(env, samplePdf('quiet')))['receipt'];
+    await storeModel(env, quiet, merged({ supplierName: { value: 'Muster Handels', confidence: 0.9, reasons: ['grounded'] } }), { rulesVersion: 'r-1' });
+    expect(await nameOf(env, quiet)).toMatchObject({ name: 'Muster Handels GmbH', field: { level: 'supported', reasons: ['name_by_vat_id'] } });
+    const odd = (await capture(env, samplePdf('odd')))['receipt'];
+    await storeModel(env, odd, merged({ supplierName: { value: 'Ganz Anders AG', confidence: 0.9, reasons: ['grounded'] } }), { rulesVersion: 'r-1' });
+    expect(await nameOf(env, odd)).toMatchObject({ name: 'Muster Handels GmbH', field: { level: 'check', reasons: ['name_by_vat_id', 'readers_differ'] } });
+    // the model gave no name: the books' name stands, without a difference
+    const none = (await capture(env, samplePdf('none')))['receipt'];
+    await storeModel(env, none, merged(), { rulesVersion: 'r-1' });
+    expect(await nameOf(env, none)).toMatchObject({ name: 'Muster Handels GmbH', field: { reasons: ['name_by_vat_id'] } });
+  });
+
+  it('leaves the model\'s name when the VAT id was read by the model alone, or the books know none, or the run has no rules version', async () => {
+    const alone = (await capture(env, samplePdf('alone')))['receipt'];
+    await storeModel(env, alone, reading({ supplierName: { value: 'Ganz Anders AG', confidence: 0.9, reasons: ['grounded'] } }), { rulesVersion: 'r-1' });
+    expect(await nameOf(env, alone)).toMatchObject({ name: 'Ganz Anders AG', field: { reasons: ['grounded'] } });
+    known = [];
+    const unknown = (await capture(env, samplePdf('unknown')))['receipt'];
+    await storeModel(env, unknown, merged({ supplierName: { value: 'Ganz Anders AG', confidence: 0.9, reasons: ['grounded'] } }), { rulesVersion: 'r-1' });
+    expect(await nameOf(env, unknown)).toMatchObject({ name: 'Ganz Anders AG' });
+    known = [{ name: 'Muster Handels GmbH', vatId: 'ATU12345678' }];
+    const plain = (await capture(env, samplePdf('plain')))['receipt'];
+    await storeModel(env, plain, merged({ supplierName: { value: 'Ganz Anders AG', confidence: 0.9, reasons: ['grounded'] } }));
+    expect(await nameOf(env, plain)).toMatchObject({ name: 'Ganz Anders AG' });
+  });
+
+  it('lets the guess find a name by search only when the model gave none and the books do not know the VAT id', async () => {
+    known = [{ name: 'Beispiel Bau', vatId: null }];
+    const receipt = (await capture(env, samplePdf('search')))['receipt'];
+    await storeModel(env, receipt, reading(), { rulesVersion: 'r-1', supplierNameGuess: 'Beispiel Bau GmbH & Co KG' });
+    expect(await nameOf(env, receipt)).toMatchObject({ name: 'Beispiel Bau', field: { level: 'check', reasons: ['name_by_search'] } });
+    const named = (await capture(env, samplePdf('named')))['receipt'];
+    await storeModel(env, named, reading({ supplierName: { value: 'Ganz Anders AG', confidence: 0.9, reasons: ['grounded'] } }), { rulesVersion: 'r-1', supplierNameGuess: 'Beispiel Bau GmbH' });
+    expect(await nameOf(env, named)).toMatchObject({ name: 'Ganz Anders AG' });
+  });
+
+  it('hands the own identity of the organization to every model request, once per command', async () => {
+    await env.settings.save({ state: 'ollama', url: 'http://127.0.0.1:11434', model: 'm:1', trustedNetwork: false });
+    await capture(env, samplePdf('m1'));
+    expect(env.port.started[0]).toMatchObject({ kind: 'model', own: OWN });
+    // the inbox: two receipts that wait (read later)
+    const one = (await capture(env, samplePdf('m2'), { readLater: true }))['receipt'];
+    await capture(env, samplePdf('m3'), { readLater: true });
+    env.port.started.length = 0;
+    expect(await run(env, 'receipt.extract_inbox', {})).toMatchObject({ queued: 2 });
+    expect(env.port.started.map((request) => (request.kind === 'model' ? request.own : undefined))).toEqual([OWN, OWN]);
+    // a second reading
+    await storeModel(env, one, reading());
+    env.port.busy.clear();
+    env.port.started.length = 0;
+    await run(env, 'receipt.extract', { id: one['id'], replace: true });
+    expect(env.port.started[0]).toMatchObject({ kind: 'model', own: OWN });
+    expect(JSON.stringify(env.audit)).not.toMatch(/XX999|XX00OWN|Own Business/);
   });
 });

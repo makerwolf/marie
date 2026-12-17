@@ -73,3 +73,20 @@ export function resolveSupplierName(input: {
   const only = names.length === 1 ? names[0] : undefined;
   return only === undefined ? null : { name: only.spelling, source: 'name_by_search', confidence: NAME_CONFIDENCE.search };
 }
+
+/** The little words that join the parts of a name ("Zwirbel & Nimmer", "Zwirbel und Nimmer") and say nothing about which company it is. */
+const CONNECTORS: ReadonlySet<string> = new Set(['&', 'und', 'and', 'et', 'en', 'y']);
+
+/**
+ * Do two names of one supplier have nothing to do with each other? True when the words of neither name (without its legal form, case and accents) are
+ * contained in the other's. "Muster Handels GmbH" and "Muster" are related, "Muster Handels" and "Beispiel Bau" are not. A name that is empty is related to everything
+ * (nothing to compare).
+ */
+export function namesUnrelated(a: string, b: string): boolean {
+  const words = (name: string): Set<string> => new Set((normalizeSupplierName(name) ?? '').split(' ').filter((word) => word !== '' && !CONNECTORS.has(word)));
+  const first = words(a);
+  const second = words(b);
+  if (first.size === 0 || second.size === 0) return false;
+  const contains = (outer: ReadonlySet<string>, inner: ReadonlySet<string>): boolean => [...inner].every((word) => outer.has(word));
+  return !contains(first, second) && !contains(second, first);
+}
