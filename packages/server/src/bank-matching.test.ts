@@ -481,6 +481,20 @@ describe('bank matching (in memory, Austrian module)', () => {
       expect(await failing('bank_transaction.match', { id: small.id, target: { entryId: entry.id, amount: 80_00 } })).toMatchObject({ code: 'amount_exceeds_remaining' });
     });
 
+    it('refuses an opening entry', async () => {
+      const draft = await env.ledger.createDraft({
+        entryDate: '2026-05-01',
+        description: 'Eröffnung',
+        sourceType: 'opening',
+        lines: [
+          { accountId: main.ledgerAccountId, amount: 700_00, currency: 'EUR' },
+          { accountId: (accounts['AT:ea.bank_fees'] as Account).id, amount: -700_00, currency: 'EUR' },
+        ],
+      });
+      const t = await one({ amount: 700_00, bookingDate: '2026-05-20' });
+      expect(await failing('bank_transaction.match', { id: t.id, target: { entryId: draft.id } })).toMatchObject({ code: 'entry_not_linkable' });
+    });
+
     it('refuses a reversed entry, a reversal, an entry of another bank account, the wrong direction and an unknown entry', async () => {
       const { entry } = await handPaid(1200_00);
       await post(entry.id);

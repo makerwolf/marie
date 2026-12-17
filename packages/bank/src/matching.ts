@@ -936,6 +936,7 @@ export function registerBankMatchingCommands(registry: CommandRegistry, countrie
 
         const entry = await context.tx.get(LEDGER_STORE).getEntry(target.entryId);
         if (entry === undefined) throw new BankError('unknown_entry', `There is no journal entry ${target.entryId}. List them with journal.list.`);
+        if (entry.sourceType === 'opening') throw new BankError('entry_not_linkable', 'This entry is an opening entry; an opening entry is not linked to a bank transaction.');
         if (entry.reversesEntryId !== null) throw new BankError('entry_not_linkable', 'This entry is a reversal; a reversal is not linked to a bank transaction.');
         if ((await repo(context).entryStatus(entry.id)) === 'reversed') throw new BankError('entry_not_linkable', 'This entry is reversed and no longer counts. Link the entry that replaced it.');
         if ((await linksOf(context, transaction.id)).some((link) => link.entryId === entry.id)) {
