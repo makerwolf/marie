@@ -70,6 +70,31 @@ describe('review page while a model reads the document', () => {
     expect(screen.getByText('Im Dokument gefunden')).toBeInTheDocument();
   }, 15_000);
 
+  it('keeps the form when the run was not applied because the person had filled in the receipt meanwhile', async () => {
+    let asked = 0;
+    const running = { ...base, status: 'needs_review', supplierName: 'Von Hand GmbH', lines: [], extraction: null, extractionState: state(true) };
+    const done = {
+      ...running,
+      extraction: { method: 'rules', outcome: 'not_applied', pipelineVersion: 'text-rules-2', durationMs: 1, problems: [], fields: [], createdAt: '2026-12-02T10:01:00Z' },
+      extractionState: state(false),
+    };
+    mockApi(
+      signedInRoutes({
+        'POST /api/commands/receipt.get': () => ok((asked += 1) < 2 ? running : done),
+        'POST /api/commands/receipt.list': () => ok({ receipts: [] }),
+        'POST /api/commands/receipt.derive_amounts': () => ok({ lines: [], sums: null, totals: null, overrideDiff: { net: 0, tax: 0, gross: 0 }, overrideErrors: {}, warnings: [], ok: true }),
+        'POST /api/commands/asset.classes': () => ({ status: 422, body: { error: { reason: 'domain_error', message: 'no assets' } } }),
+      }),
+    );
+    renderApp('/receipts/r-1');
+    const field = await screen.findByLabelText('Lieferant', { exact: true });
+    field.focus();
+    await waitFor(() => expect(screen.getByText('Aus dem Text des PDFs gelesen')).toBeInTheDocument(), { timeout: 8000 });
+    // the very same input, not one of a form made again: what was said and where the person was stay
+    expect(screen.getByLabelText('Lieferant', { exact: true })).toBe(field);
+    expect(field).toHaveFocus();
+  }, 15_000);
+
   it('reads again after a confirmation: not while the form holds unsaved input, then it shows the running state and the new values', async () => {
     const file = { id: 'f-1', sha256: 'x', size: 3, mimeType: 'application/pdf', originalName: 'beleg.pdf', source: 'upload', retainUntil: '2034-01-01', createdAt: '2026-12-02T10:00:00Z' };
     const run = (createdAt: string) => ({ method: 'model', outcome: 'applied', provider: 'ollama', model: 'qwen-vision:7b', modelDigest: null, pipelineVersion: 'p', durationMs: 1, problems: [], fields: [{ name: 'supplierName', confidence: 0.95, level: 'supported', reasons: [], unchanged: true }], createdAt });
