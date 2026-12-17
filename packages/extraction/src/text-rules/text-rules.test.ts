@@ -127,6 +127,65 @@ describe('zero tax', () => {
     expect(f.gross).toEqual({ value: 10000, confidence: 0.7, reasons: ['grounded', 'role_confirmed'] });
     for (const key of ['net', 'tax', 'taxBreakdown', 'taxNote']) expect(f).not.toHaveProperty(key);
   });
+
+  it('does not turn "0 % Rabatt", "0 % Skonto" or an unlabelled "(0 %)" into a fake 0 % breakdown on a 20 % invoice (H-1)', () => {
+    const rabatt = read([
+      'Rechnung',
+      'Artikel A (0 % Rabatt)  120,00',
+      'Zwischensumme  100,00',
+      'Umsatzsteuer 20 %  20,00',
+      'Gesamtbetrag  120,00',
+    ]);
+    expect(rabatt.taxBreakdown?.value).toEqual([{ rateBp: 2000, base: 10000, tax: 2000 }]);
+    expect(rabatt.net?.value).toBe(10000);
+    expect(rabatt.tax?.value).toBe(2000);
+    expect(rabatt.gross?.value).toBe(12000);
+
+    const skonto = read([
+      'Rechnung',
+      'Nettobetrag  100,00',
+      'Umsatzsteuer 20 %  20,00',
+      'Gesamtbetrag (0 % Skonto)  120,00',
+    ]);
+    expect(skonto.taxBreakdown?.value).toEqual([{ rateBp: 2000, base: 10000, tax: 2000 }]);
+    expect(skonto.tax?.value).toBe(2000);
+
+    const unlabelled = read([
+      'Rechnung',
+      'Versandkosten (0 %)  120,00',
+      'Nettobetrag  100,00',
+      'Umsatzsteuer 20 %  20,00',
+      'Gesamtbetrag  120,00',
+    ]);
+    expect(unlabelled.taxBreakdown?.value).toEqual([{ rateBp: 2000, base: 10000, tax: 2000 }]);
+
+    // Even with a genuine USt 0 % line carrying the gross amount, a 0 %-only solution is rejected while 20 % is printed.
+    const explicitZeroOnTwenty = read([
+      'Rechnung',
+      'USt 0 %  120,00  0,00',
+      'Nettobetrag  100,00',
+      'Umsatzsteuer 20 %  20,00',
+      'Gesamtbetrag  120,00',
+    ]);
+    expect(explicitZeroOnTwenty.taxBreakdown?.value).toEqual([{ rateBp: 2000, base: 10000, tax: 2000 }]);
+
+    // A genuine mixed-rate invoice (0 % + 20 %) still adds up.
+    const mixed = read([
+      'Rechnung',
+      'USt 0 %  50,00  0,00',
+      'USt 20 %  100,00  20,00',
+      'Gesamtbetrag  170,00',
+    ]);
+    expect(mixed.taxBreakdown?.value).toEqual([
+      { rateBp: 0, base: 5000, tax: 0 },
+      { rateBp: 2000, base: 10000, tax: 2000 },
+    ]);
+
+    // "0 % Skonto" on a rate-free invoice does not claim zero_rate either.
+    const discountOnly = read(['Rechnung', 'Beratung  100,00', 'Zahlbar sofort mit 0 % Skonto', 'Gesamtbetrag  100,00']);
+    expect(discountOnly.gross).toEqual({ value: 10000, confidence: 0.7, reasons: ['grounded', 'role_confirmed'] });
+    expect(discountOnly).not.toHaveProperty('taxBreakdown');
+  });
 });
 
 describe('credit notes', () => {
@@ -233,6 +292,14 @@ describe('dates', () => {
   it('reads an English date', () => {
     expect(read(['Invoice date: March 15, 2026']).issueDate?.value).toBe('2026-03-15');
   });
+
+  it('flags date_order_broken and lowers confidence when dueDate precedes issueDate (H-3)', () => {
+    const f = read(['Rechnungsdatum: 15.03.2026', 'Fällig am: 10.03.2026']);
+    expect(f.issueDate).toMatchObject({ value: '2026-03-15', confidence: 0.3 });
+    expect(f.issueDate?.reasons).toContain('date_order_broken');
+    expect(f.dueDate).toMatchObject({ value: '2026-03-10', confidence: 0.3 });
+    expect(f.dueDate?.reasons).toContain('date_order_broken');
+  });
 });
 
 describe('numbers and references', () => {
@@ -315,6 +382,12 @@ describe('the supplier name', () => {
 
   it('takes a form after a number for a unit, not a company', () => {
     expect(read(['Gewicht 5 KG', 'Rechnung'])).not.toHaveProperty('supplierName');
+  });
+
+  it('keeps the full supplier name when multiple separators precede the legal form (H-2)', () => {
+    expect(read(['Tel: 123 | Muster GmbH', 'Rechnung']).supplierName?.value).toBe('Muster GmbH');
+    expect(read(['Sitz: Wien | Muster Handels GmbH', 'Rechnung']).supplierName?.value).toBe('Muster Handels GmbH');
+    expect(read(['Verkäufer: Muster, Handel GmbH', 'Rechnung']).supplierName?.value).toBe('Handel GmbH');
   });
 });
 

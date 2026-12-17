@@ -163,21 +163,23 @@ describe('the extraction job assigns a category from the subject', () => {
       expect(receipt['lines'][0]).toMatchObject({ accountId: vehicle['id'] });
     });
 
-    it('is stored by a second reading before the run starts, and an empty one clears it', async () => {
+    it('is stored by a second reading before the run starts, applies the run, and an empty one clears it', async () => {
       const { mock, job, env } = await withModel({ chat: reading('Diesel'), assign: chooses('Kfz-Kosten') });
       const captured = await capture(env);
       await job.idle();
       const id = captured['receipt'].id;
-      await run(env, 'receipt.extract', { id, replace: true, extractionHint: ' Hosting ' });
+      const started = await run(env, 'receipt.extract', { id, replace: true, extractionHint: ' Hosting ' });
+      expect(started).toMatchObject({ extractionHint: 'Hosting' });
       await job.idle();
-      expect(await run(env, 'receipt.get', { id })).toMatchObject({ extractionHint: 'Hosting' });
+      expect(await run(env, 'receipt.get', { id })).toMatchObject({ extractionHint: 'Hosting', extraction: { outcome: 'applied' } });
       expect(userOf(chats(mock).at(-1) as never)).toContain('"Hosting"');
       await run(env, 'receipt.extract', { id, replace: true });
       await job.idle();
-      expect(await run(env, 'receipt.get', { id })).toMatchObject({ extractionHint: 'Hosting' });
-      await run(env, 'receipt.extract', { id, replace: true, extractionHint: null });
+      expect(await run(env, 'receipt.get', { id })).toMatchObject({ extractionHint: 'Hosting', extraction: { outcome: 'applied' } });
+      const cleared = await run(env, 'receipt.extract', { id, replace: true, extractionHint: null });
+      expect(cleared).toMatchObject({ extractionHint: null });
       await job.idle();
-      expect(await run(env, 'receipt.get', { id })).toMatchObject({ extractionHint: null });
+      expect(await run(env, 'receipt.get', { id })).toMatchObject({ extractionHint: null, extraction: { outcome: 'applied' } });
       expect(userOf(chats(mock).at(-1) as never)).not.toContain('The person says');
     });
   });

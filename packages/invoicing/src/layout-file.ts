@@ -25,7 +25,7 @@
  * The file is untrusted input: the media type stated for an image is not believed (the content decides, as at an upload), every embedded file goes through the
  * check of an upload of its purpose, its sha256 must match, and the layout data goes through `checkLayout` of the importing organization.
  */
-import { OWN_FONT_PREFIX } from '@marie/einvoice';
+import { LAYOUT_RANGES, OWN_FONT_PREFIX } from '@marie/einvoice';
 import { decodeBase64, encodeBase64, sha256Hex } from '@marie/files';
 import { z } from 'zod';
 import { InvoicingError } from './errors.js';
@@ -50,7 +50,17 @@ const layoutFileSchema = z
     name: z.string().trim().min(1).max(200),
     layout: z.record(z.string(), z.unknown()),
     files: z
-      .object({ logo: fileSchema.optional(), letterPaper: fileSchema.optional(), letterPaperFollowing: fileSchema.optional(), extraImages: z.record(z.string().max(100), fileSchema).optional() })
+      .object({
+        logo: fileSchema.optional(),
+        letterPaper: fileSchema.optional(),
+        letterPaperFollowing: fileSchema.optional(),
+        extraImages: z
+          .record(z.string().max(100), fileSchema)
+          .refine((map) => Object.keys(map).length <= LAYOUT_RANGES.extrasMax, {
+            message: `At most ${LAYOUT_RANGES.extrasMax} extra images are allowed.`,
+          })
+          .optional(),
+      })
       .strict(),
     fonts: z.record(z.string().max(300), z.object({ name: z.string().trim().min(1).max(200), styles: z.array(z.string().max(20)).max(4) }).strict()),
   })

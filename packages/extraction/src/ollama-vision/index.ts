@@ -150,40 +150,55 @@ export function createOllamaVision(options: OllamaVisionOptions): OllamaVisionEx
         throw new Error(`unsupported file type ${file.mimeType}`);
       }
       // A scan or photo has no text of its own: the text recognition reads it while the model works. It never fails a run.
+      const ocrAbort = evidence === null && ocr !== undefined ? new AbortController() : undefined;
       const recognised =
-        evidence !== null || ocr === undefined
+        ocrAbort === undefined || ocr === undefined
           ? undefined
-          : ocr.read({ bytes: file.bytes, mimeType: file.mimeType, maxPages }).then(
+          : ocr.read({ bytes: file.bytes, mimeType: file.mimeType, maxPages }, ocrAbort.signal).then(
               (text) => buildEvidence(text.lines, text.layout, 'ocr'),
               () => null,
             );
-      const reply = await client.chat(
-        {
-          model: model.tag,
-          messages: [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: userPrompt(pages.images.length), images: pages.images.map((b) => b.toString('base64')) },
-          ],
-          format: INTERMEDIATE_JSON_SCHEMA,
-          ...(model.sendThinkFalse ? { think: false } : {}),
-          options: { temperature: 0, seed, num_ctx: numCtx, num_predict: numPredict },
-          keep_alive: keepAlive,
-        },
-        timeoutMs,
-      );
-      if (reply.doneReason === 'length') throw new OllamaError('model output was cut off (token limit)');
-      let json: unknown;
+      let intermediateData: ReturnType<typeof IntermediateSchema.parse>;
+      let ocrSettled = recognised === undefined;
       try {
-        json = parseModelJson(reply.content);
-      } catch {
-        throw new OllamaError('model output is not valid JSON');
+        const reply = await client.chat(
+          {
+            model: model.tag,
+            messages: [
+              { role: 'system', content: systemPrompt },
+              { role: 'user', content: userPrompt(pages.images.length), images: pages.images.map((b) => b.toString('base64')) },
+            ],
+            format: INTERMEDIATE_JSON_SCHEMA,
+            ...(model.sendThinkFalse ? { think: false } : {}),
+            options: { temperature: 0, seed, num_ctx: numCtx, num_predict: numPredict },
+            keep_alive: keepAlive,
+          },
+          timeoutMs,
+        );
+        if (reply.doneReason === 'length') throw new OllamaError('model output was cut off (token limit)');
+        let json: unknown;
+        try {
+          json = parseModelJson(reply.content);
+        } catch {
+          throw new OllamaError('model output is not valid JSON');
+        }
+        const intermediate = IntermediateSchema.safeParse(json);
+        if (!intermediate.success) {
+          throw new OllamaError('model output does not match the schema: ' + intermediate.error.issues.slice(0, 3).map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
+        }
+        intermediateData = intermediate.data;
+        if (recognised !== undefined) {
+          evidence = await recognised;
+          ocrSettled = true;
+        }
+      } finally {
+        if (!ocrSettled && ocrAbort !== undefined) {
+          ocrAbort.abort();
+          // Wait for the aborted OCR worker to exit so no detached child outlives a failed extraction.
+          await recognised;
+        }
       }
-      const intermediate = IntermediateSchema.safeParse(json);
-      if (!intermediate.success) {
-        throw new OllamaError('model output does not match the schema: ' + intermediate.error.issues.slice(0, 3).map((i) => `${i.path.join('.')}: ${i.message}`).join('; '));
-      }
-      if (recognised !== undefined) evidence = await recognised;
-      const converted = convert(intermediate.data);
+      const converted = convert(intermediateData);
       const prediction = withConfidence(converted, evidence);
       // A note of the text layer, found in code; the model is not asked (ADR-0057 "A tax note on the document").
       const taxNote = evidence?.source !== 'text_layer' ? null : taxNoteOf(evidence.compact);

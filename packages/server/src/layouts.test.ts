@@ -754,5 +754,41 @@ describe('document layouts (in memory, real renderer)', () => {
       const estimate = await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'Angebot', unitPrice: 500_00 }] });
       expect(await run(env, 'estimate.issue', { id: estimate['id'] })).toMatchObject({ status: expect.any(String) });
     });
+
+    it('caps extraImageFileIds at 12, aligns them in preview, and deduplicates image reads per render (H-8)', async () => {
+      const file = await storeImage();
+      const own = await make('Begrenzt');
+      const thirteen = Object.fromEntries(Array.from({ length: 13 }, (_, i) => [`img${i}`, file]));
+      expect(await refused(env, 'layout.preview', { layout: layoutWith(), extraImageFileIds: thirteen })).toMatchObject({ reason: 'invalid_input' });
+      expect(await refused(env, 'layout.update', { id: own.id, layout: layoutWith(), extraImageFileIds: thirteen, expectedVersion: 1 })).toMatchObject({ reason: 'invalid_input' });
+
+      // Unaligned keys in layout.preview are stripped before file lookup and rendering.
+      const ghostId = '00000000-0000-7000-8000-00000000dead';
+      const alignedPreview = await run(env, 'layout.preview', { layout: layoutWith(imageExtra), extraImageFileIds: { seal: file, ghost: ghostId } });
+      expect(alignedPreview['contentBase64']).not.toBeNull();
+      expect(Object.keys(seen.at(-1)?.extraImages ?? {})).toEqual(['seal']);
+
+      // Reusing the same fileId across logo and multiple image extras reads/inflates the blob only once per render.
+      const extras = [
+        { ...imageExtra, id: 'seal1' },
+        { ...imageExtra, id: 'seal2' },
+        { ...imageExtra, id: 'seal3' },
+      ];
+      let reads = 0;
+      const originalRead = env.files.read.bind(env.files);
+      env.files.read = async (...args) => ((reads += 1), originalRead(...args));
+      try {
+        const dedupPreview = await run(env, 'layout.preview', {
+          layout: layoutWith(...extras),
+          logoFileId: file,
+          extraImageFileIds: { seal1: file, seal2: file, seal3: file },
+        });
+        expect(dedupPreview['contentBase64']).not.toBeNull();
+        expect(reads).toBe(1);
+        expect(Object.keys(seen.at(-1)?.extraImages ?? {}).sort()).toEqual(['seal1', 'seal2', 'seal3']);
+      } finally {
+        env.files.read = originalRead;
+      }
+    });
   });
 });

@@ -78,12 +78,15 @@ export const isolatedPdf: PdfProcessor = {
 export function isolatedOcr(folder: string, version: string): OcrPort {
   return {
     version,
-    read: async (document): Promise<PdfTextEvidence> => {
+    read: async (document, signal): Promise<PdfTextEvidence> => {
       try {
-        return await pdfRunner().run('ocr', { ...document, folder }, { memoryLimitBytes: ocrMemoryLimitBytes(), timeoutMs: OCR_TIMEOUT_MS });
+        return await pdfRunner().run('ocr', { ...document, folder }, { memoryLimitBytes: ocrMemoryLimitBytes(), timeoutMs: OCR_TIMEOUT_MS, signal });
       } catch (error) {
-        // the code only: never a file name or content
-        console.warn(`[ocr] a document could not be read by the text recognition (${error instanceof IsolateError ? error.code : 'unexpected error'})`);
+        // An abort from the extractor (e.g. Ollama failed) is expected cleanup, not an OCR fault.
+        if (!(error instanceof IsolateError && error.code === 'aborted')) {
+          // the code only: never a file name or content
+          console.warn(`[ocr] a document could not be read by the text recognition (${error instanceof IsolateError ? error.code : 'unexpected error'})`);
+        }
         throw error;
       }
     },

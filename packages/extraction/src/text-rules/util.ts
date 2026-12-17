@@ -32,6 +32,8 @@ export const RULE_CONFIDENCE = {
   kind: { confidence: 0.8, reasons: ['kind_keyword'] },
   /** Credit note amounts negated by the convention, not read (as ollama-vision: at most 0.5). */
   signInferredCap: 0.5,
+  /** Due date before issue date (as ollama-vision: 0.3). */
+  dateOrderBroken: 0.3,
 } as const;
 
 export interface ConfidenceSpec {

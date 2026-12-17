@@ -1332,4 +1332,23 @@ describe('the fast preview', () => {
     await waitFor(() => expect(screen.getByTestId('layout-preview-state')).toHaveTextContent(/^$/u));
     expect(screen.getByTestId('layout-preview-state')).not.toHaveAttribute('data-busy');
   });
+
+  it('closes decoded ImageBitmaps when the layout preview unmounts (H-11)', async () => {
+    globalThis.localStorage.clear();
+    const close = vi.fn();
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ close })));
+    const withImage = {
+      ...DRAWING,
+      drawing: {
+        ...DRAWING.drawing,
+        images: { ['a'.repeat(64)]: { mimeType: 'image/png', contentBase64: 'iVBORw0KGgo=' } },
+      },
+    };
+    mockApi(routes({ [`${COMMANDS}layout.preview`]: () => ok(withImage) }));
+    const { unmount } = renderApp('/settings/layouts/l-1');
+    await waitFor(() => expect(screen.getByTestId('viewer-stub')).toHaveTextContent('drawn:2'));
+    expect(close).not.toHaveBeenCalled();
+    unmount();
+    expect(close).toHaveBeenCalledTimes(1);
+  });
 });

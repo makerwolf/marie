@@ -11,13 +11,13 @@ import { useStrongView } from './strongView';
 import styles from './Bank.module.css';
 
 /** One row with the button that links the movement to the entry. */
-function EntryRow({ entry, transaction, rights, pending, onLink, quiet }: { entry: EntrySuggestion; transaction: Transaction; rights: boolean; pending: boolean; onLink: () => void; quiet: boolean }) {
+function EntryRow({ entry, transaction, rights, pending, busy, onLink, quiet }: { entry: EntrySuggestion; transaction: Transaction; rights: boolean; pending: boolean; busy: boolean; onLink: () => void; quiet: boolean }) {
   const { t } = useI18n();
   return (
     <li className={styles['suggestion']} data-testid="entry-row" data-step={entry.step ?? ''}>
       <EntryFacts entry={entry} transaction={transaction} />
       <div>
-        <button type="button" className={`btn btn-sm ${quiet ? '' : 'btn-primary'}`} disabled={!rights || pending} aria-label={t('bankEntry.assign.label', { name: entryLabel(entry, t) })} onClick={onLink} data-testid="entry-link">
+        <button type="button" className={`btn btn-sm ${quiet ? '' : 'btn-primary'}`} disabled={!rights || busy} aria-label={t('bankEntry.assign.label', { name: entryLabel(entry, t) })} onClick={onLink} data-testid="entry-link">
           {pending ? t('common.loading') : t('bankEntry.assign')}
         </button>
       </div>
@@ -51,6 +51,7 @@ export function ExistingEntries({ transaction, onLinked }: { transaction: Transa
             transaction={transaction}
             rights={rights.entry}
             pending={match.isPending && chosen === entry.entryId}
+            busy={match.isPending}
             quiet={view.hasStrong}
             onLink={() => {
               setChosen(entry.entryId);
@@ -139,6 +140,7 @@ export function FindEntry({ transaction, onLinked }: { transaction: Transaction;
                   transaction={transaction}
                   rights={rights.entry}
                   pending={match.isPending && chosen === entry.entryId}
+                  busy={match.isPending}
                   quiet
                   onLink={() => {
                     setChosen(entry.entryId);

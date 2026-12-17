@@ -25,7 +25,9 @@ function nameOf(run: string): string | null {
   // a form after a number is a unit ("5 KG"), not a form of company
   if (!/\S*\p{L}\S*$/u.test(run.slice(0, form.index).trimEnd())) return null;
   let name = run.slice(0, form.index + form[0].length).trim();
-  for (const m of name.matchAll(NAME_START)) name = name.slice(m.index + m[0].length);
+  let cut = 0;
+  for (const m of name.matchAll(NAME_START)) cut = m.index + m[0].length;
+  name = name.slice(cut);
   name = name.replace(/^(?:Firma|Fa\.)\s+/i, '').trim();
   return name.length >= MIN_NAME_CHARS && name.length <= MAX_NAME_CHARS && !NOT_A_SUPPLIER.test(name) ? name : null;
 }
