@@ -104,7 +104,7 @@ export function registerExtractionSettingsCommands(registry: CommandRegistry, ex
       name: 'extraction_settings.get',
       description:
         'Read how this organization reads documents with a model: state (undecided: nothing chosen yet; off: chosen to work without; ollama: an address and the tag of a vision model), url, model, ' +
-        'onThisMachine (a loopback address: documents do not leave this machine), trustedNetwork (the statement that a machine of the own network is trusted), textRecognition (whether the server reads the text of scans and photos itself to check the values of the model) and inboxWaiting ' +
+        'onThisMachine (a loopback address: documents do not leave this machine), trustedNetwork (the statement that a machine of the own network is trusted), textRecognition (whether the server recognises the text of scans and photos itself: the rules read it and the values of the model are checked against it; without a model, photos and scans are read by the rules only when it is true) and inboxWaiting ' +
         '(receipts in the inbox with a document a model can read and no run yet: what receipt.extract_inbox would read). Reads no document and calls no provider.',
       input: z.object({}),
       output: settingOutput.extend({ onThisMachine: z.boolean(), textRecognition: z.boolean(), inboxWaiting: z.int() }),
@@ -223,7 +223,7 @@ export function registerExtractionSettingsCommands(registry: CommandRegistry, ex
       description:
         `Ask the organization's local model to read every receipt that waits in the inbox (a document a model can read and no run yet; at most ${EXTRACT_INBOX_LIMIT} per call). ` +
         'The command returns at once; the job reads them one after the other in the background (seconds to minutes each) and moves each to needs_review with a proposal, or stores a failed run. ' +
-        'A PDF with a text layer is also read by the rules of MARIE and merged with what the model read (as receipt.extract says). '+
+        'The text of the document (a text layer, or the text recognised from a photo or scan) is also read by the rules of MARIE and merged with what the model read (as receipt.extract says). '+
         'queued: how many were queued now; left: how many more wait beyond the limit of this call (call again). Receipts a job is reading already are not counted. Refused: no_provider (the organization has not turned a model on).',
       input: z.object({}),
       output: z.object({ queued: z.int(), left: z.int() }),
