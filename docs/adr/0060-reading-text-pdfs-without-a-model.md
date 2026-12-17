@@ -569,6 +569,10 @@ amount is negative only when the document calls itself a credit note. After the 
 Amounts that add up are the ones the page does not mark; they are right in about nine of ten cases on both splits (91 % and 90 %), less often than in a text layer, and
 a person cannot tell the others by a mark.
 
+The tables above were measured before the review fixes (`text-rules-3`) were merged. The merged rules (`text-rules-4`) give the same on the development split:
+issue date 66 % right and 0.3 % wrong, gross 54 % and 4.8 %, VAT id 87 % and 4.5 %; amounts that add up are right in 89 % of their cases. The held-out split was not
+looked at again.
+
 Limits: every capture of a photo now costs a child process with up to about 1 GB for a few seconds; a scan uploaded before stays unread until it is uploaded again; the
 lane of the rules is shared with the text PDFs (a scan takes 3 to 20 s, longer on a small machine, and the PDFs behind it wait); a scanned page inside a PDF with text is
 not read; the model files are looked at once per process (a restart after `pnpm ocr:models`); the held-out split is used up for scans; the new sentences were not read by the owner; nothing was seen by eye or on a phone; the read of a real photo through the server and the real model files is
