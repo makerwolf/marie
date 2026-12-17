@@ -74,10 +74,10 @@ export function registerBankEntrySuggestCommands(registry: CommandRegistry, coun
         'Entries that are booked already and that this bank transaction could be linked to: check this before booking or matching a transaction, to avoid booking twice (a receipt, an invoice payment or a manual entry made on this bank account before its statement was imported). Nothing is linked by it; confirm one with bank_transaction.match {entryId}. ' +
         'Candidates are the entries bank_transaction.match {entryId} accepts: draft or posted, not reversed, not a reversal, not an opening entry, not linked to this transaction yet, and moving the ledger account of this bank account in the direction of the transaction with a part that no link covers (`free`). ' +
         'Same rules as bank_transaction.suggest (step 1: a document number or payment reference of the entry is in the remittance and the amount is equal; 2: number found, amount differs; 3: amount equal and IBAN known; 4: amount equal and name close; 5: amount equal; the amount is `free`, the date is the entry date), first by step, then by closeness of the dates; an entry that fits no step is left out. ' +
-        '`strong` is a hint, at most the first entry, by the same rule as bank_transaction.suggest: a very likely match. ' +
+        '`strong` is a hint, at most the first entry, by the same rule as bank_transaction.suggest: a very likely match; with `text` no entry is strong. ' +
         'Without `text` only entries dated within 90 days of the booking date are looked at (at most 500 read, the nearest by date). With `text` all entries are searched, without the date window: every word must be found in the description, the sequence number, a document number, the name of the party or the payment reference of a receipt, or a word that reads as an amount must equal what the entry moves or has free; ranked entries come first, then the others by date (step null). ' +
         'Each entry has its number (sequenceNo, null for a draft), date, status, description, source type, documents (kind, id, number, name), moved, free, linkAmount (what match would link by default), step and reasons. ' +
-        'A transaction that is ignored, before the start date or covered has no entries. Needs ledger:read beside bank:read. ' + THIRD_PARTY,
+        'A transaction that is ignored, before the start date or covered has no entries. Needs ledger:read beside bank:read. The documents of an entry (invoices, receipts) are given and searched only as far as the caller holds invoices:read (invoices) and receipts:read (receipts), like journal.documents: without a scope the numbers, names and payment references of that kind appear nowhere in the answer (not in documents, reasons, step or order, strong), a text does not search them, and an entry that is found by its description or number only shows no documents of that kind. ' + THIRD_PARTY,
       input: z.object({ id, text: z.string().max(200).optional(), limit: z.int().min(1).max(50).default(10) }),
       output,
       scope: 'bank:read',
@@ -89,6 +89,9 @@ export function registerBankEntrySuggestCommands(registry: CommandRegistry, coun
         const derived = deriveState(transaction, startDates, await linksOf(context, transaction.id));
         if (derived.state === 'ignored' || derived.state === 'before_start' || derived.openAmount === 0) return { remaining: derived.openAmount, entries: [], cut: false };
 
+        // What a document of the entry says (its number, the name of the party, a payment reference) needs the scope of its kind, like `journal.documents`: without it the
+        // document is not read from the database at all, so no field, reason, step, rank, `strong` or search hit can show it.
+        const documentKinds = [...(context.actor.scopes.has('invoices:read') ? (['invoice'] as const) : []), ...(context.actor.scopes.has('receipts:read') ? (['receipt'] as const) : [])];
         const bankAccount = await requireBankAccount(context, transaction.bankAccountId);
         const sign = transaction.amount > 0 ? 1 : -1;
         const text = input.text?.trim() ?? '';
@@ -100,6 +103,7 @@ export function registerBankEntrySuggestCommands(registry: CommandRegistry, coun
           sign,
           nearDate: transaction.bookingDate,
           ...(searching ? { terms: text.split(/\s+/u).map((word) => ({ text: word, amount: searchAmountOf(word) })) } : { withinDays: ENTRY_WINDOW_DAYS }),
+          documentKinds,
           limit: MAX_ENTRY_POOL,
         });
         const cut = pool.length >= MAX_ENTRY_POOL;
@@ -117,7 +121,8 @@ export function registerBankEntrySuggestCommands(registry: CommandRegistry, coun
           pool.map(candidateOf),
           { contactsPaidFromIban: new Set() },
         );
-        const strongIndex = strongMatchIndex(ranked, { hasOtherProposal: await hasOtherProposal(context, countries, transaction, derived.openAmount) });
+        // a text search ranks what the person typed for, not what the system finds likely: no entry is `strong` then (L-3)
+        const strongIndex = searching ? null : strongMatchIndex(ranked, { hasOtherProposal: await hasOtherProposal(context, countries, transaction, derived.openAmount) });
         const view = (entry: LinkableEntry, step: number | null, reasons: z.output<typeof entryOutput>['reasons'], strong: boolean): z.output<typeof entryOutput> => ({
           entryId: entry.entryId,
           sequenceNo: entry.sequenceNo,

@@ -486,6 +486,23 @@ describe.skipIf(!databaseTestsEnabled)('bank matching on PostgreSQL', () => {
       expect((await suggest(orgs.main, (far as { id: string }).id, { text: 'muller' })).map((entry) => [entry.entryId, entry.step])).toEqual([[early['entry'].id, 2]]);
       expect((await suggest(orgs.main, (far as { id: string }).id, { text: 'REF-DB-99 120,00' })).map((entry) => entry.entryId)).toEqual([early['entry'].id]);
 
+      // without receipts:read the documents of a receipt are not read at all: no field, no step 1, no hit of the payment reference or the number (H-6 decision)
+      const as = async (scopes: string[], id: string, extra: Record<string, unknown> = {}) => {
+        const result = await executor.execute('bank_transaction.suggest_entries', { id, ...extra }, { ...ctx(orgs.main), actor: { type: 'user', id: orgs.main.user, scopes: new Set(scopes) } });
+        if (result.status !== 'executed') throw new Error(JSON.stringify(result));
+        return (result.output as { entries: Found[] }).entries;
+      };
+      const farId = (far as { id: string }).id;
+      const debitId = (debit as { id: string }).id;
+      // (the number and the name are in the description of the entry too, which every reader of the ledger sees; the payment reference is on the receipt only)
+      expect((await as(['bank:read', 'ledger:read', 'invoices:read'], farId, { text: 'REF-DB-99' })).map((entry) => entry.entryId)).toEqual([]);
+      expect((await as(['bank:read', 'ledger:read', 'receipts:read'], farId, { text: 'REF-DB-99' })).map((entry) => entry.entryId)).toEqual([early['entry'].id]);
+      const hidden = await as(['bank:read', 'ledger:read', 'invoices:read'], debitId);
+      expect(hidden).toEqual([expect.objectContaining({ entryId: early['entry'].id, documents: [] })]);
+      expect(hidden[0]?.step).not.toBe(1);
+      expect(JSON.stringify((hidden[0] as { reasons?: unknown } | undefined)?.reasons)).not.toMatch(/number_in_remittance|number_differs/);
+      expect((await as(['bank:read', 'ledger:read', 'receipts:read'], debitId))[0]).toMatchObject({ step: 1, documents: [{ kind: 'receipt', number: 'ER-DB-4711' }] });
+
       // an invoice payment recorded by hand, posted: it has its sequence number
       const contact = (await run(orgs.main, 'contact.create', { name: 'Hand Kunde GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321' }))['contact'].id;
       const invoice = await issued(orgs.main, contact, 700_00);
@@ -500,6 +517,17 @@ describe.skipIf(!databaseTestsEnabled)('bank matching on PostgreSQL', () => {
       const manual = await manualEntry(orgs.main, banks.main, -33_00, 'Kontoführung Juni', '2026-06-14');
       const [fee] = await importRows(orgs.main, banks.main.id, [{ date: '2026-06-30', amount: -33_00, text: 'Entgelt' }]);
       expect(await suggest(orgs.main, (fee as { id: string }).id)).toEqual([expect.objectContaining({ entryId: manual, step: 5, strong: false, documents: [] })]);
+    });
+
+    it('refuses to link an opening entry: the command and the trigger', async () => {
+      const [tx] = await importRows(orgs.main, banks.main.id, [{ date: '2026-07-10', amount: 56_00, text: 'Eröffnungsbetrag' }]);
+      const id = (tx as { id: string }).id;
+      const opening = await manualEntry(orgs.main, banks.main, 56_00, 'Eröffnung zwei', '2026-07-09');
+      await t.admin.query(`UPDATE journal_entry SET source_type = 'opening' WHERE id = $1`, [opening]);
+      expect(await refused(orgs.main, 'bank_transaction.match', { id, target: { entryId: opening } })).toMatchObject({ code: 'entry_not_linkable' });
+      await expect(
+        t.admin.query(`INSERT INTO bank_match (organization_id, transaction_id, journal_entry_id, amount) VALUES ($1, $2, $3, 5600)`, [orgs.main.id, id, opening]),
+      ).rejects.toThrow(/bank_match_entry_not_counting/);
     });
 
     it('leaves out an entry of another bank account, a reversed one, a reversal, an opening entry and what is linked to this transaction; a partial link gives the free part', async () => {
