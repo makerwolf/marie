@@ -68,7 +68,7 @@ export function readByRules(evidence: PdfTextEvidence, own: OwnIdentity = NO_IDE
   readNumbers(ctx, fields);
   const name = findSupplierName(ctx, own);
   readIdentifiers(ctx, own, name, fields);
-  readCurrency(ctx, fields);
+  readCurrency(ctx, amounts?.gross, fields);
   if (amounts !== null) setAmounts(amounts, kind === 'credit_note', fields);
   if (options.companyName !== false) readCompanyName(name, fields);
   return PredictionSchema.parse({ fields });
