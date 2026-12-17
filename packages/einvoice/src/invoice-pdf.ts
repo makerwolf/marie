@@ -680,7 +680,7 @@ export function renderInvoicePdf(invoice: PrintableInvoice, options: InvoiceRend
     const parts = [...(line.discountText === undefined ? [] : [line.discountText]), ...(saysRate ? [`${label(labels, 'vatRate')} ${formatRateText(line.rateBp, locale)}`] : [])];
     return parts.length === 0 ? undefined : parts.join('\n');
   };
-  const quantityWithUnit = (line: PrintableLine): string => `${formatQuantityText(line.quantityMilli, locale)} ${line.unitLabel}`;
+  const quantityWithUnit = (line: PrintableLine): string => (line.unitLabel === '' ? formatQuantityText(line.quantityMilli, locale) : `${formatQuantityText(line.quantityMilli, locale)} ${line.unitLabel}`);
   const quantityBox = table.columns.find((box) => box.column === 'quantityUnit');
   /** The height of the numbers of a row: one line, more only when a long quantity with its unit wraps. */
   const numbersHeight = (line: PrintableLine): number => (quantityBox === undefined ? 11 * k.table : Math.max(11 * k.table, height(quantityWithUnit(line), quantityBox.width, 9, 'regular', k.table)));

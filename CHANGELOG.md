@@ -20,6 +20,17 @@ Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-r
 - **Fewer fields to check on till receipts:** the only date on a scan and the
   only amount on a document count as found without a label beside them.
 
+### Fixed
+
+- **Reading receipts:** "0 % Rabatt" no longer turns into an invoice without
+  tax, an amount is no longer taken for a document number, currencies other
+  than EUR, USD, GBP and CHF are recognised, and a reading with a new hint is
+  applied.
+- **Layouts:** what you change while a layout is being saved stays; an image
+  too large for a logo is refused when you choose it.
+- **Bank:** an opening entry cannot be linked to a bank movement; agents see
+  invoices and receipts in proposals only with the right to read them.
+
 ## 2026.12.0-alpha.2 (2026-12-14)
 
 The second alpha: better receipt recognition, finding things in lists, and

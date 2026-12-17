@@ -160,6 +160,13 @@ export function useLayoutPreview(input: LayoutPreviewInput): LayoutPreview {
     // The key stands for the input: the layout object itself changes identity without changing content.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, input.enabled]);
+  useEffect(
+    () => () => {
+      for (const image of images.current.values()) (image as { close?: () => void }).close?.();
+      images.current.clear();
+    },
+    [],
+  );
   const loadPdf = useCallback(async (): Promise<ArrayBuffer | undefined> => {
     const answer = await callCommand('layout.preview', requestOf(current.current));
     return answer.contentBase64 === null ? undefined : bytesOfBase64(answer.contentBase64);

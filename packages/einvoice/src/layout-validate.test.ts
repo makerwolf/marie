@@ -325,6 +325,44 @@ describe('contrastOnWhite', () => {
       expect(codes(layout, paper)).toEqual([]);
       expect(codes({ ...layout, extras: [{ ...text, yMm: 50 }] }, paper)).toEqual(['outside_area:extras.0:extra.a']);
     });
+
+    it('still runs free-element geometry and safety checks when non-fatal warnings are present (H-7)', () => {
+      // Regular-only own font emits warning `font_style_missing`; infoBlock covering the DIN 5008 address window must still be rejected.
+      const withFontWarning = {
+        ...MARIE_STANDARD_LAYOUT,
+        type: { ...MARIE_STANDARD_LAYOUT.type, baseFont: 'own:11111111-1111-7111-8111-111111111111' },
+        infoBlock: { free: { anchor: 'left', xMm: 20, yMm: 45, widthMm: 60, maxHeightMm: 30 } },
+      };
+      const fontProblems = checkLayout(withFontWarning, {
+        ...ctx,
+        ownFonts: { 'own:11111111-1111-7111-8111-111111111111': { styles: ['regular'] } },
+      });
+      expect(fontProblems).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ severity: 'warning', code: 'font_style_missing' }),
+          expect.objectContaining({ severity: 'error', code: 'covers_required', subject: 'infoBlock+addressField' }),
+        ]),
+      );
+
+      // Off-ratio letter paper emits warning `letter_paper_ratio`; an extra outside its allowed area must still be rejected.
+      const withRatioWarning = {
+        ...MARIE_STANDARD_LAYOUT,
+        letterPaper: { followingPages: 'same', statesSeller: true },
+        extras: [{ ...text, yMm: 50 }],
+      };
+      const ratioProblems = checkLayout(withRatioWarning, {
+        requiredSellerStatements: ['name'],
+        hasLogo: true,
+        extraImageIds: [],
+        letterPaper: { hasFollowing: false, ratio: 1.0 },
+      });
+      expect(ratioProblems).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ severity: 'warning', code: 'letter_paper_ratio' }),
+          expect.objectContaining({ severity: 'error', code: 'outside_area', path: 'extras.0' }),
+        ]),
+      );
+    });
   });
 });
 

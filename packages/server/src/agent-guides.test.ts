@@ -31,16 +31,28 @@ describe('agent guides', () => {
     expect(new Set(names).size).toBe(names.length);
   });
 
-  it('names only commands that exist', () => {
+  it('names only commands that exist, also in the shorthand of `a.b|c` and `a.b_*` (L-5)', () => {
     const missing: string[] = [];
+    let seen = 0;
     for (const file of ['instructions.md', ...files]) {
       const text = readFileSync(join(guidesDir, file), 'utf8');
-      for (const match of text.matchAll(/`([a-z][a-z_]*(?:\.[a-z_]+){1,2})(?:[ {][^`]*)?`/g)) {
+      for (const match of text.matchAll(/`([a-z][a-z_]*(?:\.[a-z_*|]+){1,2})(?:[ {(][^`]*)?`/g)) {
         const token = match[1] ?? '';
-        if (!areas.has(token.split('.')[0])) continue;
-        if (!commandNames.has(token)) missing.push(`${file}: ${token}`);
+        const parts = token.split('.');
+        if (!areas.has(parts[0])) continue;
+        // `area.one|two` stands for two commands, `area.record_*` and `area.*` for those that start so
+        const last = parts[parts.length - 1] ?? '';
+        const head = parts.slice(0, -1).join('.');
+        for (const alternative of last.split('|')) {
+          seen += 1;
+          const found = alternative.includes('*')
+            ? [...commandNames].some((name) => name.startsWith(`${head}.${alternative.slice(0, alternative.indexOf('*'))}`))
+            : commandNames.has(`${head}.${alternative}`);
+          if (!found) missing.push(`${file}: ${head}.${alternative}`);
+        }
       }
     }
+    expect(seen).toBeGreaterThan(20);
     expect(missing).toEqual([]);
   });
 

@@ -20,7 +20,16 @@ export const JOINT_REASONS = ['readers_agree', 'readers_differ', 'read_by_rules'
 
 /** A value of the two readers agree on is at least this sure (the level `supported` of ADR-0030). */
 const AGREE_CONFIDENCE = 0.9;
+const SIGN_INFERRED_CAP = 0.5;
 const MAX_REASONS = 16;
+/** Negative check reasons carried from either side: agreement must never hide a broken check or boost it to `supported`. */
+const NEGATIVE_REASONS: ReadonlySet<string> = new Set([
+  'arithmetic_failed',
+  'date_order_broken',
+  'kind_sign_mismatch',
+  'format_invalid',
+]);
+const DATE_FIELDS: ReadonlySet<string> = new Set(['issueDate', 'dueDate', 'serviceDate']);
 
 interface Field {
   value: unknown;
@@ -48,11 +57,31 @@ const NORMALISER: Readonly<Record<string, Normaliser>> = {
   paymentReference: letters,
 };
 
-function agreed(rules: Field, model: Field, keepConfidence: boolean): Field {
+function agreed(rules: Field, model: Field, keepConfidence: boolean, fieldName?: string): Field {
+  const carried = reasonsOf(model).filter((reason) => NEGATIVE_REASONS.has(reason));
+  const reasons = [...new Set([...reasonsOf(rules), ...carried, 'readers_agree'])].slice(-MAX_REASONS);
+  const hasNegative = reasons.some((reason) => NEGATIVE_REASONS.has(reason));
+  const hasSignInferred = rules.reasons?.includes('sign_inferred') === true || model.reasons?.includes('sign_inferred') === true;
+  const unlabelledDate =
+    fieldName !== undefined &&
+    DATE_FIELDS.has(fieldName) &&
+    rules.reasons?.includes('role_unknown') === true &&
+    model.reasons?.includes('role_unknown') === true &&
+    !rules.reasons.includes('only_on_document') &&
+    !model.reasons.includes('only_on_document');
+  let confidence: number | undefined;
+  if (hasNegative) {
+    const defined = [rules.confidence, model.confidence].filter((c): c is number => c !== undefined);
+    confidence = defined.length === 0 ? undefined : Math.min(...defined);
+  } else if (keepConfidence || hasSignInferred || unlabelledDate) {
+    confidence = rules.confidence;
+  } else {
+    confidence = Math.max(rules.confidence ?? 0, model.confidence ?? 0, AGREE_CONFIDENCE);
+  }
   return {
     value: rules.value,
-    confidence: keepConfidence ? rules.confidence : Math.max(rules.confidence ?? 0, model.confidence ?? 0, AGREE_CONFIDENCE),
-    reasons: withReason(rules, 'readers_agree'),
+    confidence,
+    reasons,
   };
 }
 const differed = (rules: Field): Field => ({ value: rules.value, confidence: rules.confidence, reasons: withReason(rules, 'readers_differ') });
@@ -68,7 +97,7 @@ function mergeField(name: string, rules: Field | undefined, model: Field | undef
   if (!hasValue(rules)) return model ?? rules;
   if (!hasValue(model)) return clean(byRulesOnly(rules));
   const normalise = NORMALISER[name] ?? exact;
-  if (normalise(rules.value) === normalise(model.value)) return clean(agreed(rules, model, rules.reasons?.includes('sign_inferred') === true));
+  if (normalise(rules.value) === normalise(model.value)) return clean(agreed(rules, model, rules.reasons?.includes('sign_inferred') === true, name));
   return clean(differed(rules));
 }
 
@@ -157,7 +186,19 @@ export function mergeReadings(rules: Prediction, model: Prediction): Prediction 
       const same = absolute ? Math.abs(ours.value as number) === Math.abs(theirs.value as number) : ours.value === theirs.value;
       if (same) {
         takeModelBlock();
-        out['gross'] = clean(agreed({ ...theirs }, ours, absolute));
+        const mergedGross = agreed({ ...theirs }, ours, absolute, 'gross');
+        const rulesInferredSignDiffers =
+          ours.reasons?.includes('sign_inferred') === true &&
+          Math.sign(ours.value as number) !== Math.sign(theirs.value as number);
+        out['gross'] = clean(
+          rulesInferredSignDiffers
+            ? {
+                ...mergedGross,
+                confidence: Math.min(mergedGross.confidence ?? SIGN_INFERRED_CAP, SIGN_INFERRED_CAP),
+                reasons: withReason(mergedGross, 'sign_inferred'),
+              }
+            : mergedGross,
+        );
       } else {
         out['gross'] = clean(differed(ours));
         for (const name of ['net', 'tax'] as const) if (hasValue(r[name])) out[name] = clean(byRulesOnly(r[name] as Field));

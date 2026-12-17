@@ -466,6 +466,48 @@ describe('a note on the document', () => {
   });
 });
 
+describe('a note on the document and a VAT id the receipt has already', () => {
+  it('gives no acquisition code when the stored VAT id is of the own country and the second run read none', async () => {
+    const env = setup();
+    const receipt = (await capture(env, samplePdf('ic2')))['receipt'];
+    const zero = {
+      net: { value: 10000, confidence: 0.9, reasons: ['grounded', 'zero_tax_stated'] },
+      tax: { value: 0, confidence: 0.9, reasons: ['grounded', 'zero_tax_stated'] },
+      gross: { value: 10000, confidence: 0.9, reasons: ['grounded', 'zero_tax_stated'] },
+      taxBreakdown: { value: [{ rateBp: 0, base: 10000, tax: 0 }], confidence: 0.9, reasons: ['grounded', 'arithmetic_ok', 'zero_tax_stated'] },
+    };
+    await storeRules(env, receipt, reading({ ...zero, supplierVatId: { value: 'XX123456789', confidence: 0.95, reasons: ['grounded'] } }));
+    await env.settings.save({ state: 'ollama', url: 'http://127.0.0.1:11434', model: 'm:1', trustedNetwork: false });
+    env.port.busy.clear();
+    env.port.started.length = 0;
+    await run(env, 'receipt.extract', { id: receipt['id'], replace: true });
+    const replaces = (env.port.started[0] as { replaces: string }).replaces;
+    // the second reading finds the note, but no VAT id: the one stored is of the own country
+    const { supplierVatId: _read, ...otherFields } = reading({ ...zero, taxNote: { value: 'intra_community_supply', confidence: 1, reasons: ['grounded'] } }).fields;
+    const withoutVatId: ModelPrediction = { fields: otherFields };
+    await run(
+      env,
+      'receipt.store_extraction',
+      {
+        receiptId: receipt['id'],
+        fileId: receipt['files'][0].id,
+        provider: 'ollama',
+        model: 'm:1',
+        modelDigest: null,
+        pipelineVersion: 'p',
+        durationMs: 9,
+        replaces,
+        result: { status: 'read', prediction: withoutVatId },
+      },
+      user,
+      'job',
+    );
+    const got = await run(env, 'receipt.get', { id: receipt['id'] });
+    expect(got['supplierVatId']).toBe('XX123456789');
+    expect(got['lines']).toEqual([expect.objectContaining({ net: 10000, tax: 0, taxCodeKey: null })]);
+  });
+});
+
 describe('a model reads together with the rules (ADR-0060 slice 3)', () => {
   const READ_BY_RULES = ['grounded', 'role_confirmed', 'read_by_rules'];
   const merged = (extra: Record<string, unknown> = {}): ModelPrediction => reading({ supplierVatId: { value: 'ATU12345678', confidence: 0.95, reasons: READ_BY_RULES }, ...extra });

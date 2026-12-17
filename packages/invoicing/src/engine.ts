@@ -522,6 +522,39 @@ export async function storedFileOf(context: HandlerContext, fileId: string | nul
   return file === undefined ? undefined : { bytes: file.bytes, mimeType: file.mimeType };
 }
 
+export interface ImageLoader {
+  load(fileId: string | null | undefined, purpose: ImagePurpose): Promise<RenderInput['logo']>;
+}
+
+/**
+ * Loads and checks stored layout images once per distinct `fileId` and SHA-256 within a single render, so referencing the
+ * same image across logo, letter paper, or multiple image extras never reads or inflates the same bytes twice.
+ */
+export function createImageLoader(context: HandlerContext): ImageLoader {
+  const byFileId = new Map<string, { readonly bytes: Uint8Array; readonly mimeType: string; readonly sha256: string } | undefined>();
+  const checked = new Set<string>();
+  return {
+    async load(fileId: string | null | undefined, purpose: ImagePurpose): Promise<RenderInput['logo']> {
+      if (fileId === null || fileId === undefined) return undefined;
+      let file: { readonly bytes: Uint8Array; readonly mimeType: string; readonly sha256: string } | undefined;
+      if (byFileId.has(fileId)) {
+        file = byFileId.get(fileId);
+      } else {
+        file = await logoBytes(context, fileId);
+        byFileId.set(fileId, file);
+      }
+      if (file === undefined) return undefined;
+      const key = `${file.sha256}:${purpose}`;
+      // `logo` pixel limits are strictly tighter than `letter_paper` limits; a SHA-256 checked as `logo` also satisfies `letter_paper`.
+      if (!checked.has(key) && !(purpose === 'letter_paper' && checked.has(`${file.sha256}:logo`))) {
+        checkImagePixels(file.bytes, file.mimeType, purpose);
+        checked.add(key);
+      }
+      return { bytes: file.bytes, mimeType: file.mimeType };
+    },
+  };
+}
+
 /** An image to draw. One stored before the size check existed must not inflate to a huge image in the server process either. */
 async function imageOf(context: HandlerContext, fileId: string | null | undefined, purpose: ImagePurpose): Promise<RenderInput['logo']> {
   const image = await storedFileOf(context, fileId);

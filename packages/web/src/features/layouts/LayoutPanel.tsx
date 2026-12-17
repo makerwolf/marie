@@ -5,7 +5,7 @@ import { BlockSizeInput, PointSizeField, CheckInput, Group, NumberInput, SelectI
 import { ExtrasSection } from './ExtrasSection';
 import { FooterEditor } from './FooterEditor';
 import { GuidesSection } from './GuidesSection';
-import { ImageControl } from './ImageControl';
+import { ImageControl, UploadedPicturesContext, useUploadedPictures } from './ImageControl';
 import { PositionControl } from './FreeControls';
 import { freeBoxOf, startBox, withFree, withoutFree, type Box, type Target } from './freePosition';
 import { columnName, contrastOnWhite, deviationColumns, followedSize, moved, paperSettings, problemAt, problemWords, withDeviation, withInfoBlock, withPaperSettings, type FollowingPages, type Layout, type LayoutOptions, type PageFrame, type Place, type Problem, type Side, type Working } from './model';
@@ -80,7 +80,9 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
   const listShown = !kindMode || own !== undefined;
   const footerProblems = problems.filter((problem) => problem.path.startsWith('footer.'));
 
+  const pictures = useUploadedPictures();
   return (
+    <UploadedPicturesContext.Provider value={pictures}>
     <div className="stack" aria-label={t('layouts.editor.panel')} role="group" data-testid="layout-panel">
       {kindMode && (
         <p className="hint" data-testid="layout-kind-note">
@@ -373,5 +375,6 @@ export function LayoutPanel({ working, options, problems, frames = [], pageWidth
       {tail}
 
     </div>
+    </UploadedPicturesContext.Provider>
   );
 }

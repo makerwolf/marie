@@ -243,6 +243,35 @@ describe('the layout editor', () => {
     expect(body.layout.type).toMatchObject({ baseFont: 'lora', accentColor: '#336699' });
   });
 
+  it('keeps what was typed while the save runs, and what a failed save leaves', async () => {
+    const user = userEvent.setup();
+    let finish: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    const api = mockApi(
+      routes({
+        [`${COMMANDS}layout.update`]: async () => {
+          await gate;
+          return ok({ ...OWN, versionNo: 3 });
+        },
+      }),
+    );
+    renderApp('/settings/layouts/l-1');
+    await openSection(user, 'type');
+    const accent = screen.getByLabelText('Akzentfarbe als Farbwert (#rrggbb)');
+    await user.clear(accent);
+    await user.type(accent, '#336699');
+    await user.click(screen.getByRole('button', { name: 'Übernehmen' }));
+    await waitFor(() => expect(api.callsTo(`${COMMANDS}layout.update`)).toHaveLength(1));
+    await user.clear(accent);
+    await user.type(accent, '#112233');
+    finish();
+    await waitFor(() => expect(screen.getByTestId('layout-discard')).toBeEnabled());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Übernehmen' })).toBeEnabled());
+    expect(screen.getByLabelText('Akzentfarbe als Farbwert (#rrggbb)')).toHaveValue('#112233');
+  });
+
   it('offers "the name of a line in bold" and sends the setting with the layout', async () => {
     const user = userEvent.setup();
     const api = mockApi(routes());
@@ -1331,5 +1360,24 @@ describe('the fast preview', () => {
     release?.();
     await waitFor(() => expect(screen.getByTestId('layout-preview-state')).toHaveTextContent(/^$/u));
     expect(screen.getByTestId('layout-preview-state')).not.toHaveAttribute('data-busy');
+  });
+
+  it('closes decoded ImageBitmaps when the layout preview unmounts (H-11)', async () => {
+    globalThis.localStorage.clear();
+    const close = vi.fn();
+    vi.stubGlobal('createImageBitmap', vi.fn(async () => ({ close })));
+    const withImage = {
+      ...DRAWING,
+      drawing: {
+        ...DRAWING.drawing,
+        images: { ['a'.repeat(64)]: { mimeType: 'image/png', contentBase64: 'iVBORw0KGgo=' } },
+      },
+    };
+    mockApi(routes({ [`${COMMANDS}layout.preview`]: () => ok(withImage) }));
+    const { unmount } = renderApp('/settings/layouts/l-1');
+    await waitFor(() => expect(screen.getByTestId('viewer-stub')).toHaveTextContent('drawn:2'));
+    expect(close).not.toHaveBeenCalled();
+    unmount();
+    expect(close).toHaveBeenCalledTimes(1);
   });
 });

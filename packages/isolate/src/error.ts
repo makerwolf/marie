@@ -1,4 +1,4 @@
-export type IsolateErrorCode = 'memory_limit' | 'timeout' | 'crashed' | 'result_too_large' | 'task_failed' | 'stopped';
+export type IsolateErrorCode = 'memory_limit' | 'timeout' | 'crashed' | 'result_too_large' | 'task_failed' | 'stopped' | 'aborted';
 
 /**
  * Why a call to a single-use child process failed. The message never carries
@@ -10,6 +10,7 @@ export type IsolateErrorCode = 'memory_limit' | 'timeout' | 'crashed' | 'result_
  * - `result_too_large`: the answer is larger than the limit and was not sent.
  * - `task_failed`: the handler threw; the message is the handler's own.
  * - `stopped`: the runner was stopped (shutdown).
+ * - `aborted`: the caller's AbortSignal fired; the child was killed (or removed from the queue).
  */
 export class IsolateError extends Error {
   readonly code: IsolateErrorCode;

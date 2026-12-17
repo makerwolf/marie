@@ -174,10 +174,26 @@ describe('drawInvoice', () => {
 describe('withoutExif', () => {
   it('drops the EXIF segment of a JPEG and leaves everything else', () => {
     const head = [0xff, 0xd8, 0xff, 0xe0, 0, 4, 1, 2];
-    const exif = [0xff, 0xe1, 0, 6, 0x45, 0x78, 0x69, 0x66];
+    const exif = [0xff, 0xe1, 0, 8, 0x45, 0x78, 0x69, 0x66, 0, 0];
     const rest = [0xff, 0xee, 0, 3, 9, 0xff, 0xda, 0, 2, 0xff, 0xe1, 7, 0xff, 0xd9];
     expect([...withoutExif(new Uint8Array([...head, ...exif, ...rest]))]).toEqual([...head, ...rest]);
     const png = tinyPng(2, 2);
     expect(withoutExif(png)).toBe(png);
+  });
+
+  it('walks fill bytes and markers without a length, keeps an XMP segment, and stops at a length that cannot be right (L-4)', () => {
+    const exif = [0xff, 0xe1, 0, 8, 0x45, 0x78, 0x69, 0x66, 0, 0];
+    const xmp = [0xff, 0xe1, 0, 8, 0x68, 0x74, 0x74, 0x70, 0x3a, 0x2f];
+    const scan = [0xff, 0xda, 0, 2, 0xff, 0xd9];
+    // fill bytes before the marker, a restart marker without a length in front of it
+    expect([...withoutExif(new Uint8Array([0xff, 0xd8, 0xff, 0xff, ...exif, ...scan]))]).toEqual([0xff, 0xd8, 0xff, 0xff, ...scan]);
+    expect([...withoutExif(new Uint8Array([0xff, 0xd8, 0xff, 0x01, ...exif, ...scan]))]).toEqual([0xff, 0xd8, 0xff, 0x01, ...scan]);
+    // another APP1 segment (XMP) stays
+    expect([...withoutExif(new Uint8Array([0xff, 0xd8, ...xmp, ...scan]))]).toEqual([0xff, 0xd8, ...xmp, ...scan]);
+    // a length below 2 or past the end: the rest is kept, nothing is dropped or reordered
+    const broken = [0xff, 0xd8, 0xff, 0xe2, 0, 0, ...exif, ...scan];
+    expect([...withoutExif(new Uint8Array(broken))]).toEqual(broken);
+    const cut = [0xff, 0xd8, 0xff, 0xe2, 0xff, 0xff, 1, 2];
+    expect([...withoutExif(new Uint8Array(cut))]).toEqual(cut);
   });
 });

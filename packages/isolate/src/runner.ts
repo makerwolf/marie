@@ -36,6 +36,11 @@ export interface CallLimits {
   readonly maxResultBytes?: number;
 }
 
+export interface RunOptions extends CallLimits {
+  /** Aborts a queued or running call and kills its child process (`IsolateError('aborted')`). */
+  readonly signal?: AbortSignal | undefined;
+}
+
 export interface RunnerOptions extends CallLimits {
   /** Absolute path of the compiled child entry (a file that calls `runChild`). */
   readonly entry: string;
@@ -47,7 +52,7 @@ export interface RunnerOptions extends CallLimits {
 
 export interface Runner {
   /** Runs `task` in a fresh child and returns its result; rejects with an `IsolateError`. */
-  run<T>(task: string, payload: unknown, limits?: CallLimits): Promise<T>;
+  run<T>(task: string, payload: unknown, limits?: RunOptions): Promise<T>;
   /** Kills the running children, rejects the waiting calls and refuses new ones. For shutdown. */
   stop(): Promise<void>;
 }
@@ -80,9 +85,10 @@ export function createRunner(options: RunnerOptions): Runner {
 
   /** Each running call: kills its child and rejects with the given error; resolves when the child is gone. */
   const running = new Set<(error: IsolateError) => Promise<void>>();
-  const waiting: { start: () => void; reject: (error: IsolateError) => void }[] = [];
+  const waiting: { start: () => void; reject: (error: IsolateError) => void; cleanup: () => void }[] = [];
 
-  function execute(task: string, payload: unknown, limits: Required<CallLimits>): Promise<unknown> {
+  function execute(task: string, payload: unknown, limits: Required<CallLimits>, signal?: AbortSignal): Promise<unknown> {
+    if (signal?.aborted) return Promise.reject(new IsolateError('aborted'));
     return new Promise((resolve, reject) => {
       let child: ChildProcess;
       try {
@@ -102,11 +108,16 @@ export function createRunner(options: RunnerOptions): Runner {
       let closed = false;
       let closeWaiters: (() => void)[] = [];
 
+      const onSignalAbort = (): void => {
+        void abort(new IsolateError('aborted'));
+      };
+
       const conclude = (result: NonNullable<typeof outcome>): Promise<void> => {
         if (outcome !== undefined) return closedPromise;
         outcome = result;
         clearTimeout(timer);
         clearTimeout(poller);
+        signal?.removeEventListener('abort', onSignalAbort);
         if (!closed) child.kill('SIGKILL');
         return closedPromise;
       };
@@ -116,18 +127,26 @@ export function createRunner(options: RunnerOptions): Runner {
       const abort = (error: IsolateError): Promise<void> => conclude({ error });
       running.add(abort);
 
-      child.once('close', (code, signal) => {
+      child.once('close', (code, exitSignal) => {
         closed = true;
         clearTimeout(timer);
         clearTimeout(poller);
+        signal?.removeEventListener('abort', onSignalAbort);
         running.delete(abort);
-        outcome ??= { error: new IsolateError('crashed', `the child ended without an answer (${signal ?? `exit ${String(code)}`})`) };
+        outcome ??= { error: new IsolateError('crashed', `the child ended without an answer (${exitSignal ?? `exit ${String(code)}`})`) };
         if ('error' in outcome) reject(outcome.error);
         else resolve(outcome.value);
         for (const done of closeWaiters) done();
         closeWaiters = [];
       });
       child.once('error', () => void abort(new IsolateError('crashed', 'the child could not be started')));
+      if (signal !== undefined) {
+        if (signal.aborted) {
+          onSignalAbort();
+          return;
+        }
+        signal.addEventListener('abort', onSignalAbort, { once: true });
+      }
       child.on('message', (raw) => {
         if (outcome !== undefined) return;
         const reply = raw as ReplyMessage;
@@ -162,12 +181,19 @@ export function createRunner(options: RunnerOptions): Runner {
   }
 
   function pump(): void {
-    while (!stopped && running.size < maxConcurrent && waiting.length > 0) waiting.shift()?.start();
+    while (!stopped && running.size < maxConcurrent && waiting.length > 0) {
+      const next = waiting.shift();
+      if (next === undefined) break;
+      next.cleanup();
+      next.start();
+    }
   }
 
   return {
-    run<T>(task: string, payload: unknown, limits: CallLimits = {}): Promise<T> {
+    run<T>(task: string, payload: unknown, limits: RunOptions = {}): Promise<T> {
       if (stopped) return Promise.reject(new IsolateError('stopped'));
+      const signal = limits.signal;
+      if (signal?.aborted) return Promise.reject(new IsolateError('aborted'));
       const effective: Required<CallLimits> = {
         memoryLimitBytes: limits.memoryLimitBytes ?? options.memoryLimitBytes ?? DEFAULT_MEMORY_LIMIT_BYTES,
         timeoutMs: limits.timeoutMs ?? options.timeoutMs ?? DEFAULT_TIMEOUT_MS,
@@ -175,17 +201,33 @@ export function createRunner(options: RunnerOptions): Runner {
       };
       return new Promise<T>((resolve, reject) => {
         const start = (): void => {
-          execute(task, payload, effective).then((value) => resolve(value as T), reject).finally(pump);
+          execute(task, payload, effective, signal).then((value) => resolve(value as T), reject).finally(pump);
         };
         // `running` counts the children that are started; starting happens synchronously in `execute`.
         if (running.size < maxConcurrent) start();
-        else waiting.push({ start, reject });
+        else {
+          const onQueuedAbort = (): void => {
+            const index = waiting.indexOf(entry);
+            if (index >= 0) waiting.splice(index, 1);
+            reject(new IsolateError('aborted'));
+          };
+          const entry = {
+            start,
+            reject,
+            cleanup: () => signal?.removeEventListener('abort', onQueuedAbort),
+          };
+          waiting.push(entry);
+          signal?.addEventListener('abort', onQueuedAbort, { once: true });
+        }
       });
     },
 
     async stop(): Promise<void> {
       stopped = true;
-      for (const entry of waiting.splice(0)) entry.reject(new IsolateError('stopped'));
+      for (const entry of waiting.splice(0)) {
+        entry.cleanup();
+        entry.reject(new IsolateError('stopped'));
+      }
       await Promise.all([...running].map((abort) => abort(new IsolateError('stopped'))));
     },
   };

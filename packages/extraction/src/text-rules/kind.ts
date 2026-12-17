@@ -15,10 +15,12 @@ import { RULE_CONFIDENCE, scored, type Fields } from './util.js';
 const INVOICE = /RECHNUNG|INVOICE/;
 const TILL_RECEIPT = /KASSABON|KASSENBON|\bBON\b|BELEG|RECEIPT|QUITTUNG/;
 /** The credit note words of the model path; "Stornobedingungen" in the terms of an invoice is no credit note. */
-const CREDIT_NOTE = /GUTSCHRIFT|CREDIT NOTE|CREDIT MEMO|STORNO(?!BEDING|GEB|KOST|FRIST)/;
+const CREDIT_NOTE = /GUTSCHRIFT|CREDIT NOTE|CREDIT MEMO|STORNO(?!BEDING|GEB|KOST|FRIST)|RECHNUNGSKORREKTUR|KORREKTURRECHNUNG/;
+/** The correction words hold "Rechnung" but name no invoice: they stand for a credit note, as in the title check. */
+const CORRECTION = /RECHNUNGSKORREKTUR|KORREKTURRECHNUNG/g;
 /** A text run that begins with a credit word, or with an invoice word ("Rechnung an" is the label of the recipient). */
 const CREDIT_RUN = /^(?:gutschrift|credit\s+(?:note|memo)|storno(?!bedingung|gebühr|gebuehr|kosten|frist)|rechnungskorrektur|korrekturrechnung)/i;
-const INVOICE_RUN = /^(?:rechnung(?!\s+an\b)|invoice|tax\s+invoice)\b/i;
+const INVOICE_RUN = /^(?:rechnung(?!\s+an\b)|invoice(?!\s+to\b)|tax\s+invoice)\b/i;
 /** The title of a document is in its first lines. */
 const TITLE_LINES = 12;
 
@@ -36,7 +38,7 @@ export function readKind(ctx: TextContext): KindReading {
   const runs = ctx.lines.slice(0, TITLE_LINES).flatMap((line) => line.text.split('  ').map((run) => run.trim()));
   const creditTitle = runs.some((run) => CREDIT_RUN.test(run));
   const invoiceTitle = runs.some((run) => INVOICE_RUN.test(run));
-  const keyword: DocumentKind | undefined = INVOICE.test(upper) ? 'invoice' : TILL_RECEIPT.test(upper) ? 'till_receipt' : undefined;
+  const keyword: DocumentKind | undefined = INVOICE.test(upper.replace(CORRECTION, ' ')) ? 'invoice' : TILL_RECEIPT.test(upper) ? 'till_receipt' : undefined;
   if (creditTitle && invoiceTitle) return { kind: undefined, creditWordElsewhere: true, conflict: true };
   if (creditTitle) return { kind: 'credit_note', creditWordElsewhere: true, conflict: false };
   return { kind: keyword, creditWordElsewhere: CREDIT_NOTE.test(upper), conflict: false };

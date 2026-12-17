@@ -9,9 +9,10 @@ import { FILE_STORE, FileError, base64Length, decodeBase64, sanitizeFileName, sh
 import { MAX_FONT_FILE_BYTES } from '@marie/einvoice';
 import { LEDGER_STORE, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
+import { storedFileOf } from './engine.js';
 import { InvoicingError } from './errors.js';
 import { requireLayoutRef } from './layout-choice.js';
-import { LOGO_TYPES, MAX_LETTER_PAPER_BYTES, MAX_LOGO_BYTES, checkImagePixels, jpegFrame, type ImagePurpose } from './logo-image.js';
+import { LOGO_TYPES, MAX_LETTER_PAPER_BYTES, MAX_LOGO_BYTES, checkImageDimensions, checkImagePixels, jpegFrame, type ImagePurpose } from './logo-image.js';
 import { formatNumber, parsePattern } from './numbering.js';
 import {
   CONTACT_STORE,
@@ -28,7 +29,7 @@ export { readLogo } from './engine.js';
 
 export type Hint = z.output<typeof hintOutput>;
 
-export { MAX_LETTER_PAPER_BYTES, MAX_LETTER_PAPER_PIXELS, MAX_LOGO_BYTES, LOGO_TYPES, checkImagePixels, checkLogoPixels, imagePixelSize } from './logo-image.js';
+export { MAX_LETTER_PAPER_BYTES, MAX_LETTER_PAPER_PIXELS, MAX_LOGO_BYTES, LOGO_TYPES, checkImageDimensions, checkImagePixels, checkLogoPixels, imagePixelSize } from './logo-image.js';
 
 /**
  * A file that may become a logo: one that `organization_logo.store` marked as a logo of this organization (a receipt's image is not one,
@@ -42,6 +43,10 @@ export async function requireLogoFile(context: HandlerContext, fileId: string | 
   if (logo === undefined) throw new InvoicingError('file_not_found', `${field} is not a stored logo of this organization. Store the image with organization_logo.store first.`);
   if (!LOGO_TYPES.has(logo.mimeType)) throw new InvoicingError('unsupported_logo', `The ${what} (${field}) must be a PNG or JPEG image.`);
   if (logo.size > limit) throw new InvoicingError('unsupported_logo', `The ${what} is ${logo.size} bytes; the limit is ${limit} bytes (${limit / 1024 / 1024} MB).`);
+  // The size of the picture too, from its header (nothing is inflated here): a letter paper that is stored as a file may be larger than a logo may be, and such
+  // a file chosen as a logo or a further image would refuse every render. Whether the data inflates is checked where the image is drawn.
+  const image = await storedFileOf(context, fileId);
+  if (image !== undefined) checkImageDimensions(image.bytes, logo.mimeType, purpose);
 }
 
 /** The type of a logo, decided from its bytes: PNG or JPEG only, and no JPEG in CMYK (browsers and PDF viewers disagree on its colours). */

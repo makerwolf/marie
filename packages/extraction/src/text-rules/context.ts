@@ -38,7 +38,7 @@ export interface TextContext {
   readonly lines: readonly LayoutLine[];
   /** All lines, one per row. */
   readonly text: string;
-  /** Lower case, letters and digits only (the form `taxNoteOf` reads). */
+  /** Lower case, letters and digits only. */
   readonly compact: string;
   /** The labels of a line, found once. */
   labelsOf(index: number): readonly LabelMatch[];
@@ -162,7 +162,18 @@ export function createContext(layout: readonly LayoutLine[]): TextContext | null
       const near = lines[k];
       if (near === undefined || near.page !== line.page || Math.abs(near.y - line.y) > line.height) continue;
       const chain = leftChain(k, x, null);
-      if (chain !== null) return chain;
+      if (chain === null) continue;
+      // a label with a value of its own further right is used up: the value in between is not its (as on one line)
+      const nearest = chain[0] as Placed;
+      let reach = near.text.length;
+      for (let c = nearest.label.end; c < near.text.length; c++) {
+        if ((near.xs[c] ?? 0) >= x) {
+          reach = c;
+          break;
+        }
+      }
+      if (hasForeignNumber(near.text.slice(nearest.label.end, reach))) continue;
+      return chain;
     }
     return [];
   };
@@ -202,7 +213,7 @@ export function createContext(layout: readonly LayoutLine[]): TextContext | null
   };
 
   const governingDetail = (index: number, span: Span): readonly Governing[] => {
-    const key = `${index}:${span.start}`;
+    const key = `${index}:${span.start}:${span.end}`;
     let found = remembered.get(key);
     if (found === undefined) {
       found = detail(index, span);
