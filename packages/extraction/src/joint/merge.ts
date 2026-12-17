@@ -15,6 +15,14 @@ import type { Prediction } from '../schema.js';
 /** Changes with every change of how the two readings are put together; stored with the run (together with the version of the rules). */
 export const JOINT_VERSION = 'joint-1';
 
+/**
+ * The fields of a reading by rules that make it worth keeping (ADR-0060): the same test for a reading without a model and for one next to a model that failed.
+ * The server (`rulesUseful` in `extraction-job.ts`, which does not load this package at start) and the benchmark apply it; a test holds the two together.
+ */
+export function rulesUseful(fields: object): boolean {
+  return ['gross', 'issueDate', 'documentNumber', 'supplierVatId'].some((name) => (fields as Record<string, { value?: unknown } | undefined>)[name]?.value != null);
+}
+
 /** The three reasons this function adds. */
 export const JOINT_REASONS = ['readers_agree', 'readers_differ', 'read_by_rules'] as const;
 

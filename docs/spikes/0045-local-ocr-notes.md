@@ -170,3 +170,34 @@ The rules of ADR-0060 over the recognised text of 315 scans and photos of the de
 Net and tax could not be judged (where the gross was right and the net differed, the label holds no tax at all). Beside `gemma4:12b` on 100 scans the gross is the same in
 53 of 54 cases and the date in 63 of 63. On the 152 scans of the held-out split (finished code): issue date 66 % right and 1.3 % wrong, gross 59 % and 4.6 %, VAT id 82 % and
 13 % of the few labelled ones; the sign of an only amount was corrected in between. The decisions that follow are in ADR-0060 "As built (2026-12-17, slice 4)".
+
+## Scaling of the boxes (2026-12-17)
+
+Finding M-9 of the review: the page was given to the text finder with each side rounded to a multiple of 32, so x and y were scaled by different
+factors (about 1 % on A4, 3 to 6 % on a long narrow till receipt), and the boxes were scaled back by width and height whatever their angle. Since this
+change (`OCR_VERSION` ends in `-2`) the page is scaled by one factor, padded with white on the right and at the bottom to the next multiple of 32, and
+a box whose centre lies in the padding is dropped. A unit test with fake networks checks a slanted (30 degrees) and an upright box on a page of 330 x 170
+pixels: place, size and angle (the test fails with the old code).
+
+Measured on synthetic pages only, with the real models and the box geometry of the old code ("before"), the new one ("one scale") and an exact
+transformation of every box of the stretched map ("exact", corner points scaled, smallest rectangle taken again):
+
+| Pages | Before | One scale | Exact |
+|---|---|---|---|
+| 20 receipts of `packages/bench/fixtures/synthetic` as PDF, clean and slanted 3, 8, 15 degrees and sideways: of 180 printed values found, in each of the 5 variants | 166 | 166 | 166 |
+| 24 generated till receipts (aspect 1:4, 1:6, 1:8; slant 0, 3, 8, 15 degrees; upright and sideways): of 1104 printed lines found | 1099 | 1096 | 1100 |
+| the same, upright only: mean distance of a box centre from the true one, in text heights | 0.040 | 0.034 | 0.040 |
+| 1:8 upright, no slant: the same distance | 0.093 | 0.045 | 0.093 |
+| the same, upright: mean error of the angle of a box | below 0.6 degrees | below 0.5 degrees | below 0.6 degrees |
+
+Reading the table: the effect is small. On the 20 receipts nothing changes (the stretch is about 1 %). On narrow upright receipts the centres of the
+boxes get closer, most for the narrowest page. The angle was already good in the old code (the model's boxes are nearly level), so the exact
+transformation changes almost nothing and is no better than one scale. Sideways pages differ by a few lines in both directions (the boxes found of
+vertical text change with the shape of the input, 3 of 63 lines lost at 1:8 slant 8, 1 more found at slant 15): this is noise of the finder, not a trend
+that was shown. The pages are synthetic (a generated till receipt in one monospace font); real photos were not used here. The benchmark of the rules over
+`synthetic` reads no image (all 20 documents have a text layer), so it does not show this change.
+
+On real documents (the main session, 2026-12-17): the rules over the development split of the private set (reviewed labels, shares only), once with the
+old and once with the new geometry. No field moved by more than 0.1 percentage points (supplier's name and currency up by that much, all others the
+same), the weighted accuracy of the scanned PDFs rose by 0.2 points, and nothing fell. So the change removes the cause and neither helps nor harms the
+values read from real scans in a way that can be measured.

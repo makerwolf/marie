@@ -82,7 +82,12 @@ export function inProcessOcr(folder: string, version: string): OcrPort {
     version,
     read: async (document, signal) => {
       if (signal?.aborted) throw new Error('aborted');
-      return recogniseDocument(document, await (networks ??= loadNetworks(folder)), signal);
+      // a failed load is not kept: the next document tries again
+      networks ??= loadNetworks(folder).catch((error: unknown) => {
+        networks = undefined;
+        throw error;
+      });
+      return recogniseDocument(document, await networks, signal);
     },
   };
 }

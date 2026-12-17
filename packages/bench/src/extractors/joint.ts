@@ -3,7 +3,7 @@
  * server does when a model is set up. The supplier's name is the model's (the benchmark has no books, so there is no name from a VAT id). A model that fails on a document
  * leaves the values of the rules, as in the server; a document that is no PDF is read by the model alone.
  */
-import { JOINT_VERSION, mergeReadings, type TextOfDocument } from '@marie/extraction';
+import { JOINT_VERSION, mergeReadings, rulesUseful, type TextOfDocument } from '@marie/extraction';
 import type { Extractor, ExtractorInput } from '../extractor.js';
 import type { Prediction } from '../schema.js';
 
@@ -29,9 +29,9 @@ export function createJointExtractor(model: Extractor, rules: Extractor, readTex
         read = await model.extract(file, shared);
       } catch (error) {
         const text: Prediction = await readRules(file);
-        // the model failed: what the rules read stands (without their guess of the name), as on the server; no values at all is the model's failure
+        // the model failed: what the rules read stands (without their guess of the name) when it is useful (`rulesUseful`), as on the server; else it is the model's failure
         const { supplierName: _name, ...fields } = text.fields;
-        if (Object.keys(fields).length === 0) throw error;
+        if (!rulesUseful(fields)) throw error;
         return { fields };
       }
       return mergeReadings(await readRules(file), read);

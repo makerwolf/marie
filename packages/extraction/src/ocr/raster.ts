@@ -86,7 +86,11 @@ export function cutBox(image: Raster, box: Box, height: number, maxWidth: number
 export function turn(image: Raster, quarters: 0 | 1 | 2 | 3): Raster {
   if (quarters === 0) return image;
   const { width: w, height: h } = image;
-  const source = new Uint32Array(image.data.buffer, image.data.byteOffset, w * h);
+  // a view over a buffer needs an offset that is a multiple of 4 bytes; a raster that starts elsewhere is copied first
+  const source =
+    image.data.byteOffset % 4 === 0
+      ? new Uint32Array(image.data.buffer, image.data.byteOffset, w * h)
+      : new Uint32Array(Uint8Array.from(image.data.subarray(0, 4 * w * h)).buffer);
   const out = new Uint32Array(w * h);
   const width = quarters === 2 ? w : h;
   const height = quarters === 2 ? h : w;
