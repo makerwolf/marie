@@ -35,9 +35,9 @@ function pdfWithText(lines: readonly string[]): Buffer {
 }
 
 const NOTE = 'Steuerfrei - Innergemeinschaftliche Lieferung - Artikel 138 Richtlinie 2006/112/EC';
-const INVOICE_LINES = (note: string | null): string[] => [
+const INVOICE_LINES = (note: string | null, taxed = false): string[] => [
   'Muster Elektronik B.V.', 'Musterstraat 1, Amsterdam', 'Rechnung R-2026-77 vom 18.10.2026', 'Kunde: Beispiel e.U.',
-  'Position 1: Kabelset, Menge 10, Summe 100,00 EUR', 'Nettobetrag 100,00 EUR  USt 0 % 0,00 EUR  Gesamt 100,00 EUR', ...(note === null ? [] : [note]),
+  'Position 1: Kabelset, Menge 10, Summe 100,00 EUR', taxed ? 'Nettobetrag 100,00 EUR  USt 20 % 20,00 EUR  Gesamt 120,00 EUR' : 'Nettobetrag 100,00 EUR  USt 0 % 0,00 EUR  Gesamt 100,00 EUR', ...(note === null ? [] : [note]),
 ];
 
 /** What a model would read: 100,00 net, no tax. */
@@ -57,15 +57,16 @@ describe('the extraction job reads a tax note of the document', () => {
   async function withModel(options: Parameters<typeof startMockOllama>[0] & object) {
     const mock = await startMockOllama({ ...VISION_MODEL, ...options });
     mocks.push(mock);
-    const job = new ExtractionJob({ // the rules read no text here: these tests are about the model alone (the joint reading has its own file)
-      pdfText: async () => ({ lines: [], layout: [] }), extractorFor: (url, model) => createOllamaVision({ model, baseUrl: url, timeoutMs: 5000 }), log: () => undefined });
+    // The text layer is read once and goes to the extractor (the note of the document) and to the rules beside it (ADR-0060 slices 3 and 4).
+    const job = new ExtractionJob({
+      extractorFor: (url, model) => createOllamaVision({ model, baseUrl: url, timeoutMs: 5000 }), log: () => undefined });
     const env = setup({ extraction: job, extractionSetting: { url: mock.url, model: 'vision-test:8b' } });
     await run(env, 'tax_profile.set', { validFrom: '2026-01-01', vatScheme: 'AT:standard', vatBasis: 'cash', vatFilingFrequency: 'monthly', profitVatTreatment: 'net' });
     await run(env, 'chart.install_country_template', { vatScheme: 'AT:standard', on: '2026-01-01' });
     return { job, env };
   }
-  const read = async (env: ReturnType<typeof setup>, job: ExtractionJob, note: string | null, direction: 'expense' | 'income' = 'expense') => {
-    const captured = await run(env, 'receipt.capture', { fileName: 'scan.pdf', contentBase64: encodeBase64(pdfWithText(INVOICE_LINES(note))), direction });
+  const read = async (env: ReturnType<typeof setup>, job: ExtractionJob, note: string | null, direction: 'expense' | 'income' = 'expense', taxed = false) => {
+    const captured = await run(env, 'receipt.capture', { fileName: 'scan.pdf', contentBase64: encodeBase64(pdfWithText(INVOICE_LINES(note, taxed))), direction });
     await job.idle();
     const receipt = await run(env, 'receipt.get', { id: captured['receipt'].id });
     const fields = Object.fromEntries((receipt['extraction'].fields as { name: string }[]).map((field) => [field.name, field]));
@@ -133,7 +134,7 @@ describe('the extraction job reads a tax note of the document', () => {
   it('leaves the line with tax to the usual rules', async () => {
     const taxed = JSON.stringify({ ...JSON.parse(reading('NL123456789B01')), taxTotal: '20,00', grossTotal: '120,00', taxLines: [{ rate: '20 %', base: '100,00', tax: '20,00', subject: 'Kabelset' }] });
     const { job, env } = await withModel({ chat: taxed });
-    const { receipt, fields } = await read(env, job, NOTE);
+    const { receipt, fields } = await read(env, job, NOTE, 'expense', true);
     expect(receipt['lines']).toMatchObject([{ taxCodeKey: null, tax: 2_000 }]);
     expect(fields['lineTaxCodes']).toBeUndefined();
   });

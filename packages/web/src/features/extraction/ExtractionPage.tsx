@@ -24,6 +24,12 @@ function useRefreshAfterChange() {
   };
 }
 
+function stateKey(setting: Setting) {
+  if (setting.state === 'ollama') return 'extractionSetup.state.ollama' as const;
+  if (setting.state === 'off') return setting.textRecognition ? ('extractionSetup.state.offOcr' as const) : ('extractionSetup.state.off' as const);
+  return setting.textRecognition ? ('extractionSetup.state.undecidedOcr' as const) : ('extractionSetup.state.undecided' as const);
+}
+
 function StateCard({ setting, canCheck }: { setting: Setting; canCheck: boolean }) {
   const { t } = useI18n();
   // Opening the page checks the stored address and shows the result; it changes nothing.
@@ -33,7 +39,7 @@ function StateCard({ setting, canCheck }: { setting: Setting; canCheck: boolean 
       <h2 id="extraction-state" className="h3">
         {t('extractionSetup.state.title')}
       </h2>
-      <p data-testid="extraction-state-text">{t(`extractionSetup.state.${setting.state}${setting.state !== 'ollama' && setting.textRecognition ? 'Ocr' : ''}` as const)}</p>
+      <p data-testid="extraction-state-text">{t(stateKey(setting))}</p>
       {setting.state === 'ollama' && (
         <dl className="facts">
           <dt>{t('extractionSetup.state.address')}</dt>
