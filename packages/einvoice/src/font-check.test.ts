@@ -99,3 +99,29 @@ describe('the glyph check of the renderer', () => {
     expect(loads).toBe(1);
   });
 });
+
+/** The font file with one table changed: `rename` gives the table another tag (it is then missing), `fill` overwrites the table's bytes. */
+function withTable(bytes: Uint8Array, tag: string, change: { rename: string } | { fill: number }): Uint8Array {
+  const copy = new Uint8Array(bytes);
+  const view = new DataView(copy.buffer);
+  const count = view.getUint16(4);
+  for (let i = 0; i < count; i += 1) {
+    const entry = 12 + 16 * i;
+    if (String.fromCharCode(...copy.subarray(entry, entry + 4)) !== tag) continue;
+    if ('rename' in change) copy.set(new TextEncoder().encode(change.rename), entry);
+    else copy.fill(change.fill, view.getUint32(entry + 8), view.getUint32(entry + 8) + view.getUint32(entry + 12));
+    return copy;
+  }
+  throw new Error(`no table ${tag}`);
+}
+
+describe('the trial embedding of an uploaded font', () => {
+  it('refuses a file with a damaged glyph or location table, or without head or post', () => {
+    const lora = file('lora');
+    expect(checkFontFile(lora).ok).toBe(true);
+    expect(checkFontFile(withTable(lora, 'glyf', { fill: 0xff }))).toMatchObject({ ok: false, code: 'font_unreadable' });
+    expect(checkFontFile(withTable(lora, 'loca', { fill: 0x7f }))).toMatchObject({ ok: false, code: 'font_unreadable' });
+    expect(checkFontFile(withTable(lora, 'head', { rename: 'hexd' }))).toMatchObject({ ok: false, code: 'font_unreadable' });
+    expect(checkFontFile(withTable(lora, 'post', { rename: 'pust' }))).toMatchObject({ ok: false, code: 'font_unreadable' });
+  });
+});

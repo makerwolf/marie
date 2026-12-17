@@ -4,6 +4,7 @@
  * of the file (OS/2 `fsType`) and nothing else: whether a licence allows the use in documents is the person's question.
  */
 import { createRequire } from 'node:module';
+import PDFDocument from 'pdfkit';
 import type { FontScript } from './fonts.js';
 
 const require = createRequire(import.meta.url);
@@ -11,13 +12,12 @@ const require = createRequire(import.meta.url);
 /** The part of a parsed font that the checks read (fontkit's object has more); tests hand fabricated ones to `checkParsedFont`. */
 export interface FontkitFont {
   hasGlyphForCodePoint(codePoint: number): boolean;
-  glyphForCodePoint(codePoint: number): { readonly advanceWidth: number };
+  glyphForCodePoint(codePoint: number): { readonly advanceWidth: number; readonly path?: { readonly commands: readonly unknown[] } | undefined };
   readonly availableFeatures: readonly string[];
   readonly variationAxes?: Readonly<Record<string, unknown>> | undefined;
   readonly familyName?: string | undefined;
   readonly 'OS/2'?: { readonly fsType?: Readonly<Record<string, boolean>> | number | undefined } | undefined;
   readonly unitsPerEm?: number | undefined;
-  createSubset?(): { includeGlyph(glyph: unknown): number };
 }
 const fontkit = require('fontkit') as { create(buffer: Buffer): FontkitFont | { readonly fonts?: unknown } };
 
@@ -116,25 +116,39 @@ export function checkFontFile(bytes: Uint8Array): FontFileCheck {
   if (font === undefined) return { ok: false, code: 'font_unreadable' };
   try {
     const result = checkParsedFont(font);
-    // PDFKit embeds a subset of the font: a file that reads but cannot be subset would fail only when a document is drawn.
-    return result.ok && !subsetWorks(font) ? { ok: false, code: 'font_unreadable' } : result;
+    // PDFKit embeds a subset of the font: a file that reads but cannot be embedded would fail only when a document is drawn, so it is embedded on trial.
+    return result.ok && !embedsOnTrial(font, bytes) ? { ok: false, code: 'font_unreadable' } : result;
   } catch {
     // fontkit reads the tables lazily: a damaged file shows only when a table is used.
     return { ok: false, code: 'font_unreadable' };
   }
 }
 
+/** What the throw-away document of the trial draws: the letters and signs every document needs, with umlauts, the euro sign and digits. */
+const TRIAL_TEXT = 'Rechnung Ää Öö Üü ß € 0123456789 Hg';
+
 /**
- * The part of PDFKit's embedding that can be tried at once: units per em above 0, and a subset that takes the glyphs of 'A' and the space (this reads the tables a subset needs, so
- * a file without them throws here and not when a document is drawn). The encoding of the subset runs in a stream in a later tick in fontkit and is not tried here.
+ * Embeds the font in a small throw-away PDF/A document as PDFKit does for an invoice (subset, encoding, font descriptor) and finishes it, so a file whose
+ * tables read but whose glyph data or `head`, `post` or `OS/2` tables are damaged is refused now and not when an invoice is drawn. In the installed PDFKit
+ * (0.21) and fontkit (3) the subset is encoded synchronously while the document ends, so the trial is synchronous and an error is thrown here, in the
+ * caller's tick: nothing is left running.
  */
-function subsetWorks(font: FontkitFont): boolean {
+function embedsOnTrial(font: FontkitFont, bytes: Uint8Array): boolean {
   if (!(typeof font.unitsPerEm === 'number' && font.unitsPerEm > 0)) return false;
-  if (font.createSubset === undefined) return true;
-  const subset = font.createSubset();
-  subset.includeGlyph(font.glyphForCodePoint(0x41));
-  subset.includeGlyph(font.glyphForCodePoint(0x20));
-  return true;
+  try {
+    // fontkit reads a glyph whose location lies outside the glyph table as an empty one and embeds it: letters without an outline are as unusable as a failed embedding
+    if (!['H', 'o', '0'].every((char) => (font.glyphForCodePoint(char.codePointAt(0) as number).path?.commands.length ?? 0) > 0)) return false;
+    const document = new PDFDocument({ size: 'A5', pdfVersion: '1.7', subset: 'PDF/A-3b', tagged: false, autoFirstPage: true });
+    // the pages are not kept: the data events are only drained
+    document.on('data', () => undefined);
+    document.on('error', () => undefined);
+    document.registerFont('trial', Buffer.from(bytes));
+    document.font('trial').fontSize(10).text(TRIAL_TEXT, 20, 20);
+    document.end();
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /** The checks on a parsed font, in the order a person should fix them: variable, embedding flags, required characters. */
