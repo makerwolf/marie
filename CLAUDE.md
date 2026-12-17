@@ -18,7 +18,9 @@ practice allows is designed in, also when the owner's data has none.
   [docs/handbuch/](docs/handbuch/README.md) (German; `befehle/` is
   generated). A change of a screen changes the handbook page of its area.
 - Open points: [docs/OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md),
-  [docs/TAX_ADVISOR_QUESTIONS.md](docs/TAX_ADVISOR_QUESTIONS.md).
+  [docs/TAX_ADVISOR_QUESTIONS.md](docs/TAX_ADVISOR_QUESTIONS.md), with provisional
+  answers from the sources (2026-12-17, read by no tax advisor) in
+  [docs/TAX_ADVISOR_PROVISIONAL_ANSWERS.md](docs/TAX_ADVISOR_PROVISIONAL_ANSWERS.md).
 - Small things waiting for a bundled run: "Backlog" at the end of this file.
 
 ## Language
@@ -166,6 +168,19 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   it per folder).
 
 ## Backlog (small, bundle into one run)
+
+- Real use (the owner, 2026-12-17): the import of the real sevdesk export ran
+  on the production server and succeeded, and the bank fetch through YAXI
+  works there without errors. Items below that say "never run with the real
+  export" or "with the real account" are older than this; what the owner did
+  not name (single screens, the comparison with the filed figures) stays open.
+- Differences between MARIE and the sources (2026-12-17, the table at the top of
+  docs/TAX_ADVISOR_PROVISIONAL_ANSWERS.md; nothing changed in the program yet):
+  first the sign of line 067 of the U 30 (Q-18: a negative input tax of a
+  whole period must be entered positive, MARIE writes it negative), then the
+  prepayment of a foreign service (Q-06 d), the limits of a zero-emission car
+  (Q-31), the notice to the tax office for a split of the input tax (Q-80)
+  and line 9233 under the gross method (Q-78 b).
 
 - Agent guides (ADR-0058, built 2026-12-16): the server sends core rules and
   the guides `basics`, `booking`, `import` as instructions, resources, prompts
@@ -1197,12 +1212,17 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
 
 - Review of 2026-12-17 (H, M and L items built 2026-12-17, migration 0099; the
   findings file is local, `.claude/handover/review-findings-2026-12-17.md`):
-  open are M-9 (scaling of the text boxes in the text recognition; needs a
-  measurement on scans), L-1 (fetching and checking the OCR model files; the
-  Apache-2.0 licence text of the models is missing in the Docker image: before
-  publishing) and the rest of M-18 (a font is not embedded on trial at the
-  upload; `validate.ts` has no OTF and no JPEG case). M-19 point 2 did not hold
-  (a collective payment of a foreign-currency receipt cannot occur).
+  M-9, L-1 and the rest of M-18 were built on 2026-12-17 (no migration): the
+  page goes to the text finder with one scale and white padding (`OCR_VERSION`
+  ends in `-2`; on real scans no field moved by more than 0.1 points, spike
+  0045), the model fetch reads a bounded stream, the model files are checked
+  by SHA-256 once per process, the Apache-2.0 text and a notice lie beside the
+  models in the Docker image (the copy was tried alone, the image was not
+  built), an uploaded font is embedded on trial, and the validator has JPEG
+  letter papers and an OTF font (the OTF case only with `MARIE_VALIDATE_OTF`,
+  no such font is in the repository). A font whose `loca` points outside
+  `glyf` is refused by three letters without an outline only. M-19 point 2 did
+  not hold (a collective payment of a foreign-currency receipt cannot occur).
   `text-rules-3`: thresholds set from invented documents, measured on the
   development split only; a document with several currencies has the one at its
   total. `bank_transaction.suggest_entries` gives documents only with
@@ -1231,6 +1251,16 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   and passed alone.
 
 ## Waiting for the owner
+
+- Before publishing and the tax answers (2026-12-17): no migration; `pnpm
+  web:build` is not needed, restart the server; the installations:
+  `deploy/marie update` (the image then carries the licence of the models).
+  Read the table at the top of docs/TAX_ADVISOR_PROVISIONAL_ANSWERS.md and
+  decide which differences are to be built. Look whether any VAT return that
+  was filed from MARIE has an amount in line 067 (its sign would be wrong,
+  Q-18). If a private share of telephone or internet was booked in 2026: the
+  split of the input tax is to be notified to the tax office in writing by
+  2026-12-31 (§ 12 Abs 2 Z 1 lit b UStG, Q-80; ask the tax advisor).
 
 - Receipts dated before 2025 (2026-12-17): `pnpm web:build`, restart the
   server (no migration); the installation on port 3950: `deploy/marie

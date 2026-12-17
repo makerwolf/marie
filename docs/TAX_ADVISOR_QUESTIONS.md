@@ -4,6 +4,10 @@ Date: 2026-11-26, research added 2026-11-29, second check 2026-12-01. Status: co
 project's notes; nothing in this document is an answer, and nothing in it is
 tax or legal advice.
 
+Provisional answers to every question, found in the sources on 2026-12-17 and
+read by no tax advisor, are in
+[TAX_ADVISOR_PROVISIONAL_ANSWERS.md](TAX_ADVISOR_PROVISIONAL_ANSWERS.md).
+
 ### Research of 2026-11-29
 
 Each question now carries a line "Research 2026-11-29" with what the
