@@ -210,9 +210,10 @@ without a line number. The XSD has no field for either, so FinanzOnline
 computes them. **[read]** MARIE's `estimatePayable` computes
 `sum(tax on 022, 124, 029, 006, 037, 052, 007, 072, 125, 073, 008, 088) + 056 + 057 + 048 + 044 + 032 - (060 + 061 + 083 + 065 + 066 + 082 + 087 + 089 + 064 - 062)`
 with each tax = base x rate rounded half away from zero to the cent.
-**[inferred]**, including the sign of 062 and the rounding. It refuses to
-compute when 063, 067 or 090 is set, because their effect on 095 is not
-stated. The result is for display only and never written to the XML.
+**[inferred]**, including the sign of 062 and the rounding. Since 2026-12-18
+line 090 is added to the tax and line 067 is taken off the input tax (section
+6, "Signs"); it refuses to compute only when 063 is set, because its effect on
+095 is not stated. The result is for display only and never written to the XML.
 
 Not implemented: the three FinanzOnline-state checks, and the "ARE" rule for
 corrections (the model has no correction flag).
@@ -233,7 +234,17 @@ corrections under § 16 Abs 1 and 3; note 35: 090 is for other corrections,
 Implemented as: a negative rate base becomes no line, and `tax(base)` (negative)
 goes to 090; a negative input tax (060) becomes no line and goes to 067. **[inferred]**
 as an application of the quoted rule: that the "negative amount" is the tax on
-the negative base and that the sign is kept as is. Negative exempt or
+the negative base.
+
+Signs (2026-12-18, Q-17 and Q-18): the BMF note "Entgeltsänderungen in der
+Umsatzsteuervoranmeldung", example 2.2 **[read]**, shows line 082 with the fixed
+sign "-" and line 048 with "+", and enters one reduction as 067 = +1 000 and
+090 = -1 000. So both correction lines point towards the amount payable: a
+negative 090 lowers the tax, a positive 067 lowers the deductible input tax.
+Until 2026-12-18 MARIE wrote a negative input tax into 067 with its negative
+sign, which would have lowered the amount payable instead of raising it; now
+067 = -(negative 060 or 065). A return prepared before keeps its stored lines.
+No example was found for line 063. Negative exempt or
 acquisition bases throw: no rule found.
 
 ### 7. Test transmission by file upload
@@ -293,7 +304,7 @@ The BMF sample XML cannot be validated as is: it holds placeholders such as
 - 056, 057, 048, 044, 032 and 065 carry tax amounts.
 - Formula of the payable amount, the sign of 062, rounding half away from zero.
 - Tax of rate lines = base x rate; 065 = acquisition tax of 072..125.
-- Which sign convention the corrections 063, 067, 090 have in the XML (the XSD allows both signs).
+- Which sign convention the correction 063 has in the XML (the XSD allows both signs; 067 and 090: section 6, "Signs").
 - ASCII-only output with `iso-8859-1` declaration is accepted by FinanzOnline.
 - "ZRBIS > lfd. Monat" is applied literally (period end after the current month is an error).
 
@@ -304,7 +315,7 @@ The BMF sample XML cannot be validated as is: it holds placeholders such as
 - Quarter encoding; how a correction of an earlier return is marked in the XML.
 - Official sample XML with real values, and the BMF checks that depend on FinanzOnline state.
 - `herstellerid` for a project without its own VAT ID (REQUIREMENTS_AT 4.4).
-- Whether 063, 067 and 090 are added to or subtracted from the payable amount.
+- Whether 063 is added to or subtracted from the payable amount.
 - Preliminary status of the 124/125 change (law "noch nicht beschlossen" in the Versions document); re-read the BMF page before a release.
 - Rates before 07/2026 and the 01/2022 XSD: not implemented (periods before 2026-07 are refused).
 

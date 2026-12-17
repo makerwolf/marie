@@ -781,9 +781,9 @@ describe.skipIf(!databaseTestsEnabled)('sevdesk import on PostgreSQL', () => {
         expect(entry['lines'].map((line: any) => line.amount).sort((a: number, b: number) => a - b)).toEqual([-10000, -2000, 12000]);
         const transactions = (await run(org, 'bank_transaction.list', { bankAccountId: bank?.id, limit: 100, order: 'oldest' }))['transactions'] as Array<Record<string, any>>;
         expect(transactions.find((transaction) => transaction['bankReference'] === 'sevdesk:352')).toMatchObject({ state: 'matched' });
-        // the input tax of October is reduced by the tax of the credit note (the VAT return shows it on its correction line 067, as for any credit note of a supplier)
+        // the input tax of October is reduced by the tax of the credit note (the VAT return shows it on its correction line 067 as a positive amount, as for any credit note of a supplier)
         const october = ((await run(org, 'vat_return.compute', { period: { kind: 'month', year: 2026, month: 10 } }))['lines'] as Array<Record<string, any>>).filter((line) => line['amount'] !== 0);
-        expect(october.map((line) => [line['lineKey'], line['amount']])).toEqual([['067', -2000]]);
+        expect(october.map((line) => [line['lineKey'], line['amount']])).toEqual([['067', 2000]]);
         // the other revenue voucher (account 102) stays an income receipt
         expect(await receiptOf('RN-7011')).toMatchObject({ direction: 'income', kind: 'other' });
       });
