@@ -486,6 +486,23 @@ describe.skipIf(!databaseTestsEnabled)('bank matching on PostgreSQL', () => {
       expect((await suggest(orgs.main, (far as { id: string }).id, { text: 'muller' })).map((entry) => [entry.entryId, entry.step])).toEqual([[early['entry'].id, 2]]);
       expect((await suggest(orgs.main, (far as { id: string }).id, { text: 'REF-DB-99 120,00' })).map((entry) => entry.entryId)).toEqual([early['entry'].id]);
 
+      // without receipts:read the documents of a receipt are not read at all: no field, no step 1, no hit of the payment reference or the number (H-6 decision)
+      const as = async (scopes: string[], id: string, extra: Record<string, unknown> = {}) => {
+        const result = await executor.execute('bank_transaction.suggest_entries', { id, ...extra }, { ...ctx(orgs.main), actor: { type: 'user', id: orgs.main.user, scopes: new Set(scopes) } });
+        if (result.status !== 'executed') throw new Error(JSON.stringify(result));
+        return (result.output as { entries: Found[] }).entries;
+      };
+      const farId = (far as { id: string }).id;
+      const debitId = (debit as { id: string }).id;
+      // (the number and the name are in the description of the entry too, which every reader of the ledger sees; the payment reference is on the receipt only)
+      expect((await as(['bank:read', 'ledger:read', 'invoices:read'], farId, { text: 'REF-DB-99' })).map((entry) => entry.entryId)).toEqual([]);
+      expect((await as(['bank:read', 'ledger:read', 'receipts:read'], farId, { text: 'REF-DB-99' })).map((entry) => entry.entryId)).toEqual([early['entry'].id]);
+      const hidden = await as(['bank:read', 'ledger:read', 'invoices:read'], debitId);
+      expect(hidden).toEqual([expect.objectContaining({ entryId: early['entry'].id, documents: [] })]);
+      expect(hidden[0]?.step).not.toBe(1);
+      expect(JSON.stringify((hidden[0] as { reasons?: unknown } | undefined)?.reasons)).not.toMatch(/number_in_remittance|number_differs/);
+      expect((await as(['bank:read', 'ledger:read', 'receipts:read'], debitId))[0]).toMatchObject({ step: 1, documents: [{ kind: 'receipt', number: 'ER-DB-4711' }] });
+
       // an invoice payment recorded by hand, posted: it has its sequence number
       const contact = (await run(orgs.main, 'contact.create', { name: 'Hand Kunde GmbH', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321' }))['contact'].id;
       const invoice = await issued(orgs.main, contact, 700_00);
