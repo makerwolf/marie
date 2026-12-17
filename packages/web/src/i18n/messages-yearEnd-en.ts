@@ -29,7 +29,8 @@ export const yearEndEn: Record<keyof typeof yearEndDe, string> = {
   'yearEnd.note.planned_depreciation.link': 'Open the asset register {year}',
   'yearEnd.note.gross_method':
     'You count VAT inside income and expenses (gross method). The amounts therefore stand without VAT; the VAT appears in lines of its own.',
-  'yearEnd.note.non_deductible_input_tax_in_line': 'Input tax that you may not deduct stays in the line of the expense it belongs to.',
+  'yearEnd.note.non_deductible_input_tax_in_vat_paid':
+    'Input tax of expenses that you may not deduct is shown in the line of VAT paid (9233), not in the line of the expense (source: E 2 note 24; not reviewed by a tax advisor). The totals do not change.',
   'yearEnd.note.non_deductible_without_correction_line':
     'This form has no correction line for an expense that is only partly deductible. The part that is not deductible is not taken out.',
   'yearEnd.note.unassigned_accounts':
@@ -57,6 +58,7 @@ export const yearEndEn: Record<keyof typeof yearEndDe, string> = {
   'yearEnd.part.non_deductible_share': 'part that is not deductible',
   'yearEnd.part.vat_received': 'VAT received',
   'yearEnd.part.vat_paid': 'input tax paid',
+  'yearEnd.part.vat_paid_non_deductible': 'input tax of expenses not deducted',
   'yearEnd.part.tax_office_payment': 'payment to the tax office',
   'yearEnd.part.tax_office_credit': 'credit from the tax office',
   'yearEnd.account.countsAs': 'Counts as {category}',

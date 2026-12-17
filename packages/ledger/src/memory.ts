@@ -32,6 +32,7 @@ import {
   type JournalEntrySummary,
   type LedgerRepository,
   type LinePosition,
+  type NonDeductibleTaxLine,
   type VatLine,
   type NewDraft,
   type NewTaxProfilePeriod,
@@ -341,6 +342,19 @@ export class InMemoryLedgerRepository implements LedgerRepository {
     return lines
       .filter((line) => line.sourceType !== 'opening')
       .map((line) => ({ ...line, entryHasTax: entries.get(line.entryId)?.lines.some((candidate) => candidate.tax !== undefined) ?? false }));
+  }
+
+  async nonDeductibleTaxLines(range: { readonly from: string; readonly to: string }): Promise<readonly NonDeductibleTaxLine[]> {
+    const expenseIds = this.#accounts.filter((a) => a.kind === 'expense').map((a) => a.id);
+    const entries = new Map(this.#entries.map((entry) => [entry.id, entry]));
+    const result: NonDeductibleTaxLine[] = [];
+    for (const line of await this.accountLines(expenseIds, range)) {
+      if (line.sourceType === 'opening') continue;
+      const tax = entries.get(line.entryId)?.lines[line.position - 1]?.tax;
+      if (tax === undefined || tax.amount === 0 || line.amount !== tax.baseAmount + tax.amount) continue;
+      result.push({ ...line, nonDeductibleTax: tax.amount });
+    }
+    return result;
   }
 
   async vatMovements(range: { readonly from?: string | undefined; readonly to?: string | undefined }): Promise<readonly AccountMovement[]> {
