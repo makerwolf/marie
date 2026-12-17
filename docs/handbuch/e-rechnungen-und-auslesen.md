@@ -199,6 +199,8 @@ MARIE vergleicht die beiden Ergebnisse:
 
 - Haben beide denselben Wert gelesen und steht er bei der passenden Bezeichnung, trägt das Feld **Im Dokument
   gefunden**.
+- Das Belegdatum braucht keine Bezeichnung, wenn es das einzige Datum auf dem Bild ist, und der Bruttobetrag keine,
+  wenn er der einzige Geldbetrag ist. So ist es auf vielen Kassabons.
 - Hat die Texterkennung den Wert nicht gefunden, steht **Bitte prüfen** mit dem Satz „Die Texterkennung hat diesen Wert
   nicht im Bild gefunden. Vergleichen Sie ihn mit dem Dokument.“ Das heißt nicht, dass er falsch ist.
 
@@ -389,8 +391,9 @@ Befehle (Details in [befehle/receipt.md](befehle/receipt.md)):
   E-Rechnung“; die Seite sagt es nicht, nur das Protokoll des Servers.
 - Das Modell: nicht über den Server mit einer anderen Maschine oder im Docker-Abbild ausprobiert. Die Qualität auf
   echten Belegen ist nur stichprobenartig geprüft.
-- Die Texterkennung für Scans und Fotos wurde nur an erfundenen Testbelegen gemessen; zerknittertes oder verblasstes
-  Papier, Stempel und Handschrift wurden nicht versucht. Ein PDF, das neben gescannten Seiten auch echten Text enthält,
+- Die Texterkennung für Scans und Fotos kann sich irren wie das Modell: Haben beide eine undeutliche Ziffer gleich
+  falsch gelesen, steht trotzdem **Im Dokument gefunden**. Zerknittertes oder verblasstes Papier, Stempel und
+  Handschrift wurden nicht eigens geprüft. Ein PDF, das neben gescannten Seiten auch echten Text enthält,
   gilt als Dokument mit Text; die gescannten Seiten werden dann nicht gelesen.
 - Das Auslesen ist eine Einstellung der Installation; eine Wahl je Firma gibt es nicht. Läuft ein Lesevorgang,
   während Sie ungespeicherten Text haben, füllt er das Formular nicht neu.

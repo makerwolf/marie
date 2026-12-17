@@ -1155,9 +1155,10 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   read by the owner; the existing server tests of the model alone now hand the job a PDF reader without text.
 - Local text recognition for scans and photos (ADR-0059, built 2026-12-16,
   no migration, limits in docs/spikes/0045): measured on synthetic receipts
-  and, as counts without right or wrong, on 11 real ones (2026-12-16: 69 of 122
-  values `supported`; the dates and most gross amounts stay `check`
-  although they were found: the role rule does not confirm them); the thresholds of the levels are those of a
+  and, as counts without right or wrong, on 11 real ones (2026-12-17: 80 of 122
+  values `supported`; service dates and document numbers without a label stay
+  `check`); the rules "only date", "only amount" and "largest total" (ADR-0059
+  section 6) rest on booked values mostly not checked by hand; the thresholds of the levels are those of a
   text layer; a PDF with some digital text and a scanned page is not read;
   the model gets a sideways photo as it is; a new set of model files needs a
   restart; time on the small VM unknown; the line on the page

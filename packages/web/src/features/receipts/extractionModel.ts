@@ -14,7 +14,7 @@ export type FieldLevel = ModelField['level'];
 
 /**
  * The reasons that can lower a value, the most telling first. Only the first one found is said on the page. The codes that only
- * confirm (`grounded`, `ocr_grounded`, `role_confirmed`, `arithmetic_ok`, `format_ok`, `kind_keyword`) and those of absent values (`value_absent`,
+ * confirm (`grounded`, `ocr_grounded`, `role_confirmed`, `only_on_document`, `largest_amount`, `arithmetic_ok`, `format_ok`, `kind_keyword`) and those of absent values (`value_absent`,
  * `absent_hinted`, `absent_no_hint`, `required_missing`: such a field has no value to mark) are not here.
  */
 export const LOWERING_REASONS = [
