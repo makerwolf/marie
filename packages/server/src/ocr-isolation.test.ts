@@ -8,6 +8,9 @@ import { startMockOllama } from '@marie/extraction/testing';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
+import { encodeBase64 } from '@marie/files';
+import { ExtractionJob } from './extraction-job.js';
+import { run, setup } from './invoicing-setup.js';
 import { isolatedOcr, isolatedPdf, ocrMemoryLimitBytes, stopPdfIsolation } from './pdf-isolation.js';
 
 const ROOT = join(import.meta.dirname, '..', '..', '..');
@@ -72,6 +75,21 @@ describe.skipIf(!present)('a photo, read in the child process', () => {
       await mock.close();
     }
   }, 60_000);
+
+  it('takes a photo through the rules without a model: values of the recognised text, no document number, nothing sure on a lone date', async () => {
+    const job = new ExtractionJob({ ocrDirectory: MODELS });
+    const env = setup({ extraction: job });
+    expect(await job.textRecognition()).toBe(true);
+    const captured = await run(env, 'receipt.capture', { fileName: 'photo.jpg', contentBase64: encodeBase64(await photo()) });
+    expect(captured['receipt']).toMatchObject({ extractionState: { jobRunning: true } });
+    await job.idle();
+    const receipt = await run(env, 'receipt.get', { id: captured['receipt'].id });
+    expect(receipt).toMatchObject({ status: 'needs_review', grossTotal: 4304, issueDate: '2026-07-21', documentNumber: null, extraction: { method: 'rules', outcome: 'applied' } });
+    expect(receipt['extraction'].pipelineVersion).toBe(`text-rules-4-ocr:${OCR_VERSION}`);
+    const fields = Object.fromEntries((receipt['extraction'].fields as { name: string; reasons: string[] }[]).map((field) => [field.name, field]));
+    expect(fields).not.toHaveProperty('documentNumber');
+    expect(fields['issueDate']?.reasons).toEqual(expect.arrayContaining(['ocr_grounded', 'recognised_once']));
+  }, 120_000);
 
   it('an unreadable file is an error of the text recognition only', async () => {
     await expect(ocr.read({ bytes: new Uint8Array([1, 2, 3]), mimeType: 'image/png', maxPages: 1 })).rejects.toThrow();

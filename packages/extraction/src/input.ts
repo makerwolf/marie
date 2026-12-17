@@ -1,4 +1,18 @@
+import type { LayoutLine } from './ollama-vision/layout.js';
 import type { Prediction } from './schema.js';
+
+/** The text of a document, with where it came from: the text layer of a PDF or the text recognition of a scan or photo. */
+export interface TextOfDocument {
+  readonly source: 'text_layer' | 'ocr';
+  readonly lines: readonly string[];
+  readonly layout: readonly LayoutLine[];
+}
+
+/** What a caller that has read the document's text already hands to an extractor, so that the text is read once (ADR-0060 slice 4). */
+export interface ExtractOptions {
+  /** The text of the document (null: none could be read). Awaited after the model's call, never before it. Absent: the extractor reads the text itself. */
+  readonly text?: Promise<TextOfDocument | null>;
+}
 
 export type ExtractorLocation = 'local' | 'cloud';
 
@@ -14,7 +28,7 @@ export interface Extractor {
   readonly id: string;
   readonly version: string;
   readonly location: ExtractorLocation;
-  extract(file: ExtractorInput): Promise<Prediction>;
+  extract(file: ExtractorInput, options?: ExtractOptions): Promise<Prediction>;
   prepare?(): Promise<void>;
   describe?(): Readonly<Record<string, unknown>>;
 }

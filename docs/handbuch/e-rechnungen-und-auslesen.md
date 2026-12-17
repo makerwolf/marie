@@ -60,21 +60,30 @@ werden, und bietet **Datei herunterladen**.
 
 ## Auslesen des PDF-Textes ohne Modell
 
-Ein PDF mit Text (kein Scan, kein Foto) liest MARIE auch dann, wenn Sie **keine** Belegerkennung eingerichtet haben
-(Einstellung noch nicht gewählt oder **Aus**). Das geschieht nach dem Hochladen im Hintergrund auf Ihrem Server:
+Ein PDF mit Text liest MARIE auch dann, wenn Sie **keine** Belegerkennung eingerichtet haben
+(Einstellung noch nicht gewählt oder **Aus**). Dasselbe gilt für ein Foto, einen Scan und ein PDF ohne Text, **wenn auf
+dem Server die Dateien der Texterkennung liegen** (siehe unten, „Scans und Fotos“); fehlen sie, bleiben diese Belege im
+Eingang. Das geschieht nach dem Hochladen im Hintergrund auf Ihrem Server:
 Nichts verlässt den Server, und es ist kein Modell im Einsatz. Feste Regeln suchen Betrag, Rechnungsdatum,
 Rechnungsnummer, UID-Nummer, Währung und die Art des Belegs und tragen sie als Vorschlag ein. Der Beleg wandert aus dem
 **Eingang** nach **Zu prüfen**; die Liste der hochgeladenen Dateien sagt dann **Gelesen, jetzt unter „Zu prüfen“**. Findet MARIE nichts Brauchbares (kein Text im PDF, nichts erkannt), bleibt der Beleg
 im Eingang, und es wird nichts gespeichert.
 
 - Der Hinweiskasten heißt **Aus dem Text des PDFs gelesen**. Jeder Wert ist ein Vorschlag; prüfen Sie ihn am Dokument.
+- Bei einem Foto oder Scan heißt er **Aus dem Foto oder Scan gelesen**: MARIE hat den Text im Bild auf Ihrem Server
+  erkannt, und einzelne Zeichen können falsch erkannt sein. Eine **Belegnummer** schlägt MARIE hier nie vor (sie wurde
+  zu oft falsch erkannt). Datum, UID-Nummer und ein einzelner Betrag tragen die Marke **MARIE hat diesen Wert aus dem
+  Bild gelesen. Einzelne Zeichen können falsch erkannt sein.** und sind nie ruhig gehalten; Beträge, die zusammen
+  aufgehen, und eine gültige IBAN sind es. Steht auf dem Bild nur ein einziger Geldbetrag mit zwei Nachkommastellen,
+  nimmt MARIE ihn als Bruttobetrag. Ein PDF, das schon Text hat, liest die Texterkennung nie, auch dann nicht, wenn der
+  Text nichts Brauchbares hergab.
 - Den **Namen des Lieferanten** schlagen die Regeln nie selbst vor. MARIE trägt ihn nur ein, wenn Ihre Kontakte oder
   früheren Belege mit derselben UID-Nummer genau einen Namen haben (Marke **Aus Ihren Kontakten oder Belegen**, ruhig),
   oder wenn der gelesene Name zu genau einem Ihrer Kontakte oder früheren Lieferanten passt (Marke **Bitte prüfen**).
 - Kategorie und Steuercode kommen wie sonst aus früheren Belegen desselben Lieferanten (Marke **Wie bei früheren Belegen
   dieses Lieferanten**), nicht aus dem Text.
-- Fotos und Scans liest nur ein Modell (oder die Texterkennung beim Modell). Der Hinweis **Belegerkennung ist nicht
-  eingerichtet** bleibt dafür bestehen.
+- Ein Modell liest mehr als die Regeln (zum Beispiel die Positionen) und kann Kategorien vorschlagen. Der Hinweis
+  **Belegerkennung ist nicht eingerichtet** bleibt deshalb bestehen.
 - Haben Sie später ein Modell eingerichtet, lesen Sie so einen Beleg mit **Noch einmal lesen lassen** noch einmal mit dem
   Modell. Das ersetzt die Vorschläge.
 
@@ -92,8 +101,8 @@ Inhaberin oder der Inhaber das einrichtet). Es gibt drei Stände:
 
 | Stand | Bedeutung |
 |---|---|
-| **Noch nicht entschieden** | Nichts wurde gewählt. MARIE liest nur den Text von PDFs, ohne Modell, und weist die Inhaberin oder den Inhaber darauf hin (siehe unten). |
-| **Aus** | Sie haben gewählt, ohne Modell zu arbeiten. MARIE liest nur den Text von PDFs und weist nicht mehr darauf hin. |
+| **Noch nicht entschieden** | Nichts wurde gewählt. MARIE liest den Text von PDFs ohne Modell, mit der Texterkennung des Servers auch den von Fotos und Scans, und weist die Inhaberin oder den Inhaber darauf hin (siehe unten). |
+| **Aus** | Sie haben gewählt, ohne Modell zu arbeiten. MARIE liest wie eben beschrieben und weist nicht mehr darauf hin. |
 | **Ein** | Ein lokales Modell (Ollama) liest Belege, bei PDFs mit Text liest MARIE den Text zusätzlich selbst und vergleicht beides. Die Seite zeigt Adresse und Modell. |
 
 So richten Sie die Belegerkennung ein:
@@ -153,14 +162,16 @@ Hintergründe: [ADR-0056](../adr/0056-extraction-set-up-in-the-web-app.md),
 |---|---|
 | Ein Modell ist an, der Beleg liegt im **Eingang** und wurde noch nicht gelesen | **Das Dokument wurde noch nicht gelesen**, Knopf **Dokument lesen lassen** |
 | Nichts entschieden, der Beleg liegt im **Eingang** (nur für die Inhaberin oder den Inhaber) | **Das Dokument wurde noch nicht gelesen** mit dem Hinweis auf die Belegerkennung, **Einrichten** und **Ohne Erkennung arbeiten** |
-| Die Regeln lesen den PDF-Text gerade (kein Modell) | **Das Dokument wird gelesen**, dazu **MARIE liest den Text des PDFs. Das dauert nur einen Moment.** |
+| Die Regeln lesen den Text gerade (kein Modell) | **Das Dokument wird gelesen**, dazu **MARIE liest den Text des Dokuments auf Ihrem Server.** mit der Zeit (ein Moment bei einem PDF mit Text, einige Sekunden bei einem Foto oder Scan, bei viel Betrieb länger); die Liste der hochgeladenen Dateien fragt dabei bis zu zehn Minuten nach, erst oft, dann seltener, und hört auf, wenn Sie die Seite verlassen |
 | Das Modell liest gerade | **Das Dokument wird gelesen**; es kann einige Minuten dauern, die Seite aktualisiert sich von selbst |
 | Gelesen | **Von einem lokalen Modell gelesen**, mit Modellname, dem Satz „Jeder Wert ist ein Vorschlag“ und der Zahl der Felder, die Sie prüfen sollten (**Bitte prüfen Sie # Felder.** oder **Kein Feld ist besonders gekennzeichnet.**) |
 | Aus dem Text des PDFs gelesen (ohne Modell) | **Aus dem Text des PDFs gelesen**, mit dem Satz, dass nichts den Server verlassen hat und kein Modell im Einsatz war, und der Zahl der Felder zum Prüfen |
+| Aus einem Foto oder Scan gelesen (ohne Modell) | **Aus dem Foto oder Scan gelesen**, mit dem Satz, dass MARIE den Text im Bild auf Ihrem Server erkannt hat, nichts den Server verlassen hat, kein Modell im Einsatz war und einzelne Zeichen falsch erkannt sein können |
 | Fehlgeschlagen | **Das Modell konnte das Dokument nicht lesen**, mit Grund und **Noch einmal versuchen** |
 | Der Beleg liegt in der **Prüfung** (gelesen oder von Hand ausgefüllt), ein Modell ist an | In jedem der Kästen darüber (auch ohne Lauf und nach einem Fehlschlag) der Knopf **Noch einmal lesen lassen**, siehe unten |
 | Beleg wurde währenddessen geändert | Die Werte wurden nicht übernommen (**Der Beleg wurde geändert, während das Dokument gelesen wurde.**) |
 | Scan oder Foto | **Das Dokument ist ein Scan oder Foto. MARIE hat seinen Text zusätzlich selbst gelesen und die Werte damit verglichen.** Siehe unten, „Scans und Fotos“ |
+| Scan oder Foto, vom Modell und von den Regeln gelesen | **Das Dokument ist ein Scan oder Foto. MARIE hat seinen Text selbst erkannt, die Werte daraus gelesen und beides verglichen. …** (statt des Satzes über den Text des PDFs, nie beide) |
 | Scan oder Foto, dessen Text MARIE nicht lesen konnte | **Das Dokument hat keinen lesbaren Text. Die Werte konnten nicht gegengeprüft werden.** (einmal im Kasten, nicht bei jedem Feld) |
 
 | Das Modell ist gescheitert, der PDF-Text gab aber Werte | **Aus dem Text des PDFs gelesen, das Modell konnte nicht lesen**: Die Werte stammen aus dem Text des PDFs, der Grund steht darunter, bei einem Problem mit dem Modell dazu **Einstellungen der Belegerkennung** und **Noch einmal lesen lassen** |
@@ -194,8 +205,12 @@ und UID-Nummern genau, wenn das Dokument sie bestätigt.
 ### Scans und Fotos
 
 Ein digitales PDF enthält seinen Text; daran prüft MARIE, ob ein Wert des Modells wirklich im Dokument steht. Ein Scan
-oder Foto ist nur ein Bild. Darum liest eine **Texterkennung** das Bild ein zweites Mal, unabhängig vom Modell, und
-MARIE vergleicht die beiden Ergebnisse:
+oder Foto ist nur ein Bild. Darum liest eine **Texterkennung** das Bild, unabhängig vom Modell (dem Modell wird nie
+gesagt, was sie erkannt hat), und MARIE vergleicht die beiden Ergebnisse. Aus dem erkannten Text lesen auch die Regeln
+Werte (siehe „Auslesen des PDF-Textes ohne Modell“); ist ein Modell an, wird beides zusammengeführt wie bei einem PDF
+mit Text: Wo Regeln und Modell dasselbe lesen, ist der Wert bestätigt, wo sie sich unterscheiden, steht der Wert aus
+dem erkannten Text und das Feld ist gekennzeichnet (**MARIE und das Modell haben hier Verschiedenes gelesen.
+Eingetragen ist der Wert, den MARIE im Bild erkannt hat.**).
 
 - Haben beide denselben Wert gelesen und steht er bei der passenden Bezeichnung, trägt das Feld **Im Dokument
   gefunden**.
@@ -205,7 +220,7 @@ MARIE vergleicht die beiden Ergebnisse:
   nicht im Bild gefunden. Vergleichen Sie ihn mit dem Dokument.“ Das heißt nicht, dass er falsch ist.
 
 Die Texterkennung läuft auf dem Server von MARIE, nicht bei Ollama, und schickt nichts ins Netz. Sie schlägt selbst
-keine Werte vor und wird nur gebraucht, wenn die Belegerkennung eingeschaltet ist. Schief oder quer fotografierte
+keine Werte vor; das tun die Regeln über ihren Text, und nur sie. Sie wird für jedes Foto und jeden Scan gebraucht, auch ohne Modell, und jedes Hochladen eines Fotos kostet einen eigenen Prozess mit bis zu rund 1 GB Speicher für einige Sekunden. Schief oder quer fotografierte
 Belege stellt sie selbst gerade. Gelesen werden die ersten drei Seiten. Ob sie bereit ist, steht unter
 **Einstellungen, Belegerkennung** beim Stand; wie ihre Dateien auf den Server kommen, steht in
 [betrieb.md](betrieb.md#texterkennung-für-scans-und-fotos).
@@ -314,7 +329,7 @@ französisch, italienisch, spanisch oder niederländisch), schlägt MARIE für d
 für einen Lieferanten mit der UID-Nummer Ihres eigenen Landes, und es braucht keine Kategorie. Der Code trägt die Marke
 **Auf dem Dokument steht „innergemeinschaftliche Lieferung“, bitte prüfen**; sie bleibt auch, wenn Sie eine Kategorie
 wählen, und verschwindet, wenn Sie den Code ändern. Die Beträge der Zeile bleiben, wie sie gelesen wurden.
-Grenzen: nur PDFs mit Text (kein Foto, kein Scan), nur bei laufender Belegerkennung; steht zugleich ein Hinweis auf
+Grenzen: der Hinweis wird auch im erkannten Text eines Fotos oder Scans gefunden und trägt dann die Marke „bitte prüfen“, die Regeln lesen ihn auch ohne Modell; steht zugleich ein Hinweis auf
 „Steuerschuldnerschaft des Leistungsempfängers“ (Reverse Charge) oder ein Dreiecksgeschäft auf dem Dokument, ist der
 Fall nicht eindeutig und MARIE schlägt nichts vor; bei Waren zu einem ermäßigten Satz ist der Code mit 20 % falsch, bis
 Sie ihn ändern; eine strukturierte E-Rechnung bekommt keinen solchen Vorschlag.
@@ -394,7 +409,12 @@ Befehle (Details in [befehle/receipt.md](befehle/receipt.md)):
 - Die Texterkennung für Scans und Fotos kann sich irren wie das Modell: Haben beide eine undeutliche Ziffer gleich
   falsch gelesen, steht trotzdem **Im Dokument gefunden**. Zerknittertes oder verblasstes Papier, Stempel und
   Handschrift wurden nicht eigens geprüft. Ein PDF, das neben gescannten Seiten auch echten Text enthält,
-  gilt als Dokument mit Text; die gescannten Seiten werden dann nicht gelesen.
+  gilt als Dokument mit Text; die gescannten Seiten werden dann nicht gelesen. Ein Foto oder Scan, das vor dieser
+  Änderung hochgeladen wurde, bleibt ungelesen im Eingang, bis es noch einmal hochgeladen wird. Die Regeln für Texte
+  aus Bildern lesen eine Belegnummer nie; das Datum fanden sie in einer Messung bei zwei von drei Belegen, und dann war es
+  fast immer richtig. Einen Bruttobetrag fanden sie bei rund sechs von zehn Belegen. Auch Beträge, die zusammen aufgehen
+  und darum keine Marke „bitte prüfen“ tragen, waren bei etwa einem von zehn Belegen falsch: Vergleichen Sie den Betrag
+  bei einem Foto oder Scan immer mit dem Bild.
 - Das Auslesen ist eine Einstellung der Installation; eine Wahl je Firma gibt es nicht. Läuft ein Lesevorgang,
   während Sie ungespeicherten Text haben, füllt er das Formular nicht neu.
 - Die Warteschlange liegt im Speicher: Nach einem Neustart bleibt ein wartender Beleg im Eingang; stoßen Sie das

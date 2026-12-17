@@ -48,7 +48,7 @@ Eingabe:
 
 ## extraction_settings.get
 
-Read how this organization reads documents with a model: state (undecided: nothing chosen yet; off: chosen to work without; ollama: an address and the tag of a vision model), url, model, onThisMachine (a loopback address: documents do not leave this machine), trustedNetwork (the statement that a machine of the own network is trusted), textRecognition (whether the server reads the text of scans and photos itself to check the values of the model) and inboxWaiting (receipts in the inbox with a document a model can read and no run yet: what receipt.extract_inbox would read). Reads no document and calls no provider.
+Read how this organization reads documents with a model: state (undecided: nothing chosen yet; off: chosen to work without; ollama: an address and the tag of a vision model), url, model, onThisMachine (a loopback address: documents do not leave this machine), trustedNetwork (the statement that a machine of the own network is trusted), textRecognition (whether the server recognises the text of scans and photos itself: the rules read it and the values of the model are checked against it; without a model, photos and scans are read by the rules only when it is true) and inboxWaiting (receipts in the inbox with a document a model can read and no run yet: what receipt.extract_inbox would read). Reads no document and calls no provider.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|

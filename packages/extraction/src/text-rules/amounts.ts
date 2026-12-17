@@ -13,7 +13,7 @@
  * all (hostile input must not blow up the search).
  */
 import { fold } from '../ollama-vision/labels.js';
-import { amountSpans, type Span } from '../ollama-vision/spans.js';
+import { amountSpans, moneyAmounts, type Span } from '../ollama-vision/spans.js';
 import type { TaxLine } from '../schema.js';
 import type { TextContext } from './context.js';
 
@@ -31,7 +31,7 @@ const MAX_TOTALS = 20;
 const MIN_RATE_BP = 100;
 const MAX_RATE_BP = 2700;
 
-export type AmountsKind = 'adds_up' | 'zero_rate' | 'lone_total';
+export type AmountsKind = 'adds_up' | 'zero_rate' | 'lone_total' | 'only_amount';
 
 export interface AmountReading {
   readonly kind: AmountsKind;
@@ -263,4 +263,17 @@ export function readAmounts(ctx: TextContext, hasTaxNote: boolean): AmountReadin
     return { kind: 'zero_rate', gross, rows: [{ rateBp: 0, base: gross, tax: 0 }], printedNegative: place.negative };
   }
   return { kind: 'lone_total', gross, rows: [], printedNegative: place.negative };
+}
+
+/**
+ * Recognised text only (ADR-0060 slice 4): when nothing else is confirmed and exactly one distinct amount of money (two decimals, above zero) stands on the
+ * whole document, it is the gross: there is nothing else it could be. The same count as the model path's rule of the only amount (`moneyAmounts`).
+ * A printed minus says nothing here: it stands on a slip that shows a debit of the payer's account, not only on a credit (measured: 11 of 77 on the development
+ * split, all of them expenses). The amount is negative only when the document calls itself a credit note.
+ */
+export function readOnlyAmount(ctx: TextContext): AmountReading | null {
+  const distinct = moneyAmounts(ctx.lines.map((line) => line.text));
+  if (distinct.size !== 1) return null;
+  const gross = [...distinct][0] as number;
+  return { kind: 'only_amount', gross, rows: [], printedNegative: false };
 }

@@ -87,8 +87,8 @@ function decided(found: readonly Beside[]): string | undefined {
   return onlyOne((specific.length > 0 ? specific : found).map((f) => f.value));
 }
 
-export function readNumbers(ctx: TextContext, fields: Fields): void {
-  const number = decided(valuesBeside(ctx, 'documentNumber'));
+export function readNumbers(ctx: TextContext, fields: Fields, options: { readonly documentNumber?: boolean } = {}): void {
+  const number = options.documentNumber === false ? undefined : decided(valuesBeside(ctx, 'documentNumber'));
   if (number !== undefined) fields.documentNumber = scored(number, RULE_CONFIDENCE.labelled);
   const reference = onlyOne(valuesBeside(ctx, 'paymentReference').map((f) => f.value));
   if (reference !== undefined) fields.paymentReference = scored(reference, RULE_CONFIDENCE.labelled);

@@ -1,7 +1,8 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { startMockOllama, type MockOllama } from '@marie/extraction/testing';
+import { renderPdf, type OcrPort } from '@marie/extraction';
+import { layoutFromStrings, startMockOllama, type MockOllama } from '@marie/extraction/testing';
 import { loadDataset } from '../dataset.js';
 import { runBenchmark } from '../run.js';
 import { createExtractor } from './index.js';
@@ -62,5 +63,28 @@ describe('joint extractor of the benchmark (ADR-0060 slice 3)', () => {
     expect(result.extractor.id).toBe('joint');
     expect(result.extractor.details).toMatchObject({ jointVersion: expect.any(String), rules: { rulesVersion: expect.any(String) } });
     expect(result.documents.length).toBe(3);
+  }, 60_000);
+
+  it('recognises a photo once for both: the rules read it, the model is checked against it, and the two are merged', async () => {
+    mock = await startMockOllama({ chat: JSON.stringify(TILL_ANSWER) });
+    const dataset = await loadDataset(SYNTHETIC);
+    const lines = ['Nimmerhandel OG', 'Kassenbon', 'Datum: 21.07.2026', 'Brot  43,04', 'UID: ATU71430908'];
+    let calls = 0;
+    const ocr: OcrPort = {
+      version: 'test-ocr-1',
+      read: async () => {
+        calls += 1;
+        return { lines, layout: layoutFromStrings(lines) };
+      },
+    };
+    const extractor = createExtractor('joint', dataset, { ollama: { model: 'vision-test:8b', baseUrl: mock.url }, ocr });
+    const image = (await renderPdf(new Uint8Array(await readFile(TILL)), { maxPages: 1, maxLongSide: 600 })).images[0] as Uint8Array;
+    const { fields } = await extractor.extract({ path: 'till.png', bytes: image, mimeType: 'image/png' });
+    expect(calls).toBe(1);
+    expect(fields.issueDate?.reasons).toEqual(expect.arrayContaining(['readers_agree', 'recognised_once']));
+    expect(fields.issueDate?.confidence).toBeGreaterThanOrEqual(0.9);
+    expect(fields.gross?.value).toBe(4304);
+    // the model's own check used the same text: its value stands in the text
+    expect(fields.supplierVatId?.reasons).toEqual(expect.arrayContaining(['readers_agree']));
   }, 60_000);
 });

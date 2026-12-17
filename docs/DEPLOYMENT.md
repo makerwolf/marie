@@ -263,8 +263,8 @@ and kills it above `MARIE_PDF_MEMORY_MB` (default 512), and after 30 s. What fai
 A PDF that is legitimate and needs more than 512 MB is very rare; raise `MARIE_PDF_MEMORY_MB` in the configuration
 file if the log shows `memory_limit` for a file you trust.
 
-The text recognition that checks scans and photos (ADR-0059) runs in the same kind of child process, with a limit of
-its own: `MARIE_OCR_MEMORY_MB` (default 1280) and 180 s. Above it the document stays unchecked and the log has the line
+The text recognition of scans and photos (ADR-0059; since ADR-0060 slice 4 the rules read the recognised text of every photo and scan too, also without a model) runs in the same kind of child process, with a limit of
+its own: `MARIE_OCR_MEMORY_MB` (default 1280) and 180 s. Above it the document stays unread (rules) or unchecked (model) and the log has the line
 `[ocr] a document could not be read by the text recognition (memory_limit)`; the receipt is read all the same. A page
 needed 630 to 970 MB in the measurements. Its model files are part of the image: the build fetches them from
 `huggingface.co`, with fixed revisions and checksums, and fetches them again only when their list changes.

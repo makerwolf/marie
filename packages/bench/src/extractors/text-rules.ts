@@ -3,10 +3,11 @@
  * know what is the organization's own, so that the own VAT id is not taken for the supplier's: given by
  * `--own-vat`, or taken from the set itself (`--own-vat-from-set`).
  */
-import { createTextRules, readPdfText, vatIdsInText } from '@marie/extraction';
+import { hasUsableText, readByRules, readPdfText, TEXT_RULES_VERSION, vatIdsInText, type OcrPort, type PdfTextEvidence, type TextOfDocument } from '@marie/extraction';
 import { readFile } from 'node:fs/promises';
 import type { Dataset, Split } from '../dataset.js';
-import type { Extractor } from '../extractor.js';
+import type { Extractor, ExtractorInput } from '../extractor.js';
+import type { Prediction } from '../schema.js';
 
 export interface TextRulesBenchOptions {
   /** VAT ids of the organization; repeatable on the command line. */
@@ -30,6 +31,43 @@ export async function mostCommonVatId(dataset: Dataset, split: Split | 'all'): P
   return [...counts].sort((a, b) => b[1] - a[1])[0]?.[0];
 }
 
-export function createTextRulesExtractor(own: readonly string[], companyName: boolean): Extractor {
-  return createTextRules({ own: { vatIds: own, ibans: [], names: [] }, companyName });
+/** The text of a document and where it came from (the same decision as the server's job: a text layer, else the recognition for a PDF without text and for an image). */
+export async function readDocumentText(file: ExtractorInput, ocr: OcrPort | undefined): Promise<TextOfDocument | null> {
+  let layer: PdfTextEvidence | undefined;
+  if (file.mimeType === 'application/pdf') {
+    try {
+      layer = await readPdfText(file.bytes);
+    } catch {
+      return null;
+    }
+    if (hasUsableText(layer.layout)) return { source: 'text_layer', lines: layer.lines, layout: layer.layout };
+  }
+  if (ocr === undefined) return layer === undefined ? null : { source: 'text_layer', lines: layer.lines, layout: layer.layout };
+  try {
+    const text = await ocr.read({ bytes: file.bytes, mimeType: file.mimeType, maxPages: OCR_PAGES });
+    return { source: 'ocr', lines: text.lines, layout: text.layout };
+  } catch {
+    return null;
+  }
+}
+
+/** Pages the recognition reads: as many as the model sees (the server's number). */
+const OCR_PAGES = 3;
+
+/**
+ * The rules over the text of a PDF; with `ocr` also over the recognised text of a scan, a photo and a PDF without text. A document whose text cannot be had gives no
+ * statement. Handed a text by the joint extractor, it reads none itself, so that a document is recognised once.
+ */
+export function createTextRulesExtractor(own: readonly string[], companyName: boolean, ocr?: OcrPort): Extractor {
+  const identity = { vatIds: [...own], ibans: [], names: [] };
+  return {
+    id: 'text-rules',
+    version: ocr === undefined ? TEXT_RULES_VERSION : `${TEXT_RULES_VERSION}-ocr:${ocr.version}`,
+    location: 'local',
+    describe: () => ({ rulesVersion: TEXT_RULES_VERSION, companyName, ocr: ocr?.version ?? null }),
+    async extract(file, options): Promise<Prediction> {
+      const text = await (options?.text ?? readDocumentText(file, ocr)).catch(() => null);
+      return text === null ? { fields: {} } : readByRules({ lines: [...text.lines], layout: [...text.layout] }, identity, { companyName, source: text.source });
+    },
+  };
 }

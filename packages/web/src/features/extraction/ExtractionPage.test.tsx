@@ -38,6 +38,17 @@ describe('the page Belegerkennung', () => {
     expect(screen.getByLabelText('Adresse von Ollama')).toHaveValue('http://127.0.0.1:11434');
   });
 
+  it('says what is true about photos and scans: read by MARIE itself only when the server has the model files', async () => {
+    mockApi(routes({ ...UNDECIDED, textRecognition: true }));
+    const { unmount } = renderApp('/settings/extraction');
+    expect(await screen.findByTestId('extraction-state-text')).toHaveTextContent('den Text von Fotos und Scans selbst');
+    unmount();
+    mockApi(routes(UNDECIDED));
+    renderApp('/settings/extraction');
+    expect(await screen.findByTestId('extraction-state-text')).toHaveTextContent('liest MARIE nur den Text von PDFs, ohne Modell');
+    expect(screen.getByTestId('extraction-state-text')).not.toHaveTextContent('Fotos');
+  });
+
   it('shows a stored setting with address and model and checks the stored address without changing anything', async () => {
     const api = mockApi(routes(ON, { 'POST /api/commands/extraction_settings.check': () => ok({ ...OK_HERE, storedModelUsable: true }) }));
     renderApp('/settings/extraction');
