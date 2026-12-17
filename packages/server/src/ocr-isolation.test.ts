@@ -66,7 +66,7 @@ describe.skipIf(!present)('a photo, read in the child process', () => {
     const mock = await startMockOllama({ chat: JSON.stringify({ ...ANSWER, documentNumber: '766606' }) });
     try {
       const extractor = createOllamaVision({ model: 'vision-test:8b', baseUrl: mock.url, pdf: isolatedPdf, ocr });
-      expect(extractor.version).toMatch(/-ocr:ppocrv5-latin-mobile-1$/);
+      expect(extractor.version).toMatch(/-ocr:ppocrv5-latin-mobile-2$/);
       const { fields } = await extractor.extract({ bytes: await photo(), mimeType: 'image/jpeg' });
       expect(fields.gross).toEqual({ value: 4304, confidence: 0.97, reasons: ['ocr_grounded', 'role_confirmed', 'arithmetic_ok'] });
       expect(fields.issueDate).toMatchObject({ confidence: 0.95, reasons: ['ocr_grounded', 'role_confirmed'] });

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { charactersOf, decodeCtc } from './decode.js';
 import { boxesFromMap, foldAngle, median, minAreaBox } from './geometry.js';
 import { cutBox, turn, type Planes, type Raster } from './raster.js';
-import { itemsOf, readPage, turnBox, type Networks } from './read-page.js';
+import { findBoxes, itemsOf, readPage, turnBox, type Networks } from './read-page.js';
 
 const white = (width: number, height: number): { width: number; height: number; data: Uint8ClampedArray } => ({ width, height, data: new Uint8ClampedArray(width * height * 4).fill(255) });
 const ink = (image: { width: number; data: Uint8ClampedArray }, x: number, y: number): void => {
@@ -130,5 +130,69 @@ describe('reading a page', () => {
 
   it('answers with nothing for an empty page', async () => {
     expect(await readPage(networks, white(200, 100), 1)).toMatchObject({ layout: [], confidence: 0, turned: 0 });
+  });
+});
+
+describe('the text finder on a page whose sides are no multiple of 32', () => {
+  const darkIsText: Networks = {
+    characters: ['X'],
+    detect: async (input: Planes) => {
+      const size = input.width * input.height;
+      const data = new Float32Array(size);
+      for (let i = 0; i < size; i++) data[i] = (input.data[i] as number) < 0 ? 0.95 : 0;
+      return { data, dims: [1, 1, input.height, input.width] };
+    },
+    recognise: async () => ({ data: new Float32Array([0, 0.9, 0]), dims: [1, 1, 3] }),
+  };
+  /** A dark bar of the given size, turned by `angle` around its centre. */
+  function bar(image: Raster & { data: Uint8ClampedArray }, cx: number, cy: number, width: number, height: number, angle: number): void {
+    const cos = Math.cos(angle);
+    const sin = Math.sin(angle);
+    for (let y = 0; y < image.height; y++) {
+      for (let x = 0; x < image.width; x++) {
+        const u = (x + 0.5 - cx) * cos + (y + 0.5 - cy) * sin;
+        const v = -(x + 0.5 - cx) * sin + (y + 0.5 - cy) * cos;
+        if (Math.abs(u) <= width / 2 && Math.abs(v) <= height / 2) ink(image, x, y);
+      }
+    }
+  }
+  /** The model finds the core of a line; the box is grown by area * ratio / perimeter on every side. */
+  const grown = (width: number, height: number): [number, number] => {
+    const d = (width * height * 1.5) / (2 * (width + height));
+    return [width + 2 * d, height + 2 * d];
+  };
+
+  it('puts a slanted and an upright box at the right place, size and angle', async () => {
+    // 330 x 170 becomes 352 x 192: with a stretch, x and y would be scaled by 1.07 and 1.13 and the angles would change
+    const page = white(330, 170);
+    const slant = (30 * Math.PI) / 180;
+    bar(page, 120, 60, 160, 14, slant);
+    bar(page, 290, 100, 12, 90, 0);
+    const boxes = (await findBoxes(darkIsText, page)).sort((a, b) => a.cx - b.cx);
+    expect(boxes).toHaveLength(2);
+    const [slanted, upright] = boxes as [(typeof boxes)[number], (typeof boxes)[number]];
+    const [w1, h1] = grown(160, 14);
+    expect([slanted.cx, slanted.cy]).toEqual([expect.closeTo(120, 0), expect.closeTo(60, 0)]);
+    expect(slanted.width).toBeCloseTo(w1, -1);
+    expect(slanted.height).toBeCloseTo(h1, -1);
+    expect(Math.abs(slanted.angle - slant)).toBeLessThan((0.5 * Math.PI) / 180);
+    const [w2, h2] = grown(90, 12);
+    expect([upright.cx, upright.cy]).toEqual([expect.closeTo(290, 0), expect.closeTo(100, 0)]);
+    expect(upright.width).toBeCloseTo(w2, -1);
+    expect(upright.height).toBeCloseTo(h2, -1);
+    expect(Math.abs(Math.abs(upright.angle) - Math.PI / 2)).toBeLessThan((0.5 * Math.PI) / 180);
+  });
+
+  it('gives no box for what the model sees in the white padding', async () => {
+    const padded: Networks = {
+      ...darkIsText,
+      detect: async (input: Planes) => {
+        const data = new Float32Array(input.width * input.height);
+        // beyond the 330 x 170 of the page
+        for (let y = 100; y < 116; y++) for (let x = 335; x < 350; x++) data[y * input.width + x] = 0.95;
+        return { data, dims: [1, 1, input.height, input.width] };
+      },
+    };
+    expect(await findBoxes(padded, white(330, 170))).toEqual([]);
   });
 });
