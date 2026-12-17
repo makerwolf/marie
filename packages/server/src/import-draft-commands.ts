@@ -373,7 +373,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
         openYears: z.array(z.object({ year: z.int(), inside: z.boolean() })),
         /** Vehicle combinations occur (the country knows vehicles and a row is of a vehicle category): the screen asks for the vehicles. */
         vehicleQuestion: z.boolean(),
-        vehicles: z.array(z.object({ id: z.uuid(), name: z.string(), kind: z.enum(['passenger_car', 'zero_emission', 'light_truck', 'motorcycle']), from: isoDate, until: isoDate.nullable() })),
+        vehicles: z.array(z.object({ id: z.uuid(), name: z.string(), kind: z.enum(['passenger_car', 'zero_emission', 'light_truck', 'motorcycle']), acquisitionCostGross: z.number().int().positive().nullable(), from: isoDate, until: isoDate.nullable() })),
         rows: z.array(
           z.object({
             row: z.object({
@@ -467,7 +467,7 @@ export function registerImportDraftCommands(registry: CommandRegistry, importer:
           closedThroughYear: options.closedThroughYear,
           openYears: built.accountTemplate.help.openYears.map((year) => ({ ...year })),
           vehicleQuestion,
-          vehicles: vehicles.map((vehicle) => ({ id: vehicle.id, name: vehicle.name, kind: vehicle.kind, from: vehicle.from, until: vehicle.until })),
+          vehicles: vehicles.map((vehicle) => ({ id: vehicle.id, name: vehicle.name, kind: vehicle.kind, acquisitionCostGross: vehicle.acquisitionCostGross, from: vehicle.from, until: vehicle.until })),
           rows,
         };
       },

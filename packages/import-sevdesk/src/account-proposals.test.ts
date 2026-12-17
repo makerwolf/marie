@@ -131,7 +131,7 @@ describe('the rules', () => {
 describe('the vehicles (ADR-0038, section 8)', () => {
   const knowledge = {
     categoryKeys: ['XX:ea.vehicle_costs', 'XX:ea.vehicle_costs_zero'],
-    treatment: (kind: string) => (kind === 'zero_emission' || kind === 'light_truck' ? { inputTaxDeductible: true, categoryKey: kind === 'zero_emission' ? 'XX:ea.vehicle_costs_zero' : 'XX:ea.vehicle_costs' } : { inputTaxDeductible: false, categoryKey: 'XX:ea.vehicle_costs' }),
+    treatment: (kind: string, cost: number | null) => (kind === 'zero_emission' && cost !== null && cost > 8_000_000 ? { inputTaxDeductible: false, categoryKey: 'XX:ea.vehicle_costs', costBand: 'none' } : kind === 'zero_emission' && cost !== null && cost > 4_000_000 ? { inputTaxDeductible: true, categoryKey: 'XX:ea.vehicle_costs_zero', costBand: 'self_supply' } : kind === 'zero_emission' || kind === 'light_truck' ? { inputTaxDeductible: true, categoryKey: kind === 'zero_emission' ? 'XX:ea.vehicle_costs_zero' : 'XX:ea.vehicle_costs' } : { inputTaxDeductible: false, categoryKey: 'XX:ea.vehicle_costs' }),
   };
   const cats = [...CATEGORIES, { key: 'XX:ea.vehicle_costs_zero' }];
   const codes = [
@@ -139,7 +139,7 @@ describe('the vehicles (ADR-0038, section 8)', () => {
     { key: 'XX:vat.input.non_deductible', rateBp: 2000, inputDeductible: false, reverseCharge: false, direction: 'input' as const },
     { key: 'XX:vat.input.none', rateBp: null, inputDeductible: true, reverseCharge: false, direction: 'input' as const },
   ];
-  const car = (over: Partial<{ kind: 'passenger_car' | 'zero_emission' | 'light_truck' | 'motorcycle'; from: string; until: string | null }> = {}) => ({ kind: 'passenger_car' as const, from: '2025-01-01', until: null, ...over });
+  const car = (over: Partial<{ kind: 'passenger_car' | 'zero_emission' | 'light_truck' | 'motorcycle'; acquisitionCostGross: number | null; from: string; until: string | null }> = {}) => ({ kind: 'passenger_car' as const, from: '2025-01-01', until: null, ...over });
   const propose = (vehicles: ReturnType<typeof car>[], over: Partial<AccountCombination> = {}) =>
     proposeAccountRow(combo({ accountId: '8', translationCode: 'T_8', ...over }), cats, codes, TABLE, { knowledge, vehicles });
 
@@ -150,6 +150,12 @@ describe('the vehicles (ADR-0038, section 8)', () => {
   it('proposes the category and the deductible code of a zero-emission vehicle or a light truck', () => {
     expect(propose([car({ kind: 'zero_emission' })])).toMatchObject({ reason: 'rule_vehicle_zero_emission', category: 'XX:ea.vehicle_costs_zero', taxCodeKey: 'XX:vat.std' });
     expect(propose([car({ kind: 'light_truck' })])).toMatchObject({ reason: 'rule_vehicle_light_truck', category: 'XX:ea.vehicle_costs', taxCodeKey: 'XX:vat.std' });
+  });
+
+  it('proposes a zero-emission car above 80 000 Euro like a passenger car, and names the self-supply band', () => {
+    expect(propose([car({ kind: 'zero_emission', acquisitionCostGross: 8_000_001 })])).toMatchObject({ reason: 'rule_vehicle_zero_emission_none', category: 'XX:ea.vehicle_costs', taxCodeKey: 'XX:vat.input.non_deductible', complete: true });
+    expect(propose([car({ kind: 'zero_emission', acquisitionCostGross: 4_500_000 })])).toMatchObject({ reason: 'rule_vehicle_zero_emission_self_supply', category: 'XX:ea.vehicle_costs_zero', taxCodeKey: 'XX:vat.std' });
+    expect(propose([car({ kind: 'zero_emission', acquisitionCostGross: 4_000_000 })])).toMatchObject({ reason: 'rule_vehicle_zero_emission', taxCodeKey: 'XX:vat.std' });
   });
 
   it('leaves the tax code open when no vehicle or several vehicles cover the dates, or the period only touches them', () => {

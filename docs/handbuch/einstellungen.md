@@ -144,13 +144,23 @@ MARIE den Steuercode passend zur Art vor. Gebucht wird dadurch nichts.
 1. Wählen Sie **Fahrzeug anlegen** (mit dem Recht, das Hauptbuch zu ändern).
 2. **Bezeichnung** (zum Beispiel Marke und Modell oder das Kennzeichen), **Art**, **Genutzt ab** und
    **Genutzt bis** (leer lassen, solange Sie das Fahrzeug nutzen).
-3. **Speichern**.
+3. Bei einem Fahrzeug mit 0 g CO2/km können Sie die **Anschaffungskosten (brutto)** angeben, den
+   Preis samt Umsatzsteuer.
+4. **Speichern**.
 
 Die **Art** hat vier Werte: **Pkw oder Kombi (mit CO2-Ausstoß)**, **Fahrzeug mit 0 g CO2/km (Pkw,
 Kombi oder Motorrad)**, **Kleinlastkraftwagen oder Kleinbus ("Fiskal-LKW")** und **Motorrad (mit
 CO2-Ausstoß)**. Jede Zeile in der Liste hat **Ändern** und **Löschen**; Löschen fragt nach ("Gebucht
 ist damit nichts …", **Ja, löschen**). Die Seite sagt selbst, dass nichts davon von einer
-Steuerberatung geprüft wurde. Hintergrund: [ADR-0038](../adr/0038-proposals-for-the-import-mappings.md).
+Steuerberatung geprüft wurde.
+
+Für ein Fahrzeug mit 0 g CO2/km gelten Grenzen nach den Anschaffungskosten (UStR Rz 1985): bis
+40.000 Euro voller Vorsteuerabzug; darüber bis 80.000 Euro bleibt der Abzug, aber auf den Teil über
+40.000 Euro fällt Eigenverbrauchsbesteuerung an, die MARIE nicht bucht; über 80.000 Euro gibt es
+keinen Vorsteuerabzug. Unter jedem solchen Fahrzeug steht ein Satz, in welchem Bereich es liegt
+(oder dass die Kosten nicht angegeben sind und die Grenzen daher nicht geprüft werden konnten). Ob
+die Grenzen auch für Leasing und Miete gelten, ist nicht geklärt: Fragen Sie Ihre Steuerberatung.
+Die Grenzen wirken nur auf die Vorschläge des Imports. Hintergrund: [ADR-0038](../adr/0038-proposals-for-the-import-mappings.md).
 
 ## Kategorien
 

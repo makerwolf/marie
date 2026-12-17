@@ -77,8 +77,9 @@ const categories: readonly CategorySpec[] = [
   // Cars and motorcycles with CO2 emissions: no input-tax deduction (§ 12 Abs 2 Z 2 lit a und lit b UStG).
   { key: 'vehicle_costs', kind: 'expense', de: 'Kfz-Kosten (tatsächliche Kosten, mit CO2-Ausstoß)', examples: 'z. B. Treibstoff, Service, Reparatur, Versicherung, Vignette', line: '9170', note: '36', tax: TAX_NON_DEDUCTIBLE },
   // Cars and motorcycles with a CO2 value of 0 g/km: § 12 Abs 2 Z 2a UStG makes the input tax deductible
-  // "nach den allgemeinen Vorschriften des § 12" (RIS, Q-31 in docs/spikes/0030). OPEN: further conditions
-  // of Z 2a (cost limits) were not read; nothing here checks them. Not reviewed by a tax advisor.
+  // "nach den allgemeinen Vorschriften des § 12" (RIS, Q-31 in docs/spikes/0030). The cost limits by the vehicle's
+  // acquisition cost (UStR Rz 1985: 40 000 / 80 000 Euro, gross) are in `vehicles.ts`; they act on the import proposals
+  // only, nothing is booked from them (a vehicle above 80 000 Euro goes to `vehicle_costs`). Not reviewed by a tax advisor.
   { key: 'vehicle_costs_zero_emission', kind: 'expense', de: 'Kfz-Kosten Elektrofahrzeug (0 g CO2/km)', examples: 'z. B. Ladestrom, Service, Reparatur, Versicherung, Vignette', line: '9170', note: '36', tax: TAX_STANDARD },
   { key: 'rent_leasing', kind: 'expense', de: 'Miete, Pacht und Leasing', examples: 'z. B. Büromiete, Coworking, Leasingraten für Geräte', line: '9180', note: '37', tax: TAX_STANDARD },
   { key: 'commissions', kind: 'expense', de: 'Provisionen an Dritte', examples: 'z. B. Vermittlungsprovisionen, Verkaufsprovisionen von Plattformen', line: '9190', note: '38', tax: TAX_STANDARD },

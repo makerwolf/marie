@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "4689a39f9cee61dd";
+export const GENERATED_COMMANDS_VERSION = "fd7eebf13ce28bcf";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -5977,6 +5977,7 @@ export interface CommandTypes {
         id: string;
         name: string;
         kind: "passenger_car" | "zero_emission" | "light_truck" | "motorcycle";
+        acquisitionCostGross: number | null;
         from: string;
         until: string | null;
       }[];
@@ -16446,19 +16447,21 @@ export interface CommandTypes {
       };
     };
   };
-  /** Add a vehicle of the organization: a name, its kind (passenger_car: Personenkraftwagen or Kombinationskraftwagen with CO2 emissions; zero_emission: 0 g CO2/km; light_truck: Kleinlastkraftwagen or Kleinbus; motorcycle) and the first day of use (from); until is the last day (empty: still in use). The kind decides whether input tax on the costs of the vehicle may be deducted; nothing is booked. */
+  /** Add a vehicle of the organization: a name, its kind (passenger_car: Personenkraftwagen or Kombinationskraftwagen with CO2 emissions; zero_emission: 0 g CO2/km; light_truck: Kleinlastkraftwagen or Kleinbus; motorcycle) and the first day of use (from); until is the last day (empty: still in use). acquisitionCostGross (optional, cents, positive) is the acquisition cost including VAT: for a zero-emission vehicle the country has limits by it. The kind decides whether input tax on the costs of the vehicle may be deducted; nothing is booked. */
   "vehicle.create": {
     input: {
       name: string;
       kind: "passenger_car" | "zero_emission" | "light_truck" | "motorcycle";
       from: string;
       until?: string | null;
+      acquisitionCostGross?: number | null;
     };
     output: {
       vehicle: {
         id: string;
         name: string;
         kind: "passenger_car" | "zero_emission" | "light_truck" | "motorcycle";
+        acquisitionCostGross: number | null;
         from: string;
         until: string | null;
         createdAt: string;
@@ -16474,7 +16477,7 @@ export interface CommandTypes {
       deleted: true;
     };
   };
-  /** The vehicles of the organization: name, kind (passenger_car, zero_emission, light_truck, motorcycle) and the period of use (from, until; until null: still in use). The kind decides whether input tax on the costs of the vehicle may be deducted. Today the import uses them to propose the tax code of vehicle accounts. Read-only. */
+  /** The vehicles of the organization: name, kind (passenger_car, zero_emission, light_truck, motorcycle) and the period of use (from, until; until null: still in use). acquisitionCostGross is the acquisition cost including VAT in cents (null: not stated); costBand says where it lies against the limits of the country for a zero-emission vehicle (not_stated, full, self_supply, none; null for other kinds). The kind decides whether input tax on the costs of the vehicle may be deducted. Today the import uses them to propose the tax code of vehicle accounts. Read-only. */
   "vehicle.list": {
     input: Record<string, unknown>;
     output: {
@@ -16482,18 +16485,21 @@ export interface CommandTypes {
         id: string;
         name: string;
         kind: "passenger_car" | "zero_emission" | "light_truck" | "motorcycle";
+        acquisitionCostGross: number | null;
         from: string;
         until: string | null;
         createdAt: string;
+        costBand: ("not_stated" | "full" | "self_supply" | "none") | null;
       }[];
     };
   };
-  /** Change a vehicle: name, kind, from, until (null: still in use). What is left out stays. */
+  /** Change a vehicle: name, kind, acquisitionCostGross (cents including VAT; null clears it), from, until (null: still in use). What is left out stays. */
   "vehicle.update": {
     input: {
       id: string;
       name?: string;
       kind?: "passenger_car" | "zero_emission" | "light_truck" | "motorcycle";
+      acquisitionCostGross?: number | null;
       from?: string;
       until?: string | null;
     };
@@ -16502,6 +16508,7 @@ export interface CommandTypes {
         id: string;
         name: string;
         kind: "passenger_car" | "zero_emission" | "light_truck" | "motorcycle";
+        acquisitionCostGross: number | null;
         from: string;
         until: string | null;
         createdAt: string;
