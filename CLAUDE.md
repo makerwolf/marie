@@ -175,12 +175,19 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   export" or "with the real account" are older than this; what the owner did
   not name (single screens, the comparison with the filed figures) stays open.
 - Differences between MARIE and the sources (2026-12-17, the table at the top of
-  docs/TAX_ADVISOR_PROVISIONAL_ANSWERS.md; nothing changed in the program yet):
-  first the sign of line 067 of the U 30 (Q-18: a negative input tax of a
-  whole period must be entered positive, MARIE writes it negative), then the
-  prepayment of a foreign service (Q-06 d), the limits of a zero-emission car
-  (Q-31), the notice to the tax office for a split of the input tax (Q-80)
-  and line 9233 under the gross method (Q-78 b).
+  docs/TAX_ADVISOR_PROVISIONAL_ANSWERS.md). Built 2026-12-18 (no migration): a
+  negative input tax of a whole period stands in line 067 of the U 30 as a
+  positive amount (Q-18), the estimate of the amount payable counts 090 and
+  067 (none only with 063), and a reverse-charge supply paid in a month
+  before the supply takes the end of the month of payment (Q-06 d). Limits: a
+  return prepared before keeps its stored lines and the wrong sign until it is
+  discarded and prepared again; the tax point of entries booked before is not
+  recomputed; a prepayment of a part only (the rest after the supply) takes the
+  rule of its own payment date, which was not tried in a test; the receipt
+  review shows no sentence about the earlier month; never uploaded to
+  FinanzOnline. Open: the limits of a zero-emission car (Q-31), the notice to
+  the tax office for a split of the input tax (Q-80) and line 9233 under the
+  gross method (Q-78 b).
 
 - Agent guides (ADR-0058, built 2026-12-16): the server sends core rules and
   the guides `basics`, `booking`, `import` as instructions, resources, prompts
@@ -276,8 +283,8 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   cost limit (full input tax up to 40 000 Euro, self-supply up to 80 000,
   none above; Q-31); business meals have no default tax code although the
   input tax is all or nothing (Q-30); whether a downloaded or resent
-  invoice is marked as a duplicate (Q-57); a prepayment to a foreign
-  supplier before the month of the supply (Q-06 d).
+  invoice is marked as a duplicate (Q-57); the prepayment to a foreign
+  supplier before the month of the supply was built on 2026-12-18 (Q-06 d).
 - Foreign currency (ADR-0026, first slice built): a receipt that shows
   Austrian tax; the monthly rate of the ministry as a setting; a screen for
   the stored rates; a foreign receipt in several payments
@@ -1251,6 +1258,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   and passed alone.
 
 ## Waiting for the owner
+
+- Line 067 and prepayments abroad (2026-12-18): no migration, restart the
+  server; the installations: `deploy/marie update`. A VAT return that is
+  prepared and not yet submitted and has an amount in line 067: discard it and
+  prepare it again. One that was submitted with a negative 067 needs a
+  corrected return (ask the tax advisor).
 
 - Before publishing and the tax answers (2026-12-17): no migration; `pnpm
   web:build` is not needed, restart the server; the installations:

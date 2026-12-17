@@ -108,7 +108,7 @@ export interface U30Inputs {
   readonly acquisitionsExempt?: Cents;
   /** Whether the acquisition tax is deductible as input tax (line 065). Default true. */
   readonly acquisitionTaxDeductible?: boolean;
-  /** Line 060: input tax from invoices. A negative amount is moved to line 067. */
+  /** Line 060: input tax from invoices. A negative amount is moved to line 067, where it stands as a positive amount. */
   readonly inputTax?: Cents;
   /** Line 061: import VAT paid. */
   readonly importVatPaid?: Cents;
@@ -168,6 +168,10 @@ function requireCents(value: number, what: string): void {
  * exempt supplies plus the taxed bases (BMF Prüfregel); a rate line whose base
  * is negative is written as zero and its tax goes into line 090, a negative
  * input tax goes into line 067 (U 30a 2026, "Kennzahlen 000, 067 und 090").
+ * The signs of 067 and 090 point towards the amount payable (BMF note
+ * "Entgeltsänderungen in der Umsatzsteuervoranmeldung", example 2.2: 082 has
+ * the fixed sign "-", and the same reduction is 067 = +1 000 and
+ * 090 = -1 000): a negative input tax is a positive 067.
  * Inferred: 065 is the acquisition tax of lines 072..125 (U 1a 2025, note 29);
  * the tax of a rate line is base * rate.
  */
@@ -227,7 +231,7 @@ export function deriveU30Lines(input: U30Inputs): Partial<Record<Kz, Cents>> {
     const base = input.acquisitions?.[key] ?? 0;
     requireCents(base, `acquisitions.${key}`);
     // A negative base is reported "analog" to a domestic one (BMF note, Q-09): zero in the rate line and in line 070,
-    // its tax in line 090, its deduction in line 065 (a negative total of it in line 067).
+    // its tax in line 090, its deduction in line 065 (a negative total of it in line 067, as a positive amount).
     if (base < 0) correction090 += taxOn(base, RATE_OF[key]);
     else {
       add(kz, base);
@@ -242,7 +246,7 @@ export function deriveU30Lines(input: U30Inputs): Partial<Record<Kz, Cents>> {
   if (exemptAcq > 0) lines['071'] = exemptAcq;
   if (input.acquisitionTaxDeductible !== false && acquisitionTax > 0) lines['065'] = acquisitionTax;
   let correction067 = 0;
-  if (input.acquisitionTaxDeductible !== false && acquisitionTax < 0) correction067 += acquisitionTax;
+  if (input.acquisitionTaxDeductible !== false && acquisitionTax < 0) correction067 -= acquisitionTax;
 
   for (const [kz, value] of [
     ['061', input.importVatPaid],
@@ -256,7 +260,7 @@ export function deriveU30Lines(input: U30Inputs): Partial<Record<Kz, Cents>> {
   }
   const inputTax = input.inputTax ?? 0;
   requireCents(inputTax, 'inputTax');
-  if (inputTax < 0) correction067 += inputTax;
+  if (inputTax < 0) correction067 -= inputTax;
   else add('060', inputTax);
 
   if (correction090 !== 0) add('090', correction090);
@@ -289,18 +293,18 @@ const INPUT_PLUS: readonly Kz[] = ['060', '061', '083', '065', '066', '082', '08
  * Estimates line 095 (not part of the XML; FinanzOnline computes it). The
  * structure follows the form: tax of items 4.14 to 4.35 minus the deductible
  * input tax of items 5.1 to 5.9 less the non-deductible part (5.10).
- * INFERRED: no BMF document read states the formula or the sign of 062. Lines
- * 063, 067 and 090 (corrections) have an unverified sign effect, so an
- * estimate with any of them throws.
+ * INFERRED: no BMF document read states the formula or the sign of 062.
+ * Lines 067 and 090 count with their sign towards the amount payable (BMF
+ * note "Entgeltsänderungen", example 2.2): 090 changes the tax owed, 067
+ * reduces the input tax. No example was found for line 063, so an estimate
+ * with it throws.
  */
 export function estimatePayable(lines: Readonly<Partial<Record<Kz, Cents>>>): U30Estimate {
-  for (const kz of ['063', '067', '090'] as const) {
-    if ((lines[kz] ?? 0) !== 0) {
-      throw new UvaError(`Cannot estimate the payable amount with a correction in line ${kz}: its effect on line 095 is not verified.`);
-    }
+  if ((lines['063'] ?? 0) !== 0) {
+    throw new UvaError('Cannot estimate the payable amount with a correction in line 063: its effect on line 095 is not verified.');
   }
   const taxByLine: Partial<Record<Kz, Cents>> = {};
-  let outputTax = 0;
+  let outputTax = lines['090'] ?? 0;
   for (const l of U30_LINES) {
     const value = lines[l.kz] ?? 0;
     if (value === 0) continue;
@@ -313,7 +317,7 @@ export function estimatePayable(lines: Readonly<Partial<Record<Kz, Cents>>>): U3
       outputTax += value;
     }
   }
-  let inputTax = -(lines['062'] ?? 0);
+  let inputTax = -(lines['062'] ?? 0) - (lines['067'] ?? 0);
   for (const kz of INPUT_PLUS) inputTax += lines[kz] ?? 0;
   return { taxByLine, outputTax, inputTax, payable: outputTax - inputTax };
 }

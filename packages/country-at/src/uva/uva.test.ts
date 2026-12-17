@@ -86,14 +86,18 @@ describe('deriveU30Lines', () => {
     // 070 stays the sum of the rate lines; the negative tax (-20) goes to 090, the deduction of 50 less 20 is 30 in 065.
     expect(lines).toEqual({ '000': 0, '070': 500_00, '073': 500_00, '090': -20_00, '065': 30_00 });
     const onlyNegative = deriveU30Lines({ acquisitions: { standard20: -100_00 } });
-    expect(onlyNegative).toEqual({ '000': 0, '090': -20_00, '067': -20_00 });
+    // tax owed falls by 20 (090) and the deduction falls by 20 (a positive 067): the amount payable stays 0
+    expect(onlyNegative).toEqual({ '000': 0, '090': -20_00, '067': 20_00 });
+    expect(estimatePayable(onlyNegative).payable).toBe(0);
   });
 
   it('moves a negative rate base to line 090 and a negative input tax to line 067', () => {
     const lines = deriveU30Lines({ taxedSupplies: { standard20: -100_00, reduced10: 500_00 }, inputTax: -30_00 });
     expect(lines['022']).toBeUndefined();
     expect(lines['090']).toBe(-20_00);
-    expect(lines['067']).toBe(-30_00);
+    // less input tax raises the amount payable: 067 is positive (BMF note, example 2.2)
+    expect(lines['067']).toBe(30_00);
+    expect(estimatePayable(lines)).toMatchObject({ outputTax: 50_00 - 20_00, inputTax: -30_00, payable: 60_00 });
     expect(lines['060']).toBeUndefined();
     expect(lines['000']).toBe(500_00);
   });
@@ -123,8 +127,14 @@ describe('estimatePayable', () => {
     const lines = deriveU30Lines({ reverseChargeReceived: [{ net: 1000_00, rate: 2000 }], inputTax: 50_00 });
     expect(estimatePayable(lines).payable).toBe(-50_00);
   });
-  it('refuses lines with unverified sign effect', () => {
-    expect(() => estimatePayable({ '000': 0, '090': -1_00 })).toThrow(/090/);
+  it('counts 090 and 067 towards the amount payable as in the BMF example for construction services', () => {
+    // BMF note "Entgeltsänderungen", example 2.2: 048 = 0, 082 = 0, 067 = +1 000, 090 = -1 000: nothing is payable
+    expect(estimatePayable({ '000': 0, '067': 1000_00, '090': -1000_00 }).payable).toBe(0);
+    // a supplier's credit note alone: 200 of input tax go back to the tax office
+    expect(estimatePayable({ '000': 0, '067': 200_00 }).payable).toBe(200_00);
+  });
+  it('refuses line 063, whose sign effect is not verified', () => {
+    expect(() => estimatePayable({ '000': 0, '063': -1_00 })).toThrow(/063/);
   });
 });
 

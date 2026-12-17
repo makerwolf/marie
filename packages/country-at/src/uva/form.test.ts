@@ -46,9 +46,9 @@ describe('forms.finalize for the U 30', () => {
     expect(result.problems.find((p) => p.rule === 'negative_base')?.message).toContain('(-100.00)');
     expect(result.problems.find((p) => p.rule === 'negative_base')?.message).toContain('(-10.00)');
     expect(errors(result)).toEqual([]);
-    // A correction line makes the estimate unavailable (its effect on line 095 is not verified).
-    expect(result.summary).toEqual([]);
-    expect(result.problems).toContainEqual(expect.objectContaining({ rule: 'estimate_unavailable' }));
+    // Line 090 counts with its sign: 140,00 of tax at 20 % less the 10,00 of the correction.
+    expect(result.summary.find((item) => item.key === 'payable')?.amount).toBe(130_00);
+    expect(result.problems.map((p) => p.rule)).not.toContain('estimate_unavailable');
   });
 
   it('reports a negative acquisition base analog to a domestic one and asks to confirm it', () => {
@@ -62,7 +62,8 @@ describe('forms.finalize for the U 30', () => {
 
   it('moves a negative input tax from acquisitions (065) to line 067', () => {
     const result = finalize({ '000': 0, '070': -100_00, '072': -100_00, '065': -20_00 });
-    expect(lineOf(result)).toEqual({ '000': 0, '090': -20_00, '067': -20_00 });
+    expect(lineOf(result)).toEqual({ '000': 0, '090': -20_00, '067': 20_00 });
+    expect(result.summary.find((item) => item.key === 'payable')?.amount).toBe(0);
     expect(result.problems.map((p) => p.rule)).toEqual(expect.arrayContaining(['negative_acquisition_base', 'negative_acquisition_input_tax']));
   });
 
@@ -75,7 +76,9 @@ describe('forms.finalize for the U 30', () => {
 
   it('moves a negative input tax to line 067', () => {
     const result = finalize({ '000': 0, '060': -5_00 });
-    expect(lineOf(result)).toEqual({ '000': 0, '067': -5_00 });
+    // 5,00 of input tax go back: a positive 067 and 5,00 payable
+    expect(lineOf(result)).toEqual({ '000': 0, '067': 5_00 });
+    expect(result.summary.find((item) => item.key === 'payable')?.amount).toBe(5_00);
     expect(errors(result)).toEqual([]);
   });
 
