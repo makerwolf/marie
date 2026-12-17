@@ -3,7 +3,8 @@
  * never used; the model is not even asked for one. Confidence comes from
  * deterministic, explainable signals:
  *
- *  1. grounding: does the value occur in the PDF's embedded text?
+ *  1. grounding: does the value occur in the PDF's embedded text, or, for a scan or
+ *     photo, in what the text recognition read (ADR-0059)?
  *  2. role: does it stand next to the label of its own field (roles.ts)?
  *  3. arithmetic consistency of the amounts,
  *  4. format validity and plausibility (IBAN checksum, VAT ID shape, dates,
@@ -20,7 +21,7 @@ import type { LayoutLine } from './layout.js';
 import { ibanChecksumValid, parseAmount, parseDate } from './parse.js';
 import type { LabelId } from './labels.js';
 import { checkRole, type RoleResult } from './roles.js';
-import { amountSpans, dateSpans, DATE_PATTERNS, identifierSpans, textSpans, type Span } from './spans.js';
+import { amountSpans, moneyAmounts, dateSpans, DATE_PATTERNS, identifierSpans, textSpans, type Span } from './spans.js';
 
 export const CONFIDENCE = {
   /** supplier name, address, currency: found in the PDF text / not found though a text layer exists / no text layer to check against */
@@ -47,6 +48,8 @@ export const CONFIDENCE = {
     identifier: { confirmed: 0.95, unknown: 0.6, notIdentifier: 0.3 },
     /** net, tax, gross, grounded: own label or not, times arithmetic result (a failed check is 0.30 in both) */
     amount: { confirmed: { pass: 0.97, none: 0.9 }, unknown: { pass: 0.9, none: 0.6 } },
+    /** issue date or gross without a label that is the only date or the only money amount on the document (ADR-0059 "Without a label") */
+    only: 0.9,
     /** VAT ID and IBAN, grounded and valid: own label / no label */
     id: { confirmed: 0.95, unknown: 0.8 },
   },
@@ -75,12 +78,17 @@ export interface TextEvidence {
   readonly amounts: ReadonlySet<number>;
   /** Positioned lines for the role check; null when the layout could not be read (roles are then not checked). */
   readonly layout: readonly LayoutLine[] | null;
+  /**
+   * `text_layer`: the characters of the document itself; a value that is not in it is most likely wrong. `ocr`: a second reading of the same
+   * picture, which makes mistakes of its own; a value it did not find is unconfirmed, not contradicted.
+   */
+  readonly source: 'text_layer' | 'ocr';
 }
 
 const MIN_TEXT_CHARS = 20;
 
-/** Null when the PDF has no usable text layer (a scan). */
-export function buildEvidence(lines: readonly string[], layout: readonly LayoutLine[] | null = null): TextEvidence | null {
+/** Null when there is no usable text (a scan without text recognition, or one it could not read). */
+export function buildEvidence(lines: readonly string[], layout: readonly LayoutLine[] | null = null, source: TextEvidence['source'] = 'text_layer'): TextEvidence | null {
   const text = lines.join('\n');
   const compact = compactText(text);
   if (compact.length < MIN_TEXT_CHARS) return null;
@@ -102,7 +110,7 @@ export function buildEvidence(lines: readonly string[], layout: readonly LayoutL
       if (alone !== null) amounts.add(Math.abs(alone));
     }
   }
-  return { compact, upper: text.toUpperCase(), dates, amounts, layout };
+  return { compact, upper: text.toUpperCase(), dates, amounts, layout, source };
 }
 
 function compactText(text: string): string {
@@ -177,15 +185,16 @@ export function checkArithmetic(v: { net?: number | null | undefined; tax?: numb
   return { net: combine(nets), tax: combine(taxes), gross: combine(grosses), taxBreakdown: combine(breakdowns) };
 }
 
-type Grounding = true | false | null; // null: no text layer
+/** null: no text to check against; `unconfirmed`: the text recognition did not read this value (see `TextEvidence.source`). */
+type Grounding = true | false | 'unconfirmed' | null;
 
 function textConfidence(g: Grounding): number {
-  return g === null ? CONFIDENCE.text.noTextLayer : g ? CONFIDENCE.text.grounded : CONFIDENCE.text.ungrounded;
+  return g === null || g === 'unconfirmed' ? CONFIDENCE.text.noTextLayer : g ? CONFIDENCE.text.grounded : CONFIDENCE.text.ungrounded;
 }
 
 function amountConfidence(g: Grounding, check: Check): number {
   if (check === 'fail') return CONFIDENCE.amount.fail;
-  const table = g === null ? CONFIDENCE.amount.noTextLayer : g ? CONFIDENCE.amount.grounded : CONFIDENCE.amount.ungrounded;
+  const table = g === null || g === 'unconfirmed' ? CONFIDENCE.amount.noTextLayer : g ? CONFIDENCE.amount.grounded : CONFIDENCE.amount.ungrounded;
   return table[check];
 }
 
@@ -224,7 +233,8 @@ const round2 = (x: number): number => Math.round(x * 100) / 100;
 
 const absentReason = (c: number): string => (c === CONFIDENCE.absent.hinted ? 'absent_hinted' : c === CONFIDENCE.absent.noHint ? 'absent_no_hint' : 'no_text_layer');
 
-const groundReason = (g: Grounding): string => (g === null ? 'no_text_layer' : g ? 'grounded' : 'not_grounded');
+const groundReason = (g: Grounding, source: TextEvidence['source'] | undefined): string =>
+  g === null ? 'no_text_layer' : g === 'unconfirmed' ? 'ocr_not_found' : !g ? 'not_grounded' : source === 'ocr' ? 'ocr_grounded' : 'grounded';
 
 /**
  * A free-text field must look like an identifier: at most 3 words, at most 40
@@ -339,14 +349,14 @@ interface Draft {
 }
 
 /**
- * Attach confidences and reasons. `evidence` is null for non-PDF input and for
- * PDFs without a text layer; its `layout` is null when the positions could not be read.
+ * Attach confidences and reasons. `evidence` is null when there is no text to check against
+ * (a scan or photo that no text recognition read); its `layout` is null when the positions could not be read.
  */
 export function withConfidence(converted: Converted, evidence: TextEvidence | null): Prediction {
   const { values: v } = converted;
   const e = evidence;
   const layout = e?.layout ?? null;
-  const ground = (test: (e: TextEvidence) => boolean): Grounding => (e === null ? null : test(e));
+  const ground = (test: (e: TextEvidence) => boolean): Grounding => (e === null ? null : test(e) ? true : e.source === 'ocr' ? 'unconfirmed' : false);
   const capSign = (c: number): number => (converted.signInferred ? Math.min(c, CONFIDENCE.signInferredCap) : c);
   const drafts: Partial<Record<string, Draft>> = {};
   const set = (name: string, value: unknown, confidence: number, reasons: string[]): void => {
@@ -406,6 +416,35 @@ export function withConfidence(converted: Converted, evidence: TextEvidence | nu
     });
   };
 
+  // The two rules below were chosen on one part of a private set of receipts and checked once on another (docs/spikes/0045, "Without a label").
+  const money = moneyAmounts((layout ?? []).map((line) => line.text));
+  const grossAmount = typeof v.gross === 'number' ? Math.abs(v.gross) : null;
+  /**
+   * No label stands beside it, and none is needed: there is nothing else it could be. The date only for recognised text: a scan or photo is
+   * mostly a till receipt with one date; in a text layer the only date was the date of the document in three of four cases.
+   */
+  const only = (name: RoleFieldName): boolean => {
+    if (e === null || grounded[name] !== true || roles[name]?.role !== 'role_unknown') return false;
+    if (name === 'issueDate') return e.source === 'ocr' && e.dates.size === 1;
+    return name === 'gross' && money.size === 1 && grossAmount !== null && money.has(grossAmount);
+  };
+  /**
+   * The total also stands beside a tax label or a way of paying ("inkl. 20 % MwSt 120,00", "Bankomat 120,00"). That is no doubt about a total
+   * that is the largest amount on the document and the sum of a net and a tax amount that are both printed.
+   */
+  const largestTotal = (name: RoleFieldName): boolean =>
+    name === 'gross' &&
+    grossAmount !== null &&
+    arithmetic.gross === 'pass' &&
+    grounded.net === true &&
+    grounded.tax === true &&
+    v.net !== 0 &&
+    v.tax !== 0 &&
+    money.has(grossAmount) &&
+    grossAmount === Math.max(...money) &&
+    (roles.gross?.occurrences ?? []).every((o) => o.label === null || o.label === 'gross' || o.label === 'tax' || o.label === 'paymentMethod');
+  const doubtful = (name: RoleFieldName): boolean => ambiguous(name) && !largestTotal(name);
+
   /** Role stage for a grounded value; returns the cap/base chosen by `table` and the reason codes. */
   const roleReasons = (name: RoleFieldName): string[] => {
     const result = roles[name];
@@ -413,7 +452,8 @@ export function withConfidence(converted: Converted, evidence: TextEvidence | nu
     if (layout === null) return ['role_not_checked'];
     if (result === undefined) return reasons;
     reasons.push(result.role);
-    if (ambiguous(name)) reasons.push('role_ambiguous');
+    if (only(name)) return [...reasons, 'only_on_document'];
+    if (ambiguous(name)) reasons.push(largestTotal(name) ? 'largest_amount' : 'role_ambiguous');
     const s = shared.get(name);
     if (s !== undefined) reasons.push('shared_occurrence');
     return reasons;
@@ -421,9 +461,10 @@ export function withConfidence(converted: Converted, evidence: TextEvidence | nu
   /** Caps from the cross-field rules and the role conflict. */
   const roleCap = (name: RoleFieldName, c: number): number => {
     const result = roles[name];
+    if (only(name)) return c;
     let out = c;
     if (result?.role === 'role_conflict') out = Math.min(out, CONFIDENCE.role.conflict);
-    if (ambiguous(name)) out = Math.min(out, CONFIDENCE.role.ambiguousCap);
+    if (doubtful(name)) out = Math.min(out, CONFIDENCE.role.ambiguousCap);
     const s = shared.get(name);
     if (s === 'claimed') out = Math.min(out, CONFIDENCE.role.conflict);
     if (s === 'contested') out = Math.min(out, CONFIDENCE.role.contestedCap);
@@ -441,7 +482,7 @@ export function withConfidence(converted: Converted, evidence: TextEvidence | nu
       return;
     }
     const g = name === 'supplierAddress' ? ground((ev) => addressFound(ev, value)) : (grounded[name as RoleFieldName] ?? null);
-    const reasons = [groundReason(g)];
+    const reasons = [groundReason(g, e?.source)];
     if (name === 'documentNumber' || name === 'paymentReference') {
       const identifier = looksLikeIdentifier(value);
       if (g === true) {
@@ -469,7 +510,7 @@ export function withConfidence(converted: Converted, evidence: TextEvidence | nu
       set('supplierVatId', null, c, ['value_absent', absentReason(c)]);
     } else {
       const g = grounded.supplierVatId ?? null;
-      const reasons = [groundReason(g)];
+      const reasons = [groundReason(g, e?.source)];
       let c: number;
       if (g === true && converted.vatShapeValid === true) {
         reasons.push(...roleReasons('supplierVatId'), 'format_ok');
@@ -493,7 +534,7 @@ export function withConfidence(converted: Converted, evidence: TextEvidence | nu
       set('iban', null, c, ['value_absent', absentReason(c)]);
     } else {
       const g = grounded.iban ?? null;
-      const reasons = [groundReason(g)];
+      const reasons = [groundReason(g, e?.source)];
       let c: number;
       if (converted.ibanChecksumValid === false) {
         c = CONFIDENCE.ibanChecksumInvalid;
@@ -522,11 +563,11 @@ export function withConfidence(converted: Converted, evidence: TextEvidence | nu
       return;
     }
     const g = grounded[name] ?? null;
-    const reasons = [groundReason(g)];
+    const reasons = [groundReason(g, e?.source)];
     let c: number;
     if (g === true) {
       reasons.push(...roleReasons(name));
-      c = roleCap(name, roleOf(name) === 'role_confirmed' ? CONFIDENCE.role.date.confirmed : CONFIDENCE.role.date.unknown);
+      c = roleCap(name, only(name) ? CONFIDENCE.role.only : roleOf(name) === 'role_confirmed' ? CONFIDENCE.role.date.confirmed : CONFIDENCE.role.date.unknown);
     } else c = textConfidence(g);
     if (orderBroken) {
       c = Math.min(c, CONFIDENCE.dateOrderBroken);
@@ -543,7 +584,7 @@ export function withConfidence(converted: Converted, evidence: TextEvidence | nu
       set('serviceDate', null, c, ['value_absent', absentReason(c)]);
     } else {
       const g = grounded.serviceDate ?? null;
-      const reasons = [groundReason(g)];
+      const reasons = [groundReason(g, e?.source)];
       let c: number;
       if (g === true) {
         reasons.push(...roleReasons('serviceDate'));
@@ -559,7 +600,7 @@ export function withConfidence(converted: Converted, evidence: TextEvidence | nu
     else {
       const symbol = code === 'EUR' ? '€' : code === 'USD' ? '$' : code === 'GBP' ? '£' : code;
       const g = ground((ev) => ev.upper.includes(code) || ev.upper.includes(symbol));
-      set('currency', code, textConfidence(g), [groundReason(g)]);
+      set('currency', code, textConfidence(g), [groundReason(g, e?.source)]);
     }
   }
 
@@ -574,12 +615,12 @@ export function withConfidence(converted: Converted, evidence: TextEvidence | nu
     }
     const g = grounded[name] ?? null;
     const check = arithmetic[name];
-    const reasons = [groundReason(g), ...(g === true ? roleReasons(name) : []), ...arithmeticReason(check)];
+    const reasons = [groundReason(g, e?.source), ...(g === true ? roleReasons(name) : []), ...arithmeticReason(check)];
     if (converted.signInferred) reasons.push('sign_inferred');
     let c: number;
     if (g === true) {
       const table = roleOf(name) === 'role_confirmed' ? CONFIDENCE.role.amount.confirmed : CONFIDENCE.role.amount.unknown;
-      c = check === 'fail' ? CONFIDENCE.amount.fail : table[check];
+      c = check === 'fail' ? CONFIDENCE.amount.fail : only(name) ? CONFIDENCE.role.only : table[check];
       c = roleCap(name, c);
     } else c = amountConfidence(g, check);
     set(name, value, capSign(c), reasons);
@@ -599,7 +640,7 @@ export function withConfidence(converted: Converted, evidence: TextEvidence | nu
     } else {
       const g = ground((ev) => lines.every((l) => ev.amounts.has(Math.abs(l.base)) && ev.amounts.has(Math.abs(l.tax))));
       c = amountConfidence(g, arithmetic.taxBreakdown);
-      reasons.push(groundReason(g), ...arithmeticReason(arithmetic.taxBreakdown));
+      reasons.push(groundReason(g, e?.source), ...arithmeticReason(arithmetic.taxBreakdown));
     }
     if (converted.signInferred) reasons.push('sign_inferred');
     set('taxBreakdown', [...lines], capSign(c), reasons);

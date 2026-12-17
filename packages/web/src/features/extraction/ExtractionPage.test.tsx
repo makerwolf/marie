@@ -11,8 +11,8 @@ afterEach(() => {
 });
 
 const OWNER_SCOPES = ['receipts:read', 'receipts:write', 'extraction_settings:write', 'ledger:read'];
-const UNDECIDED = { state: 'undecided', url: null, model: null, trustedNetwork: false, onThisMachine: false, inboxWaiting: 0 };
-const ON = { state: 'ollama', url: 'http://127.0.0.1:11434', model: 'qwen-vision:7b', trustedNetwork: false, onThisMachine: true, inboxWaiting: 0 };
+const UNDECIDED = { state: 'undecided', url: null, model: null, trustedNetwork: false, onThisMachine: false, textRecognition: false, inboxWaiting: 0 };
+const ON = { state: 'ollama', url: 'http://127.0.0.1:11434', model: 'qwen-vision:7b', trustedNetwork: false, onThisMachine: true, textRecognition: true, inboxWaiting: 0 };
 const OK_HERE = { status: 'ok', onThisMachine: true, models: [{ name: 'qwen-vision:7b' }, { name: 'llava:13b' }], storedModelUsable: null };
 
 const routes = (get: unknown, extra: Record<string, Handler> = {}, scopes: string[] = OWNER_SCOPES) =>
@@ -38,11 +38,23 @@ describe('the page Belegerkennung', () => {
     expect(screen.getByLabelText('Adresse von Ollama')).toHaveValue('http://127.0.0.1:11434');
   });
 
+  it('says what is true about photos and scans: read by MARIE itself only when the server has the model files', async () => {
+    mockApi(routes({ ...UNDECIDED, textRecognition: true }));
+    const { unmount } = renderApp('/settings/extraction');
+    expect(await screen.findByTestId('extraction-state-text')).toHaveTextContent('den Text von Fotos und Scans selbst');
+    unmount();
+    mockApi(routes(UNDECIDED));
+    renderApp('/settings/extraction');
+    expect(await screen.findByTestId('extraction-state-text')).toHaveTextContent('liest MARIE nur den Text von PDFs, ohne Modell');
+    expect(screen.getByTestId('extraction-state-text')).not.toHaveTextContent('Fotos');
+  });
+
   it('shows a stored setting with address and model and checks the stored address without changing anything', async () => {
     const api = mockApi(routes(ON, { 'POST /api/commands/extraction_settings.check': () => ok({ ...OK_HERE, storedModelUsable: true }) }));
     renderApp('/settings/extraction');
     expect(await screen.findByTestId('extraction-state-url')).toHaveTextContent('http://127.0.0.1:11434');
     expect(screen.getByTestId('extraction-state-model')).toHaveTextContent('qwen-vision:7b');
+    expect(screen.getByTestId('extraction-ocr-state')).toHaveTextContent('MARIE liest ihren Text zusätzlich selbst');
     expect(await screen.findByTestId('extraction-stored-ok')).toHaveTextContent('das Modell qwen-vision:7b ist bereit');
     expect(api.callsTo('POST /api/commands/extraction_settings.check')[0]?.body).toEqual({});
     expect(api.callsTo('POST /api/commands/extraction_settings.set')).toHaveLength(0);

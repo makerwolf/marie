@@ -7,6 +7,7 @@ import type { Actor } from '@marie/core';
 import { DEMO_ORG, DEMO_USER, createDemoNotes } from './test-notes.js';
 import { createMarieMcpEndpoint, toToolResult, type CommandErrorReport, type McpAuthInfo, type McpHttpEndpoint } from './index.js';
 import { createToolServer, toolSchemasOf } from './tools.js';
+import { guideSet } from './guides.js';
 
 // Tokens are random per run and obviously fake; nothing here is a secret.
 const fakeToken = (label: string) => `fake-${label}-${randomUUID()}`;
@@ -120,7 +121,8 @@ function rpc(method: string, params: Record<string, unknown> = {}, headers: Reco
 }
 
 const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
-const toolNames = async (client: Client) => (await client.listTools()).tools.map((tool) => tool.name);
+// `guide.read` belongs to every caller and is not a command; the command lists below leave it out.
+const toolNames = async (client: Client) => (await client.listTools()).tools.map((tool) => tool.name).filter((name) => name !== 'guide.read');
 
 describe('tool list', () => {
   it('shows a read-only token only the read tool', async () => {
@@ -132,7 +134,7 @@ describe('tool list', () => {
   it('shows a write token every tool, with schemas and annotations from the registry', async () => {
     const h = await start();
     const client = await connect(h, h.tokens.write);
-    const { tools } = await client.listTools();
+    const tools = (await client.listTools()).tools.filter((tool) => tool.name !== 'guide.read');
     expect(tools.map((tool) => tool.name)).toEqual([
       'demo.notes.add',
       'demo.notes.list',
@@ -535,5 +537,71 @@ describe('HTTP layer', () => {
       body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' }),
     });
     expect(response.status).toBe(400);
+  });
+});
+
+describe('agent guides (ADR-0058)', () => {
+  const guides = guideSet();
+
+  it('sends instructions with the core rules and every guide name', async () => {
+    const h = await start();
+    const client = await connect(h, h.tokens.read);
+    const instructions = client.getInstructions() ?? '';
+    expect(instructions).toContain('confirmation_required');
+    expect(instructions).toContain('journal.post');
+    expect(instructions).toContain('cents');
+    expect(instructions.length).toBeLessThan(5000);
+    for (const name of guides.names) expect(instructions).toContain(`\`${name}\``);
+    expect(instructions).toContain('marie://guides/');
+    expect(instructions).toContain('guide.read');
+  });
+
+  it('lists and reads a guide as a resource, for a token with one read scope', async () => {
+    const h = await start();
+    const client = await connect(h, h.tokens.read);
+    const { resources } = await client.listResources();
+    expect(resources.map((resource) => resource.uri).sort()).toEqual(guides.names.map((name) => `marie://guides/${name}`).sort());
+    expect(resources[0]?.mimeType).toBe('text/markdown');
+    const read = await client.readResource({ uri: 'marie://guides/basics' });
+    expect(read.contents[0]).toMatchObject({ mimeType: 'text/markdown' });
+    expect((read.contents[0] as { text: string }).text).toBe(guides.byName.get('basics')?.text);
+  });
+
+  it('serves a guide as a prompt', async () => {
+    const h = await start();
+    const client = await connect(h, h.tokens.read);
+    const { prompts } = await client.listPrompts();
+    expect(prompts.map((prompt) => prompt.name).sort()).toEqual([...guides.names].sort());
+    const prompt = await client.getPrompt({ name: 'booking' });
+    expect(prompt.messages).toHaveLength(1);
+    expect(prompt.messages[0]?.role).toBe('user');
+    expect(prompt.messages[0]?.content).toMatchObject({ type: 'text', text: guides.byName.get('booking')?.text });
+  });
+
+  it('reads a guide with the tool guide.read and refuses an unknown name', async () => {
+    const h = await start();
+    const client = await connect(h, h.tokens.read);
+    const tool = (await client.listTools()).tools.find((candidate) => candidate.name === 'guide.read');
+    expect(tool?.annotations).toMatchObject({ readOnlyHint: true });
+    const ok = await client.callTool({ name: 'guide.read', arguments: { name: 'import' } });
+    expect(ok.isError).toBeFalsy();
+    expect(ok.content).toEqual([{ type: 'text', text: guides.byName.get('import')?.text }]);
+    const refused = await client.callTool({ name: 'guide.read', arguments: { name: 'nope' } });
+    expect(refused.isError).toBe(true);
+    // Reading a guide writes no audit event.
+    expect(h.demo.audit.events(DEMO_ORG)).toEqual([]);
+  });
+
+  it('offers no guides to a caller without a verified token', async () => {
+    const h = await start();
+    const response = await fetch(h.url, { method: 'POST', ...rpc('tools/list', {}), });
+    expect(response.status).toBe(401);
+  });
+
+  it('refuses a registry that has a command named guide.read', () => {
+    const demo = createDemoNotes();
+    const auth: McpAuthInfo = { clientId: 'test', audience: 'http://127.0.0.1/mcp', expiresAt: Math.floor(Date.now() / 1000) + 600, organizationId: DEMO_ORG, actor: { type: 'agent', id: 'a', scopes: new Set(['notes:read']) } };
+    const clashing = { list: () => [{ name: 'guide.read' }], listFor: () => [] } as unknown as typeof demo.registry;
+    expect(() => createToolServer(auth, { registry: clashing, executor: demo.executor, serverName: 'marie', serverVersion: '0', clock: () => new Date() })).toThrow(/guide\.read/);
   });
 });

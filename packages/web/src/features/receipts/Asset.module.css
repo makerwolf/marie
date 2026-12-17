@@ -8,6 +8,11 @@
   border-radius: var(--radius);
 }
 
+/* Folded, nothing is to be done here: one quiet line without a frame. */
+.assetFolded {
+  padding: 0;
+}
+
 .toggle {
   display: inline-flex;
   align-items: center;
@@ -54,4 +59,25 @@
   .fields {
     grid-template-columns: minmax(0, 1fr);
   }
+}
+
+/* "Capitalise it all the same?": a quiet one-line question; what stands behind it is the usual block. */
+.fold {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.foldSummary {
+  cursor: pointer;
+  display: list-item;
+  list-style-position: inside;
+  min-height: var(--tap);
+  align-content: center;
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.fold[open] > .foldSummary {
+  margin-bottom: var(--space-2);
 }

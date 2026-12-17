@@ -220,14 +220,18 @@ test('matching: the suggestion names its reasons; "Zuordnen" makes a draft; "Buc
   await page.goto('/bank');
   await page.locator('[data-bank-row]').filter({ hasText: 'Beispiel Kunde GmbH' }).click();
   const panel = page.getByTestId('tx-panel');
-  const suggestion = panel.getByTestId('suggestion').first();
-  await expect(suggestion).toContainText(invoiceNumber);
-  await expect(suggestion).toContainText(`Die Nummer ${invoiceNumber} steht im Verwendungszweck.`);
-  await expect(suggestion).toContainText('Der Betrag stimmt überein');
-  await expect(panel.getByTestId('suggestion')).toHaveCount(1);
-  await captureScreen(page, '107-bank-suggestion', { fullPage: false });
+  // The one very likely match stands at the top of the panel and is not repeated in the list below it.
+  const strong = panel.getByTestId('strong-match');
+  await expect(strong).toContainText('Passt sehr wahrscheinlich');
+  await expect(strong).toContainText(invoiceNumber);
+  await expect(strong).toContainText(`Die Nummer ${invoiceNumber} steht im Verwendungszweck.`);
+  await expect(strong).toContainText('Der Betrag stimmt überein');
+  await expect(panel.getByTestId('suggestion')).toHaveCount(0);
+  await expect(panel.getByTestId('no-suggestions')).toContainText('Keine weiteren Vorschläge.');
+  await expect(panel.getByTestId('bank-part-details')).not.toHaveAttribute('open', '');
+  await captureScreen(page, '107-bank-strong-match', { fullPage: false });
 
-  await suggestion.getByRole('button', { name: /zuordnen/u }).click();
+  await strong.getByRole('button', { name: /zuordnen/u }).click();
   const draft = panel.getByTestId('draft-entry');
   await expect(draft).toBeVisible();
   await expect(draft).toContainText('Soll');
@@ -342,7 +346,7 @@ test('the main path with the keyboard only: to the transaction, to "Zuordnen", t
   await expect(page.locator('[data-bank-row]:focus')).toContainText('Beispiel Kunde GmbH');
   await page.keyboard.press('Enter');
   const panel = page.getByTestId('tx-panel');
-  await expect(panel.getByTestId('suggestion')).toHaveCount(1);
+  await expect(panel.getByTestId('strong-match')).toBeVisible();
   await expect(panel).toBeFocused();
   await tabsTo(page, (name) => /^Rechnung .* zuordnen$/u.test(name));
   await page.keyboard.press('Enter');
@@ -534,7 +538,8 @@ test('a credit is matched to a ready income receipt: the suggestion carries the 
   await page.goto('/bank');
   await page.locator('[data-bank-row]').filter({ hasText: 'Tagesauszug 2026-07-01' }).click();
   const panel = page.getByTestId('tx-panel');
-  const suggestion = panel.getByTestId('suggestion').filter({ hasText: 'GS-2026-9' });
+  // name equal, date close, no other candidate: it is the very likely match at the top (not in the list)
+  const suggestion = panel.getByTestId('strong-match').filter({ hasText: 'GS-2026-9' });
   await expect(suggestion).toHaveCount(1);
   await expect(suggestion.getByTestId('income-mark')).toHaveText('Einnahme');
   await suggestion.scrollIntoViewIfNeeded();
@@ -543,4 +548,51 @@ test('a credit is matched to a ready income receipt: the suggestion carries the 
   await panel.getByTestId('post-entry').click();
   await expect(page.getByTestId('transaction-detail')).toHaveAttribute('data-state', 'matched');
   expect((await owner.command<{ status: string }>('receipt.get', { id: receiptId })).status).toBe('booked');
+});
+
+test('the page keeps its place: opening, choosing another, closing a transaction and going back on a phone move no row', async () => {
+  const rowTop = async (row: ReturnType<Page['locator']>): Promise<number> => ((await row.boundingBox()) as { y: number }).y;
+  const scrolled = (): Promise<number> => page.evaluate(() => window.scrollY);
+  await page.setViewportSize({ width: 1280, height: 400 });
+  await page.goto('/bank?state=all');
+  const rows = page.locator('[data-bank-row]');
+  await expect(rows.nth(3)).toBeVisible();
+  const last = 3;
+  const row = rows.nth(last);
+  await row.scrollIntoViewIfNeeded();
+  await page.evaluate((y) => window.scrollBy(0, y - 150), await rowTop(row));
+  const before = await rowTop(row);
+  expect(await scrolled(), 'the page scrolls').toBeGreaterThan(0);
+  const near = (actual: number, expected: number): void => expect(Math.abs(actual - expected)).toBeLessThanOrEqual(2);
+
+  await row.click();
+  await expect(page.getByTestId('tx-panel')).toBeVisible();
+  near(await rowTop(row), before);
+  expect(await scrolled()).toBeGreaterThan(0);
+
+  const other = rows.nth(last - 1);
+  await other.scrollIntoViewIfNeeded();
+  const otherTop = await rowTop(other);
+  await other.click();
+  await expect(page).toHaveURL(new RegExp(`tx=${(await other.getAttribute('data-tx-id')) as string}`, 'u'));
+  await expect(page.getByTestId('tx-panel')).toBeVisible();
+  near(await rowTop(other), otherTop);
+
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('tx-panel')).toBeHidden();
+  near(await rowTop(other), otherTop);
+  expect(await scrolled()).toBeGreaterThan(0);
+
+  await page.setViewportSize({ width: 600, height: 400 });
+  await page.goto('/bank?state=all');
+  const narrowRow = rows.nth(last);
+  await narrowRow.scrollIntoViewIfNeeded();
+  await page.evaluate((y) => window.scrollBy(0, y - 150), await rowTop(narrowRow));
+  const narrowBefore = await rowTop(narrowRow);
+  await narrowRow.click();
+  await expect(page.getByTestId('tx-back')).toBeVisible();
+  await page.getByTestId('tx-back').click();
+  await expect(rows.nth(last)).toBeVisible();
+  near(await rowTop(rows.nth(last)), narrowBefore);
+  await page.setViewportSize({ width: 1280, height: 800 });
 });

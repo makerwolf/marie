@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { callCommand } from '../../api/client';
 import { uploadReceipt, type CaptureResult, type ReceiptDirection } from '../../api/files';
+import { modelReadable } from './extractionModel';
 
 export type UploadState = 'waiting' | 'uploading' | 'new' | 'duplicate' | 'refused';
 
@@ -14,25 +16,73 @@ export interface UploadItem {
   readonly direction: ReceiptDirection;
   /** What the person said about these documents (Belegerkennung); empty or absent: nothing. Sent with the file, in a header. */
   readonly extractionHint?: string;
+  /** Whether the receipt took that hint: not a document that was there already (it keeps its own), not a structured e-invoice (no model reads it). Absent until the file is done. */
+  readonly hintTaken?: boolean;
   /** The receipt that was made, or the one that already had these bytes. */
   readonly receiptId?: string;
   readonly error?: unknown;
+  /** The file came without a hint and a local model would read it: the person is asked first (`open`), the answer is on its way (`asking`), the model was started (`reading`). */
+  readonly question?: 'open' | 'asking' | 'reading';
+  /** The text of the document is being read by rules (ADR-0060, no model; slice 4: also the text recognised from a photo or scan): `running`, then `read` when the receipt moved on to "to review"; absent when nothing was read. */
+  readonly textReading?: 'running' | 'read';
+  /** What the person typed as the answer so far. */
+  readonly answer?: string;
+  /** Why the model could not be started; the question is open again. */
+  readonly questionError?: unknown;
 }
 
-export type Uploader = (file: File, options: { onProgress: (fraction: number) => void; direction: ReceiptDirection; extractionHint?: string }) => Promise<CaptureResult>;
+export type Uploader = (file: File, options: { onProgress: (fraction: number) => void; direction: ReceiptDirection; extractionHint?: string; readLater?: boolean }) => Promise<CaptureResult>;
+/** Starts the model for a stored receipt, with the hint of the person if there is one. */
+export type Reader = (receiptId: string, hint: string) => Promise<unknown>;
+
+const startReading: Reader = (receiptId, hint) => callCommand('receipt.extract', { id: receiptId, ...(hint !== '' && { extractionHint: hint }) });
+
+/** Asks how far the reading of a receipt is: its status, and whether a job still works. */
+export type Follower = (receiptId: string) => Promise<{ readonly status: string; readonly jobRunning: boolean }>;
+
+const followReading: Follower = async (receiptId) => {
+  const receipt = await callCommand('receipt.get', { id: receiptId });
+  return { status: receipt.status, jobRunning: receipt.extractionState.jobRunning };
+};
+
+/**
+ * A text layer is read in well under a second, a scan or photo in 3 to 20 seconds, longer on a small machine and behind others in the lane (ADR-0060 slice 4):
+ * the page asks every 700 ms at first, then more slowly, and gives up after about ten minutes (the list is right at its next load). It also stops when the page is left.
+ */
+export const FOLLOW_UNTIL_MS = 600_000;
+/** The pause before the next question when the reading has run for `elapsedMs` already. */
+export function followDelayMs(elapsedMs: number): number {
+  return elapsedMs < 10_000 ? 700 : elapsedMs < 60_000 ? 2000 : 5000;
+}
+
+/** The rules read this receipt now: a job works and no model is set up. */
+function readByRulesNow({ receipt }: CaptureResult): boolean {
+  return receipt.extractionState?.providerOn === false && receipt.extractionState.jobRunning;
+}
+
+/** A model is on and would read this receipt, and nothing has read it yet (also when the same file was uploaded before and the question stayed open). */
+function waitsForReading({ receipt }: CaptureResult): boolean {
+  const state = receipt.extractionState;
+  return state?.providerOn === true && !state.jobRunning && receipt.status === 'inbox' && (receipt.extraction ?? null) === null && (receipt.series ?? null) === null && modelReadable(receipt.files[0]?.mimeType);
+}
 
 /**
  * Files are uploaded one after another, each with its own progress and result: new (a receipt in the inbox), already there
  * (the same bytes were stored before: the link goes to the existing receipt), or refused (with the server's reason).
  * One at a time because the server holds a file in memory while it stores it, and because a failure of one must not hide
  * the result of the others.
+ * A file without a hint is stored only: the model does not start before the person was asked what the document is for (`question`).
  */
-export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader: Uploader = (file, options) => uploadReceipt(file, options)): {
+export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader: Uploader = (file, options) => uploadReceipt(file, options), reader: Reader = startReading, follower: Follower = followReading): {
   items: readonly UploadItem[];
   /** The direction is the person's choice at the time the files are added; it holds for all of them. */
   add: (files: readonly File[], direction?: ReceiptDirection, extractionHint?: string) => void;
   dismiss: (id: number) => void;
+  /** Takes the finished files out of the list; one with an open question stays. */
   clearFinished: () => void;
+  setAnswer: (id: number, answer: string) => void;
+  /** Starts the model for a file with an open question, with what was typed. Resolves with whether it started. */
+  read: (id: number) => Promise<boolean>;
   busy: boolean;
 } {
   const [items, setItems] = useState<readonly UploadItem[]>([]);
@@ -43,6 +93,10 @@ export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader:
   settled.current = onSettled;
   const upload = useRef(uploader);
   upload.current = uploader;
+  const start = useRef(reader);
+  start.current = reader;
+  const ask = useRef(follower);
+  ask.current = follower;
   const alive = useRef(true);
   useEffect(() => {
     alive.current = true;
@@ -59,6 +113,31 @@ export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader:
   }, []);
   const patch = useCallback((id: number, change: Partial<UploadItem>) => commit((current) => current.map((item) => (item.id === id ? { ...item, ...change } : item))), [commit]);
 
+  // Runs beside the uploads: the receipt leaves the inbox when it was read, so the list is asked again and the file says where the receipt is now.
+  const follow = useCallback(
+    async (item: UploadItem, receiptId: string) => {
+      let read = false;
+      for (let elapsed = 0; elapsed < FOLLOW_UNTIL_MS && alive.current; ) {
+        const pause = followDelayMs(elapsed);
+        elapsed += pause;
+        await new Promise((resolve) => setTimeout(resolve, pause));
+        if (!alive.current) return;
+        const now = await ask.current(receiptId).catch(() => undefined);
+        if (now === undefined || now.jobRunning) continue;
+        read = now.status === 'needs_review';
+        break;
+      }
+      const textReading = read ? ('read' as const) : undefined;
+      commit((current) => current.map((one) => {
+        if (one.id !== item.id) return one;
+        const { textReading: _before, ...rest } = one;
+        return textReading === undefined ? rest : { ...rest, textReading };
+      }));
+      if (read && alive.current) settled.current?.({ ...item, textReading: 'read' });
+    },
+    [commit],
+  );
+
   const run = useCallback(async () => {
     if (running.current) return;
     running.current = true;
@@ -73,12 +152,21 @@ export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader:
         }
         patch(waiting.id, { state: 'uploading', progress: 0 });
         try {
-          const result = await upload.current(file, { onProgress: (fraction) => patch(waiting.id, { progress: fraction }), direction: waiting.direction, ...(waiting.extractionHint !== undefined && { extractionHint: waiting.extractionHint }) });
+          const result = await upload.current(file, { onProgress: (fraction) => patch(waiting.id, { progress: fraction }), direction: waiting.direction, ...(waiting.extractionHint === undefined ? { readLater: true } : { extractionHint: waiting.extractionHint }) });
           const duplicate = result.created === false || (result.duplicateOf ?? null) !== null;
           const receiptId = duplicate ? (result.duplicateOf ?? result.receipt.id) : result.receipt.id;
-          const done: UploadItem = { ...waiting, state: duplicate ? 'duplicate' : 'new', progress: 1, receiptId };
-          patch(waiting.id, { state: done.state, progress: 1, receiptId });
+          const change = {
+            state: duplicate ? 'duplicate' : 'new',
+            progress: 1,
+            receiptId,
+            ...(waiting.extractionHint !== undefined && { hintTaken: !duplicate && (result.receipt.extractionHint ?? null) !== null }),
+            ...(waiting.extractionHint === undefined && waitsForReading(result) && { question: 'open' as const, answer: '' }),
+            ...(readByRulesNow(result) && { textReading: 'running' as const }),
+          } as const;
+          const done: UploadItem = { ...waiting, ...change };
+          patch(waiting.id, change);
           settled.current?.(done);
+          if (done.textReading === 'running') void follow(done, receiptId);
         } catch (error) {
           patch(waiting.id, { state: 'refused', error });
           settled.current?.({ ...waiting, state: 'refused', error });
@@ -88,7 +176,7 @@ export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader:
     } finally {
       running.current = false;
     }
-  }, [patch]);
+  }, [patch, follow]);
 
   const add = useCallback(
     (list: readonly File[], direction: ReceiptDirection = 'expense', extractionHint?: string) => {
@@ -105,11 +193,33 @@ export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader:
     [run, commit],
   );
 
+  const read = useCallback(
+    async (id: number): Promise<boolean> => {
+      const item = itemsRef.current.find((one) => one.id === id);
+      if (item?.question !== 'open' || item.receiptId === undefined) return false;
+      const hint = item.answer?.trim() ?? '';
+      commit((current) => current.map((one) => (one.id === id ? { ...one, question: 'asking', questionError: undefined } : one)));
+      try {
+        await start.current(item.receiptId, hint);
+      } catch (error) {
+        patch(id, { question: 'open', questionError: error });
+        return false;
+      }
+      const started: Partial<UploadItem> = { question: 'reading', ...(hint !== '' && { extractionHint: hint, hintTaken: true }) };
+      patch(id, started);
+      settled.current?.({ ...item, ...started });
+      return true;
+    },
+    [commit, patch],
+  );
+
   return {
     items,
+    setAnswer: (id, answer) => patch(id, { answer }),
+    read,
     add,
     dismiss: (id) => commit((current) => current.filter((item) => item.id !== id)),
-    clearFinished: () => commit((current) => current.filter((item) => item.state === 'waiting' || item.state === 'uploading')),
+    clearFinished: () => commit((current) => current.filter((item) => item.state === 'waiting' || item.state === 'uploading' || item.question === 'open' || item.question === 'asking')),
     busy: items.some((item) => item.state === 'waiting' || item.state === 'uploading'),
   };
 }

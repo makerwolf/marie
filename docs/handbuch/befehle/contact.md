@@ -49,6 +49,7 @@ Eingabe:
   isSupplier: boolean;
   defaultPaymentDays: number | null;
   defaultLanguage: ("de-AT" | "en") | null;
+  defaultLayoutRef: (string | "marie_standard") | null;
   eInvoiceConsent: boolean;
   eInvoiceConsentDate: string | null;
   notes: string | null;
@@ -63,7 +64,7 @@ Eingabe:
 
 ## contact.create
 
-Create a contact (a customer, a supplier or both): a company or a person with address, VAT ID, default payment term and language, and whether the e-invoice consent is on record.
+Create a contact (a customer, a supplier or both): a company or a person with address, VAT ID, default payment term and language, the layout documents to it are drawn with (defaultLayoutRef: null follows the organization standard; layout_not_found for an unknown or deleted layout), and whether the e-invoice consent is on record.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -88,6 +89,7 @@ Eingabe:
   isSupplier?: boolean;
   defaultPaymentDays?: number | null;
   defaultLanguage?: ("de-AT" | "en") | null;
+  defaultLayoutRef?: (string | "marie_standard") | null;
   eInvoiceConsent?: boolean;
   eInvoiceConsentDate?: string | null;
   notes?: string | null;
@@ -114,6 +116,7 @@ Eingabe:
     isSupplier: boolean;
     defaultPaymentDays: number | null;
     defaultLanguage: ("de-AT" | "en") | null;
+    defaultLayoutRef: (string | "marie_standard") | null;
     eInvoiceConsent: boolean;
     eInvoiceConsentDate: string | null;
     notes: string | null;
@@ -170,6 +173,7 @@ Eingabe:
     isSupplier: boolean;
     defaultPaymentDays: number | null;
     defaultLanguage: ("de-AT" | "en") | null;
+    defaultLayoutRef: (string | "marie_standard") | null;
     eInvoiceConsent: boolean;
     eInvoiceConsentDate: string | null;
     notes: string | null;
@@ -211,6 +215,7 @@ Eingabe:
   isSupplier?: boolean;
   defaultPaymentDays?: number | null;
   defaultLanguage?: ("de-AT" | "en") | null;
+  defaultLayoutRef?: (string | "marie_standard") | null;
   eInvoiceConsent?: boolean;
   eInvoiceConsentDate?: string | null;
   notes?: string | null;
@@ -243,6 +248,7 @@ Eingabe:
     isSupplier: boolean;
     defaultPaymentDays: number | null;
     defaultLanguage: ("de-AT" | "en") | null;
+    defaultLayoutRef: (string | "marie_standard") | null;
     eInvoiceConsent: boolean;
     eInvoiceConsentDate: string | null;
     notes: string | null;
@@ -309,6 +315,7 @@ Eingabe:
     isSupplier: boolean;
     defaultPaymentDays: number | null;
     defaultLanguage: ("de-AT" | "en") | null;
+    defaultLayoutRef: (string | "marie_standard") | null;
     eInvoiceConsent: boolean;
     eInvoiceConsentDate: string | null;
     notes: string | null;
@@ -353,6 +360,7 @@ Eingabe:
   isSupplier?: boolean;
   defaultPaymentDays?: number | null;
   defaultLanguage?: ("de-AT" | "en") | null;
+  defaultLayoutRef?: (string | "marie_standard") | null;
   eInvoiceConsent?: boolean;
   eInvoiceConsentDate?: string | null;
   notes?: string | null;
@@ -380,6 +388,7 @@ Eingabe:
     isSupplier: boolean;
     defaultPaymentDays: number | null;
     defaultLanguage: ("de-AT" | "en") | null;
+    defaultLayoutRef: (string | "marie_standard") | null;
     eInvoiceConsent: boolean;
     eInvoiceConsentDate: string | null;
     notes: string | null;

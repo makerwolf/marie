@@ -11,7 +11,7 @@ afterEach(() => {
   globalThis.localStorage.clear();
 });
 
-const UNDECIDED = { state: 'undecided', url: null, model: null, trustedNetwork: false, onThisMachine: false, inboxWaiting: 0 };
+const UNDECIDED = { state: 'undecided', url: null, model: null, trustedNetwork: false, onThisMachine: false, textRecognition: false, inboxWaiting: 0 };
 const list = { receipts: [], nextAfterId: null, withoutDate: 0, withoutAmount: 0 };
 const routes = (scopes: string[], get: unknown, extra: Record<string, Handler> = {}) =>
   signedInRoutes({
@@ -27,7 +27,7 @@ describe('the hint above the receipt list', () => {
   it('shows the owner a hint while nothing was decided, with the way to the page', async () => {
     mockApi(routes(OWNER, UNDECIDED));
     renderApp('/receipts');
-    expect(await screen.findByTestId('extraction-hint')).toHaveTextContent('Ein Modell auf Ihrem eigenen Rechner kann Belege lesen');
+    expect(await screen.findByTestId('extraction-hint')).toHaveTextContent('PDFs mit Text liest MARIE auch ohne Modell');
     expect(screen.getByRole('link', { name: 'Einrichten' })).toHaveAttribute('href', '/settings/extraction');
   });
 
@@ -72,7 +72,7 @@ describe('the hint on the review page of a receipt in the inbox', () => {
     mockApi({});
     renderIn(<ExtractionNote extraction={null} state={undecidedState} receiptId="r-1" status="inbox" mimeType="application/pdf" canWrite canSetUp />, { router: true });
     expect(await screen.findByText('Das Dokument wurde noch nicht gelesen')).toBeInTheDocument();
-    expect(screen.getByTestId('extraction-hint')).toHaveTextContent('Belege lesen');
+    expect(screen.getByTestId('extraction-hint')).toHaveTextContent('Kategorien vorschlagen');
     expect(screen.getByRole('link', { name: 'Einrichten' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ohne Erkennung arbeiten' })).toBeInTheDocument();
   });

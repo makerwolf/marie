@@ -47,8 +47,8 @@ Zentralbank (EZB) vom Tag der Leistung umgerechnet.
    - Unter dem Feld schlägt MARIE einen Betrag vor: **Nach dem EZB-Referenzkurs vom <Tag> wären das <Betrag>.**
      **Übernehmen** setzt ihn ein. Maßgeblich bleibt der Betrag auf dem Kontoauszug; er weicht meist um die Marge der
      Bank ab.
-   - Ordnen Sie den Beleg stattdessen auf der Bankseite einer Bewegung zu (**Zur Bank**), wird der Betrag aus
-     dem Kontoauszug übernommen.
+   - Wählen Sie im Dialog eine Kontobewegung (vorgeschlagen wird sie nur, wenn die Belegnummer im Verwendungszweck
+     steht; sonst über **Andere Kontobewegung suchen**), entfällt das Feld: es gilt, was von der Bewegung offen ist.
 2. **Kurs für die Umsatzsteuer**: Die Zeile zeigt den Kurs, mit dem gerechnet wird (Quelle, Tag, `1 EUR = 1,0894 USD`)
    und die daraus folgende Bemessungsgrundlage (**Nettosumme des Belegs umgerechnet**). Findet MARIE für den Tag und die
    7 Tage davor keinen Kurs, sagt es das und öffnet das Feld für den Kurs.

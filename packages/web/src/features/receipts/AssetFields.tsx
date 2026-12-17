@@ -1,35 +1,23 @@
-import { useId } from 'react';
-import type { CommandOutput } from '../../api/client';
+import { useId, useState } from 'react';
 import { useI18n } from '../../i18n';
 import { DateField } from '../../ui/DateField';
 import { Field, TextField } from '../../ui/Field';
 import styles from './Asset.module.css';
+import { assetChoice, type AssetRules } from './assetChoice';
 import type { Derived, LineForm } from './reviewForm';
+import type { TaxCodeInfo } from './taxCodes';
 
-export type AssetRules = CommandOutput<'asset.classes'>;
+export type { AssetRules } from './assetChoice';
 type DerivedLine = Derived['lines'][number];
-
-export type LimitHint = 'above' | 'within' | 'depends';
-
-/**
- * Where a line stands against the low-value limit of the country (ADR-0028). The cost the server compares is the net amount plus
- * the input tax that is not deductible, so it lies between net and gross: net above the limit is above it either way, gross up to
- * it is within it either way, and in between it depends on the deductibility, which the server decides when the receipt is booked.
- */
-export function limitHint(limit: number, net: number | null, gross: number | null): LimitHint | undefined {
-  if (net === null || gross === null) return undefined;
-  const low = Math.min(Math.abs(net), Math.abs(gross));
-  const high = Math.max(Math.abs(net), Math.abs(gross));
-  if (low === 0) return undefined;
-  if (low > limit) return 'above';
-  if (high <= limit) return 'within';
-  return 'depends';
-}
 
 export interface AssetFieldsProps {
   readonly index: number;
   readonly line: LineForm;
   readonly rules: AssetRules;
+  /** Template key of the category of the line: some categories buy no asset. */
+  readonly categoryKey: string | null;
+  /** The tax code chosen on the line: it decides whether the input tax belongs to the cost. */
+  readonly taxCode: TaxCodeInfo | undefined;
   readonly result: DerivedLine | undefined;
   /** The hint compares amounts of the base currency only. */
   readonly sameCurrency: boolean;
@@ -43,24 +31,34 @@ export interface AssetFieldsProps {
 }
 
 /**
- * The asset choice of one line: a switch "capitalise as an asset", and when it is on the fields the register needs (designation,
- * class, date put into service, useful life, supplier address). The hint above the switch follows the low-value limit.
+ * The asset choice of one line, where it is useful (`assetChoice`): a switch "capitalise as an asset", and when it is on the fields
+ * the register needs (designation, class, date put into service, useful life, supplier address). Up to the low-value limit the
+ * block is folded behind a quiet question, because an asset is in general deducted at once there; below nothing is said at all
+ * where no asset can be bought (rent, insurance) or the amount is not known yet.
  */
-export function AssetFields({ index, line, rules, result, sameCurrency, baseCurrency, creditNote, defaultInServiceDate, disabled, error, onChange }: AssetFieldsProps) {
+export function AssetFields({ index, line, rules, categoryKey, taxCode, result, sameCurrency, baseCurrency, creditNote, defaultInServiceDate, disabled, error, onChange }: AssetFieldsProps) {
   const i18n = useI18n();
   const { t } = i18n;
   const id = useId();
+  // The fold stays as the person left it while the server calculates again; a recalculation changes the figures, not this state.
+  const [opened, setOpened] = useState(false);
   const asset = line.asset;
+  const choice = assetChoice({ rules, line, categoryKey, code: taxCode, net: result?.net ?? null, gross: result?.gross ?? null, sameCurrency, creditNote, disabled });
+  if (choice.visibility === 'hidden') return null;
+
   const label = (key: string, labels: Record<string, string>): string => labels[i18n.locale] ?? Object.values(labels)[0] ?? key;
-  const hint = !creditNote && sameCurrency ? limitHint(rules.lowValueLimit, result?.net ?? null, result?.gross ?? null) : undefined;
+  const hint = choice.hint;
   const chosen = asset === null ? undefined : rules.classes.find((candidate) => candidate.key === asset.assetClass);
   const patch = (change: Partial<NonNullable<LineForm['asset']>>): void => {
     if (asset !== null) onChange({ asset: { ...asset, ...change } });
   };
   const limit = i18n.money(rules.lowValueLimit, baseCurrency);
+  // One tree while the switch is turned on inside the fold: the switch is not mounted again and keeps the keyboard focus.
+  const folded = choice.visibility === 'folded' || (choice.foldable && asset !== null);
+  const isOpen = opened || asset !== null;
 
-  return (
-    <div className={styles['asset']} data-testid="asset-line">
+  const body = (
+    <>
       {hint !== undefined && (
         <p className={hint === 'above' ? styles['limitAbove'] : styles['limit']} data-testid="asset-limit" data-limit={hint}>
           {t(`asset.limit.${hint}`, { limit })}
@@ -72,11 +70,13 @@ export function AssetFields({ index, line, rules, result, sameCurrency, baseCurr
           checked={asset !== null}
           disabled={disabled || (creditNote && asset === null) || (line.privateShare !== null && asset === null)}
           aria-describedby={`${id}-toggle`}
-          onChange={(event) =>
+          onChange={(event) => {
+            // Also when a stored choice is turned off: the fold stays open, so the switch stays and keeps the keyboard focus.
+            setOpened(true);
             onChange({
               asset: event.target.checked ? { designation: line.description, assetClass: null, inServiceDate: defaultInServiceDate, life: '', supplierAddress: '' } : null,
-            })
-          }
+            });
+          }}
         />
         <span>{t('asset.toggle')}</span>
       </label>
@@ -135,6 +135,28 @@ export function AssetFields({ index, line, rules, result, sameCurrency, baseCurr
             <TextField label={t('asset.supplierAddress')} value={asset.supplierAddress} onChange={(event) => patch({ supplierAddress: event.target.value })} hint={t('asset.supplierAddress.hint')} autoComplete="off" name={`asset-address-${index}`} />
           </div>
         </fieldset>
+      )}
+    </>
+  );
+
+  return (
+    <div className={folded && !isOpen ? styles['assetFolded'] : styles['asset']} data-testid="asset-line" data-folded={folded ? 'true' : undefined}>
+      {folded ? (
+        <details className={styles['fold']} open={isOpen} data-testid="asset-fold">
+          <summary
+            className={styles['foldSummary']}
+            onClick={(event) => {
+              // The state is ours: the switch inside keeps the fold open while it is on, and the browser must not decide otherwise.
+              event.preventDefault();
+              if (asset === null) setOpened(!opened);
+            }}
+          >
+            {t('asset.fold')}
+          </summary>
+          {isOpen && body}
+        </details>
+      ) : (
+        body
       )}
     </div>
   );

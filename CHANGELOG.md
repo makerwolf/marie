@@ -2,6 +2,35 @@
 
 Versions follow `YEAR.MONTH.N` ([CONTRIBUTING.md](CONTRIBUTING.md#versions-and-releases)).
 
+## Unreleased
+
+### New
+
+- **PDFs, photos and scans are read without a model** (ADR-0060): MARIE reads the
+  text of a PDF on your server and proposes the values the document itself
+  confirms (amount, date, number, VAT id, currency). With a model both
+  readings are compared and agreeing values are confirmed. Photos and scans
+  are read the same way through the text recognition of the server, with
+  fewer values and more "please check" (no document number; a date, a VAT id or a
+  lone amount is marked as read once). Run `pnpm ocr:models` once; without the
+  files photos and scans stay in the inbox as before.
+- **Scans and photos are checked too:** a text recognition on the server reads
+  them a second time, and MARIE marks which values of the model it confirms.
+  Without Docker run `pnpm ocr:models` once.
+- **Fewer fields to check on till receipts:** the only date on a scan and the
+  only amount on a document count as found without a label beside them.
+
+### Fixed
+
+- **Reading receipts:** "0 % Rabatt" no longer turns into an invoice without
+  tax, an amount is no longer taken for a document number, currencies other
+  than EUR, USD, GBP and CHF are recognised, and a reading with a new hint is
+  applied.
+- **Layouts:** what you change while a layout is being saved stays; an image
+  too large for a logo is refused when you choose it.
+- **Bank:** an opening entry cannot be linked to a bank movement; agents see
+  invoices and receipts in proposals only with the right to read them.
+
 ## 2026.12.0-alpha.2 (2026-12-14)
 
 The second alpha: better receipt recognition, finding things in lists, and

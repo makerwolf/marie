@@ -258,6 +258,18 @@ describe('the draft editor', () => {
       await waitFor(() => expect(saved.at(-1)).toMatchObject({ layoutRef: null }), { timeout: 4000 });
     }, 15_000);
 
+    it('names the contact as the source of the first option when the contact\'s layout is in use', async () => {
+      mockApi(
+        routes({
+          'POST /api/commands/layout.list': () => ok(LAYOUT_LIST(true)),
+          'POST /api/commands/estimate.get': () => ok({ document: DOC({ layoutRef: null, effectiveLayout: { ref: 'l-2', name: 'Schlicht', versionNo: 1, source: 'contact' } }), issues: [], numberToBe: 'AN-2026-0001' }),
+        }),
+      );
+      renderApp('/estimates/est-1');
+      const select = await screen.findByLabelText('Layout');
+      expect(within(select).getAllByRole('option')[0]).toHaveTextContent('Vom Kontakt (Schlicht)');
+    });
+
     it('shows the stored choice; a layout that was deleted shows the standard with a hint and is not sent again', async () => {
       const saved: any[] = [];
       mockApi(withStored(true, () => 'l-2', saved));

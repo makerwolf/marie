@@ -289,6 +289,54 @@ amount is never proposed; the entry of such a part follows the rules of a
 single match (the tax is converted, not the stated one, Q-72 e); not tried
 with the real export, a real payout statement or on a phone.
 
+## As built (2026-12-16): receipts, debits and a card for the strong proposal
+
+`bank_transaction.suggest_settlement` now proposes for a debit too, and
+for receipts. A document has a `kind` (`invoice` or `receipt`); the output
+field `invoices` is replaced by `documents: [{kind, id, number, name,
+openAmount, date, receiptDirection?}]` and every proposal has `strong`.
+
+- Candidates: a credit takes the invoices as before and, when the caller
+  holds `receipts:read`, ready unbooked income receipts and credit notes;
+  a debit takes ready unbooked expense receipts (needs `receipts:read`; a
+  credit still needs `invoices:read`). Only documents in the currency of
+  the transaction. The receipt loop (number, payment reference, IBAN hint,
+  the direction rule) is `readyReceiptCandidates` in `matching.ts`, shared
+  with `bank_transaction.suggest`.
+- `numbers`: if all documents found by number add up to the open amount,
+  that is the proposal. If not, the subsets of two or more that add up
+  exactly are searched (a number can be contained in another one): exactly
+  one is proposed with difference 0; several give the best (fewer first,
+  then older) with `ambiguous`; none gives all of them with the difference
+  as before. Invoices and receipts can be found together.
+- `customer`: invoices per contact as before; receipts per party that
+  names the transaction's IBAN (`iban_known`, source `receipt_hint`) or
+  whose supplier name is equal or contained, grouped by normalised
+  supplier name. Invoices and receipts are never combined.
+- "One single document covers it: no proposal" stays, except that a
+  `numbers` proposal that adds up exactly is always given (also beside a
+  single document of the party that equals the amount; then it is the only
+  proposal).
+- `strong` is a hint: rule `numbers`, difference 0, not ambiguous, search
+  not cut, every document found by a number of its own (not all by one
+  customer number); at most one proposal, never for `customer`. Nothing is booked.
+  All three searches share one node budget.
+
+Web: the card "Sammelzahlung: passt sehr wahrscheinlich"
+(`StrongSettlement.tsx`) stands in the place of the single-match card and
+calls `bank_transaction.settle` with one part per document and no amounts
+("Alle zuordnen"). `strongView.ts` decides in one place what stands where:
+no single card while the group card shows, its document goes back into the
+list "Vorschläge" unless it belongs to the group, the documents of the group
+are left out of that list, the list buttons step back, and the single card
+and the list wait for both queries (no flash). "Vorschläge für eine
+Verrechnung" lists receipts too and is asked for debits.
+
+Limits: the card needs `ledger:write`, `receipts:write` and `bank:write`
+even for invoices only; a credit without `receipts:read` finds invoices
+only; a foreign-currency receipt is not proposed; not seen on a phone, in
+English, or with the real export; the sentences were not read by the owner.
+
 ## Alternatives considered
 
 - **A clearing account.** Invoice and expense are booked against an account

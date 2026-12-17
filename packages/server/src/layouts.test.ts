@@ -10,13 +10,13 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { einvoiceRenderer } from './commands.js';
 import { PROFILE, agent, austria, refused, run, setup, type Env } from './invoicing-setup.js';
 
-type Summary = { builtIn: boolean; key: string | null; id: string | null; name: string; versionNo: number | null; isStandard: boolean; logoFileId: string | null };
+type Summary = { builtIn: boolean; key: string | null; id: string | null; name: string; versionNo: number | null; isStandard: boolean; logoFileId: string | null; letterPaperFileId: string | null; letterPaperFollowingFileId: string | null; extraImageFileIds: Record<string, string> };
 
 describe('document layouts (in memory, real renderer)', () => {
   let env: Env;
   let seen: RenderInput[];
   let contactId: string;
-  const spy: InvoiceRenderer = { render: async (input) => (seen.push(input), einvoiceRenderer.render(input)) };
+  const spy: InvoiceRenderer = { render: async (input) => (seen.push(input), einvoiceRenderer.render(input)), draw: async (input) => (seen.push(input), einvoiceRenderer.draw!(input)) };
   const layouts = async () => (await run(env, 'layout.list', {}))['layouts'] as Summary[];
   const withSize = (size: number): DocumentLayout => ({ ...MARIE_STANDARD_LAYOUT, type: { ...MARIE_STANDARD_LAYOUT.type, baseSizePt: size } });
   const draft = () => run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }] });
@@ -35,7 +35,7 @@ describe('document layouts (in memory, real renderer)', () => {
   describe('the commands', () => {
     it('lists the built-in layout first and exactly one standard', async () => {
       const before = await layouts();
-      expect(before).toEqual([{ builtIn: true, key: 'marie_standard', id: null, name: 'MARIE Standard', versionNo: null, isStandard: true, logoFileId: null }]);
+      expect(before).toEqual([{ builtIn: true, key: 'marie_standard', id: null, name: 'MARIE Standard', versionNo: null, isStandard: true, logoFileId: null, letterPaperFileId: null, letterPaperFollowingFileId: null, extraImageFileIds: {} }]);
       const copy = await make('Mit Akzent');
       expect(copy).toMatchObject({ builtIn: false, name: 'Mit Akzent', versionNo: 1, isStandard: false });
       const after = await layouts();
@@ -61,6 +61,25 @@ describe('document layouts (in memory, real renderer)', () => {
       expect(versions.map((version) => version.versionNo)).toEqual([4, 3, 2, 1]);
     });
 
+    it('takes type sizes per block and a frame of the information block, and says when the block grows', async () => {
+      const layout = (maxHeightMm: number): DocumentLayout => ({
+        ...MARIE_STANDARD_LAYOUT,
+        type: { ...MARIE_STANDARD_LAYOUT.type, sizes: { infoBlock: 11, title: 20 } },
+        infoBlock: { arrangement: 'beside', free: { anchor: 'right', xMm: 20, yMm: 50, widthMm: 65, maxHeightMm } },
+      });
+      const fits = await run(env, 'layout.preview', { layout: layout(60), sample: 'short' });
+      expect(fits['problems']).toEqual([]);
+      expect((fits['frames'] as { element: string }[]).map((frame) => frame.element)).toEqual(expect.arrayContaining(['infoBlock', 'title', 'totals']));
+      const grown = await run(env, 'layout.preview', { layout: layout(8), sample: 'short' });
+      expect(grown['problems']).toEqual([{ severity: 'warning', code: 'content_grows', path: 'infoBlock.free', subject: 'infoBlock' }]);
+      const options = await run(env, 'layout.options', {});
+      expect(options['blockSizes']).toContainEqual({ block: 'infoBlock', standardPt: 9, min: 6, max: 14 });
+      expect(options['ranges']).toMatchObject({ infoCaptionSizePt: { min: 5, max: 14 }, infoCaptionStandardPt: 7.5 });
+      const copy = await make('Eigene Größen');
+      expect(await run(env, 'layout.update', { id: copy.id, layout: layout(60), expectedVersion: 1 })).toMatchObject({ versionNo: 2 });
+      expect((await run(env, 'layout.get', { id: copy.id }))['layout']).toMatchObject({ infoBlock: layout(60).infoBlock, type: { sizes: { infoBlock: 11, title: 20 } } });
+    });
+
     it('refuses a layout that leaves out a statement of the business, with the problems in the message', async () => {
       const copy = await make('Knapp');
       const logo = (await run(env, 'organization_logo.store', { fileName: 'logo.png', contentBase64: encodeBase64(sampleImagePng()) }))['fileId'] as string;
@@ -81,6 +100,28 @@ describe('document layouts (in memory, real renderer)', () => {
       expect(await refused(env, 'layout.update', { id: copy.id, layout: { schemaVersion: 2 }, expectedVersion: 1 })).toMatchObject({ code: 'layout_invalid' });
       expect(await layouts()).toHaveLength(2);
       expect((await run(env, 'layout.get', { id: copy.id }))['versionNo']).toBe(1);
+    });
+
+    it('previews a sample as a draw list: the same problems, frames and page as the PDF, the images once and the known ones without bytes', async () => {
+      const logo = (await run(env, 'organization_logo.store', { fileName: 'logo.png', contentBase64: encodeBase64(sampleImagePng()) }))['fileId'] as string;
+      const input = { layout: withSize(10), sample: 'several_pages', logoFileId: logo };
+      const pdf = await run(env, 'layout.preview', input);
+      const fast = await run(env, 'layout.preview', { ...input, output: 'drawing' });
+      expect(pdf['drawing']).toBeNull();
+      expect(fast['contentBase64']).toBeNull();
+      for (const key of ['problems', 'areas', 'frames', 'pageWidthMm', 'pageHeightMm', 'pageCount', 'letterPaper']) expect(fast[key], key).toEqual(pdf[key]);
+      const drawing = fast['drawing'] as { widthPt: number; pages: Array<{ ops: Array<{ t: string }> }>; glyphs: Record<string, string>; images: Record<string, { mimeType: string; contentBase64: string | null }> };
+      expect(drawing.pages).toHaveLength(pdf['pageCount'] as number);
+      expect(drawing.widthPt).toBeCloseTo(595.28, 1);
+      expect(Object.keys(drawing.glyphs).length).toBeGreaterThan(20);
+      const hashes = Object.keys(drawing.images);
+      expect(hashes).toHaveLength(1);
+      expect(drawing.images[hashes[0]!]).toMatchObject({ mimeType: 'image/png', contentBase64: expect.any(String) });
+      const again = await run(env, 'layout.preview', { ...input, output: 'drawing', knownImages: hashes });
+      expect((again['drawing'] as typeof drawing).images[hashes[0]!]).toEqual({ mimeType: 'image/png', contentBase64: null });
+      // a layout with problems has no drawing either, and a hash that is none is refused
+      expect(await run(env, 'layout.preview', { layout: { ...withSize(9), page: { marginMm: 99 } }, output: 'drawing' })).toMatchObject({ drawing: null, contentBase64: null });
+      expect(await refused(env, 'layout.preview', { layout: withSize(9), knownImages: ['nope'] })).toMatchObject({ reason: 'invalid_input' });
     });
 
     it('previews a sample with an unsaved layout, stores nothing, and gives no page for a layout with problems', async () => {
@@ -108,7 +149,7 @@ describe('document layouts (in memory, real renderer)', () => {
       }
       const rendered = seen.length;
       const bad = await run(env, 'layout.preview', { layout: { ...withSize(9), page: { marginMm: 99 } } });
-      expect(bad).toEqual({ problems: [{ severity: 'error', code: 'value_out_of_range', path: 'page.marginMm' }], areas: layoutAreas('B'), contentBase64: null, frames: [], pageWidthMm: null, pageHeightMm: null, pageCount: 0 });
+      expect(bad).toEqual({ problems: [{ severity: 'error', code: 'value_out_of_range', path: 'page.marginMm' }], areas: layoutAreas('B'), contentBase64: null, drawing: null, frames: [], pageWidthMm: null, pageHeightMm: null, pageCount: 0, letterPaper: false });
       expect(seen).toHaveLength(rendered);
       expect(await run(env, 'layout.preview', { layout: { schemaVersion: 2 } })).toMatchObject({ contentBase64: null, problems: [{ code: 'schema_version_unknown' }] });
       expect(await refused(env, 'layout.preview', { layout: withSize(9) }, { ...agent, scopes: new Set(['contacts:read']) })).toMatchObject({ reason: 'forbidden', details: 'missing scope invoices:read' });
@@ -119,8 +160,8 @@ describe('document layouts (in memory, real renderer)', () => {
       expect((options['fonts'] as Array<{ id: string }>).map((font) => font.id)).toContain('inter');
       expect(options).toMatchObject({
         ranges: { marginMm: { min: 10, max: 30 }, baseSizePt: { min: 8, max: 11 }, footerColumns: { min: 1, max: 4 }, footerItemsPerColumnMax: 8, minAccentContrast: 4.5 },
-        lockedTableColumns: ['description', 'quantity', 'unitPrice', 'vatRate', 'amount'],
-        optionalTableColumns: ['position', 'unit'],
+        lockedTableColumns: ['description', 'quantityUnit', 'unitPrice', 'amount'],
+        optionalTableColumns: ['position'],
         samples: ['short', 'several_pages', 'discount_advance', 'payment_code', 'long_recipient', 'estimate'],
         documentKinds: ['invoice', 'estimate', 'cancellation', 'advance', 'final'],
         areas: { A: layoutAreas('A'), B: layoutAreas('B') },
@@ -450,8 +491,88 @@ describe('document layouts (in memory, real renderer)', () => {
     });
   });
 
+  describe('a default layout per contact (slice 6)', () => {
+    type Out = { id: string; layoutRef: string | null; effectiveLayout: { ref: string | null; name: string; versionNo: number | null; source: string } };
+    const invoiceDraft = (extra: object = {}) => run(env, 'invoice.draft.create', { contactId, issueDate: '2026-05-10', serviceFrom: '2026-05-02', serviceTo: '2026-05-02', lines: [{ name: 'Fotoshooting', unitPrice: 1000_00 }], ...extra }) as Promise<Out>;
+    const chosen = async (name: string, size: number): Promise<Summary> => {
+      const own = await make(name);
+      await run(env, 'layout.update', { id: own.id, layout: withSize(size), expectedVersion: 1 });
+      return own;
+    };
+    const contactOf = async (fields: object) => ((await run(env, 'contact.update', { id: contactId, name: 'Beispiel Handels GmbH', kind: 'company', addressLine1: 'Musterstraße 12', postalCode: '1010', city: 'Wien', country: 'AT', vatId: 'ATU87654321', ...fields }))['contact'] as { defaultLayoutRef: string | null });
+
+    it('stores the default layout on the contact, returns it from contact.get, and refuses an unknown or deleted layout', async () => {
+      const own = await chosen('Für Kunden', 10);
+      expect(await contactOf({ defaultLayoutRef: own.id })).toMatchObject({ defaultLayoutRef: own.id });
+      expect(((await run(env, 'contact.get', { id: contactId }))['contact'] as { defaultLayoutRef: string | null }).defaultLayoutRef).toBe(own.id);
+      expect(await contactOf({ defaultLayoutRef: 'marie_standard' })).toMatchObject({ defaultLayoutRef: 'marie_standard' });
+      expect(await contactOf({})).toMatchObject({ defaultLayoutRef: null });
+      expect(await refused(env, 'contact.update', { id: contactId, name: 'X', kind: 'company', defaultLayoutRef: '0198c1f0-0000-7000-8000-000000000000' })).toMatchObject({ code: 'layout_not_found' });
+      expect(await refused(env, 'contact.create', { name: 'Neu', defaultLayoutRef: '0198c1f0-0000-7000-8000-000000000000' })).toMatchObject({ code: 'layout_not_found' });
+      await run(env, 'layout.delete', { id: own.id });
+      expect(await refused(env, 'contact.update', { id: contactId, name: 'X', kind: 'company', defaultLayoutRef: own.id })).toMatchObject({ code: 'layout_not_found' });
+      const created = (await run(env, 'contact.create', { name: 'Mit Layout', defaultLayoutRef: 'marie_standard' }))['contact'] as { defaultLayoutRef: string | null };
+      expect(created.defaultLayoutRef).toBe('marie_standard');
+    });
+
+    it('resolves draft, then snapshot, then contact, then standard, and says where the choice comes from', async () => {
+      const standard = await chosen('Standard', 8);
+      const forContact = await chosen('Für Kunden', 10);
+      const own = await chosen('Eigene Wahl', 9);
+      await run(env, 'layout.set_standard', { id: standard.id });
+      // no default on the contact: the standard
+      expect(await invoiceDraft()).toMatchObject({ effectiveLayout: { ref: standard.id, source: 'standard' } });
+      await contactOf({ defaultLayoutRef: forContact.id });
+      // the contact's default wins over the standard; the draft's own choice wins over the contact
+      const followed = await invoiceDraft();
+      expect(followed).toMatchObject({ layoutRef: null, effectiveLayout: { ref: forContact.id, name: 'Für Kunden', source: 'contact' } });
+      expect(await invoiceDraft({ layoutRef: own.id })).toMatchObject({ layoutRef: own.id, effectiveLayout: { ref: own.id, source: 'draft' } });
+      await run(env, 'invoice.preview', { id: followed.id });
+      expect(seen.at(-1)?.layout).toEqual(withSize(10));
+      // a later change of the default is followed by the draft until it is issued; the issue freezes what the preview showed
+      const issued = await run(env, 'invoice.issue', { id: followed.id });
+      expect(await rendering(followed.id)).toMatchObject({ layout: { layoutId: forContact.id, data: withSize(10) } });
+      expect(issued).toMatchObject({ layoutRef: null, effectiveLayout: { ref: forContact.id, source: 'snapshot' } });
+      await contactOf({ defaultLayoutRef: own.id });
+      expect((await run(env, 'invoice.get', { id: followed.id }))['document']).toMatchObject({ effectiveLayout: { ref: forContact.id, source: 'snapshot' } });
+      // the built-in layout as the contact's default
+      await contactOf({ defaultLayoutRef: 'marie_standard' });
+      const builtIn = await invoiceDraft();
+      expect(builtIn).toMatchObject({ effectiveLayout: { ref: 'marie_standard', name: 'MARIE Standard', source: 'contact' } });
+      await run(env, 'invoice.preview', { id: builtIn.id });
+      expect(seen.at(-1)?.layout).toEqual(MARIE_STANDARD_LAYOUT);
+    });
+
+    it('keeps the snapshot of a reopened invoice before the contact default', async () => {
+      const first = await chosen('Erstausgabe', 10);
+      const forContact = await chosen('Für Kunden', 9);
+      const created = await invoiceDraft({ layoutRef: first.id });
+      await run(env, 'invoice.issue', { id: created.id });
+      await contactOf({ defaultLayoutRef: forContact.id });
+      await run(env, 'invoice.reopen', { id: created.id, reason: 'Tippfehler' });
+      expect((await run(env, 'invoice.get', { id: created.id }))['document']).toMatchObject({ effectiveLayout: { ref: first.id, source: 'snapshot' } });
+      await run(env, 'invoice.preview', { id: created.id });
+      expect(seen.at(-1)?.layout).toEqual(withSize(10));
+    });
+
+    it('falls back to the standard when the contact\'s layout was deleted, and the estimate follows the contact too', async () => {
+      const standard = await chosen('Standard', 8);
+      const forContact = await chosen('Für Kunden', 10);
+      await run(env, 'layout.set_standard', { id: standard.id });
+      await contactOf({ defaultLayoutRef: forContact.id });
+      const estimate = (await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'Angebot', unitPrice: 500_00 }] })) as Out;
+      expect(estimate).toMatchObject({ effectiveLayout: { ref: forContact.id, source: 'contact' } });
+      await run(env, 'estimate.preview', { id: estimate.id });
+      expect(seen.at(-1)?.layout).toEqual(withSize(10));
+      await run(env, 'layout.delete', { id: forContact.id });
+      expect((await run(env, 'estimate.get', { id: estimate.id }))['document']).toMatchObject({ effectiveLayout: { ref: standard.id, source: 'standard' } });
+      await run(env, 'estimate.preview', { id: estimate.id });
+      expect(seen.at(-1)?.layout).toEqual(withSize(8));
+    });
+  });
+
   describe('deviations per document kind (slice 5)', () => {
-    const slim = ['description', 'quantity', 'unitPrice', 'vatRate', 'amount'];
+    const slim = ['description', 'quantityUnit', 'unitPrice', 'amount'];
     const withDeviation = { ...MARIE_STANDARD_LAYOUT, deviations: { estimate: { table: { columns: slim } } } };
 
     it('stores a layout with deviations, refuses a bad one with its path, and freezes the deviations with the layout', async () => {
@@ -464,9 +585,8 @@ describe('document layouts (in memory, real renderer)', () => {
       const details = String((refusal as { details?: string }).details);
       expect(JSON.parse(details.slice(details.indexOf('[')))).toEqual([
         { severity: 'error', code: 'unknown_value', path: 'deviations.receipt' },
-        { severity: 'error', code: 'column_missing', path: 'deviations.estimate.table.columns', subject: 'quantity' },
+        { severity: 'error', code: 'column_missing', path: 'deviations.estimate.table.columns', subject: 'quantityUnit' },
         { severity: 'error', code: 'column_missing', path: 'deviations.estimate.table.columns', subject: 'unitPrice' },
-        { severity: 'error', code: 'column_missing', path: 'deviations.estimate.table.columns', subject: 'vatRate' },
         { severity: 'error', code: 'column_missing', path: 'deviations.estimate.table.columns', subject: 'amount' },
       ]);
       await run(env, 'layout.set_standard', { id: own.id });
@@ -490,6 +610,194 @@ describe('document layouts (in memory, real renderer)', () => {
       expect(await as('advance')).toMatchObject({ advance: 'advance' });
       expect(await as('final')).toMatchObject({ advance: 'final' });
       expect(await refused(env, 'layout.preview', { layout: withDeviation, documentKind: 'receipt' })).toMatchObject({ reason: 'invalid_input' });
+    });
+  });
+
+  describe('letter paper (slice 6)', () => {
+    const storePaper = async (image: Uint8Array = sampleImagePng(210, 297, 0xee)): Promise<string> =>
+      (await run(env, 'organization_logo.store', { fileName: 'paper.png', contentBase64: encodeBase64(image), purpose: 'letter_paper' }))['fileId'] as string;
+    const paperLayout = (followingPages: 'same' | 'own' | 'none' = 'same', statesSeller = true): DocumentLayout => ({ ...MARIE_STANDARD_LAYOUT, letterPaper: { followingPages, statesSeller } });
+    const frames = (result: Record<string, unknown>): string[] => (result['frames'] as Array<{ element: string }>).map((frame) => frame.element);
+
+    it('stores the image with a larger limit than a logo and only as PNG or JPEG, and judges its pixels', async () => {
+      const big = Buffer.concat([sampleImagePng(210, 297), Buffer.alloc(2 * 1024 * 1024)]);
+      expect(await refused(env, 'organization_logo.store', { fileName: 'big.png', contentBase64: encodeBase64(big) })).toMatchObject({ code: 'file_too_large' });
+      expect(await storePaper(big)).toMatch(/^[0-9a-f-]{36}$/);
+      expect(await refused(env, 'organization_logo.store', { fileName: 'a4.pdf', purpose: 'letter_paper', contentBase64: encodeBase64(new TextEncoder().encode('%PDF-1.7\n')) })).toMatchObject({ code: 'unsupported_file_type' });
+      expect(await refused(env, 'organization_logo.store', { fileName: 'huge.png', purpose: 'letter_paper', contentBase64: encodeBase64(sampleImagePng(6000, 5000)) })).toMatchObject({ code: 'letter_paper_too_large' });
+    });
+
+    it('refuses a letter paper that is too large for a logo when it is chosen as a logo, not only when it is drawn', async () => {
+      const paper = await storePaper(sampleImagePng(5000, 3000, 0xee));
+      const own = await make('Zu gross als Logo');
+      expect(await refused(env, 'layout.update', { id: own.id, layout: MARIE_STANDARD_LAYOUT, logoFileId: paper, expectedVersion: 1 })).toMatchObject({ code: 'unsupported_logo' });
+      expect(await refused(env, 'layout.preview', { layout: MARIE_STANDARD_LAYOUT, logoFileId: paper })).toMatchObject({ code: 'unsupported_logo' });
+      expect(await run(env, 'layout.update', { id: own.id, layout: paperLayout(), letterPaperFileId: paper, expectedVersion: 1 })).toMatchObject({ versionNo: 2, letterPaperFileId: paper });
+    });
+
+    it('carries the files through update, get, copy and restore, and keeps them when update leaves them out', async () => {
+      const first = await storePaper();
+      const following = await storePaper(sampleImagePng(210, 297, 0xcc));
+      const own = await make('Briefpapier');
+      const updated = await run(env, 'layout.update', { id: own.id, layout: paperLayout('own'), letterPaperFileId: first, letterPaperFollowingFileId: following, expectedVersion: 1 });
+      expect(updated).toMatchObject({ versionNo: 2, letterPaperFileId: first, letterPaperFollowingFileId: following });
+      expect(await run(env, 'layout.get', { id: own.id })).toMatchObject({ letterPaperFileId: first, letterPaperFollowingFileId: following, layout: paperLayout('own') });
+      expect(await run(env, 'layout.update', { id: own.id, layout: paperLayout('own'), expectedVersion: 2 })).toMatchObject({ versionNo: 3, letterPaperFileId: first, letterPaperFollowingFileId: following });
+      expect(await run(env, 'layout.update', { id: own.id, layout: paperLayout('same'), letterPaperFollowingFileId: null, expectedVersion: 3 })).toMatchObject({ versionNo: 4, letterPaperFileId: first, letterPaperFollowingFileId: null });
+      const copy = await make('Kopie', own.id as string);
+      expect(copy).toMatchObject({ letterPaperFileId: first, letterPaperFollowingFileId: null });
+      expect(await run(env, 'layout.restore_version', { id: own.id, versionNo: 2, expectedVersion: 4 })).toMatchObject({ versionNo: 5, letterPaperFileId: first, letterPaperFollowingFileId: following });
+      // the built-in layout has none, and a file that is not stored is refused
+      expect(await run(env, 'layout.get', { id: 'marie_standard' })).toMatchObject({ letterPaperFileId: null, letterPaperFollowingFileId: null });
+      expect(await refused(env, 'layout.update', { id: own.id, layout: paperLayout(), letterPaperFileId: '00000000-0000-7000-8000-00000000dead', expectedVersion: 5 })).toMatchObject({ code: 'file_not_found' });
+    });
+
+    it('refuses a paper without the statement of the person, and warns of a ratio that is not A4', async () => {
+      const paper = await storePaper();
+      const own = await make('Pflicht');
+      const bare = { ...paperLayout('same', false), addressField: { ...MARIE_STANDARD_LAYOUT.addressField, returnAddressLine: false } };
+      const refusal = await refused(env, 'layout.update', { id: own.id, layout: bare, letterPaperFileId: paper, expectedVersion: 1 });
+      expect(refusal).toMatchObject({ code: 'layout_invalid' });
+      expect(String((refusal as { details?: string }).details)).toContain('seller_statement_missing');
+      expect(await run(env, 'layout.update', { id: own.id, layout: { ...bare, letterPaper: { followingPages: 'same', statesSeller: true } }, letterPaperFileId: paper, expectedVersion: 1 })).toMatchObject({ versionNo: 2 });
+      const square = await storePaper(sampleImagePng(100, 100));
+      const preview = await run(env, 'layout.preview', { layout: paperLayout(), letterPaperFileId: square });
+      expect(preview['problems']).toEqual([{ severity: 'warning', code: 'letter_paper_ratio', path: 'letterPaper', subject: 'first' }]);
+      expect(preview['contentBase64']).not.toBeNull();
+    });
+
+    it('previews with the paper: no logo, contact or footer frames, the paper given to the renderer, and none when left out', async () => {
+      const paper = await storePaper();
+      const result = await run(env, 'layout.preview', { layout: paperLayout(), letterPaperFileId: paper, sample: 'several_pages' });
+      expect(result['problems']).toEqual([]);
+      expect(result['letterPaper']).toBe(true);
+      expect(frames(result)).not.toEqual(expect.arrayContaining(['logo']));
+      for (const gone of ['logo', 'contact', 'footer', 'footerColumn']) expect(frames(result)).not.toContain(gone);
+      expect(seen.at(-1)?.letterPaper).toBeDefined();
+      const without = await run(env, 'layout.preview', { layout: paperLayout() });
+      expect(without['letterPaper']).toBe(false);
+      expect(frames(without)).toContain('footerColumn');
+      expect(seen.at(-1)?.letterPaper).toBeUndefined();
+    });
+
+    it('freezes the files at the issue and draws the issued document with them, also after the layout changed', async () => {
+      const paper = await storePaper();
+      const following = await storePaper(sampleImagePng(210, 297, 0xcc));
+      const own = await make('Papier');
+      await run(env, 'layout.update', { id: own.id, layout: paperLayout('own'), letterPaperFileId: paper, letterPaperFollowingFileId: following, expectedVersion: 1 });
+      await run(env, 'layout.set_standard', { id: own.id });
+      const issued = await run(env, 'invoice.issue', { id: (await draft())['id'] });
+      expect(await rendering(issued['id'])).toMatchObject({ layout: { layoutId: own.id, versionNo: 2, letterPaperFileId: paper, letterPaperFollowingFileId: following } });
+      expect(seen.at(-1)?.letterPaper).toBeDefined();
+      expect(seen.at(-1)?.letterPaperFollowing).toBeDefined();
+      await run(env, 'layout.update', { id: own.id, layout: withSize(8), letterPaperFileId: null, letterPaperFollowingFileId: null, expectedVersion: 2 });
+      expect(await rendering(issued['id'])).toMatchObject({ layout: { versionNo: 2, letterPaperFileId: paper } });
+      // a cancellation document takes the frozen layout of its original, paper included
+      await run(env, 'invoice.cancel', { id: issued['id'], issueDate: '2026-05-12' });
+      expect(seen.at(-1)?.letterPaper).toBeDefined();
+    });
+  });
+
+  describe('free text fields and further images (slice 6)', () => {
+    const storeImage = async (image: Uint8Array = sampleImagePng(80, 40, 0x33)): Promise<string> => (await run(env, 'organization_logo.store', { fileName: 'seal.png', contentBase64: encodeBase64(image) }))['fileId'] as string;
+    const textExtra = (over: object = {}) => ({ id: 'slogan', area: 'letterhead', anchor: 'left', xMm: 82, yMm: 3, widthMm: 40, maxHeightMm: 8, kind: 'text', text: 'Beratung mit Handschlag', size: 'normal', bold: false, color: 'text', align: 'left', ...over });
+    const imageExtra = { id: 'seal', area: 'bodyEnd', place: 'right', widthMm: 50, maxHeightMm: 30, spaceAboveMm: 8, kind: 'image' };
+    const layoutWith = (...extras: object[]): DocumentLayout => ({ ...MARIE_STANDARD_LAYOUT, extras } as DocumentLayout);
+
+    it('refuses an image extra without a file, and a file that is not stored', async () => {
+      const own = await make('Siegel');
+      const refusal = await refused(env, 'layout.update', { id: own.id, layout: layoutWith(imageExtra), expectedVersion: 1 });
+      expect(refusal).toMatchObject({ code: 'layout_invalid' });
+      expect(String((refusal as { details?: string }).details)).toContain('extra_image_missing');
+      expect(await refused(env, 'layout.update', { id: own.id, layout: layoutWith(imageExtra), extraImageFileIds: { seal: '00000000-0000-7000-8000-00000000dead' }, expectedVersion: 1 })).toMatchObject({ code: 'file_not_found' });
+      const preview = await run(env, 'layout.preview', { layout: layoutWith(imageExtra) });
+      expect(preview).toMatchObject({ problems: [{ severity: 'error', code: 'extra_image_missing', path: 'extras.0', subject: 'seal' }], contentBase64: null });
+    });
+
+    it('carries the image map through update, get, copy and restore, and keeps it when update leaves it out', async () => {
+      const file = await storeImage();
+      const own = await make('Mit Siegel');
+      const updated = await run(env, 'layout.update', { id: own.id, layout: layoutWith(textExtra(), imageExtra), extraImageFileIds: { seal: file }, expectedVersion: 1 });
+      expect(updated).toMatchObject({ versionNo: 2, extraImageFileIds: { seal: file } });
+      expect(await run(env, 'layout.get', { id: own.id })).toMatchObject({ extraImageFileIds: { seal: file }, layout: { extras: [{ id: 'slogan' }, { id: 'seal' }] } });
+      // left out keeps it
+      expect(await run(env, 'layout.update', { id: own.id, layout: layoutWith(textExtra({ text: 'Neu' }), imageExtra), expectedVersion: 2 })).toMatchObject({ versionNo: 3, extraImageFileIds: { seal: file } });
+      // an entry of an id that is no image extra is dropped, and the layout without the image extra keeps no file
+      expect(await run(env, 'layout.update', { id: own.id, layout: layoutWith(textExtra()), extraImageFileIds: { seal: file, ghost: file }, expectedVersion: 3 })).toMatchObject({ versionNo: 4, extraImageFileIds: {} });
+      const copy = await make('Kopie', own.id as string);
+      expect(copy.extraImageFileIds).toEqual({});
+      expect(await run(env, 'layout.restore_version', { id: own.id, versionNo: 2, expectedVersion: 4 })).toMatchObject({ versionNo: 5, extraImageFileIds: { seal: file } });
+      expect((await make('Zweite Kopie', own.id as string)).extraImageFileIds).toEqual({ seal: file });
+      expect(await run(env, 'layout.get', { id: 'marie_standard' })).toMatchObject({ extraImageFileIds: {} });
+    });
+
+    it('offers the ranges and previews with the image and with a warning for cut text', async () => {
+      const options = await run(env, 'layout.options', {});
+      expect((options['ranges'] as Record<string, unknown>)['extrasMax']).toBe(12);
+      expect((options['ranges'] as Record<string, unknown>)['extraTextLength']).toEqual({ min: 1, max: 500 });
+      const file = await storeImage();
+      const preview = await run(env, 'layout.preview', { layout: layoutWith(textExtra({ text: 'a\nb\nc\nd\ne\nf', size: 'larger', maxHeightMm: 6 }), imageExtra), extraImageFileIds: { seal: file } });
+      expect(preview['problems']).toEqual([{ severity: 'warning', code: 'content_overflows', path: 'extras.0', subject: 'extra.slogan' }]);
+      const frames = preview['frames'] as Array<{ element: string; id?: string; kind?: string; overflow?: boolean }>;
+      expect(frames.find((frame) => frame.element === 'extra' && frame.id === 'seal')).toMatchObject({ kind: 'image' });
+      expect(frames.find((frame) => frame.element === 'extra' && frame.id === 'slogan')).toMatchObject({ kind: 'text', overflow: true });
+      expect(seen.at(-1)?.extraImages).toMatchObject({ seal: { mimeType: 'image/png' } });
+    });
+
+    it('freezes the image map at the issue, draws the issued document with it, and does not refuse an extra whose text is cut', async () => {
+      const file = await storeImage();
+      const own = await make('Mit Text');
+      await run(env, 'layout.update', { id: own.id, layout: layoutWith(textExtra({ text: 'a\nb\nc\nd\ne\nf', size: 'larger', maxHeightMm: 6 }), imageExtra), extraImageFileIds: { seal: file }, expectedVersion: 1 });
+      await run(env, 'layout.set_standard', { id: own.id });
+      const issued = await run(env, 'invoice.issue', { id: (await draft())['id'] });
+      expect(issued['acknowledgedWarnings'] ?? []).toEqual([]);
+      expect(await rendering(issued['id'])).toMatchObject({ layout: { layoutId: own.id, versionNo: 2, extraImageFileIds: { seal: file } } });
+      expect(seen.at(-1)?.extraImages).toMatchObject({ seal: { mimeType: 'image/png' } });
+      // the layout changes later: the issued document keeps its image map
+      await run(env, 'layout.update', { id: own.id, layout: layoutWith(), extraImageFileIds: {}, expectedVersion: 2 });
+      expect(await rendering(issued['id'])).toMatchObject({ layout: { versionNo: 2, extraImageFileIds: { seal: file } } });
+      await run(env, 'invoice.cancel', { id: issued['id'], issueDate: '2026-05-12' });
+      expect(seen.at(-1)?.extraImages).toMatchObject({ seal: { mimeType: 'image/png' } });
+      // an estimate is issued with the cut text too
+      const estimate = await run(env, 'estimate.draft.create', { contactId, issueDate: '2026-05-10', lines: [{ name: 'Angebot', unitPrice: 500_00 }] });
+      expect(await run(env, 'estimate.issue', { id: estimate['id'] })).toMatchObject({ status: expect.any(String) });
+    });
+
+    it('caps extraImageFileIds at 12, aligns them in preview, and deduplicates image reads per render (H-8)', async () => {
+      const file = await storeImage();
+      const own = await make('Begrenzt');
+      const thirteen = Object.fromEntries(Array.from({ length: 13 }, (_, i) => [`img${i}`, file]));
+      expect(await refused(env, 'layout.preview', { layout: layoutWith(), extraImageFileIds: thirteen })).toMatchObject({ reason: 'invalid_input' });
+      expect(await refused(env, 'layout.update', { id: own.id, layout: layoutWith(), extraImageFileIds: thirteen, expectedVersion: 1 })).toMatchObject({ reason: 'invalid_input' });
+
+      // Unaligned keys in layout.preview are stripped before file lookup and rendering.
+      const ghostId = '00000000-0000-7000-8000-00000000dead';
+      const alignedPreview = await run(env, 'layout.preview', { layout: layoutWith(imageExtra), extraImageFileIds: { seal: file, ghost: ghostId } });
+      expect(alignedPreview['contentBase64']).not.toBeNull();
+      expect(Object.keys(seen.at(-1)?.extraImages ?? {})).toEqual(['seal']);
+
+      // Reusing the same fileId across logo and multiple image extras reads/inflates the blob only once per render.
+      const extras = [
+        { ...imageExtra, id: 'seal1' },
+        { ...imageExtra, id: 'seal2' },
+        { ...imageExtra, id: 'seal3' },
+      ];
+      let reads = 0;
+      const originalRead = env.files.read.bind(env.files);
+      env.files.read = async (...args) => ((reads += 1), originalRead(...args));
+      try {
+        const dedupPreview = await run(env, 'layout.preview', {
+          layout: layoutWith(...extras),
+          logoFileId: file,
+          extraImageFileIds: { seal1: file, seal2: file, seal3: file },
+        });
+        expect(dedupPreview['contentBase64']).not.toBeNull();
+        // once when the choice is checked (header only, nothing inflated) and once for the render, however often the file is named
+        expect(reads).toBe(2);
+        expect(Object.keys(seen.at(-1)?.extraImages ?? {}).sort()).toEqual(['seal1', 'seal2', 'seal3']);
+      } finally {
+        env.files.read = originalRead;
+      }
     });
   });
 });

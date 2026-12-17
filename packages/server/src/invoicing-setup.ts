@@ -17,10 +17,10 @@ import {
   type CommandContext,
   type UnitOfWork,
 } from '@marie/core';
-import { BANK_CONNECTION_STORE, BANK_FETCH_KEY_STORE, InMemoryBankConnectionRepository, InMemoryBankFetchKeyRepository, InMemoryBankStatementRepository, BANK_STATEMENT_STORE, registerBankMatchingCommands, registerBankSeriesProposalCommands, registerBankStatementCommands, type BankLinkEnvironment, type LinkDocument } from '@marie/bank';
+import { BANK_CONNECTION_STORE, BANK_FETCH_KEY_STORE, InMemoryBankConnectionRepository, InMemoryBankFetchKeyRepository, InMemoryBankStatementRepository, BANK_STATEMENT_STORE, registerBankMatchingCommands, registerBankReceiptSuggestCommands, registerBankEntrySuggestCommands, registerBankSeriesProposalCommands, registerBankStatementCommands, type BankLinkEnvironment, type LinkDocument, type LinkableDocument } from '@marie/bank';
 import { austria } from '@marie/country-at';
 import { FILE_ACCESS_LOG, FILE_LOCATOR, FILE_STORE, InMemoryFileAccessLog, InMemoryFileStore, decodeBase64, sha256Hex } from '@marie/files';
-import { CONTACT_STORE, DOCUMENT_LAYOUT_STORE, DOCUMENT_STORE, ITEM_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE, createInMemoryInvoicing, registerInvoicingCommands, type InvoiceRenderer, type MailMessage, type MailSender, type PaymentState } from '@marie/invoicing';
+import { CONTACT_STORE, DOCUMENT_LAYOUT_STORE, DOCUMENT_STORE, FONT_STORE, ITEM_STORE, MAIL_SETTINGS_STORE, ORGANIZATION_PROFILE_STORE, createInMemoryInvoicing, registerInvoicingCommands, type InvoiceRenderer, type MailMessage, type MailSender, type PaymentState } from '@marie/invoicing';
 import {
   BANK_ACCOUNT_STORE,
   FILING_STORE,
@@ -62,6 +62,7 @@ import { einvoiceRenderer, structuredReader } from './commands.js';
 import { registerInquiryCommands } from './inquiries.js';
 import { registerMemberCommands } from './members.js';
 import type { ExtractionJob } from './extraction-job.js';
+import { knownContactsOf, ownIdentityOf } from './receipt-identity.js';
 import { registerJournalDocumentsCommands } from './journal-documents.js';
 import { registerJournalReversePreviewCommands } from './journal-reverse-preview.js';
 import { registerMonitorCommands } from './monitors.js';
@@ -153,6 +154,35 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
       }
       return documents;
     },
+    entriesOnAccount: async (ledgerAccountId) => {
+      const found = [];
+      for (const summary of await ledger.listEntries({ limit: 1000 })) {
+        const entry = await ledger.getEntry(summary.id);
+        if (entry === undefined) continue;
+        const moved = entry.lines.filter((line) => line.accountId === ledgerAccountId).reduce((sum, line) => sum + line.amount, 0);
+        if (moved === 0) continue;
+        found.push({ id: entry.id, sequenceNo: entry.sequenceNo, entryDate: entry.entryDate, description: entry.description, sourceType: entry.sourceType, reversesEntryId: entry.reversesEntryId, moved });
+      }
+      return found;
+    },
+    linkableDocuments: async (entryId) => {
+      const documents: LinkableDocument[] = [];
+      const seen = new Set<string>();
+      for (const line of (await ledger.getEntry(entryId))?.lines ?? []) {
+        if (line.documentId !== undefined && !seen.has(line.documentId)) {
+          seen.add(line.documentId);
+          const document = await stores.documents.get(line.documentId);
+          const contact = document?.contactId == null ? undefined : await stores.contacts.get(document.contactId);
+          documents.push({ kind: 'invoice', id: line.documentId, number: document?.number ?? null, name: contact?.name ?? null });
+        }
+        if (line.receiptId !== undefined && !seen.has(line.receiptId)) {
+          seen.add(line.receiptId);
+          const receipt = await receipts.get(line.receiptId);
+          documents.push({ kind: 'receipt', id: line.receiptId, documentNumber: receipt?.documentNumber ?? null, supplierName: receipt?.supplierName ?? null, paymentReference: receipt?.paymentHints.reference ?? null, iban: receipt?.paymentHints.iban ?? null });
+        }
+      }
+      return documents;
+    },
   };
   const statements = new InMemoryBankStatementRepository(bankLinks);
   const imports = new InMemoryImportRepository();
@@ -185,6 +215,7 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
     [CONTACT_STORE, stores.contacts],
     [ITEM_STORE, stores.items],
     [DOCUMENT_LAYOUT_STORE, stores.layouts],
+    [FONT_STORE, stores.fonts],
     [DOCUMENT_STORE, stores.documents],
     [MAIL_SETTINGS_STORE, stores.mailSettings],
     [MEMBER_STORE, members],
@@ -228,9 +259,11 @@ export function setup(options: { renderer?: InvoiceRenderer; failRender?: boolea
   registerVehicleCommands(registry);
   registerBookingCommands(registry, countries);
   registerFxRateCommands(registry);
-  registerReceiptCommands(registry, countries, { readStructured: structuredReader, ...(options.extraction !== undefined && { extraction: options.extraction }) });
+  registerReceiptCommands(registry, countries, { readStructured: structuredReader, ownIdentity: ownIdentityOf, knownContacts: knownContactsOf, ...(options.extraction !== undefined && { extraction: options.extraction }) });
   registerBankStatementCommands(registry, countries);
   registerBankMatchingCommands(registry, countries);
+  registerBankReceiptSuggestCommands(registry, countries);
+  registerBankEntrySuggestCommands(registry, countries);
   registerBankSeriesProposalCommands(registry, countries);
   registerOverviewCommands(registry, countries);
   registerMonitorCommands(registry, countries);

@@ -6,6 +6,9 @@ export const id = z.uuid();
 export const isoDate = z.iso.date();
 export const minorUnits = z.int();
 export const language = z.enum(LANGUAGES);
+
+/** An id of an organization's layout, or the key of the built-in one. */
+export const documentLayoutRefInput = z.union([id, z.literal('marie_standard')]);
 export const country = z.string().regex(/^[A-Z]{2}$/, 'ISO 3166-1 alpha-2 code, upper case');
 const optionalText = (max: number) => z.string().trim().min(1).max(max).nullable();
 /** The name of a line or an item (ADR-0054): one line, 1 to 300 characters. */
@@ -71,6 +74,8 @@ export const contactFieldsInput = z.object({
   isSupplier: z.boolean().default(false),
   defaultPaymentDays: z.int().min(0).max(365).nullable().default(null),
   defaultLanguage: language.nullable().default(null),
+  /** The layout documents to this contact are drawn with unless the draft chooses another (ADR-0050 section 6): null follows the organization's standard, `marie_standard` or a layout id. */
+  defaultLayoutRef: documentLayoutRefInput.nullable().default(null),
   eInvoiceConsent: z.boolean().default(false),
   eInvoiceConsentDate: isoDate.nullable().default(null),
   notes: optionalText(2000).default(null),
@@ -333,8 +338,8 @@ export const documentOutput = z.object({
   scanToPayPrinted: z.boolean(),
   /** The draft's choice of layout (ADR-0050): `marie_standard` or a layout id; null follows the standard (a reopened document: its snapshot's layout). Always null once issued. */
   layoutRef: z.string().nullable(),
-  /** The layout the page is or will be drawn with: a draft or a reopened document as `layout.preview`/`issue` would resolve it now, an issued document as it was frozen. `ref` is null and `name` "MARIE Standard" for a document issued before layouts (drawn as it always was); `versionNo` is null for the built-in layout. */
-  effectiveLayout: z.object({ ref: z.string().nullable(), name: z.string(), versionNo: z.int().nullable() }),
+  /** The layout the page is or will be drawn with: a draft or a reopened document as `layout.preview`/`issue` would resolve it now, an issued document as it was frozen. `ref` is null and `name` "MARIE Standard" for a document issued before layouts (drawn as it always was); `versionNo` is null for the built-in layout. `source` says where the choice comes from: the draft's own choice, the snapshot of the issued or reopened document, the contact's default layout, or the organization's standard. */
+  effectiveLayout: z.object({ ref: z.string().nullable(), name: z.string(), versionNo: z.int().nullable(), source: z.enum(['draft', 'snapshot', 'contact', 'standard']) }),
   totals: totalsOutput,
   /** Sum of the posted payments. */
   paidAmount: minorUnits,
@@ -368,9 +373,6 @@ export const deliveryOutput = z.object({
   revision: z.int(),
   actor: actorOutput,
 });
-
-/** An id of an organization's layout, or the key of the built-in one. */
-export const documentLayoutRefInput = z.union([id, z.literal('marie_standard')]);
 
 export const draftHeaderInput = z.object({
   contactId: id,

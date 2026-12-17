@@ -54,6 +54,8 @@ export interface BookReceiptInput {
    * with the source `import`. Refused unless the receipt came from an import.
    */
   readonly vatRateSource?: 'import' | undefined;
+  /** The booking text of the entry, 1 to 500 characters. Absent: supplier and document number, else the name of the file. */
+  readonly description?: string | undefined;
 }
 
 /** What the booking of a receipt makes of it: the posting plan, with the warnings of the receipt layer (`stated_tax_differs`) among the posting's. */
@@ -70,7 +72,8 @@ export interface ReceiptBookingPlan {
 
 /**
  * A line that is not capitalised may not sit on the low-value category above the limit of the country (ADR-0028). The cost the limit
- * is compared with is what the booking puts on the category: net where the input tax is deductible, gross otherwise.
+ * is compared with is that of the whole line: net where the input tax is deductible, gross otherwise. A private share does not reduce
+ * it (EStR Rz 3894); a line that is private as a whole deducts nothing and is not checked.
  */
 async function assertLowValueWithinLimit(context: HandlerContext, countries: CountryRegistry, receipt: ReceiptDetail, plan: BookingPlan, on: string): Promise<void> {
   const organization = await organizationOf(context);
@@ -88,13 +91,14 @@ async function assertLowValueWithinLimit(context: HandlerContext, countries: Cou
     if (line.asset !== null) return;
     const account = accounts.find((candidate) => candidate.id === line.accountId);
     if (account?.templateKey !== rules.lowValueCategoryKey) return;
-    const categoryLine = plan.result.categories[index]?.lineIndex;
-    const cost = Math.abs((categoryLine === undefined ? undefined : plan.result.lines[categoryLine]?.amount) ?? 0);
-    const suggestion = rules.suggestCapitalise(cost, plan.result.categories[index]?.inputTaxDeductible ?? true);
+    const category = plan.result.categories[index];
+    if (category?.lineIndex === undefined) return;
+    const cost = Math.abs(category.cost);
+    const suggestion = rules.suggestCapitalise(cost, category.inputTaxDeductible);
     if (suggestion.suggestion === 'capitalise') {
       throw new LedgerError(
         'capitalise_required',
-        `Line ${line.position}: the cost ${cost} is above the low-value limit ${suggestion.limit} (${suggestion.basis}, ${rules.lowValueSource.citation}); capitalise the line as an asset or choose another category.`,
+        `Line ${line.position}: the cost ${cost} is above the low-value limit ${suggestion.limit} (${suggestion.basis}, ${rules.lowValueSource.citation}); capitalise the line as an asset or choose another category.${(line.privateShareBp ?? 0) > 0 ? ' The private share does not reduce this cost, and a line with a private share cannot be capitalised yet.' : ''}`,
       );
     }
   });
@@ -164,7 +168,7 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
   // Data, not interface text: supplier and document number as they are on the document (the entry's source type says it came from a
   // receipt; the screens put that in the user's language). Without both, the name of the file.
   const named = [receipt.supplierName, receipt.documentNumber].filter((part): part is string => part !== null && part !== '').join(' ');
-  const description = (named !== '' ? named : (receipt.files[0]?.originalName ?? receipt.id)).slice(0, 500);
+  const description = input.description ?? (named !== '' ? named : (receipt.files[0]?.originalName ?? receipt.id)).slice(0, 500);
   const lines: BookingLine[] = receipt.lines.map((line) => ({
     accountId: line.accountId ?? undefined,
     taxCodeKey: line.taxCodeKey as string,

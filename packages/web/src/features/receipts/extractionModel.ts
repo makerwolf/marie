@@ -6,17 +6,19 @@
 import type { ReceiptDetail } from './receiptModel';
 
 type Extraction = NonNullable<ReceiptDetail['extraction']>;
-export type ModelRun = Extract<Extraction, { method: 'model' }>;
+/** A run that stores proposed values per field: of a local model, or of the rules that read the text layer of a PDF (ADR-0060). Both carry the same fields. */
+export type ModelRun = Extract<Extraction, { method: 'model' | 'rules' }>;
 export type ModelField = ModelRun['fields'][number];
 export type FieldName = ModelField['name'];
 export type FieldLevel = ModelField['level'];
 
 /**
  * The reasons that can lower a value, the most telling first. Only the first one found is said on the page. The codes that only
- * confirm (`grounded`, `role_confirmed`, `arithmetic_ok`, `format_ok`, `kind_keyword`) and those of absent values (`value_absent`,
+ * confirm (`grounded`, `ocr_grounded`, `role_confirmed`, `only_on_document`, `largest_amount`, `arithmetic_ok`, `format_ok`, `kind_keyword`) and those of absent values (`value_absent`,
  * `absent_hinted`, `absent_no_hint`, `required_missing`: such a field has no value to mark) are not here.
  */
 export const LOWERING_REASONS = [
+  'readers_differ',
   'derived_from_totals',
   'kind_sign_mismatch',
   'arithmetic_failed',
@@ -26,18 +28,26 @@ export const LOWERING_REASONS = [
   'role_conflict',
   'shared_occurrence',
   'role_ambiguous',
+  'name_by_search',
   'tax_summary_expected',
   'no_tax_summary',
   'kind_no_keyword',
   'role_unknown',
+  'label_generic',
+  'ocr_not_found',
   'role_not_checked',
   'sign_inferred',
+  'recognised_once',
   'no_text_layer',
 ] as const;
 export type LoweringReason = (typeof LOWERING_REASONS)[number];
 
 /** The sentence of a field says why it is not quiet: its first lowering reason in the fixed order; none for a quiet field. */
-export function tellingReason(field: Pick<ModelField, 'level' | 'reasons'>, options: { noTextLayerSaidOnce: boolean }): LoweringReason | 'unconfirmed' | undefined {
+export function tellingReason(field: Pick<ModelField, 'level' | 'reasons'>, options: { noTextLayerSaidOnce: boolean }): LoweringReason | 'name_by_vat_id' | 'unconfirmed' | undefined {
+  // The rules that read the text and the model read different things (ADR-0060 slice 3): this is the most telling thing about the field, also for a name from the books.
+  if (field.reasons.includes('readers_differ')) return 'readers_differ';
+  // A name taken from the books is not "found in the document", also when it is quiet: the sentence says where it comes from (ADR-0060 section 5).
+  if (field.reasons.includes('name_by_vat_id')) return 'name_by_vat_id';
   if (field.level === 'supported') return undefined;
   for (const reason of LOWERING_REASONS) {
     if (reason === 'no_text_layer' && options.noTextLayerSaidOnce) continue;
@@ -47,19 +57,55 @@ export function tellingReason(field: Pick<ModelField, 'level' | 'reasons'>, opti
   return options.noTextLayerSaidOnce && field.reasons.includes('no_text_layer') ? undefined : 'unconfirmed';
 }
 
+/** The rules that read the text layer took part in this run (ADR-0060 slice 3): one of their three reasons stands on some field. */
+export function readTogetherWithRules(run: ModelRun): boolean {
+  return run.fields.some((field) => field.reasons.includes('readers_agree') || field.reasons.includes('readers_differ') || field.reasons.includes('read_by_rules'));
+}
+
+/**
+ * The values come from text that the server's recognition read from a scan or photo (ADR-0060 slice 4): one field says `ocr_grounded` or `recognised_once`
+ * (`ocr_not_found` is a model value checked against such text and stays out: it does not say where a value was read).
+ */
+export function readFromRecognisedText(run: ModelRun): boolean {
+  return run.fields.some((field) => isRecognised(field));
+}
+
+const isRecognised = (field: Pick<ModelField, 'reasons'>): boolean => field.reasons.includes('ocr_grounded') || field.reasons.includes('recognised_once');
+
+/** The code of the model's failure when this is a run of the rules that was stored instead of it (ADR-0060 slice 3); undefined for a run of the rules alone. */
+export function modelFailureOf(run: Extract<Extraction, { method: 'rules' }>): string | undefined {
+  return run.problems.find((problem) => MODEL_FAILURE_CODES.has(problem.code))?.code;
+}
+
+const MODEL_FAILURE_CODES: ReadonlySet<string> = new Set(['provider_unreachable', 'timeout', 'provider_refused', 'provider_error', 'invalid_output', 'file_unreadable', 'extraction_error']);
+
 /** Every proposed value comes from a document without a text layer: the note says so once and the fields do not repeat it. */
 export function allWithoutTextLayer(run: ModelRun): boolean {
   return run.fields.length > 0 && run.fields.every((field) => field.reasons.includes('no_text_layer'));
 }
 
+/** The document is a scan or photo whose text the server's own text recognition read (ADR-0059): the note says where the cross-check came from. */
+export function checkedByTextRecognition(run: ModelRun): boolean {
+  return run.fields.some((field) => field.reasons.includes('ocr_grounded') || field.reasons.includes('ocr_not_found'));
+}
+
+/** Two readers differ: for the name and the kind the value entered need not be the one from the text, so they have sentences of their own. */
+function differingReason(field: Pick<ModelField, 'name' | 'reasons'>): 'readers_differ' | 'readers_differ_scan' | 'readers_differ_name' | 'readers_differ_kind' {
+  if (field.name === 'supplierName') return 'readers_differ_name';
+  if (field.name === 'kind') return 'readers_differ_kind';
+  // "the value from the text of the PDF" is not true for a photo
+  return isRecognised(field) ? 'readers_differ_scan' : 'readers_differ';
+}
+
 export interface FieldMarkInfo {
   readonly level: FieldLevel;
-  readonly reason: LoweringReason | 'unconfirmed' | undefined;
+  readonly reason: LoweringReason | 'readers_differ_scan' | 'readers_differ_name' | 'readers_differ_kind' | 'name_by_vat_id' | 'unconfirmed' | undefined;
   /**
    * Where a proposal for a line comes from (ADR-0057 section 6): `content` (the category from what the document says was bought) and
-   * `category` (the tax code from the default of the category). Absent for a value read from the document.
+   * `category` (the tax code from the default of the category). `books`: the supplier's name was taken from the contacts or earlier receipts of the
+   * organization, not found in the document (ADR-0060 section 5). Absent for a value read from the document.
    */
-  readonly source?: 'content' | 'category' | undefined;
+  readonly source?: 'content' | 'category' | 'document' | 'books' | undefined;
   /** How many lines carry this mark (the two line fields have one mark per line, and each counts). Absent: one. */
   readonly lines?: number | undefined;
 }
@@ -83,17 +129,18 @@ const UNTOUCHED: LineState = { untouched: () => true, historyAgrees: () => false
 /** The marks of one line: of its category and of its tax code. `history` is the quiet mark of the supplier history. */
 export interface LineMark {
   readonly account?: 'content' | 'history' | undefined;
-  readonly code?: 'category' | 'history' | undefined;
+  readonly code?: 'category' | 'history' | 'document' | undefined;
 }
 
 /**
  * The marks of the lines by stored position. A category from the content is marked "content" while the line holds it, and "history" instead
  * when the history proposes the same category. The tax code with it says where it came from: the history (quiet) or the category's default;
- * it is marked only while the line still holds the category that was proposed with it. The one source of what the page draws and the note counts.
+ * it is marked only while the line still holds the category that was proposed with it. A code from a note on the document ("document") stands by
+ * itself: also without any category and after the person chose one, until the code changes. The one source of what the page draws and the note counts.
  */
 export function lineMarksOf(extraction: Extraction | null, state: LineState = UNTOUCHED): ReadonlyMap<number, LineMark> {
   const result = new Map<number, LineMark>();
-  if (extraction === null || extraction.method !== 'model' || extraction.outcome !== 'applied') return result;
+  if (extraction === null || extraction.method === 'structured' || extraction.outcome !== 'applied') return result;
   const categories = extraction.fields.find((field) => field.name === 'lineCategories');
   const codes = extraction.fields.find((field) => field.name === 'lineTaxCodes');
   const held = new Set<number>();
@@ -103,7 +150,12 @@ export function lineMarksOf(extraction: Extraction | null, state: LineState = UN
     result.set(entry.position, { account: state.historyAgrees(entry.position) ? 'history' : 'content' });
   }
   for (const entry of codes?.held ?? []) {
-    if (!held.has(entry.position) || !state.untouched(entry.position, 'lineTaxCodes')) continue;
+    if (!state.untouched(entry.position, 'lineTaxCodes')) continue;
+    if (entry.reason === 'from_document_note') {
+      result.set(entry.position, { ...result.get(entry.position), code: 'document' });
+      continue;
+    }
+    if (!held.has(entry.position)) continue;
     result.set(entry.position, { ...result.get(entry.position), code: entry.reason === 'from_history' ? 'history' : 'category' });
   }
   return result;
@@ -126,20 +178,23 @@ export function historyAgreementOf(
  * has not changed in the form (the mark comes back when they restore the text). A run that was not applied has no marks.
  */
 export function marksOf(extraction: Extraction | null, untouched: (name: FieldName) => boolean, lineState: LineState = UNTOUCHED): Marks {
-  if (extraction === null || extraction.method !== 'model' || extraction.outcome !== 'applied') return {};
+  if (extraction === null || extraction.method === 'structured' || extraction.outcome !== 'applied') return {};
   const noTextLayerSaidOnce = allWithoutTextLayer(extraction);
   const marks: Marks = {};
   for (const field of extraction.fields) {
     if (isLineField(field.name)) continue; // per line, below
     if (!field.unchanged || !untouched(field.name)) continue;
-    marks[field.name] = { level: field.level, reason: tellingReason(field, { noTextLayerSaidOnce }) };
+    const fromBooks = field.reasons.includes('name_by_vat_id') || field.reasons.includes('name_by_search');
+    const telling = tellingReason(field, { noTextLayerSaidOnce });
+    marks[field.name] = { level: field.level, reason: telling === 'readers_differ' ? differingReason(field) : telling, ...(fromBooks && { source: 'books' as const }) };
   }
   // The two line fields: a mark per line that still holds the proposal and for which no quiet history mark stands. Each such mark is one field to look at.
   const lineMarks = [...lineMarksOf(extraction, lineState).values()];
   const content = lineMarks.filter((mark) => mark.account === 'content').length;
   const category = lineMarks.filter((mark) => mark.code === 'category').length;
   if (content > 0) marks.lineCategories = { level: 'check', reason: undefined, source: 'content', lines: content };
-  if (category > 0) marks.lineTaxCodes = { level: 'check', reason: undefined, source: 'category', lines: category };
+  const document = lineMarks.filter((mark) => mark.code === 'document').length;
+  if (category + document > 0) marks.lineTaxCodes = { level: 'check', reason: undefined, source: category > 0 ? 'category' : 'document', lines: category + document };
   return marks;
 }
 
@@ -169,7 +224,7 @@ type Totalled = Pick<ReceiptDetail, 'extraction' | 'lines' | 'netTotal' | 'taxTo
  */
 export function statedTotalsOf(receipt: Totalled): StatedTotals | null {
   const run = receipt.extraction;
-  if (run === null || (run.method === 'model' && run.outcome !== 'applied')) return null;
+  if (run === null || (run.method !== 'structured' && run.outcome !== 'applied')) return null;
   const sums = { net: receipt.lines.reduce((total, line) => total + line.net, 0), tax: receipt.lines.reduce((total, line) => total + line.tax, 0) };
   const held = { net: receipt.netTotal, tax: receipt.taxTotal, gross: receipt.grossTotal };
   const lineSum = { net: sums.net, tax: sums.tax, gross: sums.net + sums.tax };
@@ -177,7 +232,7 @@ export function statedTotalsOf(receipt: Totalled): StatedTotals | null {
   for (const key of ['net', 'tax', 'gross'] as const) {
     const value = held[key];
     if (value === null) continue;
-    if (run.method === 'model') {
+    if (run.method !== 'structured') {
       if (run.fields.some((field) => field.name === `${key}Total` && field.unchanged)) stated[key] = value;
     } else if (receipt.lines.length === 0 || value !== lineSum[key]) {
       stated[key] = value;

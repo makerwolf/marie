@@ -28,6 +28,7 @@ import { advanceEn } from './messages-advance-en';
 import { importEn } from './messages-import-en';
 import { startEn } from './messages-start-en';
 import { companyEn } from './messages-company-en';
+import { layoutContactEn } from './messages-layout-contact-en';
 import { layoutsEn } from './messages-layouts-en';
 import { assetsEn } from './messages-assets-en';
 import { journalEn } from './messages-journal-en';
@@ -68,6 +69,7 @@ export const en: Record<keyof typeof de, string> = {
   ...startEn,
   ...companyEn,
   ...layoutsEn,
+  ...layoutContactEn,
   ...assetsEn,
   ...journalEn,
   ...settleEn,
@@ -540,7 +542,7 @@ export const en: Record<keyof typeof de, string> = {
   'error.domain.unknown_asset_class': 'This asset class does not exist. Choose one of the classes offered.',
   'error.domain.asset_life_too_short': 'The useful life is shorter than the minimum of this asset class (a passenger car: at least eight years, § 8 Abs 6 EStG).',
   'error.domain.asset_on_credit_note': 'A credit note cannot be capitalised as an asset.',
-  'error.domain.capitalise_required': 'The cost is above the limit for low-value assets (1,000 Euro, net where the input tax is deductible, gross otherwise). Capitalise the line as an asset or choose another category.',
+  'error.domain.capitalise_required': 'The cost is above the limit for low-value assets (1,000 Euro, net where the input tax is deductible, gross otherwise). Capitalise the line as an asset or choose another category. A private share does not reduce this cost, and a line with a private share cannot be capitalised yet: ask your tax advisor about it before you book.',
   'error.domain.asset_account_missing': 'The account "Fixed assets" is missing from the chart of accounts and could not be created. Install the chart of accounts again.',
   'error.domain.asset_not_found': 'This asset does not exist.',
   'error.domain.depreciation_too_early': 'The depreciation of a year can be posted from 1 December of that year.',

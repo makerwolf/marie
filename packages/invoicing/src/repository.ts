@@ -144,6 +144,8 @@ export interface ContactFields {
   readonly isSupplier: boolean;
   readonly defaultPaymentDays: number | null;
   readonly defaultLanguage: Language | null;
+  /** ADR-0050 section 6: null, `marie_standard` or a layout id; checked when set, not a foreign key. */
+  readonly defaultLayoutRef: string | null;
   /** The recipient agreed to receive electronic invoices (and since when). */
   readonly eInvoiceConsent: boolean;
   readonly eInvoiceConsentDate: IsoDate | null;
@@ -868,8 +870,16 @@ export interface RenderInput {
   readonly createdAt: Date;
   /** The company logo (a PNG or JPEG), when the profile in force has one. */
   readonly logo?: { readonly bytes: Uint8Array; readonly mimeType: string } | undefined;
+  /** The letter paper of the layout (ADR-0050 slice 6): a full-page background image of the first page; it replaces logo, contact block and footer. */
+  readonly letterPaper?: { readonly bytes: Uint8Array; readonly mimeType: string } | undefined;
+  /** The own image of the pages after the first (layout `letterPaper.followingPages` `own`). */
+  readonly letterPaperFollowing?: { readonly bytes: Uint8Array; readonly mimeType: string } | undefined;
+  /** The image files of the layout's image extras (ADR-0050 slice 6), by the extra's id. */
+  readonly extraImages?: Readonly<Record<string, { readonly bytes: Uint8Array; readonly mimeType: string }>> | undefined;
   /** The layout to draw with (ADR-0050). Absent: the page as it was drawn before layouts. */
   readonly layout?: import('@marie/einvoice').DocumentLayout | undefined;
+  /** The files of the own fonts the layout names (`own:<id>`), as bytes (ADR-0050 slice 6); the renderer reads no storage. */
+  readonly ownFonts?: import('@marie/einvoice').OwnFontFiles | undefined;
   /** Receives where each element was drawn (layout.preview); the bytes do not change. */
   readonly report?: import('@marie/einvoice').LayoutFrameReport | undefined;
 }
@@ -877,6 +887,11 @@ export interface RenderInput {
 /** Turns a snapshot into a PDF (with the XML embedded when given). The composition root supplies the real one. */
 export interface InvoiceRenderer {
   render(input: RenderInput): Promise<Uint8Array>;
+  /**
+   * The same page as a draw list instead of a PDF (the fast preview of the layout editor, `layout.preview` with `output: drawing`): the layout code is the one of `render`.
+   * Optional: a renderer that only makes PDFs (a test spy) leaves it out, and that preview is then refused.
+   */
+  draw?(input: RenderInput & { readonly knownImages?: readonly string[] }): Promise<import('@marie/einvoice').Drawing>;
 }
 
 export type { InvoiceNote };

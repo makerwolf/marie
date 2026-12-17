@@ -13,6 +13,9 @@ import { LAYOUT_FONT_IDS, type LayoutFontId } from './layout.js';
 
 const require = createRequire(import.meta.url);
 
+/** The scripts a font is measured for. */
+export type FontScript = 'latin' | 'latin-ext' | 'greek' | 'cyrillic';
+
 export interface LayoutFont {
   readonly id: LayoutFontId;
   /** The family name as people know it. */
@@ -25,7 +28,7 @@ export interface LayoutFont {
     readonly italic: string;
     readonly boldItalic: string;
   };
-  readonly scripts: readonly ('latin' | 'latin-ext' | 'greek' | 'cyrillic')[];
+  readonly scripts: readonly FontScript[];
   /** True when every face has the OpenType feature `tnum` or digits of one advance width. */
   readonly tabularFigures: boolean;
   readonly license: 'OFL-1.1';
@@ -102,4 +105,27 @@ export const LAYOUT_FONTS: Readonly<Record<LayoutFontId, LayoutFont>> = {
 // Keeps the table and the list of ids in step.
 for (const id of LAYOUT_FONT_IDS) {
   if (LAYOUT_FONTS[id]?.id !== id) throw new Error(`LAYOUT_FONTS has no entry for ${id}`);
+}
+
+/** The four styles of a font. */
+export type FontStyle = 'regular' | 'bold' | 'italic' | 'boldItalic';
+
+/** The files of an own font by style: regular always, the others when the person gave them. Bytes (the einvoice package reads no storage) or paths. */
+export type FontStyleFiles<T> = { readonly regular: T } & { readonly [style in Exclude<FontStyle, 'regular'>]?: T | undefined };
+
+/**
+ * The file a style is drawn with: a missing style falls back to the regular file of the same font; bold italic falls back to bold, then italic, then regular
+ * (ADR-0050 slice 6). Italic and bold italic are drawn in the formatted description of a line (ADR-0054).
+ */
+export function ownFontFace<T>(files: FontStyleFiles<T>, style: FontStyle): T {
+  switch (style) {
+    case 'regular':
+      return files.regular;
+    case 'bold':
+      return files.bold ?? files.regular;
+    case 'italic':
+      return files.italic ?? files.regular;
+    case 'boldItalic':
+      return files.boldItalic ?? files.bold ?? files.italic ?? files.regular;
+  }
 }

@@ -428,11 +428,14 @@ describe('host validation and HTTPS cookie/HSTS hardening', () => {
       take(res.setCookies);
       return res;
     };
+    const toolsOf = (html: string) => /<div class="scope-tools">.*?<\/div>/su.exec(html)?.[0] ?? '';
     const inputOf = (html: string, scope: string) => new RegExp(`<input[^>]*value="${scope}"[^>]*>`, 'u').exec(html)?.[0] ?? '';
 
     // Default: only the read-only scope is ticked.
     expect(inputOf(r.text, 'demo:read')).toContain('checked');
     expect(inputOf(r.text, 'demo:write')).not.toContain('checked');
+    expect(toolsOf(r.text)).toContain('select_all');
+    expect(toolsOf(r.text)).not.toContain('class="primary"');
 
     const all = await post(r.text, 'select_all');
     expect(all.status).toBe(200);
@@ -440,11 +443,13 @@ describe('host validation and HTTPS cookie/HSTS hardening', () => {
     expect(inputOf(all.text, 'demo:write')).toContain('checked');
     expect(inputOf(all.text, 'demo:admin')).not.toContain('checked');
     expect(inputOf(all.text, 'demo:admin')).toContain('disabled');
+    expect(toolsOf(all.text)).toContain('<button type="submit" name="decision" value="approve" class="primary">');
 
     const none = await post(all.text, 'select_none');
     expect(none.status).toBe(200);
     for (const scope of ['demo:read', 'demo:write', 'demo:admin']) expect(inputOf(none.text, scope)).not.toContain('checked');
     expect(inputOf(none.text, 'demo:admin')).toContain('disabled');
+    expect(toolsOf(none.text)).not.toContain('class="primary"');
 
     // The interaction is still open: a missing CSRF token is still refused.
     const noCsrf = await sendHttp(`${baseUrl}${interactionPath}`, {

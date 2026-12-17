@@ -16,7 +16,7 @@ import type { Doc } from '../invoices/model';
 import { Deliveries } from '../mail/Deliveries';
 import { SendAction } from '../mail/SendDialog';
 import { DocumentViewer } from '../receipts/viewer/DocumentViewer';
-import { LineText } from '../invoices/LineText';
+import { IssuedLines } from '../invoices/IssuedLines';
 import { useIssuedPdfShown } from '../invoices/useIssuedPdfShown';
 import styles from '../invoices/Invoices.module.css';
 
@@ -188,34 +188,7 @@ export function IssuedEstimate({ doc, deliveries }: { doc: Doc; deliveries?: Com
             <h2 id="estimate-lines-title" className="h3">
               {t('invoice.lines')}
             </h2>
-            <div className="table-wrap" role="region" tabIndex={0} aria-label={t('invoice.lines')}>
-              <table data-testid="issued-lines">
-                <thead>
-                  <tr>
-                    <th scope="col">{t('invoice.view.pos')}</th>
-                    <th scope="col">{t('invoice.line.name')}</th>
-                    <th scope="col" className="num">{t('invoice.line.quantity')}</th>
-                    <th scope="col" className="num">{t('invoices.col.net')}</th>
-                    <th scope="col" className="num">{t('invoice.totals.tax')}</th>
-                    <th scope="col" className="num">{t('invoices.col.gross')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {doc.lines.map((line) => (
-                    <tr key={line.position}>
-                      <td>{line.position}</td>
-                      <th scope="row">
-                        <LineText name={line.name} description={line.description} />
-                      </th>
-                      <td className="num">{line.quantity} {t(`invoice.unit.${line.unit}`)}</td>
-                      <td className="num">{money(line.net, doc.currency)}</td>
-                      <td className="num">{money(line.tax, doc.currency)} ({percentBp(line.rateBp)})</td>
-                      <td className="num">{money(line.gross, doc.currency)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <IssuedLines doc={doc} />
             <dl className={styles['totals']}>
               <DiscountTotalsRows doc={doc} />
               {doc.totals.byRate.map((rate) => (

@@ -12,6 +12,9 @@ import {
   type BankTransactionRecord,
   type LinkEntryStatus,
   type LinkDocument,
+  type LinkableDocument,
+  type LinkableEntriesQuery,
+  type LinkableEntry,
   type LinkOrigin,
   type NewBankFile,
   type NewBankMatch,
@@ -47,6 +50,20 @@ export interface BankLinkEnvironment {
    * the only one (a receipt then has no number and no supplier name).
    */
   entryDocuments?(entryId: string): Promise<readonly LinkDocument[]>;
+  /** The entries with a line on this ledger account, with what they move there (for `linkableEntries`; without it none is found). */
+  entriesOnAccount?(ledgerAccountId: string): Promise<
+    readonly {
+      readonly id: string;
+      readonly sequenceNo: number | null;
+      readonly entryDate: string;
+      readonly description: string;
+      readonly sourceType: string;
+      readonly reversesEntryId: string | null;
+      readonly moved: number;
+    }[]
+  >;
+  /** Like `entryDocuments` with the party name and the payment hints of a receipt. */
+  linkableDocuments?(entryId: string): Promise<readonly LinkableDocument[]>;
 }
 
 const NO_ENVIRONMENT: BankLinkEnvironment = {
@@ -383,6 +400,47 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
   async linkedAmountOfEntry(entryId: string, bankAccountId: string): Promise<number> {
     const ids = new Set(this.#transactions.filter((transaction) => transaction.bankAccountId === bankAccountId).map((transaction) => transaction.id));
     return this.#matches.filter((match) => match.entryId === entryId && ids.has(match.transactionId)).reduce((sum, match) => sum + match.amount, 0);
+  }
+
+  async linkableEntries(query: LinkableEntriesQuery): Promise<readonly LinkableEntry[]> {
+    await this.#pruneGone();
+    if (this.#environment.entriesOnAccount === undefined) return [];
+    const day = 86_400_000;
+    const distanceOf = (date: string): number => Math.abs(Math.round((Date.parse(`${date}T00:00:00Z`) - Date.parse(`${query.nearDate}T00:00:00Z`)) / day));
+    const bankTransactionIds = new Set(this.#transactions.filter((transaction) => transaction.bankAccountId === query.bankAccountId).map((transaction) => transaction.id));
+    const terms = (query.terms ?? []).map((term) => ({ amount: term.amount, text: fold(term.text) }));
+    const found: Array<LinkableEntry & { readonly distance: number }> = [];
+    for (const entry of await this.#environment.entriesOnAccount(query.ledgerAccountId)) {
+      if (entry.sourceType === 'opening' || entry.reversesEntryId !== null) continue;
+      if (entry.moved * query.sign <= 0) continue;
+      const status = await this.#environment.entryStatus(entry.id);
+      if (status !== 'draft' && status !== 'posted') continue;
+      if (this.#matches.some((match) => match.entryId === entry.id && match.transactionId === query.transactionId)) continue;
+      const linked = this.#matches.filter((match) => match.entryId === entry.id && bankTransactionIds.has(match.transactionId)).reduce((sum, match) => sum + match.amount, 0);
+      const free = entry.moved - linked;
+      if (free * query.sign <= 0) continue;
+      const distance = distanceOf(entry.entryDate);
+      if (query.withinDays !== undefined && distance > query.withinDays) continue;
+      const documents = ((await this.#environment.linkableDocuments?.(entry.id)) ?? []).filter((document) => query.documentKinds.includes(document.kind));
+      const haystack = fold(
+        documents
+          .flatMap((document) => (document.kind === 'invoice' ? [document.number, document.name] : [document.documentNumber, document.supplierName, document.paymentReference]))
+          .filter((text): text is string => text !== null)
+          .join(' '),
+      );
+      const description = fold(entry.description);
+      const hit = terms.every(
+        (term) =>
+          (term.amount !== undefined && (Math.abs(entry.moved) === term.amount || Math.abs(free) === term.amount)) ||
+          description.includes(term.text) ||
+          String(entry.sequenceNo ?? '').includes(term.text) ||
+          haystack.includes(term.text),
+      );
+      if (!hit) continue;
+      found.push({ entryId: entry.id, sequenceNo: entry.sequenceNo, entryDate: entry.entryDate, status, description: entry.description, sourceType: entry.sourceType, moved: entry.moved, free, documents, distance });
+    }
+    found.sort((a, b) => a.distance - b.distance || a.entryId.localeCompare(b.entryId));
+    return found.slice(0, query.limit).map(({ distance: _distance, ...entry }) => entry);
   }
 
   async contactsPaidFromIban(counterpartyIban: string): Promise<ReadonlySet<string>> {

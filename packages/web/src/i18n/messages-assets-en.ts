@@ -17,9 +17,12 @@ export const assetsEn = {
   'asset.supplierAddress': 'Supplier address',
   'asset.supplierAddress.hint': 'The asset register needs the name and address of the supplier (§ 7 para 3 EStG).',
   'asset.creditNote': 'A credit note cannot be capitalised. Switch the asset off or change the kind of the receipt.',
-  'asset.limit.above': 'Above {limit}: must be capitalised as an asset.',
-  'asset.limit.within': 'Up to {limit}: deduct at once (low-value asset) or capitalise, your choice.',
-  'asset.limit.depends': 'Net up to {limit}, gross above it: where the input tax is deductible the net amount counts (deduct at once or capitalise), otherwise the gross amount (capitalise).',
+  'asset.limit.above': 'Above {limit}: an item you use for more than a year must be capitalised as an asset. This does not apply to services and consumables.',
+  'asset.limit.within':
+    'Up to {limit} a purchase is usually deducted at once, so there is nothing to do here. Capitalise it only if you would rather depreciate it over its useful life, if it is part of a larger whole (for example a part of equipment that costs more than {limit} together) or if you rent it out.',
+  'asset.limit.depends':
+    'Depending on the input tax: net up to {limit}, gross above it. Where the input tax is deductible the net amount counts, and a purchase up to the limit is usually deducted at once. Otherwise the gross amount counts, and an item you use for more than a year must then be capitalised as an asset.',
+  'asset.fold': 'Capitalise it all the same?',
   'asset.error.class': 'Please choose an asset class.',
   'asset.error.date': 'Please enter a date.',
   'asset.error.life': 'Please give the useful life as a whole number of years (1 to 100).',

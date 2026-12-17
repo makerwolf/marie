@@ -8,7 +8,7 @@ import { domesticStandard } from './invoices.js';
 export const printLabelsDe: PrintLabels = {
   number: 'Rechnungsnummer', issueDate: 'Rechnungsdatum', serviceDate: 'Leistungsdatum', servicePeriod: 'Leistungszeitraum', dueDate: 'Zahlbar bis',
   customerVatId: 'UID Kunde', sellerVatId: 'UID', sellerTaxNumber: 'Steuernr.', position: 'Pos.', description: 'Bezeichnung', quantity: 'Menge',
-  unit: 'Einheit', unitPrice: 'Einzelpreis', vatRate: 'USt', amount: 'Betrag', net: 'Nettobetrag', vat: 'Umsatzsteuer', total: 'Gesamtbetrag',
+  unit: 'Einheit', unitPrice: 'Einzelpreis', vatRate: 'USt', amount: 'Betrag', lineTotal: 'Gesamtpreis', net: 'Nettobetrag', vat: 'Umsatzsteuer', total: 'Gesamtbetrag',
   netByRate: 'Entgelt', iban: 'IBAN', bic: 'BIC', accountHolder: 'Kontoinhaber', paymentReference: 'Zahlungsreferenz', page: 'Seite',
   carriedForward: 'Übertrag', carriedOver: 'Übertrag von Seite', phone: 'Tel.', email: 'E-Mail', web: 'Web', draft: 'ENTWURF',
   companyRegister: 'Firmenbuchnr.', scanToPay: 'Zahlen mit Code',
@@ -18,7 +18,7 @@ export const printLabelsEn: PrintLabels = {
   ...printLabelsDe,
   number: 'Invoice no.', issueDate: 'Invoice date', serviceDate: 'Date of supply', servicePeriod: 'Service period', dueDate: 'Due date',
   customerVatId: 'Customer VAT ID', position: 'No.', description: 'Description', quantity: 'Qty', unit: 'Unit', unitPrice: 'Unit price',
-  vatRate: 'VAT', amount: 'Amount', net: 'Net amount', vat: 'VAT', total: 'Total', netByRate: 'Net', accountHolder: 'Account holder',
+  vatRate: 'VAT', amount: 'Amount', lineTotal: 'Total price', net: 'Net amount', vat: 'VAT', total: 'Total', netByRate: 'Net', accountHolder: 'Account holder',
   paymentReference: 'Payment reference', page: 'Page', carriedForward: 'Carried forward', carriedOver: 'Brought forward from page', draft: 'DRAFT', scanToPay: 'Scan to pay',
 };
 

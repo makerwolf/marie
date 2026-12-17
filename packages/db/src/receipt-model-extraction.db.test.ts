@@ -7,7 +7,7 @@ import { austria } from '@marie/country-at';
 import { FILE_STORE, InMemoryFileStore, encodeBase64 } from '@marie/files';
 import { samplePdf } from '@marie/files/testing';
 import { registerLedgerCommands, registerTaxProfileCommands } from '@marie/ledger';
-import { registerReceiptCommands, type ExtractionPort, type ExtractionRequest } from '@marie/receipts';
+import { registerReceiptCommands, type ExtractionPort, type ExtractionRequest, type ModelExtractionRequest } from '@marie/receipts';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createOrganization } from './bootstrap.js';
 import { createTestDatabase, databaseTestsEnabled, inOrganization, type TestDatabase } from './testing.js';
@@ -223,7 +223,7 @@ describe.skipIf(!databaseTestsEnabled)('model runs on PostgreSQL', () => {
     const second = { fields: { supplierName: { value: 'Neu GmbH', confidence: 0.9, reasons: ['grounded'] }, gross: { value: 9_99, confidence: 0.9, reasons: ['arithmetic_ok'] } } };
     const asked = await run_('main', 'receipt.extract', { id: receipt['id'], replace: true });
     expect(asked['extractionState']).toMatchObject({ jobRunning: true });
-    const request = started.at(-1) as ExtractionRequest;
+    const request = started.at(-1) as ModelExtractionRequest;
     expect(request).toMatchObject({ receiptId: receipt['id'], replaces: expect.stringMatching(/^[0-9a-f]{64}$/) });
     const storeAgain = async (replaces: string | undefined, result: unknown) => {
       const stored = await run_('main', 'receipt.store_extraction', { receiptId: receipt['id'], fileId: receipt['files'][0].id, ...run, ...(replaces !== undefined && { replaces }), result }, 'job');
@@ -240,7 +240,7 @@ describe.skipIf(!databaseTestsEnabled)('model runs on PostgreSQL', () => {
 
     // changed while the model read: stored, not applied
     await run_('main', 'receipt.extract', { id: receipt['id'], replace: true });
-    const request2 = started.at(-1) as ExtractionRequest;
+    const request2 = started.at(-1) as ModelExtractionRequest;
     await run_('main', 'receipt.update', { id: receipt['id'], documentNumber: 'RE-79' });
     expect(await storeAgain(request2.replaces, { status: 'read', prediction })).toMatchObject({ outcome: 'not_applied' });
     expect(await run_('main', 'receipt.get', { id: receipt['id'] })).toMatchObject({ supplierName: 'Neu GmbH', documentNumber: 'RE-79', extraction: { outcome: 'not_applied' } });
@@ -248,7 +248,7 @@ describe.skipIf(!databaseTestsEnabled)('model runs on PostgreSQL', () => {
 
     // a second reading is never applied to a receipt that is no longer in needs_review
     await run_('main', 'receipt.extract', { id: receipt['id'], replace: true });
-    const request3 = started.at(-1) as ExtractionRequest;
+    const request3 = started.at(-1) as ModelExtractionRequest;
     await run_('main', 'receipt.reject', { id: receipt['id'], reason: 'x' });
     expect(await storeAgain(request3.replaces, { status: 'read', prediction })).toMatchObject({ outcome: 'not_applied' });
     expect(await run_('main', 'receipt.get', { id: receipt['id'] })).toMatchObject({ status: 'rejected', supplierName: 'Neu GmbH' });

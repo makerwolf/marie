@@ -9,7 +9,7 @@ afterEach(() => vi.unstubAllGlobals());
 const CLASSES = {
   lowValueLimit: 100_000,
   lowValueCitation: '§ 13 EStG',
-  lowValueCategoryKey: 'AT:ea.low_value_assets',
+  lowValueCategoryKey: 'AT:ea.low_value_assets', neverAssetCategoryKeys: [], mayDeductInputVat: true,
   halfYear: { fullYearUpToMonth: 6, fullYearUpToDay: 30, citation: '§ 7 Abs 2 EStG' },
   classes: [
     { key: 'AT:asset.camera', labels: { 'de-AT': 'Kamera und Objektive', en: 'Camera and lenses' }, proposedLifeYears: 5, minLifeYears: null, citation: null },

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ApiError } from '../../api/errors';
-import { checksByField, fieldOfValidationError, formFromReceipt, privateShareFieldOf, referenceDate, toDeriveInput, toUpdateInput, type Derived } from './reviewForm';
+import { checksByField, descriptionAfterCategory, fieldOfValidationError, formFromReceipt, privateShareFieldOf, referenceDate, toDeriveInput, toUpdateInput, type Derived } from './reviewForm';
 import type { ReceiptDetail } from './receiptModel';
 
 const format = { amount: (minor: number) => (minor / 100).toFixed(2).replace('.', ','), percentBp: (bp: number) => String(bp / 100) };
@@ -258,5 +258,26 @@ describe('errors by field', () => {
       expect(fieldOfValidationError(error('lines.0.asset.usefulLifeYears: Too small'))).toMatchObject({ field: 'line.0.asset.life' });
       expect(fieldOfValidationError(error('lines.1.asset.inServiceDate: Invalid ISO date'))).toMatchObject({ field: 'line.1.asset.inServiceDate' });
     });
+  });
+});
+
+describe('descriptionAfterCategory', () => {
+  it('clears a description that is the name of the category before, and keeps any other text', () => {
+    expect(descriptionAfterCategory('Büromaterial', 'Büromaterial')).toBe('');
+    expect(descriptionAfterCategory(' Büromaterial ', 'Büromaterial')).toBe('');
+    expect(descriptionAfterCategory('Diesel', 'Kfz-Kosten')).toBe('Diesel');
+    expect(descriptionAfterCategory('Büromaterial', 'Bewirtung')).toBe('Büromaterial');
+    expect(descriptionAfterCategory('', 'Büromaterial')).toBe('');
+  });
+  it('keeps the text when there was no category before', () => {
+    expect(descriptionAfterCategory('Büromaterial', null)).toBe('Büromaterial');
+    expect(descriptionAfterCategory('Diesel', undefined)).toBe('Diesel');
+  });
+});
+
+describe('the field of a refusal of a line description', () => {
+  it('is the description field of that line', () => {
+    const error = new ApiError(422, { reason: 'invalid_input', message: 'lines.1.description: Too big' } as never);
+    expect(fieldOfValidationError(error)).toEqual({ field: 'line.1.description', message: 'lines.1.description: Too big' });
   });
 });

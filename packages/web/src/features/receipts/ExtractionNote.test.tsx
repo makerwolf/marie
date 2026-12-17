@@ -116,11 +116,18 @@ describe('ExtractionNote, run of a local model', () => {
     expect(screen.getByTestId('extraction-no-text')).toHaveTextContent('keinen lesbaren Text');
   });
 
+  it('says that a scan was checked by the text recognition', () => {
+    renderIn(<ExtractionNote extraction={model({ fields: [field('supplierName', 'supported', ['ocr_grounded']), field('grossTotal', 'check', ['ocr_not_found'])] })} />);
+    expect(screen.getByTestId('extraction-ocr')).toHaveTextContent('Scan oder Foto');
+    expect(screen.queryByTestId('extraction-no-text')).not.toBeInTheDocument();
+    expect(screen.getByTestId('extraction-look')).toHaveTextContent('Bitte prüfen Sie ein Feld.');
+  });
+
   it('puts the problems of the run in words', () => {
     renderIn(<ExtractionNote extraction={model({ problems: [{ code: 'lines_not_taken', message: 'x' }, { code: 'nothing_found', message: 'y' }] })} />);
     const list = within(screen.getByTestId('extraction-problems'));
     expect(list.getByText(/Die Zeilen wurden nicht übernommen/u)).toBeInTheDocument();
-    expect(list.getByText('Das Modell hat keinen Wert im Dokument gefunden.')).toBeInTheDocument();
+    expect(list.getByText('Im Dokument wurde kein Wert gefunden.')).toBeInTheDocument();
   });
 
   it('says why there are no lines: no breakdown, or a breakdown whose arithmetic did not pass', () => {
@@ -139,7 +146,18 @@ describe('ExtractionNote, run of a local model', () => {
     renderIn(<ExtractionNote extraction={model({ outcome: 'not_applied', problems: [{ code: 'not_applied', message: 'z' }] })} />);
     expect(screen.getByTestId('extraction-from')).toHaveTextContent('Es wurde nichts in den Beleg übernommen.');
     expect(screen.queryByTestId('extraction-look')).not.toBeInTheDocument();
-    expect(screen.getByText(/Seine Werte wurden nicht übernommen/u)).toBeInTheDocument();
+    expect(screen.getByText(/Die gelesenen Werte wurden nicht übernommen/u)).toBeInTheDocument();
+  });
+
+  it('the first reading asks what the receipt is for before the model runs, and replaces nothing', async () => {
+    const api = mockApi({ 'POST /api/commands/receipt.extract': () => ok({ id: 'r-1', extractionState: { ...idle, jobRunning: true } }), 'POST /api/commands/receipt.list': () => ok({ receipts: [] }) });
+    renderIn(<ExtractionNote extraction={null} state={idle} receiptId="r-1" status="inbox" mimeType="application/pdf" canWrite />);
+    await userEvent.click(screen.getByRole('button', { name: 'Dokument lesen lassen' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(api.callsTo('POST /api/commands/receipt.extract')).toHaveLength(0);
+    await userEvent.type(within(dialog).getByRole('textbox', { name: /Wofür ist dieser Beleg/u }), 'Hosting');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Lesen lassen' }));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/receipt.extract').map((call) => call.body)).toEqual([{ id: 'r-1', extractionHint: 'Hosting' }]));
   });
 
   it('a failed run says so and offers to try again for a receipt in the inbox, which asks for a new run', async () => {
@@ -297,5 +315,171 @@ describe('ExtractionNote, reading a receipt in review once more', () => {
     expect(within(dialog).getByRole('heading', { name: 'Have the receipt read again?' })).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Have it read' })).toBeInTheDocument();
     expect(within(dialog).getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
+  });
+});
+
+const rules = (overrides: Record<string, unknown> = {}) =>
+  ({
+    method: 'rules' as const,
+    outcome: 'applied' as const,
+    pipelineVersion: 'text-rules-4',
+    durationMs: 8,
+    problems: [],
+    fields: [field('documentNumber', 'supported'), field('issueDate', 'check', ['role_unknown']), field('grossTotal', 'supported')],
+    createdAt: '2026-12-17T10:00:00Z',
+    ...overrides,
+  }) as never;
+const noModel = { providerOn: false, provider: null, model: null, setting: 'undecided' as const, jobRunning: false };
+
+describe('ExtractionNote, run of the rules over the text of a PDF (ADR-0060)', () => {
+  it('says where the values come from, that nothing left the server and no model was used, and that the person checks', () => {
+    renderIn(<ExtractionNote extraction={rules()} state={noModel} receiptId="r-1" status="needs_review" mimeType="application/pdf" canWrite canSetUp />);
+    expect(screen.getByText('Aus dem Text des PDFs gelesen')).toBeInTheDocument();
+    const from = screen.getByTestId('extraction-from');
+    expect(from).toHaveTextContent('Nichts hat den Server verlassen');
+    expect(from).toHaveTextContent('kein Modell');
+    expect(from).toHaveTextContent('Jeder Wert ist ein Vorschlag');
+    expect(screen.getByTestId('extraction-look')).toHaveTextContent('Bitte prüfen Sie ein Feld.');
+    // no model is set up: nothing to read again with, and no claim that nothing can be read
+    expect(screen.queryByTestId('extract-again')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('extraction-hint')).not.toBeInTheDocument();
+    expect(screen.queryByText(/lokalen Modell gelesen/u)).not.toBeInTheDocument();
+  });
+
+  it('offers a second reading by a model once one is set up', () => {
+    renderIn(<ExtractionNote extraction={rules()} state={idle} receiptId="r-1" status="needs_review" mimeType="application/pdf" canWrite />);
+    expect(screen.getByRole('button', { name: 'Noch einmal lesen lassen' })).toBeInTheDocument();
+  });
+
+  it('says that nothing went into the receipt when it was changed meanwhile', () => {
+    renderIn(<ExtractionNote extraction={rules({ outcome: 'not_applied' })} state={noModel} />);
+    expect(screen.getByTestId('extraction-from')).toHaveTextContent('Es wurde nichts in den Beleg übernommen');
+    expect(screen.queryByTestId('extraction-look')).not.toBeInTheDocument();
+  });
+
+  it('while the rules read it says so in plain words, without a model', () => {
+    renderIn(<ExtractionNote extraction={null} state={{ ...noModel, jobRunning: true }} receiptId="r-1" status="inbox" mimeType="application/pdf" canWrite />);
+    expect(screen.getByRole('status')).toHaveTextContent('MARIE liest den Text des Dokuments');
+    expect(screen.queryByText(/lokales Modell liest/u)).not.toBeInTheDocument();
+  });
+
+  it('keeps the hint to set up a model for an unread receipt, and it does not claim that nothing can be read', async () => {
+    renderIn(<ExtractionNote extraction={null} state={{ ...noModel }} receiptId="r-1" status="inbox" mimeType="image/jpeg" canWrite canSetUp />, { router: true });
+    expect(await screen.findByTestId('extraction-hint')).toHaveTextContent('PDFs mit Text liest MARIE auch ohne Modell');
+    expect(screen.getByTestId('extraction-hint')).toHaveTextContent('Fotos und Scans');
+  });
+
+  it('speaks English', () => {
+    renderIn(<ExtractionNote extraction={rules()} state={noModel} />, { locale: 'en' });
+    expect(screen.getByText('Read from the text of the PDF')).toBeInTheDocument();
+    expect(screen.getByTestId('extraction-from')).toHaveTextContent('Nothing left the server, and no model was used');
+  });
+});
+
+describe('ExtractionNote, a model next to the rules (ADR-0060 slice 3)', () => {
+  const joint = (reasons: string[]) => model({ fields: [field('documentNumber', 'supported', ['grounded', ...reasons]), field('supplierName', 'supported')] });
+
+  it('says that MARIE also read the text of the PDF and compared both, only when a field carries a reason of the rules', () => {
+    const { unmount } = renderIn(<ExtractionNote extraction={joint(['readers_agree'])} state={idle} />);
+    expect(screen.getByTestId('extraction-joint')).toHaveTextContent('auch den Text selbst gelesen und beides verglichen');
+    unmount();
+    const second = renderIn(<ExtractionNote extraction={joint(['read_by_rules'])} state={idle} />);
+    expect(screen.getByTestId('extraction-joint')).toBeInTheDocument();
+    second.unmount();
+    renderIn(<ExtractionNote extraction={joint([])} state={idle} />);
+    expect(screen.queryByTestId('extraction-joint')).not.toBeInTheDocument();
+  });
+
+  it('says it in English', () => {
+    renderIn(<ExtractionNote extraction={joint(['readers_differ'])} state={idle} />, { locale: 'en' });
+    expect(screen.getByTestId('extraction-joint')).toHaveTextContent('also read the text itself and compared both');
+  });
+
+  describe('the model failed and the values are those of the rules', () => {
+    const failed = (code = 'provider_unreachable') => rules({ problems: [{ code, message: 'raw' }] });
+
+    it('does not claim that no model was in use, names the cause, and offers reading again', () => {
+      renderIn(<ExtractionNote extraction={failed()} state={idle} receiptId="r-1" status="needs_review" mimeType="application/pdf" canWrite />);
+      expect(screen.getByText('Aus dem Text des PDFs gelesen, das Modell konnte nicht lesen')).toBeInTheDocument();
+      const from = screen.getByTestId('extraction-from');
+      expect(from).toHaveTextContent('Das Modell konnte dieses Dokument nicht lesen');
+      expect(from).toHaveTextContent('Text des PDFs');
+      expect(from).not.toHaveTextContent('kein Modell im Einsatz');
+      expect(within(screen.getByTestId('extraction-problems')).getByText('Das Modell war nicht erreichbar.')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Noch einmal lesen lassen' })).toBeInTheDocument();
+    });
+
+    it('links to the settings for a problem of the provider, for a person who may set up, and not for another cause', async () => {
+      const { unmount } = renderIn(<ExtractionNote extraction={failed('provider_refused')} state={idle} receiptId="r-1" status="needs_review" mimeType="application/pdf" canWrite canSetUp />, { router: true });
+      expect(await screen.findByTestId('extraction-settings-link')).toBeInTheDocument();
+      unmount();
+      const second = renderIn(<ExtractionNote extraction={failed('provider_refused')} state={idle} canWrite />, { router: true });
+      expect(screen.queryByTestId('extraction-settings-link')).not.toBeInTheDocument();
+      second.unmount();
+      renderIn(<ExtractionNote extraction={failed('timeout')} state={idle} canWrite canSetUp />, { router: true });
+      expect(await screen.findByTestId('extraction-problems')).toBeInTheDocument();
+      expect(screen.queryByTestId('extraction-settings-link')).not.toBeInTheDocument();
+      expect(within(screen.getByTestId('extraction-problems')).getByText('Das Modell hat nicht rechtzeitig geantwortet.')).toBeInTheDocument();
+    });
+
+    it('keeps the ordinary note of the rules when there is no failure, and speaks English', () => {
+      const { unmount } = renderIn(<ExtractionNote extraction={rules()} state={noModel} />);
+      expect(screen.getByText('Aus dem Text des PDFs gelesen')).toBeInTheDocument();
+      unmount();
+      renderIn(<ExtractionNote extraction={failed('timeout')} state={idle} />, { locale: 'en' });
+      expect(screen.getByText('Read from the text of the PDF, the model could not read')).toBeInTheDocument();
+      expect(screen.getByTestId('extraction-from')).toHaveTextContent('The model could not read this document');
+      expect(screen.getByTestId('extraction-from')).not.toHaveTextContent('no model was used');
+    });
+  });
+});
+
+describe('ExtractionNote, text recognised from a photo or scan (ADR-0060 slice 4)', () => {
+  const scan = (overrides: Record<string, unknown> = {}) =>
+    rules({ fields: [field('grossTotal', 'check', ['ocr_grounded', 'only_on_document', 'recognised_once']), field('issueDate', 'check', ['ocr_grounded', 'role_unknown', 'recognised_once'])], ...overrides });
+
+  it('says that the text was recognised in the picture on the server, without a model, and that single characters can be wrong', () => {
+    renderIn(<ExtractionNote extraction={scan()} state={noModel} receiptId="r-1" status="needs_review" mimeType="image/jpeg" canWrite />);
+    expect(screen.getByText('Aus dem Foto oder Scan gelesen')).toBeInTheDocument();
+    const from = screen.getByTestId('extraction-from');
+    expect(from).toHaveTextContent('im Bild auf Ihrem Server erkannt');
+    expect(from).toHaveTextContent('Nichts hat den Server verlassen');
+    expect(from).toHaveTextContent('kein Modell');
+    expect(from).toHaveTextContent('Einzelne Zeichen können falsch erkannt sein');
+    expect(from).toHaveTextContent('Jeder Wert ist ein Vorschlag');
+    expect(from).not.toHaveTextContent('PDF');
+    expect(screen.getByTestId('extraction-look')).toHaveTextContent('Bitte prüfen Sie 2 Felder.');
+  });
+
+  it('has the variant for a model that failed, and speaks English', () => {
+    const failed = scan({ problems: [{ code: 'timeout', message: 'raw' }] });
+    const { unmount } = renderIn(<ExtractionNote extraction={failed} state={idle} />);
+    expect(screen.getByText('Aus dem Foto oder Scan gelesen, das Modell konnte nicht lesen')).toBeInTheDocument();
+    expect(screen.getByTestId('extraction-from')).toHaveTextContent('Text im Bild');
+    expect(screen.getByTestId('extraction-from')).not.toHaveTextContent('kein Modell im Einsatz');
+    unmount();
+    renderIn(<ExtractionNote extraction={scan()} state={noModel} />, { locale: 'en' });
+    expect(screen.getByText('Read from the photo or scan')).toBeInTheDocument();
+    expect(screen.getByTestId('extraction-from')).toHaveTextContent('Single characters can be recognised wrongly');
+  });
+
+  it('says one sentence for a model next to rules over a scan: not the one about the text of a PDF, not both', () => {
+    const joint = model({ fields: [field('documentNumber', 'supported', ['ocr_grounded', 'readers_agree']), field('grossTotal', 'check', ['ocr_grounded', 'recognised_once', 'read_by_rules'])] });
+    const { unmount } = renderIn(<ExtractionNote extraction={joint} state={idle} />);
+    expect(screen.getAllByTestId('extraction-ocr')).toHaveLength(1);
+    expect(screen.getByTestId('extraction-ocr')).toHaveTextContent('MARIE hat seinen Text selbst erkannt, die Werte daraus gelesen und beides verglichen');
+    expect(screen.queryByTestId('extraction-joint')).not.toBeInTheDocument();
+    unmount();
+    // a text PDF keeps its sentence, a scan without values of the rules keeps the older one
+    renderIn(<ExtractionNote extraction={model({ fields: [field('documentNumber', 'supported', ['grounded', 'readers_agree'])] })} state={idle} />);
+    expect(screen.getByTestId('extraction-joint')).toBeInTheDocument();
+    expect(screen.queryByTestId('extraction-ocr')).not.toBeInTheDocument();
+  });
+
+  it('says in the running state what is true for a photo: some seconds, not only a moment', () => {
+    renderIn(<ExtractionNote extraction={null} state={{ ...noModel, jobRunning: true }} receiptId="r-1" status="inbox" mimeType="image/jpeg" canWrite />);
+    const running = screen.getByRole('status');
+    expect(running).toHaveTextContent('Foto oder Scan einige Sekunden');
+    expect(running).not.toHaveTextContent('nur einen Moment');
   });
 });

@@ -163,6 +163,27 @@ Eingabe:
       }[];
     }[];
     createdAt: string;
+  } | {
+    method: "rules";
+    outcome: "applied" | "not_applied" | "failed";
+    pipelineVersion: string;
+    durationMs: number;
+    problems: {
+      code: string;
+      message: string;
+    }[];
+    fields: {
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+      confidence: number | null;
+      level: "supported" | "check" | "doubt";
+      reasons: string[];
+      unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
+    }[];
+    createdAt: string;
   }) | null;
   checks: {
     code: string;
@@ -188,7 +209,7 @@ Eingabe:
 
 ## receipt.book
 
-Book a ready receipt: an expense receipt as an expense that was paid, an income receipt (direction income) as income that was received. Creates a DRAFT journal entry (posting policy cash basis, as booking.record_expense or booking.record_income) whose lines point back to the receipt. Post it with journal.post; the receipt becomes booked when the entry is posted, and returns to ready if the draft is discarded or the posted entry reversed. A credit note of a supplier (expense) is booked with reversed signs (money received); a self_billing document is income and is not reversed. Without supplyDate the end of the service period, else the issue date, is used. An expense receipt in a foreign currency (only one that shows no tax: reverse charge, intra-community, tax-free) needs baseAmount, the amount of the base currency that was paid for the whole document; the tax base is converted with the rate of the supply day (stored or fetched; fx_rate_missing if there is none, or give vatRate), the money side books baseAmount. An income receipt in a foreign currency, with or without tax shown, needs baseAmount too: the amount of the base currency that arrived for the whole document, tax included. Its tax base and tax are converted with the rate of the day the money was received under cash-basis VAT (tax profile of that day), otherwise of the supply day (or vatRate); the tax shown on the document is converted, the rest of baseAmount is the income. A warning stated_tax_differs says when the receipt's statedTaxBase differs from the converted tax; the entry takes the converted tax.
+Book a ready receipt: an expense receipt as an expense that was paid, an income receipt (direction income) as income that was received. Creates a DRAFT journal entry (posting policy cash basis, as booking.record_expense or booking.record_income) whose lines point back to the receipt. Post it with journal.post; the receipt becomes booked when the entry is posted, and returns to ready if the draft is discarded or the posted entry reversed. A credit note of a supplier (expense) is booked with reversed signs (money received); a self_billing document is income and is not reversed. Without supplyDate the end of the service period, else the issue date, is used. An expense receipt in a foreign currency (only one that shows no tax: reverse charge, intra-community, tax-free) needs baseAmount, the amount of the base currency that was paid for the whole document; the tax base is converted with the rate of the supply day (stored or fetched; fx_rate_missing if there is none, or give vatRate), the money side books baseAmount. An income receipt in a foreign currency, with or without tax shown, needs baseAmount too: the amount of the base currency that arrived for the whole document, tax included. Its tax base and tax are converted with the rate of the day the money was received under cash-basis VAT (tax profile of that day), otherwise of the supply day (or vatRate); the tax shown on the document is converted, the rest of baseAmount is the income. A warning stated_tax_differs says when the receipt's statedTaxBase differs from the converted tax; the entry takes the converted tax. description (optional, 1 to 500 characters) is the booking text of the entry; without it the entry is named by the supplier and the document number, else the file name.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -211,6 +232,8 @@ Eingabe:
   baseAmount?: number;
   /** A receipt in a foreign currency only: the rate for the tax base (units of the receipt currency for 1 unit of the base currency, up to 8 decimals, such as 1.0850) instead of the stored or fetched rate of the supply day. Kept with the source manual. */
   vatRate?: string;
+  /** The booking text of the entry (1 to 500 characters). Without it: the supplier and the document number as on the document, else the file name. */
+  description?: string;
 }
 ```
 
@@ -335,6 +358,27 @@ Eingabe:
         }[];
       }[];
       createdAt: string;
+    } | {
+      method: "rules";
+      outcome: "applied" | "not_applied" | "failed";
+      pipelineVersion: string;
+      durationMs: number;
+      problems: {
+        code: string;
+        message: string;
+      }[];
+      fields: {
+        name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+        confidence: number | null;
+        level: "supported" | "check" | "doubt";
+        reasons: string[];
+        unchanged: boolean;
+        held?: {
+          position: number;
+          reason: string;
+        }[];
+      }[];
+      createdAt: string;
     }) | null;
     checks: {
       code: string;
@@ -399,7 +443,7 @@ Eingabe:
 
 ## receipt.capture
 
-Store an incoming document (PDF, JPEG, PNG or XML, base64) as a receipt in the inbox. direction says what the document is about: expense (default) is a document about money paid out (an invoice, a till receipt, a credit note of a supplier); income is a document of another party about money received (a payout statement, a credit note in place of an invoice, a grant notice). The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other (default other). Reading the document never changes the direction. The type of the file is decided from the content, not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). If the file is or contains a structured e-invoice (CII/ZUGFeRD/Factur-X, UBL, ebInterface; XML, or a PDF with an attached XML), its values are proposed: the receipt then starts in needs_review with header, payment hints and one line per VAT breakdown row (no category, no tax code), and the result says where they came from (extraction). Otherwise, when the organization turned a local model on (extractionState.providerOn; its setting says extractionState.setting, see extraction_settings.get), a job reads the document in the background after this command: the receipt stays in the inbox until the job ends (extractionState.jobRunning), then it is in needs_review with the values the model read as a proposal, each with a level (see receipt.get), or it has a failed run and stays in the inbox. Without a model nothing is extracted: enter the values with receipt.update. Nothing is ever ready or booked by capture.
+Store an incoming document (PDF, JPEG, PNG or XML, base64) as a receipt in the inbox. direction says what the document is about: expense (default) is a document about money paid out (an invoice, a till receipt, a credit note of a supplier); income is a document of another party about money received (a payout statement, a credit note in place of an invoice, a grant notice). The kind must fit the direction (kind_not_for_direction): expense takes invoice, till_receipt, credit_note, other; income takes self_billing, other (default other). Reading the document never changes the direction. The type of the file is decided from the content, not from the name. If the same bytes were captured before, nothing is stored again and the result points to the existing receipt (duplicateOf). If the file is or contains a structured e-invoice (CII/ZUGFeRD/Factur-X, UBL, ebInterface; XML, or a PDF with an attached XML), its values are proposed: the receipt then starts in needs_review with header, payment hints and one line per VAT breakdown row (no category, no tax code), and the result says where they came from (extraction). Otherwise, when the organization turned a local model on (extractionState.providerOn; its setting says extractionState.setting, see extraction_settings.get), a job reads the document in the background after this command: the receipt stays in the inbox until the job ends (extractionState.jobRunning), then it is in needs_review with the values the model read as a proposal, each with a level (see receipt.get), or it has a failed run and stays in the inbox. Without a model the rules of MARIE read the text of the document on the server (a PDF with a text layer; a photo, a scan or a PDF without text only when the server has the model files of its text recognition, see extraction_settings.get textRecognition): the receipt then goes to needs_review with a run of the method rules, or stays in the inbox when nothing useful was read; otherwise enter the values with receipt.update. With a model the rules read the same text next to the model (for a photo or scan the text that the server recognised, once per document) and the two readings are merged per field: agreeing values are confirmed (reason readers_agree), different ones keep the value from the text and are marked (readers_differ), values only the rules read are marked read_by_rules; if the model fails, the values of the rules are stored instead (a run of the method rules with the cause as a problem). readLater: true keeps the model from starting: the receipt waits unread in the inbox until receipt.extract is called (to ask the person first what the document is for). Nothing is ever ready or booked by capture.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -415,6 +459,7 @@ Eingabe:
   direction?: "expense" | "income";
   kind?: "invoice" | "till_receipt" | "credit_note" | "other" | "self_billing";
   extractionHint?: string;
+  readLater?: boolean;
 }
 ```
 
@@ -541,6 +586,27 @@ Eingabe:
         }[];
       }[];
       createdAt: string;
+    } | {
+      method: "rules";
+      outcome: "applied" | "not_applied" | "failed";
+      pipelineVersion: string;
+      durationMs: number;
+      problems: {
+        code: string;
+        message: string;
+      }[];
+      fields: {
+        name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+        confidence: number | null;
+        level: "supported" | "check" | "doubt";
+        reasons: string[];
+        unchanged: boolean;
+        held?: {
+          position: number;
+          reason: string;
+        }[];
+      }[];
+      createdAt: string;
     }) | null;
     checks: {
       code: string;
@@ -638,7 +704,7 @@ Eingabe:
     gross?: string;
   };
   warnings: {
-    code: "rate_differs_from_code" | "rate_snapped" | "total_differs";
+    code: "rate_differs_from_code" | "tax_shown_reverse_charge" | "rate_snapped" | "total_differs";
     line?: number;
     field?: "net" | "tax" | "gross";
   }[];
@@ -650,7 +716,7 @@ Eingabe:
 
 ## receipt.extract
 
-Ask the local model of the organization to read the document of a receipt: one in the inbox (a retry after a failed run, or a receipt captured before the model was turned on), or, with replace: true, one in needs_review that was read before or filled by hand (the prompt got better, a first run failed half, a better model was chosen). For all receipts that wait in the inbox, see receipt.extract_inbox. The command returns at once; a job reads the document in the background (minutes at most), then stores the run. Poll receipt.get: extractionState.jobRunning is true meanwhile. What replace does: every header value the new run reads OVERWRITES the value of the receipt, also one a person changed; a value the run does not read stays as it is. The lines of the receipt (with their categories, tax codes, private shares and asset choices) are REPLACED by the lines the run proposes, but only if the run proposes at least one; a run without lines leaves the lines alone. The receipt stays in needs_review. A failed run changes nothing on the receipt and is stored as a failed run; if the receipt was changed or left needs_review while the model read, the run is stored and not applied (outcome not_applied). Earlier runs stay stored; receipt.get shows the newest one. For a receipt in the inbox replace changes nothing. extractionHint (optional, at most 200 characters) is stored on the receipt first and used by the assigning step; null or empty clears it, absent keeps it. Refused: no_provider (the organization has not turned a model on: extractionState.setting is not ollama), replace_required (the receipt is in needs_review and replace was not given: reading again overwrites what a person entered), wrong_status (the receipt is neither in the inbox nor in needs_review: a ready receipt goes back to review first with receipt.update, a booked, rejected or imported one is not read), structured_run (its values were read from a structured e-invoice: the model is never used for those), series_receipt (the receipt belongs to a receipt series), file_not_found (no file), invalid_input (the file is not a PDF, JPEG or PNG), job_running (a job is working for this receipt already).
+Ask the local model of the organization to read the document of a receipt: one in the inbox (a retry after a failed run, or a receipt captured before the model was turned on), or, with replace: true, one in needs_review that was read before or filled by hand (the prompt got better, a first run failed half, a better model was chosen). For all receipts that wait in the inbox, see receipt.extract_inbox. The command returns at once; a job reads the document in the background (minutes at most), then stores the run. Poll receipt.get: extractionState.jobRunning is true meanwhile. The text of the document (a text layer, or for a photo or scan the text recognised by the server) is also read by the rules of MARIE and the two readings are merged per field (reasons readers_agree, readers_differ, read_by_rules); when the model fails on a first reading, the values of the rules are stored with the cause as a problem, on a second reading (replace) the receipt stays as it is and a failed run is stored. What replace does: every header value the new run reads OVERWRITES the value of the receipt, also one a person changed; a value the run does not read stays as it is. The lines of the receipt (with their categories, tax codes, private shares and asset choices) are REPLACED by the lines the run proposes, but only if the run proposes at least one; a run without lines leaves the lines alone. The receipt stays in needs_review. A failed run changes nothing on the receipt and is stored as a failed run; if the receipt was changed or left needs_review while the model read, the run is stored and not applied (outcome not_applied). Earlier runs stay stored; receipt.get shows the newest one. For a receipt in the inbox replace changes nothing. extractionHint (optional, at most 200 characters) is stored on the receipt first and used by the assigning step; null or empty clears it, absent keeps it. Refused: no_provider (the organization has not turned a model on: extractionState.setting is not ollama), replace_required (the receipt is in needs_review and replace was not given: reading again overwrites what a person entered), wrong_status (the receipt is neither in the inbox nor in needs_review: a ready receipt goes back to review first with receipt.update, a booked, rejected or imported one is not read), structured_run (its values were read from a structured e-invoice: the model is never used for those), series_receipt (the receipt belongs to a receipt series), file_not_found (no file), invalid_input (the file is not a PDF, JPEG or PNG), job_running (a job is working for this receipt already).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -786,6 +852,27 @@ Eingabe:
       }[];
     }[];
     createdAt: string;
+  } | {
+    method: "rules";
+    outcome: "applied" | "not_applied" | "failed";
+    pipelineVersion: string;
+    durationMs: number;
+    problems: {
+      code: string;
+      message: string;
+    }[];
+    fields: {
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+      confidence: number | null;
+      level: "supported" | "check" | "doubt";
+      reasons: string[];
+      unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
+    }[];
+    createdAt: string;
   }) | null;
   checks: {
     code: string;
@@ -811,7 +898,7 @@ Eingabe:
 
 ## receipt.extract_inbox
 
-Ask the organization's local model to read every receipt that waits in the inbox (a document a model can read and no run yet; at most 200 per call). The command returns at once; the job reads them one after the other in the background (seconds to minutes each) and moves each to needs_review with a proposal, or stores a failed run. queued: how many were queued now; left: how many more wait beyond the limit of this call (call again). Receipts a job is reading already are not counted. Refused: no_provider (the organization has not turned a model on).
+Ask the organization's local model to read every receipt that waits in the inbox (a document a model can read and no run yet; at most 200 per call). The command returns at once; the job reads them one after the other in the background (seconds to minutes each) and moves each to needs_review with a proposal, or stores a failed run. The text of the document (a text layer, or the text recognised from a photo or scan) is also read by the rules of MARIE and merged with what the model read (as receipt.extract says). queued: how many were queued now; left: how many more wait beyond the limit of this call (call again). Receipts a job is reading already are not counted. Refused: no_provider (the organization has not turned a model on).
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -952,6 +1039,27 @@ Eingabe:
     provider: string;
     model: string;
     modelDigest: string | null;
+    pipelineVersion: string;
+    durationMs: number;
+    problems: {
+      code: string;
+      message: string;
+    }[];
+    fields: {
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+      confidence: number | null;
+      level: "supported" | "check" | "doubt";
+      reasons: string[];
+      unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
+    }[];
+    createdAt: string;
+  } | {
+    method: "rules";
+    outcome: "applied" | "not_applied" | "failed";
     pipelineVersion: string;
     durationMs: number;
     problems: {
@@ -1423,6 +1531,27 @@ Eingabe:
       }[];
     }[];
     createdAt: string;
+  } | {
+    method: "rules";
+    outcome: "applied" | "not_applied" | "failed";
+    pipelineVersion: string;
+    durationMs: number;
+    problems: {
+      code: string;
+      message: string;
+    }[];
+    fields: {
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+      confidence: number | null;
+      level: "supported" | "check" | "doubt";
+      reasons: string[];
+      unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
+    }[];
+    createdAt: string;
   }) | null;
   checks: {
     code: string;
@@ -1583,6 +1712,27 @@ Eingabe:
       }[];
     }[];
     createdAt: string;
+  } | {
+    method: "rules";
+    outcome: "applied" | "not_applied" | "failed";
+    pipelineVersion: string;
+    durationMs: number;
+    problems: {
+      code: string;
+      message: string;
+    }[];
+    fields: {
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+      confidence: number | null;
+      level: "supported" | "check" | "doubt";
+      reasons: string[];
+      unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
+    }[];
+    createdAt: string;
   }) | null;
   checks: {
     code: string;
@@ -1724,6 +1874,27 @@ Eingabe:
     provider: string;
     model: string;
     modelDigest: string | null;
+    pipelineVersion: string;
+    durationMs: number;
+    problems: {
+      code: string;
+      message: string;
+    }[];
+    fields: {
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+      confidence: number | null;
+      level: "supported" | "check" | "doubt";
+      reasons: string[];
+      unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
+    }[];
+    createdAt: string;
+  } | {
+    method: "rules";
+    outcome: "applied" | "not_applied" | "failed";
     pipelineVersion: string;
     durationMs: number;
     problems: {
@@ -1920,6 +2091,27 @@ Eingabe:
     provider: string;
     model: string;
     modelDigest: string | null;
+    pipelineVersion: string;
+    durationMs: number;
+    problems: {
+      code: string;
+      message: string;
+    }[];
+    fields: {
+      name: "kind" | "supplierName" | "supplierVatId" | "documentNumber" | "issueDate" | "servicePeriod" | "dueDate" | "currency" | "netTotal" | "taxTotal" | "grossTotal" | "iban" | "paymentReference" | "lines" | "lineCategories" | "lineTaxCodes";
+      confidence: number | null;
+      level: "supported" | "check" | "doubt";
+      reasons: string[];
+      unchanged: boolean;
+      held?: {
+        position: number;
+        reason: string;
+      }[];
+    }[];
+    createdAt: string;
+  } | {
+    method: "rules";
+    outcome: "applied" | "not_applied" | "failed";
     pipelineVersion: string;
     durationMs: number;
     problems: {

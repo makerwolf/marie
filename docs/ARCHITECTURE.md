@@ -242,7 +242,7 @@ re-implement them.
 |---|---|---|
 | File storage | local disk; S3-compatible | write-once semantics, retention guard |
 | Bank | camt.053/CSV file import; no EBICS | [ADR-0006](adr/0006-bank-connection-ebics.md), [ADR-0031](adr/0031-no-ebics-file-import-is-the-bank-connection.md) |
-| OCR | PaddleOCR service (candidate) | [AI.md §4](AI.md#4-ocr-and-extraction-options) |
+| OCR | PP-OCRv5 models in WebAssembly, in the server's child process | [ADR-0059](adr/0059-local-text-recognition-for-scans.md) |
 | Extraction | Ollama adapter; cloud adapters | user's choice |
 | E-invoice codecs | read: CII, UBL, ZUGFeRD/Factur-X, XRechnung, ebInterface; write: one EN 16931 format in the MVP | library situation in 6.4 |
 | VAT-ID check | VIES; national service via module | results stored as evidence |
@@ -348,7 +348,7 @@ names are candidates, versions are chosen at implementation time.
 | Auth | maintained OAuth/OIDC server library; passkeys and password with second factor for humans |
 | PDF rendering | HTML-to-PDF with PDF/A-3 output for hybrid invoices (needs a spike: PDF/A-3 conformance is the hard part) |
 | Formats service | Kotlin/JVM with Mustangproject and the KoSIT validator, HTTP interface |
-| OCR service | Python container with PaddleOCR |
+| OCR | PaddleOCR models through ONNX Runtime (WebAssembly), no service ([ADR-0059](adr/0059-local-text-recognition-for-scans.md)) |
 | Model runtime | Ollama (optional container) |
 | Tests | unit tests on the domain core, conformance tests per country module, end-to-end tests through the command layer, benchmark harness |
 
@@ -370,7 +370,6 @@ packages/
   bench/             benchmark harness
 services/
   formats/           JVM: validation, PDF/A-3 extraction, (EBICS)
-  ocr/               PaddleOCR
 docs/
 ```
 
@@ -388,7 +387,6 @@ docker compose up
   marie        server + web assets
   postgres     database
   formats      optional: e-invoice validation, EBICS
-  ocr          optional: local OCR
   ollama       optional: local models
 ```
 

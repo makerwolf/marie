@@ -719,6 +719,8 @@ export const INVOICE_LABEL_KEYS = [
   'linesTotal', 'netAfterDiscount',
   // a payment QR code (ADR-0039)
   'scanToPay',
+  // the last column of the line table (ADR-0050); layouts frozen before 2026-12-16 print `amount`
+  'lineTotal',
 ] as const;
 export type InvoiceLabelKey = (typeof INVOICE_LABEL_KEYS)[number];
 /** The fixed words of the printed invoice. Keys are shared by every module; values are the module's own wording. */
@@ -761,6 +763,11 @@ export interface AssetRules {
   readonly lowValueSource: SourceRef;
   /** Template key of the expense category a low-value asset is booked on (the core refuses it above the limit). */
   readonly lowValueCategoryKey: string;
+  /**
+   * Template keys of expense categories whose receipts buy no asset (rent, insurance, wages ...). A help for screens that offer the
+   * asset choice only where it can make sense; the booking refuses nothing because of it. Must not contain `lowValueCategoryKey`.
+   */
+  readonly neverAssetCategoryKeys: readonly string[];
   /** Template key of the expense category the yearly depreciation is booked on (ADR-0028, slice 2). */
   readonly depreciationCategoryKey: string;
   /** Template key of the expense category the book value of a disposed asset is booked on (ADR-0028, slice 3; Austria: E 1a line 9210). */
@@ -1215,8 +1222,16 @@ function checkAssets(module: CountryModule, prefix: string, fail: (fixture: stri
   if (!rules.bookValueDisposedCategoryKey.startsWith(prefix)) fail('assets', `book value category key "${rules.bookValueDisposedCategoryKey}" lacks the "${prefix}" prefix`);
   if (!rules.saleProceedsCategoryKey.startsWith(prefix)) fail('assets', `sale proceeds category key "${rules.saleProceedsCategoryKey}" lacks the "${prefix}" prefix`);
 
+  for (const key of rules.neverAssetCategoryKeys) {
+    if (!key.startsWith(prefix)) fail('assets', `never-asset category key "${key}" lacks the "${prefix}" prefix`);
+  }
+  if (rules.neverAssetCategoryKeys.includes(rules.lowValueCategoryKey)) fail('assets', 'the never-asset categories must not contain the low-value category');
+
   for (const scheme of module.taxProfile.schemes()) {
     const keys = new Set(module.chart.template(scheme.key, knowledgeFrom).map((account) => account.key));
+    for (const neverKey of rules.neverAssetCategoryKeys) {
+      if (!keys.has(neverKey)) fail('assets', `never-asset category "${neverKey}" is missing from chart template "${scheme.key}"`);
+    }
     for (const requiredKey of [rules.lowValueCategoryKey, rules.depreciationCategoryKey, rules.bookValueDisposedCategoryKey, rules.saleProceedsCategoryKey]) {
       if (!keys.has(requiredKey)) fail('assets', `asset category "${requiredKey}" is missing from chart template "${scheme.key}"`);
     }

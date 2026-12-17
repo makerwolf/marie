@@ -280,6 +280,8 @@ export const invoicesDe = {
   'invoice.unit.set': 'Satz',
   'invoice.line.price.net': 'Einzelpreis netto',
   'invoice.line.price.gross': 'Einzelpreis brutto',
+  'invoice.line.total.net': 'Gesamtpreis netto',
+  'invoice.line.total.gross': 'Gesamtpreis brutto',
   'invoice.line.price.invalid': 'Das ist kein Betrag. Schreiben Sie zum Beispiel 12,50.',
   'invoice.line.price.ambiguous': 'Das kann Tausender oder Nachkommastellen bedeuten. Schreiben Sie mit Dezimalstellen, zum Beispiel 1.234,00.',
   'invoice.line.discount': 'Rabatt',

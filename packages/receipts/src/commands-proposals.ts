@@ -20,6 +20,21 @@ export async function taxCodeRatesOf(context: HandlerContext, countries: Country
   return rates;
 }
 
+/**
+ * The tax code of the organization's country that a purchase from another EU member state's exempt supply takes (category `intra_community`, input side,
+ * valid on the date), when there is exactly one; else null. No key is named here: the country module decides (ADR-0057 "A tax note on the document").
+ */
+export async function intraCommunityPurchaseCodeOf(context: HandlerContext, countries: CountryRegistry, on: string): Promise<string | null> {
+  const organization = await organizationOf(context);
+  try {
+    const codes = countries.get(organization.country).tax.codes(on).filter((code) => code.category === 'intra_community' && (code.direction === 'input' || code.direction === 'both'));
+    return codes.length === 1 ? (codes[0]?.key ?? null) : null;
+  } catch (error) {
+    if (!(error instanceof OutsideKnowledgeError)) throw error;
+    return null;
+  }
+}
+
 /** The checks of a proposal against the books: which categories may be proposed, their default tax codes, the rates of the codes. */
 export function proposalEnvironmentOf(accounts: ReadonlyMap<string, Account>, direction: ReceiptDirection, rates: ReadonlyMap<string, number>): ProposalEnvironment {
   const wantedKind = direction === 'income' ? 'income' : 'expense';

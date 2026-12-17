@@ -527,7 +527,7 @@ export function InvoiceEditor({ doc: initial, detail }: { doc: Doc; detail?: Det
         />
       )}
 
-      <LayoutChoice value={header.layoutRef} effectiveName={doc.effectiveLayout?.name ?? ''} reopened={initial.reopened} disabled={!canWrite} onChange={(layoutRef) => setH({ layoutRef })} />
+      <LayoutChoice value={header.layoutRef} effectiveName={doc.effectiveLayout?.name ?? ''} source={doc.effectiveLayout?.source} reopened={initial.reopened} disabled={!canWrite} onChange={(layoutRef) => setH({ layoutRef })} />
 
       <div id="invoice-validation">
         <ValidationPanel

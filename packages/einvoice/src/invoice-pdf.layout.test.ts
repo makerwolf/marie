@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { finalPrintable, finalTwoAdvances } from '../samples/advance-final.js';
 import { domesticStandard } from '../samples/invoices.js';
 import { longInvoice, toPrintable } from '../samples/printable.js';
-import { LAYOUT_FONT_IDS, MARIE_STANDARD_LAYOUT, layoutSampleInvoice, renderInvoicePdf, type DocumentLayoutV1, type LayoutFrameReport, type PrintableInvoice } from './index.js';
+import { LAYOUT_FONT_IDS, LEGACY_PAGE_LAYOUT, MARIE_STANDARD_LAYOUT, layoutSampleInvoice, renderInvoicePdf, type DocumentLayoutV1, type LayoutFrameReport, type PrintableInvoice } from './index.js';
 
 const createdAt = new Date('2026-11-25T12:00:00Z');
 const options = { createdAt, producer: 'MARIE layout test' };
@@ -89,12 +89,12 @@ describe('fonts and glyphs', () => {
   });
 });
 
-describe('the standard layout given explicitly', () => {
+describe('the standard layout of the legacy page given explicitly', () => {
   it('draws the same pages and the same text as the legacy rendering (other font files, other bytes)', async () => {
     const cases: PrintableInvoice[] = [invoice, toPrintable(longInvoice(64)), finalPrintable(finalTwoAdvances), toPrintable(domesticStandard, { locale: 'en', isDraft: true })];
     for (const printable of cases) {
       const legacy = await readItems(await render(printable, undefined));
-      const standard = await readItems(await render(printable, MARIE_STANDARD_LAYOUT));
+      const standard = await readItems(await render(printable, LEGACY_PAGE_LAYOUT));
       expect(standard.pages).toBe(legacy.pages);
       expect(flat(standard.items)).toBe(flat(legacy.items));
     }
@@ -102,20 +102,19 @@ describe('the standard layout given explicitly', () => {
 });
 
 describe('the line table', () => {
-  it('leaves out the position and unit columns and gives their room to the description', async () => {
-    const layout = withLayout(() => ({ table: { columns: ['description', 'quantity', 'unitPrice', 'vatRate', 'amount'] } }));
+  it('leaves out the position column and gives its room to the description', async () => {
+    const layout = withLayout(() => ({ table: { columns: ['description', 'quantityUnit', 'unitPrice', 'amount'] } }));
     const full = await readItems(await render(invoice, MARIE_STANDARD_LAYOUT));
     const slim = await readItems(await render(invoice, layout));
     const text = flat(slim.items);
     expect(text).not.toContain('Pos.');
-    expect(text).not.toContain('Einheit');
-    for (const wanted of ['Bezeichnung', 'Menge', 'Einzelpreis', 'USt', 'Betrag']) expect(text).toContain(wanted);
+    for (const wanted of ['Bezeichnung', 'Menge', 'Einzelpreis', 'Gesamtpreis']) expect(text).toContain(wanted);
     expect(find(slim.items, 'Bezeichnung').x).toBeCloseTo(20 * MM, 0);
     // the fixed columns keep their x
     expect(find(slim.items, 'Einzelpreis').x).toBeCloseTo(find(full.items, 'Einzelpreis').x, 0);
   });
 
-  it('draws the columns in the order of the layout', async () => {
+  it('draws the columns in the order of the layout (the columns of a frozen layout)', async () => {
     const layout = withLayout(() => ({ table: { columns: ['position', 'description', 'amount', 'vatRate', 'unitPrice', 'unit', 'quantity'] } }));
     const { items } = await readItems(await render(invoice, layout));
     const x = (needle: string): number => find(items, needle).x;
@@ -378,6 +377,17 @@ describe('layout frames (ADR-0050 slice 3)', () => {
       const withReport = (await collect(sampleOf(sample), MARIE_STANDARD_LAYOUT)).bytes;
       const without = await render(sampleOf(sample), MARIE_STANDARD_LAYOUT);
       expect(Buffer.from(withReport).equals(Buffer.from(without))).toBe(true);
+    }
+  });
+});
+
+describe('guides (ADR-0050, guides)', () => {
+  it('are never printed: the bytes are the same with and without them', async () => {
+    const guided = withLayout(() => ({ guides: [{ axis: 'vertical', atMm: 105 }, { axis: 'horizontal', atMm: 148.5 }] }));
+    for (const printable of [invoice, toPrintable(longInvoice())]) {
+      const withGuides = await render(printable, guided);
+      const without = await render(printable, MARIE_STANDARD_LAYOUT);
+      expect(Buffer.from(withGuides).equals(Buffer.from(without))).toBe(true);
     }
   });
 });

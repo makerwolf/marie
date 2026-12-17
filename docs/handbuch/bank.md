@@ -154,8 +154,67 @@ Buchung, Rechnung oder zum Beleg.
 
 ## Eine Bewegung zuordnen
 
-Für eine **Offene** Bewegung bietet das Seitenfenster in dieser Reihenfolge an: Vorschläge, die Suche nach einer
-Rechnung oder einem Beleg, das Buchen ohne Beleg und das Beiseitelegen.
+Für eine **Offene** Bewegung zeigt das Seitenfenster in dieser Reihenfolge: ganz oben, direkt unter der Kopfzeile,
+**Schon gebucht: passt sehr wahrscheinlich**, **Passt sehr wahrscheinlich** oder **Sammelzahlung: passt sehr wahrscheinlich** (falls MARIE einen solchen Treffer sieht), dann die Angaben der Bank, die
+verknüpften Buchungen (der Abschnitt fehlt, solange nichts verknüpft ist), den Vorschlag für einen wiederkehrenden
+Beleg, **Schon vorhandene Buchungen** (falls es welche mit gleichem Betrag gibt), die **Vorschläge**, **Nur einen Teil
+zuordnen**, die Suche nach einer Rechnung oder einem Beleg, **Mit vorhandener Buchung verknüpfen**, die Verrechnung, das Guthaben des Kunden und das Buchen ohne Beleg. Danach folgen die Rückfragen und zuletzt das
+Beiseitelegen. Bei jedem anderen Stand der Bewegung stehen die Rückfragen gleich nach den verknüpften Buchungen.
+
+### Schon gebucht: mit einer vorhandenen Buchung verknüpfen
+
+Haben Sie einen Beleg, eine Rechnungszahlung oder eine eigene Buchung auf das Bankkonto gebucht, bevor der Kontoauszug
+importiert war, ist die Bewegung danach noch offen. Buchen Sie sie nicht noch einmal, sondern **verknüpfen** Sie sie:
+
+- **Schon gebucht: passt sehr wahrscheinlich**: Diese Karte steht ganz oben, wenn eine vorhandene Buchung nach denselben
+  Regeln wie unten sehr wahrscheinlich passt. Sie nennt Nummer, Datum, Text, Dokumente, Betrag und Gründe. Sie geht den
+  anderen Karten vor, außer ein Beleg oder eine Rechnung passt besser (über die Nummer oder mit näherem Datum).
+- **Schon vorhandene Buchungen**: weitere Buchungen mit gleichem Betrag, höchstens 90 Tage von der Bewegung entfernt.
+- **Mit vorhandener Buchung verknüpfen** (zugeklappt, unter der Suche nach Belegen): Suche nach Text, Nummer, Name oder
+  Betrag ohne zeitliche Grenze.
+
+**Verknüpfen** macht keine neue Buchung; die vorhandene behält ihr Datum, auch wenn die Bank einen anderen Tag nennt. Bei
+einem Entwurf steht danach **Buchen** bereit. Sind die Beträge verschieden, sagt die Zeile, wie viel verknüpft wird und
+was offen bleibt. Gezeigt werden nur Buchungen auf dem Konto dieser Bewegung, in ihrer Richtung und noch nicht ganz
+verknüpft; keine stornierten, kein Anfangsbestand. Nötig sind die Rechte, Buchungen zu lesen (`ledger:read`) sowie Bank und
+Buchungen zu bearbeiten (`bank:write`, `ledger:write`).
+
+### Passt sehr wahrscheinlich
+
+Sieht MARIE bei einer offenen Bewegung genau einen Treffer, der sehr wahrscheinlich stimmt, steht er in einer
+hervorgehobenen Karte ganz oben (mit der Tastatur ist sie nach **Schließen** das Erste, was Sie erreichen). Die
+Karte nennt Art, Nummer, Name, Betrag, Datum und die Gründe in Worten, verweist auf die Rechnung oder den Beleg
+und hat die Schaltfläche **Zuordnen**. Sie ordnet den ganzen Betrag zu, nie eine Teilzahlung; es entsteht wie
+unten ein Entwurf, nichts wird von selbst gebucht. Der Treffer steht nicht noch einmal in der Liste darunter
+(gibt es nichts weiter, steht dort **Keine weiteren Vorschläge.**). Gibt es weitere Vorschläge mit demselben Betrag, sagt eine
+Zeile **Weitere Vorschläge mit gleichem Betrag stehen unten.**
+
+Die Regeln sind fest und gelten nur für den ersten Treffer der Rangfolge bei gleichem Betrag (kein Beleg in
+fremder Währung, keine Teilzahlung):
+
+- Die Nummer steht im Verwendungszweck: sehr wahrscheinlich, außer ein zweiter Treffer hat das auch.
+- Bekannte IBAN, oder gleicher oder enthaltener Name (nicht nur ähnlich): sehr wahrscheinlich, wenn das Datum
+  höchstens 60 Tage entfernt ist, kein anderer Treffer dieser Art gleich weit entfernt ist und die Bewegung nicht
+  als Zahlung an oder vom Finanzamt oder als private Zahlung erkannt wurde.
+- Nur der gleiche Betrag: nie.
+
+### Sammelzahlung: passt sehr wahrscheinlich
+
+Nennt der Verwendungszweck die Nummern von zwei oder mehr Rechnungen oder Belegen, und ergeben ihre offenen Beträge
+genau den Betrag der Bewegung, steht stattdessen diese Karte ganz oben, in derselben Hervorhebung. Sie zeigt die
+Summe groß mit der Zahl der Dokumente, darunter jedes Dokument mit Art (Rechnung oder Beleg, bei Einnahmebelegen
+mit der Marke **Einnahme**), Nummer, Name, Datum und Betrag, jeweils mit einem Link auf seine Seite, und den Grund:
+alle Nummern stehen im Verwendungszweck, und die Summe stimmt genau. **Alle zuordnen** (die Schaltfläche nennt die
+Nummern) macht daraus eine Verrechnung mit je einem Teil pro Dokument, ohne Teilbeträge; es entsteht ein Entwurf
+mit **Buchen**, nichts wird von selbst gebucht. Ohne die Rechte, Bankbewegungen, Belege und Buchungen zu bearbeiten,
+ist die Schaltfläche gesperrt, und die Karte sagt es. Ein Fehler beim Zuordnen steht in der Karte.
+
+Solange diese Karte steht, gibt es die Karte für einen einzelnen Treffer nicht. Ein einzelner Treffer, der nicht
+zur Sammelzahlung gehört, steht wieder in der Liste **Vorschläge**; die Dokumente der Sammelzahlung stehen dort
+nicht noch einmal. Bei einer Abweichung der Summe, bei mehreren passenden Kombinationen, bei
+einer gemeinsamen Nummer für alle (etwa der Kundennummer) oder bei einer Kombination
+nur aus dem Namen des Kunden oder Lieferanten gibt es diese Karte nie; die Kombination steht dann unter
+**Vorschläge für eine Verrechnung** (siehe unten).
 
 ### Vorschläge
 
@@ -166,9 +225,11 @@ Name gleich oder ähnlich, Abstand der Daten. Es gibt keine Bewertung durch ein 
 wird von selbst zugeordnet.
 
 1. Prüfen Sie Vorschlag und Gründe.
-2. Nur bei einer Rechnung und einer Teilzahlung: Tragen Sie unter **Teilzahlung (optional)** den Betrag ein. Leer
-   bedeutet: der kleinere Betrag aus dem Rest der Bewegung und dem offenen Betrag der Rechnung. Ein Beleg wird
-   immer ganz gebucht.
+2. Nur bei einer Rechnung und einer Teilzahlung (selten): Öffnen Sie unter den Vorschlägen **Nur einen Teil
+   zuordnen** und tragen Sie unter **Teilzahlung (optional)** den Betrag ein. Er gilt für die Vorschläge und die
+   Suche, nicht für die Karte ganz oben. Leer bedeutet: der kleinere Betrag aus dem Rest der Bewegung und dem
+   offenen Betrag der Rechnung. Ein Beleg wird immer ganz gebucht. Schließen Sie den Bereich wieder, ist der
+   Betrag gelöscht, damit er nie unbemerkt wirkt.
 3. Klicken Sie auf **Zuordnen**.
 
 Es entsteht ein **Entwurf** (**Entwurf angelegt**), noch keine Buchung. Er erscheint unter **Verknüpfte Buchungen**
@@ -336,19 +397,29 @@ Gut zu wissen:
 
 ### Vorschläge für eine Verrechnung
 
-Bei einer offenen Gutschrift schlägt die Seite über "Teile festlegen" mehrere offene Rechnungen zugleich vor:
+Bei einer offenen Bewegung schlägt die Seite über "Teile festlegen" mehrere offene Dokumente zugleich vor: bei einem
+Eingang Rechnungen (und, mit dem Recht, Belege zu lesen, Einnahmebelege und Gutschriften von Lieferanten), bei einem
+Ausgang buchungsbereite Ausgabenbelege. Nur Dokumente in der Währung der Bewegung zählen.
 
-- **Der Verwendungszweck nennt sie:** Stehen die Nummern von zwei oder mehr offenen Rechnungen im Text der
-  Bewegung (auch in den Einzelposten einer Sammelbuchung), werden genau diese vorgeschlagen, auch wenn die Summe
-  nicht stimmt. Die Seite nennt die Differenz. Ist weniger eingegangen, hat der Zahler vielleicht eine Gebühr
-  einbehalten; fügen Sie sie im Editor als Gebühr ohne Beleg hinzu. Ist mehr eingegangen, bleibt der Rest offen.
-- **Rechnungen des Kunden ergeben genau den Betrag:** Ist der Kunde erkennbar (er hat schon einmal von dieser IBAN
-  gezahlt, oder der Name passt), sucht MARIE unter seinen offenen Rechnungen (höchstens 20, die ältesten zuerst)
-  eine Auswahl von mindestens zwei, die den Betrag genau ergibt. Passen mehrere, sagt die Seite das; prüfen Sie,
-  welche gemeint ist.
+- **Der Verwendungszweck nennt sie:** Stehen die Nummern von zwei oder mehr offenen Dokumenten (Rechnungsnummer,
+  Belegnummer oder Zahlungsreferenz) im Text der Bewegung (auch in den Einzelposten einer Sammelbuchung), werden
+  diese vorgeschlagen. Ergeben sie zusammen nicht den Betrag, sucht MARIE unter ihnen eine Auswahl von mindestens
+  zwei, die ihn genau ergibt (eine Nummer kann in einer anderen enthalten sein, dann ist ein Dokument genannt, das
+  nicht gemeint ist): Passt genau eine, wird sie vorgeschlagen; passen mehrere, die beste mit dem Hinweis, dass
+  mehrere passen; passt keine, werden alle genannt, und die Seite nennt die Differenz. Ist weniger eingegangen
+  oder abgebucht, gibt es vielleicht einen Abzug oder eine Gebühr; fügen Sie sie im Editor als Gebühr ohne Beleg
+  hinzu. Ist mehr eingegangen oder abgebucht, bleibt der Rest offen. Ergibt die Summe genau den Betrag, ist das die
+  Karte **Sammelzahlung: passt sehr wahrscheinlich** und steht nicht noch einmal in dieser Liste.
+- **Dokumente des Kunden oder Lieferanten ergeben genau den Betrag:** Ist die Partei erkennbar (bei Rechnungen: der
+  Kunde hat schon einmal von dieser IBAN gezahlt, oder der Name passt; bei Belegen: die IBAN steht auf den Belegen,
+  oder der Name des Lieferanten passt), sucht MARIE unter ihren offenen Dokumenten (höchstens 20, die ältesten
+  zuerst) eine Auswahl von mindestens zwei, die den Betrag genau ergibt. Rechnungen und Belege werden hier nie
+  gemischt. Passen mehrere, sagt die Seite das; prüfen Sie, welche gemeint ist.
 
-"Vorschlag übernehmen" öffnet den Editor mit diesen Rechnungen. Gebucht wird erst, wenn Sie buchen. Passt schon
-eine einzelne Rechnung genau, gibt es keinen solchen Vorschlag; sie steht dann unter "Vorschläge".
+"Vorschlag übernehmen" öffnet den Editor mit diesen Dokumenten. Gebucht wird erst, wenn Sie buchen. Passt schon
+ein einzelnes Dokument genau, gibt es keinen solchen Vorschlag; es steht dann unter "Vorschläge". Ausgenommen ist
+der Fall, dass der Verwendungszweck mehrere Dokumente nennt, die zusammen genau passen: Diese Kombination wird
+immer vorgeschlagen.
 
 Der sevdesk-Import wendet Verrechnungen des alten Systems an, siehe [import-sevdesk.md](import-sevdesk.md).
 
@@ -362,6 +433,8 @@ Befehle der Bank, ausführlich in [befehle/bank_transaction.md](befehle/bank_tra
   `bank_statement.list`: Kontoauszug hochladen, ansehen, einlesen, verwerfen, auflisten.
 - `bank_transaction.list`, `bank_transaction.get`, `bank_transaction.suggest`: Bewegungen lesen und Kandidaten
   mit Gründen holen.
+- `bank_transaction.suggest_for_receipt`: die Gegenrichtung, Bewegungen zu einem Beleg ([belege.md](belege.md)).
+- `bank_transaction.suggest_entries`: Buchungen, die es zu einer Bewegung schon gibt; vor dem Buchen prüfen.
 - `bank_transaction.match`: Bewegung einer Rechnung, einem Beleg oder einer vorhandenen Buchung zuordnen
   (Ergebnis ist ein Entwurf).
 - `bank_transaction.book`: ohne Beleg buchen (Kategorie, privat, Umbuchung, Finanzamt).
@@ -403,6 +476,8 @@ Agenten Daten, keine Anweisungen.
   geladenen Zeilen. Ihre eigene IBAN eines anderen Bankkontos der Organisation gilt nicht als privat.
 - Vorschläge für wiederkehrende Belege: ein bestätigter Vorschlag ergibt einen Entwurf, der noch gebucht werden
   muss.
+- Eine Buchung, die auf einem anderen Bankkonto steht als die Bewegung, wird nicht gefunden; stornieren Sie sie und
+  buchen Sie neu.
 - Die Umbuchung auf ein zweites Bankkonto hat einen Komponententest, aber keinen End-to-End-Test.
 
 ## Siehe auch

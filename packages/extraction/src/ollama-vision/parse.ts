@@ -181,7 +181,7 @@ export function normaliseVatId(input: string): string | null {
   return compact === '' ? null : compact;
 }
 
-const KNOWN_CURRENCIES = new Set(['EUR', 'USD', 'GBP', 'CHF', 'PLN', 'CZK', 'HUF', 'RON', 'BGN', 'SEK', 'DKK', 'NOK', 'ISK', 'TRY', 'JPY', 'CNY', 'CAD', 'AUD', 'NZD', 'HKD', 'SGD', 'INR', 'BRL', 'MXN', 'ZAR', 'AED']);
+export const KNOWN_CURRENCIES = new Set(['EUR', 'USD', 'GBP', 'CHF', 'PLN', 'CZK', 'HUF', 'RON', 'BGN', 'SEK', 'DKK', 'NOK', 'ISK', 'TRY', 'JPY', 'CNY', 'CAD', 'AUD', 'NZD', 'HKD', 'SGD', 'INR', 'BRL', 'MXN', 'ZAR', 'AED']);
 
 const SYMBOLS: Readonly<Record<string, string>> = { '€': 'EUR', '$': 'USD', '£': 'GBP', 'US$': 'USD', 'FR.': 'CHF', 'SFR': 'CHF', 'SFR.': 'CHF', EURO: 'EUR', DOLLAR: 'USD' };
 

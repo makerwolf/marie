@@ -6,10 +6,11 @@ import { useI18n, type Translator } from '../../i18n';
 import { minorToInput, parseMoneyText } from '../../lib/moneyInput';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { reasonsOf, type Reason, type Suggestion, type Transaction } from './bankModel';
+import { useStrongView, useSuggestQuery } from './strongView';
 import styles from './Bank.module.css';
 
 export type MatchResult = CommandOutput<'bank_transaction.match'>;
-export type MatchTarget = { readonly invoiceId: string; readonly amount?: number } | { readonly receiptId: string };
+export type MatchTarget = { readonly invoiceId: string; readonly amount?: number } | { readonly receiptId: string } | { readonly entryId: string };
 
 /** One reason of a suggestion in words. The names come from third parties and are put into the sentence as plain text. */
 export function reasonText(i18n: Translator, reason: Reason, currency: string): string {
@@ -80,14 +81,14 @@ export function partAgainstOpen(amount: number | undefined, open: number, curren
 }
 
 /** What an assign button sends: an invoice gets the part amount if one is typed; a receipt is booked whole. */
-const targetWith = (kind: 'invoice' | 'receipt', id: string, amount: number | undefined): MatchTarget => (kind === 'invoice' ? (amount === undefined ? { invoiceId: id } : { invoiceId: id, amount }) : { receiptId: id });
+export const targetWith = (kind: 'invoice' | 'receipt', id: string, amount: number | undefined): MatchTarget => (kind === 'invoice' ? (amount === undefined ? { invoiceId: id } : { invoiceId: id, amount }) : { receiptId: id });
 
 /** What the person may do with a document of this kind: matching an invoice needs the books, a receipt the receipts. */
-export function useMatchRights(): { canWrite: boolean; invoice: boolean; receipt: boolean } {
+export function useMatchRights(): { canWrite: boolean; invoice: boolean; receipt: boolean; entry: boolean } {
   const bank = useCan('bank:write');
   const ledger = useCan('ledger:write');
   const receipts = useCan('receipts:write');
-  return { canWrite: bank, invoice: bank && ledger, receipt: bank && receipts };
+  return { canWrite: bank, invoice: bank && ledger, receipt: bank && receipts, entry: bank && ledger };
 }
 
 /** The candidates of `bank_transaction.suggest`, each with the reasons in words and a button that makes the draft. */
@@ -96,22 +97,26 @@ export function Suggestions({ transaction, onMatched, partText = '' }: { transac
   const { t, money, date } = i18n;
   const rights = useMatchRights();
   const part = readPartAmount(partText, transaction, i18n);
-  const query = useQuery({ ...commandQuery('bank_transaction.suggest', { id: transaction.id, limit: 8 }, 0), refetchOnMount: 'always' });
+  const query = useSuggestQuery(transaction.id);
+  const view = useStrongView(transaction);
   const match = useMatch(transaction, onMatched);
   const [chosen, setChosen] = useState<string | undefined>(undefined);
   if (query.isError) return <ErrorNotice error={query.error} />;
-  if (query.isPending) {
+  if (query.isPending || !view.ready) {
     return (
       <p role="status" className="muted">
         {t('common.loading')}
       </p>
     );
   }
-  const suggestions: readonly Suggestion[] = query.data.suggestions;
+  // A card at the top of the panel (StrongMatch.tsx, StrongSettlement.tsx) is not repeated here; strongView.ts decides what stands where.
+  // With a card the buttons here step back; without it they carry the accent colour themselves.
+  const { hasStrong } = view;
+  const suggestions: readonly Suggestion[] = view.suggestions;
   if (suggestions.length === 0) {
     return (
       <p className="muted" data-testid="no-suggestions">
-        {t('bankSuggest.none')}
+        {hasStrong ? t('bankSuggest.noMore') : t('bankSuggest.none')}
       </p>
     );
   }
@@ -159,7 +164,7 @@ export function Suggestions({ transaction, onMatched, partText = '' }: { transac
               <div>
                 <button
                   type="button"
-                  className={`btn btn-sm ${suggestion.step <= 1 ? 'btn-primary' : ''}`}
+                  className={`btn btn-sm ${hasStrong ? '' : 'btn-primary'}`}
                   disabled={!allowed || match.isPending || (suggestion.kind === 'invoice' && part.problem !== undefined) || openProblem !== undefined}
                   aria-label={t('bankSuggest.assign.label', { kind: t(`bankSuggest.kind.${suggestion.kind}`), name: label })}
                   onClick={() => {

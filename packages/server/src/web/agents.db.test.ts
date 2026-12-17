@@ -243,7 +243,7 @@ describe.skipIf(!databaseTestsEnabled)('MCP and OAuth on the real sign-in', () =
 
   type ToolResult = Awaited<ReturnType<Client['callTool']>>;
   const structured = (result: ToolResult): Record<string, any> => result.structuredContent as Record<string, any>;
-  const toolNames = async (client: Client): Promise<string[]> => (await client.listTools()).tools.map((tool) => tool.name);
+  const toolNames = async (client: Client): Promise<string[]> => (await client.listTools()).tools.map((tool) => tool.name).filter((name) => name !== 'guide.read');
   const grantRows = async (): Promise<Array<Record<string, any>>> => (await t.admin.query(`SELECT * FROM agent_grant WHERE oidc_grant_id IS NOT NULL ORDER BY created_at`)).rows;
 
   beforeAll(async () => {

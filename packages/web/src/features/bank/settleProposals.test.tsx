@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { mockApi, ok, sessionView, signedInRoutes, type Handler } from '../../test/mockApi';
+import { fail, mockApi, ok, sessionView, signedInRoutes, type Handler } from '../../test/mockApi';
 import { renderApp } from '../../test/render';
 
 afterEach(() => vi.unstubAllGlobals());
@@ -15,11 +15,11 @@ const transaction = (overrides: Record<string, unknown> = {}) => ({
 });
 const proposal = (extra: Record<string, unknown> = {}) => ({
   rule: 'numbers',
-  invoices: [
-    { id: 'inv-1', number: 'RE-1', contactName: 'Anna Bauer', openAmount: 20_000, dueDate: '2026-05-10' },
-    { id: 'inv-2', number: 'RE-2', contactName: 'Anna Bauer', openAmount: 10_000, dueDate: '2026-05-12' },
+  documents: [
+    { kind: 'invoice', id: 'inv-1', number: 'RE-1', name: 'Anna Bauer', openAmount: 20_000, date: '2026-05-10' },
+    { kind: 'invoice', id: 'inv-2', number: 'RE-2', name: 'Anna Bauer', openAmount: 10_000, date: '2026-05-12' },
   ],
-  sum: 30_000, difference: -1_200, ambiguous: false, reasons: [], ...extra,
+  sum: 30_000, difference: -1_200, ambiguous: false, strong: false, reasons: [], ...extra,
 });
 
 function routes(proposals: unknown[], extra: Record<string, Handler> = {}): Record<string, Handler> {
@@ -50,7 +50,7 @@ describe('proposals of invoices for a settlement', () => {
     const user = userEvent.setup();
     renderApp('/bank?tx=tx-1');
     const card = await screen.findByTestId('settle-proposal');
-    expect(card).toHaveTextContent('Der Verwendungszweck nennt diese Rechnungen.');
+    expect(card).toHaveTextContent('Der Verwendungszweck nennt diese Dokumente.');
     expect(within(card).getAllByRole('listitem')).toHaveLength(2);
     expect(card).toHaveTextContent('RE-1, Anna Bauer, offen 200,00');
     expect(within(card).getByTestId('settle-proposal-sum')).toHaveTextContent('300,00');
@@ -83,5 +83,174 @@ describe('proposals of invoices for a settlement', () => {
     renderApp('/bank?tx=tx-1');
     await screen.findByTestId('settle-open-editor');
     expect(screen.queryByTestId('settle-proposals')).toBeNull();
+  });
+});
+
+const receiptDoc = (id: string, number: string, openAmount: number, extra: Record<string, unknown> = {}) => ({ kind: 'receipt', id, number, name: 'Papier Müller GmbH', openAmount, date: '2026-05-03', receiptDirection: 'expense', ...extra });
+const invoiceDoc = (id: string, number: string, openAmount: number) => ({ kind: 'invoice', id, number, name: 'Anna Bauer', openAmount, date: '2026-05-10' });
+const strong = (documents: unknown[], extra: Record<string, unknown> = {}) => ({ rule: 'numbers', documents, sum: 36_000, difference: 0, ambiguous: false, strong: true, reasons: [], ...extra });
+const ENTRY = { id: 'e-draft', entryDate: '2026-05-20', description: 'Sammelzahlung', sourceType: 'bank_transaction', status: 'draft', lines: [], createdAt: '2026-05-21T08:00:00.000Z' };
+const SUGGESTED = { kind: 'invoice', id: 'inv-9', number: 'RE-9', name: 'Anna Bauer', openAmount: 5_000, currency: 'EUR', date: '2026-05-10', step: 1, strong: true, reasons: [{ code: 'number_in_remittance', number: 'RE-9' }] };
+
+describe('receipts in proposals for a debit', () => {
+  const debit = (overrides: Record<string, unknown> = {}) => transaction({ amount: -36_000, openAmount: -36_000, counterpartyName: 'Papier Müller GmbH', remittance: 'ER-1 und ER-2', ...overrides });
+  const debitRoutes = (proposals: unknown[], extra: Record<string, Handler> = {}) =>
+    routes(proposals, { 'POST /api/commands/bank_transaction.get': () => ok({ transaction: debit() }), 'POST /api/commands/bank_transaction.list': () => ok({ transactions: [debit()], nextAfterId: null, accounts: [] }), ...extra });
+
+  it('shows the receipts of a supplier, words the sentences for receipts, and opens the editor with receipt parts', async () => {
+    const proposals = [{ rule: 'customer', documents: [receiptDoc('r-1', 'ER-1', 12_000), receiptDoc('r-2', 'ER-2', 24_000)], sum: 36_000, difference: 0, ambiguous: false, strong: false, reasons: [] }];
+    mockApi(debitRoutes(proposals));
+    const user = userEvent.setup();
+    renderApp('/bank?tx=tx-1');
+    const card = await screen.findByTestId('settle-proposal');
+    expect(card).toHaveTextContent('Diese offenen Belege des Lieferanten ergeben genau den Betrag.');
+    expect(card).toHaveTextContent('Beleg ER-1, Papier Müller GmbH, offen 120,00');
+    await user.click(within(card).getByRole('button', { name: /Vorschlag übernehmen/u }));
+    const editor = await screen.findByTestId('settle-editor');
+    expect(within(editor).getAllByTestId('settle-part')).toHaveLength(2);
+  });
+
+  it('says "abgebucht" for a difference of a debit', async () => {
+    mockApi(debitRoutes([{ rule: 'numbers', documents: [receiptDoc('r-1', 'ER-1', 12_000), receiptDoc('r-2', 'ER-2', 24_000)], sum: 36_000, difference: 500, ambiguous: false, strong: false, reasons: [] }]));
+    renderApp('/bank?tx=tx-1');
+    expect(await screen.findByTestId('settle-proposal-difference')).toHaveTextContent('5,00 € mehr abgebucht');
+  });
+
+  it('asks nothing of a debit without the right to read receipts', async () => {
+    const api = mockApi(debitRoutes([], { 'GET /api/auth/session': () => ok(sessionView({ scopes: SCOPES.filter((scope) => scope !== 'receipts:read') })) }));
+    renderApp('/bank?tx=tx-1');
+    await screen.findByTestId('settle-open-editor');
+    expect(api.callsTo('POST /api/commands/bank_transaction.suggest_settlement')).toHaveLength(0);
+  });
+});
+
+describe('the card of a collective payment', () => {
+  const debit = (overrides: Record<string, unknown> = {}) => transaction({ amount: -36_000, openAmount: -36_000, counterpartyName: 'Papier Müller GmbH', remittance: 'ER-1 und ER-2', ...overrides });
+  const GROUP = strong([receiptDoc('r-1', 'ER-1', 12_000), receiptDoc('r-2', 'ER-2', 24_000, { receiptDirection: 'expense' })]);
+  const cardRoutes = (proposals: unknown[], suggestions: unknown[] = [], extra: Record<string, Handler> = {}) => {
+    let settled = false;
+    const drafted = () => debit({ state: 'drafted', matchedAmount: -36_000, openAmount: 0, links: [{ entryId: 'e-draft', entryStatus: 'draft', amount: -36_000, invoice: null, receiptId: 'r-1', documents: [], createdAt: '2026-05-21T08:00:00.000Z', createdBy: { type: 'user', id: 'u-1' } }] });
+    return routes(proposals, {
+      'POST /api/commands/bank_transaction.get': () => ok({ transaction: settled ? drafted() : debit() }),
+      'POST /api/commands/bank_transaction.list': () => ok({ transactions: [debit()], nextAfterId: null, accounts: [] }),
+      'POST /api/commands/bank_transaction.suggest': () => ok({ remaining: -36_000, suggestions }),
+      'POST /api/commands/bank_transaction.settle': () => {
+        settled = true;
+        return ok({ transaction: drafted(), entry: ENTRY, warnings: [] });
+      },
+      'POST /api/commands/journal.get': () => ok(ENTRY),
+      ...extra,
+    });
+  };
+
+  it('stands on top with the documents, one reason and a button that names the numbers; the list leaves the group out', async () => {
+    mockApi(cardRoutes([GROUP]));
+    renderApp('/bank?tx=tx-1');
+    const card = await screen.findByTestId('strong-settlement');
+    expect(within(card).getByRole('heading', { name: 'Sammelzahlung: passt sehr wahrscheinlich' })).toBeInTheDocument();
+    expect(within(card).getByTestId('strong-settlement-sum')).toHaveTextContent('360,00');
+    expect(card).toHaveTextContent('2 Dokumente');
+    const documents = within(card).getAllByTestId('strong-settlement-document');
+    expect(documents).toHaveLength(2);
+    expect(within(documents[0]!).getByRole('link', { name: 'ER-1' })).toHaveAttribute('href', '/receipts/r-1');
+    expect(card).toHaveTextContent('Alle Nummern stehen im Verwendungszweck, und die Summe stimmt genau.');
+    expect(within(card).getByRole('button', { name: 'Alle zuordnen: ER-1, ER-2' })).toBeEnabled();
+    // not repeated in the list of proposals
+    expect(screen.queryByTestId('settle-proposals')).toBeNull();
+    const dataHeading = screen.getByRole('heading', { name: 'Angaben der Bank' });
+    expect(card.compareDocumentPosition(dataHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('marks an income receipt and links an invoice', async () => {
+    mockApi(cardRoutes([strong([invoiceDoc('inv-1', 'RE-1', 10_000), receiptDoc('r-2', 'ER-2', 26_000, { receiptDirection: 'income' })])]));
+    renderApp('/bank?tx=tx-1');
+    const card = await screen.findByTestId('strong-settlement');
+    expect(within(card).getByTestId('income-mark')).toHaveTextContent('Einnahme');
+    expect(within(card).getByRole('link', { name: 'RE-1' })).toHaveAttribute('href', '/invoices/inv-1');
+  });
+
+  it('settles every document with one part each and no amounts, and shows the draft', async () => {
+    const api = mockApi(cardRoutes([GROUP]));
+    const user = userEvent.setup();
+    renderApp('/bank?tx=tx-1');
+    const card = await screen.findByTestId('strong-settlement');
+    await user.click(within(card).getByTestId('strong-settlement-assign'));
+    await waitFor(() => expect(api.callsTo('POST /api/commands/bank_transaction.settle')).toHaveLength(1));
+    expect(api.callsTo('POST /api/commands/bank_transaction.settle')[0]?.body).toEqual({ id: 'tx-1', parts: [{ receiptId: 'r-1' }, { receiptId: 'r-2' }] });
+    expect(await screen.findByTestId('draft-entry')).toBeInTheDocument();
+  });
+
+  it('shows the error of a refused settlement in the card', async () => {
+    mockApi(cardRoutes([GROUP], [], { 'POST /api/commands/bank_transaction.settle': () => fail(409, 'domain_error', 'Der Beleg ist nicht bereit.', { code: 'not_ready' }) }));
+    const user = userEvent.setup();
+    renderApp('/bank?tx=tx-1');
+    const card = await screen.findByTestId('strong-settlement');
+    await user.click(within(card).getByTestId('strong-settlement-assign'));
+    expect(await within(card).findByText(/nicht bereit/u)).toBeInTheDocument();
+    expect(within(card).getByTestId('strong-settlement-assign')).toBeEnabled();
+  });
+
+  it('is disabled with the hint without a right to book', async () => {
+    mockApi(cardRoutes([GROUP], [], { 'GET /api/auth/session': () => ok(sessionView({ scopes: ['bank:read', 'bank:write', 'receipts:read'] })) }));
+    renderApp('/bank?tx=tx-1');
+    const card = await screen.findByTestId('strong-settlement');
+    expect(within(card).getByTestId('strong-settlement-assign')).toBeDisabled();
+    expect(card).toHaveTextContent('Für das Zuordnen fehlt Ihnen die Berechtigung.');
+  });
+
+  it('has no single card beside it; its document, outside the group, goes back to the list', async () => {
+    mockApi(cardRoutes([GROUP], [SUGGESTED, { ...SUGGESTED, id: 'r-1', kind: 'receipt', number: 'ER-1', strong: false }]));
+    renderApp('/bank?tx=tx-1');
+    await screen.findByTestId('strong-settlement');
+    const list = await screen.findByTestId('suggestions');
+    expect(screen.queryByTestId('strong-match')).toBeNull();
+    // RE-9 is back in the list, ER-1 is in the group and not offered again
+    expect(within(list).getAllByTestId('suggestion')).toHaveLength(1);
+    expect(within(list).getByText('RE-9')).toBeInTheDocument();
+    // the card has the accent, the list steps back
+    expect(within(list).getByTestId('assign')).not.toHaveClass('btn-primary');
+  });
+
+  it('says there are no further suggestions when the group takes them all', async () => {
+    mockApi(cardRoutes([GROUP], [{ ...SUGGESTED, id: 'r-1', kind: 'receipt', number: 'ER-1', strong: true }]));
+    renderApp('/bank?tx=tx-1');
+    await screen.findByTestId('strong-settlement');
+    expect(await screen.findByTestId('no-suggestions')).toHaveTextContent('Keine weiteren Vorschläge.');
+  });
+
+  it('waits for the settlement answer before it shows the single card (no flash)', async () => {
+    let release: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => (release = resolve));
+    mockApi(
+      cardRoutes([GROUP], [SUGGESTED], {
+        'POST /api/commands/bank_transaction.suggest_settlement': async () => {
+          await held;
+          return ok({ proposals: [GROUP], searchCut: false });
+        },
+      }),
+    );
+    renderApp('/bank?tx=tx-1');
+    await screen.findByTestId('transaction-detail');
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    expect(screen.queryByTestId('strong-match')).toBeNull();
+    expect(screen.queryByTestId('suggestion')).toBeNull();
+    release?.();
+    await screen.findByTestId('strong-settlement');
+    expect(screen.queryByTestId('strong-match')).toBeNull();
+  });
+
+  it('shows the single card when no proposal is strong, and keeps the other proposals with a secondary button', async () => {
+    mockApi(cardRoutes([{ rule: 'customer', documents: [receiptDoc('r-1', 'ER-1', 12_000), receiptDoc('r-2', 'ER-2', 24_000)], sum: 36_000, difference: 0, ambiguous: true, strong: false, reasons: [] }], [SUGGESTED]));
+    renderApp('/bank?tx=tx-1');
+    await screen.findByTestId('strong-match');
+    expect(screen.queryByTestId('strong-settlement')).toBeNull();
+    expect(within(await screen.findByTestId('settle-proposal')).getByTestId('settle-proposal-take')).not.toHaveClass('btn-primary');
+  });
+
+  it('is no card while loading or when the question fails', async () => {
+    mockApi(cardRoutes([], [], { 'POST /api/commands/bank_transaction.suggest_settlement': () => fail(500, 'internal_error', 'Fehler') }));
+    renderApp('/bank?tx=tx-1');
+    await screen.findByTestId('no-suggestions');
+    expect(screen.queryByTestId('strong-settlement')).toBeNull();
   });
 });

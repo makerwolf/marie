@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FREE_STEP_BIG_MM, FREE_STEP_MM, clampResize, freeFromRect, freeLeftMm, moveFree, resizeFree, columnTargetIndex, frameToBox, mmToPx, nearestPlace, placeLeftMm, pxToMm, reordered } from './frameGeometry';
+import { FREE_STEP_BIG_MM, FREE_STEP_MM, clampResize, freeFromRect, freeLeftMm, moveFree, pointOfRect, rectOfFree, resizeRect, CORNERS, columnTargetIndex, frameToBox, mmToPx, nearestPlace, placeLeftMm, pxToMm, reordered } from './frameGeometry';
 
 describe('mm and px', () => {
   it('converts both ways at the shown size of an A4 page', () => {
@@ -104,13 +104,44 @@ describe('free positions', () => {
     expect(moveFree(input({ anchor: 'left', xMm: 20, yMm: 10 }, 0, FREE_STEP_BIG_MM)).yMm).toBe(15);
     expect(moveFree(input({ anchor: 'right', xMm: 20, yMm: 10 }, -FREE_STEP_MM, 0)).xMm).toBe(20.5);
   });
-  it('resizes at the corner away from the anchor, inside ranges and area', () => {
-    const base = { widthMm: 60, heightMm: 20, area, pageWidthMm: 210, widthRange: { min: 20, max: 100 }, heightRange: { min: 5, max: 40 } };
-    expect(resizeFree({ ...base, point: { anchor: 'left', xMm: 20, yMm: 10 }, dxMm: 10.2, dyMm: 4 })).toEqual({ widthMm: 70, heightMm: 24 });
-    // A right anchor grows to the left: moving the pointer left widens.
-    expect(resizeFree({ ...base, point: { anchor: 'right', xMm: 20, yMm: 10 }, dxMm: -10, dyMm: 0 })).toEqual({ widthMm: 70, heightMm: 20 });
-    expect(resizeFree({ ...base, point: { anchor: 'left', xMm: 20, yMm: 10 }, dxMm: 500, dyMm: 500 })).toEqual({ widthMm: 100, heightMm: 35 });
-    expect(resizeFree({ ...base, point: { anchor: 'left', xMm: 150, yMm: 10 }, dxMm: 500, dyMm: -500 })).toEqual({ widthMm: 60, heightMm: 5 });
-    expect(resizeFree({ ...base, point: { anchor: 'left', xMm: 20, yMm: 10 }, dxMm: -500, dyMm: 0 }).widthMm).toBe(20);
+  describe('resizes at any of the four corners', () => {
+    const base = { area: { xMm: 10, yMm: 10, widthMm: 190, heightMm: 80 }, widthRange: { min: 20, max: 100 }, heightRange: { min: 5, max: 40 } };
+    const rect = { xMm: 50, yMm: 30, widthMm: 60, heightMm: 20 };
+    it('lets the dragged corner follow and keeps the opposite one', () => {
+      expect(resizeRect({ ...base, rect, corner: 'se', dxMm: 10.2, dyMm: 4 })).toEqual({ xMm: 50, yMm: 30, widthMm: 70, heightMm: 24 });
+      expect(resizeRect({ ...base, rect, corner: 'nw', dxMm: -10, dyMm: -4 })).toEqual({ xMm: 40, yMm: 26, widthMm: 70, heightMm: 24 });
+      expect(resizeRect({ ...base, rect, corner: 'ne', dxMm: 10, dyMm: -4 })).toEqual({ xMm: 50, yMm: 26, widthMm: 70, heightMm: 24 });
+      expect(resizeRect({ ...base, rect, corner: 'sw', dxMm: -10, dyMm: 4 })).toEqual({ xMm: 40, yMm: 30, widthMm: 70, heightMm: 24 });
+      for (const corner of CORNERS) {
+        const out = resizeRect({ ...base, rect, corner, dxMm: 3, dyMm: -2 });
+        // The opposite corner stays.
+        const fixedX = corner === 'nw' || corner === 'sw' ? out.xMm + out.widthMm : out.xMm;
+        const fixedY = corner === 'nw' || corner === 'ne' ? out.yMm + out.heightMm : out.yMm;
+        expect([fixedX, fixedY]).toEqual([corner === 'nw' || corner === 'sw' ? 110 : 50, corner === 'nw' || corner === 'ne' ? 50 : 30]);
+      }
+    });
+    it('stays inside the range and the room the area leaves', () => {
+      expect(resizeRect({ ...base, rect, corner: 'se', dxMm: 500, dyMm: 500 })).toEqual({ xMm: 50, yMm: 30, widthMm: 100, heightMm: 40 });
+      expect(resizeRect({ ...base, rect: { ...rect, xMm: 150 }, corner: 'se', dxMm: 500, dyMm: 0 }).widthMm).toBe(50);
+      // Left of the fixed right edge there are 50 - 10 = 40 mm to the area's left edge.
+      expect(resizeRect({ ...base, rect, corner: 'nw', dxMm: -500, dyMm: -500 })).toEqual({ xMm: 10, yMm: 10, widthMm: 100, heightMm: 40 });
+      expect(resizeRect({ ...base, rect, corner: 'sw', dxMm: 500, dyMm: 0 }).widthMm).toBe(20);
+      expect(resizeRect({ ...base, rect, corner: 'ne', dxMm: -500, dyMm: 500 })).toMatchObject({ yMm: 45, heightMm: 5, widthMm: 20 });
+    });
+    it('keeps the aspect ratio when asked, in steps of 0.1 mm, inside the room', () => {
+      const out = resizeRect({ ...base, rect, corner: 'se', dxMm: 15, dyMm: 0, keepAspect: true });
+      expect(out).toEqual({ xMm: 50, yMm: 30, widthMm: 75, heightMm: 25 });
+      const nw = resizeRect({ ...base, rect, corner: 'nw', dxMm: -15, dyMm: 0, keepAspect: true });
+      expect(nw).toEqual({ xMm: 35, yMm: 25, widthMm: 75, heightMm: 25 });
+      const room = resizeRect({ ...base, rect: { xMm: 100, yMm: 30, widthMm: 60, heightMm: 20 }, corner: 'se', dxMm: 100, dyMm: 100, keepAspect: true });
+      expect(room.xMm + room.widthMm).toBeLessThanOrEqual(200);
+      expect(room.widthMm / room.heightMm).toBeCloseTo(3, 0);
+    });
+    it('turns a rectangle back into a point that keeps the anchor', () => {
+      expect(pointOfRect({ xMm: 40, yMm: 26.04, widthMm: 70, heightMm: 24 }, 'left', 210)).toEqual({ anchor: 'left', xMm: 40, yMm: 26 });
+      expect(pointOfRect({ xMm: 40, yMm: 26, widthMm: 70, heightMm: 24 }, 'right', 210)).toEqual({ anchor: 'right', xMm: 100, yMm: 26 });
+      const point = { anchor: 'right' as const, xMm: 20, yMm: 10 };
+      expect(pointOfRect(rectOfFree(point, 60, 20, 210), 'right', 210)).toEqual(point);
+    });
   });
 });

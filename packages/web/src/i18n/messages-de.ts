@@ -30,6 +30,7 @@ import { advanceDe } from './messages-advance-de';
 import { importDe } from './messages-import-de';
 import { startDe } from './messages-start-de';
 import { companyDe } from './messages-company-de';
+import { layoutContactDe } from './messages-layout-contact-de';
 import { layoutsDe } from './messages-layouts-de';
 import { assetsDe } from './messages-assets-de';
 import { journalDe } from './messages-journal-de';
@@ -69,6 +70,7 @@ export const de = {
   ...startDe,
   ...companyDe,
   ...layoutsDe,
+  ...layoutContactDe,
   ...assetsDe,
   ...journalDe,
   ...settleDe,
@@ -541,7 +543,7 @@ export const de = {
   'error.domain.unknown_asset_class': 'Diese Anlagenklasse gibt es nicht. Wählen Sie eine der angebotenen Klassen.',
   'error.domain.asset_life_too_short': 'Die Nutzungsdauer ist kürzer als das Minimum dieser Anlagenklasse (bei einem Pkw mindestens acht Jahre, § 8 Abs 6 EStG).',
   'error.domain.asset_on_credit_note': 'Eine Gutschrift kann nicht als Anlage aktiviert werden.',
-  'error.domain.capitalise_required': 'Die Kosten liegen über der Grenze für geringwertige Wirtschaftsgüter (1.000 Euro, netto bei abziehbarer Vorsteuer, sonst brutto). Aktivieren Sie die Zeile als Anlage oder wählen Sie eine andere Kategorie.',
+  'error.domain.capitalise_required': 'Die Kosten liegen über der Grenze für geringwertige Wirtschaftsgüter (1.000 Euro, netto bei abziehbarer Vorsteuer, sonst brutto). Aktivieren Sie die Zeile als Anlage oder wählen Sie eine andere Kategorie. Ein Privatanteil verringert diese Kosten nicht, und eine Zeile mit Privatanteil lässt sich noch nicht als Anlage buchen: Klären Sie sie vor dem Buchen mit Ihrer Steuerberatung.',
   'error.domain.asset_account_missing': 'Das Konto „Anlagevermögen“ fehlt im Kontenplan und konnte nicht angelegt werden. Installieren Sie den Kontenplan neu.',
   'error.domain.asset_not_found': 'Diese Anlage gibt es nicht.',
   'error.domain.depreciation_too_early': 'Die Abschreibung eines Jahres kann ab 1. Dezember dieses Jahres gebucht werden.',

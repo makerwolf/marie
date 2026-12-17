@@ -22,8 +22,28 @@ nichts davon wurde von einer Steuerberatung geprüft.
 
 ## Einen Einkauf als Anlage aktivieren
 
-Auf der Prüfseite eines Belegs hat jede Zeile den Schalter **Als Anlage aktivieren**. Die Anschaffung wird dann nicht
-sofort abgesetzt, sondern über die Nutzungsdauer abgeschrieben; die **Kategorie** darf leer bleiben.
+Auf der Prüfseite eines Belegs gibt es je Zeile den Schalter **Als Anlage aktivieren**, aber nur dort, wo er Sinn hat. Die
+Anschaffung wird dann nicht sofort abgesetzt, sondern über die Nutzungsdauer abgeschrieben; die **Kategorie** darf leer
+bleiben.
+
+Wann der Schalter erscheint:
+
+- **Über 1.000 Euro** steht er offen da, mit dem Hinweis, dass Sie einen Gegenstand, den Sie länger als ein Jahr nutzen,
+  aktivieren müssen (für Dienstleistungen und Verbrauchsmaterial gilt das nicht). Maßgeblich sind die Kosten: der
+  Nettobetrag, wenn die Vorsteuer abziehbar ist (Steuercode und Ihre Umsatzsteuer-Einstellung entscheiden das), sonst der
+  Bruttobetrag; bei Reverse Charge und innergemeinschaftlichem Erwerb zählt die geschuldete Steuer mit, wenn sie nicht
+  abziehbar ist. Solange kein Steuercode gewählt ist, nennt der Hinweis beide Fälle.
+- **Bis 1.000 Euro** setzen Sie eine Anschaffung in der Regel sofort ab (§ 13 EStG), hier ist nichts zu tun. Die Zeile
+  zeigt nur die ruhige Frage **Trotzdem als Anlage aktivieren?**. Sie klappt auf (auch mit der Tastatur) und führt zum
+  Schalter. Aktivieren Sie nur, wenn Sie lieber über die Nutzungsdauer abschreiben, wenn die Anschaffung Teil eines
+  größeren Ganzen ist (die Teile zählen zusammen) oder wenn Sie sie vermieten.
+- **Gar nicht** sehen Sie ihn bei Kategorien, auf denen man nichts anschafft (zum Beispiel Miete, Versicherung, Reisen,
+  Löhne), bei Gutschriften, bei einem Beleg, der nicht mehr bearbeitet werden kann, solange noch kein Betrag da ist,
+  und bei der Kategorie **Geringwertige Wirtschaftsgüter** bis zur Grenze (dort haben Sie sich schon für das sofortige Absetzen
+  entschieden) und bei einer Zeile mit Privatanteil bis zur Grenze.
+- Ein Beleg in einer Fremdwährung zeigt den Schalter immer ohne Grenzhinweis, weil sich die Grenze dort nicht vergleichen
+  lässt. Eine Zeile, die bereits als Anlage aktiviert ist oder die das alte System als Anlage markierte, behält ihren
+  Schalter immer.
 
 1. Schalten Sie bei der Zeile **Als Anlage aktivieren** ein. Eine Gutschrift lässt sich nicht aktivieren
    (**Eine Gutschrift kann nicht als Anlage aktiviert werden.**).
@@ -36,11 +56,9 @@ sofort abgesetzt, sondern über die Nutzungsdauer abgeschrieben; die **Kategorie
      Quelle (**Bitte bestätigen Sie ihn.**); nur das Minimum für den Pkw (8 Jahre) ist eine gesetzliche Regel und wird
      durchgesetzt (**Mindestens 8 Jahre**);
    - **Anschrift des Lieferanten**: das Anlageverzeichnis verlangt Namen und Anschrift des Lieferanten.
-3. Eine Zeile über der Grenze für geringwertige Wirtschaftsgüter muss aktiviert werden (der Hinweis nennt die Grenze:
-   **Über <Grenze>: muss als Anlage aktiviert werden.**). Bis zur Grenze haben Sie die Wahl: sofort absetzen (GWG) oder
-   aktivieren (**Bis <Grenze>: sofort absetzen (GWG) oder aktivieren, Sie entscheiden.**). Liegt der Nettobetrag unter
-   und der Bruttobetrag über der Grenze, entscheidet die abziehbare Vorsteuer: Bei abziehbarer Vorsteuer zählt der
-   Nettobetrag, sonst der Bruttobetrag; das entscheidet der Server beim Buchen.
+3. Eine Zeile über der Grenze für geringwertige Wirtschaftsgüter muss aktiviert werden, wenn sie einen Gegenstand betrifft,
+   den Sie länger als ein Jahr nutzen. Die Kategorie **Geringwertige Wirtschaftsgüter** lehnt der Server über der Grenze
+   ab (**capitalise_required**). Bis zur Grenze haben Sie die Wahl (siehe oben).
 4. Speichern, bereit markieren und buchen wie jeden Beleg. Beim Buchen entsteht die Anlage; die Kosten (Netto plus
    nicht abziehbare Vorsteuer) werden auf das Konto Anlagevermögen gebucht, nicht auf eine Ausgabe, und ändern den Gewinn
    nicht. Die abziehbare Vorsteuer geht den gewöhnlichen Weg.

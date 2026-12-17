@@ -77,7 +77,12 @@ ziehen, und bleibt, bis Sie sie ändern. Zu jeder Wahl steht ein Satz, was dorth
    - **Schon vorhanden**, mit dem Link **Vorhandenen Beleg öffnen**: dieselben Bytes wurden schon einmal gespeichert,
      es entsteht kein zweiter Beleg;
    - **Abgelehnt** mit dem Grund, den der Server nennt.
-4. **Fertige entfernen** räumt den Kasten auf, das × bei einer Zeile nimmt nur diese Datei heraus.
+   Ist die Belegerkennung eingeschaltet und haben Sie keinen Hinweis eingetragen, steht bei der Datei die Frage **Wofür
+   ist dieser Beleg?** Das Modell liest erst nach **Beleg lesen lassen**
+   ([e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md)). Die Zeile einer Datei, die es schon gab,
+   sagt „Hinweis nicht übernommen“, außer Sie haben die Frage nach dem Hochladen beantwortet: dann steht dort, dass
+   der Hinweis beim Beleg gespeichert ist.
+4. **Fertige entfernen** räumt den Kasten auf (offene Fragen bleiben stehen), das × bei einer Zeile nimmt nur diese Datei heraus.
 
 Ist die Datei eine strukturierte E-Rechnung oder liest ein lokales Modell sie, trägt MARIE Werte als Vorschlag ein
 und setzt den Beleg auf **Zu prüfen**. Das steht in
@@ -127,13 +132,20 @@ wie er auf dem Beleg steht.
 - **Kategorie**: Suchfeld nach Name oder Schlüssel. Eine Kategorie bringt ihren üblichen Steuercode mit, solange Sie
   keinen anderen gewählt haben.
 - **Steuercode**: Auswahl der Codes, die am Leistungsdatum (sonst am Belegdatum) gelten. Nimmt MARIE einen anderen
-  Satz als den des Codes, steht ein Hinweis in der Zeile.
+  Satz als den des Codes, steht ein Hinweis in der Zeile. Bei Reverse Charge und innergemeinschaftlichem Erwerb
+  schulden Sie die Steuer selbst: Der Beleg weist richtig 0 % aus, und MARIE rechnet die Steuer beim Buchen aus dem
+  Satz des Codes. Einen Hinweis gibt es dort nur, wenn der Beleg doch Umsatzsteuer ausweist.
 - **Belegdatum vor dem ersten bekannten Tag**: MARIE kennt Steuercodes erst ab einem bestimmten Tag (für Österreich
   der 1.1.2025). Liegt das Belegdatum davor (etwa ein Beleg aus dem alten System, der erst 2025 bezahlt wurde), steht
   über den Beträgen der Satz „Das Belegdatum liegt vor dem …“. Die Auswahl zeigt dann die Codes eines Ersatztages:
   des Datums der Buchung des Belegs, wenn es eine gibt, sonst des ersten bekannten Tages. Der Steuersatz richtet
   sich beim Buchen nach dem Zahltag. Nach dem letzten bekannten Tag steht stattdessen „Für den … kennt MARIE keine
   Steuercodes.“
+- **Beschreibung (freiwillig)**: ein kurzer Text zur Zeile, höchstens 300 Zeichen, zum Beispiel „Diesel“, wie ihn die
+  Belegerkennung gelesen hat. Lassen Sie das Feld leer, speichert MARIE den Namen der Kategorie; er steht im Feld als
+  Platzhalter. Wechseln Sie die Kategorie, folgt eine Beschreibung, die noch der Name der bisherigen Kategorie ist, der
+  neuen; jeder andere Text bleibt. Das Feld gibt es auch in der Vorlage einer Belegserie, nicht aber beim Buchen ohne
+  Beleg auf der Bankseite.
 - **Summen** (Netto, Steuer, Brutto) sind immer die Summen der Zeilen und werden nicht eingegeben. Weicht die
   gedruckte Summe ab, schalten Sie **Gedruckte Summe weicht ab** ein und tragen sie ein; sie wird als Beleginhalt
   gespeichert, gebucht wird nach den Zeilen. Die Abweichung ist ein Hinweis, keine Sperre.
@@ -142,8 +154,10 @@ wie er auf dem Beleg steht.
   markieren.
 - Rechnet die Seite, steht **Wird berechnet …**. Alle Zahlen kommen vom Server; der Browser rechnet nicht.
 
-Je Zeile gibt es auch den Schalter **Als Anlage aktivieren** für Anschaffungen, die abgeschrieben werden
-([anlagen.md](anlagen.md)) und, bei Ausgaben, den Schalter **Privatanteil** (siehe unten).
+Je Zeile gibt es bei Bedarf den Schalter **Als Anlage aktivieren** für Anschaffungen, die abgeschrieben werden
+([anlagen.md](anlagen.md)): Über 1.000 Euro steht er offen da, bis 1.000 Euro nur hinter der Frage **Trotzdem als Anlage
+aktivieren?**, bei Kategorien wie Miete oder Versicherung gar nicht. Bei Ausgaben gibt es außerdem den Schalter
+**Privatanteil** (siehe unten).
 
 #### Vorschlag aus früheren Belegen dieses Lieferanten
 
@@ -255,6 +269,10 @@ nur noch zum Lesen.
 
 - **Zusammen mit „Als Anlage aktivieren“:** Die private Nutzung einer Anlage (zum Beispiel eines Autos) lässt sich noch
   nicht buchen. Jede der beiden Wahlen sperrt die andere und sagt den Grund dazu.
+- **Bei geringwertigen Wirtschaftsgütern über der Grenze:** Ob 1.000 Euro überschritten sind, richtet sich nach den vollen
+  Kosten, nicht nach dem betrieblichen Teil (EStR Rz 3894). Ein Notebook um 1.800 € netto mit 50 % Privatanteil ist also
+  kein geringwertiges Wirtschaftsgut. Das Buchen lehnt es ab; als Anlage lässt es sich mit Privatanteil noch nicht
+  buchen. Klären Sie so einen Fall mit Ihrer Steuerberatung.
 - **Auf einer Einnahme:** Eine Einnahme hat keinen Privatanteil.
 - **Bei Reverse Charge und innergemeinschaftlichem Erwerb:** Die Steuer schulden Sie dort für die ganze Lieferung, die
   Vorsteuer steht aber nur für den betrieblichen Teil zu. Das lehnt erst das Buchen ab; der Satz steht dann an der Zeile.
@@ -272,16 +290,20 @@ Rückfrage offen, sagt das ein Satz oben im Dialog mit einem Link; das Buchen bl
 ([rueckfragen.md](rueckfragen.md)).
 
 1. **Angaben zur Zahlung**:
+   - **Bezahlt von**: die Kontobewegung, mit der bezahlt wurde, oder ein Weg ohne Kontobewegung (siehe
+     [Kontobewegung zum Beleg](#kontobewegung-zum-beleg)).
    - **Bezahlt am**: der Tag, an dem das Geld floss. Er ist das Buchungsdatum und entscheidet bei Istbesteuerung
-     über den Zeitraum der Umsatzsteuer. Vorgeschlagen wird bei Kassabons und bei Belegen, die schon als bezahlt
-     gelten, das Belegdatum, sonst heute.
-   - **Bezahlt von**: **Bank** (vom Geschäftskonto), **Bar** (aus der Kassa) oder **Privat** (aus privaten Mitteln,
-     als Einlage).
+     über den Zeitraum der Umsatzsteuer. Haben Sie eine Kontobewegung gewählt, steht ihr Datum fest da. Sonst wird
+     bei Kassabons und bei Belegen, die schon als bezahlt gelten, das Belegdatum vorgeschlagen, ansonsten heute.
    - **Leistungsdatum**: Ende des Leistungszeitraums, sonst das Belegdatum; es bestimmt den Steuersatz. Liegt es vor
      dem ersten Tag, für den MARIE Steuercodes kennt, entfällt das Feld; ein Satz sagt, dass sich der Steuersatz
      dann nach dem Zahltag richtet. Liegt auch der Zahltag davor, ist das Buchen nicht möglich.
+   - **Buchungstext (freiwillig)**: der Text der Buchung im Journal, höchstens 500 Zeichen. Vorgegeben sind Lieferant und
+     Belegnummer, sonst der Dateiname. Ein leeres Feld gilt als der vorgegebene Text. Der Text bleibt stehen, wenn Sie in
+     der Vorschau den Entwurf verwerfen und zum Formular zurückgehen. Bei einer Sammelzahlung fehlt das Feld: Die
+     Buchung übernimmt dort ihren Text von der Kontobewegung.
    - Bei fremder Währung kommen Felder für den bezahlten Betrag und den Kurs dazu
-     ([fremdwaehrung.md](fremdwaehrung.md)).
+     ([fremdwaehrung.md](fremdwaehrung.md)). Mit einer Kontobewegung entfällt der Betrag: es gilt, was von ihr offen ist.
    - **Entwurf erstellen und ansehen** legt einen Buchungsentwurf an. Es ist noch nichts gebucht.
 2. **Vorschau der Buchung**: Der Entwurf mit seinen Zeilen, dazu **Bitte beachten** mit Warnungen, etwa wenn die
    Steuer auf dem Beleg vom Satz des Codes abweicht, der Zeitpunkt der Steuer angenommen wurde oder der Satz sich
@@ -307,8 +329,32 @@ Die Prüfseite zeigt dann den Hinweis **Buchung storniert** mit dem Datum des St
 `receipt.reopen` ist dafür nicht gedacht; es gilt nur für abgelehnte Belege. Was das Stornieren verhindert, steht in
 [journal.md](journal.md).
 
-Statt über den Dialog können Sie einen Beleg auch auf der Bankseite einer Bewegung zuordnen und so buchen
-([bank.md](bank.md)).
+### Kontobewegung zum Beleg
+
+Beim Öffnen sucht der Dialog unter den offenen Bewegungen aller aktiven Bankkonten die Zahlung zu diesem Beleg. Es
+gelten dieselben festen Regeln wie auf der Bankseite ([bank.md](bank.md)): Nummer im Verwendungszweck, Betrag, IBAN,
+Name, Abstand der Daten. Die Gründe stehen bei jeder Bewegung. Bis die Antwort da ist, ist **Entwurf erstellen und
+ansehen** gesperrt.
+
+- **Passende Kontobewegungen**: Eine Bewegung, die **sehr wahrscheinlich** passt, steht oben und ist schon gewählt.
+  Andere Treffer müssen Sie selbst wählen. Passen zwei Bewegungen gleich gut, ist keine vorgewählt.
+- **Sammelzahlung**: eine Zahlung, deren Betrag genau mehrere Belege oder Rechnungen ergibt, darunter diesen. Wählen
+  Sie sie, werden alle genannten Dokumente in einer Buchung verrechnet. Das Feld **Leistungsdatum** entfällt dabei.
+- **Andere Kontobewegung suchen**: die neuesten offenen Bewegungen der passenden Richtung, mit Suche nach Name,
+  Verwendungszweck, IBAN oder Betrag. Ist von einer Bewegung weniger offen als der Belegbetrag, ist sie nicht wählbar.
+- **Ohne Kontobewegung**: jedes aktive Bankkonto mit Name und IBAN, **Bar** (aus der Kassa) oder **Privat** (aus
+  privaten Mitteln, als Einlage).
+
+Wählen Sie ein Bankkonto ohne Bewegung, sagt ein Hinweis, bis wann die Bewegungen dieses Kontos importiert sind. Fehlt
+der Kontoauszug für den Zahltag noch, lassen Sie den Beleg am besten **bereit**: Nach dem Import schlägt MARIE die
+Bewegung vor. Buchen Sie vorher, verknüpfen Sie nach dem Import auf der Bankseite die Bewegung mit dieser Buchung
+([bank.md](bank.md#schon-gebucht-mit-einer-vorhandenen-buchung-verknüpfen)), statt sie noch einmal zu buchen.
+
+Vorschau und letzter Schritt nennen die Kontobewegung, auf der gebucht wurde. Verwerfen Sie den Entwurf, ist die
+Bewegung wieder offen. Die Bewegungen sieht nur, wer Bankbewegungen und Belege bearbeiten darf; die Sammelzahlung
+braucht dazu das Recht, Buchungen zu bearbeiten.
+
+Umgekehrt können Sie einen Beleg auch auf der Bankseite einer Bewegung zuordnen und so buchen ([bank.md](bank.md)).
 
 ## Einnahmebelege
 
@@ -411,7 +457,8 @@ Befehle der Belege (Details in [befehle/receipt.md](befehle/receipt.md)):
 - `receipt.derive_amounts` rechnet den Betragsblock, ohne etwas zu ändern.
 - `receipt.line_proposals` schlägt Kategorie und Steuercode der Zeilen aus den früheren Belegen des Lieferanten vor; es speichert nichts, übernommen wird mit `receipt.update`.
 - `receipt.mark_ready`, `receipt.reject`, `receipt.reopen` führen die Stände.
-- `receipt.book` legt den Buchungsentwurf an; gebucht wird mit `journal.post`.
+- `bank_transaction.suggest_for_receipt` sucht die Kontobewegung zu einem Beleg; `bank_transaction.match` bucht ihn darauf.
+- `receipt.book` legt den Buchungsentwurf ohne Kontobewegung an; gebucht wird mit `journal.post`.
 - `receipt.attach_file` fügt einem Beleg ohne Datei das Dokument hinzu.
 - `receipt.extract` lässt ein lokales Modell lesen ([e-rechnungen-und-auslesen.md](e-rechnungen-und-auslesen.md)).
 - `receipt.import` und `receipt.import_open` gehören dem Import.
@@ -419,7 +466,7 @@ Befehle der Belege (Details in [befehle/receipt.md](befehle/receipt.md)):
 ## Grenzen
 
 - Mehrere Dateien gehen nacheinander hoch, nicht gleichzeitig.
-- Die Beschreibung einer Zeile lässt sich nicht bearbeiten; sie folgt der Kategorie.
+- Die Beschreibung einer Zeile hat höchstens 300 Zeichen; sie folgt der Kategorie nur, solange sie leer oder noch deren Name ist. Der Buchungstext hat höchstens 500 Zeichen und lässt sich nicht nachträglich ändern (die Buchung stornieren und neu buchen).
 - Ein Beleg wird immer ganz gebucht, nicht in Teilbeträgen. Der Privatanteil ist die Ausnahme: Er teilt eine Zeile in den betrieblichen und den privaten Teil.
 - Privatanteil: je Belegzeile, mit Vorgabe je Kategorie (nur beim Wählen der Kategorie, nie rückwirkend); nicht für Serienbelege, den Import und Bankbuchungen ohne Beleg; nicht zusammen mit einer Anlage; nicht auf Einnahmen; die Seiten wurden nicht auf einem echten Telefon angesehen.
 - Vorschlag aus früheren Belegen: nur Kategorie und Steuercode; die Vorschläge werden einmal beim Öffnen eingetragen (nicht erneut, wenn Sie ein Feld leeren) und der Hinweis ist nach dem Neuladen der Seite weg; höchstens 300 Belege mit ähnlichem Namen werden durchsucht; die Seite wurde nicht auf einem Telefon angesehen.

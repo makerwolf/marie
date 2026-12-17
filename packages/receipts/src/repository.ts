@@ -354,6 +354,12 @@ export interface StoredExtractionField {
   readonly reasons: readonly string[];
 }
 
+/** A supplier name and VAT id as an earlier receipt holds them (ADR-0060 section 5). */
+export interface SupplierNameRecord {
+  readonly supplierName: string;
+  readonly supplierVatId: string | null;
+}
+
 export interface StructuredExtractionSummary {
   readonly method: 'structured';
   readonly syntax: 'cii' | 'ubl' | 'ebinterface';
@@ -377,17 +383,42 @@ export interface ModelExtractionSummary {
   readonly createdAt: string;
 }
 
-/** The summary of the latest extraction run of a receipt (ADR-0029, ADR-0030). The parsed document itself is never part of it. */
-export type ExtractionSummary = StructuredExtractionSummary | ModelExtractionSummary;
+/** A run of the rules that read the text layer of a PDF (ADR-0060): no provider and no model; `pipelineVersion` is the version of the rules. */
+export interface RulesExtractionSummary {
+  readonly method: 'rules';
+  readonly outcome: ExtractionOutcome;
+  /** The version string of the rules (`TEXT_RULES_VERSION`). */
+  readonly pipelineVersion: string;
+  readonly durationMs: number;
+  readonly problems: readonly { readonly code: string; readonly message: string }[];
+  readonly fields: readonly StoredExtractionField[];
+  readonly createdAt: string;
+}
+
+/** The summary of the latest extraction run of a receipt (ADR-0029, ADR-0030, ADR-0060). The parsed document itself is never part of it. */
+export type ExtractionSummary = StructuredExtractionSummary | ModelExtractionSummary | RulesExtractionSummary;
 
 /** A run of a model to store for a receipt that exists (ADR-0030 section 5): the run and one row per proposed field, written once. */
 export interface NewModelRun {
+  readonly method?: 'model';
   readonly receiptId: string;
   readonly fileId: string;
   readonly outcome: ExtractionOutcome;
   readonly provider: string;
   readonly model: string;
   readonly modelDigest: string | null;
+  readonly pipelineVersion: string;
+  readonly durationMs: number;
+  readonly problems: readonly { readonly code: string; readonly message: string }[];
+  readonly fields: readonly StoredExtractionField[];
+}
+
+/** A run of the rules over the text layer of a PDF (ADR-0060): the same fields as a model run, no provider and no model. */
+export interface NewRulesRun {
+  readonly method: 'rules';
+  readonly receiptId: string;
+  readonly fileId: string;
+  readonly outcome: ExtractionOutcome;
   readonly pipelineVersion: string;
   readonly durationMs: number;
   readonly problems: readonly { readonly code: string; readonly message: string }[];
@@ -682,8 +713,13 @@ export interface ReceiptRepository {
   getFileById(fileId: string): Promise<{ readonly file: FileRecord; readonly receiptId: string } | undefined>;
   /** Takes the row lock of the receipt until the end of the transaction, so that a change by a person and a write of a job do not interleave. */
   lockForUpdate(id: string): Promise<void>;
-  /** Stores a run of a model for the file of a receipt, with one row per proposed field. Never changed afterwards. */
-  addModelRun(run: NewModelRun): Promise<void>;
+  /** Stores a run of a model or of the rules for the file of a receipt, with one row per proposed field. Never changed afterwards. */
+  addModelRun(run: NewModelRun | NewRulesRun): Promise<void>;
+  /**
+   * The supplier names the books know for the supplier name resolution of a rules run (ADR-0060 section 5): the names and VAT ids of the booked and imported
+   * receipts of this direction (not `excludeReceiptId`), one row per pair of name and VAT id, the newest first (document date, then creation), at most `limit`.
+   */
+  supplierNames(input: { readonly direction: ReceiptDirection; readonly excludeReceiptId: string; readonly limit: number }): Promise<readonly SupplierNameRecord[]>;
   /** Moves `retain_until` of the receipt's files later; never earlier. */
   extendRetention(receiptId: string, retainUntil: string): Promise<void>;
   /**

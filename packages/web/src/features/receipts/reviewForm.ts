@@ -95,6 +95,19 @@ export interface ReviewForm {
   readonly override: OverrideForm;
 }
 
+/** The longest description of a line the server takes. */
+export const LINE_DESCRIPTION_MAX = 300;
+
+/**
+ * The description of a line after its category changed: a blank description is saved as the name of the category, so a description that still
+ * equals the name of the category before is that name and follows the new category (it becomes blank again); any other text stays.
+ */
+export function descriptionAfterCategory(description: string, previousCategoryName: string | null | undefined): string {
+  if (previousCategoryName === null || previousCategoryName === undefined) return description;
+  const text = description.trim();
+  return text !== '' && text === previousCategoryName.trim() ? '' : description;
+}
+
 let counter = 0;
 export const newKey = (): string => `line-${(counter += 1)}`;
 
@@ -313,7 +326,7 @@ export function fieldOfValidationError(error: ApiError): { field: string; messag
   if (asset !== null) return { field: `line.${asset[1]}.asset.${asset[2] === 'usefulLifeYears' ? 'life' : asset[2]}`, message: text };
   const line = /lines\.(\d+)\.(accountId|taxCodeKey|net|tax|description)/u.exec(text);
   if (line !== null) {
-    const column = line[2] === 'accountId' ? 'account' : line[2] === 'taxCodeKey' ? 'taxCode' : 'amount';
+    const column = line[2] === 'accountId' ? 'account' : line[2] === 'taxCodeKey' ? 'taxCode' : line[2] === 'description' ? 'description' : 'amount';
     return { field: `line.${line[1]}.${column}`, message: text };
   }
   for (const path of PATHS) {

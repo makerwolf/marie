@@ -1,4 +1,4 @@
-import type { CountryRegistry, HandlerContext } from '@marie/core';
+import { COMMIT_HOOKS, type CountryRegistry, type HandlerContext } from '@marie/core';
 import { OutsideKnowledgeError } from '@marie/country-api';
 import { IMPORT_STORE, LEDGER_STORE, organizationOf } from '@marie/ledger';
 import { z } from 'zod';
@@ -25,6 +25,7 @@ import {
   type ReceiptRepository,
 } from './repository.js';
 import type { StructuredInvoice } from './structured.js';
+import { resolveSupplierName, type ResolvedName } from './supplier-name.js';
 
 export const id = z.uuid();
 export const isoDate = z.iso.date();
@@ -213,7 +214,7 @@ export const extractionFieldOutput = z.object({
   confidence: z.number().min(0).max(1).nullable(),
   /** `supported` (0.90 or more), `check` (look at it), `doubt` (under 0.50). The page shows the level, never the number. */
   level: z.enum(FIELD_LEVELS),
-  /** The checks behind the confidence, as codes (`grounded`, `not_grounded`, `arithmetic_failed`, `role_conflict`, `no_text_layer`, ...). */
+  /** The checks behind the confidence, as codes (`grounded`, `not_grounded`, `arithmetic_failed`, `role_conflict`, `no_text_layer`; `ocr_grounded` and `ocr_not_found` when the text of a scan or photo came from the text recognition, ...). */
   reasons: z.array(z.string()),
   /** The receipt still holds the value the model proposed for this field (not changed by a person since). The value itself is never output. */
   unchanged: z.boolean(),
@@ -237,7 +238,21 @@ export const modelExtractionOutput = z.object({
   createdAt: z.string(),
 });
 
-export const extractionOutput = z.discriminatedUnion('method', [structuredExtractionOutput, modelExtractionOutput]);
+/** A run of the rules that read the text layer of a PDF or the recognised text of a scan or photo (ADR-0060): no provider, no model, no network. */
+export const rulesExtractionOutput = z.object({
+  method: z.literal('rules'),
+  /** `applied`: the values went into the receipt (a proposal). `not_applied`: the receipt had been changed meanwhile and was left alone. A run that read nothing is not stored. */
+  outcome: z.enum(EXTRACTION_OUTCOMES),
+  /** The version of the rules (their labels, checks and confidences). */
+  pipelineVersion: z.string(),
+  durationMs: z.int(),
+  problems: problemsOutput,
+  /** One entry per value the rules proposed. The proposed values are document content and are not output. */
+  fields: z.array(extractionFieldOutput),
+  createdAt: z.string(),
+});
+
+export const extractionOutput = z.discriminatedUnion('method', [structuredExtractionOutput, modelExtractionOutput, rulesExtractionOutput]);
 
 /** The summary of the latest run as output: for a model run, the level and `unchanged` per field; never the proposed values. */
 export function toExtractionOutput(detail: ReceiptDetail): z.output<typeof extractionOutput> | null {
@@ -337,6 +352,8 @@ export const predictionInput = z.object({
     documentKind: predicted(kind).optional(),
     /** What was bought, for the whole document (ADR-0057 section 3). Document content. */
     subject: predicted(z.string().min(1).max(300)).optional(),
+    /** A note of the text layer: what kind of supply the document says it is (ADR-0057 "A tax note on the document"). */
+    taxNote: predicted(z.enum(['intra_community_supply'])).optional(),
   }),
 }) satisfies z.ZodType<ModelPrediction>;
 
@@ -360,11 +377,20 @@ export interface ExtractionPort {
    * transaction of a command, so it is short on purpose). Never throws for what a provider does: a refusal is a `failed` result with a code.
    */
   probe(url: string): Promise<ProbeResult>;
+  /** Whether scans and photos are read by the server's own text recognition too, so that the values of the model can be checked (ADR-0059). Absent: no. */
+  textRecognition?(): Promise<boolean>;
   /** The setting of the organization changed: the requests of it that still wait are dropped and their receipts stay in the inbox. The one being read finishes. */
   drop(organizationId: string): void;
 }
 
-export interface ExtractionRequest {
+/** What the organization knows about itself, handed to a reading by rules so that its own VAT id, IBANs and names are never taken for the supplier's. Memory only: never logged, audited or stored. */
+export interface OwnIdentity {
+  readonly vatIds: readonly string[];
+  readonly ibans: readonly string[];
+  readonly names: readonly string[];
+}
+
+interface ExtractionRequestBase {
   readonly organizationId: string;
   readonly receiptId: string;
   readonly fileId: string;
@@ -373,15 +399,34 @@ export interface ExtractionRequest {
   readonly mimeType: string;
   /** The person the job acts as: the one who captured, or the user an agent acts for. */
   readonly userId: string;
+}
+
+/** A reading by a local model (ADR-0030). */
+export interface ModelExtractionRequest extends ExtractionRequestBase {
+  readonly kind: 'model';
   /** The address of Ollama and the tag of the model, from the setting of the organization when the read was asked for. */
   readonly url: string;
   readonly model: string;
+  /**
+   * The organization's own identifiers for the reading of the text by rules that runs together with the model (ADR-0060 slices 3 and 4: the text layer of a PDF, or
+   * the recognised text of a scan or photo); memory only, never logged, audited or stored.
+   */
+  readonly own: OwnIdentity;
   /**
    * Set when the run replaces the proposal of a receipt that was read before (`receipt.extract` with `replace`): the state of the receipt when it was asked
    * for (`receiptStateOf`). The run is applied only while the receipt still has this state and is in `needs_review`.
    */
   readonly replaces?: string;
 }
+
+/** A reading of the text of a PDF, a scan or a photo by rules (ADR-0060): no network, no model; it waits behind no model reading. */
+export interface RulesExtractionRequest extends ExtractionRequestBase {
+  readonly kind: 'rules';
+  /** The organization's own identifiers, gathered in the command. */
+  readonly own: OwnIdentity;
+}
+
+export type ExtractionRequest = ModelExtractionRequest | RulesExtractionRequest;
 
 export interface ReceiptCommandOptions {
   /** Largest file accepted, in bytes. Default 20 MB. */
@@ -396,8 +441,12 @@ export interface ReceiptCommandOptions {
    * nothing is compared.
    */
   readonly ownVatId?: ((context: HandlerContext) => Promise<string | null>) | undefined;
-  /** The job that reads a document with a model (ADR-0030); absent: nothing is ever extracted by a model. */
+  /** The job that reads a document with a model (ADR-0030) or its text layer by rules (ADR-0060); absent: nothing is ever extracted. */
   readonly extraction?: ExtractionPort | undefined;
+  /** What the organization knows about itself (VAT ids, names, own and private IBANs) for the reading by rules; absent: nothing is known, nothing is excluded. */
+  readonly ownIdentity?: ((context: HandlerContext) => Promise<OwnIdentity>) | undefined;
+  /** The contacts of the organization (name and VAT id, not archived) for the supplier name that a reading by rules looks up; absent: no contacts. */
+  readonly knownContacts?: ((context: HandlerContext) => Promise<readonly { readonly name: string; readonly vatId: string | null }[]>) | undefined;
 }
 
 /** Types a model can read: pages as images. An XML file without a structured invoice is not one. */
@@ -412,6 +461,58 @@ export async function readingSetting(context: HandlerContext, extraction: Receip
   if (extraction === undefined) return undefined;
   const setting = await context.tx.tryGet?.(EXTRACTION_SETTING_STORE)?.current();
   return setting?.state === 'ollama' && setting.url !== null && setting.model !== null ? { url: setting.url, model: setting.model } : undefined;
+}
+
+/**
+ * Asks for a reading by rules (ADR-0060) after the command has committed: of the text layer of a PDF, or of the text that the server's recognition reads from a scan or photo
+ * (slice 4, only when the port says the recognition is there). For a receipt in the inbox without a run, when the caller acts
+ * for a person and this organization has no model set up (the setting is undecided or off; with a model the model reads, ADR-0060 slice 3). The rules read no
+ * network and no model, so they do not wait for the question of `readLater`. Returns whether a job was asked for (the page then says it is reading).
+ */
+export async function askForRulesReading(
+  context: HandlerContext,
+  options: ReceiptCommandOptions,
+  receipt: { readonly id: string; readonly status: string; readonly series: unknown; readonly extraction: unknown; readonly files: readonly { readonly id: string; readonly storageKey: string; readonly mimeType: string }[] },
+): Promise<boolean> {
+  const extraction = options.extraction;
+  const file = receipt.files[0];
+  const userId = personOf(context);
+  if (extraction === undefined || file === undefined || userId === undefined) return false;
+  if (receipt.status !== 'inbox' || receipt.series !== null || receipt.extraction !== null || !MODEL_READABLE.test(file.mimeType)) return false;
+  // A scan or photo is read by the rules only through the server's own text recognition (ADR-0060 slice 4): without its model files nothing would read it.
+  if (file.mimeType !== 'application/pdf' && (await extraction.textRecognition?.()) !== true) return false;
+  if ((await readingSetting(context, extraction)) !== undefined) return false;
+  if (!extraction.reserve(context.organizationId, receipt.id)) return false;
+  const own = await ownIdentityOf(context, options);
+  const request: RulesExtractionRequest = { kind: 'rules', organizationId: context.organizationId, receiptId: receipt.id, fileId: file.id, storageKey: file.storageKey, mimeType: file.mimeType, userId, own };
+  const organizationId = context.organizationId;
+  context.tx.get(COMMIT_HOOKS).add(
+    () => extraction.start(request),
+    () => extraction.release(organizationId, receipt.id),
+  );
+  return true;
+}
+
+/** Most earlier supplier names a rules run reads from the books. */
+const SUPPLIER_NAMES_LIMIT = 2000;
+
+/** The supplier name the books give a document that was read by rules (ADR-0060 section 5); null when there is none or it is not unique. */
+export async function supplierNameOf(
+  context: HandlerContext,
+  options: ReceiptCommandOptions,
+  receipt: { readonly id: string; readonly direction: ReceiptDirection },
+  vatId: string | null,
+  guess: string | null,
+): Promise<ResolvedName | null> {
+  if (vatId === null && guess === null) return null;
+  const contacts = (await options.knownContacts?.(context)) ?? [];
+  const earlier = await repository(context).supplierNames({ direction: receipt.direction, excludeReceiptId: receipt.id, limit: SUPPLIER_NAMES_LIMIT });
+  return resolveSupplierName({ vatId, guess, contacts, receipts: earlier.map((known) => ({ name: known.supplierName, vatId: known.supplierVatId })) });
+}
+
+/** The organization's own identifiers (VAT ids, IBANs, names) for a reading by rules; empty when nothing is known. Memory only. */
+export async function ownIdentityOf(context: HandlerContext, options: ReceiptCommandOptions): Promise<OwnIdentity> {
+  return (await options.ownIdentity?.(context)) ?? { vatIds: [], ibans: [], names: [] };
 }
 
 export function personOf(context: HandlerContext): string | undefined {
@@ -536,7 +637,9 @@ export function redactReceiptForAudit(receipt: z.output<typeof receiptWithStateO
         ? null
         : receipt.extraction.method === 'structured'
           ? { method: receipt.extraction.method, syntax: receipt.extraction.syntax, container: receipt.extraction.container }
-          : { method: receipt.extraction.method, outcome: receipt.extraction.outcome, provider: receipt.extraction.provider, model: receipt.extraction.model },
+          : receipt.extraction.method === 'rules'
+            ? { method: receipt.extraction.method, outcome: receipt.extraction.outcome }
+            : { method: receipt.extraction.method, outcome: receipt.extraction.outcome, provider: receipt.extraction.provider, model: receipt.extraction.model },
     extractionState: receipt.extractionState,
   };
 }

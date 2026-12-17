@@ -2,18 +2,32 @@ import { describe, expect, it } from 'vitest';
 import { proposeSettlements, type SettleCandidate, type SettleTransaction } from './settle-proposals.js';
 
 const tx = (extra: Partial<SettleTransaction> = {}): SettleTransaction => ({ remaining: 300_00, counterpartyName: 'Muster Handels GmbH', counterpartyIban: null, remittances: ['Zahlung'], ...extra });
-const inv = (id: string, openAmount: number, dueDate: string, extra: Partial<SettleCandidate> = {}): SettleCandidate => ({
+const inv = (id: string, openAmount: number, date: string, extra: Partial<SettleCandidate> = {}): SettleCandidate => ({
+  kind: 'invoice',
+  ibans: [],
   id,
   number: `RE-2026-${id.padStart(4, '0')}`,
-  contactName: 'Muster Handels GmbH',
+  name: 'Muster Handels GmbH',
   contactId: 'c1',
   openAmount,
-  dueDate,
+  date,
   numbers: [`RE-2026-${id.padStart(4, '0')}`],
   ...extra,
 });
+const rec = (id: string, openAmount: number, date: string, extra: Partial<SettleCandidate> = {}): SettleCandidate => ({
+  kind: 'receipt',
+  receiptDirection: 'expense',
+  ibans: [],
+  id,
+  number: `ER-${id.padStart(4, '0')}`,
+  name: 'Muster Handels GmbH',
+  openAmount,
+  date,
+  numbers: [`ER-${id.padStart(4, '0')}`],
+  ...extra,
+});
 const none = new Set<string>();
-const ids = (result: ReturnType<typeof proposeSettlements>) => result.proposals.map((proposal) => proposal.invoices.map((invoice) => invoice.id));
+const ids = (result: ReturnType<typeof proposeSettlements>) => result.proposals.map((proposal) => proposal.documents.map((document) => document.id));
 
 describe('customer rule', () => {
   it('finds the combination that adds up exactly', () => {
@@ -25,7 +39,7 @@ describe('customer rule', () => {
   });
 
   it('knows the customer by an earlier payment from the IBAN', () => {
-    const result = proposeSettlements(tx({ counterpartyName: 'Anderer Name', counterpartyIban: 'AT611904300234573201' }), [inv('1', 100_00, '2026-01-01', { contactName: 'X' }), inv('2', 200_00, '2026-02-01', { contactName: 'X' })], new Set(['c1']));
+    const result = proposeSettlements(tx({ counterpartyName: 'Anderer Name', counterpartyIban: 'AT611904300234573201' }), [inv('1', 100_00, '2026-01-01', { name: 'X' }), inv('2', 200_00, '2026-02-01', { name: 'X' })], new Set(['c1']));
     expect(ids(result)).toEqual([['1', '2']]);
     expect(result.proposals[0]?.reasons).toEqual([{ code: 'iban_known', iban: 'AT611904300234573201', source: 'earlier_payment' }]);
   });
@@ -77,7 +91,7 @@ describe('search pruning and grouping', () => {
   it('groups invoices without a contact id by the name, ignoring case and spaces at the ends', () => {
     const result = proposeSettlements(
       tx({ remaining: 300_00 }),
-      [inv('1', 100_00, '2026-01-01', { contactId: undefined, contactName: 'Muster Handels GmbH' }), inv('2', 200_00, '2026-02-01', { contactId: undefined, contactName: ' muster handels gmbh ' })],
+      [inv('1', 100_00, '2026-01-01', { contactId: undefined, name: 'Muster Handels GmbH' }), inv('2', 200_00, '2026-02-01', { contactId: undefined, name: ' muster handels gmbh ' })],
       none,
     );
     expect(ids(result)).toEqual([['1', '2']]);
@@ -121,7 +135,127 @@ describe('no proposal', () => {
   });
 
   it('when one single invoice found by number equals the amount', () => {
-    const result = proposeSettlements(tx({ remittances: ['RE-2026-0001 RE-2026-0002'], counterpartyName: null }), [inv('1', 300_00, '2026-01-01', { contactName: 'Other' }), inv('2', 5_00, '2026-02-01')], none);
+    const result = proposeSettlements(tx({ remittances: ['RE-2026-0001 RE-2026-0002'], counterpartyName: null }), [inv('1', 300_00, '2026-01-01', { name: 'Other' }), inv('2', 5_00, '2026-02-01')], none);
+    expect(result.proposals).toEqual([]);
+  });
+});
+
+describe('receipts and the strong hint', () => {
+  const debit = (extra: Partial<SettleTransaction> = {}): SettleTransaction => tx({ remaining: 300_00, counterpartyName: 'Muster Handels GmbH', ...extra });
+
+  it('proposes the receipts of a supplier of a debit whose amounts add up (rule customer, never strong)', () => {
+    const result = proposeSettlements(debit(), [rec('1', 100_00, '2026-01-01'), rec('2', 200_00, '2026-02-01'), rec('3', 55_00, '2026-03-01')], none);
+    expect(ids(result)).toEqual([['1', '2']]);
+    expect(result.proposals[0]).toMatchObject({ rule: 'customer', strong: false, ambiguous: false });
+  });
+
+  it('knows a supplier by the IBAN the receipts name', () => {
+    const result = proposeSettlements(
+      debit({ counterpartyName: 'Other', counterpartyIban: 'AT611904300234573201' }),
+      [rec('1', 100_00, '2026-01-01', { name: 'X', ibans: ['AT611904300234573201'] }), rec('2', 200_00, '2026-02-01', { name: 'X', ibans: ['AT611904300234573201'] })],
+      none,
+    );
+    expect(ids(result)).toEqual([['1', '2']]);
+    expect(result.proposals[0]?.reasons).toEqual([{ code: 'iban_known', iban: 'AT611904300234573201', source: 'receipt_hint' }]);
+  });
+
+  it('groups receipts by the supplier name and does not mix two suppliers', () => {
+    const result = proposeSettlements(debit({ counterpartyName: null, counterpartyIban: 'AT611904300234573201' }), [rec('1', 100_00, '2026-01-01', { ibans: ['AT611904300234573201'] }), rec('2', 200_00, '2026-02-01', { name: 'Other GmbH', ibans: ['AT611904300234573201'] })], none);
+    expect(result.proposals).toEqual([]);
+  });
+
+  it('does not mix invoices and receipts of one name in a customer combination', () => {
+    const result = proposeSettlements(tx(), [inv('1', 100_00, '2026-01-01'), rec('2', 200_00, '2026-02-01')], none);
+    expect(result.proposals).toEqual([]);
+  });
+
+  it('finds invoices and receipts together by number (a credit with an income receipt)', () => {
+    const result = proposeSettlements(tx({ remittances: ['RE-2026-0001 ER-0002'], counterpartyName: null }), [inv('1', 100_00, '2026-01-01'), rec('2', 200_00, '2026-02-01', { receiptDirection: 'income' })], none);
+    expect(result.proposals).toHaveLength(1);
+    expect(result.proposals[0]).toMatchObject({ rule: 'numbers', difference: 0, strong: true, ambiguous: false });
+    expect(result.proposals[0]?.documents.map((document) => document.kind)).toEqual(['invoice', 'receipt']);
+  });
+
+  it('is strong for a debit whose remittance names two receipts that add up', () => {
+    const result = proposeSettlements(debit({ remittances: ['ER-0001 ER-0002'], counterpartyName: null }), [rec('1', 100_00, '2026-01-01'), rec('2', 200_00, '2026-02-01'), rec('3', 7_00, '2026-01-01')], none);
+    expect(result.proposals).toHaveLength(1);
+    expect(result.proposals[0]).toMatchObject({ rule: 'numbers', difference: 0, strong: true });
+  });
+
+  it('is not strong when one shared reference (a customer number) found them all', () => {
+    const shared = { numbers: ['KD-778899'] };
+    const result = proposeSettlements(tx({ remittances: ['Kundennummer KD-778899'] }), [rec('1', 100_00, '2026-01-01', shared), rec('2', 200_00, '2026-02-01', shared)], none);
+    expect(result.proposals[0]).toMatchObject({ rule: 'numbers', difference: 0, strong: false });
+  });
+
+  it('is not strong when the sum differs', () => {
+    const result = proposeSettlements(debit({ remaining: 298_00, remittances: ['ER-0001 ER-0002'], counterpartyName: null }), [rec('1', 100_00, '2026-01-01'), rec('2', 200_00, '2026-02-01')], none);
+    expect(result.proposals[0]).toMatchObject({ rule: 'numbers', difference: -2_00, strong: false });
+  });
+
+  it('is not strong for a customer combination, though it adds up exactly', () => {
+    const result = proposeSettlements(tx(), [inv('1', 100_00, '2026-01-01'), inv('2', 200_00, '2026-02-01')], none);
+    expect(result.proposals[0]).toMatchObject({ rule: 'customer', difference: 0, strong: false });
+  });
+});
+
+describe('a number contained in another number', () => {
+  // "2026-00012" is contained in "2026-000123": a remittance that names the first also contains the second
+  const longer = (id: string, number: string, amount: number, date: string): SettleCandidate => inv(id, amount, date, { number, numbers: [number] });
+  const remittances = ['Rechnung 2026-00012 bezahlt'];
+
+  it('takes the one subset that adds up exactly, and drops the document that is only contained', () => {
+    const result = proposeSettlements(
+      tx({ remaining: 300_00, remittances, counterpartyName: null }),
+      [longer('1', '2026-0001', 100_00, '2026-01-01'), longer('2', '2026-00012', 200_00, '2026-02-01'), longer('3', '2026-000123', 55_00, '2026-03-01')],
+      none,
+    );
+    expect(ids(result)).toEqual([['1', '2']]);
+    expect(result.proposals[0]).toMatchObject({ rule: 'numbers', difference: 0, ambiguous: false, strong: true });
+  });
+
+  it('proposes the best subset with ambiguous when several add up', () => {
+    const result = proposeSettlements(
+      tx({ remaining: 300_00, remittances: ['2026-00012 2026-00013 2026-00014 2026-00015'], counterpartyName: null }),
+      [longer('1', '2026-00012', 100_00, '2026-01-01'), longer('2', '2026-00013', 200_00, '2026-02-01'), longer('3', '2026-00014', 150_00, '2026-03-01'), longer('4', '2026-00015', 150_00, '2026-04-01')],
+      none,
+    );
+    expect(result.proposals).toHaveLength(1);
+    expect(ids(result)).toEqual([['1', '2']]);
+    expect(result.proposals[0]).toMatchObject({ rule: 'numbers', difference: 0, ambiguous: true, strong: false });
+  });
+
+  it('proposes all of them with the difference when no subset adds up', () => {
+    const result = proposeSettlements(
+      tx({ remaining: 250_00, remittances: ['2026-00012 2026-00013 2026-00014'], counterpartyName: null }),
+      [longer('1', '2026-00012', 100_00, '2026-01-01'), longer('2', '2026-00013', 200_00, '2026-02-01'), longer('3', '2026-00014', 5_00, '2026-03-01')],
+      none,
+    );
+    expect(ids(result)).toEqual([['1', '2', '3']]);
+    expect(result.proposals[0]).toMatchObject({ rule: 'numbers', sum: 305_00, difference: -55_00, strong: false });
+  });
+
+  it('is not strong when the search was cut', () => {
+    const many = Array.from({ length: 20 }, (_, index) => longer(String(index + 1), `2026-${String(10_000 + index)}`, 1_00 + index, `2026-01-${String(index + 1).padStart(2, '0')}`));
+    const result = proposeSettlements(tx({ remaining: 7_77, remittances: [many.map((document) => document.number).join(' ')], counterpartyName: null }), many, none, 50);
+    expect(result.searchCut).toBe(true);
+    expect(result.proposals.every((proposal) => !proposal.strong)).toBe(true);
+  });
+});
+
+describe('a single document beside a numbers group', () => {
+  it('gives the numbers proposal that adds up exactly, though another single document of the customer equals the amount', () => {
+    const result = proposeSettlements(
+      tx({ remittances: ['RE-2026-0001 RE-2026-0002'] }),
+      [inv('1', 100_00, '2026-01-01'), inv('2', 200_00, '2026-02-01'), inv('3', 300_00, '2026-03-01')],
+      none,
+    );
+    expect(ids(result)).toEqual([['1', '2']]);
+    expect(result.proposals[0]).toMatchObject({ rule: 'numbers', difference: 0, strong: true });
+  });
+
+  it('gives none when the numbers do not add up and a single one equals the amount', () => {
+    const result = proposeSettlements(tx({ remittances: ['RE-2026-0001 RE-2026-0002'] }), [inv('1', 100_00, '2026-01-01'), inv('2', 150_00, '2026-02-01'), inv('3', 300_00, '2026-03-01')], none);
     expect(result.proposals).toEqual([]);
   });
 });

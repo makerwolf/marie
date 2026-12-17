@@ -306,3 +306,67 @@ describe('reasons', () => {
     expect(reasons({ ...GOOD, dueDate: '01.03.2026' }, 'dueDate', [...TEXT, '01.03.2026'])).toContain('date_order_broken');
   });
 });
+
+describe('text read by the text recognition (ADR-0059)', () => {
+  const read = (raw: Intermediate, lines: readonly string[]) => withConfidence(convert(raw), buildEvidence(lines, layoutFromStrings(lines), 'ocr')).fields;
+
+  it('confirms a value as a text layer does, under a code of its own', () => {
+    const fields = read(GOOD, TEXT);
+    expect(fields.gross).toMatchObject({ confidence: 0.97, reasons: ['ocr_grounded', 'role_confirmed', 'arithmetic_ok'] });
+    expect(fields.supplierName).toMatchObject({ confidence: CONFIDENCE.text.grounded });
+  });
+
+  it('a value it did not read is unconfirmed, not contradicted', () => {
+    const without = TEXT.filter((line) => !/Gesamtbetrag|RE-2026/.test(line));
+    const ocr = read(GOOD, without);
+    expect(ocr.gross).toMatchObject({ confidence: CONFIDENCE.amount.noTextLayer.pass, reasons: ['ocr_not_found', 'arithmetic_ok'] });
+    expect(ocr.documentNumber).toMatchObject({ confidence: CONFIDENCE.text.noTextLayer, reasons: ['ocr_not_found', 'format_ok'] });
+    // the same gap in a text layer speaks against the value
+    expect(withConfidence(convert(GOOD), evidenceOf(without)).fields.documentNumber).toMatchObject({ confidence: CONFIDENCE.text.ungrounded, reasons: ['not_grounded', 'format_ok'] });
+  });
+
+  it('still says when the sums do not add up', () => {
+    expect(read({ ...GOOD, grossTotal: '130,00' }, TEXT).gross).toMatchObject({ confidence: CONFIDENCE.amount.fail });
+  });
+});
+
+describe('a value that needs no label (ADR-0059 "Without a label")', () => {
+  const read = (raw: Intermediate, lines: readonly string[], source: 'ocr' | 'text_layer' = 'ocr') => withConfidence(convert(raw), buildEvidence(lines, layoutFromStrings(lines), source)).fields;
+  const TILL: Intermediate = {
+    ...GOOD, documentKind: 'till_receipt', supplierAddress: '', supplierVatId: '', documentNumber: '', dueDate: '', serviceDateFrom: '', serviceDateTo: '',
+    netTotal: '', taxTotal: '', grossTotal: '12,40', taxLines: [], iban: '',
+  };
+  const BON = ['Probehandel GmbH', 'Danke für Ihren Einkauf', '15.03.2026  14:22', 'Parkschein  12,40'];
+
+  it('the only date on a scan is the date of the receipt; the service date read from it stays to be checked', () => {
+    const fields = read({ ...TILL, serviceDateFrom: '15.03.2026', serviceDateTo: '15.03.2026' }, BON);
+    expect(fields.issueDate).toMatchObject({ confidence: CONFIDENCE.role.only, reasons: ['ocr_grounded', 'role_unknown', 'only_on_document'] });
+    expect(fields.serviceDate).toMatchObject({ confidence: CONFIDENCE.role.contestedCap, reasons: ['ocr_grounded', 'role_unknown', 'shared_occurrence'] });
+  });
+
+  it('not with a second date, not in a text layer, not under the label of another date', () => {
+    expect(read(TILL, [...BON, '01.04.2026']).issueDate).toMatchObject({ confidence: CONFIDENCE.role.date.unknown });
+    expect(read(TILL, BON, 'text_layer').issueDate).toMatchObject({ confidence: CONFIDENCE.role.date.unknown });
+    expect(read(TILL, ['Probehandel GmbH', 'Danke für Ihren Einkauf', 'Bestelldatum 15.03.2026']).issueDate).toMatchObject({ confidence: CONFIDENCE.role.conflict });
+  });
+
+  it('the only amount of money is the total, on a scan and in a text layer', () => {
+    for (const source of ['ocr', 'text_layer'] as const) expect(read(TILL, BON, source).gross).toMatchObject({ confidence: CONFIDENCE.role.only, reasons: expect.arrayContaining(['only_on_document']) });
+    expect(read(TILL, [...BON, 'Kaffee  3,20']).gross).toMatchObject({ confidence: CONFIDENCE.role.amount.unknown.none });
+    expect(read({ ...TILL, grossTotal: '12,90' }, BON).gross).toMatchObject({ reasons: ['ocr_not_found'] });
+  });
+
+  const PAID = ['Probehandel GmbH', 'Datum 15.03.2026', 'Netto 100,00', 'MwSt 20,00', 'Summe 120,00', 'Bezahlt 120,00'];
+  const SUMS: Intermediate = { ...TILL, netTotal: '100,00', taxTotal: '20,00', grossTotal: '120,00' };
+
+  it('a total that also stands beside a way of paying is no doubt when it is the largest amount and the sums add up', () => {
+    expect(read(SUMS, PAID).gross).toMatchObject({ confidence: CONFIDENCE.role.amount.confirmed.pass, reasons: ['ocr_grounded', 'role_confirmed', 'largest_amount', 'arithmetic_ok'] });
+  });
+
+  it('it stays a doubt with a larger amount, without a sum, and beside the label of the net amount', () => {
+    const doubt = { confidence: CONFIDENCE.role.ambiguousCap, reasons: expect.arrayContaining(['role_ambiguous']) };
+    expect(read(SUMS, [...PAID, 'Gegeben 150,00']).gross).toMatchObject(doubt);
+    expect(read({ ...SUMS, netTotal: '', taxTotal: '' }, PAID).gross).toMatchObject(doubt);
+    expect(read(SUMS, [...PAID, 'Zwischensumme 120,00']).gross).toMatchObject(doubt);
+  });
+});

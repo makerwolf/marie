@@ -221,7 +221,7 @@ describe('authorization code flow with PKCE', () => {
     expect((claims.exp ?? 0) - (claims.iat ?? 0)).toBeLessThanOrEqual(300);
 
     const client = await mcpClient(app, accessToken);
-    const names = (await client.listTools()).tools.map((tool) => tool.name);
+    const names = (await client.listTools()).tools.map((tool) => tool.name).filter((name) => name !== 'guide.read');
     expect(names).toEqual(['demo.notes.add', 'demo.notes.list', 'demo.notes.remove']);
 
     // A draft command runs and is audited with the grant from the token.
@@ -289,7 +289,7 @@ describe('authorization code flow with PKCE', () => {
     expect(decodeJwt(secondBody['access_token'] ?? '')['grant_id']).toBe(decodeJwt(tokens['access_token'] ?? '')['grant_id']);
     expect(String(secondBody['scope'])).toBe('notes:read');
     // The refreshed access token works.
-    expect((await (await mcpClient(app, secondBody['access_token'] ?? '')).listTools()).tools.map((t) => t.name)).toEqual(['demo.notes.list']);
+    expect((await (await mcpClient(app, secondBody['access_token'] ?? '')).listTools()).tools.map((t) => t.name).filter((name) => name !== 'guide.read')).toEqual(['demo.notes.list']);
 
     // The old refresh token is refused ...
     const reused = await refresh(first);

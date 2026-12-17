@@ -260,3 +260,74 @@ describe('marks of a model proposal on the review fields', () => {
     expect(markOf('Supplier VAT ID')).toHaveTextContent('Please check');
   });
 });
+
+describe('marks of a proposal of the rules over the text of a PDF (ADR-0060)', () => {
+  const rulesReceipt = (fields: unknown[]) =>
+    receipt({
+      extraction: { method: 'rules', outcome: 'applied', pipelineVersion: 'text-rules-2', durationMs: 8, problems: [], fields, createdAt: '2026-12-17T10:00:00Z' },
+      extractionState: { providerOn: false, provider: null, model: null, setting: 'undecided' as const, jobRunning: false },
+    });
+
+  it('says where a supplier name comes from: the books, not the document, quiet when by VAT id, to look at when by search', () => {
+    show(rulesReceipt([field('supplierName', 'supported', ['name_by_vat_id'])]));
+    expect(markOf('Lieferant')).toHaveTextContent('Aus Ihren Kontakten oder Belegen');
+    expect(markOf('Lieferant')).toHaveTextContent('Er stammt aus Ihren Kontakten oder früheren Belegen mit dieser UID.');
+    expect(markOf('Lieferant')).not.toHaveTextContent('Im Dokument gefunden');
+  });
+
+  it('asks for a look at a name found by search, and at a date beside a general label', () => {
+    show(rulesReceipt([field('supplierName', 'check', ['name_by_search']), field('issueDate', 'check', ['label_generic'])]));
+    expect(markOf('Lieferant')).toHaveTextContent('Bitte prüfen');
+    expect(markOf('Lieferant')).toHaveTextContent('passt zu genau einem Ihrer Kontakte');
+    expect(markOf('Belegdatum')).toHaveTextContent('nicht „Rechnungsdatum“');
+  });
+
+  it('counts the fields of a rules run like those of a model run', () => {
+    const detail = rulesReceipt([field('supplierName', 'check', ['name_by_search']), field('documentNumber', 'supported')]);
+    expect(fieldsToLookAt(detail.extraction as unknown as ModelRun)).toBe(1);
+  });
+
+  it('speaks English', () => {
+    show(rulesReceipt([field('supplierName', 'supported', ['name_by_vat_id'])]), { locale: 'en' });
+    expect(markOf('Supplier')).toHaveTextContent('From your contacts or receipts');
+  });
+});
+
+describe('marks of a model run next to the rules (ADR-0060 slice 3)', () => {
+  const jointReceipt = (fields: unknown[]) =>
+    receipt({
+      extraction: { method: 'model', outcome: 'applied', provider: 'ollama', model: 'qwen-vision:7b', modelDigest: null, pipelineVersion: 'p+text-rules-2-joint-1', durationMs: 1, problems: [], fields, createdAt: '2026-12-17T10:00:00Z' },
+    });
+
+  it('says what differs first, before every other reason, and the field is never quiet', () => {
+    show(jointReceipt([field('documentNumber', 'check', ['not_grounded', 'readers_differ']), field('supplierName', 'check', ['name_by_vat_id', 'readers_differ'])]));
+    expect(markOf('Belegnummer')).toHaveTextContent('Bitte prüfen');
+    expect(markOf('Belegnummer')).toHaveTextContent('MARIE und das Modell haben hier Verschiedenes gelesen');
+    expect(markOf('Belegnummer')).not.toHaveTextContent('Nicht im Text des Dokuments gefunden.');
+    // a name from the books that the model contradicts says the difference, not only where it comes from
+    expect(markOf('Lieferant')).toHaveTextContent('Das Modell hat einen anderen Namen gelesen. Eingetragen ist der Name aus Ihren Kontakten oder früheren Belegen mit dieser UID.');
+    expect(markOf('Lieferant')).toHaveTextContent('Bitte prüfen');
+  });
+
+  it('does not claim that a kind the readers differ on comes from the text', () => {
+    show(jointReceipt([field('kind', 'check', ['kind_keyword', 'readers_differ'])]));
+    expect(markOf('Art des Belegs')).toHaveTextContent('MARIE und das Modell haben die Art des Belegs verschieden gelesen.');
+    expect(markOf('Art des Belegs')).not.toHaveTextContent('Eingetragen ist');
+  });
+
+  it('keeps a quiet name from the books quiet and with its sentence, and needs no sentence for agree or read by rules', () => {
+    show(jointReceipt([field('supplierName', 'supported', ['name_by_vat_id']), field('documentNumber', 'supported', ['grounded', 'readers_agree']), field('issueDate', 'supported', ['grounded', 'read_by_rules'])]));
+    expect(markOf('Lieferant')).toHaveTextContent('Er stammt aus Ihren Kontakten oder früheren Belegen mit dieser UID.');
+    expect(markOf('Lieferant')).not.toHaveTextContent('Verschiedenes');
+    expect(markOf('Belegnummer')).toHaveTextContent('Im Dokument gefunden');
+    expect(markOf('Belegnummer').querySelector('.mark-reason')).toBeNull();
+    expect(markOf('Belegdatum').querySelector('.mark-reason')).toBeNull();
+  });
+
+  it('counts a field where the readers differ as one to look at, and speaks English', () => {
+    const detail = jointReceipt([field('documentNumber', 'check', ['readers_differ']), field('issueDate', 'supported', ['readers_agree'])]);
+    expect(fieldsToLookAt(detail.extraction as unknown as ModelRun)).toBe(1);
+    show(detail, { locale: 'en' });
+    expect(markOf('Document number')).toHaveTextContent('MARIE and the model read different things here');
+  });
+});

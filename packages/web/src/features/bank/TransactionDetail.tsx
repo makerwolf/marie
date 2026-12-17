@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '@tanstack/react-router';
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
+import { Fragment, useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { callCommand } from '../../api/client';
 import { commandQuery, useCan } from '../../api/hooks';
 import { useI18n } from '../../i18n';
@@ -10,11 +10,15 @@ import { EntryLines } from '../journal/JournalDetail';
 import { SettlementHint } from '../journal/SettlementParts';
 import { BookWithoutDocument, type BookResult } from './BookWithoutDocument';
 import { CustomerCredit } from './CustomerCredit';
+import { ExistingEntries, FindEntry } from './ExistingEntries';
 import { counterpartyOf, type BankAccount, type Transaction, type TransactionLink } from './bankModel';
 import { useRefreshBank } from './bankQueries';
 import { FindDocument, PartAmountField, Suggestions, type MatchResult } from './Matching';
 import { SignedAmount, StateBadge } from './parts';
 import { SeriesProposalDetail } from './SeriesProposals';
+import { StrongEntry } from './StrongEntry';
+import { StrongMatch } from './StrongMatch';
+import { StrongSettlement } from './StrongSettlement';
 import { SettleSection, type SettleResult } from './SettleEditor';
 import { InquiryPanel } from '../inquiries/InquiryPanel';
 import styles from './Bank.module.css';
@@ -209,19 +213,31 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
   const refresh = useRefreshBank();
   const canWrite = useCan('bank:write');
   const query = useQuery({ ...commandQuery('bank_transaction.get', { id: transactionId }, 0), refetchOnMount: 'always' });
-  const [justCreated, setJustCreated] = useState<{ entryId: string; warnings: readonly { code: string; lineIndex: number; message: string }[] } | undefined>(undefined);
+  const [justCreated, setJustCreated] = useState<{ entryId: string; warnings: readonly { code: string; lineIndex: number; message: string }[]; linked: { status: string; sequenceNo: number | null } | undefined } | undefined>(undefined);
   const [unmatching, setUnmatching] = useState<TransactionLink | undefined>(undefined);
   const [ignoring, setIgnoring] = useState(false);
   const [partText, setPartText] = useState('');
+  const [partOpen, setPartOpen] = useState(false);
   const headingId = useId();
   const dataHeading = useRef<HTMLHeadingElement>(null);
+  const linksHeading = useRef<HTMLHeadingElement>(null);
 
   const unignore = useMutation({
     mutationFn: () => callCommand('bank_transaction.unignore', { id: transactionId }),
     onSuccess: refresh,
   });
 
-  useEffect(() => setJustCreated(undefined), [transactionId]);
+  // An entry linked that is posted already has no draft block to take the keyboard: it goes to the heading of the linked bookings.
+  useEffect(() => {
+    if (justCreated?.linked !== undefined && justCreated.linked.status === 'posted') linksHeading.current?.focus({ preventScroll: true });
+  }, [justCreated]);
+
+  useEffect(() => {
+    setJustCreated(undefined);
+    // another transaction: the part payment is closed again and nothing typed stays
+    setPartOpen(false);
+    setPartText('');
+  }, [transactionId]);
 
   if (query.isError) {
     return (
@@ -249,27 +265,42 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
   const canMatch = canWrite && transaction.state === 'open' && transaction.openAmount !== 0;
   const canIgnore = canWrite && (transaction.state === 'open' || transaction.state === 'before_start') && counting.length === 0;
 
-  const onCreated = async (result: MatchResult | BookResult | SettleResult): Promise<void> => {
+  const onCreated = async (result: MatchResult | BookResult | SettleResult, linked = false): Promise<void> => {
     // The draft is known now: show it, and put the keyboard on "Buchen".
     client.setQueryData(['command', 'bank_transaction.get', { id: transactionId }], { transaction: result.transaction });
     client.setQueryData(['command', 'journal.get', { id: result.entry.id }], result.entry);
-    setJustCreated({ entryId: result.entry.id, warnings: result.warnings });
+    setJustCreated({ entryId: result.entry.id, warnings: result.warnings, linked: linked ? { status: result.entry.status, sequenceNo: result.entry.sequenceNo ?? null } : undefined });
     await refresh();
   };
 
-  return (
-    <div className="stack-lg" data-testid="transaction-detail" data-state={transaction.state}>
-      {showHeader && (
-        <header className="cluster-between">
-          <h2 id={headingId} className="h3">
-            {name ?? t('bankTx.noCounterparty')}
-          </h2>
-          <button type="button" className="btn btn-quiet btn-sm" onClick={onClose}>
-            {t('bankTx.close')}
-          </button>
-        </header>
-      )}
-
+  // The blocks carry keys, so that the panel can reorder them (an open transaction puts the inquiry after the ways to book) without
+  // mounting one of them again.
+  const blocks: ReactNode[] = [];
+  if (showHeader) {
+    blocks.push(
+      <Fragment key="header">
+      <header className="cluster-between">
+        <h2 id={headingId} className="h3">
+          {name ?? t('bankTx.noCounterparty')}
+        </h2>
+        <button type="button" className="btn btn-quiet btn-sm" onClick={onClose}>
+          {t('bankTx.close')}
+        </button>
+      </header>
+      </Fragment>,
+    );
+  }
+  // The card of an entry booked already, else the card of a collective payment, else the card of a single match (strongView.ts decides which;
+  // all render nothing otherwise).
+  if (canMatch) {
+    blocks.push(
+      <StrongEntry key="strong-entry" transaction={transaction} onLinked={(result) => void onCreated(result, true)} />,
+      <StrongSettlement key="strong-settlement" transaction={transaction} onSettled={(result) => void onCreated(result)} />,
+      <StrongMatch key="strong" transaction={transaction} onMatched={(result) => void onCreated(result)} />,
+    );
+  }
+  blocks.push(
+    <Fragment key="data">
       <section className="stack" aria-labelledby={`${headingId}-data`}>
         <div className="cluster-between">
           <h3 id={`${headingId}-data`} ref={dataHeading} tabIndex={-1} className="h3">
@@ -326,33 +357,51 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
           </div>
         )}
       </section>
-
-      {transaction.state === 'ignored' && (
-        <Alert kind="info" title={t('bankTx.ignored.title')}>
-          <span data-testid="ignored-reason">{transaction.ignoredReason}</span>
-          {transaction.ignoredAt !== null && <small>{dateTime(transaction.ignoredAt)}</small>}
-          {canWrite && (
-            <p>
-              <button type="button" className="btn btn-sm" disabled={unignore.isPending} onClick={() => unignore.mutate()} data-testid="unignore">
-                {t('bankTx.unignore')}
-              </button>
-            </p>
-          )}
-          {unignore.error !== null && <ErrorNotice error={unignore.error} />}
-        </Alert>
-      )}
-
-      {transaction.state === 'before_start' && (
-        <Alert kind="info" live={false}>
-          <span>{t('bankTx.beforeStart', { date: account === undefined ? '' : date(account.startDate) })}</span>
-        </Alert>
-      )}
-
+    </Fragment>,
+  );
+  if (transaction.state === 'ignored') {
+    blocks.push(
+      <Fragment key="ignored">
+      <Alert kind="info" title={t('bankTx.ignored.title')}>
+        <span data-testid="ignored-reason">{transaction.ignoredReason}</span>
+        {transaction.ignoredAt !== null && <small>{dateTime(transaction.ignoredAt)}</small>}
+        {canWrite && (
+          <p>
+            <button type="button" className="btn btn-sm" disabled={unignore.isPending} onClick={() => unignore.mutate()} data-testid="unignore">
+              {t('bankTx.unignore')}
+            </button>
+          </p>
+        )}
+        {unignore.error !== null && <ErrorNotice error={unignore.error} />}
+      </Alert>
+      </Fragment>,
+    );
+  }
+  if (transaction.state === 'before_start') {
+    blocks.push(
+      <Fragment key="before-start">
+      <Alert kind="info" live={false}>
+        <span>{t('bankTx.beforeStart', { date: account === undefined ? '' : date(account.startDate) })}</span>
+      </Alert>
+      </Fragment>,
+    );
+  }
+  // An open transaction without a link has nothing to say here; the way to link comes below.
+  if (!(canMatch && transaction.links.length === 0)) {
+    blocks.push(
+      <Fragment key="links">
       <section className="stack" aria-labelledby={`${headingId}-links`}>
-        <h3 id={`${headingId}-links`} className="h3">
+        <h3 id={`${headingId}-links`} ref={linksHeading} tabIndex={-1} className="h3">
           {t('bankTx.links')}
         </h3>
-        {justCreated !== undefined && (
+        {justCreated?.linked !== undefined && (
+          <Alert kind="ok" title={t('bankTx.linked.title')}>
+            <span data-testid="linked-message">
+              {justCreated.linked.status === 'posted' ? t('bankTx.linked.posted', { number: justCreated.linked.sequenceNo ?? '' }) : t('bankTx.linked.draft')}
+            </span>
+          </Alert>
+        )}
+        {justCreated !== undefined && justCreated.linked === undefined && (
           <Alert kind="ok" title={t('bankTx.created.title')}>
             <span>{t('bankTx.created.body')}</span>
             {justCreated.warnings.length > 0 && (
@@ -439,42 +488,74 @@ export function TransactionDetail({ transactionId, bankAccounts, onClose, showHe
           </ul>
         )}
       </section>
-
-      <InquiryPanel subject={{ kind: 'bank_transaction', id: transaction.id }} />
-
-      {canMatch && (
-        <>
-          <SeriesProposalDetail transactionId={transaction.id} onBooked={(booked) => void onCreated({ transaction: booked.transaction, entry: booked.entry, warnings: [] })} />
-          <section className="stack" aria-labelledby={`${headingId}-suggest`}>
-            <div className="cluster-between">
-              <h3 id={`${headingId}-suggest`} className="h3">
-                {t('bankSuggest.title')}
-              </h3>
-              {transaction.matchedAmount !== 0 && <p className="muted">{t('bankSuggest.remaining', { amount: money(transaction.openAmount, transaction.currency) })}</p>}
-            </div>
-            <PartAmountField text={partText} onChange={setPartText} transaction={transaction} />
-            <Suggestions transaction={transaction} onMatched={(result) => void onCreated(result)} partText={partText} />
-          </section>
-          <FindDocument transaction={transaction} onMatched={(result) => void onCreated(result)} partText={partText} />
-          <SettleSection key={`settle-${transaction.id}`} transaction={transaction} onSettled={(result) => void onCreated(result)} />
-          <CustomerCredit key={`credit-${transaction.id}`} transaction={transaction} />
-          <BookWithoutDocument key={transaction.id} transaction={transaction} bankAccounts={bankAccounts} onBooked={(result) => void onCreated(result)} />
-        </>
-      )}
-
-      {canIgnore && (
-        <section className="stack-sm" aria-labelledby={`${headingId}-ignore`}>
-          <h3 id={`${headingId}-ignore`} className="h3">
-            {t('bankIgnore.heading')}
+      </Fragment>,
+    );
+  }
+  const inquiry = <InquiryPanel key="inquiry" subject={{ kind: 'bank_transaction', id: transaction.id }} />;
+  if (!canMatch) blocks.push(inquiry);
+  if (canMatch) {
+    blocks.push(
+      <SeriesProposalDetail key="series" transactionId={transaction.id} onBooked={(booked) => void onCreated({ transaction: booked.transaction, entry: booked.entry, warnings: [] })} />,
+      <ExistingEntries key="existing-entries" transaction={transaction} onLinked={(result) => void onCreated(result, true)} />,
+      <section key="suggest" className="stack" aria-labelledby={`${headingId}-suggest`}>
+        <div className="cluster-between">
+          <h3 id={`${headingId}-suggest`} className="h3">
+            {t('bankSuggest.title')}
           </h3>
-          <p className="muted">{t('bankIgnore.lead')}</p>
-          <div>
-            <button type="button" className="btn" onClick={() => setIgnoring(true)} data-testid="ignore">
-              {t('bankIgnore.button')}
-            </button>
-          </div>
-        </section>
-      )}
+          {transaction.matchedAmount !== 0 && <p className="muted">{t('bankSuggest.remaining', { amount: money(transaction.openAmount, transaction.currency) })}</p>}
+        </div>
+        <Suggestions transaction={transaction} onMatched={(result) => void onCreated(result)} partText={partText} />
+      </section>,
+    );
+    // A part payment is rare and applies to money received only: the field is closed, and what was typed goes when it closes.
+    if (transaction.amount > 0) {
+      blocks.push(
+        <details
+          key="part"
+          className={styles['partDetails']}
+          open={partOpen}
+          onToggle={(event) => {
+            const isOpen = event.currentTarget.open;
+            setPartOpen(isOpen);
+            if (!isOpen) setPartText('');
+          }}
+          data-testid="bank-part-details"
+        >
+          <summary>{t('bankPart.summary')}</summary>
+          <PartAmountField text={partText} onChange={setPartText} transaction={transaction} />
+        </details>,
+      );
+    }
+    blocks.push(
+      <FindDocument key="find" transaction={transaction} onMatched={(result) => void onCreated(result)} partText={partText} />,
+      <FindEntry key={`find-entry-${transaction.id}`} transaction={transaction} onLinked={(result) => void onCreated(result, true)} />,
+      <SettleSection key={`settle-${transaction.id}`} transaction={transaction} onSettled={(result) => void onCreated(result)} />,
+      <CustomerCredit key={`credit-${transaction.id}`} transaction={transaction} />,
+      <BookWithoutDocument key={transaction.id} transaction={transaction} bankAccounts={bankAccounts} onBooked={(result) => void onCreated(result)} />,
+      inquiry,
+    );
+  }
+  if (canIgnore) {
+    blocks.push(
+      <Fragment key="ignore">
+      <section className="stack-sm" aria-labelledby={`${headingId}-ignore`}>
+        <h3 id={`${headingId}-ignore`} className="h3">
+          {t('bankIgnore.heading')}
+        </h3>
+        <p className="muted">{t('bankIgnore.lead')}</p>
+        <div>
+          <button type="button" className="btn" onClick={() => setIgnoring(true)} data-testid="ignore">
+            {t('bankIgnore.button')}
+          </button>
+        </div>
+      </section>
+      </Fragment>,
+    );
+  }
+
+  return (
+    <div className="stack-lg" data-testid="transaction-detail" data-state={transaction.state}>
+      {blocks}
 
       <UnmatchDialog transactionId={transaction.id} link={unmatching} onClose={() => setUnmatching(undefined)} />
       <IgnoreDialog transactionId={transaction.id} open={ignoring} onClose={() => setIgnoring(false)} />

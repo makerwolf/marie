@@ -50,7 +50,17 @@ export interface ModelPrediction {
     readonly documentKind?: PredictedField<ReceiptKind> | undefined;
     /** What was bought on the document as a whole; used for the line made from the totals. */
     readonly subject?: PredictedField<string> | undefined;
+    /** A note of the text layer that says what kind of supply the document is (ADR-0057 "A tax note on the document"). */
+    readonly taxNote?: PredictedField<'intra_community_supply'> | undefined;
   };
+}
+
+/** Where the tax code of a proposed line comes from: the history, the default of its category, or a note printed on the document. */
+export type LineTaxCodeSource = TaxCodeSource | 'document_note';
+
+/** The code a run proposes on the lines without tax when the document says it is an intra-Community supply (resolved by the command from the country module). */
+export interface DocumentNoteCode {
+  readonly taxCodeKey: string;
 }
 
 /** The longest description a line holds. */
@@ -149,7 +159,13 @@ function lineFromTotals(
  * the extractor's own arithmetic check of the breakdown passed (`arithmetic_ok` among its reasons, no `arithmetic_failed`).
  * A credit note carries positive amounts, as `receipt.update` wants them: the extractor's negative amounts are turned.
  */
-export function proposeFromPrediction(prediction: ModelPrediction, currentKind: ReceiptKind, direction: ReceiptDirection = 'expense', assignment?: LineAssignment): ModelProposal {
+export function proposeFromPrediction(
+  prediction: ModelPrediction,
+  currentKind: ReceiptKind,
+  direction: ReceiptDirection = 'expense',
+  assignment?: LineAssignment,
+  noteCode?: DocumentNoteCode | null,
+): ModelProposal {
   const f = prediction.fields;
   const fields: StoredExtractionField[] = [];
   const meta = (field: PredictedField<unknown> | undefined): { confidence: number | null; reasons: string[] } => ({
@@ -163,7 +179,11 @@ export function proposeFromPrediction(prediction: ModelPrediction, currentKind: 
   // The direction of the receipt never changes by a run: a kind it does not offer becomes `other`.
   const proposed: ReceiptKind = f.documentKind?.value ?? currentKind;
   const kind: ReceiptKind = kindFitsDirection(direction, proposed) ? proposed : 'other';
-  const turn = (value: number): number => (kind === 'credit_note' && value < 0 ? -value : value);
+  // A "Gutschrift" that a customer or platform writes is self-billing, an income receipt of the kind `other` (the kind does not fit the direction). Its amounts are
+  // negative only by the convention for credit notes (`sign_inferred`), not as printed: they are turned back, as for a credit note of an expense receipt (ADR-0060).
+  const signInferred = [f.net, f.tax, f.gross, f.taxBreakdown].some((field) => field?.reasons?.includes('sign_inferred') === true);
+  const selfBilling = direction === 'income' && f.documentKind?.value === 'credit_note' && signInferred;
+  const turn = (value: number): number => ((kind === 'credit_note' || selfBilling) && value < 0 ? -value : value);
   const patch: { -readonly [K in keyof ReceiptPatch]: ReceiptPatch[K] } = {};
 
   if (f.documentKind?.value != null) {
@@ -249,6 +269,7 @@ export function proposeFromPrediction(prediction: ModelPrediction, currentKind: 
     }
   }
   if (assignment !== undefined) assignCategories(lines, assignment, fields);
+  if (noteCode != null && direction === 'expense' && f.taxNote?.value === 'intra_community_supply') applyDocumentNote(lines, noteCode.taxCodeKey, fields);
   if (fields.length === 0) problems.push(problemOf('nothing_found'));
 
   return { patch, lines, kind, fields, problems, subjects };
@@ -268,7 +289,7 @@ export function lineSubjectsOf(prediction: ModelPrediction): (string | null)[] {
  */
 function assignCategories(lines: NewReceiptLine[], assignment: LineAssignment, fields: StoredExtractionField[]): void {
   const categories: { position: number; accountId: string }[] = [];
-  const codes: { position: number; taxCodeKey: string; source: TaxCodeSource }[] = [];
+  const codes: { position: number; taxCodeKey: string; source: LineTaxCodeSource }[] = [];
   lines.forEach((line, position) => {
     const accountId = assignment.categories[position] ?? null;
     if (accountId === null || !assignment.environment.categoryUsable(accountId)) return;
@@ -280,10 +301,37 @@ function assignCategories(lines: NewReceiptLine[], assignment: LineAssignment, f
   });
   if (categories.length === 0) return;
   fields.push({ name: 'lineCategories', value: categories, confidence: null, reasons: ['assigned_from_subject'] });
-  if (codes.length > 0) fields.push({ name: 'lineTaxCodes', value: codes, confidence: null, reasons: [...new Set(codes.map((code) => (code.source === 'history' ? 'from_history' : 'category_default')))] });
+  if (codes.length > 0) fields.push({ name: 'lineTaxCodes', value: codes, confidence: null, reasons: reasonsOfCodes(codes) });
+}
+
+const reasonOfSource = (source: unknown): string => (source === 'history' ? 'from_history' : source === 'document_note' ? 'from_document_note' : 'category_default');
+const reasonsOfCodes = (codes: readonly { source: LineTaxCodeSource }[]): string[] => [...new Set(codes.map((code) => reasonOfSource(code.source)))];
+
+/**
+ * The tax code a note on the document gives (ADR-0057 "A tax note on the document"): on every proposed line without tax and with an amount, over what the
+ * history or the category default proposed there. Lines with tax keep their rules. The amounts of the line stay as read. Recorded in `lineTaxCodes`
+ * with the source `document_note`; the field stands also when no category was assigned.
+ */
+function applyDocumentNote(lines: NewReceiptLine[], taxCodeKey: string, fields: StoredExtractionField[]): void {
+  const noted: number[] = [];
+  lines.forEach((line, index) => {
+    if (line.tax !== 0 || line.net === 0) return;
+    lines[index] = { ...line, taxCodeKey };
+    noted.push(index + 1);
+  });
+  if (noted.length === 0) return;
+  const at = fields.findIndex((field) => field.name === 'lineTaxCodes');
+  const before = at >= 0 && Array.isArray(fields[at]?.value) ? (fields[at]?.value as { position: number; taxCodeKey: string; source: LineTaxCodeSource }[]) : [];
+  const codes = [...before.filter((entry) => !noted.includes(entry.position)), ...noted.map((position) => ({ position, taxCodeKey, source: 'document_note' as const }))].sort((a, b) => a.position - b.position);
+  const field: StoredExtractionField = { name: 'lineTaxCodes', value: codes, confidence: null, reasons: reasonsOfCodes(codes) };
+  if (at >= 0) fields[at] = field;
+  else fields.push(field);
 }
 
 // --- what the page says about a value (section 6) ---
+
+/** The reasons the merge of the two readings adds to a field (ADR-0060 slice 3, `@marie/extraction` `mergeReadings`): the rules took part in it. */
+export const JOINT_RULES_REASONS: ReadonlySet<string> = new Set(['readers_agree', 'readers_differ', 'read_by_rules']);
 
 export const FIELD_LEVELS = ['supported', 'check', 'doubt'] as const;
 export type FieldLevel = (typeof FIELD_LEVELS)[number];
@@ -302,14 +350,17 @@ const OTHER_NEGATIVE_REASONS: ReadonlySet<string> = new Set(['not_grounded', 'ar
  * `shared_occurrence`) and has no other negative reason is `check`: the values that signal flagged agreed with the booking in 96 % of the
  * cases measured, and a mark that is wrong most of the time teaches people to ignore marks. A second one (2026-12-02): the kind of
  * document with its word found in the text (`kind_keyword`) and no negative reason is `supported`; the extractor gives that case 0.80, its
- * highest value for a kind, so the kind could never be quiet. The number is a rule value, not a probability.
+ * highest value for a kind, so the kind could never be quiet. A third (2026-12-17): a value on which the rules that read the text and the model differ
+ * (`readers_differ`) is always `check`. The number is a rule value, not a probability.
  */
 export function fieldLevel(confidence: number | null, reasons: readonly string[]): FieldLevel {
   if (confidence === null) return 'check';
+  // The rules and the model read different things here (ADR-0060 slice 3): never quiet, and not a doubt either, one of the two is right and the person looks.
+  if (reasons.includes('readers_differ')) return 'check';
   // A line made from the totals is a calculation, not a reading: never quiet, whatever the totals it rests on were worth.
   if (reasons.includes('derived_from_totals') && confidence >= SUPPORTED_AT) return 'check';
-  if (confidence >= SUPPORTED_AT) return 'supported';
   const negative = reasons.some((reason) => OTHER_NEGATIVE_REASONS.has(reason));
+  if (confidence >= SUPPORTED_AT) return negative ? 'check' : 'supported';
   if (confidence >= DOUBT_BELOW) return reasons.includes('kind_keyword') && !negative ? 'supported' : 'check';
   const roleOnly = reasons.some((reason) => ROLE_REASONS.has(reason)) && !negative;
   return roleOnly ? 'check' : 'doubt';
@@ -356,7 +407,7 @@ export function heldLinePositions(receipt: ReceiptDetail, field: StoredExtractio
     const line = receipt.lines.find((candidate) => candidate.position === entry.position);
     if (line === undefined) continue;
     if (field.name === 'lineCategories' && line.accountId === entry.accountId) held.push({ position: entry.position, reason: 'assigned_from_subject' });
-    if (field.name === 'lineTaxCodes' && line.taxCodeKey === entry.taxCodeKey) held.push({ position: entry.position, reason: entry.source === 'history' ? 'from_history' : 'category_default' });
+    if (field.name === 'lineTaxCodes' && line.taxCodeKey === entry.taxCodeKey) held.push({ position: entry.position, reason: reasonOfSource(entry.source) });
   }
   return held;
 }

@@ -26,10 +26,32 @@ const classes: readonly AssetClassRule[] = [
   { key: 'AT:asset.other', labels: { 'de-AT': 'Sonstiges Wirtschaftsgut', en: 'Other asset' }, proposedLifeYears: 5 },
 ];
 
+/**
+ * Expense categories on which a receipt buys no asset: wages, rent, insurance, travel and the like. MARIE's own judgement, no
+ * source; only a help for the screens (the booking refuses nothing because of it). Not reviewed by a tax advisor.
+ */
+const neverAssetCategoryKeys: readonly string[] = [
+  'wages',
+  'depreciation',
+  'asset_book_value_disposed',
+  'travel',
+  'rent_leasing',
+  'interest',
+  'own_social_insurance',
+  'insurance',
+  'training',
+  'memberships',
+  'postage',
+  'utilities',
+  'bank_fees',
+  'tax_office_charges',
+].map((key) => `AT:ea.${key}`);
+
 export const assetRules: AssetRules = {
   lowValueLimit: LOW_VALUE_LIMIT,
   lowValueSource,
   lowValueCategoryKey: 'AT:ea.low_value_assets',
+  neverAssetCategoryKeys,
   depreciationCategoryKey: 'AT:ea.depreciation',
   bookValueDisposedCategoryKey: 'AT:ea.asset_book_value_disposed',
   saleProceedsCategoryKey: 'AT:ea.asset_sale_proceeds',

@@ -20,7 +20,8 @@ describe('extractionState in the answer of the commands that change a receipt', 
 
   it('is in the answer of update, mark_ready, reject, reopen and book, with the provider on and off', async () => {
     mock = await startMockOllama({ ...VISION_MODEL, chat: '{}' });
-    const job = new ExtractionJob({ extractorFor: (url, model) => createOllamaVision({ model, baseUrl: url, timeoutMs: 5000 }), log: () => undefined });
+    const job = new ExtractionJob({ // the rules read no text here: these tests are about the model alone (the joint reading has its own file)
+      pdfText: async () => ({ lines: [], layout: [] }), extractorFor: (url, model) => createOllamaVision({ model, baseUrl: url, timeoutMs: 5000 }), log: () => undefined });
     const on = { providerOn: true, provider: 'ollama', model: 'vision-test:8b', setting: 'ollama', jobRunning: false };
     const off = { providerOn: false, provider: null, model: null, setting: 'undecided', jobRunning: false };
 

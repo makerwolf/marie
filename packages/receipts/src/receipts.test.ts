@@ -368,6 +368,22 @@ describe('receipt commands (in memory, toy country)', () => {
       expect(await env.ledger.listEntries({ limit: 10 })).toHaveLength(1);
     });
 
+    it('names the entry by the supplier and the number, or by the text that was given', async () => {
+      const plain = await readyReceipt();
+      expect((await book(plain)).entry.description).toBe('Paper Ltd R-1');
+      const own = await readyReceipt();
+      const given = await book(own, { description: '  Druckerpapier fürs Büro  ' });
+      expect(given.entry.description).toBe('Druckerpapier fürs Büro');
+    });
+
+    it('refuses a blank or a too long booking text, and stores nothing', async () => {
+      const receiptId = await readyReceipt();
+      expect(await refused(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank', description: '   ' })).toMatchObject({ reason: 'invalid_input' });
+      expect(await refused(env, 'receipt.book', { id: receiptId, paymentDate: '2026-03-15', paymentAccount: 'bank', description: 'x'.repeat(501) })).toMatchObject({ reason: 'invalid_input' });
+      expect(await env.ledger.listEntries({ limit: 10 })).toHaveLength(0);
+      expect((await book(receiptId, { description: 'x'.repeat(500) })).entry.description).toHaveLength(500);
+    });
+
     it('is booked when its entry is posted, and then frozen', async () => {
       const receiptId = await readyReceipt();
       const { entry } = await book(receiptId);

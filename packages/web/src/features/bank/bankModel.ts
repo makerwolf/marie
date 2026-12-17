@@ -7,6 +7,7 @@ export type Statement = CommandOutput<'bank_statement.list'>['statements'][numbe
 export type Transaction = CommandOutput<'bank_transaction.list'>['transactions'][number];
 export type AccountSummary = CommandOutput<'bank_transaction.list'>['accounts'][number];
 export type Suggestion = CommandOutput<'bank_transaction.suggest'>['suggestions'][number];
+export type EntrySuggestion = CommandOutput<'bank_transaction.suggest_entries'>['entries'][number];
 export type Preview = CommandOutput<'bank_statement.preview'>['preview'];
 export type CsvMapping = NonNullable<CommandInput<'bank_statement.import'>['csvMapping']>;
 export type StatementWarning = Statement['warnings'][number];
@@ -17,7 +18,7 @@ export type TransactionLink = Transaction['links'][number];
  * sends a list of these.
  */
 export type Reason = Exclude<Suggestion['reasons'], readonly unknown[]> | Extract<Suggestion['reasons'], readonly unknown[]>[number];
-export const reasonsOf = (suggestion: Suggestion): readonly Reason[] => suggestion.reasons as unknown as readonly Reason[];
+export const reasonsOf = (suggestion: Suggestion | EntrySuggestion): readonly Reason[] => suggestion.reasons as unknown as readonly Reason[];
 
 export const TX_STATES = ['open', 'drafted', 'matched', 'ignored', 'before_start'] as const;
 export type TxState = (typeof TX_STATES)[number];
