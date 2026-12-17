@@ -547,7 +547,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         const on = proposal.patch.serviceDateTo ?? proposal.patch.issueDate ?? receipt.serviceDateTo ?? receipt.issueDate ?? today(context);
         if (receipt.direction === 'expense' && prediction.fields.taxNote?.value === 'intra_community_supply' && proposal.lines.some((line) => line.tax === 0 && line.net !== 0)) {
           const own = (await organizationOf(context)).country.toUpperCase();
-          const vatId = (proposal.patch.supplierVatId ?? '').trim().toUpperCase();
+          const vatId = (proposal.patch.supplierVatId ?? receipt.supplierVatId ?? '').trim().toUpperCase();
           const key = vatId.startsWith(own) ? null : await intraCommunityPurchaseCodeOf(context, countries, on);
           if (key !== null) noteCode = { taxCodeKey: key };
         }
