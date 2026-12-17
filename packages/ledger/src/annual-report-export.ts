@@ -57,7 +57,7 @@ const TEXTS = {
       form_assumed: (from: string) => `Das Formular dieses Jahres ist noch nicht veröffentlicht; die Zeilen von ${from} werden übernommen.`,
       no_form_for_year: 'Für dieses Jahr kennt MARIE kein Formular; es werden nur Konten, Summen und der Gewinn gezeigt.',
       planned_depreciation: 'Die geplante Abschreibung des Jahres ist noch nicht gebucht und fehlt im Gewinn.',
-      non_deductible_input_tax_in_line: 'Nicht abzugsfähige Vorsteuer bleibt in der Zeile ihrer Kategorie stehen und wird nicht in die Zeile der gezahlten Umsatzsteuer verschoben; ungeklärt.',
+      non_deductible_input_tax_in_vat_paid: 'Nicht abzugsfähige Vorsteuer aus Ausgaben steht bei der Gewinnermittlung nach der Bruttomethode in der Zeile der gezahlten Umsatzsteuer (9233), nicht in der Zeile der Ausgabe (Quelle: E 2, Anm. 24); nicht von einer Steuerberatung geprüft.',
       unassigned_accounts: 'Konten ohne Zeile zählen im Gewinn mit; ordnen Sie ihnen eine Kategorie zu.',
       previous_year_without_form: 'Für das Vorjahr kennt MARIE kein Formular; die Vorjahreswerte der Zeilen fehlen.',
       non_deductible_without_correction_line: 'Für einen teilweise abzugsfähigen Aufwand gibt das Formular keine Korrekturzeile; der nicht abzugsfähige Teil ist nicht korrigiert.',
@@ -91,7 +91,7 @@ const TEXTS = {
       form_assumed: (from: string) => `The form of this year is not published yet; the lines of ${from} are used.`,
       no_form_for_year: 'MARIE has no form for this year; only accounts, totals and the profit are shown.',
       planned_depreciation: 'The planned depreciation of the year is not posted yet and is missing from the profit.',
-      non_deductible_input_tax_in_line: 'Input tax that is not deductible stays in the line of its category and is not moved to the line of VAT paid; unsettled.',
+      non_deductible_input_tax_in_vat_paid: 'Under the gross method input tax of expenses that is not deductible is shown in the line of VAT paid (9233), not in the line of the expense (source: E 2 note 24); not reviewed by a tax advisor.',
       unassigned_accounts: 'Accounts without a line count in the profit; give them a category.',
       previous_year_without_form: 'MARIE has no form for the previous year; the previous-year values of the lines are missing.',
       non_deductible_without_correction_line: 'The form has no correction line for a partly deductible expense; the non-deductible part is not corrected.',
@@ -115,7 +115,7 @@ export function noteText(code: string, locale: ReportLocale, data: ReportData): 
       return notes.form_assumed(data.form?.assumedFrom ?? '');
     case 'no_form_for_year':
     case 'planned_depreciation':
-    case 'non_deductible_input_tax_in_line':
+    case 'non_deductible_input_tax_in_vat_paid':
     case 'unassigned_accounts':
     case 'previous_year_without_form':
     case 'non_deductible_without_correction_line':

@@ -20,6 +20,7 @@ import {
   type NewAccount,
   type NewDraft,
   type TaxLineRecord,
+  type NonDeductibleTaxLine,
   type VatLine,
 } from '@marie/ledger';
 import { sql, type Kysely, type Selectable } from 'kysely';
@@ -452,6 +453,24 @@ export class PgLedgerRepository implements LedgerRepository {
       .orderBy('l.position')
       .execute();
     return rows.map((row) => ({ ...toAccountLine(row), entryHasTax: row.entry_has_tax }));
+  }
+
+  async nonDeductibleTaxLines(range: { readonly from: string; readonly to: string }): Promise<readonly NonDeductibleTaxLine[]> {
+    const rows = await this.#lineSelect()
+      .innerJoin('account as a', 'a.id', 'l.account_id')
+      .select('l.tax_amount')
+      .where('e.source_type', '<>', 'opening')
+      .where('a.kind', '=', 'expense')
+      .where('l.tax_amount', 'is not', null)
+      .where('l.tax_amount', '<>', 0)
+      .where(sql<boolean>`l.amount = l.tax_base_amount + l.tax_amount`)
+      .where('e.entry_date', '>=', range.from)
+      .where('e.entry_date', '<=', range.to)
+      .orderBy('e.entry_date')
+      .orderBy('e.sequence_no')
+      .orderBy('l.position')
+      .execute();
+    return rows.map((row) => ({ ...toAccountLine(row), nonDeductibleTax: Number(row.tax_amount) }));
   }
 
   #lineSelect() {

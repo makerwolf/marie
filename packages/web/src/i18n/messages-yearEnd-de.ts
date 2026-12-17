@@ -27,8 +27,8 @@ export const yearEndDe = {
   'yearEnd.note.planned_depreciation.link': 'Anlageverzeichnis {year} öffnen',
   'yearEnd.note.gross_method':
     'Sie rechnen mit Umsatzsteuer in den Einnahmen und Ausgaben (Bruttomethode). Die Beträge stehen deshalb ohne Umsatzsteuer; die Umsatzsteuer erscheint in eigenen Kennzahlen.',
-  'yearEnd.note.non_deductible_input_tax_in_line':
-    'Vorsteuer, die Sie nicht abziehen dürfen, bleibt in der Kennzahl der Ausgabe, zu der sie gehört.',
+  'yearEnd.note.non_deductible_input_tax_in_vat_paid':
+    'Vorsteuer aus Ausgaben, die Sie nicht abziehen dürfen, steht in der Kennzahl der bezahlten Umsatzsteuer (9233), nicht in der Kennzahl der Ausgabe (Quelle: E 2, Anm. 24; nicht von einer Steuerberatung geprüft). Die Summen ändern sich dadurch nicht.',
   'yearEnd.note.non_deductible_without_correction_line':
     'Für einen nur teilweise abzugsfähigen Aufwand hat dieses Formular keine Korrekturzeile. Der nicht abzugsfähige Teil ist nicht herausgerechnet.',
   'yearEnd.note.unassigned_accounts':
@@ -56,6 +56,7 @@ export const yearEndDe = {
   'yearEnd.part.non_deductible_share': 'nicht abzugsfähiger Anteil',
   'yearEnd.part.vat_received': 'vereinnahmte Umsatzsteuer',
   'yearEnd.part.vat_paid': 'bezahlte Vorsteuer',
+  'yearEnd.part.vat_paid_non_deductible': 'nicht abgezogene Vorsteuer aus Ausgaben',
   'yearEnd.part.tax_office_payment': 'Zahlung an das Finanzamt',
   'yearEnd.part.tax_office_credit': 'Gutschrift vom Finanzamt',
   'yearEnd.account.countsAs': 'Zählt als {category}',

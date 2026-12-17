@@ -149,4 +149,20 @@ describe.skipIf(!databaseTestsEnabled)('the annual report on PostgreSQL', () => 
     expect(pdf['fileName']).toBe('e1a-2026.pdf');
     expect(Buffer.from(pdf['contentBase64'], 'base64').subarray(0, 5).toString('latin1')).toBe('%PDF-');
   });
+  it('moves input tax that was not deducted from the line of the cost to 9233 (E 2 note 24), in the year 2027 of its own', async () => {
+    const bank = ids['bank'] as string;
+    const supplies = ids['AT:ea.office_supplies'] as string;
+    const tax = (net: number, amount: number) => ({ code: STD, rateBp: 2000, baseAmount: net, amount, pointDate: '2027-02-01' });
+    await post('2027-02-01', 'Ohne Vorsteuerabzug', [{ accountId: supplies, amount: 60_00, tax: tax(50_00, 10_00) }, { accountId: bank, amount: -60_00 }]);
+    await post('2027-03-01', 'Gutschrift dazu', [{ accountId: supplies, amount: -12_00, tax: tax(-10_00, -2_00) }, { accountId: bank, amount: 12_00 }]);
+    const report = await run('annual_report.get', { year: 2027 });
+    const line = (key: string) => (report['lines'] as Array<Record<string, any>>).find((entry) => entry['lineKey'] === key) as Record<string, any>;
+    expect(line('9230').amount).toBe(40_00);
+    expect(line('9233').amount).toBe(8_00);
+    expect(line('9233').accounts).toEqual(expect.arrayContaining([expect.objectContaining({ accountId: supplies, part: 'vat_paid_non_deductible', amount: 8_00 })]));
+    expect(report['totals'].expenses.amount).toBe(48_00);
+    const behind = await run('annual_report.lines', { year: 2027, lineKey: '9233' });
+    expect(behind['lines'].map((entry: Record<string, any>) => [entry['amount'], entry['part']])).toEqual([[10_00, 'vat_paid_non_deductible'], [-2_00, 'vat_paid_non_deductible']]);
+    expect(behind['total']).toEqual({ count: 2, amount: 8_00 });
+  });
 });

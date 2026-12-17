@@ -36,8 +36,8 @@ export function Notices({ report }: { report: Report }) {
           ),
         });
         break;
-      case 'non_deductible_input_tax_in_line':
-        items.push({ code, kind: 'info', body: t('yearEnd.note.non_deductible_input_tax_in_line') });
+      case 'non_deductible_input_tax_in_vat_paid':
+        items.push({ code, kind: 'info', body: t('yearEnd.note.non_deductible_input_tax_in_vat_paid') });
         break;
       case 'non_deductible_without_correction_line':
         items.push({ code, kind: 'warn', body: t('yearEnd.note.non_deductible_without_correction_line') });
