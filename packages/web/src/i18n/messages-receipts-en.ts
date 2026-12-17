@@ -165,7 +165,7 @@ export const receiptsEn: Record<keyof typeof receiptsDe, string> = {
   'extraction.again.hint.label': 'Hint for the receipt recognition (optional)',
   'extraction.again.hint.help': 'When you confirm, the hint is saved on this receipt.',
   'receipts.hint.upload.label': 'What kind of receipt is this? (optional)',
-  'receipts.hint.upload.help': 'For example "fuel invoice for the company car". The hint helps the receipt recognition choose the category and applies to all files you upload now. After that this field is empty again. If you leave it empty, the receipt recognition asks after the upload, before it reads. The hint is not booked.',
+  'receipts.hint.upload.help': 'For example "fuel invoice for the company car". The hint helps the receipt recognition choose the category and applies to all files you upload now. After that this field is empty again. If you leave it empty and a local model is set up, the receipt recognition asks after the upload, before it reads. The hint is not booked.',
   'review.extractionHint': 'Hint for the receipt recognition',
   'review.extractionHint.help': 'What this receipt is, in your words. It helps the receipt recognition choose the category and is not booked. Changing it alone does not read the receipt again.',
   'extraction.running.title': 'The document is being read',

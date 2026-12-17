@@ -640,7 +640,7 @@ export class PgBankStatementRepository implements BankStatementRepository {
               FROM journal_line l
               JOIN document d ON d.organization_id = l.organization_id AND d.id = l.document_id
               LEFT JOIN contact k ON k.organization_id = d.organization_id AND k.id = d.contact_id
-              WHERE l.organization_id = ${org}::uuid AND l.entry_id = c.entry_id AND l.document_id IS NOT NULL
+              WHERE l.organization_id = ${org}::uuid AND l.entry_id = c.entry_id AND l.document_id IS NOT NULL AND ${query.documentKinds.includes('invoice')}::boolean
               GROUP BY l.document_id, d.number, k.name
               UNION ALL
               SELECT l.receipt_id AS id, min(l.position) AS first_position,
@@ -649,7 +649,7 @@ export class PgBankStatementRepository implements BankStatementRepository {
                      concat_ws(' ', r.document_number, r.supplier_name, r.payment_hints->>'reference') AS text
               FROM journal_line l
               JOIN receipt r ON r.organization_id = l.organization_id AND r.id = l.receipt_id
-              WHERE l.organization_id = ${org}::uuid AND l.entry_id = c.entry_id AND l.receipt_id IS NOT NULL
+              WHERE l.organization_id = ${org}::uuid AND l.entry_id = c.entry_id AND l.receipt_id IS NOT NULL AND ${query.documentKinds.includes('receipt')}::boolean
               GROUP BY l.receipt_id, r.document_number, r.supplier_name, r.payment_hints
             ) x
           ) o ON true

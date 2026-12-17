@@ -204,19 +204,21 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
     await client.invalidateQueries({ queryKey: ['command', 'layout.get'] });
     await client.invalidateQueries({ queryKey: ['command', 'layout.list'] });
   };
+  // What the person typed while a request ran stays: the edits are dropped only when they are still what the request was made with.
+  const dropEdits = (sent: Working | undefined): void => setEdits((current) => (current === undefined || (sent !== undefined && sameWorking(current, sent)) ? undefined : current));
   const save = useMutation({
-    mutationFn: () => callCommand('layout.update', { id: layoutId, layout: layoutData(working.layout), logoFileId: working.logoFileId, letterPaperFileId: working.letterPaperFileId, letterPaperFollowingFileId: working.letterPaperFollowingFileId, extraImageFileIds: working.extraImageFileIds, expectedVersion: detail.versionNo ?? 0 }),
-    onSuccess: async (summary) => {
+    mutationFn: (sent: Working) => callCommand('layout.update', { id: layoutId, layout: layoutData(sent.layout), logoFileId: sent.logoFileId, letterPaperFileId: sent.letterPaperFileId, letterPaperFollowingFileId: sent.letterPaperFollowingFileId, extraImageFileIds: sent.extraImageFileIds, expectedVersion: detail.versionNo ?? 0 }),
+    onSuccess: async (summary, sent) => {
       await refresh();
-      setEdits(undefined);
+      dropEdits(sent);
       setSavedNo(summary.versionNo ?? undefined);
     },
   });
   const restore = useMutation({
-    mutationFn: (versionNo: number) => callCommand('layout.restore_version', { id: layoutId, versionNo, expectedVersion: detail.versionNo ?? 0 }),
-    onSuccess: async (summary) => {
+    mutationFn: ({ versionNo }: { versionNo: number; sent: Working | undefined }) => callCommand('layout.restore_version', { id: layoutId, versionNo, expectedVersion: detail.versionNo ?? 0 }),
+    onSuccess: async (summary, { sent }) => {
       await refresh();
-      setEdits(undefined);
+      dropEdits(sent);
       setSavedNo(summary.versionNo ?? undefined);
     },
   });
@@ -336,7 +338,7 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
                 onShowGuides={setShowGuides}
                 onSelectGuide={selectGuide}
                 onChange={change}
-                tail={<Versions detail={detail} dirty={dirty} canRestore={!detail.builtIn && canWrite && !restore.isPending} onRestore={(versionNo) => restore.mutate(versionNo)} />}
+                tail={<Versions detail={detail} dirty={dirty} canRestore={!detail.builtIn && canWrite && !restore.isPending} onRestore={(versionNo) => restore.mutate({ versionNo, sent: edits })} />}
               />
             </AccordionContext.Provider>
           </div>
@@ -348,7 +350,7 @@ function Editor({ detail, options, back }: { detail: LayoutDetail; options: Layo
               <button type="button" className="btn" disabled={!dirty || save.isPending} onClick={() => { save.reset(); setEdits(undefined); }} data-testid="layout-discard">
                 {t('layouts.editor.discard')}
               </button>
-              <button type="button" className="btn btn-primary" disabled={!canApply} onClick={() => save.mutate()} data-testid="layout-apply">
+              <button type="button" className="btn btn-primary" disabled={!canApply} onClick={() => save.mutate(working)} data-testid="layout-apply">
                 {t('layouts.editor.apply')}
               </button>
             </div>
