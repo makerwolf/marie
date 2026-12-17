@@ -298,7 +298,7 @@ back, a manual one before a fetched one.
 - `model` (ADR-0030): `outcome` (`applied`, `not_applied`, `failed`),
   `provider`, `model`, `model_digest`, `pipeline_version`, `duration_ms`;
   `result` is empty.
-- `rules` (ADR-0060, migration 0098): the rules over the text layer of a PDF;
+- `rules` (ADR-0060, migration 0098): the rules over the text layer of a PDF or, since slice 4, over the text that the local recognition read from a scan or photo (`pipeline_version` `<rules>-ocr:<recognition version>`; its fields carry `ocr_grounded` and `recognised_once`);
   `outcome` (`applied`, `not_applied`), `pipeline_version` (`TEXT_RULES_VERSION`),
   `duration_ms`; no provider, model or digest; `result` is empty. A run is
   stored only when the rules read something useful. A rules run that was stored
@@ -307,7 +307,7 @@ back, a manual one before a fetched one.
   A `model` run that the rules took part in (ADR-0060 slice 3) has the version
   of the rules behind a plus sign in `pipeline_version` (`<extractor>+<rules and
   merge>`), and its field rows carry the reasons `readers_agree`,
-  `readers_differ` or `read_by_rules`.
+  `readers_differ` or `read_by_rules`; over a scan the version of the rules ends in `-ocr` (the recognition's version is in the extractor's part).
 
 `extraction_field`, written once, one row per value a model or rules run proposed:
 `run_id`, `name` (a field of the receipt), `value` (as proposed; document

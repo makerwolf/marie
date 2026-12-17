@@ -193,7 +193,7 @@ steht (zum Beispiel `MARIE_FX_FETCH`), gilt nur bei einem Start ohne Docker.
 | `MARIE_FILE_DIR` | Ordner der Originaldateien von Belegen (nur für den Start ohne Docker; im Docker-Volume festgelegt) | `.data/files` im Quellcode |
 | `MARIE_MAX_FILE_MB` | größte erlaubte Datei in MB | 20 |
 | `MARIE_PDF_MEMORY_MB` | Speichergrenze für den abgetrennten PDF-Prozess (64 bis 8192). Ein größeres PDF zählt beim Erfassen als "keine E-Rechnung" und scheitert beim Auslesen | 512 |
-| `MARIE_OCR_MEMORY_MB` | Speichergrenze für den Prozess der Texterkennung (512 bis 8192). Darüber bleibt ein Scan oder Foto ungeprüft | 1280 |
+| `MARIE_OCR_MEMORY_MB` | Speichergrenze für den Prozess der Texterkennung (512 bis 8192). Darüber bleibt ein Scan oder Foto ungelesen oder ungeprüft | 1280 |
 | `MARIE_OCR_DIR` | Ordner mit den Dateien der Texterkennung (nur für den Start ohne Docker; im Image festgelegt) | `.tools/ocr` im Quellcode |
 | `MARIE_MEMORY_LIMIT` | nur Docker/Compose: Grenze für den ganzen Container (ein geschätzter Wert) | 2g |
 
@@ -252,7 +252,10 @@ Prüfsumme geprüft.
 - **Ohne Docker** holen Sie sie einmal mit `pnpm ocr:models` und starten den Server neu.
 
 Beim Start schreibt der Server, ob die Texterkennung bereit ist. Fehlen die Dateien, funktioniert alles andere;
-Scans und Fotos bleiben dann ungeprüft.
+Scans und Fotos werden dann nicht von den Regeln gelesen und die Werte eines Modells bleiben ungeprüft. Mit den Dateien
+liest MARIE jedes hochgeladene Foto und jeden Scan, auch ohne Modell, in einem eigenen Prozess (bis zu rund 1 GB
+Speicher, einige Sekunden); Fotos und Scans, die vor dem Einspielen der Dateien hochgeladen wurden, bleiben im Eingang,
+bis sie noch einmal hochgeladen werden.
 
 ## Für Agenten
 

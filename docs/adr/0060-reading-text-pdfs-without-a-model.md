@@ -1,6 +1,6 @@
 # ADR-0060: PDFs with a text layer are read by rules, without a model
 
-- Status: Accepted (2026-12-16), slices 1, 2 and 3 built
+- Status: Accepted (2026-12-16), slices 1, 2, 3 and 4 built
 - Decided by: the owner, on the draft of the main session (asked with "PDF Dateien wie
   diese können wir schon maschinell lesen, ohne Ollama, oder?")
 - Date: 2026-12-16
@@ -96,6 +96,11 @@ document beside the form.
   stays the question about the model.
 - In the job of the server, not inside `receipt.capture`, through the
   isolated PDF process.
+- **Amended by slice 4 (2026-12-17):** also for a JPEG or PNG and for a PDF
+  without usable text, through the local text recognition of ADR-0059, when
+  its model files are on the server. A PDF with text that gave nothing
+  useful is never recognised. Without the files these documents stay in the
+  inbox as before. See "As built (2026-12-17, slice 4)".
 - The order is fixed: structured e-invoice, rules, model.
 - Nothing confirmed: the receipt stays in the inbox as today, without a
   failed run.
@@ -150,10 +155,11 @@ per field which of the two gave the value.
 3. Together with the model (section 4; built 2026-12-17).
 4. Scans and photos through the local text recognition (ADR-0059, merged
    2026-12-16): it gives the same text evidence, so the same rules apply.
-   Today the recognition runs only when the extraction is on and never
-   proposes a value (ADR-0059 section 1); slice 4 has to change that
-   decision explicitly. A misread digit breaks the sums of the amounts but
-   not a date or a number, so those stay "Bitte prüfen". Measured apart.
+   Until slice 4 the recognition ran only when the extraction was on and
+   never proposed a value (ADR-0059 section 1); slice 4 changed that
+   decision explicitly (ADR-0059 section 1, amended). A misread digit breaks
+   the sums of the amounts but not a date or a number, so those stay
+   "Bitte prüfen". Measured apart. Built 2026-12-17.
 
 Slice 2 ships only if slice 1 holds these limits on the held-out split:
 gross wrong in at most 5 %, every other field in at most 12 %, label errors
@@ -472,3 +478,59 @@ set, reviewed labels, on the owner's machine. Shares of the documents, right / w
 - Too few to change the table of section 4 for the date. If a larger run shows the same, the date is the field where the model's value should stand.
 - Limits: the rules were written with this split in view, the held-out split was not used; the labels of the old system are wrong in part (the owner's sample: for
   the date more often unclear than right), above all for net; one model, one run; the supplier's name is not compared (no books in the benchmark).
+
+## As built (2026-12-17, slice 4)
+
+Built: scans and photos (JPEG, PNG) and PDFs without usable text are read by the rules over the text that the local recognition of
+[ADR-0059](0059-local-text-recognition-for-scans.md) gives, with or without a model. No migration. Section 3 is amended (see there); ADR-0059 section 1 is changed by this
+slice.
+
+- **The reader knows where its text came from.** `readByRules(evidence, own, { source })` takes `text_layer` (default; the output for a text layer did not change) or
+  `ocr`. For `ocr`: no `documentNumber` is stated; when no amounts are confirmed and the kind is not in conflict, the only distinct amount of money (two decimals,
+  above zero; the same count as the model path's rule, `moneyAmounts` in `ollama-vision/spans.ts`) is the gross, confidence 0.7, reasons `ocr_grounded`,
+  `only_on_document`, `recognised_once`, sign by the existing convention for a credit note (then at most 0.5 with `sign_inferred`); `grounded` becomes `ocr_grounded`
+  on every field; what no check protects against a misread character (issue, due and service date, VAT id, payment reference, a total that stands alone or a stated zero
+  rate, the tax note) is capped at 0.8 and gets `recognised_once`; amounts that add up, a valid IBAN, the currency and the kind keep their confidence. The tax note is
+  stated from recognised text too (confidence 0.8; the mark asks for a look as before). `TEXT_RULES_VERSION` is `text-rules-3`. Deviation from the brief: the payment
+  reference is capped like the dates (it has no check either); the brief did not name it.
+- **The job, without a model** (`#processRules`): requests now also come for JPEG and PNG, and for a PDF whose text layer is no usable text (`hasUsableText`, one helper,
+  the test of `createContext`) the isolated recognition (`maxPages` 3) runs, when `textRecognition()` is true. A PDF with text that gave nothing useful is not recognised.
+  No files, a failed recognition or nothing useful: the receipt stays in the inbox, no run, a code in the log (`rules: the text recognition could not read the document`,
+  `rules: nothing useful read`). The `pipelineVersion` of such a run is `text-rules-3-ocr:<OCR_VERSION>`. `askForRulesReading` asks for an image only when the port says
+  `textRecognition()`, so the page never says "is being read" for nothing. Test option: `ocrText` (also makes `textRecognition()` true).
+- **The job, with a model** (`#process`, all three commands): the text of the document is read once and beside the model: the job starts it (`#textOf`: text layer, else
+  recognition), hands the same promise to the extractor (`extract(file, { text })`, `ExtractOptions` in `@marie/extraction`: the text layer evidence is no longer read twice
+  either) and after the model's call runs the rules over it and merges with `mergeReadings` as for a text PDF. A model that fails on a first reading leaves the rules'
+  values exactly as in slice 3 (the rules are read from the same promise in the failure path). Without the files everything is as before. The version of the rules in a joint
+  run is `text-rules-3-ocr` (the recognition's own version stands in the extractor's version, and the whole must fit 100 characters); `JOINT_VERSION` is unchanged (the
+  merge did not change). Checked: a value capped at 0.8 that the model confirms reaches 0.9 (`readers_agree`), level supported.
+- **The page.** The note of a rules run over recognised text (told by `ocr_grounded` or `recognised_once` on a field) is "Aus dem Foto oder Scan gelesen" (the same for
+  the variant where the model failed); a joint run over a scan says one sentence (`extraction.model.jointScan`), not the one about the text of a PDF and the older one
+  together; `recognised_once` has a sentence and stands in the list of lowering reasons after the more telling ones; `readers_differ` has a variant for a photo
+  (`readers_differ_scan`); the running state says seconds for a photo; the upload list follows a rules reading at 700 ms, then 2 s after 10 s and 5 s after 60 s, up to ten
+  minutes, and stops when the page is left. The texts of the setting page and the hint say what is true with and without the model files.
+- **Benchmark.** `text-rules` takes `--ocr <folder>` and reads documents without usable text through it; `joint` too, with one recognition per document shared by both.
+
+### Measured (2026-12-17, slice 4)
+
+Development split of the owner's set, 315 scans and photos, reviewed labels, shares only (the document text and the values are not printed). Rules over the recognised text, no model.
+
+| Field | Right | Wrong | Note |
+|---|---|---|---|
+| Issue date | 66 % | 0.3 % | rest none |
+| Gross, without the only-amount rule | 30 % | 4.4 % | |
+| Gross, with the only-amount rule | 54 % | 4.8 % | that rule alone: right in 99 % of its cases |
+| Document number | 33 % | 15 % | not stated (limit 12 %) |
+| VAT id (of the labelled ones) | 87 % | 4.5 % | |
+
+Net and tax could not be judged: in every case where the gross was right and the net differed, the label holds no tax at all.
+
+Beside `gemma4:12b` on 100 scans: the same gross in 53 of 54 cases, the same date in 63 of 63; the values hardly change; the model failed on 5 documents.
+
+**Held-out split: to be filled in** (measured once by the main session with this code).
+
+Limits: every capture of a photo now costs a child process with up to about 1 GB for a few seconds; a scan uploaded before stays unread until it is uploaded again; the
+lane of the rules is shared with the text PDFs (a scan takes 3 to 20 s, longer on a small machine, and the PDFs behind it wait); a scanned page inside a PDF with text is
+not read; the model files are looked at once per process (a restart after `pnpm ocr:models`); the measurement was made on the owner's set with the rules in view, the held-out
+split is open; the new sentences were not read by the owner; nothing was seen by eye or on a phone; the read of a real photo through the server and the real model files is
+tested with a generated receipt only (`ocr-isolation.test.ts`).
