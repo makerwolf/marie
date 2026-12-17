@@ -37,6 +37,7 @@ export const LOWERING_REASONS = [
   'ocr_not_found',
   'role_not_checked',
   'sign_inferred',
+  'recognised_once',
   'no_text_layer',
 ] as const;
 export type LoweringReason = (typeof LOWERING_REASONS)[number];
@@ -61,6 +62,16 @@ export function readTogetherWithRules(run: ModelRun): boolean {
   return run.fields.some((field) => field.reasons.includes('readers_agree') || field.reasons.includes('readers_differ') || field.reasons.includes('read_by_rules'));
 }
 
+/**
+ * The values come from text that the server's recognition read from a scan or photo (ADR-0060 slice 4): one field says `ocr_grounded` or `recognised_once`
+ * (`ocr_not_found` is a model value checked against such text and stays out: it does not say where a value was read).
+ */
+export function readFromRecognisedText(run: ModelRun): boolean {
+  return run.fields.some((field) => isRecognised(field));
+}
+
+const isRecognised = (field: Pick<ModelField, 'reasons'>): boolean => field.reasons.includes('ocr_grounded') || field.reasons.includes('recognised_once');
+
 /** The code of the model's failure when this is a run of the rules that was stored instead of it (ADR-0060 slice 3); undefined for a run of the rules alone. */
 export function modelFailureOf(run: Extract<Extraction, { method: 'rules' }>): string | undefined {
   return run.problems.find((problem) => MODEL_FAILURE_CODES.has(problem.code))?.code;
@@ -79,13 +90,16 @@ export function checkedByTextRecognition(run: ModelRun): boolean {
 }
 
 /** Two readers differ: for the name and the kind the value entered need not be the one from the text, so they have sentences of their own. */
-function differingReason(name: FieldName): 'readers_differ' | 'readers_differ_name' | 'readers_differ_kind' {
-  return name === 'supplierName' ? 'readers_differ_name' : name === 'kind' ? 'readers_differ_kind' : 'readers_differ';
+function differingReason(field: Pick<ModelField, 'name' | 'reasons'>): 'readers_differ' | 'readers_differ_scan' | 'readers_differ_name' | 'readers_differ_kind' {
+  if (field.name === 'supplierName') return 'readers_differ_name';
+  if (field.name === 'kind') return 'readers_differ_kind';
+  // "the value from the text of the PDF" is not true for a photo
+  return isRecognised(field) ? 'readers_differ_scan' : 'readers_differ';
 }
 
 export interface FieldMarkInfo {
   readonly level: FieldLevel;
-  readonly reason: LoweringReason | 'readers_differ_name' | 'readers_differ_kind' | 'name_by_vat_id' | 'unconfirmed' | undefined;
+  readonly reason: LoweringReason | 'readers_differ_scan' | 'readers_differ_name' | 'readers_differ_kind' | 'name_by_vat_id' | 'unconfirmed' | undefined;
   /**
    * Where a proposal for a line comes from (ADR-0057 section 6): `content` (the category from what the document says was bought) and
    * `category` (the tax code from the default of the category). `books`: the supplier's name was taken from the contacts or earlier receipts of the
@@ -172,7 +186,7 @@ export function marksOf(extraction: Extraction | null, untouched: (name: FieldNa
     if (!field.unchanged || !untouched(field.name)) continue;
     const fromBooks = field.reasons.includes('name_by_vat_id') || field.reasons.includes('name_by_search');
     const telling = tellingReason(field, { noTextLayerSaidOnce });
-    marks[field.name] = { level: field.level, reason: telling === 'readers_differ' ? differingReason(field.name) : telling, ...(fromBooks && { source: 'books' as const }) };
+    marks[field.name] = { level: field.level, reason: telling === 'readers_differ' ? differingReason(field) : telling, ...(fromBooks && { source: 'books' as const }) };
   }
   // The two line fields: a mark per line that still holds the proposal and for which no quiet history mark stands. Each such mark is one field to look at.
   const lineMarks = [...lineMarksOf(extraction, lineState).values()];

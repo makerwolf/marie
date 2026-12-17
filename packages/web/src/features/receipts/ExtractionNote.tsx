@@ -7,7 +7,7 @@ import { Alert, ErrorNotice } from '../../ui/Alert';
 import { Dialog } from '../../ui/Dialog';
 import { ExtractionHintField } from './ExtractionHintField';
 import { ExtractionHintBox } from '../extraction/ExtractionHint';
-import { allWithoutTextLayer, checkedByTextRecognition, fieldsToLookAt, modelFailureOf, modelReadable, readTogetherWithRules, type LineState } from './extractionModel';
+import { allWithoutTextLayer, checkedByTextRecognition, fieldsToLookAt, modelFailureOf, modelReadable, readFromRecognisedText, readTogetherWithRules, type LineState } from './extractionModel';
 import type { ReceiptDetail } from './receiptModel';
 
 type Extraction = NonNullable<ReceiptDetail['extraction']>;
@@ -140,9 +140,11 @@ function RulesNote({ run, again, canSetUp, historyAgrees }: { run: Extract<Extra
   const look = fieldsToLookAt(run, lineState);
   // A model was asked first and failed (ADR-0060 slice 3): the note must not say that no model was in use.
   const failed = modelFailureOf(run) !== undefined;
+  // The text was recognised from a picture (ADR-0060 slice 4): the sentences about "the text of the PDF" are not true for it.
+  const key = `extraction.rules.${readFromRecognisedText(run) ? 'scan.' : ''}${failed ? 'modelFailed.' : ''}` as const;
   return (
-    <Alert kind={failed ? 'warn' : 'info'} title={t(failed ? 'extraction.rules.modelFailed.title' : 'extraction.rules.title')} live={false}>
-      <span data-testid="extraction-from">{applied ? t(failed ? 'extraction.rules.modelFailed.body' : 'extraction.rules.body') : t('extraction.rules.notApplied')}</span>
+    <Alert kind={failed ? 'warn' : 'info'} title={t(`${key}title`)} live={false}>
+      <span data-testid="extraction-from">{applied ? t(`${key}body`) : t('extraction.rules.notApplied')}</span>
       {applied && run.fields.length > 0 && (
         <span data-testid="extraction-look" data-count={look}>
           {look > 0 ? t('extraction.model.look', { count: look }) : t('extraction.model.lookNone')}
@@ -210,8 +212,10 @@ function ModelNote({ run, canAsk, again, receiptId, canSetUp, historyAgrees }: {
         </span>
       )}
       {applied && allWithoutTextLayer(run) && <span data-testid="extraction-no-text">{t('extraction.model.noText')}</span>}
-      {applied && readTogetherWithRules(run) && <span data-testid="extraction-joint">{t('extraction.model.joint')}</span>}
-      {applied && checkedByTextRecognition(run) && <span data-testid="extraction-ocr">{t('extraction.model.ocr')}</span>}
+      {/* one sentence that is true: the rules read the text of a PDF, or the recognised text of a picture, or the text was only checked against */}
+      {applied && readTogetherWithRules(run) && !readFromRecognisedText(run) && <span data-testid="extraction-joint">{t('extraction.model.joint')}</span>}
+      {applied && readTogetherWithRules(run) && readFromRecognisedText(run) && <span data-testid="extraction-ocr">{t('extraction.model.jointScan')}</span>}
+      {applied && !readTogetherWithRules(run) && checkedByTextRecognition(run) && <span data-testid="extraction-ocr">{t('extraction.model.ocr')}</span>}
       <ProblemList problems={run.problems} />
       {again}
     </Alert>

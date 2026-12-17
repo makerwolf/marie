@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { fieldsToLookAt, historyAgreementOf, LOWERING_REASONS, lineMarksOf, marksOf, marksToLookAt, statedTotalsOf, tellingReason, type FieldName, type LineState, type ModelRun } from './extractionModel';
+import { fieldsToLookAt, readFromRecognisedText, historyAgreementOf, LOWERING_REASONS, lineMarksOf, marksOf, marksToLookAt, statedTotalsOf, tellingReason, type FieldName, type LineState, type ModelRun } from './extractionModel';
 
 const run = (fields: ModelRun['fields'], outcome: ModelRun['outcome'] = 'applied'): ModelRun => ({ method: 'model', outcome, provider: 'ollama', model: 'm', modelDigest: null, pipelineVersion: 'p', durationMs: 1, problems: [], fields, createdAt: '' });
 const f = (name: ModelRun['fields'][number]['name'], level: ModelRun['fields'][number]['level'], reasons: string[] = [], unchanged = true): ModelRun['fields'][number] => ({ name, confidence: 0.4, level, reasons, unchanged });
@@ -182,5 +182,28 @@ describe('the marks of the lines (ADR-0057 section 6)', () => {
     const proposals = { lines: [{ position: 1, accountId: 'a' }, { position: 2, accountId: 'c' }, { position: 3, accountId: 'a' }] };
     expect([...historyAgreementOf(lines, proposals)]).toEqual([1]);
     expect(historyAgreementOf(lines, undefined).size).toBe(0);
+  });
+});
+
+describe('text recognised from a photo or scan (ADR-0060 slice 4)', () => {
+  it('says that a value was read once from the picture, after the more telling reasons', () => {
+    expect(tellingReason({ level: 'check', reasons: ['ocr_grounded', 'role_confirmed', 'recognised_once'] }, { noTextLayerSaidOnce: false })).toBe('recognised_once');
+    expect(tellingReason({ level: 'check', reasons: ['ocr_grounded', 'only_on_document', 'recognised_once'] }, { noTextLayerSaidOnce: false })).toBe('recognised_once');
+    expect(tellingReason({ level: 'check', reasons: ['recognised_once', 'role_unknown'] }, { noTextLayerSaidOnce: false })).toBe('role_unknown');
+    expect(tellingReason({ level: 'check', reasons: ['recognised_once', 'sign_inferred'] }, { noTextLayerSaidOnce: false })).toBe('sign_inferred');
+    // quiet once the model confirmed it
+    expect(tellingReason({ level: 'supported', reasons: ['recognised_once', 'readers_agree'] }, { noTextLayerSaidOnce: false })).toBeUndefined();
+  });
+
+  it('puts a sentence on readers_differ that is true for a photo', () => {
+    const marks = marksOf(run([f('issueDate', 'check', ['ocr_grounded', 'recognised_once', 'readers_differ']), f('currency', 'check', ['grounded', 'readers_differ'])]), () => true);
+    expect(marks.issueDate?.reason).toBe('readers_differ_scan');
+    expect(marks.currency?.reason).toBe('readers_differ');
+  });
+
+  it('tells a run over recognised text by the reasons of its fields', () => {
+    expect(readFromRecognisedText(run([f('grossTotal', 'check', ['ocr_grounded', 'recognised_once'])]))).toBe(true);
+    expect(readFromRecognisedText(run([f('grossTotal', 'check', ['grounded', 'role_confirmed'])]))).toBe(false);
+    expect(readFromRecognisedText(run([f('grossTotal', 'check', ['ocr_not_found'])]))).toBe(false);
   });
 });

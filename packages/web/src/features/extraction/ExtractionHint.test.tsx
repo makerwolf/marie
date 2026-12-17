@@ -72,7 +72,7 @@ describe('the hint on the review page of a receipt in the inbox', () => {
     mockApi({});
     renderIn(<ExtractionNote extraction={null} state={undecidedState} receiptId="r-1" status="inbox" mimeType="application/pdf" canWrite canSetUp />, { router: true });
     expect(await screen.findByText('Das Dokument wurde noch nicht gelesen')).toBeInTheDocument();
-    expect(screen.getByTestId('extraction-hint')).toHaveTextContent('Fotos und Scans lesen');
+    expect(screen.getByTestId('extraction-hint')).toHaveTextContent('Kategorien vorschlagen');
     expect(screen.getByRole('link', { name: 'Einrichten' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ohne Erkennung arbeiten' })).toBeInTheDocument();
   });
