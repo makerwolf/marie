@@ -168,4 +168,5 @@ The rules of ADR-0060 over the recognised text of 315 scans and photos of the de
 | VAT id of the labelled ones | 87 % | 4.5 % |
 
 Net and tax could not be judged (where the gross was right and the net differed, the label holds no tax at all). Beside `gemma4:12b` on 100 scans the gross is the same in
-53 of 54 cases and the date in 63 of 63. The decisions that follow are in ADR-0060 "As built (2026-12-17, slice 4)".
+53 of 54 cases and the date in 63 of 63. On the 152 scans of the held-out split (finished code): issue date 66 % right and 1.3 % wrong, gross 59 % and 4.6 %, VAT id 82 % and
+13 % of the few labelled ones; the sign of an only amount was corrected in between. The decisions that follow are in ADR-0060 "As built (2026-12-17, slice 4)".

@@ -411,8 +411,10 @@ Befehle (Details in [befehle/receipt.md](befehle/receipt.md)):
   Handschrift wurden nicht eigens geprüft. Ein PDF, das neben gescannten Seiten auch echten Text enthält,
   gilt als Dokument mit Text; die gescannten Seiten werden dann nicht gelesen. Ein Foto oder Scan, das vor dieser
   Änderung hochgeladen wurde, bleibt ungelesen im Eingang, bis es noch einmal hochgeladen wird. Die Regeln für Texte
-  aus Bildern lesen eine Belegnummer nie; das Datum stimmte bei zwei von drei Belegen, ein einzelner Betrag in
-  fast jedem Fall, in dem es ihn gibt.
+  aus Bildern lesen eine Belegnummer nie; das Datum fanden sie in einer Messung bei zwei von drei Belegen, und dann war es
+  fast immer richtig. Einen Bruttobetrag fanden sie bei rund sechs von zehn Belegen. Auch Beträge, die zusammen aufgehen
+  und darum keine Marke „bitte prüfen“ tragen, waren bei etwa einem von zehn Belegen falsch: Vergleichen Sie den Betrag
+  bei einem Foto oder Scan immer mit dem Bild.
 - Das Auslesen ist eine Einstellung der Installation; eine Wahl je Firma gibt es nicht. Läuft ein Lesevorgang,
   während Sie ungespeicherten Text haben, füllt er das Formular nicht neu.
 - Die Warteschlange liegt im Speicher: Nach einem Neustart bleibt ein wartender Beleg im Eingang; stoßen Sie das
