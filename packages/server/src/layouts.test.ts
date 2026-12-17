@@ -627,6 +627,14 @@ describe('document layouts (in memory, real renderer)', () => {
       expect(await refused(env, 'organization_logo.store', { fileName: 'huge.png', purpose: 'letter_paper', contentBase64: encodeBase64(sampleImagePng(6000, 5000)) })).toMatchObject({ code: 'letter_paper_too_large' });
     });
 
+    it('refuses a letter paper that is too large for a logo when it is chosen as a logo, not only when it is drawn', async () => {
+      const paper = await storePaper(sampleImagePng(5000, 3000, 0xee));
+      const own = await make('Zu gross als Logo');
+      expect(await refused(env, 'layout.update', { id: own.id, layout: MARIE_STANDARD_LAYOUT, logoFileId: paper, expectedVersion: 1 })).toMatchObject({ code: 'unsupported_logo' });
+      expect(await refused(env, 'layout.preview', { layout: MARIE_STANDARD_LAYOUT, logoFileId: paper })).toMatchObject({ code: 'unsupported_logo' });
+      expect(await run(env, 'layout.update', { id: own.id, layout: paperLayout(), letterPaperFileId: paper, expectedVersion: 1 })).toMatchObject({ versionNo: 2, letterPaperFileId: paper });
+    });
+
     it('carries the files through update, get, copy and restore, and keeps them when update leaves them out', async () => {
       const first = await storePaper();
       const following = await storePaper(sampleImagePng(210, 297, 0xcc));
@@ -784,7 +792,8 @@ describe('document layouts (in memory, real renderer)', () => {
           extraImageFileIds: { seal1: file, seal2: file, seal3: file },
         });
         expect(dedupPreview['contentBase64']).not.toBeNull();
-        expect(reads).toBe(1);
+        // once when the choice is checked (header only, nothing inflated) and once for the render, however often the file is named
+        expect(reads).toBe(2);
         expect(Object.keys(seen.at(-1)?.extraImages ?? {}).sort()).toEqual(['seal1', 'seal2', 'seal3']);
       } finally {
         env.files.read = originalRead;

@@ -135,6 +135,67 @@ describe('bank_transaction.suggest_entries (in memory, Austrian module)', () => 
     expect((await suggest(t.id)).entries).toEqual([]);
   });
 
+  describe('documents need the scope of their kind (H-6 decision)', () => {
+    const ledgerOnly: Actor = { type: 'user', id: 'u5', scopes: new Set(['bank:read', 'ledger:read']) };
+    const withReceipts: Actor = { type: 'user', id: 'u6', scopes: new Set(['bank:read', 'ledger:read', 'receipts:read']) };
+    const withInvoices: Actor = { type: 'user', id: 'u7', scopes: new Set(['bank:read', 'ledger:read', 'invoices:read']) };
+
+    it('gives and searches the documents of a receipt only with receipts:read', async () => {
+      const receiptId = await readyReceipt({ paymentHints: { reference: 'REF-SECRET-1' } });
+      const entry = await bookEarly(receiptId);
+      const t = await one({ amount: -120_00, bookingDate: '2026-05-13', remittance: 'Zahlung ER-2026-77 REF-SECRET-1', counterpartyName: 'Papier Müller GmbH' });
+      const full = await suggest(t.id);
+      expect(full.entries[0]).toMatchObject({ entryId: entry.id, step: 1, strong: true, documents: [{ kind: 'receipt', number: 'ER-2026-77', name: 'Papier Müller GmbH' }] });
+      // a window of 90 days around the date does not need a text; the far transaction needs one
+      const far = await one({ amount: -5_00, bookingDate: '2026-12-30' });
+      // the payment reference is a field of the receipt only (the description of the entry is ledger data, as journal.list shows it to every reader of the ledger)
+      const text = 'REF-SECRET-1';
+      expect((await suggest(far.id, { text }, withReceipts)).entries.map((found) => found.entryId)).toEqual([entry.id]);
+      expect((await suggest(far.id, { text }, ledgerOnly)).entries).toEqual([]);
+      expect((await suggest(far.id, { text }, withInvoices)).entries).toEqual([]);
+      expect((await suggest(far.id, { text }, withReceipts)).entries.map((found) => found.entryId)).toEqual([entry.id]);
+      for (const actor of [ledgerOnly, withInvoices]) {
+        const out = await suggest(t.id, {}, actor);
+        expect(out.entries).toHaveLength(1);
+        expect(out.entries[0]).toMatchObject({ entryId: entry.id, documents: [] });
+        expect(out.entries[0]?.step).not.toBe(1);
+        expect(JSON.stringify(out.entries[0]?.reasons)).not.toMatch(/REF-SECRET/);
+        expect(JSON.stringify(out.entries[0]?.reasons)).not.toMatch(/number_in_remittance|number_differs/);
+      }
+      const seen = await suggest(t.id, {}, withReceipts);
+      expect(seen.entries[0]).toMatchObject({ step: 1, strong: true, documents: [{ kind: 'receipt', number: 'ER-2026-77' }] });
+    });
+
+    it('gives and searches the documents of an invoice only with invoices:read', async () => {
+      const { invoice, entry } = await handPaid(1200_00);
+      await post(entry.id);
+      const t = await one({ amount: 1200_00, bookingDate: '2026-05-21', remittance: `Rechnung ${invoice['number']}`, counterpartyName: 'Beispiel Handels GmbH' });
+      expect((await suggest(t.id)).entries[0]).toMatchObject({ entryId: entry.id, step: 1, strong: true, documents: [{ kind: 'invoice', number: invoice['number'] }] });
+      expect((await suggest(t.id, {}, withInvoices)).entries[0]).toMatchObject({ step: 1, documents: [{ kind: 'invoice', number: invoice['number'] }] });
+      for (const actor of [ledgerOnly, withReceipts]) {
+        const out = await suggest(t.id, {}, actor);
+        expect(out.entries).toHaveLength(1);
+        expect(out.entries[0]).toMatchObject({ entryId: entry.id, documents: [] });
+        expect(out.entries[0]?.step).not.toBe(1);
+        expect(JSON.stringify(out.entries[0]?.reasons)).not.toMatch(/number_in_remittance|number_differs/);
+      }
+    });
+
+    it('says so in the description', () => {
+      expect(env.registry.get('bank_transaction.suggest_entries')?.description).toMatch(/invoices:read.*receipts:read|receipts:read.*invoices:read/);
+    });
+  });
+
+  it('marks no entry strong when a text is searched (L-3)', async () => {
+    const receiptId = await readyReceipt();
+    await bookEarly(receiptId);
+    const t = await one({ amount: -120_00, bookingDate: '2026-05-13', remittance: 'Zahlung ER-2026-77', counterpartyName: 'Papier Müller GmbH' });
+    expect((await suggest(t.id)).entries[0]?.strong).toBe(true);
+    const searched = await suggest(t.id, { text: 'ER-2026-77' });
+    expect(searched.entries).toHaveLength(1);
+    expect(searched.entries.every((found) => !found.strong)).toBe(true);
+  });
+
   it('finds an invoice payment recorded by hand, with the number of the posted entry, and a credit only for a credit', async () => {
     const { invoice, entry } = await handPaid(1200_00);
     await post(entry.id);

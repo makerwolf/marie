@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildLines, layoutFromStrings } from '../ollama-vision/layout.js';
+import { createContext } from './context.js';
 import { createTextRules, readByRules, TEXT_RULES_VERSION, type OwnIdentity } from './index.js';
 
 /** Invented layouts only: strings in, positions by `layoutFromStrings` (two or more spaces separate columns). */
@@ -599,5 +600,192 @@ describe('VAT ids: several on one page', () => {
     for (const own of ['ATU 1234 5678', 'atu12345678', 'U12345678', 'AT-U12345678']) {
       expect(read(['Rechnung', 'UID: ATU12345678', 'Gesamtbetrag  1,00'], { vatIds: [own] }), own).not.toHaveProperty('supplierVatId');
     }
+  });
+});
+
+describe('review of 2026-12-17: mixed rates with a 0 % row (regression of the H-1 fix)', () => {
+  const ROWS = [
+    { rateBp: 0, base: 5000, tax: 0 },
+    { rateBp: 2000, base: 10000, tax: 2000 },
+  ];
+
+  it('keeps the breakdown of a 0 % line without a tax label beside a 20 % line', () => {
+    const table = read(['Rechnung', 'Pos  Text  MwSt  Betrag', 'Porto  0 %  50,00', 'Beratung  20 %  100,00', 'USt 20 %  100,00  20,00', 'Gesamtbetrag  170,00']);
+    expect(table.taxBreakdown?.value).toEqual(ROWS);
+    expect(table.gross?.value).toBe(17000);
+    const rates = read(['Rechnung', 'Steuersatz  Netto  Betrag', '0 %  50,00', '20 %  100,00  20,00', 'Gesamtbetrag  170,00']);
+    expect(rates.taxBreakdown?.value).toEqual(ROWS);
+  });
+
+  it('still refuses a 0 %-only solution while another rate is printed, and a 0 % without a tax label alone', () => {
+    const f = read(['Rechnung', 'Porto  0 %  120,00', 'Nettobetrag  100,00', 'Umsatzsteuer 20 %  20,00', 'Gesamtbetrag  120,00']);
+    expect(f.taxBreakdown?.value).toEqual([{ rateBp: 2000, base: 10000, tax: 2000 }]);
+    // a 0 %-only solution is as before: it needs no other rate printed (here the invoice says 0 % itself)
+    const alone = read(['Rechnung', 'Porto  0 %  100,00', 'Gesamtbetrag  100,00']);
+    expect(alone.taxBreakdown?.value).toEqual([{ rateBp: 0, base: 10000, tax: 0 }]);
+  });
+});
+
+describe('review of 2026-12-17: amounts', () => {
+  it('M-2: "Gesamtpreis" as the header of an item column is no total of the invoice', () => {
+    const header = 'Pos  Menge  Einzelpreis  Gesamtpreis';
+    const row = `${'1  2  50,00'.padEnd(header.indexOf('Gesamtpreis'))}100,00`;
+    expect(read(['Rechnung', header, row, 'Nettobetrag  100,00', 'Umsatzsteuer 20 %  20,00'])).not.toHaveProperty('gross');
+    expect(read(['Rechnung', header, row])).not.toHaveProperty('gross');
+    // on the line of the amount it is a total, as before
+    expect(read(['Rechnung', 'Beratung  100,00', 'Gesamtpreis  100,00']).gross?.value).toBe(10000);
+  });
+
+  it('M-5: a minus sign before or behind the amount, with a space or a currency sign', () => {
+    // no credit word in the title: the kind turns only when the total is printed with a minus sign
+    for (const total of ['-120,00', '- 120,00', '-€ 120,00', '−120,00', '120,00-', '120,00−', '(€ 120,00)', '(120,00)', '120,00 €-']) {
+      const f = read(['Rechnung', 'Erstattung laut Gutschrift', 'Beratung  100,00', `Gesamtbetrag  ${total}`]);
+      expect(f.documentKind?.value, total).toBe('credit_note');
+    }
+    // a dash between words is no sign
+    for (const total of ['120,00', '120,00 - Skonto']) {
+      expect(read(['Rechnung', 'Erstattung laut Gutschrift', 'Beratung  100,00', `Gesamtbetrag  ${total}`]).documentKind?.value, total).toBe('invoice');
+    }
+  });
+
+  it('M-10: a search that is cut off confirms nothing, not even a one-rate breakdown elsewhere', () => {
+    // six rates with twelve rows each: 13 ** 6 combinations are more than the search tries
+    const cents = (value: number) => `${Math.floor(value / 100)},${String(value % 100).padStart(2, '0')}`;
+    const rows = (rate: number) => Array.from({ length: 12 }, (_, i) => `Posten ${rate} %  ${cents((100 + i) * 100)}  ${cents((100 + i) * rate)}`);
+    const many = [5, 6, 7, 10, 13, 19].flatMap(rows);
+    const f = read(['Rechnung', ...many, 'Nettobetrag  100,00', 'Umsatzsteuer 20 %  20,00', 'Gesamtbetrag  120,00']);
+    expect(f).not.toHaveProperty('taxBreakdown');
+    expect(f).not.toHaveProperty('gross');
+  });
+});
+
+describe('review of 2026-12-17: numbers', () => {
+  it('M-1: an invoice number of the form RE-YYYY-MM-NN is no date', () => {
+    expect(read(['Rechnungsnummer: RE-2026-03-15']).documentNumber?.value).toBe('RE-2026-03-15');
+    expect(read(['Rechnungsnummer: 15.03.2026'])).not.toHaveProperty('documentNumber');
+  });
+
+  it('M-1: the front of an amount is no number', () => {
+    expect(read(['Rechnungsnummer  120,00'])).not.toHaveProperty('documentNumber');
+    expect(read(['Rechnungsnummer  120,00', 'Gesamtbetrag  120,00'])).not.toHaveProperty('documentNumber');
+  });
+
+  it('M-1: a value in another column, far from its label, is not taken', () => {
+    expect(read([`Rechnungsnummer${' '.repeat(80)}4711`, 'Gesamtbetrag  1,00'])).not.toHaveProperty('documentNumber');
+    expect(read([`Rechnungsnummer${' '.repeat(10)}4711`, 'Gesamtbetrag  1,00']).documentNumber?.value).toBe('4711');
+  });
+
+  it('M-1: a value many lines below the label is not taken', () => {
+    expect(read(['Rechnungsnummer', '', '', '', '4711', 'Gesamtbetrag  1,00'])).not.toHaveProperty('documentNumber');
+    expect(read(['Rechnungsnummer', '4711', 'Gesamtbetrag  1,00']).documentNumber?.value).toBe('4711');
+  });
+});
+
+describe('review of 2026-12-17: currency', () => {
+  const cur = (...lines: string[]) => read(['Rechnung', ...lines, 'Gesamtbetrag  100,00']).currency?.value;
+
+  it('M-3: dollars with a country are no US dollars', () => {
+    expect(cur('Preis CA$ 100,00')).toBe('CAD');
+    expect(cur('Preis AU$ 100,00')).toBe('AUD');
+    expect(cur('Preis NZ$ 100,00')).toBe('NZD');
+    expect(cur('Preis US$ 100,00')).toBe('USD');
+    expect(cur('Preis $ 100,00')).toBe('USD');
+  });
+
+  it('M-3: another currency with a Euro footnote is the one at the total', () => {
+    expect(cur('Cena 100,00 CZK', 'Kurs: 1 EUR = 25 CZK')).toBe('CZK');
+    expect(cur('Cena 100,00 PLN')).toBe('PLN');
+    expect(cur('Pris 100,00 SEK')).toBe('SEK');
+    expect(cur('Preis SFr. 100,00')).toBe('CHF');
+  });
+});
+
+describe('review of 2026-12-17: VAT ids', () => {
+  const vat = (line: string) => read(['Rechnung', line, 'Gesamtbetrag  1,00']).supplierVatId?.value;
+
+  it('M-4: "RO 12" and "RO-2026" are no Romanian VAT ids; a labelled short one and a long one are', () => {
+    expect(vat('Bezug RO 12')).toBeUndefined();
+    expect(vat('Aktion RO-2026')).toBeUndefined();
+    expect(vat('UID: RO 12345')).toBe('RO12345');
+    expect(vat('RO 12345678')).toBe('RO12345678');
+  });
+
+  it('an Irish id of the old form with "+" or "*" is not shortened', () => {
+    expect(vat('UID: IE 1+23456 T')).toBeUndefined();
+    expect(vat('UID: IE 1*23456 T')).toBeUndefined();
+  });
+});
+
+describe('review of 2026-12-17: kind', () => {
+  it('M-7: "Rechnungskorrektur" outside the title lines is a credit word, no invoice word', () => {
+    const body = [...Array.from({ length: 14 }, (_, i) => `Zeile ${i}`), 'Rechnungskorrektur zu RE-1', 'Beratung  100,00', 'Gesamtbetrag  -100,00'];
+    expect(read(body).documentKind?.value).toBe('credit_note');
+    const positive = read([...Array.from({ length: 14 }, (_, i) => `Zeile ${i}`), 'Rechnungskorrektur zu RE-1', 'Beratung  100,00', 'Gesamtbetrag  100,00']);
+    expect(positive).not.toHaveProperty('documentKind');
+  });
+
+  it('M-7: "Invoice to" is the label of the recipient, no invoice title next to a credit note', () => {
+    expect(read(['Credit note  Invoice to', 'Beratung  100,00', 'Gesamtbetrag  100,00']).documentKind?.value).toBe('credit_note');
+  });
+});
+
+describe('review of 2026-12-17: the seller and the company name', () => {
+  it('M-8: a seller label in another column of the line is no seller label for the value', () => {
+    const f = read([
+      'Rechnung',
+      `Verkäufer: Alpha Handel GmbH${' '.repeat(6)}Tel 01 234${' '.repeat(6)}UID: IE1234567T`,
+      ...Array.from({ length: 10 }, () => 'Ware laut Liste'),
+      'UID: ATU11111111',
+      'Gesamtbetrag  1,00',
+    ]);
+    expect(f.supplierVatId?.value).not.toBe('IE1234567T');
+  });
+
+  it('M-8: a company in another column does not end the block above a value', () => {
+    const f = read(['Rechnung', 'Seller', 'Alpha Handel GmbH', `Hauptstraße 1${' '.repeat(40)}Beta Trading Ltd`, 'UID: ATU11111111', 'Gesamtbetrag  1,00', 'Zahlungsdienst Pay Ltd', 'UID: IE1234567T']);
+    expect(f.supplierVatId?.value).toBe('ATU11111111');
+  });
+
+  it('M-8: "2. OG" is no company of its own in the block of the seller', () => {
+    const f = read(['Rechnung', 'Seller', 'Alpha Handel GmbH', 'Hauptstraße 5, 2. OG', 'UID: ATU11111111', 'Gesamtbetrag  1,00', 'Zahlungsdienst Pay Ltd', 'UID: IE1234567T']);
+    expect(f.supplierVatId?.value).toBe('ATU11111111');
+  });
+});
+
+describe('review of 2026-12-17: which label governs a value (M-11)', () => {
+  it('a value between two lines does not take the label of a line whose own value stands in between', () => {
+    // "Gesamtbetrag  120,00" and, a little lower and further right, a stray 99,00 level with neither line
+    const ctx = createContext(buildLines([item('Gesamtbetrag', 50, 100), item('120,00', 300, 100), item('99,00', 400, 92), item('Hinweis zur Lieferung bitte beachten', 50, 80)]));
+    expect(ctx).not.toBeNull();
+    const index = (ctx?.lines ?? []).findIndex((line) => line.text.includes('99,00'));
+    const start = (ctx?.lines[index]?.text ?? '').indexOf('99,00');
+    expect(ctx?.governing(index, { start, end: start + 5 })).toEqual([]);
+  });
+
+  it('a value with a label right to its left on the line above still takes it', () => {
+    const ctx = createContext(buildLines([item('Gesamtbetrag', 50, 100), item('120,00', 150, 92), item('Hinweis zur Lieferung bitte beachten', 50, 80)]));
+    const index = (ctx?.lines ?? []).findIndex((line) => line.text.includes('120,00'));
+    const start = (ctx?.lines[index]?.text ?? '').indexOf('120,00');
+    expect(ctx?.governing(index, { start, end: start + 6 })).toEqual(['gross']);
+  });
+
+  it('is remembered per place: two spans with the same start but another end are two places', () => {
+    const ctx = createContext(buildLines([item('Rechnungsdatum', 50, 100), item('15.03.2026 und weiterer Text für die Länge', 300, 100)]));
+    const wide = ctx?.governingDetail(0, { start: 16, end: 40 });
+    const narrow = ctx?.governingDetail(0, { start: 16, end: 26 });
+    expect(wide).toBeDefined();
+    expect(narrow).toBeDefined();
+  });
+});
+
+describe('several currencies', () => {
+  it('takes the one that stands at the total, and none when the total does not say', () => {
+    const currency = (lines: string[]) => read(['Rechnung', ...lines]).currency?.value;
+    expect(currency(['Umsatzsteuer 20 %  100,00 €  20,00 €', 'Gesamtbetrag  120,00 €', 'Versand Polen  45,00 PLN'])).toBe('EUR');
+    expect(currency(['Gesamtbetrag  3.000,00 CZK', 'entspricht  120,00 EUR'])).toBe('CZK');
+    expect(currency(['Gesamtbetrag  120,00', 'Versand Polen  45,00 PLN', 'Versand  10,00 EUR'])).toBeUndefined();
+    expect(currency(['Gesamtbetrag  120,00 EUR', 'Gesamtbetrag  120,00 CZK'])).toBeUndefined();
+    expect(currency(['Total due CAD $ 100.00'])).toBeUndefined();
+    expect(currency(['Gesamtbetrag  120,00  PLN 45,00', 'Versand  10,00 EUR'])).toBeUndefined();
   });
 });

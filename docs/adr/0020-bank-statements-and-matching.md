@@ -285,3 +285,21 @@ file name). `bank_transaction.settle` is unchanged: its entry takes the text of 
   `description` only when the trimmed text is not blank and differs from the default, for `receipt.book` and for one movement.
   For a payment of several documents it shows a hint instead of the field.
 - Limits: the text cannot be changed after booking (reverse and book again); not seen on a phone.
+
+## As built (2026-12-17): scopes of the documents in `bank_transaction.suggest_entries`
+
+The command needs `bank:read` and `ledger:read`. What the documents of an entry say (the number and the name of an invoice; the
+document number, supplier name and payment reference of a receipt) is data of another area, so it follows the rule of
+`journal.documents`: invoice documents only with `invoices:read`, receipt documents only with `receipts:read`.
+
+- The kind without its scope is not read from the database at all (`LinkableEntriesQuery.documentKinds`). It is therefore not in
+  `documents`, not in the ranking (no step 1 or 2 by a number, no `number_*` reason, no IBAN of a receipt), not in `strong` and not
+  searched by `text`.
+- The description and the sequence number of the entry stay: they are ledger data that `journal.list` gives to every holder of
+  `ledger:read`. For an entry booked from a document the description holds the number and the party anyway, so a caller with
+  `ledger:read` alone can still find it by that text and may see a name-based step; only the fields of the documents are withheld.
+- The web app sees no change: all four web roles hold both scopes (both are scopes that only read, so the advisor roles have them too). Only an
+  agent grant that lacks one of them gets entries with `documents: []` for that kind.
+- `text` no longer marks any entry `strong` (the search ranks what the person typed for).
+- `bank_transaction.match { entryId }` refuses an opening entry (`entry_not_linkable`), in the command and in the database
+  (`bank_match_guard`, migration 0099); links stored before stay.

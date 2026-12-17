@@ -5,7 +5,7 @@ import { taxNoteOf } from './tax-note.js';
 /** The way the evidence makes it: the lines of a text layer, compact. */
 const noteOf = (...lines: string[]): ReturnType<typeof taxNoteOf> => {
   const evidence = buildEvidence(['Rechnung Nr. 2026-001 Musterhandel GmbH', ...lines]);
-  return evidence === null ? null : taxNoteOf(evidence.compact);
+  return evidence === null ? null : taxNoteOf(evidence.upper);
 };
 
 describe('taxNoteOf', () => {
@@ -70,6 +70,21 @@ describe('taxNoteOf', () => {
   });
 
   it.each(['keine steuerfreie innergemeinschaftliche Lieferung', 'Es handelt sich nicht um eine innergemeinschaftliche Lieferung', 'This is not an intra-Community supply'])('a denied supply gives none: %s', (text) => {
+    expect(taxNoteOf(text)).toBeNull();
+  });
+});
+
+describe('taxNoteOf: negations are whole words (M-6, review of 2026-12-17)', () => {
+  it.each([
+    'Invoice No. Intra-Community supply',
+    'VAT Reg. No.: Exempt intra-Community supply',
+    'Milano, cessione intracomunitaria',
+    'Rechnung Nr. 5 - Non-EU buyer, innergemeinschaftliche Lieferung',
+  ])('a word that only ends or begins like a negation is none: %s', (text) => {
+    expect(taxNoteOf(text)).toBe('intra_community_supply');
+  });
+
+  it.each(['no intra-Community supply', 'Non è una cessione intracomunitaria', 'Nicht-innergemeinschaftliche Lieferung'])('a real denial still gives none: %s', (text) => {
     expect(taxNoteOf(text)).toBeNull();
   });
 });

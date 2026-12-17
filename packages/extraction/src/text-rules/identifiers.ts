@@ -3,7 +3,8 @@
  * digits), is not one of the organization's own, does not stand under a label of the recipient, and is
  * the only one left. Two different ones are none.
  */
-import { ibanChecksumValid, normaliseCurrency, normaliseIban, normaliseVatId, vatIdShapeValid } from '../ollama-vision/parse.js';
+import { ibanChecksumValid, KNOWN_CURRENCIES, normaliseCurrency, normaliseIban, normaliseVatId, vatIdShapeValid } from '../ollama-vision/parse.js';
+import { amountSpans } from '../ollama-vision/spans.js';
 import type { TextContext } from './context.js';
 import { columnOf, underSeller } from './seller.js';
 import { onlyOne, RULE_CONFIDENCE, scored, type Fields } from './util.js';
@@ -64,7 +65,10 @@ function vatIdsIn(text: string, line: number): Found[] {
     const from = m.index + 2;
     const length = idLength(prefix, text.slice(from, from + VAT_WINDOW));
     if (length === 0) continue;
-    const id = normaliseVatId(prefix + text.slice(from, from + length).replace(/[ .-]/g, ''));
+    const raw = text.slice(from, from + length);
+    // the old Irish form has a "+" or "*" as its second character; the normal form of an id keeps neither, so it would be shortened
+    if (/[+*]/.test(raw)) continue;
+    const id = normaliseVatId(prefix + raw.replace(/[ .-]/g, ''));
     if (id !== null && vatIdShapeValid(id)) out.push({ value: id, line, start: m.index, end: from + length });
   }
   return out;
@@ -122,6 +126,8 @@ function placesOf(ctx: TextContext, find: (text: string, line: number) => Found[
       if (isOwn(found.value)) continue;
       const labels = ctx.governing(index, found);
       if (labels.includes('recipient')) continue;
+      // "RO 12" or "RO-2026" is a word and a number far more often than a Romanian id: a short one needs its label
+      if (label === 'vatId' && /^RO\d{2,5}$/.test(found.value) && !labels.includes('vatId')) continue;
       const { x0, x1 } = columnOf(ctx, index, found.start, found.end);
       out.push({ ...found, labelled: labels.includes(label), underSeller: underSeller(ctx, index, found.start, found.end), x0, x1 });
     }
@@ -178,12 +184,32 @@ export function readIdentifiers(ctx: TextContext, own: OwnIdentity, anchor: Name
   if (iban !== undefined) fields.iban = scored(iban.value, iban.labelled ? RULE_CONFIDENCE.identifierLabelled : RULE_CONFIDENCE.identifierBare);
 }
 
-const CURRENCY_TOKEN = /€|US\$|£|\$|\b(?:EUR|USD|GBP|CHF)\b|\bEuro\b/g;
+/** Dollar signs with a country: "CA$ 10", "AU$", "NZ$", "HK$", "S$" are no US dollars. */
+const DOLLARS: Readonly<Record<string, string>> = { 'CA$': 'CAD', 'AU$': 'AUD', 'NZ$': 'NZD', 'HK$': 'HKD', 'S$': 'SGD', 'US$': 'USD' };
+/** Every ISO code the reader knows, the symbols, and the signs of the other dollars; the longest first. */
+const CURRENCY = `(?:(?<![\\p{L}$])(?:CA\\$|AU\\$|NZ\\$|HK\\$|US\\$|S\\$)|€|£|(?<![\\p{L}$])\\$|(?<![\\p{L}])(?:${[...KNOWN_CURRENCIES].join('|')})(?![\\p{L}])|(?<![\\p{L}])(?:SFr\\.|Euro)(?![\\p{L}]))`;
+const CURRENCY_TOKEN = new RegExp(CURRENCY, 'gu');
+/** The currency signs right before or behind an amount, at most one space apart (two spaces are another column). */
+const CURRENCY_BEFORE = new RegExp(`(?:${CURRENCY}\\s?)+$`, 'u');
+const CURRENCY_BEHIND = new RegExp(`^(?:\\s?${CURRENCY})+`, 'u');
 
-/** The one currency the document prints, as an ISO code. */
-export function readCurrency(ctx: TextContext, fields: Fields): void {
-  const codes = [...ctx.text.matchAll(CURRENCY_TOKEN)].map((m) => normaliseCurrency(m[0]));
-  if (codes.some((code) => code === null)) return;
-  const code = onlyOne(codes as string[]);
+const codesIn = (text: string): (string | null)[] => [...text.matchAll(CURRENCY_TOKEN)].map((m) => DOLLARS[m[0]] ?? normaliseCurrency(m[0]));
+
+/** The currencies that stand at the total itself, wherever the document prints it. */
+function codesAtTotal(ctx: TextContext, gross: number): (string | null)[] {
+  return ctx.lines.flatMap(({ text }) =>
+    amountSpans(text)
+      .filter((span) => span.value === gross)
+      .flatMap((span) => [...codesIn(CURRENCY_BEFORE.exec(text.slice(0, span.start))?.[0] ?? ''), ...codesIn(CURRENCY_BEHIND.exec(text.slice(span.end))?.[0] ?? '')]),
+  );
+}
+
+/**
+ * The one currency the document prints, as an ISO code. A document with several (a Euro invoice that also lists amounts in
+ * CZK or PLN) has the one that stands at its total, when only one does; else none.
+ */
+export function readCurrency(ctx: TextContext, gross: number | undefined, fields: Fields): void {
+  const one = (codes: readonly (string | null)[]): string | undefined => (codes.some((code) => code === null) ? undefined : onlyOne(codes as string[]));
+  const code = one(codesIn(ctx.text)) ?? (gross === undefined ? undefined : one(codesAtTotal(ctx, gross)));
   if (code !== undefined) fields.currency = scored(code, RULE_CONFIDENCE.currency);
 }

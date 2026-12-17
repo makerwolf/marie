@@ -253,6 +253,11 @@ export class ExtractionJob implements ExtractionPort {
   /** Queues a reserved receipt in the lane of its kind; returns at once. Call it after the transaction of the command has committed. */
   start(request: ExtractionRequest): void {
     if (!this.#busy.has(key(request.organizationId, request.receiptId))) return;
+    // A command that reserved before `stop()` and commits after it: nothing is started, and the receipt is not left reserved (a lane that is stopped never drains).
+    if (this.#stopped) {
+      this.release(request.organizationId, request.receiptId);
+      return;
+    }
     if (request.kind === 'rules') {
       this.#rulesQueue.push(request);
       void this.#drainRules();
