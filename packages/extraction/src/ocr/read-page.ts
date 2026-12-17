@@ -45,17 +45,22 @@ const PAGE_UNITS = 842;
 /** A gap inside one box wider than this many line heights separates two columns. */
 const COLUMN_GAP = 1.5;
 
-const to32 = (value: number): number => Math.max(32, Math.round(value / 32) * 32);
+const up32 = (value: number): number => Math.max(32, Math.ceil(value / 32) * 32);
 
-async function findBoxes(networks: Networks, page: Raster): Promise<Box[]> {
+/**
+ * The text boxes of a page in its pixels. The page is scaled by one factor for both axes (a stretch would skew slanted boxes) and padded with
+ * white on the right and at the bottom to sides of a multiple of 32. A box whose centre lies in the padding is no text of the page.
+ */
+export async function findBoxes(networks: Networks, page: Raster): Promise<Box[]> {
   const scale = Math.min(1, DETECTION_LONG_SIDE / Math.max(page.width, page.height));
-  const width = to32(page.width * scale);
-  const height = to32(page.height * scale);
-  const input = cutBox(page, { cx: page.width / 2, cy: page.height / 2, width: page.width, height: page.height, angle: 0 }, height, width, width);
+  const width = up32(page.width * scale);
+  const height = up32(page.height * scale);
+  // the page occupies the top left corner of the input; what lies beyond it is white
+  const input = cutBox(page, { cx: width / (2 * scale), cy: height / (2 * scale), width: width / scale, height: height / scale, angle: 0 }, height, width, width);
   const map = await networks.detect(toPlanes(input, DETECTION_NORMALISATION));
-  const fx = page.width / width;
-  const fy = page.height / height;
-  return boxesFromMap(map.data, width, height).map((box) => ({ cx: box.cx * fx, cy: box.cy * fy, width: box.width * fx, height: box.height * fy, angle: box.angle }));
+  return boxesFromMap(map.data, width, height)
+    .map((box) => ({ cx: box.cx / scale, cy: box.cy / scale, width: box.width / scale, height: box.height / scale, angle: box.angle }))
+    .filter((box) => box.cx < page.width && box.cy < page.height);
 }
 
 async function readBox(networks: Networks, page: Raster, box: Box): Promise<ReadLine> {
