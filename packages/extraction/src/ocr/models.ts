@@ -7,7 +7,7 @@ import manifest from '../../ocr-models.json' with { type: 'json' };
 export type OcrModelFile = 'det.onnx' | 'rec.onnx' | 'rec.yml';
 
 /** Part of the pipeline version of a run: another model or another way to read gives another name. */
-export const OCR_VERSION = `${manifest.version}-1`;
+export const OCR_VERSION = `${manifest.version}-2`;
 
 /**
  * True when every file is a regular file with the right size and SHA-256 (about 13 MB are read and hashed). The answer is kept per folder for the life of the
