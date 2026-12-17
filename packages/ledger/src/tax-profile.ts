@@ -193,9 +193,12 @@ export function registerTaxProfileCommands(registry: CommandRegistry, countries:
       name: 'tax_code.list',
       description:
         "The tax codes of the organization's country module that are valid on a date (key, direction, category, rate in basis points, " +
-        'whether input tax may be deducted), in the order of the module. Read only. Empty when the date lies outside the range the module knows.',
+        'whether input tax may be deducted), in the order of the module. Read only. Empty when the date lies outside the range the module knows; knownFrom and knownUntil give that range.',
       input: z.object({ on: isoDate }),
       output: z.object({
+        /** The range the country module knows; a date outside it has no codes. */
+        knownFrom: isoDate,
+        knownUntil: isoDate,
         codes: z.array(
           z.object({
             key: z.string(),
@@ -218,8 +221,11 @@ export function registerTaxProfileCommands(registry: CommandRegistry, countries:
       risk: 'read',
       handler: async ({ on }, context) => {
         const organization = await organizationOf(context);
+        const module = countries.get(organization.country);
+        const known = { knownFrom: module.meta.knowledgeFrom, knownUntil: module.meta.knowledgeUntil };
         try {
           return {
+            ...known,
             codes: countries
               .get(organization.country)
               .tax.codes(on)
@@ -237,7 +243,7 @@ export function registerTaxProfileCommands(registry: CommandRegistry, countries:
               })),
           };
         } catch (error) {
-          if (error instanceof OutsideKnowledgeError) return { codes: [] };
+          if (error instanceof OutsideKnowledgeError) return { ...known, codes: [] };
           throw error;
         }
       },

@@ -135,6 +135,12 @@ wie er auf dem Beleg steht.
   Satz als den des Codes, steht ein Hinweis in der Zeile. Bei Reverse Charge und innergemeinschaftlichem Erwerb
   schulden Sie die Steuer selbst: Der Beleg weist richtig 0 % aus, und MARIE rechnet die Steuer beim Buchen aus dem
   Satz des Codes. Einen Hinweis gibt es dort nur, wenn der Beleg doch Umsatzsteuer ausweist.
+- **Belegdatum vor dem ersten bekannten Tag**: MARIE kennt Steuercodes erst ab einem bestimmten Tag (für Österreich
+  der 1.1.2025). Liegt das Belegdatum davor (etwa ein Beleg aus dem alten System, der erst 2025 bezahlt wurde), steht
+  über den Beträgen der Satz „Das Belegdatum liegt vor dem …“. Die Auswahl zeigt dann die Codes eines Ersatztages:
+  des Datums der Buchung des Belegs, wenn es eine gibt, sonst des ersten bekannten Tages. Der Steuersatz richtet
+  sich beim Buchen nach dem Zahltag. Nach dem letzten bekannten Tag steht stattdessen „Für den … kennt MARIE keine
+  Steuercodes.“
 - **Beschreibung (freiwillig)**: ein kurzer Text zur Zeile, höchstens 300 Zeichen, zum Beispiel „Diesel“, wie ihn die
   Belegerkennung gelesen hat. Lassen Sie das Feld leer, speichert MARIE den Namen der Kategorie; er steht im Feld als
   Platzhalter. Wechseln Sie die Kategorie, folgt eine Beschreibung, die noch der Name der bisherigen Kategorie ist, der
@@ -289,7 +295,9 @@ Rückfrage offen, sagt das ein Satz oben im Dialog mit einem Link; das Buchen bl
    - **Bezahlt am**: der Tag, an dem das Geld floss. Er ist das Buchungsdatum und entscheidet bei Istbesteuerung
      über den Zeitraum der Umsatzsteuer. Haben Sie eine Kontobewegung gewählt, steht ihr Datum fest da. Sonst wird
      bei Kassabons und bei Belegen, die schon als bezahlt gelten, das Belegdatum vorgeschlagen, ansonsten heute.
-   - **Leistungsdatum**: Ende des Leistungszeitraums, sonst das Belegdatum; es bestimmt den Steuersatz.
+   - **Leistungsdatum**: Ende des Leistungszeitraums, sonst das Belegdatum; es bestimmt den Steuersatz. Liegt es vor
+     dem ersten Tag, für den MARIE Steuercodes kennt, entfällt das Feld; ein Satz sagt, dass sich der Steuersatz
+     dann nach dem Zahltag richtet. Liegt auch der Zahltag davor, ist das Buchen nicht möglich.
    - **Buchungstext (freiwillig)**: der Text der Buchung im Journal, höchstens 500 Zeichen. Vorgegeben sind Lieferant und
      Belegnummer, sonst der Dateiname. Ein leeres Feld gilt als der vorgegebene Text. Der Text bleibt stehen, wenn Sie in
      der Vorschau den Entwurf verwerfen und zum Formular zurückgehen. Bei einer Sammelzahlung fehlt das Feld: Die
@@ -308,6 +316,10 @@ Rückfrage offen, sagt das ein Satz oben im Dialog mit einem Link; das Buchen bl
 Klappt das Buchen nicht, bleibt der Entwurf bestehen (**Nicht gebucht**) und der Dialog verweist auf ihn
 (**Entwurf im Journal ansehen**). Ein Beleg mit Entwurf zeigt **Buchungsentwurf vorhanden**: Seine Angaben bleiben
 gesperrt; **Entwurf ansehen und buchen** öffnet die Vorschau wieder.
+
+Die Kopfzeile der Prüfseite zeigt, wenn der Beleg eine bestehende Buchung hat, ihr Datum: **Vorläufiges
+Zahlungsdatum** solange die Buchung ein Entwurf ist, **Zahlungsdatum** nach dem Buchen. Es ist nur eine Anzeige;
+geändert wird es im Dialog **Beleg buchen** oder durch Stornieren.
 
 Nach dem Buchen zeigt die Prüfseite **Gebucht: nicht mehr änderbar** mit Links auf die Buchung. Zum Ändern muss die
 Buchung storniert werden: Öffnen Sie sie über den Link auf der Prüfseite und klicken Sie auf **Stornieren**

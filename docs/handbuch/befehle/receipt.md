@@ -226,7 +226,7 @@ Eingabe:
   /** Which bank account, when there is more than one; only with the payment account "bank". Without it: the account with the system role bank. */
   bankAccountId?: string;
   supplyDate?: string;
-  /** Select the tax codes by the payment date alone (no supply date): for a receipt imported from another system whose own date lies before what the country module knows. Refused for any other receipt and together with supplyDate. */
+  /** Select the tax codes by the payment date alone (no supply date): for a receipt whose own date (end of the service period, else the issue date) lies before what the country module knows (tax_code.list says from when: knownFrom), or that was imported from another system. Refused for any other receipt, together with supplyDate, and when the payment date itself lies before knownFrom (payment_date_unknown_to_country). */
   rateByPaymentDate?: true;
   /** A receipt in a foreign currency only, and then required: the amount of the base currency that was paid for the whole document, positive minor units. Refused for a receipt in the base currency. */
   baseAmount?: number;

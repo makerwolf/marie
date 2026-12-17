@@ -670,6 +670,17 @@ describe('receipt commands (in memory, toy country)', () => {
       expect(await refused(env, 'receipt.book', { id: await readyReceipt(), paymentDate: '2026-03-15', paymentAccount: 'bank', rateByPaymentDate: true })).toMatchObject({ code: 'invalid_input' });
     });
 
+    it('rateByPaymentDate also serves a captured receipt dated before what the country module knows, but not one with a known date, and not a payment before it', async () => {
+      const early = await readyReceipt({ issueDate: '2025-12-10' });
+      expect(await refused(env, 'receipt.book', { id: early, paymentDate: '2026-03-15', paymentAccount: 'bank' })).toMatchObject({ code: 'outside_knowledge' });
+      expect(await refused(env, 'receipt.book', { id: early, paymentDate: '2025-12-20', paymentAccount: 'bank', rateByPaymentDate: true })).toMatchObject({ code: 'payment_date_unknown_to_country' });
+      const booked = await book(early, { rateByPaymentDate: true });
+      expect(booked['entry']).toMatchObject({ status: 'draft', entryDate: '2026-03-15' });
+      // the end of the service period is the supply date when there is one
+      const known = await readyReceipt({ issueDate: '2025-12-10', serviceDateTo: '2026-01-05' });
+      expect(await refused(env, 'receipt.book', { id: known, paymentDate: '2026-03-15', paymentAccount: 'bank', rateByPaymentDate: true })).toMatchObject({ code: 'invalid_input' });
+    });
+
     it('can be edited, marked ready, booked and posted like any receipt, and rejected and reopened', async () => {
       const made = await importOpen();
       const edited = await run(env, 'receipt.update', { id: made['id'], documentNumber: 'R-9a' });

@@ -121,7 +121,9 @@ describe('commands of the receipt review screen', () => {
     const standard = codes.find((code) => code['key'] === 'AT:vat.standard');
     expect(standard).toMatchObject({ rateBp: 2000, inputDeductible: true });
     expect(codes.every((code) => code['validFrom'] <= '2026-03-15')).toBe(true);
-    expect((await run(env, 'tax_code.list', { on: '1999-01-01' }))['codes']).toEqual([]);
+    const early = await run(env, 'tax_code.list', { on: '1999-01-01' });
+    expect(early['codes']).toEqual([]);
+    expect(early).toMatchObject({ knownFrom: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), knownUntil: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/) });
   });
 
   it('receipt.derive_amounts: server numbers for two rates entered gross, a code warning, a total hint', async () => {

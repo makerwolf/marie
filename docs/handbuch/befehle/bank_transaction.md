@@ -782,7 +782,7 @@ Eingabe:
     rateByPaymentDate?: true;
   } | {
     receiptId: string;
-    /** Select the tax codes by the payment date alone (no supply date): for a receipt imported from another system whose own date lies before what the country module knows. Refused for any other receipt. */
+    /** Select the tax codes by the payment date alone (no supply date): for a receipt whose own date lies before what the country module knows (tax_code.list: knownFrom), or that was imported from another system. Refused for any other receipt and when the payment date itself lies before knownFrom. */
     rateByPaymentDate?: true;
     /** The day of the supply for the tax code (VAT point and rate date); default: the end of the service period, else the issue date of the receipt. Refused together with rateByPaymentDate. */
     supplyDate?: string;
@@ -1006,7 +1006,7 @@ Eingabe:
     rateByPaymentDate?: true;
   } | {
     receiptId: string;
-    /** As for bank_transaction.match: for a receipt imported from another system. */
+    /** As for bank_transaction.match: for a receipt dated before what the country module knows, or imported from another system. */
     rateByPaymentDate?: true;
     /** Only for a receipt in a foreign currency, and then required: the amount of the bank account (positive minor units) that this part pays or receives for the whole document, tax included. Refused for a receipt in the currency of the bank account, which is booked whole. */
     amount?: number;
@@ -1181,7 +1181,7 @@ Eingabe:
     rateByPaymentDate?: true;
   } | {
     receiptId: string;
-    /** As for bank_transaction.match: for a receipt imported from another system. */
+    /** As for bank_transaction.match: for a receipt dated before what the country module knows, or imported from another system. */
     rateByPaymentDate?: true;
     /** Only for a receipt in a foreign currency, and then required: the amount of the bank account (positive minor units) that this part pays or receives for the whole document, tax included. Refused for a receipt in the currency of the bank account, which is booked whole. */
     amount?: number;
