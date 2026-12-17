@@ -185,9 +185,25 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   recomputed; a prepayment of a part only (the rest after the supply) takes the
   rule of its own payment date, which was not tried in a test; the receipt
   review shows no sentence about the earlier month; never uploaded to
-  FinanzOnline. Open: the limits of a zero-emission car (Q-31), the notice to
-  the tax office for a split of the input tax (Q-80) and line 9233 under the
-  gross method (Q-78 b).
+  FinanzOnline.
+- Three more differences built on 2026-12-18 (migration 0100). Zero-emission
+  car (Q-31, ADR-0038 "As built (2026-12-18, acquisition cost of a vehicle)"):
+  a vehicle takes an acquisition cost, gross; the country module gives the
+  band (full, self-supply above 40 000 Euro, none above 80 000) to the
+  vehicles page and the import proposals. The self-supply is named, not
+  booked; the receipt review and the booking know no vehicle, so a receipt of
+  a car above 80 000 Euro still books with the code the person chooses;
+  leasing is not settled; base currency only; no link to the asset register.
+  Private share (Q-80): the switch and the booking dialog name the written
+  notice to the tax office (§ 12 Abs 2 Z 1 lit b UStG); nothing records
+  whether it was sent. E 1a line 9233 (Q-78 b, ADR-0051 "As built
+  (2026-12-18)"): under the gross method the input tax of an expense line
+  that is not deductible stands in 9233 (part `vat_paid_non_deductible`),
+  recognised by amount = tax base + tax of the line; a foreign-currency or
+  imported line that does not hold this stays in its cost line; the
+  `vat_payable` side of a reverse charge without deduction is unchanged
+  (Q-78 c); the drill-down was not seen on screen. None of the sentences was
+  read by the owner; nothing was seen by eye or on a phone.
 
 - Agent guides (ADR-0058, built 2026-12-16): the server sends core rules and
   the guides `basics`, `booking`, `import` as instructions, resources, prompts
@@ -279,7 +295,7 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `never`; the country limits are tested through a mocked refusal only; no
   choice in the import draft to keep MARIE's own series.
 - From the second check of the tax questions (2026-12-01,
-  docs/TAX_ADVISOR_QUESTIONS.md): `vehicle_costs_zero_emission` knows no
+  docs/TAX_ADVISOR_QUESTIONS.md): `vehicle_costs_zero_emission` knew no
   cost limit (full input tax up to 40 000 Euro, self-supply up to 80 000,
   none above; Q-31); business meals have no default tax code although the
   input tax is all or nothing (Q-30); whether a downloaded or resent
@@ -1277,8 +1293,12 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   ("Noch einmal lesen lassen"): the number field should stay empty; if not,
   say what stands before the number on the ticket.
 
-- Line 067 and prepayments abroad (2026-12-18): no migration, restart the
-  server; the installations: `deploy/marie update`. A VAT return that is
+- Differences to the sources (2026-12-18): `pnpm db:migrate` (migration
+  0100), `pnpm web:build`, restart the server; the installations:
+  `deploy/marie update`. Under "Einstellungen, Fahrzeuge" enter the
+  acquisition cost of the Tesla and read the sentence under it; read the new
+  sentence at "Privatanteil"; with the gross method look at line 9233 of the
+  "Jahresabschluss". A VAT return that is
   prepared and not yet submitted and has an amount in line 067: discard it and
   prepare it again. One that was submitted with a negative 067 needs a
   corrected return (ask the tax advisor).

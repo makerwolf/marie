@@ -32,7 +32,7 @@ const REPORT = (extra: Partial<Record<keyof Report, unknown>> = {}): Report =>
     totals: { income: pair(100_000, 60_000), expenses: pair(14_000), result: pair(86_000, 60_000), corrections: pair(2_000), resultAfterCorrections: pair(88_000, 60_000) },
     plannedDepreciation: { amount: 30_000, assets: 2 },
     allowanceProposal: { lineKey: '9221', amount: 13_200 },
-    notes: ['figures_for_typing', 'form_assumed', 'planned_depreciation', 'non_deductible_input_tax_in_line', 'unassigned_accounts'],
+    notes: ['figures_for_typing', 'form_assumed', 'planned_depreciation', 'non_deductible_input_tax_in_vat_paid', 'unassigned_accounts'],
     ...extra,
   }) as Report;
 
@@ -118,7 +118,7 @@ describe('the page Jahresabschluss', () => {
     expect(notes).toHaveTextContent('MARIE übermittelt nichts an das Finanzamt');
     expect(notes).toHaveTextContent('noch nicht veröffentlicht');
     expect(notes).toHaveTextContent('Bruttomethode');
-    expect(notes).toHaveTextContent('Vorsteuer, die Sie nicht abziehen dürfen');
+    expect(notes).toHaveTextContent('Vorsteuer aus Ausgaben, die Sie nicht abziehen dürfen');
     expect(notes).toHaveTextContent(/300,00\s€ \(2 Anlagen\)/u);
     expect(within(notes).getByRole('link', { name: 'Anlageverzeichnis 2026 öffnen' })).toHaveAttribute('href', '/assets?year=2026');
   });

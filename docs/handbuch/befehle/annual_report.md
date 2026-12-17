@@ -44,7 +44,7 @@ Eingabe:
 
 ## annual_report.get
 
-The annual profit report of a calendar year for typing into the tax authority's online form; nothing is transmitted (ADR-0051). Base currency, posted entries by entry date (under cash-basis accounting the payment date). Returns the form of the year (`form`; null for a year the country module does not know, with note no_form_for_year and no lines: every account is then in `unassigned`), the VAT treatment, the lines in form order with their amount, the amount of the year before and the accounts behind them (`part`: category, non_deductible_share for the part of a partly deductible expense that is added to the correction line, vat_received, vat_paid, tax_office_payment, tax_office_credit for the net presentation of the VAT under the gross treatment), `unassigned` (income and expense accounts with an amount and no line; they count in the profit; give one a category with account.set_report_category), the totals, the planned depreciation that is not posted yet, a proposal for the basic allowance and notes (codes). Amounts are positive as typed into the form: income, expense and a correction that raises the profit are positive. `totals.result` equals the profit of overview.get for the year; `totals.resultAfterCorrections` adds the corrections. A line with `kept` false is not filled from the books.
+The annual profit report of a calendar year for typing into the tax authority's online form; nothing is transmitted (ADR-0051). Base currency, posted entries by entry date (under cash-basis accounting the payment date). Returns the form of the year (`form`; null for a year the country module does not know, with note no_form_for_year and no lines: every account is then in `unassigned`), the VAT treatment, the lines in form order with their amount, the amount of the year before and the accounts behind them (`part`: category, non_deductible_share for the part of a partly deductible expense that is added to the correction line, vat_received, vat_paid, tax_office_payment, tax_office_credit for the net presentation of the VAT under the gross treatment, and vat_paid_non_deductible: under the gross treatment the input tax that was not deducted and sits in an expense line is counted in the line of VAT paid, not in the line of the expense (E 2 note 24); its account is the expense account), `unassigned` (income and expense accounts with an amount and no line; they count in the profit; give one a category with account.set_report_category), the totals, the planned depreciation that is not posted yet, a proposal for the basic allowance and notes (codes). Amounts are positive as typed into the form: income, expense and a correction that raises the profit are positive. `totals.result` equals the profit of overview.get for the year; `totals.resultAfterCorrections` adds the corrections. A line with `kept` false is not filled from the books.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -100,7 +100,7 @@ Eingabe:
     accounts: {
       accountId: string;
       name: string;
-      part: "category" | "non_deductible_share" | "vat_received" | "vat_paid" | "tax_office_payment" | "tax_office_credit";
+      part: "category" | "non_deductible_share" | "vat_received" | "vat_paid" | "vat_paid_non_deductible" | "tax_office_payment" | "tax_office_credit";
       amount: number;
       previousAmount: number;
     }[];
@@ -116,7 +116,7 @@ Eingabe:
   }[];
   /** The four VAT parts of the gross treatment (also when the year has no form); empty under the net treatment when nothing moved. */
   vat: {
-    part: "category" | "non_deductible_share" | "vat_received" | "vat_paid" | "tax_office_payment" | "tax_office_credit";
+    part: "category" | "non_deductible_share" | "vat_received" | "vat_paid" | "vat_paid_non_deductible" | "tax_office_payment" | "tax_office_credit";
     amount: number;
     previousAmount: number;
   }[];
@@ -151,7 +151,7 @@ Eingabe:
     lineKey: string;
     amount: number;
   } | null;
-  notes: ("figures_for_typing" | "form_assumed" | "no_form_for_year" | "previous_year_without_form" | "planned_depreciation" | "non_deductible_input_tax_in_line" | "non_deductible_without_correction_line" | "unassigned_accounts")[];
+  notes: ("figures_for_typing" | "form_assumed" | "no_form_for_year" | "previous_year_without_form" | "planned_depreciation" | "non_deductible_input_tax_in_vat_paid" | "non_deductible_without_correction_line" | "unassigned_accounts")[];
 }
 ```
 
@@ -159,7 +159,7 @@ Eingabe:
 
 ## annual_report.lines
 
-The ledger lines behind a line of the annual report (`lineKey`) or one account (`accountId`), exactly one of the two, for a calendar year, by entry date, sequence number and position, paged (`cursor` from `nextCursor`, `limit` at most 200). `part` narrows to one part of the figure (category, non_deductible_share, vat_received, vat_paid, tax_office_payment, tax_office_credit). `amount` is in the sign of the report. For non_deductible_share the lines are the whole lines of the partly deductible account; their sum is more than the share that the figure holds. `total` has the number of lines and the figure of the scope as annual_report.get shows it. The VAT lines of an entry that nets to zero (a reverse charge with deduction) are not part of any figure and are not listed.
+The ledger lines behind a line of the annual report (`lineKey`) or one account (`accountId`), exactly one of the two, for a calendar year, by entry date, sequence number and position, paged (`cursor` from `nextCursor`, `limit` at most 200). `part` narrows to one part of the figure (category, non_deductible_share, vat_received, vat_paid, vat_paid_non_deductible, tax_office_payment, tax_office_credit). A line of an expense account whose input tax moved shows its net under category and its tax once more under vat_paid_non_deductible. `amount` is in the sign of the report. For non_deductible_share the lines are the whole lines of the partly deductible account; their sum is more than the share that the figure holds. `total` has the number of lines and the figure of the scope as annual_report.get shows it. The VAT lines of an entry that nets to zero (a reverse charge with deduction) are not part of any figure and are not listed.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -172,7 +172,7 @@ Eingabe:
   year: number;
   lineKey?: string;
   accountId?: string;
-  part?: "category" | "non_deductible_share" | "vat_received" | "vat_paid" | "tax_office_payment" | "tax_office_credit";
+  part?: "category" | "non_deductible_share" | "vat_received" | "vat_paid" | "vat_paid_non_deductible" | "tax_office_payment" | "tax_office_credit";
   limit?: number;
   cursor?: string;
 }
@@ -191,7 +191,7 @@ Eingabe:
     accountName: string;
     /** In the sign of the report: what the line adds to its figure. */
     amount: number;
-    part: ("category" | "non_deductible_share" | "vat_received" | "vat_paid" | "tax_office_payment" | "tax_office_credit") | null;
+    part: ("category" | "non_deductible_share" | "vat_received" | "vat_paid" | "vat_paid_non_deductible" | "tax_office_payment" | "tax_office_credit") | null;
     sourceType: string;
     sourceId: string | null;
     receiptId: string | null;

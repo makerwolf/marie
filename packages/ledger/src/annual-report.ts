@@ -32,7 +32,7 @@ const NOTE_CODES = [
   'no_form_for_year',
   'previous_year_without_form',
   'planned_depreciation',
-  'non_deductible_input_tax_in_line',
+  'non_deductible_input_tax_in_vat_paid',
   'non_deductible_without_correction_line',
   'unassigned_accounts',
 ] as const;
@@ -167,7 +167,7 @@ async function reportOf(context: HandlerContext, countries: CountryRegistry, inp
   else if (form.status === 'assumed') notes.push('form_assumed');
   if (form !== undefined && previous.form === undefined) notes.push('previous_year_without_form');
   if (planned.amount > 0) notes.push('planned_depreciation');
-  if (current.treatment === 'gross' && form?.vatNetPresentation !== undefined) notes.push('non_deductible_input_tax_in_line');
+  if (current.treatment === 'gross' && form?.vatNetPresentation !== undefined) notes.push('non_deductible_input_tax_in_vat_paid');
   if (current.uncorrectedShares.length > 0) notes.push('non_deductible_without_correction_line');
   if (unassigned.length > 0) notes.push('unassigned_accounts');
 
@@ -238,7 +238,10 @@ async function linesOf(
   }
   if (unassignedScope) accountParts.set(input.accountId as string, new Set<ReportPart>(['category']));
   const accountIds = [...accountParts.keys()];
-  const wantedVatParts = new Set(pieces.filter((piece) => !categoryParts.has(piece.part)).map((piece) => piece.part));
+  const wantedVatParts = new Set(pieces.filter((piece) => !categoryParts.has(piece.part) && piece.part !== 'vat_paid_non_deductible').map((piece) => piece.part));
+  // The tax of expense lines that moved to the line of VAT paid: those lines are listed again under that part, with the tax as amount.
+  const movedAccounts = new Set(pieces.filter((piece) => piece.part === 'vat_paid_non_deductible').map((piece) => piece.accountId));
+  const movedByLine = new Map(model.nonDeductibleLines.map((line) => [`${line.entryId}|${line.position}`, line.nonDeductibleTax]));
   const after = afterOf(input.cursor);
   const range = { from: `${input.year}-01-01`, to: `${input.year}-12-31` };
 
@@ -265,7 +268,18 @@ async function linesOf(
     const parts = accountParts.get(line.accountId) ?? new Set<ReportPart>(['category']);
     // An account that has both a line and a correction share shows its lines once, as `category` unless only the share is asked for.
     const partOf: ReportPart = parts.has('category') ? 'category' : 'non_deductible_share';
-    items.push({ position: line, line: toOutput(line, partOf, sign * line.amount) });
+    // A line whose input tax moved shows its net under `category`; asked for the share only, the whole line (the share is taken from it).
+    const moved = partOf === 'category' ? (movedByLine.get(`${line.entryId}|${line.position}`) ?? 0) : 0;
+    items.push({ position: line, line: toOutput(line, partOf, sign * (line.amount - moved)) });
+  }
+  if (movedAccounts.size > 0) {
+    for (const line of model.nonDeductibleLines) {
+      if (!movedAccounts.has(line.accountId)) continue;
+      if (input.accountId !== undefined && line.accountId !== input.accountId) continue;
+      total.count += 1;
+      if (after !== undefined && !isAfter(line, after)) continue;
+      items.push({ position: line, line: toOutput(line, 'vat_paid_non_deductible', line.nonDeductibleTax) });
+    }
   }
   if (wantedVatParts.size > 0) {
     // VAT lines are few (a year's sales and purchases); they are filtered here and merged into the page by their position.
@@ -279,9 +293,12 @@ async function linesOf(
     }
   }
   items.sort((a, b) => a.position.entryDate.localeCompare(b.position.entryDate) || a.position.sequenceNo - b.position.sequenceNo || a.position.position - b.position.position);
-  const page = items.slice(0, input.limit);
+  let cut = input.limit;
+  // Two rows can stand for one ledger line (its net and its moved tax): a page does not end between them, the cursor would skip the second.
+  while (cut < items.length && cut > 0 && cursorOf((items[cut] as (typeof items)[number]).position) === cursorOf((items[cut - 1] as (typeof items)[number]).position)) cut += 1;
+  const page = items.slice(0, cut);
   const last = page.at(-1);
-  return { lines: page.map((item) => item.line), nextCursor: items.length > input.limit && last !== undefined ? cursorOf(last.position) : null, total };
+  return { lines: page.map((item) => item.line), nextCursor: items.length > cut && last !== undefined ? cursorOf(last.position) : null, total };
 }
 
 export function registerAnnualReportCommands(registry: CommandRegistry, countries: CountryRegistry, options: AnnualReportCommandOptions = {}): void {
@@ -337,7 +354,8 @@ export function registerAnnualReportCommands(registry: CommandRegistry, countrie
         'The annual profit report of a calendar year for typing into the tax authority\'s online form; nothing is transmitted (ADR-0051). Base currency, posted entries by entry date (under cash-basis accounting the payment date). ' +
         'Returns the form of the year (`form`; null for a year the country module does not know, with note no_form_for_year and no lines: every account is then in `unassigned`), the VAT treatment, ' +
         'the lines in form order with their amount, the amount of the year before and the accounts behind them (`part`: category, non_deductible_share for the part of a partly deductible expense that is added to the correction line, ' +
-        'vat_received, vat_paid, tax_office_payment, tax_office_credit for the net presentation of the VAT under the gross treatment), `unassigned` (income and expense accounts with an amount and no line; they count in the profit; ' +
+        'vat_received, vat_paid, tax_office_payment, tax_office_credit for the net presentation of the VAT under the gross treatment, ' +
+        'and vat_paid_non_deductible: under the gross treatment the input tax that was not deducted and sits in an expense line is counted in the line of VAT paid, not in the line of the expense (E 2 note 24); its account is the expense account), `unassigned` (income and expense accounts with an amount and no line; they count in the profit; ' +
         'give one a category with account.set_report_category), the totals, the planned depreciation that is not posted yet, a proposal for the basic allowance and notes (codes). ' +
         'Amounts are positive as typed into the form: income, expense and a correction that raises the profit are positive. `totals.result` equals the profit of overview.get for the year; `totals.resultAfterCorrections` adds the corrections. ' +
         'A line with `kept` false is not filled from the books.',
@@ -354,7 +372,7 @@ export function registerAnnualReportCommands(registry: CommandRegistry, countrie
       name: 'annual_report.lines',
       description:
         'The ledger lines behind a line of the annual report (`lineKey`) or one account (`accountId`), exactly one of the two, for a calendar year, by entry date, sequence number and position, paged (`cursor` from `nextCursor`, `limit` at most 200). ' +
-        '`part` narrows to one part of the figure (category, non_deductible_share, vat_received, vat_paid, tax_office_payment, tax_office_credit). `amount` is in the sign of the report. ' +
+        '`part` narrows to one part of the figure (category, non_deductible_share, vat_received, vat_paid, vat_paid_non_deductible, tax_office_payment, tax_office_credit). A line of an expense account whose input tax moved shows its net under category and its tax once more under vat_paid_non_deductible. `amount` is in the sign of the report. ' +
         'For non_deductible_share the lines are the whole lines of the partly deductible account; their sum is more than the share that the figure holds. `total` has the number of lines and the figure of the scope as annual_report.get shows it. ' +
         'The VAT lines of an entry that nets to zero (a reverse charge with deduction) are not part of any figure and are not listed.',
       input: z.object({

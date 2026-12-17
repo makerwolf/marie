@@ -66,6 +66,8 @@ export type VehicleKind = (typeof VEHICLE_KINDS)[number];
 /** A vehicle as the proposals need it: what the organization told. `until` null: still in use. Both dates inclusive. */
 export interface MappingVehicle {
   readonly kind: VehicleKind;
+  /** Acquisition cost, gross, in cents; null or absent: not stated. */
+  readonly acquisitionCostGross?: number | null;
   readonly from: string;
   readonly until: string | null;
 }
@@ -76,12 +78,14 @@ export interface OpenYearVehicleTreatment {
   readonly inputTaxDeductible: boolean;
   /** The template key of the expense category its costs go to. */
   readonly categoryKey: string;
+  /** Where the stated acquisition cost lies against the country's limits (`not_stated`, `full`, `self_supply`, `none`); null: the cost does not matter for the kind. */
+  readonly costBand?: string | null;
 }
 
 /** The vehicle knowledge of a country: the categories whose combinations the vehicles decide, and the treatment per kind. */
 export interface OpenYearVehicles {
   readonly categoryKeys: readonly string[];
-  treatment(kind: VehicleKind): OpenYearVehicleTreatment;
+  treatment(kind: VehicleKind, acquisitionCostGross: number | null): OpenYearVehicleTreatment;
 }
 
 /**

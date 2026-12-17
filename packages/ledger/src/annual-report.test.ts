@@ -251,7 +251,7 @@ describe('annual report (in memory, toy country)', () => {
       { part: 'tax_office_payment', amount: 7_00, previousAmount: 0 },
       { part: 'tax_office_credit', amount: 3_00, previousAmount: 0 },
     ]);
-    expect(report['notes']).toContain('non_deductible_input_tax_in_line');
+    expect(report['notes']).toContain('non_deductible_input_tax_in_vat_paid');
   });
 
   it('gross treatment: several entries of one account and part add up in the accounts of a line, also for the year before', async () => {
@@ -433,5 +433,79 @@ describe('annual report (in memory, toy country)', () => {
     await ledger.createDraft({ entryDate: '2026-02-01', description: 'draft', sourceType: 'manual', lines: [eur(ids.bank, 5_00), eur(ids.sales, -5_00)] });
     const report = await expectInvariants(env, 2026);
     expect(report['totals'].result.amount).toBe(0);
+  });
+  describe('input tax that is not deducted (E 2 note 24)', () => {
+    /** An expense line without deduction: net plus tax on the account, the snapshot says how much of it is tax. */
+    const notDeducted = (accountId: string, net: number, tax = Math.round(net / 5)) => ({ accountId, amount: net + tax, currency: 'EUR', tax: { code: 'XX:vat', rateBp: 2000, baseAmount: net, amount: tax } });
+
+    it('gross: the line of the cost shows the net, the line of VAT paid the tax, the totals do not change', async () => {
+      env = await setup('gross');
+      const { ids, post, eur } = env;
+      await post('2026-03-01', [notDeducted(ids.goods, 50_00), eur(ids.bank, -60_00)]);
+      const report = await expectInvariants(env, 2026);
+      expect(env.lineOf(report, '2000')).toMatchObject({ amount: 50_00 });
+      expect(env.lineOf(report, '2030')).toMatchObject({ amount: 10_00 });
+      expect(env.lineOf(report, '2030').accounts).toEqual([expect.objectContaining({ accountId: ids.goods, part: 'vat_paid_non_deductible', amount: 10_00 })]);
+      expect(report['totals']).toMatchObject({ expenses: { amount: 60_00 }, result: { amount: -60_00 }, corrections: { amount: 0 } });
+      expect(report['notes']).toContain('non_deductible_input_tax_in_vat_paid');
+      // the drill-down agrees with the figures
+      const behindPaid = await env.call('annual_report.lines', { year: 2026, lineKey: '2030' });
+      expect(behindPaid['lines'].map((entry: Record<string, any>) => [entry['part'], entry['amount']])).toEqual([['vat_paid_non_deductible', 10_00]]);
+      expect(behindPaid['total']).toEqual({ count: 1, amount: 10_00 });
+      const behindCost = await env.call('annual_report.lines', { year: 2026, lineKey: '2000' });
+      expect(behindCost['lines'].map((entry: Record<string, any>) => [entry['part'], entry['amount']])).toEqual([['category', 50_00]]);
+      expect(behindCost['total']).toEqual({ count: 1, amount: 50_00 });
+      const account = await env.call('annual_report.lines', { year: 2026, accountId: ids.goods });
+      expect(account['lines'].map((entry: Record<string, any>) => [entry['part'], entry['amount']])).toEqual([['category', 50_00], ['vat_paid_non_deductible', 10_00]]);
+      expect(account['total']).toEqual({ count: 2, amount: 60_00 });
+    });
+
+    it('net: the tax stays in the cost', async () => {
+      const { ids, post, eur } = env;
+      await post('2026-03-01', [notDeducted(ids.goods, 50_00), eur(ids.bank, -60_00)]);
+      const report = await expectInvariants(env, 2026);
+      expect(env.lineOf(report, '2000')).toMatchObject({ amount: 60_00 });
+      expect(env.lineOf(report, '2030')).toMatchObject({ amount: 0 });
+      expect(report['notes']).not.toContain('non_deductible_input_tax_in_vat_paid');
+    });
+
+    it('gross: a reversal and a credit note move the tax back', async () => {
+      env = await setup('gross');
+      const { ids, post, eur } = env;
+      await post('2026-03-01', [notDeducted(ids.goods, 50_00), eur(ids.bank, -60_00)]);
+      // a supplier credit note: negative amounts, negative tax
+      await post('2026-04-01', [{ accountId: ids.goods, amount: -12_00, currency: 'EUR', tax: { code: 'XX:vat', rateBp: 2000, baseAmount: -10_00, amount: -2_00 } }, eur(ids.bank, 12_00)]);
+      // a reversal of the first entry (the posted entry stays, a new one negates all fields)
+      await post('2026-05-01', [{ accountId: ids.goods, amount: -60_00, currency: 'EUR', tax: { code: 'XX:vat', rateBp: 2000, baseAmount: -50_00, amount: -10_00 } }, eur(ids.bank, 60_00)]);
+      const report = await expectInvariants(env, 2026);
+      expect(env.lineOf(report, '2030')).toMatchObject({ amount: -2_00 });
+      expect(env.lineOf(report, '2000')).toMatchObject({ amount: -10_00 });
+      expect(report['totals'].expenses.amount).toBe(-12_00);
+    });
+
+    it('gross: a partly deductible account keeps its correction share from the whole amount', async () => {
+      env = await setup('gross');
+      const { ids, post, eur } = env;
+      await post('2026-04-01', [notDeducted(ids.hospitality, 40_00), eur(ids.bank, -48_00)]);
+      const report = await expectInvariants(env, 2026);
+      expect(env.lineOf(report, '2010')).toMatchObject({ amount: 40_00 });
+      expect(env.lineOf(report, '2030')).toMatchObject({ amount: 8_00 });
+      // 48,00 * 50 % as before the move
+      expect(env.lineOf(report, '2900').amount).toBe(24_00);
+      expect(report['totals']).toMatchObject({ expenses: { amount: 48_00 }, corrections: { amount: 24_00 } });
+    });
+
+    it('gross: an entry with a deductible and a non-deductible line moves only the latter', async () => {
+      env = await setup('gross');
+      const { ids, post, eur } = env;
+      await post('2026-03-01', [eur(ids.goods, 50_00, taxed(50_00)), notDeducted(ids.other, 30_00), eur(ids.vatInput, 10_00), eur(ids.bank, -96_00)]);
+      const report = await expectInvariants(env, 2026);
+      expect(env.lineOf(report, '2000')).toMatchObject({ amount: 50_00 });
+      expect(env.lineOf(report, '2020')).toMatchObject({ amount: 30_00 });
+      // 6,00 not deducted plus the 10,00 of the deducted line: the line of VAT paid
+      expect(env.lineOf(report, '2030')).toMatchObject({ amount: 16_00 });
+      expect(env.lineOf(report, '2030').accounts.map((entry: Record<string, any>) => [entry['part'], entry['amount']]).sort()).toEqual([['vat_paid', 10_00], ['vat_paid_non_deductible', 6_00]]);
+      expect(report['totals'].expenses.amount).toBe(96_00);
+    });
   });
 });

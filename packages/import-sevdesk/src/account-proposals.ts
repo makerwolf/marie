@@ -122,14 +122,19 @@ function withVehicles(
   const covering = context.vehicles.filter((vehicle) => vehicle.from <= combination.firstDate && (vehicle.until === null || vehicle.until >= combination.lastDate));
   const only = covering.length === 1 ? (covering[0] as MappingVehicle) : undefined;
   if (only === undefined) return { ...base, taxCodeKey: null, complete: false, vehicle: covering.length === 0 ? 'none' : 'several' };
-  const treatment = context.knowledge.treatment(only.kind);
+  const treatment = context.knowledge.treatment(only.kind, only.acquisitionCostGross ?? null);
   const category = categories.find((candidate) => candidate.key === treatment.categoryKey);
   if (category === undefined) return { ...base, taxCodeKey: null, complete: false, vehicle: 'none' };
   const fitting = taxCodes.filter(
     (code) => code.rateBp !== null && code.rateBp !== undefined && code.rateBp > 0 && code.reverseCharge !== true && code.direction !== 'output' && (code.inputDeductible ?? true) === treatment.inputTaxDeductible,
   );
   const taxCodeKey = fitting.length === 1 ? (fitting[0] as TaxCodeChoice).key : null;
-  return { origin: 'rule', reason: `rule_vehicle_${only.kind}`, target: 'receipt', category: category.key, taxCodeKey, groupable: true, complete: taxCodeKey !== null, vehicle: 'covered' };
+  return { origin: 'rule', reason: vehicleReason(only.kind, treatment.costBand), target: 'receipt', category: category.key, taxCodeKey, groupable: true, complete: taxCodeKey !== null, vehicle: 'covered' };
+}
+
+/** `rule_vehicle_<kind>`; a stated cost above a limit of the country adds its band (`_self_supply`, `_none`). */
+function vehicleReason(kind: string, costBand: string | null | undefined): string {
+  return costBand === 'self_supply' || costBand === 'none' ? `rule_vehicle_${kind}_${costBand}` : `rule_vehicle_${kind}`;
 }
 
 function baseProposal(
