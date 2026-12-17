@@ -421,7 +421,7 @@ export class InMemoryBankStatementRepository implements BankStatementRepository 
       if (free * query.sign <= 0) continue;
       const distance = distanceOf(entry.entryDate);
       if (query.withinDays !== undefined && distance > query.withinDays) continue;
-      const documents = (await this.#environment.linkableDocuments?.(entry.id)) ?? [];
+      const documents = ((await this.#environment.linkableDocuments?.(entry.id)) ?? []).filter((document) => query.documentKinds.includes(document.kind));
       const haystack = fold(
         documents
           .flatMap((document) => (document.kind === 'invoice' ? [document.number, document.name] : [document.documentNumber, document.supplierName, document.paymentReference]))
