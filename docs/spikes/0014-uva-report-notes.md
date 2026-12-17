@@ -56,7 +56,8 @@ sums:
 - A negative base on a rate line (022, 124, 029, 006, 037, 052, 007) is reported
   as zero, leaves line 000, and its tax (base x rate) is added to line 090
   (REQUIREMENTS_AT 4.3, U 30a). A warning says so.
-- A negative line 060 becomes a correction in line 067 (as `deriveU30Lines`).
+- A negative line 060 becomes a correction in line 067 (as `deriveU30Lines`), as a positive amount
+  since 2026-12-18 (spike 0004, section 6, "Signs").
 - The BMF checks of `checks.ts` run and come back as problems of severity
   `error`; the tax number check is skipped (no number yet) and the rule that
   bars lines 124/125 before 07/2026 only fires when those lines are non-zero.
@@ -122,8 +123,9 @@ module refuses (outside its knowledge range) count as "not offered".
 The module uses `estimatePayable`: tax of rate lines (base x rate, rounded half
 away from zero) plus the tax lines, minus input tax (060, 061, 083, 065, 066, 082,
 087, 089, 064) less line 062. The formula, the rounding and the sign of 062 are
-inferred, not stated by the BMF (spike 0004). With a correction in 063, 067 or
-090 the effect on 095 is not verified, so there is no estimate and a warning
+inferred, not stated by the BMF (spike 0004). Lines 090 and 067 count with
+their sign towards the amount payable (since 2026-12-18). With a correction in
+063 the effect on 095 is not verified, so there is no estimate and a warning
 `estimate_unavailable` says why. It is a pre-check for the user, not a figure to
 pay or file.
 
