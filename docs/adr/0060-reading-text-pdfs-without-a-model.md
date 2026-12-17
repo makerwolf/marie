@@ -476,7 +476,7 @@ set, reviewed labels, on the owner's machine. Shares of the documents, right / w
 ## As built (2026-12-17, review fixes, `text-rules-3`)
 
 The follow-up review of 2026-12-17 (M-1 to M-8, M-10, M-11) was checked against the code with a failing test each; all of them held. `TEXT_RULES_VERSION`
-is `text-rules-3`. The measurements above belong to `text-rules-2` and were not repeated.
+is `text-rules-3`. The tables above belong to `text-rules-2`.
 
 - **Mixed rates with a 0 % row.** The H-1 fix wanted a tax label or a `0,00` on every 0 % line and so refused `Porto  0 %  50,00` beside a 20 % row. The
   strict condition now applies only to a solution made of 0 % alone (and that is refused while any other rate is printed); a 0 % row beside rows of another
@@ -494,7 +494,8 @@ is `text-rules-3`. The measurements above belong to `text-rules-2` and were not 
   block (M-8). `taxNoteOf` takes the text with its spaces now (the model path passes `evidence.upper`).
 - **Labels.** A value halfway between two lines does not take the label of a line that has a value of its own further right; the remembered place of a label
   includes the end of the span (M-11).
-- Limits: the thresholds of the new checks were set from invented documents; the benchmark of `text-rules-3` against the private splits is the owner's run.
+- Limits: the thresholds of the new checks were set from invented documents; on the private development split `text-rules-3`
+  equals `text-rules-2` overall (43.3 % weighted, all documents; fewer wrong gross totals and document numbers, a few right values left out).
   M-9 (OCR box scaling) is not part of this work.
 - **Several currencies.** Knowing all ISO codes made Euro invoices that also print amounts in CZK or PLN ambiguous (4 % of the private development split
   lost their currency). Since then a document with several currencies has the one that stands right at its total, when only one does; else none.
