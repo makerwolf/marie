@@ -196,3 +196,8 @@ transformation changes almost nothing and is no better than one scale. Sideways 
 vertical text change with the shape of the input, 3 of 63 lines lost at 1:8 slant 8, 1 more found at slant 15): this is noise of the finder, not a trend
 that was shown. The pages are synthetic (a generated till receipt in one monospace font); real photos were not used here. The benchmark of the rules over
 `synthetic` reads no image (all 20 documents have a text layer), so it does not show this change.
+
+On real documents (the main session, 2026-12-17): the rules over the development split of the private set (reviewed labels, shares only), once with the
+old and once with the new geometry. No field moved by more than 0.1 percentage points (supplier's name and currency up by that much, all others the
+same), the weighted accuracy of the scanned PDFs rose by 0.2 points, and nothing fell. So the change removes the cause and neither helps nor harms the
+values read from real scans in a way that can be measured.
