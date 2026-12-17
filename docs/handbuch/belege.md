@@ -278,6 +278,12 @@ nur noch zum Lesen.
   Vorsteuer steht aber nur für den betrieblichen Teil zu. Das lehnt erst das Buchen ab; der Satz steht dann an der Zeile.
 - In einer Fremdwährung ist ein Privatanteil nur mit einem Steuercode ohne Steuer möglich.
 
+**Mitteilung ans Finanzamt:** Wer Vorsteuer abzieht und eine Ausgabe nur zum Teil dem Unternehmen zuordnet, muss diese
+Aufteilung dem Finanzamt bis zum Ablauf des Veranlagungszeitraums (Jahresende) schriftlich mitteilen (§ 12 Abs. 2 Z 1
+lit. b UStG; mindestens 10 % betriebliche Nutzung sind nötig). MARIE weist am Schalter und im Buchungsdialog darauf hin,
+schreibt die Mitteilung aber nicht und merkt sich nicht, ob sie erfolgt ist. Was ohne Mitteilung gilt, klären Sie mit Ihrer
+Steuerberatung.
+
 **Wichtig:** Die Höhe des Privatanteils legen Sie fest, Schätzung und Nachweis sind Ihre Sache; halten Sie
 Unterlagen bereit. Die Aufteilung der Vorsteuer und die Höhe, die das Finanzamt anerkennt, wurden von keiner Steuerberatung
 geprüft (Frage Q-80 in [TAX_ADVISOR_QUESTIONS.md](../TAX_ADVISOR_QUESTIONS.md)). Das Arbeitszimmer hat eine eigene

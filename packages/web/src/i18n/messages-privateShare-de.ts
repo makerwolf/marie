@@ -2,7 +2,7 @@
 export const privateShareDe = {
   'privateShare.toggle': 'Privatanteil',
   'privateShare.toggle.hint':
-    'Schalten Sie das ein, wenn Sie einen Teil der Ausgabe privat genutzt haben. Der private Teil ist keine Betriebsausgabe und berechtigt nicht zum Vorsteuerabzug. Er erscheint auf der Seite „Privat“.',
+    'Schalten Sie das ein, wenn Sie einen Teil der Ausgabe privat genutzt haben. Der private Teil ist keine Betriebsausgabe und berechtigt nicht zum Vorsteuerabzug. Er erscheint auf der Seite „Privat“. Wenn Sie Vorsteuer abziehen: Diese Aufteilung müssen Sie dem Finanzamt bis zum Ende des Jahres schriftlich mitteilen (§ 12 Abs. 2 Z 1 lit. b UStG). MARIE erledigt das nicht.',
   'privateShare.blockedByAsset': 'Nicht möglich, solange die Zeile als Anlage aktiviert wird: Die private Nutzung einer Anlage lässt sich noch nicht buchen. Schalten Sie zuerst „Als Anlage aktivieren“ aus.',
   'asset.blockedByPrivateShare': 'Nicht möglich, solange die Zeile einen Privatanteil hat: Die private Nutzung einer Anlage lässt sich noch nicht buchen. Schalten Sie zuerst den Privatanteil aus.',
   'privateShare.group': 'Privatanteil der Zeile {number}',
@@ -28,7 +28,7 @@ export const privateShareDe = {
   'error.domain.private_share_not_supported_for_tax_code':
     'Mit diesem Steuercode ist kein Privatanteil möglich (Reverse Charge, innergemeinschaftlicher Erwerb): Die Steuer schulden Sie für die ganze Lieferung, die Vorsteuer steht aber nur für den betrieblichen Teil zu. Wählen Sie einen anderen Steuercode oder schalten Sie den Privatanteil aus.',
   'book.privateShare.title': 'Davon privat: {amount}',
-  'book.privateShare.body': 'Der betriebliche Teil steht auf der Kategorie, die Vorsteuer wird nur für ihn abgezogen. Der private Teil steht ohne Vorsteuer auf dem Privatkonto und erscheint auf der Seite „Privat“.',
+  'book.privateShare.body': 'Der betriebliche Teil steht auf der Kategorie, die Vorsteuer wird nur für ihn abgezogen. Der private Teil steht ohne Vorsteuer auf dem Privatkonto und erscheint auf der Seite „Privat“. Wenn Sie Vorsteuer abziehen, teilen Sie dem Finanzamt diese Aufteilung bis zum Ende des Jahres schriftlich mit (§ 12 Abs. 2 Z 1 lit. b UStG); fragen Sie dazu Ihre Steuerberatung.',
   'journal.purpose.private_share': 'Privatanteil',
   'privateShare.default.applied': 'Vorgabe der Kategorie „{category}“. Sie können Prozent und Hinweis ändern; die Vorgabe selbst bleibt dabei unverändert.',
   'privateShare.default.none': 'Die Kategorie „{category}“ hat {percent} als Vorgabe für den Privatanteil. Diese Zeile hat keinen. Schalten Sie „Privatanteil“ ein, wenn die Vorgabe hier gelten soll.',
