@@ -410,6 +410,7 @@ Prüfsumme passen (`layout_file_invalid`). Eine Datei darf bis zu 25 MB groß se
   oder die letzte Prüfung Probleme meldet (Hinweise sperren ihn nicht). Hat das Layout inzwischen eine neuere Version (etwa weil ein Agent oder
   eine andere Person es geändert hat), meldet die Seite das; **Neu laden** holt den aktuellen Stand und verwirft
   Ihre Änderungen.
+- Was Sie tippen, während **Übernehmen** oder **Wiederherstellen** noch läuft, bleibt erhalten; nur der Stand, der abgeschickt wurde, gilt danach als gespeichert. Schlägt das Speichern fehl, bleiben alle Änderungen stehen.
 - **Verwerfen** setzt die Einstellungen auf die gespeicherte Version zurück.
 - Wer die Seite mit nicht übernommenen Änderungen verlässt, wird vorher gefragt.
 - Unter **Versionen** stehen alle Versionen mit Datum und der Angabe, ob eine Person oder ein Agent sie gemacht

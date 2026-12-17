@@ -16,8 +16,10 @@ function sizeText(bytes: number): string {
 
 /** The field of the hint is empty again after an upload, so each file says what became of the hint it was sent with. */
 function hintTextOf(item: UploadItem): 'upload.hint.sent' | 'upload.hint.taken' | 'upload.hint.duplicate' | 'upload.hint.notRead' {
+  // An answer to the question after the upload is saved with the receipt, also when the file itself was a duplicate.
+  if (item.hintTaken === true) return 'upload.hint.taken';
   if (item.state === 'duplicate') return 'upload.hint.duplicate';
-  if (item.state === 'new') return item.hintTaken === true ? 'upload.hint.taken' : 'upload.hint.notRead';
+  if (item.state === 'new') return 'upload.hint.notRead';
   return 'upload.hint.sent';
 }
 

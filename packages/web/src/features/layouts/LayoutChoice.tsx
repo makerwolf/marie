@@ -1,3 +1,4 @@
+import { useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { commandQuery } from '../../api/hooks';
 import { useI18n } from '../../i18n';
@@ -35,12 +36,17 @@ interface Props {
 export function LayoutChoice({ value, effectiveName, reopened, source, disabled, onChange }: Props) {
   const { t } = useI18n();
   const { loaded, layouts, hasOwn, standardName, exists } = useLayoutChoices();
+  // The server names the contact's layout only while the draft follows it; once a layout is picked the first option keeps the name it had.
+  const contactName = useRef<string | undefined>(undefined);
+  if (value === null) contactName.current = source === 'contact' && !reopened ? effectiveName : undefined;
   if (!loaded || !hasOwn) return null;
   const gone = value !== null && !exists(value);
   const shown = gone ? '' : (value ?? '');
   const first =
     value === null && source === 'contact' && !reopened
       ? t('layout.choice.fromContact', { name: effectiveName })
+      : value !== null && !reopened && contactName.current !== undefined
+        ? t('layout.choice.fromContact', { name: contactName.current })
       : reopened
         ? t('layout.choice.asIssued', { name: effectiveName })
         : t('layout.choice.standard', { name: standardName ?? effectiveName });

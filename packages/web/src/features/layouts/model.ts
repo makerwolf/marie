@@ -208,12 +208,19 @@ export function layoutData(layout: Layout): Record<string, unknown> {
   return (kept.length === 0 ? rest : { ...rest, deviations: Object.fromEntries(kept) }) as unknown as Record<string, unknown>;
 }
 
+/** JSON with the keys of every object sorted, so two layouts that differ only in key order (a size taken back and set again) are equal. */
+function canonical(value: unknown): string {
+  return JSON.stringify(value, (_key, inner: unknown) =>
+    inner !== null && typeof inner === 'object' && !Array.isArray(inner) ? Object.fromEntries(Object.entries(inner).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : inner,
+  );
+}
+
 export const sameWorking = (left: Working, right: Working): boolean =>
   left.logoFileId === right.logoFileId &&
   left.letterPaperFileId === right.letterPaperFileId &&
   left.letterPaperFollowingFileId === right.letterPaperFollowingFileId &&
   JSON.stringify(left.extraImageFileIds) === JSON.stringify(right.extraImageFileIds) &&
-  JSON.stringify(left.layout) === JSON.stringify(right.layout);
+  canonical(left.layout) === canonical(right.layout);
 
 /** Moves the item at `index` by `delta` places (up or down); returns the list itself when it cannot move. */
 export function moved<T>(list: readonly T[], index: number, delta: -1 | 1): readonly T[] {

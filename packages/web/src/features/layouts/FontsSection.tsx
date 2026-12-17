@@ -214,7 +214,7 @@ function NewFontForm() {
 }
 
 function DeleteFontDialog({ font, onClose }: { font: Font; onClose: () => void }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const titleId = useId();
   const changed = useFontsChanged();
   const remove = useMutation({
@@ -229,7 +229,7 @@ function DeleteFontDialog({ font, onClose }: { font: Font; onClose: () => void }
     <Dialog open onClose={onClose} labelledBy={titleId}>
       <div className="stack">
         <h2 id={titleId}>{t('layouts.fonts.delete.title', { name: font.name })}</h2>
-        {inUse ? <Alert kind="warn">{t('layouts.fonts.delete.inUse', { layouts: font.usedBy.map((layout) => `„${layout.name}“`).join(', ') })}</Alert> : <p>{t('layouts.fonts.delete.body')}</p>}
+        {inUse ? <Alert kind="warn">{t('layouts.fonts.delete.inUse', { layouts: font.usedBy.map((layout) => (locale === 'en' ? `“${layout.name}”` : `„${layout.name}“`)).join(', ') })}</Alert> : <p>{t('layouts.fonts.delete.body')}</p>}
         {remove.error !== null && <ErrorNotice error={remove.error} />}
         <div className="cluster">
           <button type="button" className="btn btn-danger" disabled={remove.isPending || inUse} onClick={() => remove.mutate()}>
