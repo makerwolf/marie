@@ -486,8 +486,8 @@ is `text-rules-3`. The measurements above belong to `text-rules-2` and were not 
   amount counts with a space, a currency sign or brackets, `Summe - 12,00` (a dash after a word) does not (M-5).
 - **Numbers.** A token is no number when it is a date as a whole (`RE-2026-03-15` is a number), when it is the front of an amount or an amount, when it stands
   farther from its label than `LEFT_MAX_GAP` line heights, or more than `ABOVE_MAX_LINES` below it (M-1).
-- **Identifiers.** All 26 known ISO codes and the signs of the other dollars are read for the currency, so a Euro footnote on a Czech invoice means no
-  currency (M-3); a Romanian id of up to five digits needs its label (M-4); an Irish id of the old form with `+` or `*` is refused instead of shortened.
+- **Identifiers.** All 26 known ISO codes and the signs of the other dollars are read for the currency (M-3; several
+  currencies: see below); a Romanian id of up to five digits needs its label (M-4); an Irish id of the old form with `+` or `*` is refused instead of shortened.
 - **Tax note, kind, seller.** Negations of a tax note are whole words, `No.` and `No:` are the abbreviation of "number" (M-6); "Rechnungskorrektur" and
   "Korrekturrechnung" count as credit words everywhere and no longer as invoice words, "Invoice to" is no invoice title (M-7); a seller label counts only in
   the run of the value or the run right before it, a company that stands in another column or is a floor ("2. OG") or a weight ("5 KG") does not end the seller's
@@ -496,3 +496,5 @@ is `text-rules-3`. The measurements above belong to `text-rules-2` and were not 
   includes the end of the span (M-11).
 - Limits: the thresholds of the new checks were set from invented documents; the benchmark of `text-rules-3` against the private splits is the owner's run.
   M-9 (OCR box scaling) is not part of this work.
+- **Several currencies.** Knowing all ISO codes made Euro invoices that also print amounts in CZK or PLN ambiguous (4 % of the private development split
+  lost their currency). Since then a document with several currencies has the one that stands right at its total, when only one does; else none.

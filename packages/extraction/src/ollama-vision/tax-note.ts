@@ -81,7 +81,7 @@ const MAX_NEGATION_WORDS = 4;
 /**
  * Says `intra_community_supply` when the text names an exempt intra-Community supply of goods. Null when it does not, when the phrase stands
  * only after a negation ("keine innergemeinschaftliche Lieferung"), or when the text also holds a reverse-charge or triangular-transaction note
- * (then the case is not clear). `compact` is the compact text of the evidence; the accents are folded here.
+ * (then the case is not clear). `text` is the text with its spaces (negations are whole words); case and accents are folded here.
  */
 export function taxNoteOf(text: string): TaxNote | null {
   // the words as printed (a hyphen or a dot inside a word is no break), each folded; the compact text is their concatenation

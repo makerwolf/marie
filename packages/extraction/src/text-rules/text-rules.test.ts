@@ -692,8 +692,8 @@ describe('review of 2026-12-17: currency', () => {
     expect(cur('Preis $ 100,00')).toBe('USD');
   });
 
-  it('M-3: another currency with a Euro footnote is not stated', () => {
-    expect(cur('Cena 100,00 CZK', 'Kurs: 1 EUR = 25 CZK')).toBeUndefined();
+  it('M-3: another currency with a Euro footnote is the one at the total', () => {
+    expect(cur('Cena 100,00 CZK', 'Kurs: 1 EUR = 25 CZK')).toBe('CZK');
     expect(cur('Cena 100,00 PLN')).toBe('PLN');
     expect(cur('Pris 100,00 SEK')).toBe('SEK');
     expect(cur('Preis SFr. 100,00')).toBe('CHF');
@@ -775,5 +775,17 @@ describe('review of 2026-12-17: which label governs a value (M-11)', () => {
     const narrow = ctx?.governingDetail(0, { start: 16, end: 26 });
     expect(wide).toBeDefined();
     expect(narrow).toBeDefined();
+  });
+});
+
+describe('several currencies', () => {
+  it('takes the one that stands at the total, and none when the total does not say', () => {
+    const currency = (lines: string[]) => read(['Rechnung', ...lines]).currency?.value;
+    expect(currency(['Umsatzsteuer 20 %  100,00 €  20,00 €', 'Gesamtbetrag  120,00 €', 'Versand Polen  45,00 PLN'])).toBe('EUR');
+    expect(currency(['Gesamtbetrag  3.000,00 CZK', 'entspricht  120,00 EUR'])).toBe('CZK');
+    expect(currency(['Gesamtbetrag  120,00', 'Versand Polen  45,00 PLN', 'Versand  10,00 EUR'])).toBeUndefined();
+    expect(currency(['Gesamtbetrag  120,00 EUR', 'Gesamtbetrag  120,00 CZK'])).toBeUndefined();
+    expect(currency(['Total due CAD $ 100.00'])).toBeUndefined();
+    expect(currency(['Gesamtbetrag  120,00  PLN 45,00', 'Versand  10,00 EUR'])).toBeUndefined();
   });
 });
