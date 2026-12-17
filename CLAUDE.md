@@ -1210,7 +1210,11 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   A letter-paper-sized image stored earlier as logo of the profile is refused
   at the next save of the profile. After a reload of an invoice draft with an
   own layout the first option no longer names the contact's layout. The tests
-  with the real OCR models were skipped (no model files on this machine).
+  with the real OCR models were skipped (no model files on this machine); they
+  ran after the merge with ADR-0060 slice 4 (`text-rules-4`). In one full e2e run
+  (2026-12-17) `invoices.spec.ts` "a draft: several rates and a discount" saw the
+  line result stay at 0,00 after the save; it passed in two full runs and three
+  times alone: not looked into.
 
 ## Waiting for the owner
 
