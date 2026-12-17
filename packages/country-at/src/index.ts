@@ -549,6 +549,10 @@ const inputTaxPointSource = source26(
   USTG_URL('12'),
 );
 const reverseChargeTaxPointSource = u1aNote('19');
+const reverseChargePrepaidSource = source26(
+  '§ 19 Abs 2 Z 1 lit b UStG: only consideration not yet paid when the service is performed takes the month of the supply; what was paid before takes the month of payment; UStR 2000 Rz 1875; Q-06 (d)',
+  USTG_URL('19'),
+);
 const considerationChangeSource = source26(
   '§ 16 Abs 1 und 3 UStG (Berichtigung für den Zeitraum der Änderung des Entgeltes); UStR 2000 Rz 2386; ADR-0021; spike 0030 Q-37',
   USTG_URL('16'),
@@ -575,7 +579,8 @@ const earlier = (a: IsoDate, b: IsoDate): IsoDate => (a <= b ? a : b);
  *   (§ 12 Abs 1 Z 1 lit a, b UStG; UStR Rz 1818). No invoice date: the
  *   payment date, flagged as assumed.
  * - Reverse charge: the end of the month of the supply (payment date, assumed,
- *   without a supply date); a change of the consideration: the credit note
+ *   without a supply date); paid in a month before that of the supply: the end
+ *   of the month of payment (§ 19 Abs 2 Z 1 lit b UStG, Q-06 d); a change of the consideration: the credit note
  *   date (§ 16 Abs 1 UStG; UStR Rz 2386), else the payment date, assumed.
  * - Intra-community acquisition: the earlier of the invoice date and the 15th
  *   of the month after the acquisition (Art. 19 Abs 2 Z 1 BMR); a change of
@@ -597,8 +602,10 @@ function taxPointDate(input: TaxPointInput): TaxPointResult {
         ? { date: paymentDate, assumed: true, missing: ['invoice_date'], source: considerationChangeSource }
         : { date: invoiceDate, assumed: false, source: considerationChangeSource };
     }
-    return supplyDate === undefined
-      ? { date: paymentDate, assumed: true, missing: ['supply_date'], source: reverseChargeTaxPointSource }
+    if (supplyDate === undefined) return { date: paymentDate, assumed: true, missing: ['supply_date'], source: reverseChargeTaxPointSource };
+    // The month of the supply holds only for what was not yet paid when the service was performed; a payment of an earlier month is taxed in its own month.
+    return paymentDate.slice(0, 7) < supplyDate.slice(0, 7)
+      ? { date: endOfMonth(paymentDate), assumed: false, source: reverseChargePrepaidSource }
       : { date: endOfMonth(supplyDate), assumed: false, source: reverseChargeTaxPointSource };
   }
   if (category === 'intra_community') {
@@ -1023,6 +1030,22 @@ const fixtures: readonly ConformanceFixture[] = [
     name: 'reverse charge: the end of the month of the supply, whatever the payment date',
     input: { category: 'reverse_charge', side: 'input', vatBasis: 'cash', paymentDate: '2026-04-03', supplyDate: '2026-02-10', invoiceDate: '2026-03-01' },
     expectDate: '2026-02-28',
+    expectAssumed: false,
+    source: reverseChargeTaxPointSource,
+  },
+  {
+    kind: 'tax_point_date',
+    name: 'reverse charge paid in a month before the supply: the end of the month of payment',
+    input: { category: 'reverse_charge', side: 'input', vatBasis: 'cash', paymentDate: '2026-01-20', supplyDate: '2026-03-10', invoiceDate: '2026-01-15' },
+    expectDate: '2026-01-31',
+    expectAssumed: false,
+    source: reverseChargePrepaidSource,
+  },
+  {
+    kind: 'tax_point_date',
+    name: 'reverse charge paid in the month of the supply, before its day: the end of that month',
+    input: { category: 'reverse_charge', side: 'input', vatBasis: 'cash', paymentDate: '2026-03-02', supplyDate: '2026-03-10' },
+    expectDate: '2026-03-31',
     expectAssumed: false,
     source: reverseChargeTaxPointSource,
   },

@@ -223,7 +223,10 @@ Umsatzsteuer (Adresse `/vat/zm`); dort führt **‹ Umsatzsteuer** zurück.
   Quartal, das den laufenden Monat enthält, wird abgelehnt. Frühere Zeiträume zeigen Zahlen und Probleme.
 - Nur die Kennzahlen, die die vorhandenen Steuercodes speisen; nicht alle Zeilen des Formulars. Gutschriften auf
   innergemeinschaftliche Erwerbe (negative Bemessung) führen zu einem Fehler der Prüfung.
-- Die Schätzung der Zahllast ist abgeleitet; bei Korrekturen in bestimmten Zeilen gibt es keine Schätzung.
+- Die Schätzung der Zahllast ist abgeleitet; mit einer Korrektur in Kennzahl 063 gibt es keine Schätzung.
+- Ist die Vorsteuer eines ganzen Zeitraums negativ (etwa durch die Gutschrift eines Lieferanten), steht der Betrag
+  mit positivem Vorzeichen in Kennzahl 067 und erhöht die Zahllast. Eine Meldung, die vor dem 18.12.2026 vorbereitet
+  wurde, trägt dort noch das falsche, negative Vorzeichen: verwerfen und neu vorbereiten.
 - Das Formular U 30 für 2027 ist noch nicht veröffentlicht und wird als **angenommen** geführt, bis die
   Kennzahlen verglichen sind. Das Wissen des Länder-Moduls reicht bis Ende 2027.
 - Die Bestätigung der Behörde wird nicht gespeichert, nur die Referenz als Text. Ein gespeicherter Stand trägt

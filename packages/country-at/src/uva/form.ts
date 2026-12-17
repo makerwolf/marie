@@ -95,10 +95,10 @@ function applyFormRules(amounts: readonly FormLineAmount[]): { lines: Partial<Re
     );
   }
   if ((lines['065'] ?? 0) < 0) {
-    lines['067'] = (lines['067'] ?? 0) + (lines['065'] ?? 0);
+    lines['067'] = (lines['067'] ?? 0) - (lines['065'] ?? 0);
     lines['065'] = 0;
     derived.add('067');
-    problems.push(problem('warning', 'negative_acquisition_input_tax', 'The input tax of line 065 is negative: it is reported as a correction in line 067 (BMF note, "analog"; to be confirmed, Q-09).', ['065', '067']));
+    problems.push(problem('warning', 'negative_acquisition_input_tax', 'The input tax of line 065 is negative: it is reported as a correction in line 067, as a positive amount that raises the amount payable (BMF note, "analog"; to be confirmed, Q-09).', ['065', '067']));
   }
   // Tax owed by the recipient (reverse charge) and its deduction: a negative total has no documented rule.
   for (const kz of ['057', '066'] as const) {
@@ -113,12 +113,13 @@ function applyFormRules(amounts: readonly FormLineAmount[]): { lines: Partial<Re
       );
     }
   }
-  // A negative input tax is a correction (line 067), as in deriveU30Lines.
+  // A negative input tax is a correction (line 067), as in deriveU30Lines. The signs of the correction lines point towards the amount payable
+  // (BMF note "Entgeltsänderungen in der Umsatzsteuervoranmeldung", example 2.2: 067 = +1 000 beside 090 = -1 000): less input tax is a positive 067.
   if ((lines['060'] ?? 0) < 0) {
-    lines['067'] = (lines['067'] ?? 0) + (lines['060'] ?? 0);
+    lines['067'] = (lines['067'] ?? 0) - (lines['060'] ?? 0);
     lines['060'] = 0;
     derived.add('067');
-    problems.push(problem('warning', 'negative_input_tax', 'The input tax of line 060 is negative: it is reported as a correction in line 067.', ['060', '067']));
+    problems.push(problem('warning', 'negative_input_tax', 'The input tax of line 060 is negative: it is reported as a correction in line 067, as a positive amount that raises the amount payable.', ['060', '067']));
   }
   for (const kz of Object.keys(lines) as Kz[]) if (lines[kz] === 0 && kz !== '000') delete lines[kz];
   return { lines, derived, problems };
@@ -150,8 +151,8 @@ export function u30LineLabels(): Readonly<Record<string, Readonly<Record<string,
 }
 
 const summaryLabels = {
-  output: 'Tax owed (sum of the tax of lines 022 to 088 and of the tax lines)',
-  input: 'Input tax deducted (lines 060 to 064 less line 062)',
+  output: 'Tax owed (sum of the tax of lines 022 to 088 and of the tax lines, with the correction of line 090)',
+  input: 'Input tax deducted (lines 060 to 064 less lines 062 and 067)',
   payable: 'Estimated amount payable (line 095); a negative amount is a credit',
 } as const;
 
