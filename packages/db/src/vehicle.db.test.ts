@@ -52,6 +52,17 @@ describe.skipIf(!databaseTestsEnabled)('vehicles on PostgreSQL', () => {
     expect((await run(org, 'vehicle.list', {}))['vehicles']).toHaveLength(1);
   });
 
+  it('stores, changes and clears the acquisition cost, and refuses zero', async () => {
+    const org = await newOrg('vehicles-e');
+    const car = (await run(org, 'vehicle.create', { name: 'Tesla', kind: 'zero_emission', from: '2025-01-01', acquisitionCostGross: 4_500_000 }))['vehicle'];
+    expect(car.acquisitionCostGross).toBe(4_500_000);
+    expect((await run(org, 'vehicle.list', {}))['vehicles'][0]).toMatchObject({ acquisitionCostGross: 4_500_000, costBand: null });
+    expect((await run(org, 'vehicle.update', { id: car.id, name: 'Tesla 3' }))['vehicle'].acquisitionCostGross).toBe(4_500_000);
+    expect((await run(org, 'vehicle.update', { id: car.id, acquisitionCostGross: null }))['vehicle'].acquisitionCostGross).toBeNull();
+    expect((await refused(org, 'vehicle.create', { name: 'Zero', kind: 'zero_emission', from: '2025-01-01', acquisitionCostGross: 0 })).status).toBe('rejected');
+    expect((await refused(org, 'vehicle.update', { id: car.id, acquisitionCostGross: -5 })).status).toBe('rejected');
+  });
+
   it('refuses an empty name, an end before the start and an unknown vehicle', async () => {
     const org = await newOrg('vehicles-b');
     expect(JSON.stringify(await refused(org, 'vehicle.create', { name: '   ', kind: 'motorcycle', from: '2026-01-01' }))).toContain('vehicle_name_empty');

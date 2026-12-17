@@ -68,6 +68,7 @@ Record<string, unknown>
     id: string;
     name: string;
     kind: "passenger_car" | "zero_emission" | "light_truck" | "motorcycle";
+    acquisitionCostGross: number | null;
     from: string;
     until: string | null;
   }[];

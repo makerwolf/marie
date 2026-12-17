@@ -474,6 +474,7 @@ export interface VehicleTable {
   organization_id: string;
   name: string;
   kind: 'passenger_car' | 'zero_emission' | 'light_truck' | 'motorcycle';
+  acquisition_cost_gross: number | null;
   used_from: string;
   used_until: string | null;
   created_at: Created;

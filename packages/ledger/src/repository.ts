@@ -308,6 +308,7 @@ export type LedgerErrorCode =
   | 'vehicle_not_found'
   | 'vehicle_name_empty'
   | 'vehicle_period_invalid'
+  | 'vehicle_cost_invalid'
   | 'assets_not_supported'
   | 'pdf_not_available'
   | 'render_failed'
