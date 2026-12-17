@@ -126,6 +126,25 @@ describe('an entry that is booked already', () => {
     mockApi(
       routes({
         'POST /api/commands/bank_transaction.suggest': () => ok({ remaining: -12_000, suggestions: [STRONG_SUGGESTION] }),
+        'POST /api/commands/bank_transaction.suggest_settlement': () =>
+          ok({
+            proposals: [
+              STRONG_GROUP,
+              {
+                rule: 'customer',
+                documents: [
+                  { kind: 'receipt', id: 'r-10', number: 'ER-10', name: 'Papier Müller GmbH', openAmount: 6_000, date: '2026-03-01', receiptDirection: 'expense' },
+                  { kind: 'receipt', id: 'r-11', number: 'ER-11', name: 'Papier Müller GmbH', openAmount: 6_000, date: '2026-03-02', receiptDirection: 'expense' },
+                ],
+                sum: 12_000,
+                difference: 0,
+                ambiguous: false,
+                strong: false,
+                reasons: [],
+              },
+            ],
+            searchCut: false,
+          }),
         'POST /api/commands/bank_transaction.suggest_entries': async () => {
           await pending;
           return ok({ remaining: -12_000, entries: [ENTRY()], cut: false });
@@ -136,10 +155,13 @@ describe('an entry that is booked already', () => {
     await screen.findByTestId('transaction-detail');
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByTestId('strong-match')).toBeNull();
+    expect(screen.queryByTestId('strong-settlement')).toBeNull();
+    expect(screen.queryByTestId('settle-proposals')).toBeNull();
     expect(screen.queryByTestId('strong-entry')).toBeNull();
     answer(undefined);
     expect(await screen.findByTestId('strong-entry')).toBeInTheDocument();
     expect(screen.queryByTestId('strong-match')).toBeNull();
+    expect(screen.queryByTestId('strong-settlement')).toBeNull();
   });
 
   it('shows the single card when the entry query fails', async () => {
@@ -221,6 +243,39 @@ describe('an entry that is booked already', () => {
     expect(within(rows[0] as HTMLElement).getByTestId('entry-link')).not.toHaveClass('btn-primary');
     await user.click(within(rows[0] as HTMLElement).getByTestId('entry-link'));
     await waitFor(() => expect(api.callsTo('POST /api/commands/bank_transaction.match')[0]?.body).toEqual({ id: 'tx-1', target: { entryId: 'e-2' } }));
+  });
+
+  it('disables sibling Verknüpfen buttons while a link mutation is in flight (H-10)', async () => {
+    let resolveMatch: (() => void) | undefined;
+    const held = new Promise<void>((resolve) => (resolveMatch = resolve));
+    const api = mockApi(
+      routes(
+        {
+          'POST /api/commands/bank_transaction.match': async () => {
+            await held;
+            return ok({ transaction: linked('posted'), entry: { ...JOURNAL_ENTRY, status: 'posted', sequenceNo: 7 }, warnings: [] });
+          },
+        },
+        [
+          ENTRY({ entryId: 'e-1', sequenceNo: 7, strong: false, step: 5, description: 'Buchung A', documents: [], reasons: [] }),
+          ENTRY({ entryId: 'e-2', sequenceNo: 8, strong: false, step: 5, description: 'Buchung B', documents: [], reasons: [] }),
+        ],
+      ),
+    );
+    const user = userEvent.setup();
+    renderApp('/bank?tx=tx-1');
+    const section = await screen.findByTestId('existing-entries');
+    const buttons = within(section).getAllByTestId('entry-link');
+    expect(buttons).toHaveLength(2);
+    await user.click(buttons[0]!);
+    await waitFor(() => expect(buttons[0]).toBeDisabled());
+    expect(buttons[0]).toHaveTextContent('Wird geladen');
+    expect(buttons[1]).toBeDisabled();
+    expect(buttons[1]).toHaveTextContent('Verknüpfen');
+    await user.click(buttons[1]!);
+    expect(api.callsTo('POST /api/commands/bank_transaction.match')).toHaveLength(1);
+    resolveMatch?.();
+    await waitFor(() => expect(api.callsTo('POST /api/commands/bank_transaction.match')).toHaveLength(1));
   });
 
   it('has no section when the only other entries differ in amount, and none without entries', async () => {

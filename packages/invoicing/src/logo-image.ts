@@ -139,6 +139,27 @@ export function imagePixelSize(bytes: Uint8Array, mime: string): { readonly widt
  * few kilobytes of zlib could otherwise fill the server's memory. This runs when a logo is stored and at each render.
  */
 export function checkImagePixels(bytes: Uint8Array, mime: string, purpose: ImagePurpose): void {
+  checkImageDimensions(bytes, mime, purpose);
+  if (mime !== 'image/png') return;
+  const paper = purpose === 'letter_paper';
+  const what = paper ? 'letter paper' : 'logo';
+  const maxPixels = paper ? MAX_LETTER_PAPER_PIXELS : MAX_LOGO_PIXELS;
+  const maxSide = paper ? MAX_LETTER_PAPER_SIDE : MAX_LOGO_SIDE;
+  const png = readPng(bytes) as PngFacts;
+  const expected = inflatedSize(png);
+  if (expected > maxInflatedBytes(maxPixels, maxSide)) throw new InvoicingError('unsupported_logo', `This ${what} image would take too much memory to draw. Scale it down or save it with fewer bits per pixel.`);
+  try {
+    inflateSync(Buffer.concat(png.idat), { maxOutputLength: Math.max(expected, 1) });
+  } catch {
+    throw new InvoicingError('unsupported_logo', `The image data of this ${what} is damaged or larger than its header says. Save it again as a normal PNG.`);
+  }
+}
+
+/**
+ * The size part of `checkImagePixels`, without inflating anything (it reads the header only): refuses an image whose side or pixel count is too large for its
+ * purpose, or whose size cannot be read. It is what a choice of the image checks (a letter paper stored as a file must not become a logo); the render checks the data too.
+ */
+export function checkImageDimensions(bytes: Uint8Array, mime: string, purpose: ImagePurpose): void {
   const paper = purpose === 'letter_paper';
   const what = paper ? 'letter paper' : 'logo';
   const maxSide = paper ? MAX_LETTER_PAPER_SIDE : MAX_LOGO_SIDE;
@@ -150,15 +171,6 @@ export function checkImagePixels(bytes: Uint8Array, mime: string, purpose: Image
       paper ? 'letter_paper_too_large' : 'unsupported_logo',
       `The ${what} is ${size.width} x ${size.height} pixels; at most ${maxSide} pixels on a side and ${maxPixels / 1_000_000} million pixels in all are allowed. ${paper ? 'A4 at 300 dpi is 2480 x 3508.' : 'Scale it down.'}`,
     );
-  }
-  if (mime !== 'image/png') return;
-  const png = readPng(bytes) as PngFacts;
-  const expected = inflatedSize(png);
-  if (expected > maxInflatedBytes(maxPixels, maxSide)) throw new InvoicingError('unsupported_logo', `This ${what} image would take too much memory to draw. Scale it down or save it with fewer bits per pixel.`);
-  try {
-    inflateSync(Buffer.concat(png.idat), { maxOutputLength: Math.max(expected, 1) });
-  } catch {
-    throw new InvoicingError('unsupported_logo', `The image data of this ${what} is damaged or larger than its header says. Save it again as a normal PNG.`);
   }
 }
 

@@ -376,7 +376,7 @@ export function LayoutFrames(props: FramesProps) {
         const movable = !disabled && (MOVABLE.has(frame.element) || (frame.element === 'extra' && isFreeNow));
         const resizable = !disabled && frame.element === 'logo' && frame.kind !== 'name';
         const freeResizable = !disabled && (isFreeNow || FREE_AT_ONCE.has(frame.element)) && frame.element !== 'logo';
-        const dragged = drag !== undefined && drag.frame === frame;
+        const dragged = drag !== undefined && keyOf(drag.frame) === keyOf(frame);
         const common = {
           className: `${styles['hit']} ${movable ? styles['movable'] : ''}`,
           title: locked ? t('layouts.frames.locked') : movable ? (isFreeNow ? t('layouts.frames.draggableFree') : FREE_AT_ONCE.has(frame.element) ? t('layouts.frames.draggableToFree') : t(frame.element === 'footerColumn' ? 'layouts.frames.draggableColumn' : 'layouts.frames.draggable')) : undefined,

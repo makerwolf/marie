@@ -143,8 +143,9 @@ export function registerBankReceiptSuggestCommands(registry: CommandRegistry, co
         const ranked = rankMovementsForReceipt(candidate, receipt.currency, movements);
 
         // The forward direction of the first movement, over all its candidates: the documents are read once, and only when there is a first movement.
+        // Open invoices are only loaded when the caller holds `invoices:read` (matching `bank_transaction.suggest_settlement`).
         let pool: CandidatePool | undefined;
-        const poolOf = async (): Promise<CandidatePool> => (pool ??= await loadCandidatePool(context, { invoices: credit, receipts: true }));
+        const poolOf = async (): Promise<CandidatePool> => (pool ??= await loadCandidatePool(context, { invoices: credit && context.actor.scopes.has('invoices:read'), receipts: true }));
         let strong = false;
         const first = ranked[0];
         if (first !== undefined) {

@@ -22,7 +22,7 @@ export { vatIdsInText, type OwnIdentity } from './identifiers.js';
 export { hasUsableText } from './context.js';
 
 /** Changes with every change of what the rules read or how sure they are; stored with a run. */
-export const TEXT_RULES_VERSION = 'text-rules-3';
+export const TEXT_RULES_VERSION = 'text-rules-4';
 
 /** Where the text came from: the text layer of a PDF, or the text recognition of a scan or photo (ADR-0059, ADR-0060 slice 4). */
 export type TextSource = 'text_layer' | 'ocr';
@@ -84,7 +84,7 @@ export function readByRules(evidence: PdfTextEvidence, own: OwnIdentity = NO_IDE
   const recognised = options.source === 'ocr';
   const reading = readKind(ctx);
   // a title that is both an invoice and a credit note: neither the kind nor the amounts are stated
-  const note = taxNoteOf(ctx.compact);
+  const note = taxNoteOf(ctx.text);
   let amounts = reading.conflict ? null : readAmounts(ctx, note !== null);
   if (recognised && amounts === null && !reading.conflict) amounts = readOnlyAmount(ctx);
   const kind = reading.conflict ? undefined : finalKind(reading, amounts === null ? 'none' : amounts.printedNegative ? 'negative' : 'positive');
@@ -94,7 +94,7 @@ export function readByRules(evidence: PdfTextEvidence, own: OwnIdentity = NO_IDE
   readNumbers(ctx, fields, { documentNumber: !recognised });
   const name = findSupplierName(ctx, own);
   readIdentifiers(ctx, own, name, fields);
-  readCurrency(ctx, fields);
+  readCurrency(ctx, amounts?.gross, fields);
   if (amounts !== null) setAmounts(amounts, kind === 'credit_note', fields, recognised);
   if (options.companyName !== false) readCompanyName(name, fields);
   if (recognised) {

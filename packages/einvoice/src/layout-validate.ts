@@ -402,7 +402,7 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
     }
   }
 
-  const sound = problems.length === 0;
+  const sound = layoutErrors(problems).length === 0;
   // The statements of the business on the first page. The information block always prints the VAT id and the tax number
   // when the business has them, so only what the layout can leave out is checked: the name and the address.
   // With a letter paper only the return address line is still printed (footer, contact block and business name are not); the person's
@@ -422,7 +422,7 @@ export function checkLayout(input: unknown, context: LayoutCheckContext): Layout
 
   // Free elements (slice 4): judged by their frames, once the data is sound enough to compute them.
   // Extras in the letterhead or the footer are free frames, also on a letter paper (a text over the paper is a use case); with a paper only they are judged.
-  const freeExtras = Array.isArray(input.extras) && (input.extras as Bag[]).some((extra) => extra.area === 'letterhead' || extra.area === 'footer');
+  const freeExtras = Array.isArray(input.extras) && (input.extras as unknown[]).some((extra) => isBag(extra) && (extra.area === 'letterhead' || extra.area === 'footer'));
   if (sound && ((!paper && (logo.free !== undefined || contact.free !== undefined || footer.columnFrames !== undefined)) || freeExtras || (isBag(input.infoBlock) && input.infoBlock.free !== undefined))) {
     const layout = input as unknown as DocumentLayout;
     const areas = layoutAreas(layout.addressField.form);

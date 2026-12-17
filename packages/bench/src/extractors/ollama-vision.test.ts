@@ -80,6 +80,34 @@ describe('ollama-vision extractor', () => {
     expect((await extractor.extract(image)).fields.gross?.reasons).toContain('no_text_layer');
   });
 
+  it('aborts and awaits in-flight OCR when Ollama chat or parsing fails (H-4)', async () => {
+    mock = await startMockOllama({ chat: '{"documentKind": "invoice", "broken' });
+    let signalSeen: AbortSignal | undefined;
+    let ocrSettled = false;
+    const ocr = {
+      version: 'test-1',
+      read: (_document: { mimeType: string }, signal?: AbortSignal) =>
+        new Promise<{ lines: string[]; layout: [] }>((_resolve, reject) => {
+          signalSeen = signal;
+          signal?.addEventListener(
+            'abort',
+            () => {
+              setTimeout(() => {
+                ocrSettled = true;
+                reject(new Error('aborted'));
+              }, 30);
+            },
+            { once: true },
+          );
+        }),
+    };
+    const extractor = createOllamaVision({ model: 'vision-test:8b', baseUrl: mock.url, ocr });
+    const image = { bytes: new Uint8Array(await renderPdfPage((await input()).bytes, 1, 800)), mimeType: 'image/png' };
+    await expect(extractor.extract(image)).rejects.toThrow(/valid JSON/);
+    expect(signalSeen?.aborted).toBe(true);
+    expect(ocrSettled).toBe(true);
+  });
+
   it('sends the prompt of the chosen version, the current one by default', async () => {
     const started = await startMockOllama({ chat: JSON.stringify(TILL_ANSWER) });
     mock = started;

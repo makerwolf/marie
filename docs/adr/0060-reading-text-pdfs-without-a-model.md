@@ -479,6 +479,33 @@ set, reviewed labels, on the owner's machine. Shares of the documents, right / w
 - Limits: the rules were written with this split in view, the held-out split was not used; the labels of the old system are wrong in part (the owner's sample: for
   the date more often unclear than right), above all for net; one model, one run; the supplier's name is not compared (no books in the benchmark).
 
+## As built (2026-12-17, review fixes, `text-rules-3`)
+
+The follow-up review of 2026-12-17 (M-1 to M-8, M-10, M-11) was checked against the code with a failing test each; all of them held. `TEXT_RULES_VERSION`
+is `text-rules-3`. The tables above belong to `text-rules-2`.
+
+- **Mixed rates with a 0 % row.** The H-1 fix wanted a tax label or a `0,00` on every 0 % line and so refused `Porto  0 %  50,00` beside a 20 % row. The
+  strict condition now applies only to a solution made of 0 % alone (and that is refused while any other rate is printed); a 0 % row beside rows of another
+  rate needs its printed `0 %` outside a discount word and a breakdown that adds up to a total. An aborted search (too many combinations, or a rate with more
+  than 24 amounts beside other rates) confirms nothing: no breakdown and no lone total (M-10).
+- **Amounts.** "Gesamtpreis" is a strong total label only on the line of the amount, not as the header of an item column (M-2); a minus before or behind the
+  amount counts with a space, a currency sign or brackets, `Summe - 12,00` (a dash after a word) does not (M-5).
+- **Numbers.** A token is no number when it is a date as a whole (`RE-2026-03-15` is a number), when it is the front of an amount or an amount, when it stands
+  farther from its label than `LEFT_MAX_GAP` line heights, or more than `ABOVE_MAX_LINES` below it (M-1).
+- **Identifiers.** All 26 known ISO codes and the signs of the other dollars are read for the currency (M-3; several
+  currencies: see below); a Romanian id of up to five digits needs its label (M-4); an Irish id of the old form with `+` or `*` is refused instead of shortened.
+- **Tax note, kind, seller.** Negations of a tax note are whole words, `No.` and `No:` are the abbreviation of "number" (M-6); "Rechnungskorrektur" and
+  "Korrekturrechnung" count as credit words everywhere and no longer as invoice words, "Invoice to" is no invoice title (M-7); a seller label counts only in
+  the run of the value or the run right before it, a company that stands in another column or is a floor ("2. OG") or a weight ("5 KG") does not end the seller's
+  block (M-8). `taxNoteOf` takes the text with its spaces now (the model path passes `evidence.upper`).
+- **Labels.** A value halfway between two lines does not take the label of a line that has a value of its own further right; the remembered place of a label
+  includes the end of the span (M-11).
+- Limits: the thresholds of the new checks were set from invented documents; on the private development split `text-rules-3`
+  equals `text-rules-2` overall (43.3 % weighted, all documents; fewer wrong gross totals and document numbers, a few right values left out).
+  M-9 (OCR box scaling) is not part of this work.
+- **Several currencies.** Knowing all ISO codes made Euro invoices that also print amounts in CZK or PLN ambiguous (4 % of the private development split
+  lost their currency). Since then a document with several currencies has the one that stands right at its total, when only one does; else none.
+
 ## As built (2026-12-17, slice 4)
 
 Built: scans and photos (JPEG, PNG) and PDFs without usable text are read by the rules over the text that the local recognition of
@@ -491,18 +518,18 @@ slice.
   `only_on_document`, `recognised_once`, sign by the existing convention for a credit note (then at most 0.5 with `sign_inferred`); `grounded` becomes `ocr_grounded`
   on every field; what no check protects against a misread character (issue, due and service date, VAT id, payment reference, a total that stands alone or a stated zero
   rate, the tax note) is capped at 0.8 and gets `recognised_once`; amounts that add up, a valid IBAN, the currency and the kind keep their confidence. The tax note is
-  stated from recognised text too (confidence 0.8; the mark asks for a look as before). `TEXT_RULES_VERSION` is `text-rules-3`. Deviation from the brief: the payment
+  stated from recognised text too (confidence 0.8; the mark asks for a look as before). `TEXT_RULES_VERSION` is `text-rules-4`. Deviation from the brief: the payment
   reference is capped like the dates (it has no check either); the brief did not name it.
 - **The job, without a model** (`#processRules`): requests now also come for JPEG and PNG, and for a PDF whose text layer is no usable text (`hasUsableText`, one helper,
   the test of `createContext`) the isolated recognition (`maxPages` 3) runs, when `textRecognition()` is true. A PDF with text that gave nothing useful is not recognised.
   No files, a failed recognition or nothing useful: the receipt stays in the inbox, no run, a code in the log (`rules: the text recognition could not read the document`,
-  `rules: nothing useful read`). The `pipelineVersion` of such a run is `text-rules-3-ocr:<OCR_VERSION>`. `askForRulesReading` asks for an image only when the port says
+  `rules: nothing useful read`). The `pipelineVersion` of such a run is `text-rules-4-ocr:<OCR_VERSION>`. `askForRulesReading` asks for an image only when the port says
   `textRecognition()`, so the page never says "is being read" for nothing. Test option: `ocrText` (also makes `textRecognition()` true).
 - **The job, with a model** (`#process`, all three commands): the text of the document is read once and beside the model: the job starts it (`#textOf`: text layer, else
   recognition), hands the same promise to the extractor (`extract(file, { text })`, `ExtractOptions` in `@marie/extraction`: the text layer evidence is no longer read twice
   either) and after the model's call runs the rules over it and merges with `mergeReadings` as for a text PDF. A model that fails on a first reading leaves the rules'
   values exactly as in slice 3 (the rules are read from the same promise in the failure path). Without the files everything is as before. The version of the rules in a joint
-  run is `text-rules-3-ocr` (the recognition's own version stands in the extractor's version, and the whole must fit 100 characters); `JOINT_VERSION` is unchanged (the
+  run is `text-rules-4-ocr` (the recognition's own version stands in the extractor's version, and the whole must fit 100 characters); `JOINT_VERSION` is unchanged (the
   merge did not change). Checked: a value capped at 0.8 that the model confirms reaches 0.9 (`readers_agree`), level supported.
 - **The page.** The note of a rules run over recognised text (told by `ocr_grounded` or `recognised_once` on a field) is "Aus dem Foto oder Scan gelesen" (the same for
   the variant where the model failed); a joint run over a scan says one sentence (`extraction.model.jointScan`), not the one about the text of a PDF and the older one

@@ -9,6 +9,7 @@ export {
   DEFAULT_TIMEOUT_MS,
   createRunner,
   type CallLimits,
+  type RunOptions,
   type Runner,
   type RunnerOptions,
 } from './runner.js';

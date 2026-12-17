@@ -183,4 +183,24 @@ describe('bank_transaction.suggest_for_receipt (in memory, Austrian module)', ()
     // a strong collective payment replaces the strong single suggestion
     expect(out.suggestions.every((s) => !s.strong)).toBe(true);
   });
+
+  it('does not leak open invoices or customer names in collective suggestions without invoices:read (H-6)', async () => {
+    const note = await readyReceipt({ documentNumber: 'GS-99' }, 'credit_note');
+    const inv = await issued(100_00);
+    const invNumber = inv['number'] as string;
+    const invId = inv['id'] as string;
+    await one({ amount: 240_00, bookingDate: '2026-05-12', remittance: `GS-99 ${invNumber}` });
+
+    const withoutInvoicesRead: Actor = { type: 'user', id: 'u5', scopes: new Set(['bank:read', 'receipts:read']) };
+    const scopedOut = (await suggestFor(note, {}, withoutInvoicesRead)) as Out;
+    expect(scopedOut.collective).toEqual([]);
+    expect(JSON.stringify(scopedOut.collective)).not.toContain(invNumber);
+    expect(JSON.stringify(scopedOut)).not.toContain(invId);
+    expect(JSON.stringify(scopedOut)).not.toContain('Beispiel Handels GmbH');
+
+    const withInvoicesRead: Actor = { type: 'user', id: 'u6', scopes: new Set(['bank:read', 'receipts:read', 'invoices:read']) };
+    const fullOut = (await suggestFor(note, {}, withInvoicesRead)) as Out;
+    expect(fullOut.collective).toHaveLength(1);
+    expect(fullOut.collective[0]?.documents.map((d) => d.id).sort()).toEqual([note, invId].sort());
+  });
 });

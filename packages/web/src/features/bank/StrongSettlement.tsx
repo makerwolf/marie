@@ -26,7 +26,7 @@ export function StrongSettlement({ transaction, onSettled }: { transaction: Tran
     mutationFn: (parts: ReturnType<typeof settleRequestParts>) => callCommand('bank_transaction.settle', { id: transaction.id, parts }),
     onSuccess: onSettled,
   });
-  const group = view.group;
+  const group = view.ready ? view.group : undefined;
   if (group === undefined) return null;
   const allowed = bank && ledger && receipts;
   const currency = transaction.currency;

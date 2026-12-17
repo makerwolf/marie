@@ -1195,7 +1195,29 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   ids both stand on a document) are the weak points; the German and English
   labels only.
 
+- Review of 2026-12-17 (H, M and L items built 2026-12-17, migration 0099; the
+  findings file is local, `.claude/handover/review-findings-2026-12-17.md`):
+  open are M-9 (scaling of the text boxes in the text recognition; needs a
+  measurement on scans), L-1 (fetching and checking the OCR model files; the
+  Apache-2.0 licence text of the models is missing in the Docker image: before
+  publishing) and the rest of M-18 (a font is not embedded on trial at the
+  upload; `validate.ts` has no OTF and no JPEG case). M-19 point 2 did not hold
+  (a collective payment of a foreign-currency receipt cannot occur).
+  `text-rules-3`: thresholds set from invented documents, measured on the
+  development split only; a document with several currencies has the one at its
+  total. `bank_transaction.suggest_entries` gives documents only with
+  `invoices:read` or `receipts:read`; the entry's description still names them.
+  A letter-paper-sized image stored earlier as logo of the profile is refused
+  at the next save of the profile. After a reload of an invoice draft with an
+  own layout the first option no longer names the contact's layout. The tests
+  with the real OCR models were skipped (no model files on this machine).
+
 ## Waiting for the owner
+
+- Review of 2026-12-17: `pnpm db:migrate` (migration 0099), `pnpm web:build`,
+  restart the server; the installation on port 3950: `deploy/marie update`.
+  Look at the help text of "Was ist das für ein Beleg?" on "Belege" and change a
+  layout while "Übernehmen" runs (the change must stay).
 
 - PDFs read by rules without a model (ADR-0060 slice 2, 2026-12-17): `pnpm db:migrate`
   (migration 0098), `pnpm web:build`, restart the server; the installation on

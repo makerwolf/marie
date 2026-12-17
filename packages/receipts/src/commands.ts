@@ -113,7 +113,7 @@ export async function markReceiptReady(context: HandlerContext, receiptId: strin
  * the model read (also a change back) is never written over. The value is a hash of document content: it is not output and not audited.
  */
 function receiptStateOf(receipt: ReceiptDetail): string {
-  const { files: _files, entries: _entries, extraction: _extraction, reviewedAt: _reviewedAt, ...rest } = receipt;
+  const { files: _files, entries: _entries, extraction: _extraction, reviewedAt: _reviewedAt, extractionHint: _extractionHint, ...rest } = receipt;
   return sha256Hex(new TextEncoder().encode(JSON.stringify(rest)));
 }
 
@@ -382,6 +382,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         if (!extraction.reserve(context.organizationId, receiptId)) throw new ReceiptError('job_running', 'A job is reading this receipt already.');
         // The hint is on the receipt before the job starts (the job reads it from there); a failed command rolls this back and the reservation is released.
         if (givenHint !== undefined) await repository(context).updateHeader(receiptId, { extractionHint: hintOf(givenHint) });
+        const current = givenHint !== undefined ? await requireReceipt(context, receiptId) : receipt;
         const request: ModelExtractionRequest = {
           kind: 'model',
           organizationId: context.organizationId,
@@ -392,13 +393,13 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           userId,
           own: await ownIdentityOf(context, options),
           ...reading,
-          ...(again && { replaces: receiptStateOf(receipt) }),
+          ...(again && { replaces: receiptStateOf(current) }),
         };
         context.tx.get(COMMIT_HOOKS).add(
           () => extraction.start(request),
           () => extraction.release(context.organizationId, receiptId),
         );
-        return withState(context, receipt, true);
+        return withState(context, current, true);
       },
     }),
   );
@@ -546,7 +547,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         const on = proposal.patch.serviceDateTo ?? proposal.patch.issueDate ?? receipt.serviceDateTo ?? receipt.issueDate ?? today(context);
         if (receipt.direction === 'expense' && prediction.fields.taxNote?.value === 'intra_community_supply' && proposal.lines.some((line) => line.tax === 0 && line.net !== 0)) {
           const own = (await organizationOf(context)).country.toUpperCase();
-          const vatId = (proposal.patch.supplierVatId ?? '').trim().toUpperCase();
+          const vatId = (proposal.patch.supplierVatId ?? receipt.supplierVatId ?? '').trim().toUpperCase();
           const key = vatId.startsWith(own) ? null : await intraCommunityPurchaseCodeOf(context, countries, on);
           if (key !== null) noteCode = { taxCodeKey: key };
         }

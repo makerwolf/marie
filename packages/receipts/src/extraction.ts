@@ -359,8 +359,8 @@ export function fieldLevel(confidence: number | null, reasons: readonly string[]
   if (reasons.includes('readers_differ')) return 'check';
   // A line made from the totals is a calculation, not a reading: never quiet, whatever the totals it rests on were worth.
   if (reasons.includes('derived_from_totals') && confidence >= SUPPORTED_AT) return 'check';
-  if (confidence >= SUPPORTED_AT) return 'supported';
   const negative = reasons.some((reason) => OTHER_NEGATIVE_REASONS.has(reason));
+  if (confidence >= SUPPORTED_AT) return negative ? 'check' : 'supported';
   if (confidence >= DOUBT_BELOW) return reasons.includes('kind_keyword') && !negative ? 'supported' : 'check';
   const roleOnly = reasons.some((reason) => ROLE_REASONS.has(reason)) && !negative;
   return roleOnly ? 'check' : 'doubt';

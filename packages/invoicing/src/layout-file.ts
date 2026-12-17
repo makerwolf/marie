@@ -25,7 +25,7 @@
  * The file is untrusted input: the media type stated for an image is not believed (the content decides, as at an upload), every embedded file goes through the
  * check of an upload of its purpose, its sha256 must match, and the layout data goes through `checkLayout` of the importing organization.
  */
-import { OWN_FONT_PREFIX } from '@marie/einvoice';
+import { LAYOUT_RANGES, OWN_FONT_PREFIX } from '@marie/einvoice';
 import { decodeBase64, encodeBase64, sha256Hex } from '@marie/files';
 import { z } from 'zod';
 import { InvoicingError } from './errors.js';
@@ -50,7 +50,17 @@ const layoutFileSchema = z
     name: z.string().trim().min(1).max(200),
     layout: z.record(z.string(), z.unknown()),
     files: z
-      .object({ logo: fileSchema.optional(), letterPaper: fileSchema.optional(), letterPaperFollowing: fileSchema.optional(), extraImages: z.record(z.string().max(100), fileSchema).optional() })
+      .object({
+        logo: fileSchema.optional(),
+        letterPaper: fileSchema.optional(),
+        letterPaperFollowing: fileSchema.optional(),
+        extraImages: z
+          .record(z.string().max(100), fileSchema)
+          .refine((map) => Object.keys(map).length <= LAYOUT_RANGES.extrasMax, {
+            message: `At most ${LAYOUT_RANGES.extrasMax} extra images are allowed.`,
+          })
+          .optional(),
+      })
       .strict(),
     fonts: z.record(z.string().max(300), z.object({ name: z.string().trim().min(1).max(200), styles: z.array(z.string().max(20)).max(4) }).strict()),
   })
@@ -167,7 +177,7 @@ export function resolveFonts(layout: Record<string, unknown>, fonts: LayoutFile[
     if (!replaced.includes(name)) replaced.push(name);
     return undefined;
   };
-  if (data.type !== undefined && typeof data.type === 'object') {
+  if (data.type !== undefined && data.type !== null && typeof data.type === 'object' && !Array.isArray(data.type)) {
     const base = resolve(data.type.baseFont);
     data.type.baseFont = base === undefined ? 'inter' : base.kept;
     if (data.type.headingFont !== undefined) {
@@ -182,8 +192,10 @@ export function resolveFonts(layout: Record<string, unknown>, fonts: LayoutFile[
 /** The name for a new layout: `wanted`, with " (2)", " (3)" … appended while a layout of that name exists (compared without regard to case) or the name is the built-in one. */
 export function freeLayoutName(wanted: string, taken: readonly string[], builtIn: string): string {
   const used = new Set([...taken, builtIn].map((name) => name.toLowerCase()));
-  const base = wanted.trim().slice(0, 70).trim() || 'Layout';
-  if (!used.has(base.toLowerCase())) return wanted.trim().slice(0, 80);
+  const full = wanted.trim().slice(0, 80).trim() || 'Layout';
+  if (!used.has(full.toLowerCase())) return full;
+  // the numbered names must stay within the 80 characters of a layout name, so the base is shorter
+  const base = full.slice(0, 70).trim();
   for (let n = 2; ; n += 1) {
     const candidate = `${base} (${n})`;
     if (!used.has(candidate.toLowerCase())) return candidate;
