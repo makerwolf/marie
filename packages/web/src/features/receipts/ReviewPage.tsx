@@ -13,6 +13,7 @@ import { AttachDocument } from './AttachDocument';
 import { BookDialog } from './BookDialog';
 import { ExtractionNote } from './ExtractionNote';
 import { historyAgreementOf } from './extractionModel';
+import { bookingEntryOf } from './taxCodes';
 import { useLineProposals } from './useLineProposals';
 import { FxBlock } from './FxBlock';
 import { ImportedNote } from './ImportedNote';
@@ -199,6 +200,7 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
   // Older answers and test doubles may lack the field.
   const series = data.series ?? null;
   const frozen = frozenReason(data);
+  const bookingEntry = bookingEntryOf(data.entries);
   const draftEntry = data.entries.find((entry) => entry.status === 'draft' && entry.id === data.journalEntryId);
   // The booking of a receipt that is not booked now but was: the posted reversal still carries the receipt, and the page says when.
   const reversal = frozen === undefined ? data.entries.find((entry) => entry.reversesEntryId !== null && entry.status === 'posted') : undefined;
@@ -215,6 +217,12 @@ export function ReviewPage({ receiptId }: { receiptId: string }) {
           <PageHeader title={title} titleSuffix={t('review.title')} compact />
           <p className={styles['barMeta']}>
             <ReceiptStatus status={data.status} /> <span className="muted">{file?.originalName}</span>
+            {bookingEntry !== null && (
+              <span className="muted" data-testid="payment-date">
+                {' · '}
+                {t(bookingEntry.status === 'draft' ? 'review.paymentDate.provisional' : 'review.paymentDate')}: {i18n.date(bookingEntry.entryDate)}
+              </span>
+            )}
           </p>
         </div>
         <div className="cluster">

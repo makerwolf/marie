@@ -29,7 +29,7 @@ import {
   type LineForm,
   type ReviewForm,
 } from './reviewForm';
-import { useTaxCodes } from './taxCodes';
+import { bookingEntryOf, useTaxCodes } from './taxCodes';
 import { useDebounced } from './useDebounced';
 import { useLineProposals } from './useLineProposals';
 
@@ -183,19 +183,22 @@ export function ReviewFields({
   // --- the server's calculation -------------------------------------------------------------------------------------
   const on = referenceDate(form.header, today);
   const income = receipt.direction === 'income';
-  const taxCodeList = useTaxCodes(on, receipt.direction);
+  // A date before what the country module knows: the codes of the booking's date (or the first known day) are shown, because the booking takes the rate by the payment day.
+  const taxCodeList = useTaxCodes(on, receipt.direction, bookingEntryOf(receipt.entries)?.entryDate);
   const taxCodes = taxCodeList.codes;
   // The tax a foreign-currency document states in the base currency (ADR-0045 section 6): asked for an income receipt only.
   const offersStatedTax = income && currency !== baseCurrency;
-  const deriveText = JSON.stringify(toDeriveInput(form, on, currency));
+  const deriveText = JSON.stringify(toDeriveInput(form, taxCodeList.effectiveOn, currency));
   const debounced = useDebounced(deriveText, 300);
   const derive = useQuery({
     queryKey: ['command', 'receipt.derive_amounts', debounced],
     queryFn: ({ signal }) => callCommand('receipt.derive_amounts', JSON.parse(debounced) as Parameters<typeof callCommand<'receipt.derive_amounts'>>[1], { signal }),
     placeholderData: keepPreviousData,
     staleTime: Infinity,
+    // the date is the substitute one when the receipt's own date lies before the codes the country knows: wait for the code list to say
+    enabled: !taxCodeList.isPending && debounced === deriveText,
   });
-  const pending = debounced !== deriveText || derive.isFetching;
+  const pending = debounced !== deriveText || derive.isFetching || taxCodeList.isPending;
 
   // The asset rules of the country: without them (a country with no asset rules answers with a refusal) no line offers the choice.
   const assetClasses = useQuery({ ...commandQuery('asset.classes', {}, 10 * 60_000), retry: false });
@@ -420,6 +423,16 @@ export function ReviewFields({
 
       <fieldset className={styles['group']} disabled={readOnly}>
         <legend className="visually-hidden">{t('amounts.title')}</legend>
+        {taxCodeList.substitute !== null && (
+          <p className="hint" data-testid="tax-code-substitute">
+            {t('amounts.taxCode.substitute', { date: i18n.date(taxCodeList.substitute.knownFrom) })}
+          </p>
+        )}
+        {taxCodeList.outsideAfter !== null && (
+          <p className="hint" data-testid="tax-code-outside">
+            {t('amounts.taxCode.outside', { date: i18n.date(taxCodeList.outsideAfter) })}
+          </p>
+        )}
         <AmountBlock
           lines={form.lines}
           onLines={(lines) => setForm((current) => ({ ...current, lines }))}
@@ -430,6 +443,7 @@ export function ReviewFields({
           accounts={accounts}
           accountsLoading={accountsQuery.isPending}
           taxCodes={taxCodes}
+          labelCodes={taxCodeList.labelCodes}
           currency={currency}
           disabled={readOnly}
           showMissing={showMissing}

@@ -95,7 +95,13 @@ export function BookDialog({
   const supplyDay = supply.ok ? supply.iso : (receipt.serviceDateTo ?? receipt.issueDate ?? undefined);
   const vatRateDay = !payment.ok ? undefined : !rateOnReceipt && supplyDay !== undefined && supplyDay <= payment.iso ? supplyDay : payment.iso;
   const openRateField = useCallback(() => setRateOpen(true), []);
-  const formValid = payment.ok && (!foreign || (paidProblem === undefined && rateProblem === undefined));
+  // A receipt dated before what the country module knows is booked with the rate of the payment day (rateByPaymentDate): no supply date then.
+  const knowledge = useCommandQuery('tax_code.list', { on: today }, { staleTime: 10 * 60_000 });
+  const knownFrom = knowledge.data?.knownFrom;
+  const ownDate = receipt.serviceDateTo ?? receipt.issueDate;
+  const byPaymentDate = knownFrom !== undefined && ownDate !== null && ownDate < knownFrom;
+  const paymentUnknown = byPaymentDate && payment.ok && payment.iso < knownFrom;
+  const formValid = payment.ok && !paymentUnknown && (!foreign || (paidProblem === undefined && rateProblem === undefined));
 
   // Where the dialog starts is decided when it opens, not when the receipt changes under it (booking and posting change it).
   const draftAtOpen = useRef(existingDraft);
@@ -157,7 +163,7 @@ export function BookDialog({
         id: receipt.id,
         paymentDate: payment.ok ? payment.iso : today,
         paymentAccount: account,
-        ...(supply.ok && { supplyDate: supply.iso }),
+        ...(byPaymentDate ? { rateByPaymentDate: true as const } : supply.ok && { supplyDate: supply.iso }),
         ...(foreign && paid.ok && { baseAmount: paid.minor }),
         ...(foreign && rate.ok && { vatRate: rate.rate }),
       }),
@@ -225,7 +231,7 @@ export function BookDialog({
   const footer =
     step === 'form' ? (
       <div className="cluster">
-        <button type="submit" form="book-form" className="btn btn-primary" disabled={book.isPending || !payment.ok}>
+        <button type="submit" form="book-form" className="btn btn-primary" disabled={book.isPending || !payment.ok || paymentUnknown}>
           {t('book.toPreview')}
         </button>
         <button type="button" className="btn" onClick={onClose}>
@@ -293,7 +299,18 @@ export function BookDialog({
                 ))}
               </div>
             </fieldset>
-            <DateField label={w('book.supplyDate')} text={supplyText} onTextChange={setSupplyText} hint={w('book.supplyDate.hint')} />
+            {byPaymentDate && knownFrom !== undefined ? (
+              <Alert kind="info" live={false}>
+                <span data-testid="book-rate-by-payment">{t('book.rateByPayment', { date: i18n.date(knownFrom) })}</span>
+              </Alert>
+            ) : (
+              <DateField label={w('book.supplyDate')} text={supplyText} onTextChange={setSupplyText} hint={w('book.supplyDate.hint')} />
+            )}
+            {paymentUnknown && payment.ok && knownFrom !== undefined && (
+              <Alert kind="warn">
+                <span data-testid="book-payment-unknown">{t('book.paymentBeforeKnown', { date: i18n.date(payment.iso), from: i18n.date(knownFrom) })}</span>
+              </Alert>
+            )}
             {foreign && receipt.currency !== null && (
               <div className="stack" data-testid="book-foreign">
                 <Alert kind="info" live={false} title={t('book.fx.title', { currency: receipt.currency })}>

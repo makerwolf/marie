@@ -10,7 +10,7 @@ import type { LineMark } from './extractionModel';
 import { PrivateShareFields } from './PrivateShareFields';
 import { categoryDefaultOf, type CategoryDefault } from './privateShareModel';
 import type { StatedTotals } from './extractionModel';
-import { chipRates, taxCodeLabel, type TaxCodeInfo } from './taxCodes';
+import { chipRates, taxCodeLabel, taxCodeLabelOf, type TaxCodeInfo } from './taxCodes';
 
 type DerivedLine = Derived['lines'][number];
 
@@ -30,6 +30,8 @@ export interface AmountBlockProps {
   /** The accounts are still being fetched: the category field says so and chooses nothing yet. */
   readonly accountsLoading?: boolean;
   readonly taxCodes: readonly TaxCodeInfo[];
+  /** Every code list loaded for the receipt: names a stored code that the shown list lacks. */
+  readonly labelCodes?: readonly TaxCodeInfo[];
   readonly currency: string;
   readonly disabled: boolean;
   readonly showMissing: boolean;
@@ -188,6 +190,7 @@ export function AmountBlock(props: AmountBlockProps) {
             accountOptions={accountOptions}
             accountsLoading={props.accountsLoading ?? false}
             taxCodes={taxCodes}
+            labelCodes={props.labelCodes ?? taxCodes}
             rates={rates}
             showMissing={props.showMissing}
             error={(field) => props.errors[`line.${index}.${field}`]}
@@ -354,6 +357,7 @@ function LineEditor({
   accountOptions,
   accountsLoading,
   taxCodes,
+  labelCodes,
   rates,
   showMissing,
   error,
@@ -380,6 +384,7 @@ function LineEditor({
   accountOptions: readonly ComboOption[];
   accountsLoading: boolean;
   taxCodes: readonly TaxCodeInfo[];
+  labelCodes: readonly TaxCodeInfo[];
   rates: readonly number[];
   showMissing: boolean;
   error: (field: string) => string | undefined;
@@ -449,7 +454,7 @@ function LineEditor({
           <label htmlFor={`${id}-code`}>{t('amounts.taxCode')}</label>
           <select id={`${id}-code`} className="select" value={line.taxCodeKey ?? ''} disabled={disabled} {...(codeMark !== undefined && { 'aria-describedby': `${id}-code-mark` })} onChange={(event) => onCode(event.target.value === '' ? null : event.target.value)} {...(error('taxCode') !== undefined && { 'aria-invalid': true })}>
             <option value="">{t('amounts.taxCode.none')}</option>
-            {line.taxCodeKey !== null && !taxCodes.some((code) => code.key === line.taxCodeKey) && <option value={line.taxCodeKey}>{line.taxCodeKey}</option>}
+            {line.taxCodeKey !== null && !taxCodes.some((code) => code.key === line.taxCodeKey) && <option value={line.taxCodeKey}>{taxCodeLabelOf(i18n, labelCodes, line.taxCodeKey)}</option>}
             {taxCodes.map((code) => (
               <option key={code.key} value={code.key}>
                 {taxCodeLabel(i18n, code)}

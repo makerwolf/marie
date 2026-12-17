@@ -128,6 +128,12 @@ wie er auf dem Beleg steht.
   keinen anderen gewählt haben.
 - **Steuercode**: Auswahl der Codes, die am Leistungsdatum (sonst am Belegdatum) gelten. Nimmt MARIE einen anderen
   Satz als den des Codes, steht ein Hinweis in der Zeile.
+- **Belegdatum vor dem ersten bekannten Tag**: MARIE kennt Steuercodes erst ab einem bestimmten Tag (für Österreich
+  der 1.1.2025). Liegt das Belegdatum davor (etwa ein Beleg aus dem alten System, der erst 2025 bezahlt wurde), steht
+  über den Beträgen der Satz „Das Belegdatum liegt vor dem …“. Die Auswahl zeigt dann die Codes eines Ersatztages:
+  des Datums der Buchung des Belegs, wenn es eine gibt, sonst des ersten bekannten Tages. Der Steuersatz richtet
+  sich beim Buchen nach dem Zahltag. Nach dem letzten bekannten Tag steht stattdessen „Für den … kennt MARIE keine
+  Steuercodes.“
 - **Summen** (Netto, Steuer, Brutto) sind immer die Summen der Zeilen und werden nicht eingegeben. Weicht die
   gedruckte Summe ab, schalten Sie **Gedruckte Summe weicht ab** ein und tragen sie ein; sie wird als Beleginhalt
   gespeichert, gebucht wird nach den Zeilen. Die Abweichung ist ein Hinweis, keine Sperre.
@@ -271,7 +277,9 @@ Rückfrage offen, sagt das ein Satz oben im Dialog mit einem Link; das Buchen bl
      gelten, das Belegdatum, sonst heute.
    - **Bezahlt von**: **Bank** (vom Geschäftskonto), **Bar** (aus der Kassa) oder **Privat** (aus privaten Mitteln,
      als Einlage).
-   - **Leistungsdatum**: Ende des Leistungszeitraums, sonst das Belegdatum; es bestimmt den Steuersatz.
+   - **Leistungsdatum**: Ende des Leistungszeitraums, sonst das Belegdatum; es bestimmt den Steuersatz. Liegt es vor
+     dem ersten Tag, für den MARIE Steuercodes kennt, entfällt das Feld; ein Satz sagt, dass sich der Steuersatz
+     dann nach dem Zahltag richtet. Liegt auch der Zahltag davor, ist das Buchen nicht möglich.
    - Bei fremder Währung kommen Felder für den bezahlten Betrag und den Kurs dazu
      ([fremdwaehrung.md](fremdwaehrung.md)).
    - **Entwurf erstellen und ansehen** legt einen Buchungsentwurf an. Es ist noch nichts gebucht.
@@ -286,6 +294,10 @@ Rückfrage offen, sagt das ein Satz oben im Dialog mit einem Link; das Buchen bl
 Klappt das Buchen nicht, bleibt der Entwurf bestehen (**Nicht gebucht**) und der Dialog verweist auf ihn
 (**Entwurf im Journal ansehen**). Ein Beleg mit Entwurf zeigt **Buchungsentwurf vorhanden**: Seine Angaben bleiben
 gesperrt; **Entwurf ansehen und buchen** öffnet die Vorschau wieder.
+
+Die Kopfzeile der Prüfseite zeigt, wenn der Beleg eine bestehende Buchung hat, ihr Datum: **Vorläufiges
+Zahlungsdatum** solange die Buchung ein Entwurf ist, **Zahlungsdatum** nach dem Buchen. Es ist nur eine Anzeige;
+geändert wird es im Dialog **Beleg buchen** oder durch Stornieren.
 
 Nach dem Buchen zeigt die Prüfseite **Gebucht: nicht mehr änderbar** mit Links auf die Buchung. Zum Ändern muss die
 Buchung storniert werden: Öffnen Sie sie über den Link auf der Prüfseite und klicken Sie auf **Stornieren**

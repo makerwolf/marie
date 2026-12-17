@@ -5,16 +5,53 @@ import type { Translator } from '../../i18n';
 
 export type TaxCodeInfo = CommandOutput<'tax_code.list'>['codes'][number];
 
+export interface TaxCodeChoice {
+  readonly codes: readonly TaxCodeInfo[];
+  readonly isPending: boolean;
+  /** The date the codes are valid on: `on`, or the substitute date when `on` lies before what the country module knows. */
+  readonly effectiveOn: string;
+  /** Set when `on` lies before the module's knowledge and the codes are those of this later date. */
+  readonly substitute: { readonly date: string; readonly knownFrom: string } | null;
+  /** Set when `on` lies after the module's knowledge: no codes at all. */
+  readonly outsideAfter: string | null;
+  /** The codes of every list loaded for this receipt (own date and substitute), for the label of a stored key. */
+  readonly labelCodes: readonly TaxCodeInfo[];
+}
+
 /**
  * The codes a receipt can carry on a date: for an expense those with an input side, for an income receipt (ADR-0045) those with
  * an output side. The list comes from the country module through the server; the screen adds no tax knowledge. The date is the
  * one the booking uses to pick the code (service end or issue date).
+ *
+ * The module knows no codes before `knownFrom`. For such a date the codes of a substitute date are loaded, because the booking then
+ * takes the rate by the payment date: the date of the receipt's booking entry (`entryDate`) if it is known, else `knownFrom`.
  */
-export function useTaxCodes(on: string, direction: 'expense' | 'income' = 'expense'): { codes: readonly TaxCodeInfo[]; isPending: boolean } {
+export function useTaxCodes(on: string, direction: 'expense' | 'income' = 'expense', entryDate?: string | null): TaxCodeChoice {
   const query = useQuery({ ...commandQuery('tax_code.list', { on }, 10 * 60_000), placeholderData: (previous) => previous });
+  const knownFrom = query.data?.knownFrom;
+  const knownUntil = query.data?.knownUntil;
+  const needsSubstitute = knownFrom !== undefined && !query.isPlaceholderData && on < knownFrom;
+  const substituteDate = needsSubstitute ? (entryDate !== null && entryDate !== undefined && entryDate >= knownFrom ? entryDate : knownFrom) : on;
+  const second = useQuery({ ...commandQuery('tax_code.list', { on: substituteDate }, 10 * 60_000), enabled: needsSubstitute });
   const side = direction === 'income' ? 'output' : 'input';
-  const codes = (query.data?.codes ?? []).filter((code) => code.direction === side || code.direction === 'both');
-  return { codes, isPending: query.isPending };
+  const onSide = (list: readonly TaxCodeInfo[]) => list.filter((code) => code.direction === side || code.direction === 'both');
+  const active = needsSubstitute ? second.data?.codes ?? [] : query.data?.codes ?? [];
+  const labelCodes = [...(query.data?.codes ?? []), ...(second.data?.codes ?? [])];
+  return {
+    codes: onSide(active),
+    isPending: query.isPending || (needsSubstitute && second.isPending),
+    effectiveOn: substituteDate,
+    substitute: needsSubstitute && knownFrom !== undefined ? { date: substituteDate, knownFrom } : null,
+    outsideAfter: knownUntil !== undefined && !query.isPlaceholderData && on > knownUntil ? on : null,
+    labelCodes,
+  };
+}
+
+/** The booking entry of a receipt that stands now: not a reversal, not reversed by a posted entry; a draft first. */
+export function bookingEntryOf(entries: ReadonlyArray<{ id: string; status: string; entryDate: string; reversesEntryId: string | null }>): { status: 'draft' | 'posted'; entryDate: string } | null {
+  const standing = entries.filter((entry) => entry.reversesEntryId === null && !entries.some((other) => other.reversesEntryId === entry.id && other.status === 'posted'));
+  const entry = standing.find((candidate) => candidate.status === 'draft') ?? standing.find((candidate) => candidate.status === 'posted');
+  return entry === undefined ? null : { status: entry.status === 'draft' ? 'draft' : 'posted', entryDate: entry.entryDate };
 }
 
 /**
@@ -30,4 +67,10 @@ export function chipRates(codes: readonly TaxCodeInfo[]): number[] {
   const rates = new Set<number>(codes.filter((code) => code.category === 'taxable' || code.rateBp === 0).map((code) => code.rateBp));
   rates.add(0);
   return [...rates].sort((a, b) => b - a);
+}
+
+/** The label of a stored key: from any loaded list that has the code, else the key itself. */
+export function taxCodeLabelOf(i18n: Pick<Translator, 'locale'>, lists: readonly Pick<TaxCodeInfo, 'key' | 'labels'>[], key: string): string {
+  const found = lists.find((code) => code.key === key);
+  return found === undefined ? key : taxCodeLabel(i18n, found);
 }
