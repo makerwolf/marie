@@ -33,7 +33,7 @@ built on 2026-12-18; the rest is unchanged in the program.
 | Q-18, Q-17 | a negative input tax goes into line 067 of the U 30 as a **positive** amount (BMF example 2.2) | wrote it negative, so the amount payable came out too low; **fixed 2026-12-18** | source and code |
 | Q-06 (d) | a foreign supplier paid before the month of the supply: the tax arises in the month of payment (§ 19 Abs 2 Z 1 lit b UStG) | always took the month of the supply; **fixed 2026-12-18** (a payment in an earlier month takes the end of its own month) | source and code |
 | Q-31 | zero-emission car: full deduction up to 40 000 Euro, with self-supply up to 80 000, none above (UStR Rz 1985) | knows no limit | source |
-| Q-80 | a split of the input tax must be notified to the tax office in writing by the end of the year (§ 12 Abs 2 Z 1 lit b UStG) | splits, and does not mention the notice | source |
+| Q-80 | a split of the input tax must be notified to the tax office in writing by the end of the year (§ 12 Abs 2 Z 1 lit b UStG) | splits; names the notice at the switch and in the booking dialog since 2026-12-18 (writes none, keeps no record of it) | source |
 | Q-78 (b) | gross method: input tax that is not deductible goes into line 9233 of the E 1a (E 2 note 24) | leaves it in the line of the cost; same profit | source |
 | Q-79 (b) | the sale of a fixed asset does not count for the small-business limit | counts it and says so | source and code |
 | Q-30 | business meals: full input tax with proof of the advertising purpose, none without (UStR Rz 1925 to 1927) | offers no default tax code | no |
