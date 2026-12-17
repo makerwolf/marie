@@ -221,3 +221,30 @@ rows, and is also written for a person calling the API; never tried
 with a real MCP client, real sign-in or the real export; the skill was
 not run by an agent; the command line knows no agent commands; the box
 and help page were not looked at by eye or on a phone.
+
+## As built (2026-12-18, acquisition cost of a vehicle)
+
+- A vehicle may state its acquisition cost, gross (including VAT), in cents
+  of the base currency (`acquisitionCostGross`, null: not stated; migration
+  0100, `vehicle.create`/`vehicle.update`, a positive whole number, null
+  clears it). The settings page asks for it for a zero-emission vehicle only.
+- The country module decides (`vehicleTreatment(kind, cost)` in
+  `packages/country-at/src/vehicles.ts`, UStR 2000 Rz 1985 idF 10.12.2025,
+  read 2026-12-17 at Findok; § 12 Abs 2 Z 2 lit a UStG and BGBl II 466/2004
+  give the amounts): up to 40 000 Euro (inclusive) full deduction
+  (`costBand` `full`); above that up to 80 000 (inclusive) the deduction
+  stays and self-supply tax (UStR Rz 59) is due on the part above 40 000,
+  which MARIE names and does not book (`self_supply`, `selfSupplyExcess`);
+  above 80 000 no deduction, category `vehicle_costs` (`none`); no cost:
+  deductible as before, `not_stated`. The other kinds ignore the cost.
+- The import proposals use it: a zero-emission car above 80 000 is proposed
+  like a passenger car (reason `rule_vehicle_zero_emission_none`), one in the
+  middle band keeps the deductible code and says so
+  (`rule_vehicle_zero_emission_self_supply`). `vehicle.list` gives each
+  vehicle a `costBand` from the country (the web page shows one sentence per
+  band; the browser computes nothing).
+
+Limits: whether the limits apply to leasing and rental is not settled (the
+form says so); the self-supply is not booked; a cost in a foreign currency
+is not possible; the cost is not linked to the asset register; not read by a
+tax advisor; the sentences were not read by the owner.
