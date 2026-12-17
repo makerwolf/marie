@@ -149,7 +149,7 @@ export async function planReceiptBooking(context: HandlerContext, countries: Cou
   const sign = receipt.kind === 'credit_note' ? -1 : 1;
   if (input.rateByPaymentDate === true) {
     // Allowed for an imported receipt, and for any receipt whose own supply date lies before what the country module knows: there the
-    // payment date stands in. A date the module knows decides by the supply (§ 28 Abs 69 UStG), so there it is refused.
+    // payment date stands in. A date the module knows decides by the supply, so there it is refused.
     const knownFrom = countries.get(organization.country).meta.knowledgeFrom;
     const ownDate = receipt.serviceDateTo ?? receipt.issueDate;
     if (receipt.origin !== 'import' && !(ownDate !== null && ownDate < knownFrom)) {
