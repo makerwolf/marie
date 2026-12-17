@@ -502,6 +502,17 @@ describe.skipIf(!databaseTestsEnabled)('bank matching on PostgreSQL', () => {
       expect(await suggest(orgs.main, (fee as { id: string }).id)).toEqual([expect.objectContaining({ entryId: manual, step: 5, strong: false, documents: [] })]);
     });
 
+    it('refuses to link an opening entry: the command and the trigger', async () => {
+      const [tx] = await importRows(orgs.main, banks.main.id, [{ date: '2026-07-10', amount: 56_00, text: 'Eröffnungsbetrag' }]);
+      const id = (tx as { id: string }).id;
+      const opening = await manualEntry(orgs.main, banks.main, 56_00, 'Eröffnung zwei', '2026-07-09');
+      await t.admin.query(`UPDATE journal_entry SET source_type = 'opening' WHERE id = $1`, [opening]);
+      expect(await refused(orgs.main, 'bank_transaction.match', { id, target: { entryId: opening } })).toMatchObject({ code: 'entry_not_linkable' });
+      await expect(
+        t.admin.query(`INSERT INTO bank_match (organization_id, transaction_id, journal_entry_id, amount) VALUES ($1, $2, $3, 5600)`, [orgs.main.id, id, opening]),
+      ).rejects.toThrow(/bank_match_entry_not_counting/);
+    });
+
     it('leaves out an entry of another bank account, a reversed one, a reversal, an opening entry and what is linked to this transaction; a partial link gives the free part', async () => {
       const [tx] = await importRows(orgs.main, banks.main.id, [{ date: '2026-07-10', amount: 55_00, text: 'Bareinzahlung' }]);
       const id = (tx as { id: string }).id;
