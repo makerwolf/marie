@@ -16,6 +16,8 @@ export interface FontkitFont {
   readonly variationAxes?: Readonly<Record<string, unknown>> | undefined;
   readonly familyName?: string | undefined;
   readonly 'OS/2'?: { readonly fsType?: Readonly<Record<string, boolean>> | number | undefined } | undefined;
+  readonly unitsPerEm?: number | undefined;
+  createSubset?(): { includeGlyph(glyph: unknown): number };
 }
 const fontkit = require('fontkit') as { create(buffer: Buffer): FontkitFont | { readonly fonts?: unknown } };
 
@@ -113,11 +115,26 @@ export function checkFontFile(bytes: Uint8Array): FontFileCheck {
   const font = parse(bytes);
   if (font === undefined) return { ok: false, code: 'font_unreadable' };
   try {
-    return checkParsedFont(font);
+    const result = checkParsedFont(font);
+    // PDFKit embeds a subset of the font: a file that reads but cannot be subset would fail only when a document is drawn.
+    return result.ok && !subsetWorks(font) ? { ok: false, code: 'font_unreadable' } : result;
   } catch {
     // fontkit reads the tables lazily: a damaged file shows only when a table is used.
     return { ok: false, code: 'font_unreadable' };
   }
+}
+
+/**
+ * The part of PDFKit's embedding that can be tried at once: units per em above 0, and a subset that takes the glyphs of 'A' and the space (this reads the tables a subset needs, so
+ * a file without them throws here and not when a document is drawn). The encoding of the subset runs in a stream in a later tick in fontkit and is not tried here.
+ */
+function subsetWorks(font: FontkitFont): boolean {
+  if (!(typeof font.unitsPerEm === 'number' && font.unitsPerEm > 0)) return false;
+  if (font.createSubset === undefined) return true;
+  const subset = font.createSubset();
+  subset.includeGlyph(font.glyphForCodePoint(0x41));
+  subset.includeGlyph(font.glyphForCodePoint(0x20));
+  return true;
 }
 
 /** The checks on a parsed font, in the order a person should fix them: variable, embedding flags, required characters. */
