@@ -1257,7 +1257,25 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   only" did not reach its element once (with `receipts` and `bank` beside it)
   and passed alone.
 
+- A number of something else is no document number (built 2026-12-18, no
+  migration, ADR-0060 "As built (2026-12-18)", `text-rules-5`): a bare
+  "Nummer", "Nr", "Number" or "No" after another word ("Karten-Nr.", "Card
+  No", "Terminal Nr") is no label of the document number, for the rules and
+  for the score of a model's value; the words that keep it one
+  (`DOCUMENT_WORDS` in `packages/extraction/src/ollama-vision/labels.ts`,
+  "Ticket" among them) are MARIE's own list; a glued word the label list does
+  not know and a card number without a label are not covered; tested with
+  invented lines only, the benchmark was not run again, and the wording of
+  the parking ticket that showed it is not known.
+
 ## Waiting for the owner
+
+- Card number as document number (2026-12-18): `pnpm web:build` is not
+  needed, restart the server; the installation on port 3950: `deploy/marie
+  update` (it also brings the tax code names for receipts before 2025, which
+  that installation lacked on 2026-12-18). Read the parking ticket again
+  ("Noch einmal lesen lassen"): the number field should stay empty; if not,
+  say what stands before the number on the ticket.
 
 - Line 067 and prepayments abroad (2026-12-18): no migration, restart the
   server; the installations: `deploy/marie update`. A VAT return that is

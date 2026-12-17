@@ -577,3 +577,17 @@ Limits: every capture of a photo now costs a child process with up to about 1 GB
 lane of the rules is shared with the text PDFs (a scan takes 3 to 20 s, longer on a small machine, and the PDFs behind it wait); a scanned page inside a PDF with text is
 not read; the model files are looked at once per process (a restart after `pnpm ocr:models`); the held-out split is used up for scans; the new sentences were not read by the owner; nothing was seen by eye or on a phone; the read of a real photo through the server and the real model files is
 tested with a generated receipt only (`ocr-isolation.test.ts`).
+
+## As built (2026-12-18, a number of something else)
+
+A parking ticket without a document number got the number of the payment card as its document number. The label finder folds
+hyphens and dots to spaces, so "Karten-Nummer" or "Card number" held the bare label "Nummer" or "Number". Since `text-rules-5` a bare
+number label ("Nummer", "Nr", "Number", "No") that follows a word, joined by a hyphen, a dot or one space, is the label `otherNumber`
+unless the word names a document (`DOCUMENT_WORDS` in `ollama-vision/labels.ts`). The rules then read no document number there, and a
+value of the model that stands there is scored as a role conflict. A value after a number label that is a masked card number or four
+groups of four digits is never taken; a run of 13 to 19 digits is refused only after a bare label, because an invoice number can be as
+long.
+
+Limits: the list of document words is MARIE's own ("Ticket" counts as a document); a card number without any label and a glued
+compound the label list does not know are not covered; tested with invented lines, not with the ticket that showed it and not on the
+benchmark splits. That a small-amount invoice needs no number is § 11 Abs 6 UStG (not read again at the source for this change).
