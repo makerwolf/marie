@@ -329,6 +329,10 @@ describe('numbers and references', () => {
     expect(read(['Karten-Nr.: 7788991', 'Beleg-Nr.: B-100', 'Gesamtbetrag  1,00']).documentNumber?.value).toBe('B-100');
   });
 
+  it('keeps a long number after a label that names the document', () => {
+    expect(read(['Rechnungsnummer: 4111111111111111', 'Gesamtbetrag  1,00']).documentNumber?.value).toBe('4111111111111111');
+  });
+
   it('still reads a bare label at the start of a line or after other text', () => {
     expect(read(['Nummer 4711', 'Gesamtbetrag  1,00']).documentNumber?.value).toBe('4711');
     expect(read(['Datum 15.03.2026  Nummer: 4711', 'Gesamtbetrag  1,00']).documentNumber?.value).toBe('4711');
