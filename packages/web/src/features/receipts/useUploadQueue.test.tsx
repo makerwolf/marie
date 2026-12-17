@@ -2,7 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '../../api/errors';
 import type { CaptureResult } from '../../api/files';
-import { useUploadQueue, type Uploader } from './useUploadQueue';
+import { followDelayMs, FOLLOW_UNTIL_MS, useUploadQueue, type Uploader } from './useUploadQueue';
 
 const file = (name: string): File => new File([name], name, { type: 'application/pdf' });
 const captured = (id: string, created = true, duplicateOf: string | null = null) => ({ created, duplicateOf, receipt: { id } }) as unknown as CaptureResult;
@@ -125,5 +125,74 @@ describe('the upload queue', () => {
     expect(result.current.items).toHaveLength(1);
     act(() => result.current.clearFinished());
     expect(result.current.items).toHaveLength(0);
+  });
+});
+
+describe('following a reading of a photo or scan (ADR-0060 slice 4)', () => {
+  it('asks every 700 ms at first, then more slowly, and gives up after about ten minutes', () => {
+    expect(followDelayMs(0)).toBe(700);
+    expect(followDelayMs(9_999)).toBe(700);
+    expect(followDelayMs(10_000)).toBe(2000);
+    expect(followDelayMs(60_000)).toBe(5000);
+    let elapsed = 0;
+    let asks = 0;
+    while (elapsed < FOLLOW_UNTIL_MS) {
+      elapsed += followDelayMs(elapsed);
+      asks += 1;
+    }
+    expect(FOLLOW_UNTIL_MS).toBe(600_000);
+    expect(elapsed).toBeLessThan(FOLLOW_UNTIL_MS + 5000);
+    expect(asks).toBeGreaterThan(100);
+    expect(asks).toBeLessThan(200);
+  });
+
+  it('keeps asking while the job runs, longer than half a minute, and says where the receipt is when it ended', async () => {
+    vi.useFakeTimers();
+    try {
+      const uploader: Uploader = async (upload) => ({ created: true, duplicateOf: null, receipt: { id: upload.name, status: 'inbox', extractionState: { providerOn: false, jobRunning: true } } }) as unknown as CaptureResult;
+      let asked = 0;
+      const follower = vi.fn(async () => {
+        asked += 1;
+        return asked < 30 ? { status: 'inbox', jobRunning: true } : { status: 'needs_review', jobRunning: false };
+      });
+      const { result } = renderHook(() => useUploadQueue(undefined, uploader, undefined, follower));
+      act(() => result.current.add([new File(['x'], 'photo.jpg', { type: 'image/jpeg' })]));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current.items[0]?.textReading).toBe('running');
+      // the old limit (40 questions of 700 ms) ended after 28 seconds; 29 questions here take 15 x 700 ms and 14 x 2 s, 38 s
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20_000);
+      });
+      expect(result.current.items[0]?.textReading).toBe('running');
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30_000);
+      });
+      expect(result.current.items[0]?.textReading).toBe('read');
+      expect(asked).toBe(30);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('stops asking when the page is left', async () => {
+    vi.useFakeTimers();
+    try {
+      const uploader: Uploader = async (upload) => ({ created: true, duplicateOf: null, receipt: { id: upload.name, status: 'inbox', extractionState: { providerOn: false, jobRunning: true } } }) as unknown as CaptureResult;
+      const follower = vi.fn(async () => ({ status: 'inbox', jobRunning: true }));
+      const { result, unmount } = renderHook(() => useUploadQueue(undefined, uploader, undefined, follower));
+      act(() => result.current.add([new File(['x'], 'photo.jpg', { type: 'image/jpeg' })]));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(3000);
+      });
+      const before = follower.mock.calls.length;
+      expect(before).toBeGreaterThan(0);
+      unmount();
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(follower.mock.calls.length).toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
