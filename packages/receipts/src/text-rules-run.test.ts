@@ -483,8 +483,8 @@ describe('a note on the document and a VAT id the receipt has already', () => {
     await run(env, 'receipt.extract', { id: receipt['id'], replace: true });
     const replaces = (env.port.started[0] as { replaces: string }).replaces;
     // the second reading finds the note, but no VAT id: the one stored is of the own country
-    const withoutVatId = reading({ ...zero, taxNote: { value: 'intra_community_supply', confidence: 1, reasons: ['grounded'] } });
-    delete withoutVatId.fields.supplierVatId;
+    const { supplierVatId: _read, ...otherFields } = reading({ ...zero, taxNote: { value: 'intra_community_supply', confidence: 1, reasons: ['grounded'] } }).fields;
+    const withoutVatId: ModelPrediction = { fields: otherFields };
     await run(
       env,
       'receipt.store_extraction',
