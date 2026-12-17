@@ -1,7 +1,7 @@
 import { OutsideKnowledgeError, runConformance } from '@marie/country-api';
 import { describe, expect, it } from 'vitest';
 import { austria } from './index.js';
-import { VEHICLE_CATEGORY_KEYS, vehicleTreatment } from './vehicles.js';
+import { VEHICLE_CATEGORY_KEYS, VEHICLE_DEDUCTION_LIMIT, VEHICLE_FULL_DEDUCTION_LIMIT, vehicleTreatment } from './vehicles.js';
 import { isKz, lineOf } from './uva/index.js';
 
 describe('vehicle knowledge', () => {
@@ -17,6 +17,40 @@ describe('vehicle knowledge', () => {
     expect(vehicleTreatment('motorcycle').inputTaxDeductible).toBe(false);
     expect(vehicleTreatment('zero_emission').inputTaxDeductible).toBe(true);
     expect(vehicleTreatment('light_truck').inputTaxDeductible).toBe(true);
+  });
+});
+
+describe('vehicle cost limits of a zero-emission vehicle (UStR Rz 1985)', () => {
+  it('names the limits in cents with a source', () => {
+    expect(VEHICLE_FULL_DEDUCTION_LIMIT).toBe(4_000_000);
+    expect(VEHICLE_DEDUCTION_LIMIT).toBe(8_000_000);
+    expect(vehicleTreatment('zero_emission', 4_500_000).source).toMatchObject({ url: 'https://findok.bmf.gv.at', checkedOn: '2026-12-17', reviewedByTaxAdvisor: false });
+  });
+
+  it('is deductible without a statement, and says the limits could not be checked', () => {
+    expect(vehicleTreatment('zero_emission')).toMatchObject({ inputTaxDeductible: true, costBand: 'not_stated', selfSupplyExcess: null, categoryKey: 'AT:ea.vehicle_costs_zero_emission' });
+    expect(vehicleTreatment('zero_emission', null).uncertain).toMatch(/not stated/u);
+  });
+
+  it('gives full deduction up to and including 40 000,00', () => {
+    for (const cost of [1, 3_999_999, 4_000_000]) expect(vehicleTreatment('zero_emission', cost)).toMatchObject({ inputTaxDeductible: true, costBand: 'full', selfSupplyExcess: null, uncertain: null, categoryKey: 'AT:ea.vehicle_costs_zero_emission' });
+  });
+
+  it('keeps the deduction and names the self-supply above 40 000,00 up to and including 80 000,00', () => {
+    expect(vehicleTreatment('zero_emission', 4_000_001)).toMatchObject({ inputTaxDeductible: true, costBand: 'self_supply', selfSupplyExcess: 1 });
+    expect(vehicleTreatment('zero_emission', 4_500_000)).toMatchObject({ costBand: 'self_supply', selfSupplyExcess: 500_000, categoryKey: 'AT:ea.vehicle_costs_zero_emission' });
+    expect(vehicleTreatment('zero_emission', 8_000_000)).toMatchObject({ inputTaxDeductible: true, costBand: 'self_supply', selfSupplyExcess: 4_000_000 });
+  });
+
+  it('gives no deduction above 80 000,00, in the category of the non-deductible costs', () => {
+    expect(vehicleTreatment('zero_emission', 8_000_001)).toMatchObject({ inputTaxDeductible: false, costBand: 'none', categoryKey: 'AT:ea.vehicle_costs', selfSupplyExcess: null });
+  });
+
+  it('changes nothing for the other kinds', () => {
+    for (const kind of ['passenger_car', 'motorcycle', 'light_truck'] as const) {
+      expect(vehicleTreatment(kind, 9_000_000)).toEqual(vehicleTreatment(kind));
+      expect(vehicleTreatment(kind, 9_000_000).costBand).toBeNull();
+    }
   });
 });
 

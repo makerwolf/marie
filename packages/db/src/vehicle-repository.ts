@@ -4,7 +4,7 @@ import { translateDbError } from './errors.js';
 import type { Database, VehicleTable } from './schema.js';
 
 function toVehicle(row: Selectable<VehicleTable>): Vehicle {
-  return { id: row.id, name: row.name, kind: row.kind, from: row.used_from, until: row.used_until, createdAt: row.created_at.toISOString() };
+  return { id: row.id, name: row.name, kind: row.kind, acquisitionCostGross: row.acquisition_cost_gross, from: row.used_from, until: row.used_until, createdAt: row.created_at.toISOString() };
 }
 
 /** The vehicles of the organization (ADR-0038, section 8) inside one transaction. Row-level security scopes every query to the tenant. */
@@ -30,7 +30,7 @@ export class PgVehicleRepository implements VehicleRepository {
     try {
       const row = await this.#db
         .insertInto('vehicle')
-        .values({ organization_id: this.#organizationId, name: input.name, kind: input.kind, used_from: input.from, used_until: input.until })
+        .values({ organization_id: this.#organizationId, name: input.name, kind: input.kind, acquisition_cost_gross: input.acquisitionCostGross, used_from: input.from, used_until: input.until })
         .returningAll()
         .executeTakeFirstOrThrow();
       return toVehicle(row);
@@ -43,7 +43,7 @@ export class PgVehicleRepository implements VehicleRepository {
     try {
       const row = await this.#db
         .updateTable('vehicle')
-        .set({ name: changes.name, kind: changes.kind, used_from: changes.from, used_until: changes.until })
+        .set({ name: changes.name, kind: changes.kind, acquisition_cost_gross: changes.acquisitionCostGross, used_from: changes.from, used_until: changes.until })
         .where('id', '=', id)
         .returningAll()
         .executeTakeFirst();

@@ -4,6 +4,7 @@ import { callCommand, type CommandOutput } from '../../api/client';
 import { useCan, useCommandQuery } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { isoToInput, parseDateText } from '../../lib/dateInput';
+import { minorToInput, parseMoneyText } from '../../lib/moneyInput';
 import { ErrorNotice } from '../../ui/Alert';
 import { DateField } from '../../ui/DateField';
 import { Field, TextField } from '../../ui/Field';
@@ -21,22 +22,31 @@ export function useRefreshVehicles() {
 }
 
 function VehicleForm({ vehicle, onClose, onChanged }: { vehicle: Vehicle | undefined; onClose: () => void; onChanged: () => void }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const refresh = useRefreshVehicles();
   const [name, setName] = useState(vehicle?.name ?? '');
   const [kind, setKind] = useState<Vehicle['kind']>(vehicle?.kind ?? 'passenger_car');
+  const [costText, setCostText] = useState(vehicle?.acquisitionCostGross == null ? '' : minorToInput(vehicle.acquisitionCostGross, locale));
   const [fromText, setFromText] = useState(vehicle === undefined ? '' : isoToInput(vehicle.from));
   const [untilText, setUntilText] = useState(vehicle?.until == null ? '' : isoToInput(vehicle.until));
   const [showMissing, setShowMissing] = useState(false);
   const from = parseDateText(fromText);
   const until = parseDateText(untilText);
   const untilValid = until.ok || until.code === 'empty';
+  // The cost is asked for a zero-emission vehicle only (the limits are for it); a stated cost of another kind is kept as it is.
+  const cost = parseMoneyText(costText);
+  const costEmpty = !cost.ok && cost.code === 'empty';
+  const costValid = kind !== 'zero_emission' || costEmpty || (cost.ok && cost.minor > 0);
+  const costError = costValid ? undefined : cost.ok ? t('vehicles.cost.positive') : cost.code === 'ambiguous' ? t('vehicles.cost.ambiguous') : t('vehicles.cost.invalid');
 
   const save = useMutation({
     mutationFn: () => {
       const fromIso = from.ok ? from.iso : '';
       const untilIso = until.ok ? until.iso : null;
-      return vehicle === undefined ? callCommand('vehicle.create', { name: name.trim(), kind, from: fromIso, until: untilIso }) : callCommand('vehicle.update', { id: vehicle.id, name: name.trim(), kind, from: fromIso, until: untilIso });
+      const costValue = kind !== 'zero_emission' ? (vehicle?.acquisitionCostGross ?? null) : cost.ok ? cost.minor : null;
+      return vehicle === undefined
+        ? callCommand('vehicle.create', { name: name.trim(), kind, acquisitionCostGross: costValue, from: fromIso, until: untilIso })
+        : callCommand('vehicle.update', { id: vehicle.id, name: name.trim(), kind, acquisitionCostGross: costValue, from: fromIso, until: untilIso });
     },
     onSuccess: async () => {
       await refresh();
@@ -51,7 +61,7 @@ function VehicleForm({ vehicle, onClose, onChanged }: { vehicle: Vehicle | undef
   const submit = (event: FormEvent): void => {
     event.preventDefault();
     setShowMissing(true);
-    if (name.trim() === '' || !from.ok || !untilValid) return;
+    if (name.trim() === '' || !from.ok || !untilValid || !costValid) return;
     save.mutate();
   };
 
@@ -71,6 +81,9 @@ function VehicleForm({ vehicle, onClose, onChanged }: { vehicle: Vehicle | undef
           </select>
         )}
       </Field>
+      {kind === 'zero_emission' && (
+        <TextField label={t('vehicles.cost')} hint={t('vehicles.cost.hint')} value={costText} onChange={(event) => setCostText(event.target.value)} inputMode="decimal" autoComplete="off" error={costError} />
+      )}
       <DateField label={t('vehicles.from')} text={fromText} onTextChange={setFromText} required error={showMissing && !from.ok && from.code === 'empty' ? t('form.required') : undefined} />
       <DateField label={t('vehicles.until')} text={untilText} onTextChange={setUntilText} hint={t('vehicles.until.hint')} />
       <div className="cluster">
@@ -116,6 +129,7 @@ function VehicleRow({ vehicle, canWrite, onEdit, onChanged }: { vehicle: Vehicle
           </>
         )}
       </div>
+      {vehicle.costBand !== null && <p className="muted" data-testid="vehicle-cost-band">{t(`vehicles.costBand.${vehicle.costBand}`)}</p>}
       {confirming && (
         <div className="stack-sm" role="group" aria-label={t('vehicles.deleteLabel', { name: vehicle.name })}>
           <p>{t('vehicles.delete.confirm', { name: vehicle.name })}</p>
