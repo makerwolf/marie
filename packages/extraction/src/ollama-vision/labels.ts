@@ -139,6 +139,25 @@ const COMPILED = compile(LABELS);
  * All labels in a line, longest first where they overlap; the result is sorted by
  * position and has no overlaps.
  */
+const BARE_NUMBER_WORDS = new Set(['nummer', 'nr', 'number', 'no']);
+/** Words that make a bare "Nr" the number of the document itself ("Beleg-Nr", "Receipt No"); any other word before it names another thing. */
+const DOCUMENT_WORDS = new Set([
+  'rechnung', 'rechnungs', 're', 'rg', 'beleg', 'bon', 'kassabon', 'kassenbon', 'kassa', 'kassen', 'dokument', 'gutschrift', 'gutschrifts',
+  'quittung', 'ticket', 'abrechnung', 'faktura', 'invoice', 'receipt', 'document', 'note', 'bill', 'voucher',
+]);
+
+/**
+ * A bare number label ("Nummer", "Nr", "Number", "No") that follows a word of its own, joined by a hyphen, a dot or one space
+ * ("Karten-Nummer", "Trans.-Nr.", "Card No"), names the number of that thing, not of the document: card, terminal, customer,
+ * transaction ... unless the word is one that names a document. A bare label at the start of a line or after a column gap is untouched.
+ */
+function isForeignBareNumber(text: string, folded: string, m: LabelMatch): boolean {
+  if (!BARE_NUMBER_WORDS.has(folded.slice(m.start, m.end))) return false;
+  const before = /(\p{L}+)(?:\.?[-–]\s?|\.?\s)$/u.exec(text.slice(0, m.start));
+  const word = before?.[1];
+  return word !== undefined && !DOCUMENT_WORDS.has(fold(word));
+}
+
 export function findLabels(text: string, compiled: readonly CompiledLabel[] = COMPILED): LabelMatch[] {
   const folded = fold(text);
   const all: LabelMatch[] = [];
@@ -146,6 +165,7 @@ export function findLabels(text: string, compiled: readonly CompiledLabel[] = CO
     pattern.lastIndex = 0;
     for (const m of folded.matchAll(pattern)) all.push({ id, start: m.index, end: m.index + m[0].length });
   }
+  for (const m of all) if (m.id === 'documentNumber' && isForeignBareNumber(text, folded, m)) all[all.indexOf(m)] = { ...m, id: 'otherNumber' };
   all.sort((a, b) => b.end - b.start - (a.end - a.start) || a.start - b.start);
   const accepted: LabelMatch[] = [];
   for (const m of all) if (!accepted.some((a) => m.start < a.end && a.start < m.end)) accepted.push(m);

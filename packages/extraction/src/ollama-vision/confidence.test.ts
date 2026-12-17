@@ -205,6 +205,14 @@ describe('rule table v2: role', () => {
     expect(conf({ ...GOOD, documentNumber: 'Probehandel GmbH' }, lines)['documentNumber']).toBe(R.identifier.notIdentifier);
   });
 
+  it('document number: the number after a card, terminal or customer label is "other label", also with a hyphen or a space', () => {
+    for (const label of ['Karten-Nummer', 'Karten Nr.', 'Card No.', 'Terminal-Nr.', 'Trans.-Nr.']) {
+      const lines = doc([`${label} 4711908`]);
+      expect(conf({ ...GOOD, documentNumber: '4711908' }, lines)['documentNumber'], label).toBe(R.conflict);
+    }
+    expect(conf({ ...GOOD, documentNumber: '4711908' }, doc(['Beleg-Nr. 4711908']))['documentNumber']).toBe(R.identifier.confirmed);
+  });
+
   it('payment reference: a payment method or a sentence is never high; an identifier with its label is', () => {
     const lines = doc(['Zahlungsart Kartenzahlung', 'Zahlungsreferenz 0315241578', 'Der Betrag wird mit Ihrer nächsten Rechnung verrechnet.']);
     expect(conf({ ...GOOD, paymentReference: '0315241578' }, lines)['paymentReference']).toBe(R.identifier.confirmed);
