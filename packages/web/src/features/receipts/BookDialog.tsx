@@ -119,7 +119,13 @@ export function BookDialog({
   const supplyDay = supply.ok ? supply.iso : (receipt.serviceDateTo ?? receipt.issueDate ?? undefined);
   const vatRateDay = !payment.ok ? undefined : !rateOnReceipt && supplyDay !== undefined && supplyDay <= payment.iso ? supplyDay : payment.iso;
   const openRateField = useCallback(() => setRateOpen(true), []);
-  const formValid = payment.ok && selected.kind !== 'search' && (!foreign || (paidProblem === undefined && rateProblem === undefined));
+  // A receipt dated before what the country module knows is booked with the rate of the payment day (rateByPaymentDate): no supply date then.
+  const knowledge = useCommandQuery('tax_code.list', { on: today }, { staleTime: 10 * 60_000 });
+  const knownFrom = knowledge.data?.knownFrom;
+  const ownDate = receipt.serviceDateTo ?? receipt.issueDate;
+  const byPaymentDate = knownFrom !== undefined && ownDate !== null && ownDate < knownFrom;
+  const paymentUnknown = byPaymentDate && payment.ok && payment.iso < knownFrom;
+  const formValid = payment.ok && !paymentUnknown && selected.kind !== 'search' && (!foreign || (paidProblem === undefined && rateProblem === undefined));
   const resetChoice = useRef(choice.reset);
   resetChoice.current = choice.reset;
 
@@ -192,14 +198,14 @@ export function BookDialog({
         const { movement } = selected;
         const result = await callCommand('bank_transaction.match', {
           id: movement.id,
-          target: { receiptId: receipt.id, ...(supply.ok && { supplyDate: supply.iso }), ...(foreign && rate.ok && { vatRate: rate.rate }), ...(textToSend !== undefined && { description: textToSend }) },
+          target: { receiptId: receipt.id, ...(byPaymentDate ? { rateByPaymentDate: true as const } : supply.ok && { supplyDate: supply.iso }), ...(foreign && rate.ok && { vatRate: rate.rate }), ...(textToSend !== undefined && { description: textToSend }) },
         });
         const via = { date: movement.bookingDate, amount: Math.abs(movement.openAmount), currency: movement.currency, party: counterpartyLabel(movement), accountName: accountName(movement.bankAccountId), documents: undefined };
         return { entry: result.entry, warnings: result.warnings, via };
       }
       if (selected.kind === 'collective') {
         const { transaction, documents } = selected.entry;
-        const result = await callCommand('bank_transaction.settle', { id: transaction.id, parts: settleRequestParts(selected.entry) });
+        const result = await callCommand('bank_transaction.settle', { id: transaction.id, parts: settleRequestParts(selected.entry).map((part) => (byPaymentDate && 'receiptId' in part && part.receiptId === receipt.id ? { ...part, rateByPaymentDate: true as const } : part)) });
         const via = { date: transaction.bookingDate, amount: Math.abs(transaction.openAmount), currency: transaction.currency, party: counterpartyLabel(transaction), accountName: accountName(transaction.bankAccountId), documents: documents.length };
         return { entry: result.entry, warnings: result.warnings, via };
       }
@@ -208,7 +214,7 @@ export function BookDialog({
         paymentDate: payment.ok ? payment.iso : today,
         paymentAccount: selected.kind === 'account' ? selected.account : 'bank',
         ...(selected.kind === 'account' && selected.bankAccountId !== undefined && { bankAccountId: selected.bankAccountId }),
-        ...(supply.ok && { supplyDate: supply.iso }),
+        ...(byPaymentDate ? { rateByPaymentDate: true as const } : supply.ok && { supplyDate: supply.iso }),
         ...(foreign && paid.ok && { baseAmount: paid.minor }),
         ...(foreign && rate.ok && { vatRate: rate.rate }),
         ...(textToSend !== undefined && { description: textToSend }),
@@ -281,7 +287,7 @@ export function BookDialog({
   const footer =
     step === 'form' ? (
       <div className="cluster">
-        <button type="submit" form="book-form" className="btn btn-primary" disabled={book.isPending || !payment.ok || paymentData.loading || selected.kind === 'search'}>
+        <button type="submit" form="book-form" className="btn btn-primary" disabled={book.isPending || !payment.ok || paymentData.loading || selected.kind === 'search' || paymentUnknown}>
           {t('book.toPreview')}
         </button>
         <button type="button" className="btn" onClick={onClose}>
@@ -345,7 +351,18 @@ export function BookDialog({
             ) : (
               <DateField label={w('book.paymentDate')} text={paymentText} onTextChange={setPaymentText} hint={w('book.paymentDate.hint')} required error={!payment.ok && payment.code === 'empty' ? t('form.required') : undefined} />
             )}
-            {selected.kind !== 'collective' && <DateField label={w('book.supplyDate')} text={supplyText} onTextChange={setSupplyText} hint={w('book.supplyDate.hint')} />}
+            {byPaymentDate && knownFrom !== undefined ? (
+              <Alert kind="info" live={false}>
+                <span data-testid="book-rate-by-payment">{t('book.rateByPayment', { date: i18n.date(knownFrom) })}</span>
+              </Alert>
+            ) : (
+              selected.kind !== 'collective' && <DateField label={w('book.supplyDate')} text={supplyText} onTextChange={setSupplyText} hint={w('book.supplyDate.hint')} />
+            )}
+            {paymentUnknown && payment.ok && knownFrom !== undefined && (
+              <Alert kind="warn">
+                <span data-testid="book-payment-unknown">{t('book.paymentBeforeKnown', { date: i18n.date(payment.iso), from: i18n.date(knownFrom) })}</span>
+              </Alert>
+            )}
             {foreign && receipt.currency !== null && (
               <div className="stack" data-testid="book-foreign">
                 <Alert kind="info" live={false} title={t('book.fx.title', { currency: receipt.currency })}>

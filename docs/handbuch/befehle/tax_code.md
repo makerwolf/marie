@@ -10,7 +10,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Journal und Kontenplan](../
 
 ## tax_code.list
 
-The tax codes of the organization's country module that are valid on a date (key, direction, category, rate in basis points, whether input tax may be deducted), in the order of the module. Read only. Empty when the date lies outside the range the module knows.
+The tax codes of the organization's country module that are valid on a date (key, direction, category, rate in basis points, whether input tax may be deducted), in the order of the module. Read only. Empty when the date lies outside the range the module knows; knownFrom and knownUntil give that range.
 
 | Scope | Risiko | Gegenbefehl |
 |---|---|---|
@@ -28,6 +28,8 @@ Eingabe:
 
 ```ts
 {
+  knownFrom: string;
+  knownUntil: string;
   codes: {
     key: string;
     direction: "output" | "input" | "both";

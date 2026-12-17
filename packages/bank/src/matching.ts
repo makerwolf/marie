@@ -592,7 +592,7 @@ const matchTarget = z.union([
   }).strict(),
   z.object({
     receiptId: id,
-    rateByPaymentDate: z.literal(true).optional().describe('Select the tax codes by the payment date alone (no supply date): for a receipt imported from another system whose own date lies before what the country module knows. Refused for any other receipt.'),
+    rateByPaymentDate: z.literal(true).optional().describe('Select the tax codes by the payment date alone (no supply date): for a receipt whose own date lies before what the country module knows (tax_code.list: knownFrom), or that was imported from another system. Refused for any other receipt and when the payment date itself lies before knownFrom.'),
     supplyDate: isoDate.optional().describe('The day of the supply for the tax code (VAT point and rate date); default: the end of the service period, else the issue date of the receipt. Refused together with rateByPaymentDate.'),
     amount: positive.optional().describe('Only for a receipt in a foreign currency: the amount of the bank account (positive minor units) that this link pays for the whole document; default: what is left of the transaction. Refused for a receipt in the currency of the bank account, which is booked whole.'),
     vatRate: z.string().optional().describe('Only for a receipt in a foreign currency: the rate for the tax base (units of the receipt currency for 1 unit of the base currency, up to 8 decimals), instead of the rate looked up for the day of the supply; stored as a manual rate unless vatRateSource says otherwise.'),
@@ -641,7 +641,7 @@ const settlePart = z.union([
   z
     .object({
       receiptId: id,
-      rateByPaymentDate: z.literal(true).optional().describe('As for bank_transaction.match: for a receipt imported from another system.'),
+      rateByPaymentDate: z.literal(true).optional().describe('As for bank_transaction.match: for a receipt dated before what the country module knows, or imported from another system.'),
       amount: positive.optional().describe('Only for a receipt in a foreign currency, and then required: the amount of the bank account (positive minor units) that this part pays or receives for the whole document, tax included. Refused for a receipt in the currency of the bank account, which is booked whole.'),
       vatRate: z.string().optional().describe('Only for a receipt in a foreign currency: the rate for the tax base (units of the receipt currency for 1 unit of the base currency, up to 8 decimals), instead of the rate looked up for the day of the supply; stored as a manual rate unless vatRateSource says otherwise.'),
       vatRateSource: z.literal('import').optional().describe('With vatRate: the rate is the one another system used, kept with the source import. Refused unless the receipt came from an import.'),

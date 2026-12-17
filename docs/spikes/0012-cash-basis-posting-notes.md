@@ -199,6 +199,21 @@ did not surface the Rz text; the BMF page does not mention Istbesteuerung). Noth
 - Conformance fixture kind `rate_date` and three Austrian fixtures, including supply 2026-06-30 / payment 2026-07-05 (no
   `AT:vat.reduced_4_9`).
 
+### As built (2026-12-17)
+
+- A receipt dated before `knowledgeFrom` of the country module (Austria: 2025-01-01) can be booked with `rateByPaymentDate: true`,
+  whatever its origin; before, only imported receipts could. The own date is the end of the service period, else the issue date. A
+  receipt whose own date the module knows is refused (the supply date decides there, § 28 Abs 69 UStG); so is the flag together with
+  `supplyDate`, and a payment date before `knowledgeFrom` (`payment_date_unknown_to_country`).
+- `tax_code.list` answers `knownFrom` and `knownUntil`. The review form loads the codes of a substitute day for an earlier date (the
+  date of the receipt's booking entry, else `knownFrom`), says so in one sentence, and the booking dialog sends the flag and asks for
+  no supply date. The header shows the date of the booking entry as "Vorläufiges Zahlungsdatum" (draft) or "Zahlungsdatum" (posted);
+  nothing is stored for it.
+- Limits: the rate is that of the payment day, not of the (unknown) supply day, so a supply before 2025 paid at another rate is taken
+  at the rate then in force on the payment day; no source on that for a cash-basis taxpayer was read; a date after `knownUntil` has no
+  substitute (booking is refused by the module); the substitute codes shown on the form are those of one day, so a code valid on the
+  payment day only is not offered until a booking entry with that date exists.
+
 ### What stays open
 
 - The supply date given to the command is "date of the supply or end of the service period". For a service period that
