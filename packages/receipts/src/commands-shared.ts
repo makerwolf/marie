@@ -238,7 +238,7 @@ export const modelExtractionOutput = z.object({
   createdAt: z.string(),
 });
 
-/** A run of the rules that read the text layer of a PDF (ADR-0060): no provider, no model, no network. */
+/** A run of the rules that read the text layer of a PDF or the recognised text of a scan or photo (ADR-0060): no provider, no model, no network. */
 export const rulesExtractionOutput = z.object({
   method: z.literal('rules'),
   /** `applied`: the values went into the receipt (a proposal). `not_applied`: the receipt had been changed meanwhile and was left alone. A run that read nothing is not stored. */
@@ -408,8 +408,8 @@ export interface ModelExtractionRequest extends ExtractionRequestBase {
   readonly url: string;
   readonly model: string;
   /**
-   * The organization's own identifiers for the reading of the text layer of a PDF by rules that runs together with the model (ADR-0060 slice 3); memory only,
-   * never logged, audited or stored. Images are read by the model alone and ignore it.
+   * The organization's own identifiers for the reading of the text by rules that runs together with the model (ADR-0060 slices 3 and 4: the text layer of a PDF, or
+   * the recognised text of a scan or photo); memory only, never logged, audited or stored.
    */
   readonly own: OwnIdentity;
   /**
@@ -419,7 +419,7 @@ export interface ModelExtractionRequest extends ExtractionRequestBase {
   readonly replaces?: string;
 }
 
-/** A reading of the text layer of a PDF by rules (ADR-0060): no network, no model; it waits behind no model reading. */
+/** A reading of the text of a PDF, a scan or a photo by rules (ADR-0060): no network, no model; it waits behind no model reading. */
 export interface RulesExtractionRequest extends ExtractionRequestBase {
   readonly kind: 'rules';
   /** The organization's own identifiers, gathered in the command. */
@@ -464,7 +464,8 @@ export async function readingSetting(context: HandlerContext, extraction: Receip
 }
 
 /**
- * Asks for a reading of the text layer of a PDF by rules (ADR-0060) after the command has committed: for a receipt in the inbox without a run, a PDF, when the caller acts
+ * Asks for a reading by rules (ADR-0060) after the command has committed: of the text layer of a PDF, or of the text that the server's recognition reads from a scan or photo
+ * (slice 4, only when the port says the recognition is there). For a receipt in the inbox without a run, when the caller acts
  * for a person and this organization has no model set up (the setting is undecided or off; with a model the model reads, ADR-0060 slice 3). The rules read no
  * network and no model, so they do not wait for the question of `readLater`. Returns whether a job was asked for (the page then says it is reading).
  */
@@ -477,7 +478,9 @@ export async function askForRulesReading(
   const file = receipt.files[0];
   const userId = personOf(context);
   if (extraction === undefined || file === undefined || userId === undefined) return false;
-  if (receipt.status !== 'inbox' || receipt.series !== null || receipt.extraction !== null || file.mimeType !== 'application/pdf') return false;
+  if (receipt.status !== 'inbox' || receipt.series !== null || receipt.extraction !== null || !MODEL_READABLE.test(file.mimeType)) return false;
+  // A scan or photo is read by the rules only through the server's own text recognition (ADR-0060 slice 4): without its model files nothing would read it.
+  if (file.mimeType !== 'application/pdf' && (await extraction.textRecognition?.()) !== true) return false;
   if ((await readingSetting(context, extraction)) !== undefined) return false;
   if (!extraction.reserve(context.organizationId, receipt.id)) return false;
   const own = await ownIdentityOf(context, options);

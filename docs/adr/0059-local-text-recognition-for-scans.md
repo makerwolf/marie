@@ -1,6 +1,6 @@
 # ADR-0059: Local text recognition checks what the model read from a scan or photo
 
-- Status: Accepted (2026-12-16), built 2026-12-16
+- Status: Accepted (2026-12-16), built 2026-12-16. Section 1 changed by [ADR-0060](0060-reading-text-pdfs-without-a-model.md) slice 4 (2026-12-17): the recognition also runs without a model and its text is read by rules.
 - Decided by: the owner (that it is built, and that the model files are
   fetched at installation and not kept in the repository); the rest by the
   main session
@@ -33,6 +33,17 @@ other would confirm each other's mistakes.
 It runs only when extraction is on, and only for a document without usable
 text. It never proposes a value and never fails a run: when it cannot read,
 the document stays unchecked, as before.
+
+**Changed by ADR-0060 slice 4 (2026-12-17).** "It never proposes a value" and
+"only when extraction is on" no longer hold. The recognition now also runs
+without a model, for every photo, scan and PDF without usable text, and the
+rules of ADR-0060 read values from its text (with a lower confidence: no
+document number, an unprotected value at most 0.8). Why the check of a model
+stays independent: the model is never told what was recognised, and the
+rules and the model read the same text only in the merge, not before. It
+still never fails a run of a model: when it cannot read, the model's values
+stand unchecked, and the rules give nothing. The rest of this ADR (what a
+match and a miss mean, the models, the files) holds.
 
 ### 2. What a match and a miss mean
 

@@ -603,6 +603,91 @@ describe('VAT ids: several on one page', () => {
   });
 });
 
+describe('recognised text of a scan or photo (ADR-0060 slice 4)', () => {
+  const scan = (lines: readonly string[], own: Partial<OwnIdentity> = {}) =>
+    readByRules({ lines: [...lines], layout: layoutFromStrings(lines) }, { vatIds: [], ibans: [], names: [], ...own }, { source: 'ocr' }).fields;
+  const WITH_BANK = [...ONE_RATE, 'IBAN: AT61 1904 3002 3457 3201', 'Fällig am: 14.04.2026'];
+
+  it('leaves the text layer exactly as it was', () => {
+    const f = read(WITH_BANK);
+    expect(f.documentNumber?.value).toBe('RE-2026-0042');
+    expect(f.issueDate).toEqual({ value: '2026-03-15', confidence: 0.95, reasons: ['grounded', 'role_confirmed'] });
+    expect(f.dueDate?.reasons).not.toContain('recognised_once');
+  });
+
+  it('states no document number', () => {
+    expect(scan(WITH_BANK)).not.toHaveProperty('documentNumber');
+  });
+
+  it('keeps what a check protects: amounts that add up, a valid IBAN, currency, kind', () => {
+    const f = scan(WITH_BANK);
+    expect(f.gross).toEqual({ value: 12000, confidence: 0.95, reasons: ['ocr_grounded', 'arithmetic_ok', 'role_confirmed'] });
+    expect(f.taxBreakdown?.confidence).toBe(0.95);
+    expect(f.iban).toEqual({ value: 'AT611904300234573201', confidence: 0.95, reasons: ['ocr_grounded', 'role_confirmed'] });
+    expect(f.currency).toEqual({ value: 'EUR', confidence: 0.9, reasons: ['ocr_grounded'] });
+    expect(f.documentKind?.value).toBe('invoice');
+  });
+
+  it('caps what no check protects at 0.8 and says it was recognised once', () => {
+    const f = scan(WITH_BANK);
+    expect(f.issueDate).toEqual({ value: '2026-03-15', confidence: 0.8, reasons: ['ocr_grounded', 'role_confirmed', 'recognised_once'] });
+    expect(f.dueDate).toMatchObject({ value: '2026-04-14', confidence: 0.8 });
+    expect(f.dueDate?.reasons).toContain('recognised_once');
+    expect(f.supplierVatId).toEqual({ value: 'ATU12345678', confidence: 0.8, reasons: ['ocr_grounded', 'role_confirmed', 'recognised_once'] });
+  });
+
+  it('a lone total beside a label that names it stays at 0.7 and is marked', () => {
+    const f = scan(['Rechnung', 'Ware 20 %  100,00  20,00', 'Bücher 10 %  50,00  5,00', 'Gesamtbetrag  180,00']);
+    expect(f.gross).toEqual({ value: 18000, confidence: 0.7, reasons: ['ocr_grounded', 'role_confirmed', 'recognised_once'] });
+  });
+
+  it('a stated zero rate loses its 0.9 (nothing adds up to protect it)', () => {
+    const f = scan(['Rechnung', 'Innergemeinschaftliche Lieferung', 'Gesamtbetrag  100,00']);
+    expect(f.gross).toMatchObject({ value: 10000, confidence: 0.8 });
+    expect(f.gross?.reasons).toEqual(expect.arrayContaining(['ocr_grounded', 'recognised_once']));
+  });
+
+  it('the only amount of money on the document is the gross', () => {
+    const f = scan(['Bäckerei Mustermann', 'Kassenbon', 'Semmeln  4,50', 'Danke und bis bald', 'Semmeln  4,50']);
+    expect(f.gross).toEqual({ value: 450, confidence: 0.7, reasons: ['ocr_grounded', 'only_on_document', 'recognised_once'] });
+    expect(f).not.toHaveProperty('net');
+    expect(f).not.toHaveProperty('taxBreakdown');
+    // only for recognised text
+    expect(read(['Bäckerei Mustermann', 'Kassenbon', 'Semmeln  4,50', 'Danke und bis bald'])).not.toHaveProperty('gross');
+  });
+
+  it('two different amounts are no only amount, and a number without decimals is no money', () => {
+    expect(scan(['Bäckerei Mustermann', 'Kassenbon', 'Semmeln  4,50', 'Brot  3,20'])).not.toHaveProperty('gross');
+    expect(scan(['Bäckerei Mustermann', 'Kassenbon', 'Semmeln  4,50', 'Filiale 12  Kasse 3'])).toHaveProperty('gross');
+  });
+
+  it('a minus before the only amount is a debit on a payment slip, not a credit', () => {
+    const f = scan(['Tankstelle Mustermann', 'Kartenzahlung', 'Betrag  -4,50']);
+    expect(f.gross).toEqual({ value: 450, confidence: 0.7, reasons: ['ocr_grounded', 'only_on_document', 'recognised_once'] });
+    expect(f.documentKind?.value).not.toBe('credit_note');
+  });
+
+  it('a credit note makes the only amount negative by convention, and says so', () => {
+    const f = scan(['Gutschrift', 'Lieferant Mustermann', 'Betrag  4,50']);
+    expect(f.documentKind?.value).toBe('credit_note');
+    expect(f.gross).toMatchObject({ value: -450, confidence: 0.5 });
+    expect(f.gross?.reasons).toContain('sign_inferred');
+  });
+
+  it('a title that is a credit note and an invoice states no amount at all', () => {
+    expect(scan(['Gutschrift', 'Rechnung', 'Betrag  4,50'])).not.toHaveProperty('gross');
+  });
+
+  it('states the tax note from recognised text, asking for a look', () => {
+    const f = scan(['Rechnung', 'Innergemeinschaftliche Lieferung', 'Gesamtbetrag  100,00']);
+    expect(f.taxNote).toEqual({ value: 'intra_community_supply', confidence: 0.8, reasons: ['ocr_grounded', 'recognised_once'] });
+  });
+
+  it('has its own version', () => {
+    expect(TEXT_RULES_VERSION).toBe('text-rules-4');
+  });
+});
+
 describe('review of 2026-12-17: mixed rates with a 0 % row (regression of the H-1 fix)', () => {
   const ROWS = [
     { rateBp: 0, base: 5000, tax: 0 },

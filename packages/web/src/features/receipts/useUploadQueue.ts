@@ -23,7 +23,7 @@ export interface UploadItem {
   readonly error?: unknown;
   /** The file came without a hint and a local model would read it: the person is asked first (`open`), the answer is on its way (`asking`), the model was started (`reading`). */
   readonly question?: 'open' | 'asking' | 'reading';
-  /** The text of the PDF is being read by rules (ADR-0060, no model): `running`, then `read` when the receipt moved on to "to review"; absent when nothing was read. */
+  /** The text of the document is being read by rules (ADR-0060, no model; slice 4: also the text recognised from a photo or scan): `running`, then `read` when the receipt moved on to "to review"; absent when nothing was read. */
   readonly textReading?: 'running' | 'read';
   /** What the person typed as the answer so far. */
   readonly answer?: string;
@@ -45,9 +45,15 @@ const followReading: Follower = async (receiptId) => {
   return { status: receipt.status, jobRunning: receipt.extractionState.jobRunning };
 };
 
-/** The rules need well under a second; after about half a minute the page stops asking and the list is right at its next load. */
-const FOLLOW_EVERY_MS = 700;
-const FOLLOW_TIMES = 40;
+/**
+ * A text layer is read in well under a second, a scan or photo in 3 to 20 seconds, longer on a small machine and behind others in the lane (ADR-0060 slice 4):
+ * the page asks every 700 ms at first, then more slowly, and gives up after about ten minutes (the list is right at its next load). It also stops when the page is left.
+ */
+export const FOLLOW_UNTIL_MS = 600_000;
+/** The pause before the next question when the reading has run for `elapsedMs` already. */
+export function followDelayMs(elapsedMs: number): number {
+  return elapsedMs < 10_000 ? 700 : elapsedMs < 60_000 ? 2000 : 5000;
+}
 
 /** The rules read this receipt now: a job works and no model is set up. */
 function readByRulesNow({ receipt }: CaptureResult): boolean {
@@ -111,8 +117,10 @@ export function useUploadQueue(onSettled?: (item: UploadItem) => void, uploader:
   const follow = useCallback(
     async (item: UploadItem, receiptId: string) => {
       let read = false;
-      for (let i = 0; i < FOLLOW_TIMES && alive.current; i++) {
-        await new Promise((resolve) => setTimeout(resolve, FOLLOW_EVERY_MS));
+      for (let elapsed = 0; elapsed < FOLLOW_UNTIL_MS && alive.current; ) {
+        const pause = followDelayMs(elapsed);
+        elapsed += pause;
+        await new Promise((resolve) => setTimeout(resolve, pause));
         if (!alive.current) return;
         const now = await ask.current(receiptId).catch(() => undefined);
         if (now === undefined || now.jobRunning) continue;

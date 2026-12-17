@@ -1153,8 +1153,14 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   the rules' amounts win even over a model breakdown that adds up; a receipt in the model queue shows no values of the
   rules; the text layer is read twice; the sentences were not
   read by the owner; the existing server tests of the model alone now hand the job a PDF reader without text.
+- Scans and photos read by the rules (ADR-0060 slice 4, built 2026-12-17, no migration, limits in its "As built (2026-12-17, slice 4)"):
+  measured on both splits (tables in the ADR): amounts that add up are unmarked but wrong in about one of ten scans; a photo upload now costs a child process of up to about 1 GB
+  for a few seconds, also without a model; a scan uploaded before stays in the inbox until uploaded again; the lane of the rules is shared
+  with the text PDFs; a scanned page inside a PDF with text is not read; no document number is stated from recognised text; never run through the server with a
+  real photo and the real model files; the sentences were not read by the owner and nothing was seen by eye or on a phone. This
+  changes ADR-0059 section 1 (the recognition proposes through the rules and runs without a model) and makes the next item partly outdated.
 - Local text recognition for scans and photos (ADR-0059, built 2026-12-16,
-  no migration, limits in docs/spikes/0045): measured on synthetic receipts
+  no migration, limits in docs/spikes/0045; since slice 4 of ADR-0060 its text is read by rules too): measured on synthetic receipts
   and, as counts without right or wrong, on 11 real ones (2026-12-17: 80 of 122
   values `supported`; service dates and document numbers without a label stay
   `check`); the rules "only date", "only amount" and "largest total" (ADR-0059
@@ -1204,7 +1210,11 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   A letter-paper-sized image stored earlier as logo of the profile is refused
   at the next save of the profile. After a reload of an invoice draft with an
   own layout the first option no longer names the contact's layout. The tests
-  with the real OCR models were skipped (no model files on this machine).
+  with the real OCR models were skipped (no model files on this machine); they
+  ran after the merge with ADR-0060 slice 4 (`text-rules-4`). In one full e2e run
+  (2026-12-17) `invoices.spec.ts` "a draft: several rates and a discount" saw the
+  line result stay at 0,00 after the save; it passed in two full runs and three
+  times alone: not looked into.
 
 ## Waiting for the owner
 
@@ -1219,14 +1229,22 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   a PDF invoice with a text layer: the receipt should land in "Zu prüfen" with
   the note "Aus dem Text des PDFs gelesen"; look at the marks (name from a contact
   with the same UID, "Bitte prüfen" on a name found by search), book two receipts
-  of one supplier and open a third; upload a photo (it stays in the inbox with the
-  hint). Read the sentences.
+  of one supplier and open a third; a photo is read since slice 4 (next item) if the
+  model files are there. Read the sentences.
 
 - Rules and model together (ADR-0060 slice 3, 2026-12-17): `pnpm web:build`, restart the server (no migration of its
   own); the installation on port 3950: `deploy/marie update`. With the model set up upload a PDF invoice with a text layer
   and look at the marks (agreeing values quiet, "Bitte prüfen" with the sentence where they differ) and at the new
   sentence in the note; switch the model off in the network (or choose a model name that is not there) and upload a PDF:
   the receipt should land in "Zu prüfen" with the values of the text and the cause.
+
+- Photos and scans read by the rules (ADR-0060 slice 4, 2026-12-17): `pnpm ocr:models` once (the
+  files are needed now also without a model), `pnpm web:build`, restart the server (no migration); the
+  installation on port 3950: `deploy/marie update`. With the setting "undecided" or "off" upload a
+  photographed till receipt and a scanned invoice: they should land in "Zu prüfen" with the note
+  "Aus dem Foto oder Scan gelesen" (no document number; date, VAT id and a lone amount marked as read
+  once); with a model set up look at the joint note and at agreeing values; read the sentences.
+  Upload a photo and leave the page: the list of files should stop asking.
 
 - Text recognition for scans (2026-12-16): `pnpm install`, `pnpm
   ocr:models`, `pnpm web:build`, restart the server (no migration); the

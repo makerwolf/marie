@@ -1,6 +1,6 @@
 /**
- * The job that reads a document with a local model (ADR-0030 section 3, ADR-0056) or reads the text layer of a PDF by rules (ADR-0060), owned by the server
- * process. A PDF that a model reads is read by the rules first and the two readings are merged per field (ADR-0060 slice 3); when the model fails, the values
+ * The job that reads a document with a local model (ADR-0030 section 3, ADR-0056) or reads the text of a document by rules (ADR-0060), owned by the server
+ * process. The text of a document (the text layer of a PDF, or for a scan, a photo and a PDF without text the text recognition of ADR-0059) is read once, beside the model, and serves both the rules and the extractor's check of the model's values; the two readings are merged per field (ADR-0060 slices 3 and 4); when the model fails, the values
  * of the rules are stored instead, if they are useful (first reading only). Two lanes, one document at a time in each, in the order they were asked for: a reading by rules never waits behind a model reading (a model needs
  * minutes, the rules milliseconds) and a change of the setting (`drop`) never drops it (it does not depend on the setting). The queues are in memory, so after a restart a waiting receipt is simply still in the inbox and can be read by hand
  * (`receipt.extract`, `receipt.extract_inbox`). The job reads the bytes from the file store, runs the extractor and stores the result through
@@ -16,7 +16,7 @@
 import type { CommandExecutor } from '@marie/core';
 import type { FileStore } from '@marie/files';
 import { lineSubjectsOf, type ExtractionPort, type ExtractionRequest, type ModelExtractionRequest, type ModelFailureCode, type ProbeFailure, type ProbeResult, type RulesExtractionRequest } from '@marie/receipts';
-import type { PdfTextEvidence, Prediction } from '@marie/extraction';
+import type { ExtractOptions, PdfTextEvidence, Prediction, TextSource } from '@marie/extraction';
 import { ExternalCallError, ExternalCallGate, externalCalls } from './external-calls.js';
 import { isolatedOcr, isolatedPdf } from './pdf-isolation.js';
 
@@ -24,7 +24,8 @@ import { isolatedOcr, isolatedPdf } from './pdf-isolation.js';
 export interface JobExtractor {
   /** The version string of prompt, schema and post-processing; stored with every run. */
   readonly version: string;
-  extract(file: { readonly bytes: Uint8Array; readonly mimeType: string }): Promise<Prediction>;
+  /** `options.text`: the text of the document, read once by the job beside the model (a text layer or a recognition); absent: the extractor reads it itself. */
+  extract(file: { readonly bytes: Uint8Array; readonly mimeType: string }, options?: ExtractOptions): Promise<Prediction>;
   /** The second step (ADR-0057 section 3): one candidate id or null per subject. Absent: no assigning (a test extractor). */
   assign?(subjects: readonly (string | null)[], candidates: readonly { readonly id: string; readonly name: string; readonly examples?: string | null }[], hint?: string | null): Promise<(string | null)[]>;
   /** The version of the assigning step; stored with the pipeline version of a run that went through it. */
@@ -51,7 +52,24 @@ export interface ExtractionJobOptions {
   readonly maxExtractors?: number;
   /** Reads the text and its layout of a PDF for the rules. Default: the isolated PDF process (docs/spikes/0039). Tests hand in their own. */
   readonly pdfText?: (bytes: Uint8Array) => Promise<PdfTextEvidence>;
+  /**
+   * Reads the text of a scan or photo, or of a PDF without a text layer, by text recognition (ADR-0059, ADR-0060 slice 4). Default: the isolated child process
+   * with the model files of `ocrDirectory`. Tests hand in their own; with it the text recognition counts as there.
+   */
+  readonly ocrText?: (bytes: Uint8Array, mimeType: string) => Promise<PdfTextEvidence>;
 }
+
+/** The text of a document and where it came from. */
+interface TextRead {
+  readonly source: TextSource;
+  readonly evidence: PdfTextEvidence;
+}
+
+/** Why no text could be had: the PDF could not be opened, the recognition failed, or there is none (a photo without the model files). */
+type TextFailure = 'pdf' | 'recognition' | 'unavailable';
+
+/** Pages the text recognition reads: as many as the model sees. */
+const OCR_PAGES = 3;
 
 const SCOPES: ReadonlySet<string> = new Set(['receipts:read', 'receipts:write']);
 
@@ -182,6 +200,7 @@ export class ExtractionJob implements ExtractionPort {
 
   /** Whether scans and photos are read by the text recognition: its model files are there. Looked at once per process, so that every run of it says the same. */
   textRecognition(): Promise<boolean> {
+    if (this.#options.ocrText !== undefined) return Promise.resolve(true);
     const folder = this.#options.ocrDirectory;
     return (this.#ocrPresent ??= folder === undefined ? Promise.resolve(false) : import('@marie/extraction').then(({ ocrModelsPresent }) => ocrModelsPresent(folder)));
   }
@@ -296,9 +315,55 @@ export class ExtractionJob implements ExtractionPort {
   }
 
   /**
-   * One reading by rules (ADR-0060): the text layer through the isolated PDF process, no network, no model, no assigning. A file that cannot be read, a PDF
-   * without text and a reading that found none of gross, document date, document number and supplier VAT id leave the receipt in the inbox and store no run
-   * (a count in the log, never a value). The reader's guess of the supplier name goes to the command as a search key only.
+   * The text of a document, read once: the text layer of a PDF through the isolated PDF process; for a PDF without usable text and for a JPEG or PNG the text
+   * recognition in its own child process, when its model files are there (ADR-0060 slice 4). A PDF with text that gave nothing useful is never recognised. Never
+   * throws: a failure is a code, so that the caller says what happened (in a log line, never a value of the document).
+   */
+  async #textOf(bytes: Uint8Array, mimeType: string): Promise<TextRead | TextFailure> {
+    const { hasUsableText } = await import('@marie/extraction');
+    let layer: PdfTextEvidence | undefined;
+    if (mimeType === 'application/pdf') {
+      try {
+        layer = await (this.#options.pdfText ?? ((data: Uint8Array) => isolatedPdf.text(data)))(bytes);
+      } catch {
+        return 'pdf';
+      }
+      if (hasUsableText(layer.layout)) return { source: 'text_layer', evidence: layer };
+    }
+    if (!(await this.textRecognition())) return layer === undefined ? 'unavailable' : { source: 'text_layer', evidence: layer };
+    try {
+      const recognise = this.#options.ocrText ?? (async (data: Uint8Array, type: string) => (await this.#ocr()).read({ bytes: data, mimeType: type, maxPages: OCR_PAGES }));
+      return { source: 'ocr', evidence: await recognise(bytes, mimeType) };
+    } catch {
+      return 'recognition';
+    }
+  }
+
+  /** The text recognition in its child process (built at first use). */
+  async #ocr(): Promise<{ read(document: { bytes: Uint8Array; mimeType: string; maxPages: number }): Promise<PdfTextEvidence> }> {
+    const folder = this.#options.ocrDirectory;
+    if (folder === undefined) throw new Error('no model files');
+    const { OCR_VERSION } = await import('@marie/extraction');
+    return isolatedOcr(folder, OCR_VERSION);
+  }
+
+  /**
+   * One reading by the rules of the text of a document: the prediction, the version of a run of the rules alone, and the version of the rules in a joint run. The
+   * recognition's version is part of the first; in the second it stands in the version of the extractor already (and the whole would not fit 100 characters).
+   */
+  async #rulesOf(text: TextRead, own: RulesExtractionRequest['own']): Promise<{ prediction: Prediction; version: string; jointBase: string }> {
+    const { readByRules, TEXT_RULES_VERSION, OCR_VERSION } = await import('@marie/extraction');
+    const prediction = readByRules(text.evidence, own, { source: text.source });
+    return text.source === 'text_layer'
+      ? { prediction, version: TEXT_RULES_VERSION, jointBase: TEXT_RULES_VERSION }
+      : { prediction, version: `${TEXT_RULES_VERSION}-ocr:${OCR_VERSION}`, jointBase: `${TEXT_RULES_VERSION}-ocr` };
+  }
+
+  /**
+   * One reading by rules (ADR-0060): the text layer through the isolated PDF process, or for a scan or photo the text recognition (slice 4); no network, no
+   * model, no assigning. A file that cannot be read, a PDF without text and no model files, a recognition that fails and a reading that found none of gross,
+   * document date, document number and supplier VAT id leave the receipt in the inbox and store no run (a count in the log, never a value). The reader's guess of
+   * the supplier name goes to the command as a search key only.
    */
   async #processRules(request: RulesExtractionRequest): Promise<void> {
     const executor = this.#executor;
@@ -313,10 +378,12 @@ export class ExtractionJob implements ExtractionPort {
     let prediction: Prediction;
     let version: string;
     try {
-      const { readByRules, TEXT_RULES_VERSION } = await import('@marie/extraction');
-      version = TEXT_RULES_VERSION;
-      const evidence = await (this.#options.pdfText ?? ((data: Uint8Array) => isolatedPdf.text(data)))(bytes);
-      prediction = readByRules(evidence, request.own);
+      const text = await this.#textOf(bytes, request.mimeType);
+      if (typeof text === 'string') {
+        this.#log(text === 'pdf' ? '[extraction] rules: the PDF could not be read' : text === 'recognition' ? '[extraction] rules: the text recognition could not read the document' : '[extraction] rules: no text recognition for this document');
+        return;
+      }
+      ({ prediction, version } = await this.#rulesOf(text, request.own));
     } catch {
       this.#log('[extraction] rules: the PDF could not be read');
       return;
@@ -387,17 +454,23 @@ export class ExtractionJob implements ExtractionPort {
     return { tried: true, categories: await extractor.assign(subjects, list, hint) };
   }
 
-  /** The text layer of a PDF read by the rules, for the run next to the model. Never throws: a PDF that cannot be read, or one without text, gives undefined (the model reads alone). */
-  async #readByRules(bytes: Uint8Array, request: ModelExtractionRequest): Promise<{ prediction: Prediction; version: string } | undefined> {
+  /**
+   * The rules over the text of the document, for the run next to the model (ADR-0060 slices 3 and 4): after the model's call, so that a recognition runs beside it.
+   * Never throws: a text that could not be read, or one without fields, gives undefined (the model reads alone; a scan is no fault).
+   */
+  async #readByRules(text: Promise<TextRead | TextFailure>, request: ModelExtractionRequest): Promise<{ prediction: Prediction; version: string; jointBase: string } | undefined> {
     try {
-      const { readByRules, TEXT_RULES_VERSION } = await import('@marie/extraction');
-      const evidence = await (this.#options.pdfText ?? ((data: Uint8Array) => isolatedPdf.text(data)))(bytes);
-      const prediction = readByRules(evidence, request.own);
-      // no text layer: no fields, and nothing to say (a scan is no fault)
-      if (Object.keys(prediction.fields).length === 0) return undefined;
-      return { prediction, version: TEXT_RULES_VERSION };
+      const read = await text;
+      if (typeof read === 'string') {
+        if (read === 'pdf') this.#log('[extraction] rules next to the model: the PDF could not be read');
+        else if (read === 'recognition') this.#log('[extraction] rules next to the model: the text recognition could not read the document');
+        return undefined;
+      }
+      const rules = await this.#rulesOf(read, request.own);
+      // no text: no fields, and nothing to say
+      return Object.keys(rules.prediction.fields).length === 0 ? undefined : rules;
     } catch {
-      this.#log('[extraction] rules next to the model: the PDF could not be read');
+      this.#log('[extraction] rules next to the model: the document could not be read');
       return undefined;
     }
   }
@@ -411,22 +484,26 @@ export class ExtractionJob implements ExtractionPort {
     let assignTried = false;
     let assignFailed = false;
     let extractor: JobExtractor | undefined;
-    // The reading of the text layer by rules (a PDF only, ADR-0060 slice 3), taken before the model so that a failing model still leaves it.
-    let rules: { prediction: Prediction; version: string } | undefined;
+    // The reading of the text by rules (ADR-0060 slices 3 and 4): the text is read beside the model, the rules run after its call, and a failing model still leaves them.
+    let rules: { prediction: Prediction; version: string; jointBase: string } | undefined;
     // The merge of the two readings; absent when the rules read nothing or the merge failed (the model then stands alone, as before).
     let jointVersion: string | undefined;
+    let text: Promise<TextRead | TextFailure> | undefined;
     try {
       const bytes = await files.read(request.organizationId, request.storageKey).catch(() => undefined);
       if (bytes === undefined) result = { status: 'failed', failure: 'file_unreadable' };
       else {
-        if (request.mimeType === 'application/pdf') rules = await this.#readByRules(bytes, request);
+        // One reading of the text per document: the same promise goes to the rules and to the extractor's check of the model's values.
+        text = this.#textOf(bytes, request.mimeType);
+        const handed = text.then((read) => (typeof read === 'string' ? null : { source: read.source, lines: read.evidence.lines, layout: read.evidence.layout }));
         extractor = await this.#extractorFor(request.url, request.model);
-        let prediction = await extractor.extract({ bytes, mimeType: request.mimeType });
+        let prediction = await extractor.extract({ bytes, mimeType: request.mimeType }, { text: handed });
+        rules = await this.#readByRules(text, request);
         if (rules !== undefined) {
           try {
             const { mergeReadings, JOINT_VERSION } = await import('@marie/extraction');
             prediction = mergeReadings(rules.prediction, prediction);
-            jointVersion = `${rules.version}-${JOINT_VERSION}`;
+            jointVersion = `${rules.jointBase}-${JOINT_VERSION}`;
           } catch {
             this.#log('[extraction] the two readings could not be merged; the model stands alone');
           }
@@ -450,6 +527,8 @@ export class ExtractionJob implements ExtractionPort {
     } catch (error) {
       result = { status: 'failed', failure: classifyFailure(error) };
       jointVersion = undefined;
+      // the rules over the text stay what a failing model leaves
+      if (text !== undefined && rules === undefined) rules = await this.#readByRules(text, request);
     }
     if (this.#stopped) return;
     const clock = this.#options.clock ?? (() => new Date());

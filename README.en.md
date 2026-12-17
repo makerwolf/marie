@@ -79,8 +79,8 @@ Each item links to its page of the [handbook](docs/handbuch/README.md)
   share per line.
 - [E-invoices and extraction](docs/handbuch/e-rechnungen-und-auslesen.md):
   CII, UBL and ebInterface read without OCR, optional field proposals from a
-  local model (Ollama); scans and photos are checked by a text recognition
-  of its own.
+  local model (Ollama); PDFs with text, scans and photos are also read by
+  MARIE without a model (rules; for pictures with a text recognition of its own on the server).
 - [Foreign currency](docs/handbuch/fremdwaehrung.md),
   [recurring receipts](docs/handbuch/wiederkehrende-belege.md) and the
   [asset register](docs/handbuch/anlagen.md) with depreciation and disposal.
