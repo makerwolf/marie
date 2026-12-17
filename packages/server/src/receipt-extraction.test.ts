@@ -311,4 +311,20 @@ describe('the job', () => {
     await stopPromise;
     expect(stopped).toBe(true);
   });
+
+  it('start() after stop() starts nothing and releases the reservation (L-2)', async () => {
+    let calls = 0;
+    const job = new ExtractionJob({ extractorFor: () => ({ version: '1', extract: async () => ((calls += 1), { fields: {} } as never) }) });
+    const env = setup();
+    job.attach({ executor: env.executor, files: env.files });
+    const blob = await env.files.put(ORG, samplePdf('late'));
+    const receiptId = '00000000-0000-7000-8000-000000000009';
+    expect(job.reserve(ORG, receiptId)).toBe(true);
+    await job.stop(100);
+    job.start({ kind: 'model', organizationId: ORG, receiptId, fileId: 'f1', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', own: { vatIds: [], ibans: [], names: [] }, url: 'http://127.0.0.1:11434', model: 'test:1b' });
+    job.start({ kind: 'rules', organizationId: ORG, receiptId, fileId: 'f1', storageKey: blob.storageKey, mimeType: 'application/pdf', userId: 'u1', own: { vatIds: [], ibans: [], names: [] } });
+    await Promise.race([job.idle(), new Promise((_, reject) => setTimeout(() => reject(new Error('idle() never returned')), 1000))]);
+    expect(job.isBusy(ORG, receiptId)).toBe(false);
+    expect(calls).toBe(0);
+  });
 });

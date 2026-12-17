@@ -246,6 +246,11 @@ export interface LinkableEntriesQuery {
    * a receipt contains the text (accents and case ignored), or the amount (without sign) equals what the entry moves or has free.
    */
   readonly terms?: readonly { readonly text: string; readonly amount?: number | undefined }[] | undefined;
+  /**
+   * The kinds of document the caller may learn about (`invoices:read`, `receipts:read`). A kind that is not listed is neither returned in `documents` nor searched:
+   * the text of a term is not compared with the number, name or payment reference of a document the caller may not read.
+   */
+  readonly documentKinds: readonly ('invoice' | 'receipt')[];
   readonly limit: number;
 }
 

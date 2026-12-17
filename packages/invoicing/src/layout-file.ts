@@ -177,7 +177,7 @@ export function resolveFonts(layout: Record<string, unknown>, fonts: LayoutFile[
     if (!replaced.includes(name)) replaced.push(name);
     return undefined;
   };
-  if (data.type !== undefined && typeof data.type === 'object') {
+  if (data.type !== undefined && data.type !== null && typeof data.type === 'object' && !Array.isArray(data.type)) {
     const base = resolve(data.type.baseFont);
     data.type.baseFont = base === undefined ? 'inter' : base.kept;
     if (data.type.headingFont !== undefined) {
@@ -192,8 +192,10 @@ export function resolveFonts(layout: Record<string, unknown>, fonts: LayoutFile[
 /** The name for a new layout: `wanted`, with " (2)", " (3)" … appended while a layout of that name exists (compared without regard to case) or the name is the built-in one. */
 export function freeLayoutName(wanted: string, taken: readonly string[], builtIn: string): string {
   const used = new Set([...taken, builtIn].map((name) => name.toLowerCase()));
-  const base = wanted.trim().slice(0, 70).trim() || 'Layout';
-  if (!used.has(base.toLowerCase())) return wanted.trim().slice(0, 80);
+  const full = wanted.trim().slice(0, 80).trim() || 'Layout';
+  if (!used.has(full.toLowerCase())) return full;
+  // the numbered names must stay within the 80 characters of a layout name, so the base is shorter
+  const base = full.slice(0, 70).trim();
   for (let n = 2; ; n += 1) {
     const candidate = `${base} (${n})`;
     if (!used.has(candidate.toLowerCase())) return candidate;

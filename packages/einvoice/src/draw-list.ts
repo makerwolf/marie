@@ -90,12 +90,33 @@ export function withoutExif(bytes: Uint8Array): Uint8Array {
   if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return bytes;
   const parts: Uint8Array[] = [bytes.subarray(0, 2)];
   let at = 2;
-  while (at + 4 <= bytes.length && bytes[at] === 0xff && bytes[at + 1] !== 0xda) {
-    const end = at + 2 + ((bytes[at + 2]! << 8) | bytes[at + 3]!);
-    if (bytes[at + 1] !== 0xe1) parts.push(bytes.subarray(at, end));
+  let kept = 2;
+  // Walks the segments up to the start of the scan (0xDA). 0xFF fill bytes before a marker and markers without a length (0x01, 0xD0 to 0xD8) are passed over;
+  // a length that is below 2 or runs past the end ends the walk, and the rest is kept as it is. Only an APP1 segment that starts with "Exif\0\0" is dropped (XMP is APP1 too).
+  while (at + 1 < bytes.length && bytes[at] === 0xff) {
+    const marker = bytes[at + 1] as number;
+    if (marker === 0xff) {
+      at += 1;
+      continue;
+    }
+    if (marker === 0xda) break;
+    if (marker === 0x00 || marker === 0x01 || (marker >= 0xd0 && marker <= 0xd8)) {
+      at += 2;
+      continue;
+    }
+    if (at + 4 > bytes.length) break;
+    const length = ((bytes[at + 2] as number) << 8) | (bytes[at + 3] as number);
+    const end = at + 2 + length;
+    if (length < 2 || end > bytes.length) break;
+    const isExif =
+      marker === 0xe1 && length >= 8 && bytes[at + 4] === 0x45 && bytes[at + 5] === 0x78 && bytes[at + 6] === 0x69 && bytes[at + 7] === 0x66 && bytes[at + 8] === 0x00 && bytes[at + 9] === 0x00;
+    if (isExif) {
+      if (at > kept) parts.push(bytes.subarray(kept, at));
+      kept = end;
+    }
     at = end;
   }
-  parts.push(bytes.subarray(at));
+  parts.push(bytes.subarray(kept));
   return Buffer.concat(parts);
 }
 

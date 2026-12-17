@@ -239,6 +239,7 @@ describe.skipIf(!databaseTestsEnabled)('document layouts on PostgreSQL', () => {
         t.admin.query(`INSERT INTO document_layout_version (organization_id, layout_id, version_no, layout, extra_image_file_ids) VALUES ($1, $2, 99, '{}', $3::jsonb)`, [org.id, own['id'], JSON.stringify(value)]);
       await expect(insert({ seal: foreign })).rejects.toThrow(/layout_file_unknown/);
       await expect(insert({ seal: 'not-a-file' })).rejects.toThrow(/layout_file_unknown/);
+      await expect(insert({ seal: null })).rejects.toThrow(/layout_file_unknown/);
       await expect(t.admin.query(`INSERT INTO document_layout_version (organization_id, layout_id, version_no, layout, extra_image_file_ids) VALUES ($1, $2, 99, '{}', '[]')`, [org.id, own['id']])).rejects.toThrow();
       expect(await refused(orgs.b, 'layout.update', { id: (await run(orgs.b, 'layout.create', { name: 'Fremdes Siegel' }))['id'], layout, extraImageFileIds: { seal: file }, expectedVersion: 1 })).toMatchObject({ code: 'file_not_found' });
       // the file is served like a logo (the repository's isLogo), so an issued document is drawn with it and freezes the map
