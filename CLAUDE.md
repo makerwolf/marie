@@ -1312,6 +1312,14 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   at 360 px), not on a real phone; the book preview itself was not captured
   at phone width; the other dialogs with entry lines keep their width.
 
+- The date in the text of a bank movement (ADR-0020 "As built (2026-12-18)",
+  no migration): a receipt or invoice whose date stands in the text of the
+  movement ("21.01. 13:46" of a card payment) counts as dated on that day,
+  with the reason `date_in_remittance`. The step does not change (an equal
+  amount alone is never "very likely"); only `DD.MM.` forms and the ISO date
+  are read; not for the proposals of existing entries; tested with invented
+  texts, not seen on screen; the sentence was not read by the owner.
+
 ## Waiting for the owner
 
 - Leasing invoice read with its total (2026-12-18): restart the server (no

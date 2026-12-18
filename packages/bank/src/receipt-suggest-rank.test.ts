@@ -27,6 +27,16 @@ const order = (candidate: SuggestCandidate, movements: MovementForRanking[], cur
   rankMovementsForReceipt(candidate, currency, movements).map((entry) => [entry.movement.id, entry.step]);
 
 describe('rankMovementsForReceipt', () => {
+  it('puts the movement whose text names the date of the receipt before one booked nearer', () => {
+    const c = receipt({ numbers: [], name: null });
+    const ranked = rankMovementsForReceipt(c, 'EUR', [
+      movement('next-day', { bookingDate: '2026-05-21' }),
+      movement('card', { bookingDate: '2026-05-23', remittances: ['POS 120,00 AT 20.05. 13:46 PARKEN'] }),
+    ]);
+    expect(ranked.map((entry) => [entry.movement.id, entry.distance])).toEqual([['card', 0], ['next-day', 1]]);
+    expect(ranked[0]?.reasons).toContainEqual({ code: 'date_in_remittance', date: '2026-05-20' });
+  });
+
   it('orders by step: number and amount, number only, IBAN, name, amount', () => {
     const c = receipt({ ibans: ['AT611904300234573201'] });
     expect(

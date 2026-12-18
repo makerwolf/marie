@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dayDistance, findNumber, nameCloseness, nameWords, normalizeForNumber, rankCandidates, STRONG_MATCH_MAX_DAYS, strongMatchIndex, type SuggestCandidate, type SuggestTransaction } from './suggest.js';
+import { dateInRemittance, dayDistance, findNumber, nameCloseness, nameWords, normalizeForNumber, rankCandidates, STRONG_MATCH_MAX_DAYS, strongMatchIndex, type SuggestCandidate, type SuggestTransaction } from './suggest.js';
 import { deriveState } from './state.js';
 
 const tx = (extra: Partial<SuggestTransaction> = {}): SuggestTransaction => ({
@@ -126,6 +126,43 @@ describe('ranking', () => {
     expect(dayDistance('2026-05-20', '2026-05-24')).toBe(4);
     expect(dayDistance('2026-05-24', '2026-05-20')).toBe(4);
     expect(dayDistance('2026-05-20', null)).toBe(Number.MAX_SAFE_INTEGER);
+  });
+
+  it('finds the date of the candidate in the text of a card payment', () => {
+    const pos = ['POS 3,00 AT K2 21.01. 13:46 SBG. PARKEN 007 SALZBURG 5020 040'];
+    expect(dateInRemittance('2025-01-22', '2025-01-21', pos)).toBe(true);
+    expect(dateInRemittance('2025-01-22', '2025-01-20', pos)).toBe(false);
+    expect(dateInRemittance('2025-01-22', '2025-01-21', ['Kartenzahlung 21.01 13:46'])).toBe(true);
+    expect(dateInRemittance('2025-01-22', '2025-01-21', ['vom 21.01.25'])).toBe(true);
+    expect(dateInRemittance('2025-01-22', '2025-01-21', ['vom 21.01.2025'])).toBe(true);
+    expect(dateInRemittance('2025-01-22', '2025-01-21', ['2025-01-21T13:46'])).toBe(true);
+    expect(dateInRemittance('2025-01-22', '2025-01-21', ['vom 21.01.2024'])).toBe(false);
+    expect(dateInRemittance('2025-01-22', '2025-01-21', ['vom 21.01.24'])).toBe(false);
+    expect(dateInRemittance('2025-01-22', null, pos)).toBe(false);
+  });
+
+  it('takes no amount, part of a longer number or far date for the date', () => {
+    expect(dateInRemittance('2025-01-22', '2025-01-21', ['USD 21.01 Kurs 1,04'])).toBe(false);
+    expect(dateInRemittance('2025-01-22', '2025-01-21', ['Betrag 121.01. Rest'])).toBe(false);
+    expect(dateInRemittance('2025-01-22', '2025-01-21', ['Version 1.21.01.7'])).toBe(false);
+    // The year is not written: only a date shortly before the booking is meant by it.
+    expect(dateInRemittance('2026-01-22', '2025-01-21', ['POS 21.01. 13:46'])).toBe(false);
+    expect(dateInRemittance('2025-01-20', '2025-01-21', ['POS 21.01. 13:46'])).toBe(false);
+  });
+
+  it('puts a candidate whose date stands in the text first within its step and says so', () => {
+    const t = tx({ bookingDate: '2026-05-22', remittances: ['POS 120,00 AT 20.05. 09:12 MUSTER'], counterpartyName: null, counterpartyIban: null });
+    const near = invoice('near', { name: null, numbers: [], date: '2026-05-21' });
+    const written = invoice('written', { name: null, numbers: [], date: '2026-05-20' });
+    const ranked = rankCandidates(t, [near, written], none);
+    expect(ranked.map((entry) => entry.candidate.id)).toEqual(['written', 'near']);
+    expect(ranked[0]?.reasons).toEqual([
+      { code: 'amount_equal', amount: 120_00 },
+      { code: 'date_in_remittance', date: '2026-05-20' },
+    ]);
+    expect(ranked[1]?.reasons).toContainEqual({ code: 'date_distance', days: 1 });
+    // The amount alone stays step 5: never a strong match.
+    expect(strongMatchIndex(ranked, { hasOtherProposal: false })).toBeNull();
   });
 });
 

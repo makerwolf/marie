@@ -61,7 +61,8 @@ export interface StrongView {
 /** How well a strong candidate fits: a number in the remittance first, then (known IBAN or name) the closeness of the date. */
 const fitOf = (candidate: Pick<Suggestion, 'step' | 'reasons'> | Pick<EntrySuggestion, 'step' | 'reasons'>): readonly [number, number] => {
   const days = candidate.reasons.find((reason) => reason.code === 'date_distance');
-  return [candidate.step === 1 ? 0 : 1, days?.code === 'date_distance' ? days.days : Number.MAX_SAFE_INTEGER];
+  const written = candidate.reasons.some((reason) => reason.code === 'date_in_remittance');
+  return [candidate.step === 1 ? 0 : 1, written ? 0 : days?.code === 'date_distance' ? days.days : Number.MAX_SAFE_INTEGER];
 };
 
 /** Whether the entry card beats the others: by number always; by IBAN or name not against a match by number, nor against a nearer date. */

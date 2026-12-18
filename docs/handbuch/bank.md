@@ -221,8 +221,10 @@ nur aus dem Namen des Kunden oder Lieferanten gibt es diese Karte nie; die Kombi
 Unter **Vorschläge** stehen offene Rechnungen (bei einem Eingang) und buchungsbereite Belege (bei einem Ausgang;
 bei einem Eingang auch Gutschriften und Einnahmebelege, mit der Marke **Einnahme**). Zu jedem Vorschlag nennt MARIE unter **Gründe**, warum er passt: die
 Nummer im Verwendungszweck, gleicher Betrag, die IBAN auf dem Beleg oder von einer früheren Zahlung des Kontakts,
-Name gleich oder ähnlich, Abstand der Daten. Es gibt keine Bewertung durch ein Modell, nur feste Regeln. Nichts
-wird von selbst zugeordnet.
+Name gleich oder ähnlich, Abstand der Daten. Eine Kartenzahlung wird oft erst einen oder mehrere Tage nach dem Kauf
+gebucht und nennt den Tag des Kaufs im Buchungstext ("21.01. 13:46"): Steht dort das Datum der Rechnung oder des
+Belegs, gilt das wie derselbe Tag, und der Grund sagt es. Es gibt keine Bewertung durch ein Modell, nur feste Regeln.
+Nichts wird von selbst zugeordnet.
 
 1. Prüfen Sie Vorschlag und Gründe.
 2. Nur bei einer Rechnung und einer Teilzahlung (selten): Öffnen Sie unter den Vorschlägen **Nur einen Teil

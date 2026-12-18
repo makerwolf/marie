@@ -303,3 +303,19 @@ document number, supplier name and payment reference of a receipt) is data of an
 - `text` no longer marks any entry `strong` (the search ranks what the person typed for).
 - `bank_transaction.match { entryId }` refuses an opening entry (`entry_not_linkable`), in the command and in the database
   (`bank_match_guard`, migration 0099); links stored before stay.
+
+## As built (2026-12-18): the date in the text of the movement
+
+A card payment is booked a day or more after the purchase, and its text names the day of the purchase
+("POS 3,00 AT K2 21.01. 13:46"). The receipt of that day was shown with "1 day apart" (the owner, 2026-12-18).
+
+- `dateInRemittance` (`packages/bank/src/suggest.ts`) looks for the date of the candidate in the remittances: `DD.MM.`
+  with its closing dot, `DD.MM.YY`, `DD.MM.YYYY`, `DD.MM` before a time, or the ISO date. A written year must be the
+  candidate's. Without a year only a date on the booking date or at most 31 days before it is looked for.
+- A hit counts as a date distance of 0 in both directions (`rankCandidates`, `rankMovementsForReceipt`,
+  `strongMatchIndex`) and gives the reason `date_in_remittance` in place of `date_distance`.
+- The step does not change: an equal amount with the date in the text stays step 5 and is never "very likely".
+
+Limits: other ways of writing a date (`21/01`, `21JAN`, `210125`) are not read; for an invoice the date is its due
+date, else its issue date; the proposals of entries that exist (`suggest_entries`) do not use it; tested with invented
+texts and the one text of the owner's screenshot, not with the texts of other banks.
