@@ -59,6 +59,10 @@ has two sources:
 A proposal fills empty fields only. It never overwrites a value a person
 set, never makes a receipt `ready` and never books.
 
+*Changed 2026-12-18:* the history comes before the content when it agrees
+(series, history, content, nothing); see "As built (2026-12-18, history
+before content)" at the end.
+
 ### 3. From the content: two steps
 
 - **Reading.** The extractor reads, per row of the tax breakdown, a few
@@ -376,3 +380,68 @@ exists and the receipt belongs to no series (before: only with categories).
 Limits: no mark on the page says where a description came from; the history rule needs equal net and tax at every position, so a
 changed amount gives no description; a hint is not used for several lines; receipts read before keep their text until read again;
 the person's hint is not rewritten by a model.
+
+## As built (2026-12-18, history before content)
+
+Found in real use: a parking ticket was assigned "Reisekosten" although the
+person had booked every earlier receipt of that supplier on "Kfz-Kosten".
+Three causes, three fixes.
+
+- **Order.** In a run (first reading and reading again) the category of a
+  line is, in this order: the series (unchanged), the supplier history
+  when it agrees (section 4), the model's assignment, nothing.
+  `assignCategories` in `packages/receipts/src/extraction.ts` asks
+  `proposeFromHistory` for every line; where it gives a usable category that
+  one is taken, else the model's. The tax code follows section 5 for the
+  category that was taken. The history needs no model, so the run now also
+  takes it when the assigning gave nothing, failed, or there was no model:
+  the run of the rules (ADR-0060) and a model run without categories
+  (`receipt.store_extraction` calls it whenever the run has lines).
+- **The record.** An entry of `lineCategories` taken from the history carries
+  `source: 'history'`; its held reason is `from_history` (before: always
+  `assigned_from_subject`), the field's reasons list both codes if both
+  occur. The page draws the quiet "Wie bei früheren Belegen dieses
+  Lieferanten" for it, also after a reload, and the note does not count it.
+- **Agreement.** An earlier receipt whose stand-in category cannot be
+  proposed today (archived, or not of the receipt's direction) does not vote,
+  neither for a category nor for `mixed`; a receipt without a category still
+  counts. Newest first [A, A, X, X, X] with X archived gives A.
+  `supplierReceipts` still counts all earlier receipts read. The description
+  of `receipt.line_proposals` says so.
+- **Examples.** `vehicle_costs` and `vehicle_costs_zero_emission` name
+  "Parken, Maut" among their examples (`packages/country-at/src/chart.ts`),
+  which the assigning prompt shows to the model.
+- **Tax code follows the category (web only, `AmountBlock.tsx`).** When a
+  person changes the category of a line and its tax code was proposed and not
+  chosen (the stored run still holds it as `category_default` or
+  `from_history`, a history proposal filled it in this session, or an earlier
+  category change on this page put it there), it is replaced by the default
+  code of the new category if that code is in the list valid for the receipt
+  and its rate fits the amounts of the line (one cent tolerance, never for a
+  line without tax, as `rateFits`), else cleared. A code the person chose, or
+  one from a note on the document, stays. An empty code gets the default as
+  before (without the rate check). No new mark is drawn for the replaced code.
+
+Limits:
+
+- Receipts read before keep the model's category until read again.
+- A history category wins over a clear content hint: if a supplier sells
+  different things, the person must change the category (the mark says where
+  it came from). A line the history does not cover (no stand-in, mixed
+  categories, fewer than three of five) is assigned from the content as before.
+- Each line takes the stand-in of the earlier receipts by rate, else the largest
+  line; a receipt with several lines of different categories at one rate can
+  therefore give the wrong one.
+- The "proposed, not chosen" state of a code lives in the page (lost on
+  reload, except what the stored run says).
+- Tested with unit tests (agreement, run, marks), one in-memory run of the
+  rules and a component test of the code change; no e2e, no run with a real
+  model, nothing seen by eye or on a phone; the handbook sentences were not
+  read by the owner.
+- Sources for the examples: LStR 2002 Rz 375 counts "Mautgebühren,
+  Parkgebühren" among the actual costs of a car (read in the Findok result
+  list on 2026-12-18, not the whole Randzahl). That parking and tolls are
+  "Betrieb" of a car for the exclusion of input tax (§ 12 Abs 2 Z 2 lit b
+  UStG) was **not** found in the UStR (Rz 1931 assumed, not read): the
+  default tax code of the category stays a proposal the person checks. Not
+  reviewed by a tax advisor.

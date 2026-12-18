@@ -1332,6 +1332,31 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `Combobox` are still cut by a dialog; not seen by eye, on a phone, in dark mode or in English; the
   handbook sentences were not read by the owner.
 
+- The clearly best movement chosen beforehand in "Beleg buchen" (ADR-0020
+  "As built (2026-12-18): the clearly best movement ...", web only): equal
+  amount, no tie, no payment of several documents, at most 60 days unless
+  the number stands in the text. The rule lives in the web app (an agent
+  gets no hint), the 60 days are a constant, no e2e, not seen on screen;
+  the handbook sentences were not read by the owner.
+
+- The supplier history before the content (built 2026-12-18, no migration,
+  ADR-0057 "As built (2026-12-18, history before content)"): in a reading the
+  category of a line comes from the supplier history when it agrees, else
+  from the model; an earlier receipt whose category is archived no longer
+  votes; "Parken, Maut" are examples of both vehicle categories; on the
+  review page a tax code that was proposed follows a change of the category
+  (the new default if its rate fits, else empty). Receipts read before keep
+  the model's category until read again; the history is per supplier (VAT id
+  or exact name), so parking tickets under changing names get it from the
+  examples only; "proposed, not chosen" lives in the page beyond what the
+  stored run says; that parking and tolls exclude the input tax was not found
+  in the UStR (LStR Rz 375 names them as car costs); no e2e, never run with
+  a real model, not seen by eye or on a phone; the handbook sentences were
+  not read by the owner. In the full e2e run of that day
+  `extraction-settings.spec.ts` got a 500 from `/api/setup` in its bootstrap
+  and `estimates.spec.ts` "a draft for a customer" did not reach the editor
+  heading; both files passed alone: not looked into.
+
 - Sorting the receipt list (built 2026-12-18, no migration, `sort` of
   `receipt.list`: date, name, number, amount; web: `receiptSort.ts`, the
   address keys `sort` and `order`): receipts only, the other lists have no
@@ -1354,6 +1379,16 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   server (no migration); the installation on port 3950: `deploy/marie
   update`. On "Belege" click "Name", "Nummer", the date and "Betrag" above
   the rows, each twice, and change the tab (the sort must stay).
+
+- Category proposals (2026-12-18): `pnpm web:build`, restart the server (no
+  migration); the installation on port 3950: `deploy/marie update`. Open a
+  parking ticket of the Raiffeisen garage in review and use "Noch einmal
+  lesen lassen": "Kfz-Kosten" should stand there with "Wie bei früheren
+  Belegen dieses Lieferanten" and the code "nicht abziehbar". On a receipt
+  with a proposed code change the category and watch the tax code. The
+  parking receipt of 2025-01-23 (19,20 Euro) is booked on "Kfz-Kosten" with
+  the deductible code: reverse it and book it again if that was not meant,
+  and look at other receipts whose category was changed after the reading.
 
 - Hints used before (2026-12-18): `pnpm web:build`, restart the server (no
   migration); the installation on port 3950: `deploy/marie update`. Open
