@@ -168,6 +168,7 @@ export const receiptsDe = {
   'extraction.again.unsaved': 'Speichern oder verwerfen Sie zuerst Ihre Änderungen.',
   'extraction.again.hint.label': 'Hinweis für die Belegerkennung (freiwillig)',
   'extraction.again.hint.help': 'Beim Bestätigen wird der Hinweis bei diesem Beleg gespeichert.',
+  'receipts.hint.used': 'Bereits verwendete Hinweise',
   'receipts.hint.upload.label': 'Was ist das für ein Beleg? (freiwillig)',
   'receipts.hint.upload.help': 'Zum Beispiel „Tankrechnung Firmenauto“. Der Hinweis hilft der Belegerkennung, die Kategorie zu wählen, und gilt für alle Dateien, die Sie jetzt hochladen. Danach ist das Feld wieder leer. Lassen Sie es frei und ist ein lokales Modell eingerichtet, fragt die Belegerkennung nach dem Hochladen, bevor sie liest. Der Hinweis wird nicht gebucht.',
   'review.extractionHint': 'Hinweis für die Belegerkennung',
