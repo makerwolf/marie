@@ -155,6 +155,16 @@ describe('proposeFromHistory', () => {
     const result = proposeFromHistory([line], [earlier('2026-03-02', [{ accountId: office }]), earlier('2026-03-01', [{}])], environment());
     expect(result).toMatchObject({ supplierReceipts: 2, mixed: true, lines: [{ accountId: null, taxCodeKey: null }] });
   });
+  it('an earlier receipt whose category cannot be proposed any more does not vote', () => {
+    const archived = 'acct-archived';
+    const usable = environment({ categoryUsable: (id) => id !== archived });
+    const five = [earlier('2026-03-05', [{}]), earlier('2026-03-04', [{}]), ...['03', '02', '01'].map((day) => earlier(`2026-03-${day}`, [{ accountId: archived }]))];
+    const result = proposeFromHistory([line], five, usable);
+    expect(result).toMatchObject({ supplierReceipts: 5, mixed: false, lines: [{ accountId: fuel }] });
+    // a receipt without a category still counts as before
+    const withNull = [earlier('2026-03-02', [{}]), earlier('2026-03-01', [{ accountId: null }])];
+    expect(proposeFromHistory([line], withNull, usable)).toMatchObject({ mixed: true, lines: [{ accountId: null }] });
+  });
   it('three earlier receipts need three of one category, and the newest among them', () => {
     const agree = [earlier('2026-03-03', [{}]), earlier('2026-03-02', [{}]), earlier('2026-03-01', [{}])];
     expect(proposeFromHistory([line], agree, environment()).lines[0]?.accountId).toBe(fuel);
