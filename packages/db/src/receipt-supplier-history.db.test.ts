@@ -121,6 +121,12 @@ describe.skipIf(!databaseTestsEnabled)('the supplier history on PostgreSQL (ADR-
     expect(await history(NO_RECEIPT, key('Gamma'))).toEqual([ids[5], ids[1], ids[4], ids[2], ids[3]]);
   });
 
+  it('carries the description and the amounts of each line of an earlier receipt', async () => {
+    await booked({ supplierName: 'Delta Leasing GmbH' }, '2026-04-01', travel);
+    const earlier = await unitOfWork.run(ctx(), async (work) => work.tx.get(RECEIPT_STORE).supplierHistory({ direction: 'expense', excludeReceiptId: NO_RECEIPT, supplier: key('Delta Leasing') }));
+    expect(earlier[0]?.lines).toEqual([expect.objectContaining({ position: 1, net: 100_00, tax: 20_00, description: 'x' })]);
+  });
+
   it('receipt.line_proposals proposes the category and the code, and stores nothing', async () => {
     await booked({ supplierName: 'Delta e.U.', supplierVatId: 'ATU33333333' }, '2026-03-01', office);
     const receiptId = await open({ supplierName: 'delta', supplierVatId: 'atu33333333' });

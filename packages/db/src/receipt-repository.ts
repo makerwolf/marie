@@ -499,13 +499,13 @@ export class PgReceiptRepository implements ReceiptRepository {
     if (chosen.length === 0) return [];
     const lines = await this.#db
       .selectFrom('receipt_line')
-      .select(['receipt_id', 'position', 'account_id', 'tax_code', 'net', 'tax'])
+      .select(['receipt_id', 'position', 'account_id', 'tax_code', 'net', 'tax', 'description'])
       .where('receipt_id', 'in', chosen.map((receipt) => receipt.id))
       .orderBy('position')
       .execute();
     return chosen.map((receipt) => ({
       ...receipt,
-      lines: lines.filter((line) => line.receipt_id === receipt.id).map((line) => ({ position: line.position, accountId: line.account_id, taxCodeKey: line.tax_code, net: line.net, tax: line.tax })),
+      lines: lines.filter((line) => line.receipt_id === receipt.id).map((line) => ({ position: line.position, accountId: line.account_id, taxCodeKey: line.tax_code, net: line.net, tax: line.tax, description: line.description })),
     }));
   }
 
