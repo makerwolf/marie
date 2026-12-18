@@ -46,7 +46,13 @@ describe('defaultChoice', () => {
     expect(pick([at('t1', 200, 1), at('t2', 1)])).toBe('mov:t1');
     const group = { transaction: movement('g1'), rule: 'numbers' as const, documents: [], sum: 0, ambiguous: false, strong: false, reasons: [] };
     expect(pick([at('t1', 'text')], { collective: [group] })).toBe('acct:a2');
-    expect(defaultChoice(offer({ answer: answer({ suggestions: [at('t1', 'text')] }) }), true)).toBe('acct:a1');
+    // A till receipt (it may have been paid in cash): only a movement within a week, the date in the text counting as the day itself.
+    const till = (suggestions: SuggestAnswer['suggestions']) => defaultChoice(offer({ answer: answer({ suggestions }) }), true);
+    expect(till([at('t1', 'text'), at('t2', 5)])).toBe('mov:t1');
+    expect(till([at('t1', 7)])).toBe('mov:t1');
+    expect(till([at('t1', 8)])).toBe('acct:a1');
+    expect(till([at('t1', 30, 1)])).toBe('acct:a1');
+    expect(till([at('t1', 'text'), at('t2', 'text')])).toBe('acct:a1');
     expect(clearBest(undefined)).toBeUndefined();
   });
 
