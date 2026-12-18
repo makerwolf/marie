@@ -348,7 +348,11 @@ wie derselbe Tag). Die Gründe stehen bei jeder Bewegung. Bis die Antwort da ist
 ansehen** gesperrt.
 
 - **Passende Kontobewegungen**: Eine Bewegung, die **sehr wahrscheinlich** passt, steht oben und ist schon gewählt.
-  Andere Treffer müssen Sie selbst wählen. Passen zwei Bewegungen gleich gut, ist keine vorgewählt.
+  Schon gewählt ist auch die oberste Bewegung, wenn sie eindeutig die beste ist: Ihr Betrag stimmt überein, keine
+  zweite Bewegung passt gleich gut, und ihr Datum liegt höchstens 60 Tage vom Belegdatum (steht die Belegnummer im
+  Buchungstext, zählt der Abstand nicht). Andere Treffer müssen Sie selbst wählen. Passen zwei Bewegungen gleich gut
+  oder gibt es einen Vorschlag für eine Zahlung mehrerer Belege, ist keine vorgewählt. Gebucht wird dadurch nichts:
+  Sie sehen zuerst den Entwurf.
 - **Sammelzahlung**: eine Zahlung, deren Betrag genau mehrere Belege oder Rechnungen ergibt, darunter diesen. Wählen
   Sie sie, werden alle genannten Dokumente in einer Buchung verrechnet. Das Feld **Leistungsdatum** entfällt dabei.
 - **Andere Kontobewegung suchen**: die neuesten offenen Bewegungen der passenden Richtung, mit Suche nach Name,

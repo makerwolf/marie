@@ -1332,6 +1332,13 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `Combobox` are still cut by a dialog; not seen by eye, on a phone, in dark mode or in English; the
   handbook sentences were not read by the owner.
 
+- The clearly best movement chosen beforehand in "Beleg buchen" (ADR-0020
+  "As built (2026-12-18): the clearly best movement ...", web only): equal
+  amount, no tie, no payment of several documents, at most 60 days unless
+  the number stands in the text. The rule lives in the web app (an agent
+  gets no hint), the 60 days are a constant, no e2e, not seen on screen;
+  the handbook sentences were not read by the owner.
+
 ## Waiting for the owner
 
 - Hints used before (2026-12-18): `pnpm web:build`, restart the server (no

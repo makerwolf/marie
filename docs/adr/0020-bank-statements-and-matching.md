@@ -319,3 +319,15 @@ A card payment is booked a day or more after the purchase, and its text names th
 Limits: other ways of writing a date (`21/01`, `21JAN`, `210125`) are not read; for an invoice the date is its due
 date, else its issue date; the proposals of entries that exist (`suggest_entries`) do not use it; tested with invented
 texts and the one text of the owner's screenshot, not with the texts of other banks.
+
+## As built (2026-12-18): the clearly best movement is chosen beforehand
+
+The dialog "Beleg buchen" chose a movement beforehand only when it was `strong`; a movement of step 5 with the date in
+its text had to be clicked first (the owner, 2026-12-18). The web app now also chooses the first suggestion when it is
+clearly the best (`clearBest` in `packages/web/src/features/receipts/bookPaymentModel.ts`): its amount is equal, no
+payment of several documents is on offer, the next suggestion is of a later step or further away in its date, and,
+unless it is step 1, its date lies at most 60 days away. `strong` and its mark "very likely" are unchanged; the server
+and the bank page are unchanged; a till receipt still follows a strong movement only.
+
+Limits: the rule lives in the web app, an agent gets no such hint from `bank_transaction.suggest_for_receipt`; the 60
+days are a constant; no e2e; not seen on screen.
