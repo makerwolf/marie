@@ -165,3 +165,53 @@ In code and documents the thing is a `theme`, light and dark its `mode`.
   palette and counts as "missing" in every stored theme.
 - The first data of a person that is not sign-in data lives on the
   server; it is deleted with the person.
+
+## As built (2026-12-19, slice 1)
+
+Migration 0101. No command, no MCP tool, no audit event.
+
+- `packages/shared-ui/src/theme.ts` is the one place that knows the
+  format: strict reading, completion from the standard palettes, the
+  contrast check (32 pairs per mode, all pairs of section 3; the
+  standard palettes pass every one, none was left out), the four
+  built-in themes (`standard`, `high-contrast`, `forest`, `graphite`)
+  and the CSS values of a palette. A test holds the standard and the
+  high-contrast palettes equal to `tokens.css`.
+- `tokens.css` carries the high-contrast palettes under
+  `prefers-contrast: more` for a page without the attribute
+  `data-theme-chosen`; the web app sets that attribute for any choice.
+- Table `user_theme` and column `app_user.theme_choice` (`builtin:<key>`
+  or the id of an own theme), reached through SECURITY DEFINER functions
+  only, as the sessions are.
+- Routes: `GET` and `POST /api/me/themes`, `PATCH` and `DELETE
+  /api/me/themes/<id>`, `GET /api/me/themes/<ref>/export`, `PUT
+  /api/me/theme-choice`. Refusals `theme_invalid`, `theme_contrast`,
+  `theme_limit`, `theme_builtin`.
+- Web: the colours go to `<html>` through `style.setProperty`; the
+  browser copy is `marie.themeColors` (complete palettes, or the word
+  `standard`), read by `init.js` and by the app with the same strictness
+  (a test compares the two). The settings section "Erscheinungsbild"
+  holds language, "Farbschema", "Hell / Dunkel", the own themes
+  (upload, rename, download, delete) and the built-in themes as
+  templates. Handbook: `docs/handbuch/einstellungen.md`.
+
+Known limits:
+
+- Uploading does not choose the new theme; the person chooses it above.
+- The copy in the browser is refreshed when the app loads behind the
+  sign-in; a theme changed on another device shows the old colours until
+  then. A second person who signs in on the same browser sees the first
+  person's colours on the sign-in page.
+- A choice of a built-in key that a later version no longer knows counts
+  as nothing chosen; the stored value stays.
+- The palettes of "Hoher Kontrast", "Wald" and "Graphit" were checked by
+  numbers and by the accessibility check of the e2e test on the settings
+  page (light and dark), not on other pages; "Wald" and "Graphit" share
+  some status colours with the standard.
+- Parts of the app that draw with fixed colours (the document page and
+  the guides of the layout editor) do not follow a theme, by intention.
+- The first paint on the sign-in page is covered by the unit test of
+  `init.js`, not by a browser test.
+- Not seen by the owner, on a phone or with a screen reader; the
+  sentences were not read by the owner.
+- The editor (slice 2) and a default of the installation are not built.
