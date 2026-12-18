@@ -3,7 +3,7 @@
  * its direction; the movements it fits come out, best first. Pure. The rules of a single comparison are those of `rankCandidates`, so the
  * two directions never disagree about a step; only the question "very likely" needs both sides (see `isStrongForReceipt`).
  */
-import { dayDistance, rankCandidates, type SuggestCandidate, type SuggestReason } from './suggest.js';
+import { dateDistanceOf, rankCandidates, type SuggestCandidate, type SuggestReason } from './suggest.js';
 
 /** What the ranking needs of an open bank movement. */
 export interface MovementForRanking {
@@ -22,7 +22,7 @@ export interface RankedMovement<M extends MovementForRanking> {
   readonly movement: M;
   readonly step: 1 | 2 | 3 | 4 | 5;
   readonly reasons: readonly SuggestReason[];
-  /** Days between the booking date of the movement and the date of the receipt; very large without a receipt date. */
+  /** Days between the booking date of the movement and the date of the receipt (0 when the movement's text names that date); very large without a receipt date. */
   readonly distance: number;
 }
 
@@ -38,7 +38,7 @@ export function rankMovementsForReceipt<M extends MovementForRanking>(receipt: S
     // A receipt knows no contact, so what the bank knows from earlier payments plays no role here.
     const [first] = rankCandidates(movement, [candidate], { contactsPaidFromIban: new Set() });
     if (first === undefined) continue;
-    ranked.push({ movement, step: first.step, reasons: first.reasons, distance: dayDistance(movement.bookingDate, receipt.date) });
+    ranked.push({ movement, step: first.step, reasons: first.reasons, distance: dateDistanceOf(movement, receipt.date) });
   }
   return ranked.sort((a, b) => a.step - b.step || a.distance - b.distance || b.movement.bookingDate.localeCompare(a.movement.bookingDate) || a.movement.id.localeCompare(b.movement.id));
 }

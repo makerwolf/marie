@@ -9,7 +9,9 @@
  *   4  the amount is equal and the name is close
  *   5  the amount is equal
  *
- * Within a step the candidate whose date lies closest to the booking date comes first.
+ * Within a step the candidate whose date lies closest to the booking date comes first. A card payment is booked a day or more
+ * after the purchase and names the day of the purchase in its text ("POS 3,00 AT K2 21.01. 13:46"): a candidate whose date
+ * stands there counts as dated on the day itself (`dateInRemittance`).
  */
 
 /** What a candidate is compared with: the remaining part of one transaction. */
@@ -57,7 +59,9 @@ export type SuggestReason =
   | { readonly code: 'amount_differs'; readonly open: number; readonly remaining: number }
   | { readonly code: 'iban_known'; readonly iban: string; readonly source: 'receipt_hint' | 'earlier_payment' }
   | { readonly code: 'name_close'; readonly transactionName: string; readonly candidateName: string; readonly how: 'equal' | 'contains' | 'overlap' }
-  | { readonly code: 'date_distance'; readonly days: number };
+  | { readonly code: 'date_distance'; readonly days: number }
+  /** The date of the candidate stands in the text of the transaction; it takes the place of `date_distance` and counts as no distance. */
+  | { readonly code: 'date_in_remittance'; readonly date: string };
 
 export interface RankedCandidate {
   readonly candidate: SuggestCandidate;
@@ -123,6 +127,38 @@ export function dayDistance(a: string, b: string | null): number {
   return Math.abs(Math.round((Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / DAY));
 }
 
+/** A candidate's date is looked for in the text only when it lies at most this many days before the booking date. */
+export const DATE_IN_REMITTANCE_MAX_DAYS = 31;
+
+/**
+ * Day and month as a text of a bank writes them: "21.01." (the closing dot keeps an amount such as "21.01" out), "21.01.25",
+ * "21.01.2025", "21.01 13:46" (a time follows), or the ISO date. A year, where written, must be the candidate's.
+ */
+const WRITTEN_DATE = /(?<![\d.,])(\d{2})\.(\d{2})(?:\.(\d{4}|\d{2})(?![\d.])|\.(?!\d)|(?=\s+\d{1,2}:\d{2}))/gu;
+
+/**
+ * Whether the date of the candidate stands in one of the remittances. Only a date on or shortly before the booking date is looked for:
+ * a text without a year then means one day only.
+ */
+export function dateInRemittance(bookingDate: string, date: string | null, remittances: readonly string[]): boolean {
+  if (date === null || date > bookingDate || dayDistance(bookingDate, date) > DATE_IN_REMITTANCE_MAX_DAYS) return false;
+  const [year, month, day] = date.split('-') as [string, string, string];
+  return remittances.some((text) => {
+    if (text.includes(date)) return true;
+    for (const match of text.matchAll(WRITTEN_DATE)) {
+      if (match[1] !== day || match[2] !== month) continue;
+      const written = match[3];
+      if (written === undefined || written === year || written === year.slice(2)) return true;
+    }
+    return false;
+  });
+}
+
+/** Days between the booking date and the candidate's date, 0 when that date stands in the text of the transaction. */
+export function dateDistanceOf(transaction: Pick<SuggestTransaction, 'bookingDate' | 'remittances'>, date: string | null): number {
+  return dateInRemittance(transaction.bookingDate, date, transaction.remittances) ? 0 : dayDistance(transaction.bookingDate, date);
+}
+
 /** Ranks the candidates for one transaction; those that fit no step are left out. Ties keep the order the caller gave. */
 export function rankCandidates(transaction: SuggestTransaction, candidates: readonly SuggestCandidate[], knowledge: SuggestKnowledge): RankedCandidate[] {
   const ranked: Array<RankedCandidate & { readonly distance: number; readonly index: number }> = [];
@@ -150,8 +186,10 @@ export function rankCandidates(transaction: SuggestTransaction, candidates: read
       if (step === undefined) step = known !== undefined ? 3 : how !== null ? 4 : 5;
     }
     if (step === undefined) return;
-    const distance = dayDistance(transaction.bookingDate, candidate.date);
-    if (distance !== Number.MAX_SAFE_INTEGER) reasons.push({ code: 'date_distance', days: distance });
+    const written = dateInRemittance(transaction.bookingDate, candidate.date, transaction.remittances);
+    const distance = written ? 0 : dayDistance(transaction.bookingDate, candidate.date);
+    if (written) reasons.push({ code: 'date_in_remittance', date: candidate.date as string });
+    else if (distance !== Number.MAX_SAFE_INTEGER) reasons.push({ code: 'date_distance', days: distance });
     ranked.push({ candidate, step, reasons, distance, index });
   });
   ranked.sort((a, b) => a.step - b.step || a.distance - b.distance || a.index - b.index);
@@ -180,6 +218,7 @@ export function strongMatchIndex(ranked: readonly RankedCandidate[], options: { 
   if (candidate.foreign === true) return null;
   if (step === 1) return ranked[1]?.step === 1 ? null : 0;
   const distanceOf = (entry: RankedCandidate): number | null => {
+    if (entry.reasons.some((item) => item.code === 'date_in_remittance')) return 0;
     const reason = entry.reasons.find((item): item is Extract<SuggestReason, { code: 'date_distance' }> => item.code === 'date_distance');
     return reason === undefined ? null : reason.days;
   };

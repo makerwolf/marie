@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "cf9d45f20d997518";
+export const GENERATED_COMMANDS_VERSION = "edbda91ded9eceb4";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -2323,6 +2323,9 @@ export interface CommandTypes {
         } | {
           code: "date_distance";
           days: number;
+        } | {
+          code: "date_in_remittance";
+          date: string;
         })[];
         strong: boolean;
       }[];
@@ -2439,6 +2442,9 @@ export interface CommandTypes {
         } | {
           code: "date_distance";
           days: number;
+        } | {
+          code: "date_in_remittance";
+          date: string;
         })[];
         strong: boolean;
       }[];
@@ -2487,6 +2493,9 @@ export interface CommandTypes {
         } | {
           code: "date_distance";
           days: number;
+        } | {
+          code: "date_in_remittance";
+          date: string;
         })[];
         strong: boolean;
       }[];
@@ -2537,6 +2546,9 @@ export interface CommandTypes {
         } | {
           code: "date_distance";
           days: number;
+        } | {
+          code: "date_in_remittance";
+          date: string;
         })[];
       }[];
       accounts: {
@@ -2589,6 +2601,9 @@ export interface CommandTypes {
         } | {
           code: "date_distance";
           days: number;
+        } | {
+          code: "date_in_remittance";
+          date: string;
         })[];
       }[];
       searchCut: boolean;

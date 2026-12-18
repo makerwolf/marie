@@ -40,6 +40,7 @@ export const reasonOutput = z.discriminatedUnion('code', [
   z.object({ code: z.literal('iban_known'), iban: z.string(), source: z.enum(['receipt_hint', 'earlier_payment']) }),
   z.object({ code: z.literal('name_close'), transactionName: z.string(), candidateName: z.string(), how: z.enum(['equal', 'contains', 'overlap']) }),
   z.object({ code: z.literal('date_distance'), days: z.int() }),
+  z.object({ code: z.literal('date_in_remittance'), date: isoDate }),
 ]);
 
 const suggestionOutput = z.object({
