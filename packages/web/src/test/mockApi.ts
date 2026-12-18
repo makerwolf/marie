@@ -121,6 +121,7 @@ export function signedInRoutes(overrides: Record<string, Handler> = {}): Record<
     'POST /api/commands/journal.get': () => ok(ENTRY),
     'POST /api/commands/account.list': () => ok({ accounts: ACCOUNTS }),
     'GET /api/auth/sessions': () => ok({ sessions: [] }),
+    'GET /api/me/themes': () => ok({ themes: [], choice: null }),
     'POST /api/commands/vat_return.list': () => ok({ filings: [], nextAfterId: null }),
     'GET /api/pending-actions': () => ok({ pendingActions: [], nextBefore: null }),
     'POST /api/commands/receipt.line_proposals': () => ok({ source: null, supplierReceipts: 0, mixed: false, lines: [] }),

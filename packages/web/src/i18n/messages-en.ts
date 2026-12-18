@@ -19,6 +19,7 @@ import { inquiriesEn } from './messages-inquiries-en';
 import { openingEn } from './messages-opening-en';
 import { vehiclesEn } from './messages-vehicles-en';
 import { categoriesEn } from './messages-categories-en';
+import { themesEn } from './messages-themes-en';
 import { privateEn } from './messages-private-en';
 import { yearEndEn } from './messages-yearEnd-en';
 import { privateShareEn } from './messages-privateShare-en';
@@ -53,6 +54,7 @@ export const en: Record<keyof typeof de, string> = {
   ...openingEn,
   ...vehiclesEn,
   ...categoriesEn,
+  ...themesEn,
   ...privateEn,
   ...yearEndEn,
   ...privateShareEn,
@@ -105,7 +107,7 @@ export const en: Record<keyof typeof de, string> = {
   'shell.role.advisorBooks': 'Tax advisor',
   'shell.theme.cycle': 'Change appearance (now: {current})',
   'prefs.language': 'Language',
-  'prefs.theme': 'Appearance',
+  'prefs.theme': 'Light / dark',
   'prefs.theme.system': 'Like the system',
   'prefs.theme.light': 'Light',
   'prefs.theme.dark': 'Dark',
@@ -310,8 +312,8 @@ export const en: Record<keyof typeof de, string> = {
   'settings.advisorBooks.title': 'You have access as a tax advisor who books',
   'settings.advisorBooks.body': 'You see everything and keep the books. You do not issue invoices, and you do not change the company data, the bank connection or the people. Your bookings are in the log under your name.',
   'settings.readonly.scopes': 'Permissions',
-  'settings.prefs.title': 'Language and appearance',
-  'settings.prefs.lead': 'Applies to this browser only.',
+  'settings.prefs.title': 'Appearance',
+  'settings.prefs.lead': 'Language and light or dark apply to this browser only. The colour theme belongs to you.',
   'settings.sessions.title': 'Signed-in devices',
   'settings.sessions.lead': 'Where you are signed in right now. End what you do not recognise.',
   'settings.sessions.current': 'This session',
