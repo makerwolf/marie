@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BankAccount } from '../bank/bankModel';
-import { accountHint, choiceOf, defaultChoice, effectiveChoice, movementFits, resolveChoice, type Movement, type Offer, type SuggestAnswer } from './bookPaymentModel';
+import { accountHint, choiceOf, clearBest, defaultChoice, effectiveChoice, movementFits, resolveChoice, type Movement, type Offer, type SuggestAnswer } from './bookPaymentModel';
 
 const account = (id: string): BankAccount => ({ id, name: id, iban: null, currency: 'EUR', ledgerAccountId: `l-${id}`, startDate: '2026-01-01', seamDate: null, csvMapping: null, active: true, createdAt: '2026-01-01T00:00:00Z' }) as BankAccount;
 const movement = (id: string, bankAccountId = 'a2', extra: Partial<Movement> = {}): Movement => ({ id, bankAccountId, bookingDate: '2026-05-12', amount: -120_00, openAmount: -120_00, currency: 'EUR', counterpartyName: null, counterpartyIban: null, remittance: null, ...extra });
@@ -21,6 +21,31 @@ describe('defaultChoice', () => {
     expect(defaultChoice(offer({ answer: answer({ suggestions: [suggestion('t1', false, 'a2')] }) }), false)).toBe('acct:a2');
     expect(defaultChoice(offer({ answer: answer() }), false)).toBe('acct:a1');
     expect(defaultChoice(offer({ accounts: [] }), false)).toBe('bank');
+  });
+
+  it('chooses the clearly best movement beforehand: equal amount, no tie, no payment of several documents', () => {
+    const equal = { code: 'amount_equal' as const, amount: 120_00 };
+    const at = (id: string, days: number | 'text' | null, step: 1 | 5 = 5) => ({
+      ...suggestion(id, false),
+      step,
+      reasons: [equal, ...(days === null ? [] : days === 'text' ? [{ code: 'date_in_remittance' as const, date: '2026-05-10' }] : [{ code: 'date_distance' as const, days }])],
+    });
+    const pick = (suggestions: SuggestAnswer['suggestions'], extra: Partial<SuggestAnswer> = {}) => defaultChoice(offer({ answer: answer({ suggestions, ...extra }) }), false);
+    expect(pick([at('t1', 'text')])).toBe('mov:t1');
+    expect(pick([at('t1', 'text'), at('t2', 1)])).toBe('mov:t1');
+    expect(pick([at('t1', 2), at('t2', 9)])).toBe('mov:t1');
+    // A tie, a far date without the number, no date, or a differing amount: the bank account only.
+    expect(pick([at('t1', 2), at('t2', 2)])).toBe('acct:a2');
+    expect(pick([at('t1', 'text'), at('t2', 'text')])).toBe('acct:a2');
+    expect(pick([at('t1', 61)])).toBe('acct:a2');
+    expect(pick([at('t1', null)])).toBe('acct:a2');
+    expect(pick([{ ...at('t1', 1), reasons: [{ code: 'amount_differs' as const, open: 120_00, remaining: 500_00 }] }])).toBe('acct:a2');
+    // The number in the text needs no near date; a later step is no rival.
+    expect(pick([at('t1', 200, 1), at('t2', 1)])).toBe('mov:t1');
+    const group = { transaction: movement('g1'), rule: 'numbers' as const, documents: [], sum: 0, ambiguous: false, strong: false, reasons: [] };
+    expect(pick([at('t1', 'text')], { collective: [group] })).toBe('acct:a2');
+    expect(defaultChoice(offer({ answer: answer({ suggestions: [at('t1', 'text')] }) }), true)).toBe('acct:a1');
+    expect(clearBest(undefined)).toBeUndefined();
   });
 
   it('keeps the plain bank choice for a till receipt without a strong match', () => {
