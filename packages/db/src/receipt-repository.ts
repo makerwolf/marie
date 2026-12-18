@@ -40,6 +40,7 @@ import {
   type ReceiptRecord,
   type ReceiptRepository,
   type ReceiptStatus,
+  type ExtractionHintUse,
   type IncomeReceiptTurnover,
   type SupplierHistoryReceipt,
   type SupplierKey,
@@ -507,6 +508,20 @@ export class PgReceiptRepository implements ReceiptRepository {
       ...receipt,
       lines: lines.filter((line) => line.receipt_id === receipt.id).map((line) => ({ position: line.position, accountId: line.account_id, taxCodeKey: line.tax_code, net: line.net, tax: line.tax, description: line.description })),
     }));
+  }
+
+  async extractionHints(limit: number): Promise<readonly ExtractionHintUse[]> {
+    const rows = await this.#db
+      .selectFrom('receipt')
+      .select((eb) => ['extraction_hint', eb.fn.countAll<string>().as('n'), sql<Date>`max(created_at)`.as('newest')])
+      .where('extraction_hint', 'is not', null)
+      .groupBy('extraction_hint')
+      .orderBy('n', 'desc')
+      .orderBy('newest', 'desc')
+      .orderBy('extraction_hint')
+      .limit(limit)
+      .execute();
+    return rows.map((row) => ({ text: row.extraction_hint as string, count: parseSafeInteger(row.n) }));
   }
 
   async listWaitingForModel(mimeTypes: readonly string[], limit: number): Promise<{ readonly total: number; readonly items: readonly WaitingReceipt[] }> {

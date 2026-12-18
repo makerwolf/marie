@@ -5,7 +5,7 @@
  */
 
 /** Hash of the owner's command catalog this file was generated from (as GET /api/commands reports it). */
-export const GENERATED_COMMANDS_VERSION = "edbda91ded9eceb4";
+export const GENERATED_COMMANDS_VERSION = "4c103a6b8b375756";
 
 /** Input and output type of every command. Inputs describe what the server accepts (fields with defaults are optional). */
 export interface CommandTypes {
@@ -13552,6 +13552,18 @@ export interface CommandTypes {
       left: number;
     };
   };
+  /** The hints of the person for the reading of a document ("Was ist das für ein Beleg?") that receipts of the organization hold, each text once with the number of receipts that hold it: most used first, ties by the newest receipt, at most 100 (`limit` asks for fewer). The web app offers them as suggestions while a person types a hint. Nothing is stored: a hint no receipt holds any more is gone from the list. The audit log keeps the count only, never the texts. */
+  "receipt.extraction_hints": {
+    input: {
+      limit?: number;
+    };
+    output: {
+      hints: {
+        text: string;
+        count: number;
+      }[];
+    };
+  };
   /** Get one receipt with its file metadata (not the bytes), lines, checks and the entries that carry it (the booking, and its reversal if any). extraction says what read values out of the file: a structured e-invoice (method structured), or a local model (method model: provider, model, pipelineVersion, durationMs, outcome applied / not_applied / failed, problems, and per proposed field its name, confidence, level, reasons and unchanged). The confidence is a rule value from 0 to 1, computed from checks of the document (found in its text, role on the page, arithmetic, format): it is NOT a probability and must not be reported as one. The level (supported, check, doubt) is derived from it and is what a person sees; reasons are codes of the checks. unchanged is true while the receipt still holds the value the model proposed. A proposed value is never part of the output. extractionState says whether a model is on for the organization (providerOn; setting is undecided, off or ollama) and whether a job is reading this receipt now (jobRunning). */
   "receipt.get": {
     input: {
@@ -16768,6 +16780,7 @@ export const COMMAND_META: { readonly [N in CommandName]: { readonly scope: stri
   "receipt.derive_amounts": { scope: "receipts:read", risk: "read", inverse: null },
   "receipt.extract": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
   "receipt.extract_inbox": { scope: "receipts:write", risk: "draft", inverse: "receipt.reject" },
+  "receipt.extraction_hints": { scope: "receipts:read", risk: "read", inverse: null },
   "receipt.get": { scope: "receipts:read", risk: "read", inverse: null },
   "receipt.get_file": { scope: "files:read", risk: "read", inverse: null },
   "receipt.import": { scope: "import:write", risk: "irreversible", inverse: null },

@@ -12,6 +12,7 @@ Was diese Befehle in der Anwendung tun, steht unter [Belege](../belege.md). Zur�
 | [`receipt.derive_amounts`](#receiptderive_amounts) | `receipts:read` | `read` |
 | [`receipt.extract`](#receiptextract) | `receipts:write` | `draft` |
 | [`receipt.extract_inbox`](#receiptextract_inbox) | `receipts:write` | `draft` |
+| [`receipt.extraction_hints`](#receiptextraction_hints) | `receipts:read` | `read` |
 | [`receipt.get`](#receiptget) | `receipts:read` | `read` |
 | [`receipt.get_file`](#receiptget_file) | `files:read` | `read` |
 | [`receipt.import`](#receiptimport) | `import:write` | `irreversible` |
@@ -916,6 +917,35 @@ Record<string, unknown>
 {
   queued: number;
   left: number;
+}
+```
+
+</details>
+
+## receipt.extraction_hints
+
+The hints of the person for the reading of a document ("Was ist das für ein Beleg?") that receipts of the organization hold, each text once with the number of receipts that hold it: most used first, ties by the newest receipt, at most 100 (`limit` asks for fewer). The web app offers them as suggestions while a person types a hint. Nothing is stored: a hint no receipt holds any more is gone from the list. The audit log keeps the count only, never the texts.
+
+| Scope | Risiko | Gegenbefehl |
+|---|---|---|
+| `receipts:read` | `read` (liest nur) | – |
+
+Eingabe:
+
+```ts
+{
+  limit?: number;
+}
+```
+
+<details><summary>Ausgabe</summary>
+
+```ts
+{
+  hints: {
+    text: string;
+    count: number;
+  }[];
 }
 ```
 

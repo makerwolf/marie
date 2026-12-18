@@ -155,7 +155,7 @@ describe('ExtractionNote, run of a local model', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Dokument lesen lassen' }));
     const dialog = await screen.findByRole('dialog');
     expect(api.callsTo('POST /api/commands/receipt.extract')).toHaveLength(0);
-    await userEvent.type(within(dialog).getByRole('textbox', { name: /Wofür ist dieser Beleg/u }), 'Hosting');
+    await userEvent.type(within(dialog).getByRole('combobox', { name: /Wofür ist dieser Beleg/u }), 'Hosting');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Lesen lassen' }));
     await waitFor(() => expect(api.callsTo('POST /api/commands/receipt.extract').map((call) => call.body)).toEqual([{ id: 'r-1', extractionHint: 'Hosting' }]));
   });

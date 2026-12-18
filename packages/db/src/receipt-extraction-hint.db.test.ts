@@ -59,4 +59,20 @@ describe.skipIf(!databaseTestsEnabled)('the extraction hint of a receipt on Post
     await expect(t.admin.query(`UPDATE receipt SET extraction_hint = $2 WHERE id = $1`, [receipt.id, 'x'.repeat(201)])).rejects.toThrow(/extraction_hint/);
     await t.admin.query(`UPDATE receipt SET extraction_hint = $2 WHERE id = $1`, [receipt.id, 'x'.repeat(200)]);
   });
+
+  it('lists the hints of the organization only, grouped by text, most used first, at most the limit', async () => {
+    const other = await createOrganization(t.db, { name: 'other', country: 'AT', baseCurrency: 'EUR', ownerEmail: 'other@example.test', ownerName: 'other' });
+    const otherCtx = { actor: user(other.ownerUserId), channel: 'api', organizationId: other.organizationId, now: new Date('2026-07-25T09:00:00Z') } as CommandContext;
+    await executor.execute('receipt.capture', { fileName: 'o.pdf', contentBase64: encodeBase64(samplePdf('hints-other')), extractionHint: 'Fremder Hinweis' }, otherCtx);
+    for (const [index, hint] of ['Parkbeleg', 'Tankstelle', 'Parkbeleg'].entries()) {
+      await run('receipt.capture', { fileName: 'p.pdf', contentBase64: encodeBase64(samplePdf(`hints-list-${index}`)), extractionHint: hint });
+    }
+    const hints = (await run('receipt.extraction_hints', {}))['hints'] as Array<{ text: string; count: number }>;
+    expect(hints.filter((hint) => ['Parkbeleg', 'Tankstelle'].includes(hint.text))).toEqual([
+      { text: 'Parkbeleg', count: 2 },
+      { text: 'Tankstelle', count: 1 },
+    ]);
+    expect(JSON.stringify(hints)).not.toContain('Fremder');
+    expect((await run('receipt.extraction_hints', { limit: 1 }))['hints']).toEqual([{ text: 'Parkbeleg', count: 2 }]);
+  });
 });

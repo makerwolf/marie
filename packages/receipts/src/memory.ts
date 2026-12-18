@@ -37,6 +37,7 @@ import {
   type ReceiptDirection,
   type ReceiptKind,
   type ReceiptLineRecord,
+  type ExtractionHintUse,
   type IncomeReceiptTurnover,
   type IncomeReceiptTurnoverRow,
   type WaitingReceipt,
@@ -320,6 +321,19 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
       });
     }
     return pickHistory(input.supplier, candidates);
+  }
+
+  async extractionHints(limit: number): Promise<readonly ExtractionHintUse[]> {
+    const groups = new Map<string, { count: number; newest: string }>();
+    for (const { record } of this.#receipts) {
+      if (record.extractionHint === null) continue;
+      const known = groups.get(record.extractionHint);
+      groups.set(record.extractionHint, { count: (known?.count ?? 0) + 1, newest: known !== undefined && known.newest > record.createdAt ? known.newest : record.createdAt });
+    }
+    return [...groups.entries()]
+      .sort(([a, x], [b, y]) => y.count - x.count || (x.newest < y.newest ? 1 : x.newest > y.newest ? -1 : 0) || (a < b ? -1 : a > b ? 1 : 0))
+      .slice(0, limit)
+      .map(([text, group]) => ({ text, count: group.count }));
   }
 
   async listWaitingForModel(mimeTypes: readonly string[], limit: number): Promise<{ readonly total: number; readonly items: readonly WaitingReceipt[] }> {
