@@ -119,7 +119,102 @@
   display: flex;
   flex-direction: column;
   gap: 2px;
+  min-width: 12rem;
   font-size: var(--text-sm);
+}
+
+/* A label and its value stay on one line, the value at the right edge of the column. */
+.taxPair {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--space-4);
+  white-space: nowrap;
+}
+
+/*
+ * The lines of an entry. The table also stands in dialogs, so its own width decides, not the window's: where four
+ * columns do not fit, a line becomes a small card (account, then debit and credit with their label, then the tax).
+ */
+.linesWrap {
+  container-type: inline-size;
+}
+
+@container (max-width: 34rem) {
+  .lines thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .lines,
+  .lines tbody,
+  .lines tfoot {
+    display: block;
+  }
+
+  .lines tr {
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-1);
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--line);
+  }
+
+  .lines tbody tr:last-child {
+    border-bottom: 0;
+  }
+
+  .lines th,
+  .lines td {
+    display: block;
+    padding: 0;
+    border: 0;
+  }
+
+  .lines tbody th {
+    font-weight: 500;
+    overflow-wrap: anywhere;
+  }
+
+  .lines td:empty,
+  .lines td.noTax {
+    display: none;
+  }
+
+  .lines td:global(.num):not(:empty) {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    column-gap: var(--space-4);
+  }
+
+  .lines td:global(.num)::before {
+    content: attr(data-label);
+    grid-row: 1 / span 2;
+    text-align: left;
+    color: var(--text-muted);
+  }
+
+  .lines td:global(.num) > * {
+    grid-column: 2;
+  }
+
+  .lines .tax {
+    min-width: 0;
+    margin-top: var(--space-1);
+    padding-top: var(--space-1);
+    border-top: 1px solid var(--line);
+  }
+
+  .lines .sum {
+    border-top: 2px solid var(--line-strong);
+  }
+
+  .lines .sum th,
+  .lines .sum td {
+    border: 0;
+  }
 }
 
 .technical {
