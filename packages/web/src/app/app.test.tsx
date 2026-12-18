@@ -275,9 +275,9 @@ describe('the shell', () => {
     mockApi(signedInRoutes());
     const user = userEvent.setup();
     renderApp('/settings');
-    await user.selectOptions(await screen.findByLabelText('Darstellung'), 'dark');
+    await user.selectOptions(await screen.findByLabelText('Hell / Dunkel'), 'dark');
     expect(document.documentElement.dataset['theme']).toBe('dark');
-    await user.selectOptions(screen.getByLabelText('Darstellung'), 'system');
+    await user.selectOptions(screen.getByLabelText('Hell / Dunkel'), 'system');
     expect(document.documentElement.dataset['theme']).toBeUndefined();
   });
 });

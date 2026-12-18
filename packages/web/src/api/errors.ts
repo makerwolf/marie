@@ -8,6 +8,8 @@ export interface ErrorBody {
   readonly attemptsLeft?: number;
   /** Eight hex characters of a 500: the operator's log has the detail under the same reference. */
   readonly ref?: string;
+  /** What a refusal lists (the problems of a theme file): the server's JSON as it came, read by the screen that knows its shape. */
+  readonly problems?: unknown;
 }
 
 /** The server answered with an error status. */
@@ -18,6 +20,7 @@ export class ApiError extends Error {
   readonly retryAfterSeconds: number | undefined;
   readonly attemptsLeft: number | undefined;
   readonly ref: string | undefined;
+  readonly problems: unknown;
 
   constructor(status: number, body: ErrorBody) {
     super(body.message);
@@ -28,6 +31,7 @@ export class ApiError extends Error {
     this.retryAfterSeconds = body.retryAfterSeconds;
     this.attemptsLeft = body.attemptsLeft;
     this.ref = body.ref;
+    this.problems = body.problems;
   }
 
   /** A command was refused by a business rule: the request was fine, the books say no. */
@@ -63,6 +67,7 @@ export function parseErrorBody(raw: unknown, status: number, retryAfterHeader: s
       ...(retry !== undefined && { retryAfterSeconds: retry }),
       ...(attempts !== undefined && { attemptsLeft: attempts }),
       ...(typeof e['ref'] === 'string' && { ref: e['ref'] }),
+      ...(e['problems'] !== undefined && { problems: e['problems'] }),
     };
   }
   return { reason: 'unexpected_response', message: `HTTP ${status}`, ...(header !== undefined && { retryAfterSeconds: header }) };

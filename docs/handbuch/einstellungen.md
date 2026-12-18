@@ -245,8 +245,7 @@ laden** holt mehr.
 - **Zugang**: Name, E-Mail-Adresse, Organisation und **Rolle** (**Inhaber**, **Mitarbeit**, **Nur Lesen
   (Steuerberatung)**). Wer nur lesen darf, sieht den Hinweis **Sie haben Lesezugriff** und die Liste
   seiner Berechtigungen.
-- **Sprache und Darstellung**: Sprache und Darstellung (**Wie das System**, **Hell**, **Dunkel**); gilt
-  nur für diesen Browser.
+- **Erscheinungsbild**: Sprache, Farbschema und Hell oder Dunkel; siehe den nächsten Abschnitt.
 - **Angemeldete Geräte**: die Sitzungen, mit Gerät, Adresse und letzter Aktivität. **Beenden** meldet
   ein Gerät ab, **Alle anderen beenden** alle außer diesem. **Angemeldet bleiben für (Tage)**
   bestimmt, wie lange eine Anmeldung mit "Angemeldet bleiben" gilt (höchstens der angezeigte Wert); es
@@ -258,6 +257,71 @@ laden** holt mehr.
   neue App einrichten, **Neue App bestätigen**. Bis dahin gilt die alte App. Danach bekommen Sie neue
   Wiederherstellungscodes, und alle anderen Geräte werden abgemeldet.
 - **Neue Wiederherstellungscodes**: **Neue Codes erzeugen**; die bisherigen werden ungültig.
+
+## Erscheinungsbild und Farbschemata
+
+Der Abschnitt **Erscheinungsbild** hat drei Wahlfelder:
+
+- **Sprache**: gilt nur für diesen Browser.
+- **Hell / Dunkel** (**Wie das System**, **Hell**, **Dunkel**): gilt nur für diesen Browser. Auf dem Laptop
+  kann es dunkel sein und auf dem Telefon hell. Die Wahl **Wie das System** folgt der Einstellung des
+  Geräts.
+- **Farbschema**: gehört zu Ihrer Person und gilt auf jedem Gerät, auf dem Sie sich anmelden. Es ändert
+  die Farben und sonst nichts: keine Schrift, keine Abstände.
+
+Bei **Farbschema** haben Sie die Wahl:
+
+- **Keine Wahl**: MARIE zeigt seine Standardfarben. Wünscht das System mehr Kontrast, nimmt MARIE das
+  Farbschema **Hoher Kontrast**.
+- Die Farbschemata von MARIE: **Standard**, **Hoher Kontrast**, **Wald** und **Graphit**, jeweils hell
+  und dunkel. Wer **Standard** wählt, behält die Standardfarben auch dann, wenn das System mehr Kontrast
+  wünscht.
+- Ihre eigenen Farbschemata, falls Sie welche hochgeladen haben.
+
+Die Wahl gilt sofort. Hat ein Farbschema nur eine Variante (nur hell oder nur dunkel), ist **Hell / Dunkel**
+gesperrt, und ein Satz sagt, warum. Die Anmeldeseite zeigt dieses Gerät mit den zuletzt geladenen Farben;
+sie bleiben nach dem Abmelden erhalten, wie die Sprache. Die Seiten, auf denen ein Agent um Zugriff
+bittet, sehen für alle gleich aus. Dokumente wie Rechnungen ändern sich nicht: dafür sind die Layouts da.
+
+### Eigene Farbschemata
+
+Ein Farbschema ist eine Datei mit Farben. Unter **Eigene Farbschemata** laden Sie eine `.json`-Datei hoch
+(höchstens 16 KB). Jede Datei wird ein neues Farbschema; es gibt höchstens 20 pro Person. Pro Farbschema
+können Sie **Umbenennen**, **Herunterladen** und **Löschen**. Vor dem Löschen fragt MARIE; war das
+Farbschema gewählt, ist danach keines gewählt. Unter **Vorlagen** laden Sie die Farbschemata von MARIE als
+Ausgangspunkt herunter.
+
+Ein Beispiel:
+
+```json
+{
+  "format": "marie-theme",
+  "version": 1,
+  "name": "Wald",
+  "light": { "accent": "#1f6b3a", "bg": "#faf9f5" },
+  "dark": { "accent": "#7fd39a" }
+}
+```
+
+- `format` und `version` stehen immer so da. `name` hat 1 bis 60 Zeichen.
+- `light`, `dark` oder beide. Fehlt eine Farbe, nimmt MARIE die Farbe des Standards für dieselbe Variante.
+  Eine kurze Datei genügt also.
+- Die Farben heißen `bg`, `surface`, `surface-sunken`, `line`, `line-strong`, `text`, `text-muted`,
+  `accent`, `accent-hover`, `on-accent`, `accent-soft`, `danger`, `danger-soft`, `ok`, `ok-soft`, `warn`,
+  `warn-soft`, `focus`, `shadow` und `backdrop`. Jedes andere Wort ist ein Fehler.
+- Eine Farbe hat die Form `#rrggbb`. Nur `backdrop` darf auch `#rrggbbaa` haben. Andere Schreibweisen wie
+  `red` oder `rgb(…)` gibt es nicht.
+
+Eine Datei, die nicht stimmt, nimmt MARIE nicht auf und sagt, was fehlt. Eine Datei mit zu wenig Kontrast
+nimmt MARIE ebenfalls nicht auf. MARIE bleibt bei der Stufe AA der WCAG 2.2: Text, Akzent-, Gefahr-,
+Erfolgs- und Warnfarbe brauchen 4,5 : 1 gegen die Flächen, Rahmenlinie (`line-strong`) und Fokusring
+(`focus`) 3 : 1. Die Meldung nennt jedes Farbpaar mit Variante, gefundenem und nötigem Verhältnis, zum
+Beispiel "Hell: text-muted auf bg, gefunden 1,60 : 1, nötig 4,5 : 1". Ändern Sie die Farben und laden Sie
+die Datei neu hoch.
+
+Ein gespeichertes Farbschema bleibt in Gebrauch, auch wenn es nach einer Aktualisierung von MARIE nicht
+mehr besteht (zum Beispiel weil MARIE eine neue Farbe eingeführt hat). Dann zeigt der Abschnitt eine
+Warnung mit den Farbpaaren. Laden Sie die Datei herunter, ergänzen Sie sie und laden Sie sie wieder hoch.
 
 ## Für Agenten
 
@@ -285,6 +349,8 @@ Siehe [befehle/organization_profile.md](befehle/organization_profile.md),
 - Das Lesen der Originaldatei eines Dokuments, das beim Import herausfällt, steht nicht im
   Zugriffsprotokoll; das Protokoll kennt nur gespeicherte Dateien.
 - Es gibt keine Seite, die das Steuerprofil anzeigt oder ändert.
+- Farbschemata lassen sich nur als Datei anlegen; einen Editor mit Vorschau gibt es noch nicht. Sprache und
+  Hell / Dunkel sind pro Browser, nicht pro Person; ein Standard für die ganze Installation fehlt.
 - Eine Änderung der Fahrzeuge lädt das Formular der Zuordnung im Import neu und verwirft nicht
   gespeicherte Eingaben; die Kommandozeile des Imports kennt keine Fahrzeuge.
 - Der Wechsel zwischen Brutto- und Nettoverrechnung der Umsatzsteuer ist nicht möglich, sobald
@@ -297,4 +363,5 @@ Siehe [befehle/organization_profile.md](befehle/organization_profile.md),
   [eroeffnung.md](eroeffnung.md), [import-sevdesk.md](import-sevdesk.md), [privat.md](privat.md)
 - [ADR-0019](../adr/0019-reopening-issued-invoices.md), [ADR-0038](../adr/0038-proposals-for-the-import-mappings.md),
   [ADR-0039](../adr/0039-scan-to-pay-code-on-invoices.md),
-  [ADR-0040](../adr/0040-private-withdrawals-deposits-and-income-tax.md)
+  [ADR-0040](../adr/0040-private-withdrawals-deposits-and-income-tax.md),
+  [ADR-0061](../adr/0061-themes-as-files-of-the-person.md)
