@@ -313,7 +313,8 @@ A card payment is booked a day or more after the purchase, and its text names th
   with its closing dot, `DD.MM.YY`, `DD.MM.YYYY`, `DD.MM` before a time, or the ISO date. A written year must be the
   candidate's. Without a year only a date on the booking date or at most 31 days before it is looked for.
 - A hit counts as a date distance of 0 in both directions (`rankCandidates`, `rankMovementsForReceipt`,
-  `strongMatchIndex`) and gives the reason `date_in_remittance` in place of `date_distance`.
+  `strongMatchIndex`) and gives the reason `date_in_remittance`; `date_distance` follows it with the days to the booking
+  date, as a third reason for the person (the owner, 2026-12-19), not for the order.
 - The step does not change: an equal amount with the date in the text stays step 5 and is never "very likely".
 
 Limits: other ways of writing a date (`21/01`, `21JAN`, `210125`) are not read; for an invoice the date is its due

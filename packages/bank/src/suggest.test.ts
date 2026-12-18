@@ -159,6 +159,7 @@ describe('ranking', () => {
     expect(ranked[0]?.reasons).toEqual([
       { code: 'amount_equal', amount: 120_00 },
       { code: 'date_in_remittance', date: '2026-05-20' },
+      { code: 'date_distance', days: 2 },
     ]);
     expect(ranked[1]?.reasons).toContainEqual({ code: 'date_distance', days: 1 });
     // The amount alone stays step 5: never a strong match.
