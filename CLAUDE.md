@@ -1284,7 +1284,21 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   invented lines only, the benchmark was not run again, and the wording of
   the parking ticket that showed it is not known.
 
+- Rows of an item table add up (built 2026-12-18, no migration, ADR-0060 "As
+  built (2026-12-18, rows of an item table)", `text-rules-6`): a line with
+  one rate, base, tax and their sum is a row; two or more rows that together
+  are a labelled total are the breakdown, one row per rate. The receipt gets
+  one line per rate, not one per row; a table without the sum on each line
+  is read as before; the benchmark was not run again; receipts read before
+  keep their values until read again.
+
 ## Waiting for the owner
+
+- Leasing invoice read with its total (2026-12-18): restart the server (no
+  migration, no `pnpm web:build`); the installation on port 3950:
+  `deploy/marie update`. Open the leasing invoice of December 2026 and use
+  "Noch einmal lesen lassen": gross should be the amount the bank debited,
+  and the dialog "Beleg buchen" should then propose that movement.
 
 - Card number as document number (2026-12-18): `pnpm web:build` is not
   needed, restart the server; the installation on port 3950: `deploy/marie
