@@ -375,6 +375,7 @@ export const bankEn: Record<keyof typeof bankDe, string> = {
   'bankSuggest.reason.name.contains': 'One name contains the other: "{transactionName}" and "{candidateName}".',
   'bankSuggest.reason.name.overlap': 'The names are similar: "{transactionName}" and "{candidateName}".',
   'bankSuggest.reason.date': '{days, plural, =0 {The same day as the date of the invoice or receipt.} one {# day from the date of the invoice or receipt.} other {# days from the date of the invoice or receipt.}}',
+  'bankSuggest.reason.dateInText': 'The date of the invoice or receipt ({date}) stands in the text of the bank movement.',
 
   'bankFind.title': 'Find an invoice or receipt',
   'bankFind.label': 'Search',

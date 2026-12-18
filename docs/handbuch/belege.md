@@ -339,7 +339,8 @@ Die Prüfseite zeigt dann den Hinweis **Buchung storniert** mit dem Datum des St
 
 Beim Öffnen sucht der Dialog unter den offenen Bewegungen aller aktiven Bankkonten die Zahlung zu diesem Beleg. Es
 gelten dieselben festen Regeln wie auf der Bankseite ([bank.md](bank.md)): Nummer im Verwendungszweck, Betrag, IBAN,
-Name, Abstand der Daten. Die Gründe stehen bei jeder Bewegung. Bis die Antwort da ist, ist **Entwurf erstellen und
+Name, Abstand der Daten (steht das Belegdatum im Buchungstext der Bewegung, etwa bei einer Kartenzahlung, gilt das
+wie derselbe Tag). Die Gründe stehen bei jeder Bewegung. Bis die Antwort da ist, ist **Entwurf erstellen und
 ansehen** gesperrt.
 
 - **Passende Kontobewegungen**: Eine Bewegung, die **sehr wahrscheinlich** passt, steht oben und ist schon gewählt.

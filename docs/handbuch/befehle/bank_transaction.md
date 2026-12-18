@@ -1347,6 +1347,9 @@ Eingabe:
     } | {
       code: "date_distance";
       days: number;
+    } | {
+      code: "date_in_remittance";
+      date: string;
     })[];
     strong: boolean;
   }[];
@@ -1480,6 +1483,9 @@ Eingabe:
     } | {
       code: "date_distance";
       days: number;
+    } | {
+      code: "date_in_remittance";
+      date: string;
     })[];
     strong: boolean;
   }[];
@@ -1545,6 +1551,9 @@ Eingabe:
     } | {
       code: "date_distance";
       days: number;
+    } | {
+      code: "date_in_remittance";
+      date: string;
     })[];
     strong: boolean;
   }[];
@@ -1595,6 +1604,9 @@ Eingabe:
     } | {
       code: "date_distance";
       days: number;
+    } | {
+      code: "date_in_remittance";
+      date: string;
     })[];
   }[];
   accounts: {
@@ -1664,6 +1676,9 @@ Eingabe:
     } | {
       code: "date_distance";
       days: number;
+    } | {
+      code: "date_in_remittance";
+      date: string;
     })[];
   }[];
   searchCut: boolean;
