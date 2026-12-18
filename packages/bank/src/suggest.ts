@@ -60,7 +60,7 @@ export type SuggestReason =
   | { readonly code: 'iban_known'; readonly iban: string; readonly source: 'receipt_hint' | 'earlier_payment' }
   | { readonly code: 'name_close'; readonly transactionName: string; readonly candidateName: string; readonly how: 'equal' | 'contains' | 'overlap' }
   | { readonly code: 'date_distance'; readonly days: number }
-  /** The date of the candidate stands in the text of the transaction; it takes the place of `date_distance` and counts as no distance. */
+  /** The date of the candidate stands in the text of the transaction: for the order it counts as no distance. `date_distance` follows it and still says how far the booking date lies away. */
   | { readonly code: 'date_in_remittance'; readonly date: string };
 
 export interface RankedCandidate {
@@ -187,9 +187,10 @@ export function rankCandidates(transaction: SuggestTransaction, candidates: read
     }
     if (step === undefined) return;
     const written = dateInRemittance(transaction.bookingDate, candidate.date, transaction.remittances);
-    const distance = written ? 0 : dayDistance(transaction.bookingDate, candidate.date);
+    const days = dayDistance(transaction.bookingDate, candidate.date);
+    const distance = written ? 0 : days;
     if (written) reasons.push({ code: 'date_in_remittance', date: candidate.date as string });
-    else if (distance !== Number.MAX_SAFE_INTEGER) reasons.push({ code: 'date_distance', days: distance });
+    if (days !== Number.MAX_SAFE_INTEGER) reasons.push({ code: 'date_distance', days });
     ranked.push({ candidate, step, reasons, distance, index });
   });
   ranked.sort((a, b) => a.step - b.step || a.distance - b.distance || a.index - b.index);

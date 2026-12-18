@@ -33,6 +33,8 @@ describe('defaultChoice', () => {
     const pick = (suggestions: SuggestAnswer['suggestions'], extra: Partial<SuggestAnswer> = {}) => defaultChoice(offer({ answer: answer({ suggestions, ...extra }) }), false);
     expect(pick([at('t1', 'text')])).toBe('mov:t1');
     expect(pick([at('t1', 'text'), at('t2', 1)])).toBe('mov:t1');
+    // The days to the booking date follow the date in the text and do not count against it.
+    expect(pick([{ ...at('t1', 'text'), reasons: [equal, { code: 'date_in_remittance' as const, date: '2026-05-10' }, { code: 'date_distance' as const, days: 2 }] }, at('t2', 1)])).toBe('mov:t1');
     expect(pick([at('t1', 2), at('t2', 9)])).toBe('mov:t1');
     // A tie, a far date without the number, no date, or a differing amount: the bank account only.
     expect(pick([at('t1', 2), at('t2', 2)])).toBe('acct:a2');
