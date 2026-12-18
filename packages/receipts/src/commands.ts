@@ -34,7 +34,7 @@ import { bookReceipt } from './commands-booking.js';
 import { registerExtractionSettingsCommands } from './commands-extraction-settings.js';
 import { registerReceiptImportAndFileCommands } from './commands-import-files.js';
 import { intraCommunityPurchaseCodeOf, proposalEnvironmentOf, registerReceiptProposalCommands, taxCodeRatesOf } from './commands-proposals.js';
-import { supplierKeyOf } from './supplier-history.js';
+import { describeFromHistory, supplierKeyOf } from './supplier-history.js';
 import { namesUnrelated } from './supplier-name.js';
 import { registerReceiptSeriesCommands } from './commands-series.js';
 import {
@@ -116,6 +116,9 @@ function receiptStateOf(receipt: ReceiptDetail): string {
   const { files: _files, entries: _entries, extraction: _extraction, reviewedAt: _reviewedAt, extractionHint: _extractionHint, ...rest } = receipt;
   return sha256Hex(new TextEncoder().encode(JSON.stringify(rest)));
 }
+
+/** The longest description of a line (as in the extraction). */
+const LINE_DESCRIPTION_MAX = 300;
 
 export function registerReceiptCommands(registry: CommandRegistry, countries: CountryRegistry, options: ReceiptCommandOptions = {}): void {
   const maxFileBytes = options.maxFileBytes ?? DEFAULT_MAX_FILE_BYTES;
@@ -341,7 +344,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         'The lines of the receipt (with their categories, tax codes, private shares and asset choices) are REPLACED by the lines the run proposes, but only if the run proposes at least one; a run without lines leaves the lines alone. ' +
         'The receipt stays in needs_review. A failed run changes nothing on the receipt and is stored as a failed run; if the receipt was changed or left needs_review while the model read, the run is stored and not applied (outcome not_applied). ' +
         'Earlier runs stay stored; receipt.get shows the newest one. For a receipt in the inbox replace changes nothing. ' +
-        'extractionHint (optional, at most 200 characters) is stored on the receipt first and used by the assigning step; null or empty clears it, absent keeps it. ' +
+        'extractionHint (optional, at most 200 characters) is stored on the receipt first and used by the assigning step; it is also the description of the line when the reading gives exactly one line; null or empty clears it, absent keeps it. ' +
         'Refused: no_provider (the organization has not turned a model on: extractionState.setting is not ollama), replace_required (the receipt is in needs_review and replace was not given: reading again overwrites what a person entered), ' +
         'wrong_status (the receipt is neither in the inbox nor in needs_review: a ready receipt goes back to review first with receipt.update, a booked, rejected or imported one is not read), ' +
         'structured_run (its values were read from a structured e-invoice: the model is never used for those), series_receipt (the receipt belongs to a receipt series), file_not_found (no file), ' +
@@ -551,13 +554,14 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           const key = vatId.startsWith(own) ? null : await intraCommunityPurchaseCodeOf(context, countries, on);
           if (key !== null) noteCode = { taxCodeKey: key };
         }
+        // The supplier history serves the categories and the descriptions of the lines (ADR-0057); a receipt of a series has none.
+        const supplier = supplierKeyOf({ supplierName: proposal.patch.supplierName ?? receipt.supplierName, supplierVatId: proposal.patch.supplierVatId ?? receipt.supplierVatId });
+        const history = supplier === null || receipt.series !== null ? [] : await repo.supplierHistory({ direction: receipt.direction, excludeReceiptId: receipt.id, supplier });
         if (withCategories) {
           // The categories are checked here, against the books of this organization (active, of the receipt's direction), and the tax codes follow the rules of
           // the supplier history (ADR-0057 section 5): what earlier receipts of the supplier had, else the default code of the category, never at 0 %.
           const accounts = new Map((await context.tx.get(LEDGER_STORE).listAccounts({ activeOnly: false })).map((account) => [account.id, account]));
           const rates = await taxCodeRatesOf(context, countries, receipt.direction, on);
-          const supplier = supplierKeyOf({ supplierName: proposal.patch.supplierName ?? receipt.supplierName, supplierVatId: proposal.patch.supplierVatId ?? receipt.supplierVatId });
-          const history = supplier === null ? [] : await repo.supplierHistory({ direction: receipt.direction, excludeReceiptId: receipt.id, supplier });
           proposal = proposeFromPrediction(
             prediction,
             receipt.kind,
@@ -567,6 +571,14 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
           );
         } else if (noteCode !== null) {
           proposal = proposeFromPrediction(prediction, receipt.kind, receipt.direction, undefined, noteCode);
+        }
+        // The description of the lines: the person's hint for a single line, else the text of the same document earlier from this supplier (ADR-0057).
+        const hint = receipt.extractionHint?.trim() ?? '';
+        if (proposal.lines.length === 1 && hint !== '') {
+          proposal = { ...proposal, lines: proposal.lines.map((line) => ({ ...line, description: hint.slice(0, LINE_DESCRIPTION_MAX) })) };
+        } else {
+          const described = describeFromHistory(proposal.lines, history);
+          if (described !== null) proposal = { ...proposal, lines: proposal.lines.map((line, index) => ({ ...line, description: described[index] ?? line.description })) };
         }
         const problemsOfRun = [
           ...proposal.problems,

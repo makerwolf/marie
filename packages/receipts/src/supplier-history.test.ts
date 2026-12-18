@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
   agreedCategory,
+  describeFromHistory,
+  isRealDescription,
   normalizeSupplierName,
   normalizeVatId,
   pickHistory,
@@ -131,7 +133,7 @@ describe('proposeFromHistory', () => {
       createdAt: `${date}T10:00:00Z`,
       supplierName: 'Muster',
       supplierVatId: null,
-      lines: lines.map((line, index) => ({ position: index + 1, accountId: fuel, taxCodeKey: 'XX:std', net: 100_00, tax: 20_00, ...line })),
+      lines: lines.map((line, index) => ({ position: index + 1, accountId: fuel, taxCodeKey: 'XX:std', net: 100_00, tax: 20_00, description: null, ...line })),
     };
   };
   const line = { position: 1, net: 100_00, tax: 20_00 };
@@ -212,5 +214,43 @@ describe('pickHistory', () => {
       make('x', '2026-06-01', '2026-06-01T00:00:00Z', 'Other'),
     ];
     expect(pickHistory(key, candidates).map((r) => r.id)).toEqual(['e', 'd', 'c', 'b', 'a']);
+  });
+});
+
+describe('describeFromHistory', () => {
+  const receipt = (id: string, lines: Array<{ net: number; tax: number; description: string | null }>): SupplierHistoryReceipt => ({
+    id,
+    issueDate: '2026-01-01',
+    createdAt: '2026-01-01T10:00:00Z',
+    supplierName: 'Muster',
+    supplierVatId: null,
+    lines: lines.map((line, index) => ({ position: index + 1, accountId: null, taxCodeKey: null, ...line })),
+  });
+  const now = [{ net: 100_00, tax: 20_00 }, { net: 50_00, tax: 0 }];
+
+  it('takes the descriptions of the newest receipt with the same amounts at every position', () => {
+    const history = [
+      receipt('new', [{ net: 100_00, tax: 20_00, description: 'Miete' }, { net: 50_00, tax: 0, description: 'Versicherung' }]),
+      receipt('old', [{ net: 100_00, tax: 20_00, description: 'Alt' }, { net: 50_00, tax: 0, description: 'Alt 2' }]),
+    ];
+    expect(describeFromHistory(now, history)).toEqual(['Miete', 'Versicherung']);
+  });
+  it('skips a newer receipt that does not fit and gives null when none fits', () => {
+    const other = receipt('x', [{ net: 100_00, tax: 20_00, description: 'Nur eine' }]);
+    const changed = receipt('y', [{ net: 100_00, tax: 20_01, description: 'Anderer Betrag' }, { net: 50_00, tax: 0, description: 'B' }]);
+    const fits = receipt('z', [{ net: 100_00, tax: 20_00, description: 'A' }, { net: 50_00, tax: 0, description: 'B' }]);
+    expect(describeFromHistory(now, [other, changed, fits])).toEqual(['A', 'B']);
+    expect(describeFromHistory(now, [other, changed])).toBeNull();
+    expect(describeFromHistory([], [fits])).toBeNull();
+  });
+  it('gives null for an earlier description that is no real text', () => {
+    const history = [receipt('a', [{ net: 100_00, tax: 20_00, description: '20 %' }, { net: 50_00, tax: 0, description: 'Versicherung' }])];
+    expect(describeFromHistory(now, history)).toEqual([null, 'Versicherung']);
+  });
+});
+
+describe('isRealDescription', () => {
+  it.each([[null, false], ['', false], ['  ', false], ['–', false], ['-', false], ['20 %', false], ['13,5 %', false], ['13.5%', false], ['Leasingrate', true], ['20 % Rabatt', true]])('%j is %s', (text, expected) => {
+    expect(isRealDescription(text)).toBe(expected);
   });
 });

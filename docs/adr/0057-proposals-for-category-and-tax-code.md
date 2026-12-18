@@ -354,3 +354,25 @@ on, the booking without a document on the bank page does not.
 - Limits: the field is not offered for a booking without a document; the extraction, the e-invoice reading and the import are
   unchanged; not seen on a real phone or in English by eye (the e2e test of the phone review takes its accessibility check
   with the date field scrolled into clear view, because the longer form moved it under the sticky bar).
+
+## As built (2026-12-18, description from the hint and from earlier receipts)
+
+When a reading is applied (`receipt.store_extraction`, job channel), the description of the proposed lines is chosen in this
+order, after the proposal is final (also with a document note and without categories):
+
+1. The hint of the person (`extractionHint`, read from the receipt when the run is stored): when the proposal has exactly one
+   line, its description is the hint, cut to 300 characters. With several lines the hint changes nothing.
+2. The supplier history, where rule 1 did not apply: the newest earlier receipt of the same supplier (booked or imported, same
+   direction, the five of `pickHistory`, newest first by document date, then creation) with the same number of lines and, at
+   every position, the same net and tax. Each line takes the description of the earlier line at its position, but only a real
+   text: not empty, not "-" or the en dash, not a bare rate text such as "20 %" or "13,5 %". A line whose earlier description is
+   not real keeps what it has. Pure function `describeFromHistory` in `supplier-history.ts`; `HistoryLine` carries
+   `description`.
+3. Otherwise the subject of the document, else the rate text, as before.
+
+The subjects handed to the assigning step stay the document's subjects. The history is now fetched whenever a supplier key
+exists and the receipt belongs to no series (before: only with categories).
+
+Limits: no mark on the page says where a description came from; the history rule needs equal net and tax at every position, so a
+changed amount gives no description; a hint is not used for several lines; receipts read before keep their text until read again;
+the person's hint is not rewritten by a model.
