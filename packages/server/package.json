@@ -30,6 +30,7 @@
     "@marie/ledger": "workspace:*",
     "@marie/mcp-server": "workspace:*",
     "@marie/receipts": "workspace:*",
+    "@marie/shared-ui": "workspace:*",
     "@marie/storage-disk": "workspace:*",
     "fflate": "0.8.3",
     "jose": "6.2.17",
@@ -37,7 +38,6 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@marie/shared-ui": "workspace:*",
     "@modelcontextprotocol/client": "2.4.0",
     "@napi-rs/canvas": "^1.2.1",
     "@types/nodemailer": "^8.0.2",
