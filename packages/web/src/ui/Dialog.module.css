@@ -34,6 +34,11 @@
   width: min(40rem, calc(100vw - 2rem));
 }
 
+/* The lines of a booking: room for four columns without wrapping the tax column. */
+.entry {
+  width: min(56rem, calc(100vw - 2rem));
+}
+
 /* A table of several columns: as wide as the screen allows, the table scrolls sideways inside if it must. */
 .table {
   width: min(72rem, calc(100vw - 2rem));

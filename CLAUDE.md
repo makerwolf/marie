@@ -1303,6 +1303,15 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   reading again replaces a description the person typed; never run with a
   real model; the handbook sentences were not read by the owner.
 
+- Lines of a booking with more room (built 2026-12-18, web only, no
+  migration): the dialog "Beleg buchen" is 56rem wide from its preview on;
+  in the tax column a label and its value stay on one line; where the table
+  itself is narrower than 34rem (a phone, a narrow dialog) every line is a
+  small card, on every page that shows the lines of an entry. Seen in e2e
+  screenshots (book preview on a desktop; journal detail and reversal dialog
+  at 360 px), not on a real phone; the book preview itself was not captured
+  at phone width; the other dialogs with entry lines keep their width.
+
 ## Waiting for the owner
 
 - Leasing invoice read with its total (2026-12-18): restart the server (no

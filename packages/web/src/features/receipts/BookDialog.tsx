@@ -332,7 +332,7 @@ export function BookDialog({
     ) : undefined;
 
   return (
-    <Dialog open={open} onClose={onClose} labelledBy={titleId} wide footer={footer}>
+    <Dialog open={open} onClose={onClose} labelledBy={titleId} wide={step === 'form' ? true : 'entry'} footer={footer}>
       <div className="stack">
         <h2 id={titleId}>{step === 'form' ? w('book.title') : step === 'preview' ? t('book.preview.title') : w('book.done.title')}</h2>
 
