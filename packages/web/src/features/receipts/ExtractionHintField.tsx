@@ -30,6 +30,7 @@ export function ExtractionHintField({
   testId,
   readOnly = false,
   autoFocus = false,
+  onEnter,
 }: {
   value: string;
   onChange: (value: string) => void;
@@ -38,6 +39,8 @@ export function ExtractionHintField({
   testId?: string;
   readOnly?: boolean;
   autoFocus?: boolean;
+  /** Enter with no suggestion highlighted, for a field that stands in no form (a dialog with its own confirm button): it confirms as the button would. */
+  onEnter?: () => void;
 }) {
   const { t } = useI18n();
   const used = useQuery({ ...commandQuery('receipt.extraction_hints', {}, 0), refetchOnMount: 'always' });
@@ -67,6 +70,10 @@ export function ExtractionHintField({
     } else if (event.key === 'Enter' && shown && current >= 0) {
       event.preventDefault();
       choose(results[current]);
+    } else if (event.key === 'Enter' && onEnter !== undefined && !event.nativeEvent.isComposing) {
+      event.preventDefault();
+      setOpen(false);
+      onEnter();
     } else if (event.key === 'Escape' && shown) {
       // Closes the list only: a dialog around the field must not close with it.
       event.preventDefault();
