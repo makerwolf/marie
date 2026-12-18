@@ -129,6 +129,13 @@ describe('the marks of the lines (ADR-0057 section 6)', () => {
     expect(fieldsToLookAt(one, all)).toBe(0);
   });
 
+  it('marks a category the run took from the supplier history quietly, also after a reload (no live proposal needed)', () => {
+    const one = run([held('lineCategories', [{ position: 1, reason: 'from_history' }, { position: 2, reason: 'assigned_from_subject' }])]);
+    expect(lineMarksOf(one).get(1)).toEqual({ account: 'history' });
+    expect(lineMarksOf(one).get(2)).toEqual({ account: 'content' });
+    expect(fieldsToLookAt(one)).toBe(1);
+  });
+
   it('takes the mark away from a line the person changed, and keeps the others', () => {
     const one = run([content([1, 2])]);
     const changed = state({ untouched: (position) => position !== 1 });

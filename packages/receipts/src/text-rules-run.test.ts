@@ -444,6 +444,10 @@ describe('the second invoice of a supplier gets category and tax code without a 
     expect(await run(env, 'receipt.get', { id: second['id'] })).toMatchObject({ supplierName: 'Muster Handels GmbH', extraction: { method: 'rules' } });
     const proposals = await run(env, 'receipt.line_proposals', { receiptId: second['id'] });
     expect(proposals).toMatchObject({ source: 'history', supplierReceipts: 1, lines: [{ position: 1, accountId: cost.id, taxCodeKey: 'XX:vat.in' }] });
+    // the run itself took the history's category (no model needed) and says so, so the page marks it quietly after a reload
+    const got = await run(env, 'receipt.get', { id: second['id'] });
+    expect(got['lines']).toMatchObject([{ accountId: cost.id, taxCodeKey: 'XX:vat.in' }]);
+    expect((got['extraction'].fields as { name: string; held?: unknown }[]).find((entry) => entry.name === 'lineCategories')?.held).toEqual([{ position: 1, reason: 'from_history' }]);
   });
 });
 

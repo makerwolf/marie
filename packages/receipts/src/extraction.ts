@@ -14,7 +14,7 @@ import type {
   StoredExtractionField,
 } from './repository.js';
 import { kindFitsDirection } from './repository.js';
-import { proposeTaxCode, type ProposalEnvironment, type SupplierHistoryReceipt, type TaxCodeSource } from './supplier-history.js';
+import { proposeFromHistory, proposeTaxCode, type ProposalEnvironment, type SupplierHistoryReceipt, type TaxCodeSource } from './supplier-history.js';
 
 /** A predicted value with an optional rule value in [0, 1] and the codes behind it. `value: null`: the document does not have it. */
 export interface PredictedField<T> {
@@ -288,19 +288,32 @@ export function lineSubjectsOf(prediction: ModelPrediction): (string | null)[] {
  * `check` on the page, never quiet (a model chose the category, from words).
  */
 function assignCategories(lines: NewReceiptLine[], assignment: LineAssignment, fields: StoredExtractionField[]): void {
-  const categories: { position: number; accountId: string }[] = [];
+  const categories: { position: number; accountId: string; source?: 'history' }[] = [];
   const codes: { position: number; taxCodeKey: string; source: LineTaxCodeSource }[] = [];
+  // The history decides before the content, when it agrees (ADR-0057 "As built (2026-12-18, history before content)"): it needs no model.
+  const fromHistory =
+    assignment.history.length === 0
+      ? []
+      : proposeFromHistory(
+          lines.map((line, index) => ({ position: index + 1, net: line.net, tax: line.tax })),
+          assignment.history,
+          assignment.environment,
+        ).lines;
   lines.forEach((line, position) => {
-    const accountId = assignment.categories[position] ?? null;
+    const historyId = fromHistory[position]?.accountId ?? null;
+    const modelId = assignment.categories[position] ?? null;
+    const byHistory = historyId !== null;
+    const accountId = byHistory ? historyId : modelId;
     if (accountId === null || !assignment.environment.categoryUsable(accountId)) return;
     const code = proposeTaxCode({ position: position + 1, net: line.net, tax: line.tax }, accountId, assignment.history, assignment.environment);
     lines[position] = { ...line, accountId, taxCodeKey: code.taxCodeKey };
     // positions are the stored ones: from 1
-    categories.push({ position: position + 1, accountId });
+    categories.push({ position: position + 1, accountId, ...(byHistory && { source: 'history' as const }) });
     if (code.taxCodeKey !== null && code.source !== null) codes.push({ position: position + 1, taxCodeKey: code.taxCodeKey, source: code.source });
   });
   if (categories.length === 0) return;
-  fields.push({ name: 'lineCategories', value: categories, confidence: null, reasons: ['assigned_from_subject'] });
+  const reasons = [...(categories.some((entry) => entry.source !== 'history') ? ['assigned_from_subject'] : []), ...(categories.some((entry) => entry.source === 'history') ? ['from_history'] : [])];
+  fields.push({ name: 'lineCategories', value: categories, confidence: null, reasons });
   if (codes.length > 0) fields.push({ name: 'lineTaxCodes', value: codes, confidence: null, reasons: reasonsOfCodes(codes) });
 }
 
@@ -406,7 +419,7 @@ export function heldLinePositions(receipt: ReceiptDetail, field: StoredExtractio
     if (typeof entry.position !== 'number') continue;
     const line = receipt.lines.find((candidate) => candidate.position === entry.position);
     if (line === undefined) continue;
-    if (field.name === 'lineCategories' && line.accountId === entry.accountId) held.push({ position: entry.position, reason: 'assigned_from_subject' });
+    if (field.name === 'lineCategories' && line.accountId === entry.accountId) held.push({ position: entry.position, reason: entry.source === 'history' ? 'from_history' : 'assigned_from_subject' });
     if (field.name === 'lineTaxCodes' && line.taxCodeKey === entry.taxCodeKey) held.push({ position: entry.position, reason: reasonOfSource(entry.source) });
   }
   return held;

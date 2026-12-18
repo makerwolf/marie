@@ -562,6 +562,16 @@ export class PgReceiptRepository implements ReceiptRepository {
       END)`;
   }
 
+  /**
+   * The sort key of a list that is not sorted by date, as SQL (null: the receipt lacks the value). Text keys are folded
+   * (lower case, without accents, ß as ss) and compared bytewise (`COLLATE "C"`), as the in-memory repository does.
+   */
+  #sortKeySql(sort: 'name' | 'number' | 'amount'): RawBuilder<string | number | null> {
+    if (sort === 'amount') return sql`receipt.gross_total::bigint`;
+    if (sort === 'number') return sql`(lower(NULLIF(btrim(receipt.document_number), '')) COLLATE "C")`;
+    return sql`(replace(lower(unaccent(NULLIF(btrim(receipt.supplier_name), ''))), 'ß', 'ss') COLLATE "C")`;
+  }
+
   /** The conditions of a filter: status, direction and ids always; the period, the amount and the "lacks" conditions as asked. */
   #conditions(filter: ReceiptFilter, apply: { readonly period: boolean; readonly amount: boolean; readonly lacksDate: boolean; readonly lacksAmount: boolean }): Array<RawBuilder<boolean>> {
     const conditions: Array<RawBuilder<boolean>> = [];
@@ -589,7 +599,29 @@ export class PgReceiptRepository implements ReceiptRepository {
     const conditions = this.#conditions(filter, { period: filter.missing !== 'date', amount: filter.missing !== 'amount', lacksDate: filter.missing === 'date', lacksAmount: filter.missing === 'amount' });
     let query = this.#db.selectFrom('receipt').selectAll();
     if (conditions.length > 0) query = query.where((eb) => eb.and(conditions));
-    if (filter.dateField === undefined) {
+    const sort = filter.sort ?? 'date';
+    if (sort !== 'date') {
+      // Sorted by name, number or amount: ascending for `oldest`, descending for `newest`; a receipt without the value comes last either way.
+      const descending = newest;
+      const key = this.#sortKeySql(sort);
+      if (filter.afterId !== undefined) {
+        const cursor = await this.#db
+          .selectFrom('receipt')
+          .select(sql<string | null>`${key}::text`.as('key'))
+          .where('id', '=', filter.afterId)
+          .$if(conditions.length > 0, (qb) => qb.where((eb) => eb.and(conditions)))
+          .executeTakeFirst();
+        if (cursor === undefined) return [];
+        const cursorKey = sort === 'amount' ? sql`${cursor.key}::bigint` : sql`${cursor.key}::text COLLATE "C"`;
+        const after = cursor.key === null
+          ? sql<boolean>`(${key} IS NULL AND receipt.id ${descending ? sql`<` : sql`>`} ${filter.afterId}::uuid)`
+          : descending
+            ? sql<boolean>`(${key} < ${cursorKey} OR (${key} = ${cursorKey} AND receipt.id < ${filter.afterId}::uuid) OR ${key} IS NULL)`
+            : sql<boolean>`(${key} > ${cursorKey} OR (${key} = ${cursorKey} AND receipt.id > ${filter.afterId}::uuid) OR ${key} IS NULL)`;
+        query = query.where(after);
+      }
+      query = query.orderBy(key, descending ? sql`DESC NULLS LAST` : sql`ASC NULLS LAST`).orderBy('id', descending ? 'desc' : 'asc');
+    } else if (filter.dateField === undefined) {
       if (filter.afterId !== undefined) query = query.where('id', newest ? '<' : '>', filter.afterId);
       query = query.orderBy('id', newest ? 'desc' : 'asc');
     } else {

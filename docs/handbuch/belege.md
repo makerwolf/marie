@@ -33,9 +33,21 @@ Jede Zeile der Liste zeigt die Art der Datei (PDF, PNG, JPEG, XML), den Lieferan
 Dateinamen), die Belegnummer, das Datum und den Bruttobetrag. Was noch fehlt, steht als Merkzettel daneben:
 **Lieferant fehlt**, **Datum fehlt**, **Betrag fehlt**. Ein Beleg einer wiederkehrenden Serie trägt die Marke
 **Wiederkehrend**, ein Einnahmebeleg die Marke **Einnahme** (Ausgaben tragen keine Marke; bei einem Einnahmebeleg
-steht statt **Lieferant fehlt** **Aussteller fehlt**). Die Liste ist nach dem Belegdatum geordnet, die neuesten oben; Belege ohne Belegdatum stehen zuerst, denn sie sind unfertige Arbeit. Hinter **Filter** wählt **Anzeigen** zwischen **Alle**,
+steht statt **Lieferant fehlt** **Aussteller fehlt**). Die Liste ist zunächst nach dem Belegdatum geordnet, die neuesten oben; Belege ohne Belegdatum stehen zuerst, denn sie sind unfertige Arbeit (andere Ordnungen: siehe „Die Liste sortieren“). Hinter **Filter** wählt **Anzeigen** zwischen **Alle**,
 **Ausgaben** und **Einnahmen**. Unter der Liste steht die Zahl der angezeigten Belege; **Weitere laden** holt die nächsten.
 Mit den Pfeiltasten (auf, ab, `Pos1`, `Ende`) bewegen Sie sich zwischen den Zeilen, `Enter` öffnet den Beleg.
+
+### Die Liste sortieren
+
+Über den Zeilen steht für jede Spalte eine Schaltfläche: **Name**, **Nummer**, das Datum (es heißt wie das Datum, nach dem die
+Liste filtert: **Belegdatum**, **Zahlungsdatum** oder **Leistungsdatum**) und **Betrag**. Auf einem schmalen Bildschirm stehen sie
+in einer Zeile nach „Sortieren nach“. Ein Klick sortiert nach dieser Spalte: **Name** und **Nummer** aufsteigend (A bis Z),
+**Datum** und **Betrag** absteigend (neueste und größte zuerst). Ein zweiter Klick auf die gewählte Schaltfläche kehrt die
+Richtung um; ein Pfeil zeigt, wonach und wie herum sortiert ist (ein Screenreader liest „aufsteigend“ oder „absteigend“ dazu).
+Namen werden ohne Rücksicht auf Groß- und Kleinschreibung und auf Akzente verglichen, Beträge mit Vorzeichen und in der Währung
+des Belegs ohne Umrechnung (haben die gezeigten Belege verschiedene Währungen, sagt die Seite es). Belege, denen der Name, die
+Nummer oder der Betrag fehlt, stehen in jeder Richtung am Ende. Die Wahl steht in der Adresse (`sort` und `order`, ohne sie gilt
+das Belegdatum, neueste oben) und bleibt beim Wechsel der Reiter und beim Filtern erhalten.
 
 ### Nach Zeitraum und Betrag filtern
 
@@ -195,9 +207,15 @@ Liest ein lokales Modell den Beleg ([e-rechnungen-und-auslesen.md](e-rechnungen-
 „Kfz-Kosten“ und deren üblichem **Steuercode** an. Die Kategorie trägt den Hinweis **Aus dem Inhalt des Belegs
 vorgeschlagen, bitte prüfen**, ein Steuercode aus der Kategorie den Hinweis **Aus der Kategorie vorgeschlagen, bitte
 prüfen**; beide zählen im Kasten oben (**Bitte prüfen Sie # Felder.**). Haben frühere Belege desselben Lieferanten
-dieselbe Kategorie, steht statt des Inhaltshinweises der ruhige **Wie bei früheren Belegen dieses Lieferanten**. Die
-Hinweise verschwinden, sobald Sie das Feld ändern. Der Vorschlag aus dem Inhalt kommt vor dem aus früheren Belegen;
-dieser füllt nur, was dem Inhalt nach leer blieb.
+dieselbe Kategorie, übernimmt MARIE diese Kategorie, auch wenn der Inhalt eine andere nahelegt (ein Parkschein, den Sie
+bisher als „Kfz-Kosten“ gebucht haben, bleibt dort und landet nicht bei „Reisekosten“); die Zeile trägt dann den ruhigen
+Hinweis **Wie bei früheren Belegen dieses Lieferanten**, auch nach dem Neuladen der Seite. Stimmen die früheren Belege
+nicht überein, entscheidet der Inhalt. Frühere Belege, deren Kategorie es nicht mehr gibt (archiviert), zählen dabei
+nicht mit. Die Hinweise verschwinden, sobald Sie das Feld ändern.
+
+Ändern Sie die **Kategorie** einer Zeile, folgt der **Steuercode** mit, solange er nur vorgeschlagen und nicht von Ihnen
+gewählt war: Er wird durch den üblichen Code der neuen Kategorie ersetzt, wenn dieser zur Zeile passt, sonst geleert. Ein
+Code, den Sie selbst gewählt haben, bleibt unverändert.
 
 ### Speichern, bereit, buchen
 
@@ -348,7 +366,11 @@ wie derselbe Tag). Die Gründe stehen bei jeder Bewegung. Bis die Antwort da ist
 ansehen** gesperrt.
 
 - **Passende Kontobewegungen**: Eine Bewegung, die **sehr wahrscheinlich** passt, steht oben und ist schon gewählt.
-  Andere Treffer müssen Sie selbst wählen. Passen zwei Bewegungen gleich gut, ist keine vorgewählt.
+  Schon gewählt ist auch die oberste Bewegung, wenn sie eindeutig die beste ist: Ihr Betrag stimmt überein, keine
+  zweite Bewegung passt gleich gut, und ihr Datum liegt höchstens 60 Tage vom Belegdatum (steht die Belegnummer im
+  Buchungstext, zählt der Abstand nicht). Andere Treffer müssen Sie selbst wählen. Passen zwei Bewegungen gleich gut
+  oder gibt es einen Vorschlag für eine Zahlung mehrerer Belege, ist keine vorgewählt. Gebucht wird dadurch nichts:
+  Sie sehen zuerst den Entwurf.
 - **Sammelzahlung**: eine Zahlung, deren Betrag genau mehrere Belege oder Rechnungen ergibt, darunter diesen. Wählen
   Sie sie, werden alle genannten Dokumente in einer Buchung verrechnet. Das Feld **Leistungsdatum** entfällt dabei.
 - **Andere Kontobewegung suchen**: die neuesten offenen Bewegungen der passenden Richtung, mit Suche nach Name,

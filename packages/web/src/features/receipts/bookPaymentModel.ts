@@ -39,10 +39,39 @@ export interface Offer {
   readonly picked: Movement | undefined;
 }
 
+/** A movement that does not name the receipt's number is chosen beforehand only when its date lies at most this many days away. */
+export const CLEAR_BEST_MAX_DAYS = 60;
+
+/** How far the dates lie apart, from the reasons: 0 when the movement's text names the date of the receipt; very far without a date. */
+const dateKeyOf = (suggestion: MovementSuggestion): number => {
+  let days = Number.MAX_SAFE_INTEGER;
+  for (const reason of suggestion.reasons as ReadonlyArray<{ readonly code: string; readonly days?: number }>) {
+    if (reason.code === 'date_in_remittance') return 0;
+    if (reason.code === 'date_distance' && typeof reason.days === 'number') days = Math.abs(reason.days);
+  }
+  return days;
+};
+
 /**
- * The choice when the person has made none: a very likely movement (a strong collective payment first), else the bank account of the best
- * suggestion, else the first active account, else the generic bank. A till receipt keeps the plain bank choice (the first account) and does
- * not follow a suggestion that is not strong.
+ * The first suggestion, when it is clearly the best one: its amount is equal, no payment of several documents is on offer, and the next
+ * suggestion is of a later step or, at the same step, further away in its date (a tie is not clear). Without the receipt's number in
+ * its text the date must also lie within `CLEAR_BEST_MAX_DAYS`. Weaker than "very likely": it is only chosen beforehand, the person
+ * still sees the draft before anything is booked.
+ */
+export function clearBest(answer: SuggestAnswer | undefined): MovementSuggestion | undefined {
+  const [first, second] = answer?.suggestions ?? [];
+  if (first === undefined || answer === undefined || answer.collective.length > 0) return undefined;
+  if (!(first.reasons as ReadonlyArray<{ readonly code: string }>).some((reason) => reason.code === 'amount_equal')) return undefined;
+  const key = dateKeyOf(first);
+  if (first.step !== 1 && key > CLEAR_BEST_MAX_DAYS) return undefined;
+  if (second !== undefined && second.step === first.step && dateKeyOf(second) <= key) return undefined;
+  return first;
+}
+
+/**
+ * The choice when the person has made none: a very likely movement (a strong collective payment first), else the clearly best movement
+ * (`clearBest`), else the bank account of the best suggestion, else the first active account, else the generic bank. A till receipt
+ * keeps the plain bank choice (the first account) and does not follow a suggestion that is not strong.
  */
 export function defaultChoice(offer: Offer, tillReceipt: boolean): string {
   const answer = offer.answer;
@@ -50,6 +79,8 @@ export function defaultChoice(offer: Offer, tillReceipt: boolean): string {
   if (strongGroup !== undefined) return choiceOf.collective(strongGroup.transaction.id);
   const strong = answer?.suggestions.find((suggestion) => suggestion.strong);
   if (strong !== undefined) return choiceOf.movement(strong.transaction.id);
+  const clear = tillReceipt ? undefined : clearBest(answer);
+  if (clear !== undefined) return choiceOf.movement(clear.transaction.id);
   const best = tillReceipt ? undefined : answer?.suggestions[0];
   if (best !== undefined && offer.accounts.some((account) => account.id === best.transaction.bankAccountId)) return choiceOf.account(best.transaction.bankAccountId);
   const first = offer.accounts[0];
