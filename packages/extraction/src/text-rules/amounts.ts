@@ -5,6 +5,9 @@
  *  - A breakdown is a set of rows, one per tax rate: the base times the rate is the tax within a cent, both
  *    amounts are printed, and all rows together are an amount that stands beside the label of a total.
  *    More than one solution is none.
+ *  - The rows of an item table that each print their base, rate, tax and sum on one line ("Servicepauschale  2,45
+ *    20 %  0,49  2,94"): when all of them together are a total, they are the breakdown, also with several rows of one
+ *    rate, and a single one of them is no invoice of its own.
  *  - A zero rate needs the document to say so (a printed 0 %, a note of an intra-Community supply or of
  *    reverse charge) and no other rate to be printed.
  *  - One amount beside the label of a total, nothing else confirmed: the gross alone.
@@ -27,6 +30,8 @@ const MAX_POOL = 24;
 const MAX_COMBINATIONS = 20_000;
 /** Candidate totals. */
 const MAX_TOTALS = 20;
+/** Rows of an item table that are added up. */
+const MAX_ITEM_ROWS = 200;
 /** The rates that count as printed: 1 to 27 % (the highest rate in the European Union is 27 %). */
 const MIN_RATE_BP = 100;
 const MAX_RATE_BP = 2700;
@@ -164,6 +169,32 @@ function walkRates(unsorted: readonly { readonly rateBp: number; readonly pairs:
 }
 
 /**
+ * The rows of an item table: a line with one printed rate that carries a base, its tax and their sum. Null when a line
+ * can be read as two different rows, or when there are too many: the table then says nothing.
+ */
+function readItemRows(linesOfRate: ReadonlyMap<number, ReadonlySet<number>>, moneyOfLine: readonly (readonly Money[])[]): TaxLine[] | null {
+  const rateOfLine = new Map<number, number | null>();
+  for (const [rateBp, lines] of linesOfRate) for (const index of lines) rateOfLine.set(index, rateOfLine.has(index) ? null : rateBp);
+  const rows: TaxLine[] = [];
+  for (const [index, rateBp] of [...rateOfLine].sort((a, b) => a[0] - b[0])) {
+    if (rateBp === null) continue;
+    const amounts = (moneyOfLine[index] ?? []).map((m) => m.value).filter((value) => value > 0);
+    if (amounts.length < 3 || amounts.length > MAX_POOL) continue;
+    const found = new Map<string, TaxLine>();
+    amounts.forEach((base, b) => {
+      amounts.forEach((tax, t) => {
+        if (t === b || tax >= base || !taxMatches(base, tax, rateBp)) return;
+        if (amounts.some((sum, s) => s !== b && s !== t && sum === base + tax)) found.set(`${base}/${tax}`, { rateBp, base, tax });
+      });
+    });
+    if (found.size > 1) return null;
+    rows.push(...found.values());
+    if (rows.length > MAX_ITEM_ROWS) return null;
+  }
+  return rows;
+}
+
+/**
  * Null when the document confirms nothing (or is too big to search): the caller then states no amount.
  * `hasTaxNote`: `taxNoteOf` found a note of an intra-Community supply.
  */
@@ -250,6 +281,20 @@ export function readAmounts(ctx: TextContext, hasTaxNote: boolean): AmountReadin
   }
 
   const sumOf = (rows: readonly TaxLine[]): number => rows.reduce((sum, row) => sum + row.base + row.tax, 0);
+  // stage 3: the rows of an item table. All of them together are a total: they are the breakdown (one row per rate),
+  // and a breakdown made only of some of them (a row whose own sum stands under the header of a total) is none.
+  const itemRows = readItemRows(linesOfRate, moneyOfLine);
+  if (itemRows !== null && itemRows.length >= 2 && totals.has(sumOf(itemRows))) {
+    const itemKeys = new Set(itemRows.map((row) => keyOf([row])));
+    for (const [k, rows] of solutions) if (rows.every((row) => itemKeys.has(keyOf([row])))) solutions.delete(k);
+    const perRate = new Map<number, TaxLine>();
+    for (const row of itemRows) {
+      const before = perRate.get(row.rateBp);
+      perRate.set(row.rateBp, { rateBp: row.rateBp, base: (before?.base ?? 0) + row.base, tax: (before?.tax ?? 0) + row.tax });
+    }
+    const merged = [...perRate.values()].sort((a, b) => a.rateBp - b.rateBp);
+    solutions.set(keyOf(merged), merged);
+  }
   if (solutions.size === 1) {
     const rows = [...solutions.values()][0] as readonly TaxLine[];
     return { kind: 'adds_up', gross: sumOf(rows), rows, printedNegative: totals.get(sumOf(rows))?.negative === true };
