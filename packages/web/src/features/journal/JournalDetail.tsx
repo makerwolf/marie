@@ -36,15 +36,15 @@ function TaxCell({ line, entryDate, nameOf }: { line: Line; entryDate: string; n
         {name ?? percentBp(tax.rateBp)}
         {name !== undefined && !name.includes('%') && ` · ${percentBp(tax.rateBp)}`}
       </span>
-      <span>
-        {t('journal.tax.base')} <span className="num">{money(tax.baseAmount, line.currency)}</span>
+      <span className={styles['taxPair']}>
+        <span>{t('journal.tax.base')}</span> <span className="num">{money(tax.baseAmount, line.currency)}</span>
       </span>
-      <span>
-        {t('journal.tax.amount')} <span className="num">{money(tax.amount, line.currency)}</span>
+      <span className={styles['taxPair']}>
+        <span>{t('journal.tax.amount')}</span> <span className="num">{money(tax.amount, line.currency)}</span>
       </span>
       {tax.pointDate !== undefined && (
-        <span>
-          {t('journal.tax.pointDate')} {date(tax.pointDate)}
+        <span className={styles['taxPair']}>
+          <span>{t('journal.tax.pointDate')}</span> <span className="num">{date(tax.pointDate)}</span>
         </span>
       )}
     </div>
@@ -82,8 +82,8 @@ export function EntryLines({ entry }: { entry: Entry }) {
     totals.set(line.currency, total);
   }
   return (
-    <div className="table-wrap" role="region" tabIndex={0} aria-label={t('journal.lines.caption')}>
-      <table>
+    <div className={`table-wrap ${styles['linesWrap']}`} role="region" tabIndex={0} aria-label={t('journal.lines.caption')}>
+      <table className={styles['lines']}>
         <caption className="visually-hidden">{t('journal.lines.caption')}</caption>
         <thead>
           <tr>
@@ -109,19 +109,19 @@ export function EntryLines({ entry }: { entry: Entry }) {
                     <strong data-testid="private-share-row"> · {t('journal.purpose.private_share')}</strong>
                   )}
                 </th>
-                <td className="num">
+                <td className="num" data-label={t('journal.col.debit')}>
                   {line.amount > 0 ? money(line.amount, line.currency) : ''}
                   {line.amount > 0 && <OriginalAmount line={line} />}
                 </td>
-                <td className="num">
+                <td className="num" data-label={t('journal.col.credit')}>
                   {line.amount < 0 ? money(-line.amount, line.currency) : ''}
                   {line.amount < 0 && <OriginalAmount line={line} />}
                 </td>
-                <td>
+                <td {...(line.tax === undefined && { className: styles['noTax'] })}>
                   <TaxCell line={line} entryDate={entry.entryDate} nameOf={nameOf} />
                 </td>
                 {perLineReceipts && (
-                  <td>
+                  <td {...(line.receiptId === undefined && { className: styles['noTax'] })}>
                     {line.receiptId === undefined ? (
                       <span className="muted">–</span>
                     ) : (
@@ -139,8 +139,12 @@ export function EntryLines({ entry }: { entry: Entry }) {
           {[...totals].map(([currency, total]) => (
             <tr key={currency} className={styles['sum']}>
               <th scope="row">{t('journal.total', { currency })}</th>
-              <td className="num">{money(total.debit, currency)}</td>
-              <td className="num">{money(total.credit, currency)}</td>
+              <td className="num" data-label={t('journal.col.debit')}>
+                {money(total.debit, currency)}
+              </td>
+              <td className="num" data-label={t('journal.col.credit')}>
+                {money(total.credit, currency)}
+              </td>
               <td colSpan={perLineReceipts ? 2 : 1} />
             </tr>
           ))}

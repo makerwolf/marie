@@ -20,8 +20,8 @@ export function Dialog({
   children: ReactNode;
   /** Actions that stay visible while the content scrolls (small windows): they do not scroll away with the body. */
   footer?: ReactNode;
-  /** `true`: a wide dialog; `'table'`: wider still, for a table of several columns. */
-  wide?: boolean | 'table';
+  /** `true`: a wide dialog; `'entry'`: wider, for the lines of a booking; `'table'`: wider still, for a table of several columns. */
+  wide?: boolean | 'entry' | 'table';
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const body = useRef<HTMLDivElement>(null);
@@ -52,7 +52,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className={`${styles['dialog']} ${wide === 'table' ? styles['table'] : wide ? styles['wide'] : ''}`}
+      className={`${styles['dialog']} ${wide === 'table' ? styles['table'] : wide === 'entry' ? styles['entry'] : wide ? styles['wide'] : ''}`}
       aria-labelledby={labelledBy}
       onClose={onClose}
       onClick={(event) => {
