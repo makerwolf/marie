@@ -328,7 +328,9 @@ its text had to be clicked first (the owner, 2026-12-18). The web app now also c
 clearly the best (`clearBest` in `packages/web/src/features/receipts/bookPaymentModel.ts`): its amount is equal, no
 payment of several documents is on offer, the next suggestion is of a later step or further away in its date, and,
 unless it is step 1, its date lies at most 60 days away. `strong` and its mark "very likely" are unchanged; the server
-and the bank page are unchanged; a till receipt still follows a strong movement only.
+and the bank page are unchanged. A till receipt (2026-12-19; it was left out at first, and the owner's parking tickets
+are till receipts) follows the rule with a date at most 7 days away, also at step 1, because it may have been paid in
+cash; the date in the movement's text counts as the day itself.
 
 Limits: the rule lives in the web app, an agent gets no such hint from `bank_transaction.suggest_for_receipt`; the 60
-days are a constant; no e2e; not seen on screen.
+and the 7 days are constants; no e2e; not seen on screen.

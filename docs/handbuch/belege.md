@@ -368,7 +368,8 @@ ansehen** gesperrt.
 - **Passende Kontobewegungen**: Eine Bewegung, die **sehr wahrscheinlich** passt, steht oben und ist schon gewählt.
   Schon gewählt ist auch die oberste Bewegung, wenn sie eindeutig die beste ist: Ihr Betrag stimmt überein, keine
   zweite Bewegung passt gleich gut, und ihr Datum liegt höchstens 60 Tage vom Belegdatum (steht die Belegnummer im
-  Buchungstext, zählt der Abstand nicht). Andere Treffer müssen Sie selbst wählen. Passen zwei Bewegungen gleich gut
+  Buchungstext, zählt der Abstand nicht; bei einem Kassenbon, der auch bar bezahlt sein kann, sind es immer
+  höchstens 7 Tage, wobei das Belegdatum im Buchungstext wie derselbe Tag gilt). Andere Treffer müssen Sie selbst wählen. Passen zwei Bewegungen gleich gut
   oder gibt es einen Vorschlag für eine Zahlung mehrerer Belege, ist keine vorgewählt. Gebucht wird dadurch nichts:
   Sie sehen zuerst den Entwurf.
 - **Sammelzahlung**: eine Zahlung, deren Betrag genau mehrere Belege oder Rechnungen ergibt, darunter diesen. Wählen
