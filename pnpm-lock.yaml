@@ -626,6 +626,9 @@ importers:
       '@marie/receipts':
         specifier: workspace:*
         version: link:../receipts
+      '@marie/shared-ui':
+        specifier: workspace:*
+        version: link:../shared-ui
       '@marie/storage-disk':
         specifier: workspace:*
         version: link:../storage-disk
@@ -642,9 +645,6 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
-      '@marie/shared-ui':
-        specifier: workspace:*
-        version: link:../shared-ui
       '@modelcontextprotocol/client':
         specifier: 2.4.0
         version: 2.4.0
