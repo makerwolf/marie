@@ -411,6 +411,33 @@ export class InMemoryReceiptRepository implements ReceiptRepository {
     const newest = filter.order === 'newest';
     const chosen = await this.#selected(filter, { period: filter.missing !== 'date', amount: filter.missing !== 'amount', lacksDate: filter.missing === 'date', lacksAmount: filter.missing === 'amount' });
     // Oldest: date ascending, none last; newest the exact reverse. Ties by order of entry in the same direction.
+    const sort = filter.sort ?? 'date';
+    if (sort !== 'date') {
+      const keyOf = (candidate: (typeof chosen)[number]): string | number | null => {
+        const record = candidate.stored.record;
+        if (sort === 'amount') return record.grossTotal;
+        if (sort === 'number') return record.documentNumber?.trim() ? record.documentNumber.trim().toLowerCase() : null;
+        const name = record.supplierName?.trim();
+        return name ? name.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('ß', 'ss') : null;
+      };
+      // A receipt without the value comes last in both directions; ties (and the missing ones among themselves) by id in the direction of the order.
+      const sign = newest ? -1 : 1;
+      const sorted = chosen.sort((a, b) => {
+        const ka = keyOf(a);
+        const kb = keyOf(b);
+        if (ka === null && kb !== null) return 1;
+        if (ka !== null && kb === null) return -1;
+        if (ka !== null && kb !== null && ka !== kb) return (ka < kb ? -1 : 1) * sign;
+        return (a.stored.record.id < b.stored.record.id ? -1 : 1) * sign;
+      });
+      let from = 0;
+      if (filter.afterId !== undefined) {
+        const at = sorted.findIndex((candidate) => candidate.stored.record.id === filter.afterId);
+        if (at < 0) return [];
+        from = at + 1;
+      }
+      return sorted.slice(from, from + filter.limit).map((candidate) => ({ ...candidate.stored.record }));
+    }
     const compare = (a: (typeof chosen)[number], b: (typeof chosen)[number]) => {
       if (filter.dateField !== undefined && a.date !== b.date) {
         if (a.date === null) return 1;
