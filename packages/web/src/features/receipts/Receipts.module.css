@@ -278,3 +278,73 @@
     flex-wrap: wrap;
   }
 }
+
+/* The sort buttons over the rows: on a wide screen over their columns (the same grid as .row), on a narrow one in one wrapping line. */
+.sortBar {
+  display: grid;
+  grid-template-columns: 4.5rem minmax(0, 1fr) 7rem 8rem minmax(8rem, auto);
+  gap: var(--space-4);
+  align-items: center;
+  padding: 0 calc(var(--space-4) + 1px);
+}
+
+.sortLabel {
+  display: none;
+  color: var(--text-muted);
+  font-size: var(--text-sm);
+}
+
+.sortMain {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1) var(--space-3);
+  min-width: 0;
+}
+
+.sortAmount {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.sortButton {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-height: 2rem;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: var(--text-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.sortButton:hover {
+  background: var(--surface-sunken);
+  color: var(--text);
+}
+
+.sortButton[aria-pressed='true'] {
+  color: var(--text);
+  font-weight: 650;
+}
+
+@media (max-width: 48rem) {
+  .sortBar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-1) var(--space-2);
+    padding: 0;
+  }
+
+  .sortLabel {
+    display: inline;
+  }
+
+  .sortSpacer {
+    display: none;
+  }
+}

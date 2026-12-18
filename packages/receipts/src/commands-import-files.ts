@@ -281,7 +281,9 @@ export function registerReceiptImportAndFileCommands(
       description:
         'List receipts, optionally by status, by direction (expense or income), by a period and by an amount, or only the given ids (at most 500). ' +
         'The list is sorted by the chosen date (dateField, default issue), then by order of entry. order oldest (default): the oldest date first, receipts without the date last; ' +
-        'order newest: the exact reverse, receipts without the date first (they are unfinished work). Page with afterId (the nextAfterId of the page before); an afterId that the filter does not show gives an empty page. ' +
+        'order newest: the exact reverse, receipts without the date first (they are unfinished work). ' +
+        'sort (default date) chooses the key instead: name (the supplier name, without case and accents), number (the document number, without case) or amount (the signed gross total in the receipt\'s own currency, without conversion); ' +
+        'for these three order oldest means ascending and order newest descending, a receipt without the value comes last in both directions, and ties go by id in the direction of the order. Page with afterId (the nextAfterId of the page before); an afterId that the filter does not show gives an empty page. ' +
         'dateField issue is the document date; payment is the date of the entry the receipt is booked with; an imported receipt (old system) has one payment date per posted entry that carries it and is neither reversed nor a reversal, and with a period it shows when any of them lies in it and is dated by the latest one inside it, else by the latest one (a receipt not booked, with only a booking draft, or imported without such an entry has none); ' +
         'supply is the supply date as booking takes it (end of the supply period, else the document date). from and to are calendar days, both inclusive, either may be left out; ' +
         'a receipt without the chosen date drops out of a period. amountFrom and amountTo are minor units, both inclusive, compared with the gross total without its sign (a credit note counts by its absolute amount) ' +
@@ -297,6 +299,7 @@ export function registerReceiptImportAndFileCommands(
         limit: z.int().min(1).max(200).default(50),
         afterId: id.optional(),
         order: z.enum(['oldest', 'newest']).default('oldest'),
+        sort: z.enum(['date', 'name', 'number', 'amount']).default('date'),
         from: isoDate.optional(),
         to: isoDate.optional(),
         dateField: z.enum(['issue', 'payment', 'supply']).default('issue'),
@@ -314,7 +317,7 @@ export function registerReceiptImportAndFileCommands(
       risk: 'read',
       handler: async (input, context) => {
         const repo = repository(context);
-        const filter = { limit: input.limit, status: input.status, direction: input.direction, ids: input.ids, afterId: input.afterId, order: input.order, dateField: input.dateField, from: input.from, to: input.to, amountFrom: input.amountFrom, amountTo: input.amountTo, missing: input.missing };
+        const filter = { limit: input.limit, status: input.status, direction: input.direction, ids: input.ids, afterId: input.afterId, order: input.order, sort: input.sort, dateField: input.dateField, from: input.from, to: input.to, amountFrom: input.amountFrom, amountTo: input.amountTo, missing: input.missing };
         const receipts = await repo.list(filter);
         const counts = input.missing === undefined ? await repo.countFiltered(filter) : { withoutDate: 0, withoutAmount: 0 };
         const listed = [];

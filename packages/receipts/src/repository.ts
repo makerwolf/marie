@@ -546,6 +546,11 @@ export interface ReceiptFilter {
   /** `oldest` (default) or `newest` first; the cursor pages in the same direction. */
   readonly order?: 'oldest' | 'newest' | undefined;
   /**
+   * What the list sorts by. `date` (default): by `dateField`. `name` (supplier, folded), `number` (document number, lower case) and `amount` (signed gross
+   * total, own currency): `oldest` means ascending and `newest` descending; a receipt without the value comes last in both directions, ties by id in the direction.
+   */
+  readonly sort?: 'date' | 'name' | 'number' | 'amount' | undefined;
+  /**
    * The date the list sorts by and the period filters on (ADR-0053). Left out, the list pages by id alone (callers inside the server).
    * Ties on the date are broken by id in the same direction; a receipt without the date comes first when `newest`, last when `oldest`.
    */
