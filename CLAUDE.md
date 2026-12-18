@@ -1332,7 +1332,28 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   `Combobox` are still cut by a dialog; not seen by eye, on a phone, in dark mode or in English; the
   handbook sentences were not read by the owner.
 
+- Sorting the receipt list (built 2026-12-18, no migration, `sort` of
+  `receipt.list`: date, name, number, amount; web: `receiptSort.ts`, the
+  address keys `sort` and `order`): receipts only, the other lists have no
+  sort buttons; a receipt without the value stands last in both directions
+  (by date as before: first when newest); the name is the supplier name of
+  the receipt, so a row that shows its file name counts as without a name;
+  amounts signed and without conversion (no test with a negative amount);
+  PostgreSQL's `unaccent` folds some letters (æ) the in-memory store does
+  not; header and rows share a grid through CSS subgrid; the lead of the
+  page still says "vom neuesten zum ältesten"; seen in e2e screenshots
+  (German, light, desktop and phone) with two receipts without values, not
+  with real data, in dark mode or in English; no e2e clicks a sort button;
+  the full database and check runs of that night failed by 5 s limits only,
+  at a load average above 30 from another thread (the receipt list tests
+  passed alone).
+
 ## Waiting for the owner
+
+- Sorting the receipt list (2026-12-18): `pnpm web:build`, restart the
+  server (no migration); the installation on port 3950: `deploy/marie
+  update`. On "Belege" click "Name", "Nummer", the date and "Betrag" above
+  the rows, each twice, and change the tab (the sort must stay).
 
 - Hints used before (2026-12-18): `pnpm web:build`, restart the server (no
   migration); the installation on port 3950: `deploy/marie update`. Open

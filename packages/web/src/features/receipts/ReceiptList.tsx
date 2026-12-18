@@ -196,12 +196,14 @@ function Items({ status, filters, sort, onSort, offered, withInquiry, onChange }
       {notices}
       {(filters.amountFrom !== undefined || filters.amountTo !== undefined) && receipts.some((receipt) => receipt.currency !== null && receipt.currency !== 'EUR') && <FilterCurrencyNote />}
       {sort.key === 'amount' && new Set(receipts.map((receipt) => receipt.currency ?? 'EUR')).size > 1 && <FilterCurrencyNote message={t('receipts.sort.currency')} />}
-      <SortBar sort={sort} onSort={onSort} dateLabel={t(params.dateField === undefined ? 'receipts.filter.dateLabel' : `filters.date.${params.dateField}`)} />
-      <ul ref={list} className={styles['list']} aria-label={t(`receipts.tab.${status}`)} onKeyDown={move}>
-        {receipts.map((receipt, index) => (
-          <Row key={receipt.id} receipt={receipt} tabIndex={index === Math.min(current, receipts.length - 1) ? 0 : -1} onFocusRow={() => setCurrent(index)} marks={marks} bySupply={params.dateField === 'supply'} />
-        ))}
-      </ul>
+      <div className={styles['table']}>
+        <SortBar sort={sort} onSort={onSort} dateLabel={t(params.dateField === undefined ? 'receipts.filter.dateLabel' : `filters.date.${params.dateField}`)} />
+        <ul ref={list} className={styles['list']} aria-label={t(`receipts.tab.${status}`)} onKeyDown={move}>
+          {receipts.map((receipt, index) => (
+            <Row key={receipt.id} receipt={receipt} tabIndex={index === Math.min(current, receipts.length - 1) ? 0 : -1} onFocusRow={() => setCurrent(index)} marks={marks} bySupply={params.dateField === 'supply'} />
+          ))}
+        </ul>
+      </div>
       {withInquiry && open.data?.capped === true && (
         <p className="hint" data-testid="open-inquiry-capped">
           {t('inq.filter.capped')}
