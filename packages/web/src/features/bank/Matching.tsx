@@ -14,7 +14,7 @@ export type MatchTarget = { readonly invoiceId: string; readonly amount?: number
 
 /** One reason of a suggestion in words. The names come from third parties and are put into the sentence as plain text. */
 export function reasonText(i18n: Translator, reason: Reason, currency: string): string {
-  const { t, money } = i18n;
+  const { t, money, date } = i18n;
   switch (reason.code) {
     case 'number_in_remittance':
       return t('bankSuggest.reason.number', { number: reason.number });
@@ -28,6 +28,8 @@ export function reasonText(i18n: Translator, reason: Reason, currency: string): 
       return t(`bankSuggest.reason.name.${reason.how}`, { transactionName: reason.transactionName, candidateName: reason.candidateName });
     case 'date_distance':
       return t('bankSuggest.reason.date', { days: Math.abs(reason.days) });
+    case 'date_in_remittance':
+      return t('bankSuggest.reason.dateInText', { date: date(reason.date) });
   }
 }
 
