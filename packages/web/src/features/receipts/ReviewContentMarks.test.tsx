@@ -15,8 +15,9 @@ afterEach(() => vi.unstubAllGlobals());
 
 const VEHICLE = '00000000-0000-7000-8000-0000000000a1';
 const OFFICE = '00000000-0000-7000-8000-0000000000a2';
-const account = (id: string, key: string, name: string, defaultTaxCode: string | null) => ({ ...ACCOUNTS[0], id, key, name, defaultTaxCode, defaultPrivateShareBp: null, defaultPrivateShareNote: null });
-const CHART = [account(VEHICLE, 'at:ea.vehicle', 'Kfz-Kosten', 'AT:vat.standard'), account(OFFICE, 'at:ea.office', 'Büromaterial', 'AT:vat.standard')];
+const account = (id: string, key: string, name: string, defaultTaxCode: string | null) => ({ ...ACCOUNTS[0]!, id, key, name, defaultTaxCode, defaultPrivateShareBp: null, defaultPrivateShareNote: null });
+const CAR = '00000000-0000-7000-8000-0000000000a3';
+const CHART = [account(CAR, 'at:ea.car', 'Kfz-Kosten (mit CO2)', 'AT:vat.input.non_deductible'), account(VEHICLE, 'at:ea.vehicle', 'Kfz-Kosten', 'AT:vat.standard'), account(OFFICE, 'at:ea.office', 'Büromaterial', 'AT:vat.standard')];
 
 const CONTENT = 'Aus dem Inhalt des Belegs vorgeschlagen, bitte prüfen';
 const CATEGORY = 'Aus der Kategorie vorgeschlagen, bitte prüfen';
@@ -51,13 +52,14 @@ const derivedFor = (count: number) => ({
 const NO_HISTORY = { source: null, supplierReceipts: 0, mixed: false, lines: [] };
 const sameCategory = (position: number, accountId: string) => ({ source: 'history', supplierReceipts: 3, mixed: false, lines: [{ position, accountId, taxCodeKey: 'AT:vat.standard' }] });
 
-function show(detail: ReceiptDetail, proposals: unknown = NO_HISTORY) {
+function show(detail: ReceiptDetail, proposals: unknown = NO_HISTORY, extraRoutes: NonNullable<Parameters<typeof signedInRoutes>[0]> = {}) {
   const api = mockApi(
     signedInRoutes({
       'POST /api/commands/receipt.derive_amounts': () => ok(derivedFor(detail.lines.length)),
       'POST /api/commands/asset.classes': () => ({ status: 422, body: { error: { reason: 'domain_error', message: 'no assets' } } }),
       'POST /api/commands/account.list': () => ok({ accounts: CHART }),
       'POST /api/commands/receipt.line_proposals': () => ok(proposals),
+      ...extraRoutes,
     }),
   );
   const client: QueryClient = createAppQueryClient();
@@ -166,6 +168,36 @@ describe('what the content of the document proposed, on the review fields (ADR-0
     await waitFor(() => expect(drawn()).toBe(2));
     expect(screen.getAllByTestId('field-mark')[0]).toHaveTextContent('Proposed from what the document says was bought, please check');
     expect(screen.getAllByTestId('field-mark')[1]).toHaveTextContent('Proposed from the category, please check');
+  });
+});
+
+describe('the tax code follows the category while nobody chose it (ADR-0057 "history before content")', () => {
+  const code = (key: string, label: string) => ({ key, direction: 'both', category: 'taxable', rateBp: 2000, inputDeductible: true, validFrom: '2026-01-01', validUntil: null, labels: { 'de-AT': label, en: label } });
+  const codes = { 'POST /api/commands/tax_code.list': () => ok({ codes: [code('AT:vat.standard', '20 % Normalsteuersatz'), code('AT:vat.input.non_deductible', '20 % ohne Vorsteuerabzug')] }) };
+  const choose = async (name: RegExp, typed: string) => {
+    await userEvent.click(screen.getByLabelText('Kategorie', { exact: true }));
+    await userEvent.keyboard(typed);
+    await userEvent.click(await screen.findByRole('option', { name }));
+  };
+
+  it('replaces the proposed default of the old category by the default of the new one', async () => {
+    show(receipt(), NO_HISTORY, codes);
+    await waitFor(() => expect(drawn()).toBe(2));
+    await choose(/Kfz-Kosten \(mit CO2\)/u, 'CO2');
+    await waitFor(() => expect(screen.getByLabelText('Steuercode', { exact: true })).toHaveValue('AT:vat.input.non_deductible'));
+  });
+
+  it('clears the proposed code when the new category has no default that fits, and never touches a code the person chose', async () => {
+    show(receipt(), NO_HISTORY, codes);
+    await waitFor(() => expect(drawn()).toBe(2));
+    await choose(/Büromaterial/u, 'Büro');
+    // the default of the office category is the standard code: replaced by itself
+    await waitFor(() => expect(screen.getByLabelText('Steuercode', { exact: true })).toHaveValue('AT:vat.standard'));
+    // the person chooses a code, then another category: the chosen code stays
+    await userEvent.selectOptions(screen.getByLabelText('Steuercode', { exact: true }), 'AT:vat.input.non_deductible');
+    await choose(/^Kfz-Kosten$/u, 'Kfz-Kosten');
+    await waitFor(() => expect(screen.getByLabelText('Kategorie', { exact: true })).toHaveValue('Kfz-Kosten'));
+    expect(screen.getByLabelText('Steuercode', { exact: true })).toHaveValue('AT:vat.input.non_deductible');
   });
 });
 

@@ -74,3 +74,14 @@ export function taxCodeLabelOf(i18n: Pick<Translator, 'locale'>, lists: readonly
   const found = lists.find((code) => code.key === key);
   return found === undefined ? key : taxCodeLabel(i18n, found);
 }
+
+/**
+ * Does a rate (basis points) fit the amounts of a line? The rate read from rounded amounts is an interval with one cent of tolerance, as the server's
+ * `rateFits` (ADR-0057 section 5); a line without a net or without tax fits no rate.
+ */
+export function rateFitsLine(rateBp: number, line: { readonly net: number | null; readonly tax: number | null } | undefined): boolean {
+  if (line === undefined || line.net === null || line.tax === null || line.net === 0 || line.tax === 0) return false;
+  const net = Math.abs(line.net);
+  const tax = Math.abs(line.tax);
+  return ((tax - 1) * 10000) / net <= rateBp && rateBp <= ((tax + 1) * 10000) / net;
+}

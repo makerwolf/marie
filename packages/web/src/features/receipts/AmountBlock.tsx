@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import { useI18n, type Translator } from '../../i18n';
 import { Combobox, type ComboOption } from '../../ui/Combobox';
 import { Icon } from '../../ui/Icon';
@@ -10,7 +10,7 @@ import type { LineMark } from './extractionModel';
 import { PrivateShareFields } from './PrivateShareFields';
 import { categoryDefaultOf, type CategoryDefault } from './privateShareModel';
 import type { StatedTotals } from './extractionModel';
-import { chipRates, taxCodeLabel, taxCodeLabelOf, type TaxCodeInfo } from './taxCodes';
+import { chipRates, rateFitsLine, taxCodeLabel, taxCodeLabelOf, type TaxCodeInfo } from './taxCodes';
 
 type DerivedLine = Derived['lines'][number];
 
@@ -128,8 +128,20 @@ export function AmountBlock(props: AmountBlockProps) {
     return previous !== undefined && rateText(i18n, previous.rateBp) === line.rate;
   };
 
+  // The lines (by key) whose tax code was filled in by a category default on this page: not chosen by the person, so a new category may replace it.
+  const [autoCodes, setAutoCodes] = useState<ReadonlySet<string>>(() => new Set());
+  const setAuto = (key: string, on: boolean): void =>
+    setAutoCodes((before) => {
+      if (before.has(key) === on) return before;
+      const next = new Set(before);
+      if (on) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+
   const chooseCode = (index: number, key: string | null): void => {
     const line = lines[index] as LineForm;
+    setAuto(line.key, false);
     const code = key === null ? undefined : codeByKey.get(key);
     update(index, { taxCodeKey: key, ...(rateFollowsCode(line) ? withRateOf(line, code) : {}) });
   };
@@ -142,8 +154,23 @@ export function AmountBlock(props: AmountBlockProps) {
     // A description that is still the name of the category before follows the new one.
     const description = descriptionAfterCategory(line.description, props.accounts.find((candidate) => candidate.id === line.accountId)?.name);
     const text = description === line.description ? {} : { description };
+    // A code that was proposed (by the reading, the supplier history or an earlier category default) and not chosen by the person follows the new category: its
+    // default when that code is valid here and its rate fits the amounts of the line, else it is cleared. A code the person chose is never touched.
+    const proposedCode =
+      line.taxCodeKey !== null &&
+      accountId !== null &&
+      accountId !== line.accountId &&
+      (autoCodes.has(line.key) || props.proposed?.get(line.key)?.taxCodeKey === line.taxCodeKey || ['category', 'history'].includes(props.lineMarks?.get(line.key)?.code ?? ''));
+    if (proposedCode) {
+      const fallbackCode = fallback === null ? undefined : codeByKey.get(fallback);
+      const fits = fallbackCode !== undefined && rateFitsLine(fallbackCode.rateBp, derived?.lines[index]);
+      setAuto(line.key, fits);
+      update(index, { accountId, taxCodeKey: fits ? fallback : null, ...share, ...text, ...(fits && rateFollowsCode(line) ? withRateOf(line, fallbackCode) : {}) });
+      return;
+    }
     // The category brings its usual tax code, unless one was chosen already.
     if (line.taxCodeKey === null && fallback !== null && codeByKey.has(fallback)) {
+      setAuto(line.key, true);
       update(index, { accountId, taxCodeKey: fallback, ...share, ...text, ...(rateFollowsCode(line) ? withRateOf(line, codeByKey.get(fallback)) : {}) });
     } else {
       update(index, { accountId, ...share, ...text });

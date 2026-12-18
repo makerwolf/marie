@@ -56,7 +56,7 @@ export function registerReceiptProposalCommands(registry: CommandRegistry, count
       description:
         'Proposals for the category (accountId) and the tax code (taxCodeKey) of the lines of a receipt, from the SUPPLIER HISTORY: the booked and imported receipts ' +
         'of the same supplier and direction (the last five; the same supplier is the VAT id, or without one the name without case, accents and legal form). ' +
-        'The category is proposed when the earlier receipts agree (one or two: all; three or more: at least three and the newest among them), per line by the line of the same rate, else the largest. ' +
+        'The category is proposed when the earlier receipts agree (one or two: all; three or more: at least three and the newest among them), per line by the line of the same rate, else the largest. An earlier receipt whose category cannot be proposed today (archived, or not of the receipt\'s direction) does not vote; one without a category still does. ' +
         'The tax code is the one earlier lines with that category and rate had, else the default code of the category when its rate fits the line; never for a line without tax. ' +
         'These are proposals only: NOTHING IS STORED, the receipt is not changed. Apply them with receipt.update if you agree; a field of a line that already holds a value should keep it. ' +
         'The lines are those stored on the receipt, matched by position; accountId and taxCodeKey are null where nothing is proposed. source is null (and lines empty) for a receipt of a receipt series ' +
