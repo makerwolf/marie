@@ -24,6 +24,7 @@ import { inquiriesDe } from './messages-inquiries-de';
 import { openingDe } from './messages-opening-de';
 import { vehiclesDe } from './messages-vehicles-de';
 import { categoriesDe } from './messages-categories-de';
+import { themesDe } from './messages-themes-de';
 import { privateDe } from './messages-private-de';
 import { overviewDe } from './messages-overview-de';
 import { advanceDe } from './messages-advance-de';
@@ -54,6 +55,7 @@ export const de = {
   ...openingDe,
   ...vehiclesDe,
   ...categoriesDe,
+  ...themesDe,
   ...privateDe,
   ...yearEndDe,
   ...privateShareDe,
@@ -106,7 +108,7 @@ export const de = {
   'shell.role.advisorBooks': 'Steuerberatung',
   'shell.theme.cycle': 'Darstellung wechseln (jetzt: {current})',
   'prefs.language': 'Sprache',
-  'prefs.theme': 'Darstellung',
+  'prefs.theme': 'Hell / Dunkel',
   'prefs.theme.system': 'Wie das System',
   'prefs.theme.light': 'Hell',
   'prefs.theme.dark': 'Dunkel',
@@ -311,8 +313,8 @@ export const de = {
   'settings.advisorBooks.title': 'Sie haben Zugang als Steuerberatung, die bucht',
   'settings.advisorBooks.body': 'Sie sehen alles und führen die Buchhaltung. Rechnungen stellen Sie nicht aus, und die Firmendaten, die Bankanbindung und die Personen ändern Sie nicht. Ihre Buchungen stehen mit Ihrem Namen im Protokoll.',
   'settings.readonly.scopes': 'Berechtigungen',
-  'settings.prefs.title': 'Sprache und Darstellung',
-  'settings.prefs.lead': 'Gilt nur für diesen Browser.',
+  'settings.prefs.title': 'Erscheinungsbild',
+  'settings.prefs.lead': 'Sprache und Hell oder Dunkel gelten nur für diesen Browser. Das Farbschema gehört zu Ihrer Person.',
   'settings.sessions.title': 'Angemeldete Geräte',
   'settings.sessions.lead': 'Wo Sie gerade angemeldet sind. Beenden Sie, was Sie nicht kennen.',
   'settings.sessions.current': 'Diese Sitzung',

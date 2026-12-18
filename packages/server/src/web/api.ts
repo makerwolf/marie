@@ -26,6 +26,7 @@ import type { BackupKeyService } from './backup-key-service.js';
 import { AuthService, organizationView, type SignedInContext } from './auth-service.js';
 import { buildCatalog, roleScopes, type Catalog } from './catalog.js';
 import { ClientGoneError, writeChunk } from './stream-write.js';
+import { themeChoiceSet, themeCreate, themeDelete, themeFileName, themeList, themeRefOf, themeRename, themeView } from './me-themes.js';
 import { HttpError, optionalBoolean, readBody, readJson, sendJson, stringField, toHttpResult } from './http.js';
 import {
   REQUEST_HEADER,
@@ -279,6 +280,42 @@ export function createApiHandler(options: ApiOptions): ApiHandler {
     if (typeof days !== 'number') throw new HttpError(400, 'invalid_input', '"days" must be a whole number.');
     sendJson(res, 200, await auth.setRememberDays(signed, days));
   });
+  // Themes of the signed-in person (ADR-0061): routes, not commands. Nothing here belongs to an organization or reaches an agent.
+  const THEME_REF = '([^/]{1,80})';
+  route('GET', '/api/me/themes', async (req, res) => {
+    const signed = await authenticate(req);
+    sendJson(res, 200, await themeList(auth.store, signed.userId), { 'Cache-Control': 'private, no-store' });
+  });
+  route('POST', '/api/me/themes', async (req, res) => {
+    const signed = await authenticate(req);
+    sendJson(res, 201, await themeCreate(auth.store, signed.userId, await readJson(req, SMALL_BODY_LIMIT)));
+  });
+  route('PUT', '/api/me/theme-choice', async (req, res) => {
+    const signed = await authenticate(req);
+    sendJson(res, 200, await themeChoiceSet(auth.store, signed.userId, await readJson(req, SMALL_BODY_LIMIT)));
+  });
+  route('PATCH', `/api/me/themes/${THEME_REF}`, async (req, res, info) => {
+    const signed = await authenticate(req);
+    sendJson(res, 200, await themeRename(auth.store, signed.userId, themeRefOf(info.segments[4] as string), await readJson(req, SMALL_BODY_LIMIT)));
+  });
+  route('DELETE', `/api/me/themes/${THEME_REF}`, async (req, res, info) => {
+    const signed = await authenticate(req);
+    sendJson(res, 200, await themeDelete(auth.store, signed.userId, themeRefOf(info.segments[4] as string)));
+  });
+  route('GET', `/api/me/themes/${THEME_REF}/export`, async (req, res, info) => {
+    const signed = await authenticate(req);
+    const view = await themeView(auth.store, signed.userId, themeRefOf(info.segments[4] as string));
+    const bytes = Buffer.from(`${JSON.stringify(view.file, null, 2)}\n`, 'utf8');
+    res.writeHead(200, {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Length': bytes.length,
+      'Content-Disposition': contentDisposition('attachment', themeFileName(view.name)),
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-store',
+    });
+    res.end(bytes);
+  });
+
   route('POST', '/api/auth/password', async (req, res, info) => {
     const signed = await authenticate(req);
     const body = await readJson(req, SMALL_BODY_LIMIT);

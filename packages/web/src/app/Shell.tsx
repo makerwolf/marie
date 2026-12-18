@@ -16,6 +16,7 @@ import { PaletteProvider, usePalette, usePaletteItems, type PaletteItem } from '
 import styles from './Shell.module.css';
 import { ShortcutsHelp, isMac, useGlobalShortcuts } from './shortcuts';
 import { useTheme, type ThemeChoice } from './theme';
+import { useThemeSync } from './themeSync';
 
 function RoleBadge({ role }: { role: Role }) {
   const { t } = useI18n();
@@ -182,6 +183,7 @@ function ShellFrame() {
   const session = useSession();
   const navigate = useNavigate();
   const palette = usePalette();
+  useThemeSync();
   const [helpOpen, setHelpOpen] = useState(false);
   const items = useMemo(() => navItemsFor(session.organization.role, session.scopes), [session.organization.role, session.scopes]);
 

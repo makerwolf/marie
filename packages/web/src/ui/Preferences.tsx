@@ -24,17 +24,22 @@ export function LanguageSelect({ hideLabel = false }: { hideLabel?: boolean }) {
   );
 }
 
-export function ThemeSelect({ hideLabel = false }: { hideLabel?: boolean }) {
+/**
+ * The mode: light, dark or as the system. A theme with one palette fixes the mode; `explainFixed` then disables the select and
+ * `describedBy` names the sentence that says why (the settings page). Elsewhere (the sign-in page) the select stays as it is.
+ */
+export function ThemeSelect({ hideLabel = false, explainFixed = false, describedBy }: { hideLabel?: boolean; explainFixed?: boolean; describedBy?: string }) {
   const { t } = useI18n();
-  const { choice, setChoice } = useTheme();
+  const { choice, setChoice, fixedMode } = useTheme();
   const id = useId();
   const label: Record<ThemeChoice, string> = { system: t('prefs.theme.system'), light: t('prefs.theme.light'), dark: t('prefs.theme.dark') };
+  const fixed = explainFixed && fixedMode !== undefined;
   return (
     <div className="field">
       <label htmlFor={id} className={hideLabel ? 'visually-hidden' : undefined}>
         {t('prefs.theme')}
       </label>
-      <select id={id} className="select" value={choice} onChange={(event) => setChoice(event.target.value as ThemeChoice)}>
+      <select id={id} className="select" value={fixed ? fixedMode : choice} disabled={fixed} {...(describedBy !== undefined && { 'aria-describedby': describedBy })} onChange={(event) => setChoice(event.target.value as ThemeChoice)}>
         {THEME_CHOICES.map((value) => (
           <option key={value} value={value}>
             {label[value]}

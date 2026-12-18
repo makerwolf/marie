@@ -8,10 +8,10 @@ import { useI18n } from '../../i18n';
 import { Alert, ErrorNotice } from '../../ui/Alert';
 import { CodeField, PasswordField, TextField, UsernameHint } from '../../ui/Field';
 import { PageHeader } from '../../ui/PageHeader';
-import { LanguageSelect, ThemeSelect } from '../../ui/Preferences';
 import { PASSWORD_MAX, PASSWORD_MIN, normalizeCode, passwordProblem, passwordStrength } from '../auth/code';
 import { RecoveryCodes } from '../auth/RecoveryCodes';
 import { TotpEnrolment } from '../auth/TotpEnrolment';
+import { AppearanceBody } from './Appearance';
 import styles from './Settings.module.css';
 
 function Section({ id, title, lead, children }: { id: string; title: string; lead?: string; children: ReactNode }) {
@@ -92,10 +92,7 @@ function PreferencesSection() {
   const { t } = useI18n();
   return (
     <Section id="settings-prefs" title={t('settings.prefs.title')} lead={t('settings.prefs.lead')}>
-      <div className={styles['pair']}>
-        <LanguageSelect />
-        <ThemeSelect />
-      </div>
+      <AppearanceBody />
     </Section>
   );
 }
