@@ -85,6 +85,7 @@ ziehen, und bleibt, bis Sie sie ändern. Zu jeder Wahl steht ein Satz, was dorth
    Das Feld für den Hinweis (ebenso bei „Noch einmal lesen lassen“) schlägt Hinweise vor, die Sie schon bei anderen
    Belegen verwendet haben, die häufigsten zuerst. Mit den ersten Buchstaben engt sich die Liste ein; Pfeiltasten und
    Enter oder ein Klick übernehmen einen Vorschlag, Escape schließt die Liste. Sie können weiter frei schreiben.
+   Ist kein Vorschlag markiert, bestätigt Enter wie der Knopf daneben, im Fenster „Noch einmal lesen lassen“ also „Lesen lassen“.
 4. **Fertige entfernen** räumt den Kasten auf (offene Fragen bleiben stehen), das × bei einer Zeile nimmt nur diese Datei heraus.
 
 Ist die Datei eine strukturierte E-Rechnung oder liest ein lokales Modell sie, trägt MARIE Werte als Vorschlag ein

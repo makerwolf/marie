@@ -271,7 +271,7 @@ function ReadAgain({ receiptId, unsaved, storedHint, first = false }: { receiptI
         <div className="stack">
           <h2 id={titleId}>{t(first ? 'extraction.first.title' : 'extraction.again.title')}</h2>
           {!first && <p>{t('extraction.again.body')}</p>}
-          <ExtractionHintField value={hint} onChange={setHint} label={t(first ? 'upload.ask.label' : 'extraction.again.hint.label')} help={t(first ? 'extraction.first.help' : 'extraction.again.hint.help')} autoFocus={first} testId="extract-again-hint" />
+          <ExtractionHintField value={hint} onChange={setHint} label={t(first ? 'upload.ask.label' : 'extraction.again.hint.label')} help={t(first ? 'extraction.first.help' : 'extraction.again.hint.help')} autoFocus={first} testId="extract-again-hint" onEnter={() => !ask.isPending && ask.mutate()} />
           {ask.error !== null && <ErrorNotice error={ask.error} />}
           <div className="cluster">
             <button type="button" className="btn btn-primary" disabled={ask.isPending} onClick={() => ask.mutate()} data-testid="extract-again-confirm">

@@ -149,6 +149,25 @@ describe('ExtractionNote, run of a local model', () => {
     expect(screen.getByText(/Die gelesenen Werte wurden nicht übernommen/u)).toBeInTheDocument();
   });
 
+  it('Enter in the hint field confirms as the button does, once, also while suggestions show; a highlighted suggestion is taken first', async () => {
+    const api = mockApi({
+      'POST /api/commands/receipt.extract': () => ok({ id: 'r-1', extractionState: { ...idle, jobRunning: true } }),
+      'POST /api/commands/receipt.list': () => ok({ receipts: [] }),
+      'POST /api/commands/receipt.extraction_hints': () => ok({ hints: [{ text: 'Parkbeleg', count: 3 }, { text: 'Parkhaus Flughafen', count: 1 }] }),
+    });
+    renderIn(<ExtractionNote extraction={null} state={idle} receiptId="r-1" status="inbox" mimeType="application/pdf" canWrite />);
+    await userEvent.click(screen.getByRole('button', { name: 'Dokument lesen lassen' }));
+    const dialog = await screen.findByRole('dialog');
+    const field = within(dialog).getByRole('combobox', { name: /Wofür ist dieser Beleg/u });
+    await userEvent.type(field, 'Park');
+    await within(dialog).findByRole('option', { name: 'Parkbeleg' });
+    await userEvent.keyboard('{ArrowDown}{Enter}');
+    expect(field).toHaveValue('Parkbeleg');
+    expect(api.callsTo('POST /api/commands/receipt.extract')).toHaveLength(0);
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(api.callsTo('POST /api/commands/receipt.extract').map((call) => call.body)).toEqual([{ id: 'r-1', extractionHint: 'Parkbeleg' }]));
+  });
+
   it('the first reading asks what the receipt is for before the model runs, and replaces nothing', async () => {
     const api = mockApi({ 'POST /api/commands/receipt.extract': () => ok({ id: 'r-1', extractionState: { ...idle, jobRunning: true } }), 'POST /api/commands/receipt.list': () => ok({ receipts: [] }) });
     renderIn(<ExtractionNote extraction={null} state={idle} receiptId="r-1" status="inbox" mimeType="application/pdf" canWrite />);
