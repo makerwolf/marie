@@ -642,3 +642,72 @@ describe('a model reads together with the rules (ADR-0060 slice 3)', () => {
     expect(JSON.stringify(env.audit)).not.toMatch(/XX999|XX00OWN|Own Business/);
   });
 });
+
+describe('the description of the lines: the hint of the person and earlier receipts of the supplier (ADR-0057)', () => {
+  let env: Env;
+  beforeEach(() => {
+    env = setup();
+  });
+
+  const newReceipt = async (extra: Record<string, unknown> = {}) => (await capture(env, samplePdf(`d${Math.random()}`), extra))['receipt'];
+  const descriptions = async (receipt: Record<string, any>) => ((await run(env, 'receipt.get', { id: receipt['id'] }))['lines'] as { description: string }[]).map((line) => line.description);
+  /** An earlier receipt of the same supplier (same VAT id) that is booked, with the given lines. */
+  const earlier = async (lines: { description: string; net: number; tax: number }[]) => {
+    const receipt = await newReceipt();
+    await storeRules(env, receipt, reading());
+    await env.receipts.replaceLines(receipt['id'], lines.map((line) => ({ ...line, accountId: null, taxCodeKey: null, asset: null })));
+    await env.receipts.setStatus(receipt['id'], { status: 'imported' as never, reviewedBy: null, rejectedReason: null });
+    return receipt;
+  };
+  const twoRates = reading({
+    net: { value: 15000, confidence: 0.95, reasons: ['grounded', 'arithmetic_ok'] },
+    tax: { value: 2000, confidence: 0.95, reasons: ['grounded', 'arithmetic_ok'] },
+    gross: { value: 17000, confidence: 0.95, reasons: ['grounded', 'arithmetic_ok'] },
+    taxBreakdown: { value: [{ rateBp: 1000, base: 10000, tax: 1000 }, { rateBp: 2000, base: 5000, tax: 1000 }], confidence: 0.95, reasons: ['grounded', 'arithmetic_ok', 'role_confirmed'] },
+  });
+
+  it('keeps the rate text without a hint and without history', async () => {
+    const receipt = await newReceipt();
+    await storeRules(env, receipt, reading());
+    expect(await descriptions(receipt)).toEqual(['10 %']);
+  });
+
+  it('takes the hint as the description of a single line, cut to 300 characters', async () => {
+    const receipt = await newReceipt({ extractionHint: 'Leasingrate Firmenauto' });
+    await storeRules(env, receipt, reading());
+    expect(await descriptions(receipt)).toEqual(['Leasingrate Firmenauto']);
+  });
+
+  it('ignores the hint when the proposal has several lines', async () => {
+    const receipt = await newReceipt({ extractionHint: 'Leasingrate Firmenauto' });
+    await storeRules(env, receipt, twoRates);
+    expect(await descriptions(receipt)).toEqual(['10 %', '20 %']);
+  });
+
+  it('takes the descriptions of the same document earlier from the same supplier, position by position', async () => {
+    await earlier([{ description: 'Leasingrate Juli', net: 10000, tax: 1000 }]);
+    const receipt = await newReceipt();
+    await storeRules(env, receipt, reading());
+    expect(await descriptions(receipt)).toEqual(['Leasingrate Juli']);
+    const second = await earlier([{ description: 'Leasingrate', net: 10000, tax: 1000 }, { description: 'Servicepaket', net: 5000, tax: 1000 }]);
+    const third = await newReceipt();
+    await storeRules(env, third, twoRates);
+    expect(await descriptions(third)).toEqual(['Leasingrate', 'Servicepaket']);
+    expect(second['id']).not.toBe(third['id']);
+  });
+
+  it('takes nothing from an earlier receipt with other amounts or an empty description', async () => {
+    await earlier([{ description: 'Leasingrate', net: 9000, tax: 900 }]);
+    await earlier([{ description: '10 %', net: 10000, tax: 1000 }]);
+    const receipt = await newReceipt();
+    await storeRules(env, receipt, reading());
+    expect(await descriptions(receipt)).toEqual(['10 %']);
+  });
+
+  it('lets the hint win over the history', async () => {
+    await earlier([{ description: 'Leasingrate Juli', net: 10000, tax: 1000 }]);
+    const receipt = await newReceipt({ extractionHint: 'Leasing Sonderzahlung' });
+    await storeRules(env, receipt, reading());
+    expect(await descriptions(receipt)).toEqual(['Leasing Sonderzahlung']);
+  });
+});
