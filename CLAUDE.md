@@ -1320,7 +1320,24 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   are read; not for the proposals of existing entries; tested with invented
   texts, not seen on screen; the sentence was not read by the owner.
 
+- Hints used before in the field for the Belegerkennung (built 2026-12-18,
+  no migration, `receipt.extraction_hints`): the list comes from the hints
+  the receipts hold (exact text, most used first, at most 100), so "Parkbeleg"
+  and "parkbeleg" are two entries and a hint no receipt holds any more is
+  gone; no way to remove an entry from the list; an agent with
+  `receipts:read` reads the texts too (the audit log keeps the count);
+  Escape closing the list only was tested in a form, not inside the native
+  dialog; not seen by eye, on a phone, in dark mode or in English; the
+  handbook sentences were not read by the owner.
+
 ## Waiting for the owner
+
+- Hints used before (2026-12-18): `pnpm web:build`, restart the server (no
+  migration); the installation on port 3950: `deploy/marie update`. Open
+  "Noch einmal lesen lassen" on a receipt, click into the hint field, type
+  "Park" and take "Parkbeleg" with the arrow key and Enter; press Escape
+  with the list open (the dialog must stay); look at the field above the
+  upload on "Belege" too.
 
 - Leasing invoice read with its total (2026-12-18): restart the server (no
   migration, no `pnpm web:build`); the installation on port 3950:
