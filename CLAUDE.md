@@ -1292,13 +1292,27 @@ claude mcp add --transport http --client-id marie-local-agent --callback-port 43
   is read as before; the benchmark was not run again; receipts read before
   keep their values until read again.
 
+- Description of a receipt line from the hint and from earlier receipts
+  (built 2026-12-18, no migration, ADR-0057 "As built (2026-12-18,
+  description from the hint and from earlier receipts)"): a reading that
+  gives one line takes the person's hint as its description, word for word;
+  else the newest earlier receipt of the supplier with the same number of
+  lines and the same net and tax per position gives its descriptions. No
+  mark on the page says where the text came from; a changed amount (a new
+  leasing rate) gives no description; a hint is not used for several lines;
+  reading again replaces a description the person typed; never run with a
+  real model; the handbook sentences were not read by the owner.
+
 ## Waiting for the owner
 
 - Leasing invoice read with its total (2026-12-18): restart the server (no
   migration, no `pnpm web:build`); the installation on port 3950:
   `deploy/marie update`. Open the leasing invoice of December 2026 and use
   "Noch einmal lesen lassen": gross should be the amount the bank debited,
-  and the dialog "Beleg buchen" should then propose that movement.
+  and the dialog "Beleg buchen" should then propose that movement. The
+  line should read as the hint says ("Was ist das für ein Beleg?"); after
+  booking it, the leasing invoice of the next month should arrive with the
+  same description.
 
 - Card number as document number (2026-12-18): `pnpm web:build` is not
   needed, restart the server; the installation on port 3950: `deploy/marie
