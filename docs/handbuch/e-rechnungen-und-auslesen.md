@@ -314,8 +314,8 @@ passt: Steht auf dem Beleg „Diesel“, kommt die Zeile mit der Beschreibung �
   Ausnahme ist der Hinweis auf dem Dokument (siehe unten).
 - **Marken.** Die Kategorie trägt den Hinweis **Aus dem Inhalt des Belegs vorgeschlagen, bitte prüfen**, der Steuercode
   **Aus der Kategorie vorgeschlagen, bitte prüfen** (wenn er der übliche Code der Kategorie ist). Sind frühere Belege
-  desselben Lieferanten zur selben Kategorie gekommen, steht stattdessen die ruhige Marke **Wie bei früheren Belegen
-  dieses Lieferanten**. Ändern Sie ein Feld, verschwindet seine Marke.
+  desselben Lieferanten zur selben Kategorie gekommen, gilt diese Kategorie (sie geht dem Inhalt vor) und es steht die
+  ruhige Marke **Wie bei früheren Belegen dieses Lieferanten**. Ändern Sie ein Feld, verschwindet seine Marke.
 - **Wenn es nicht klappt.** Antwortet das Modell zu spät oder unbrauchbar, bleibt der Lauf gültig; der Kasten sagt
   „Die Kategorien konnten nicht aus dem Inhalt des Belegs vorgeschlagen werden; die Zeilen haben keine.“ Ein Vorschlag
   steht nur in Feldern, die Sie noch nicht gesetzt haben.

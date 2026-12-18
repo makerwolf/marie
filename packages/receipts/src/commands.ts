@@ -543,7 +543,8 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
         }
         let proposal = proposeFromPrediction(prediction, receipt.kind, receipt.direction);
         const assigned = input.result.categories;
-        const withCategories = assigned !== undefined && assigned.some((category) => category !== null) && proposal.lines.length > 0;
+        // The history needs no model: a run of the rules and one whose assigning gave nothing take the supplier's category too (ADR-0057 "history before content").
+        const withCategories = proposal.lines.length > 0;
         // A note on the document that says "intra-Community supply" gives the acquisition code of the organization's country to the lines without tax (ADR-0057
         // "A tax note on the document"): expense receipts only, not for a supplier of the own country, and only when the country module has exactly one such code.
         let noteCode: DocumentNoteCode | null = null;
@@ -566,7 +567,7 @@ export function registerReceiptCommands(registry: CommandRegistry, countries: Co
             prediction,
             receipt.kind,
             receipt.direction,
-            { categories: assigned, environment: proposalEnvironmentOf(accounts, receipt.direction, rates), history },
+            { categories: assigned ?? [], environment: proposalEnvironmentOf(accounts, receipt.direction, rates), history },
             noteCode,
           );
         } else if (noteCode !== null) {
