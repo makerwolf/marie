@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { commandQuery } from '../../api/hooks';
 import { useI18n } from '../../i18n';
 import { Field } from '../../ui/Field';
 import styles from '../../ui/Combobox.module.css';
+import { useFloatingList } from '../../ui/useFloatingList';
 
 /** Case, accents and "ß" folded: "Müll" is found by "mull", "Straße" by "strasse". */
 const fold = (text: string): string => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replaceAll('ß', 'ss');
@@ -49,6 +50,9 @@ export function ExtractionHintField({
   const [active, setActive] = useState(-1);
   const results = useMemo(() => filterHints(hints, value), [hints, value]);
   const shown = open && !readOnly && results.length > 0;
+  // The list hangs over the edge of a dialog instead of making its body scroll.
+  const wrapRef = useRef<HTMLDivElement>(null);
+  const floating = useFloatingList(wrapRef, shown);
   const current = shown ? Math.min(active, results.length - 1) : -1;
 
   const choose = (text: string | undefined): void => {
@@ -89,7 +93,7 @@ export function ExtractionHintField({
         {(aria) => {
           const listId = `${aria.id}-list`;
           return (
-            <div className={styles['wrap']}>
+            <div className={styles['wrap']} ref={wrapRef}>
               <input
                 className="input"
                 {...aria}
@@ -123,7 +127,7 @@ export function ExtractionHintField({
                 data-testid={testId}
               />
               {shown && (
-                <ul id={listId} role="listbox" aria-label={t('receipts.hint.used')} className={styles['list']} onMouseDown={(event) => event.preventDefault()}>
+                <ul id={listId} role="listbox" aria-label={t('receipts.hint.used')} className={styles['list']} {...(floating !== null && { style: floating })} onMouseDown={(event) => event.preventDefault()}>
                   {results.map((text, index) => (
                     <li key={text} id={`${aria.id}-option-${index}`} role="option" aria-selected={index === current} data-active={index === current} className={styles['option']} onMouseMove={() => setActive(index)} onClick={() => choose(text)}>
                       <span>{text}</span>
